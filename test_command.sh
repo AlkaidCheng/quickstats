@@ -1,0 +1,3 @@
+quickstats run_pulls -i /afs/cern.ch/work/a/alwang/public/forAlkaid/yybb_with_syst_v4/WS-yybb-nonresonant_BDT_h026_v4_param.root --data combData --poi mu_XS_HH  --strategy 2 --eps 0.001 --precision 0.001 --outdir pulls --parallel 6
+quickstats plot_pulls -i './pulls' --poi mu_XS_HH -n 20 --scale_theta 1.5 --scale_poi 3.0 --label "LHC Run 2"
+#quickstats run_pulls -i ~zhangr/public/hhcomb/800_with_Asimov_POI_0_NP_fit.root --data combData --poi xsec_br --strategy 2 --eps 0.001 --precision 0.001  --outdir pulls/bbbb --parallel 6

@@ -5,3 +5,4 @@ reference
 pulls/
 figures/
 test_command.sh
+__pycache__

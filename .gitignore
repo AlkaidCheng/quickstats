@@ -4,3 +4,4 @@ dist/
 reference
 pulls/
 figures/
+test_command.sh

@@ -473,9 +473,77 @@ class ExtendedModel(object):
                 nuis.setError(prefit_variation)
                 nuis.removeRange()    
         return None
-                
-                
-                
+    @staticmethod
+    def to_dataframe(args):
+        import pandas as pd
+        data = [{'Name':i.GetName(), 'Value':i.getVal(), "Constant":i.isConstant(), "Min":i.getMin(), "Max":i.getMax()} for i in args]
+        df = pandas.DataFrame(data)
+        return df
+
+    @staticmethod
+    def get_workspace(fname:str, ws_name:str):
+        if not os.path.exists(fname):
+            raise FileNotFoundError('workspace file {} does not exist'.format(fname))
+        file = ROOT.TFile(fname) 
+        if (not file):
+            raise RuntimeError("Something went wrong while loading the root file: {}".format(fname))
+        ws = file.Get(ws_name)
+        if not ws:
+            raise RuntimeError("Something went wrong while loading the workspace: {}".format(ws_name))
+        return ws
+
+    @staticmethod
+    def get_model_config(fname:str, ws_name:str,  model_config_name:str):
+        ws = ExtendedModel.get_workspace(fname, ws_name)
+        model_config = ws.obj(model_config_name)
+        if not model_config:
+            raise RuntimeError('ERROR: Failed to load model config {}'.format(model_config_name))
+        return model_config
+
+    @staticmethod       
+    def get_nuisance_parameters(fname:str, ws_name:str, model_config_name:str, as_str=True):
+        model_config = ExtendedModel.get_model_config(fname, ws_name, model_config_name)
+        nuisance_parameters = model_config.GetNuisanceParameters()
+        if not nuisance_parameters:
+            raise RuntimeError('ERROR: Failed to load nuisance parameters')
+        if as_str:
+            return [nuis.GetName() for nuis in nuisance_parameters]                
+        else:
+            return nuisance_parameters
+
+    @staticmethod       
+    def get_global_observables(fname:str, ws_name:str, model_config_name:str, as_str=True):
+        model_config = ExtendedModel.get_model_config(fname, ws_name, model_config_name)
+        global_observables = model_config.GetGlobalObservables()
+        if as_str:
+            return [go.GetName() for go in global_observables]                
+        else:
+            return global_observables
+
+    @staticmethod       
+    def get_parameters_of_interest(fname:str, ws_name:str, model_config_name:str, as_str=True):
+        model_config = ExtendedModel.get_model_config(fname, ws_name, model_config_name)
+        pois = model_config.GetParametersOfInterest()
+        if as_str:
+            return [poi.GetName() for poi in pois]                
+        else:
+            return pois            
+
+    @staticmethod
+    def get_datasets(fname:str, ws_name:str, as_str=True):
+        ws = ExtendedModel.get_workspace(fname, ws_name)
+        if as_str:
+            return [data.GetName() for data in ws.allData()]                
+        else:
+            return [data for data in ws.allData()]  
+
+    @staticmethod
+    def get_datasets(fname:str, ws_name:str, as_str=True):
+        ws = ExtendedModel.get_workspace(fname, ws_name)
+        if as_str:
+            return [data.GetName() for data in ws.allData()]                
+        else:
+            return [data for data in ws.allData()]              
                 
                 
                 

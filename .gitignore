@@ -5,5 +5,5 @@ reference
 pulls/
 figures/
 test_command.sh
-__pycache_
+__pycache__
 notebooks

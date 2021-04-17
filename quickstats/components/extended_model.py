@@ -493,7 +493,7 @@ class ExtendedModel(object):
         return ws
 
     @staticmethod
-    def get_model_config(fname:str, ws_name:std="combWS",  model_config_name:str="ModelConfig"):
+    def get_model_config(fname:str, ws_name:str="combWS",  model_config_name:str="ModelConfig"):
         ws = ExtendedModel.get_workspace(fname, ws_name)
         model_config = ws.obj(model_config_name)
         if not model_config:

@@ -13,3 +13,5 @@ try:
     from ROOT import RooTwoSidedCBShape
 except Exception:
     pass
+
+MAX_WORKERS = 8

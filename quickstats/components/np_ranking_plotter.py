@@ -30,21 +30,22 @@ class NPRankingPlotter(object):
     _POSITION_LABEL_Y_  = 0.185
     _POSITION_LABEL_DY_ = 0.0275
     _DEFAULT_PLOT_CONFIG_ = {
-        'num_param'    : -1,
-        'threshold'    : 0.0,
-        'scale_poi'    : 1.0,
-        'scale_theta'  : 1.0,
-        'show_names'   : True,
-        'show_prefit'  : True,
-        'show_postfit' : True,
-        'relative'     : False,
-        'correlation'  : True,
-        'onesided'     : True,
-        'rank'         : True,
-        'log_level'    : 'INFO',
-        'map_param'    : '',
-        'label'        : '',
-        'poi'          : 'mu'
+        'num_param'       : -1,
+        'threshold'       : 0.0,
+        'scale_poi'       : 1.0,
+        'scale_theta'     : 1.0,
+        'show_names'      : True,
+        'show_prefit'     : True,
+        'show_postfit'    : True,
+        'show_sigma_bands': False,
+        'relative'        : False,
+        'correlation'     : True,
+        'onesided'        : True,
+        'rank'            : True,
+        'log_level'       : 'INFO',
+        'map_param'       : '',
+        'label'           : '',
+        'poi'             : 'mu'
     }
     
     _DEFAULT_IMPACT_ = {
@@ -132,6 +133,13 @@ class NPRankingPlotter(object):
                 'type'        : int,
                 'default'     : 1
             },   
+            'show_sigma_bands': {
+                'abbr'        : None,
+                'description' : 'Draw 1 and 2 sigma bands',
+                'required'    : False,
+                'type'        : int,
+                'default'     : 0
+            },           
             'relative': {
                 'abbr'        : None,
                 'description' : 'Show relative variation',
@@ -178,8 +186,8 @@ class NPRankingPlotter(object):
                 'abbr'        : 'l',
                 'description' : 'Label on plot',
                 'required'    : False,
-                'type'        : str,
-                'default'     : ""
+                'type'        : list,
+                'default'     : [""]
             },
             'out_dir': {
                 'abbr'        : 'o',
@@ -331,7 +339,7 @@ class NPRankingPlotter(object):
                 'FillStyle'        : 3001,
                 'LineWidth'        : 1,
                 'MarkerSize'       : 0
-            },
+            },                      
             'label':{
                 'Xaxis.LabelColor' : ROOT.kWhite,
                 'Xaxis.AxisColor'  : ROOT.kWhite,
@@ -391,7 +399,7 @@ class NPRankingPlotter(object):
     def setup_canvas(self):
         
         if not ROOT.gROOT.FindObject("c1"):
-            canvas = ROOT.TCanvas("c1", "c1", 1500, 2000)
+            canvas = ROOT.TCanvas("c1", "c1", 1500, 1500)
         else:
             canvas = ROOT.gROOT.FindObject("c1")
         if not ROOT.gROOT.FindObject("pad1"): 
@@ -403,7 +411,7 @@ class NPRankingPlotter(object):
             pad.SetLeftMargin(0.35)
         else:
             pad.SetLeftMargin(0.05)
-        pad.SetRightMargin(0.05)
+        pad.SetRightMargin(0.1)
         pad.SetBottomMargin(0.09)
         pad.SetTopMargin(0.09)
         
@@ -452,8 +460,9 @@ class NPRankingPlotter(object):
             
     def run_plot(self, input_dir:str, poi:str, overlay_dir:str='', num_param:int=-1, threshold:float=0.0,
                  scale_poi:float=1.0, scale_theta:float=1.0, show_names:bool=True, show_prefit:bool=True,
-                 show_postfit:bool=True, relative:bool=False, correlation:bool=True, onesided:bool=True,
-                 rank:bool=True, log_level:str="INFO", map_param:str="", label:str="", out_dir:str="./"):
+                 show_postfit:bool=True, show_sigma_bands:bool=False, relative:bool=False, 
+                 correlation:bool=True, onesided:bool=True, rank:bool=True, log_level:str="INFO", 
+                 map_param:str="", label:str="", out_dir:str="./"):
         
         data = self.extract_pull_results(input_dir, poi)
         data_overlay = None
@@ -472,6 +481,7 @@ class NPRankingPlotter(object):
                        scale_theta=scale_theta, show_names=show_names, relative=relative,
                        correlation=correlation, onesided=onesided, label=label,
                        show_prefit=show_prefit, show_postfit=show_postfit, 
+                       show_sigma_bands=show_sigma_bands,
                        log_level=log_level, map_param=map_param, poi=poi)
         
         if data_overlay:
@@ -492,6 +502,7 @@ class NPRankingPlotter(object):
             keep_indices = np.in1d(data_overlay['nuis_label'], labels_to_keep)
             for key in data_overlay:
                 data_overlay[key] = data_overlay[key][keep_indices]
+
         #return data, data_overlay
         self.create_ranking_plot(data, data_overlay, param_dict, out_dir=out_dir)
     
@@ -570,7 +581,8 @@ class NPRankingPlotter(object):
         poi_nom_up_sec, poi_nom_down_sec = NPRankingPlotter.process_impact(
             source['poi_nom_up'], source['poi_nom_down'], correlation, onesided)
         source['poi_nom_up_sec'] = poi_nom_up_sec
-        source['poi_nom_down_sec'] = poi_nom_down_sec        
+        source['poi_nom_down_sec'] = poi_nom_down_sec   
+    
         max_poi = max(max(source['poi_up']), max(source['poi_down']),
                       max(source['poi_up_sec']), max(source['poi_down_sec']))
         NPRankingPlotter.pad_default_impact(source, pad_labels)
@@ -852,14 +864,26 @@ class NPRankingPlotter(object):
             "option" : "NDC"
         }
         return plot_data
+    
+    def draw_sigma_bands(self):
+        one_sigma = ROOT.TGraph(2*NparNotStat, NuisParamValue, _1SigmaValue)
+        two_sigma = ROOT.TGraph(2*NparNotStat, NuisParamValue, _2SigmaValue)
+        two_sigma.SetFillColor(5)
+        two_sigma.SetLineColor(5)
+        two_sigma.SetMarkerColor(5)
+        one_sigma.SetFillColor(3)
+        one_sigma.SetLineColor(3)
+        one_sigma.SetMarkerColor(3)
+        two_sigma.Draw("F") 
+        one_sigma.Draw("F")
 
     def create_ranking_plot(self, data, data_overlay=None, param_dict=None, out_dir="./"):
         
         canvas, pad = self.setup_canvas()
+
         n_nuis = len(data['nuis_label'])
         plot_data = self.get_plot_data(data, data_overlay)  
-        plot_options = self.get_plot_options()
-        
+        plot_options = self.get_plot_options()  
         # format histogram for labels
         hist = StandardGraphMaker.TH2F("h_ranking", "", **plot_data['label'])
         labels = data['nuis_label'] if self.config['show_names'] else np.array([""]*n_nuis)
@@ -868,7 +892,8 @@ class NPRankingPlotter(object):
         offset = math.ceil(2 * n_nuis / 10)
         for i, label in enumerate(labels):
             hist.GetYaxis().SetBinLabel(i + offset + 1, label)
-        label_size = (1.0 / n_nuis) if (1.0 / n_nuis) < 0.02 else 0.02
+        max_label_len = max([len(label) for label in labels])
+        label_size = (0.9 / max_label_len) if (0.9 / max_label_len) < 0.02 else 0.02
         hist.SetLabelSize(label_size, "Y")
         set_attrib(hist, **plot_options['label'])
         hist.Draw("h")
@@ -877,6 +902,7 @@ class NPRankingPlotter(object):
         axis_poi = StandardGraphMaker.TGaxis(**plot_data['axis_poi'])
         axis_poi.ImportAxisAttributes(hist.GetXaxis())
         set_attrib(axis_poi, **plot_options['axis_poi'])
+        axis_poi.SetNdivisions(505)
         
         # format axis for theta
         axis_theta = StandardGraphMaker.TGaxis(**plot_data['axis_theta'])
@@ -885,11 +911,13 @@ class NPRankingPlotter(object):
         
         # format axis for labels
         axis_label = StandardGraphMaker.TGaxis(**plot_data['axis_label'], options=plot_options['axis_label'])
+    
         
-        # format line
-        line = StandardGraphMaker.TLine(options=plot_options['line'])  
-        
-        graphs_to_draw = ['shade']
+        if not self.show_sigma_bands:
+            graphs_to_draw = ['shade']
+        else:
+            graphs_to_draw = []
+            
         if self.config['show_postfit']:
             graphs_to_draw.append('poi_postfit_corr')
             graphs_to_draw.append('poi_postfit_anticorr')
@@ -915,10 +943,15 @@ class NPRankingPlotter(object):
         axis_label.Draw()
         
         # draw +-1 and 0 sigma lines for pulls
-        line.DrawLine(0., 0., 0., n_nuis);
-        line.DrawLine(1. * self.config['scale_theta'], 0., 1. * self.config['scale_theta'], n_nuis);
-        line.DrawLine(-1. * self.config['scale_theta'], 0., -1. * self.config['scale_theta'], n_nuis);
-
+        if not self.show_sigma_bands:
+            line = StandardGraphMaker.TLine(options=plot_options['line'])              
+            line.DrawLine(0., 0., 0., n_nuis)
+            line.DrawLine(1. * self.config['scale_theta'], 0., 1. * self.config['scale_theta'], n_nuis)
+            line.DrawLine(-1. * self.config['scale_theta'], 0., -1. * self.config['scale_theta'], n_nuis)
+        else:
+            self.draw_sigma_bands()
+        
+        # draw pulls
         ROOT.gStyle.SetEndErrorSize(5.0)
         if data_overlay:
             graphs_to_draw = ['one_sigma_box', 'one_sigma_box_ol', 'nuis_pulls', 'nuis_pulls_ol']
@@ -959,11 +992,11 @@ class NPRankingPlotter(object):
         label_1.DrawLatex(self._POSITION_LABEL_X_, self._POSITION_LABEL_Y_, "ATLAS")
         label_2.DrawLatex(self._POSITION_LABEL_X_ + self._POSITION_LABEL_DX_,
                               self._POSITION_LABEL_Y_, "Internal")
+        for i, l in enumerate(self.config['label']):
+            label_2.DrawLatex(self._POSITION_LABEL_X_,
+                              self._POSITION_LABEL_Y_ - (1+i) * self._POSITION_LABEL_DY_, l)  
         label_2.DrawLatex(self._POSITION_LABEL_X_,
-                              self._POSITION_LABEL_Y_ - 1 * self._POSITION_LABEL_DY_,
-                              self.config['label'])  
-        label_2.DrawLatex(self._POSITION_LABEL_X_,
-                              self._POSITION_LABEL_Y_ - 2 * self._POSITION_LABEL_DY_,
+                              self._POSITION_LABEL_Y_ - (1+len(self.config['label'])) * self._POSITION_LABEL_DY_,
                               "Rank 1 to {}".format(n_nuis))         
         
         save_name = "ranking_{}_rank_{:04d}_to_{:04d}".format(self.config['poi'], 1, n_nuis)

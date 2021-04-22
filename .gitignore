@@ -6,4 +6,4 @@ pulls/
 figures/
 test_command.sh
 __pycache__
-notebooks
+gm_notebooks

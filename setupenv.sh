@@ -27,34 +27,9 @@ if [ "$EnvironmentName" = "default" ]; #Default is python3
 then
 echo Entering default conda environment
 	export PATH=/afs/cern.ch/work/c/chlcheng/public/local/conda/miniconda/envs/ml-base/bin:$PATH
-elif [[ "$EnvironmentName" = "python2" ]];
-then
-
-echo Entering python2 conda environment
-	__conda_setup="$('/afs/cern.ch/work/c/chlcheng/public/local/conda/miniconda/bin/conda' 'shell.bash' 'hook' 2> /dev/null)"
-	if [ $? -eq 0 ]; then
-	    eval "$__conda_setup"
-	else
-	    if [ -f "/afs/cern.ch/work/c/chlcheng/public/local/conda/miniconda/etc/profile.d/conda.sh" ]; then
-	        . "/afs/cern.ch/work/c/chlcheng/public/local/conda/miniconda/etc/profile.d/conda.sh"
-	    else
-	        export PATH="/afs/cern.ch/work/c/chlcheng/public/local/conda/miniconda/bin:$PATH"
-	    fi
-	fi
-	unset __conda_setup
-
-	conda activate ml-base-py2
-
 elif [[ "$EnvironmentName" = "dev" ]];
 then
 	export PATH=/afs/cern.ch/work/c/chlcheng/public/local/conda/miniconda/envs/ml-base/bin:$PATH
 	export PATH=${DIR}/bin:${PATH}
 	export PYTHONPATH=${DIR}:${PYTHONPATH}
-fi
-
-if [ "$EnvironmentName" != "test" ];
-then
-setupATLAS
-lsetup panda
-lsetup rucio
 fi

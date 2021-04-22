@@ -6,15 +6,17 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import (MultipleLocator, FormatStrFormatter,
                                AutoMinorLocator)
 
-def format_axis_ticks(ax, x_axis=True, y_axis=True, major_length=16, minor_legnth=8):
+def format_axis_ticks(ax, x_axis=True, y_axis=True, major_length=16, minor_length=8):
     if x_axis:
-        ax.xaxis.set_minor_locator(AutoMinorLocator())
+        if ax.get_xaxis().get_scale() != 'log':
+            ax.xaxis.set_minor_locator(AutoMinorLocator())
         ax.tick_params(axis="x", which="major", direction='in', length=major_length)
-        ax.tick_params(axis="x", which="minor", direction='in', length=minor_legnth)        
+        ax.tick_params(axis="x", which="minor", direction='in', length=minor_length)        
     if y_axis:
-        ax.yaxis.set_minor_locator(AutoMinorLocator())
+        if ax.get_yaxis().get_scale() != 'log':
+            ax.yaxis.set_minor_locator(AutoMinorLocator())        
         ax.tick_params(axis="y", which="major", direction='in', length=major_length)
-        ax.tick_params(axis="y", which="minor", direction='in', length=minor_legnth) 
+        ax.tick_params(axis="y", which="minor", direction='in', length=minor_length) 
 
 def centralize_axis(ax, which='x'):
     if which == 'x':

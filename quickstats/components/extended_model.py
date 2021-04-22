@@ -114,6 +114,7 @@ class ExtendedModel(object):
     
     @staticmethod
     def get_nuisance_parameter_names(fname:str, ws_name:str, model_config_name:str):
+        ExtendedModel.load_extension()
         if not os.path.exists(fname):
             raise FileNotFoundError('workspace file {} does not exist'.format(fname))
         file = ROOT.TFile(fname) 

@@ -1,3 +1,6 @@
+import sys
+import time
+import functools
 import multiprocessing
 from concurrent.futures  import ProcessPoolExecutor
 
@@ -10,3 +13,49 @@ def parallel_run(func, *iterables, max_workers):
         result = executor.map(func, *iterables)
 
     return [i for i in result]
+
+
+def timer(func):
+    """Print the runtime of the decorated function"""
+    @functools.wraps(func)
+    def wrapper_timer(*args, **kwargs):
+        start_time = time.perf_counter()    # 1
+        value = func(*args, **kwargs)
+        end_time = time.perf_counter()      # 2
+        run_time = end_time - start_time    # 3
+        print('INFO: All jobs have finished. Total time taken: {:.3f} s'.format(run_time))
+        return value
+    return wrapper_timer
+
+def stdout_print(msg):
+    sys.__stdout__.write(msg + '\n')
+    
+def redirect_stdout(logfile_path):
+    import ROOT
+    sys.stdout = open(logfile_path, 'w')
+    ROOT.gSystem.RedirectOutput(logfile_path)
+
+def restore_stdout():
+    import ROOT
+    if sys.stdout != sys.__stdout__:
+        sys.stdout.close()
+    sys.stdout = sys.__stdout__
+    ROOT.gROOT.ProcessLine('gSystem->RedirectOutput(0);')
+
+def redirect_stdout_test(func):
+    """Redirect stdout to a log file"""
+    import ROOT
+    @functools.wraps(func)
+    def wrapper_timer(*args, **kwargs):
+        logfile_path = kwargs.get('logfile_path', None)
+        if logfile_path is not None:
+            sys.stdout = open(logfile_path, 'w')
+            ROOT.gSystem.RedirectOutput(logfile_path)
+            value = func(*args, **kwargs)
+            sys.stdout.close()
+            sys.stdout = sys.__stdout__
+            ROOT.gROOT.ProcessLine('gSystem->RedirectOutput(0);')
+            return value
+        else:
+            return func(*args, **kwargs)
+    return wrapper_timer

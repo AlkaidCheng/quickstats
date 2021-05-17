@@ -1,3 +1,4 @@
+import functools
 from concurrent.futures  import ProcessPoolExecutor
 
 import quickstats

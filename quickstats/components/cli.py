@@ -2,8 +2,8 @@ import click
 
 @click.command(name='run_pulls')
 @click.option('-i', '--input_file', required=True, help='Path to the input workspace file')
-@click.option('-w', '--workspace', default='combWS', help='Name of workspace')
-@click.option('-m', '--model_config', default='ModelConfig', help='Name of model config')
+@click.option('-w', '--workspace', default=None, help='Name of workspace. Auto-detect by default.')
+@click.option('-m', '--model_config', default=None, help='Name of model config. Auto-detect by default.')
 @click.option('-d', '--data', default='combData', help='Name of dataset')
 @click.option('-p', '--parameter', default='', help='Nuisance parameter(s) to run pulls on.'+\
                                                     'Multiple parameters are separated by commas.'+\
@@ -93,8 +93,8 @@ def plot_pulls(**kwargs):
 @click.option('--outdir', default='likelihood_scan', help='Output directory.')
 @click.option('--vmin', type=float, default=10, help='Minimum range of POI relative to the central value during likelihood calculation.')
 @click.option('--vmax', type=float, default=10, help='Maximum range of POI relative to the central value during likelihood calculation.')
-@click.option('-w', '--workspace', default='combWS', help='Name of workspace.')
-@click.option('-m', '--model_config', default='ModelConfig', help='Name of model config.')
+@click.option('-w', '--workspace', default=None, help='Name of workspace. Auto-detect by default.')
+@click.option('-m', '--model_config', default=None, help='Name of model config. Auto-detect by default.')
 @click.option('-d', '--data', default='combData', help='Name of dataset.')
 @click.option('-s', '--snapshot', default=None, help='Name of initial snapshot')
 @click.option('-r', '--profile', default="", help='Parameters to profile')
@@ -124,3 +124,12 @@ def likelihood_scan(**kwargs):
     """
     from quickstats.components.likelihood import scan_nll
     scan_nll(**kwargs)
+
+@click.command(name='compile')
+def compile_macros():
+    """
+    Compile ROOT macros
+    """
+    from quickstats.utils.root_utils import compile_macro
+    compile_macro("RooTwoSidedCBShape")
+    

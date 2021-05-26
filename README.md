@@ -55,6 +55,18 @@ The following options are available
 
 ## Plot Pulls
 
+```
+quickstats plot_pulls --help
+```
+
 ## Run Likelihood Scan
 
+```
+quickstats likelihood_scan --help
+```
+
 ## Inspect Workspace
+
+```
+quickstats inspect_ws --help
+```

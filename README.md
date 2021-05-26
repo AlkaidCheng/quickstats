@@ -17,7 +17,7 @@ quickstats compile
 
 ## Run Pulls
 ```
-quickstats run_pulls -i <input_ws_path> -d <dataset_name> -p <np_name/pattern> --poi <poi_name> --parallel <parallelization_option> -o <output_dir>
+quickstats run_pulls -i <input_ws_path> -d <dataset_name> -p <np_name/pattern> --poi <poi_name> --parallel -1 -o <output_dir>
 ```
 
 The following options are available

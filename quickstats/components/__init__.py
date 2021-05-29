@@ -4,3 +4,4 @@ from quickstats.components.extended_minimizer import ExtendedMinimizer
 from quickstats.components.extended_model import ExtendedModel
 from quickstats.components.nuisance_parameter_pull import NuisanceParameterPull
 from quickstats.components.roofit_plotter import RooFitPlotter
+from quickstats.components.nuisance_parameter_harmonizer import NuisanceParameterHarmonizer

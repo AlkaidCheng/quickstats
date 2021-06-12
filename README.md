@@ -70,3 +70,9 @@ quickstats likelihood_scan --help
 ```
 quickstats inspect_ws --help
 ```
+
+## Asymptotic CLs Limit
+
+```
+quickstats cls_limit --help
+```

@@ -31,6 +31,8 @@ Simplest way to install pyROOT is via conda
 conda install -c conda-forge ROOT
 ```
 
+# Command Line Tools
+
 ## Run Pulls
 ```
 quickstats run_pulls -i <input_ws_path> -d <dataset_name> -p <np_name/pattern> --poi <poi_name> --parallel -1 -o <output_dir>

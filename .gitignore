@@ -9,4 +9,8 @@ __pycache__
 gm_notebooks
 setup.py
 create.sh
+.__*
+*_cxx.d
+*_cxx.so
+*_cxx_ACLic*
 

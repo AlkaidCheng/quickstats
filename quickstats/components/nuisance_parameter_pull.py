@@ -99,7 +99,7 @@ class NuisanceParameterPull(object):
         start_time = time.time()
         # load model
         model = ExtendedModel(fname=input_file, ws_name=workspace,
-                              model_config_name=model_config, data_name=data, 
+                              mc_name=model_config, data_name=data, 
                               snapshot_name=snapshot, binned_likelihood=binned,
                               tag_as_measurement="pdf_", fix_cache=fix_cache, fix_multi=fix_multi)
         if fix_param:

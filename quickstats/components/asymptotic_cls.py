@@ -120,7 +120,7 @@ class AsymptoticCLs(AnalysisObject):
         if math.isnan(val):
             raise ValueError("cannot set poi to nan")
         if ( val > 0 ) and (self.poi.getMax() < val):
-            poi.setMax(2*val)
+            self.poi.setMax(2*val)
         if ( val < 0 ) and (self.poi.getMin() > val):
             self.poi.setMin(2*val)
         self.poi.setVal(val)

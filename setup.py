@@ -61,7 +61,7 @@ setuptools.setup(
     long_description=long_description,
     long_description_content_type="text/markdown",
     packages=setuptools.find_packages(),
-    package_data={'quickstats':['macros/*']},
+    package_data={'quickstats':['macros/*.cxx', 'macros/*.h']},
     classifiers=[
         "Programming Language :: Python :: 3.6",
         "Programming Language :: Python :: 3.7",
@@ -72,7 +72,9 @@ setuptools.setup(
     install_requires=[
           'numpy',
           'matplotlib',
-          'click'
+          'click',
+          'pandas',
+          'uproot'
       ],
     scripts=['bin/quickstats'],
     python_requires='>=3.6',

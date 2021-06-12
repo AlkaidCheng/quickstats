@@ -1,16 +1,26 @@
-## Setup
+# Setup
 
 Clone the repository:
 ```
 git clone ssh://git@gitlab.cern.ch:7999/clcheng/quickstats.git
 ```
 
-To setup:
+### 1. CERN User
+
+To set up from lxplus, just do
 ```
 source setup.sh
 ```
 
-For the first time:
+### 2. Genearl User
+
+To set up locally, make sure you have pyROOT 6.22+ installed, and do
+```
+pip install quickstats
+```
+### Important: First-time compilation
+
+To compile c++ dependencies, do this for first time use
 ```
 quickstats compile
 ```

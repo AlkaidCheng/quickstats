@@ -162,10 +162,10 @@ def cls_limit(**kwargs):
     """
     Tool for evaluating Asymptotic CLs limit
     """
-    from quickstats.components import AsymptoticsCLs
+    from quickstats.components import AsymptoticCLs
     outname = kwargs.pop('outname')
     save_summary = kwargs.pop('save_summary')
-    asymptotic_cls = AsymptoticsCLs(**kwargs)
+    asymptotic_cls = AsymptoticCLs(**kwargs)
     asymptotic_cls.evaluate_limits()
     asymptotic_cls.save(outname, summary=save_summary)
 

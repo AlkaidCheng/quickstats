@@ -14,7 +14,7 @@ source setup.sh
 
 ### 2. Genearl User
 
-To set up locally, make sure you have pyROOT 6.22+ installed, and do
+To set up locally, make sure you have pyROOT 6.22+ installed (using conda is recommended), and do
 ```
 pip install quickstats
 ```
@@ -23,6 +23,12 @@ pip install quickstats
 To compile c++ dependencies, do this for first time use
 ```
 quickstats compile
+```
+### Installing pyROOT
+
+Simplest way to install pyROOT is via conda
+```
+conda install -c conda-forge ROOT
 ```
 
 ## Run Pulls

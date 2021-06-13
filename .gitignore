@@ -7,7 +7,6 @@ figures/
 test_command.sh
 __pycache__
 gm_notebooks
-setup.py
 create.sh
 .__*
 *_cxx.d

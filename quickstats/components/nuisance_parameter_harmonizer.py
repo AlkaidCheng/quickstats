@@ -160,6 +160,11 @@ class NuisanceParameterHarmonizer(object):
                     names = []
                     for key, value in reference[group]['source'].items():
                         names += value['names']
+                # replace strings in old NP
+                if reference[group].get('replace', {}):
+                    for old, new in reference[group].get('replace', {}).items():
+                        for i in range(len(names)):
+                            names[i] = names[i].replace(old, new)
                 suggested_names = NuisanceParameterHarmonizer.get_suggested_names(selected, names, cutoff)
                 if suggested_names:
                     if 'names' in reference[group]:

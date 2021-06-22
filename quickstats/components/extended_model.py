@@ -147,7 +147,7 @@ class ExtendedModel(object):
                 raise RuntimeError("No workspaces found in the root file: {}".fomat(fname))
             if len(ws_names) > 1:
                 print("WARNING: Found multiple workspace instances from the root file: {}. Available workspaces"
-                      " are \"{}\". Will choose the first one by default".format(fname, ','.join(ws_names)))
+                      " are \"{}\". Will choose the first one by default".format(self.fname, ','.join(ws_names)))
             self.ws_name = ws_names[0]
 
         ws = file.Get(self.ws_name)

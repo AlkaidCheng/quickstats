@@ -17,7 +17,7 @@ class ExtendedMinimizer(object):
     _DEFAULT_MINIMIZER_OPTION_ = {
         'minimizer_type': 'Minuit2',
         'minimizer_algo': 'Migrad',        
-        'opt_const': 1,
+        'opt_const': 2,
         'verbose': 0,
         'save': 0,
         'timer': 1,

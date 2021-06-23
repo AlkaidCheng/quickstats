@@ -144,7 +144,7 @@ class ExtendedModel(object):
         if self.ws_name is None:
             ws_names = [i.GetName() for i in file.GetListOfKeys() if i.GetClassName() == 'RooWorkspace']
             if not ws_names:
-                raise RuntimeError("No workspaces found in the root file: {}".fomat(fname))
+                raise RuntimeError("No workspaces found in the root file: {}".format(self.fname))
             if len(ws_names) > 1:
                 print("WARNING: Found multiple workspace instances from the root file: {}. Available workspaces"
                       " are \"{}\". Will choose the first one by default".format(self.fname, ','.join(ws_names)))
@@ -158,7 +158,7 @@ class ExtendedModel(object):
         if self.mc_name is None:
             mc_names = [i.GetName() for i in ws.allGenericObjects() if 'ModelConfig' in i.ClassName()]
             if not mc_names:
-                raise RuntimeError("no ModelConfig object found in the workspace: {}".fomat(ws_name))
+                raise RuntimeError("no ModelConfig object found in the workspace: {}".format(ws_name))
             if len(mc_names) > 1:
                 print("WARNING: Found multiple ModelConfig instances from the workspace: {}. "
                       "Available ModelConfigs are \"{}\". "
@@ -647,6 +647,7 @@ class ExtendedModel(object):
         obs = pdf.getObservables(self.observables)        
         target_obs = obs.first()
         expected_events = pdf.expectedEvents(obs)
+        #print("INFO: Generating Asimov for pdf {}".format(pdf.GetName()))
         for i in range(target_obs.numBins()):
             target_obs.setBin(i)
             norm = pdf.getVal(obs)*target_obs.getBinWidth(i)
@@ -656,7 +657,8 @@ class ExtendedModel(object):
                       "your inputs. Obs = {}, bin = {}".format(n_events, target_obs.GetName(), i))
             elif (n_events > 0) and (n_events < 1e18):
                 asimov_data.add(self.observables, n_events)
-
+            #print("Bin: {}, Norm: {}, Expected_Events: {}, N_Events: {}".format(
+            #    i, norm, expected_events, n_events))
         if (asimov_data.sumEntries() != asimov_data.sumEntries()):
             raise RuntimeError("asimov data sum entries is nan")
         return asimov_data
@@ -692,10 +694,10 @@ class ExtendedModel(object):
         ws.saveSnapshot(tmp_nuis_name, nuis)
         if not ws.getSnapshot(nom_glob_name):
             print('INFO: Saving snapshot "{}"'.format(nom_glob_name))
-            ws.saveSnapshot("nominalGlobs", globs)
+            ws.saveSnapshot(nom_glob_name, globs)
         if not ws.getSnapshot(nom_nuis_name):
             print('INFO: Saving snapshot "{}"'.format(nom_nuis_name))
-            ws.saveSnapshot("nominalNuis", nuis)
+            ws.saveSnapshot(nom_nuis_name, nuis)
 
         if do_conditional and (poi_profile is not None):
             from quickstats.components import ExtendedMinimizer
@@ -715,9 +717,10 @@ class ExtendedModel(object):
         poi.setVal(poi_val)
         poi.setConstant(0)
 
-        for np, glob in zip(nuis_list, glob_list):        
+        for np, glob in zip(nuis_list, glob_list):
+            #print("Setting glob: {}, which had previous val: {}, to conditional val: {} of {}".format(
+            #glob.GetName(), glob.getVal(), np.getVal(), np.GetName()))
             glob.setVal(np.getVal())
-
         if do_conditional and (poi_profile is not None):
             ws.saveSnapshot(con_glob_name.format(mu=poi_profile), globs)
             ws.saveSnapshot(con_nuis_name.format(mu=poi_profile), nuis)
@@ -760,7 +763,7 @@ class ExtendedModel(object):
     def to_dataframe(args):
         import pandas as pd
         data = [{'Name':i.GetName(), 'Value':i.getVal(), "Constant":i.isConstant(), "Min":i.getMin(), "Max":i.getMax()} for i in args]
-        df = pandas.DataFrame(data)
+        df = pd.DataFrame(data)
         return df
     
     @staticmethod
@@ -774,7 +777,7 @@ class ExtendedModel(object):
         if ws_name is None:
             ws_names = [i.GetName() for i in file.GetListOfKeys() if i.GetClassName() == 'RooWorkspace']
             if not ws_names:
-                raise RuntimeError("No workspaces found in the root file: {}".fomat(fname))
+                raise RuntimeError("No workspaces found in the root file: {}".format(fname))
             if len(ws_names) > 1:
                 print("WARNING: Found multiple workspace instances from the root file: {}. Available workspaces"
                       " are \"{}\". Will choose the first one by default".format(fname, ','.join(ws_names)))
@@ -786,7 +789,7 @@ class ExtendedModel(object):
         if mc_name is None:
             mc_names = [i.GetName() for i in ws.allGenericObjects() if 'ModelConfig' in i.ClassName()]
             if not mc_names:
-                raise RuntimeError("no ModelConfig object found in the workspace: {}".fomat(ws_name))
+                raise RuntimeError("no ModelConfig object found in the workspace: {}".format(ws_name))
             if len(mc_names) > 1:
                 print("WARNING: Found multiple ModelConfig instances from the workspace: {}. "
                       "Available ModelConfigs are \"{}\". "

@@ -97,7 +97,7 @@ class AsymptoticCLs(AnalysisObject):
         
         self.load_extension()
         self.LimitTool = ROOT.AsymptoticCLsTool(1 - self.CL, precision, do_tilde)
-
+     
     @staticmethod
     def load_extension():
         try:
@@ -270,7 +270,7 @@ class AsymptoticCLs(AnalysisObject):
                 self.do_predictive_fit(nll, mu_pre2, mu_pre, mu_guess)
             else:
                 self.load_nll_snapshot(asimov_0_nll, mu_pre)
-            qmu = self.get_qmu(nll, mu_guess)
+            qmu = self.get_qmu(nll, mu_guess)        
             sigma_guess = self.LimitTool.getSigma(mu_guess, mu_hat, qmu)
             self.save_nll_snapshot(nll, mu_guess)
             
@@ -475,7 +475,7 @@ class AsymptoticCLs(AnalysisObject):
         
         self.save_snapshot(self.nom_glob_name, target="globs")
         self.save_snapshot(self.nom_nuis_name, target="nuis")
-
+        
         asimov_data_0 = self.model.generate_asimov(self.poi.GetName(), poi_val=0,
                                                    do_conditional=not self.do_blind,
                                                    poi_profile=0, dataset=self.data)

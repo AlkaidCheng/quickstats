@@ -55,6 +55,7 @@ class AnalysisObject(object):
             nll_commands.append(ROOT.RooFit.Constrain(self.model.nuisance_parameters))
             nll_commands.append(ROOT.RooFit.GlobalObservables(self.model.global_observables))
             nll_commands.append(ROOT.RooFit.ConditionalObservables(self.model.model_config.GetConditionalObservables()))
+            #nll_commands.append(ROOT.RooFit.ExternalConstraints(ROOT.RooArgSet()))
         
         minimize_options = {
             'minimizer_type'   : minimizer_type,

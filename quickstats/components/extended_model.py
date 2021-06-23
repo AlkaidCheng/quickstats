@@ -657,8 +657,7 @@ class ExtendedModel(object):
                       "your inputs. Obs = {}, bin = {}".format(n_events, target_obs.GetName(), i))
             elif (n_events > 0) and (n_events < 1e18):
                 asimov_data.add(self.observables, n_events)
-            #print("Bin: {}, Norm: {}, Expected_Events: {}, N_Events: {}".format(
-            #    i, norm, expected_events, n_events))
+
         if (asimov_data.sumEntries() != asimov_data.sumEntries()):
             raise RuntimeError("asimov data sum entries is nan")
         return asimov_data
@@ -718,9 +717,8 @@ class ExtendedModel(object):
         poi.setConstant(0)
 
         for np, glob in zip(nuis_list, glob_list):
-            #print("Setting glob: {}, which had previous val: {}, to conditional val: {} of {}".format(
-            #glob.GetName(), glob.getVal(), np.getVal(), np.GetName()))
             glob.setVal(np.getVal())
+
         if do_conditional and (poi_profile is not None):
             ws.saveSnapshot(con_glob_name.format(mu=poi_profile), globs)
             ws.saveSnapshot(con_nuis_name.format(mu=poi_profile), nuis)

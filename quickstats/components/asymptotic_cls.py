@@ -26,7 +26,7 @@ class AsymptoticCLs(AnalysisObject):
     
     def __init__(self, filename:str, poi_name:str=None, data_name:str='combData', 
                  CL:float=0.95, precision:float=0.005, do_tilde:bool=True,
-                 do_better_bands:bool=True, use_predictive_fit:bool=False,
+                 do_better_bands:bool=True, predictive_fit:bool=False,
                  better_negative_bands:bool=False, do_blind:bool=True,
                  binned_likelihood:bool=True, fix_param:str='', profile_param:str='',
                  ws_name:Optional[str]=None, mc_name:Optional[str]=None,
@@ -74,7 +74,7 @@ class AsymptoticCLs(AnalysisObject):
         self.CL = CL
         self.precision = precision
         self.do_tilde = do_tilde
-        self.use_predictive_fit = use_predictive_fit
+        self.use_predictive_fit = predictive_fit
         self.do_better_bands = do_better_bands
         self.better_negative_bands = better_negative_bands
         self.direction = 1
@@ -191,6 +191,8 @@ class AsymptoticCLs(AnalysisObject):
 
     def do_predictive_fit(self, nll:"ROOT.RooNLLVar", mu1:float, mu2:float, mu:float):
         if (abs(mu2-mu) < self.direction*mu*self.precision*4):
+            print("ERROR:ERROR: NONONONOONONONONONO")
+            print(abs(mu2-mu), self.direction*mu*self.precision*4)
             self.load_nll_snapshot(nll, mu2)
             return None
         if not self.nuis:
@@ -203,6 +205,7 @@ class AsymptoticCLs(AnalysisObject):
         theta_mu2 = np.array([v.getVal() for v in self.nuis])
         m = (theta_mu2 - theta_mu1)/(mu2-mu1)
         theta_extrap = m*mu + theta_mu2 - m*mu2
+        print("ERROR:ERROR: TEST TEST")
         for i, param in enumerate(self.nuis):
             param.setVal(theta_extrap[i])
             

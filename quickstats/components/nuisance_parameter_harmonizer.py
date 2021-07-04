@@ -200,12 +200,18 @@ class NuisanceParameterHarmonizer(object):
         flattened_mappings.update({np:None for np in unknown_nuis})
         return flattened_mappings
     
+    @staticmethod
+    def get_sorted_dict(d):
+        keys = sorted(list(d))
+        return {k:d[k] for k in keys}
+    
     def harmonize(self, ws_paths, outfile=None):
         if isinstance(ws_paths, str):
             ws_paths = [ws_paths]
         timely_info('Harmonizing collective workspace files', ','.join(ws_paths))
         nuis_names = NuisanceParameterHarmonizer.get_nuiance_parameter_names_collection(ws_paths)
         harmonize_map = self.get_harmonize_map(nuis_names)
+        harmonize_map = NuisanceParameterHarmonizer.get_sorted_dict(harmonize_map)
         if outfile is not None:
             json.dump(harmonize_map, open(outfile, 'w'), indent=2)
         return harmonize_map
@@ -244,6 +250,7 @@ class NuisanceParameterHarmonizer(object):
         config = json.load(open(input_config_path))
         input_paths = NuisanceParameterHarmonizer.get_input_paths(config, base_path)
         harmonize_map = self._harmonize_multi_input(input_paths)
+        harmonize_map = NuisanceParameterHarmonizer.get_sorted_dict(harmonize_map)
         if outfile is not None:
             json.dump(harmonize_map, open(outfile, 'w'), indent=2)
             timely_info('Saved rename output as ', outfile)

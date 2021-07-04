@@ -441,9 +441,10 @@ class ExtendedModel(object):
         return self._unfold_constraints(source, self.observables, self.nuisance_parameters, threshold=threshold)
     
     @staticmethod
-    def _pair_nuis_and_glob_obs(constraint_set:ROOT.RooArgSet, globs:ROOT.RooArgSet, nuis:ROOT.RooArgSet):
+    def _pair_constraints(constraint_set:ROOT.RooArgSet, globs:ROOT.RooArgSet, nuis:ROOT.RooArgSet):
         nuis_list = []
         glob_list = []
+        pdf_list = []
         for pdf in constraint_set:
             target_np   = None
             target_glob = None
@@ -477,11 +478,24 @@ class ExtendedModel(object):
                 continue
             nuis_list.append(target_np)
             glob_list.append(target_glob)
-        return nuis_list, glob_list
+            pdf_list.append(pdf)
+        return nuis_list, glob_list, pdf_list
     
     def pair_nuis_and_glob_obs(self):
         constraint_set = self.unfold_constraints()
-        return self._pair_nuis_and_glob_obs(constraint_set, self.global_observables, self.nuisance_parameters)
+        nuis_list, glob_list, _ = self._pair_constraints(constraint_set, self.global_observables, self.nuisance_parameters)
+        return nuis_list, glob_list
+
+    def pair_constraints(self, to_str=False):
+        constraint_set = self.unfold_constraints()
+        nuis_list, glob_list, pdf_list = self._pair_constraints(constraint_set, self.global_observables, self.nuisance_parameters)
+        if to_str:
+            nuis_names = [i.GetName() for i in nuis_list]
+            glob_names = [i.GetName() for i in nuis_list]
+            pdf_names  = [i.GetName() for i in pdf_list]
+            size = len(nuis_names)
+            return [(pdf_names[i], nuis_names[i], glob_names[i]) for i in range(size)]
+        return nuis_list, glob_list, pdf_list 
     
     def get_all_constraints(self):
         all_constraints = ROOT.RooArgSet()

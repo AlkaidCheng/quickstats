@@ -491,7 +491,7 @@ class ExtendedModel(object):
         nuis_list, glob_list, pdf_list = self._pair_constraints(constraint_set, self.global_observables, self.nuisance_parameters)
         if to_str:
             nuis_names = [i.GetName() for i in nuis_list]
-            glob_names = [i.GetName() for i in nuis_list]
+            glob_names = [i.GetName() for i in glob_list]
             pdf_names  = [i.GetName() for i in pdf_list]
             size = len(nuis_names)
             return [(pdf_names[i], nuis_names[i], glob_names[i]) for i in range(size)]

@@ -136,14 +136,27 @@ class NuisanceParameterHarmonizer(object):
     def get_mappings(nuis_names, reference):
         mappings = {}
         for group in reference:
+            # rename by custom mapping
+            custom_map = reference[group].get('map', None)
+            if custom_map is not None:
+                temp = {}
+                for old_name, new_name in custom_map.items():
+                    if old_name in nuis_names:
+                        temp[old_name] = new_name
+                if temp:
+                    mappings[group] = temp
+                continue
+                        
             selected = []
             # NPs that match a pattern with exclusion
             selected += NuisanceParameterHarmonizer.filter_nuis(nuis_names, reference[group].get('pattern', None), 
-                                                          reference[group].get('exclude', None))
+                        reference[group].get('exclude', None), exact=False)
             # NPs that match exactly
-            selected += NuisanceParameterHarmonizer.filter_nuis(nuis_names, reference[group].get('match', None))
+            selected += NuisanceParameterHarmonizer.filter_nuis(nuis_names, reference[group].get('match', None),
+                        exact=True)
             if not selected:
                 continue
+            # rename by reformatting
             if ('source' not in reference[group]) and ('names' not in reference[group]):
                 format_str = reference[group].get('format', '{NAME}')
                 mappings[group] = {}
@@ -155,6 +168,7 @@ class NuisanceParameterHarmonizer(object):
                     # format new NP name
                     new_name = format_str.format(NAME=new_name)
                     mappings[group][old_name] = new_name
+            # rename by matching suggestions
             else:
                 cutoff = reference[group].get('cutoff', 0.6)
                 if 'names' in reference[group]:

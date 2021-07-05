@@ -72,6 +72,7 @@ def run_pulls(**kwargs):
 @click.option('-o', '--outname', default='ranking', help='Output file name prefix')
 @click.option('--style', default='default', help='Plotting style. Built-in styles are "default" and "trex".'+\
                                                  'Specify path to yaml file to set custom plotting style.')
+@click.option('--fix_axis_scale/--free_axis_scale', default=True, help='Fix the axis scale across all ranking plots')
 def plot_pulls(**kwargs):
     """
     Tool for plotting NP pulls and impact rankings

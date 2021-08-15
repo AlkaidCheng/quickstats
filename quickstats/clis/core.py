@@ -179,7 +179,7 @@ def compile_macros(macros):
     """
     from quickstats.utils.root_utils import compile_macro
     if macros is None:
-        macros = ["RooTwoSidedCBShape", "AsymptoticCLsTool", "RooDataSetObjects"]
+        macros = ["RooTwoSidedCBShape", "AsymptoticCLsTool", "RooFitObjects"]
     else:
         macros = macros.split(',')
     for macro in macros:

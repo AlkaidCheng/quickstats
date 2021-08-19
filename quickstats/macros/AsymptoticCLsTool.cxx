@@ -145,7 +145,7 @@ double AsymptoticCLsTool::getQmu95(const double &sigma, const double &mu, const 
 {
     double qmu95 = 0;
     //no sane man would venture this far down into |mu/sigma|
-    double target_N = ROOT::Math::gaussian_cdf(1 - targetCLs_, 1);
+    double target_N = ROOT::Math::gaussian_quantile(1 - targetCLs_, 1);
     if (fabs(mu / sigma) < 0.25 * target_N)
     {
         qmu95 = 5.83 / target_N;

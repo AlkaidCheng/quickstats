@@ -97,7 +97,14 @@ Double_t RooTwoSidedCBShape::gaussianIntegral(Double_t tmin, Double_t tmax) cons
 //_____________________________________________________________________________
 Double_t RooTwoSidedCBShape::powerLawIntegral(Double_t tmin, Double_t tmax, Double_t alpha, Double_t n) const
 {
+  // Implement protection for n = 1 from RooCBShape.cxx
+  bool useLog = false;
+  if( fabs(n-1.0) < 1.0e-05 ) useLog = true;
+  
   Double_t a = exp(-0.5*alpha*alpha);
   Double_t b = n/alpha - alpha;
+
+  if( useLog ) return a * TMath::Power(n/alpha, n) * ( log( b-tmin ) - log( b-tmax ) );
   return a/(1 - n)*( (b - tmin)/(TMath::Power(alpha/n*(b - tmin), n)) - (b - tmax)/(TMath::Power(alpha/n*(b - tmax), n)) );
 }
+

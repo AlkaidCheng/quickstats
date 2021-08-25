@@ -33,7 +33,7 @@ class AsymptoticCLs(AnalysisObject):
                  snapshot_name:Optional[str]=None, timer:bool=False,
                  minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', 
                  eps:float=1.0, strategy:int=1, print_level:int=-1, 
-                 num_cpu:int=1, offset:bool=True, optimize:bool=True,
+                 num_cpu:int=1, offset:bool=True, optimize:int=2,
                  fix_cache:bool=True, fix_multi:bool=True, max_calls:int=-1,
                  max_iters:int=-1, constrain_nuis:bool=True, batch_mode:bool=False,
                  int_bin_precision:float=-1., **kwargs):

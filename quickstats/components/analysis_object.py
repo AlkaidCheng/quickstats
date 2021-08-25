@@ -78,3 +78,5 @@ class AnalysisObject(object):
         minimizer.configure(nll_commands=nll_commands, **minimize_options)
         
         self.minimizer = minimizer
+        self.minimize_options = minimizer_options
+        self.nll_commands     = nll_commands        

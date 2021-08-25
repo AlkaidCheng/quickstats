@@ -188,7 +188,7 @@ class AsymptoticCLs(AnalysisObject):
         self.poi.setConstant(is_const)
         qmu = 2*(nll_value - nll_muhat)
         if qmu < 0 :
-            raise RuntimeError("qmu is negative which means the globally minimized"
+            raise RuntimeError("qmu is negative which means the globally minimized "
                                "NLL is larger then the NLL of interest")
         return qmu
 

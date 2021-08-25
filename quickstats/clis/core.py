@@ -153,7 +153,7 @@ def likelihood_scan(**kwargs):
 @click.option('-t', '--minimizer_type', default="Minuit2", help='Minimizer type')
 @click.option('-a', '--minimizer_algo', default="Migrad", help='Minimizer algorithm')
 @click.option('-e', '--eps', type=float, default=1.0, help='Convergence criterium')
-@click.option('--strategy', type=int, default=0, help='Default minimization strategy')
+@click.option('--strategy', type=int, default=1, help='Default minimization strategy')
 @click.option('--print_level', type=int, default=-1, help='Minimizer print level')
 @click.option('--timer/--no_timer', default=False, help='Enable minimizer timer')
 @click.option('-c', '--num_cpu', type=int, default=1, help='Number of CPUs to use per parameter')

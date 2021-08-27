@@ -37,7 +37,7 @@ class ExtendedModel(object):
     
     def __init__(self, fname:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None,
                  data_name:str="combData", snapshot_name:Optional[str]=None,
-                 binned_likelihood:bool=True, tag_as_measurement:str="pdf_",
+                 binned_likelihood:bool=True, tag_as_measurement:Optional[str]=None,
                  fix_cache:bool=True, fix_multi:bool=True, interpolation_code:int=-1,
                  load_extension:bool=True, verbosity:Union[int, str]="INFO"):
         self.fname = fname
@@ -115,9 +115,13 @@ class ExtendedModel(object):
     def activate_binned_likelihood(ws):
         _PRINT_.info('INFO: Activating binned likelihood evaluation')
         for component in ws.components():
-            if (component.IsA() == ROOT.RooRealSumPdf.Class()):
+            try:
+                flag = (component.IsA() == ROOT.RooRealSumPdf.Class())
+            except:
+                flag = (component.ClassName() == "RooRealSumPdf")
+            if (flag):
                 component.setAttribute('BinnedLikelihood')
-                _PRINT_.info('INFO: Activated binned likelihood attribute for {}'.format(component.GetName()))
+                _PRINT_.info('INFO: Activated binned likelihood attribute for {}'.format(component.GetName()))                
         return None
                           
     @staticmethod
@@ -125,7 +129,11 @@ class ExtendedModel(object):
         _PRINT_.info('INFO: Activating measurements to reduce memory consumption')
         for component in ws.components():
             name = component.GetName()
-            if ((component.IsA() == ROOT.RooAddPdf.Class()) and condition(name)):
+            try:
+                flag = (component.IsA() == ROOT.RooAddPdf.Class())
+            except:
+                flag = (component.ClassName() == "RooAddPdf")
+            if flag and condition(name):
                 component.setAttribute('MAIN_MEASUREMENT')
                 _PRINT_.info('INFO: Activated main measurement attribute for {}'.format(name))
         return None

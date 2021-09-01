@@ -1,3 +1,5 @@
+import os
+import json
 import click
 
 @click.command(name='run_pulls')
@@ -210,4 +212,45 @@ def harmonize_np(ws_files, reference, input_config_path, base_path, outfile):
     if len(ws_files) > 0:
         harmonizer.harmonize(ws_files, outfile=outfile)
     elif (input_config_path is not None):
-        harmonizer.harmonize_multi_input(input_config_path, base_path, outfile=outfile) 
+        harmonizer.harmonize_multi_input(input_config_path, base_path, outfile=outfile)
+        
+        
+@click.command(name='generate_asimov')
+@click.option('-i', '--input_file', required=True, help='Path to the input workspace file.')
+@click.option('-o', '--output_file', required=True, help='Name of the output workspace containing the '
+                                                         'generated asimov dataset.')
+@click.option('-p', '--poi', required=True, help='Name of the parameter of interest (POI).')
+@click.option('--poi_val', type=float, required=True,
+              help='Generate asimov data with POI set at the specified value.')
+@click.option('--poi_profile', type=float, default=None,
+              help='Perform NP profiling with POI set at the specified value.')
+@click.option('--conditional_mle/--undonditional_mle', default=True, show_default=True,
+              help='Perform conditional maximum likelihood estimation. This option is effective '
+                   'only if poi_profile is specified. If True, best-fit values are obtained for '
+                   'mu = poi_profile. If False, the overal best-fit values are obtained.')
+@click.option('--asimov_name', default="asimovData_{mu}", show_default=True,
+              help='Name of the generated asimov dataset.')
+@click.option('-d', '--data', default='combData', show_default=True,
+              help='Name of the dataset used in NP profiling.')
+@click.option('-c', '--configuration', default=None,
+              help='Path to the json configuration file containing'
+                   ' the minimizer options for NP profiling.')
+def generate_asimov(**kwargs):
+    """
+    Generate Asimov dataset
+    """
+    input_filename = kwargs.pop("input_file")
+    output_filename = kwargs.pop("output_file")
+    if os.path.abspath(input_filename) == os.path.abspath(output_filename):
+        raise ValueError("output workspace file name cannnot be the same as the input workspace file name")
+    from quickstats.components import AnalysisObject
+    config_file = kwargs.pop("configuration")
+    if config_file is not None:
+        config = json.load(open(config_file, 'r'))
+    else:
+        config = {}
+    data_name = kwargs.pop("data")
+    kwargs['poi_name'] = kwargs.pop("poi")
+    task = AnalysisObject(filename=input_filename, data_name=data_name, **config)
+    task.model.generate_asimov(**kwargs)
+    task.model.save(output_filename)

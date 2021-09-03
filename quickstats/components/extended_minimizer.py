@@ -36,7 +36,7 @@ class ExtendedMinimizer(object):
         'n_sigma': 1,
         'precision': 1,
         'default_strategy': 1,
-        'print_level': -1   
+        'print_level': -1
     }
     
     _DEFAULT_NLL_OPTION_ = {

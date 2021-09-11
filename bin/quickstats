@@ -2,7 +2,8 @@
 
 import click
 from quickstats.clis.core import (run_pulls, plot_pulls, likelihood_scan, compile_macros, 
-                                  harmonize_np, cls_limit, generate_asimov)
+                                  harmonize_np, cls_limit, generate_asimov, 
+                                  generate_standard_asimov)
 from quickstats.clis.inspect_ws import inspect_ws
 
 @click.group()
@@ -18,4 +19,5 @@ if __name__ == "__main__":
     cli.add_command(cls_limit)
     cli.add_command(harmonize_np)
     cli.add_command(generate_asimov)
+    cli.add_command(generate_standard_asimov)
     cli()

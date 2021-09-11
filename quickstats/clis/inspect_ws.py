@@ -20,6 +20,7 @@ def get_ws_attributes(attrib_name, input_file, ws_name, mc_name, output_file=Non
     if attrib_func is None:
         raise ValueError('invalid workspace attribute {}'.format(attrib_name))
     attributes = attrib_func(input_file, ws_name, mc_name)
+    attributes = sorted(attributes)
     if output_file is None:
         print(attributes)
     else:

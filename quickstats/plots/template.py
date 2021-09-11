@@ -6,7 +6,7 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import (MultipleLocator, FormatStrFormatter,
                                AutoMinorLocator)
 
-COLOR_PALLETE = ['#000000', '#F2385A', '#4AD9D9', '#FDC536', '#125125', '#E88EED']
+COLOR_PALLETE = ['#000000', '#F2385A', '#4AD9D9', '#FDC536', '#125125', '#E88EED', '#B68D40']
 
 
 PLOT_STYLES = {
@@ -164,5 +164,5 @@ def plot_distributions(data, xlabel='', ylabel='',
     format_axis_ticks(ax, major_length=14, minor_length=7, width=1.3, labelsize=base_size*1.4)
     if atlas_label:
         draw_ATLAS_label(ax, fontsize=base_size*1.8)
-    ax.legend(fontsize=base_size*1.5)
+    ax.legend(fontsize=base_size*1.2)
     return plt

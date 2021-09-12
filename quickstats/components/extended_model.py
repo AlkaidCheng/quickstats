@@ -526,7 +526,8 @@ class ExtendedModel(object):
         return nuis_list, glob_list, pdf_list
     
     def get_constrained_nuisance_parameters(self):
-        constrained_nuis, _, _ = self.pair_constraints()
+        nuis_list, _, _ = self.pair_constraints()
+        constrained_nuis = list(set(nuis_list) & set(self.nuisance_parameters))
         return constrained_nuis
     
     def get_unconstrained_nuisance_parameters(self):

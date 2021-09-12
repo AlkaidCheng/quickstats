@@ -8,7 +8,7 @@ import sys
 import math
 import logging
 import fnmatch
-from typing import List, Optional, Union, Dict
+from typing import List, Optional, Union, Dict, Set
 
 import numpy as np
 
@@ -469,13 +469,34 @@ class ExtendedModel(object):
         return self._unfold_constraints(source, self.observables, self.nuisance_parameters, threshold=threshold)
     
     @staticmethod
+    def unfold_components(target, source:Set[ROOT.RooAbsArg]):
+        source_set = set(source)
+        result = ROOT.RooArgSet()
+        if target in source_set:
+            result.add(target)
+        components = None
+        if isinstance(target, ROOT.RooAbsPdf):
+            components = target.getComponents()
+            components.remove(target)
+        elif isinstance(target, ROOT.RooProduct):
+            components = target.components()
+        if (components is not None) and components.getSize():
+            for component in components:
+                unfolded_components = ExtendedModel.unfold_components(component, source)
+                result.add(unfolded_components)
+        return result
+    
+    @staticmethod
     def _pair_constraints(constraint_set:ROOT.RooArgSet, globs:ROOT.RooArgSet, nuis:ROOT.RooArgSet):
         nuis_list = []
         glob_list = []
         pdf_list = []
+        from pdb import set_trace
+        nuis_set = set(nuis)
         for pdf in constraint_set:
             target_np   = None
             target_glob = None
+            """
             components = pdf.getComponents()
             components.remove(pdf)
             if components.getSize():
@@ -494,15 +515,26 @@ class ExtendedModel(object):
                     if pdf.dependsOn(np):
                         target_np = np
                         break
+            """
+            unfolded_nuis = ExtendedModel.unfold_components(pdf, set(nuis))
+            if not unfolded_nuis:
+                for np in nuis:
+                    if pdf.dependsOn(np):
+                        target_np = np
+                        break
+            elif len(unfolded_nuis) > 1:
+                raise RuntimeError("failed to isolate proper nuisance parameter")
+            else:
+                target_np = unfolded_nuis.first()
             if not target_np:
-                _PRINT_.warning('WARNING: Could not find nuisance parameter for the constrain: {}'.format(pdf.GetName()))
+                _PRINT_.warning('WARNING: Could not find nuisance parameter for the constraint: {}'.format(pdf.GetName()))
                 continue
             for glob in globs:
                 if pdf.dependsOn(glob):
                     target_glob = glob
                     break
             if not target_glob:
-                _PRINT_.warning('WARNING: Could not find global observable for the constrain: {}'.format(pdf.GetName()))
+                _PRINT_.warning('WARNING: Could not find global observable for the constraint: {}'.format(pdf.GetName()))
                 continue
             nuis_list.append(target_np)
             glob_list.append(target_glob)

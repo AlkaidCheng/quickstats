@@ -286,19 +286,7 @@ def generate_asimov(**kwargs):
     task = AnalysisObject(filename=input_filename, data_name=data_name, **config)
     task.model.generate_asimov(**kwargs)
     task.model.save(output_filename)
-    
-    
-"""
-'\bTypes of asimov dataset to generate separated by commas. They include\n'
-                   '0: fit with POI fixed to 0\n'
-                   '1: fit with POI fixed to 1\n'
-                   '2: fit with POI free\n'
-                   '3: fit with POI and constrained NP fixed to 0\n'
-                   '4: fit with POI fixed to 1 and constrained NP fixed to 0\n'
-                   '5: fit with POI free and constrained NP fixed to 0\n'
-                   '-1: nominal NP with POI set to 0\n'
-                   '-2: nominal NP with POI set to 1\n'
-"""  
+
 
 @click.command(name='generate_standard_asimov')
 @click.option('-i', '--input_file', 'filename', required=True, 
@@ -314,10 +302,10 @@ def generate_asimov(**kwargs):
               help='\b\nTypes of asimov dataset to generate separated by commas.\n'
                    '\b 0: fit with POI fixed to 0\n'
                    '\b 1: fit with POI fixed to 1\n'
-                   '\b 2: fit with POI free\n'
+                   '\b 2: fit with POI free and set POI to 1 after fit\n'
                    '\b 3: fit with POI and constrained NP fixed to 0\n'
                    '\b 4: fit with POI fixed to 1 and constrained NP fixed to 0\n'
-                   '\b 5: fit with POI free and constrained NP fixed to 0\n'
+                   '\b 5: fit with POI free and constrained NP fixed to 0 and set POI to 1 after fit\n'
                    '\b -1: nominal NP with POI set to 0\n'
                    '\b -2: nominal NP with POI set to 1\n')
 def generate_standard_asimov(**kwargs):

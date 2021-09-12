@@ -470,9 +470,8 @@ class ExtendedModel(object):
     
     @staticmethod
     def unfold_components(target, source:Set[ROOT.RooAbsArg]):
-        source_set = set(source)
         result = ROOT.RooArgSet()
-        if target in source_set:
+        if target in source:
             result.add(target)
         components = None
         if isinstance(target, ROOT.RooAbsPdf):
@@ -496,6 +495,7 @@ class ExtendedModel(object):
         for pdf in constraint_set:
             target_np   = None
             target_glob = None
+            # old method (not getting correct nuis)
             """
             components = pdf.getComponents()
             components.remove(pdf)
@@ -526,6 +526,7 @@ class ExtendedModel(object):
                 raise RuntimeError("failed to isolate proper nuisance parameter")
             else:
                 target_np = unfolded_nuis.first()
+            
             if not target_np:
                 _PRINT_.warning('WARNING: Could not find nuisance parameter for the constraint: {}'.format(pdf.GetName()))
                 continue
@@ -558,14 +559,27 @@ class ExtendedModel(object):
         return nuis_list, glob_list, pdf_list
     
     def get_constrained_nuisance_parameters(self):
-        nuis_list, _, _ = self.pair_constraints()
-        constrained_nuis = list(set(nuis_list) & set(self.nuisance_parameters))
+        constrained_nuis, _, _ = self.pair_constraints()
         return constrained_nuis
     
     def get_unconstrained_nuisance_parameters(self):
         constrained_nuis = self.get_constrained_nuisance_parameters()
         unconstrained_nuis = list(set(self.nuisance_parameters) - set(constrained_nuis))
-        return unconstrained_nuis    
+        return unconstrained_nuis
+    
+    def set_constrained_nuisance_parameters_to_nominal(self, set_constant:bool=False):
+        constrained_nuis, _, constrain_pdf = self.pair_constraints()
+        for nuis, pdf in zip(constrained_nuis, constrain_pdf):
+            pdf_class = pdf.ClassName()
+            if pdf_class in ["RooGaussian", "RooBifurGauss"]:
+                nuis.setVal(0)
+            elif pdf_class == "RooPoisson":
+                nuis.setVal(1)
+            else:
+                raise RuntimeError(f"constraint term `{pdf.GetName()}` has unsupported type `{pdf_class}`")
+        if set_constant:
+            for nuis in constrained_nuis:
+                nuis.setConstant(1)
     
     def get_all_constraints(self):
         all_constraints = ROOT.RooArgSet()
@@ -724,7 +738,7 @@ class ExtendedModel(object):
         for c, d in pdf_dict.items():
             pdfmap.keepalive.append(d)
             pdfmap.insert(pdfmap.begin(), ROOT.std.pair("const string, RooAbsPdf*")(c, d))
-        return pdfmap    
+        return pdfmap
     
     def generate_asimov_from_pdf(self, name:str="asimovData", pdf:Optional["ROOT.RooAbsPdf"]=None,
                                  obs_and_weight:Optional[Union["ROOT.RooArgSet",str]]=None, 
@@ -771,6 +785,18 @@ class ExtendedModel(object):
         if (asimov_data.sumEntries() != asimov_data.sumEntries()):
             raise RuntimeError("asimov data sum entries is nan")
         return asimov_data
+    
+    def match_globs(self):
+        nuis_list, globs_list, pdf_list = self.pair_constraints()
+        for nuis, globs, pdf in zip(nuis_list, globs_list, pdf_list):
+            pdf_class = pdf.ClassName()
+            if pdf_class in ["RooGaussian", "RooBifurGauss"]:
+                globs.setVal(nuis.getVal())
+            elif pdf_class == "RooPoisson":
+                globs.setVal(nuis.getVal()*globs.getVal())
+            else:
+                raise RuntimeError(f"constraint term `{pdf.GetName()}` has unsupported type `{pdf_class}`")
+            _PRINT_.debug("set glob {} to val {}".format(globs.GetName(), globs.getVal()))
 
     def generate_asimov(self, poi_name:str, poi_val:Optional[float]=None, 
                         poi_profile:Optional[float]=None,
@@ -883,10 +909,7 @@ class ExtendedModel(object):
             if constraint_option == 0:
                 pass
             elif constraint_option == 1:
-                constrained_nuis = self.get_constrained_nuisance_parameters()
-                for nuis in constrained_nuis:
-                    nuis.setVal(0)
-                    nuis.setConstant(1)
+                self.set_constrained_nuisance_parameters_to_nominal()
             else:
                 raise ValueError(f"unsupported constraint option: {constraint_option}")
             if isinstance(nll_options, dict):
@@ -910,10 +933,18 @@ class ExtendedModel(object):
         poi_val = poi.getVal()
         
         # match values of global observables to the corresponding NPs
+        
+        if modify_globs:
+            self.match_globs()
+        
+        
+        """
         if modify_globs:
             constrained_nuis, constrained_globs = self.pair_nuis_and_glob_obs()
             for np, glob in zip(constrained_nuis, constrained_globs):
                 glob.setVal(np.getVal())
+                _PRINT_.debug("set glob {} to val {}".format(glob.GetName(), glob.getVal()))
+        """
 
         if do_fit:
             ws.saveSnapshot(con_glob_name.format(mu=poi_profile), all_globs)

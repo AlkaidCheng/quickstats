@@ -804,6 +804,7 @@ class ExtendedModel(object):
                         modify_globs:bool=True,
                         do_import:bool=True,
                         asimov_name:Optional[str]=None,
+                        asimov_snapshot:Optional[str]=None,
                         channel_asimov_name:Optional[str]=None,
                         dataset:Optional["ROOT.RooDataSet"]=None,
                         constraint_option:int=0,
@@ -850,6 +851,9 @@ class ExtendedModel(object):
                     Name of the generated asimov dataset. If None, defaults to "asimovData_{mu}" where
                     `{mu}` will be replaced by the value of `poi_val`. Other keywords are: `{mu_cond}`
                     which is the the value of `poi_profile`.
+                asimov_snapshot: (Optional) str
+                    Name of the snapshot taken right after asimov data generation. If None, no snapshot
+                    will be saved.
                 channel_asimov_name: (Optional) str
                     Name of the asimov dataset in each category of a simultaneous pdf. If None,
                     defaults to "combAsimovData_{label}" where `{label}` will be replaced by the
@@ -980,6 +984,10 @@ class ExtendedModel(object):
         if do_import:
             getattr(ws, "import")(asimov_data)
             _PRINT_.info(f'INFO: Generated Asimov Dataset `{asimov_data_name}`')
+            
+        if asimov_snapshot is not None:
+            _PRINT_.info('INFO: Saving snapshot "{}"'.format(asimov_snapshot))
+            ws.saveSnapshot(asimov_snapshot, self.workspace.allVars())
         
         # load back a snapshot of all varaible's initial states
         ws.loadSnapshot(nom_vars_name)

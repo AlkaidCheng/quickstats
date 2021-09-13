@@ -19,7 +19,7 @@ class TXMLElement(ET.Element):
         xml_element = cls(tag, attrib)
         xml_element.text = source['text']
         for sub_element in source:
-            xml_element.append(cls.from_dict(child))
+            xml_element.append(cls.from_dict(sub_element))
         
         return xml_element
     

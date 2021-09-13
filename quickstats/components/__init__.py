@@ -7,3 +7,4 @@ from quickstats.components.nuisance_parameter_pull import NuisanceParameterPull
 from quickstats.components.roofit_plotter import RooFitPlotter
 from quickstats.components.nuisance_parameter_harmonizer import NuisanceParameterHarmonizer
 from quickstats.components.asymptotic_cls import AsymptoticCLs
+from quickstats.components.likelihood import Likelihood

@@ -667,12 +667,16 @@ class ExtendedModel(object):
                 nuis.removeRange()    
         return None
     
-    def get_poi(self, poi_name:str, strict:bool=False):
-        poi = self.workspace.var(poi_name)
+    def get_poi(self, poi_name:Optional[str]=None, strict:bool=False):
+        if poi_name is None:
+            poi = self.pois.first()
+            _PRINT_.info(f"INFO: POI name not specified. The first POI `{poi.GetName()}` is used by default.")
+        else:
+            poi = self.workspace.var(poi_name)
         if not poi:
-            raise RuntimeError('workspace does not contain the variable "{}"'.format(poi_name))
+            raise RuntimeError(f"workspace does not contain the variable `{poi_name}`")
         if strict and (poi not in list(self.pois)):
-            raise RuntimeError('workspace variable "{}" is not part of the POIs'.format(poi_name))
+            raise RuntimeError(f"workspace variable `{poi_name}` is not part of the POIs")
         return poi
     
     def _load_obs_and_weight(self, obs_and_weight:Optional[Union["ROOT.RooArgSet",str]]=None, 

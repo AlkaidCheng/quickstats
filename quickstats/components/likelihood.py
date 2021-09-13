@@ -185,6 +185,8 @@ class Likelihood(AnalysisObject):
         config['data_name'] = data_name
         super().__init__(**config)
         
+        self.poi_bestfit = None
+        
     def evaluate(self, poi_val:float, poi_name:Optional[str]=None, vmin:float=10., vmax:float=10., unconditional=False,
                  hesse:bool=False, minos:bool=True):
         
@@ -211,6 +213,8 @@ class Likelihood(AnalysisObject):
         
         # perform the fit
         self.minimizer.minimize(**minimizer_options)
+        
+        self.poi_bestfit = poi.getVal()
         
         self.model.workspace.loadSnapshot("tmp")
         return self.minNll

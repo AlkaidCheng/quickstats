@@ -13,7 +13,7 @@ class AnalysisObject(object):
                  fix_cache:bool=True, fix_multi:bool=True, max_calls:int=-1, 
                  max_iters:int=-1, constrain_nuis:bool=True, batch_mode:bool=False,
                  int_bin_precision:float=-1., verbosity:Union[int, str]="INFO", **kwargs):
-        
+
         self.model = None
         self.minimizer = None
         
@@ -50,7 +50,7 @@ class AnalysisObject(object):
                         max_calls:int=-1, max_iters:int=-1, print_level:int=-1, timer:bool=False,
                         constrain_nuis:bool=True, batch_mode:bool=False, int_bin_precision:float=-1.):
         
-        minimizer = ExtendedMinimizer("minimizer", self.model.pdf, self.model.data)
+        minimizer = ExtendedMinimizer("Minimizer", self.model.pdf, self.model.data)
         
         nll_commands = [ROOT.RooFit.NumCPU(num_cpu, 3), 
                         ROOT.RooFit.Offset(offset)]

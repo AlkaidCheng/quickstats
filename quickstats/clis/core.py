@@ -196,6 +196,7 @@ def likelihood_scan(**kwargs):
                                                                    'instead of using the probability '
                                                                    'density at the bin centre')
 @click.option('--constrain/--no-constrain', 'constrain_nuis', default=True, help='Use constrained NLL')
+@click.option('-v', '--verbosity',  default="INFO", help='verbosity level ("DEBUG", "INFO", "WARNING", "ERROR")')
 def cls_limit(**kwargs):
     """
     Tool for evaluating Asymptotic CLs limit

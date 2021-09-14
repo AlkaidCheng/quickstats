@@ -486,7 +486,8 @@ class ExtendedModel(object):
         return result
     
     @staticmethod
-    def _pair_constraints(constraint_set:ROOT.RooArgSet, globs:ROOT.RooArgSet, nuis:ROOT.RooArgSet):
+    def _pair_constraints(constraint_set:ROOT.RooArgSet, globs:ROOT.RooArgSet, nuis:ROOT.RooArgSet,
+                          base_component:bool=False):
         nuis_list = []
         glob_list = []
         pdf_list = []
@@ -495,38 +496,40 @@ class ExtendedModel(object):
         for pdf in constraint_set:
             target_np   = None
             target_glob = None
-            # old method (not getting correct nuis)
-            """
-            components = pdf.getComponents()
-            components.remove(pdf)
-            if components.getSize():
-                for c1 in components:
-                    for c2 in components:
-                        if c1 == c2:
-                            continue
-                        if c2.dependsOn(c1):
-                            components.remove(c1)
-                if (components.getSize() > 1):
-                    raise RuntimeError("failed to isolate proper nuisance parameter")
-                elif (components.getSize() == 1):
-                    target_np = components.first()
-            else:
-                for np in nuis:
-                    if pdf.dependsOn(np):
-                        target_np = np
-                        break
-            """
-            unfolded_nuis = ExtendedModel.unfold_components(pdf, set(nuis))
-            if not unfolded_nuis:
-                for np in nuis:
-                    if pdf.dependsOn(np):
-                        target_np = np
-                        break
-            elif len(unfolded_nuis) > 1:
-                raise RuntimeError("failed to isolate proper nuisance parameter")
-            else:
-                target_np = unfolded_nuis.first()
             
+            if base_component:
+                # getting base pdf component
+                components = pdf.getComponents()
+                components.remove(pdf)
+                if components.getSize():
+                    for c1 in components:
+                        for c2 in components:
+                            if c1 == c2:
+                                continue
+                            if c2.dependsOn(c1):
+                                components.remove(c1)
+                    if (components.getSize() > 1):
+                        raise RuntimeError("failed to isolate proper nuisance parameter")
+                    elif (components.getSize() == 1):
+                        target_np = components.first()
+                else:
+                    for np in nuis:
+                        if pdf.dependsOn(np):
+                            target_np = np
+                            break
+            else:
+                # getting the actual nuisance parameter
+                unfolded_nuis = ExtendedModel.unfold_components(pdf, set(nuis))
+                if not unfolded_nuis:
+                    for np in nuis:
+                        if pdf.dependsOn(np):
+                            target_np = np
+                            break
+                elif len(unfolded_nuis) > 1:
+                    raise RuntimeError("failed to isolate proper nuisance parameter")
+                else:
+                    target_np = unfolded_nuis.first()
+                    
             if not target_np:
                 _PRINT_.warning('WARNING: Could not find nuisance parameter for the constraint: {}'.format(pdf.GetName()))
                 continue
@@ -547,9 +550,11 @@ class ExtendedModel(object):
         nuis_list, glob_list, _ = self._pair_constraints(constraint_set, self.global_observables, self.nuisance_parameters)
         return nuis_list, glob_list
 
-    def pair_constraints(self, to_str=False):
+    def pair_constraints(self, to_str=False, base_component:bool=False):
         constraint_set = self.unfold_constraints()
-        nuis_list, glob_list, pdf_list = self._pair_constraints(constraint_set, self.global_observables, self.nuisance_parameters)
+        nuis_list, glob_list, pdf_list = self._pair_constraints(constraint_set, self.global_observables, 
+                                                                self.nuisance_parameters,
+                                                                base_component=base_component)
         if to_str:
             nuis_names = [i.GetName() for i in nuis_list]
             glob_names = [i.GetName() for i in glob_list]
@@ -791,16 +796,23 @@ class ExtendedModel(object):
         return asimov_data
     
     def match_globs(self):
-        nuis_list, globs_list, pdf_list = self.pair_constraints()
+        nuis_list, globs_list, pdf_list = self.pair_constraints(base_component=True)
+        for np, glob in zip(nuis_list, globs_list):
+            glob.setVal(np.getVal())
+            _PRINT_.debug("set glob {} to val {}".format(glob.GetName(), glob.getVal()))
+        """
         for nuis, globs, pdf in zip(nuis_list, globs_list, pdf_list):
             pdf_class = pdf.ClassName()
             if pdf_class in ["RooGaussian", "RooBifurGauss"]:
                 globs.setVal(nuis.getVal())
             elif pdf_class == "RooPoisson":
+                from pdb import set_trace
+                set_trace()                
                 globs.setVal(nuis.getVal()*globs.getVal())
             else:
                 raise RuntimeError(f"constraint term `{pdf.GetName()}` has unsupported type `{pdf_class}`")
             _PRINT_.debug("set glob {} to val {}".format(globs.GetName(), globs.getVal()))
+        """
 
     def generate_asimov(self, poi_name:str, poi_val:Optional[float]=None, 
                         poi_profile:Optional[float]=None,
@@ -812,6 +824,7 @@ class ExtendedModel(object):
                         channel_asimov_name:Optional[str]=None,
                         dataset:Optional["ROOT.RooDataSet"]=None,
                         constraint_option:int=0,
+                        restore_states:int=0,
                         minimizer_options:Optional[Dict]=None, 
                         nll_options:Optional[Union[Dict, List]]=None,
                         snapshot_names:Optional[Dict]=None):
@@ -849,6 +862,10 @@ class ExtendedModel(object):
                     Case 0: All nuisance parameters are allowed to float;
                     Case 1: Constrained nuisance parameters are fixed to 0. Unconstrained nuisrance
                             parameters are allowed to float.
+                restore_states: int, default=0
+                    Restore variable states at the end of asimov data generation.
+                    Case 0: All variable states will be restored.
+                    Case 1: Only global observable states will be restored.
                 do_import: bool, default=True
                     Import the generated asimov data to the current workspace.
                 asimov_name: (Optional) str
@@ -941,18 +958,8 @@ class ExtendedModel(object):
         poi_val = poi.getVal()
         
         # match values of global observables to the corresponding NPs
-        
         if modify_globs:
             self.match_globs()
-        
-        
-        """
-        if modify_globs:
-            constrained_nuis, constrained_globs = self.pair_nuis_and_glob_obs()
-            for np, glob in zip(constrained_nuis, constrained_globs):
-                glob.setVal(np.getVal())
-                _PRINT_.debug("set glob {} to val {}".format(glob.GetName(), glob.getVal()))
-        """
 
         if do_fit:
             ws.saveSnapshot(con_glob_name.format(mu=pretty_value(poi_profile)), all_globs)
@@ -992,9 +999,15 @@ class ExtendedModel(object):
         if asimov_snapshot is not None:
             _PRINT_.info('INFO: Saving snapshot "{}"'.format(asimov_snapshot))
             ws.saveSnapshot(asimov_snapshot, self.workspace.allVars())
-        
-        # load back a snapshot of all varaible's initial states
-        ws.loadSnapshot(nom_vars_name)
+    
+        if restore_states == 0:
+            # load back a snapshot of all varaible's initial states
+            ws.loadSnapshot(nom_vars_name)
+        elif restore_states == 1:
+            # load back a snapshot of the initial global observable states
+            ws.loadSnapshot(nom_glob_name)
+        else:
+            raise ValueError(f"unsupported restore state option `{restore_states}`")
         
         return asimov_data
     

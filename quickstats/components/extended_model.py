@@ -15,11 +15,9 @@ import numpy as np
 import ROOT
 
 import quickstats
+from quickstats import _PRINT_
 from quickstats.components.numerics import is_integer, pretty_value
 from quickstats.utils.root_utils import load_macro
-from quickstats.utils.io import VerbosePrint
-
-_PRINT_ = VerbosePrint("INFO")
 
 class ExtendedModel(object):
     
@@ -51,7 +49,6 @@ class ExtendedModel(object):
         self.fix_cache = fix_cache
         self.fix_multi = fix_multi
         self.interpolation_code = interpolation_code
-        _PRINT_.verbosity = verbosity
         if load_extension:
             self.load_extension()
         self.initialize()

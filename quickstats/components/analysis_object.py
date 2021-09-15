@@ -1,5 +1,6 @@
 from typing import Optional, Union
 
+from quickstats import _PRINT_
 from quickstats.components import ExtendedModel, ExtendedMinimizer
 import ROOT
 
@@ -17,9 +18,11 @@ class AnalysisObject(object):
         self.model = None
         self.minimizer = None
         
+        _PRINT_.verbosity = verbosity
+        
         if filename is not None:
             self.setup_model(filename, data_name, binned_likelihood, ws_name, mc_name, 
-                             snapshot_name, fix_cache, fix_multi, verbosity=verbosity)
+                             snapshot_name, fix_cache, fix_multi)
             self.setup_parameters(fix_param, profile_param)
             self.setup_minimizer(minimizer_type, minimizer_algo, precision, eps, strategy, num_cpu,
                                  offset, optimize, eigen, max_calls, max_iters, print_level,
@@ -28,12 +31,11 @@ class AnalysisObject(object):
     def setup_model(self, filename, data_name='combData', binned_likelihood:bool=True, 
                     ws_name:Optional[str]=None, mc_name:Optional[str]=None, 
                     snapshot_name:Optional[str]=None, fix_cache:bool=True, 
-                    fix_multi:bool=True, verbosity:Union[int, str]="INFO"):
+                    fix_multi:bool=True):
         
         model = ExtendedModel(fname=filename, ws_name=ws_name, mc_name=mc_name, data_name=data_name, 
                               snapshot_name=snapshot_name, binned_likelihood=binned_likelihood,
-                              fix_cache=fix_cache, fix_multi=fix_multi,
-                              verbosity=verbosity)
+                              fix_cache=fix_cache, fix_multi=fix_multi)
         self.model = model
     
     def setup_parameters(self, fix_param:str='', profile_param:str=''):

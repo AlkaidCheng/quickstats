@@ -31,3 +31,7 @@ def get_all_macros():
     macro_paths = glob.glob(os.path.join(macros_dir, "*.cxx"))
     macros = [os.path.os.path.splitext(os.path.basename(path))[0] for path in macro_paths]
     return macros
+
+
+def set_verbosity(verbosity:Union[str, int]="INFO"):
+    quickstats._PRINT_.verbosity = verbosity

@@ -93,7 +93,7 @@ DEFAULT_STYLE = {
     },
     'prefit_2':{
         'linewidth': 2,
-        'edgecolor': '#027734',        
+        'edgecolor': '#027734',
         'alpha': 1,
         'hatch': None,
         'fill': False,
@@ -435,7 +435,7 @@ class NPRankingPlot:
             extra_text: extra labels below the ATLAS label, use "//" as newline delimiter
         """
         x_logo = styles['logo']['x']
-        fontsize_logo = styles['logo']['fontsize'] 
+        fontsize_logo = styles['logo']['fontsize']
         _, _, y_curr, _ = draw_ATLAS_label(axis, x=x_logo, y=-height, transform_y='data', fontsize=fontsize_logo)
         dy = styles['label']['dy']        
         x_label = styles['label']['x']
@@ -476,7 +476,7 @@ class NPRankingPlot:
               sigma_lines:bool=True, shade:bool=True, correlation:bool=True, onesided:bool=True, relative:bool=False,
               theta_max:float=2, padding:int=7, height:float=1, spacing:float=0, display_poi:str=r"$\mu$", 
               extra_text:str=None, elumi_label:bool=True, ranking_label:bool=True, energy:float=13, lumi:float=139, 
-              r_start:int=1, style:Dict=DEFAULT_STYLE):      
+              r_start:int=1, style:Dict=DEFAULT_STYLE):
         # setup figure and axes
         plt.clf()
         fig_width, fig_height = style['figure']['width'], style['figure']['height']
@@ -492,8 +492,8 @@ class NPRankingPlot:
         else:
             ax2.set_xlabel(r"$\Delta$ " + display_poi , **style['xaxis_label'], labelpad=10)
         if sigma_bands:
-            shade, show_prefit, show_postfit = False, False, False            
-        n = len(data)      
+            shade, show_prefit, show_postfit = False, False, False
+        n = len(data)
         NPRankingPlot.plot_impact(ax2, data, show_prefit=show_prefit, show_postfit=show_postfit,
                                   correlation=correlation, onesided=onesided, relative=relative,
                                   height=height, spacing=spacing, **style)

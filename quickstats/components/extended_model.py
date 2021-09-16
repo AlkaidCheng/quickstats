@@ -35,7 +35,7 @@ class ExtendedModel(object):
     }
     
     def __init__(self, fname:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None,
-                 data_name:str="combData", snapshot_name:Optional[str]=None,
+                 data_name:Optional[str]="combData", snapshot_name:Optional[Union[List[str], str]]=None,
                  binned_likelihood:bool=True, tag_as_measurement:Optional[str]=None,
                  fix_cache:bool=True, fix_multi:bool=True, interpolation_code:int=-1,
                  load_extension:bool=True, verbosity:Union[int, str]="INFO"):
@@ -43,7 +43,7 @@ class ExtendedModel(object):
         self.ws_name = ws_name
         self.mc_name = mc_name
         self.data_name = data_name
-        self.snapshot_name = snapshot_name
+        self.initial_snapshots = snapshot_name
         self.binned_likelihood = binned_likelihood
         self.tag_as_measurement = tag_as_measurement
         self.fix_cache = fix_cache
@@ -79,7 +79,22 @@ class ExtendedModel(object):
         return self._pois
     @property
     def observables(self):
-        return self._observables        
+        return self._observables
+    
+    @property
+    def initial_snapshots(self):
+        return self._initial_snapshots
+    
+    @initial_snapshots.setter
+    def initial_snapshots(self, val):
+        if val is None:
+            self._initial_snapshots = []
+        elif isinstance(val, str):
+            self._initial_snapshots = [s.strip() for s in val.split(',') if s]
+        elif isinstance(val, list):
+            self._initial_snapshots = val
+        else:
+            raise ValueError("`initial_snapshots` must be string or list of strings")
     
     @staticmethod
     def load_extension():
@@ -151,6 +166,14 @@ class ExtendedModel(object):
             if (component.InheritsFrom(ROOT.RooAbsPdf.Class()) and condition(name)):
                 component.setAttribute("NOCacheAndTrack")
                 _PRINT_.info('INFO: Deactivated level 2 constant term optimization for {}'.format(name))
+                
+    def load_snapshots(self, snapshot_names:List[str]):
+        for snapshot_name in snapshot_names:
+            if self.workspace.getSnapshot(snapshot_name):
+                self.workspace.loadSnapshot(snapshot_name)
+                _PRINT_.info(f'INFO: Loaded snapshot "{snapshot_name}"')
+            else:
+                _PRINT_.warning(f'WARNING: Unable to load snapshot "{snapshot_name}"')
             
     def initialize(self):
         if not os.path.exists(self.fname):
@@ -212,6 +235,11 @@ class ExtendedModel(object):
         _PRINT_.info('INFO: Loaded model pdf "{}" from model config'.format(pdf.GetName()))
              
         # load dataset
+        if self.data_name is None:
+            data_names = [i.GetName() for i in ws.allData()]
+            if not data_names:
+                raise RuntimeError("no datasets found in the workspace: {}".format(ws_name))
+            self.data_name = data_names[0]
         data = ws.data(self.data_name)
         if not data:
             raise RuntimeError('Failed to load dataset')
@@ -256,9 +284,7 @@ class ExtendedModel(object):
         self._observables         = observables
                           
         # Load snapshots
-        if (self.snapshot_name) and self.workspace.getSnapshot(self.snapshot_name):
-            self._workspace.loadSnapshot(self.snapshot_name)
-            _PRINT_.info('INFO: Loaded snapshot "{}"'.format(self.snapshot_name))
+        self.load_snapshots(self.initial_snapshots)
         
         self.remove_msg_topic()
         return None
@@ -428,6 +454,17 @@ class ExtendedModel(object):
             else:
                 raise ValueError('invalid parameter expression: {}'.format(param))
         return param_dict
+    
+    @staticmethod
+    def randomize_globs(pdf:ROOT.RooAbsPdf, globs:ROOT.RooDataSet, seed:int):
+        """Randomize values of global observables (for generating pseudo-experiments)
+        """
+        # set random seed for reproducible result
+        if seed >= 0:
+            ROOT.RooRandom.randomGenerator().SetSeed(seed)
+        pseudo_globs = pdf.generateSimGlobal(globs, 1)
+        pdf_vars = pdf.getVariables()
+        pdf_vars.assignValueOnly(pseudo_globs.get(0))
     
     @staticmethod
     def find_unique_prod_components(root_pdf, components, recursion_count=0):
@@ -1007,6 +1044,40 @@ class ExtendedModel(object):
             raise ValueError(f"unsupported restore state option `{restore_states}`")
         
         return asimov_data
+    
+    def generate_toys(self, n_toys:int=1, seed:int=0, binned:bool=True, 
+                      do_import:bool=True, name="toyData_{index}_seed_{seed}"):
+        ws = self.workspace
+        # take snapshot of initial states of all variables
+        self.workspace.saveSnapshot("tmp", self.workspace.allVars())
+        
+        if binned:
+            if self.pdf.ClassName() == "RooSimultaneous":
+                index_cat = self.pdf.indexCat()
+                for cat in index_cat:
+                    pdf_i = self.pdf.getPdf(cat.first)
+                    pdf_i.setAttribute("GenerateToys::Binned")
+            else:
+                self.pdf.setAttribute("GenerateToys::Binned")
+        
+        toys = []
+        args = [self.observables, ROOT.RooFit.Extended(), ROOT.RooFit.AutoBinned(True)]
+        if binned:
+            args.append(ROOT.RooFit.GenBinned("GenerateToys::Binned"))
+        
+        for i in range(n_toys):
+            self.randomize_globs(self.pdf, self.global_observables, seed)
+            toy = self.pdf.generate(*args)
+            toy_name = name.format(seed=seed, index=i)
+            toy.SetName(toy_name)
+            if do_import:
+                getattr(ws, "import")(toy)
+                _PRINT_.info(f'INFO: Generated toy dataset "{toy_name}"')
+            toys.append(toy)
+        
+        ws.loadSnapshot("tmp")
+        
+        return toys
     
     def save(self, fname:str, recreate:bool=True):
         self.workspace.writeToFile(fname, recreate)

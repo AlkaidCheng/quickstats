@@ -3,7 +3,7 @@
 import click
 from quickstats.clis.core import (run_pulls, plot_pulls, likelihood_scan, compile_macros, 
                                   harmonize_np, cls_limit, generate_asimov, 
-                                  generate_standard_asimov)
+                                  generate_standard_asimov, run_toys)
 from quickstats.clis.inspect_ws import inspect_ws
 
 @click.group()
@@ -13,6 +13,7 @@ def cli():
 if __name__ == "__main__":
     cli.add_command(compile_macros)
     cli.add_command(inspect_ws)
+    cli.add_command(run_toys)
     cli.add_command(run_pulls)
     cli.add_command(plot_pulls)
     cli.add_command(likelihood_scan)

@@ -62,6 +62,7 @@ class ExtendedMinimizer(object):
         self.minimizer = None
         self.nll = None
         self.fit_result = None
+        self.status = None
         
         self._config = self._DEFAULT_MINIMIZER_OPTION_ 
         if minimizer_options is not None:
@@ -280,7 +281,8 @@ class ExtendedMinimizer(object):
 
         if not self.config['reuse_minimizer']:
             self.minimizer = None
-        
+            
+        self.status = status
         return status
     
     def eigen_analysis(self):

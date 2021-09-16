@@ -320,3 +320,44 @@ def generate_standard_asimov(**kwargs):
     generator = AsimovGenerator(**kwargs)
     generator.generate(asimov_types)
     generator.save(outname)
+    
+
+@click.command(name='run_toys')
+@click.option('-i', '--input_file', 'filename', required=True, 
+              help='Path to the input workspace file.')
+@click.option('-o', '--output_file', 'outname', default="toy_study/results.json", 
+              help='Name of the output file containing toy results.')
+@click.option('-n', '--n_toys', type=int,
+              help='Number of the toys to use.')
+@click.option('-b', '--batchsize', type=int, default=100, show_default=True,
+              help='Divide the task into batches each containing this number of toys. '
+                   'Result from each batch is saved for caching and different batches '
+                   'are run in parallel if needed')
+@click.option('-s', '--seed', type=int, default=0,  show_default=True,
+              help='Random seed used for generating toy datasets.')
+@click.option('-p', '--poi', 'poi_name', default=None,
+              help='Name of the parameter of interest (POI). If None, the first POI is used.')
+@click.option('-v', '--poi_val', type=float, default=0,  show_default=True,
+              help='POI value when generating the toy dataset.')
+@click.option('--binned/--unbinned', default=True, show_default=True,
+              help='Generate binned toy dataset.')
+@click.option('--cache/--no-cache', default=True,  show_default=True,
+              help='Cache existing batch results.')
+@click.option('--fit_options', default=None, help='A json file specifying the fit options.')
+@click.option('--verbosity', default="ERROR", help='Quickstats internal verbosity level.')
+@click.option('--parallel', type=int, default=-1, help='Parallelize job across different scan values.'+\
+                                                       'Use -1 for N_CPU workers.')
+def run_toys(**kwargs):
+    """
+    Generate toys and evaluate p-value
+    """
+    from quickstats.components import PValueToys
+    n_toys = kwargs.pop("n_toys")
+    batchsize = kwargs.pop("batchsize")
+    seed = kwargs.pop("seed")
+    cache = kwargs.pop("cache")
+    outname = kwargs.pop("outname")
+    parallel = kwargs.pop("parallel")
+    pvalue_toys = PValueToys(**kwargs)
+    pvalue_toys.get_toy_results(n_toys=n_toys, batchsize=batchsize, seed=seed,
+                                cache=cache, save_as=outname, parallel=parallel)

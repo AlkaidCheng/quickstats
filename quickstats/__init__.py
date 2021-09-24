@@ -1,4 +1,5 @@
 from quickstats._version import __version__
+from quickstats.decorators import *
 
 import pathlib
 

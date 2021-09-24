@@ -1,4 +1,4 @@
-from typing import Optional, Union
+from typing import Optional, Union, List
 
 from quickstats import _PRINT_
 from quickstats.components import ExtendedModel, ExtendedMinimizer
@@ -7,7 +7,7 @@ import ROOT
 class AnalysisObject(object):
     def __init__(self, filename:Optional[str]=None, data_name:str='combData', binned_likelihood:bool=True,
                  fix_param:str='', profile_param:str='', ws_name:Optional[str]=None, 
-                 mc_name:Optional[str]=None, snapshot_name:Optional[str]=None,
+                 mc_name:Optional[str]=None, snapshot_name:Optional[Union[List[str], str]]=None,
                  minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', precision:float=0.001, 
                  eps:float=1.0, strategy:int=1, print_level:int=-1, timer:bool=False,
                  num_cpu:int=1, offset:bool=True, optimize:int=2, eigen:bool=False,

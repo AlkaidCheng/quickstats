@@ -295,6 +295,8 @@ def generate_asimov(**kwargs):
 @click.option('-o', '--output_file', 'outname', required=True, 
               help='Name of the output workspace containing the '
                    'generated asimov dataset.')
+@click.option('-d', '--data', 'data_name', default='combData', show_default=True,
+              help='Name of the dataset used in NP profiling.')
 @click.option('-p', '--poi', 'poi_name', required=True, 
               help='Name of the parameter of interest (POI).')
 @click.option('-s', '--poi_scale', type=float, default=1.0, show_default=True,
@@ -322,7 +324,7 @@ def generate_standard_asimov(**kwargs):
     generator.save(outname)
     
 
-@click.command(name='run_toys')
+@click.command(name='toy_significance')
 @click.option('-i', '--input_file', 'filename', required=True, 
               help='Path to the input workspace file.')
 @click.option('-o', '--output_file', 'outname', default="toy_study/results.json", 
@@ -347,9 +349,9 @@ def generate_standard_asimov(**kwargs):
 @click.option('--verbosity', default="ERROR", help='Quickstats internal verbosity level.')
 @click.option('--parallel', type=int, default=-1, help='Parallelize job across different scan values.'+\
                                                        'Use -1 for N_CPU workers.')
-def run_toys(**kwargs):
+def toy_significance(**kwargs):
     """
-    Generate toys and evaluate p-value
+    Generate toys and evaluate significance
     """
     from quickstats.components import PValueToys
     n_toys = kwargs.pop("n_toys")
@@ -361,3 +363,7 @@ def run_toys(**kwargs):
     pvalue_toys = PValueToys(**kwargs)
     pvalue_toys.get_toy_results(n_toys=n_toys, batchsize=batchsize, seed=seed,
                                 cache=cache, save_as=outname, parallel=parallel)
+    
+    
+    
+    

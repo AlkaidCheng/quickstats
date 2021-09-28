@@ -1,10 +1,13 @@
 from typing import Optional, Union, List
 import os
+import time
 import math
 import json
+from itertools import repeat
 
 from quickstats.components import AbstractObject, ExtendedModel
 from quickstats.components.numerics import str_encode_value
+from quickstats.utils.common_utils import execute_multi_tasks
 
 import ROOT
 
@@ -12,10 +15,8 @@ class ToyLimitCalculator(AbstractObject):
     
     def __init__(self, filename:str, data_name:str,
                  n_toys:int, seed:int=1234,
-                 poi_name:Optional[str]=None, 
-                 mu_null:float=1., mu_alt:float=0., 
-                 mu_min:float=0., mu_max:float=10.,
-                 minimizer:str="Minuit2", strategy:int=1,
+                 poi_name:Optional[str]=None,
+                 minimizer_type:str="Minuit2", strategy:int=1,
                  eps:float=0.05, print_level:int=-1,
                  do_coarse_scan:bool=False,
                  fix_param:str='', profile_param:str='',
@@ -27,25 +28,30 @@ class ToyLimitCalculator(AbstractObject):
                                         data_name=data_name,
                                         snapshot_name=snapshot_name,
                                         verbosity="WARNING")
+        
+        self.inverter_verbose = print_level >= 0
+        
         if fix_param:
             self.model_base.fix_parameters(fix_param)
         if profile_param:
             self.model_base.profile_parameters(profile_param)
         
         self.poi = self.model_base.get_poi(poi_name)
+        self.poi.setConstant(False)
         
         self.model_SB = self.model_base.model_config
-        self.poi.setVal(mu_null)
-        self.poi.setRange(mu_min, mu_max)
-        self.model_SB.SetSnapshot(self.poi)
         
         self.model_B = self.model_base.model_config.Clone("B_only")
-        self.poi.setVal(mu_alt)
-        self.poi.setRange(mu_min, mu_max)
+        self.poi.setVal(0)
         self.model_B.SetSnapshot(self.poi)        
         
+        self.seed = seed
         self.random_generator = ROOT.RooRandom.randomGenerator()
         self.random_generator.SetSeed(seed)
+        
+        self.freq_calculator = ROOT.RooStats.FrequentistCalculator(self.model_base.data, 
+                                                                   self.model_B, 
+                                                                   self.model_SB)        
         
         pdf_SB = self.model_SB.GetPdf()
         globs_SB = self.model_SB.GetGlobalObservables()
@@ -53,22 +59,29 @@ class ToyLimitCalculator(AbstractObject):
         self.plr = ROOT.RooStats.ProfileLikelihoodTestStat(pdf_SB)
         self.plr.SetGlobalObservables(globs_SB)
         self.plr.SetOneSided(True)
-        self.plr.SetReuseNLL(True)
         self.plr.SetPrintLevel(print_level)
-        self.plr.SetMinimizer(minimizer)
+        self.plr.SetMinimizer(minimizer_type)
         self.plr.SetStrategy(strategy)
         
-        self.toy_mc = ROOT.RooStats.ToyMCSampler(self.plr, n_toys)
-        self.freq_calculator = ROOT.RooStats.FrequentistCalculator(self.model_base.data, 
-                                                                   self.model_B, 
-                                                                   self.model_SB, 
-                                                                   self.toy_mc)
+        self.toy_mc = self.freq_calculator.GetTestStatSampler()
+        self.toy_mc.SetTestStatistic(self.plr)
+        
+        # If we use the frequentist calculator for counting experiments 
+        # (instead of models of distributions) we should instruct the sampler 
+        # to generate one event for each toy. ( This is the case because we model 
+        # counting experiments in RooFit as a single observation in distribution of event counts. )
+        if (not self.model_SB.GetPdf().canBeExtended()):
+            self.toy_mc.SetNEventsPerToy(1)
+            
+        self.freq_calculator.SetToys(n_toys, n_toys)
+
         self.do_coarse_scan = do_coarse_scan
         self.eps            = eps
         
-        self.coarse_result    = None
-        self.fine_result      = None
-        self.one_point_result = {}
+        self.reset_results()
+        
+    def reset_results(self):
+        self.results = []
         
     @staticmethod
     def scan_result_to_dict(scan_result):
@@ -100,13 +113,12 @@ class ToyLimitCalculator(AbstractObject):
     def display_limits(self, scan_result):
         limits = ToyLimitCalculator.scan_result_to_dict(scan_result)['limits']
         self.stdout.info("Limit Bands")
-        self.stdout.info(f"+2 sigma :", limits[2])
-        self.stdout.info(f"+1 sigma :", limits[1])
-        self.stdout.info(f"-1 sigma :", limits[-1])
-        self.stdout.info(f"-2 sigma :", limits[-2])
-        self.stdout.info(f"  Median :", limits[0])
-        self.stdout.info(f"Observed :", limits["obs"])
-        self.stdout.info(f"-2 sigma:", limits[-2])
+        self.stdout.info(f"+2 sigma : {limits[2]}")
+        self.stdout.info(f"+1 sigma : {limits[1]}")
+        self.stdout.info(f"-1 sigma : {limits[-1]}")
+        self.stdout.info(f"-2 sigma : {limits[-2]}")
+        self.stdout.info(f"  Median : {limits[0]}")
+        self.stdout.info("Observed : {}".format(limits["obs"]))
         
     def run_coarse_scan(self, scan_min:float, scan_max:float):
         
@@ -119,7 +131,7 @@ class ToyLimitCalculator(AbstractObject):
         self.stdout.info(f"INFO: Evaluating {steps_ceil} logarithmic points from {start} to {end}")
         
         inverter = ROOT.RooStats.HypoTestInverter(self.freq_calculator)
-        inverter.SetVerbose()
+        inverter.SetVerbose(self.inverter_verbose)
         # 95% CLs limits
         inverter.SetConfidenceLevel(0.95) 
         inverter.UseCLs(True)
@@ -154,16 +166,14 @@ class ToyLimitCalculator(AbstractObject):
         self.stdout.info(f"INFO: Recalculated scan running {steps_ceil} logarithmic points from {start} to {end}")
         
         self.stdout.info("INFO: Running fixed scan")
-        inverter.RunFixedScan(steps, start, end, True)
+        inverter.SetFixedScan(steps, start, end, True)
         result = inverter.GetInterval()
         result.SetInterpolationOption(ROOT.RooStats.HypoTestInverterResult.kLinear)
         
-        self.coarse_result = result
-        
         return result        
 
-    def run_scans(self, scan_min:float, scan_max:float):
-        
+    def run_scans(self, scan_min:float, scan_max:float, steps:Optional[int]=None, scan_log:bool=False):
+        time_start = time.time()
         start, end = scan_min, scan_max
         
         if self.do_coarse_scan:
@@ -178,26 +188,35 @@ class ToyLimitCalculator(AbstractObject):
             self.display_limits(coarse_result)
         
         self.stdout.info("INFO: Starting fine search")
-
-        scale      = 1. + self.eps
-        steps      = (math.log(end / start) / math.log(scale)) + 1
-        steps_ceil = math.ceil(steps)
         
-        self.stdout.info(f"INFO: Evaluating {steps_ceil} logarithmic points from {start} to {end}")
+        if steps is None:
+            scale      = 1. + self.eps
+            steps      = (math.log(end / start) / math.log(scale)) + 1
+            steps_ceil = math.ceil(steps)
+            scan_log   = True
+            self.stdout.info(f"INFO: Evaluating {steps_ceil} logarithmic points from {start} to {end}")
+        else:
+            self.stdout.info(f"INFO: Evaluating {steps} points from {start} to {end}")
         inverter = ROOT.RooStats.HypoTestInverter(self.freq_calculator)
-        inverter.SetVerbose()
+        inverter.SetVerbose(self.inverter_verbose)
         # 95% CLs limits
         inverter.SetConfidenceLevel(0.95) 
         inverter.UseCLs(True)
         
         self.stdout.info("INFO: Running fixed scan")
-        inverter.RunFixedScan(steps, start, end, True)
+        inverter.RunFixedScan(steps, start, end, scan_log)
         result = inverter.GetInterval()
         result.SetInterpolationOption(ROOT.RooStats.HypoTestInverterResult.kLinear)
+        result.SetName("scan_{}_{}_{}".format(str_encode_value(scan_min, 10),
+                                              str_encode_value(scan_max, 10),
+                                              steps))
+        time_end = time.time()
+        
+        self.stdout.info("INFO: Scan finished. Total time taken: {}s".format(time_end-time_start))
         
         self.display_limits(result)
         
-        self.fine_result = result
+        self.results.append(result)
         
         return result
     
@@ -210,18 +229,48 @@ class ToyLimitCalculator(AbstractObject):
         self.poi.setVal(poi_val)
         self.freq_calculator.GetNullModel().SetSnapshot(self.poi)
         result = self.freq_calculator.GetHypoTest()
-        result.SetBackgroundAsAlt()
+        result.SetBackgroundAsAlt(True)
+        result.SetName("mu_{}".format(str_encode_value(poi_val, 10)))
         
         self.poi.setVal(poi_val_0)
         
-        self.one_point_result[poi_val] = result
+        self.results.append(result)
         
         return result
-
+    
+    def get_teststat(self, poi_val:float):
+        poi_val_0 = self.poi.getVal()
+        self.poi.setVal(poi_val)
+        data = self.model_base.data
+        teststat = toy_limit.toy_mc.EvaluateTestStatistic(self.model_base.data, 
+                                                          ROOT.RooArgSet(self.poi))
+        self.poi.setVal(poi_val_0)
+        return teststat
+    
+    def save_as_root(self, basename:str="toy_result_seed_{seed}.root"):
+        if not self.results:
+            return None
+        basename = basename.format(seed=self.seed)
+        if len(self.results) == 1:
+            filename = basename
+            self.write_to_root(self.results[0], filename)
+        else:
+            for i, result in enumerate(results):
+                extension = os.path.splitext(basename)[1]
+                filename = os.path.splitext(basename)[0] + "_" + str(i) + extension
+                self.write_to_root(result, filename)
+            
+    def write_to_root(self, result, filename):
+        f = ROOT.TFile(filename, "RECREATE")
+        f.cd()
+        result.Write()
+        f.Write()
+        f.Close()
+        self.stdout.info(f"INFO: Saved toy limit result as `{filename}`.")
     
     def save(self, filename:str="toy_limit_result.json"):
         
-        if (self.fine_result is None) and (self.coarse_result is None) and (self.one_point_result is None):
+        if (self.result is None) and (self.coarse_result is None) and (self.one_point_result is None):
             self.stdout.warning("WARNING: No result to save")
 
         base_dir = os.path.dirname(filename)
@@ -235,8 +284,8 @@ class ToyLimitCalculator(AbstractObject):
                 json.dump(result, f, indent=2)
             self.stdout.info(f"INFO: Saved coarse toy limit result as `{filename}`.")
             
-        if self.fine_result is not None:
-            result = self.scan_result_to_dict(self.fine_result)
+        if self.result is not None:
+            result = self.scan_result_to_dict(self.result)
             with open(filename) as f:
                 json.dump(result, f, indent=2)
             self.stdout.info(f"INFO: Saved toy limit result as `{filename}`.")
@@ -249,3 +298,59 @@ class ToyLimitCalculator(AbstractObject):
                 with open(filename_one_point) as f:
                     json.dump(result, f, indent=2)
                 self.stdout.info(f"INFO: Saved toy limit result for mu = {mu_val} as `{filename}`.")
+                
+def evaluate_toy_limits(filename:str, data_name:str, 
+                        scan_min:float, scan_max:float, steps:int,
+                        n_toys:int=1000, seed:int=1234, 
+                        outname:str="toy_result_seed_{seed}.root",
+                        poi_name:Optional[str]=None,
+                        minimizer_type:str="Minuit2", strategy:int=1,
+                        eps:float=0.05, print_level:int=-1,
+                        do_coarse_scan:bool=False, 
+                        fix_param:str='', profile_param:str='',
+                        snapshot_name:Optional[Union[List[str], str]]=None,                 
+                        verbosity:Optional[Union[int, str]]=None):
+    toy_limit_calculator = ToyLimitCalculator(filename=filename,
+                                              data_name=data_name,
+                                              n_toys=n_toys, seed=seed,
+                                              poi_name=poi_name,
+                                              minimizer_type=minimizer_type,
+                                              strategy=strategy,
+                                              eps=eps, print_level=print_level,
+                                              do_coarse_scan=do_coarse_scan,
+                                              fix_param=fix_param,
+                                              profile_param=profile_param,
+                                              snapshot_name=snapshot_name,
+                                              verbosity=verbosity)
+    toy_limit_calculator.run_scans(scan_min=scan_min, scan_max=scan_max, steps=steps)
+    toy_limit_calculator.save_as_root(basename=outname)
+                
+def evaluate_batched_toy_limits(filename:str, data_name:str, 
+                        scan_min:float, scan_max:float, steps:int,
+                        n_toys:int=1000, batchsize:int=100, seed:int=1234, 
+                        outname:str="toy_result_seed_{seed}_batch_{batch}.root",
+                        poi_name:Optional[str]=None,
+                        minimizer_type:str="Minuit2", strategy:int=1,
+                        eps:float=0.05, print_level:int=-1,
+                        do_coarse_scan:bool=False, parallel:int=-1,
+                        fix_param:str='', profile_param:str='',
+                        snapshot_name:Optional[Union[List[str], str]]=None,                 
+                        verbosity:Optional[Union[int, str]]=None):
+    if n_toys % batchsize == 0:
+        toy_batches = [batchsize] * (n_toys // batchsize)
+    else:
+        toy_batches = [batchsize] * (n_toys // batchsize) + [n_toys % batchsize]
+    seeds = [seed + 10000*i for i in range(len(toy_batches))]
+    
+    dirname = os.path.dirname(outname)
+    if dirname and (not os.path.exists(dirname)):
+        os.makedirs(dirname, exist_ok=True)
+    
+    outnames = [outname.format(seed=seed, batch=i) for i in range(len(toy_batches))]
+    
+    args = (repeat(filename), repeat(data_name), repeat(scan_min), repeat(scan_max),
+            repeat(steps), toy_batches, seeds, outnames, repeat(poi_name),
+            repeat(minimizer_type), repeat(strategy), repeat(eps), repeat(print_level),
+            repeat(do_coarse_scan), repeat(fix_param), repeat(profile_param),
+            repeat(snapshot_name), repeat(verbosity))
+    execute_multi_tasks(evaluate_toy_limits, *args, parallel=parallel)

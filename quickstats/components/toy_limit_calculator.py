@@ -47,33 +47,31 @@ class ToyLimitCalculator(AbstractObject):
         
         self.seed = seed
         self.random_generator = ROOT.RooRandom.randomGenerator()
-        self.random_generator.SetSeed(seed)
-        
-        self.freq_calculator = ROOT.RooStats.FrequentistCalculator(self.model_base.data, 
-                                                                   self.model_B, 
-                                                                   self.model_SB)        
+        self.random_generator.SetSeed(seed)       
         
         pdf_SB = self.model_SB.GetPdf()
         globs_SB = self.model_SB.GetGlobalObservables()
         
         self.plr = ROOT.RooStats.ProfileLikelihoodTestStat(pdf_SB)
-        self.plr.SetGlobalObservables(globs_SB)
+        #self.plr.SetGlobalObservables(globs_SB)
         self.plr.SetOneSided(True)
         self.plr.SetPrintLevel(print_level)
         self.plr.SetMinimizer(minimizer_type)
         self.plr.SetStrategy(strategy)
         
-        self.toy_mc = self.freq_calculator.GetTestStatSampler()
-        self.toy_mc.SetTestStatistic(self.plr)
+        self.toy_mc = ROOT.RooStats.ToyMCSampler(self.plr, n_toys)
         
         # If we use the frequentist calculator for counting experiments 
         # (instead of models of distributions) we should instruct the sampler 
         # to generate one event for each toy. ( This is the case because we model 
         # counting experiments in RooFit as a single observation in distribution of event counts. )
         if (not self.model_SB.GetPdf().canBeExtended()):
-            self.toy_mc.SetNEventsPerToy(1)
-            
-        self.freq_calculator.SetToys(n_toys, n_toys)
+            self.toy_mc.SetNEventsPerToy(1)        
+        
+        self.freq_calculator = ROOT.RooStats.FrequentistCalculator(self.model_base.data, 
+                                                                   self.model_B, 
+                                                                   self.model_SB,
+                                                                   self.toy_mc) 
 
         self.do_coarse_scan = do_coarse_scan
         self.eps            = eps

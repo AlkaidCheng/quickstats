@@ -320,8 +320,8 @@ class ExtendedMinimizer(object):
             strategy += 1
             retry -= 1
             _PRINT_.error('ExtendedMinimizer::robust_minimize("{}") fit failed with status {}. '
-                  'Retrying with strategy {}'.format(self.name, status, strategy))
-            self.minimizer.setStrategy(strat)
+                          'Retrying with strategy {}'.format(self.name, status, strategy))
+            self.minimizer.setStrategy(strategy)
             status = self.minimizer.minimize(minimizer_type, minimizer_algo)
         
         if status not in [0, 1]:

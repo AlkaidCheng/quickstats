@@ -375,9 +375,13 @@ def toy_significance(**kwargs):
               default="toy_study/toy_result_seed_{seed}_batch_{batch}.root",
               show_default=True,
               help='Name of the output file containing toy results.')
-@click.option('--scan_max', type=float, 
+@click.option('--poi_max', type=float, default=None,
+              help='Maximum range of POI.')
+@click.option('--poi_min', type=float, default=None,
+              help='Minimum range of POI.')
+@click.option('--scan_max', type=float, required=True,
               help='Maximum scan value of POI.')
-@click.option('--scan_min', type=float,
+@click.option('--scan_min', type=float, required=True,
               help='Minimum scan value of POI.')
 @click.option('--steps', type=int, default=10, show_default=True,
               help='Number of scan steps.')

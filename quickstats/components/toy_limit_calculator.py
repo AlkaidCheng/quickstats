@@ -16,9 +16,11 @@ class ToyLimitCalculator(AbstractObject):
     def __init__(self, filename:str, data_name:str,
                  n_toys:int, seed:int=1234,
                  poi_name:Optional[str]=None,
+                 poi_min:Optional[float]=None,
+                 poi_max:Optional[float]=None,
                  minimizer_type:str="Minuit2", strategy:int=1,
                  eps:float=0.05, print_level:int=-1,
-                 do_coarse_scan:bool=False,
+                 offset:bool=False, do_coarse_scan:bool=False,
                  fix_param:str='', profile_param:str='',
                  snapshot_name:Optional[Union[List[str], str]]=None,                 
                  verbosity:Optional[Union[int, str]]=None):
@@ -38,6 +40,15 @@ class ToyLimitCalculator(AbstractObject):
         
         self.poi = self.model_base.get_poi(poi_name)
         self.poi.setConstant(False)
+        poi_range = [self.poi.getRange()[0], self.poi.getRange()[1]]
+        if poi_min is not None:
+            poi_range[0] = poi_min
+        if poi_max is not None:
+            poi_range[1] = poi_max
+        self.poi.setRange(poi_range[0], poi_range[1])
+        self.stdout.info("INFO: Using POI \"{}\" [{}, {}]".format(self.poi.GetName(),
+                                                                       poi_range[0],
+                                                                       poi_range[1]))
         
         self.model_SB = self.model_base.model_config
         
@@ -58,6 +69,7 @@ class ToyLimitCalculator(AbstractObject):
         self.plr.SetPrintLevel(print_level)
         self.plr.SetMinimizer(minimizer_type)
         self.plr.SetStrategy(strategy)
+        self.plr.SetLOffset(offset)
         
         self.toy_mc = ROOT.RooStats.ToyMCSampler(self.plr, n_toys)
         
@@ -117,6 +129,20 @@ class ToyLimitCalculator(AbstractObject):
         self.stdout.info(f"-2 sigma : {limits[-2]}")
         self.stdout.info(f"  Median : {limits[0]}")
         self.stdout.info("Observed : {}".format(limits["obs"]))
+        
+    def check_test_statistics(self, scan_min:float, scan_max:float, steps:int):
+        poi_val_0 = self.poi.getVal()
+        self.stdout.info("INFO: Checking convergence of test statistics...")
+        interval = (scan_max - scan_min) / (steps - 1)
+        for i in range(steps):
+            mu = scan_min + i * interval
+            self.poi.setVal(mu)
+            test_statistic = self.plr.EvaluateProfileLikelihood(0, 
+                                                                self.model_base.data,
+                                                                ROOT.RooArgSet(self.poi))
+            self.stdout.info("INFO: mu = {}, test statistic = {}".format(mu, test_statistic))
+            if test_statistic < 0:
+                raise RuntimeError("test statistic failed to converge")
         
     def run_coarse_scan(self, scan_min:float, scan_max:float):
         
@@ -201,6 +227,8 @@ class ToyLimitCalculator(AbstractObject):
         inverter.SetConfidenceLevel(0.95) 
         inverter.UseCLs(True)
         
+        self.check_test_statistics(start, end, steps)
+        
         self.stdout.info("INFO: Running fixed scan")
         inverter.RunFixedScan(steps, start, end, scan_log)
         result = inverter.GetInterval()
@@ -239,9 +267,9 @@ class ToyLimitCalculator(AbstractObject):
     def get_teststat(self, poi_val:float):
         poi_val_0 = self.poi.getVal()
         self.poi.setVal(poi_val)
-        data = self.model_base.data
-        teststat = toy_limit.toy_mc.EvaluateTestStatistic(self.model_base.data, 
-                                                          ROOT.RooArgSet(self.poi))
+        teststat = self.toy_mc.EvaluateTestStatistic(self.model_base.data, 
+                                                     ROOT.RooArgSet(self.poi))
+        #self.EvaluateProfileLikelihood(0, data, ROOT.RooArgSet(poi)
         self.poi.setVal(poi_val_0)
         return teststat
     
@@ -299,6 +327,7 @@ class ToyLimitCalculator(AbstractObject):
                 
 def evaluate_toy_limits(filename:str, data_name:str, 
                         scan_min:float, scan_max:float, steps:int,
+                        poi_min:Optional[float]=None, poi_max:Optional[float]=None,
                         n_toys:int=1000, seed:int=1234, 
                         outname:str="toy_result_seed_{seed}.root",
                         poi_name:Optional[str]=None,
@@ -312,6 +341,8 @@ def evaluate_toy_limits(filename:str, data_name:str,
                                               data_name=data_name,
                                               n_toys=n_toys, seed=seed,
                                               poi_name=poi_name,
+                                              poi_min=poi_min,
+                                              poi_max=poi_max,
                                               minimizer_type=minimizer_type,
                                               strategy=strategy,
                                               eps=eps, print_level=print_level,
@@ -325,6 +356,7 @@ def evaluate_toy_limits(filename:str, data_name:str,
                 
 def evaluate_batched_toy_limits(filename:str, data_name:str, 
                         scan_min:float, scan_max:float, steps:int,
+                        poi_min:Optional[float]=None, poi_max:Optional[float]=None,
                         n_toys:int=1000, batchsize:int=100, seed:int=1234, 
                         outname:str="toy_result_seed_{seed}_batch_{batch}.root",
                         poi_name:Optional[str]=None,
@@ -347,7 +379,8 @@ def evaluate_batched_toy_limits(filename:str, data_name:str,
     outnames = [outname.format(seed=seed, batch=i) for i in range(len(toy_batches))]
     
     args = (repeat(filename), repeat(data_name), repeat(scan_min), repeat(scan_max),
-            repeat(steps), toy_batches, seeds, outnames, repeat(poi_name),
+            repeat(steps), repeat(poi_min), repeat(poi_max),
+            toy_batches, seeds, outnames, repeat(poi_name),
             repeat(minimizer_type), repeat(strategy), repeat(eps), repeat(print_level),
             repeat(do_coarse_scan), repeat(fix_param), repeat(profile_param),
             repeat(snapshot_name), repeat(verbosity))

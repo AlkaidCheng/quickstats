@@ -1,4 +1,4 @@
-from typing import Optional, Union, List
+from typing import Optional, Union, List, Dict
 import os
 import time
 import math
@@ -8,10 +8,18 @@ from itertools import repeat
 from quickstats.components import AbstractObject, ExtendedModel
 from quickstats.components.numerics import str_encode_value
 from quickstats.utils.common_utils import execute_multi_tasks
+from quickstats.utils.roostats_utils import process_hypotest_results, merge_toy_results
 
 import ROOT
 
 class ToyLimitCalculator(AbstractObject):
+    
+    HYPOTEST_OPTIONS = {
+        'remove_mu_with_failed_teststat': True,
+        'remove_unconverged_toys': True,
+        'use_2plr': False,
+        'do_invert': True
+    }
     
     def __init__(self, filename:str, data_name:str,
                  n_toys:int, seed:int=1234,
@@ -23,7 +31,8 @@ class ToyLimitCalculator(AbstractObject):
                  offset:bool=False, do_coarse_scan:bool=False,
                  fix_param:str='', profile_param:str='',
                  snapshot_name:Optional[Union[List[str], str]]=None,                 
-                 verbosity:Optional[Union[int, str]]=None):
+                 verbosity:Optional[Union[int, str]]=None,
+                 hypotest_options:Optional[Dict]=None):
         super().__init__(verbosity=verbosity)
         
         self.model_base = ExtendedModel(filename,
@@ -32,6 +41,10 @@ class ToyLimitCalculator(AbstractObject):
                                         verbosity="WARNING")
         
         self.inverter_verbose = print_level >= 0
+        
+        self.hypotest_options = self.HYPOTEST_OPTIONS
+        if hypotest_options is not None:
+            self.hypotest_options.update(hypotest_options)
         
         if fix_param:
             self.model_base.fix_parameters(fix_param)
@@ -46,7 +59,7 @@ class ToyLimitCalculator(AbstractObject):
         if poi_max is not None:
             poi_range[1] = poi_max
         self.poi.setRange(poi_range[0], poi_range[1])
-        self.stdout.info("INFO: Using POI \"{}\" [{}, {}]".format(self.poi.GetName(),
+        self.stdout.info("INFO: Using POI \"{}\" with range [{}, {}]".format(self.poi.GetName(),
                                                                        poi_range[0],
                                                                        poi_range[1]))
         
@@ -91,7 +104,11 @@ class ToyLimitCalculator(AbstractObject):
         self.reset_results()
         
     def reset_results(self):
-        self.results = []
+        result = ROOT.RooStats.HypoTestInverterResult("result", self.poi, 0.95)
+        result.SetConfidenceLevel(0.95)
+        result.UseCLs()
+        result.SetInterpolationOption(ROOT.RooStats.HypoTestInverterResult.kLinear)
+        self.result = result
         
     @staticmethod
     def scan_result_to_dict(scan_result):
@@ -143,6 +160,13 @@ class ToyLimitCalculator(AbstractObject):
             self.stdout.info("INFO: mu = {}, test statistic = {}".format(mu, test_statistic))
             if test_statistic < 0:
                 raise RuntimeError("test statistic failed to converge")
+                
+    def append(self, result: Union[ROOT.RooStats.HypoTestInverterResult,
+                                   ROOT.RooStats.HypoTestResult]):
+        processed_result = merge_toy_results([result], self.poi,
+                                             **self.hypotest_options,
+                                             silent=True)
+        self.result.Add(processed_result)
         
     def run_coarse_scan(self, scan_min:float, scan_max:float):
         
@@ -196,7 +220,8 @@ class ToyLimitCalculator(AbstractObject):
         
         return result        
 
-    def run_scans(self, scan_min:float, scan_max:float, steps:Optional[int]=None, scan_log:bool=False):
+    def run_scans(self, scan_min:float, scan_max:float, steps:Optional[int]=None, 
+                  use_log:bool=False, append:bool=True):
         time_start = time.time()
         start, end = scan_min, scan_max
         
@@ -217,7 +242,7 @@ class ToyLimitCalculator(AbstractObject):
             scale      = 1. + self.eps
             steps      = (math.log(end / start) / math.log(scale)) + 1
             steps_ceil = math.ceil(steps)
-            scan_log   = True
+            use_log   = True
             self.stdout.info(f"INFO: Evaluating {steps_ceil} logarithmic points from {start} to {end}")
         else:
             self.stdout.info(f"INFO: Evaluating {steps} points from {start} to {end}")
@@ -230,7 +255,7 @@ class ToyLimitCalculator(AbstractObject):
         self.check_test_statistics(start, end, steps)
         
         self.stdout.info("INFO: Running fixed scan")
-        inverter.RunFixedScan(steps, start, end, scan_log)
+        inverter.RunFixedScan(steps, start, end, use_log)
         result = inverter.GetInterval()
         result.SetInterpolationOption(ROOT.RooStats.HypoTestInverterResult.kLinear)
         result.SetName("scan_{}_{}_{}".format(str_encode_value(scan_min, 10),
@@ -242,11 +267,12 @@ class ToyLimitCalculator(AbstractObject):
         
         self.display_limits(result)
         
-        self.results.append(result)
+        if append:
+            self.append(result)
         
         return result
     
-    def run_one_point(self, poi_val:float):
+    def run_one_point(self, poi_val:float, append=True):
         
         poi_val_0 = self.poi.getVal()
         
@@ -256,11 +282,12 @@ class ToyLimitCalculator(AbstractObject):
         self.freq_calculator.GetNullModel().SetSnapshot(self.poi)
         result = self.freq_calculator.GetHypoTest()
         result.SetBackgroundAsAlt(True)
-        result.SetName("mu_{}".format(str_encode_value(poi_val, 10)))
+        result.SetName(f"{self.poi.GetName()}_{poi_val}")
         
         self.poi.setVal(poi_val_0)
         
-        self.results.append(result)
+        if append:
+            self.append(result)
         
         return result
     
@@ -273,18 +300,14 @@ class ToyLimitCalculator(AbstractObject):
         self.poi.setVal(poi_val_0)
         return teststat
     
+
+    
     def save_as_root(self, basename:str="toy_result_seed_{seed}.root"):
-        if not self.results:
+        if not self.result:
+            self.stdout.warning("WARNING: No result to save.")
             return None
-        basename = basename.format(seed=self.seed)
-        if len(self.results) == 1:
-            filename = basename
-            self.write_to_root(self.results[0], filename)
-        else:
-            for i, result in enumerate(results):
-                extension = os.path.splitext(basename)[1]
-                filename = os.path.splitext(basename)[0] + "_" + str(i) + extension
-                self.write_to_root(result, filename)
+        filename = basename.format(seed=self.seed)
+        self.write_to_root(self.result, filename)
             
     def write_to_root(self, result, filename):
         f = ROOT.TFile(filename, "RECREATE")

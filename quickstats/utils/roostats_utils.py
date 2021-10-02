@@ -14,10 +14,10 @@ def get_alt_distribution(htr:ROOT.RooStats.HypoTestResult)->np.ndarray:
     return np.array(htr.GetAltDistribution().GetSamplingDistribution().data())
 
 def get_merged_null_distribution(htr_list:List[ROOT.RooStats.HypoTestResult])->np.ndarray:
-    return np.sort(np.array([get_null_distribution(htr) for htr in htr_list]).flatten())
+    return np.sort(np.concatenate(tuple([get_null_distribution(htr) for htr in htr_list])))
 
 def get_merged_alt_distribution(htr_list:List[ROOT.RooStats.HypoTestResult])->np.ndarray:
-    return np.sort(np.array([get_alt_distribution(htr) for htr in htr_list]).flatten())
+    return np.sort(np.concatenate(tuple([get_alt_distribution(htr) for htr in htr_list])))
 
 def process_hypotest_results(htr_list:List[RS.HypoTestResult],
                              remove_unconverged_toys:bool=True, 

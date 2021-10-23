@@ -61,7 +61,7 @@ setuptools.setup(
     long_description=long_description,
     long_description_content_type="text/markdown",
     packages=setuptools.find_packages(),
-    package_data={'quickstats':['macros/*.cxx', 'macros/*.h']},
+    package_data={'quickstats':['macros/*.cxx', 'macros/*.h', 'stylesheets/*']},
     classifiers=[
         "Programming Language :: Python :: 3.6",
         "Programming Language :: Python :: 3.7",

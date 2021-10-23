@@ -1,11 +1,13 @@
 from typing import Optional, Union, List, Dict
 
 import numpy as np
+import ctypes
+import cppyy
+import cppyy.ll
 from cppyy.gbl.std import vector
 
 import ROOT
 import ROOT.RooStats as RS
-
 
 def get_null_distribution(htr:ROOT.RooStats.HypoTestResult)->np.ndarray:
     return np.array(htr.GetNullDistribution().GetSamplingDistribution().data())
@@ -33,9 +35,11 @@ def process_hypotest_results(htr_list:List[RS.HypoTestResult],
         print("WARNING: HypoTestResult has negative test statistic indicating a failed fit.")
     null_dist = get_merged_null_distribution(htr_list)
     alt_dist = get_merged_alt_distribution(htr_list)
+  
     if remove_unconverged_toys:
         null_dist = null_dist[null_dist >= 0.]
         alt_dist  = alt_dist[alt_dist >= 0.]
+
     if use_2plr:
         null_dist *= 2
         alt_dist  *= 2
@@ -55,6 +59,7 @@ def process_hypotest_results(htr_list:List[RS.HypoTestResult],
 def merge_toy_results(results:List[Union[RS.HypoTestInverterResult,
                       RS.HypoTestResult]],
                       poi:Optional[ROOT.RooRealVar]=None,
+                      interpolation_method:int=RS.HypoTestInverterResult.kLinear,
                       remove_mu_with_failed_teststat:bool=True,
                       remove_unconverged_toys:bool=True, 
                       use_2plr:bool=False,
@@ -77,15 +82,19 @@ def merge_toy_results(results:List[Union[RS.HypoTestInverterResult,
             print("WARNING: POI information not given. New POI variable will be constructed "
                   " using name inferred from toy result (\"{}\"={}[{}, {}]).".format(
                       poi_name, poi.getVal(), poi.getRange()[0], poi.getRange()[1]))
-    if not silent:
-        print("INFO: Constructing HypoTestInverterResult with the following settings")
-        print("                  CL: 0.95")
-        print("             Use CLs: True")
-        print("Interpolation Method: Linear")
     merged_result = RS.HypoTestInverterResult("merged_result", poi, 0.95)
     merged_result.SetConfidenceLevel(0.95)
     merged_result.UseCLs()
-    merged_result.SetInterpolationOption(RS.HypoTestInverterResult.kLinear)
+    merged_result.SetInterpolationOption(interpolation_method)
+    if not silent:
+        if interpolation_method == RS.HypoTestInverterResult.kLinear:
+            interpolation_str = "Linear"
+        elif interpolation_method == RS.HypoTestInverterResult.kSpline:
+            interpolation_str = "Spline"        
+        print("INFO: Constructing HypoTestInverterResult with the following settings")
+        print("                  CL: 0.95")
+        print("             Use CLs: True")
+        print("Interpolation Method: {}".format(interpolation_str))
     temp_results = {}
     for result in hypotest_inverter_results:
         r_poi = result.GetParameters().first()
@@ -119,3 +128,77 @@ def merge_toy_results(results:List[Union[RS.HypoTestInverterResult,
                   do_invert=do_invert)
         merged_result.Add(mu, new_htr)
     return merged_result
+
+def get_array_quantiles(array):
+    q = cppyy.ll.array_new['double'](7)
+    p = cppyy.ll.array_new['double'](7)
+    p[0] = ROOT.Math.normal_cdf(-2)
+    p[1] = ROOT.Math.normal_cdf(-1)
+    p[2] = 0.5
+    p[3] = ROOT.Math.normal_cdf(1)
+    p[4] = ROOT.Math.normal_cdf(2)
+    ROOT.TMath.Quantiles(len(array), 5, array, q, p, False)
+    quantiles = {
+        -2 : q[0],
+        -1 : q[1],
+         0 : q[2],
+        +1 : q[3],
+        +2 : q[4]
+    }
+    # free memory
+    cppyy.ll.array_delete(p)
+    cppyy.ll.array_delete(q)
+    return quantiles
+
+
+def get_hypotest_data(htr):
+    data = {}
+    data['null'] = {
+        'dist': htr.GetNullDistribution()
+    }
+    data['alt'] = {
+        'dist': htr.GetAltDistribution()
+    }
+    for dtype in data:
+        dist = data[dtype]['dist']
+        data[dtype]['data'] = np.array(dist.GetSamplingDistribution().data())
+        data[dtype]['weight'] = np.array(dist.GetSampleWeights().data())        
+        data[dtype]['size'] = len(data[dtype]['data'])
+        data[dtype]['xmin'] = np.min(data[dtype]['data'])
+        data[dtype]['xmax'] = np.max(data[dtype]['data'])
+    data['observed'] = {
+        'teststat': htr.GetTestStatisticData(),
+        'CLsplusb': htr.CLsplusb(),
+        'CLsplusbError': htr.CLsplusbError(),
+        'CLb': htr.CLb(),
+        'CLbError': htr.CLbError(),
+        'CLs': htr.CLs(),
+        'CLsError': htr.CLsError(),
+    }
+    data['expected'] = {}
+    # calculate expected intervals for teststat
+    alt_data = data['alt']['dist'].GetSamplingDistribution().data()
+    data['expected']['teststat'] = get_array_quantiles(alt_data)
+    qmu_exp = data['expected']['teststat'][0]
+    perror = ctypes.c_double()
+    
+    data['expected']['CLsplusb'] = data['null']['dist'].IntegralAndError(perror, qmu_exp, 
+                                                                         ROOT.RooNumber.infinity(), 
+                                                                         True, True, True)
+    data['expected']['CLsplusbError'] = perror.value
+    
+    data['expected']['CLb'] = data['alt']['dist'].IntegralAndError(perror, qmu_exp, 
+                                                                   ROOT.RooNumber.infinity(), 
+                                                                   True, True, True)
+    data['expected']['CLbError'] = perror.value
+    
+    if data['expected']['CLb'] == 0.:
+        data['expected']['CLs'] = -1.
+        data['expected']['CLsError'] = -1.
+    else:
+        data['expected']['CLs'] = data['expected']['CLsplusb'] / data['expected']['CLb']
+        cl_b_err2 = pow(data['expected']['CLbError'], 2)
+        cl_sb_err2 = pow(data['expected']['CLsplusbError'], 2)
+        data['expected']['CLsError'] = np.sqrt(cl_sb_err2 + cl_b_err2 * pow(data['expected']['CLs'], 2)) / data['expected']['CLb']
+
+    return data

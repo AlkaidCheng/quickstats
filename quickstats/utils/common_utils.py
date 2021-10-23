@@ -5,6 +5,7 @@ import time
 import json
 import datetime
 import functools
+import collections.abc
 from concurrent.futures  import ProcessPoolExecutor
 
 import numpy as np
@@ -101,7 +102,6 @@ def parse_config(source:Optional[Union[Dict, str]]=None):
     else:
         raise ValueError("invalid config input")
         
-        
 class NpEncoder(json.JSONEncoder):
     def default(self, obj):
         if isinstance(obj, np.integer):
@@ -110,4 +110,12 @@ class NpEncoder(json.JSONEncoder):
             return float(obj)
         if isinstance(obj, np.ndarray):
             return obj.tolist()
-        return super(NpEncoder, self).default(obj)        
+        return super(NpEncoder, self).default(obj)
+    
+def update_nested_dict(d:Dict, u:Dict):
+    for k, v in u.items():
+        if isinstance(v, collections.abc.Mapping):
+            d[k] = update_nested_dict(d.get(k, {}), v)
+        else:
+            d[k] = v
+    return d

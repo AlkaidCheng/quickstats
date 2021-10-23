@@ -32,7 +32,8 @@ class ToyLimitCalculator(AbstractObject):
                  fix_param:str='', profile_param:str='',
                  snapshot_name:Optional[Union[List[str], str]]=None,                 
                  verbosity:Optional[Union[int, str]]=None,
-                 hypotest_options:Optional[Dict]=None):
+                 hypotest_options:Optional[Dict]=None,
+                 mode:str='toy'):
         super().__init__(verbosity=verbosity)
         
         self.model_base = ExtendedModel(filename,
@@ -64,20 +65,22 @@ class ToyLimitCalculator(AbstractObject):
                                                                        poi_range[1]))
         
         self.model_SB = self.model_base.model_config
+        self.poi.setVal(1)
+        self.model_SB.SetSnapshot(self.poi)
         
         self.model_B = self.model_base.model_config.Clone("B_only")
         self.poi.setVal(0)
-        self.model_B.SetSnapshot(self.poi)        
+        self.model_B.SetSnapshot(self.poi)
         
         self.seed = seed
         self.random_generator = ROOT.RooRandom.randomGenerator()
-        self.random_generator.SetSeed(seed)       
+        self.random_generator.SetSeed(seed)
         
         pdf_SB = self.model_SB.GetPdf()
         globs_SB = self.model_SB.GetGlobalObservables()
         
         self.plr = ROOT.RooStats.ProfileLikelihoodTestStat(pdf_SB)
-        #self.plr.SetGlobalObservables(globs_SB)
+        self.plr.SetGlobalObservables(globs_SB)
         self.plr.SetOneSided(True)
         self.plr.SetPrintLevel(print_level)
         self.plr.SetMinimizer(minimizer_type)
@@ -92,14 +95,26 @@ class ToyLimitCalculator(AbstractObject):
         # counting experiments in RooFit as a single observation in distribution of event counts. )
         if (not self.model_SB.GetPdf().canBeExtended()):
             self.toy_mc.SetNEventsPerToy(1)        
-        
-        self.freq_calculator = ROOT.RooStats.FrequentistCalculator(self.model_base.data, 
-                                                                   self.model_B, 
-                                                                   self.model_SB,
-                                                                   self.toy_mc) 
+
+        if mode == 'toy':
+            self.calculator = ROOT.RooStats.FrequentistCalculator(self.model_base.data, 
+                                                                  self.model_B, 
+                                                                  self.model_SB,
+                                                                  self.toy_mc)
+        elif mode == 'asymptotic':
+            self.calculator = ROOT.RooStats.AsymptoticCalculator(self.model_base.data, 
+                                                                 self.model_B, 
+                                                                 self.model_SB)
+            self.calculator.SetOneSided(True)
+            self.calculator.SetQTilde(True)
+            self.calculator.SetPrintLevel(print_level)
+            self.calculator.Initialize()
+        else:
+            raise ValueError("mode must be either `toy` or `asymptotic`")
 
         self.do_coarse_scan = do_coarse_scan
         self.eps            = eps
+        self.mode           = mode
         
         self.reset_results()
         
@@ -178,7 +193,7 @@ class ToyLimitCalculator(AbstractObject):
         self.stdout.info("INFO: Starting coarse search")
         self.stdout.info(f"INFO: Evaluating {steps_ceil} logarithmic points from {start} to {end}")
         
-        inverter = ROOT.RooStats.HypoTestInverter(self.freq_calculator)
+        inverter = ROOT.RooStats.HypoTestInverter(self.calculator)
         inverter.SetVerbose(self.inverter_verbose)
         # 95% CLs limits
         inverter.SetConfidenceLevel(0.95) 
@@ -222,11 +237,12 @@ class ToyLimitCalculator(AbstractObject):
 
     def run_scans(self, scan_min:float, scan_max:float, steps:Optional[int]=None, 
                   use_log:bool=False, append:bool=True):
+            
         time_start = time.time()
         start, end = scan_min, scan_max
         
         if self.do_coarse_scan:
-            coarse_result = self.run_coarse_scan(scan_min, scan_max)
+            coarse_result = self.run_coarse_scan(scan_min, scan_max, mode=mode)
             start = coarse_result.minus_2 / 10**(1/3)
             end   = coarse_result.plus_2 / 10**(1/3)
             if (not math.isfinite(start)) or (not math.isfinite(end)):
@@ -246,13 +262,14 @@ class ToyLimitCalculator(AbstractObject):
             self.stdout.info(f"INFO: Evaluating {steps_ceil} logarithmic points from {start} to {end}")
         else:
             self.stdout.info(f"INFO: Evaluating {steps} points from {start} to {end}")
-        inverter = ROOT.RooStats.HypoTestInverter(self.freq_calculator)
+        inverter = ROOT.RooStats.HypoTestInverter(self.calculator)
         inverter.SetVerbose(self.inverter_verbose)
         # 95% CLs limits
         inverter.SetConfidenceLevel(0.95) 
         inverter.UseCLs(True)
         
-        self.check_test_statistics(start, end, steps)
+        if self.mode == 'toy':
+            self.check_test_statistics(start, end, steps)
         
         self.stdout.info("INFO: Running fixed scan")
         inverter.RunFixedScan(steps, start, end, use_log)
@@ -272,21 +289,21 @@ class ToyLimitCalculator(AbstractObject):
         
         return result
     
-    def run_one_point(self, poi_val:float, append=True):
+    def run_one_point(self, poi_val:float, append=True):      
         
         poi_val_0 = self.poi.getVal()
         
         self.stdout.info(f"INFO: Running HypoTest on mu value {poi_val}.")
     
         self.poi.setVal(poi_val)
-        self.freq_calculator.GetNullModel().SetSnapshot(self.poi)
-        result = self.freq_calculator.GetHypoTest()
+        self.calculator.GetNullModel().SetSnapshot(self.poi)
+        result = self.calculator.GetHypoTest()
         result.SetBackgroundAsAlt(True)
         result.SetName(f"{self.poi.GetName()}_{poi_val}")
         
         self.poi.setVal(poi_val_0)
         
-        if append:
+        if append and self.mode == 'toy':
             self.append(result)
         
         return result

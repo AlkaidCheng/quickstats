@@ -19,6 +19,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
         
     def __init__(self, result:ROOT.RooStats.HypoTestResult,
                  sec_result:Optional[ROOT.RooStats.HypoTestResult]=None,
+                 asym_result:Optional[Dict]=None,
                  teststat_str:str=r"\~{q}_{\mu}",
                  sec_teststat_str:str=r"\~{q}_{\mu}",
                  annotate_str:str=r"toys",
@@ -43,6 +44,8 @@ class TestStatisticDistributionPlot(AbstractPlot):
         self.sec_teststat_str = sec_teststat_str
         self.sec_annotate_str = sec_annotate_str
         
+        self.asym_result = asym_result
+        
     def draw_distribution(self, ax, data, weight, label:str,
                           color:Optional[str]=None,
                           nbins:int=75, xmax:float=40.):
@@ -54,6 +57,31 @@ class TestStatisticDistributionPlot(AbstractPlot):
                         yerr = (n/weight.sum())**0.5, **self.styles['errorbar'], 
                         label=label, zorder=999)
         return h
+    
+    @staticmethod
+    def get_qmutilde_cdf(qmutilde, mu:float, muprime:float, sigma:float, scale_factor:float=1.):
+        mu2 = mu * mu
+        sigma2 = sigma * sigma
+        mu2oversigma2 = mu2 / sigma2
+        if (muprime != mu):
+            if (qmutilde < mu2oversigma2):
+                value = 0.5 * (1. / np.sqrt(2. * np.pi)) * (1. / np.sqrt(qmutilde)) * \
+                        np.exp(-0.5 * np.power(np.sqrt(qmutilde) - (mu - muprime) / sigma, 2))
+            else:
+                value = 0.5 * sigma * (1. / mu) * (1. / sqrt(2. * np.pi)) * \
+                        np.exp(-0.5 * np.power((qmutilde - (mu2 - 2 * mu * muprime) / (simga2)) / (2. * mu / sigma), 2))
+        else:
+            if (qmutilde < mu2oversigma2):
+                value = 0.5 * (1. / np.sqrt(2. * np.pi)) * (1. / np.sqrt(qmutilde)) * \
+                        np.exp(-0.5 * qmutilde)
+            else:
+                value = 0.5 * sigma * (1. / mu) * (1. / np.sqrt(2. * np.pi)) * \
+                        np.exp(-0.5 * np.power((qmutilde - mu2oversigma2) / (2. * mu / sigma), 2))
+        value *= scale_factor
+        return value
+    
+    def draw_asymptotic(self):
+        pass
 
     def draw_annotation(self, ax, data, xmin:float=0.35, ymax:float=0.9):
         null_converged = data['null']['size']
@@ -179,6 +207,5 @@ class TestStatisticDistributionPlot(AbstractPlot):
             
         ax.set_xlim([0, xmax])
         ax.set_ylim([None, ymax])
-        from pdb import set_trace
-        set_trace()
+
         return ax

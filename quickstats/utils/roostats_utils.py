@@ -3,7 +3,6 @@ from typing import Optional, Union, List, Dict
 import numpy as np
 import ctypes
 import cppyy
-import cppyy.ll
 from cppyy.gbl.std import vector
 
 import ROOT
@@ -23,7 +22,7 @@ def get_merged_alt_distribution(htr_list:List[ROOT.RooStats.HypoTestResult])->np
 
 def process_hypotest_results(htr_list:List[RS.HypoTestResult],
                              remove_unconverged_toys:bool=True, 
-                             use_2plr:bool=False,
+                             use_qmu:bool=False,
                              do_invert:bool=True):
     if not isinstance(htr_list, list):
         htr_list = [htr_list]
@@ -40,7 +39,7 @@ def process_hypotest_results(htr_list:List[RS.HypoTestResult],
         null_dist = null_dist[null_dist >= 0.]
         alt_dist  = alt_dist[alt_dist >= 0.]
 
-    if use_2plr:
+    if use_qmu:
         null_dist *= 2
         alt_dist  *= 2
         teststat  *= 2
@@ -62,7 +61,7 @@ def merge_toy_results(results:List[Union[RS.HypoTestInverterResult,
                       interpolation_method:int=RS.HypoTestInverterResult.kLinear,
                       remove_mu_with_failed_teststat:bool=True,
                       remove_unconverged_toys:bool=True, 
-                      use_2plr:bool=False,
+                      use_qmu:bool=True,
                       do_invert:bool=True,
                       silent:bool=False):
     hypotest_inverter_results = [r for r in results if r.ClassName() == 'RooStats::HypoTestInverterResult']
@@ -124,12 +123,13 @@ def merge_toy_results(results:List[Union[RS.HypoTestInverterResult,
             continue
         new_htr = process_hypotest_results(htr_list,
                   remove_unconverged_toys=remove_unconverged_toys, 
-                  use_2plr=use_2plr,
+                  use_qmu=use_qmu,
                   do_invert=do_invert)
         merged_result.Add(mu, new_htr)
     return merged_result
 
-def get_array_quantiles(array):
+def get_array_quantiles_deprecated(array):
+    import cppyy.ll
     q = cppyy.ll.array_new['double'](7)
     p = cppyy.ll.array_new['double'](7)
     p[0] = ROOT.Math.normal_cdf(-2)
@@ -149,6 +149,18 @@ def get_array_quantiles(array):
     cppyy.ll.array_delete(p)
     cppyy.ll.array_delete(q)
     return quantiles
+
+def get_array_quantiles(array):
+    q = [ROOT.Math.normal_cdf(-2), ROOT.Math.normal_cdf(-1), 0.5, ROOT.Math.normal_cdf(1), ROOT.Math.normal_cdf(2)]
+    quantiles = np.quantile(array, q)
+    quantiles_dict = {
+        -2 : quantiles[0],
+        -1 : quantiles[1],
+         0 : quantiles[2],
+        +1 : quantiles[3],
+        +2 : quantiles[4]
+    }
+    return quantiles_dict
 
 
 def get_hypotest_data(htr):

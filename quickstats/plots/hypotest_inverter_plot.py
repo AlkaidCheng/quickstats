@@ -1,6 +1,4 @@
 from typing import Optional, Union, Dict, List
-import cppyy
-import cppyy.ll
 
 import matplotlib.patches as patches
 import matplotlib.lines as lines

@@ -1337,3 +1337,34 @@ class ExtendedModel(AbstractObject):
         xlabel = category_map[category]['observable']
         ylabel = "Events"
         return plot_distributions(collected_distributions[category], xlabel=xlabel, ylabel=ylabel)
+    
+    def print_summary(self, suppress_print:bool=False, save_as:Optional[str]=None):
+        summary_str = ""
+        # workspace
+        summary_str += f"Workspace:\n"
+        summary_str += f"\t{self.workspace.GetName()}\n"
+        # datasets
+        datasets = self.workspace.allData()
+        summary_str += f"Datasets:\n"
+        summary_str += "\t" + ", ".join([d.GetName() for d in datasets]) + "\n"
+        # pois, NPs
+        pois = self.pois
+        constrained_nps = self.get_constrained_nuisance_parameters()
+        unconstrained_nps = self.get_unconstrained_nuisance_parameters()
+        param_strs     = ['POIs', 'Constrained NPs', 'Unconstrained NPs']
+        param_sets     = [pois, constrained_nps, unconstrained_nps]
+        for pstr, pset in zip(param_strs, param_sets):
+            summary_str += f"{pstr}:\n"
+            for p in pset:
+                name   = p.GetName()
+                value  = p.getVal()
+                vrange = p.getRange()
+                vmin   = vrange[0]
+                vmax   = vrange[1]
+                const_str = "C" if p.isConstant() else "F"
+                summary_str += f"\t{name} = {value} [{vmin}, {vmax}] {const_str}\n"
+        if not suppress_print:
+            print(summary_str)
+        if save_as is not None:
+            with open(save_as, "w") as f:
+                f.write(summary_str)

@@ -173,6 +173,8 @@ class AsymptoticCLs(AnalysisObject):
         self.global_status += self.minimizer.minimize(nll)
         self.minimizer_calls += 1
         nll_val = nll.getVal()
+        if Verbosity.DEBUG >= self.stdout.verbosity:
+            self.model.print_summary(items=['poi', 'nuisance_parameter', 'global_observable'])          
         self.load_snapshot(self.nom_glob_name)
         return nll_val
     
@@ -186,9 +188,7 @@ class AsymptoticCLs(AnalysisObject):
         is_const = self.poi.isConstant()
         self.poi.setConstant(1)
         self.set_poi_value(mu)
-        nll_value = self.get_nll_val(nll)
-        if Verbosity.DEBUG >= self.stdout.verbosity:
-            self.model.print_summary(items=['nuisance_parameter', 'global_observable'])        
+        nll_value = self.get_nll_val(nll)      
         self.poi.setConstant(is_const)
         qmu = 2*(nll_value - nll_muhat)
         if qmu < 0 :

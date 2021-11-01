@@ -66,5 +66,5 @@ def get_ws_pois(input_file, ws_name, mc_name, output_file=None, patterns=None):
 @click.option('-i', '--input_file', required=True, help='Path to the input workspace file')
 @click.option('-o', '--output_file', default=None, help='Export output to text file. If None, no output is saved.')
 def get_summary(input_file, output_file=None):
-    model = ExtendedModel(input_file, verbosity="ERROR")
+    model = ExtendedModel(input_file, verbosity="ERROR", data_name=None)
     model.print_summary(save_as=output_file)

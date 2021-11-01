@@ -1041,6 +1041,8 @@ class ExtendedModel(AbstractObject):
         elif restore_states == 1:
             # load back a snapshot of the initial global observable states
             ws.loadSnapshot(nom_glob_name)
+        elif restore_states == 2:
+            pass
         else:
             raise ValueError(f"unsupported restore state option `{restore_states}`")
         
@@ -1347,6 +1349,15 @@ class ExtendedModel(AbstractObject):
         datasets = self.workspace.allData()
         summary_str += f"Datasets:\n"
         summary_str += "\t" + ", ".join([d.GetName() for d in datasets]) + "\n"
+        # categories
+        if isinstance(self.pdf, ROOT.RooSimultaneous):
+            channel_cat = self.pdf.indexCat()
+            n_cat = len(channel_cat)
+            summary_str += f"Categories:\n"
+            for i in range(n_cat):
+                channel_cat.setIndex(i)
+                label = channel_cat.getLabel()
+                summary_str += f"\t{label}\n"
         # pois, NPs
         pois = self.pois
         constrained_nps = self.get_constrained_nuisance_parameters()

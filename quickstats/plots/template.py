@@ -158,7 +158,8 @@ def parse_analysis_label_options(options:Optional[Dict]=None):
     return options
 
 def single_frame(logx:bool=False, logy:bool=False, 
-                 styles:Optional[Union[Dict, str]]=None):
+                 styles:Optional[Union[Dict, str]]=None,
+                 analysis_label_options:Optional[Union[Dict, str]]=None):
     plt.clf()
     styles = parse_styles(styles)
     fig, ax = plt.subplots(nrows=1, ncols=1, **styles['figure'])
@@ -171,6 +172,10 @@ def single_frame(logx:bool=False, logy:bool=False,
         ax.xaxis.set_major_formatter(NumericFormatter())
     if (styles['strip_extra_axis_label_decimals']['yaxis']) and (not logy):
         ax.yaxis.set_major_formatter(NumericFormatter())
+        
+    if analysis_label_options is not None:
+        draw_atlas_label(ax, dy=0.05, text_options=styles['text'], **analysis_label_options)
+        
     return ax
 
 

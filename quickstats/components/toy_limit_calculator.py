@@ -17,7 +17,7 @@ class ToyLimitCalculator(AbstractObject):
     HYPOTEST_OPTIONS = {
         'remove_mu_with_failed_teststat': True,
         'remove_unconverged_toys': True,
-        'use_2plr': False,
+        'use_qmu': False,
         'do_invert': True
     }
     
@@ -27,13 +27,14 @@ class ToyLimitCalculator(AbstractObject):
                  poi_min:Optional[float]=None,
                  poi_max:Optional[float]=None,
                  minimizer_type:str="Minuit2", strategy:int=1,
-                 eps:float=0.05, print_level:int=-1,
+                 eps:float=0.05, tolerance:float=1., print_level:int=-1,
                  offset:bool=False, do_coarse_scan:bool=False,
                  fix_param:str='', profile_param:str='',
                  snapshot_name:Optional[Union[List[str], str]]=None,                 
                  verbosity:Optional[Union[int, str]]=None,
                  hypotest_options:Optional[Dict]=None,
-                 mode:str='toy'):
+                 mode:str='toy',
+                 teststat_cls=None):
         super().__init__(verbosity=verbosity)
         
         self.model_base = ExtendedModel(filename,
@@ -79,13 +80,16 @@ class ToyLimitCalculator(AbstractObject):
         pdf_SB = self.model_SB.GetPdf()
         globs_SB = self.model_SB.GetGlobalObservables()
         
-        self.plr = ROOT.RooStats.ProfileLikelihoodTestStat(pdf_SB)
+        if teststat_cls is None:
+            teststat_cls = ROOT.RooStats.ProfileLikelihoodTestStat
+        self.plr = teststat_cls(pdf_SB)
         self.plr.SetGlobalObservables(globs_SB)
         self.plr.SetOneSided(True)
         self.plr.SetPrintLevel(print_level)
         self.plr.SetMinimizer(minimizer_type)
         self.plr.SetStrategy(strategy)
         self.plr.SetLOffset(offset)
+        self.plr.SetTolerance(tolerance)
         
         self.toy_mc = ROOT.RooStats.ToyMCSampler(self.plr, n_toys)
         
@@ -366,13 +370,16 @@ class ToyLimitCalculator(AbstractObject):
                 self.stdout.info(f"INFO: Saved toy limit result for mu = {mu_val} as `{filename}`.")
                 
 def evaluate_toy_limits(filename:str, data_name:str, 
-                        scan_min:float, scan_max:float, steps:int,
+                        scan_min:Optional[float]=None, 
+                        scan_max:Optional[float]=None, 
+                        steps:int=10,
+                        mu_val:Optional[float]=None,
                         poi_min:Optional[float]=None, poi_max:Optional[float]=None,
                         n_toys:int=1000, seed:int=1234, 
                         outname:str="toy_result_seed_{seed}.root",
                         poi_name:Optional[str]=None,
                         minimizer_type:str="Minuit2", strategy:int=1,
-                        eps:float=0.05, print_level:int=-1,
+                        eps:float=0.05, tolerance:float=1., print_level:int=-1,
                         do_coarse_scan:bool=False, 
                         fix_param:str='', profile_param:str='',
                         snapshot_name:Optional[Union[List[str], str]]=None,                 
@@ -385,27 +392,37 @@ def evaluate_toy_limits(filename:str, data_name:str,
                                               poi_max=poi_max,
                                               minimizer_type=minimizer_type,
                                               strategy=strategy,
-                                              eps=eps, print_level=print_level,
+                                              eps=eps, tolerance=tolerance,
+                                              print_level=print_level,
                                               do_coarse_scan=do_coarse_scan,
                                               fix_param=fix_param,
                                               profile_param=profile_param,
                                               snapshot_name=snapshot_name,
                                               verbosity=verbosity)
-    toy_limit_calculator.run_scans(scan_min=scan_min, scan_max=scan_max, steps=steps)
+    if all([p is not None for p in [scan_min, scan_max]]) and (mu_val is None):
+        toy_limit_calculator.run_scans(scan_min=scan_min, scan_max=scan_max, steps=steps)
+    elif (mu_val is not None) and all([p is None for p in [scan_min, scan_max]]):
+        toy_limit_calculator.run_one_point(mu_val)
+    else:
+        raise ValueError("please provide either (scan_min, scan_max, steps) for running a scan or (mu_val)"
+                         " for running a single point")
     toy_limit_calculator.save_as_root(basename=outname)
                 
 def evaluate_batched_toy_limits(filename:str, data_name:str, 
-                        scan_min:float, scan_max:float, steps:int,
-                        poi_min:Optional[float]=None, poi_max:Optional[float]=None,
-                        n_toys:int=1000, batchsize:int=100, seed:int=1234, 
-                        outname:str="toy_result_seed_{seed}_batch_{batch}.root",
-                        poi_name:Optional[str]=None,
-                        minimizer_type:str="Minuit2", strategy:int=1,
-                        eps:float=0.05, print_level:int=-1,
-                        do_coarse_scan:bool=False, parallel:int=-1,
-                        fix_param:str='', profile_param:str='',
-                        snapshot_name:Optional[Union[List[str], str]]=None,                 
-                        verbosity:Optional[Union[int, str]]=None):
+                                scan_min:Optional[float]=None,
+                                scan_max:Optional[float]=None,
+                                steps:int=10, 
+                                mu_val:Optional[float]=None,
+                                poi_min:Optional[float]=None, poi_max:Optional[float]=None,
+                                n_toys:int=1000, batchsize:int=100, seed:int=1234, 
+                                outname:str="toy_result_seed_{seed}_batch_{batch}.root",
+                                poi_name:Optional[str]=None,
+                                minimizer_type:str="Minuit2", strategy:int=1,
+                                eps:float=0.05, tolerance:float=1., print_level:int=-1,
+                                do_coarse_scan:bool=False, parallel:int=-1,
+                                fix_param:str='', profile_param:str='',
+                                snapshot_name:Optional[Union[List[str], str]]=None,                 
+                                verbosity:Optional[Union[int, str]]=None):
     if n_toys % batchsize == 0:
         toy_batches = [batchsize] * (n_toys // batchsize)
     else:
@@ -419,9 +436,9 @@ def evaluate_batched_toy_limits(filename:str, data_name:str,
     outnames = [outname.format(seed=seed, batch=i) for i in range(len(toy_batches))]
     
     args = (repeat(filename), repeat(data_name), repeat(scan_min), repeat(scan_max),
-            repeat(steps), repeat(poi_min), repeat(poi_max),
-            toy_batches, seeds, outnames, repeat(poi_name),
-            repeat(minimizer_type), repeat(strategy), repeat(eps), repeat(print_level),
+            repeat(steps), repeat(mu_val), repeat(poi_min), repeat(poi_max),
+            toy_batches, seeds, outnames, repeat(poi_name), repeat(minimizer_type), 
+            repeat(strategy), repeat(eps), repeat(tolerance), repeat(print_level),
             repeat(do_coarse_scan), repeat(fix_param), repeat(profile_param),
             repeat(snapshot_name), repeat(verbosity))
     execute_multi_tasks(evaluate_toy_limits, *args, parallel=parallel)

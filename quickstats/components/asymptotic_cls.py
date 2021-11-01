@@ -186,9 +186,9 @@ class AsymptoticCLs(AnalysisObject):
         is_const = self.poi.isConstant()
         self.poi.setConstant(1)
         self.set_poi_value(mu)
-        if Verbosity.DEBUG >= self.stdout.verbosity:
-            self.model.print_summary(items=['nuisance_parameter', 'global_observable'])
         nll_value = self.get_nll_val(nll)
+        if Verbosity.DEBUG >= self.stdout.verbosity:
+            self.model.print_summary(items=['nuisance_parameter', 'global_observable'])        
         self.poi.setConstant(is_const)
         qmu = 2*(nll_value - nll_muhat)
         if qmu < 0 :

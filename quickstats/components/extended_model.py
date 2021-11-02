@@ -527,7 +527,7 @@ class ExtendedModel(AbstractObject):
         nuis_list = []
         glob_list = []
         pdf_list = []
-        from pdb import set_trace
+
         nuis_set = set(nuis)
         for pdf in constraint_set:
             target_np   = None

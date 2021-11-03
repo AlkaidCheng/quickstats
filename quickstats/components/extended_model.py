@@ -1345,7 +1345,9 @@ class ExtendedModel(AbstractObject):
         df = variable_collection_to_dataframe(vcollection)
         return df    
     
-    def print_summary(self, items:Optional[List]=None, suppress_print:bool=False, save_as:Optional[str]=None):
+    def print_summary(self, items:Optional[List]=None, suppress_print:bool=False,
+                      include_patterns:Optional[List]=None, exclude_patterns:Optional[List]=None,
+                      save_as:Optional[str]=None):
         if items is None:
             items = ['workspace', 'dataset', 'category', 'poi', 'detailed_nuisance_parameter']
         summary_str = ""
@@ -1388,6 +1390,10 @@ class ExtendedModel(AbstractObject):
             param_sets += [self.global_observables]
         for pstr, pset in zip(param_strs, param_sets):
             summary_str += f"{pstr} ({len(pset)}):\n"
+            if include_patterns is not None:
+                pset = [p for pattern in include_patterns for p in pset if fnmatch.fnmatch(p.GetName(), pattern)]
+            if exclude_patterns is not None:
+                pset = [p for pattern in exclude_patterns for p in pset if not fnmatch.fnmatch(p.GetName(), pattern)]
             for p in pset:
                 name   = p.GetName()
                 value  = p.getVal()

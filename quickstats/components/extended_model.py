@@ -1356,14 +1356,14 @@ class ExtendedModel(AbstractObject):
         # datasets
         if 'dataset' in items:
             datasets = self.workspace.allData()
-            summary_str += f"Datasets:\n"
+            summary_str += f"Datasets ({len(datasets)}):\n"
             summary_str += "\t" + ", ".join([d.GetName() for d in datasets]) + "\n"
         # categories
         if 'category' in items:
             if isinstance(self.pdf, ROOT.RooSimultaneous):
                 channel_cat = self.pdf.indexCat()
                 n_cat = len(channel_cat)
-                summary_str += f"Categories:\n"
+                summary_str += f"Categories ({n_cat}):\n"
                 for i in range(n_cat):
                     channel_cat.setIndex(i)
                     label = channel_cat.getLabel()
@@ -1387,7 +1387,7 @@ class ExtendedModel(AbstractObject):
             param_strs += ['Global Observables']
             param_sets += [self.global_observables]
         for pstr, pset in zip(param_strs, param_sets):
-            summary_str += f"{pstr}:\n"
+            summary_str += f"{pstr} ({len(pset)}):\n"
             for p in pset:
                 name   = p.GetName()
                 value  = p.getVal()

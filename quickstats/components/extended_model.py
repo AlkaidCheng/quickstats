@@ -11,6 +11,7 @@ import fnmatch
 from typing import List, Optional, Union, Dict, Set
 
 import numpy as np
+import pandas as pd
 
 import ROOT
 
@@ -19,6 +20,7 @@ from quickstats import semistaticmethod
 from quickstats.components import AbstractObject
 from quickstats.components.numerics import is_integer, pretty_value
 from quickstats.utils.root_utils import load_macro
+from quickstats.utils.roofit_utils import get_variable_attributes, variable_collection_to_dataframe
 
 class ExtendedModel(AbstractObject):
     
@@ -603,8 +605,10 @@ class ExtendedModel(AbstractObject):
         constrained_nuis, _, _ = self.pair_constraints()
         return constrained_nuis
     
-    def get_unconstrained_nuisance_parameters(self):
-        constrained_nuis = self.get_constrained_nuisance_parameters()
+    def get_unconstrained_nuisance_parameters(self, constrained_nuis=None):
+        # do not re-isolate constrained nuisance parameters
+        if constrained_nuis is None:
+            constrained_nuis = self.get_constrained_nuisance_parameters()
         unconstrained_nuis = list(set(self.nuisance_parameters) - set(constrained_nuis))
         return unconstrained_nuis
     
@@ -1086,13 +1090,6 @@ class ExtendedModel(AbstractObject):
     def save(self, fname:str, recreate:bool=True):
         self.workspace.writeToFile(fname, recreate)
     
-    @staticmethod
-    def to_dataframe(args):
-        import pandas as pd
-        data = [{'Name':i.GetName(), 'Value':i.getVal(), "Constant":i.isConstant(), "Min":i.getMin(), "Max":i.getMax()} for i in args]
-        df = pd.DataFrame(data)
-        return df
-    
     @semistaticmethod
     def load_ws(self, fname:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None):
         if not os.path.exists(fname):
@@ -1328,6 +1325,26 @@ class ExtendedModel(AbstractObject):
         ylabel = "Events"
         return plot_distributions(collected_distributions[category], xlabel=xlabel, ylabel=ylabel)
     
+    def as_dataframe(self, variable_type:str):
+        if variable_type == "pois":
+            vcollection = self.pois
+        elif variable_type == "nuisance_parameters":
+            vcollection = self.nuisance_parameters
+        elif variable_type == "global_observables":
+            vcollection = self.global_observables
+        elif variable_type == "constrained_nuisance_parameters":
+            vcollection = self.get_constrained_nuisance_parameters()
+        elif variable_type == "unconstrained_nuisance_parameters":
+            vcollection = self.get_unconstrained_nuisance_parameters()
+        elif variable_type == "constraints":
+            data = self.pair_constraints(to_str=True)
+            df = pd.DataFrame(data, columns =['pdf', 'nuisance parameters', 'global observables'])
+            return df
+        else:
+            raise ValueError("unknown variable type")
+        df = variable_collection_to_dataframe(vcollection)
+        return df    
+    
     def print_summary(self, items:Optional[List]=None, suppress_print:bool=False, save_as:Optional[str]=None):
         if items is None:
             items = ['workspace', 'dataset', 'category', 'poi', 'detailed_nuisance_parameter']
@@ -1360,7 +1377,7 @@ class ExtendedModel(AbstractObject):
             param_sets.append(pois)
         if 'detailed_nuisance_parameter' in items:
             constrained_nps = self.get_constrained_nuisance_parameters()
-            unconstrained_nps = self.get_unconstrained_nuisance_parameters()            
+            unconstrained_nps = self.get_unconstrained_nuisance_parameters(constrained_nps)            
             param_strs += ['Constrained NPs', 'Unconstrained NPs']
             param_sets += [constrained_nps, unconstrained_nps]
         elif 'nuisance_parameter' in items:

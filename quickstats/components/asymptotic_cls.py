@@ -73,9 +73,9 @@ class AsymptoticCLs(AnalysisObject):
             'int_bin_precision': int_bin_precision,
             'verbosity': verbosity
         }
-        
+
         super().__init__(**config)
-        
+
         self.do_blind = do_blind
         self.CL = CL
         self.precision = precision

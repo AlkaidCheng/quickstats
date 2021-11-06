@@ -316,7 +316,6 @@ class ExtendedMinimizer(AbstractObject):
         minimizer_algo = self.config['minimizer_algo']
 
         status = self.minimizer.minimize(minimizer_type, minimizer_algo)
-        
         while ((status != 0) and (status!=1) and (strategy<2) and (retry>0)):
             strategy += 1
             retry -= 1

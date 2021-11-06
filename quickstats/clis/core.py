@@ -366,6 +366,10 @@ def generate_asimov(**kwargs):
               help='Name of the parameter of interest (POI).')
 @click.option('-s', '--poi_scale', type=float, default=1.0, show_default=True,
               help='Scale factor applied to the poi value')
+@click.option('-f', '--fix', 'fix_param', default="", show_default=True,
+              help='Parameters to fix')
+@click.option('-r', '--profile', 'profile_param', default="", show_default=True,
+              help='Parameters to profile')
 @click.option('-t', '--asimov_types', default="0,1,2", show_default=True,
               help='\b\nTypes of asimov dataset to generate separated by commas.\n'
                    '\b 0: fit with POI fixed to 0\n'
@@ -384,7 +388,13 @@ def generate_standard_asimov(**kwargs):
     outname = kwargs.pop('outname')
     asimov_types = kwargs.pop('asimov_types')
     asimov_types = [int(t) for t in asimov_types.split(',')]
-    generator = AsimovGenerator(**kwargs)
+    fix_param = kwargs.pop('fix_param')
+    profile_param = kwargs.pop('profile_param')
+    config = {
+        'fix_param': fix_param,
+        'profile_param': profile_param
+    }
+    generator = AsimovGenerator(**kwargs, config=config)
     generator.generate(asimov_types)
     generator.save(outname)
     

@@ -370,6 +370,8 @@ def generate_asimov(**kwargs):
               help='Parameters to fix')
 @click.option('-r', '--profile', 'profile_param', default="", show_default=True,
               help='Parameters to profile')
+@click.option('-s', '--snapshot', 'snapshot_name', default=None, show_default=True,
+              help='Name of initial snapshot')
 @click.option('-t', '--asimov_types', default="0,1,2", show_default=True,
               help='\b\nTypes of asimov dataset to generate separated by commas.\n'
                    '\b 0: fit with POI fixed to 0\n'
@@ -390,9 +392,11 @@ def generate_standard_asimov(**kwargs):
     asimov_types = [int(t) for t in asimov_types.split(',')]
     fix_param = kwargs.pop('fix_param')
     profile_param = kwargs.pop('profile_param')
+    snapshot_name = kwargs.pop('snapshot_name')
     config = {
         'fix_param': fix_param,
-        'profile_param': profile_param
+        'profile_param': profile_param,
+        'snapshot_name': snapshot_name
     }
     generator = AsimovGenerator(**kwargs, config=config)
     generator.generate(asimov_types)

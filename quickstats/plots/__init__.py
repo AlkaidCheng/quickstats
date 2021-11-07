@@ -5,6 +5,7 @@ from .abstract_plot import AbstractPlot
 from .upper_limit_plot import UpperLimitPlot
 from .score_distribution_plot import score_distribution_plot
 from .test_statistic_distribution_plot import TestStatisticDistributionPlot
+from .upper_limit_1D import UpperLimit1D
 
 from matplotlib import style, colors
 

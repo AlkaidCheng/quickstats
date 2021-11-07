@@ -10,7 +10,7 @@ import atlas_mpl_style as ampl
 from quickstats.plots.template import single_frame, parse_styles, format_axis_ticks, create_transform
 from quickstats.plots import AbstractPlot
 
-class UpperLimit1D(AbstractPlot):
+class UpperLimit1DPlot(AbstractPlot):
     
     COLOR_PALLETE = {
         '2sigma': 'hh:darkyellow',
@@ -22,8 +22,8 @@ class UpperLimit1D(AbstractPlot):
     LABELS = {
         '2sigma': r'Expected limit $\pm 2\sigma$',
         '1sigma': r'Expected limit $\pm 1\sigma$',
-        'expected': r'Expected limit (95% CL)',
-        'observed': r'Observed limit (95% CL)',
+        'expected': r'Expected limit',
+        'observed': r'Observed limit',
     }    
     
     def __init__(self, category_df, label_map, line_below=None,
@@ -44,7 +44,7 @@ class UpperLimit1D(AbstractPlot):
             self.labels = labels        
     
     def draw(self, logx:bool=False, xlabel:Optional[str]=None, markersize:float=50.,
-             draw_observed:bool=True, draw_stat:bool=False):
+             draw_observed:bool=True, draw_stat:bool=False, sig_fig:int=2):
         if (draw_observed + draw_stat) != 1:
             raise RuntimeError("either draw_observed or draw_stat should be set to True")
         n_category = len(self.category_df.columns)
@@ -65,7 +65,7 @@ class UpperLimit1D(AbstractPlot):
                           zorder=1.1, label=self.labels['observed'] if i == 0 else '')
                 ax.scatter(observed_limit, i + 0.5, s=markersize, marker='o', 
                            color=self.color_pallete['observed'], zorder=1.1)
-                ax.text(text_pos['observed'], i + 0.5, "{:.0f}".format(observed_limit), 
+                ax.text(text_pos['observed'], i + 0.5, f"{{:.{sig_fig}f}}".format(observed_limit), 
                         horizontalalignment='center', 
                         verticalalignment='center',
                         transform=transform,
@@ -73,7 +73,7 @@ class UpperLimit1D(AbstractPlot):
             # draw stat
             if draw_stat:
                 stat_limit = df['stat']
-                ax.text(text_pos['stat'], i + 0.5, "({:.0f})".format(stat_limit), 
+                ax.text(text_pos['stat'], i + 0.5, f"({{:.{sig_fig}f}})".format(stat_limit), 
                         horizontalalignment='center', 
                         verticalalignment='center',
                         transform=transform,
@@ -82,7 +82,7 @@ class UpperLimit1D(AbstractPlot):
             expected_limit = df['0']
             ax.vlines(expected_limit, i, i + 1, colors=self.color_pallete['expected'], linestyles = 'dotted',
                       zorder = 1.1, label=self.labels['expected'] if i==0 else '')
-            ax.text(text_pos['expected'], i + 0.5, "{:.0f}".format(expected_limit), 
+            ax.text(text_pos['expected'], i + 0.5, f"{{:.{sig_fig}f}}".format(expected_limit), 
                     horizontalalignment='center', 
                     verticalalignment='center',
                     transform=transform,

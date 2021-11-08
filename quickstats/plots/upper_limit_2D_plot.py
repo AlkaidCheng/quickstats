@@ -129,7 +129,7 @@ class UpperLimit2DPlot(AbstractPlot):
                                       label=labels['expected'],
                                       alpha=alpha)
         else:
-            handle_observed = None
+            handle_observed = [None]
             handle_expected = draw_fn(indices, exp_limits, color=color_pallete['expected'],
                                       label=labels['expected'],
                                       alpha=alpha)

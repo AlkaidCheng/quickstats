@@ -48,7 +48,7 @@ class UpperLimit1DPlot(AbstractPlot):
         if (draw_observed + draw_stat) != 1:
             raise RuntimeError("either draw_observed or draw_stat should be set to True")
         n_category = len(self.category_df.columns)
-        ax = single_frame(styles=self.styles, analysis_label_options=self.analysis_label_options)
+        ax = single_frame(logx=logx, styles=self.styles, analysis_label_options=self.analysis_label_options)
         transform = create_transform(transform_x='axis', transform_y='data')
         
         if draw_observed:

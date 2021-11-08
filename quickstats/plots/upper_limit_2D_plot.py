@@ -10,7 +10,7 @@ import atlas_mpl_style as ampl
 from quickstats.plots.template import single_frame, parse_styles, format_axis_ticks, draw_atlas_label
 from quickstats.plots import AbstractPlot
 
-class UpperLimitPlot(AbstractPlot):
+class UpperLimit2DPlot(AbstractPlot):
     
     COLOR_PALLETE = {
         '2sigma': '#FDC536',
@@ -48,6 +48,7 @@ class UpperLimitPlot(AbstractPlot):
     }
     
     def __init__(self, data, data_sec=None,
+                 scale_factor=None,
                  color_pallete:Optional[Dict]=None,
                  color_pallete_sec:Optional[Dict]=None,
                  labels:Optional[Dict]=None,
@@ -72,9 +73,12 @@ class UpperLimitPlot(AbstractPlot):
         else:
             self.labels_sec = labels_sec
             
+        self.scale_factor = scale_factor
+            
         self.config = self.CONFIG
         
-    def draw_single_data(self, ax, data, log:bool=False, 
+    def draw_single_data(self, ax, data, scale_factor=None,
+                         log:bool=False, 
                          draw_observed:bool=True,
                          color_pallete:Optional[Dict]=None,
                          labels:Optional[Dict]=None,
@@ -86,13 +90,15 @@ class UpperLimitPlot(AbstractPlot):
             color_pallete = self.COLOR_PALLETE
         if labels is None:
             labels = self.LABELS
+        if scale_factor is None:
+            scale_factor = 1.0
             
         indices = data.index.astype(float).values
-        exp_limits = data['0'].values
-        n1sigma_limits = data['-1'].values
-        n2sigma_limits = data['-2'].values
-        p1sigma_limits = data['1'].values
-        p2sigma_limits = data['2'].values 
+        exp_limits = data['0'].values * scale_factor
+        n1sigma_limits = data['-1'].values * scale_factor
+        n2sigma_limits = data['-2'].values * scale_factor
+        p1sigma_limits = data['1'].values * scale_factor
+        p2sigma_limits = data['2'].values * scale_factor
         
         # draw +- 1, 2 sigma bands 
         handle_2sigma = ax.fill_between(indices, n2sigma_limits, p2sigma_limits, 
@@ -136,7 +142,9 @@ class UpperLimitPlot(AbstractPlot):
         ax = single_frame(styles=self.styles)
 
         if self.data_sec is not None:
-            h_obs_sec, h_exp2_sec, h_1sig2_sec, h_2sig_sec = self.draw_single_data(ax, self.data_sec, log=log, 
+            h_obs_sec, h_exp2_sec, h_1sig2_sec, h_2sig_sec = self.draw_single_data(ax, self.data_sec,
+                                                                 scale_factor=self.scale_factor,
+                                                                 log=log, 
                                                                  draw_observed=draw_observed,
                                                                  color_pallete=self.color_pallete_sec,
                                                                  labels=self.labels_sec,
@@ -149,7 +157,9 @@ class UpperLimitPlot(AbstractPlot):
             sigma_band_hatch = None
             alpha = 1.
         
-        h_obs, h_exp, h_1sig, h_2sig = self.draw_single_data(ax, self.data, log=log, 
+        h_obs, h_exp, h_1sig, h_2sig = self.draw_single_data(ax, self.data,
+                                                             scale_factor=self.scale_factor,
+                                                             log=log, 
                                                              draw_observed=draw_observed,
                                                              color_pallete=self.color_pallete,
                                                              labels=self.labels,

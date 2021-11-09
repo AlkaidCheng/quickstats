@@ -8,12 +8,18 @@ from quickstats.components import ExtendedModel
 @click.option('-w', '--workspace', 'ws_name', default=None, help='Name of workspace. Auto-detect by default.')
 @click.option('-m', '--model_config', 'mc_name', default=None, help='Name of model config. Auto-detect by default.')
 @click.option('-o', '--output_file', default=None, help='Export output to text file. If None, no output is saved.')
-@click.option('--items', default=None, help='Items to include in the summary(separated by commas).')
+@click.option('--items', default=None, help='\b\nItems to include in the summary(separated by commas). Choose from\n'
+                   '\b workspace\n'
+                   '\b dataset\n'
+                   '\b category\n'
+                   '\b poi\n'
+                   '\b nuisance_parameter\n'
+                   '\b global_observable\n')
 @click.option('--include', 'include_patterns', default=None, 
               help='Match variable names with given patterns (separated by commas).')
 @click.option('--exclude', 'exclude_patterns', default=None,
               help='Exclude variable names with given patterns (separated by commas).')
-@click.option('--detailed/--name-only', default=True, 
+@click.option('--detailed/--name-only', default=True, show_default=True,
               help='Include detailed variable properties or just the variable name in the summary.')
 def inspect_ws(input_file, ws_name=None, mc_name=None, output_file=None, items=None,
                include_patterns=None, exclude_patterns=None, detailed=True):

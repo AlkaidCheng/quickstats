@@ -1,11 +1,12 @@
 from typing import Optional, Union, List
 
-from quickstats import _PRINT_
 from quickstats.components import AbstractObject, ExtendedModel, ExtendedMinimizer
+from quickstats.utils.common_utils import get_class_that_defined_method
 import ROOT
 
 class AnalysisObject(AbstractObject):
-    def __init__(self, filename:Optional[str]=None, data_name:str='combData', binned_likelihood:bool=True,
+    def __init__(self, filename:Optional[str]=None, poi_name:Optional[str]=None, 
+                 data_name:str='combData', binned_likelihood:bool=True, 
                  fix_param:str='', profile_param:str='', ws_name:Optional[str]=None, 
                  mc_name:Optional[str]=None, snapshot_name:Optional[Union[List[str], str]]=None,
                  minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', precision:float=0.001, 
@@ -13,27 +14,44 @@ class AnalysisObject(AbstractObject):
                  num_cpu:int=1, offset:bool=True, optimize:int=2, eigen:bool=False,
                  fix_cache:bool=True, fix_multi:bool=True, max_calls:int=-1, 
                  max_iters:int=-1, constrain_nuis:bool=True, batch_mode:bool=False,
-                 int_bin_precision:float=-1., verbosity:Optional[Union[int, str]]="INFO", **kwargs):
-        super().__init__(verbosity=verbosity)
+                 int_bin_precision:float=-1., verbosity:Optional[Union[int, str]]="INFO"):
+        super().__init__(verbosity=verbosity)    
         self.model = None
         self.minimizer = None
-        
-        _PRINT_.verbosity = verbosity
         
         if filename is not None:
             self.setup_model(filename, data_name, binned_likelihood, ws_name, mc_name, 
                              snapshot_name, fix_cache, fix_multi, verbosity=verbosity)
+            self.set_poi(poi_name)
             self.setup_parameters(fix_param, profile_param)
             self.setup_minimizer(minimizer_type, minimizer_algo, precision, eps, strategy, num_cpu,
                                  offset, optimize, eigen, max_calls, max_iters, print_level,
                                  timer, constrain_nuis, batch_mode, int_bin_precision,
                                  verbosity=verbosity)
+    # black magic
+    def _inherit_init(self, init_func, **kwargs):
+        import inspect
+        this_parameters = list(inspect.signature(AnalysisObject.__init__).parameters)
+        if "self" in this_parameters:
+            this_parameters.remove("self")
+        that_parameters = list(inspect.signature(init_func).parameters)
+        is_calling_this = set(this_parameters) == set(that_parameters)
+        if is_calling_this:
+            init_func(**kwargs)
+        else:
+            that_kwargs = {k:v for k,v in kwargs.items() if k in that_parameters}
+            this_kwargs = {k:v for k,v in kwargs.items() if k not in that_parameters}
+            init_func(config=this_kwargs, **that_kwargs)
+
+    def set_poi(self, poi_name:Optional[str]=None):
+        self.poi = self.model.get_poi(poi_name)
+        if poi_name is not None:
+            self.stdout.info('INFO: POI set to "{}"'.format(poi_name))            
         
     def setup_model(self, filename, data_name='combData', binned_likelihood:bool=True, 
                     ws_name:Optional[str]=None, mc_name:Optional[str]=None, 
                     snapshot_name:Optional[str]=None, fix_cache:bool=True, 
                     fix_multi:bool=True, verbosity:Optional[Union[int, str]]="INFO"):
-        
         model = ExtendedModel(fname=filename, ws_name=ws_name, mc_name=mc_name, data_name=data_name, 
                               snapshot_name=snapshot_name, binned_likelihood=binned_likelihood,
                               fix_cache=fix_cache, fix_multi=fix_multi, verbosity=verbosity)
@@ -86,3 +104,18 @@ class AnalysisObject(AbstractObject):
         self.minimizer = minimizer
         self.minimizer_options = minimizer_options
         self.nll_commands      = nll_commands
+    
+    def set_data(self, data_name:str='combData'):
+        data = self.model.workspace.data(data_name)
+        if not data:
+            raise RuntimeError(f"workspace does not contain the dataset \"{data_name}\"")
+        self.minimizer.set_data(data)
+        self.model._data = data
+        
+    def load_snapshot(self, snapshot_name:Optional[str]=None):
+        if snapshot_name is not None:
+            self.model.workspace.loadSnapshot(snapshot_name)
+        
+    def save(self, fname:str, recreate:bool=True):
+        self.model.save(fname, recreate=recreate)
+        self.stdout.info(f"INFO: Saved workspace file as `{fname}`")

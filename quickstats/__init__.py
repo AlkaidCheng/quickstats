@@ -19,3 +19,4 @@ _PRINT_ = VerbosePrint("INFO")
 
 from quickstats.main import *
 
+from quickstats.components.asimov_generator import AsimovType

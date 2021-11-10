@@ -94,6 +94,7 @@ class ExtendedMinimizer(AbstractObject):
     def data(self, val):
         assert isinstance(val, ROOT.RooAbsData)
         self._data = val
+        self.nll = None
     
     @property
     def pdf(self):
@@ -126,6 +127,9 @@ class ExtendedMinimizer(AbstractObject):
                                                   self.config['default_strategy'],
                                                   self.config['print_level'])
         return None
+    
+    def set_data(self, data:"ROOT.RooAbsData"):
+        self.data = data
     
     def create_nll(self, nll_command_list:List["ROOT.RooCmdArg"]=None):
         if (not self.nll) or (not self.config['reuse_nll']):

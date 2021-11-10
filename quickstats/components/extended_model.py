@@ -100,7 +100,7 @@ class ExtendedModel(AbstractObject):
         elif isinstance(val, list):
             self._initial_snapshots = val
         else:
-            raise ValueError("`initial_snapshots` must be string or list of strings")
+            raise ValueError("\"initial_snapshots\" must be string or list of strings")
     
     @semistaticmethod
     def load_extension(self):
@@ -621,7 +621,7 @@ class ExtendedModel(AbstractObject):
             elif pdf_class == "RooPoisson":
                 nuis.setVal(1)
             else:
-                raise RuntimeError(f"constraint term `{pdf.GetName()}` has unsupported type `{pdf_class}`")
+                raise RuntimeError(f"constraint term \"{pdf.GetName()}\" has unsupported type \"{pdf_class}\"")
         if set_constant:
             for nuis in constrained_nuis:
                 nuis.setConstant(1)
@@ -715,13 +715,13 @@ class ExtendedModel(AbstractObject):
     def get_poi(self, poi_name:Optional[str]=None, strict:bool=False):
         if poi_name is None:
             poi = self.pois.first()
-            self.stdout.info(f"INFO: POI name not specified. The first POI `{poi.GetName()}` is used by default.")
+            self.stdout.info(f"INFO: POI name not specified. The first POI \"{poi.GetName()}\" is used by default.")
         else:
             poi = self.workspace.var(poi_name)
         if not poi:
-            raise RuntimeError(f"workspace does not contain the variable `{poi_name}`")
+            raise RuntimeError(f"workspace does not contain the variable \"{poi_name}\"")
         if strict and (poi not in list(self.pois)):
-            raise RuntimeError(f"workspace variable `{poi_name}` is not part of the POIs")
+            raise RuntimeError(f"workspace variable \"{poi_name}\" is not part of the POIs")
         return poi
     
     def _load_obs_and_weight(self, obs_and_weight:Optional[Union["ROOT.RooArgSet",str]]=None, 
@@ -761,7 +761,7 @@ class ExtendedModel(AbstractObject):
     def get_object_map(object_dict:Dict, object_name:str):
         ExtendedModel.load_RooFitObjects()
         if object_name not in ["RooDataSet", "RooAbsPdf"]:
-            raise ValueError("unsupported object `{}`".format(object_name))
+            raise ValueError("unsupported object \"{}\"".format(object_name))
         object_map = ROOT.std.map(f"string, {object_name}*")()
         object_map.keepalive = list()
         for c, d in object_dict.items():
@@ -850,7 +850,7 @@ class ExtendedModel(AbstractObject):
                 set_trace()                
                 globs.setVal(nuis.getVal()*globs.getVal())
             else:
-                raise RuntimeError(f"constraint term `{pdf.GetName()}` has unsupported type `{pdf_class}`")
+                raise RuntimeError(f"constraint term \"{pdf.GetName()}\" has unsupported type \"{pdf_class}\"")
             self.stdout.debug("set glob {} to val {}".format(globs.GetName(), globs.getVal()))
         """
 
@@ -1034,7 +1034,7 @@ class ExtendedModel(AbstractObject):
                                           ROOT.RooFit.WeightVar(weight_var))
         if do_import:
             getattr(ws, "import")(asimov_data)
-            self.stdout.info(f'INFO: Generated Asimov Dataset `{asimov_data_name}`')
+            self.stdout.info(f'INFO: Generated Asimov Dataset \"{asimov_data_name}\"')
             
         if asimov_snapshot is not None:
             self.stdout.info('INFO: Saving snapshot "{}"'.format(asimov_snapshot))
@@ -1049,7 +1049,7 @@ class ExtendedModel(AbstractObject):
         elif restore_states == 2:
             pass
         else:
-            raise ValueError(f"unsupported restore state option `{restore_states}`")
+            raise ValueError(f"unsupported restore state option \"{restore_states}\"")
         
         return asimov_data
     
@@ -1185,7 +1185,7 @@ class ExtendedModel(AbstractObject):
                 else:
                     raise RuntimeError("multiple RooCategory instances found in the dataset")
             else:
-                raise RuntimeError(f"unknown object type `{type(p)}` found in the dataset")
+                raise RuntimeError(f"unknown object type \"{type(p)}\" found in the dataset")
         n_entries = dataset.numEntries()
         result = {}
         """
@@ -1223,7 +1223,7 @@ class ExtendedModel(AbstractObject):
             distributions[cat] = {}
             observable = category_map[cat]['observable']
             if observable not in dataset_values:
-                raise RuntimeError(f"no data associated with the observable `{observable}` found in the dataset")
+                raise RuntimeError(f"no data associated with the observable \"{observable}\" found in the dataset")
             distributions[cat]['observable'] = observable
             mask = (dataset_values['label'] == cat)
             x = dataset_values[observable][mask]
@@ -1289,7 +1289,7 @@ class ExtendedModel(AbstractObject):
                     dataset_name = dataset
                     dataset = self.workspace.data(dataset)
                     if not dataset:
-                        raise ValueError(f"dataset `{dataset_name}` does not exist")
+                        raise ValueError(f"dataset \"{dataset_name}\" does not exist")
                 dataset_name = dataset.GetName()
                 distributions = self.get_dataset_distributions(dataset)
                 for category in distributions:
@@ -1302,7 +1302,7 @@ class ExtendedModel(AbstractObject):
                 for snapshot in snapshots:
                     exist = self.workspace.loadSnapshot(snapshot)
                     if not exist:
-                        raise RuntimeError("snapshot `{}` not found in workspace".format(snapshot))
+                        raise RuntimeError("snapshot \"{}\" not found in workspace".format(snapshot))
                     distributions = self.get_distributions()
                     for category in distributions:
                         if category not in collected_distributions:
@@ -1318,7 +1318,7 @@ class ExtendedModel(AbstractObject):
         from quickstats.plots.template import plot_distributions
         category_map = self.get_category_map()
         if category not in category_map:
-            raise ValueError("category `{}` not found in workspace".format(category))
+            raise ValueError("category \"{}\" not found in workspace".format(category))
         collected_distributions = self.get_collected_distributions(current_distributions,
                                                                    datasets, snapshots=snapshots)
         xlabel = category_map[category]['observable']

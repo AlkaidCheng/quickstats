@@ -195,7 +195,7 @@ class Likelihood(AnalysisObject):
         self.model.workspace.saveSnapshot("initialSnapshot", self.model.workspace.allVars())        
         
     def evaluate_nll(self, poi_val:Optional[float]=None, mode:int=2,
-                 snapshot_name:Optional[str]="initialSnapshot"):
+                     snapshot_name:Optional[str]="initialSnapshot"):
         """Evalute post-fit NLL value
         
         Arguments:

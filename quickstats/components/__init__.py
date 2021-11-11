@@ -11,3 +11,4 @@ from quickstats.components.asymptotic_cls import AsymptoticCLs
 from quickstats.components.likelihood import Likelihood
 from quickstats.components.pvalue_toys import PValueToys
 from quickstats.components.toy_limit_calculator import ToyLimitCalculator
+from quickstats.components.analysis_base import AnalysisBase

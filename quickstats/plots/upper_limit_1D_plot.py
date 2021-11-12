@@ -5,8 +5,6 @@ import matplotlib.lines as lines
 import numpy as np
 import pandas as pd
 
-import atlas_mpl_style as ampl
-
 from quickstats.plots.template import single_frame, parse_styles, format_axis_ticks, create_transform
 from quickstats.plots import AbstractPlot
 from quickstats.utils.common_utils import combine_dict

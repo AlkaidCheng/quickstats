@@ -36,11 +36,11 @@ class Likelihood1DPlot(MultiDataPlot):
         y = data[yattrib]
         draw_styles = combine_dict(self.styles['plot'], styles)
         handle = ax.plot(x, y, **draw_styles, label=label)
-        return handle
+        return handle[0]
     
     def draw(self, xattrib:str='mu', yattrib:str='qmu', xlabel:Optional[str]=None, 
              ylabel:Optional[str]="$-2\Delta ln(L)$",
-             xmax:float=7, ymin:Optional[float]=None, ymax:Optional[float]=None,
+             ymax:float=7, xmin:Optional[float]=None, xmax:Optional[float]=None,
              draw_sigma_line:bool=True):
         ax = self.draw_frame()
         if isinstance(self.data_map, pd.DataFrame):
@@ -77,9 +77,9 @@ class Likelihood1DPlot(MultiDataPlot):
                       **sigma_line_styles)
             
         handles, labels = self.get_legend_handles_labels()
-        ax.legend(handles, labels)
-        ax.set_ylim([0, xmax])
-        ax.set_xlim([ymin, ymax])
+        ax.legend(handles, labels, **self.styles['legend'])
+        ax.set_ylim([0, ymax])
+        ax.set_xlim([xmin, xmax])
         
         self.draw_axis_labels(ax, xlabel=xlabel, ylabel=ylabel)
         

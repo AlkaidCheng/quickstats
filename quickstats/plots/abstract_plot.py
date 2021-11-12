@@ -58,8 +58,8 @@ class AbstractPlot:
             legend_data = self.legend_data_sec        
         for key in self.legend_order:
             if key in legend_data:
-                handle = legend_data['handle']
-                label = legend_data['label']
+                handle = legend_data[key]['handle']
+                label = legend_data[key]['label']
                 handles.append(handle)
                 labels.append(label)
         return handles, labels

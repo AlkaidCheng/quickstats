@@ -5,10 +5,11 @@ import matplotlib.lines as lines
 import pandas as pd
 import ROOT
 
+from quickstats.plots import AbstractPlot
 from quickstats.plots.template import single_frame, parse_styles
 from quickstats.utils.roostats_utils import get_array_quantiles
 
-class HypoTestInverterPlot:
+class HypoTestInverterPlot(AbstractPlot):
     
     COLOR_PALLETE = {
         '2sigma': '#FDC536',
@@ -20,14 +21,13 @@ class HypoTestInverterPlot:
     
     def __init__(self, result, nsig:int=2, 
                  color_pallete:Optional[Dict]=None,
-                 styles:Optional[Union[Dict, str]]='limit'):
+                 styles:Optional[Union[Dict, str]]='limit',
+                 analysis_label_options:Optional[Dict]=None):
         self.result = result
-
-        if color_pallete is None:
-            self.color_pallete = self.COLOR_PALLETE
-        else:
-            self.color_pallete = color_pallete
-        self.styles = parse_styles(styles)
+        
+        super().__init__(color_pallete=color_pallete,
+                         styles=styles,
+                         analysis_label_options=analysis_label_options)
         
     def get_expected_CLs_data(self):
         n_entries = self.result.ArraySize()
@@ -103,7 +103,8 @@ class HypoTestInverterPlot:
              ymax:float=0.55, draw_CL:bool=True):
         if nsig < 0 or nsig > 2:
             raise ValueError("nsig must be between 0 and 2")
-        ax = single_frame(styles=self.styles)
+            
+        ax = self.draw_frame()
         
         self.draw_expected(ax, nsig=nsig)
         self.draw_observed(ax, draw_CLs=draw_CLs,

@@ -100,17 +100,27 @@ class AsimovGenerator(AnalysisObject):
         self._inherit_init(super(AsimovGenerator, self).__init__, **config)
         
     
-    def generate_standard_asimov(self, asimov_types:Optional[Union[List[AsimovType], List[int]]]=None, 
+    def generate_standard_asimov(self, asimov_types:Optional[Union[List[AsimovType], List[int]]]=None,
+                                 asimov_names:Optional[Union[List[str], str]]=None,
+                                 asimov_snapshots:Optional[Union[List[str], str]]=None,
                                  poi_scale:Optional[float]=None):
         if asimov_types is None:
             asimov_types = self.DEFAULT_ASIMOV_TYPES
         if isinstance(asimov_types, AsimovType):
             asimov_types = [asimov_types]
+        if asimov_names is not None:
+            if isinstance(asimov_names, str):
+                asimov_names = [asimov_names]
+            assert len(asimov_names) == len(asimov_types)
+        if asimov_snapshots is not None:
+            if isinstance(asimov_snapshots, str):
+                asimov_snapshots = [asimov_snapshots]
+            assert len(asimov_snapshots) == len(asimov_types)            
         if poi_scale is None:
             poi_scale = 1.0
         poi_name = self.poi.GetName()
         self.model.workspace.saveSnapshot("temp", self.model.workspace.allVars())
-        for asimov_type in asimov_types:
+        for i, asimov_type in enumerate(asimov_types):
             self.load_snapshot("temp")
             if isinstance(asimov_type, int):
                 asimov_type = AsimovType(asimov_type)
@@ -119,6 +129,10 @@ class AsimovGenerator(AnalysisObject):
             for key in ['poi_val', 'poi_profile']:
                 if kwargs[key] is not None:
                     kwargs[key] *= poi_scale
+            if asimov_names is not None:
+                kwargs['asimov_name'] = asimov_names[i]
+            if asimov_snapshots is not None:
+                kwargs['asimov_snapshot'] = asimov_snapshots[i]
             kwargs['minimizer_options'] = self.minimizer_options
             kwargs['nll_options'] = self.nll_commands
             self.model.generate_asimov(**kwargs)

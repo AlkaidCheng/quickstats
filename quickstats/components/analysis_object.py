@@ -77,7 +77,7 @@ class AnalysisObject(AbstractObject):
         nll_commands = [ROOT.RooFit.NumCPU(num_cpu, 3), 
                         ROOT.RooFit.Offset(offset)]
         if (constrain_nuis and self.model.nuisance_parameters):
-            nll_commands.append(ROOT.RooFit.Constrain(self.model.nuisance_parameters))
+            #nll_commands.append(ROOT.RooFit.Constrain(self.model.nuisance_parameters))
             nll_commands.append(ROOT.RooFit.GlobalObservables(self.model.global_observables))
             nll_commands.append(ROOT.RooFit.ConditionalObservables(self.model.model_config.GetConditionalObservables()))
             #nll_commands.append(ROOT.RooFit.ExternalConstraints(ROOT.RooArgSet()))

@@ -5,6 +5,7 @@
 ##################################################################################################
 import os
 import sys
+import copy
 import math
 import logging
 import fnmatch
@@ -105,10 +106,11 @@ class ExtendedModel(AbstractObject):
     @semistaticmethod
     def load_extension(self):
         try:
-            if not hasattr(ROOT, 'RooTwoSidedCBShape'):
-                result = load_macro('RooTwoSidedCBShape')
-                if hasattr(ROOT, 'RooTwoSidedCBShape'):
-                    self.stdout.info('INFO: Loaded extension module "RooTwoSidedCBShape"')
+            for extension in ['RooTwoSidedCBShape', 'FlexibleInterpVarMkII']:
+                if not hasattr(ROOT, extension):
+                    result = load_macro(extension)
+                    if hasattr(ROOT, extension):
+                        self.stdout.info(f'INFO: Loaded extension module "{extension}"')                
         except Exception as e:
             print(e)
             
@@ -293,23 +295,23 @@ class ExtendedModel(AbstractObject):
         self.remove_msg_topic()
         return None
                 
-    @staticmethod
-    def _fix_parameters(source:"ROOT.RooArgSet", param_expr=None, param_str='parameter'):
+    @semistaticmethod
+    def _fix_parameters(self, source:"ROOT.RooArgSet", param_expr=None, param_str='parameter'):
         '''
             source: parameters instance
             param_expr: 
         '''            
-        param_dict = ExtendedModel.parse_param_expr(param_expr)
-        return ExtendedModel._set_parameters(source, param_dict, mode='fix', param_str=param_str)           
+        param_dict = self.parse_param_expr(param_expr)
+        return self._set_parameters(source, param_dict, mode='fix', param_str=param_str)           
     
-    @staticmethod
-    def _profile_parameters(source:"ROOT.RooArgSet", param_expr=None, param_str='parameter'):
+    @semistaticmethod
+    def _profile_parameters(self, source:"ROOT.RooArgSet", param_expr=None, param_str='parameter'):
         '''
             source: parameters instance
             param_expr: 
         '''                          
-        param_dict = ExtendedModel.parse_param_expr(param_expr)
-        return ExtendedModel._set_parameters(source, param_dict, mode='free', param_str=param_str)   
+        param_dict = self.parse_param_expr(param_expr)
+        return self._set_parameters(source, param_dict, mode='free', param_str=param_str)   
     
     def fix_parameters(self, param_expr=None):
         return self._fix_parameters(self.workspace.allVars(), param_expr=param_expr,
@@ -341,7 +343,7 @@ class ExtendedModel(AbstractObject):
             if not selected_params:
                 self.stdout.warning('WARNING: Parameter "{}" does not exist. No modification will be made.'.format(name))
             for param_name in selected_params:
-                ExtendedModel._set_parameter(source[param_name], param_dict[name], mode=mode, param_str=param_str)
+                self._set_parameter(source[param_name], param_dict[name], mode=mode, param_str=param_str)
                 set_parameters.append(source[param_name])
 
         return set_parameters
@@ -937,7 +939,7 @@ class ExtendedModel(AbstractObject):
         all_nuis  = self.nuisance_parameters
         
         # define names used for various objects
-        names = self._DEFAULT_NAMES_
+        names = copy.deepcopy(self._DEFAULT_NAMES_)
         if snapshot_names is not None:
             names.update(snapshot_names)
         if asimov_name is not None:
@@ -967,9 +969,9 @@ class ExtendedModel(AbstractObject):
                 dataset = self.data
             minimizer = ExtendedMinimizer("Minimizer", self.pdf, dataset)
             if minimizer_options is None:
-                minimizer_options = minimizer._DEFAULT_MINIMIZER_OPTION_
+                minimizer_options = copy.deepcopy(minimizer._DEFAULT_MINIMIZER_OPTION_)
             if nll_options is None:
-                nll_options = minimizer._DEFAULT_NLL_OPTION_
+                nll_options = copy.deepcopy(minimizer._DEFAULT_NLL_OPTION_)
             minimizer.configure(**minimizer_options)
             if constraint_option == 0:
                 pass
@@ -1007,7 +1009,7 @@ class ExtendedModel(AbstractObject):
         else:
             ws.saveSnapshot(con_glob_name.format(mu=pretty_value(poi_val)), all_globs)
             ws.saveSnapshot(con_nuis_name.format(mu=pretty_value(poi_val)), all_nuis)
-        
+
         asimov_data_name = names['asimov'].format(mu=pretty_value(poi_val), 
                                                   mu_cond=pretty_value(poi_profile))
         channel_asimov_data_name = names['channel_asimov']
@@ -1349,7 +1351,8 @@ class ExtendedModel(AbstractObject):
                       include_patterns:Optional[List]=None, exclude_patterns:Optional[List]=None,
                       save_as:Optional[str]=None):
         if items is None:
-            items = ['workspace', 'dataset', 'category', 'poi', 'detailed_nuisance_parameter']
+            items = ['workspace', 'dataset', 'category', 'observable', 
+                     'poi', 'detailed_nuisance_parameter']
         summary_str = ""
         # workspace
         if 'workspace' in items:
@@ -1359,7 +1362,7 @@ class ExtendedModel(AbstractObject):
         if 'dataset' in items:
             datasets = self.workspace.allData()
             summary_str += f"Datasets ({len(datasets)}):\n"
-            summary_str += "\t" + ", ".join([d.GetName() for d in datasets]) + "\n"
+            summary_str += "".join([f"\t{obs.GetName()}\n" for obs in datasets])
         # categories
         if 'category' in items:
             if isinstance(self.pdf, ROOT.RooSimultaneous):
@@ -1370,6 +1373,10 @@ class ExtendedModel(AbstractObject):
                     channel_cat.setIndex(i)
                     label = channel_cat.getLabel()
                     summary_str += f"\t{label}\n"
+        # observables
+        if 'observable' in items:
+            summary_str += f"Observables ({len(self.observables)}):\n"
+            summary_str += "".join([f"\t{obs.GetName()}\n" for obs in self.observables])
         # pois, NPs
         param_strs     = []
         param_sets     = []

@@ -1,6 +1,7 @@
 from typing import Optional, Union, Dict
 import os
 import sys
+import copy
 import time
 import json
 import inspect
@@ -121,6 +122,13 @@ def update_nested_dict(d:Dict, u:Dict):
             d[k] = v
     return d
 
+def combine_dict(d:Dict, u:Optional[Dict]=None):
+    d_copy = copy.deepcopy(d)
+    if u is None:
+        return d_copy
+    else:
+        u_copy = copy.deepcopy(u)
+        return update_nested_dict(d_copy, u_copy)
 
 def get_class_that_defined_method(meth):
     if isinstance(meth, functools.partial):

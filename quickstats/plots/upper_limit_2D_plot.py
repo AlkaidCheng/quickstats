@@ -9,6 +9,7 @@ import atlas_mpl_style as ampl
 
 from quickstats.plots.template import single_frame, parse_styles, format_axis_ticks, draw_atlas_label
 from quickstats.plots import AbstractPlot
+from quickstats.utils.common_utils import combine_dict
 
 class UpperLimit2DPlot(AbstractPlot):
     
@@ -63,19 +64,12 @@ class UpperLimit2DPlot(AbstractPlot):
         # secondary data
         self.data_sec = data_sec
         
-        if labels is None:
-            self.labels = self.LABELS
-        else:
-            self.labels = labels
-            
-        if labels_sec is None:
-            self.labels_sec = self.LABELS_SEC
-        else:
-            self.labels_sec = labels_sec
+        self.labels = combine_dict(self.LABELS, labels)
+        self.labels_sec = combine_dict(self.LABELS_SEC, labels_sec)
             
         self.scale_factor = scale_factor
             
-        self.config = self.CONFIG
+        self.config = combine_dict(self.CONFIG)
         
     def draw_single_data(self, ax, data, scale_factor=None,
                          log:bool=False, 
@@ -87,9 +81,9 @@ class UpperLimit2DPlot(AbstractPlot):
                          alpha:float=1.):
         
         if color_pallete is None:
-            color_pallete = self.COLOR_PALLETE
+            color_pallete = self.color_pallete
         if labels is None:
-            labels = self.LABELS
+            labels = self.labels
         if scale_factor is None:
             scale_factor = 1.0
             

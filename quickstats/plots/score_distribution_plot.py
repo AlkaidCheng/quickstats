@@ -14,9 +14,9 @@ def score_distribution_plot(dfs:Dict[str, pd.DataFrame], hist_options:Dict[str, 
                             nbins:int=25, score_name:str='score', weight_name:str='weight',
                             xlabel:str='NN Score', ylabel:str='Fraction of Events / {bin_width}',
                             boundaries:Optional[List]=None, plot_styles:Optional[Dict]=None,
-                            analysis_label_styles:Optional[Dict]=None):
+                            analysis_label_options:Optional[Dict]=None):
     styles = parse_styles(plot_styles)
-    ax = single_frame(styles=styles)
+    ax = single_frame(styles=styles, analysis_label_options=analysis_label_options)
     for key in hist_options:
         processes = hist_options[key]['processes']
         hist_style     = hist_options[key].get('style', {})
@@ -46,6 +46,4 @@ def score_distribution_plot(dfs:Dict[str, pd.DataFrame], hist_options:Dict[str, 
     if boundaries is not None:
         for boundary in boundaries:
             ax.axvline(x=boundary, ymin=0, ymax=0.5, linestyle='--', color='k')
-    if analysis_label_styles is not None:
-        draw_atlas_label(ax, dy=0.05, text_options=styles['text'], **analysis_label_styles)
     return ax

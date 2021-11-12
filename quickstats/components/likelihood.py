@@ -257,7 +257,7 @@ def evaluate_nll(filename:str, poi_val:Optional[float]=None, poi_name:str=None, 
                  constrain_nuis:bool=True, minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', 
                  num_cpu:int=1, binned_likelihood:bool=True, eps:float=1.0, strategy:int=1, 
                  optimize:int=2, offset:bool=True, fix_cache:bool=True, fix_multi:bool=True, 
-                 max_calls:int=-1, max_iters:int=-1, print_level:int=-1, verbosity:int="INFO",  
+                 max_calls:int=-1, max_iters:int=-1, print_level:int=-1, verbosity:int="WARNING",  
                  outname:str=None, cache:bool=False, detailed_output:bool=False):
     if cache:
         cached_result = load_cache(outname)
@@ -292,8 +292,13 @@ def evaluate_nll(filename:str, poi_val:Optional[float]=None, poi_name:str=None, 
         'print_level': print_level,
         'verbosity': verbosity,
     }
+    if poi_val is None:
+        print(f'INFO: Evaluating unconditional NLL for POI "{poi_name}"')
+    else:
+        print(f'INFO: Evaluating conditional NLL for POI "{poi_name}" at mu = {poi_val}')
     start = time.time()
-    likelihood = Likelihood(filename=filename, poi_name=poi_name, data_name=data_name, config=config)
+    likelihood = Likelihood(filename=filename, poi_name=poi_name, data_name=data_name, config=config,
+                            verbosity=verbosity)
     poi_name = likelihood.poi.GetName()
     nll = likelihood.evaluate_nll(poi_val, mode=mode)
     end = time.time()
@@ -324,7 +329,7 @@ def scan_nll(filename:str, poi_min:float, poi_max:float, poi_step:float, poi_nam
              mc_name:Optional[str]=None, data_name:str='combData', snapshot_name:str=None, 
              profile_param:str="", fix_param:str="", constrain_nuis:bool=True,
              minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', num_cpu:int=1, binned_likelihood:bool=True,
-             eps:float=1.0, strategy:int=0, fix_cache:bool=True, fix_multi:bool=True, verbosity:int="INFO", 
+             eps:float=1.0, strategy:int=0, fix_cache:bool=True, fix_multi:bool=True, verbosity:int="WARNING", 
              print_level:int=-1, max_calls:int=-1, max_iters:int=-1, optimize:int=2, offset:bool=True, parallel:int=-1):
     start_time = time.time()
     points     = np.arange(poi_min, poi_max+poi_step, poi_step)
@@ -364,4 +369,4 @@ def scan_nll(filename:str, poi_min:float, poi_max:float, poi_step:float, poi_nam
     with open(final_outname, 'w') as outfile:
         json.dump(data, outfile, indent=3)
     end_time = time.time()
-    print('INFO: All jobs have finished. Total Time taken: {:.3f} s'.format(end_time-start_time))  
+    print('INFO: All jobs have finished. Total time taken: {:.3f} s'.format(end_time-start_time))  

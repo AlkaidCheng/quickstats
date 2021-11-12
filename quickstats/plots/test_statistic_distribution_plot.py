@@ -186,8 +186,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
         if xmax is None:
             xmax = math.ceil(data_max * 1.1)
         binwidth = xmax / nbins
-        ax = single_frame(logy=True, styles=self.styles, 
-                          analysis_label_options=self.analysis_label_options)
+        ax = self.draw_frame(logy=True)
         ax.set_xlabel(xlabel, **self.styles['xlabel'])
         ax.set_ylabel("Normalized Entries / {:.3f}".format(binwidth), **self.styles['ylabel'])
         

@@ -183,6 +183,7 @@ class ExtendedMinimizer(AbstractObject):
             commands.append(ROOT.RooFit.IntegrateBins(int_bin_precision))
         if constrain is not None:
             commands.append(ROOT.RooFit.Constrain(constrain))
+            self.stdout.warning("Use of `Constrain` option from createNLL is not recommended")
         if global_observables is not None:
             commands.append(ROOT.RooFit.GlobalObservables(global_observables))            
         self.nll_command_list = self.parse_nll_commands(commands)

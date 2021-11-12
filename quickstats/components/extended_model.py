@@ -107,10 +107,9 @@ class ExtendedModel(AbstractObject):
     def load_extension(self):
         try:
             for extension in ['RooTwoSidedCBShape', 'FlexibleInterpVarMkII']:
-                if not hasattr(ROOT, extension):
-                    result = load_macro(extension)
-                    if hasattr(ROOT, extension):
-                        self.stdout.info(f'INFO: Loaded extension module "{extension}"')                
+                result = load_macro(extension)
+                if (result is not None) and hasattr(ROOT, extension):
+                    self.stdout.info(f'INFO: Loaded extension module "{extension}"')    
         except Exception as e:
             print(e)
             

@@ -105,13 +105,10 @@ class ExtendedModel(AbstractObject):
     
     @semistaticmethod
     def load_extension(self):
-        try:
-            for extension in ['RooTwoSidedCBShape', 'FlexibleInterpVarMkII']:
-                result = load_macro(extension)
-                if (result is not None) and hasattr(ROOT, extension):
-                    self.stdout.info(f'INFO: Loaded extension module "{extension}"')    
-        except Exception as e:
-            print(e)
+        for extension in ['RooTwoSidedCBShape', 'FlexibleInterpVarMkII']:
+            result = load_macro(extension)
+            if (result is not None) and hasattr(ROOT, extension):
+                self.stdout.info(f'INFO: Loaded extension module "{extension}"')
             
     @staticmethod
     def load_RooFitObjects():

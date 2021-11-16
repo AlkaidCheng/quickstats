@@ -2,10 +2,10 @@ from typing import Union
 
 import numpy as np
 
-def pretty_float(val:float)->Union[int, float]:
-    if val.is_integer():
-        return int(val)
-    return val
+def pretty_float(val:Union[str, float])->Union[int, float]:
+    if float(val).is_integer():
+        return int(float(val))
+    return float(val)
 
 def pretty_value(val:Union[int, float])->Union[int, float]:
     if isinstance(val, float) and val.is_integer():
@@ -40,8 +40,7 @@ def reorder_arrays(*arrays, descending:bool=True):
         indices = np.argsort(arrays[0])
     for arr in arrays:
         arr[:] = arr[indices]    
-        
-        
+
 def reverse_arrays(*arrays):
     for arr in arrays:
         arr[:] = arr[::-1] 
@@ -58,12 +57,19 @@ def approx_n_digit(val:float, default=5):
     else:
         return 0
 
-def str_encode_value(val:float, n_digit=1):
-    val_str = '{{:.{}f}}'.format(n_digit).format(val)  
-    val_str = val_str.replace('.', 'p').replace('-', 'n')
+def str_encode_value(val, n_digit=None, formatted=True):
+    if n_digit is not None:
+        val_str = '{{:.{}f}}'.format(n_digit).format(val)
+        # account for the case where val is negative zero
+        if val_str == '-{{:.{}f}}'.format(n_digit).format(0):
+            val_str = '{{:.{}f}}'.format(n_digit).format(0)
+    else:
+        val_str = str(val)
+    
+    if formatted:
+        val_str = val_str.replace('.', 'p').replace('-', 'n')
     return val_str
 
-def str_decode_value(val_str:str):
+def str_decode_value(val_str):
     val = float(val_str.replace('p','.').replace('n','-'))
     return val
-    

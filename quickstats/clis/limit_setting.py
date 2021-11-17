@@ -7,11 +7,11 @@ from quickstats.concurrent.parameterised_asymptotic_cls import run_param_scan
 @click.option('-i', '--input_dir', 'dirname', required=True, 
               help='Input directory containing the workspace files to process.')
 @click.option('--file_expr', default="<filename[S]>", show_default=True,
-              help='\b\nFile name expression describing the external parameterisation.\n'
+              help='\b File name expression describing the external parameterisation.\n'
                    '\b Example: "<mass[F]>_kl_<klambda[P]>"\n'
                    '\b Refer to documentation for more information\n')
 @click.option('--param_expr', default=None, show_default=True,
-              help='\b\nParameter name expression describing the internal parameterisation.\n'
+              help='\b Parameter name expression describing the internal parameterisation.\n'
                    '\b Example: "klambda=-10_10_0.2,k2v=1"\n'
                    '\b Refer to documentation for more information\n')
 @click.option('--outdir', default='output', show_default=True,
@@ -34,7 +34,7 @@ from quickstats.concurrent.parameterised_asymptotic_cls import run_param_scan
               help='Name of dataset')
 @click.option('--blind/--unblind', 'do_blind', default=True, show_default=True,
               help='Blind/unblind analysis')
-@click.option('--CL', 'CL', default=0.95, show_default=True,
+@click.option('--CL', 'CL', type=float, default=0.95, show_default=True,
               help='CL value to use')
 @click.option('--precision', default=0.005, show_default=True,
               help='precision in mu that defines iterative cutoff')

@@ -151,6 +151,7 @@ class ParamParser:
             if not match:
                 continue
             point = {'filename': fname, 'parameters':{}}
+            point['basename'] = basename.split('.')[0]
             for key, value in match.groupdict().items():
                 parser = self.attribute_parser[key]
                 point['parameters'][key] = parser(value)
@@ -170,12 +171,13 @@ class ParamParser:
         param_points = []
         for ext_point in external_param_points:
             fname = ext_point['filename']
+            basename = ext_point['base_name']
             ext_params = ext_point['parameters']
             for int_params in internal_param_points:
                 param_point = {}
                 param_point['filename'] = fname
-                param_point['basename'] = os.path.basename(fname).split('.')[0]
-                param_point['external_parameters'] = ext_params
-                param_point['internal_parameters'] = int_params
+                param_point['basename'] = basename
+                param_point['external_parameters'] = {**ext_params}
+                param_point['internal_parameters'] = {**int_params}
                 param_points.append(param_point)
         return param_points

@@ -36,7 +36,7 @@ import click
                                                                    'instead of using the probability '
                                                                    'density at the bin centre')
 @click.option('--parallel', type=int, default=-1, show_default=True,
-              help='\b\nParallelize job across the N workers.\n'
+              help='\b Parallelize job across the N workers.'
                    '\b Case  0: Jobs are run sequentially (for debugging).\n'
                    '\b Case -1: Jobs are run across N_CPU workers.\n')
 @click.option('--cache/--no-cache', default=True, help='Cache existing result')
@@ -176,7 +176,7 @@ def plot_pulls(**kwargs):
               type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
               help='Verbosity level.')
 @click.option('--parallel', type=int, default=-1, show_default=True,
-              help='\b\nParallelize job across the N workers.\n'
+              help='\b Parallelize job across the N workers.'
                    '\b Case  0: Jobs are run sequentially (for debugging).\n'
                    '\b Case -1: Jobs are run across N_CPU workers.\n')
 def likelihood_scan(**kwargs):
@@ -377,7 +377,7 @@ def generate_asimov(**kwargs):
 @click.option('-s', '--snapshot', 'snapshot_name', default=None, show_default=True,
               help='Name of initial snapshot')
 @click.option('-t', '--asimov_types', default="0,1,2", show_default=True,
-              help='\b\nTypes of asimov dataset to generate separated by commas.\n'
+              help='\b Types of asimov dataset to generate separated by commas.\n'
                    '\b 0: fit with POI fixed to 0\n'
                    '\b 1: fit with POI fixed to 1\n'
                    '\b 2: fit with POI free and set POI to 1 after fit\n'
@@ -434,7 +434,7 @@ def generate_standard_asimov(**kwargs):
               type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
               help='Verbosity level.')
 @click.option('--parallel', type=int, default=-1, show_default=True,
-              help='\b\nParallelize job across the N workers.\n'
+              help='\b Parallelize job across the N workers.'
                    '\b Case  0: Jobs are run sequentially (for debugging).\n'
                    '\b Case -1: Jobs are run across N_CPU workers.\n')
 def toy_significance(**kwargs):
@@ -500,7 +500,7 @@ def toy_significance(**kwargs):
               help='Verbosity level.')
 @click.option('--snapshot', 'snapshot_name', default=None, help='Name of initial snapshot')
 @click.option('--parallel', type=int, default=-1, show_default=True,
-              help='\b\nParallelize job across the N workers.\n'
+              help='\b Parallelize job across the N workers.'
                    '\b Case  0: Jobs are run sequentially (for debugging).\n'
                    '\b Case -1: Jobs are run across N_CPU workers.\n')
 def toy_limit(**kwargs):

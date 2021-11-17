@@ -98,12 +98,12 @@ def run_param_scan(dirname:str="", file_expr:Optional[str]=None,
     limit_result = execute_multi_tasks(run_param_point, *argument_list, parallel=parallel)
     
     final_result = []
-    from pdb import set_trace
-    set_trace()
-    for params, limit in zip(parameters, limit_result):
+
+    for fname, params, limit in zip(fnames, parameters, limit_result):
         if len(limit) == 0:
             param_str = parser.val_encode_parameters(params)
-            raise RuntimeError(f'job failed for the point "{param_str}", please retry')
+            raise RuntimeError(f'Job failed for the input "{fname}" ({param_str}). '
+                               'Please check the log file for more details.')
         final_result.append({**params, **limit})
     final_result = pd.DataFrame(final_result).to_dict('list')
     

@@ -25,7 +25,7 @@ from quickstats.concurrent.parameterised_asymptotic_cls import run_param_scan
 @click.option('--save-summary/--no-summary', default=True, show_default=True,
               help='Save a summary file for each parameter point.')
 @click.option('--parallel', type=int, default=-1, show_default=True,
-              help='\b\nParallelize job across the N workers.\n'
+              help='\b Parallelize job across the N workers.'
                    '\b Case  0: Jobs are run sequentially (for debugging).\n'
                    '\b Case -1: Jobs are run across N_CPU workers.\n')
 @click.option('-p', '--poi', 'poi_name', default=None,

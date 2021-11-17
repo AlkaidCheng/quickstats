@@ -73,7 +73,7 @@ class ParamParser:
                 raise ValueError(f"unknown signature `{signature}`")
             group_expr = f"(?P<{attribute}>{attribute_expr})"
             expr = expr.replace(f"<{attribute}[{signature}]>", group_expr)
-        expr += ext
+        expr += (ext.replace('.', r'\.') + "$")
         regex = re.compile(expr)
         return regex
    
@@ -171,7 +171,7 @@ class ParamParser:
         param_points = []
         for ext_point in external_param_points:
             fname = ext_point['filename']
-            basename = ext_point['base_name']
+            basename = ext_point['basename']
             ext_params = ext_point['parameters']
             for int_params in internal_param_points:
                 param_point = {}

@@ -34,7 +34,7 @@ def process_hypotest_results(htr_list:List[RS.HypoTestResult],
         print("WARNING: HypoTestResult has negative test statistic indicating a failed fit.")
     null_dist = get_merged_null_distribution(htr_list)
     alt_dist = get_merged_alt_distribution(htr_list)
-  
+
     if remove_unconverged_toys:
         null_dist = null_dist[null_dist >= 0.]
         alt_dist  = alt_dist[alt_dist >= 0.]

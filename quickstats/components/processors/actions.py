@@ -72,6 +72,15 @@ class RooProcTreeName(RooProcAction):
     def parse(cls, text):
         return cls(treename=text)
     
+class RooProcExport(RooProcAction):
+    def __init__(self, filename:str):
+        super().__init__(filename=filename)
+        
+    @classmethod
+    def parse(cls, text):
+        kwargs = cls.parse_as_kwargs(text)
+        return cls(**kwargs)
+    
 class RooProcGlobalVariables(RooProcAction):
     
     def __init__(self, **kwargs):
@@ -192,7 +201,28 @@ class RooProcReport(RooProcAction):
             print(df)
         if filename is not None:
             df.to_csv(filename)
-        return rdf        
+        return rdf
+    
+class RooProcSum(RooProcAction):
+    def __init__(self, ext_var_name:str, column_name:str):
+        super().__init__(ext_var_name=ext_var_name,
+                         column_name=column_name)
+        self.ext_var = {}
+    @classmethod
+    def parse(cls, text):
+        name_literals = re.findall(r"@{([^{}]+)}", text)
+        if len(name_literals) == 1:
+            ext_var_name = name_literals[0]
+            column_name = text.replace("@{" + ext_var_name + "}", "").strip()
+        else:
+            raise RuntimeError("unspecified external variable name (format:@{ext_var_name})")
+        return cls(ext_var_name=ext_var_name, column_name=column_name)
+        
+    def _execute(self, rdf, **kwargs):
+        ext_var_name = kwargs['ext_var_name']
+        column_name = kwargs['column_name']
+        self.ext_var[ext_var_name] = rdf.Sum(column_name)
+        return rdf
         
 class RooProcDeclare(RooProcAction):
     
@@ -235,5 +265,7 @@ ACTION_MAP = {
     'DEFINE': RooProcDefine,
     'FILTER': RooProcFilter,
     'SAVE': RooProcSave,
-    'REPORT': RooProcReport
+    'REPORT': RooProcReport,
+    'GETSUM': RooProcSum,
+    'EXPORT': RooProcExport
 }

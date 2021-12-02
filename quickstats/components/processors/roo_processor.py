@@ -53,7 +53,7 @@ class RooProcessor(AbstractObject):
             raise RuntimeError("tree name is undefined")
         start = time.time()
         self.rdf = ROOT.RDataFrame(self.treename, filename)
-        for i, action in enumerate(self.action_list):
+        for i, action in enumerate(self.action_list):      
             if isinstance(action, RooProcGlobalVariables):
                 self.global_variables.update(action._params)
             else:

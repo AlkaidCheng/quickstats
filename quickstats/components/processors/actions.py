@@ -3,6 +3,8 @@ import fnmatch
 import re
 import ROOT
 
+import pandas as pd
+
 class RooProcAction(object):
     def __init__(self, **params):
         self._params = params
@@ -43,6 +45,19 @@ class RooProcAction(object):
         rdf_next = self._execute(rdf, **params)
         self.executed = True
         return rdf_next
+    
+    @classmethod
+    def parse_as_kwargs(cls, text):
+        kwargs = {}
+        text = re.sub(r"\s*", "", text)
+        list_attributes = re.findall(r"(\w+)=\[([^\[\]]+)\]", text)
+        for attribute in list_attributes:
+            kwargs[attribute[0]] = attribute[1].split(",")
+            text = text.replace(f"{attribute[0]}=[{attribute[1]}]","")
+        attributes = re.findall(r"(\w+)=([^,]+)", text)
+        for attribute in attributes:
+            kwargs[attribute[0]] = attribute[1]
+        return kwargs
     
     @classmethod
     def parse(cls, text):
@@ -101,7 +116,16 @@ class RooProcFilter(RooProcAction):
         
     @classmethod
     def parse(cls, text):
-        return cls(expression=text)
+        name_literals = re.findall(r"@{([^{}]+)}", text)
+        if len(name_literals) == 0:
+            name = None
+            expression = text.strip()
+        elif len(name_literals) == 1:
+            name = name_literals[0]
+            expression = text.replace("@{" + name + "}", "").strip()
+        else:
+            raise RuntimeError(f"multiple filter names detected in the expression `{text}`")
+        return cls(name=name, expression=expression)
         
     def _execute(self, rdf, **kwargs):
         expression = kwargs['expression']
@@ -121,15 +145,7 @@ class RooProcSave(RooProcAction):
         
     @classmethod
     def parse(cls, text):
-        kwargs = {}
-        text = re.sub(r"\s*", "", text)
-        list_attributes = re.findall(r"(\w+)=\[([^\[\]]+)\]", text)
-        for attribute in list_attributes:
-            kwargs[attribute[0]] = attribute[1].split(",")
-            text = text.replace(f"{attribute[0]}=[{attribute[1]}]","")
-        attributes = re.findall(r"(\w+)=([^,]+)", text)
-        for attribute in attributes:
-            kwargs[attribute[0]] = attribute[1]
+        kwargs = cls.parse_as_kwargs(text)
         return cls(**kwargs)
     
     def _execute(self, rdf, **kwargs):
@@ -146,6 +162,37 @@ class RooProcSave(RooProcAction):
             save_columns = list(set(save_columns))
             rdf_next = rdf.Snapshot(treename, filename, save_columns)
         return rdf_next
+    
+class RooProcReport(RooProcAction):
+    def __init__(self, display:bool=False, filename:Optional[str]=None):
+        super().__init__(display=display,
+                         filename=filename)
+    @classmethod
+    def parse(cls, text):
+        kwargs = cls.parse_as_kwargs(text)
+        return cls(**kwargs)
+    
+    def _execute(self, rdf, **kwargs):
+        display = kwargs['display']
+        filename = kwargs['filename']
+        cut_report = rdf.Report()
+        result = []
+        cumulative_eff  = 1
+        for report in cut_report:
+            data = {}
+            data['name'] = report.GetName()
+            data['all']  = report.GetAll()
+            data['pass'] = report.GetPass()
+            data['efficiency'] = report.GetEff()
+            cumulative_eff *= data['efficiency']/100
+            data['cumulative_efficiency'] = cumulative_eff*100
+            result.append(data)
+        df = pd.DataFrame(result)
+        if int(display):
+            print(df)
+        if filename is not None:
+            df.to_csv(filename)
+        return rdf        
         
 class RooProcDeclare(RooProcAction):
     
@@ -188,4 +235,5 @@ ACTION_MAP = {
     'DEFINE': RooProcDefine,
     'FILTER': RooProcFilter,
     'SAVE': RooProcSave,
+    'REPORT': RooProcReport
 }

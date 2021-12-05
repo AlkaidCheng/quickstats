@@ -1,5 +1,6 @@
 from typing import Optional, List, Dict, Union
 import os
+import glob
 import json
 import time
 import ROOT
@@ -16,7 +17,7 @@ class RooProcessor(AbstractObject):
                  verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
         self.action_list = []
-        self.rdf_snapshots = {}
+        self.rdf_frames = {}
         self.rdf = None
         self.global_variables = {}
         self.external_variables = {}
@@ -45,22 +46,49 @@ class RooProcessor(AbstractObject):
         self.action_list = action_list
     
     def run(self, filename:str):
-        if not os.path.exists(filename):
+        if os.path.isdir(filename):
+            all_files = glob.glob(os.path.join(filename, "*.root"))
+        else:
+            all_files = glob.glob(filename)
+        if not all_files:
             raise FileNotFoundError(f"file `{filename}` does not exist")
-        self.stdout.info(f"INFO: Processing file `{filename}`.")
+        if len(all_files) == 1:
+            self.stdout.info(f"INFO: Processing file `{all_files[0]}`.")
+        else:
+            self.stdout.info(f"INFO: Professing files")
+            for f in all_files:
+                self.stdout.info(f"\t`{f}`")
         if len(self.action_list) == 0:
             self.stdout.warning("WARNING: No actions to be performed.")
             return None
         if self.treename is None:
             raise RuntimeError("tree name is undefined")
         start = time.time()
-        self.rdf = ROOT.RDataFrame(self.treename, filename)
-        for i, action in enumerate(self.action_list):      
+        self.rdf = ROOT.RDataFrame(self.treename, all_files)
+        for i, action in enumerate(self.action_list):
             if isinstance(action, RooProcGlobalVariables):
                 self.global_variables.update(action._params)
+            elif isinstance(action, RooProcSaveFrame):
+                params = action.get_formatted_parameters(self.global_variables)
+                frame_name = params['name']
+                if frame_name in self.rdf_frames:
+                    self.stdout.warning(f"WARNING: Overriding existing rdf frame `{frame_name}`")
+                self.rdf_frames[frame_name] = self.rdf
+            elif isinstance(action, RooProcLoadFrame):
+                params = action.get_formatted_parameters(self.global_variables)
+                frame_name = params['name']
+                if frame_name not in self.rdf_frames:
+                    raise RuntimeError(f"failed to load rdf frame `{frame_name}`: frame does not exist.")
+                self.rdf = self.rdf_frames[frame_name]
+            elif isinstance(action, RooProcLoadFrame):
+                params = action.get_formatted_parameters(self.global_variables)
             elif isinstance(action, RooProcExport):
                 data = {k:v.GetValue() for k,v in self.external_variables.items()}
-                filename = action._params['filename']
+                params = action.get_formatted_parameters(self.global_variables)
+                filename = params['filename']
+                dirname = os.path.dirname(filename)
+                if not os.path.exists(dirname):
+                    os.makedirs(dirname)
                 with open(filename, 'w') as outfile:
                     json.dump(data, outfile, indent=2)
             else:

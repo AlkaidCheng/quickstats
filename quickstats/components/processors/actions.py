@@ -41,7 +41,7 @@ class RooProcAction(object):
     
     def makedirs(self, fname):
         dirname = os.path.dirname(fname)
-        if not os.path.exists(dirname):
+        if dirname and (not os.path.exists(dirname)):
             os.makedirs(dirname)
 
     def _execute(self, rdf, **kwargs):

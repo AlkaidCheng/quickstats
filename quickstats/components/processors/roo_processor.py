@@ -87,7 +87,7 @@ class RooProcessor(AbstractObject):
                 params = action.get_formatted_parameters(self.global_variables)
                 filename = params['filename']
                 dirname = os.path.dirname(filename)
-                if not os.path.exists(dirname):
+                if dirname and (not os.path.exists(dirname)):
                     os.makedirs(dirname)
                 with open(filename, 'w') as outfile:
                     json.dump(data, outfile, indent=2)

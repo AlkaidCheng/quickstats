@@ -99,6 +99,8 @@ class RooProcessor(AbstractObject):
                     self.stdout.info(f"INFO: Writing output to `{filename}`.")
             if isinstance(action, RooProcSum):
                 self.external_variables.update(action.ext_var)
+        from pdb import set_trace
+        set_trace()
         end = time.time()
         time_taken = end - start
         self.stdout.info(f"INFO: Task finished. Total time taken: {time_taken:.3f} s.")

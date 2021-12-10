@@ -21,6 +21,7 @@ def inspect_rfile(file_expr, tree_name, filter_expr=None, output_file=None,
     '''
         Inspect root files
     '''
+    file_expr = file_expr.split(',')
     rinspector = RooInspector(tree_name, file_expr, filter_expr=filter_expr, verbosity=verbosity)
     rinspector.print_summary(include_patterns=include_patterns,
                              exclude_patterns=exclude_patterns,

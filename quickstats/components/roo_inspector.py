@@ -29,8 +29,6 @@ class RooInspector(AbstractObject):
                 if not fnames_i:
                     self.stdout.warning(f"WARNING: No root files found matching the expression {expr}")
                 fnames += fnames_i
-        from pdb import set_trace
-        set_trace()
         if not fnames:
             raise RuntimeError("no root files found from the given file expression")
         return fnames

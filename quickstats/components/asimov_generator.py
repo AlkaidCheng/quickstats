@@ -18,7 +18,7 @@ class AsimovType(enum.Enum):
 class AsimovGenerator(AnalysisObject):
 
     ASIMOV_SETTINGS = {
-        AsimovType.Temp: None
+        AsimovType.Temp: None,
         AsimovType.S_NP_Nom: {
             "asimov_name": "asimovData_1_NP_Nominal",
             "asimov_snapshot": "asimovData_1_NP_Nominal",

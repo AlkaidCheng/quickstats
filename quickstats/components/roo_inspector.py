@@ -40,7 +40,7 @@ class RooInspector(AbstractObject):
             self.rdf = self.rdf.Filter(filter_expr)
         
     def get_column_names(self)->List[str]:
-        column_names = [str(i) for i in self.rdf.GetColumnNames()]
+        column_names = sorted([str(i) for i in self.rdf.GetColumnNames()])
         return column_names
     
     def get_column_types(self, column_names:List[str])->Dict[str,str]:

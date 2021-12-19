@@ -2,10 +2,12 @@ from typing import Optional, List, Dict
 import fnmatch
 import os
 import re
-import ROOT
+import json
 
 import numpy as np
 import pandas as pd
+
+import ROOT
 
 class RooProcBaseAction(object):
     def __init__(self, **params):
@@ -121,7 +123,7 @@ class RooProcExport(RooProcHelperAction):
         return cls(**kwargs)
     
     def _execute(self, processor, **params):
-        filename = kwargs['filename']
+        filename = params['filename']
         data = {k:v.GetValue() for k,v in processor.external_variables.items()}
         dirname = os.path.dirname(filename)
         if dirname and (not os.path.exists(dirname)):
@@ -284,11 +286,10 @@ class RooProcReport(RooProcHybridAction):
             df.to_csv(filename)
         return rdf, processor
     
-class RooProcSum(RooProcHybridAction):
+class RooProcStat(RooProcHybridAction):
     def __init__(self, ext_var_name:str, column_name:str):
         super().__init__(ext_var_name=ext_var_name,
                          column_name=column_name)
-        
     @classmethod
     def parse(cls, text):
         name_literals = re.findall(r"@{([^{}]+)}", text)
@@ -296,14 +297,33 @@ class RooProcSum(RooProcHybridAction):
             ext_var_name = name_literals[0]
             column_name = text.replace("@{" + ext_var_name + "}", "").strip()
         else:
-            raise RuntimeError("unspecified external variable name (format:@{ext_var_name})")
+            raise RuntimeError(f"unspecified external variable name (format:@{{ext_var_name}}): {text}")
         return cls(ext_var_name=ext_var_name, column_name=column_name)
+    
+    def _get_func(self, rdf):
+        raise NotImplementedError
         
     def _execute(self, rdf, processor, **params):
         ext_var_name = params['ext_var_name']
         column_name = params['column_name']
-        processor.external_variables[ext_var_name] = rdf.Sum(column_name)
+        processor.external_variables[ext_var_name] = self._get_func(rdf)(column_name)
         return rdf, processor
+    
+class RooProcSum(RooProcStat):
+    def _get_func(self, rdf):
+        return rdf.Sum
+    
+class RooProcMax(RooProcStat):
+    def _get_func(self, rdf):
+        return rdf.Max
+    
+class RooProcMin(RooProcStat):
+    def _get_func(self, rdf):
+        return rdf.Min
+    
+class RooProcMean(RooProcStat):
+    def _get_func(self, rdf):
+        return rdf.Mean
         
 class RooProcDeclare(RooProcHelperAction):
     
@@ -377,6 +397,9 @@ ACTION_MAP = {
     'SAVE': RooProcSave,
     'REPORT': RooProcReport,
     'GETSUM': RooProcSum,
+    'GETMAX': RooProcMax,
+    'GETMIN': RooProcMin,
+    'GETMEAN': RooProcMean,
     'EXPORT': RooProcExport,
     'SAVE_FRAME': RooProcSaveFrame,
     'LOAD_FRAME': RooProcLoadFrame,

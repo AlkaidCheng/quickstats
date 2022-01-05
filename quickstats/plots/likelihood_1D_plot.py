@@ -9,6 +9,7 @@ class Likelihood1DPlot(MultiDataPlot):
     
     CONFIG = {
         'sigma_values': (1, 4),
+        'sigma_names': ('1 $\sigma$', '2 $\sigma$'),
         'sigma_line_styles':{
             'color': 'gray',
             'linestyle': '--'
@@ -73,8 +74,12 @@ class Likelihood1DPlot(MultiDataPlot):
             transform = create_transform(transform_x="axis", transform_y="data")
             sigma_line_styles = self.config['sigma_line_styles']
             sigma_values = self.config['sigma_values']
+            sigma_names = self.config['sigma_names']
             ax.hlines(sigma_values, xmin=0, xmax=1, transform=transform,
                       **sigma_line_styles)
+            if sigma_names:
+                for sigma_value, sigma_name in zip(sigma_values, sigma_names):
+                    ax.text(0.93, sigma_value, sigma_name, color='gray', ha='left', va='bottom', fontsize=20, transform=transform)
             
         handles, labels = self.get_legend_handles_labels()
         ax.legend(handles, labels, **self.styles['legend'])

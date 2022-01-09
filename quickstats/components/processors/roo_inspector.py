@@ -71,7 +71,3 @@ class RooInspector(AbstractObject):
         if save_as is not None:
             with open(save_as, "w") as f:
                 f.write(summary_str)
-        
-        
-
-    

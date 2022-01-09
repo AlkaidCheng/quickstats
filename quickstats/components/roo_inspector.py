@@ -48,7 +48,13 @@ class RooInspector(AbstractObject):
         invalid_column_names = set(column_names) - set(all_column_names)
         if len(invalid_column_names) > 0:
             raise RuntimeError("unknown column names: {}".format(",".join(invalid_column_names)))
-        return {column_name:str(self.rdf.GetColumnType(column_name)) for column_name in column_names}
+        column_types = {}
+        for column_name in column_names:
+            try:
+                column_types[column_name] = str(self.rdf.GetColumnType(column_name))
+            except:
+                column_types[column_name] = "undefined"
+        return column_types
     
     def get_entries(self):
         return self.rdf.Count().GetValue()

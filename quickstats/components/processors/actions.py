@@ -153,6 +153,26 @@ class RooProcGlobalVariables(RooProcHelperAction):
         processor.global_variables.update(params)
         return processor
     
+class RooProcAlias(RooProcRDFAction):
+    
+    def __init__(self, alias:str, column_name:str):
+        super().__init__(alias=alias, column_name=column_name)
+        
+    @classmethod
+    def parse(cls, text):
+        result = re.search(r"^\s*(\w+)\s*=\s*([\w\.]+)", text)
+        if not result:
+            raise RuntimeError(f"invalid expression {text}")
+        alias = result.group(1)
+        column_name = result.group(2)
+        return cls(alias=alias, column_name=column_name)        
+        
+    def _execute(self, rdf, **params):
+        alias = params['alias']
+        column_name = params['column_name']
+        rdf_next = rdf.Alias(alias, column_name)
+        return rdf_next    
+    
 class RooProcDefine(RooProcRDFAction):
     
     def __init__(self, name:str, expression:str):
@@ -392,6 +412,7 @@ ACTION_MAP = {
     'TREENAME': RooProcTreeName,
     'DECLARE': RooProcDeclare,
     'GLOBAL': RooProcGlobalVariables,
+    'ALIAS': RooProcAlias,
     'DEFINE': RooProcDefine,
     'FILTER': RooProcFilter,
     'SAVE': RooProcSave,

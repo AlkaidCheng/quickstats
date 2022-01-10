@@ -124,4 +124,8 @@ BUILTIN_METHODS = \
                "float getE(const LorentzVector<T> &lv_vec){\n"
                "    return lv_vec.E();\n"
                "}\n"
+               "template<typename T>\n"
+               "std::vector<T> RVec2Vec(const RVec<T> v){\n"
+               "    return std::vector<T>{v.begin(), v.end()};\n"
+               "}\n"
 }

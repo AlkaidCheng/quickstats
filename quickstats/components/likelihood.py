@@ -41,13 +41,20 @@ class Likelihood(AnalysisObject):
         
     def nll_fit(self, poi_val:Optional[float]=None, mode:int=2,
                 snapshot_name:Optional[str]="initialSnapshot",
-                ):
+                do_minos:bool=False):
         if poi_val is None:
             poi_val = self.poi.getVal()
         
         nll_uncond = None
         nll_cond   = None
         muhat      = None
+        
+        tmp_do_minos = self.minimizer.config['minos']
+        
+        self.minimizer.config['minos'] = do_minos
+        if do_minos:
+            self.minimizer.minos_set = ROOT.RooArgSet(self.poi)
+        
         start_time = time.time()
         # unconditional nll
         if mode in [0, 1]:
@@ -112,6 +119,10 @@ class Likelihood(AnalysisObject):
                 
         self.stdout.info("\ttime (uncond_fit, cond_fit) = {:.3f}, {:.3f}".format(fit_time_uncond, fit_time_cond))
         fit_result['total_time'] = fit_time_uncond + fit_time_cond
+        
+        # finallizing
+        self.minimizer.config['minos'] = tmp_do_minos
+        self.minimizer.minos_set = ROOT.RooArgSet()
         
         return fit_result
         

@@ -7,9 +7,11 @@ def pretty_float(val:Union[str, float])->Union[int, float]:
         return int(float(val))
     return float(val)
 
-def pretty_value(val:Union[int, float])->Union[int, float]:
-    if isinstance(val, float) and val.is_integer():
-        return int(val)
+def pretty_value(val:Union[int, float], precision:int=8)->Union[int, float]:
+    if isinstance(val, float):
+        val = round(val, precision)
+        if val.is_integer():
+            return int(val)
     return val
 
 def is_integer(s:str):

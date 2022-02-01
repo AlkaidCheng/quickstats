@@ -1,6 +1,8 @@
-from typing import Optional, Union, Dict, List
+from typing import Optional, Union, Dict, List, Tuple
 
-from quickstats.plots.template import single_frame, parse_styles, parse_analysis_label_options
+import matplotlib
+
+from quickstats.plots.template import single_frame, parse_styles, format_axis_ticks, draw_atlas_label
 from quickstats.utils.common_utils import combine_dict
 
 class AbstractPlot:
@@ -12,7 +14,8 @@ class AbstractPlot:
                  color_pallete:Optional[Dict]=None,
                  color_pallete_sec:Optional[Dict]=None,
                  styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Dict]=None):
+                 analysis_label_options:Optional[Dict]=None,
+                 figure_index:Optional[int]=None):
         
         self.color_pallete = combine_dict(self.COLOR_PALLETE, color_pallete)
         self.color_pallete_sec = combine_dict(self.COLOR_PALLETE_SEC, color_pallete_sec)
@@ -28,7 +31,9 @@ class AbstractPlot:
         
         self.legend_data = {}
         self.legend_data_sec = {}
-    
+        
+        self.figure_index = figure_index
+        
     def get_default_legend_order(self):
         return []
     
@@ -40,10 +45,12 @@ class AbstractPlot:
             
         for key in handles:
             handle = handles[key]
-            if isinstance(handle, (tuple, list)):
+            if isinstance(handle, matplotlib.container.Container):
+                label = handle.get_label()
+            elif isinstance(handle, (tuple, list)):
                 label = handle[0].get_label()
             else:
-                label = handle.get_label()
+                label = handle.get_label()               
             if label and not label.startswith('_'):
                 legend_data[key] = {
                     'handle': handle,
@@ -70,7 +77,9 @@ class AbstractPlot:
     def draw_frame(self, **kwargs):
         ax = single_frame(styles=self.styles,
                           analysis_label_options=self.analysis_label_options,
+                          figure_index=self.figure_index,
                           **kwargs)
+        self.figure = matplotlib.pyplot.gcf()
         return ax
     
     def draw_axis_labels(self, ax, xlabel:Optional[str]=None, ylabel:Optional[str]=None):
@@ -78,3 +87,15 @@ class AbstractPlot:
             ax.set_xlabel(xlabel, **self.styles['xlabel'])
         if ylabel is not None:
             ax.set_ylabel(ylabel, **self.styles['ylabel'])
+            
+    def draw_axis_components(self, ax, xlabel:Optional[str]=None, ylabel:Optional[str]=None,
+                             ylim:Optional[Tuple[float]]=None, xlim:Optional[Tuple[float]]=None):
+        
+        self.draw_axis_labels(ax, xlabel, ylabel)
+        
+        format_axis_ticks(ax, **self.styles['axis'])
+        
+        if ylim is not None:
+            ax.set_ylim(*ylim)
+        if xlim is not None:
+            ax.set_xlim(*xlim)

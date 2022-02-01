@@ -1,6 +1,7 @@
 from typing import Optional, Union, Dict, List, Tuple
 from copy import deepcopy
 import re
+from cycler import cycler
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.transforms as transforms
@@ -86,11 +87,22 @@ TEMPLATE_STYLES = {
             "markersize": 0,
             "elinewidth": 1,
             "capsize": 2,
-            "capthick": 1
+            "capthick": 1,
+            "zorder": 1
         },
         'legend':{
             "fontsize": 20
         }
+    },
+    'pdf_dist': {
+        'errorbar': {
+            "marker": 'o',
+            "markersize": None,
+            "linewidth": 0,
+            "elinewidth": 1,
+            "capsize": 3,
+            "capthick": 1
+        },
     },
     'limit': {
         'axis':{
@@ -168,29 +180,43 @@ def parse_analysis_label_options(options:Optional[Dict]=None):
 
 def single_frame(logx:bool=False, logy:bool=False, 
                  styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Union[Dict, str]]=None):
-    plt.clf()
+                 analysis_label_options:Optional[Union[Dict, str]]=None,
+                 prop_cycle:Optional[List[str]]=None,
+                 figure_index:Optional[int]=None):
+    if figure_index is None:
+        plt.clf()
+    else:
+        plt.figure(figure_index)
     styles = parse_styles(styles)
     fig, ax = plt.subplots(nrows=1, ncols=1, **styles['figure'])
+    
     if logx:
         ax.set_xscale('log')
     if logy:
         ax.set_yscale('log')
+        
     format_axis_ticks(ax, x_axis=True, y_axis=True, xtick_styles=styles['xtick'],
                       ytick_styles=styles['ytick'], **styles['axis'])
-        
+    
     if analysis_label_options is not None:
         draw_atlas_label(ax, dy=0.05, text_options=styles['text'], **analysis_label_options)
         
+    if prop_cycle is not None:
+        ax.set_prop_cycle(prop_cycle)
+    
     return ax
 
 
 def suggest_markersize(nbins:int):
-    if nbins <= 20:
-        return 10
-    elif (nbins > 20) and (nbins <= 200):
-        return nbins/20
-    return 1
+    bin_max  = 200
+    bin_min  = 40
+    size_max = 8
+    size_min = 2
+    if nbins <= bin_min:
+        return size_max
+    elif (nbins > bin_min) and (nbins <= bin_max):
+        return ((size_min - size_max) / (bin_max - bin_min))*(nbins - bin_min) + size_max
+    return size_min
 
 def format_axis_ticks(ax, x_axis=True, y_axis=True, major_length:int=16, minor_length:int=8,
                       spine_width:int=2, major_width:int=2, minor_width:int=1, 
@@ -395,24 +421,30 @@ def draw_atlas_label(axis, loc=(0.05, 0.95), fontsize=25, status:str='int',
         
     return
 
-def add_collective_data(ax, data, plot_styles=None):
+def add_collective_data(ax, data, plot_styles=None, label_map=None):
     if plot_styles is None:
         plot_styles = None
     color_iter = iter(COLOR_PALLETE)
+    if label_map is None:
+        label_map = {}
     for label in data:
         styles = plot_styles.copy()
+        cat_styles = styles.get(label, None)
+        if cat_styles is None:
+            cat_styles = styles.copy()
         x = data[label]['x']
         y = data[label]['y']
         nbins = len(x)
-        if 'markersize' not in styles:
-            styles['markersize'] = suggest_markersize(nbins)        
+        if 'markersize' not in cat_styles:
+            cat_styles['markersize'] = suggest_markersize(nbins)        
         if 'color' not in styles:
-            styles['color'] = next(color_iter)
-        styles['label'] = label
-        ax.plot(x, y, **styles)
+            cat_styles['color'] = next(color_iter)
+        cat_styles['label'] = label_map.get(label, label)
+        ax.plot(x, y, **cat_styles)
 
 def plot_distributions(data, xlabel='', ylabel='', 
-                       figsize=(14, 8), plot_styles=None, atlas_label=False):
+                       figsize=(14, 8), plot_styles=None, atlas_label=False,
+                       label_map=None):
     plt.clf()
     base_size = figsize[0]
     fig = plt.figure(figsize=figsize)
@@ -420,7 +452,7 @@ def plot_distributions(data, xlabel='', ylabel='',
     styles = PLOT_STYLES['distributions'].copy()
     if plot_styles is not None:
         styles.update(plot_styles)
-    add_collective_data(ax, data, styles)
+    add_collective_data(ax, data, plot_styles=styles, label_map=label_map)
     limits = ax.get_ylim()
     ax.set_ylim(limits[0], limits[1]*1.2)
     ax.set_xlabel(xlabel, fontsize=base_size*1.6,  labelpad=base_size*0.7)

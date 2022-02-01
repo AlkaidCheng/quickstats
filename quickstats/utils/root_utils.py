@@ -1,3 +1,4 @@
+from typing import Optional, Dict, List, Union
 import os
 import time
 from six import string_types
@@ -150,4 +151,19 @@ def fill_branch(tree, values_dict):
                 else:
                     buffer[k].replace(0, ROOT.std.string.npos, v[i])
             tree.Fill()
-    
+
+def create_declaration(expression:str, name:Optional[str]=None):
+    if name is None:
+        hash_str = str(hash(expression)).replace("-", "n")
+        name_guard = f"__quickstats_declare_{hash_str}__"
+    else:
+        name_guard = f"__quickstats_declare_{name}__"
+    guarded_declaration = f"#ifndef {name_guard}\n"
+    guarded_declaration += f"#define {name_guard}\n"
+    guarded_declaration += f"\n{expression}\n\n#endif\n"
+    return guarded_declaration
+
+def declare_expression(expression:str, name:Optional[str]=None):
+    declaration = create_declaration(expression, name)
+    status = ROOT.gInterpreter.Declare(declaration)
+    return status

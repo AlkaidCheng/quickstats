@@ -11,6 +11,8 @@ from .parsers import RooProcConfigParser
 
 from quickstats.components import AbstractObject
 
+from quickstats.utils.root_utils import declare_expression
+
 class RooProcessor(AbstractObject):
     def __init__(self, config_path:Optional[str]=None,
                  multithread:bool=True,
@@ -33,7 +35,7 @@ class RooProcessor(AbstractObject):
             
     def load_buildin_functions(self):
         for name, definition in BUILTIN_METHODS.items():
-            RooProcDeclare.declare_expression(definition, name)
+            declare_expression(definition, name)
     
     def load_config(self, config_path:Optional[str]=None):
         action_list = RooProcConfigParser.parse_file(config_path)

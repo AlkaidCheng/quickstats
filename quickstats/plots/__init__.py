@@ -9,6 +9,7 @@ from .test_statistic_distribution_plot import TestStatisticDistributionPlot
 from .upper_limit_1D_plot import UpperLimit1DPlot
 from .upper_limit_2D_plot import UpperLimit2DPlot
 from .likelihood_1D_plot import Likelihood1DPlot
+from .pdf_distribution_plot import PdfDistributionPlot
 
 from matplotlib import style, colors
 

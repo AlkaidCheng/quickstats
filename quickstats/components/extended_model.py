@@ -23,6 +23,7 @@ from quickstats.components.numerics import is_integer, pretty_value
 from quickstats.utils.root_utils import load_macro
 from quickstats.utils.common_utils import str_list_filter
 from quickstats.utils.roofit_utils import get_variable_attributes, variable_collection_to_dataframe
+from quickstats.interface.root import TH1, RooDataSet
 
 class ExtendedModel(AbstractObject):
     
@@ -1171,16 +1172,19 @@ class ExtendedModel(AbstractObject):
             category_map[label]['index'] = i
             category_map[label]['pdf'] = pdf_cat.GetName()
             category_map[label]['observable'] = target_obs.GetName()
+            bin_range = target_obs.getRange()
+            category_map[label]['bin_range'] = (bin_range.first, bin_range.second)
+            category_map[label]['bins'] = target_obs.getBins()
         return category_map
     
     @staticmethod
     def get_dataset_values(dataset):
         parameters = dataset.get()
-        observables = []
+        observables = ROOT.RooArgSet()
         category = None
         for p in parameters:
             if isinstance(p, ROOT.RooRealVar):
-                observables.append(p)
+                observables.add(p)
             elif isinstance(p, ROOT.RooCategory):
                 if category is None:
                     category = p
@@ -1188,17 +1192,16 @@ class ExtendedModel(AbstractObject):
                     raise RuntimeError("multiple RooCategory instances found in the dataset")
             else:
                 raise RuntimeError(f"unknown object type \"{type(p)}\" found in the dataset")
+        """
         n_entries = dataset.numEntries()
         result = {}
-        """
         # only available after ROOT 6.24
-        data_buffer = ROOT.RooBatchCompute.RunContext()
-        dataset.getBatches(data_buffer, 0, n_entries)
-        for obs in observables:
-            obs_name = obs.GetName()
-            data = np.asarray(data_buffer.getBatch(obs))
-            result[obs_name] = data
-        """
+        #data_buffer = ROOT.RooBatchCompute.RunContext()
+        #dataset.getBatches(data_buffer, 0, n_entries)
+        #for obs in observables:
+        #    obs_name = obs.GetName()
+        #    data = np.asarray(data_buffer.getBatch(obs))
+        #    result[obs_name] = data
         for obs in observables:
             obs_name = obs.GetName()
             result[obs_name] = np.empty(n_entries)
@@ -1213,14 +1216,39 @@ class ExtendedModel(AbstractObject):
                 dataset.get(i)
                 result['label'][i] = category.getLabel()
                 result['index'][i] = category.getIndex()
+        """
+        result = RooDataSet.extract_category_data(dataset, observables, category)
         return result
     
-    def get_dataset_distributions(self, dataset):
+    def _get_new_binnings(self, bins:Optional[Union[Dict, int]]=None):
+        category_map = self.get_category_map()
+        binnings = {}
+        for category in category_map:
+            binnings[category] = {}
+            bin_range = category_map[category]['bin_range']
+            if bins is None:
+                bins = category_map[category]['bins']
+            elif isinstance(bins, dict):
+                bins = bins.get(category, None)
+                if bins is None:
+                    raise RuntimeError(f"binning not specified for the category \"{category}\"")
+            elif isinstance(bins, int):
+                bins = bins
+            else:
+                raise RuntimeError(f"invalid binning format: {bins}")
+            bin_width = round((bin_range[1] - bin_range[0]) / bins, 8)
+            binnings[category]['bin_range'] = bin_range
+            binnings[category]['bins'] = bins
+            binnings[category]['bin_width'] = bin_width
+        return binnings
+    
+    def get_dataset_distributions(self, dataset, n_bins:Optional[Union[Dict, int]]=None):
         distributions = {}
         dataset_values = self.get_dataset_values(dataset)
         if 'label' not in dataset_values:
             raise RuntimeError("no categories defined in the dataset")
         category_map = self.get_category_map()
+        binnings = self._get_new_binnings(n_bins)
         for cat in category_map:
             distributions[cat] = {}
             observable = category_map[cat]['observable']
@@ -1232,58 +1260,87 @@ class ExtendedModel(AbstractObject):
             ind = np.argsort(x)
             x = x[ind]
             y = dataset_values['weight'][mask][ind]
-            distributions[cat]['x'] = x
-            distributions[cat]['y'] = y
+            default_bins = category_map[cat]['bins']
+            if np.all(y == 1.):
+                binned = False
+            elif len(x) == default_bins:
+                binned = True
+            else:
+                raise RuntimeError(f"detected dataset with invalid binning")
+            bins = binnings[cat]['bins']
+            if binned:
+                if  (bins != default_bins):
+                    raise RuntimeError(f"cannot change binning of binned dataset ({dataset.GetName()}, cat = {cat}): "
+                                       f"original binning = {default_bins}, requested binning = {bins}")
+                distributions[cat]['x'] = x
+                distributions[cat]['y'] = y
+            else:
+                bin_range = binnings[cat]['bin_range']
+                hist, bin_edges = np.histogram(x, bins=bins, range=(bin_range[0], bin_range[1]))
+                bin_centers = (bin_edges[1:] + bin_edges[:-1])/2
+                distributions[cat]['x'] = bin_centers
+                distributions[cat]['y'] = hist
+                bin_errors = TH1.GetPoissonError(hist)
+                distributions[cat]['yerrlo'] = bin_errors['lo']
+                distributions[cat]['yerrhi'] = bin_errors['hi']
         return distributions
     
     @semistaticmethod
-    def get_simul_pdf_distributions(self, pdf, observables):
+    def get_simul_pdf_distributions(self, pdf, observables, n_bins:Optional[Union[Dict, int]]=None):
         if not isinstance(pdf, ROOT.RooSimultaneous):
             raise ValueError("input pdf is not a simultaneous pdf")
         distributions = {}
         channel_cat = pdf.indexCat()
         n_cat = len(channel_cat)
+        binnings = self._get_new_binnings(n_bins)
         for i in range(n_cat):
             channel_cat.setIndex(i)
             label = channel_cat.getLabel()
             pdf_cat = pdf.getPdf(label)
             obs = pdf_cat.getObservables(observables)
             target_obs = obs.first()
-            expected_events = pdf_cat.expectedEvents(obs)
-            n_bins = target_obs.numBins()
             obs_name = target_obs.GetName()
             distributions[label] = {'x':[], 'y':[], 'observable': obs_name}
-            for i in range(n_bins):
-                target_obs.setBin(i)
-                norm = pdf_cat.getVal(obs)*target_obs.getBinWidth(i)
-                n_events = norm*expected_events
-                bin_value = target_obs.getVal()
-                if n_events <= 0:
-                    self.stdout.warning("WARNING: Detected bin with zero expected events ({})! "
-                                    "Please check your inputs. Obs = {}, bin = {}".format(
-                                    n_events, target_obs.GetName(), i))
-                elif (n_events > 0) and (n_events < 1e18):
-                    distributions[label]['x'].append(bin_value)
-                    distributions[label]['y'].append(n_events)
-                else:
-                    raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs={target_obs.GetName()},bin={i})")
+            if n_bins is None:
+                expected_events = pdf_cat.expectedEvents(obs)
+                n_bins = target_obs.numBins()
+                for i in range(n_bins):
+                    target_obs.setBin(i)
+                    norm = pdf_cat.getVal(obs)*target_obs.getBinWidth(i)
+                    n_events = norm*expected_events
+                    bin_value = target_obs.getVal()
+                    if n_events <= 0:
+                        self.stdout.warning("WARNING: Detected bin with zero expected events ({})! "
+                                        "Please check your inputs. Obs = {}, bin = {}".format(
+                                        n_events, target_obs.GetName(), i))
+                    elif (n_events > 0) and (n_events < 1e18):
+                        distributions[label]['x'].append(bin_value)
+                        distributions[label]['y'].append(n_events)
+                    else:
+                        raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs={target_obs.GetName()},bin={i})")
+            # custom binning            
+            else:
+                bins = binnings[label]['bins']
+                bin_width = binnings[label]['bin_width']
+                h = pdf_cat.createHistogram(target_obs.GetName(), bins)
+                py_h = TH1(h)
+                distributions[label]['x'] = py_h.bin_center
+                distributions[label]['y'] = py_h.bin_content * bin_width
+                # free memory to avoid memory leak
+                h.Delete()
         return distributions
     
-    def get_distributions(self):
-        return self.get_simul_pdf_distributions(self.pdf, self.observables)
+    def get_distributions(self, n_bins:Optional[Union[Dict, int]]=None):
+        return self.get_simul_pdf_distributions(self.pdf, self.observables, n_bins=n_bins)
     
     def get_categories(self):
         return list(self.get_category_map())
     
     def get_collected_distributions(self, current_distributions=True,
                                     datasets:Optional[Union[List[str],List[ROOT.RooDataSet]]]=None,
-                                    snapshots:Optional[List[str]]=None):
+                                    snapshots:Optional[List[str]]=None,
+                                    n_bins:Optional[Union[Dict, int]]=None):
         collected_distributions = {}
-        
-        if current_distributions:
-            distributions = self.get_distributions()
-            for category in distributions:
-                collected_distributions[category] = {"Current": distributions[category]}
                 
         if datasets is not None:
             for dataset in datasets:
@@ -1293,11 +1350,17 @@ class ExtendedModel(AbstractObject):
                     if not dataset:
                         raise ValueError(f"dataset \"{dataset_name}\" does not exist")
                 dataset_name = dataset.GetName()
-                distributions = self.get_dataset_distributions(dataset)
+                distributions = self.get_dataset_distributions(dataset, n_bins=n_bins)
                 for category in distributions:
                     if category not in collected_distributions:
                         collected_distributions[category] = {}
                     collected_distributions[category][dataset_name] = distributions[category]
+
+        if current_distributions:
+            distributions = self.get_distributions(n_bins=n_bins)
+            for category in distributions:
+                collected_distributions[category] = {"Current": distributions[category]}
+
         if snapshots is not None:
             self.workspace.saveSnapshot("tmp", self.workspace.allVars())
             try:
@@ -1305,7 +1368,7 @@ class ExtendedModel(AbstractObject):
                     exist = self.workspace.loadSnapshot(snapshot)
                     if not exist:
                         raise RuntimeError("snapshot \"{}\" not found in workspace".format(snapshot))
-                    distributions = self.get_distributions()
+                    distributions = self.get_distributions(n_bins=n_bins)
                     for category in distributions:
                         if category not in collected_distributions:
                             collected_distributions[category] = {}
@@ -1314,18 +1377,41 @@ class ExtendedModel(AbstractObject):
                 self.workspace.loadSnapshot("tmp")
         return collected_distributions
             
-    def plot_distributions(self, category:str, current_distributions=True, 
+    def plot_distributions(self, categories:Optional[List[str]]=None, current_distributions=True, 
                            datasets:Optional[Union[List[str],List[ROOT.RooDataSet]]]=None,
-                           snapshots:Optional[Union[List[str], List[ROOT.RooArgSet]]]=None):
-        from quickstats.plots.template import plot_distributions
+                           snapshots:Optional[Union[List[str], List[ROOT.RooArgSet]]]=None,
+                           n_bins:Optional[Union[Dict, int]]=None, show_errorbar:bool=True,
+                           save_as:Optional[str]=None,
+                           **kwargs):
+        from quickstats.plots import PdfDistributionPlot
         category_map = self.get_category_map()
-        if category not in category_map:
-            raise ValueError("category \"{}\" not found in workspace".format(category))
+        if categories is None:
+            categories = list(category_map)
+        for category in categories:
+            if category not in category_map:
+                raise ValueError("category \"{}\" not found in workspace".format(category))
         collected_distributions = self.get_collected_distributions(current_distributions,
-                                                                   datasets, snapshots=snapshots)
-        xlabel = category_map[category]['observable']
-        ylabel = "Events"
-        return plot_distributions(collected_distributions[category], xlabel=xlabel, ylabel=ylabel)
+                                                                   datasets, snapshots=snapshots,
+                                                                   n_bins=n_bins)
+        if save_as is not None:
+            from matplotlib.backends.backend_pdf import PdfPages
+            pdf = PdfPages(save_as)
+        else:
+            pdf = None
+
+        for i, category in enumerate(categories):
+            xlabel    = category_map[category]['observable']
+            binnings  = self._get_new_binnings(n_bins)
+            bin_width = pretty_value(binnings[category]['bin_width'])
+            ylabel    = f"Events / {bin_width}"
+            plotter = PdfDistributionPlot(collected_distributions[category], 
+                                          figure_index=i, **kwargs)
+            ax = plotter.draw(xlabel=xlabel, ylabel=ylabel, show_errorbar=show_errorbar)
+            if pdf is not None:
+                pdf.savefig()
+        if pdf is not None:
+            pdf.close()
+        return None
     
     def as_dataframe(self, variable_type:str):
         if variable_type == "pois":
@@ -1366,17 +1452,27 @@ class ExtendedModel(AbstractObject):
         # categories
         if 'category' in items:
             if isinstance(self.pdf, ROOT.RooSimultaneous):
-                channel_cat = self.pdf.indexCat()
-                n_cat = len(channel_cat)
+                category_map = self.get_category_map()
+                n_cat = len(category_map)
                 summary_str += f"Categories ({n_cat}):\n"
-                for i in range(n_cat):
-                    channel_cat.setIndex(i)
-                    label = channel_cat.getLabel()
-                    summary_str += f"\t{label}\n"
+                for category in category_map:
+                    observable = category_map[category]['observable']
+                    bin_range = category_map[category]['bin_range']
+                    bins = category_map[category]['bins']
+                    summary_str += f"\t{category} (observable = {observable}, range = [{bin_range[0]}, {bin_range[1]}], bins = {bins})\n"
+        """
         # observables
         if 'observable' in items:
             summary_str += f"Observables ({len(self.observables)}):\n"
-            summary_str += "".join([f"\t{obs.GetName()}\n" for obs in self.observables])
+            for obs in self.observables:
+                if obs.ClassName() != "RooRealVar":
+                    continue
+                obs_name = obs.GetName()
+                bin_range = obs.getRange()
+                n_bin = obs.getBins()
+                obs_str = f"{obs_name} (range = [{bin_range.first}, {bin_range.second}], bins = {n_bin})"
+                summary_str += f"\t{obs_str}\n"
+        """
         # pois, NPs
         param_strs     = []
         param_sets     = []

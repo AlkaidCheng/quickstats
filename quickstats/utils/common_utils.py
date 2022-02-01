@@ -156,3 +156,12 @@ def get_class_that_defined_method(meth):
         if isinstance(cls, type):
             return cls
     return getattr(meth, '__objclass__', None)
+
+def set_scripts_path(scripts_path, undo=False):
+    if (scripts_path in sys.path) and (undo==True):
+        sys.path.remove(scripts_path)
+        os.environ["PYTHONPATH"].replace(scripts_path+":","")
+        
+    if (scripts_path not in sys.path) and (undo==False):
+        sys.path.insert(0, scripts_path)
+        os.environ["PYTHONPATH"] = scripts_path + ":" + os.environ.get("PYTHONPATH", "")

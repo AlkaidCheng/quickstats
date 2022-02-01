@@ -9,6 +9,8 @@ import pandas as pd
 
 import ROOT
 
+from quickstats.utils.root_utils import declare_expression
+
 class RooProcBaseAction(object):
     def __init__(self, **params):
         self._params = params
@@ -378,29 +380,11 @@ class RooProcDeclare(RooProcHelperAction):
     @classmethod
     def parse(cls, text):
         return cls(expression=text)        
-        
-    @staticmethod
-    def create_declaration(expression:str, name:Optional[str]=None):
-        if name is None:
-            hash_str = str(hash(expression)).replace("-", "n")
-            name_guard = f"__RooProcDeclare_{hash_str}__"
-        else:
-            name_guard = f"__RooProcDeclare_{name}__"
-        guarded_declaration = f"#ifndef {name_guard}\n"
-        guarded_declaration += f"#define {name_guard}\n"
-        guarded_declaration += f"\n{expression}\n\n#endif\n"
-        return guarded_declaration
-    
-    @staticmethod
-    def declare_expression(expression:str, name:Optional[str]=None):
-        declaration = RooProcDeclare.create_declaration(expression, name)
-        status = ROOT.gInterpreter.Declare(declaration)
-        return status
     
     def _execute(self, processor, **params):
         name = params.get("name", None)
         expression = params['expression']
-        self.declare_expression(expression, name)
+        declare_expression(expression, name)
         return processor
     
 class RooProcSaveFrame(RooProcHelperAction):

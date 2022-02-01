@@ -22,12 +22,14 @@ class AnalysisObject(AbstractObject):
         if filename is not None:
             self.setup_model(filename, data_name, binned_likelihood, ws_name, mc_name, 
                              snapshot_name, fix_cache, fix_multi, verbosity=verbosity)
+            self.save_snapshot("initialSnapshot")
             self.set_poi(poi_name)
-            self.setup_parameters(fix_param, profile_param)
+            self.setup_parameters(fix_param, profile_param, update_snapshot=True)
             self.setup_minimizer(minimizer_type, minimizer_algo, precision, eps, strategy, num_cpu,
                                  offset, optimize, eigen, max_calls, max_iters, print_level,
                                  timer, constrain_nuis, batch_mode, int_bin_precision,
                                  verbosity=verbosity)
+
     # black magic
     def _inherit_init(self, init_func, **kwargs):
         import inspect
@@ -57,13 +59,15 @@ class AnalysisObject(AbstractObject):
                               fix_cache=fix_cache, fix_multi=fix_multi, verbosity=verbosity)
         self.model = model
     
-    def setup_parameters(self, fix_param:str='', profile_param:str=''):
+    def setup_parameters(self, fix_param:str='', profile_param:str='', update_snapshot:bool=True):
         if not self.model:
             raise RuntimeError('uninitialized analysis object')
         if fix_param:
             self.model.fix_parameters(fix_param)
         if profile_param:
             self.model.profile_parameters(profile_param)
+        if update_snapshot:
+            self.save_snapshot("currentSnapshot")
             
     def setup_minimizer(self, minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', 
                         precision:float=0.001, eps:float=1.0, strategy:int=0, 
@@ -114,7 +118,19 @@ class AnalysisObject(AbstractObject):
         
     def load_snapshot(self, snapshot_name:Optional[str]=None):
         if snapshot_name is not None:
-            self.model.workspace.loadSnapshot(snapshot_name)
+            status = self.model.workspace.loadSnapshot(snapshot_name)
+            if not status:
+                self.stdout.warning(f"WARNING: Snapshot \"{snapshot_name}\" does not exist.")
+            else:
+                self.stdout.info(f"INFO: Loaded snapshot \"{snapshot_name}\"")
+                
+    def save_snapshot(self, snapshot_name:Optional[str]=None, variables:Optional[ROOT.RooArgSet]=None):
+        if snapshot_name is not None:
+            if variables is None:
+                self.model.workspace.saveSnapshot(snapshot_name, self.model.workspace.allVars())
+            else:
+                self.model.workspace.saveSnapshot(snapshot_name, variables)
+            self.stdout.info(f"INFO: Saved snapshot \"{snapshot_name}\"")
         
     def save(self, fname:str, recreate:bool=True):
         self.model.save(fname, recreate=recreate)

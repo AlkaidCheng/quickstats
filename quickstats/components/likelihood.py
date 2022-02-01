@@ -37,13 +37,14 @@ class Likelihood(AnalysisObject):
         config['verbosity'] = verbosity
         self._inherit_init(super().__init__, **config)
         
-        self.model.workspace.saveSnapshot("initialSnapshot", self.model.workspace.allVars())
-        
     def nll_fit(self, poi_val:Optional[float]=None, mode:int=2,
-                snapshot_name:Optional[str]="initialSnapshot",
+                snapshot_name:Optional[str]="currentSnapshot",
                 do_minos:bool=False):
         if poi_val is None:
             poi_val = self.poi.getVal()
+        if snapshot_name is None:
+            self.save_snapshot("tmpSnapshot")
+            snapshot_name = "tmpSnapshot"
         
         nll_uncond = None
         nll_cond   = None
@@ -64,6 +65,7 @@ class Likelihood(AnalysisObject):
             self.poi.setConstant(0)
             self.poi.setVal(poi_val)
             fit_status_uncond = self.minimizer.minimize()
+            self.save_snapshot("uncondFit")
             muhat     = self.poi.getVal()
             muhat_errolo = self.poi.getErrorLo()
             muhat_errohi = self.poi.getErrorHi()
@@ -73,10 +75,11 @@ class Likelihood(AnalysisObject):
         if mode in [0, 2]:
             self.load_snapshot(snapshot_name)
             for poi in self.model.pois:
-                poi.setConstant(1)            
+                poi.setConstant(1)   
             self.poi.setConstant(1)
             self.poi.setVal(poi_val)
             fit_status_cond = self.minimizer.minimize()
+            self.save_snapshot("condFit")
             nll_cond = self.minimizer.nll.getVal()
         fit_time_cond = time.time() - fit_time_uncond - start_time
         

@@ -9,6 +9,7 @@ class Likelihood1DPlot(MultiDataPlot):
     
     CONFIG = {
         'sigma_values': (1, 4),
+        'sigma_pos': 0.93,
         'sigma_names': ('1 $\sigma$', '2 $\sigma$'),
         'sigma_line_styles':{
             'color': 'gray',
@@ -78,8 +79,10 @@ class Likelihood1DPlot(MultiDataPlot):
             ax.hlines(sigma_values, xmin=0, xmax=1, zorder=0, transform=transform,
                       **sigma_line_styles)
             if sigma_names:
+                sigma_pos = self.config['sigma_pos']
                 for sigma_value, sigma_name in zip(sigma_values, sigma_names):
-                    ax.text(sigma_value, 0.93, sigma_name, color='gray', ha='left', va='bottom', fontsize=20, transform=transform)
+                    ax.text(sigma_pos, sigma_value, sigma_name, color='gray', ha='left',
+                            va='bottom' if (sigma_pos > 0 and sigma_pos < 1) else 'center', fontsize=20, transform=transform)
             
         if draw_sm_line:
             transform = create_transform(transform_y="axis", transform_x="data")
@@ -89,8 +92,10 @@ class Likelihood1DPlot(MultiDataPlot):
             ax.vlines(sm_values, ymin=0, ymax=1, zorder=0, transform=transform,
                       **sm_line_styles)
             if sm_names:
+                sm_pos = self.config['sm_pos']
                 for sm_value, sm_name in zip(sm_values, sm_names):
-                    ax.text(0.93, sm_value, sm_name, color='gray', ha='left', va='bottom', fontsize=20, transform=transform)
+                    ax.text(sm_value, sm_pos, sm_name, color='gray', ha='left',
+                            va='bottom' if (sm_pos > 0 and sm_pos < 1) else 'center', fontsize=20, transform=transform)
             
         handles, labels = self.get_legend_handles_labels()
         ax.legend(handles, labels, **self.styles['legend'])

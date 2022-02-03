@@ -23,7 +23,11 @@ class UpperLimit1DPlot(AbstractPlot):
         '1sigma': r'Expected limit $\pm 1\sigma$',
         'expected': r'Expected limit',
         'observed': r'Observed limit',
-    }    
+    }
+
+    CONFIG = {
+        'top_margin': 2.2,
+    }
     
     def __init__(self, category_df, label_map, line_below=None,
                  color_pallete:Optional[Dict]=None,
@@ -38,6 +42,7 @@ class UpperLimit1DPlot(AbstractPlot):
         self.line_below = line_below
         
         self.labels = combine_dict(self.LABELS, labels)  
+        self.config = combine_dict(self.CONFIG)
     
     def draw(self, logx:bool=False, xlabel:Optional[str]=None, markersize:float=50.,
              draw_observed:bool=True, draw_stat:bool=False, sig_fig:int=2):
@@ -92,7 +97,7 @@ class UpperLimit1DPlot(AbstractPlot):
                              label=self.labels['1sigma'] if i==0 else '')
         xlim = ax.get_xlim()
         ax.set_xlim(xlim[0] - (xlim[1]/0.7 - xlim[1])*0.5, xlim[1]/0.7)
-        ax.set_ylim(0, len(self.category_df.columns) + 2.2)
+        ax.set_ylim(0, len(self.category_df.columns) + self.config['top_margin'])
         ax.set_yticks(np.arange(n_category) + 0.5, minor=False)
         ax.tick_params(axis="y", which="minor", length=0)
         for axis in ['top', 'bottom', 'left', 'right']:

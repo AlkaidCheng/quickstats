@@ -7,7 +7,6 @@ import os
 import sys
 import copy
 import math
-import logging
 import fnmatch
 from typing import List, Optional, Union, Dict, Set
 
@@ -37,7 +36,10 @@ class ExtendedModel(AbstractObject):
         'dataset_args': 'obsAndWeight',
         'asimov': 'asimovData_{mu}',
         'channel_asimov': 'combAsimovData_{label}',
-        'nll_snapshot': '{nll_name}_{mu}'
+        'nll_snapshot': '{nll_name}_{mu}',
+        'range_sideband_low': 'SBLo',
+        'range_blind': 'Blind',
+        'range_sideband_high': 'SBHi'
     }
     
     def __init__(self, fname:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None,
@@ -605,10 +607,14 @@ class ExtendedModel(AbstractObject):
         return nuis_list, glob_list, pdf_list
     
     def get_constrained_nuisance_parameters(self):
+        """Get the list of constrained nuisance parameters instances
+        """
         constrained_nuis, _, _ = self.pair_constraints()
         return constrained_nuis
     
     def get_unconstrained_nuisance_parameters(self, constrained_nuis=None):
+        """Get the list of unconstrained nuisance parameters instances
+        """
         # do not re-isolate constrained nuisance parameters
         if constrained_nuis is None:
             constrained_nuis = self.get_constrained_nuisance_parameters()
@@ -700,7 +706,98 @@ class ExtendedModel(AbstractObject):
                             nuip_nom = 1.0
                             self.stdout.info("INFO: Assume that {} is nominal value of the nuisance parameter".format(nuip_nom))
         return prefit_variation, constraint_type, nuip_nom
+    
+    def create_blind_range(self, blind_range:List[float], categories:Optional[List[str]]=None):
+        """Create blind ranges for observables
         
+        Arguments
+            blind_range: list of float
+                A list of the form [<lower_blind_range>, <upper_blind_range>]
+            categories: (Optional) list of string
+                List of categories from which the observables will have their blind range created.
+                All categories are used by default.
+        """
+        if len(blind_range) != 2:
+            raise ValueError("invalid format for blind range, must be list of the form [xmin, xmax]")
+        range_name_SBLo = self._DEFAULT_NAMES_['range_sideband_low']
+        range_name_Blind = self._DEFAULT_NAMES_['range_blind']
+        range_name_SBHi = self._DEFAULT_NAMES_['range_sideband_high']
+        padding = max([len(range_name_SBLo), len(range_name_Blind), len(range_name_SBHi)]) + 2
+        blind_min = blind_range[0]
+        blind_max = blind_range[1]
+        category_map = self.get_category_map()
+        if categories is None:
+            categories = list(category_map)
+        for category in categories:
+            obs_name = category_map[category]['observable']
+            obs = self.workspace.var(obs_name)
+            obs_range = obs.getRange()
+            obs_min = obs_range.first
+            obs_max = obs_range.second
+            if (blind_max <= blind_min) or (blind_max > obs_max) or (blind_min < obs_min):
+                raise ValueError(f"invalid blinding range provided: min={blind_min}, max={blind_max}")
+            obs.setRange(f"{range_name_SBLo}", obs_min, blind_min)
+            obs.setRange(f"{range_name_Blind}", blind_min, blind_max)
+            obs.setRange(f"{range_name_SBHi}", blind_max, obs_max)
+            self.stdout.info(f"INFO: The following ranges are defined for the observable \"{obs_name}\"")
+            self.stdout.info(f"\t{range_name_SBLo.ljust(padding)}: [{obs_min}, {blind_min}]")
+            self.stdout.info(f"\t{range_name_Blind.ljust(padding)}: [{blind_min}, {blind_max}]")
+            self.stdout.info(f"\t{range_name_SBHi.ljust(padding)}: [{blind_max}, {obs_max}]")
+        return None
+    
+    def get_sideband_range_name(self):
+        """Get sideband range name to be used in RooAbsPdf.createNLL(..., Range(<range_name>))
+        """
+        range_name_SBLo = self._DEFAULT_NAMES_['range_sideband_low']
+        range_name_SBHi = self._DEFAULT_NAMES_['range_sideband_high']
+        return f"{range_name_SBLo},{range_name_SBHi}"
+    
+    def get_blind_range_name(self):
+        """Get blind range name that are excluded from the fit range of the observable
+        """
+        return self._DEFAULT_NAMES_['range_blind']
+    
+    def get_blind_range(self):
+        category_map = self.get_category_map()
+        blind_range_name = self.get_blind_range_name()
+        blind_range = {}
+        for category in category_map:
+            obs_name = category_map[category]['observable']
+            obs = self.workspace.var(obs_name)
+            dummy_range = obs.getRange(blind_range_name)
+            dummy_min = dummy_range.first
+            dummy_max = dummy_range.second
+            obs_range = obs.getRange()
+            obs_min = obs_range.first
+            obs_max = obs_range.second
+            if (dummy_min == obs_min) and (dummy_max == obs_max):
+                # observable not blinded, skipping
+                continue
+            blind_range[obs_name] = [dummy_min, dummy_max]
+        return blind_range
+    
+    def remove_blind_range(self, categories:Optional[List[str]]=None):
+        category_map = self.get_category_map()
+        if categories is None:
+            categories = list(category_map)
+        range_name_SBLo = self._DEFAULT_NAMES_['range_sideband_low']
+        range_name_Blind = self._DEFAULT_NAMES_['range_blind']
+        range_name_SBHi = self._DEFAULT_NAMES_['range_sideband_high']
+        blind_range = self.get_blind_range()
+        for category in categories:
+            obs_name = category_map[category]['observable']
+            if obs_name not in blind_range:
+                continue
+            obs = self.workspace.var(obs_name)
+            obs_range = obs.getRange()
+            obs_min = obs_range.first
+            obs_max = obs_range.second            
+            obs.setRange(range_name_SBLo, obs_min, obs_max)
+            obs.setRange(range_name_Blind, obs_min, obs_max)
+            obs.setRange(range_name_SBHi, obs_min, obs_max)
+            self.stdout.info(f"INFO: The following ranges are removed from the observable \"{obs_name}\":")
+            self.stdout.info(f"\t{range_name_SBLo}, {range_name_Blind}, {range_name_SBHi}")
+    
     def set_initial_errors(self, source:Optional["ROOT.RooArgSet"]=None):
         if not source:
             source = self.nuisance_parameters
@@ -716,6 +813,14 @@ class ExtendedModel(AbstractObject):
         return None
     
     def get_poi(self, poi_name:Optional[str]=None, strict:bool=False):
+        """Get POI variable by name
+        
+        Arguments
+            poi_name: str
+                name of POI to retrieve
+            strict: bool
+                require the variable to be defined in the POI list, throw error otherwise
+        """
         if poi_name is None:
             poi = self.pois.first()
             self.stdout.info(f"INFO: POI name not specified. The first POI \"{poi.GetName()}\" is used by default.")
@@ -1302,32 +1407,32 @@ class ExtendedModel(AbstractObject):
             obs_name = target_obs.GetName()
             distributions[label] = {'x':[], 'y':[], 'observable': obs_name}
             if n_bins is None:
-                expected_events = pdf_cat.expectedEvents(obs)
                 n_bins = target_obs.numBins()
-                for i in range(n_bins):
-                    target_obs.setBin(i)
-                    norm = pdf_cat.getVal(obs)*target_obs.getBinWidth(i)
-                    n_events = norm*expected_events
-                    bin_value = target_obs.getVal()
-                    if n_events <= 0:
-                        self.stdout.warning("WARNING: Detected bin with zero expected events ({})! "
-                                        "Please check your inputs. Obs = {}, bin = {}".format(
-                                        n_events, target_obs.GetName(), i))
-                    elif (n_events > 0) and (n_events < 1e18):
-                        distributions[label]['x'].append(bin_value)
-                        distributions[label]['y'].append(n_events)
-                    else:
-                        raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs={target_obs.GetName()},bin={i})")
-            # custom binning            
-            else:
-                bins = binnings[label]['bins']
-                bin_width = binnings[label]['bin_width']
-                h = pdf_cat.createHistogram(target_obs.GetName(), bins)
-                py_h = TH1(h)
-                distributions[label]['x'] = py_h.bin_center
-                distributions[label]['y'] = py_h.bin_content * bin_width
-                # free memory to avoid memory leak
-                h.Delete()
+            bins = binnings[label]['bins']
+            bin_width = binnings[label]['bin_width']
+            h = pdf_cat.createHistogram(target_obs.GetName(), bins)
+            py_h = TH1(h)
+            distributions[label]['x'] = py_h.bin_center
+            distributions[label]['y'] = py_h.bin_content * bin_width
+            # free memory to avoid memory leak
+            h.Delete()
+            """
+            expected_events = pdf_cat.expectedEvents(obs)
+            for i in range(n_bins):
+                target_obs.setBin(i)
+                norm = pdf_cat.getVal(obs)*target_obs.getBinWidth(i)
+                n_events = norm*expected_events
+                bin_value = target_obs.getVal()
+                if n_events <= 0:
+                    self.stdout.warning("WARNING: Detected bin with zero expected events ({})! "
+                                    "Please check your inputs. Obs = {}, bin = {}".format(
+                                    n_events, target_obs.GetName(), i))
+                elif (n_events > 0) and (n_events < 1e18):
+                    distributions[label]['x'].append(bin_value)
+                    distributions[label]['y'].append(n_events)
+                else:
+                    raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs={target_obs.GetName()},bin={i})")
+            """
         return distributions
     
     def get_distributions(self, n_bins:Optional[Union[Dict, int]]=None):
@@ -1359,7 +1464,9 @@ class ExtendedModel(AbstractObject):
         if current_distributions:
             distributions = self.get_distributions(n_bins=n_bins)
             for category in distributions:
-                collected_distributions[category] = {"Current": distributions[category]}
+                if category not in collected_distributions:
+                    collected_distributions[category] = {}
+                collected_distributions[category]['Current'] = distributions[category]
 
         if snapshots is not None:
             self.workspace.saveSnapshot("tmp", self.workspace.allVars())
@@ -1380,9 +1487,9 @@ class ExtendedModel(AbstractObject):
     def plot_distributions(self, categories:Optional[List[str]]=None, current_distributions=True, 
                            datasets:Optional[Union[List[str],List[ROOT.RooDataSet]]]=None,
                            snapshots:Optional[Union[List[str], List[ROOT.RooArgSet]]]=None,
-                           n_bins:Optional[Union[Dict, int]]=None, show_errorbar:bool=True,
-                           save_as:Optional[str]=None,
-                           **kwargs):
+                           n_bins:Optional[Union[Dict, int]]=None, discriminant:Optional[str]=None,
+                           unit:Optional[str]=None, blind:bool=False, show_errorbar:bool=True,
+                           show_ratio_wrt:Optional[str]=None, save_as:Optional[str]=None, **kwargs):
         from quickstats.plots import PdfDistributionPlot
         category_map = self.get_category_map()
         if categories is None:
@@ -1398,17 +1505,35 @@ class ExtendedModel(AbstractObject):
             pdf = PdfPages(save_as)
         else:
             pdf = None
+            
+        if blind:
+            all_blind_range = self.get_blind_range()
+        else:
+            all_blind_range = {}
 
         for i, category in enumerate(categories):
-            xlabel    = category_map[category]['observable']
+            obs_name = category_map[category]['observable']
+            if discriminant is None:
+                xlabel = obs_name
+            else:
+                xlabel = f"{discriminant}_{category}"
             binnings  = self._get_new_binnings(n_bins)
             bin_width = pretty_value(binnings[category]['bin_width'])
             ylabel    = f"Events / {bin_width}"
+            if unit is not None:
+                xlabel = f"{xlabel} [{unit}]"
+                ylabel = f"{ylabel} {unit}"
+                
+            blind_range = all_blind_range.get(obs_name, None)
+            
             plotter = PdfDistributionPlot(collected_distributions[category], 
                                           figure_index=i, **kwargs)
-            ax = plotter.draw(xlabel=xlabel, ylabel=ylabel, show_errorbar=show_errorbar)
+            ax = plotter.draw(xlabel=xlabel, ylabel=ylabel, 
+                              blind_range=blind_range,
+                              show_errorbar=show_errorbar,
+                              show_ratio_wrt=show_ratio_wrt)
             if pdf is not None:
-                pdf.savefig()
+                pdf.savefig(bbox_inches="tight")
         if pdf is not None:
             pdf.close()
         return None

@@ -9,7 +9,8 @@ from matplotlib.patches import Rectangle
 from matplotlib.lines import Line2D
 from matplotlib.ticker import (MultipleLocator, FormatStrFormatter,
                                AutoMinorLocator, ScalarFormatter,
-                               Locator, Formatter, AutoLocator)
+                               Locator, Formatter, AutoLocator,
+                               MaxNLocator)
 
 from quickstats.utils.common_utils import update_nested_dict
 
@@ -177,6 +178,44 @@ def parse_analysis_label_options(options:Optional[Dict]=None):
     else:
         options = update_nested_dict(default_options, deepcopy(options))
     return options
+
+def ratio_frames(height_ratios:Tuple[int]=(3, 1), hspace:float=0.1,
+                 logx:bool=False, logy:bool=False, 
+                 styles:Optional[Union[Dict, str]]=None,
+                 analysis_label_options:Optional[Union[Dict, str]]=None,
+                 prop_cycle:Optional[List[str]]=None,
+                 figure_index:Optional[int]=None):
+    if figure_index is None:
+        plt.clf()
+    else:
+        plt.figure(figure_index)
+    styles = parse_styles(styles)
+    gridspec_kw = {
+        "height_ratios": height_ratios,
+        "hspace": hspace
+    }
+    fig, (ax1, ax2) = plt.subplots(nrows=2, ncols=1, gridspec_kw=gridspec_kw,
+                                   sharex=True, **styles['figure'])
+    
+    if logx:
+        ax1.set_xscale('log')
+        ax2.set_xscale('log')
+        
+    if logy:
+        ax1.set_yscale('log')
+        
+    format_axis_ticks(ax1, x_axis=True, y_axis=True, x_axis_styles={"labelbottom":False},
+                      xtick_styles=styles['xtick'], ytick_styles=styles['ytick'], **styles['axis'])
+    format_axis_ticks(ax2, x_axis=True, y_axis=True, xtick_styles=styles['xtick'],
+                      ytick_styles=styles['ytick'], **styles['axis'])
+    
+    if analysis_label_options is not None:
+        draw_atlas_label(ax1, dy=0.05, text_options=styles['text'], **analysis_label_options)
+        
+    if prop_cycle is not None:
+        ax1.set_prop_cycle(prop_cycle)
+    
+    return ax1, ax2
 
 def single_frame(logx:bool=False, logy:bool=False, 
                  styles:Optional[Union[Dict, str]]=None,

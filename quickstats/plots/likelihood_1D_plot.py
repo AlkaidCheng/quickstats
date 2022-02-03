@@ -20,14 +20,15 @@ class Likelihood1DPlot(MultiDataPlot):
                  styles_map:Optional[Dict]=None,
                  color_cycler=None,
                  styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Dict]=None):
+                 analysis_label_options:Optional[Dict]=None,
+                 config:Optional[Dict]=None):
         super().__init__(data_map=data_map,
                          label_map=label_map,
                          styles_map=styles_map,
                          color_cycler=color_cycler,
                          styles=styles,
-                         analysis_label_options=analysis_label_options)
-        self.config = combine_dict(self.CONFIG)
+                         analysis_label_options=analysis_label_options,
+                         config=config)
         
     def draw_single_data(self, ax, data:pd.DataFrame, 
                          styles:Optional[Dict]=None,

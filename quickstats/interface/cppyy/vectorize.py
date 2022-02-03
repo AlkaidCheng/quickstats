@@ -16,7 +16,8 @@ ctype_maps = {
     np.dtype('float32'): ctypes.c_float,
     np.dtype('double'): ctypes.c_double,
     np.dtype('float64'): ctypes.c_double,
-    np.dtype('int64'): ctypes.c_int64
+    np.dtype('int64'): ctypes.c_int64,
+    np.dtype('int32'): ctypes.c_int32
 }
 
 ctype_str_maps = {
@@ -30,6 +31,23 @@ ctype_str_maps = {
     ctypes.c_short : "short",
     ctypes.c_ushort : "unsigned short",
     ctypes.c_int64 : "long",
+    ctypes.c_long : "long",
+}
+
+np_type_str_maps = {
+    np.dtype('bool'): "bool",
+    np.dtype('byte'): "char",
+    np.dtype('ubyte'): "unsigned char",
+    np.dtype('short'): "short",
+    np.dtype('ushort'): "unsigned short",
+    np.dtype('intc'): "int",
+    np.dtype('uintc'): "unsigned int",
+    np.dtype('single'): "float",
+    np.dtype('float32'): "float",
+    np.dtype('double'): "double",
+    np.dtype('float64'): "double",
+    np.dtype('int64'): "long",
+    np.dtype('int32'): "int"
 }
 
 def as_vector(data:np.ndarray):
@@ -45,7 +63,7 @@ def as_vector(data:np.ndarray):
     result = cppyy.gbl.VecUtils.as_vector[c_type_str](c_data, size)
     return result
 
-def as_np_array(vec, is_str:bool=False):
-    if is_str:
+def as_np_array(vec:cppyy.gbl.std.vector):
+    if vec.value_type == 'std::string':
         return np.array([str(v) for v in vec])
     return np.array(vec.data())

@@ -10,12 +10,15 @@ class AbstractPlot:
     COLOR_PALLETE = {}
     COLOR_PALLETE_SEC = {}
     
+    CONFIG = {}
+    
     def __init__(self,
                  color_pallete:Optional[Dict]=None,
                  color_pallete_sec:Optional[Dict]=None,
                  styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Dict]=None,
-                 figure_index:Optional[int]=None):
+                 figure_index:Optional[int]=None,
+                 config:Optional[Dict]=None):
         
         self.color_pallete = combine_dict(self.COLOR_PALLETE, color_pallete)
         self.color_pallete_sec = combine_dict(self.COLOR_PALLETE_SEC, color_pallete_sec)
@@ -33,6 +36,11 @@ class AbstractPlot:
         self.legend_data_sec = {}
         
         self.figure_index = figure_index
+        
+        if config is None:
+            self.config = combine_dict(self.CONFIG)
+        else:
+            self.config = combine_dict(config)
         
     def get_default_legend_order(self):
         return []
@@ -74,8 +82,10 @@ class AbstractPlot:
                 labels.append(label)
         return handles, labels
     
-    def draw_frame(self, **kwargs):
-        ax = single_frame(styles=self.styles,
+    def draw_frame(self, frame_method=None, **kwargs):
+        if frame_method is None:
+            frame_method = single_frame
+        ax = frame_method(styles=self.styles,
                           analysis_label_options=self.analysis_label_options,
                           figure_index=self.figure_index,
                           **kwargs)

@@ -115,10 +115,13 @@ ROOT_MACROS = \
                 for (size_t j = 0; j < n_entries; j++){
                     dataset->get(j);
                     result.observable_values[i * n_entries + j] = obs->getVal();
-                    result.weights[j] = dataset->weight();
-                    result.category_labels[j] = cat->getLabel();
-                    result.category_index[j] = cat->getIndex();
                 }
+            }
+            for (size_t j = 0; j < n_entries; j++){
+                dataset->get(j);
+                result.weights[j] = dataset->weight();
+                result.category_labels[j] = cat->getLabel();
+                result.category_index[j] = cat->getIndex();
             }
             return result;
         }

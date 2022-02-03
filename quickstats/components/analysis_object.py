@@ -29,7 +29,14 @@ class AnalysisObject(AbstractObject):
                                  offset, optimize, eigen, max_calls, max_iters, print_level,
                                  timer, constrain_nuis, batch_mode, int_bin_precision,
                                  verbosity=verbosity)
-
+    @property
+    def minimizer_options(self):
+        return self.minimizer.config
+    
+    @property
+    def nll_commands(self):
+        return self.minimizer.nll_commands
+    
     # black magic
     def _inherit_init(self, init_func, **kwargs):
         import inspect
@@ -106,8 +113,6 @@ class AnalysisObject(AbstractObject):
         minimizer.configure(nll_commands=nll_commands, **minimizer_options)
         
         self.minimizer = minimizer
-        self.minimizer_options = minimizer_options
-        self.nll_commands      = nll_commands
     
     def set_data(self, data_name:str='combData'):
         data = self.model.workspace.data(data_name)
@@ -115,6 +120,16 @@ class AnalysisObject(AbstractObject):
             raise RuntimeError(f"workspace does not contain the dataset \"{data_name}\"")
         self.minimizer.set_data(data)
         self.model._data = data
+        
+    def set_blind_range(self, blind_range:List[float], categories:Optional[List[str]]=None):
+        self.model.create_blind_range(blind_range, categories)
+        sideband_range_name = self.model.get_sideband_range_name()
+        self.minimizer.configure_nll(range=sideband_range_name, update=True)
+        
+    def unset_blind_range(self):
+        self.minimizer.nll = None
+        self.minimizer.nll_commands.pop("RangeWithName", None)
+        self.stdout.info("INFO: Blind range removed from list of  NLL commands. NLL is reset.")
         
     def load_snapshot(self, snapshot_name:Optional[str]=None):
         if snapshot_name is not None:

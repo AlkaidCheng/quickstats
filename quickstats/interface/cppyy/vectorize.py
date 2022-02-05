@@ -63,6 +63,17 @@ def as_vector(data:np.ndarray):
     result = cppyy.gbl.VecUtils.as_vector[c_type_str](c_data, size)
     return result
 
+def as_c_array(data:np.ndarray):
+    if data.ndim != 1:
+        raise ValueError("data must be 1D array")
+    c_type = ctype_maps.get(data.dtype, None)
+    if c_type is None:
+        raise ValueError(f"unsupported data type \"{data.dtype}\"")
+    c_type_p = ctypes.POINTER(c_type)
+    c_type_str = ctype_str_maps[c_type]
+    c_data = data.ctypes.data_as(c_type_p)
+    return c_data
+
 def as_np_array(vec:cppyy.gbl.std.vector):
     if vec.value_type == 'std::string':
         return np.array([str(v) for v in vec])

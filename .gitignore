@@ -13,3 +13,4 @@ create.sh
 *_cxx.so
 *_cxx_ACLiC*
 deprecated
+backup/

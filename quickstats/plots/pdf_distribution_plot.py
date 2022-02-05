@@ -2,10 +2,12 @@ from typing import Optional, Union, Dict, List
 
 from cycler import cycler
 
+import numpy as np
+
 from quickstats.plots.color_schemes import QUICKSTATS_PALETTES
 
 from quickstats.plots import AbstractPlot
-from quickstats.plots.template import suggest_markersize, ratio_frames
+from quickstats.plots.template import suggest_markersize, ratio_frames, centralize_axis, create_transform
 from quickstats.utils.common_utils import combine_dict
 
 class PdfDistributionPlot(AbstractPlot):
@@ -13,7 +15,11 @@ class PdfDistributionPlot(AbstractPlot):
     COLOR_CYCLE = QUICKSTATS_PALETTES['default']
     
     CONFIG = {
-        "blind_linestyle": "--"
+        "blind_linestyle": "--",
+        'ratio_line_styles':{
+            'color': 'gray',
+            'linestyle': '--'
+        }        
     }
     
     def __init__(self, collective_data, blind_range:Optional[List[float]]=None,
@@ -41,6 +47,7 @@ class PdfDistributionPlot(AbstractPlot):
             self.prop_cycle = (cycler(color=self.COLOR_CYCLE))
         else:
             self.prop_cycle = (cycler(color=color_cycle))
+        self.colors = {}
 
     def get_error_data(self, data):
         xerr = data.get('xerr', None)
@@ -50,7 +57,7 @@ class PdfDistributionPlot(AbstractPlot):
         xerrhi = data.get('xerrhi', None)
         yerrhi = data.get('yerrhi', None)
         if all(err is None for err in [xerr, yerr, xerrlo, yerrlo, xerrhi, yerrhi]):
-            return None
+            return {"xerr": None, "yerr": None}
         if (xerr is not None) and ((xerrlo is not None) or (xerrhi is not None)):
             raise ValueError("invalid data: received both \"xerr\" and \"xerrlo\"/\"xerrhi\" attributes")
         if (yerr is not None) and ((yerrlo is not None) or (yerrhi is not None)):
@@ -70,7 +77,7 @@ class PdfDistributionPlot(AbstractPlot):
             error_data['yerr'] = None
         return error_data
     
-    def _get_selected_err(self, err, mask):
+    def _get_selected_err(self, err, mask):     
         if err is None:
             return None
         elif isinstance(err, tuple):
@@ -83,65 +90,147 @@ class PdfDistributionPlot(AbstractPlot):
         
     def draw_single_data(self, ax, data, label:str, blind_range:Optional[List[float]]=None,
                          plot_options:Optional[Dict]=None, show_errorbar:bool=True):
-        x = data['x']
-        y = data['y']
-        error_data = self.get_error_data(data)
-        draw_errorbar = (error_data is not None)
-        draw_blind = (blind_range is not None)
-        if draw_blind:
-            blind_min = blind_range[0]
-            blind_max = blind_range[1]
-            sideband_lo = (x <= blind_min)
-            sideband_hi = (x >= blind_max)
-            blind = (x > blind_min) & (x < blind_max)
-        if not draw_errorbar:
+        pdata = self.process_data(data, blind_range=blind_range)
+        has_errorbar = not ((pdata['xerr'] is None) and (pdata['yerr'] is None))
+        draw_blind = blind_range is not None
+        if not has_errorbar:
             combined_options = combine_dict(self.styles['plot'], plot_options)
             combined_options['label'] = label
             if draw_blind:
                 # draw sideband low
-                handle_sblo = ax.plot(x[sideband_lo], y[sideband_lo], **combined_options)
+                handle_sblo = ax.plot(pdata['x'][pdata['sideband_lo']], 
+                                      pdata['y'][pdata['sideband_lo']],
+                                      **combined_options)
                 # avoid going through internal color cycle for the three regions
                 combined_options['color'] = handle_sblo[0].get_color()
                 # draw sideband high
-                handle_sbhi = ax.plot(x[sideband_hi], y[sideband_hi], **combined_options)
+                handle_sbhi = ax.plot(pdata['x'][pdata['sideband_hi']], 
+                                      pdata['y'][pdata['sideband_hi']],
+                                      **combined_options)
                 combined_options['linestyle'] = self.config['blind_linestyle']
                 combined_options['label'] = f"{label} (blind)"
-                handle_blind = ax.plot(x[blind], y[blind], **combined_options)
+                handle_blind = ax.plot(pdata['x'][pdata['blind']], 
+                                       pdata['y'][pdata['blind']],
+                                       **combined_options)
                 handle = [handle_sblo[0], handle_blind[0]]
             else:
-                handle = ax.plot(x, y, **combined_options)
+                handle = ax.plot(pdata['x'], pdata['y'], **combined_options)
                 handle = handle[0]
         else:
             combined_options = combine_dict(self.styles['errorbar'], plot_options)
             combined_options['label'] = label
             if combined_options.get('markersize', None) is None:
-                nbins = len(x)
+                nbins = len(pdata['x'])
                 combined_options['markersize'] = suggest_markersize(nbins)
             if not show_errorbar:
                 combined_options['elinewidth'] = 0
                 combined_options['capsize'] = 0
                 combined_options['capthick'] = 0
             if draw_blind:
-                xerr = self._get_selected_err(error_data['xerr'], ~blind)
-                yerr = self._get_selected_err(error_data['yerr'], ~blind)
-                handle = ax.errorbar(x[~blind], y[~blind],
+                xerr = self._get_selected_err(pdata['xerr'], pdata['sideband'])
+                yerr = self._get_selected_err(pdata['yerr'], pdata['sideband'])
+                handle = ax.errorbar(pdata['x'][pdata['sideband']],
+                                     pdata['y'][pdata['sideband']],
                                      xerr=xerr,
                                      yerr=yerr,
                                      **combined_options)
             else:
-                handle = ax.errorbar(x, y, xerr=error_data['xerr'], yerr=error_data['yerr'], **combined_options)
+                handle = ax.errorbar(pdata['x'], pdata['y'],
+                                     xerr=pdata['xerr'],
+                                     yerr=pdata['yerr'],
+                                      **combined_options)
         return handle
+    
+    def process_data(self, data, blind_range:Optional[List[float]]=None):
+        processed_data = {}
+        processed_data['x'] = data['x']
+        processed_data['y'] = data['y']
+        error_data = self.get_error_data(data)
+        processed_data['xerr'] = error_data['xerr']
+        processed_data['yerr'] = error_data['yerr']
+        if blind_range is not None:
+            x = processed_data['x']
+            blind_min = blind_range[0]
+            blind_max = blind_range[1]
+            sideband_lo = (x <= blind_min)
+            sideband_hi = (x >= blind_max)
+            blind = (x > blind_min) & (x < blind_max)
+            processed_data['sideband_lo'] = sideband_lo
+            processed_data['sideband_hi'] = sideband_hi
+            processed_data['blind'] = blind
+            processed_data['sideband'] = ~blind
+        return processed_data
+    
+    def draw_comparison(self, ax, reference_data, target_data, mode:str="ratio",
+                        plot_options:Optional[Dict]=None, show_errorbar:bool=True, 
+                        blind_range:Optional[List[float]]=None,
+                        draw_ratio_line:bool=True):
+        pdata_ref = self.process_data(reference_data, blind_range=blind_range)
+        pdata_tgt = self.process_data(target_data, blind_range=blind_range)
+        if not np.allclose(pdata_tgt['x'], pdata_ref['x']):
+            raise RuntimeError("cannot compare two distributions with different binnings")
+        pdata_comp = {}
+        pdata_comp['x'] = pdata_ref['x']
+        if pdata_tgt['yerr'] is not None:
+            raise RuntimeError("target distribution must be a pdf (i.e. no error information)")
+        pdata_comp['yerr'] = pdata_ref['yerr']
+        pdata_comp['xerr'] = pdata_ref['xerr']
+        if mode == "ratio":
+            vmode = 0
+        elif mode in ["diff", "difference"]:
+            vmode = 1
+        else:
+            raise ValueError(f"unsupported mode \"{mode}\", choose between \"ratio\" and \"difference\"")
+        if vmode == 0:
+            pdata_comp['y'] = pdata_ref['y'] / pdata_tgt['y']
+            if pdata_ref['yerr'] is not None:
+                if isinstance(pdata_ref['yerr'], tuple):
+                    pdata_comp['yerr'] = (pdata_ref['yerr'][0] / pdata_tgt['y'], 
+                                          pdata_ref['yerr'][1] / pdata_tgt['y'])
+                else:
+                    pdata_comp['yerr'] = pdata_ref['yerr'] / pdata_tgt['y']
+        elif vmode == 1:
+            pdata_comp['y'] = pdata_ref['y'] / pdata_tgt['y']
+        combined_options = combine_dict(self.styles['errorbar'], plot_options)
+        if combined_options.get('markersize', None) is None:
+            nbins = len(pdata_comp['x'])
+            combined_options['markersize'] = suggest_markersize(nbins)
+        if not show_errorbar:
+            combined_options['elinewidth'] = 0
+            combined_options['capsize'] = 0
+            combined_options['capthick'] = 0
+        draw_blind = blind_range is not None
+        if draw_blind:
+            xerr = self._get_selected_err(pdata_comp['xerr'], pdata_ref['sideband'])
+            yerr = self._get_selected_err(pdata_comp['yerr'], pdata_ref['sideband'])
+            handle = ax.errorbar(pdata_comp['x'][pdata_ref['sideband']],
+                                 pdata_comp['y'][pdata_ref['sideband']],
+                                 xerr=xerr,
+                                 yerr=yerr,
+                                 **combined_options)
+        else:
+            handle = ax.errorbar(pdata_comp['x'], pdata_comp['y'],
+                                 xerr=pdata_comp['xerr'],
+                                 yerr=pdata_comp['yerr'],
+                                  **combined_options)
+        if vmode == 0:
+            centralize_axis(ax, which="y", ref_value=1)
+            if draw_ratio_line:
+                ratio_linestyles = self.config['ratio_line_styles']
+                ax.axhline(1, zorder=0, **ratio_linestyles)
+        return handle
+        
     
     def draw(self, xlabel:str="", ylabel:str="",
              logx:bool=False, logy:bool=False,
              blind_range:Optional[List[float]]=None,
              show_errorbar:bool=True, 
-             show_ratio_wrt:Optional[str]=None):
+             comparison_options:Optional[str]=None):
         
-        if not show_ratio_wrt:
-            ax = self.draw_frame(prop_cycle=self.prop_cycle, logx=logx, logy=logy)
-        else:
+        if comparison_options:
             ax, ax_ratio = self.draw_frame(ratio_frames, prop_cycle=self.prop_cycle, logx=logx, logy=logy)
+        else:
+            ax = self.draw_frame(prop_cycle=self.prop_cycle, logx=logx, logy=logy)            
         
         for name in self.collective_data:
             data = self.collective_data[name]
@@ -152,15 +241,39 @@ class PdfDistributionPlot(AbstractPlot):
                                            plot_options=plot_options,
                                            show_errorbar=show_errorbar)
             # case draw blind
-            if len(handle) == 2:
+            if isinstance(handle, list) and len(handle) == 2:
                 blind_name = f"{name}_blind"
                 self.legend_order.append(blind_name)
                 self.update_legend_handles({name: handle[0], blind_name: handle[1]})
+                self.colors[name] = handle[0].get_color()
             else:
                 self.update_legend_handles({name: handle})
+                if not handle.get_children():
+                    self.colors[name] = handle.get_color()
+                else:
+                    self.colors[name] = handle[0].get_color()
         
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         handles, labels = self.get_legend_handles_labels()
         ax.legend(handles, labels, **self.styles['legend'])
-
+        
+        if comparison_options:
+            reference = comparison_options['reference']
+            target = comparison_options['target']
+            mode = comparison_options.get('mode', "ratio")
+            label = comparison_options.get('label', "Data / Fit")
+            draw_ratio_line = comparison_options.get('draw_ratio_line', True)
+            plot_options = self.plot_options.get(reference, {})
+            plot_options['color'] = self.colors[reference]
+            self.draw_comparison(ax_ratio,
+                                 self.collective_data[reference],
+                                 self.collective_data[target],
+                                 mode=mode,
+                                 plot_options=plot_options,
+                                 show_errorbar=show_errorbar,
+                                 blind_range=blind_range,
+                                 draw_ratio_line=draw_ratio_line)
+            self.draw_axis_components(ax_ratio, xlabel=ax.get_xlabel(), ylabel=label)
+            ax.set(xlabel=None)
+            ax.tick_params(axis="x", labelbottom=False)
         return ax

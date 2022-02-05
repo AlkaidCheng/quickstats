@@ -18,6 +18,7 @@ class AnalysisObject(AbstractObject):
         super().__init__(verbosity=verbosity)    
         self.model = None
         self.minimizer = None
+        self._do_blind = False
         
         if filename is not None:
             self.setup_model(filename, data_name, binned_likelihood, ws_name, mc_name, 
@@ -29,6 +30,11 @@ class AnalysisObject(AbstractObject):
                                  offset, optimize, eigen, max_calls, max_iters, print_level,
                                  timer, constrain_nuis, batch_mode, int_bin_precision,
                                  verbosity=verbosity)
+    
+    @property
+    def do_blind(self):
+        return self._do_blind
+    
     @property
     def minimizer_options(self):
         return self.minimizer.config
@@ -125,11 +131,13 @@ class AnalysisObject(AbstractObject):
         self.model.create_blind_range(blind_range, categories)
         sideband_range_name = self.model.get_sideband_range_name()
         self.minimizer.configure_nll(range=sideband_range_name, update=True)
+        self._do_blind = True
         
     def unset_blind_range(self):
         self.minimizer.nll = None
         self.minimizer.nll_commands.pop("RangeWithName", None)
         self.stdout.info("INFO: Blind range removed from list of  NLL commands. NLL is reset.")
+        self._do_blind = False
         
     def load_snapshot(self, snapshot_name:Optional[str]=None):
         if snapshot_name is not None:

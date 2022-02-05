@@ -1489,7 +1489,7 @@ class ExtendedModel(AbstractObject):
                            snapshots:Optional[Union[List[str], List[ROOT.RooArgSet]]]=None,
                            n_bins:Optional[Union[Dict, int]]=None, discriminant:Optional[str]=None,
                            unit:Optional[str]=None, blind:bool=False, show_errorbar:bool=True,
-                           show_ratio_wrt:Optional[str]=None, save_as:Optional[str]=None, **kwargs):
+                           comparison_options:Optional[Dict]=None, save_as:Optional[str]=None, **kwargs):
         from quickstats.plots import PdfDistributionPlot
         category_map = self.get_category_map()
         if categories is None:
@@ -1531,7 +1531,7 @@ class ExtendedModel(AbstractObject):
             ax = plotter.draw(xlabel=xlabel, ylabel=ylabel, 
                               blind_range=blind_range,
                               show_errorbar=show_errorbar,
-                              show_ratio_wrt=show_ratio_wrt)
+                              comparison_options=comparison_options)
             if pdf is not None:
                 pdf.savefig(bbox_inches="tight")
         if pdf is not None:

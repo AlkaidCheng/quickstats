@@ -179,7 +179,7 @@ def parse_analysis_label_options(options:Optional[Dict]=None):
         options = update_nested_dict(default_options, deepcopy(options))
     return options
 
-def ratio_frames(height_ratios:Tuple[int]=(3, 1), hspace:float=0.1,
+def ratio_frames(height_ratios:Tuple[int]=(3, 1), hspace:float=0.07,
                  logx:bool=False, logy:bool=False, 
                  styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Union[Dict, str]]=None,
@@ -323,15 +323,16 @@ def set_axis_tick_styles(ax, styles=None):
     ax.set_major_locator(locator)
                 
 
-def centralize_axis(ax, which='x'):
+def centralize_axis(ax, which='x', ref_value:float=0):
     if which == 'x':
-        limits = ax.get_xlim()
-        xmax = np.max(np.abs(limits))
-        ax.set_xlim(-xmax, xmax)
+        get_lim = ax.get_xlim
+        set_lim = ax.set_xlim
     elif which == 'y':
-        limits = ax.get_ylim()
-        ymax = np.max(np.abs(limits))
-        ax.set_ylim(-ymax, ymax)
+        get_lim = ax.get_ylim
+        set_lim = ax.set_ylim    
+    limits = get_lim()
+    vmax = np.max(np.abs([ref_value - limits[0], limits[1] - ref_value]))
+    set_lim(ref_value - vmax, ref_value + vmax)
         
 def parse_transform(obj:str):
     if not obj:

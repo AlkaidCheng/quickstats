@@ -22,7 +22,7 @@ def release_tfiles():
         f.Close()
 
 def compile_macro(name:str):
-    macros_dir = os.path.join(quickstats.macro_path, 'macros')
+    macros_dir = os.path.join(quickstats.macro_path, 'macros', name)
     macros_path = os.path.join(macros_dir, name + '.cxx')
     print('INFO: Compiling macro "{}"...'.format(name))
     if not os.path.exists(macros_path):
@@ -35,7 +35,10 @@ def load_macro(name:str):
     # already loaded by quickstats / third-party
     if auto_load == 1:
         return None
-    macros_dir = os.path.join(quickstats.macro_path, 'macros')
+    class_loaded = hasattr(ROOT, name)
+    if class_loaded:
+    	return None
+    macros_dir = os.path.join(quickstats.macro_path, 'macros', name)
     macros_path = os.path.join(macros_dir, name + '_cxx')
     if not os.path.exists(macros_path + '.so'):
         return compile_macro(name)

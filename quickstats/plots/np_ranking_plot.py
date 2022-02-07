@@ -15,7 +15,7 @@ from matplotlib.backends.backend_pdf import PdfPages
 from quickstats.utils.process_tools import parallel_run
 from quickstats.plots.template import draw_atlas_label, format_axis_ticks, parse_transform, draw_hatches, \
                                       draw_sigma_bands, draw_sigma_lines, get_box_dimension, draw_text, centralize_axis
-from quickstats.components.numerics import ceildiv, pretty_float
+from quickstats.maths.numerics import ceildiv
 from quickstats.utils.common_utils import json_load
 
 BASE_STYLE = {

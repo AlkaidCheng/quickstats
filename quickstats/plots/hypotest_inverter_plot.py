@@ -3,11 +3,9 @@ from typing import Optional, Union, Dict, List
 import matplotlib.patches as patches
 import matplotlib.lines as lines
 import pandas as pd
-import ROOT
 
 from quickstats.plots import AbstractPlot
 from quickstats.plots.template import single_frame, parse_styles
-from quickstats.utils.roostats_utils import get_array_quantiles
 
 class HypoTestInverterPlot(AbstractPlot):
     
@@ -30,6 +28,7 @@ class HypoTestInverterPlot(AbstractPlot):
                          analysis_label_options=analysis_label_options)
         
     def get_expected_CLs_data(self):
+        from quickstats.utils.roostats_utils import get_array_quantiles
         n_entries = self.result.ArraySize()
         data = {}
         for i in range(n_entries):

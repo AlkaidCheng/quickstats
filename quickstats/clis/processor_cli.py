@@ -1,8 +1,6 @@
 import os
 import click
 
-from quickstats.components.processors import RooProcessor
-
 @click.command(name='process_rfile')
 @click.option('-i', '--input_file', 'filename', required=True, 
               help='Input ROOT file to process.')
@@ -18,6 +16,7 @@ def process_rfile(filename, config_path, multithread, tag, verbosity):
     """
     Process a ROOT file based on RDataFrame routines.
     """
+    from quickstats.components.processors import RooProcessor
     rprocessor = RooProcessor(config_path, multithread=multithread, verbosity=verbosity)
     rprocessor.global_variables['tag'] = tag
     rprocessor.run(filename)

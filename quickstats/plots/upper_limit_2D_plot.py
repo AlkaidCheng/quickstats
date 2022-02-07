@@ -3,7 +3,6 @@ from typing import Optional, Union, Dict, List
 import matplotlib.patches as patches
 import matplotlib.lines as lines
 import pandas as pd
-import ROOT
 
 from quickstats.plots.template import single_frame, parse_styles, format_axis_ticks, draw_atlas_label
 from quickstats.plots import AbstractPlot
@@ -121,9 +120,12 @@ class UpperLimit2DPlot(AbstractPlot):
         if fill_styles is None:
             fill_styles = self.config['curve_fill_styles']
         handle_line = ax.plot(data['x'], data['y'], label=data['label'], **line_styles)
-        handle_fill = ax.fill_between(data['x'], data['yerrlo'], data['yerrhi'],
-                                      label=data['label'], **fill_styles)
-        self.update_legend_handles({'curve': (handle_fill, handle_line[0])})
+        handles = handle_line[0]
+        if (data['yerrlo'] is not None) and (data['yerrhi'] is not None):
+            handle_fill = ax.fill_between(data['x'], data['yerrlo'], data['yerrhi'],
+                                          label=data['label'], **fill_styles)
+            handles = (handle_fill, handle_line[0])
+        self.update_legend_handles({'curve': handles})
         
     def draw_highlight(self, ax, data):
         styles = data['styles']
@@ -241,8 +243,10 @@ class UpperLimit2DPlot(AbstractPlot):
         border_leg = patches.Rectangle((0, 0), 1, 1, facecolor = 'none', edgecolor = 'black', linewidth = 1)
         self.legend_data['1sigma']['handle'] = (self.legend_data['1sigma']['handle'], border_leg)
         self.legend_data['2sigma']['handle'] = (self.legend_data['2sigma']['handle'], border_leg)
+        
         if self.curve_data is not None:
-            self.legend_data['curve']['handle'] = (*self.legend_data['curve']['handle'], border_leg)
+            if isinstance(self.legend_data['curve']['handle'], tuple):
+                self.legend_data['curve']['handle'] = (*self.legend_data['curve']['handle'], border_leg)
         
         if self.data_sec is not None:
             self.legend_data_sec['1sigma']['handle'] = (self.legend_data_sec['1sigma']['handle'], border_leg)

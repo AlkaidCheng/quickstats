@@ -1,7 +1,6 @@
 import click
 
 import fnmatch
-from quickstats.components import RooInspector
     
 @click.command(name='inspect_rfile')
 @click.option('-i', '--file_expr', required=True, help='File name expression '
@@ -30,6 +29,7 @@ def inspect_rfile(file_expr, tree_name, filter_expr=None, output_file=None,
         include_patterns = include_patterns.split(',')
     if exclude_patterns is not None:
         exclude_patterns = exclude_patterns.split(',')
+    from quickstats.components import RooInspector
     rinspector = RooInspector(tree_name, file_expr, filter_expr=filter_expr, verbosity=verbosity)
     rinspector.print_summary(include_patterns=include_patterns,
                              exclude_patterns=exclude_patterns,

@@ -1,4 +1,3 @@
-import ROOT
 
 def set_attrib(obj, **kwargs):
     for key, value in kwargs.items():

@@ -8,7 +8,7 @@ from typing import Optional, Dict, List, Union
 import numpy as np
 import ROOT
 from quickstats.components import ExtendedModel, ExtendedMinimizer
-from quickstats.components.numerics import approx_n_digit, str_encode_value, str_decode_value
+from quickstats.maths.numerics import approx_n_digit, str_encode_value, str_decode_value
 from quickstats.utils import common_utils
 from quickstats.concurrent.logging import standard_log
 

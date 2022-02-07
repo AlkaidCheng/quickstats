@@ -144,7 +144,7 @@ TEMPLATE_STYLES = {
 ANALYSIS_OPTIONS = {
     'default': {
         'loc': (0.05, 0.95),
-        'fontsize': 20
+        'fontsize': 25
     },
     'Run2': {
         'status': 'int', 

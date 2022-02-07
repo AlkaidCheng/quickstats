@@ -18,7 +18,7 @@ import ROOT
 import quickstats
 from quickstats import semistaticmethod
 from quickstats.components import AbstractObject
-from quickstats.components.numerics import is_integer, pretty_value
+from quickstats.maths.numerics import is_integer, pretty_value
 from quickstats.utils.root_utils import load_macro
 from quickstats.utils.common_utils import str_list_filter
 from quickstats.utils.roofit_utils import get_variable_attributes, variable_collection_to_dataframe

@@ -1,7 +1,6 @@
 import click
 
 import fnmatch
-from quickstats.components import ExtendedModel
     
 @click.command(name='inspect_ws')
 @click.option('-i', '--input_file', required=True, help='Path to the input workspace file')
@@ -26,6 +25,7 @@ def inspect_ws(input_file, ws_name=None, mc_name=None, output_file=None, items=N
     '''
         Inspect workspace attributes
     '''
+    from quickstats.components import ExtendedModel
     model = ExtendedModel(input_file, ws_name=ws_name, mc_name=mc_name, verbosity="ERROR", data_name=None)
     items = items.split(",") if items is not None else None
     include_patterns = include_patterns.split(",") if include_patterns is not None else None

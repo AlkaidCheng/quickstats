@@ -7,7 +7,7 @@ from itertools import repeat
 
 from quickstats import semistaticmethod
 from quickstats.components import AbstractObject, ExtendedModel
-from quickstats.components.numerics import str_encode_value
+from quickstats.maths.numerics import str_encode_value
 from quickstats.utils.common_utils import execute_multi_tasks
 from quickstats.utils.root_utils import load_macro
 from quickstats.utils.roostats_utils import process_hypotest_results, merge_toy_results

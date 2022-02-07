@@ -1,8 +1,6 @@
 import os
 import click
 
-from quickstats.concurrent.parameterised_asymptotic_cls import run_param_scan
-
 @click.command(name='limit_scan')
 @click.option('-i', '--input_dir', 'dirname', required=True, 
               help='Input directory containing the workspace files to process.')
@@ -105,4 +103,5 @@ def limit_scan(**kwargs):
                      "parallel"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
     _kwargs['config'] = kwargs
+    from quickstats.concurrent.parameterised_asymptotic_cls import run_param_scan
     run_param_scan(**_kwargs)

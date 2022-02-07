@@ -7,7 +7,7 @@ import itertools
 
 import numpy as np
 
-from quickstats.components.numerics import pretty_float, str_encode_value, str_decode_value
+from quickstats.maths.numerics import pretty_float, str_encode_value, str_decode_value
 
 
 signature_regex = {

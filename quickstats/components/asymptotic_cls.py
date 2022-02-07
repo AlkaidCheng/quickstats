@@ -10,7 +10,7 @@ from quickstats.components import AnalysisObject
 from quickstats.utils.root_utils import load_macro
 from quickstats.utils import common_utils
 from quickstats.utils.io import Verbosity
-from quickstats.components.numerics import pretty_value
+from quickstats.maths.numerics import pretty_value
 
 import ROOT
 

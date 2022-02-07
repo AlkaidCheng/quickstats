@@ -146,7 +146,7 @@ class AnalysisObject(AbstractObject):
                 self.stdout.warning(f"WARNING: Snapshot \"{snapshot_name}\" does not exist.")
             else:
                 self.model.workspace.loadSnapshot(snapshot_name)
-                self.stdout.info(f"INFO: Loaded snapshot \"{snapshot_name}\"")
+                self.stdout.debug(f"DEBUG: Loaded snapshot \"{snapshot_name}\"")
                 
     def save_snapshot(self, snapshot_name:Optional[str]=None, 
                       variables:Optional[Union[ROOT.RooArgSet, str]]=None):
@@ -160,7 +160,7 @@ class AnalysisObject(AbstractObject):
                     elif variables == "globs":
                         variables = self.model.global_observables
                 self.model.workspace.saveSnapshot(snapshot_name, variables)
-            self.stdout.info(f"INFO: Saved snapshot \"{snapshot_name}\"")
+            self.stdout.debug(f"DEBUG: Saved snapshot \"{snapshot_name}\"")
         
     def save(self, fname:str, recreate:bool=True):
         self.model.save(fname, recreate=recreate)

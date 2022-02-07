@@ -10,6 +10,7 @@ from quickstats.components import AnalysisObject
 from quickstats.utils.root_utils import load_macro
 from quickstats.utils import common_utils
 from quickstats.utils.io import Verbosity
+from quickstats.components.numerics import pretty_value
 
 import ROOT
 
@@ -147,11 +148,11 @@ class AsymptoticCLs(AnalysisObject):
     """
             
     def save_nll_snapshot(self, nll, mu):
-        name = self.nll_snapshot_name.format(nll_name=nll.GetName(), mu=mu)
+        name = self.nll_snapshot_name.format(nll_name=nll.GetName(), mu=pretty_value(mu))
         self.save_snapshot(name, self.nuis)
         
     def load_nll_snapshot(self, nll, mu):
-        name = self.nll_snapshot_name.format(nll_name=nll.GetName(), mu=mu)
+        name = self.nll_snapshot_name.format(nll_name=nll.GetName(), mu=pretty_value(mu))
         self.load_snapshot(name) 
     
     def load_conditional_snapshot(self, mu:float, target:str="nuis"):
@@ -160,9 +161,9 @@ class AsymptoticCLs(AnalysisObject):
     
     def get_conditional_snapsot_name(self, mu:float, target:str="nuis"):
         if target == "nuis":
-            name = self.model._DEFAULT_NAMES_['conditional_nuis'].format(mu=mu)
+            name = self.model._DEFAULT_NAMES_['conditional_nuis'].format(mu=pretty_value(mu))
         elif target == "globs":
-            name = self.model._DEFAULT_NAMES_['conditional_globs'].format(mu=mu)
+            name = self.model._DEFAULT_NAMES_['conditional_globs'].format(mu=pretty_value(mu))
         else:
             raise ValueError('unknown conditional snapshot target "{}"'.format(target))
         return name

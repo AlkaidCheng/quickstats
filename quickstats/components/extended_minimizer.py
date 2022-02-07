@@ -132,16 +132,24 @@ class ExtendedMinimizer(AbstractObject):
     def set_data(self, data:"ROOT.RooAbsData"):
         self.data = data
     
-    def create_nll(self, nll_commands:List["ROOT.RooCmdArg"]=None):
+    def _create_nll(self, nll_commands:List["ROOT.RooCmdArg"]=None, 
+                    dataset:Optional["ROOT.RooDataSet"]=None):
+        if nll_commands is None:
+            nll_commands = list(self.nll_commands.values())
+        #self.nll = self.pdf.createNLL(self.data, nll_command_list)
+        for command in nll_commands:
+            if command.GetName() == "RangeWithName":
+                range_name = command.getString(0)
+                self.stdout.info(f"INFO: Using the range \"{range_name}\" for NLL calculation")
+        if dataset is None:
+            dataset = self.data
+        nll = self.pdf.createNLL(dataset, *nll_commands)
+        return nll
+            
+    def create_nll(self, nll_commands:List["ROOT.RooCmdArg"]=None, 
+                   dataset:Optional["ROOT.RooDataSet"]=None):
         if (not self.nll) or (not self.config['reuse_nll']):
-            if nll_commands is None:
-                nll_commands = list(self.nll_commands.values())
-            #self.nll = self.pdf.createNLL(self.data, nll_command_list)
-            for command in nll_commands:
-                if command.GetName() == "RangeWithName":
-                    range_name = command.getString(0)
-                    self.stdout.info(f"INFO: Using the range \"{range_name}\" for NLL calculation")
-            self.nll = self.pdf.createNLL(self.data, *nll_commands)
+            self.nll = self._create_nll(nll_commands, dataset)
         
     def create_minimizer(self):
         

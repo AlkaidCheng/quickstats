@@ -18,7 +18,7 @@ class AnalysisObject(AbstractObject):
         super().__init__(verbosity=verbosity)    
         self.model = None
         self.minimizer = None
-        self._do_blind = False
+        self._use_blind_range = False
         
         if filename is not None:
             self.setup_model(filename, data_name, binned_likelihood, ws_name, mc_name, 
@@ -32,8 +32,8 @@ class AnalysisObject(AbstractObject):
                                  verbosity=verbosity)
     
     @property
-    def do_blind(self):
-        return self._do_blind
+    def use_blind_range(self):
+        return self._use_blind_range
     
     @property
     def minimizer_options(self):
@@ -131,27 +131,34 @@ class AnalysisObject(AbstractObject):
         self.model.create_blind_range(blind_range, categories)
         sideband_range_name = self.model.get_sideband_range_name()
         self.minimizer.configure_nll(range=sideband_range_name, update=True)
-        self._do_blind = True
+        self._use_blind_range = True
         
     def unset_blind_range(self):
         self.minimizer.nll = None
         self.minimizer.nll_commands.pop("RangeWithName", None)
         self.stdout.info("INFO: Blind range removed from list of  NLL commands. NLL is reset.")
-        self._do_blind = False
+        self._use_blind_range = False
         
     def load_snapshot(self, snapshot_name:Optional[str]=None):
         if snapshot_name is not None:
-            status = self.model.workspace.loadSnapshot(snapshot_name)
-            if not status:
+            snapshot = self.model.workspace.getSnapshot(snapshot_name)
+            if not snapshot:
                 self.stdout.warning(f"WARNING: Snapshot \"{snapshot_name}\" does not exist.")
             else:
+                self.model.workspace.loadSnapshot(snapshot_name)
                 self.stdout.info(f"INFO: Loaded snapshot \"{snapshot_name}\"")
                 
-    def save_snapshot(self, snapshot_name:Optional[str]=None, variables:Optional[ROOT.RooArgSet]=None):
+    def save_snapshot(self, snapshot_name:Optional[str]=None, 
+                      variables:Optional[Union[ROOT.RooArgSet, str]]=None):
         if snapshot_name is not None:
             if variables is None:
                 self.model.workspace.saveSnapshot(snapshot_name, self.model.workspace.allVars())
             else:
+                if isinstance(variables, str):
+                    if variables == "nuis":
+                        variables = self.model.nuisance_parameters
+                    elif variables == "globs":
+                        variables = self.model.global_observables
                 self.model.workspace.saveSnapshot(snapshot_name, variables)
             self.stdout.info(f"INFO: Saved snapshot \"{snapshot_name}\"")
         

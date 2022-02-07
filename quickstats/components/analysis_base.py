@@ -35,7 +35,7 @@ class AnalysisBase(Likelihood, AsimovGenerator):
             "current_distributions": False,
             "datasets": [data_name],
             "snapshots": snapshots,
-            "blind": self.do_blind,
+            "blind": self.use_blind_range,
             "n_bins": n_bins,
             "save_as": save_as,
             "label_map": label_map,

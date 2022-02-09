@@ -44,7 +44,7 @@ class UpperLimit2DPlot(AbstractPlot):
         'primary_alpha'  : 0.9,
         'secondary_alpha': 0.8,
         'curve_line_styles': {
-            'color': 'darkred' 
+            'color': 'hh:darkpink' 
         },
         'curve_fill_styles':{
             'color': '#F2385A'

@@ -38,10 +38,9 @@ class AbstractPlot:
         
         self.figure_index = figure_index
         
-        if config is None:
-            self.config = combine_dict(self.CONFIG)
-        else:
-            self.config = combine_dict(config)
+        self.config = combine_dict(self.CONFIG)
+        if config is not None:
+            self.config = combine_dict(self.config, config)
         
     def get_default_legend_order(self):
         return []

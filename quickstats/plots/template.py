@@ -74,7 +74,7 @@ TEMPLATE_STYLES = {
         'ylabel': {
             'fontsize': 22,
             'loc' : 'top',
-            'labelpad': 15
+            'labelpad': 10
         },
         'text':{
             'fontsize': 20,
@@ -130,6 +130,19 @@ TEMPLATE_STYLES = {
         'text':{
             'fontsize': 22
         }
+    },
+    'limit_benchmark':{
+        'figure':{
+            'figsize': (11.111, 8.333),
+            'dpi': 72,
+            'facecolor': "#FFFFFF"
+        },
+        'text':{
+            'fontsize': 25
+        },
+        'ylabel':{
+            'labelpad': 0
+        }        
     },
     'teststat_dist': {
         'legend': {
@@ -238,7 +251,7 @@ def single_frame(logx:bool=False, logy:bool=False,
                       ytick_styles=styles['ytick'], **styles['axis'])
     
     if analysis_label_options is not None:
-        draw_atlas_label(ax, dy=0.05, text_options=styles['text'], **analysis_label_options)
+        draw_atlas_label(ax, text_options=styles['text'], **analysis_label_options)
         
     if prop_cycle is not None:
         ax.set_prop_cycle(prop_cycle)
@@ -302,6 +315,8 @@ def format_axis_ticks(ax, x_axis=True, y_axis=True, major_length:int=16, minor_l
 def set_axis_tick_styles(ax, styles=None):
     if styles is None:
         return None
+    if ax.get_scale() == "log":
+        return None
     fmt = styles['format']
     if fmt is not None:
         formatter = None
@@ -313,14 +328,15 @@ def set_axis_tick_styles(ax, styles=None):
         if formatter is None:
             raise ValueError(f"unsupported axis tick format {fmt}")
         ax.set_major_formatter(formatter)
-    locator = AutoLocator()
-    locator_params = {}
-    for param in ['steps', 'prune']:
-        value = styles[param]
-        if value is not None:
-            locator_params[param] = value
-    locator.set_params(**locator_params)
-    ax.set_major_locator(locator)
+    locator = ax.get_major_locator()
+    if isinstance(locator, AutoLocator):
+        locator_params = {}
+        for param in ['steps', 'prune']:
+            value = styles[param]
+            if value is not None:
+                locator_params[param] = value
+        locator.set_params(**locator_params)
+        ax.set_major_locator(locator)
                 
 
 def centralize_axis(ax, which='x', ref_value:float=0):
@@ -418,7 +434,7 @@ def draw_ATLAS_label(axis, loc=(0.05, 0.95), fontsize=25, extra='Internal',
 
 def draw_atlas_label(axis, loc=(0.05, 0.95), fontsize=25, status:str='int',
                      energy:Optional[str]=None, lumi:Optional[str]=None,
-                     extra_text:Optional[str]=None, dy:float=0.05,
+                     extra_text:Optional[str]=None, dy:float=0.07,
                      transform_x:str='axis', transform_y:str='axis',
                      text_options:Optional[Dict]=None):
     if status == "final":

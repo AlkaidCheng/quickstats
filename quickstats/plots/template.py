@@ -434,7 +434,7 @@ def draw_ATLAS_label(axis, loc=(0.05, 0.95), fontsize=25, extra='Internal',
 
 def draw_atlas_label(axis, loc=(0.05, 0.95), fontsize=25, status:str='int',
                      energy:Optional[str]=None, lumi:Optional[str]=None,
-                     extra_text:Optional[str]=None, dy:float=0.07,
+                     extra_text:Optional[str]=None, dy:float=0.05,
                      transform_x:str='axis', transform_y:str='axis',
                      text_options:Optional[Dict]=None):
     if status == "final":

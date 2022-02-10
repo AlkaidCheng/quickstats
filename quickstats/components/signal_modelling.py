@@ -1,7 +1,11 @@
 from typing import List, Optional, Union, Dict, Callable, Tuple
+from itertools import repeat
 import os
 import sys
 import copy
+import json
+import time
+import uuid
 
 import numpy as np
 import pandas as pd
@@ -9,10 +13,10 @@ import pandas as pd
 import ROOT
 
 import quickstats
-from quickstats import semistaticmethod
+from quickstats import semistaticmethod, cls_method_timer
 from quickstats.components import AbstractObject
 from quickstats.utils.root_utils import load_macro, is_corrupt
-from quickstats.utils.common_utils import combine_dict
+from quickstats.utils.common_utils import combine_dict, execute_multi_tasks
 
 class SignalModelling(AbstractObject):
     
@@ -41,8 +45,8 @@ class SignalModelling(AbstractObject):
         return self._fit_options
     
     @property
-    def pdf_class(self):
-        return self._pdf_class
+    def model_class(self):
+        return self._model_class
     
     @property
     def param_templates(self):
@@ -65,7 +69,7 @@ class SignalModelling(AbstractObject):
         self.update_fit_options(_fit_options)
         self.update_fit_options(fit_options)
         self._param_templates = param_templates
-        self._pdf_class = None
+        self._model_class = None
         self.initialize()
         
     def initialize(self):
@@ -73,7 +77,7 @@ class SignalModelling(AbstractObject):
         self.configure_default_fit_options(self.fit_options['print_level'])
         ROOT.TH1.SetDefaultSumw2(True)
         functional_form = self.fit_options['functional_form']
-        self._pdf_class = self.get_pdf_class(functional_form)
+        self._model_class = self.get_model_class(functional_form)
         if self.param_templates is None:
             if isinstance(functional_form, str):
                 self._param_templates = self.get_param_templates(functional_form)
@@ -93,7 +97,7 @@ class SignalModelling(AbstractObject):
             self.stdout.info(f'INFO: Loaded extension module "{name}"')
                 
     @semistaticmethod
-    def get_pdf_class(self, name:Union[str, Callable]):
+    def get_model_class(self, name:Union[str, Callable]):
         if isinstance(name, Callable):
             return name
         pdf_name = self._PDF_MAP_.get(name, name)
@@ -125,38 +129,42 @@ class SignalModelling(AbstractObject):
         ROOT.RooMsgService.instance().setGlobalKillBelow(ROOT.RooFit.ERROR)
 
     def sanity_check(self):
-        if self.pdf_class is None:
+        if self.model_class is None:
             raise RuntimeError("model pdf not set")
         if self.param_templates is None:
             raise RuntimeError("model parameter templates not set")
         
-    def create_obs_and_weight(self):
-        variables = {}
-        binned = self.fit_options['binned']
-        obs_name = self.fit_options['observable']
-        obs_range = self.fit_options['range']
+    @staticmethod
+    def create_obs_and_weight(obs_name:str, obs_range:List[float], 
+                              weight_name:Optional[str]=None,
+                              n_bins:Optional[int]=None):
         
         observable = ROOT.RooRealVar(obs_name, obs_name, obs_range[0], obs_range[1])
-        if not binned:
-            weight_name = self.fit_options['weight']
+        
+        # for chi-square calculation and plotting
+        if n_bins is not None:
+            observable.setBins(n_bins)
+            
+        if weight_name is not None:
             weight = ROOT.RooRealVar(weight_name, weight_name, -1000, 1000)
         else:
             weight = None
 
         return observable, weight
     
-    def create_fit_variables(self, observable:"ROOT.RooRealVar",
-                             weight:Optional["ROOT.RooRealVar"]=None,
-                             tree:Optional["ROOT.TTree"]=None,
-                             hist:Optional["ROOT.TH1"]=None):
-        if self.param_templates is None:
-            raise RuntimeError("model parameter templates not set")
+    @staticmethod
+    def create_model_parameters(param_templates:Callable,
+                                observable:"ROOT.RooRealVar",
+                                weight:Optional["ROOT.RooRealVar"]=None,
+                                tree:Optional["ROOT.TTree"]=None,
+                                hist:Optional["ROOT.TH1"]=None,
+                                n_bins:Optional[int]=None):
         if weight is not None:
             weight = weight.GetName()
-        n_bins = self.fit_options['n_bins']
-        fit_variables = self.param_templates(observable, weight=weight,
-                                             n_bins=n_bins, tree=tree, hist=hist)
-        return fit_variables
+        model_parameters = param_templates(observable, weight=weight,
+                                           n_bins=n_bins, tree=tree,
+                                           hist=hist)
+        return model_parameters
     
     @staticmethod
     def create_dataset(tree:"ROOT.TTree", observable:"ROOT.RooRealVar",
@@ -192,9 +200,9 @@ class SignalModelling(AbstractObject):
         obs_name = observable.GetName()
         
         self.stdout.info(f"INFO: Begin model fitting...")
-        self.stdout.info(f"\t      Model : {model_name}")
-        self.stdout.info(f"\t    Dataset : {data_name}")
-        self.stdout.info(f"\t Observable : {obs_name}")
+        self.stdout.info(f"      Model : ".rjust(20) + f"{model_name}")
+        self.stdout.info(f"    Dataset : ".rjust(20) + f"{data_name}")
+        self.stdout.info(f" Observable : ".rjust(20) + f"{obs_name}")
         
         fit_args = [ROOT.RooFit.Range("fitRange"), ROOT.RooFit.PrintLevel(print_level),
                     ROOT.RooFit.Minos(minos), ROOT.RooFit.Hesse(hesse),
@@ -205,11 +213,11 @@ class SignalModelling(AbstractObject):
             False: 'FAIL'
         }
 
-        for i in range(max_fit):
+        for i in range(1, max_fit + 1):
             fit_result = model.fitTo(data, *fit_args)           
             is_success = self.is_fit_success(fit_result)
-            self.stdout.info(f"Fit iteration {i}: {status_label[is_success]}")
-            if (i + 1) >= min_fit:
+            self.stdout.info(f" Fit iteration {i} : ".rjust(20) + f"{status_label[is_success]}")
+            if i >= min_fit:
                 if is_success:
                     return fit_result
                 else:
@@ -220,33 +228,153 @@ class SignalModelling(AbstractObject):
                     observable.setRange("fitRange", new_vmin, new_vmax)
         return fit_result
     
-    def run(self, fname:str, tree_name:str):
-        self.sanity_check()
+    @staticmethod
+    def get_fit_stats(model:"ROOT.RooAbsPdf", data:"ROOT.RooAbsData", observable:"ROOT.RooRealVar",
+                      n_float_params:int=0):
+        n_bins = observable.numBins()
+        # +1 is there to account for the normalization that is done internally in RootFit
+        ndf = n_bins - (n_float_params + 1)
+        frame = observable.frame()
+        data.plotOn(frame)
+        model.plotOn(frame)
+        chi2_reduced = frame.chiSquare(n_float_params)
+        chi2 = chi2_reduced * ndf
+        pvalue = ROOT.TMath.Prob(chi2, ndf)
+        fit_stats = {
+            'n_bins': n_bins,
+            'n_float_params': n_float_params,
+            'ndf': ndf,
+            'chi2/ndf': chi2_reduced,
+            'chi2': chi2,
+            'pvalue': pvalue
+        }
+        return fit_stats
+        
+    @staticmethod
+    def get_param_summary(variables:List["ROOT.RooRealVar"]):
+        param_summary = {}
+        for name in variables:
+            param_summary[name] = {
+                'value': variables[name].getVal(),
+                'errorhi': variables[name].getErrorHi(),
+                'errorlo': variables[name].getErrorLo()
+            }
+        return param_summary
+
+    def _run(self, fname:str, tree_name:str, model_class:Callable, param_templates:Callable,
+             fit_options:Dict, save_as:Optional[str]=None, simplified_output:bool=False):
+        t1 = time.time()
+        c = ROOT.TCanvas(uuid.uuid4().hex)
         f = ROOT.TFile(fname)
         if is_corrupt(f):
             raise RuntimeError(f"file \"{fname}\" is corrupted")
         tree = f.Get(tree_name)
         if not tree:
             raise RuntimeError(f"failed to load tree \"{tree_name}\"")
-        observable, weight = self.create_obs_and_weight()
-        fit_variables = self.create_fit_variables(observable, weight=weight, tree=tree)
-        dataset = self.create_dataset(tree, observable, weight)
-        model_name = f"model_{self.pdf_class.Class_Name()}"
-        model_pdf = self.pdf_class(model_name, model_name, observable, *fit_variables.values())
-        fit_options = {
-            'minos': self.fit_options['minos'],
-            'hesse': self.fit_options['hesse'],
-            'sumw2': self.fit_options['sumw2'],
-            'min_fit': self.fit_options['min_fit'],
-            'max_fit': self.fit_options['max_fit'],
-            'range_expand_rate': self.fit_options['range_expand_rate'],
-            'print_level': self.fit_options['print_level']
+        obs_name  = fit_options['observable']
+        obs_range = fit_options['range']
+        weight    = fit_options['weight']
+        n_bins    = fit_options['n_bins']
+        observable, weight = self.create_obs_and_weight(obs_name, obs_range, weight, n_bins)
+        model_parameters = self.create_model_parameters(param_templates, observable=observable,
+                                                        weight=weight, tree=tree, n_bins=n_bins)
+        data = self.create_dataset(tree, observable, weight)
+        model_name = f"model_{model_class.Class_Name()}"
+        model_pdf = model_class(model_name, model_name, observable, *model_parameters.values())
+        kwargs = {
+            'minos': fit_options['minos'],
+            'hesse': fit_options['hesse'],
+            'sumw2': fit_options['sumw2'],
+            'min_fit': fit_options['min_fit'],
+            'max_fit': fit_options['max_fit'],
+            'range_expand_rate': fit_options['range_expand_rate'],
+            'print_level': fit_options['print_level']
         }
         
-        self.fit_model(model_pdf, dataset, observable, **fit_options)
-        from pdb import set_trace
-        set_trace()
-        #return fit_variables
+        fit_result = self.fit_model(model_pdf, data, observable, **kwargs)
+        fit_result.Print()
         
-    def batch_run(self, fnames:List[str], tree_name:str, parallel:int=-1):
+        n_float_params = fit_result.floatParsFinal().getSize()
+        fit_stats = self.get_fit_stats(model_pdf, data, observable, n_float_params=n_float_params)
+        
+        self.stdout.info(f"INFO: chi^2/ndf = {fit_stats['chi2/ndf']}, "
+                         f"Number of Floating Parameters + Normalization = {fit_stats['n_float_params'] + 1}, "
+                         f"Number of bins = {fit_stats['n_bins']}, "
+                         f"ndf = {fit_stats['ndf']}, "
+                         f"chi^2 = {fit_stats['chi2']}, "
+                         f"p_value = {fit_stats['pvalue']}")
+        param_summary = self.get_param_summary(model_parameters)
+        t2 = time.time()
+        time_taken = t2 - t1
+        self.stdout.info(f"INFO: Task finished. Total time taken: {time_taken:.4f}s")
+        summary = {"fname": fname,
+                   "parameters": param_summary,
+                   "stats": fit_stats,
+                   "fit_options": copy.deepcopy(fit_options),
+                   "time": time_taken}
+        if not isinstance(summary['fit_options']['functional_form'], str):
+            summary['fit_options']['functional_form'] = type(summary['fit_options']['functional_form']).__name__
+        if simplified_output:
+            summary = {}
+            for param in param_summary:
+                summary[param] = param_summary[param]['value']
+        if save_as is not None:
+            json.dump(summary, open(save_as, "w"), indent=2)
+        # free memory
+        c.Close()
+        ROOT.gSystem.ProcessEvents()
+        return summary
+
+    def run(self, fname:str, tree_name:str, save_as:Optional[str]=None, 
+            simplified_output:bool=False):
+        self._run(fname, tree_name, model_class=self.model_class, 
+                  param_templates=self.param_templates,
+                  fit_options=self.fit_options, save_as=save_as,
+                  simplified_output=simplified_output)
+        
+    def batch_run(self, fnames:List[str], tree_name:str, outdir:Optional[str]=None,
+                  save_name:str="{basename}_summary.json", 
+                  simplified_output:bool=False, parallel:int=-1):
         self.sanity_check()
+        if outdir is None:
+            save_as = repeat(None)
+        else:
+            save_as = []
+            for fname in fnames:
+                basename = os.path.splitext(os.path.basename(fname))[0]
+                save_as.append(save_name.format(basename=basename))
+        args = (fnames, repeat(tree_name), repeat(self.model_class),
+                repeat(self.param_templates), repeat(self.fit_options),
+                save_as, repeat(simplified_output))
+        results = execute_multi_tasks(self._run, *args, parallel=parallel)
+        return results
+    
+    def run_over_categories(self, prefix:str, categories:List[str],
+                            tree_name:str, input_dir:str="./",
+                            simplified_output:bool=True,
+                            outdir:Optional[str]=None,
+                            save_name:str="model_parameters.json",
+                            parallel:int=-1):
+        fnames = []
+        for category in categories:
+            fname = os.path.join(input_dir, f"{prefix}_{category}.root")
+            fnames.append(fname)
+
+        if outdir is None:
+            save_as = repeat(None)
+        else:
+            save_as = []
+            basename = os.path.splitext(os.path.basename(save_name))[0]
+            for category in categories:
+                save_as.append(f"{basename}_{category}.json")
+        args = (fnames, repeat(tree_name), repeat(self.model_class),
+                repeat(self.param_templates), repeat(self.fit_options),
+                save_as, repeat(simplified_output))
+        results = execute_multi_tasks(self._run, *args, parallel=parallel)
+        summary = {}
+        for category, result in zip(categories, results):
+            summary[category] = result
+        if outdir is not None:
+            outname = os.path.join(outdir, save_name)
+            json.dump(summary, open(outname, "w"), indent=2)
+        return summary

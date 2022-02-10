@@ -1,3 +1,4 @@
+import sys
 from enum import Enum
 from typing import Union
 from functools import total_ordering
@@ -55,4 +56,4 @@ class VerbosePrint:
         
     def __call__(self, text:str, verbosity:int=Verbosity.INFO):
         if verbosity >= self.verbosity:
-            print(text)
+            sys.stdout.write(text + "\n")

@@ -34,12 +34,12 @@ def template_DSCB(observable:"ROOT.RooRealVar", weight:Optional[str]=None, n_bin
     if mask == 1:
         hist.Delete()
     parameters = {
-        'CB_mean': ROOT.RooRealVar("CB_mean", "mean of CB", hist_pos_max, hist_pos_FWHM_low, hist_pos_FWHM_high),
-        'CB_sigma': ROOT.RooRealVar("CB_sigma", "sigma of CB", hist_sigma_effective, 0., 5 * hist_sigma_effective),
-        'CB_alphaLo': ROOT.RooRealVar("CB_alphaLo", "alpha of CB", 1, 0., 5.),
-        'CB_nLo': ROOT.RooRealVar("CB_nLo", "n of CB", 10, 0., 200.),
-        'CB_alphaHi': ROOT.RooRealVar("CB_alphaHi", "alpha of CB", 1, 0., 5.),
-        'CB_nHi': ROOT.RooRealVar("CB_nHi", "n of CB", 10, 0., 200.)
+        'muCBNom': ROOT.RooRealVar("muCBNom", "mean of CB", hist_pos_max, hist_pos_FWHM_low, hist_pos_FWHM_high),
+        'sigmaCBNom': ROOT.RooRealVar("sigmaCBNom", "sigma of CB", hist_sigma_effective, 0., 5 * hist_sigma_effective),
+        'alphaCBLo': ROOT.RooRealVar("alphaCBLo", "alpha of CB", 1, 0., 5.),
+        'nCBLo': ROOT.RooRealVar("nCBLo", "n of CB", 10, 0., 200.),
+        'alphaCBHi': ROOT.RooRealVar("alphaCBHi", "alpha of CB", 1, 0., 5.),
+        'nCBHi': ROOT.RooRealVar("nCBHi", "n of CB", 10, 0., 200.)
     }
     return parameters
 

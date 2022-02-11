@@ -62,7 +62,7 @@ class RooProcessor(AbstractObject):
             if os.path.isdir(fname):
                 all_files += glob.glob(os.path.join(fname, "*.root"))
             else:
-                all_files = glob.glob(fname)
+                all_files += glob.glob(fname)
         if not all_files:
             raise FileNotFoundError(f"file `{filename}` does not exist")
         if len(all_files) == 1:

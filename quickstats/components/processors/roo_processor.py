@@ -46,6 +46,11 @@ class RooProcessor(AbstractObject):
             raise RuntimeError("tree name must be specified at the beginning of the process card")
         self.treename = first_action._params['treename']
         self.action_list = action_list
+        
+    def cleanup(self):
+        close_all_root_files()
+        self.rdf_frames = {}
+        self.rdf = None
     
     def run(self, filename:Union[List[str], str]):
         all_files = []
@@ -82,7 +87,7 @@ class RooProcessor(AbstractObject):
                 self.rdf, _ = action.execute(self.rdf, self, self.global_variables)
             else:
                 raise RuntimeError("unknown action type")
-        close_all_root_files()
+        self.cleanup()
         end = time.time()
         time_taken = end - start
         self.stdout.info(f"INFO: Task finished. Total time taken: {time_taken:.3f} s.")

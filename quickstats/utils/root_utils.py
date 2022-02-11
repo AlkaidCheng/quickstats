@@ -154,7 +154,12 @@ def fill_branch(tree, values_dict):
                 else:
                     buffer[k].replace(0, ROOT.std.string.npos, v[i])
             tree.Fill()
-
+            
+def close_all_root_files():
+    opened_files = ROOT.gROOT.GetListOfFiles()
+    for f in opened_files:
+        f.Close()
+        
 def create_declaration(expression:str, name:Optional[str]=None):
     if name is None:
         hash_str = str(hash(expression)).replace("-", "n")

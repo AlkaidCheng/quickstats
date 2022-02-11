@@ -11,7 +11,7 @@ from .parsers import RooProcConfigParser
 
 from quickstats.components import AbstractObject
 
-from quickstats.utils.root_utils import declare_expression
+from quickstats.utils.root_utils import declare_expression, close_all_root_files
 
 class RooProcessor(AbstractObject):
     def __init__(self, config_path:Optional[str]=None,
@@ -47,7 +47,7 @@ class RooProcessor(AbstractObject):
         self.treename = first_action._params['treename']
         self.action_list = action_list
     
-    def run(self, filename:str):
+    def run(self, filename:Union[List[str], str]):
         all_files = []
         if isinstance(filename, str):
             filename = [filename]
@@ -82,6 +82,7 @@ class RooProcessor(AbstractObject):
                 self.rdf, _ = action.execute(self.rdf, self, self.global_variables)
             else:
                 raise RuntimeError("unknown action type")
+        close_all_root_files()
         end = time.time()
         time_taken = end - start
         self.stdout.info(f"INFO: Task finished. Total time taken: {time_taken:.3f} s.")

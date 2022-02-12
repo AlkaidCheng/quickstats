@@ -12,8 +12,6 @@ from quickstats.utils.common_utils import combine_dict
 
 class PdfDistributionPlot(AbstractPlot):
     
-    COLOR_CYCLE = QUICKSTATS_PALETTES['default']
-    
     CONFIG = {
         "blind_linestyle": "--",
         'ratio_line_styles':{
@@ -30,7 +28,8 @@ class PdfDistributionPlot(AbstractPlot):
                  analysis_label_options:Optional[Union[Dict, str]]=None,
                  figure_index:Optional[int]=None,
                  config:Optional[Dict]=None):
-        super().__init__(styles=styles, figure_index=figure_index,
+        super().__init__(color_cycle=color_cycle,
+                         styles=styles, figure_index=figure_index,
                          analysis_label_options=analysis_label_options,
                          config=config)
         self.collective_data = collective_data
@@ -43,10 +42,7 @@ class PdfDistributionPlot(AbstractPlot):
             self.label_map = {}
         else:
             self.label_map = label_map
-        if color_cycle is None:
-            self.prop_cycle = (cycler(color=self.COLOR_CYCLE))
-        else:
-            self.prop_cycle = (cycler(color=color_cycle))
+
         self.colors = {}
 
     def get_error_data(self, data):
@@ -228,9 +224,9 @@ class PdfDistributionPlot(AbstractPlot):
              comparison_options:Optional[str]=None):
         
         if comparison_options:
-            ax, ax_ratio = self.draw_frame(ratio_frames, prop_cycle=self.prop_cycle, logx=logx, logy=logy)
+            ax, ax_ratio = self.draw_frame(ratio_frames, logx=logx, logy=logy)
         else:
-            ax = self.draw_frame(prop_cycle=self.prop_cycle, logx=logx, logy=logy)            
+            ax = self.draw_frame(logx=logx, logy=logy)
         
         for name in self.collective_data:
             data = self.collective_data[name]

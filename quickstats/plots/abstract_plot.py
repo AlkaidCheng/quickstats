@@ -1,12 +1,16 @@
 from typing import Optional, Union, Dict, List, Tuple
+from cycler import cycler
 
 import matplotlib
 
+from quickstats.plots.color_schemes import QUICKSTATS_PALETTES
 from quickstats.plots.template import (single_frame, parse_styles, format_axis_ticks, draw_atlas_label,
                                        parse_analysis_label_options)
 from quickstats.utils.common_utils import combine_dict
 
 class AbstractPlot:
+    
+    COLOR_CYCLE = QUICKSTATS_PALETTES['default']
     
     COLOR_PALLETE = {}
     COLOR_PALLETE_SEC = {}
@@ -16,6 +20,7 @@ class AbstractPlot:
     def __init__(self,
                  color_pallete:Optional[Dict]=None,
                  color_pallete_sec:Optional[Dict]=None,
+                 color_cycle:Optional[Dict]=None,
                  styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Dict]=None,
                  figure_index:Optional[int]=None,
@@ -41,6 +46,11 @@ class AbstractPlot:
         self.config = combine_dict(self.CONFIG)
         if config is not None:
             self.config = combine_dict(self.config, config)
+
+        if color_cycle is None:
+            self.prop_cycle = (cycler(color=self.COLOR_CYCLE))
+        else:
+            self.prop_cycle = (cycler(color=color_cycle))
         
     def get_default_legend_order(self):
         return []
@@ -86,6 +96,7 @@ class AbstractPlot:
         if frame_method is None:
             frame_method = single_frame
         ax = frame_method(styles=self.styles,
+                          prop_cycle=self.prop_cycle,
                           analysis_label_options=self.analysis_label_options,
                           figure_index=self.figure_index,
                           **kwargs)

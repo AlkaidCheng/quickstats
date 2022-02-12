@@ -1,11 +1,11 @@
 from typing import Dict, Optional, Union, List
 import pandas as pd
 
-from quickstats.plots import MultiDataPlot
+from quickstats.plots import AbstractPlot
 from quickstats.plots.template import create_transform
 from quickstats.utils.common_utils import combine_dict
 
-class Likelihood1DPlot(MultiDataPlot):
+class Likelihood1DPlot(AbstractPlot):
     
     CONFIG = {
         'sigma_values': (1, 4),
@@ -19,17 +19,25 @@ class Likelihood1DPlot(MultiDataPlot):
     def __init__(self, data_map:Union[pd.DataFrame, Dict[str, pd.DataFrame]],
                  label_map:Optional[Dict]=None,
                  styles_map:Optional[Dict]=None,
-                 color_cycler=None,
+                 color_cycle=None,
                  styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Dict]=None,
                  config:Optional[Dict]=None):
-        super().__init__(data_map=data_map,
-                         label_map=label_map,
-                         styles_map=styles_map,
-                         color_cycler=color_cycler,
+        
+        self.data_map = data_map
+        self.label_map = label_map
+        self.styles_map = styles_map
+        
+        super().__init__(color_cycle=color_cycle,
                          styles=styles,
                          analysis_label_options=analysis_label_options,
                          config=config)
+        
+    def get_default_legend_order(self):
+        if not isinstance(self.data_map, dict):
+            return []
+        else:
+            return list(self.data_map)
         
     def draw_single_data(self, ax, data:pd.DataFrame, 
                          styles:Optional[Dict]=None,

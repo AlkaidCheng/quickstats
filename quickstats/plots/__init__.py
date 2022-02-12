@@ -2,7 +2,6 @@ import quickstats
 
 from .color_schemes import *
 from .abstract_plot import AbstractPlot
-from .multi_data_plot import MultiDataPlot
 from .hypotest_inverter_plot import HypoTestInverterPlot
 from .score_distribution_plot import score_distribution_plot
 from .test_statistic_distribution_plot import TestStatisticDistributionPlot

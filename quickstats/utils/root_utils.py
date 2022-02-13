@@ -8,7 +8,9 @@ import numpy as np
 import ROOT
 import quickstats
 
-def is_corrupt(f:ROOT.TFile):
+def is_corrupt(f:Union[ROOT.TFile, str]):
+    if isinstance(f, str):
+        f = ROOT.TFile(f)
     if f.IsZombie():
         return True
     if f.TestBit(ROOT.TFile.kRecovered):

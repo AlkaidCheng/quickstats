@@ -10,6 +10,7 @@ import pandas as pd
 import ROOT
 
 from quickstats.utils.root_utils import declare_expression
+from quickstats.utils.common_utils import is_valid_file
 
 class RooProcBaseAction(object):
     def __init__(self, **params):
@@ -264,7 +265,7 @@ class RooProcSave(RooProcHybridAction):
     def _execute(self, rdf, processor, **params):
         treename = params['treename']
         filename = params['filename']
-        if processor.cache and os.path.exists(filename):
+        if processor.cache and is_valid_file(filename):
             processor.stdout.info(f"INFO: Cached output `{filename}`.")
             return rdf, processor
         columns = params.get('columns', None)
@@ -295,7 +296,7 @@ class RooProcAsNumpy(RooProcHybridAction):
     
     def _execute(self, rdf, processor, **params):
         filename = kwargs['filename']
-        if processor.cache and os.path.exists(filename):
+        if processor.cache and is_valid_file(filename):
             processor.stdout.info(f"INFO: Cached output `{filename}`.")
             return rdf, processor
         columns = kwargs.get('columns', None)
@@ -318,7 +319,7 @@ class RooProcReport(RooProcHybridAction):
     def _execute(self, rdf, processor, **params):
         display = params['display']
         filename = params['filename']
-        if processor.cache and os.path.exists(filename):
+        if processor.cache and is_valid_file(filename):
             processor.stdout.info(f"INFO: Cached output `{filename}`.")
             return rdf, processor        
         cut_report = rdf.Report()

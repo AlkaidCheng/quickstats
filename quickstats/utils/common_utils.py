@@ -165,3 +165,12 @@ def set_scripts_path(scripts_path, undo=False):
     if (scripts_path not in sys.path) and (undo==False):
         sys.path.insert(0, scripts_path)
         os.environ["PYTHONPATH"] = scripts_path + ":" + os.environ.get("PYTHONPATH", "")
+        
+def is_valid_file(fname:str):
+    if not os.path.exists(fname):
+        return False
+    ext = os.path.splitext(fname)[-1]
+    if ext == ".root":
+        from quickstats.utils.root_utils import is_corrupt
+        return not is_corrupt(fname)
+    return (os.path.isfile(fname)) and (os.path.getsize(fname) > 0)

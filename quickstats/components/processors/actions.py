@@ -264,6 +264,9 @@ class RooProcSave(RooProcHybridAction):
     def _execute(self, rdf, processor, **params):
         treename = params['treename']
         filename = params['filename']
+        if processor.cache and os.path.exists(filename):
+            processor.stdout.info(f"INFO: Cached output `{filename}`.")
+            return rdf, processor
         columns = params.get('columns', None)
         if columns is None:
             rdf_next = rdf.Snapshot(treename, filename)
@@ -278,7 +281,7 @@ class RooProcSave(RooProcHybridAction):
         processor.stdout.info(f"INFO: Writing output to `{filename}`.")
         return rdf_next, processor
     
-class RooProcAsNumpy(RooProcRDFAction):
+class RooProcAsNumpy(RooProcHybridAction):
     
     def __init__(self, filename:str, 
                  columns:Optional[List[str]]=None):
@@ -290,15 +293,18 @@ class RooProcAsNumpy(RooProcRDFAction):
         kwargs = cls.parse_as_kwargs(text)
         return cls(**kwargs)
     
-    def _execute(self, rdf, **kwargs):
+    def _execute(self, rdf, processor, **params):
         filename = kwargs['filename']
+        if processor.cache and os.path.exists(filename):
+            processor.stdout.info(f"INFO: Cached output `{filename}`.")
+            return rdf, processor
         columns = kwargs.get('columns', None)
         if columns is None:
             data = rdf.AsNumpy()
         else:
             data = rdf.AsNumpy(columns)
         np.save(filename, data)
-        return rdf    
+        return rdf, processor
     
 class RooProcReport(RooProcHybridAction):
     def __init__(self, display:bool=False, filename:Optional[str]=None):
@@ -312,6 +318,9 @@ class RooProcReport(RooProcHybridAction):
     def _execute(self, rdf, processor, **params):
         display = params['display']
         filename = params['filename']
+        if processor.cache and os.path.exists(filename):
+            processor.stdout.info(f"INFO: Cached output `{filename}`.")
+            return rdf, processor        
         cut_report = rdf.Report()
         result = []
         cumulative_eff  = 1

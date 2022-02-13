@@ -15,9 +15,10 @@ from quickstats.utils.root_utils import declare_expression, close_all_root_files
 
 class RooProcessor(AbstractObject):
     def __init__(self, config_path:Optional[str]=None,
-                 multithread:bool=True,
+                 multithread:bool=True, cache:bool=False,
                  verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
+        self.cache = cache
         self.action_list = []
         self.rdf_frames = {}
         self.rdf = None
@@ -32,6 +33,9 @@ class RooProcessor(AbstractObject):
         
         if config_path is not None:
             self.load_config(config_path)
+            
+    def set_cache(self, cache:bool=True):
+        self.cache = cache
             
     def load_buildin_functions(self):
         for name, definition in BUILTIN_METHODS.items():

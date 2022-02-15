@@ -59,12 +59,14 @@ TEMPLATE_STYLES = {
         'xtick':{
             'format': 'numeric',
             'steps': None,
-            'prune': None
+            'prune': None,
+            'integer': False
         },
         'ytick':{
             'format': 'numeric', 
             'steps': None,
-            'prune': None
+            'prune': None,
+            'integer': False
         },        
         'xlabel': {
             'fontsize': 22,
@@ -331,7 +333,7 @@ def set_axis_tick_styles(ax, styles=None):
     locator = ax.get_major_locator()
     if isinstance(locator, AutoLocator):
         locator_params = {}
-        for param in ['steps', 'prune']:
+        for param in ['steps', 'prune', 'integer']:
             value = styles[param]
             if value is not None:
                 locator_params[param] = value

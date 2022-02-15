@@ -110,7 +110,7 @@ class Likelihood1DPlot(AbstractPlot):
         ax.legend(handles, labels, **self.styles['legend'])
         ax.set_ylim([0, ymax])
         ax.set_xlim([xmin, xmax])
-        
-        self.draw_axis_labels(ax, xlabel=xlabel, ylabel=ylabel)
+
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)       
         
         return ax

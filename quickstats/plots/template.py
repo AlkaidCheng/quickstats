@@ -58,12 +58,14 @@ TEMPLATE_STYLES = {
         },
         'xtick':{
             'format': 'numeric',
+            'locator': 'auto',
             'steps': None,
             'prune': None,
             'integer': False
         },
         'ytick':{
-            'format': 'numeric', 
+            'format': 'numeric',
+            'locator': 'auto',
             'steps': None,
             'prune': None,
             'integer': False
@@ -166,6 +168,11 @@ ANALYSIS_OPTIONS = {
         'energy' : '13 TeV', 
         'lumi' : 139,
     }
+}
+
+AXIS_LOCATOR_MAPS = {
+    'auto': AutoLocator,
+    'maxn': MaxNLocator
 }
 
 def parse_styles(styles:Optional[Union[Dict, str]]=None):
@@ -310,11 +317,10 @@ def format_axis_ticks(ax, x_axis=True, y_axis=True, major_length:int=16, minor_l
                        width=minor_width, **styles)
     for axis in ['top','bottom','left','right']:
         ax.spines[axis].set_linewidth(spine_width)
-        
     set_axis_tick_styles(ax.xaxis, xtick_styles)
     set_axis_tick_styles(ax.yaxis, ytick_styles)
 
-def set_axis_tick_styles(ax, styles=None):
+def set_axis_tick_styles(ax, styles=None):   
     if styles is None:
         return None
     if ax.get_scale() == "log":
@@ -330,15 +336,22 @@ def set_axis_tick_styles(ax, styles=None):
         if formatter is None:
             raise ValueError(f"unsupported axis tick format {fmt}")
         ax.set_major_formatter(formatter)
+        
     locator = ax.get_major_locator()
-    if isinstance(locator, AutoLocator):
+    
+    if isinstance(locator, (AutoLocator, MaxNLocator)):
+        new_locator = AXIS_LOCATOR_MAPS.get(styles['locator'], type(locator))()
+        try:
+            available_params = list(new_locator.default_params)
+        except:
+            available_params = ['steps', 'prune', 'integer']
         locator_params = {}
-        for param in ['steps', 'prune', 'integer']:
-            value = styles[param]
+        for param in available_params:
+            value = styles.get(param, None)
             if value is not None:
                 locator_params[param] = value
-        locator.set_params(**locator_params)
-        ax.set_major_locator(locator)
+        new_locator.set_params(**locator_params)
+        ax.set_major_locator(new_locator)
                 
 
 def centralize_axis(ax, which='x', ref_value:float=0):

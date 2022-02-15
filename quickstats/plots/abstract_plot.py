@@ -114,7 +114,9 @@ class AbstractPlot:
         
         self.draw_axis_labels(ax, xlabel, ylabel)
         
-        format_axis_ticks(ax, **self.styles['axis'])
+        format_axis_ticks(ax, **self.styles['axis'],
+                          xtick_styles=self.styles['xtick'],
+                          ytick_styles=self.styles['ytick'])
         
         if ylim is not None:
             ax.set_ylim(*ylim)

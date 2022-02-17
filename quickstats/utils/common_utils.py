@@ -157,6 +157,18 @@ def get_class_that_defined_method(meth):
             return cls
     return getattr(meth, '__objclass__', None)
 
+def batch_makedirs(dirnames:Union[str, List[str], Dict[str, str]]):
+    if isinstance(dirnames, str):
+        batch_makedirs([dirnames])
+    elif isinstance(dirnames, list):
+        for dirname in dirnames:
+            if not os.path.exists(dirname):
+                os.makedirs(dirname)
+    elif isinstance(dirnames, dict):
+        for key in dirnames:
+            if not os.path.exists(dirnames[key]):
+                os.makedirs(dirnames[key])
+
 def set_scripts_path(scripts_path, undo=False):
     if (scripts_path in sys.path) and (undo==True):
         sys.path.remove(scripts_path)

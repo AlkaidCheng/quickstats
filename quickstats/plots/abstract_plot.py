@@ -4,11 +4,13 @@ from cycler import cycler
 import matplotlib
 
 from quickstats.plots.color_schemes import QUICKSTATS_PALETTES
-from quickstats.plots.template import (single_frame, parse_styles, format_axis_ticks, draw_atlas_label,
+from quickstats.plots.template import (single_frame, parse_styles, format_axis_ticks,
                                        parse_analysis_label_options)
 from quickstats.utils.common_utils import combine_dict
 
 class AbstractPlot:
+    
+    STYLES = {}
     
     COLOR_CYCLE = QUICKSTATS_PALETTES['default']
     
@@ -29,7 +31,8 @@ class AbstractPlot:
         self.color_pallete = combine_dict(self.COLOR_PALLETE, color_pallete)
         self.color_pallete_sec = combine_dict(self.COLOR_PALLETE_SEC, color_pallete_sec)
             
-        self.styles = parse_styles(styles)
+        self.styles = combine_dict(self.STYLES, styles)
+        self.styles = parse_styles(self.styles)
         
         if analysis_label_options is None:
             self.analysis_label_options = None

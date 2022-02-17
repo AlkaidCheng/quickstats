@@ -3,7 +3,7 @@ from typing import Optional, Union, List, Dict
 from quickstats.components import AnalysisObject, Likelihood, AsimovGenerator
 
 class AnalysisBase(Likelihood, AsimovGenerator):
-    def __init__(self, filename:str, poi_name:str=None, 
+    def __init__(self, filename:str, poi_name:Optional[Union[str, List[str]]]=None,
                  data_name:str='combData', 
                  config:Optional[Union[Dict, str]]=None,
                  verbosity:Optional[Union[int, str]]="INFO", **kwargs):
@@ -17,7 +17,8 @@ class AnalysisBase(Likelihood, AsimovGenerator):
                          discriminant:Optional[str]=None, unit:Optional[str]=None,
                          save_as:Optional[str]=None, label_map:Optional[str]=None,
                          comparison_plot:bool=True,
-                         comparison_options:Optional[Dict]=None):
+                         comparison_options:Optional[Dict]=None,
+                         **kwargs):
         data_name = self.model._data.GetName()
         snapshots = []
         if cond_fit:
@@ -31,6 +32,7 @@ class AnalysisBase(Likelihood, AsimovGenerator):
             else:
                 snapshots.append("uncondFit")
         kwargs = {
+            **kwargs,
             "categories": categories,
             "current_distributions": False,
             "datasets": [data_name],

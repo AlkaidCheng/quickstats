@@ -2,112 +2,131 @@ import os
 import sys
 import copy
 import json
-from typing import Optional, Union, Dict, List
+from typing import Optional, Union, Dict, List, Any
 from itertools import repeat
 
 import pandas as pd
 
-from quickstats.components import AsymptoticCLs, ParamParser
-from quickstats.concurrent.logging import standard_log
-from quickstats.utils.common_utils import execute_multi_tasks
+from quickstats import semistaticmethod
+from quickstats.parsers import ParamParser
+from quickstats.concurrent import ParameterisedRunner
+from quickstats.components import AsymptoticCLs
+from quickstats.utils.common_utils import batch_makedirs
 
-def run_param_point(filename:str, parameters:Optional[Dict]=None,
-                    outname:str="limit.json", cache:bool=True,
-                    save_log:bool=True, save_summary:bool=True,
-                    config:Optional[Dict]=None):
+class ParameterisedAsymptoticCLs(ParameterisedRunner):
+    def __init__(self, input_path:str, config:Optional[Dict]=None,
+                 file_expr:Optional[str]=None, param_expr:Optional[str]=None, 
+                 outdir:str="output", outname:str="limits.json",
+                 save_summary:bool=True, cache:bool=True,
+                 save_log:bool=True, parallel:int=-1,
+                 verbosity:Optional[Union[int, str]]="INFO"):
+        
+        super().__init__(file_expr=file_expr, param_expr=param_expr,
+                         parallel=parallel, timed=True, save_log=save_log,
+                         cache=cache, verbosity=verbosity)
+        
+        self.attributes = {
+            'input_path': input_path,
+            'config': config,
+            'outdir': outdir,
+            'outname': outname,
+            'save_summary': save_summary
+        }
 
-    if parameters is not None:
-        param_str = "(" + ", ".join([f"{param}={round(value, 8)}" for param, value in parameters.items()]) + ")"
-    else:
-        param_str = ""
-    sys.stdout.write(f"INFO: Evaluating limit for the workspace {filename} {param_str}\n")
-
-    if cache and os.path.exists(outname):
-        sys.stdout.write(f"INFO: Cached limit output from {outname}\n")
+    def _prerun_batch(self):
+        outdir = self.attributes['outdir']
+        cache_dir = self.get_cache_dir()
+        batch_makedirs([outdir, cache_dir])
+    
+    @semistaticmethod
+    def _prerun_instance(self, filename:str, parameters:Optional[Dict[str, Any]]=None, **kwargs):
+        if parameters is not None:
+            param_str = "("+ParamParser.val_encode_parameters(parameters)+")"
+        else:
+            param_str = ""
+        self.stdout.info(f"INFO: Evaluating limit for the workspace {filename} {param_str}")
+    
+    @semistaticmethod
+    def _cached_return(self, outname:str):
         with open(outname, 'r') as f:
             limits = json.load(f)
             return limits
-
-    if save_log:
-        log_path = outname.replace(".json", ".log")
-    else:
-        log_path = None
-
-    config['filename'] = filename
-
-    asymptotic_cls = None
-    with standard_log(log_path) as logger:
-        asymptotic_cls = AsymptoticCLs(**config)
-        asymptotic_cls.evaluate_limits()
+    
+    @semistaticmethod
+    def _run_instance(self, filename:str, config:Dict[str, Any],
+                      outname:Optional[str]=None,
+                      save_summary:bool=True, **kwargs):
+        try:
+            config['filename'] = filename
+            asymptotic_cls = AsymptoticCLs(**config)
+            asymptotic_cls.evaluate_limits()
+            if outname is not None:
+                asymptotic_cls.save(outname, summary=save_summary)
+            return asymptotic_cls.limits
+        except:
+            return {}
+        
+    def get_cache_dir(self):
+        return os.path.join(self.attributes['outdir'], 'cache')
+        
+    def prepare_task_inputs(self):
+        input_path = self.attributes['input_path']
+        cache_dir  = self.get_cache_dir()
+        outname    = "{param_str}.json"
+        param_points = self.get_param_points(input_path)
+        param_data = self.get_serialised_param_data(param_points, outdir=cache_dir, outname=outname)
+        
+        configs = []
+        base_config = self.attributes['config']
+        if base_config is None:
+            base_config = {}
+        for param_point in param_points:
+            new_config = copy.deepcopy(base_config)
+            int_params = param_point['internal_parameters']
+            val_expr = ParamParser.val_encode_parameters(int_params)
+            base_fix_param = new_config.get("fix_param", None)
+            fix_param = []
+            if base_fix_param:
+                fix_param.append(base_fix_param)
+            if val_expr:
+                fix_param.append(val_expr)
+            new_config['fix_param'] = ",".join(fix_param)
+            configs.append(new_config)
+        param_dpd_kwargs = {
+            'filename': param_data['filenames'],
+            'config': configs,
+            'outname': param_data['outnames'],
+            'parameters': param_data['parameters']
+        }
+        param_ind_kwargs = {
+            'save_summary': self.attributes['save_summary']
+        }
+        self.set_param_ind_kwargs(**param_ind_kwargs)
+        self.set_param_dpd_kwargs(**param_dpd_kwargs)
+        kwarg_set = self.create_kwarg_set()
+        auxiliary_args = {
+            'filenames': param_data['filenames'],
+            'parameters': param_data['parameters']
+        }
+        return kwarg_set, auxiliary_args
+    
+    def postprocess(self, raw_result, auxiliary_args:Optional[Dict]=None):
+        filenames = auxiliary_args["filenames"]
+        parameters = auxiliary_args["parameters"]
+        
+        final_result = []
+        for filename, params, limit in zip(filenames, parameters, raw_result):
+            if len(limit) == 0:
+                param_str = ParamParser.val_encode_parameters(params)
+                raise RuntimeError(f'Job failed for the input "{filename}" ({param_str}). '
+                                   'Please check the log file for more details.')
+            final_result.append({**params, **limit})
+        final_result = pd.DataFrame(final_result).to_dict('list')
+        
+        outdir     = self.attributes['outdir']
+        outname    = self.attributes['outname']
+        
         if outname is not None:
-            asymptotic_cls.save(outname, summary=save_summary)
-    if asymptotic_cls is None:
-        return {}
-    return asymptotic_cls.limits
-    
-def run_param_scan(dirname:str="", file_expr:Optional[str]=None, 
-                   param_expr:Optional[str]=None, outdir:str="output",
-                   outname:str="limits.json", cache:bool=True,
-                   save_log:bool=True, save_summary:bool=True,
-                   parallel:int=-1, config:Optional[Dict]=None):
-    parser = ParamParser(file_expr, param_expr)
-    param_points = parser.get_param_points(dirname)
-    
-    if config is None:
-        config = {} 
-    fix_param = config.get("fix_param", "")
-    
-    fnames     = []
-    parameters = []
-    cache_outnames = []
-    configs    = []
-    
-    for point in param_points:
-        int_params = point['internal_parameters']
-        ext_params = point['external_parameters']
-        if set(int_params) & set(ext_params):
-            raise RuntimeError("internal and external parameters are not mutually exclusive")
-        if len(int_params) + len(ext_params) == 0:
-            raise RuntimeError("no parameters to scan for")
-        all_params = {**int_params, **ext_params}
-        parameters.append(all_params)
-        
-        fname = point['filename']
-        fnames.append(fname)
-        
-        point_config = copy.deepcopy(config)
-        val_expr = parser.val_encode_parameters(int_params)
-        fix_expr = []
-        if fix_param:
-            fix_expr.append(fix_param)
-        if val_expr:
-            fix_expr.append(val_expr)
-        point_config['fix_param'] = ",".join(fix_expr)
-        configs.append(point_config)
-
-        str_encoded_name = parser.str_encode_parameters(all_params)
-        cache_outname = os.path.join(outdir, f"{str_encoded_name}.json")
-        cache_outnames.append(cache_outname)
-        
-    argument_list = (fnames, parameters, cache_outnames, repeat(cache), repeat(save_log),
-                     repeat(save_summary), configs)
-    
-    if ((outname is not None) or cache) and not os.path.exists(outdir):
-        os.makedirs(outdir, exist_ok=True)
-        
-    limit_result = execute_multi_tasks(run_param_point, *argument_list, parallel=parallel)
-    
-    final_result = []
-
-    for fname, params, limit in zip(fnames, parameters, limit_result):
-        if len(limit) == 0:
-            param_str = parser.val_encode_parameters(params)
-            raise RuntimeError(f'Job failed for the input "{fname}" ({param_str}). '
-                               'Please check the log file for more details.')
-        final_result.append({**params, **limit})
-    final_result = pd.DataFrame(final_result).to_dict('list')
-    
-    if outname is not None:
-        outpath = os.path.join(outdir, outname)
-        with open(outpath, "w") as f:
-            json.dump(final_result, f, indent=2)
+            outpath = os.path.join(outdir, outname)
+            with open(outpath, "w") as f:
+                json.dump(final_result, f, indent=2)

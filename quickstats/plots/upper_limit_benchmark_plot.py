@@ -11,6 +11,20 @@ from quickstats.utils.common_utils import combine_dict
 
 class UpperLimitBenchmarkPlot(AbstractPlot):
     
+    STYLES = {
+        'figure':{
+            'figsize': (11.111, 8.333),
+            'dpi': 72,
+            'facecolor': "#FFFFFF"
+        },
+        'text':{
+            'fontsize': 25
+        },
+        'ylabel':{
+            'labelpad': 0
+        }
+    }
+    
     COLOR_PALLETE = {
         '2sigma': 'hh:darkyellow',
         '1sigma': 'hh:lightturquoise',

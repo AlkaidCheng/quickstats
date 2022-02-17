@@ -5,11 +5,28 @@ import matplotlib.lines as lines
 import numpy as np
 import pandas as pd
 
-from quickstats.plots.template import single_frame, parse_styles, format_axis_ticks, create_transform
+from quickstats.plots.template import create_transform
 from quickstats.plots import AbstractPlot
 from quickstats.utils.common_utils import combine_dict
 
 class UpperLimit1DPlot(AbstractPlot):
+    
+    STYLES = {
+        'figure':{
+            'figsize': (11.111, 10.333),
+            'dpi': 72,
+            'facecolor': "#FFFFFF"
+        },
+        'axis':{
+            'tick_bothsides': False
+        },
+        'legend':{
+            'fontsize': 22
+        },
+        'text':{
+            'fontsize': 22
+        }
+    }
     
     COLOR_PALLETE = {
         '2sigma': 'hh:darkyellow',
@@ -32,7 +49,7 @@ class UpperLimit1DPlot(AbstractPlot):
     def __init__(self, category_df, label_map, line_below=None,
                  color_pallete:Optional[Dict]=None,
                  labels:Optional[Dict]=None,
-                 styles:Optional[Union[Dict, str]]='limit_point',
+                 styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Union[Dict, str]]=None):
         super().__init__(color_pallete=color_pallete,
                          styles=styles,

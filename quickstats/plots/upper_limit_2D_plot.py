@@ -4,11 +4,21 @@ import matplotlib.patches as patches
 import matplotlib.lines as lines
 import pandas as pd
 
-from quickstats.plots.template import single_frame, parse_styles, format_axis_ticks, draw_atlas_label
 from quickstats.plots import AbstractPlot
 from quickstats.utils.common_utils import combine_dict
 
 class UpperLimit2DPlot(AbstractPlot):
+    
+    STYLES = {
+        'axis':{
+            'tick_bothsides': False
+        },
+        'errorbar': {
+            "linewidth": 1,
+            "markersize": 5,
+            "marker": 'o',
+        }        
+    }
     
     COLOR_PALLETE = {
         '2sigma': '#FDC536',
@@ -64,7 +74,7 @@ class UpperLimit2DPlot(AbstractPlot):
                  color_pallete_sec:Optional[Dict]=None,
                  labels:Optional[Dict]=None,
                  labels_sec:Optional[Dict]=None,
-                 styles:Optional[Union[Dict, str]]='limit',
+                 styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Union[Dict, str]]='default',
                  config:Optional[Dict]=None):
         super().__init__(color_pallete=color_pallete,
@@ -197,8 +207,9 @@ class UpperLimit2DPlot(AbstractPlot):
             
     def draw(self, xlabel:str="", ylabel:str="", ylim=None, xlim=None,
              log:bool=False, draw_observed:bool=True, observed_marker:Optional[str]='o'):
-        ax = single_frame(styles=self.styles)
-
+        
+        ax = self.draw_frame()
+        
         if self.data_sec is not None:
             self.draw_single_data(ax, self.data_sec,
                                   scale_factor=self.scale_factor,
@@ -227,18 +238,15 @@ class UpperLimit2DPlot(AbstractPlot):
         if self.curve_data is not None:
             self.draw_curve(ax, self.curve_data)   
         if self.highlight_data is not None:
-            self.draw_highlight(ax, self.highlight_data)            
-        ax.set_xlabel(xlabel, **self.styles['xlabel'])
-        ax.set_ylabel(ylabel, **self.styles['ylabel'])
-        format_axis_ticks(ax, **self.styles['axis'])
+            self.draw_highlight(ax, self.highlight_data)
+            
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         
         if ylim is not None:
             ax.set_ylim(*ylim)
         if xlim is not None:
             ax.set_xlim(*xlim)
-        
-        if self.analysis_label_options is not None:
-            draw_atlas_label(ax, dy=0.05, text_options=self.styles['text'], **self.analysis_label_options)
+
         # border for the legend
         border_leg = patches.Rectangle((0, 0), 1, 1, facecolor = 'none', edgecolor = 'black', linewidth = 1)
         self.legend_data['1sigma']['handle'] = (self.legend_data['1sigma']['handle'], border_leg)

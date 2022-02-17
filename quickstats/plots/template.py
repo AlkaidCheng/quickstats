@@ -25,15 +25,6 @@ class NumericFormatter(ScalarFormatter):
 
 COLOR_PALLETE = ['#000000', '#F2385A', '#4AD9D9', '#FDC536', '#125125', '#E88EED', '#B68D40']
 
-
-PLOT_STYLES = {
-    'distributions': {
-        'marker': 'o',
-        'markersize': 1,
-        'linewidth': 1
-    }
-}
-
 TEMPLATE_STYLES = {
     'default': {
         'figure':{
@@ -97,63 +88,6 @@ TEMPLATE_STYLES = {
         },
         'legend':{
             "fontsize": 20
-        }
-    },
-    'pdf_dist': {
-        'errorbar': {
-            "marker": 'o',
-            "markersize": None,
-            "linewidth": 0,
-            "elinewidth": 1,
-            "capsize": 3,
-            "capthick": 1
-        },
-    },
-    'limit': {
-        'axis':{
-            'tick_bothsides': False
-        },
-        'errorbar': {
-            "linewidth": 1,
-            "markersize": 5,
-            "marker": 'o',
-        }
-    },
-    'limit_point':{
-        'figure':{
-            'figsize': (11.111, 10.333),
-            'dpi': 72,
-            'facecolor': "#FFFFFF"
-        },        
-        'axis':{
-            'tick_bothsides': False
-        },
-        'legend':{
-            'fontsize': 22
-        },
-        'text':{
-            'fontsize': 22
-        }
-    },
-    'limit_benchmark':{
-        'figure':{
-            'figsize': (11.111, 8.333),
-            'dpi': 72,
-            'facecolor': "#FFFFFF"
-        },
-        'text':{
-            'fontsize': 25
-        },
-        'ylabel':{
-            'labelpad': 0
-        }        
-    },
-    'teststat_dist': {
-        'legend': {
-            'fontsize': 12
-        },
-        'annotation':{
-            'fontsize': 12
         }
     }
 }
@@ -232,7 +166,7 @@ def ratio_frames(height_ratios:Tuple[int]=(3, 1), hspace:float=0.07,
                       ytick_styles=styles['ytick'], **styles['axis'])
     
     if analysis_label_options is not None:
-        draw_atlas_label(ax1, dy=0.05, text_options=styles['text'], **analysis_label_options)
+        draw_analysis_label(ax1, dy=0.05, text_options=styles['text'], **analysis_label_options)
         
     if prop_cycle is not None:
         ax1.set_prop_cycle(prop_cycle)
@@ -260,7 +194,7 @@ def single_frame(logx:bool=False, logy:bool=False,
                       ytick_styles=styles['ytick'], **styles['axis'])
     
     if analysis_label_options is not None:
-        draw_atlas_label(ax, text_options=styles['text'], **analysis_label_options)
+        draw_analysis_label(ax, text_options=styles['text'], **analysis_label_options)
         
     if prop_cycle is not None:
         ax.set_prop_cycle(prop_cycle)
@@ -340,7 +274,7 @@ def set_axis_tick_styles(ax, styles=None):
     locator = ax.get_major_locator()
     
     if isinstance(locator, (AutoLocator, MaxNLocator)):
-        new_locator = AXIS_LOCATOR_MAPS.get(styles['locator'], type(locator))()
+        new_locator = AXIS_LOCATOR_MAPS.get(styles['locator'].lower(), type(locator))()
         try:
             available_params = list(new_locator.default_params)
         except:
@@ -422,8 +356,8 @@ def draw_text(axis, x, y, s, transform_x:str='axis',
     return xmin, xmax, ymin, ymax
 
 
-def draw_ATLAS_label(axis, loc=(0.05, 0.95), fontsize=25, extra='Internal', 
-                     transform_x='axis', transform_y='axis', 
+def _draw_analysis_label(axis, loc=(0.05, 0.95), fontsize=25, extra='Internal',
+                     colab:str='ATLAS', transform_x='axis', transform_y='axis', 
                      vertical_align='top', horizontal_align='left'):
     current_axis = plt.gca()
     plt.sca(axis)
@@ -434,7 +368,7 @@ def draw_ATLAS_label(axis, loc=(0.05, 0.95), fontsize=25, extra='Internal',
     transform = transforms.blended_transform_factory(parse_transform(transform_x), 
                                                      parse_transform(transform_y))
     x, y = loc
-    text_atlas = axis.text(x, y, 'ATLAS', fontsize=fontsize, transform=transform,
+    text_atlas = axis.text(x, y, colab, fontsize=fontsize, transform=transform,
                            horizontalalignment=horizontal_align,
                            verticalalignment=vertical_align,
                            fontproperties={"weight":"bold", "style":"italic"})
@@ -447,11 +381,12 @@ def draw_ATLAS_label(axis, loc=(0.05, 0.95), fontsize=25, extra='Internal',
     _, xmax, _, ymax = get_box_dimension(text_atlas)
     return xmin, xmax, ymin, ymax
 
-def draw_atlas_label(axis, loc=(0.05, 0.95), fontsize=25, status:str='int',
-                     energy:Optional[str]=None, lumi:Optional[str]=None,
-                     extra_text:Optional[str]=None, dy:float=0.05,
-                     transform_x:str='axis', transform_y:str='axis',
-                     text_options:Optional[Dict]=None):
+def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize=25, status:str='int',
+                        energy:Optional[str]=None, lumi:Optional[str]=None,
+                        colab:str='ATLAS', extra_text:Optional[str]=None, dy:float=0.05,
+                        transform_x:str='axis', transform_y:str='axis',
+                        text_options:Optional[Dict]=None):
+    
     if status == "final":
         status_str = ""
     elif status == "int":
@@ -465,9 +400,11 @@ def draw_atlas_label(axis, loc=(0.05, 0.95), fontsize=25, status:str='int',
     else:
         status_str = status
         
-    xmin, xmax, ymin, ymax = draw_ATLAS_label(axis, loc, fontsize, extra=" "+status_str,
-                                              transform_x=transform_x,
-                                              transform_y=transform_y)
+    xmin, xmax, ymin, ymax = _draw_analysis_label(axis, loc, fontsize, 
+                                                  extra=" "+status_str,
+                                                  colab=colab,
+                                                  transform_x=transform_x,
+                                                  transform_y=transform_y)
 
     elumi_text = []
     if energy is not None:
@@ -491,46 +428,3 @@ def draw_atlas_label(axis, loc=(0.05, 0.95), fontsize=25, status:str='int',
         _, _, ymin, _ = draw_text(axis, xmin, ymin - dy, text, **text_options)
         
     return
-
-def add_collective_data(ax, data, plot_styles=None, label_map=None):
-    if plot_styles is None:
-        plot_styles = None
-    color_iter = iter(COLOR_PALLETE)
-    if label_map is None:
-        label_map = {}
-    for label in data:
-        styles = plot_styles.copy()
-        cat_styles = styles.get(label, None)
-        if cat_styles is None:
-            cat_styles = styles.copy()
-        x = data[label]['x']
-        y = data[label]['y']
-        nbins = len(x)
-        if 'markersize' not in cat_styles:
-            cat_styles['markersize'] = suggest_markersize(nbins)        
-        if 'color' not in styles:
-            cat_styles['color'] = next(color_iter)
-        cat_styles['label'] = label_map.get(label, label)
-        ax.plot(x, y, **cat_styles)
-
-def plot_distributions(data, xlabel='', ylabel='', 
-                       figsize=(14, 8), plot_styles=None, atlas_label=False,
-                       label_map=None):
-    plt.clf()
-    base_size = figsize[0]
-    fig = plt.figure(figsize=figsize)
-    ax = plt.gca()
-    styles = PLOT_STYLES['distributions'].copy()
-    if plot_styles is not None:
-        styles.update(plot_styles)
-    add_collective_data(ax, data, plot_styles=styles, label_map=label_map)
-    limits = ax.get_ylim()
-    ax.set_ylim(limits[0], limits[1]*1.2)
-    ax.set_xlabel(xlabel, fontsize=base_size*1.6,  labelpad=base_size*0.7)
-    ax.set_ylabel(ylabel, fontsize=base_size*1.6,  labelpad=base_size*0.7)
-    format_axis_ticks(ax, major_length=14, minor_length=7, major_width=1.3, 
-                      minor_width=1.3, labelsize=base_size*1.4)
-    if atlas_label:
-        draw_ATLAS_label(ax, fontsize=base_size*1.8)
-    ax.legend(fontsize=base_size*1.2)
-    return plt

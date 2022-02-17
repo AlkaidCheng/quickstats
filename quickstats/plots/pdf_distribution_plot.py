@@ -12,6 +12,17 @@ from quickstats.utils.common_utils import combine_dict
 
 class PdfDistributionPlot(AbstractPlot):
     
+    STYLES = {
+        'errorbar': {
+            "marker": 'o',
+            "markersize": None,
+            "linewidth": 0,
+            "elinewidth": 1,
+            "capsize": 3,
+            "capthick": 1
+        }
+    }
+    
     CONFIG = {
         "blind_linestyle": "--",
         'ratio_line_styles':{
@@ -24,7 +35,7 @@ class PdfDistributionPlot(AbstractPlot):
                  plot_options:Optional[Dict]=None,
                  label_map:Optional[Dict]=None,
                  color_cycle:Optional[Dict]=None,
-                 styles:Optional[Union[Dict, str]]='pdf_dist',
+                 styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Union[Dict, str]]=None,
                  figure_index:Optional[int]=None,
                  config:Optional[Dict]=None):

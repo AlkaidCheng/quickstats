@@ -8,6 +8,7 @@ from quickstats.clis.inspect_ws import inspect_ws
 from quickstats.clis.inspect_rfile import inspect_rfile
 from quickstats.clis.limit_setting import limit_scan
 from quickstats.clis.processor_cli import process_rfile
+from quickstats.clis.likelihood_scan import param_likelihood_scan
 
 @click.group()
 def cli():
@@ -21,6 +22,7 @@ if __name__ == "__main__":
     cli.add_command(run_pulls)
     cli.add_command(plot_pulls)
     cli.add_command(likelihood_scan)
+    cli.add_command(param_likelihood_scan)
     cli.add_command(cls_limit)
     cli.add_command(limit_scan)
     cli.add_command(harmonize_np)

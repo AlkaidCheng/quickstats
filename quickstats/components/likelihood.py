@@ -8,7 +8,7 @@ from typing import Optional, Dict, List, Union
 import numpy as np
 import ROOT
 from quickstats.components import ExtendedModel, ExtendedMinimizer
-from quickstats.maths.numerics import approx_n_digit, str_encode_value, str_decode_value
+from quickstats.maths.numerics import approx_n_digit, str_encode_value, str_decode_value, pretty_value
 from quickstats.utils import common_utils
 from quickstats.concurrent.logging import standard_log
 
@@ -25,23 +25,46 @@ from quickstats.utils.common_utils import parse_config
 
 class Likelihood(AnalysisObject):
     
-    def __init__(self, filename:str, poi_name:Optional[str]=None,
+    def __init__(self, filename:str, poi_name:Optional[Union[str, List[str]]]=None,
                  data_name:str='combData', 
-                 config:Optional[Union[Dict, str]]=None,
+                 config:Optional[Dict]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
-
         config = parse_config(config)
         config['filename']  = filename
         config['poi_name']  = poi_name
         config['data_name'] = data_name
         config['verbosity'] = verbosity
         self._inherit_init(super().__init__, **config)
-        
-    def nll_fit(self, poi_val:Optional[float]=None, mode:int=2,
-                snapshot_name:Optional[str]="currentSnapshot",
-                do_minos:bool=False):
+    
+    @staticmethod
+    def _parse_poi_val(pois:"ROOT.RooArgSet", poi_val:Optional[Union[Dict[str, float], float]]=None):
         if poi_val is None:
-            poi_val = self.poi.getVal()
+            poi_val = {}
+            for poi in pois:
+                poi_val[poi.GetName()] = poi.getVal()
+        elif not isinstance(poi_val, dict):
+            poi_val_tmp = poi_val
+            poi_val = {}
+            for poi in pois:
+                poi_val[poi.GetName()] = poi_val_tmp
+        else:
+            # fill in missing values
+            for poi in pois:
+                poi_name = poi.GetName()
+                if poi_name not in poi_val:
+                    poi_val[poi_name] = poi.getVal()
+        return poi_val
+        
+    def nll_fit(self, poi_val:Optional[Union[Dict[str, float], float]]=None,
+                mode:int=2, snapshot_name:Optional[str]="currentSnapshot",
+                do_minos:bool=False):
+        if not isinstance(self.poi, ROOT.RooArgSet):
+            pois = ROOT.RooArgSet(self.poi)
+        else:
+            pois = self.poi
+        
+        poi_val = self._parse_poi_val(pois, poi_val)
+
         if snapshot_name is None:
             self.save_snapshot("tmpSnapshot")
             snapshot_name = "tmpSnapshot"
@@ -54,30 +77,43 @@ class Likelihood(AnalysisObject):
         
         self.minimizer.config['minos'] = do_minos
         if do_minos:
-            self.minimizer.minos_set = ROOT.RooArgSet(self.poi)
+            self.minimizer.minos_set = pois
         
         start_time = time.time()
+        muhat = {}
+        muhat_errlo = {}
+        muhat_errhi = {}
         # unconditional nll
         if mode in [0, 1]:
+            # restore initial parameter values after each fit
             self.load_snapshot(snapshot_name)
+            # fix other pois if they are not studied
             for poi in self.model.pois:
                 poi.setConstant(1)
-            self.poi.setConstant(0)
-            self.poi.setVal(poi_val)
+            for poi in pois:
+                poi.setConstant(0)
+                val = poi_val[poi.GetName()]
+                poi.setVal(val)
             fit_status_uncond = self.minimizer.minimize()
             self.save_snapshot("uncondFit")
-            muhat     = self.poi.getVal()
-            muhat_errolo = self.poi.getErrorLo()
-            muhat_errohi = self.poi.getErrorHi()
             nll_uncond = self.minimizer.nll.getVal()
+            for poi in pois:
+                poi_name = poi.GetName()
+                muhat[poi_name]       = poi.getVal()
+                muhat_errlo[poi_name] = poi.getErrorLo()
+                muhat_errhi[poi_name] = poi.getErrorHi()
         fit_time_uncond = time.time() - start_time
         # conditional nll
         if mode in [0, 2]:
+            # restore initial parameter values after each fit
             self.load_snapshot(snapshot_name)
+            # fix other pois if they are not studied
             for poi in self.model.pois:
-                poi.setConstant(1)   
-            self.poi.setConstant(1)
-            self.poi.setVal(poi_val)
+                poi.setConstant(1)
+            for poi in pois:
+                poi.setConstant(1)
+                val = poi_val.get(poi.GetName(), poi.getVal())
+                poi.setVal(val)
             fit_status_cond = self.minimizer.minimize()
             self.save_snapshot("condFit")
             nll_cond = self.minimizer.nll.getVal()
@@ -86,20 +122,36 @@ class Likelihood(AnalysisObject):
         fit_result = {}
         self.stdout.info("INFO: NLL evaluation completed with")
         if mode in [0, 1]:
-            self.stdout.info("\tmu hat = {:.5f}\n\tuncond NLL = {:.5f}".format(muhat, nll_uncond))
+            if len(pois) == 1:
+                poi_name = pois.first().GetName()
+                muhat = muhat[poi_name]
+                muhat_errlo = muhat_errlo[poi_name]
+                muhat_errhi = muhat_errhi[poi_name]
+                self.stdout.info(f"\tmu hat = {muhat:.5f}")
+            else:
+                best_fit_str = ", ".join([f"{name}={value:.5f}" for name, value in muhat.items()])
+                self.stdout.info("\tbest fit: {}".format(best_fit_str))
+            self.stdout.info(f"\tuncond NLL = {nll_uncond:.5f}")
             fit_result['uncond_fit'] = {
                 'muhat': muhat,
-                'muhat_errlo': muhat_errolo,
-                'muhat_errhi': muhat_errohi,
+                'muhat_errlo': muhat_errlo,
+                'muhat_errhi': muhat_errhi,
                 'nll': nll_uncond,
                 'status': fit_status_uncond,
                 'time': fit_time_uncond
             }
         if mode in [0, 2]:
-            self.stdout.info("\tmu = {:.5f}".format(poi_val))
+            if len(pois) == 1:
+                poi_name = pois.first().GetName()
+                mu = pretty_value(poi_val[poi_name])
+                self.stdout.info("\tmu = {:.5f}".format(mu))
+            else:
+                mu = poi_val
+                mu_str = ", ".join([f"{name}={pretty_value(value)}" for name, value in poi_val.items()])
+                self.stdout.info("\tmu: {}".format(mu_str))
             self.stdout.info("\tcond NLL = {:.5f}".format(nll_cond))
             fit_result['cond_fit'] = {
-                'mu': poi_val,
+                'mu': mu,
                 'nll': nll_cond,
                 'status': fit_status_cond,
                 'time': fit_time_cond
@@ -112,8 +164,21 @@ class Likelihood(AnalysisObject):
             fit_result['qmu']  = qmu
             
             if (qmu >= 0):
-                significance = math.sqrt(qmu)
-                pvalue = 1 - ROOT.Math.normal_cdf(significance, 1, poi_val)
+                ndof = len(pois)
+                if ndof == 1:
+                    # ndof = 1 case
+                    poi_name = pois.first().GetName()
+                    x0 = poi_val[poi_name]
+                    significance = math.sqrt(qmu)
+                    pvalue = 1 - ROOT.Math.normal_cdf(significance, 1, x0)
+                else:
+                    x0 = list(set(poi_val.values()))
+                    if len(x0) > 1:
+                        fit_result['significance'] = None
+                        fit_result['pvalue'] = None
+                    else:
+                        pvalue = ROOT.Math.chisquared_cdf_c(qmu, ndof, x0[0])
+                        significance = ROOT.RooStats.PValueToSignificance(pvalue)
                 fit_result['significance'] = significance
                 fit_result['pvalue'] = pvalue
             else:
@@ -129,8 +194,8 @@ class Likelihood(AnalysisObject):
         
         return fit_result
         
-    def evaluate_nll(self, poi_val:Optional[float]=None, mode:int=2,
-                     snapshot_name:Optional[str]="initialSnapshot"):
+    def evaluate_nll(self, poi_val:Optional[Union[Dict[str, float], float]]=None,
+                     mode:int=2, snapshot_name:Optional[str]="currentSnapshot"):
         """Evalute post-fit NLL value
         
         Arguments:

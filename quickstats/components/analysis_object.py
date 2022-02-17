@@ -5,8 +5,8 @@ from quickstats.utils.common_utils import get_class_that_defined_method
 import ROOT
 
 class AnalysisObject(AbstractObject):
-    def __init__(self, filename:Optional[str]=None, poi_name:Optional[str]=None, 
-                 data_name:str='combData', binned_likelihood:bool=True, 
+    def __init__(self, filename:Optional[str]=None, poi_name:Optional[Union[str, List[str]]]=None,
+                 data_name:str='combData', binned_likelihood:bool=True,
                  fix_param:str='', profile_param:str='', ws_name:Optional[str]=None, 
                  mc_name:Optional[str]=None, snapshot_name:Optional[Union[List[str], str]]=None,
                  minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', precision:float=0.001, 
@@ -58,10 +58,22 @@ class AnalysisObject(AbstractObject):
             this_kwargs = {k:v for k,v in kwargs.items() if k not in that_parameters}
             init_func(config=this_kwargs, **that_kwargs)
 
-    def set_poi(self, poi_name:Optional[str]=None):
-        self.poi = self.model.get_poi(poi_name)
-        if poi_name is not None:
-            self.stdout.info('INFO: POI set to "{}"'.format(poi_name))            
+    def set_poi(self, poi_name:Optional[Union[str, List[str]]]=None):
+        # multi POI case
+        if isinstance(poi_name, list):
+            self.poi = ROOT.RooArgSet()
+            true_poi_names = []
+            # remove duplicates
+            poi_name = list(set(poi_name))
+            for pname in poi_name:
+                poi = self.model.get_poi(pname)
+                self.poi.add(poi)
+                true_poi_names.append(poi.GetName())
+            self.stdout.info('INFO: POIs set to {}'.format(", ".join([f"\"{name}\"" for name in true_poi_names])))
+        else:
+            self.poi = self.model.get_poi(poi_name)
+            if poi_name is not None:
+                self.stdout.info('INFO: POI set to "{}"'.format(poi_name))            
         
     def setup_model(self, filename, data_name='combData', binned_likelihood:bool=True, 
                     ws_name:Optional[str]=None, mc_name:Optional[str]=None, 

@@ -1516,7 +1516,8 @@ class ExtendedModel(AbstractObject):
             if discriminant is None:
                 xlabel = obs_name
             else:
-                xlabel = f"{discriminant}_{category}"
+                #xlabel = f"{discriminant}_{category}"
+                xlabel = f"{discriminant} (category {category})"
             binnings  = self._get_new_binnings(n_bins)
             bin_width = pretty_value(binnings[category]['bin_width'])
             ylabel    = f"Events / {bin_width}"

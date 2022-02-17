@@ -1,0 +1,78 @@
+import os
+import click
+
+@click.command(name='param_likelihood_scan')
+@click.option('-i', '--input_file', required=True, 
+              help='Path to the input workspace file.')
+@click.option('-p', 'param_expr', required=True,
+              help='\b\n Parameter expression, e.g.'
+                   '\b\n 1D scan: "poi_name=<poi_min>_<poi_max>_<step>"'
+                   '\b\n 2D scan: "poi_1_name=<poi_1_min>_<poi_1_max>_<step_1>,'
+                   '\b\n           poi_2_name=<poi_2_min>_<poi_2_max>_<step_2>"')
+@click.option('--cache/--no-cache', default=True, show_default=True,
+              help='Cache existing result')
+@click.option('-o', '--outname', default='{poi_names}.json', show_default=True,
+              help='Name of output.')
+@click.option('--outdir', default='likelihood_scan', show_default=True,
+              help='Output directory.')
+@click.option('--save_log/--skip_log', default=True, show_default=True,
+              help='Save log file')
+@click.option('-w', '--workspace', 'ws_name', default=None, show_default=True,
+              help='Name of workspace. Auto-detect by default.')
+@click.option('-m', '--model_config', 'mc_name', default=None, show_default=True,
+              help='Name of model config. Auto-detect by default.')
+@click.option('-d', '--data', 'data_name', default='combData', show_default=True,
+              help='Name of dataset.')
+@click.option('-s', '--snapshot', 'snapshot_name', default=None, show_default=True,
+              help='Name of initial snapshot')
+@click.option('-r', '--profile', 'profile_param', default="", show_default=True,
+              help='Parameters to profile')
+@click.option('-f', '--fix', 'fix_param', default="", show_default=True,
+              help='Parameters to fix')
+@click.option('--constrain/--no-constrain', 'constrain_nuis', default=True, show_default=True,
+              help='Use constrained NLL (i.e. include systematics)')
+@click.option('-t', '--minimizer_type', default="Minuit2", show_default=True,
+              help='Minimizer type')
+@click.option('-a', '--minimizer_algo', default="Migrad", show_default=True,
+              help='Minimizer algorithm')
+@click.option('-c', '--num_cpu', type=int, default=1, show_default=True,
+              help='Number of CPUs to use per parameter')
+@click.option('--binned/--unbinned', 'binned_likelihood', default=True, show_default=True,
+              help='Binned likelihood')
+@click.option('-e', '--eps', type=float, default=1.0, show_default=True,
+              help='Convergence criterium')
+@click.option('--strategy', type=int, default=1, show_default=True,
+              help='Default minimization strategy')
+@click.option('--print_level', type=int, default=-1, show_default=True,
+              help='Minimizer print level')
+@click.option('--fix-cache/--no-fix-cache', default=True, show_default=True,
+              help='Fix StarMomentMorph cache')
+@click.option('--fix-multi/--no-fix-cache',  default=True, show_default=True,
+              help='Fix MultiPdf level 2')
+@click.option('--max_calls', type=int, default=-1, show_default=True,
+              help='Maximum number of function calls')
+@click.option('--max_iters', type=int, default=-1, show_default=True,
+              help='Maximum number of Minuit iterations')
+@click.option('--optimize', type=int, default=2, show_default=True,
+              help='Optimize constant terms')
+@click.option('--offset/--no-offset', default=True, show_default=True,
+              help='Offset likelihood')
+@click.option('-v', '--verbosity', default='INFO', show_default=True,
+              type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
+              help='Verbosity level.')
+@click.option('--parallel', type=int, default=-1, show_default=True,
+              help='\b\n Parallelize job across the N workers.'
+                   '\b\n Case  0: Jobs are run sequentially (for debugging).'
+                   '\b\n Case -1: Jobs are run across N_CPU workers.')
+def param_likelihood_scan(**kwargs):
+    """
+    Evaluate a set of parmeterised likelihood values
+    """
+    _kwargs = {}
+    for arg_name in ["input_file", "param_expr", "data_name", "outdir", 
+                     "outname", "cache", "save_log", "parallel", "verbosity"]:
+        _kwargs[arg_name] = kwargs.pop(arg_name)
+    _kwargs['config'] = kwargs
+    from quickstats.concurrent import ParameterisedLikelihood
+    runner = ParameterisedLikelihood(**_kwargs)
+    runner.run()

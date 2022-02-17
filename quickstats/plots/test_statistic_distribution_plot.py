@@ -8,6 +8,15 @@ from quickstats.plots.template import single_frame, parse_styles
 
 class TestStatisticDistributionPlot(AbstractPlot):
     
+    STYLES = {
+        'legend': {
+            'fontsize': 12
+        },
+        'annotation':{
+            'fontsize': 12
+        }
+    }
+    
     COLOR_PALLETE = {
         'null': 'b',
         'alt': 'r',

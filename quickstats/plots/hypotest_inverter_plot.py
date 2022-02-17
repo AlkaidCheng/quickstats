@@ -9,6 +9,17 @@ from quickstats.plots.template import single_frame, parse_styles
 
 class HypoTestInverterPlot(AbstractPlot):
     
+    STYLES = {
+        'axis':{
+            'tick_bothsides': False
+        },
+        'errorbar': {
+            "linewidth": 1,
+            "markersize": 5,
+            "marker": 'o',
+        }        
+    }    
+    
     COLOR_PALLETE = {
         '2sigma': '#FDC536',
         '1sigma': '#4AD9D9',
@@ -19,7 +30,7 @@ class HypoTestInverterPlot(AbstractPlot):
     
     def __init__(self, result, nsig:int=2, 
                  color_pallete:Optional[Dict]=None,
-                 styles:Optional[Union[Dict, str]]='limit',
+                 styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Dict]=None):
         self.result = result
         

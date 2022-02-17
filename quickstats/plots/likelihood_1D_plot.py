@@ -16,6 +16,7 @@ class Likelihood1DPlot(AbstractPlot):
             'linestyle': '--'
         }
     }
+    
     def __init__(self, data_map:Union[pd.DataFrame, Dict[str, pd.DataFrame]],
                  label_map:Optional[Dict]=None,
                  styles_map:Optional[Dict]=None,
@@ -111,6 +112,6 @@ class Likelihood1DPlot(AbstractPlot):
         ax.set_ylim([0, ymax])
         ax.set_xlim([xmin, xmax])
 
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)       
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         
         return ax

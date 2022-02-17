@@ -4,7 +4,7 @@ import click
 @click.command(name='param_likelihood_scan')
 @click.option('-i', '--input_file', required=True, 
               help='Path to the input workspace file.')
-@click.option('-p', 'param_expr', required=True,
+@click.option('-p', '--param_expr', required=True,
               help='\b\n Parameter expression, e.g.'
                    '\b\n 1D scan: "poi_name=<poi_min>_<poi_max>_<step>"'
                    '\b\n 2D scan: "poi_1_name=<poi_1_min>_<poi_1_max>_<step_1>,'

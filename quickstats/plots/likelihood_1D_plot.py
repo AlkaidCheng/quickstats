@@ -104,7 +104,7 @@ class Likelihood1DPlot(AbstractPlot):
             if sm_names:
                 sm_pos = self.config['sm_pos']
                 for sm_value, sm_name in zip(sm_values, sm_names):
-                    ax.text(sm_value, sm_pos, sm_name, color='gray', ha='left',
+                    ax.text(sm_value, sm_pos, sm_name, color='gray', ha='right', rotation=90,
                             va='bottom' if (sm_pos > 0 and sm_pos < 1) else 'center', fontsize=20, transform=transform)
             
         handles, labels = self.get_legend_handles_labels()

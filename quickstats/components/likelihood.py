@@ -10,7 +10,6 @@ import ROOT
 from quickstats.components import ExtendedModel, ExtendedMinimizer
 from quickstats.maths.numerics import approx_n_digit, str_encode_value, str_decode_value, pretty_value
 from quickstats.utils import common_utils
-from quickstats.concurrent.logging import standard_log
 
 def load_cache(fname:str):
     if (fname is not None) and os.path.exists(fname):
@@ -264,7 +263,8 @@ def evaluate_nll(filename:str, poi_val:Optional[float]=None, poi_name:str=None, 
         log_path = os.path.splitext(outname)[0] + ".log"
     else:
         log_path = None
-        
+
+    from quickstats.concurrent.logging import standard_log
     with standard_log(log_path) as logger:
         if poi_val is None:
             print(f'INFO: Evaluating unconditional NLL for POI "{poi_name}"')

@@ -46,7 +46,7 @@ np_type_str_maps = {
     np.dtype('float32'): "float",
     np.dtype('double'): "double",
     np.dtype('float64'): "double",
-    np.dtype('int64'): "long",
+    np.dtype('int64'): "long long",
     np.dtype('int32'): "int"
 }
 

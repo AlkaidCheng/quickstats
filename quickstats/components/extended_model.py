@@ -303,7 +303,7 @@ class ExtendedModel(AbstractObject):
         '''
             source: parameters instance
             param_expr: 
-        '''            
+        '''
         param_dict = self.parse_param_expr(param_expr)
         return self._set_parameters(source, param_dict, mode='fix', param_str=param_str)           
     
@@ -447,19 +447,8 @@ class ExtendedModel(AbstractObject):
             # case both parameter name and value is given
             elif len(expr) == 2:
                 param_name = expr[0]
-                param_value = expr[1]
-                # range like expression
-                if ':' in param_value:
-                    param_range = param_value.split(':')
-                    if len(param_range) != 2:
-                        raise ValueError('invalid parameter range: {}'.format(param_value))
-                    param_min = float(param_range[0]) if param_range[0].isnumeric() else None
-                    param_max = float(param_range[1]) if param_range[1].isnumeric() else None
-                    param_dict[param_name] = [param_min, param_max]
-                elif is_integer(param_value):
-                    param_dict[param_name] = int(param_value)
-                else:
-                    param_dict[param_name] = float(param_value)
+                param_values = [float(v) for v in expr[1].split("_")]
+                param_dict[param_name] = param_values
             else:
                 raise ValueError('invalid parameter expression: {}'.format(param))
         return param_dict

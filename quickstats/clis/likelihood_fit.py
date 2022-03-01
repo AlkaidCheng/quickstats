@@ -60,17 +60,20 @@ def likelihood_fit(**kwargs):
     _kwargs = {}
     for arg_name in ["outname", "save_log", "display", "save_result"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
-    _kwargs['config'] = kwargs
-    from quickstats.components import AnalysisBase
+    _init_kwargs = {}
+    for arg_name in ["filename", "data_name", "verbosity"]:
+        _init_kwargs[arg_name] = kwargs.pop(arg_name)
+    _init_kwargs['config'] = kwargs
+    from quickstats.components import AnalysisBase   
     if _kwargs['save_log']:
         from quickstats.concurrent.logging import standard_log
         log_path = os.path.splitext(_kwargs["outname"])[0] + ".log"
         with standard_log(log_path) as logger:
-            analysis = AnalysisBase(**kwargs)
+            analysis = AnalysisBase(**_init_kwargs)
             fit_result = analysis.nll_fit(mode=3)
         print(f"INFO: Saved fit log to `{log_path}`")
     else:
-        analysis = AnalysisBase(**kwargs)
+        analysis = AnalysisBase(**_init_kwargs)
         fit_result = analysis.nll_fit(mode=3)
     output = {}
     output['fit_result'] = fit_result

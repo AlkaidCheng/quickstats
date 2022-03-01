@@ -447,7 +447,9 @@ class ExtendedModel(AbstractObject):
             # case both parameter name and value is given
             elif len(expr) == 2:
                 param_name = expr[0]
-                param_values = [float(v) for v in expr[1].split("_")]
+                param_values = [float(v) if v else None for v in expr[1].split("_")]
+                if len(param_values) == 1:
+                    param_values = param_values[0]
                 param_dict[param_name] = param_values
             else:
                 raise ValueError('invalid parameter expression: {}'.format(param))

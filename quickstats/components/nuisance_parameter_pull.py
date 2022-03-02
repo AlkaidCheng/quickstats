@@ -299,7 +299,7 @@ class NuisanceParameterPull(object):
             for nuis_name in nuis_list:
                 if any(fnmatch.fnmatch(nuis_name, exclude_pattern) for exclude_pattern in exclude_patterns):
                     nuis_to_exclude.append(nuis_name)
-        nuis_names = list(set(nuis_to_include) - set(nuis_to_exclude))
+        nuis_names = sorted(list(set(nuis_to_include) - set(nuis_to_exclude)))
         
         if log_level == 'INFO':
             logfile_paths = [os.path.join(outdir, '{}.log'.format(nuis_name)) for nuis_name in nuis_names]

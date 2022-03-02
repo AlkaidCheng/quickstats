@@ -402,8 +402,8 @@ class ExtendedMinimizer(AbstractObject):
             _hi = hi if not math.isnan(hi) else -1.0
             v.setAsymError(_lo, _hi)
             
-            self.stdout.info('ExtendedMinimizer::minimize("{}")'.format(self.name))        
-            self.stdout.info(v)
+            self.stdout.info('ExtendedMinimizer::minimize("{}")'.format(self.name))
+            v.Print()
 
     # _____________________________________________________________________________
     # Find the value of sigma evaluated at a specified nsigma, assuming NLL -2logL is roughly parabolic in par.

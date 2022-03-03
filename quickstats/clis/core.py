@@ -95,6 +95,8 @@ def run_pulls(**kwargs):
               help='Draw +-1, +-2 sigma bands')
 @click.option('--sigma_lines/--no_sigma_lines', default=True, show_default=True,
               help='Draw +-1 sigma lines')
+@click.option('--ranking_label/--no_ranking_label', default=True, show_default=True,
+              help='Show ranking labels')
 @click.option('--shade/--no_shade', default=True, show_default=True,
               help='Draw shade')
 @click.option('--correlation/--no_correlation', default=True, show_default=True,

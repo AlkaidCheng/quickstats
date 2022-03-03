@@ -12,6 +12,10 @@ import click
               help='Save fit result')
 @click.option('--save_log/--skip_log', default=False, show_default=True,
               help='Save log file')
+@click.option('--outdir', default="pulls", show_default=True,
+              help='Output directory for pulls output')
+@click.option('--export_as_np_pulls/--skip_export_as_np_pulls', default=False, show_default=True,
+              help='Export (constrained) NP results for pulls plot')
 @click.option('-w', '--workspace', 'ws_name', default=None, show_default=True,
               help='Name of workspace. Auto-detect by default.')
 @click.option('-m', '--model_config', 'mc_name', default=None, show_default=True,
@@ -58,7 +62,8 @@ def likelihood_fit(**kwargs):
     Perform likelihood fit on a workspace
     """
     _kwargs = {}
-    for arg_name in ["outname", "save_log", "display", "save_result"]:
+    for arg_name in ["outname", "save_log", "display", "save_result",
+                     "export_as_np_pulls", "outdir"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
     _init_kwargs = {}
     for arg_name in ["filename", "data_name", "verbosity"]:
@@ -103,3 +108,23 @@ def likelihood_fit(**kwargs):
         with open(_kwargs["outname"], "w") as f:
             json.dump(output, f, indent=2)
         print(f"INFO: Saved fit result to `{_kwargs['outname']}`")
+    if _kwargs['export_as_np_pulls']:
+        outdir = _kwargs['outdir']
+        if not os.path.exists(outdir):
+            os.makedirs(outdir)
+        nuis_df = df[key]['combined'].drop(['min', 'max', 'is_constant', 'error_prefit'], axis=1)
+        nuis_df = nuis_df.rename(columns={"value_prefit":"nuis_nom", "name":"nuisance", 
+                                          "value_postfit":"nuis_hat", "error_postfit":"nuis_hi"})
+        nuis_df["nuis_lo"] = nuis_df["nuis_hi"]
+        nuis_df["nuis_prefit"] = 1.0
+        nuis_df = nuis_df.set_index(['nuisance'])
+        constrained_np = [i.GetName() for i in analysis.model.get_constrained_nuisance_parameters()]
+        nuis_df = nuis_df.loc[constrained_np].reset_index()
+        nuis_data = nuis_df.to_dict('index')
+        import json
+        for i in nuis_data:
+            data = nuis_data[i]
+            np_name = data['nuisance']
+            outpath = os.path.join(outdir, f"{np_name}.json")
+            with open(outpath, "w") as outfile:
+                json.dump({"nuis": data}, outfile, indent=2)

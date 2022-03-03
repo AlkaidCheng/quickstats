@@ -333,16 +333,19 @@ class SignalModelling(AbstractObject):
                   simplified_output=simplified_output)
         
     def batch_run(self, fnames:List[str], tree_name:str, outdir:Optional[str]=None,
-                  save_name:str="{basename}_summary.json", 
+                  outnames:Union[str, List[str]]="{basename}_summary.json", 
                   simplified_output:bool=False, parallel:int=-1):
         self.sanity_check()
         if outdir is None:
             save_as = repeat(None)
         else:
-            save_as = []
-            for fname in fnames:
-                basename = os.path.splitext(os.path.basename(fname))[0]
-                save_as.append(save_name.format(basename=basename))
+            if isinstance(outnames, list):
+                save_as = outnames
+            else:
+                save_as = []
+                for fname in fnames:
+                    basename = os.path.splitext(os.path.basename(fname))[0]
+                    save_as.append(save_name.format(basename=basename))
         args = (fnames, repeat(tree_name), repeat(self.model_class),
                 repeat(self.param_templates), repeat(self.fit_options),
                 save_as, repeat(simplified_output))

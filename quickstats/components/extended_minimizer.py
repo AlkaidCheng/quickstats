@@ -200,6 +200,12 @@ class ExtendedMinimizer(AbstractObject):
         #    nll_command_list.Add(command)
         #return nll_command_list
         return command_dict
+    
+    def set_nll_commands(self, nll_commands:List["ROOT.RooCmdArg"]):
+        command_dict = {}
+        for command in nll_commands:
+            command_dict[command.GetName()] = command
+        self.nll_commands = command_dict
         
     def configure_nll(self, constrain=None, global_observables=None, update:bool=False, **kwargs):
         command_dict = self.construct_nll_commands(constrain=constrain, 

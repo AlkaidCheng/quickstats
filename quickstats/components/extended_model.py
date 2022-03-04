@@ -264,7 +264,7 @@ class ExtendedModel(AbstractObject):
         # Load global observables
         global_observables = model_config.GetGlobalObservables()
         if not global_observables:
-            self.stdout.warning("WARNING: No nuisance parameters found in the workspace. "
+            self.stdout.warning("WARNING: No global observables found in the workspace. "
                                 "An empty set will be loaded by default.")            
             global_observables = ROOT.RooArgSet()
         else:
@@ -1079,7 +1079,7 @@ class ExtendedModel(AbstractObject):
             if isinstance(nll_options, dict):
                 minimizer.configure_nll(all_nuis, all_globs, **nll_options)
             elif isinstance(nll_options, list):
-                minimizer.nll_command_list = nll_options
+                minimizer.set_nll_commands(nll_options)
             else:
                 raise ValueError(f"unsupported nll options format")
             if poi_profile is not None:

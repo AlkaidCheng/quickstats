@@ -28,7 +28,7 @@ class ExtendedMinimizer(AbstractObject):
         'scan': 0,
         'num_ee': 5,
         'do_ee_wall': 1,
-        'retry': 0,
+        'retry': 1,
         'eigen': 0,
         'reuse_minimizer': 0,
         'reuse_nll': 0,

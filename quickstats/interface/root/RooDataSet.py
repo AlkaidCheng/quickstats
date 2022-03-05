@@ -1,5 +1,6 @@
 import ROOT
 
+from quickstats import semistaticmethod
 from quickstats.interface.cppyy.vectorize import as_np_array
 
 class RooDataSet:
@@ -17,3 +18,21 @@ class RooDataSet:
         category_data['label'] = as_np_array(result.category_labels)
         category_data['index'] = as_np_array(result.category_index)
         return category_data
+    
+    @semistaticmethod
+    def to_numpy(self, dataset:ROOT.RooDataSet):
+        parameters = dataset.get()
+        observables = ROOT.RooArgSet()
+        category = None
+        for p in parameters:
+            if isinstance(p, ROOT.RooRealVar):
+                observables.add(p)
+            elif isinstance(p, ROOT.RooCategory):
+                if category is None:
+                    category = p
+                else:
+                    raise RuntimeError("multiple RooCategory instances found in the dataset")
+            else:
+                raise RuntimeError(f"unknown object type \"{type(p)}\" found in the dataset")
+        data = self.extract_category_data(dataset, observables, category)
+        return data

@@ -132,28 +132,23 @@ ROOT_MACROS = \
               category_index = std::vector<int>(n_entries);
           }
         } ;
-
+        
         DatasetStruct ExtractCategoryData(const RooAbsData* dataset, const RooArgSet* observables, const RooCategory* cat){
             const size_t n_entries = dataset->numEntries();
             const size_t n_obs = observables->size();
             DatasetStruct result(n_entries, n_obs);
             TIterator* iter(observables->createIterator());
             RooRealVar* obs;
-            for (size_t i = 0; i < n_obs; i++){
-                obs = (RooRealVar*) iter->Next();
-                for (size_t j = 0; j < n_entries; j++){
-                    dataset->get(j);
-                    result.observable_values[i * n_entries + j] = obs->getVal();
-                }
-            }
-            for (size_t j = 0; j < n_entries; j++){
-                dataset->get(j);
-                result.weights[j] = dataset->weight();
-                result.category_labels[j] = cat->getLabel();
-                result.category_index[j] = cat->getIndex();
+            for (size_t i = 0; i < n_entries; i++){
+                dataset->get(i);
+                for (size_t j = 0; j < n_obs; j++)
+                    result.observable_values[i + j * n_entries] = ((RooRealVar*)(*observables)[j])->getVal();
+                result.weights[i] = dataset->weight();
+                result.category_labels[i] = cat->getLabel();
+                result.category_index[i] = cat->getIndex();
             }
             return result;
-        }
+        }        
     };
     """
 }

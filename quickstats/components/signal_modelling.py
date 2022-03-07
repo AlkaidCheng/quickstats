@@ -222,7 +222,7 @@ class SignalModelling(AbstractObject):
                     return fit_result
                 else:
                     new_vmin = observable.getRange("fitRange").first - range_expand_rate
-                    new_vmax = observable.getRange("fitRange").first + range_expand_rate
+                    new_vmax = observable.getRange("fitRange").second + range_expand_rate
                     self.stdout.info(f"INFO: Fit failed to converge, refitting with "
                                      f"expanded fit range [{new_vmin}, {new_vmax}]")
                     observable.setRange("fitRange", new_vmin, new_vmax)

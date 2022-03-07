@@ -1152,8 +1152,17 @@ class ExtendedModel(AbstractObject):
         
         return asimov_data
     
-    def generate_toys(self, n_toys:int=1, seed:int=0, binned:bool=True, 
+    def generate_toys(self, n_toys:int=1, seed:Union[int, List[int]]=0, 
+                      binned:bool=True, randomize_globs:bool=True,
                       do_import:bool=True, name="toyData_{index}_seed_{seed}"):
+        if n_toys > 1:
+            if seed == 0:
+                seeds = [0] * n_toys
+            elif (not isinstance(seed, (list, np.ndarray, range))) or (len(seed) != n_toys):
+                raise ValueError("seed must be a list of size n_toys if seed != 0")
+            else:
+                seeds = seed
+                
         ws = self.workspace
         # take snapshot of initial states of all variables
         self.workspace.saveSnapshot("tmp", self.workspace.allVars())
@@ -1173,11 +1182,14 @@ class ExtendedModel(AbstractObject):
             args.append(ROOT.RooFit.GenBinned("GenerateToys::Binned"))
         
         for i in range(n_toys):
-            self.randomize_globs(self.pdf, self.global_observables, seed)
+            if randomize_globs:
+                self.randomize_globs(self.pdf, self.global_observables, seeds[i])
             toy = self.pdf.generate(*args)
-            toy_name = name.format(seed=seed, index=i)
+            toy_name = name.format(seed=seeds[i], index=i)
             toy.SetName(toy_name)
             if do_import:
+                if ws.data(toy_name):
+                    raise RuntimeError(f"attempt to overwrite existing dataset `{toy_name}`")
                 getattr(ws, "import")(toy)
                 self.stdout.info(f'INFO: Generated toy dataset "{toy_name}"')
             toys.append(toy)

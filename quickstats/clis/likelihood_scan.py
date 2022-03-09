@@ -9,6 +9,14 @@ import click
                    '\b\n 1D scan: "poi_name=<poi_min>_<poi_max>_<step>"'
                    '\b\n 2D scan: "poi_1_name=<poi_1_min>_<poi_1_max>_<step_1>,'
                    '\b\n           poi_2_name=<poi_2_min>_<poi_2_max>_<step_2>"')
+@click.option('-f', '--filter', 'filter_expr', default=None, show_default=True,
+              help='\b Filter parameter points by expression.\n'
+                   '\b Example: "mass=2*,350,400,450;klambda=1.*,2.*,-1.*,-2.*"\n'
+                   '\b Refer to documentation for more information\n')
+@click.option('-e', '--exclude', 'exclude_expr', default=None, show_default=True,
+              help='\b Exclude parameter points by expression.\n'
+                   '\b Example: "mass=2*,350,400,450;klambda=1.*,2.*,-1.*,-2.*"\n'
+                   '\b Refer to documentation for more information\n')
 @click.option('--min', 'poi_min', type=float, default=None, 
               help='(deprecated) Minimum POI value to scan.')
 @click.option('--max', 'poi_max', type=float, default=None, 
@@ -77,8 +85,8 @@ def likelihood_scan(**kwargs):
     Evaluate a set of parmeterised likelihood values
     """
     _kwargs = {}
-    for arg_name in ["input_file", "param_expr", "data_name", "outdir", 
-                     "outname", "cache", "save_log", "parallel", "verbosity"]:
+    for arg_name in ["input_file", "param_expr", "data_name", "outdir", "filter_expr",
+                     "exclude_expr", "outname", "cache", "save_log", "parallel", "verbosity"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
     _kwargs['config'] = kwargs
     

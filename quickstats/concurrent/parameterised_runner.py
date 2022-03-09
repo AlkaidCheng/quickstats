@@ -17,13 +17,16 @@ class ParameterisedRunner(AbstractRunner):
     
     def __init__(self, file_expr:Optional[str]=None,
                  param_expr:Optional[str]=None,
+                 filter_expr:Optional[str]=None,
+                 exclude_expr:Optional[str]=None,
                  parallel:int=-1, timed:bool=True,
                  save_log:bool=True, cache:bool=True,
                  verbosity:Optional[Union[int, str]]="INFO"):
         
         super().__init__(parallel=parallel, timed=timed, save_log=save_log,
                          cache=cache, verbosity=verbosity)
-        
+        self.filter_expr = filter_expr
+        self.exclude_expr = exclude_expr
         self._parser = ParamParser(file_expr, param_expr)
         self._param_points = None
         self.param_ind_kwargs = {}
@@ -34,7 +37,8 @@ class ParameterisedRunner(AbstractRunner):
         self._parser.setup(file_expr, param_expr)
         
     def get_param_points(self, input_path:str):
-        param_points = self.parser.get_param_points(input_path)
+        param_points = self.parser.get_param_points(input_path, filter_expr=self.filter_expr,
+                                                    exclude_expr=self.exclude_expr)
         return param_points
         
     def get_serialised_param_data(self, param_points:str, outdir:str="./", outname:str="{param_str}.json"):

@@ -73,9 +73,14 @@ class ExtendedRFile(AbstractObject):
         if self.tree_name is not None:
             self.set_tree(self.tree_name)
             
-        self._canvas = ROOT.TCanvas()
+        self._canvas = None
         self._cache  = []
         self._components = []
+        
+    def canvas_draw(self):
+        if not self.canvas:
+            self._canvas = ROOT.TCanvas()
+        self.canvas.Draw()
     
     def add_tree(self, tree_name:str):
         if tree_name in self._rdf_map:
@@ -96,7 +101,7 @@ class ExtendedRFile(AbstractObject):
     def validate(self):
         if self._rdf is None:
             raise RuntimeError("active tree not set")
-    
+            
     def get_Histo1D(self, name:str, n_bin:int, xmin:float, xmax:float, column:str, weight:Optional[str]=None,
                     title:Optional[str]=None, pyobject:bool=False, draw:bool=False, draw_option:Optional[str]=None):
         self.validate()
@@ -112,7 +117,7 @@ class ExtendedRFile(AbstractObject):
                 draw_option = ""
             r_th1.Draw(draw_option)
             self.add_cache(r_th1)
-            self.canvas.Draw()
+            self.canvas_draw()
         if pyobject:
             py_th1 = TH1(r_th1)
             return py_th1

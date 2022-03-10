@@ -186,3 +186,11 @@ def is_valid_file(fname:str):
         from quickstats.utils.root_utils import is_corrupt
         return not is_corrupt(fname)
     return (os.path.isfile(fname)) and (os.path.getsize(fname) > 0)
+
+def remove_list_duplicates(seq:List, keep_order:bool=True):
+    if keep_order:
+        seen = set()
+        seen_add = seen.add
+        return [x for x in seq if not (x in seen or seen_add(x))]
+    else:
+        return list(set(seq))

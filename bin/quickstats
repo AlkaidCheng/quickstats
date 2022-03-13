@@ -10,6 +10,7 @@ from quickstats.clis.limit_setting import limit_scan
 from quickstats.clis.processor_cli import process_rfile
 from quickstats.clis.likelihood_scan import likelihood_scan
 from quickstats.clis.likelihood_fit import likelihood_fit
+from quickstats.clis.workspace_building import build_xml_ws
 
 @click.group()
 def cli():
@@ -31,4 +32,5 @@ if __name__ == "__main__":
     cli.add_command(generate_standard_asimov)
     cli.add_command(inspect_rfile)
     cli.add_command(process_rfile)
+    cli.add_command(build_xml_ws)
     cli()

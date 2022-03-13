@@ -194,3 +194,17 @@ def remove_list_duplicates(seq:List, keep_order:bool=True):
         return [x for x in seq if not (x in seen or seen_add(x))]
     else:
         return list(set(seq))
+    
+def format_delimiter_enclosed_text(text:str, delimiter:str, width:int=10):
+    full_line_width = 2 * width + ( len(text) if (len(text) > 2 * width) else (2 * width) ) + 2
+    full_line = delimiter * full_line_width
+    line = delimiter * width
+    result = f"\n\t {full_line}\n"
+    if len(text) > 2 * width:
+        result += f"\t {line} {text} {line}\n"
+    else:
+        result += f"\t {line}{text.center(2*width+2)}{line}\n"
+    result += f"\t {full_line}\n"
+    return result
+        
+    

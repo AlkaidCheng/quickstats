@@ -1,4 +1,4 @@
-from typing import Union
+from typing import Union, Any
 
 import numpy as np
 
@@ -22,6 +22,13 @@ def is_integer(s:str):
     if s[0] in ('-', '+'):
         return s[1:].isdigit()
     return s.isdigit()
+
+def is_float(element: Any) -> bool:
+    try:
+        float(element)
+        return True
+    except ValueError:
+        return False
 
 def array_swap(arr1:np.ndarray, arr2:np.ndarray, indices):
     arr1[indices], arr2[indices] = arr2[indices], arr1[indices]

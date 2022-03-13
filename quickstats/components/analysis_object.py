@@ -69,7 +69,8 @@ class AnalysisObject(AbstractObject):
                 poi = self.model.get_poi(pname)
                 self.poi.add(poi)
                 true_poi_names.append(poi.GetName())
-            self.stdout.info('INFO: POIs set to {}'.format(", ".join([f"\"{name}\"" for name in true_poi_names])))
+            if true_poi_names:
+                self.stdout.info('INFO: POIs set to {}'.format(", ".join([f"\"{name}\"" for name in true_poi_names])))
         else:
             self.poi = self.model.get_poi(poi_name)
             if poi_name is not None:
@@ -142,12 +143,13 @@ class AnalysisObject(AbstractObject):
     def set_blind_range(self, blind_range:List[float], categories:Optional[List[str]]=None):
         self.model.create_blind_range(blind_range, categories)
         sideband_range_name = self.model.get_sideband_range_name()
-        self.minimizer.configure_nll(range=sideband_range_name, update=True)
+        self.minimizer.configure_nll(range=sideband_range_name, split_range=True, update=True)
         self._use_blind_range = True
         
     def unset_blind_range(self):
         self.minimizer.nll = None
         self.minimizer.nll_commands.pop("RangeWithName", None)
+        self.minimizer.nll_commands.pop("SplitRange", None)
         self.stdout.info("INFO: Blind range removed from list of  NLL commands. NLL is reset.")
         self._use_blind_range = False
         
@@ -159,7 +161,21 @@ class AnalysisObject(AbstractObject):
             else:
                 self.model.workspace.loadSnapshot(snapshot_name)
                 self.stdout.debug(f"DEBUG: Loaded snapshot \"{snapshot_name}\"")
-                
+    
+    def get_variables(self, name:str):
+        if name == "nuis":
+            variables = self.model.nuisance_parameters
+        elif name == "globs":
+            variables = self.model.global_observables
+        elif name == "core":
+            variables = ROOT.RooArgSet()
+            variables.add(self.model.nuisance_parameters)
+            variables.add(self.model.global_observables)
+            variables.add(self.model.pois)
+        else:
+            raise RuntimeError("unknown name for variable set")
+        return variables
+    
     def save_snapshot(self, snapshot_name:Optional[str]=None, 
                       variables:Optional[Union[ROOT.RooArgSet, str]]=None):
         if snapshot_name is not None:
@@ -167,10 +183,7 @@ class AnalysisObject(AbstractObject):
                 self.model.workspace.saveSnapshot(snapshot_name, self.model.workspace.allVars())
             else:
                 if isinstance(variables, str):
-                    if variables == "nuis":
-                        variables = self.model.nuisance_parameters
-                    elif variables == "globs":
-                        variables = self.model.global_observables
+                    variables = self.get_variables(variables)
                 self.model.workspace.saveSnapshot(snapshot_name, variables)
             self.stdout.debug(f"DEBUG: Saved snapshot \"{snapshot_name}\"")
         

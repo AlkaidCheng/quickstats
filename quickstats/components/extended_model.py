@@ -1391,12 +1391,19 @@ class ExtendedModel(AbstractObject):
             x = x[ind]
             y = dataset_values['weight'][mask][ind]
             default_bins = category_map[cat]['bins']
+            ghost  = False
             if np.all(y == 1.):
                 binned = False
             elif len(x) == default_bins:
                 binned = True
             else:
-                raise RuntimeError(f"detected dataset with invalid binning")
+                # check if the event with non-unity weight are from the ghost
+                y_with_ghost_removed = y[y > 1e-8]
+                if np.all(y_with_ghost_removed == 1.):
+                    binned = False
+                    ghost  = True
+                else:
+                    raise RuntimeError(f"detected dataset with invalid binning")
             bins = binnings[cat]['bins']
             if binned:
                 if  (bins != default_bins):
@@ -1406,11 +1413,19 @@ class ExtendedModel(AbstractObject):
                 distributions[cat]['y'] = y
             else:
                 bin_range = binnings[cat]['bin_range']
-                hist, bin_edges = np.histogram(x, bins=bins, range=(bin_range[0], bin_range[1]))
-                bin_centers = (bin_edges[1:] + bin_edges[:-1])/2
-                distributions[cat]['x'] = bin_centers
-                distributions[cat]['y'] = hist
-                bin_errors = TH1.GetPoissonError(hist)
+                if not ghost:
+                    hist, bin_edges = np.histogram(x, bins=bins, range=(bin_range[0], bin_range[1]))
+                    bin_centers = (bin_edges[1:] + bin_edges[:-1])/2
+                    distributions[cat]['x'] = bin_centers
+                    distributions[cat]['y'] = hist
+                else:
+                    ghost_idx = y < 1e-8
+                    hist, bin_edges = np.histogram(x[~ghost_idx], bins=bins, range=(bin_range[0], bin_range[1]))
+                    hist_g, _ = np.histogram(x[ghost_idx], bins=bins, range=(bin_range[0], bin_range[1]), weights=y[ghost_idx])
+                    bin_centers = (bin_edges[1:] + bin_edges[:-1])/2
+                    distributions[cat]['x'] = bin_centers
+                    distributions[cat]['y'] = hist + hist_g
+                bin_errors = TH1.GetPoissonError(distributions[cat]['y'])
                 distributions[cat]['yerrlo'] = bin_errors['lo']
                 distributions[cat]['yerrhi'] = bin_errors['hi']
         return distributions

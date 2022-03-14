@@ -149,11 +149,21 @@ class ExtendedMinimizer(AbstractObject):
         elif len(nll_commands) == 7:
             reduced_command_list = [i for i in nll_commands if i.GetName() != 'NumCPU']
             self.stdout.warning("WARNING: Maximum number (6) of NLL commands reached. "
-                                "Will removed `NumCPU` from the command list")
+                                "Will remove `NumCPU` from the command list")
             if len(reduced_command_list) <= 6:
                 nll = self.pdf.createNLL(dataset, *reduced_command_list)
             else:
                 raise RuntimeError("due to a bug in ROOT, nll can not have more than 6 arguments")
+        elif len(nll_commands) == 8:
+            reduced_command_list = [i for i in nll_commands if i.GetName() not in ['NumCPU', 'IntegrateBins']]
+            self.stdout.warning("WARNING: Maximum number (6) of NLL commands reached. "
+                                "Will remove `NumCPU` and `IntegrateBins` from the command list")
+            if len(reduced_command_list) <= 6:
+                nll = self.pdf.createNLL(dataset, *reduced_command_list)
+            else:
+                raise RuntimeError("due to a bug in ROOT, nll can not have more than 6 arguments")
+        else:
+            raise RuntimeError("due to a bug in ROOT, nll can not have more than 6 arguments")
         return nll
             
     def create_nll(self, nll_commands:List["ROOT.RooCmdArg"]=None, 
@@ -200,7 +210,7 @@ class ExtendedMinimizer(AbstractObject):
             commands.append(ROOT.RooFit.IntegrateBins(int_bin_precision))
         if constrain is not None:
             commands.append(ROOT.RooFit.Constrain(constrain))
-            self.stdout.warning("Use of `Constrain` option from createNLL is not recommended")
+            self.stdout.warning("WARNING: Use of `Constrain` option from createNLL is not recommended", "red")
         if global_observables is not None:
             commands.append(ROOT.RooFit.GlobalObservables(global_observables))
         command_dict = {}

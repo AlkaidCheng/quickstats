@@ -47,3 +47,34 @@ def score_distribution_plot(dfs:Dict[str, pd.DataFrame], hist_options:Dict[str, 
         for boundary in boundaries:
             ax.axvline(x=boundary, ymin=0, ymax=0.5, linestyle='--', color='k')
     return ax
+
+def score_distribution_plot_2D(dfs:Dict[str, pd.DataFrame], hist_options:Dict[str, Dict], 
+                            data_options:Optional[Dict[str, Dict]]=None,
+                            xbins:int=25, xmin:float=0, xmax:float=1, ybins:int=25, ymin:float=0,
+                            ymax:float=1, xscore_name:str='score', yscore_name:str='score', weight_name:str='weight',
+                            xlabel:str='NN Score 1', ylabel:str='NN Score 2', zlabel:str='Fraction of Events / bin',
+                            coordinates:Optional[List]=None, plot_styles:Optional[Dict]=None,
+                            analysis_label_options:Optional[Dict]=None):
+    styles = parse_styles(plot_styles)
+    ax = single_frame(styles=styles, analysis_label_options=analysis_label_options)
+    key = list(hist_options.keys())[0]
+    processes = hist_options[key]['processes']
+    hist_style     = hist_options[key].get('style', {})
+    if 'histtype' in hist_style:
+        hist_style.pop('histtype')
+    combined_df = pd.concat([dfs[process] for process in processes], ignore_index = True)
+    norm_weights = combined_df[weight_name]/combined_df[weight_name].sum()
+    h, x, y, image = ax.hist2d(x=combined_df[xscore_name], y=combined_df[yscore_name], bins=[xbins, ybins],
+                        range=[[xmin, xmax], [ymin, ymax]], weights=norm_weights, **hist_style, zorder=-5)
+    ax.xaxis.set_major_locator(MaxNLocator(steps=[10]))
+    ax.yaxis.set_major_locator(MaxNLocator(steps=[10]))
+    ax.set_xlim(xmin, xmax)
+    ax.set_ylim(ymin, ymax)
+    ax.set_xlabel(xlabel, **styles['xlabel'])
+    ax.set_ylabel(ylabel, **styles['ylabel'])
+    import matplotlib.pyplot as plt
+    plt.colorbar(image, ax=ax)
+    if coordinates is not None:
+        for coordinate in coordinates:
+            ax.axline(xy1=coordinate[0], xy2=coordinate[1], linestyle='--', color='k')
+    return ax

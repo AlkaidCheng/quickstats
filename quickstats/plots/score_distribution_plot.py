@@ -60,12 +60,14 @@ def score_distribution_plot_2D(dfs:Dict[str, pd.DataFrame], hist_options:Dict[st
     key = list(hist_options.keys())[0]
     processes = hist_options[key]['processes']
     hist_style     = hist_options[key].get('style', {})
-    if 'histtype' in hist_style:
-        hist_style.pop('histtype')
     combined_df = pd.concat([dfs[process] for process in processes], ignore_index = True)
     norm_weights = combined_df[weight_name]/combined_df[weight_name].sum()
     h, x, y, image = ax.hist2d(x=combined_df[xscore_name], y=combined_df[yscore_name], bins=[xbins, ybins],
-                        range=[[xmin, xmax], [ymin, ymax]], weights=norm_weights, **hist_style, zorder=-5)
+                        range=[[xmin, xmax], [ymin, ymax]], weights=norm_weights, **hist_style, zorder=-5, cmap='GnBu')
+    if coordinates is not None:
+        for coordinate in coordinates:
+            ax.plot([i[0] for i in coordinate], [i[1] for i in coordinate], 'r--')
+            print('xy', [i[0] for i in coordinate], [i[1] for i in coordinate])
     ax.xaxis.set_major_locator(MaxNLocator(steps=[10]))
     ax.yaxis.set_major_locator(MaxNLocator(steps=[10]))
     ax.set_xlim(xmin, xmax)
@@ -73,8 +75,5 @@ def score_distribution_plot_2D(dfs:Dict[str, pd.DataFrame], hist_options:Dict[st
     ax.set_xlabel(xlabel, **styles['xlabel'])
     ax.set_ylabel(ylabel, **styles['ylabel'])
     import matplotlib.pyplot as plt
-    plt.colorbar(image, ax=ax)
-    if coordinates is not None:
-        for coordinate in coordinates:
-            ax.axline(xy1=coordinate[0], xy2=coordinate[1], linestyle='--', color='k')
+    plt.colorbar(image, ax=ax, pad=0.02)
     return ax

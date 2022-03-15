@@ -11,7 +11,7 @@ from quickstats.plots.template import single_frame, parse_styles
 
 def score_distribution_plot(dfs:Dict[str, pd.DataFrame], hist_options:Dict[str, Dict], 
                             data_options:Optional[Dict[str, Dict]]=None,
-                            nbins:int=25, score_name:str='score', weight_name:str='weight',
+                            nbins:int=25, xmin:float=0, xmax:float=1, score_name:str='score', weight_name:str='weight',
                             xlabel:str='NN Score', ylabel:str='Fraction of Events / {bin_width}',
                             boundaries:Optional[List]=None, plot_styles:Optional[Dict]=None,
                             analysis_label_options:Optional[Dict]=None):
@@ -22,7 +22,7 @@ def score_distribution_plot(dfs:Dict[str, pd.DataFrame], hist_options:Dict[str, 
         hist_style     = hist_options[key].get('style', {})
         combined_df = pd.concat([dfs[process] for process in processes], ignore_index = True)
         norm_weights = combined_df[weight_name]/combined_df[weight_name].sum()
-        y, x, _ = ax.hist(combined_df[score_name], nbins, weights=norm_weights, **hist_style,
+        y, x, _ = ax.hist(combined_df[score_name], nbins, range=(xmin, xmax), weights=norm_weights, **hist_style,
                           zorder=-5)
     if data_options is not None:
         for key in data_options:
@@ -35,7 +35,7 @@ def score_distribution_plot(dfs:Dict[str, pd.DataFrame], hist_options:Dict[str, 
             ax.errorbar(bin_centers, y, yerr=y**0.5, **errorbar_style)
     ax.yaxis.set_major_locator(MaxNLocator(prune='lower', steps=[10]))
     ax.xaxis.set_major_locator(MaxNLocator(steps=[10]))
-    ax.set_xlim(0, 1)
+    ax.set_xlim(xmin, xmax)
     bin_width = 1/nbins
     ax.set_xlabel(xlabel, **styles['xlabel'])
     ax.set_ylabel(ylabel.format(bin_width=bin_width), **styles['ylabel'])

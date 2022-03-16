@@ -60,12 +60,16 @@ def score_distribution_plot_2D(dfs:Dict[str, pd.DataFrame], hist_options:Dict[st
     ax = single_frame(styles=styles, analysis_label_options=analysis_label_options)
     key = list(hist_options.keys())[0]
     processes = hist_options[key]['processes']
-    hist_style     = hist_options[key].get('style', {})
+    hist_style = hist_options[key].get('style_2D', {})
+    if hist_style.pop('logz', False):
+        log_scale = colors.LogNorm()
+    else:
+        log_scale = colors.Normalize()
     combined_df = pd.concat([dfs[process] for process in processes], ignore_index = True)
     norm_weights = combined_df[weight_name]/combined_df[weight_name].sum()
     h, x, y, image = ax.hist2d(x=combined_df[xscore_name], y=combined_df[yscore_name], bins=[xbins, ybins],
                         range=[[xmin, xmax], [ymin, ymax]], weights=norm_weights, **hist_style, 
-                        norm=(colors.LogNorm() if logz else colors.Normalize()), zorder=-5, cmap='GnBu')
+                        norm=log_scale, zorder=-5)
     if coordinates is not None:
         for coordinate in coordinates:
             ax.plot([i[0] for i in coordinate], [i[1] for i in coordinate], 'r--')

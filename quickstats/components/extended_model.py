@@ -1357,18 +1357,18 @@ class ExtendedModel(AbstractObject):
             binnings[category] = {}
             bin_range = category_map[category]['bin_range']
             if bins is None:
-                bins = category_map[category]['bins']
+                _bins = category_map[category]['bins']
             elif isinstance(bins, dict):
-                bins = bins.get(category, None)
-                if bins is None:
+                _bins = bins.get(category, None)
+                if _bins is None:
                     raise RuntimeError(f"binning not specified for the category \"{category}\"")
             elif isinstance(bins, int):
-                bins = bins
+                _bins = bins
             else:
                 raise RuntimeError(f"invalid binning format: {bins}")
-            bin_width = round((bin_range[1] - bin_range[0]) / bins, 8)
+            bin_width = round((bin_range[1] - bin_range[0]) / _bins, 8)
             binnings[category]['bin_range'] = bin_range
-            binnings[category]['bins'] = bins
+            binnings[category]['bins'] = _bins
             binnings[category]['bin_width'] = bin_width
         return binnings
     

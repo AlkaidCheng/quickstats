@@ -3,6 +3,7 @@ from typing import Optional, Union, Dict, List
 import pandas as pd
 import numpy as np
 
+from matplotlib import colors
 from matplotlib.ticker import MaxNLocator
 from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon
@@ -53,7 +54,7 @@ def score_distribution_plot_2D(dfs:Dict[str, pd.DataFrame], hist_options:Dict[st
                             xbins:int=25, xmin:float=0, xmax:float=1, ybins:int=25, ymin:float=0,
                             ymax:float=1, xscore_name:str='score', yscore_name:str='score', weight_name:str='weight',
                             xlabel:str='NN Score 1', ylabel:str='NN Score 2', zlabel:str='Fraction of Events / bin',
-                            coordinates:Optional[List]=None, plot_styles:Optional[Dict]=None,
+                            logz:bool=False, coordinates:Optional[List]=None, plot_styles:Optional[Dict]=None,
                             analysis_label_options:Optional[Dict]=None):
     styles = parse_styles(plot_styles)
     ax = single_frame(styles=styles, analysis_label_options=analysis_label_options)
@@ -63,11 +64,11 @@ def score_distribution_plot_2D(dfs:Dict[str, pd.DataFrame], hist_options:Dict[st
     combined_df = pd.concat([dfs[process] for process in processes], ignore_index = True)
     norm_weights = combined_df[weight_name]/combined_df[weight_name].sum()
     h, x, y, image = ax.hist2d(x=combined_df[xscore_name], y=combined_df[yscore_name], bins=[xbins, ybins],
-                        range=[[xmin, xmax], [ymin, ymax]], weights=norm_weights, **hist_style, zorder=-5, cmap='GnBu')
+                        range=[[xmin, xmax], [ymin, ymax]], weights=norm_weights, **hist_style, 
+                        norm=(colors.LogNorm() if logz else colors.Normalize()), zorder=-5, cmap='GnBu')
     if coordinates is not None:
         for coordinate in coordinates:
             ax.plot([i[0] for i in coordinate], [i[1] for i in coordinate], 'r--')
-            print('xy', [i[0] for i in coordinate], [i[1] for i in coordinate])
     ax.xaxis.set_major_locator(MaxNLocator(steps=[10]))
     ax.yaxis.set_major_locator(MaxNLocator(steps=[10]))
     ax.set_xlim(xmin, xmax)

@@ -54,7 +54,7 @@ def score_distribution_plot_2D(dfs:Dict[str, pd.DataFrame], hist_options:Dict[st
                             xbins:int=25, xmin:float=0, xmax:float=1, ybins:int=25, ymin:float=0,
                             ymax:float=1, xscore_name:str='score', yscore_name:str='score', weight_name:str='weight',
                             xlabel:str='NN Score 1', ylabel:str='NN Score 2', zlabel:str='Fraction of Events / bin',
-                            logz:bool=False, coordinates:Optional[List]=None, plot_styles:Optional[Dict]=None,
+                            coordinates:Optional[List]=None, plot_styles:Optional[Dict]=None,
                             analysis_label_options:Optional[Dict]=None):
     styles = parse_styles(plot_styles)
     ax = single_frame(styles=styles, analysis_label_options=analysis_label_options)

@@ -70,6 +70,7 @@ def likelihood_fit(**kwargs):
     for arg_name in ["filename", "data_name", "verbosity"]:
         _init_kwargs[arg_name] = kwargs.pop(arg_name)
     _init_kwargs['config'] = kwargs
+    _init_kwargs['poi_name'] = []
     from quickstats.components import AnalysisBase   
     if _kwargs['save_log']:
         from quickstats.concurrent.logging import standard_log
@@ -135,6 +136,12 @@ def likelihood_fit(**kwargs):
               help='Path to the input workspace file.')
 @click.option('-o', '--basename', default='NP_correlation_matrix', show_default=True,
               help='Base name of the output.')
+@click.option('--select', default=None, show_default=True,
+              help='Select specific NPs to be stored in the final output (for json and plot only). '
+                   'Use comma to separate the selection (wild card is supported).')
+@click.option('--remove', default=None, show_default=True,
+              help='Select specific NPs to be removed in the final output (for json and plot only). '
+                   'Use comma to separate the selection (wild card is supported).')
 @click.option('--save_plot/--no_save_plot', default=True, show_default=True,
               help='Save NP correlation matrix as a plot in pdf format')
 @click.option('--save_json/--no_save_json', default=False, show_default=True,
@@ -191,12 +198,13 @@ def np_correlation(**kwargs):
     """
     _kwargs = {}
     for arg_name in ["basename", "save_plot", "save_json", "save_root",
-                     "plot_style"]:
+                     "plot_style", "select", "remove"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
     _init_kwargs = {}
     for arg_name in ["filename", "data_name", "verbosity"]:
         _init_kwargs[arg_name] = kwargs.pop(arg_name)
     _init_kwargs['config'] = kwargs
+    _init_kwargs['poi_name'] = []
     from quickstats.components import AnalysisBase   
     analysis = AnalysisBase(**_init_kwargs)
     analysis.nll_fit(mode=3)
@@ -209,8 +217,14 @@ def np_correlation(**kwargs):
         correlation_hist.SaveAs(outname)
         print(f"INFO: Saved correlation histogram to `{outname}`")
         correlation_hist.Delete()
+    from quickstats.utils.common_utils import filter_by_wildcards
     if _kwargs['save_json'] or _kwargs['save_plot']:
         df = get_correlation_matrix(fit_result, lib='pandas')
+        labels = list(df.columns)
+        selected = filter_by_wildcards(labels, _kwargs['select'])
+        selected = filter_by_wildcards(selected, _kwargs['remove'], exclusion=True)
+        to_drop = list(set(labels) - set(selected))
+        df = df.drop(to_drop, axis=0).drop(to_drop, axis=1)
         if _kwargs['save_json']:
             data = df.to_dict()
             outname = basename + ".json"

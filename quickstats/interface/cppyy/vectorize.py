@@ -50,6 +50,21 @@ np_type_str_maps = {
     np.dtype('int32'): "int"
 }
 
+typecode_to_np_type_maps = {
+    'b': np.dtype('byte'),
+    'B': np.dtype('ubyte'),
+    'h': np.dtype('short'),
+    'H': np.dtype('ushort'),
+    'i': np.dtype('intc'),
+    'I': np.dtype('uintc'),
+    'l': np.dtype('int32'),
+    'L': np.dtype('uint'),
+    'q': np.dtype('int64'),
+    'Q': np.dtype('ulonglong'),
+    'f': np.dtype('float32'),
+    'd': np.dtype('float64')
+}
+
 def as_vector(data:np.ndarray):
     if data.ndim != 1:
         raise ValueError("data must be 1D array")
@@ -78,3 +93,17 @@ def as_np_array(vec:cppyy.gbl.std.vector):
     if vec.value_type == 'std::string':
         return np.array([str(v) for v in vec])
     return np.array(vec.data())
+
+def c_array_to_np_array(arr:"cppyy.LowLevelView", size:int, shape=None, copy:bool=True):
+    if not hasattr(arr, 'typecode'):
+        raise RuntimeError(f"input must be an instance of cppyy.LowLevelView")
+    np_type = typecode_to_np_type_maps.get(arr.typecode, None)
+    if not np_type:
+        raise RuntimeError(f"unsupported typecode \"{arr.typecode}\"")
+    arr.reshape((size,))
+    np_arr = np.frombuffer(arr, dtype=np_type, count=size)
+    if shape is not None:
+        return np_arr.reshape(shape)
+    if copy:
+        return np.array(np_arr)
+    return np_arr

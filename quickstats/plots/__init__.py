@@ -10,6 +10,7 @@ from .upper_limit_2D_plot import UpperLimit2DPlot
 from .upper_limit_benchmark_plot import UpperLimitBenchmarkPlot
 from .likelihood_1D_plot import Likelihood1DPlot
 from .pdf_distribution_plot import PdfDistributionPlot
+from .correlation_plot import CorrelationPlot
 
 from matplotlib import style, colors
 

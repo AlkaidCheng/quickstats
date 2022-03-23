@@ -1,4 +1,5 @@
 import os
+import json
 import click
 
 @click.command(name='likelihood_fit')
@@ -128,3 +129,98 @@ def likelihood_fit(**kwargs):
             outpath = os.path.join(outdir, f"{np_name}.json")
             with open(outpath, "w") as outfile:
                 json.dump({"nuis": data}, outfile, indent=2)
+                
+@click.command(name='np_correlation')
+@click.option('-i', '--input_file', "filename", required=True, 
+              help='Path to the input workspace file.')
+@click.option('-o', '--basename', default='NP_correlation_matrix', show_default=True,
+              help='Base name of the output.')
+@click.option('--save_plot/--no_save_plot', default=True, show_default=True,
+              help='Save NP correlation matrix as a plot in pdf format')
+@click.option('--save_json/--no_save_json', default=False, show_default=True,
+              help='Save NP correlation matrix as a json file')
+@click.option('--save_root/--no_save_root', default=False, show_default=True,
+              help='Save NP correlation matrix as a 2D histogram in a root file')
+@click.option('--plot_style', default="default", show_default=True,
+              help='Plot style if save_plot is enabled. Choose between \"default\" and '
+                   f'\"viridis\". Alternatively, a path to a yaml config file can be used')
+@click.option('-w', '--workspace', 'ws_name', default=None, show_default=True,
+              help='Name of workspace. Auto-detect by default.')
+@click.option('-m', '--model_config', 'mc_name', default=None, show_default=True,
+              help='Name of model config. Auto-detect by default.')
+@click.option('-d', '--data', 'data_name', default='combData', show_default=True,
+              help='Name of dataset.')
+@click.option('-s', '--snapshot', 'snapshot_name', default=None, show_default=True,
+              help='Name of initial snapshot')
+@click.option('-r', '--profile', 'profile_param', default="", show_default=True,
+              help='Parameters to profile')
+@click.option('-f', '--fix', 'fix_param', default="", show_default=True,
+              help='Parameters to fix')
+@click.option('--constrain/--no-constrain', 'constrain_nuis', default=True, show_default=True,
+              help='Use constrained NLL (i.e. include systematics)')
+@click.option('-t', '--minimizer_type', default="Minuit2", show_default=True,
+              help='Minimizer type')
+@click.option('-a', '--minimizer_algo', default="Migrad", show_default=True,
+              help='Minimizer algorithm')
+@click.option('-c', '--num_cpu', type=int, default=1, show_default=True,
+              help='Number of CPUs to use per parameter')
+@click.option('-e', '--eps', type=float, default=1.0, show_default=True,
+              help='Convergence criterium')
+@click.option('--strategy', type=int, default=1, show_default=True,
+              help='Default minimization strategy')
+@click.option('--print_level', type=int, default=-1, show_default=True,
+              help='Minimizer print level')
+@click.option('--fix-cache/--no-fix-cache', default=True, show_default=True,
+              help='Fix StarMomentMorph cache')
+@click.option('--fix-multi/--no-fix-cache',  default=True, show_default=True,
+              help='Fix MultiPdf level 2')
+@click.option('--max_calls', type=int, default=-1, show_default=True,
+              help='Maximum number of function calls')
+@click.option('--max_iters', type=int, default=-1, show_default=True,
+              help='Maximum number of Minuit iterations')
+@click.option('--optimize', type=int, default=2, show_default=True,
+              help='Optimize constant terms')
+@click.option('--offset/--no-offset', default=True, show_default=True,
+              help='Offset likelihood')
+@click.option('-v', '--verbosity', default='INFO', show_default=True,
+              type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
+              help='Verbosity level.')
+def np_correlation(**kwargs):
+    """
+    Evaluate post-fit NP correlation matrix
+    """
+    _kwargs = {}
+    for arg_name in ["basename", "save_plot", "save_json", "save_root",
+                     "plot_style"]:
+        _kwargs[arg_name] = kwargs.pop(arg_name)
+    _init_kwargs = {}
+    for arg_name in ["filename", "data_name", "verbosity"]:
+        _init_kwargs[arg_name] = kwargs.pop(arg_name)
+    _init_kwargs['config'] = kwargs
+    from quickstats.components import AnalysisBase   
+    analysis = AnalysisBase(**_init_kwargs)
+    analysis.nll_fit(mode=3)
+    fit_result = analysis.roofit_result
+    basename = os.path.splitext(_kwargs['basename'])[0]
+    from quickstats.utils.roofit_utils import get_correlation_matrix
+    if _kwargs['save_root']:
+        correlation_hist = get_correlation_matrix(fit_result, lib="root")
+        outname = basename + ".root"
+        correlation_hist.SaveAs(outname)
+        print(f"INFO: Saved correlation histogram to `{outname}`")
+    if _kwargs['save_json'] or _kwargs['save_plot']:
+        df = get_correlation_matrix(fit_result, lib='pandas')
+        if _kwargs['save_json']:
+            data = df.to_dict()
+            outname = basename + ".json"
+            with open(outname, "w") as out:
+                json.dump(data, out, indent=2)
+            print(f"INFO: Saved correlation data to `{outname}`")
+        if _kwargs['save_plot']:
+            import matplotlib.pyplot as plt
+            from quickstats.plots import CorrelationPlot
+            plotter = CorrelationPlot(df)
+            ax = plotter.draw_style(_kwargs['plot_style'])
+            outname = basename + ".pdf"
+            plt.savefig(outname, bbox_inches="tight")
+            print(f"INFO: Saved correlation plot to `{outname}`")

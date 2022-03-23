@@ -84,3 +84,6 @@ def str_encode_value(val, n_digit=None, formatted=True):
 def str_decode_value(val_str):
     val = float(val_str.replace('p','.').replace('n','-'))
     return val
+
+def is_nan_or_inf(value):
+    return np.isnan(value) or np.isinf(value)

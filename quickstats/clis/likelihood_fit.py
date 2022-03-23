@@ -208,6 +208,7 @@ def np_correlation(**kwargs):
         outname = basename + ".root"
         correlation_hist.SaveAs(outname)
         print(f"INFO: Saved correlation histogram to `{outname}`")
+        correlation_hist.Delete()
     if _kwargs['save_json'] or _kwargs['save_plot']:
         df = get_correlation_matrix(fit_result, lib='pandas')
         if _kwargs['save_json']:

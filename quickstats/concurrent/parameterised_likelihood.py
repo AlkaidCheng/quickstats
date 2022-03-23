@@ -91,7 +91,8 @@ class ParameterisedLikelihood(ParameterisedRunner):
                 return fit_result['uncond_fit']['nll']
             elif mode == 2:
                 return fit_result['cond_fit']['nll']
-        except:
+        except Exception as e:
+            sys.stdout.write(f"{e}\n")
             return None
         
     def get_cache_dir(self):

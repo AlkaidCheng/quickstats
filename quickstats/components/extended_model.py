@@ -1093,7 +1093,7 @@ class ExtendedModel(AbstractObject):
             else:
                 raise ValueError(f"unsupported constraint option: {constraint_option}")
             if isinstance(nll_options, dict):
-                minimizer.configure_nll(all_nuis, all_globs, **nll_options)
+                minimizer.configure_nll(None, all_globs, **nll_options)
             elif isinstance(nll_options, list):
                 minimizer.set_nll_commands(nll_options)
             else:
@@ -1117,7 +1117,7 @@ class ExtendedModel(AbstractObject):
         # match values of global observables to the corresponding NPs
         if modify_globs:
             self.match_globs()
-        
+
         if poi:
             if do_fit:
                 ws.saveSnapshot(con_glob_name.format(mu=pretty_value(poi_profile)), all_globs)
@@ -1394,19 +1394,21 @@ class ExtendedModel(AbstractObject):
             ghost  = False
             if np.all(y == 1.):
                 binned = False
-            elif len(x) == default_bins:
-                binned = True
             else:
                 # check if the event with non-unity weight are from the ghost
                 y_with_ghost_removed = y[y > 1e-8]
                 if np.all(y_with_ghost_removed == 1.):
                     binned = False
                     ghost  = True
+                elif len(x) == default_bins:
+                    binned = True
                 else:
                     raise RuntimeError(f"detected dataset with invalid binning")
             bins = binnings[cat]['bins']
             if binned:
                 if  (bins != default_bins):
+                    from pdb import set_trace
+                    set_trace()
                     raise RuntimeError(f"cannot change binning of binned dataset ({dataset.GetName()}, cat = {cat}): "
                                        f"original binning = {default_bins}, requested binning = {bins}")
                 distributions[cat]['x'] = x

@@ -39,6 +39,8 @@ import click
               help='Number of CPUs to use per parameter')
 @click.option('-e', '--eps', type=float, default=1.0, show_default=True,
               help='Convergence criterium')
+@click.option('--retry', type=int, default=0, show_default=True,
+              help='Maximum number of retries upon a failed fit')
 @click.option('--strategy', type=int, default=1, show_default=True,
               help='Default minimization strategy')
 @click.option('--print_level', type=int, default=-1, show_default=True,

@@ -272,7 +272,7 @@ class ExtendedMinimizer(AbstractObject):
             self.create_nll()
         else:
             self.nll = nll
-        
+
         if self.cond_set.size() > 0:
             attached_set = self.nll.getVariables()
             for cond in self.cond_set:

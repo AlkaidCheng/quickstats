@@ -205,7 +205,7 @@ class ExtendedMinimizer(AbstractObject):
         if ('split_range' in kwargs) and (kwargs['split_range']):
             commands.append(ROOT.RooFit.SplitRange())
         if ('batch_mode' in kwargs) and hasattr(ROOT.RooFit, "BatchMode"):
-            commands.append(ROOT.RooFit.BatchMode(batch_mode))
+            commands.append(ROOT.RooFit.BatchMode(kwargs['batch_mode']))
         if ('int_bin_precision' in kwargs) and hasattr(ROOT.RooFit, "IntegrateBins"):
             commands.append(ROOT.RooFit.IntegrateBins(int_bin_precision))
         if constrain is not None:

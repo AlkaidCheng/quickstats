@@ -113,9 +113,9 @@ class AnalysisObject(AbstractObject):
             if conditional_obs:
                 nll_commands.append(ROOT.RooFit.ConditionalObservables(conditional_obs))
             #nll_commands.append(ROOT.RooFit.ExternalConstraints(ROOT.RooArgSet()))
-        if hasattr(ROOT.RooFit, "BatchMode"):
+        if (hasattr(ROOT.RooFit, "BatchMode")):
             nll_commands.append(ROOT.RooFit.BatchMode(batch_mode))
-        if hasattr(ROOT.RooFit, "IntegrateBins"):
+        if (hasattr(ROOT.RooFit, "IntegrateBins")):
             nll_commands.append(ROOT.RooFit.IntegrateBins(int_bin_precision))
         minimizer_options = {
             'minimizer_type'   : minimizer_type,

@@ -220,6 +220,16 @@ class RooProcDefine(RooProcRDFAction):
         rdf_next = rdf.Define(name, expression)
         return rdf_next
     
+class RooProcRedefine(RooProcDefine):
+    
+    def _execute(self, rdf, **params):
+        name = params['name']
+        expression = params['expression']
+        if not hasattr(rdf, "Redefine"):
+            raise RuntimeError("RDF.Redefine action requires ROOT version >= 6.26/00")
+        rdf_next = rdf.Redefine(name, expression)
+        return rdf_next
+    
 class RooProcFilter(RooProcRDFAction):
     def __init__(self, expression:str, name:Optional[str]=None):
         super().__init__(expression=expression,
@@ -433,6 +443,7 @@ ACTION_MAP = {
     'ALIAS': RooProcAlias,
     'SAFEALIAS': RooProcSafeAlias,
     'DEFINE': RooProcDefine,
+    'REDEFINE': RooProcRedefine,
     'FILTER': RooProcFilter,
     'SAVE': RooProcSave,
     'REPORT': RooProcReport,

@@ -5,6 +5,7 @@ import glob
 import builtins
 from contextlib import contextmanager
 
+import setuptools
 from setuptools import setup, Extension
 from setuptools.command.build_ext import build_ext as _build_ext
 from setuptools.command.install import install as _install

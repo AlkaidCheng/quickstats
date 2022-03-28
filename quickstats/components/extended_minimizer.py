@@ -208,7 +208,7 @@ class ExtendedMinimizer(AbstractObject):
         if ('batch_mode' in kwargs) and hasattr(ROOT.RooFit, "BatchMode"):
             commands.append(ROOT.RooFit.BatchMode(kwargs['batch_mode']))
         if ('int_bin_precision' in kwargs) and hasattr(ROOT.RooFit, "IntegrateBins"):
-            commands.append(ROOT.RooFit.IntegrateBins(int_bin_precision))
+            commands.append(ROOT.RooFit.IntegrateBins(kwargs['int_bin_precision']))
         if constrain is not None:
             commands.append(ROOT.RooFit.Constrain(constrain))
             self.stdout.warning("WARNING: Use of `Constrain` option from createNLL is not recommended", "red")

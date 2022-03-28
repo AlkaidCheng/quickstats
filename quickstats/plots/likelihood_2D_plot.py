@@ -13,7 +13,7 @@ class Likelihood2DPlot(AbstractPlot):
         'sigma_levels': ('1sigma', '2sigma', '3sigma'),
         'sigma_pos': 0.93,
         'sigma_names': ('1 $\sigma$', '2 $\sigma$', '3 $\sigma$'),
-        'sigma_colors': ("b","r",  "g"),
+        'sigma_colors': ("hh:darkblue", "#F2385A", "#FDC536"),
         'highlight_styles': {
             'linewidth' : 0,
             'marker' : '*',
@@ -60,7 +60,7 @@ class Likelihood2DPlot(AbstractPlot):
     def draw_single_data(self, ax, data:pd.DataFrame, 
                          styles:Optional[Dict]=None,
                          xattrib:str='klambda', yattrib:str='k2v', zattrib:str='nll'):
-        colors = ['k'] + list(self.config['sigma_colors'][::-1]) # ax.contour takes colors in ascending order
+        colors = ['k'] + list(self.config['sigma_colors']) # ax.contour takes colors in ascending order
         levels = [0] + [self.likelihood_label_threshold[key][1] for key in self.config['sigma_levels']]
         x = data[xattrib]
         y = data[yattrib]
@@ -69,9 +69,9 @@ class Likelihood2DPlot(AbstractPlot):
         X, Y = np.meshgrid(X_unique, Y_unique)
         Z = self.data_map.pivot_table(index=xattrib, columns=yattrib, values=zattrib).T.values - self.data_map[zattrib].min()
 
-        cp = ax.contour(X, Y, Z, levels=levels, colors=colors)
+        cp = ax.contour(X, Y, Z, levels=levels, colors=colors, linewidths=2)
         ax.clabel(cp, inline=True, fontsize=10)
-        custom_handles = [Line2D([0], [0], color=color, lw=1, label=self.likelihood_label_threshold[key][0]) for color, key in zip(self.config['sigma_colors'][::-1], self.config['sigma_levels'])]
+        custom_handles = [Line2D([0], [0], color=color, lw=2, label=self.likelihood_label_threshold[key][0]) for color, key in zip(self.config['sigma_colors'], self.config['sigma_levels'])]
         ax.legend(handles=custom_handles, **self.styles['legend'])
         handles, labels = ax.get_legend_handles_labels()
         self.update_legend_handles(handles)

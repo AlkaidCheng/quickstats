@@ -11,7 +11,6 @@ import fnmatch
 from typing import List, Optional, Union, Dict, Set
 
 import numpy as np
-import pandas as pd
 
 import ROOT
 
@@ -110,7 +109,7 @@ class ExtendedModel(AbstractObject):
     
     @semistaticmethod
     def load_extension(self):
-        for extension in ['RooTwoSidedCBShape', 'FlexibleInterpVarMkII']:
+        for extension in ['RooTwoSidedCBShape', 'FlexibleInterpVarMkII', 'ResponseFunction']:
             result = load_macro(extension)
             if (result is not None) and hasattr(ROOT, extension):
                 self.stdout.info(f'INFO: Loaded extension module "{extension}"')
@@ -1582,6 +1581,7 @@ class ExtendedModel(AbstractObject):
         return None
     
     def as_dataframe(self, variable_type:str):
+        import pandas as pd
         if variable_type == "pois":
             vcollection = self.pois
         elif variable_type == "nuisance_parameters":

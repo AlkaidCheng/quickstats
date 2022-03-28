@@ -1,7 +1,5 @@
 from typing import Union, Optional, Dict, List
 
-import pandas as pd
-
 import ROOT
 
 def copy_attributes(source:"ROOT.RooAbsArg", target:"ROOT.RooAbsArg"):
@@ -24,6 +22,7 @@ def get_variable_attributes(variable:ROOT.RooRealVar):
     return attributes
 
 def variable_collection_to_dataframe(var_collection:Union[list, ROOT.RooArgSet, ROOT.RooArgSet]):
+    import pandas as pd
     data = []
     for variable in var_collection:
         attributes = get_variable_attributes(variable)

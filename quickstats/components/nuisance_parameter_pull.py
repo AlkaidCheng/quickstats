@@ -11,7 +11,6 @@ import fnmatch
 from itertools import repeat
 from typing import List, Optional
 
-import uproot
 import numpy as np
 
 from quickstats.components import ExtendedModel, ExtendedMinimizer
@@ -322,6 +321,7 @@ class NuisanceParameterPull(object):
         
     @staticmethod
     def parse_root_result(fname):
+        import uproot
         with uproot.open(fname) as file:
             result = root_utils.uproot_to_dict(file)
         return result

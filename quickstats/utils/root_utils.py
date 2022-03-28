@@ -1,7 +1,6 @@
 from typing import Optional, Dict, List, Union
 import os
 import time
-from six import string_types
 
 import numpy as np
 
@@ -87,6 +86,8 @@ def uproot_to_dict(file):
     return result
     
 def get_leaf_type_str(data):
+    from six import string_types
+    
     type_str = None
     data_type = None
 

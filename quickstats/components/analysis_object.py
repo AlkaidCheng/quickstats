@@ -104,19 +104,20 @@ class AnalysisObject(AbstractObject):
         
         minimizer = ExtendedMinimizer("Minimizer", self.model.pdf, self.model.data, verbosity=verbosity)
         
-        nll_commands = [ROOT.RooFit.NumCPU(num_cpu, 3), 
-                        ROOT.RooFit.Offset(offset)]
-        if (constrain_nuis and self.model.nuisance_parameters):
-            #nll_commands.append(ROOT.RooFit.Constrain(self.model.nuisance_parameters))
-            nll_commands.append(ROOT.RooFit.GlobalObservables(self.model.global_observables))
+        nll_options = {
+            "num_cpu": num_cpu,
+            "offset": offset,
+            "batch_mode": batch_mode,
+            "int_bin_precision": int_bin_precision
+        }
+        if constrain_nuis:
+            nll_options['constrain'] = self.model.nuisance_parameters
+            nll_options['global_observables'] = self.model.global_observables
             conditional_obs = self.model.model_config.GetConditionalObservables()
             if conditional_obs:
-                nll_commands.append(ROOT.RooFit.ConditionalObservables(conditional_obs))
+                nll_options['conditional_observables'] = conditional_obs
             #nll_commands.append(ROOT.RooFit.ExternalConstraints(ROOT.RooArgSet()))
-        if (hasattr(ROOT.RooFit, "BatchMode")):
-            nll_commands.append(ROOT.RooFit.BatchMode(batch_mode))
-        if (hasattr(ROOT.RooFit, "IntegrateBins")):
-            nll_commands.append(ROOT.RooFit.IntegrateBins(int_bin_precision))
+        
         minimizer_options = {
             'minimizer_type'   : minimizer_type,
             'minimizer_algo'   : minimizer_algo,
@@ -132,9 +133,11 @@ class AnalysisObject(AbstractObject):
             'timer'            : timer
         }
 
-        minimizer.configure(nll_commands=nll_commands, **minimizer_options)
-        
+        minimizer.configure(**minimizer_options)
+        minimizer.configure_nll(**nll_options)
         self.minimizer = minimizer
+        self.nll_options = nll_options
+        self.minimizer_options = minimizer_options
     
     def set_data(self, data_name:str='combData'):
         data = self.model.workspace.data(data_name)

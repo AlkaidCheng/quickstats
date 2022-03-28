@@ -194,7 +194,8 @@ class ExtendedMinimizer(AbstractObject):
             if self.config['max_iters'] != -1:
                 self.minimizer.setMaxIterations(self.config['max_iters'])
     
-    def construct_nll_commands(self, constrain=None, global_observables=None, **kwargs):
+    def construct_nll_commands(self, constrain=None, global_observables=None, 
+                               conditional_observables=None, **kwargs):
         commands = []
         if 'num_cpu' in kwargs:
             commands.append(ROOT.RooFit.NumCPU(kwargs['num_cpu'], 3))
@@ -213,6 +214,8 @@ class ExtendedMinimizer(AbstractObject):
             self.stdout.warning("WARNING: Use of `Constrain` option from createNLL is not recommended", "red")
         if global_observables is not None:
             commands.append(ROOT.RooFit.GlobalObservables(global_observables))
+        if conditional_observables is not None:
+            commands.append(ROOT.RooFit.ConditionalObservables(conditional_observables))
         command_dict = {}
         for command in commands:
             command_dict[command.GetName()] = command
@@ -229,9 +232,11 @@ class ExtendedMinimizer(AbstractObject):
             command_dict[command.GetName()] = command
         self.nll_commands = command_dict
         
-    def configure_nll(self, constrain=None, global_observables=None, update:bool=False, **kwargs):
+    def configure_nll(self, constrain=None, global_observables=None, conditional_observables=None, 
+                      update:bool=False, **kwargs):
         command_dict = self.construct_nll_commands(constrain=constrain, 
                                                    global_observables=global_observables,
+                                                   conditional_observables=conditional_observables,
                                                    **kwargs)
         if update:
             self.nll_commands.update(command_dict)

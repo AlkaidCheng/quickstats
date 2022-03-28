@@ -26,7 +26,7 @@ class AsimovHandler(AnalysisBase):
                          config=minimizer_config, verbosity=verbosity)
         self.range_name = range_name
         self.initialize()
-    
+
     def initialize(self):
         self.core_variables = self.get_variables("core")
         self.save_snapshot(self._DEFAULTS_['raw'], self.core_variables)

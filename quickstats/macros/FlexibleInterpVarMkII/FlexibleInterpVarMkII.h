@@ -15,6 +15,7 @@
 #include "RooAbsPdf.h"
 #include "RooRealProxy.h"
 #include "RooListProxy.h"
+#include "TIterator.h"
 #include <vector>
 #include <ostream>
 

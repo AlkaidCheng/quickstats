@@ -1093,7 +1093,7 @@ class ExtendedModel(AbstractObject):
             else:
                 raise ValueError(f"unsupported constraint option: {constraint_option}")
             if isinstance(nll_options, dict):
-                minimizer.configure_nll(None, all_globs, **nll_options)
+                minimizer.configure_nll(**nll_options)
             elif isinstance(nll_options, list):
                 minimizer.set_nll_commands(nll_options)
             else:

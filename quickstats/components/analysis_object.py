@@ -136,8 +136,8 @@ class AnalysisObject(AbstractObject):
         minimizer.configure(**minimizer_options)
         minimizer.configure_nll(**nll_options)
         self.minimizer = minimizer
-        self.nll_options = nll_options
-        self.minimizer_options = minimizer_options
+        self.default_nll_options = nll_options
+        self.default_minimizer_options = minimizer_options
     
     def set_data(self, data_name:str='combData'):
         data = self.model.workspace.data(data_name)

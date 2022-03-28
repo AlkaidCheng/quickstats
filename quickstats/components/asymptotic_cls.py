@@ -466,8 +466,8 @@ class AsymptoticCLs(AnalysisObject):
         asimov_data_n = self.model.generate_asimov(self.poi.GetName(), poi_val=n_times_sigma,
                                                    do_fit=False, modify_globs=True,
                                                    restore_states=1,
-                                                   minimizer_options=self.minimizer_options,
-                                                   nll_options=self.nll_options)
+                                                   minimizer_options=self.default_minimizer_options,
+                                                   nll_options=self.default_nll_options)
         asimov_n_nll = self.create_nll(asimov_data_n)
         self.load_conditional_snapshot(n_times_sigma, target="globs")
         self.load_conditional_snapshot(n_times_sigma, target="nuis")
@@ -502,8 +502,8 @@ class AsymptoticCLs(AnalysisObject):
                                                    modify_globs=not self.do_blind,
                                                    dataset=self.data,
                                                    restore_states=1,
-                                                   minimizer_options=self.minimizer_options,
-                                                   nll_options=self.nll_options)
+                                                   minimizer_options=self.default_minimizer_options,
+                                                   nll_options=self.default_nll_options)
         asimov_0_nll = self.create_nll(asimov_data_0)
         self.summary[0] = {'dataset': asimov_data_0, 'nll': asimov_0_nll}
         self.set_poi_value(0)

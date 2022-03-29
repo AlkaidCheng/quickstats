@@ -1,4 +1,3 @@
-from pdb import set_trace
 from typing import Optional, Union, Dict, List
 
 import matplotlib.patches as patches

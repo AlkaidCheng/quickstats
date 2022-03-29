@@ -45,6 +45,7 @@ class Likelihood2DPlot(AbstractPlot):
         self.label_map = label_map
         self.styles_map = styles_map
         self.highlight_data = []
+        self.legend_order = []
         
         super().__init__(color_cycle=color_cycle,
                          styles=styles,
@@ -53,14 +54,14 @@ class Likelihood2DPlot(AbstractPlot):
         
     def get_default_legend_order(self):
         if not isinstance(self.data_map, dict):
-            return []
+            return self.legend_order
         else:
             return list(self.data_map)
         
     def draw_single_data(self, ax, data:pd.DataFrame, 
                          styles:Optional[Dict]=None,
-                         xattrib:str='klambda', yattrib:str='k2v', zattrib:str='nll'):
-        colors = ['k'] + list(self.config['sigma_colors']) # ax.contour takes colors in ascending order
+                         xattrib:str='klambda', yattrib:str='k2v', zattrib:str='nll', clabel_size=None):
+        colors = ['k'] + list(self.config['sigma_colors'])
         levels = [0] + [self.likelihood_label_threshold[key][1] for key in self.config['sigma_levels']]
         x = data[xattrib]
         y = data[yattrib]
@@ -70,22 +71,22 @@ class Likelihood2DPlot(AbstractPlot):
         Z = self.data_map.pivot_table(index=xattrib, columns=yattrib, values=zattrib).T.values - self.data_map[zattrib].min()
 
         cp = ax.contour(X, Y, Z, levels=levels, colors=colors, linewidths=2)
-        ax.clabel(cp, inline=True, fontsize=10)
+        if clabel_size is not None:
+            ax.clabel(cp, inline=True, fontsize=clabel_size)
         custom_handles = [Line2D([0], [0], color=color, lw=2, label=self.likelihood_label_threshold[key][0]) for color, key in zip(self.config['sigma_colors'], self.config['sigma_levels'])]
         ax.legend(handles=custom_handles, **self.styles['legend'])
-        handles, labels = ax.get_legend_handles_labels()
-        self.update_legend_handles(handles)
+        self.update_legend_handles(dict(zip(self.config['sigma_levels'], custom_handles)))
+        self.legend_order.extend(self.config['sigma_levels'])
 
         return custom_handles
     
     def draw(self, xattrib:str='klambda', yattrib:str='k2v', zattrib:str='nll', xlabel:Optional[str]="$\kappa_\lambda$", 
              ylabel:Optional[str]="$\kappa_{2v}$", zlabel:Optional[str]="$-2\Delta ln(L)$",
-             ymax:float=5, ymin:float=-5, xmin:Optional[float]=-10, xmax:Optional[float]=10,
-             draw_sigma_line:bool=True, draw_sm_line:bool=False):
+             ymax:float=5, ymin:float=-5, xmin:Optional[float]=-10, xmax:Optional[float]=10, clabel_size=None):
         ax = self.draw_frame()
         if isinstance(self.data_map, pd.DataFrame):
             self.draw_single_data(ax, self.data_map, self.styles_map,
-                                  xattrib=xattrib, yattrib=yattrib)
+                                  xattrib=xattrib, yattrib=yattrib, clabel_size=clabel_size)
         elif isinstance(self.data_map, dict):
             assert(0), "not implemented"
             if self.styles_map is None:
@@ -104,7 +105,9 @@ class Likelihood2DPlot(AbstractPlot):
                 handle = self.draw_single_data(ax, data, styles, 
                                                label=label,
                                                xattrib=xattrib,
-                                               yattrib=yattrib)
+                                               yattrib=yattrib,
+                                               clabel_size=clabel_size
+                                               )
                 handles[key] = handle
             self.update_legend_handles(handles)
         else:
@@ -112,24 +115,11 @@ class Likelihood2DPlot(AbstractPlot):
            
 
         if self.highlight_data is not None:
-            for h in self.highlight_data:
-                self.draw_highlight(ax, h)
-            
-        if draw_sm_line:
-            transform = create_transform(transform_y="axis", transform_x="data")
-            sm_line_styles = self.config['sm_line_styles']
-            sm_values = self.config['sm_values']
-            sm_names = self.config['sm_names']
-            ax.vlines(sm_values, ymin=0, ymax=1, zorder=0, transform=transform,
-                      **sm_line_styles)
-            if sm_names:
-                sm_pos = self.config['sm_pos']
-                for sm_value, sm_name in zip(sm_values, sm_names):
-                    ax.text(sm_value, sm_pos, sm_name, color='gray', ha='right', rotation=90,
-                            va='bottom' if (sm_pos > 0 and sm_pos < 1) else 'center', fontsize=20, transform=transform)
-            
-        #handles, labels = self.get_legend_handles_labels()
-        #ax.legend(handles, labels, **self.styles['legend'])
+            for i, h in enumerate(self.highlight_data):
+                self.draw_highlight(ax, h, i)
+
+        handles, labels = self.get_legend_handles_labels()
+        ax.legend(handles, labels, **self.styles['legend'])
         ax.set_ylim([ymin, ymax])
         ax.set_xlim([xmin, xmax])
 
@@ -137,12 +127,13 @@ class Likelihood2DPlot(AbstractPlot):
         
         return ax
 
-    def draw_highlight(self, ax, data):
+    def draw_highlight(self, ax, data, index=0):
         styles = data['styles']
         if styles is None:
             styles = self.config['highlight_styles']
         handle = ax.plot(data['x'], data['y'], label=data['label'], **styles)
-        self.update_legend_handles({'highlight': handle[0]})
+        self.update_legend_handles({f'highlight_{index}': handle[0]})
+        self.legend_order.append(f'highlight_{index}')
         
 
     def add_highlight(self, x:float, y:float, label:str="SM prediction",

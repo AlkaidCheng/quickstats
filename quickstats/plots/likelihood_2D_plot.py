@@ -82,7 +82,7 @@ class Likelihood2DPlot(AbstractPlot):
     
     def draw(self, xattrib:str='klambda', yattrib:str='k2v', zattrib:str='nll', xlabel:Optional[str]="$\kappa_\lambda$", 
              ylabel:Optional[str]="$\kappa_{2v}$", zlabel:Optional[str]="$-2\Delta ln(L)$",
-             ymax:float=5, ymin:float=-5, xmin:Optional[float]=-10, xmax:Optional[float]=10, clabel_size=None):
+             ymax:float=5, ymin:float=-5, xmin:Optional[float]=-10, xmax:Optional[float]=10, clabel_size=None, draw_sm_line:bool=False):
         ax = self.draw_frame()
         if isinstance(self.data_map, pd.DataFrame):
             self.draw_single_data(ax, self.data_map, self.styles_map,
@@ -112,11 +112,21 @@ class Likelihood2DPlot(AbstractPlot):
             self.update_legend_handles(handles)
         else:
             raise ValueError("invalid data format")
-           
+
 
         if self.highlight_data is not None:
             for i, h in enumerate(self.highlight_data):
                 self.draw_highlight(ax, h, i)
+
+        if draw_sm_line:
+            sm_line_styles = self.config['sm_line_styles']
+            sm_values = self.config['sm_values']
+            transform = create_transform(transform_y="axis", transform_x="data")
+            ax.vlines(sm_values[0], ymin=0, ymax=1, zorder=0, transform=transform,
+                      **sm_line_styles)
+            transform = create_transform(transform_x="axis", transform_y="data")
+            ax.hlines(sm_values[1], xmin=0, xmax=1, zorder=0, transform=transform,
+                      **sm_line_styles)
 
         handles, labels = self.get_legend_handles_labels()
         ax.legend(handles, labels, **self.styles['legend'])

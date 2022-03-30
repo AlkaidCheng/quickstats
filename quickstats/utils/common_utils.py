@@ -116,8 +116,8 @@ class NpEncoder(json.JSONEncoder):
     
 def update_nested_dict(d:Dict, u:Dict):
     for k, v in u.items():
-        if isinstance(v, collections.abc.Mapping):
-            d[k] = update_nested_dict(d.get(k, {}), v)
+        if isinstance(d.get(k, None), collections.Mapping) and isinstance(v, collections.Mapping):
+            d[k] = update_nested_dict(d[k], v)
         else:
             d[k] = v
     return d

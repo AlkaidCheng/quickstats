@@ -49,7 +49,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                  limit_scale:float=1,
                  color_pallete:Optional[Dict]=None,
                  labels:Optional[Dict]=None,
-                 styles:Optional[Union[Dict, str]]='limit_benchmark',
+                 styles:Optional[Union[Dict, str]]=None,
                  config:Optional[Dict]=None,
                  analysis_label_options:Optional[Union[Dict, str]]=None):
         """

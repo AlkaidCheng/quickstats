@@ -289,7 +289,7 @@ class RooProcSave(RooProcHybridAction):
             for column in columns:
                 save_columns += [c for c in all_columns if fnmatch.fnmatch(c, column)]
             save_columns = list(set(save_columns))
-            self.makedirs(filename)            
+            self.makedirs(filename)
             rdf_next = rdf.Snapshot(treename, filename, save_columns)
         processor.stdout.info(f"INFO: Writing output to `{filename}`.")
         return rdf_next, processor

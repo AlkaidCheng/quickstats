@@ -5,6 +5,7 @@ import matplotlib.lines as lines
 import pandas as pd
 
 from quickstats.plots import AbstractPlot
+from quickstats.plots.template import create_transform
 from quickstats.utils.common_utils import combine_dict
 import sympy
 from scipy import interpolate
@@ -134,11 +135,11 @@ class UpperLimit3DPlot(AbstractPlot):
         outer2 = cp.collections[4].get_paths()[0].vertices
 
         # fill color from outside to inside
-        handle_2sigma = ax.fill(outer2[:,0], outer2[:,1], self.color_pallete['2sigma'], label=labels['2sigma'])
-        handle_1sigma = ax.fill(outer1[:,0], outer1[:,1], self.color_pallete['1sigma'], label=labels['1sigma'])
-        handle_expected = ax.plot(center[:,0], center[:,1], self.color_pallete['expected'], label=labels['expected'])
-        ax.fill(inner1[:,0], inner1[:,1], self.color_pallete['2sigma'])
-        ax.fill(inner2[:,0], inner2[:,1], self.color_pallete['excluded'])
+        handle_2sigma = ax.fill(outer2[:,0], outer2[:,1], self.color_pallete['2sigma'], label=labels['2sigma'], zorder=1)
+        handle_1sigma = ax.fill(outer1[:,0], outer1[:,1], self.color_pallete['1sigma'], label=labels['1sigma'], zorder=1)
+        handle_expected = ax.plot(center[:,0], center[:,1], self.color_pallete['expected'], label=labels['expected'], zorder=1)
+        ax.fill(inner1[:,0], inner1[:,1], self.color_pallete['2sigma'], zorder=1)
+        ax.fill(inner2[:,0], inner2[:,1], self.color_pallete['excluded'], zorder=1)
 
         self.update_legend_handles({'2sigma': handle_2sigma[0], '1sigma': handle_1sigma[0], 'expected': handle_expected[0]})
 
@@ -190,11 +191,11 @@ class UpperLimit3DPlot(AbstractPlot):
         Z_grid[theory_grid - exp_grids['-1sigma'] < 0] = -1.5
         Z_grid[theory_grid - exp_grids['-2sigma'] < 0] = -2.5
 
-        cp = ax.contour(X_grid, Y_grid, Z_grid, levels=[-2, -1, 0, 1, 2], linewidths=2, alpha=0)
+        cp = ax.contour(X_grid, Y_grid, Z_grid, levels=[-2, -1, 0, 1, 2], linewidths=2, alpha=0, zorder=0)
         self.replot_bands(ax, cp, labels)
 
     def draw(self, x:str="", y:str="", xlabel:str="", ylabel:str="", scale_factor=None, theory_grid=None, ylim=None, xlim=None,
-             draw_observed:bool=True, observed_marker:Optional[str]='o'):
+             draw_observed:bool=True, observed_marker:Optional[str]='o', draw_sm_line:bool=False):
         
         ax = self.draw_frame()
         
@@ -228,6 +229,16 @@ class UpperLimit3DPlot(AbstractPlot):
         if xlim is not None:
             ax.set_xlim(*xlim)
 
+        if draw_sm_line:
+            sm_line_styles = self.config['sm_line_styles']
+            sm_values = self.config['sm_values']
+            transform = create_transform(transform_y="axis", transform_x="data")
+            ax.vlines(sm_values[0], ymin=0, ymax=1, zorder=2, transform=transform,
+                      **sm_line_styles)
+            transform = create_transform(transform_x="axis", transform_y="data")
+            ax.hlines(sm_values[1], xmin=0, xmax=1, zorder=2, transform=transform,
+                      **sm_line_styles)
+
         # border for the legend
         border_leg = patches.Rectangle((0, 0), 1, 1, facecolor = 'none', edgecolor = 'black', linewidth = 1)
         self.legend_data['1sigma']['handle'] = (self.legend_data['1sigma']['handle'], border_leg)
@@ -243,5 +254,6 @@ class UpperLimit3DPlot(AbstractPlot):
             handles = handles + handles_sec
             labels  = labels + labels_sec
         ax.legend(handles, labels, **self.styles['legend'])
+
         return ax
 

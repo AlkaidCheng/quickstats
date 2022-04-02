@@ -169,6 +169,8 @@ def plot_pulls(**kwargs):
               help='CL value to use')
 @click.option('--precision', default=0.005, show_default=True,
               help='precision in mu that defines iterative cutoff')
+@click.option('--adjust_fit_range/--keep_fit_range', default=True, show_default=True,
+              help='whether to adjust the fit range to median limit +- 5 sigma for observed fit')
 @click.option('--do_tilde/--no_tilde', default=True, show_default=True,
               help='bound mu at zero if true and do the \tilde{q}_{mu} asymptotics')
 @click.option('--predictive_fit/--no_predictive_fit', default=True, show_default=True,

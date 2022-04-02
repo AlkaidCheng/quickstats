@@ -27,8 +27,8 @@ class AsymptoticCLs(AnalysisObject):
     }
     
     def __init__(self, filename:str, poi_name:str=None, data_name:str='combData', 
-                 CL:float=0.95, precision:float=0.005, do_tilde:bool=True,
-                 do_better_bands:bool=True, predictive_fit:bool=False,
+                 CL:float=0.95, precision:float=0.005, adjust_fit_range:bool=True,
+                 do_tilde:bool=True, do_better_bands:bool=True, predictive_fit:bool=False,
                  better_negative_bands:bool=False, do_blind:bool=True,
                  binned_likelihood:bool=True, fix_param:str='', profile_param:str='',
                  ws_name:Optional[str]=None, mc_name:Optional[str]=None,
@@ -84,6 +84,7 @@ class AsymptoticCLs(AnalysisObject):
         self.use_predictive_fit = predictive_fit
         self.do_better_bands = do_better_bands
         self.better_negative_bands = better_negative_bands
+        self.adjust_fit_range = adjust_fit_range
         self.direction = 1
         self.global_status = 0
         
@@ -538,7 +539,10 @@ class AsymptoticCLs(AnalysisObject):
         # compute observed limit
         self.load_conditional_snapshot(0, target="nuis")
         # relax the range for observed limit
-        self.poi.setRange(poi_range_tmp[0], poi_range_tmp[1])
+        if self.adjust_fit_range:
+            self.poi.setRange(-5*sigma, 5*sigma)
+        else:
+            self.poi.setRange(poi_range_tmp[0], poi_range_tmp[1])
         obs_limit = 0 if self.do_blind else self.get_limit(obs_nll, med_limit, 'obs')
         limits['obs'] = obs_limit
         

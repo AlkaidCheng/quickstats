@@ -1596,6 +1596,8 @@ class ExtendedModel(AbstractObject):
             data = self.pair_constraints(to_str=True)
             df = pd.DataFrame(data, columns =['pdf', 'nuisance parameters', 'global observables'])
             return df
+        elif variable_type == "variables":
+            vcollection = self.workspace.allVars()
         else:
             raise ValueError("unknown variable type")
         df = variable_collection_to_dataframe(vcollection)

@@ -8,6 +8,7 @@ from quickstats.interface.root.TH2 import TH2
 from quickstats.interface.root.RooAbsData import RooAbsData
 from quickstats.interface.root.RooDataSet import RooDataSet
 from quickstats.interface.root.RooAbsPdf import RooAbsPdf
+from quickstats.interface.root.RooArgSet import RooArgSet
 
 from quickstats.interface.root.data_conversion import *
 

@@ -30,6 +30,16 @@ class AnalysisObject(AbstractObject):
                                  num_cpu, offset, optimize, eigen, max_calls, max_iters, print_level,
                                  timer, constrain_nuis, batch_mode, int_bin_precision,
                                  verbosity=verbosity)
+            self.sanity_check()
+        
+    def sanity_check(self):
+        aux_vars = self.model.get_variables("auxiliary")
+        floating_aux_vars = [v.GetName() for v in aux_vars if not v.isConstant()]
+        if len(floating_aux_vars) > 0:
+            self.stdout.warning("WARNING: The following auxiliary variables (variables that are not "
+                                "part of the POIs, observables, nuisance parameters and global "
+                                f"observables) are floating: {','.join(floating_aux_vars)}. If this is "
+                                "not intended, please make sure to fix them before fitting.", "red")            
     
     @property
     def use_blind_range(self):

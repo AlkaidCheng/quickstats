@@ -5,7 +5,7 @@ from .actions import ACTION_MAP
 class RooProcConfigParser(object):
     
     kActions      = tuple(ACTION_MAP)
-    
+
     def __init__(self):
         self.action_list = []
     

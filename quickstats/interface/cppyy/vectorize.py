@@ -1,3 +1,4 @@
+from typing import List
 import cppyy
 import ctypes
 import numpy as np

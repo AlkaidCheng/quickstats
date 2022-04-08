@@ -12,6 +12,7 @@ class AnalysisBase(Likelihood, AsimovGenerator):
                          data_name=data_name,
                          config=config,
                          verbosity=verbosity)
+        
     def plot_fit_summary(self, uncond_fit:bool=True, cond_fit:bool=True,
                          categories:Optional[List[str]]=None, n_bins:int=None,
                          discriminant:Optional[str]=None, unit:Optional[str]=None,

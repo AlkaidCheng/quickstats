@@ -222,6 +222,18 @@ class RooProcDefine(RooProcRDFAction):
         rdf_next = rdf.Define(name, expression)
         return rdf_next
     
+class RooProcDefineIfNotDefined(RooProcDefine):
+        
+    def _execute(self, rdf, **params):
+        name = params['name']
+        expression = params['expression']
+        all_column_names = [str(i) for i in rdf.GetColumnNames()]
+        # already defined, skipping
+        if name in all_column_names:
+            return rdf
+        rdf_next = rdf.Define(name, expression)
+        return rdf_next
+    
 class RooProcRedefine(RooProcDefine):
     
     def _execute(self, rdf, **params):
@@ -282,7 +294,11 @@ class RooProcSave(RooProcHybridAction):
             return rdf, processor
         columns = params.get('columns', None)
         if columns is None:
-            rdf_next = rdf.Snapshot(treename, filename)
+            if processor.use_template:
+                from quickstats.utils.root_utils import templated_rdf_snapshot
+                rdf_next = templated_rdf_snapshot(rdf)(treename, filename)
+            else:
+                rdf_next = rdf.Snapshot(treename, filename)
         else:
             all_columns = [str(c) for c in rdf.GetColumnNames()]
             save_columns = []
@@ -290,7 +306,11 @@ class RooProcSave(RooProcHybridAction):
                 save_columns += [c for c in all_columns if fnmatch.fnmatch(c, column)]
             save_columns = list(set(save_columns))
             self.makedirs(filename)
-            rdf_next = rdf.Snapshot(treename, filename, save_columns)
+            if processor.use_template:
+                from quickstats.utils.root_utils import templated_rdf_snapshot 
+                rdf_next = templated_rdf_snapshot(rdf, save_columns)(treename, filename, save_columns)
+            else:
+                rdf_next = rdf.Snapshot(treename, filename, save_columns)
         processor.stdout.info(f"INFO: Writing output to `{filename}`.")
         return rdf_next, processor
     
@@ -444,6 +464,7 @@ ACTION_MAP = {
     'GLOBAL': RooProcGlobalVariables,
     'ALIAS': RooProcAlias,
     'SAFEALIAS': RooProcSafeAlias,
+    'DEFINE_IFNDEF': RooProcDefineIfNotDefined,
     'DEFINE': RooProcDefine,
     'REDEFINE': RooProcRedefine,
     'FILTER': RooProcFilter,

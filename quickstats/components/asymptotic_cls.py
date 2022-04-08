@@ -525,6 +525,7 @@ class AsymptoticCLs(AnalysisObject):
         # restrict poi range for computing sigma bands
         self.poi.setRange(-5*sigma, 5*sigma)
         
+
         # compute better sigma bands
         bands_to_improve = []
         if self.do_better_bands:
@@ -543,6 +544,7 @@ class AsymptoticCLs(AnalysisObject):
             self.poi.setRange(-5*sigma, 5*sigma)
         else:
             self.poi.setRange(poi_range_tmp[0], poi_range_tmp[1])
+
         obs_limit = 0 if self.do_blind else self.get_limit(obs_nll, med_limit, 'obs')
         limits['obs'] = obs_limit
         

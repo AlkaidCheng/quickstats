@@ -70,6 +70,8 @@ import click
               help='Cache existing result')
 @click.option('--exclude', default="", show_default=True,
               help='Exclude NPs (wildcard is accepted)')
+@click.option('--constrained_only/--any_nuis', default=True, show_default=True,
+              help='Whether to include constrained nuisance parameters only')
 def run_pulls(**kwargs):
     """
     Tool for computing NP pulls and impacts

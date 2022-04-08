@@ -126,7 +126,11 @@ class ExtendedModel(AbstractObject):
     
     @semistaticmethod
     def load_extension(self):
-        for extension in ['RooTwoSidedCBShape', 'FlexibleInterpVarMkII']:
+        if (quickstats.root_version >= (6, 26, 0)):
+            extensions = ['RooTwoSidedCBShape']
+        else:
+            extensions = ['RooTwoSidedCBShape', 'FlexibleInterpVarMkII']
+        for extension in extensions:
             result = load_macro(extension)
             if (result is not None) and hasattr(ROOT, extension):
                 self.stdout.info(f'INFO: Loaded extension module "{extension}"')

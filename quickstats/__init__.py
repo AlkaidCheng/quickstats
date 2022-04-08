@@ -21,3 +21,5 @@ from quickstats.utils.io import VerbosePrint
 _PRINT_ = VerbosePrint("INFO")
 
 from quickstats.main import *
+
+root_version = get_root_version()

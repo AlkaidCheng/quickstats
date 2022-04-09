@@ -163,6 +163,8 @@ def plot_pulls(**kwargs):
               help='POI to scan. If not specified, the first POI from the workspace is used.')
 @click.option('-d', '--data', 'data_name', default='combData', show_default=True,
               help='Name of dataset')
+@click.option('--asimov_data_name', 'asimov_data_name', default=None,
+              help='If given, use custom background asimov dataset instead of generating on the fly.')
 @click.option('-o', '--outname', default='limits.json', show_default=True,
               help='Name of output')
 @click.option('--blind/--unblind', 'do_blind', default=True, show_default=True,

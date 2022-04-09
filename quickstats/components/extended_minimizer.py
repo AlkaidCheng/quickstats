@@ -9,6 +9,7 @@ import math
 import numpy as np
 import ROOT
 
+import quickstats
 from quickstats.components import AbstractObject
 
 class ExtendedMinimizer(AbstractObject):
@@ -143,27 +144,31 @@ class ExtendedMinimizer(AbstractObject):
                 self.stdout.info(f"INFO: Using the range \"{range_name}\" for NLL calculation")
         if dataset is None:
             dataset = self.data
-        if len(nll_commands) <= 6:
+        
+        if quickstats.root_version >= (6, 26, 0):            
             nll = self.pdf.createNLL(dataset, *nll_commands)
-        # bug: can't have more than 6 arguments
-        elif len(nll_commands) == 7:
-            reduced_command_list = [i for i in nll_commands if i.GetName() != 'NumCPU']
-            self.stdout.warning("WARNING: Maximum number (6) of NLL commands reached. "
-                                "Will remove `NumCPU` from the command list")
-            if len(reduced_command_list) <= 6:
-                nll = self.pdf.createNLL(dataset, *reduced_command_list)
-            else:
-                raise RuntimeError("due to a bug in ROOT, nll can not have more than 6 arguments")
-        elif len(nll_commands) == 8:
-            reduced_command_list = [i for i in nll_commands if i.GetName() not in ['NumCPU', 'IntegrateBins']]
-            self.stdout.warning("WARNING: Maximum number (6) of NLL commands reached. "
-                                "Will remove `NumCPU` and `IntegrateBins` from the command list")
-            if len(reduced_command_list) <= 6:
-                nll = self.pdf.createNLL(dataset, *reduced_command_list)
-            else:
-                raise RuntimeError("due to a bug in ROOT, nll can not have more than 6 arguments")
         else:
-            raise RuntimeError("due to a bug in ROOT, nll can not have more than 6 arguments")
+            if len(nll_commands) <= 6:
+                nll = self.pdf.createNLL(dataset, *nll_commands)
+            # bug: can't have more than 6 arguments
+            elif len(nll_commands) == 7:
+                reduced_command_list = [i for i in nll_commands if i.GetName() != 'NumCPU']
+                self.stdout.warning("WARNING: Maximum number (6) of NLL commands reached. "
+                                    "Will remove `NumCPU` from the command list")
+                if len(reduced_command_list) <= 6:
+                    nll = self.pdf.createNLL(dataset, *reduced_command_list)
+                else:
+                    raise RuntimeError("due to a bug in ROOT, nll can not have more than 6 arguments")
+            elif len(nll_commands) == 8:
+                reduced_command_list = [i for i in nll_commands if i.GetName() not in ['NumCPU', 'IntegrateBins']]
+                self.stdout.warning("WARNING: Maximum number (6) of NLL commands reached. "
+                                    "Will remove `NumCPU` and `IntegrateBins` from the command list")
+                if len(reduced_command_list) <= 6:
+                    nll = self.pdf.createNLL(dataset, *reduced_command_list)
+                else:
+                    raise RuntimeError("due to a bug in ROOT, nll can not have more than 6 arguments")
+            else:
+                raise RuntimeError("due to a bug in ROOT, nll can not have more than 6 arguments")
         return nll
             
     def create_nll(self, nll_commands:List["ROOT.RooCmdArg"]=None, 

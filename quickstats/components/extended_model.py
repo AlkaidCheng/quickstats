@@ -21,24 +21,9 @@ from quickstats.maths.numerics import is_integer, pretty_value
 from quickstats.utils.root_utils import load_macro
 from quickstats.utils.common_utils import str_list_filter
 from quickstats.utils.roofit_utils import get_variable_attributes, variable_collection_to_dataframe
-from quickstats.utils.general_enum import GeneralEnum
-from quickstats.interface.root import TH1, RooDataSet, RooArgSet
 
-class VariableType(GeneralEnum):
-    VARIABLES                         = 0
-    OBSERVABLES                       = 1
-    POIS                              = 2
-    GLOBAL_OBSERVABLES                = 3
-    NUISANCE_PARAMETERS               = 4
-    CONSTRAINED_NUISANCE_PARAMETERS   = 5
-    UNCONSTRAINED_NUISANCE_PARAMETERS = 6
-    CONSTRAINTS                       = 7
-    AUXILIARY                         = 8
-    
-class SetValueMode(GeneralEnum):
-    UNCHANGED = 0
-    FIX       = 1
-    FREE      = 2
+from quickstats.interface.root import TH1, RooDataSet, RooArgSet, RooMsgService
+from quickstats.components.basics import WSVariables, SetValueMode
 
 class ExtendedModel(AbstractObject):
     
@@ -151,14 +136,7 @@ class ExtendedModel(AbstractObject):
                     self.stdout.info('INFO: {} {} interpolation code set to {}'.format(component.GetName(),
                                                                             class_name,
                                                                             interp_code))
-        return None
-    
-    @staticmethod
-    def remove_msg_topic(input_arguments=True, numeric_integration=True):
-        if input_arguments:
-            ROOT.RooMsgService.instance().getStream(1).removeTopic(ROOT.RooFit.InputArguments)
-        if numeric_integration:
-            ROOT.RooMsgService.instance().getStream(1).removeTopic(ROOT.RooFit.NumIntegration)
+        return None           
 
     @semistaticmethod
     def activate_binned_likelihood(self, ws):
@@ -273,7 +251,7 @@ class ExtendedModel(AbstractObject):
             self.data_name = data_names[0]
         data = ws.data(self.data_name)
         if not data:
-            raise RuntimeError(f'Failed to load dataset \"{self.data_name}\"')
+            raise RuntimeError(f'failed to load dataset \"{self.data_name}\"')
         self.stdout.info('INFO: Loaded dataset "{}" from workspace'.format(data.GetName()))
                 
         # load nuisance parameters
@@ -320,7 +298,7 @@ class ExtendedModel(AbstractObject):
         # Load snapshots
         self.load_snapshots(self.initial_snapshots)
         
-        self.remove_msg_topic()
+        RooMsgService.remove_topics()
         return None
                 
     def set_parameters_with_expression(self, param_expr:Optional[str]=None,
@@ -403,6 +381,10 @@ class ExtendedModel(AbstractObject):
             param.setConstant(0)
             self.stdout.info(f"INFO: Float parameter \"{name}\" at value {param.getVal()} "
                              f"[{param.getMin()}, {param.getMax()}]")
+        else:
+            state_str = "C" if param.isConstant() else "F"
+            self.stdout.info(f"INFO: Set parameter \"{name}\" at value {param.getVal()} "
+                             f"[{param.getMin()}, {param.getMax()}] {state_str}")
 
     def set_parameter_defaults(source:"ROOT.RooArgSet", value:float=None, error:float=None,
                                constant:bool=None, remove_range:bool=None, target:List[str]=None):
@@ -688,7 +670,7 @@ class ExtendedModel(AbstractObject):
                             if math.isclose(old_sigma_value, 1.0, abs_tol=0.001):
                                 old_sigma_value = 1.0
                             if not found_sigma:
-                                self.stdout.info('INFO: Sigma for pdf {} not found. Uisng 1.0.'.format(constr_name))
+                                self.stdout.info(f'INFO: Sigma for pdf {constr_name} not found. Uisng 1.0.')
                             else:
                                 self.stdout.info('INFO: Uisng {} for sigma of pdf {}'.format(old_sigma_value, constr_name))
 
@@ -696,11 +678,11 @@ class ExtendedModel(AbstractObject):
                         elif constraint.IsA() == ROOT.RooPoisson.Class():
                             constraint_type = 'pois'
                             tau = glob_obs.getVal()
-                            self.stdout.info('INFO: Found tau {} of pdf'.format(constr_name))
+                            self.stdout.info(f'INFO: Found tau {constr_name} of pdf')
                             prefit_variation = 1. / math.sqrt(tau)
-                            self.stdout.info('INFO: Prefit variation is {}'.format(prefit_variation))
+                            self.stdout.info(f'INFO: Prefit variation is {prefit_variation}')
                             nuip_nom = 1.0
-                            self.stdout.info("INFO: Assume that {} is nominal value of the nuisance parameter".format(nuip_nom))
+                            self.stdout.info(f"INFO: Assume that {nuip_nom} is nominal value of the nuisance parameter")
         return prefit_variation, constraint_type, nuip_nom
     
     def create_blind_range(self, blind_range:List[float], categories:Optional[List[str]]=None):
@@ -807,7 +789,7 @@ class ExtendedModel(AbstractObject):
             nuis_name = nuis.GetName()
             prefit_variation, constraint_type, _ = self.inspect_constrained_nuisance_parameter(nuis, all_constraints)
             if constraint_type=='gaus':
-                self.stdout.info('INFO: Changing error of {} from {} to {}'.format(nuis_name, nuis.getError(), prefit_variation))
+                self.stdout.info(f'INFO: Changing error of {nuis_name} from {nuis.getError()} to {prefit_variation}')
                 nuis.setError(prefit_variation)
                 nuis.removeRange()    
         return None
@@ -860,7 +842,7 @@ class ExtendedModel(AbstractObject):
         elif isinstance(obs_and_weight, str):
             obs_and_weight = self.workspace.set(obs_and_weight)
             if not obs_and_weight:
-                raise RuntimeError('named set "{}" not found in workspace'.format(obs_and_weight))
+                raise RuntimeError(f'named set "{obs_and_weight}" not found in workspace')
         elif not isinstance(obs_and_weight, ROOT.RooArgSet):
             raise ValueError('the argument "obs_and_weight" must be of RooArgSet type')
         return obs_and_weight, weight_var
@@ -872,7 +854,7 @@ class ExtendedModel(AbstractObject):
     def get_object_map(object_dict:Dict, object_name:str):
         ExtendedModel.load_RooFitObjects()
         if object_name not in ["RooDataSet", "RooAbsPdf"]:
-            raise ValueError("unsupported object \"{}\"".format(object_name))
+            raise ValueError(f"unsupported object \"{object_name}\"")
         object_map = ROOT.std.map(f"string, {object_name}*")()
         object_map.keepalive = list()
         for c, d in object_dict.items():
@@ -1554,26 +1536,26 @@ class ExtendedModel(AbstractObject):
             pdf.close()
         return None
     
-    def get_variables(self, variable_type:Union[str, VariableType], sort:bool=True):
-        _variable_type = VariableType.parse(variable_type)
-        if _variable_type == VariableType.VARIABLES:
+    def get_variables(self, variable_type:Union[str, WSVariables], sort:bool=True):
+        _variable_type = WSVariables.parse(variable_type)
+        if _variable_type == WSVariables.VARIABLES:
             variables = self.workspace.allVars()
-        elif _variable_type == VariableType.OBSERVABLES:
+        elif _variable_type == WSVariables.OBSERVABLES:
             variables = self.observables
-        elif _variable_type == VariableType.POIS:
+        elif _variable_type == WSVariables.POIS:
             variables = self.pois
-        elif _variable_type == VariableType.GLOBAL_OBSERVABLES:
+        elif _variable_type == WSVariables.GLOBAL_OBSERVABLES:
             variables = self.global_observables
-        elif _variable_type == VariableType.NUISANCE_PARAMETERS:
+        elif _variable_type == WSVariables.NUISANCE_PARAMETERS:
             variables = self.nuisance_parameters
-        elif _variable_type == VariableType.CONSTRAINED_NUISANCE_PARAMETERS:
+        elif _variable_type == WSVariables.CONSTRAINED_NUISANCE_PARAMETERS:
             variables = RooArgSet.from_list(self.get_constrained_nuisance_parameters())
-        elif _variable_type == VariableType.UNCONSTRAINED_NUISANCE_PARAMETERS:
+        elif _variable_type == WSVariables.UNCONSTRAINED_NUISANCE_PARAMETERS:
             variables = RooArgSet.from_list(self.get_unconstrained_nuisance_parameters())
-        elif _variable_type == VariableType.CONSTRAINTS:
+        elif _variable_type == WSVariables.CONSTRAINTS:
             nuis_list, glob_list, pdf_list = self.pair_constraints(sort=sort)
             return RooArgSet.from_list(nuis_list), RooArgSet.from_list(glob_list), RooArgSet.from_list(pdf_list)
-        elif _variable_type == VariableType.AUXILIARY:
+        elif _variable_type == WSVariables.AUXILIARY:
             variables           = self.get_variables("variables")
             pois                = self.get_variables("pois")
             nuisance_parameters = self.get_variables("nuisance_parameters")
@@ -1589,12 +1571,12 @@ class ExtendedModel(AbstractObject):
             return RooArgSet.sort(variables)
         return variables
     
-    def as_dataframe(self, variable_type:Union[str, VariableType]):
+    def as_dataframe(self, variable_type:Union[str, WSVariables]):
         import pandas as pd
-        _variable_type = VariableType.parse(variable_type)
+        _variable_type = WSVariables.parse(variable_type)
         # for the special case of displaying constrain terms
         # will print the tuple of names of NP, Global Observables and Constrain Pdf
-        if _variable_type == VariableType.CONSTRAINTS:
+        if _variable_type == WSVariables.CONSTRAINTS:
             data = self.pair_constraints(to_str=True)
             df = pd.DataFrame(data, columns =['constraint pdf', 'nuisance parameters', 'global observables'])
             return df
@@ -1607,7 +1589,7 @@ class ExtendedModel(AbstractObject):
                       include_patterns:Optional[List]=None, exclude_patterns:Optional[List]=None,
                       save_as:Optional[str]=None):
         if items is None:
-            items = ['workspace', 'dataset', 'category', 'observable', 
+            items = ['workspace', 'dataset', 'snapshot', 'category', 'observable', 
                      'poi', 'detailed_nuisance_parameter']
         summary_str = ""
         # workspace
@@ -1619,6 +1601,11 @@ class ExtendedModel(AbstractObject):
             datasets = self.workspace.allData()
             summary_str += f"Datasets ({len(datasets)}):\n"
             summary_str += "".join([f"\t{obs.GetName()}\n" for obs in datasets])
+        # snapshots
+        if ('snapshot' in items) and (quickstats.root_version >= (6, 26, 0)):
+            snapshots = self.workspace.getSnapshots()
+            summary_str += f"Snapshots ({len(snapshots)}):\n"
+            summary_str += "".join([f"\t{snap.GetName()}\n" for snap in snapshots])
         # categories
         if 'category' in items:
             if isinstance(self.pdf, ROOT.RooSimultaneous):
@@ -1648,6 +1635,9 @@ class ExtendedModel(AbstractObject):
         if 'global_observable' in items:
             param_strs += ['Global Observables']
             param_sets += [self.global_observables]
+        if 'auxiliary' in items:
+            param_strs += ['Auxiliary Parameters']
+            param_sets += [self.get_variables('auxiliary')]            
         for pstr, pset in zip(param_strs, param_sets):
             summary_str += f"{pstr} ({len(pset)}):\n"
             param_names = [p.GetName() for p in pset]

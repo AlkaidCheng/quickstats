@@ -1,6 +1,5 @@
 from quickstats.utils.general_enum import GeneralEnum
 
-
 class WSVariables(GeneralEnum):
     VARIABLES                         = 0
     OBSERVABLES                       = 1
@@ -11,6 +10,7 @@ class WSVariables(GeneralEnum):
     UNCONSTRAINED_NUISANCE_PARAMETERS = 6
     CONSTRAINTS                       = 7
     AUXILIARY                         = 8
+    CORE                              = 9
     
 class SetValueMode(GeneralEnum):
     UNCHANGED = 0

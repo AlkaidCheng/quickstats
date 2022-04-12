@@ -189,7 +189,33 @@ ROOT_MACROS = \
                 result.category_index[i] = cat->getIndex();
             }
             return result;
-        }        
+        }
+        
+        DatasetStruct ExtractData(const RooAbsData* dataset, const RooArgSet* observables){
+            const size_t n_entries = dataset->numEntries();
+            const size_t n_obs = observables->size();
+            DatasetStruct result(n_entries, n_obs);
+            TIterator* iter(observables->createIterator());
+            RooRealVar* obs;
+            for (size_t i = 0; i < n_entries; i++){
+                dataset->get(i);
+                for (size_t j = 0; j < n_obs; j++)
+                    result.observable_values[i + j * n_entries] = ((RooRealVar*)(*observables)[j])->getVal();
+                result.weights[i] = dataset->weight();
+            }
+            return result;
+        }
+        
+         void CopyData(const RooAbsData* source, RooAbsData* target, const RooRealVar* source_var,
+                       RooRealVar* target_var, RooRealVar* weight){
+             for (size_t i = 0; i < source->numEntries(); i++){
+                 source->get(i);
+                 double weight_val = source->weight();
+                 weight->setVal(weight_val);
+                 target_var->setVal(source_var->getVal());
+                 target->add(RooArgSet(*target_var, *weight), weight_val);
+             }
+        }
     };
     """
 }

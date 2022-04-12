@@ -7,6 +7,20 @@ def pretty_float(val:Union[str, float])->Union[int, float]:
         return int(float(val))
     return float(val)
 
+def to_bool(val:Any):
+    if not isinstance(val, str):
+        return bool(val)
+    else:
+        if val.isdigit():
+            return bool(int(val))
+        else:
+            if val.lower == "true":
+                return True
+            elif val.lower == "false":
+                return False
+            else:
+                raise ValueError(f"invalid boolean expression: {val}")
+
 def pretty_value(val:Union[int, float], precision:int=8)->Union[int, float]:
     if isinstance(val, float):
         val = round(val, precision)

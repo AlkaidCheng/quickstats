@@ -537,9 +537,10 @@ class XMLWSModifier(XMLWSBase):
             rename_table = "\n".join(self.get_name_mapping_str_arrays(rename_map))
             self.stdout.info(rename_table)
         if len(self.actions['rename']['dataset']) > 0:
-            self.stdout.info("INFO: Renamed dataset\n")
             rename_map = {}            
             for old_name, new_name in self.actions['rename']['dataset'].items():
+                if old_name == new_name:
+                    continue
                 dataset = ws.data(old_name)
                 if not dataset:
                     raise RuntimeError(f"dataset \"{old_name}\" not found in the original workspace")
@@ -549,8 +550,10 @@ class XMLWSModifier(XMLWSBase):
                                        f"the dataset \"{new_name}\" already exists in the original workspace")
                 rename_map[old_name] = new_name
                 dataset.SetName(new_name)
-            rename_table = "\n".join(self.get_name_mapping_str_arrays(rename_map))
-            self.stdout.info(rename_table)                
+            if rename_map:
+                self.stdout.info("INFO: Renamed dataset\n")
+                rename_table = "\n".join(self.get_name_mapping_str_arrays(rename_map))
+                self.stdout.info(rename_table)                
         
     def import_datasets(self, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace):
         datasets = old_ws.allData()

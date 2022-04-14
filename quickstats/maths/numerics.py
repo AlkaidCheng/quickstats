@@ -14,9 +14,9 @@ def to_bool(val:Any):
         if val.isdigit():
             return bool(int(val))
         else:
-            if val.lower == "true":
+            if val.lower() == "true":
                 return True
-            elif val.lower == "false":
+            elif val.lower() == "false":
                 return False
             else:
                 raise ValueError(f"invalid boolean expression: {val}")

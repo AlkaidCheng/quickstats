@@ -93,17 +93,17 @@ class XMLWSBuilder(XMLWSBase):
         "save_snapshot": "savesnapshot"
     }
     
-    def __init__(self, filename:str, basedir:Optional[str]=None,
+    def __init__(self, source:str, basedir:Optional[str]=None,
                  use_binned:bool=False,
                  data_storage_type:str="vector",
                  minimizer_config:Optional[Dict]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
-        super().__init__(filename=filename, basedir=basedir, verbosity=verbosity)
+        super().__init__(source=source, basedir=basedir, verbosity=verbosity)
         self.use_binned = use_binned
         self.data_storage_type = data_storage_type
         self.minimizer_config = minimizer_config
         self.load_extension()
-        self.initialize(filename=filename)
+        self.initialize(source=source)
     
     @staticmethod
     def set_data_storage_type(data_storage_type:str="vector"):
@@ -116,8 +116,8 @@ class XMLWSBuilder(XMLWSBase):
         else:
             raise RuntimeError(f"unknown data storage type `{data_storage_type}`")
   
-    def initialize(self, filename:str):
-        self.core_config = self.parse_core_xml(filename)
+    def initialize(self, source:str):
+        self.core_config = self.parse_core_xml(source)
         self._print_core_xml_summary()
         self.cat_config = {}
         self.cat_ws = {}

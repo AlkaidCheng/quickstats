@@ -1,6 +1,7 @@
 import os
 import re
 import time
+import difflib
 from functools import partial
 from typing import Optional, Union, List, Dict
 
@@ -13,7 +14,7 @@ from quickstats.utils.io import Verbosity
 from quickstats.utils.xml_tools import TXMLTree
 from quickstats.utils.general_enum import GeneralEnum
 from quickstats.maths.numerics import to_bool
-from quickstats.utils.root_utils import load_macro
+from quickstats.utils.root_utils import load_macro,get_macro_TClass
 
 import ROOT
 
@@ -44,15 +45,19 @@ ConversionOperators = {
 
 class XMLWSBase(AbstractObject):
     
-    def __init__(self, filename:str, basedir:Optional[str]=None,
+    def __init__(self, source:Optional[Union[str, Dict]]=None, basedir:Optional[str]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
-        self.filename = filename
-        if basedir is None:
-            self.basedir = os.path.dirname(self.filename)
+        self.source = source
+        if basedir is not None:
+            self.basedir = basedir
+        # source is a filepath
+        elif isinstance(source, str):
+            self.basedir = os.path.dirname(source)
         else:
-            self.basedir = basedir        
+            self.basedir = os.getcwd()
         self.suppress_roofit_message()
+        self.custom_classes = {}
         
     @semistaticmethod
     def load_extension(self):
@@ -64,6 +69,8 @@ class XMLWSBase(AbstractObject):
             result = load_macro(extension)
             if (result is not None) and hasattr(ROOT, extension):
                 self.stdout.info(f'INFO: Loaded extension module "{extension}"')
+            cls = get_macro_TClass(extension)
+            self.custom_classes[extension] = cls
     
     @staticmethod
     def suppress_roofit_message():
@@ -134,6 +141,37 @@ class XMLWSBase(AbstractObject):
         if not status:
             raise RuntimeError(f"object creation from expression `{object_expr}` had failed")
         return object_name
+    
+    @semistaticmethod
+    def get_name_mapping_str(self, old_name:str, new_name:str, width:int=40):
+        sequence = difflib.SequenceMatcher(None, old_name, new_name)
+        match = sequence.find_longest_match(0, len(old_name), 0, len(new_name))
+        ahead = old_name[ : match.a]
+        atail = old_name[match.a + match.size : ]
+        bhead = new_name[ : match.b]
+        btail = new_name[match.b + match.size : ]
+        common1 = old_name[match.a : match.a+match.size]
+        common2 = new_name[match.b : match.b+match.size]
+        result = f'{ahead}\033[91m{common1}\033[0m{atail}'.rjust(width, ' ') + ' -> ' + f'{bhead}\033[92m{common1}\033[0m{btail}'
+        return result
+    
+    @semistaticmethod
+    def get_name_mapping_str_arrays(self, rename_map:Dict):
+        results = []
+        if not rename_map:
+            return results        
+        width = max([len(i) for i in list(rename_map)]) + 20
+        for old_name, new_name in rename_map.items():
+            results.append(self.get_name_mapping_str(old_name, new_name, width))
+        return results
+    
+    def get_workspace_arg(self, ws:ROOT.RooWorkspace, arg_name:str, strict:bool=True):
+        obs = ws.arg(arg_name)
+        if not arg_name:
+            if strict:
+                raise RuntimeError(f"variable {arg_name} does not exist in workspace")
+            return None
+        return obs    
     
     def import_expressions(self, ws:ROOT.RooWorkspace, object_expr_list:List[str],
                        check_defined:bool=False):

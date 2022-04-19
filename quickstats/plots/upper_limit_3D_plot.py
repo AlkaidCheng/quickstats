@@ -7,7 +7,7 @@ import pandas as pd
 from quickstats.plots import AbstractPlot
 from quickstats.plots.template import create_transform
 from quickstats.utils.common_utils import combine_dict
-import sympy
+
 from scipy import interpolate
 import numpy as np
 
@@ -178,7 +178,8 @@ class UpperLimit3DPlot(AbstractPlot):
         for i in expectation_point_list.keys():
             if i == 'points':
                 continue
-            exp_grids[i] = interpolate.griddata(expectation_point_list['points'], expectation_point_list[i], np.stack((X_grid, Y_grid), axis=2))
+            exp_grids[i] = interpolate.griddata(expectation_point_list['points'], 
+                                                expectation_point_list[i], np.stack((X_grid, Y_grid), axis=2))
         
         # Create a 2D grid of Z-values for contour plot, arbitarily assign values of:
         #   0.5 within +1 sigma, 1.5 between +1 and +2 sigma, 2.5 outside of 2 sigma;

@@ -40,6 +40,7 @@ class XMLWSModifier(XMLWSBase):
     def initialize(self, source:Union[str, Dict]):
         self.config = None
         self.actions = {
+            'redefine': [],
             'define': [],
             'map': [],
             'asimov': [],
@@ -85,6 +86,7 @@ class XMLWSModifier(XMLWSBase):
             self.stdout.warning(f"WARNING: Unknown attributes received: {', '.join(unknown_attributes)}. "
                                 "Ignoring...")
         actions = {
+            "redefine": _actions.pop("redefine", []),
             "define": _actions.pop("define", []),
             "constraint": _actions.pop("constraint", []),
             "map": _actions.pop("map", []),
@@ -248,22 +250,29 @@ class XMLWSModifier(XMLWSBase):
         # create temporary workspace
         ws_tmp = ROOT.RooWorkspace(ws_name)
     
-        title_str = format_delimiter_enclosed_text("Step 1: Create new objects", "-")
+        title_str = format_delimiter_enclosed_text("Step 1: Redefine objects", "-")
+        self.stdout.info(title_str)
+        flag = self.redefine_objects(ws_orig, ws_tmp)
+        # nothing is done
+        if not flag:
+            self.stdout.info("INFO: No objects are redefined.")
+        
+        title_str = format_delimiter_enclosed_text("Step 2: Create new objects", "-")
         self.stdout.info(title_str)
         flag = self.implement_external_pdfs(ws_tmp)
         flag |= self.implement_objects(ws_tmp)
         # nothing is done
         if not flag:
-            self.stdout.info("INFO: No new objectes are defined.")
+            self.stdout.info("INFO: No objects are defined.")
         
-        title_str = format_delimiter_enclosed_text("Step 2: Rename variables", "-")
+        title_str = format_delimiter_enclosed_text("Step 3: Rename variables", "-")
         self.stdout.info(title_str)
         rename_map = self.get_rename_map(ws_orig, ws_tmp)
         self.rename_variables(mc_orig, ws_tmp, rename_map)
         if not rename_map:
             self.stdout.info("INFO: No variables are renamed.")
         
-        title_str = format_delimiter_enclosed_text("Step 3: Making output workspace", "-")
+        title_str = format_delimiter_enclosed_text("Step 4: Making output workspace", "-")
         self.stdout.info(title_str)        
         # create final workspace
         if len(self.actions['constraint']) > 0:
@@ -560,6 +569,37 @@ class XMLWSModifier(XMLWSBase):
         for dataset in datasets:
             getattr(new_ws, "import")(dataset)
             self.stdout.info(f"INFO: Imported dataset \"{dataset.GetName()}\".")
+            
+    def redefine_objects(self, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace):
+        flag = False
+        for i, expr in enumerate(self.actions['redefine']):
+            self.stdout.info(f"INFO: (Item {i}) {expr}")
+            obj_name, obj_type = self._get_object_name_and_type_from_expr(expr)
+            arg = old_ws.arg(obj_name)
+            if not arg:
+                raise RuntimeError(f"object {obj_name} does not exist in the original workspace")
+            if obj_type == WSObjectType.VARIABLE:
+                result = re.search(r"\[(.+)\]", expr)
+                if not result:
+                    raise RuntimeError(f"invalid variable expression {expr}")
+                self.import_expression(new_ws, expr)
+                new_var = new_ws.var(obj_name)
+                tokens = result.group(1).split(",")
+                # only modify the value
+                if len(tokens) == 1:
+                    old_range = arg.getRange()
+                    # need to restore the range
+                    new_var.setRange(old_range[0], old_range[1])
+                # only modify the range
+                elif len(tokens) == 2:
+                    # need to restore the value
+                    new_var.setVal(arg.getVal())
+                # need to restore constant state
+                new_var.setConstant(arg.isConstant())
+            else:
+                self.import_expression(new_ws, expr)
+            flag = True
+        return flag
         
     def implement_objects(self, ws:ROOT.RooWorkspace):
         flag = False

@@ -191,42 +191,43 @@ class ExtendedModel(AbstractObject):
     def initialize(self):
         if isinstance(self.fname, str):
             if not os.path.exists(self.fname):
-                raise FileNotFoundError('workspace file {} does not exist'.format(self.fname))
-            self.stdout.info('INFO: Opening file "{}"'.format(self.fname))
+                raise FileNotFoundError(f'workspace file "{self.fname}" does not exist')
+            self.stdout.info(f'INFO: Opening file "{self.fname}"')
             file = ROOT.TFile(self.fname) 
             if (not file):
-                raise RuntimeError("Something went wrong while loading the root file: {}".format(self.fname))
+                raise RuntimeError(f"Something went wrong while loading the root file: {self.fname}")
             # load workspace
             if self.ws_name is None:
                 ws_names = [i.GetName() for i in file.GetListOfKeys() if i.GetClassName() == 'RooWorkspace']
                 if not ws_names:
-                    raise RuntimeError("No workspaces found in the root file: {}".format(self.fname))
+                    raise RuntimeError(f"No workspaces found in the root file: {self.fname}")
                 if len(ws_names) > 1:
-                    self.stdout.warning("WARNING: Found multiple workspace instances from the root file: {}. Available workspaces"
-                          " are \"{}\". Will choose the first one by default".format(self.fname, ','.join(ws_names)))
+                    self.stdout.warning("WARNING: Found multiple workspace instances from the root file: "
+                                        f"{self.fname}. Available workspaces are \"{','.join(ws_names)}\". "
+                                        f"Will choose the first one by default")
                 self.ws_name = ws_names[0]
             ws = file.Get(self.ws_name)
         elif isinstance(self.fname, ROOT.RooWorkspace):
             file = None
             ws = self.fname
         if not ws:
-            raise RuntimeError('failed to load workspace "{}"'.format(self.ws_name))
+            raise RuntimeError(f'failed to load workspace "{self.ws_name}"')
         self.ws_name = ws.GetName()
-        self.stdout.info('INFO: Loaded workspace "{}"'.format(self.ws_name))
+        self.stdout.info(f'INFO: Loaded workspace "{self.ws_name}"')
         # load model config
         if self.mc_name is None:
             mc_names = [i.GetName() for i in ws.allGenericObjects() if 'ModelConfig' in i.ClassName()]
             if not mc_names:
-                raise RuntimeError("no ModelConfig object found in the workspace: {}".format(ws_name))
+                raise RuntimeError(f"no ModelConfig object found in the workspace: {ws_name}")
             if len(mc_names) > 1:
-                self.stdout.warning("WARNING: Found multiple ModelConfig instances from the workspace: {}. "
-                      "Available ModelConfigs are \"{}\". "
-                      "Will choose the first one by default".format(ws_name, ','.join(mc_names)))
+                self.stdout.warning(f"WARNING: Found multiple ModelConfig instances from the workspace: {ws_name}. "
+                                    f"Available ModelConfigs are \"{','.join(mc_names)}\". "
+                                    "Will choose the first one by default")
             self.mc_name = mc_names[0]
         model_config = ws.obj(self.mc_name)
         if not model_config:
-            raise RuntimeError('failed to load model config "{}"'.format(self.mc_name))
-        self.stdout.info('INFO: Loaded model config "{}"'.format(self.mc_name))
+            raise RuntimeError(f'failed to load model config "{self.mc_name}"')
+        self.stdout.info(f'INFO: Loaded model config "{self.mc_name}"')
             
         # modify interpolation code
         if self.interpolation_code != -1:
@@ -249,13 +250,13 @@ class ExtendedModel(AbstractObject):
         pdf = model_config.GetPdf()
         if not pdf:
             raise RuntimeError('Failed to load pdf')
-        self.stdout.info('INFO: Loaded model pdf "{}" from model config'.format(pdf.GetName()))
+        self.stdout.info(f'INFO: Loaded model pdf "{pdf.GetName()}" from model config')
              
         # load dataset
         if self.data_name is None:
             data_names = [i.GetName() for i in ws.allData()]
             if not data_names:
-                raise RuntimeError("no datasets found in the workspace: {}".format(ws_name))
+                raise RuntimeError(f"no datasets found in the workspace: {ws_name}")
             self.data_name = data_names[0]
         data = ws.data(self.data_name)
         if not data:

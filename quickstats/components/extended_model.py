@@ -1576,6 +1576,19 @@ class ExtendedModel(AbstractObject):
         df = variable_collection_to_dataframe(vcollection)
         return df
     
+    def rename_dataset(self, rename_map:Dict):
+        for old_name, new_name in rename_map.items():
+            if old_name == new_name:
+                continue
+            dataset = self.workspace.data(old_name)
+            if not dataset:
+                raise RuntimeError(f"dataset \"{old_name}\" not found in the workspace")
+            check_dataset = self.workspace.data(new_name)
+            if check_dataset:
+                raise RuntimeError(f"cannot rename dataset from \"{old_name}\" to \"{new_name}\": "
+                                   f"the dataset \"{new_name}\" already exists in the workspace")
+            dataset.SetName(new_name)
+        
     def print_summary(self, items:Optional[List]=None, suppress_print:bool=False, detailed:bool=True,
                       include_patterns:Optional[List]=None, exclude_patterns:Optional[List]=None,
                       save_as:Optional[str]=None):

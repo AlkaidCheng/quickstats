@@ -119,10 +119,7 @@ class ExtendedModel(AbstractObject):
     
     @semistaticmethod
     def load_extension(self):
-        if (quickstats.root_version >= (6, 26, 0)):
-            extensions = ['RooTwoSidedCBShape']
-        else:
-            extensions = ['RooTwoSidedCBShape', 'FlexibleInterpVarMkII']
+        extensions = quickstats.get_workspace_extensions()
         for extension in extensions:
             result = load_macro(extension)
             if (result is not None) and hasattr(ROOT, extension):

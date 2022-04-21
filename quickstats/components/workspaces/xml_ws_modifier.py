@@ -40,9 +40,9 @@ class XMLWSModifier(XMLWSBase):
     def initialize(self, source:Union[str, Dict]):
         self.config = None
         self.actions = {
-            'redefine': [],
-            'define': [],
             'map': [],
+            'define': [],
+            'redefine': [],
             'asimov': [],
             'constraint': []
         }
@@ -68,29 +68,31 @@ class XMLWSModifier(XMLWSBase):
     def parse_config_dict(self, source:str):
         _actions = source.pop("actions", {})
         config = {
-            "input_file"       : source.pop("input_file"),
-            "output_file"      : source.pop("output_file"),
-            "model_name"       : source.pop("model_name", None),
-            "workspace_name"   : source.pop("workspace_name", None),
-            "model_config_name": source.pop("model_config_name", None),
-            "data_name"        : source.pop("data_name", "combData"),
-            "poi_names"        : source.pop("poi_names", None),
-            "snapshot_nuis"    : source.pop("snapshot_nuis", []),
-            "snapshot_globs"   : source.pop("snapshot_globs", []),
-            "snapshot_pois"    : source.pop("snapshot_pois", []),
-            "snapshot_all"     : source.pop("snapshot_all", []),
-            "strict"           : source.pop("strict", True)
+            "input_file"         : source.pop("input_file"),
+            "output_file"        : source.pop("output_file"),
+            "model_name"         : source.pop("model_name", None),
+            "workspace_name"     : source.pop("workspace_name", None),
+            "model_config_name"  : source.pop("model_config_name", None),
+            "data_name"          : source.pop("data_name", "combData"),
+            "poi_names"          : source.pop("poi_names", None),
+            "snapshot_nuis"      : source.pop("snapshot_nuis", []),
+            "snapshot_globs"     : source.pop("snapshot_globs", []),
+            "snapshot_pois"      : source.pop("snapshot_pois", []),
+            "snapshot_all"       : source.pop("snapshot_all", []),
+            "fix_parameters"     : source.pop("fix_parameters", None),
+            "profile_parameters" : source.pop("profile_parameters", None),
+            "strict"             : source.pop("strict", True)
         }
         if source:
             unknown_attributes = list(source)
             self.stdout.warning(f"WARNING: Unknown attributes received: {', '.join(unknown_attributes)}. "
                                 "Ignoring...")
         actions = {
-            "redefine": _actions.pop("redefine", []),
-            "define": _actions.pop("define", []),
-            "constraint": _actions.pop("constraint", []),
-            "map": _actions.pop("map", []),
-            "asimov": _actions.pop("asimov", [])
+            "map"        : _actions.pop("map", []),
+            "define"     : _actions.pop("define", []),
+            "redefine"   : _actions.pop("redefine", []),
+            "constraint" : _actions.pop("constraint", []),
+            "asimov"     : _actions.pop("asimov", [])
         }
         _rename = _actions.pop("rename", {})
         rename = {
@@ -294,6 +296,8 @@ class XMLWSModifier(XMLWSBase):
         self.create_snapshots(ws_orig, mc_orig, ws_final, mc_final, rename_map)
         
         self.generate_asimov(ws_final)
+        
+        self.setup_parameters(ws_final)
 
         outname = self.config['output_file']
         outdir  = os.path.dirname(outname)
@@ -301,6 +305,14 @@ class XMLWSModifier(XMLWSBase):
             os.makedirs(outdir)
         ws_final.writeToFile(outname, True)
         self.stdout.info(f"INFO: Saved output workspace as \"{outname}\".")
+    
+    def setup_parameters(self, ws:ROOT.RooWorkspace):
+        model = ExtendedModel(ws, data_name=None, verbosity="WARNING")
+        model.stdout.verbosity = "INFO"
+        if self.config["fix_parameters"] is not None:
+            model.fix_parameters(self.config["fix_parameters"])
+        if self.config["profile_parameters"] is not None:
+            model.profile_parameters(self.config["profile_parameters"])
     
     def import_class_code(self, ws:ROOT.RooWorkspace):
         all_function_class = [i.ClassName().split("::")[-1] for i in ws.allFunctions()]

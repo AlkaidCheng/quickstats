@@ -40,7 +40,6 @@ def get_all_macros():
 def set_verbosity(verbosity:Union[str, int]="INFO"):
     quickstats._PRINT_.verbosity = verbosity
     
-    
 def get_root_version():
     from quickstats.root_checker import ROOTChecker, ROOTVersion
     try:
@@ -49,3 +48,12 @@ def get_root_version():
     except:
         root_version = ROOTVersion((0, 0, 0))
     return root_version
+
+def get_workspace_extensions():
+    if (quickstats.root_version >= (6, 26, 0)):
+        extensions = ['RooTwoSidedCBShape', 'ResponseFunction']
+    elif (quickstats.root_version >= (6, 24, 0)):
+        extensions = ['RooTwoSidedCBShape', 'FlexibleInterpVarMkII', 'ResponseFunction']
+    else:
+        extensions = ['RooTwoSidedCBShape', 'FlexibleInterpVarMkII']
+    return extensions

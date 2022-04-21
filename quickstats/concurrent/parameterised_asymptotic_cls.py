@@ -25,7 +25,7 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
         super().__init__(file_expr=file_expr, param_expr=param_expr,
                          filter_expr=filter_expr, exclude_expr=exclude_expr,
                          parallel=parallel, timed=True, save_log=save_log,
-                         cache=cache, verbosity=verbosity)
+                         cache=cache, allow_none=False, verbosity=verbosity)
         
         self.attributes = {
             'input_path': input_path,
@@ -86,7 +86,7 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
         for param_point in param_points:
             new_config = copy.deepcopy(base_config)
             int_params = param_point['internal_parameters']
-            val_expr = ParamParser.val_encode_parameters(int_params)
+            val_expr = ParamParser.val_encode_parameters(int_params, )
             base_fix_param = new_config.get("fix_param", None)
             fix_param = []
             if base_fix_param:

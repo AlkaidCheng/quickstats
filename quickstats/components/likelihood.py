@@ -1,4 +1,5 @@
 import os
+import copy
 import math
 import time
 import json
@@ -107,7 +108,8 @@ class Likelihood(AnalysisObject):
             for poi in pois:
                 poi.setConstant(0)
                 val = poi_val[poi.GetName()]
-                poi.setVal(val)
+                if val is not None:
+                    poi.setVal(val)
             fit_status_uncond = self.minimizer.minimize()
             roofit_result['uncond'] = self.minimizer.fit_result
             self.save_snapshot("uncondFit")
@@ -126,9 +128,13 @@ class Likelihood(AnalysisObject):
             for poi in self.model.pois:
                 poi.setConstant(1)
             for poi in pois:
-                poi.setConstant(1)
                 val = poi_val.get(poi.GetName(), poi.getVal())
-                poi.setVal(val)
+                # profiled poi
+                if val is None:
+                    poi.setConstant(0)
+                else:
+                    poi.setConstant(1)
+                    poi.setVal(val)
             fit_status_cond = self.minimizer.minimize()
             roofit_result['cond'] = self.minimizer.fit_result
             self.save_snapshot("condFit")

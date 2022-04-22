@@ -1591,7 +1591,7 @@ class ExtendedModel(AbstractObject):
                       include_patterns:Optional[List]=None, exclude_patterns:Optional[List]=None,
                       save_as:Optional[str]=None):
         if items is None:
-            items = ['workspace', 'dataset', 'snapshot', 'category', 'observable', 
+            items = ['workspace', 'dataset', 'snapshot', 'category',
                      'poi', 'detailed_nuisance_parameter']
         summary_str = ""
         # workspace

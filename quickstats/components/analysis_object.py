@@ -110,12 +110,36 @@ class AnalysisObject(AbstractObject):
     def setup_parameters(self, fix_param:str='', profile_param:str='', update_snapshot:bool=True):
         if not self.model:
             raise RuntimeError('uninitialized analysis object')
+        fixed_parameters = []
+        profiled_parameters = []
         if fix_param:
-            self.model.fix_parameters(fix_param)
+            fixed_parameters = self.model.fix_parameters(fix_param)
         if profile_param:
-            self.model.profile_parameters(profile_param)
+            profiled_parameters = self.model.profile_parameters(profile_param)
         if update_snapshot:
             self.save_snapshot("currentSnapshot")
+        self._check_poi_setup(fixed_parameters, profiled_parameters)
+    
+    def _check_poi_setup(self, fixed_parameters:List, profiled_parameters:List):
+        # pois defined in workspace
+        ws_pois  = self.model.pois
+        # pois defined in this analysis
+        ana_pois = ROOT.RooArgSet(self.poi)
+        aux_pois = ROOT.RooArgSet(ws_pois)
+        aux_pois.remove(ana_pois)
+        for profiled_param in profiled_parameters:
+            if aux_pois.contains(profiled_param):
+                param_name = profiled_param.GetName()
+                self.stdout.warning(f"WARNING: Attemping to profile the parameter \"{param_name}\" which is a "
+                                    f"POI defined in the workspace but not a POI used in this study. This "
+                                    f"parameter will still be fixed during likelihood fit / limit setting. "
+                                    f"Please designate the parameter as a POI in this study if intended.", "red")
+        for fixed_param in fixed_parameters:
+            if ana_pois.contains(fixed_param):
+                param_name = fixed_param.GetName()
+                self.stdout.warning(f"WARNING: Attemping to fix the parameter \"{param_name}\" which is a "
+                                    f"POI used in this study. This parameter will still be floated during "
+                                    f"unconditional likelihood fit / limit setting.", "red")
             
     def setup_minimizer(self, minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', 
                         precision:float=0.001, eps:float=1.0, retry:int=1, strategy:int=0, 

@@ -5,6 +5,8 @@ import time
 
 import numpy as np
 
+import cppyy
+
 import ROOT
 import quickstats
 
@@ -62,6 +64,8 @@ def compile_macro(name:str):
     return ROOT.gROOT.LoadMacro('{}++'.format(macros_path))
 
 def load_macro(name:str):
+    if name in dir(cppyy.gbl):
+        return None
     auto_load = ROOT.gInterpreter.AutoLoad(name)
     # already loaded by quickstats / third-party
     if auto_load == 1:
@@ -76,7 +80,8 @@ def load_macro(name:str):
     result = ROOT.gSystem.Load(macros_path)
     if (result != 0) and (result != 1):
         raise RuntimeError(f"Shared library for the macro {name} is incompatible with the current pyROOT version. "
-                           "Please recompile by typing \"quickstats compile\".")
+                           "Please recompile by typing \"quickstats compile\". "
+                           "(use quickstats.compile_macros() instead inside a jupyter kernel)")
     return result
 
 def get_macro_dir(name:str):

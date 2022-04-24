@@ -1560,7 +1560,7 @@ class ExtendedModel(AbstractObject):
             return RooArgSet.sort(variables)
         return variables
     
-    def as_dataframe(self, variable_type:Union[str, WSVariables]):
+    def as_dataframe(self, variable_type:Union[str, WSVariables], asym_error:bool=False):
         import pandas as pd
         _variable_type = WSVariables.parse(variable_type)
         # for the special case of displaying constrain terms
@@ -1571,7 +1571,7 @@ class ExtendedModel(AbstractObject):
             return df
         else:
             vcollection = self.get_variables(_variable_type)
-        df = variable_collection_to_dataframe(vcollection)
+        df = variable_collection_to_dataframe(vcollection, asym_error=asym_error)
         return df
     
     def rename_dataset(self, rename_map:Dict):

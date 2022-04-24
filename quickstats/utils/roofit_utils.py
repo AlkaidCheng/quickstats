@@ -10,22 +10,34 @@ def copy_attributes(source:"ROOT.RooAbsArg", target:"ROOT.RooAbsArg"):
     for attrib in source.stringAttributes():
         target.setStringAttribute(attrib.first, attrib.second)
         
-def get_variable_attributes(variable:ROOT.RooRealVar):
-    attributes = {
-        'name' : variable.GetName(),
-        'value': variable.getVal(),
-        'error': variable.getError(),
-        'min'  : variable.getMin(),
-        'max'  : variable.getMax(),
-        'is_constant': variable.isConstant()
-    }
+def get_variable_attributes(variable:ROOT.RooRealVar, asym_error:bool=False):
+    if asym_error:
+        attributes = {
+            'name' : variable.GetName(),
+            'value': variable.getVal(),
+            'errorlo': variable.getErrorLo(),
+            'errorhi': variable.getErrorHi(),
+            'min'  : variable.getMin(),
+            'max'  : variable.getMax(),
+            'is_constant': variable.isConstant()
+        }
+    else:
+        attributes = {
+            'name' : variable.GetName(),
+            'value': variable.getVal(),
+            'error': variable.getError(),
+            'min'  : variable.getMin(),
+            'max'  : variable.getMax(),
+            'is_constant': variable.isConstant()
+        }
     return attributes
 
-def variable_collection_to_dataframe(var_collection:Union[list, ROOT.RooArgSet, ROOT.RooArgSet]):
+def variable_collection_to_dataframe(var_collection:Union[list, ROOT.RooArgSet, ROOT.RooArgSet],
+                                     asym_error:bool=False):
     import pandas as pd
     data = []
     for variable in var_collection:
-        attributes = get_variable_attributes(variable)
+        attributes = get_variable_attributes(variable, asym_error=asym_error)
         data.append(attributes)
     df = pd.DataFrame(data)
     return df

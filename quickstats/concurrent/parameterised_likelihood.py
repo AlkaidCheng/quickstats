@@ -152,7 +152,9 @@ class ParameterisedLikelihood(ParameterisedRunner):
         
         filename = list(set(param_data['filenames']))
         
-        if len(filename) != 1:
+        if len(filename) == 0:
+            raise RuntimeError(f"no input file found matching the expression: {input_file}")
+        if len(filename) > 1:
             raise RuntimeError("multiple input files detected: {}".format(", ".join(filename)))
             
         param_ind_kwargs = {

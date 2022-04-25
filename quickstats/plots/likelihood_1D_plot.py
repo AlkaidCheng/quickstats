@@ -64,7 +64,7 @@ class Likelihood1DPlot(AbstractPlot):
             else:
                 styles_map = self.styles_map
             if self.label_map is None:
-                label_map = {k:k for k in data_map}
+                label_map = {k:k for k in self.data_map}
             else:
                 label_map = self.label_map
             handles = {}

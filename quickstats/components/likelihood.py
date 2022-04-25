@@ -161,7 +161,7 @@ class Likelihood(AnalysisObject):
                 'time': fit_time_uncond
             }
         if mode in [0, 2]:
-            mu = poi_val
+            mu = {name:pretty_value(value) for name, value in poi_val.items()}
             mu_str = ", ".join([f"{name}={pretty_value(value)}" for name, value in poi_val.items()])
             self.stdout.info("mu : ".rjust(15) + f"{mu_str}")
             # also add the best-fit value for profiled POIs

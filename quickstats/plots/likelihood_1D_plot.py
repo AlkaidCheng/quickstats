@@ -44,8 +44,11 @@ class Likelihood1DPlot(AbstractPlot):
                          styles:Optional[Dict]=None,
                          label:Optional[str]=None,
                          xattrib:str='mu', yattrib:str='qmu'):
-        x = data[xattrib]
-        y = data[yattrib]
+        x = data[xattrib].values
+        y = data[yattrib].values
+        indices = np.argsort(x)
+        x = x[indices]
+        y = y[indices]
         draw_styles = combine_dict(self.styles['plot'], styles)
         handle = ax.plot(x, y, **draw_styles, label=label)
         return handle[0]

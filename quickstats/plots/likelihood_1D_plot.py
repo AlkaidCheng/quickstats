@@ -1,5 +1,6 @@
 from typing import Dict, Optional, Union, List
 import pandas as pd
+import numpy as np
 
 from quickstats.plots import AbstractPlot
 from quickstats.plots.template import create_transform

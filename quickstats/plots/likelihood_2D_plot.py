@@ -60,7 +60,7 @@ class Likelihood2DPlot(AbstractPlot):
         
     def draw_single_data(self, ax, data:pd.DataFrame, 
                          styles:Optional[Dict]=None,
-                         xattrib:str='klambda', yattrib:str='k2v', zattrib:str='nll', clabel_size=None):
+                         xattrib:str='klambda', yattrib:str='k2v', zattrib:str='nll', clabel_size=None, show_colormesh=False):
         colors = ['k'] + list(self.config['sigma_colors'])
         levels = [0] + [self.likelihood_label_threshold[key][1] for key in self.config['sigma_levels']]
         x = data[xattrib]
@@ -70,6 +70,8 @@ class Likelihood2DPlot(AbstractPlot):
         X, Y = np.meshgrid(X_unique, Y_unique)
         Z = self.data_map.pivot_table(index=xattrib, columns=yattrib, values=zattrib).T.values - self.data_map[zattrib].min()
 
+        if show_colormesh:
+            ax.pcolormesh(X, Y, Z, cmap='GnBu', shading='auto')
         cp = ax.contour(X, Y, Z, levels=levels, colors=colors, linewidths=2)
         if clabel_size is not None:
             ax.clabel(cp, inline=True, fontsize=clabel_size)
@@ -82,11 +84,11 @@ class Likelihood2DPlot(AbstractPlot):
     
     def draw(self, xattrib:str='klambda', yattrib:str='k2v', zattrib:str='nll', xlabel:Optional[str]="$\kappa_\lambda$", 
              ylabel:Optional[str]="$\kappa_{2v}$", zlabel:Optional[str]="$-2\Delta ln(L)$",
-             ymax:float=5, ymin:float=-5, xmin:Optional[float]=-10, xmax:Optional[float]=10, clabel_size=None, draw_sm_line:bool=False):
+             ymax:float=5, ymin:float=-5, xmin:Optional[float]=-10, xmax:Optional[float]=10, clabel_size=None, draw_sm_line:bool=False, show_colormesh=False):
         ax = self.draw_frame()
         if isinstance(self.data_map, pd.DataFrame):
             self.draw_single_data(ax, self.data_map, self.styles_map,
-                                  xattrib=xattrib, yattrib=yattrib, clabel_size=clabel_size)
+                                  xattrib=xattrib, yattrib=yattrib, clabel_size=clabel_size, show_colormesh=show_colormesh)
         elif isinstance(self.data_map, dict):
             assert(0), "not implemented"
             if self.styles_map is None:

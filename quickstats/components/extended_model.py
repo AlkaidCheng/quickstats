@@ -374,6 +374,8 @@ class ExtendedModel(AbstractObject):
                 v_min, v_max = value[0], value[1]
             else:
                 raise ValueError('invalid expression for profiling parameter: {}'.format(value))
+            if new_value is None:
+                new_value = old_value
             # set range
             if (v_min is not None) and (v_max is not None):
                 if (new_value < v_min) or (new_value > v_max):

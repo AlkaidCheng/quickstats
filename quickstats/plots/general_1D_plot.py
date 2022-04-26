@@ -79,8 +79,8 @@ class General1DPlot(AbstractPlot):
             
         handles, labels = self.get_legend_handles_labels()
         ax.legend(handles, labels, **self.styles['legend'])
-        self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
-
+        
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
+        self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
         
         return ax

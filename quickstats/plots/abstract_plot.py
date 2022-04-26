@@ -146,8 +146,8 @@ class AbstractPlot:
         if xmax is not None:
             xlim[1] = xmax
         if ymin is not None:
-            ylim[0] = xmin
+            ylim[0] = ymin
         if ymax is not None:
-            ylim[1] = xmax
+            ylim[1] = ymax
         ax.set_xlim(*xlim)
         ax.set_ylim(*ylim)

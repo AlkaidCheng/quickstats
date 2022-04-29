@@ -242,6 +242,7 @@ class XMLWSModifier(XMLWSBase):
         filename = self.config['input_file']
         ws_name  = self.config['workspace_name']
         mc_name  = self.config['model_config_name']
+        self.stdout.info(f"INFO: Start modifying the workspace \"{filename}\"...")
         model    = ExtendedModel(filename, ws_name=ws_name, mc_name=mc_name,
                                  data_name=None, verbosity="WARNING")
         ws_orig  = model.workspace
@@ -665,7 +666,7 @@ class XMLWSModifier(XMLWSBase):
                 new_name = tokens[1]
                 if not old_ws.arg(old_name):
                     if strict:
-                        raise RuntimeError(f"object {old_name} (-> {new_name}) does not exist int the old workspace")
+                        raise RuntimeError(f"object {old_name} (-> {new_name}) does not exist in the old workspace")
                     else:
                         self.stdout.warning(f"object {old_name} does not exist in the old workspace, skipping...")
                         continue

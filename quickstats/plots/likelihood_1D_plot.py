@@ -45,6 +45,7 @@ class Likelihood1DPlot(General1DPlot):
                          styles=styles,
                          analysis_label_options=analysis_label_options,
                          config=config)
+        self.intersections = {}
     
     def draw_sigma_intervals(self, ax, x:np.ndarray, y:np.ndarray, xlabel:str=""):
         from quickstats.maths.interpolation import get_intersections
@@ -58,6 +59,7 @@ class Likelihood1DPlot(General1DPlot):
         ax.annotate(anno_main_text, anno_loc, xycoords='axes fraction', **self.styles['annotation'])
         for i, (sigma_value, sigma_name) in enumerate(zip(sigma_values, sigma_names)):
             intersections = get_intersections(x, y, sigma_value)
+            self.intersections[sigma_name] = intersections
             intersection_str = r" \cup ".join([f"[{lo:.{dp}f}, {hi:.{dp}f}]" for (lo, hi) in intersections])
             sigma_text = anno_sigma_text.format(sigma_name=sigma_name, xlabel=xlabel, intervals=intersection_str)
             ax.annotate(sigma_text, (anno_loc[0], anno_loc[1] - (i + 1) * anno_dy),

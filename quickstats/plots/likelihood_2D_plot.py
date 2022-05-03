@@ -60,8 +60,9 @@ class Likelihood2DPlot(AbstractPlot):
             return list(self.data_map)
         
     def draw_single_data(self, ax, data:pd.DataFrame, 
+                         xattrib:str, yattrib:str, zattrib:str='qmu',
                          styles:Optional[Dict]=None,
-                         xattrib:str='klambda', yattrib:str='k2v', zattrib:str='nll', clabel_size=None, show_colormesh=False):
+                         clabel_size=None, show_colormesh=False):
         colors = ['k'] + list(self.config['sigma_colors'])
         levels = [0] + [self.likelihood_label_threshold[key][1] for key in self.config['sigma_levels']]
         x = data[xattrib]
@@ -90,31 +91,11 @@ class Likelihood2DPlot(AbstractPlot):
              clabel_size=None, draw_sm_line:bool=False, show_colormesh=False):
         ax = self.draw_frame()
         if isinstance(self.data_map, pd.DataFrame):
-            self.draw_single_data(ax, self.data_map, self.styles_map,
-                                  xattrib=xattrib, yattrib=yattrib,
+            self.draw_single_data(ax, self.data_map, xattrib=xattrib, yattrib=yattrib,
+                                  zattrib=zattrib, styles=self.styles_map,
                                   clabel_size=clabel_size, show_colormesh=show_colormesh)
         elif isinstance(self.data_map, dict):
             assert(0), "not implemented"
-            if self.styles_map is None:
-                styles_map = {k:None for k in self.data_map}
-            else:
-                styles_map = self.styles_map
-            if self.label_map is None:
-                label_map = {k:k for k in data_map}
-            else:
-                label_map = self.label_map
-            handles = {}
-            for key in self.data_map:
-                data = self.data_map[key]
-                styles = styles_map.get(key, None)
-                label = label_map.get(key, "")
-                handle = self.draw_single_data(ax, data, styles, 
-                                               label=label,
-                                               xattrib=xattrib,
-                                               yattrib=yattrib,
-                                               clabel_size=clabel_size)
-                handles[key] = handle
-            self.update_legend_handles(handles)
         else:
             raise ValueError("invalid data format")
 

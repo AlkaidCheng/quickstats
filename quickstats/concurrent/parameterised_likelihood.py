@@ -41,6 +41,8 @@ class ParameterisedLikelihood(ParameterisedRunner):
         self.attributes['poi_names'] = ParamParser._get_param_str_attributes(param_expr)
 
     def _prerun_batch(self):
+        self.stdout.info("TIPS: When running likelihood scan on an Asimov dataset, remember to restore the global "
+                         "observables to their Asimov values by loading the appropriate snapshot.")
         outdir = self.attributes['outdir']
         cache_dir = self.get_cache_dir()
         batch_makedirs([outdir, cache_dir])

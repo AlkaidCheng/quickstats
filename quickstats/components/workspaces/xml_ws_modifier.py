@@ -132,6 +132,8 @@ class XMLWSModifier(XMLWSBase):
             'snapshot_globs'   : self._get_node_attrib(root, "SnapshotGO", required=False, default=[], dtype="str_list"),
             'snapshot_pois'    : self._get_node_attrib(root, "SnapshotPOI", required=False, default=[], dtype="str_list"),
             'snapshot_all'     : self._get_node_attrib(root, "SnapshotAll", required=False, default=[], dtype="str_list"),
+            "fix_parameters"     : self._get_node_attrib(root, "FixParameters", required=False, default=None),
+            "profile_parameters" : self._get_node_attrib(root, "ProfileParameters", required=False, default=None),
             'strict'           : self._get_node_attrib(root, "Strict", required=False, default="true", dtype="bool")
         }
         # for compatibility with older version of workspaceCombiner

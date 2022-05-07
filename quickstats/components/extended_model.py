@@ -1458,8 +1458,10 @@ class ExtendedModel(AbstractObject):
         # for the special case of displaying constrain terms
         # will print the tuple of names of NP, Global Observables and Constrain Pdf
         if _variable_type == WSVariables.CONSTRAINTS:
-            data = self.pair_constraints(to_str=True)
-            df = pd.DataFrame(data, columns =['constraint pdf', 'nuisance parameters', 'global observables'])
+            data = self.pair_constraints(to_str=True, fmt="dict")
+            df = pd.DataFrame(data).rename(columns={'pdf': 'constraint pdf',
+                                                    'nuis': 'nuisance parameters',
+                                                    'globs': 'global observables'})
             return df
         else:
             vcollection = self.get_variables(_variable_type)

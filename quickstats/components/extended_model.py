@@ -1452,19 +1452,23 @@ class ExtendedModel(AbstractObject):
             return RooArgSet.sort(variables)
         return variables
     
-    def as_dataframe(self, variable_type:Union[str, WSVariables], asym_error:bool=False):
-        import pandas as pd
-        _variable_type = WSVariables.parse(variable_type)
-        # for the special case of displaying constrain terms
-        # will print the tuple of names of NP, Global Observables and Constrain Pdf
-        if _variable_type == WSVariables.CONSTRAINTS:
-            data = self.pair_constraints(to_str=True, fmt="dict")
-            df = pd.DataFrame(data).rename(columns={'pdf': 'constraint pdf',
-                                                    'nuis': 'nuisance parameters',
-                                                    'globs': 'global observables'})
-            return df
+    def as_dataframe(self, variable_type:Union[str, WSVariables, ROOT.RooArgSet],
+                     asym_error:bool=False):
+        if isinstance(variable_type, ROOT.RooArgSet):
+            vcollection = variable_type
         else:
-            vcollection = self.get_variables(_variable_type)
+            _variable_type = WSVariables.parse(variable_type)
+            # for the special case of displaying constrain terms
+            # will print the tuple of names of NP, Global Observables and Constrain Pdf
+            if _variable_type == WSVariables.CONSTRAINTS:
+                data = self.pair_constraints(to_str=True, fmt="dict")
+                import pandas as pd
+                df = pd.DataFrame(data).rename(columns={'pdf': 'constraint pdf',
+                                                        'nuis': 'nuisance parameters',
+                                                        'globs': 'global observables'})
+                return df
+            else:
+                vcollection = self.get_variables(_variable_type)
         df = variable_collection_to_dataframe(vcollection, asym_error=asym_error)
         return df
     

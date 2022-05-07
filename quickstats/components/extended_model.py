@@ -20,12 +20,15 @@ from quickstats.components import AbstractObject
 from quickstats.maths.numerics import is_integer, pretty_value
 from quickstats.utils.root_utils import load_macro
 from quickstats.utils.common_utils import str_list_filter
-from quickstats.utils.roofit_utils import get_variable_attributes, variable_collection_to_dataframe
-
+from quickstats.utils.roofit_utils import (get_variable_attributes, variable_collection_to_dataframe,
+                                           get_relevant_components)
 from quickstats.interface.root import TH1, RooDataSet, RooArgSet, RooMsgService
+from quickstats.interface.root import roofit_extension as rf_ext
 from quickstats.components.basics import WSVariables, SetValueMode
 
 class ExtendedModel(AbstractObject):
+    
+    _DEFAULT_CONSTR_CLS_ = ["RooGaussian", "RooLognormal", "RooGamma", "RooPoisson", "RooBifurGauss"]
     
     _DEFAULT_NAMES_ = {
         'conditional_globs': 'conditionalGlobs_{mu}',
@@ -61,6 +64,7 @@ class ExtendedModel(AbstractObject):
         self.fix_multi = fix_multi
         self.interpolation_code = interpolation_code
         
+        quickstats.load_corelib()
         if load_extension:
             self.load_extension()
         
@@ -472,145 +476,26 @@ class ExtendedModel(AbstractObject):
         pseudo_globs = pdf.generateSimGlobal(globs, 1)
         pdf_vars = pdf.getVariables()
         pdf_vars.assignValueOnly(pseudo_globs.get(0))
-    
-    @staticmethod
-    def find_unique_prod_components(root_pdf, components, recursion_count=0):
-        if (recursion_count > 50):
-            raise RuntimeError('find_unique_prod_components detected infinite loop')
-        pdf_list = root_pdf.pdfList()
-        if pdf_list.getSize() == 1:
-            components.add(pdf_list)
-            #print('ProdPdf {} is fundamental'.format(pdf_list.at(0).GetName()))
-        else:
-            for pdf in pdf_list:
-                if pdf.ClassName() != 'RooProdPdf':
-                    #print('Pdf {} is no RooProdPdf. Adding it.')
-                    components.add(pdf)
-                    continue
-                find_unique_prod_components(pdf, components, recursion_count+1)
-                
-    @staticmethod 
-    def _unfold_constraints(source:ROOT.RooArgSet, obs:ROOT.RooArgSet, nuis:ROOT.RooArgSet, 
-                           result:ROOT.RooArgSet=None, recursion:int=0, threshold:int=50):
-        if recursion > threshold:
-            raise RuntimeError("failed to find unfold constraints: recusion limit exceeded")
-        if result is None:
-            result = ROOT.RooArgSet()
-        for pdf in source:
-            class_name = pdf.ClassName()
-            if class_name not in ["RooGaussian", "RooLognormal", "RooGamma", "RooPoisson", "RooBifurGauss"]:
-                constraint_set = pdf.getAllConstraints(obs.Clone(), nuis.Clone(), ROOT.kFALSE)
-                ExtendedModel._unfold_constraints(constraint_set, obs, nuis, result=result, recursion=recursion+1)
-            else:
-                result.add(pdf)
-        return result
-    
-    def unfold_constraints(self, threshold:int=50):
-        source = self.get_all_constraints()
-        return self._unfold_constraints(source, self.observables, self.nuisance_parameters, threshold=threshold)
-    
-    @staticmethod
-    def unfold_components(target, source:Set[ROOT.RooAbsArg]):
-        result = ROOT.RooArgSet()
-        if target in source:
-            result.add(target)
-        components = None
-        if isinstance(target, ROOT.RooAbsPdf):
-            components = target.getComponents()
-            components.remove(target)
-        elif isinstance(target, ROOT.RooProduct):
-            components = target.components()
-        if (components is not None) and components.getSize():
-            for component in components:
-                unfolded_components = ExtendedModel.unfold_components(component, source)
-                result.add(unfolded_components)
-        return result
-    
-    @semistaticmethod
-    def _pair_constraints(self, constraint_set:ROOT.RooArgSet, globs:ROOT.RooArgSet, nuis:ROOT.RooArgSet,
-                          base_component:bool=False):
-        nuis_list = []
-        glob_list = []
-        pdf_list = []
 
-        nuis_set = set(nuis)
-        for pdf in constraint_set:
-            target_np   = None
-            target_glob = None
-            
-            if base_component:
-                # getting base pdf component
-                components = pdf.getComponents()
-                components.remove(pdf)
-                if components.getSize():
-                    for c1 in components:
-                        for c2 in components:
-                            if c1 == c2:
-                                continue
-                            if c2.dependsOn(c1):
-                                components.remove(c1)
-                    if (components.getSize() > 1):
-                        raise RuntimeError("failed to isolate proper nuisance parameter")
-                    elif (components.getSize() == 1):
-                        target_np = components.first()
-                else:
-                    for np in nuis:
-                        if pdf.dependsOn(np):
-                            target_np = np
-                            break
-            else:
-                # getting the actual nuisance parameter
-                unfolded_nuis = ExtendedModel.unfold_components(pdf, set(nuis))
-                if not unfolded_nuis:
-                    for np in nuis:
-                        if pdf.dependsOn(np):
-                            target_np = np
-                            break
-                elif len(unfolded_nuis) > 1:
-                    raise RuntimeError("failed to isolate proper nuisance parameter")
-                else:
-                    target_np = unfolded_nuis.first()
-                    
-            if not target_np:
-                self.stdout.warning('WARNING: Could not find nuisance parameter for the constraint: {}'.format(pdf.GetName()))
-                continue
-            for glob in globs:
-                if pdf.dependsOn(glob):
-                    target_glob = glob
-                    break
-            if not target_glob:
-                self.stdout.warning('WARNING: Could not find global observable for the constraint: {}'.format(pdf.GetName()))
-                continue
-            nuis_list.append(target_np)
-            glob_list.append(target_glob)
-            pdf_list.append(pdf)
-        return nuis_list, glob_list, pdf_list
+    def unfold_constraints(self, constr_cls:Optional[List[str]]=None,
+                           recursion_limit:int=50, strip_disconnected:bool=False):
+        constraints = self.get_all_constraints()
+        unfolded_constraints = rf_ext.unfold_constraints(constraints, self.observables, self.nuisance_parameters,
+                                                         constraint_cls=constr_cls,
+                                                         recursion_limit=recursion_limit,
+                                                         strip_disconnected=strip_disconnected)
+        return unfolded_constraints
     
-    def pair_nuis_and_glob_obs(self):
-        constraint_set = self.unfold_constraints()
-        nuis_list, glob_list, _ = self._pair_constraints(constraint_set, self.global_observables, self.nuisance_parameters)
-        return nuis_list, glob_list
-
-    def pair_constraints(self, to_str=False, base_component:bool=False, sort:bool=True):
-        constraint_set = self.unfold_constraints()
-        nuisance_parameters = self.nuisance_parameters
-        if sort:
-            nuisance_parameters = RooArgSet.sort(nuisance_parameters)
-        nuis_list, glob_list, pdf_list = self._pair_constraints(constraint_set, self.global_observables, 
-                                                                nuisance_parameters,
-                                                                base_component=base_component)
-        if to_str:
-            nuis_names = [i.GetName() for i in nuis_list]
-            glob_names = [i.GetName() for i in glob_list]
-            pdf_names  = [i.GetName() for i in pdf_list]
-            size = len(nuis_names)
-            return [(pdf_names[i], nuis_names[i], glob_names[i]) for i in range(size)]
-        return nuis_list, glob_list, pdf_list
+    def pair_constraints(self, fmt:str="list", to_str=False, sort:bool=True):
+        constraint_pdfs = self.unfold_constraints()
+        return rf_ext.pair_constraints(constraint_pdfs, self.nuisance_parameters,
+                                       self.global_observables, fmt=fmt,
+                                       sort=sort, to_str=to_str)
     
     def get_constrained_nuisance_parameters(self):
         """Get the list of constrained nuisance parameters instances
         """
-        constrained_nuis, _, _ = self.pair_constraints()
+        _, constrained_nuis, _ = self.pair_constraints()
         return constrained_nuis
     
     def get_unconstrained_nuisance_parameters(self, constrained_nuis=None):
@@ -623,8 +508,8 @@ class ExtendedModel(AbstractObject):
         return unconstrained_nuis
     
     def set_constrained_nuisance_parameters_to_nominal(self, set_constant:bool=False):
-        constrained_nuis, _, constrain_pdf = self.pair_constraints()
-        for nuis, pdf in zip(constrained_nuis, constrain_pdf):
+        constrain_pdf, constrained_nuis, _ = self.pair_constraints(fmt="arglist", sort=False)
+        for pdf, nuis in zip(constrain_pdf, constrained_nuis):
             pdf_class = pdf.ClassName()
             if pdf_class in ["RooGaussian", "RooBifurGauss"]:
                 nuis.setVal(0)
@@ -636,32 +521,37 @@ class ExtendedModel(AbstractObject):
             for nuis in constrained_nuis:
                 nuis.setConstant(1)
     
-    def get_all_constraints(self, pdf:Optional[ROOT.RooAbsPdf]=None):
+    def get_all_constraints(self, pdf:Optional[ROOT.RooAbsPdf]=None, cache:bool=True):
         if pdf is None:
             pdf = self.pdf
         all_constraints = ROOT.RooArgSet()
         cache_name = "CACHE_CONSTR_OF_PDF_{}_FOR_OBS_{}".format(self.pdf.GetName(), 
                      ROOT.RooNameSet(self.data.get()).content())                 
-        constr = self.workspace.set(cache_name)
-        if constr:
+        constr_cache = self.workspace.set(cache_name)
+        if constr_cache and cache:
             # retrieve constrains from cache     
-            all_constraints.add(constr)
+            all_constraints.add(constr_cache)
         else:
             # load information needed to determine attributes from ModelConfig 
             obs = self.observables.Clone()
             nuis = self.nuisance_parameters.Clone()
             all_constraints = pdf.getAllConstraints(obs, nuis, ROOT.kFALSE)
-            
+            if (not constr_cache) and cache:
+                self.workspace.defineSet(cache_name, all_constraints)
+        """
+        # update: there is no need to
         # take care of the case where we have a product of constraint terms
         temp_all_constraints = ROOT.RooArgSet(all_constraints.GetName())
         for constraint in all_constraints:
             if constraint.IsA() == ROOT.RooProdPdf.Class():
                 buffer = ROOT.RooArgSet()
-                ExtendedModel.find_unique_prod_components(constraint, buffer)
+                ROOT.RooFitExt.unfoldProdPdfComponents(constraint, buffer)
                 temp_all_constraints.add(buffer)
             else:
                 temp_all_constraints.add(constraint)
         return temp_all_constraints
+        """
+        return all_constraints
     
     def inspect_constrained_nuisance_parameter(self, nuis, constraints):
         nuis_name = nuis.GetName()
@@ -954,7 +844,7 @@ class ExtendedModel(AbstractObject):
         return asimov_data
     
     def match_globs(self):
-        nuis_list, globs_list, pdf_list = self.pair_constraints(base_component=True)
+        pdf_list, nuis_list, globs_list = self.pair_constraints(base_component=True)
         for np, glob in zip(nuis_list, globs_list):
             glob.setVal(np.getVal())
             self.stdout.debug("set glob {} to val {}".format(glob.GetName(), glob.getVal()))

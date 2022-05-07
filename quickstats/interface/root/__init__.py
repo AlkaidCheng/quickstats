@@ -14,3 +14,6 @@ from quickstats.interface.root.RooMsgService import RooMsgService
 from quickstats.interface.root.data_conversion import *
 
 load_macros()
+
+import quickstats
+quickstats.load_corelib()

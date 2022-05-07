@@ -35,6 +35,13 @@ ctype_str_maps = {
     ctypes.c_long : "long",
 }
 
+py_type_str_maps = {
+    str: "string",
+    int: "int",
+    float: "double",
+    bool: "bool"
+}
+
 np_type_str_maps = {
     np.dtype('bool'): "bool",
     np.dtype('byte'): "char",
@@ -78,6 +85,20 @@ def as_vector(data:np.ndarray):
     size = data.shape[0]
     result = cppyy.gbl.VecUtils.as_vector[c_type_str](c_data, size)
     return result
+
+def list2vec(data:List):
+    if not isinstance(data, list):
+        raise ValueError("data must be a python list")
+    if not data:
+        raise ValueError("data must have size > 0")
+    dtype = type(data[0])
+    if not all(isinstance(x, dtype) for x in data):
+        raise ValueError("all elements in list must have same type")
+    c_type = py_type_str_maps.get(dtype, None)
+    if c_type is None:
+        raise ValueError(f"unsupported data type \"{data.dtype}\"")
+    vec = cppyy.gbl.std.vector[c_type](data)
+    return vec
 
 def as_c_array(data:np.ndarray):
     if data.ndim != 1:

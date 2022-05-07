@@ -31,11 +31,15 @@ def get_all_macros():
     
     Note: Only macros ending in .cxx will be considered
     """
-    macros_dir = os.path.join(quickstats.macro_path, 'macros')
-    macro_paths = glob.glob(os.path.join(macros_dir, "*/*.cxx"))
-    macros = [os.path.os.path.splitext(os.path.basename(path))[0] for path in macro_paths]
-    return macros
-
+    macro_dir = os.path.join(quickstats.macro_path, 'macros')
+    macro_subdirs = [path for path in glob.glob(os.path.join(macro_dir, "*")) if os.path.isdir(path)]
+    macro_names = []
+    for macro_subdir in macro_subdirs:
+        macro_name = os.path.basename(macro_subdir)
+        macro_path = os.path.join(macro_subdir, f"{macro_name}.cxx")
+        if os.path.exists(macro_path):
+            macro_names.append(macro_name)
+    return macro_names
 
 def set_verbosity(verbosity:Union[str, int]="INFO"):
     quickstats._PRINT_.verbosity = verbosity
@@ -57,3 +61,9 @@ def get_workspace_extensions():
     else:
         extensions = ['RooTwoSidedCBShape', 'FlexibleInterpVarMkII']
     return extensions
+
+def load_corelib():
+    if not quickstats.corelib_loaded:
+        from quickstats.utils.root_utils import load_macro
+        load_macro("QuickStatsCore")
+        quickstats.corelib_loaded = True

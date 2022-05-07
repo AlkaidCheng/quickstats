@@ -1,4 +1,4 @@
-from typing import Union, Optional, Dict, List
+from typing import Union, Optional, Dict, List, Set
 
 import ROOT
 
@@ -216,4 +216,19 @@ def get_correlation_matrix(roofit_result, lib:str="pandas"):
         return correlation_hist
     else:
         raise ValueError(f"unsupported library: {lib} (available options: \"root\", \"pandas\")")
-    
+        
+def get_relevant_components(target, reference:Set[ROOT.RooArgSet]):
+    result = ROOT.RooArgSet()
+    if target in reference:
+        result.add(target)
+    components = None
+    if isinstance(target, ROOT.RooAbsPdf):
+        components = target.getComponents()
+        components.remove(target)
+    elif isinstance(target, ROOT.RooProduct):
+        components = target.components()
+    if (components is not None) and components.getSize():
+        for component in components:
+            relevant_components = get_relevant_components(component, reference)
+            result.add(relevant_components)
+    return result

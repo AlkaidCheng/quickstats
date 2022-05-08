@@ -2,7 +2,7 @@ import os
 import click
 
 @click.command(name='build_xml_ws')
-@click.option('-i', '--filename', required=True, 
+@click.option('-i', '--filename', 'source', required=True, 
               help='Input xml file.')
 @click.option('--binned/--unbinned', 'use_binned', default=False, show_default=True,
               help='Fit to binned data.')

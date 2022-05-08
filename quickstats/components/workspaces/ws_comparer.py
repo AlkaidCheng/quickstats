@@ -34,4 +34,5 @@ class WSComparer(AbstractObject):
         "NuisanceParameters"
         "GlobalObservables"
         "POIs"
-        
+        "AUXILIARY"
+        "FUNCTIONS"

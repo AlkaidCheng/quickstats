@@ -1,19 +1,28 @@
 import click
 
 import fnmatch
+
+kItemChoices = ['workspace', 'dataset', 'snapshot', 'category', 'poi', 
+                'detailed_nuisance_parameter', 'nuisance_parameter',
+                'global_observable', 'auxiliary']
+kDefaultItems = ",".join(['workspace', 'dataset', 'snapshot', 'category',
+                 'poi', 'detailed_nuisance_parameter'])
+
+class DelimitedStr(click.Option):
+
+    def type_cast_value(self, ctx, value):
+        try:
+            return value.split(",")
+        except:
+            raise click.BadParameter(value)
     
 @click.command(name='inspect_ws')
 @click.option('-i', '--input_file', required=True, help='Path to the input workspace file')
 @click.option('-w', '--workspace', 'ws_name', default=None, help='Name of workspace. Auto-detect by default.')
 @click.option('-m', '--model_config', 'mc_name', default=None, help='Name of model config. Auto-detect by default.')
 @click.option('-o', '--output_file', default=None, help='Export output to text file. If None, no output is saved.')
-@click.option('--items', default=None, help='\b\nItems to include in the summary(separated by commas). Choose from\n'
-                   '\b workspace\n'
-                   '\b dataset\n'
-                   '\b category\n'
-                   '\b poi\n'
-                   '\b nuisance_parameter\n'
-                   '\b global_observable\n')
+@click.option('--items', cls=DelimitedStr, type=click.Choice(kItemChoices),
+              default=kDefaultItems, help='Items to include in the summary (separated by commas).')
 @click.option('--include', 'include_patterns', default=None, 
               help='Match variable names with given patterns (separated by commas).')
 @click.option('--exclude', 'exclude_patterns', default=None,
@@ -26,9 +35,10 @@ def inspect_ws(input_file, ws_name=None, mc_name=None, output_file=None, items=N
         Inspect workspace attributes
     '''
     from quickstats.components import ExtendedModel
-    model = ExtendedModel(input_file, ws_name=ws_name, mc_name=mc_name, verbosity="ERROR", data_name=None)
-    items = items.split(",") if items is not None else None
+    model = ExtendedModel(input_file, ws_name=ws_name, mc_name=mc_name, verbosity="WARNING", data_name=None)
+    #items = items.split(",") if items is not None else None
     include_patterns = include_patterns.split(",") if include_patterns is not None else None
     exclude_patterns = exclude_patterns.split(",") if exclude_patterns is not None else None
+    model.stdout.verbosity = "INFO"
     model.print_summary(items=items, save_as=output_file, detailed=detailed,
                         include_patterns=include_patterns, exclude_patterns=exclude_patterns)

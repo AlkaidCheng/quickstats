@@ -11,7 +11,6 @@ from quickstats.components.likelihood import Likelihood
 from quickstats.components.pvalue_toys import PValueToys
 from quickstats.components.toy_limit_calculator import ToyLimitCalculator
 from quickstats.components.analysis_base import AnalysisBase
-from quickstats.components.param_parser import ParamParser
 from quickstats.components.roo_inspector import RooInspector
 from quickstats.components.extended_rfile import ExtendedRFile
 from quickstats.components.signal_modelling import SignalModelling

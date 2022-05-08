@@ -25,7 +25,7 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
         super().__init__(file_expr=file_expr, param_expr=param_expr,
                          filter_expr=filter_expr, exclude_expr=exclude_expr,
                          parallel=parallel, timed=True, save_log=save_log,
-                         cache=cache, verbosity=verbosity)
+                         cache=cache, allow_none=False, verbosity=verbosity)
         
         self.attributes = {
             'input_path': input_path,
@@ -65,7 +65,8 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
             if outname is not None:
                 asymptotic_cls.save(outname, summary=save_summary)
             return asymptotic_cls.limits
-        except:
+        except Exception as e:
+            sys.stdout.write(f"{e}\n")
             return {}
         
     def get_cache_dir(self):

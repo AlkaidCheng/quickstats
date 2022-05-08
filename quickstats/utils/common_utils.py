@@ -9,7 +9,6 @@ import inspect
 import datetime
 import functools
 import collections.abc
-from concurrent.futures  import ProcessPoolExecutor
 
 import numpy as np
 
@@ -20,7 +19,7 @@ def get_cpu_count():
     return os.cpu_count()
 
 def parallel_run(func, *iterables, max_workers):
-
+    from concurrent.futures  import ProcessPoolExecutor
     with ProcessPoolExecutor(max_workers) as executor:
         result = executor.map(func, *iterables)
 
@@ -117,8 +116,8 @@ class NpEncoder(json.JSONEncoder):
     
 def update_nested_dict(d:Dict, u:Dict):
     for k, v in u.items():
-        if isinstance(v, collections.abc.Mapping):
-            d[k] = update_nested_dict(d.get(k, {}), v)
+        if isinstance(d.get(k, None), collections.Mapping) and isinstance(v, collections.Mapping):
+            d[k] = update_nested_dict(d[k], v)
         else:
             d[k] = v
     return d
@@ -207,4 +206,16 @@ def format_delimiter_enclosed_text(text:str, delimiter:str, width:int=10):
     result += f"\t {full_line}\n"
     return result
         
-    
+
+def filter_by_wildcards(targets:List, conditions:Optional[Union[str, List]]=None, exclusion:bool=False):
+    if not conditions:
+        return targets
+    selected = []
+    if isinstance(conditions, str):
+        conditions = [i.strip() for i in conditions.split(",")]
+    for target in targets:
+        if any([fnmatch.fnmatch(target, condition) for condition in conditions]):
+            selected.append(target)
+    if exclusion:
+        return [target for target in targets if target not in selected]
+    return selected

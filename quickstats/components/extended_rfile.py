@@ -7,7 +7,6 @@ import sys
 from typing import List, Optional, Union, Dict, Set
 
 import numpy as np
-import pandas as pd
 
 import ROOT
 

@@ -1,12 +1,41 @@
 from typing import Optional, Dict, List, Union
 import os
+import glob
 import time
-from six import string_types
 
 import numpy as np
 
 import ROOT
 import quickstats
+
+root_type_str_maps = {
+    'Char_t'    : 'char',
+    'Bool_t'    : 'bool',
+    'Float_t'   : 'float',
+    'Double_t'  : 'double',
+    'Int_t'     : 'int',
+    'Long_t'    : 'long',
+    'Long64_t'  : 'long long',
+    'UInt_t'    : 'unsigned int',
+    'ULong_t'   : 'unsigned long',
+    'ULong64_t' : 'unsigned long long'
+}
+
+def rtype2ctype(rtypes:List[str]):
+    ctypes = []
+    for rtype in rtypes:
+        #rtype = rtype.replace("ROOT::VecOps::RVec", "vector")
+        ctype = root_type_str_maps.get(rtype, rtype)
+        ctypes.append(ctype)
+    return ctypes
+
+def templated_rdf_snapshot(rdf:ROOT.RDataFrame, columns:List[str]=None):
+    if columns is None:
+        columns = [str(i) for i in rdf.GetColumnNames()]
+    rtypes = [rdf.GetColumnType(c) for c in columns]
+    ctypes = tuple(rtype2ctype(rtypes))
+    snapshot = rdf.Snapshot.__getitem__(ctypes)
+    return snapshot
 
 def is_corrupt(f:Union[ROOT.TFile, str]):
     if isinstance(f, str):
@@ -23,16 +52,21 @@ def release_tfiles():
     for f in ROOT.gROOT.GetListOfFiles():
         f.Close()
 
-def compile_macro(name:str):
+def compile_macro(name:str, opt:str="kfOc"):
     macros_dir = os.path.join(quickstats.macro_path, 'macros', name)
     macros_path = os.path.join(macros_dir, name + '.cxx')
     print('INFO: Compiling macro "{}"...'.format(name))
     if not os.path.exists(macros_path):
         print('ERROR: Cannot locate macro files from {}. ROOT macros will not be compiled.'.format(macros_dir))
         return -1
-    return ROOT.gROOT.LoadMacro('{}++'.format(macros_path))
+    status = ROOT.gSystem.CompileMacro(macros_path, opt)
+    #status = ROOT.gROOT.LoadMacro('{}++'.format(macros_path))
+    return status
 
 def load_macro(name:str):
+    import cppyy
+    if name in dir(cppyy.gbl):
+        return None
     auto_load = ROOT.gInterpreter.AutoLoad(name)
     # already loaded by quickstats / third-party
     if auto_load == 1:
@@ -43,13 +77,31 @@ def load_macro(name:str):
     macros_dir = os.path.join(quickstats.macro_path, 'macros', name)
     macros_path = os.path.join(macros_dir, name + '_cxx')
     if not os.path.exists(macros_path + '.so'):
-        return compile_macro(name)
-    result = ROOT.gSystem.Load(macros_path)
-    if (result != 0) and (result != 1):
+        status_compile = compile_macro(name)
+    status_load = ROOT.gSystem.Load(macros_path)
+    if (status_load != 0) and (status_load != 1):
         raise RuntimeError(f"Shared library for the macro {name} is incompatible with the current pyROOT version. "
-                           "Please recompile by typing \"quickstats compile\".")
-    return result
+                           "Please recompile by typing \"quickstats compile\". "
+                           "(use quickstats.compile_macros() instead inside a jupyter kernel)")
+    return status_load
 
+def get_macro_dir(name:str):
+    return os.path.join(quickstats.macro_path, 'macros', name)
+
+def get_macro_TClass(name:str):
+    if not getattr(ROOT, name):
+        raise RuntimeError(f"class {name} is not loaded into ROOT yet")    
+    cls = ROOT.TClass.GetClass(name)
+    macro_dir = get_macro_dir(name)
+    macro_decl_file = os.path.join(f"{macro_dir}/{name}.h")
+    macro_impl_file = os.path.join(f"{macro_dir}/{name}.cxx")
+    if not os.path.exists(macro_decl_file):
+        raise FileNotFoundError(f"decl file {macro_decl_file} for the macro \"{name}\" not found")
+    if not os.path.exists(macro_impl_file):
+        raise FileNotFoundError(f"impl file {macro_impl_file} for the macro \"{name}\" not found")        
+    cls.SetDeclFile(macro_decl_file, 0)
+    cls.SetImplFileName(macro_impl_file)
+    return cls
 
 def print_resource_used(start):
     proc_info = ROOT.ProcInfo_t()
@@ -87,6 +139,8 @@ def uproot_to_dict(file):
     return result
     
 def get_leaf_type_str(data):
+    from six import string_types
+    
     type_str = None
     data_type = None
 
@@ -177,3 +231,86 @@ def declare_expression(expression:str, name:Optional[str]=None):
     declaration = create_declaration(expression, name)
     status = ROOT.gInterpreter.Declare(declaration)
     return status
+
+def get_tree_names(f:ROOT.TFile):
+    tree_names = []
+    for i in f.GetListOfKeys():
+        obj = f.Get(i.GetName())
+        if isinstance(obj, ROOT.TTree):
+            tree_names.append(obj.GetName())
+    return tree_names
+
+def merge_root_files(source_files:Union[str, List[str]], target_file:str, treename:str=None,
+                     multithread:bool=True, keep_order:bool=False, use_template:bool=True,
+                     ignore_missing_columns:bool=True, verbosity:str="INFO"):
+    from quickstats.utils.io import VerbosePrint
+    stdout = VerbosePrint(verbosity)
+    
+    if isinstance(source_files, str):
+        source_files = [source_files]
+    rfiles = []
+    for source_file in source_files:
+        files = glob.glob(source_file)
+        if not files:
+            raise FileNotFoundError(f"file \"{source_file}\" does not exist")
+        rfiles += files
+    # now all rfiles are guaranteed to exist
+    for i, rfile in enumerate(rfiles):
+        stdout.info(f"Source {i+1}: {rfile}")
+        if is_corrupt(rfile):
+            raise RuntimeError(f"the root file \"{rfile}\" is corrupted")
+    if not rfiles:
+        raise RuntimeError("no source files found")
+    if treename is None:
+        f = ROOT.TFile(rfiles[0])
+        treenames = get_tree_names(f)
+        if len(treenames) > 1:
+            raise RuntimeError("unable to deduce tree name from source files: "
+                               "multiple trees are present")
+        treename = treenames[0]
+        stdout.info("INFO: No tree name specified for merging. Will use "
+                    f"the auto-detected tree name \"{treename}\".")
+        
+    # configure multi-threading setting
+    multithread_orig_state = ROOT.IsImplicitMTEnabled()
+    if multithread and (not multithread_orig_state) and (not keep_order):
+        ROOT.EnableImplicitMT()
+    if keep_order and multithread_orig_state:
+        ROOT.DisableImplicitMT()
+    
+    if ignore_missing_columns:
+        column_map = {}
+        all_columns = set()
+        for rfile in rfiles:
+            rdf = ROOT.RDataFrame(treename, rfile)
+            columns = set([str(i) for i in rdf.GetColumnNames()])
+            all_columns.update(columns)
+            column_map[rfile] = columns
+        for fname, columns in column_map.items():
+            if columns != all_columns:
+                missing_columns = list(all_columns - columns)
+                stdout.warning(f"WARNING: The root file \"{rfile}\" is missing the following column(s): "
+                               f"{','.join(missing_columns)}. The missing column(s) will not be saved.")
+        columns_to_keep = list(set.intersection(*column_map.values()))
+        rdf = ROOT.RDataFrame(treename, rfiles)
+        stdout.info(f"Target path: {target_file}")
+        if use_template:
+            snapshot = templated_rdf_snapshot(rdf, columns_to_keep)
+        else:
+            snapshot = rdf.Snapshot
+        snapshot(treename, target_file, columns_to_keep)
+    else:
+        rdf = ROOT.RDataFrame(treename, rfiles)
+        stdout.info(f"Target path: {target_file}")
+        if use_template:
+            snapshot = templated_rdf_snapshot(rdf, columns_to_keep)
+        else:
+            snapshot = rdf.Snapshot
+        snapshot(treename, target_file)
+   
+    # restore multi-threading setting
+    if multithread_orig_state != ROOT.IsImplicitMTEnabled():
+        if multithread_orig_state:
+            ROOT.DisableImplicitMT()
+        else:
+            ROOT.EnableImplicitMT() 

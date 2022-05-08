@@ -1,6 +1,4 @@
-from typing import Union, Optional, Dict, List
-
-import pandas as pd
+from typing import Union, Optional, Dict, List, Set
 
 import ROOT
 
@@ -12,21 +10,34 @@ def copy_attributes(source:"ROOT.RooAbsArg", target:"ROOT.RooAbsArg"):
     for attrib in source.stringAttributes():
         target.setStringAttribute(attrib.first, attrib.second)
         
-def get_variable_attributes(variable:ROOT.RooRealVar):
-    attributes = {
-        'name' : variable.GetName(),
-        'value': variable.getVal(),
-        'error': variable.getError(),
-        'min'  : variable.getMin(),
-        'max'  : variable.getMax(),
-        'is_constant': variable.isConstant()
-    }
+def get_variable_attributes(variable:ROOT.RooRealVar, asym_error:bool=False):
+    if asym_error:
+        attributes = {
+            'name' : variable.GetName(),
+            'value': variable.getVal(),
+            'errorlo': variable.getErrorLo(),
+            'errorhi': variable.getErrorHi(),
+            'min'  : variable.getMin(),
+            'max'  : variable.getMax(),
+            'is_constant': variable.isConstant()
+        }
+    else:
+        attributes = {
+            'name' : variable.GetName(),
+            'value': variable.getVal(),
+            'error': variable.getError(),
+            'min'  : variable.getMin(),
+            'max'  : variable.getMax(),
+            'is_constant': variable.isConstant()
+        }
     return attributes
 
-def variable_collection_to_dataframe(var_collection:Union[list, ROOT.RooArgSet, ROOT.RooArgSet]):
+def variable_collection_to_dataframe(var_collection:Union[list, ROOT.RooArgSet, ROOT.RooArgSet],
+                                     asym_error:bool=False):
+    import pandas as pd
     data = []
     for variable in var_collection:
-        attributes = get_variable_attributes(variable)
+        attributes = get_variable_attributes(variable, asym_error=asym_error)
         data.append(attributes)
     df = pd.DataFrame(data)
     return df
@@ -193,3 +204,31 @@ def print_pdf_structure(pdf:"ROOT.RooAbsPdf", level:int=0, show_address=False):
             if pdf_i == pdf:
                 continue
             print_pdf_structure(pdf_i, level+1, show_address=show_address)
+                     
+def get_correlation_matrix(roofit_result, lib:str="pandas"):
+    correlation_hist = roofit_result.correlationHist()
+    if lib.lower() == "pandas":
+        from quickstats.interface.root import TH2
+        df = TH2.correlationHist_to_dataframe(correlation_hist)
+        correlation_hist.Delete()
+        return df
+    elif lib.lower() == "root":
+        return correlation_hist
+    else:
+        raise ValueError(f"unsupported library: {lib} (available options: \"root\", \"pandas\")")
+        
+def get_relevant_components(target, reference:Set[ROOT.RooArgSet]):
+    result = ROOT.RooArgSet()
+    if target in reference:
+        result.add(target)
+    components = None
+    if isinstance(target, ROOT.RooAbsPdf):
+        components = target.getComponents()
+        components.remove(target)
+    elif isinstance(target, ROOT.RooProduct):
+        components = target.components()
+    if (components is not None) and components.getSize():
+        for component in components:
+            relevant_components = get_relevant_components(component, reference)
+            result.add(relevant_components)
+    return result

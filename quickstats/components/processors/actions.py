@@ -27,8 +27,10 @@ class RooProcBaseAction(object):
                 formatted_parameters[k] = None
                 continue
             k_literals = re.findall(r"\${(\w+)}", k)
+            is_list = False
             if isinstance(v, list):
                 v = '__SEPARATOR__'.join(v)
+                is_list = True
             v_literals = re.findall(r"\${(\w+)}", v)
             all_literals = set(k_literals).union(set(v_literals))
             for literal in all_literals:
@@ -40,7 +42,7 @@ class RooProcBaseAction(object):
             for literal in v_literals:
                 substitute = global_vars[literal]
                 v = v.replace("${" + literal + "}", str(substitute))
-            if '__SEPARATOR__' in v:
+            if is_list:
                 v = v.split("__SEPARATOR__")
             formatted_parameters[k] = v
         return formatted_parameters
@@ -220,6 +222,28 @@ class RooProcDefine(RooProcRDFAction):
         rdf_next = rdf.Define(name, expression)
         return rdf_next
     
+class RooProcDefineIfNotDefined(RooProcDefine):
+        
+    def _execute(self, rdf, **params):
+        name = params['name']
+        expression = params['expression']
+        all_column_names = [str(i) for i in rdf.GetColumnNames()]
+        # already defined, skipping
+        if name in all_column_names:
+            return rdf
+        rdf_next = rdf.Define(name, expression)
+        return rdf_next
+    
+class RooProcRedefine(RooProcDefine):
+    
+    def _execute(self, rdf, **params):
+        name = params['name']
+        expression = params['expression']
+        if not hasattr(rdf, "Redefine"):
+            raise RuntimeError("RDF.Redefine action requires ROOT version >= 6.26/00")
+        rdf_next = rdf.Redefine(name, expression)
+        return rdf_next
+    
 class RooProcFilter(RooProcRDFAction):
     def __init__(self, expression:str, name:Optional[str]=None):
         super().__init__(expression=expression,
@@ -270,7 +294,11 @@ class RooProcSave(RooProcHybridAction):
             return rdf, processor
         columns = params.get('columns', None)
         if columns is None:
-            rdf_next = rdf.Snapshot(treename, filename)
+            if processor.use_template:
+                from quickstats.utils.root_utils import templated_rdf_snapshot
+                rdf_next = templated_rdf_snapshot(rdf)(treename, filename)
+            else:
+                rdf_next = rdf.Snapshot(treename, filename)
         else:
             all_columns = [str(c) for c in rdf.GetColumnNames()]
             save_columns = []
@@ -278,7 +306,11 @@ class RooProcSave(RooProcHybridAction):
                 save_columns += [c for c in all_columns if fnmatch.fnmatch(c, column)]
             save_columns = list(set(save_columns))
             self.makedirs(filename)
-            rdf_next = rdf.Snapshot(treename, filename, save_columns)
+            if processor.use_template:
+                from quickstats.utils.root_utils import templated_rdf_snapshot 
+                rdf_next = templated_rdf_snapshot(rdf, save_columns)(treename, filename, save_columns)
+            else:
+                rdf_next = rdf.Snapshot(treename, filename, save_columns)
         processor.stdout.info(f"INFO: Writing output to `{filename}`.")
         return rdf_next, processor
     
@@ -432,7 +464,9 @@ ACTION_MAP = {
     'GLOBAL': RooProcGlobalVariables,
     'ALIAS': RooProcAlias,
     'SAFEALIAS': RooProcSafeAlias,
+    'DEFINE_IFNDEF': RooProcDefineIfNotDefined,
     'DEFINE': RooProcDefine,
+    'REDEFINE': RooProcRedefine,
     'FILTER': RooProcFilter,
     'SAVE': RooProcSave,
     'REPORT': RooProcReport,

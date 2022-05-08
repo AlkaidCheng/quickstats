@@ -11,7 +11,6 @@ import fnmatch
 from itertools import repeat
 from typing import List, Optional
 
-import uproot
 import numpy as np
 
 from quickstats.components import ExtendedModel, ExtendedMinimizer
@@ -80,7 +79,7 @@ class NuisanceParameterPull(object):
                    fix_param:Optional[str]=None, profile_param:Optional[str]=None, binned:bool=True,
                    workspace:Optional[str]=None, model_config:Optional[str]=None,
                    minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', 
-                   precision:float=0.001, eps:float=1.0, strategy:int=0, print_level:int=1,
+                   precision:float=0.001, eps:float=1.0, retry:int=0, strategy:int=0, print_level:int=1,
                    num_cpu:int=1, offset:bool=True, optimize:int=2, eigen:bool=False,
                    fix_cache:bool=True, fix_multi:bool=True, max_calls:int=-1, 
                    max_iters:int=-1, batch_mode:bool=False, int_bin_precision:float=-1.,
@@ -150,6 +149,7 @@ class NuisanceParameterPull(object):
             'opt_const'        : optimize,
             'precision'        : precision,
             'eps'              : eps,
+            'retry'            : retry,
             'max_calls'        : max_calls,
             'max_iters'        : max_iters,
         }
@@ -274,16 +274,23 @@ class NuisanceParameterPull(object):
                   snapshot:str='nominalNuis', outdir:str='output', profile:Optional[str]=None,
                   fix:Optional[str]=None, workspace:Optional[str]=None, model_config:Optional[str]=None,
                   minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', num_cpu:int=1, 
-                  binned:bool=1, precision:float=0.001, eps:float=1.0, log_level:str='INFO', eigen:bool=False, 
-                  strategy:int=0, print_level:int=1, fix_cache:bool=True, fix_multi:bool=True, offset:bool=True, 
-                  optimize:int=2, parameter:str="", max_calls:int=-1, max_iters:int=-1, batch_mode:bool=False, 
-                  int_bin_precision:float=-1.,parallel:int=0, cache:bool=True, exclude:str='', **kwargs):
+                  binned:bool=1, precision:float=0.001, eps:float=1.0, retry:int=0, log_level:str='INFO',
+                  eigen:bool=False, strategy:int=0, print_level:int=1, fix_cache:bool=True, fix_multi:bool=True,
+                  offset:bool=True, optimize:int=2, parameter:str="", max_calls:int=-1, max_iters:int=-1,
+                  batch_mode:bool=False, int_bin_precision:float=-1.,parallel:int=0, cache:bool=True,
+                  exclude:str='', constrained_only:bool=True, **kwargs):
         
         # configure default minimizer options
         ExtendedMinimizer._configure_default_minimizer_options(minimizer_type, minimizer_algo,
             strategy, debug_mode=(log_level=="DEBUG"))
         
-        nuis_list = ExtendedModel.get_nuisance_parameter_names(input_file, workspace, model_config)
+        model = ExtendedModel(input_file, workspace, model_config, data_name=data, verbosity="WARNING")
+        # include constrained NPs only
+        if constrained_only:
+            nuis_list = [np.GetName() for np in model.get_variables("constrained_nuisance_parameters")]
+        # include all NPs
+        else:
+            nuis_list = [np.GetName() for np in model.get_variables("nuisance_parameters")]
         include_patterns = parameter.split(',')
         if parameter:
             nuis_to_include = []
@@ -310,16 +317,17 @@ class NuisanceParameterPull(object):
         arguments = (repeat(input_file), repeat(data), repeat(snapshot), nuis_names, 
                      repeat(poi), repeat(fix), repeat(profile), repeat(binned),
                      repeat(workspace), repeat(model_config), repeat(minimizer_type), 
-                     repeat(minimizer_algo), repeat(precision), repeat(eps), repeat(strategy),
-                     repeat(print_level), repeat(num_cpu), repeat(offset), repeat(optimize), 
-                     repeat(eigen), repeat(fix_cache), repeat(fix_multi), repeat(max_calls), 
-                     repeat(max_iters), repeat(batch_mode), repeat(int_bin_precision),
-                     repeat(outdir), repeat(cache), logfile_paths)
+                     repeat(minimizer_algo), repeat(precision), repeat(eps), repeat(retry),
+                     repeat(strategy), repeat(print_level), repeat(num_cpu), repeat(offset),
+                     repeat(optimize), repeat(eigen), repeat(fix_cache), repeat(fix_multi),
+                     repeat(max_calls), repeat(max_iters), repeat(batch_mode),
+                     repeat(int_bin_precision), repeat(outdir), repeat(cache), logfile_paths)
         common_utils.execute_multi_tasks(self._run_pulls, *arguments, parallel=parallel)
 
         
     @staticmethod
     def parse_root_result(fname):
+        import uproot
         with uproot.open(fname) as file:
             result = root_utils.uproot_to_dict(file)
         return result

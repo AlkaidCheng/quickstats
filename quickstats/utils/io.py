@@ -80,4 +80,4 @@ class VerbosePrint:
         if color:
             text = f"{text_color_map[color]}{text}{text_color_map['reset']}"
         if verbosity >= self.verbosity:
-            sys.stdout.write(text + "\n")
+            sys.stdout.write(f"{text}\n")

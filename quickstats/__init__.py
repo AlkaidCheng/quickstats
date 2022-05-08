@@ -20,4 +20,8 @@ from quickstats.utils.io import VerbosePrint
 
 _PRINT_ = VerbosePrint("INFO")
 
+corelib_loaded = False
+
 from quickstats.main import *
+
+root_version = get_root_version()

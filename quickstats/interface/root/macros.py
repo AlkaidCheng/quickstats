@@ -71,7 +71,7 @@ ROOT_MACROS = \
                 result.push_back(h->GetBinContent(bin_index));
             return result;
         }
-
+      
         template<typename T>
         std::vector<T> GetBinWidthArray(TH1* h, const size_t &underflow_bin=0, const size_t & overflow_bin=0)
         {
@@ -99,6 +99,47 @@ ROOT_MACROS = \
         }    
     }; 
     """,
+    "TAxisUtils": 
+    """
+    namespace TAxisUtils{
+        template<typename T>
+        std::vector<T> GetBinLowEdgeArray(TAxis* ax, const size_t &underflow_bin=0, const size_t & overflow_bin=0)
+        {
+            const size_t n_bin = ax->GetNbins();
+            std::vector<T> result;
+            result.reserve(n_bin);
+            const size_t bin_min = 1 - underflow_bin;
+            const size_t bin_max = n_bin + overflow_bin;
+            for (size_t bin_index = bin_min; bin_index <= bin_max; bin_index++)
+                result.push_back(ax->GetBinLowEdge(bin_index));
+            return result;
+        }
+        template<typename T>
+        std::vector<T> GetBinCenterArray(TAxis* ax, const size_t &underflow_bin=0, const size_t & overflow_bin=0)
+        {
+            const size_t n_bin = ax->GetNbins();
+            std::vector<T> result;
+            result.reserve(n_bin);
+            const size_t bin_min = 1 - underflow_bin;
+            const size_t bin_max = n_bin + overflow_bin;
+            for (size_t bin_index = bin_min; bin_index <= bin_max; bin_index++)
+                result.push_back(ax->GetBinCenter(bin_index));
+            return result;
+        }
+        template<typename T>
+        std::vector<T> GetBinWidthArray(TAxis* ax, const size_t &underflow_bin=0, const size_t & overflow_bin=0)
+        {
+            const size_t n_bin = ax->GetNbins();
+            std::vector<T> result;
+            result.reserve(n_bin);
+            const size_t bin_min = 1 - underflow_bin;
+            const size_t bin_max = n_bin + overflow_bin;
+            for (size_t bin_index = bin_min; bin_index <= bin_max; bin_index++)
+                result.push_back(ax->GetBinWidth(bin_index));
+            return result;
+        }
+    };
+    """,    
     "THistUtils": 
     """
     namespace THistUtils{
@@ -148,7 +189,47 @@ ROOT_MACROS = \
                 result.category_index[i] = cat->getIndex();
             }
             return result;
-        }        
+        }
+        
+        DatasetStruct ExtractData(const RooAbsData* dataset, const RooArgSet* observables){
+            const size_t n_entries = dataset->numEntries();
+            const size_t n_obs = observables->size();
+            DatasetStruct result(n_entries, n_obs);
+            TIterator* iter(observables->createIterator());
+            RooRealVar* obs;
+            for (size_t i = 0; i < n_entries; i++){
+                dataset->get(i);
+                for (size_t j = 0; j < n_obs; j++)
+                    result.observable_values[i + j * n_entries] = ((RooRealVar*)(*observables)[j])->getVal();
+                result.weights[i] = dataset->weight();
+            }
+            return result;
+        }
+        
+         void CopyData(const RooAbsData* source, RooAbsData* target, const RooRealVar* source_var,
+                       RooRealVar* target_var, RooRealVar* weight){
+             for (size_t i = 0; i < source->numEntries(); i++){
+                 source->get(i);
+                 double weight_val = source->weight();
+                 weight->setVal(weight_val);
+                 target_var->setVal(source_var->getVal());
+                 target->add(RooArgSet(*target_var, *weight), weight_val);
+             }
+        }
+        
+        struct RooArgSetInfo {
+          std::vector<std::string> class_names;
+          std::vector<std::string> names;
+          RooArgSetInfo(const RooArgSet* argset){
+            const size_t n_obj = argset->size();
+            this->class_names = std::vector<std::string>(n_obj);
+            this->names = std::vector<std::string>(n_obj);
+            for (size_t i = 0; i < n_obj; i++){
+                this->class_names[i] = ((TObject*)(*argset)[i])->ClassName();
+                this->class_names[i] = ((TObject*)(*argset)[i])->GetName();
+            }
+          }
+        } ;
     };
     """
 }

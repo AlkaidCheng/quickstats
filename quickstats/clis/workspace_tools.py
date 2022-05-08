@@ -45,7 +45,7 @@ def build_xml_ws(**kwargs):
     Build workspace from XML config files
     """
     _kwargs = {}
-    for arg_name in ["filename", "use_binned", "data_storage_type",
+    for arg_name in ["source", "use_binned", "data_storage_type",
                      "basedir", "verbosity"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
     _kwargs['minimizer_config'] = kwargs

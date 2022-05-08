@@ -838,7 +838,7 @@ class ExtendedModel(AbstractObject):
         return asimov_data
     
     def match_globs(self):
-        pdf_list, nuis_list, globs_list = self.pair_constraints(base_component=True)
+        pdf_list, nuis_list, globs_list = self.pair_constraints()
         for np, glob in zip(nuis_list, globs_list):
             glob.setVal(np.getVal())
             self.stdout.debug("set glob {} to val {}".format(glob.GetName(), glob.getVal()))

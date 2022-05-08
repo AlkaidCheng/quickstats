@@ -774,7 +774,6 @@ class ExtendedModel(AbstractObject):
     
     @staticmethod
     def get_dataset_map(dataset_dict:Dict):
-        ExtendedModel.load_RooFitObjects()
         dsmap = ROOT.std.map('string, RooDataSet*')()
         dsmap.keepalive = list()
         for c, d in dataset_dict.items():

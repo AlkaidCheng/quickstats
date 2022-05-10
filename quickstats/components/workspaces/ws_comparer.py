@@ -78,6 +78,7 @@ class ComparisonData:
             self.df_2 = pd.concat([self.df_2, df_2], ignore_index=True)
         
     def add(self, df_1:Optional["pandas.DataFrame"]=None, df_2:Optional["pandas.DataFrame"]=None):
+        import pandas as pd
         if df_1 is not None:
             self.df_1 = pd.concat([self.df_1, df_1], ignore_index=True)
         if df_2 is not None:
@@ -173,15 +174,15 @@ class WSComparer(AbstractObject):
         return data
     
     def _get_pdf_data(self):
-        components_1 = self.model_1.allPdfs()
-        components_2 = self.model_2.allPdfs()
+        components_1 = self.model_1.workspace.allPdfs()
+        components_2 = self.model_2.workspace.allPdfs()
         content = self.item_contents[WSItemType.PDF]
         style   = self.item_styles[WSItemType.PDF]
         return self._get_argset_data(components_1, components_2, content, style)
     
     def _get_function_data(self):
-        components_1 = self.model_1.allFunctions()
-        components_2 = self.model_2.allFunctions()
+        components_1 = self.model_1.workspace.allFunctions()
+        components_2 = self.model_2.workspace.allFunctions()
         content = self.item_contents[WSItemType.FUNCTION]
         style   = self.item_styles[WSItemType.FUNCTION]
         return self._get_argset_data(components_1, components_2, content, style)

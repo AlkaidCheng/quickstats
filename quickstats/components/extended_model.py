@@ -1029,7 +1029,7 @@ class ExtendedModel(AbstractObject):
         else:
             asimov_data_map = {}
             channel_cat = sim_pdf.indexCat()
-            n_cat = len(channel_cat)
+            n_cat = channel_cat.size()
             for i in range(n_cat):
                 channel_cat.setIndex(i)
                 label = channel_cat.getLabel()
@@ -1155,7 +1155,7 @@ class ExtendedModel(AbstractObject):
             raise ValueError("input pdf is not a simultaneous pdf")            
         category_map = {}
         index_cat = pdf.indexCat()
-        n_cat = len(index_cat)
+        n_cat = index_cat.size()
         for i in range(n_cat):
             index_cat.setIndex(i)
             label = index_cat.getLabel()
@@ -1263,7 +1263,7 @@ class ExtendedModel(AbstractObject):
             raise ValueError("input pdf is not a simultaneous pdf")
         distributions = {}
         channel_cat = pdf.indexCat()
-        n_cat = len(channel_cat)
+        n_cat = channel_cat.size()
         binnings = self._get_new_binnings(n_bins)
         for i in range(n_cat):
             channel_cat.setIndex(i)

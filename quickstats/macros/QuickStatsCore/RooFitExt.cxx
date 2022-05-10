@@ -151,7 +151,7 @@ namespace RooFitExt{
             if (fill_classes)
                 ret.classes[i] = component->ClassName();
             if (fill_definitions)
-                ret.definitions[i] = getPrintStr(*component);
+                ret.definitions[i] = getPrintStr(*component, contents, style, indent, true);
         }
         return ret;
     }

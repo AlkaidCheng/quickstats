@@ -4,7 +4,7 @@ import numpy as np
 
 import ROOT
 
-from quickstats.interface.cppyy.vectorize import list2vec
+from quickstats.interface.cppyy.vectorize import list2vec, as_np_array
 
 def unfold_constraints(constraint_pdfs:ROOT.RooArgSet, observables:ROOT.RooArgSet,
                        nuisance_parameters:ROOT.RooArgSet, constraint_cls:Optional[List[str]]=None,
@@ -57,5 +57,28 @@ def pair_constraints(constraint_pdfs:ROOT.RooArgSet, nuisance_parameters:ROOT.Ro
             return result
     elif fmt == "arglist":
         return paired_pdfs, paired_nuis, paired_globs
+    else:
+        raise ValueError(f"format '{fmt}' not supported")
+        
+def get_str_data(components:ROOT.RooArgSet, fill_classes:bool=False,
+                 fill_definitions:bool=True, content:int=-1,
+                 style:int=-1, indent:str="", fmt:str="dict"):
+    str_data = ROOT.RooFitExt.getStrData(components, fill_classes, fill_definitions,
+                                         content, style, indent)
+    result = {
+        "name"       : as_np_array(str_data.names),
+    }
+    
+    if fill_classes:
+        result["class"] = as_np_array(str_data.classes)
+        
+    if fill_definitions:
+        result["definition"] = as_np_array(str_data.definitions)
+        
+    if fmt == "dict":
+        return result
+    elif fmt == "dataframe":
+        import pandas as pd
+        return pd.DataFrame(result)
     else:
         raise ValueError(f"format '{fmt}' not supported")

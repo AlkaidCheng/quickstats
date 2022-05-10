@@ -1478,6 +1478,14 @@ class ExtendedModel(AbstractObject):
                 raise RuntimeError(f"cannot rename dataset from \"{old_name}\" to \"{new_name}\": "
                                    f"the dataset \"{new_name}\" already exists in the workspace")
             dataset.SetName(new_name)
+    
+    @staticmethod
+    def _format_category_summary(category_name:str, category_map:Dict):
+        observable = category_map['observable']
+        bin_range = category_map['bin_range']
+        bins = category_map['bins']
+        summary_str = f"{category_name} (observable = {observable}, range = [{bin_range[0]}, {bin_range[1]}], bins = {bins})"
+        return summary_str
         
     def print_summary(self, items:Optional[List]=None, suppress_print:bool=False, detailed:bool=True,
                       include_patterns:Optional[List]=None, exclude_patterns:Optional[List]=None,
@@ -1496,10 +1504,13 @@ class ExtendedModel(AbstractObject):
             summary_str += f"Datasets ({len(datasets)}):\n"
             summary_str += "".join([f"\t{obs.GetName()}\n" for obs in datasets])
         # snapshots
-        if ('snapshot' in items) and (quickstats.root_version >= (6, 26, 0)):
-            snapshots = self.workspace.getSnapshots()
-            summary_str += f"Snapshots ({len(snapshots)}):\n"
-            summary_str += "".join([f"\t{snap.GetName()}\n" for snap in snapshots])
+        if ('snapshot' in items):
+            if (quickstats.root_version >= (6, 26, 0)):
+                snapshots = self.workspace.getSnapshots()
+                summary_str += f"Snapshots ({len(snapshots)}):\n"
+                summary_str += "".join([f"\t{snap.GetName()}\n" for snap in snapshots])
+            else:
+                self.stdout.warning("WARNING: Snapshot listing is only available after ROOT 6.26/00")
         # categories
         if 'category' in items:
             if isinstance(self.pdf, ROOT.RooSimultaneous):
@@ -1507,10 +1518,7 @@ class ExtendedModel(AbstractObject):
                 n_cat = len(category_map)
                 summary_str += f"Categories ({n_cat}):\n"
                 for category in category_map:
-                    observable = category_map[category]['observable']
-                    bin_range = category_map[category]['bin_range']
-                    bins = category_map[category]['bins']
-                    summary_str += f"\t{category} (observable = {observable}, range = [{bin_range[0]}, {bin_range[1]}], bins = {bins})\n"
+                    summary_str += "\t" + self._format_category_summary(category, category_map[category]) + "\n"
         # pois, NPs
         param_strs     = []
         param_sets     = []

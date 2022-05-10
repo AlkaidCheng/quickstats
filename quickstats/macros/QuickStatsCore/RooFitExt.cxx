@@ -84,5 +84,76 @@ namespace RooFitExt{
                 unfoldedConstraintPdfs->add(*pdf);
         }
     }
+    
+    std::string getReconstructedFormulaStr(const RooFormula &formula) {
+        std::string formula_str = formula.formulaString();
+        const RooArgSet dependents = formula.actualDependents();
+        for (unsigned int i = 0; i < dependents.size(); ++i) {
+            const auto& var = dependents[i];
+            std::stringstream regexStr;
+            regexStr << "x\\[" << i << "\\]|@" << i;
+            std::regex regex(regexStr.str());
+            std::string replacement = var->GetName();
+            formula_str = std::regex_replace(formula_str, regex, replacement);
+        }
+      return formula_str;
+    }
+    std::string formatFunctionStr(const std::string class_name, const std::string name, 
+                                  const std::string formula_str){
+        std::string ret = class_name + "::" + name + "[ " + formula_str + " ]";
+        return ret;
+    }
+    std::string getFunctionStrRepr(RooFormulaVar &formula_var){
+        const std::string formula_str = getReconstructedFormulaStr(formula_var.formula());
+        std::string ret = formatFunctionStr(formula_var.ClassName(), formula_var.GetName(), formula_str );
+        return ret;
+    }
+    std::string getFunctionStrRepr(RooProduct &product_func){
+        const RooArgList components = product_func.components();
+        std::string formula_str = "";
+        unsigned int n_component = components.size();
+        for (unsigned int i = 0; i < n_component; ++i) {
+            const auto& var = components[i];
+            formula_str += var.GetName();
+            if (i != n_component - 1)
+                formula_str += " * ";
+        }
+        std::string ret = formatFunctionStr(product_func.ClassName(), product_func.GetName(), formula_str);
+        return ret;
+    }
+    std::string getPrintStr(RooPrintable &printableObj, Int_t  contents, Int_t  style,
+                            const TString &indent, const bool& strip_newline){
+        std::stringstream s;
+        if (contents < 0){
+            Option_t *options= 0;
+            contents = printableObj.defaultPrintContents(options);
+        }
+        if (style < 0){
+            Option_t *options= 0;
+            style = printableObj.defaultPrintStyle(options);
+        }
+        printableObj.printStream(s, contents, RooPrintable::StyleOption(style), indent);
+        std::string ret = s.str();
+        if (strip_newline)
+            ret.erase(std::remove(ret.begin(), ret.end(), '\n'), ret.end());
+        return ret;
+    }
+    
+    
+    RooArgSetStrData getStrData(RooArgSet & components, const bool& fill_classes,
+                                const bool& fill_definitions, Int_t contents,
+                                Int_t style, const TString &indent){
+        unsigned int n_component = components.size();
+        RooArgSetStrData ret(n_component);
+        for (unsigned i=0; i < n_component; ++i){
+            const auto& component = components[i];
+            ret.names[i] = component->GetName();
+            if (fill_classes)
+                ret.classes[i] = component->ClassName();
+            if (fill_definitions)
+                ret.definitions[i] = getPrintStr(*component);
+        }
+        return ret;
+    }
 };
 

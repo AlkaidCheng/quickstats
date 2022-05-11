@@ -280,6 +280,9 @@ class XMLWSModifier(XMLWSBase):
         # nothing is done
         if not flag:
             self.stdout.info("INFO: No objects are defined.")
+            
+        # need to import datasets first so the variables are also imported into the workspace
+        self.import_datasets(ws_orig, ws_tmp)
         
         title_str = format_delimiter_enclosed_text("Step 3: Rename variables", "-")
         self.stdout.info(title_str)
@@ -289,17 +292,17 @@ class XMLWSModifier(XMLWSBase):
             self.stdout.info("INFO: No variables are renamed.")
         
         title_str = format_delimiter_enclosed_text("Step 4: Making output workspace", "-")
-        self.stdout.info(title_str)        
+        self.stdout.info(title_str)
+
         # create final workspace
         if len(self.actions['constraint']) > 0:
             ws_final = ROOT.RooWorkspace(ws_name)
             sim_pdf = self.remake_simultaneous_pdf(mc_orig, ws_tmp)
             self.import_object(ws_final, sim_pdf)
+            self.import_datasets(ws_orig, ws_final)
         else:
             ws_final = ws_tmp
-        
-        self.import_datasets(ws_orig, ws_final)
-        
+
         mc_final = self.create_model_config(mc_orig, ws_final, rename_map)
         
         self.rename_objects(ws_final, mc_final)
@@ -726,7 +729,7 @@ class XMLWSModifier(XMLWSBase):
             base_components.add(obs_terms)
             
             # remove constraint pdfs that are no longer needed
-            if len(dis_constraints.getSize() > 0):
+            if dis_constraints.getSize() > 0:
                 constraints = pdf_i.getAllConstraints(observables, nuisance_parameters, True)
                 base_components.add(constraints)
             

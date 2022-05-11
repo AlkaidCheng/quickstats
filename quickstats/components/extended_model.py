@@ -783,7 +783,6 @@ class ExtendedModel(AbstractObject):
     
     @staticmethod
     def get_pdf_map(pdf_dict:Dict):
-        ExtendedModel.load_RooFitObjects()
         pdfmap = ROOT.std.map('string, RooAbsPdf*')()
         pdfmap.keepalive = list()
         for c, d in pdf_dict.items():

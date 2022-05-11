@@ -23,3 +23,12 @@ def cls_method_timer(func):
         self.stdout.info(f'INFO: Task {method_name!r} executed in {(t2-t1):.4f}s')
         return result
     return wrapper 
+
+class Timer:    
+    def __enter__(self):
+        self.start = time.time()
+        return self
+
+    def __exit__(self, *args):
+        self.end = time.time()
+        self.interval = self.end - self.start

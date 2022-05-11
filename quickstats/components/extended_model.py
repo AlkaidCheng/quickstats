@@ -1435,6 +1435,14 @@ class ExtendedModel(AbstractObject):
             variables.remove(nuisance_parameters)
             variables.remove(global_observables)
             variables.remove(observables)
+        elif _variable_type == WSVariables.NON_CONSTRAINT_VARIABLES:
+            variables           = self.get_variables("variables")
+            nuisance_parameters = self.get_variables("nuisance_parameters")
+            global_observables  = self.get_variables("global_observables")
+            observables         = self.get_variables("observables")
+            variables.remove(nuisance_parameters)
+            variables.remove(global_observables)
+            variables.remove(observables)
         elif _variable_type == WSVariables.CORE:
             variables = ROOT.RooArgSet()
             variables.add(self.nuisance_parameters)

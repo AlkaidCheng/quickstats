@@ -11,6 +11,7 @@ class WSVariables(GeneralEnum):
     CONSTRAINTS                       = 7
     AUXILIARY                         = 8
     CORE                              = 9
+    NON_CONSTRAINT_VARIABLES          = 10
     
 class SetValueMode(GeneralEnum):
     UNCHANGED = 0

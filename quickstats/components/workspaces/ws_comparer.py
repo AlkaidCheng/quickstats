@@ -11,7 +11,7 @@ from ROOT.RooPrintable import (kName, kClassName, kValue, kArgs, kExtras, kAddre
                                kTitle, kCollectionHeader, kSingleLine)
 
 import quickstats
-from quickstats import semistaticmethod
+from quickstats import semistaticmethod, Timer
 from quickstats.components import AbstractObject, ExtendedModel
 from quickstats.utils.io import Verbosity
 from quickstats.utils.root_utils import load_macro, get_macro_dir
@@ -49,6 +49,7 @@ class WSItem(GeneralEnum):
                                         WSVariables.UNCONSTRAINED_NUISANCE_PARAMETERS)
     CONSTRAINT                       = (11, WSItemType.VARIABLE, 'Constraints', WSVariables.CONSTRAINTS)
     AUXILIARY                        = (12, WSItemType.VARIABLE, 'Auxiliary Variables', WSVariables.AUXILIARY)
+    NON_CONSTRAINT_VARIABLE          = (13, WSItemType.VARIABLE, 'Non-constraint Variables', WSVariables.NON_CONSTRAINT_VARIABLES)
     
     def __init__(self, enum_id:int, item_type:WSItemType, title:str, var_repr:Optional[WSVariables]):
         self.enum_id   = enum_id
@@ -57,24 +58,27 @@ class WSItem(GeneralEnum):
         self.var_repr  = var_repr
             
 class ComparisonData:
+
     def __init__(self, title:str="", name_only:bool=False):
         self.title = title
         self.name_only = name_only
         import pandas as pd
         self.df_1 = pd.DataFrame({"name":[], "class":[], "definition":[]})
         self.df_2 = pd.DataFrame({"name":[], "class":[], "definition":[]})
+        self.df_merge = None
         
     def set_title(self, title:str):
         self.title = title
         
     def add_single(self, name_1:Optional[str]=None, name_2:Optional[str]=None,
-                   definition_1:str="", definition_2:str=""):
+                   definition_1:str="", definition_2:str="",
+                   class_1:str="", class_2:str=""):
         import pandas as pd
         if name_1 is not None:
-            df_1 = pd.DataFrame.from_records([{"name": name_1, "definition": definition_1}])
+            df_1 = pd.DataFrame.from_records([{"name": name_1, "class": "", "definition": definition_1}])
             self.df_1 = pd.concat([self.df_1, df_1], ignore_index=True)
         if name_2 is not None:
-            df_2 = pd.DataFrame.from_records([{"name": name_2, "definition": definition_2}])
+            df_2 = pd.DataFrame.from_records([{"name": name_2, "class": "", "definition": definition_2}])
             self.df_2 = pd.concat([self.df_2, df_2], ignore_index=True)
         
     def add(self, df_1:Optional["pandas.DataFrame"]=None, df_2:Optional["pandas.DataFrame"]=None):
@@ -83,20 +87,50 @@ class ComparisonData:
             self.df_1 = pd.concat([self.df_1, df_1], ignore_index=True)
         if df_2 is not None:
             self.df_2 = pd.concat([self.df_2, df_2], ignore_index=True)
+    
+    def process(self):
+        df_merge = self.df_1.merge(self.df_2, on="name", how='outer', indicator=True, sort=True,
+                                   suffixes=('_left', '_right'), validate="one_to_one")
+        df_merge['same_definition'] = df_merge['definition_left'] == df_merge['definition_right']
+        self.df_merge = df_merge
         
-    def compare(self):
-        pass
+    def get_df(self, name_selection:str="both", same_definition:bool=False):
+        if self.df_merge is None:
+            self.process()
+        if name_selection == "both":
+            df = self.df_merge[self.df_merge['_merge'] == "both"]
+            if same_definition:
+                df = df[df['same_definition'] == True]
+        elif name_selection == "left":
+            df = self.df_merge[self.df_merge['_merge'] == "left_only"]
+        elif name_selection == "right":
+            df = self.df_merge[self.df_merge['_merge'] == "right_only"]
+        else:
+            raise ValueError('invalid name selection (choose from "left", "right" or "both")')
+        return df
     
     def get_print(self):
         pass
 
 
 class WSComparer(AbstractObject):
+    
+    kDefaultItems = [WSItem.WORKSPACE, WSItem.CATEGORY, WSItem.DATASET, WSItem.POI,
+                     WSItem.NUISANCE_PARAMETER, WSItem.GLOBAL_OBSERVABLE,
+                     WSItem.AUXILIARY, WSItem.PDF, WSItem.FUNCTION]
 
-    def __init__(self, ws_path_1:str, ws_path_2:str,
-                 compare_definition:bool=True):
+    def __init__(self, ws_path_1:Optional[str]=None, ws_path_2:Optional[str]=None,
+                 compare_definition:bool=True, deduce_renaming:bool=True,
+                 verbosity:Optional[Union[int, str]]="INFO"):
         
-        self.set_targets(ws_path_1, ws_path_2)
+        super().__init__(verbosity=verbosity)
+        
+        if (ws_path_1 is not None) and (ws_path_2 is not None):
+            self.set_targets(ws_path_1, ws_path_2)
+        else:
+            self.model_1 = None
+            self.model_2 = None
+            
         self.item_contents = {
             WSItemType.PDF      : WSItemType.PDF.default_content,
             WSItemType.FUNCTION : WSItemType.FUNCTION.default_content,
@@ -107,15 +141,23 @@ class WSComparer(AbstractObject):
             WSItemType.FUNCTION : WSItemType.FUNCTION.default_style,
             WSItemType.VARIABLE : WSItemType.VARIABLE.default_style,
         }
+        
         self.compare_definition = compare_definition
+        self.deduce_renaming = deduce_renaming
+        self.data = {}
+        
+    def set_targets(self, ws_path_1:str, ws_path_2:str):
+        self.stdout.info(f"INFO: Initializing targets...")
+        with Timer() as t:
+            self.model_1 = ExtendedModel(ws_path_1, data_name=None, verbosity="WARNING")
+        self.stdout.info(f'INFO: Loaded workspace (left) from "{ws_path_1}". Time taken: {t.interval:.3f}s.')
+        with Timer() as t:
+            self.model_2 = ExtendedModel(ws_path_2, data_name=None, verbosity="WARNING")
+        self.stdout.info(f'INFO: Loaded workspace (right) from "{ws_path_2}". Time taken: {t.interval:.3f}s.')
         
     def compare(self, items:Optional[List[str]]=None,
                 compare_expr:bool=True):
         pass
-    
-    
-    def get_ostr_data(self, item:Union[str, WSItem]):
-        item = WSItemWSItem.parse(item)
         
     def set_item_content(self, item_type:Union[str, WSItemType], content:int):
         item_type = WSItemType.parse(item_type)
@@ -124,11 +166,7 @@ class WSComparer(AbstractObject):
     def set_item_style(self, item_type:Union[str, WSItemType], style:int):
         item_type = WSItemType.parse(item_type)
         self.item_styles[item_type] = style
-        
-    def set_targets(self, ws_path_1:str, ws_path_2:str):
-        self.model_1 = ExtendedModel(ws_path_1, data_name=None, verbosity="WARNING")
-        self.model_2 = ExtendedModel(ws_path_2, data_name=None, verbosity="WARNING")
-    
+
     def _get_workspace_data(self):
         data = ComparisonData(name_only=True)
         ws_name_1 = self.model_1.workspace.GetName()
@@ -208,6 +246,8 @@ class WSComparer(AbstractObject):
     
     def get_item_data(self, item:Union[str, WSItem]):
         item = WSItem.parse(item)
+        title = item.title
+        self.stdout.info(f'INFO: Retrieving information for the item: "{title}"')
         if item == WSItem.WORKSPACE:
             data = self._get_workspace_data()
         elif item == WSItem.CATEGORY:
@@ -225,4 +265,39 @@ class WSComparer(AbstractObject):
         else:
             raise RuntimeError(f"unsupported item type: {item}")
         data.set_title(item.title)
+        data.process()
         return data
+    
+    def clear_data(self):
+        self.data = {}
+        
+    @classmethod
+    def from_json(cls, filename:str):
+        with open(filename, "r") as infile:
+            json_data = json.load(infile)
+        instance = cls()
+        for key, data in json_data.items():
+            instance.data[key] = pd.DataFrame(data)
+        return instance
+    
+    def load_data(self, items:Optional[List[str]]=None):
+        self.clear_data()
+        if items is None:
+            items = list(self.kDefaultItems)
+        if not isinstance(items, list):
+            items = list(items)
+        self.stdout.info("INFO: Loading workspace information...")
+        with Timer() as t:
+            for item in items:
+                item_name = item.name.lower()
+                self.data[item_name] = self.get_item_data(item)
+        self.stdout.info(f"INFO: All queried data have been successfully loaded. Time taken: {t.interval:.3f}s.")
+    
+    def save_data(self, filename:str):
+        json_data = {}
+        for key, data in self.data.items():
+            if data.df_merge is None:
+                data.process()
+            json_data[key] = data.df_merge.to_dict('records')
+        with open(filename, "w") as outfile:
+            json.dump(json_data, outfile, indent=2)

@@ -62,9 +62,10 @@ def pair_constraints(constraint_pdfs:ROOT.RooArgSet, nuisance_parameters:ROOT.Ro
         
 def get_str_data(components:ROOT.RooArgSet, fill_classes:bool=False,
                  fill_definitions:bool=True, content:int=-1,
-                 style:int=-1, indent:str="", fmt:str="dict"):
+                 style:int=-1, indent:str="", fmt:str="dict",
+                 correction:bool=True):
     str_data = ROOT.RooFitExt.getStrData(components, fill_classes, fill_definitions,
-                                         content, style, indent)
+                                         content, style, indent, correction)
     result = {
         "name"       : as_np_array(str_data.names),
     }

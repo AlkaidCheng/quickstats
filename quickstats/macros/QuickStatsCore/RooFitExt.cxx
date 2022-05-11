@@ -104,6 +104,7 @@ namespace RooFitExt{
         return ret;
     }
     std::string getFunctionStrRepr(RooFormulaVar &formula_var){
+        // 
         const std::string formula_str = getReconstructedFormulaStr(formula_var.formula());
         std::string ret = formatFunctionStr(formula_var.ClassName(), formula_var.GetName(), formula_str );
         return ret;
@@ -121,28 +122,99 @@ namespace RooFitExt{
         std::string ret = formatFunctionStr(product_func.ClassName(), product_func.GetName(), formula_str);
         return ret;
     }
-    std::string getPrintStr(RooPrintable &printableObj, Int_t  contents, Int_t  style,
-                            const TString &indent, const bool& strip_newline){
+    
+    std::string getCorrectPrintArgs(RooFormulaVar& arg){
+        std::string dependent_str = "";
+        std::string formula_str = arg.formula().formulaString();
+        const RooArgSet dependents = arg.formula().actualDependents();
+        unsigned int n_dependent = dependents.size();
+        for (unsigned int i = 0; i < n_dependent; ++i) {
+            const auto& var = dependents[i];
+            dependent_str += var->GetName();
+            if (i != n_dependent - 1)
+                dependent_str += ",";
+        }
+        std::string args_str = "[ actualVars=(" + dependent_str + ") formula=\"" + formula_str + "\" ]";
+        return args_str;
+    }
+    
+    std::string getCorrectPrintArgs(RooStats::HistFactory::FlexibleInterpVar& arg){
+        std::string var_str = "";
+        const RooListProxy& variables = arg.variables();
+        unsigned int n_variable = variables.size();
+        for (unsigned int i = 0; i < n_variable; ++i) {
+            const auto& var = variables[i];
+            var_str += var.GetName();
+            if (i != n_variable - 1)
+                var_str += ",";
+        }
+        std::string args_str = "[ paramList=(" + var_str + ") ]";
+        return args_str;
+    }
+    
+    std::string getCorrectPrintArgs(RooHistFunc& arg){
+        std::string var_str = "";
+        RooArgSet* variables = arg.getVariables();
+        unsigned int n_variable = variables->size();
+        for (unsigned int i = 0; i < n_variable; ++i) {
+            const auto& var = (*variables)[i];
+            var_str += var->GetName();
+            if (i != n_variable - 1)
+                var_str += ",";
+        }
+        std::string args_str = "[ depList=(" + var_str + ") ]";
+        return args_str;
+    }
+    
+    std::string getCorrectPrintArgs(RooPrintable& arg){
+        std::stringstream s;
+        arg.printArgs(s);
+        std::string ret = s.str();
+        return ret;
+    }
+    
+    std::string getPrintStr(RooAbsArg *printableObj, Int_t  contents, Int_t  style,
+                            const TString &indent, const bool& strip_newline,
+                            const bool& correction){
         std::stringstream s;
         if (contents < 0){
             Option_t *options= 0;
-            contents = printableObj.defaultPrintContents(options);
+            contents = printableObj->defaultPrintContents(options);
         }
         if (style < 0){
             Option_t *options= 0;
-            style = printableObj.defaultPrintStyle(options);
+            style = printableObj->defaultPrintStyle(options);
         }
-        printableObj.printStream(s, contents, RooPrintable::StyleOption(style), indent);
+        printableObj->printStream(s, contents, RooPrintable::StyleOption(style), indent);
         std::string ret = s.str();
         if (strip_newline)
             ret.erase(std::remove(ret.begin(), ret.end(), '\n'), ret.end());
+        if (correction && (contents&RooPrintable::kArgs)){
+            std::string class_name = printableObj->ClassName();
+            std::string correct_args_str = "";
+            if (class_name.compare("RooFormulaVar") == 0)
+                correct_args_str = getCorrectPrintArgs(*((RooFormulaVar*) printableObj));
+            else if (class_name.compare("RooStats::HistFactory::FlexibleInterpVar") == 0)
+                correct_args_str = getCorrectPrintArgs(*((RooStats::HistFactory::FlexibleInterpVar*) printableObj));
+            else if (class_name.compare("RooHistFunc") == 0)
+                correct_args_str = getCorrectPrintArgs(*((RooHistFunc*) printableObj));
+            else
+                return ret;
+            // clear stringstream
+            s.str("");            
+            printableObj->printArgs(s);
+            const std::string default_args_str = s.str();
+            if (default_args_str.compare(correct_args_str) != 0)
+                ret = (std::string) TString(ret).ReplaceAll(default_args_str, correct_args_str);
+        }
         return ret;
     }
     
     
     RooArgSetStrData getStrData(RooArgSet & components, const bool& fill_classes,
                                 const bool& fill_definitions, Int_t contents,
-                                Int_t style, const TString &indent){
+                                Int_t style, const TString &indent,
+                                const bool& correction){
         unsigned int n_component = components.size();
         RooArgSetStrData ret(n_component);
         for (unsigned i=0; i < n_component; ++i){
@@ -151,7 +223,7 @@ namespace RooFitExt{
             if (fill_classes)
                 ret.classes[i] = component->ClassName();
             if (fill_definitions)
-                ret.definitions[i] = getPrintStr(*component, contents, style, indent, true);
+                ret.definitions[i] = getPrintStr(component, contents, style, indent, true, correction);     
         }
         return ret;
     }

@@ -61,8 +61,8 @@ class ComparisonData:
         self.title = title
         self.name_only = name_only
         import pandas as pd
-        self.df_1 = pd.DataFrame({"name":[], "definition":[]})
-        self.df_2 = pd.DataFrame({"name":[], "definition":[]})
+        self.df_1 = pd.DataFrame({"name":[], "class":[], "definition":[]})
+        self.df_2 = pd.DataFrame({"name":[], "class":[], "definition":[]})
         
     def set_title(self, title:str):
         self.title = title
@@ -196,10 +196,10 @@ class WSComparer(AbstractObject):
     
     def _get_argset_data(self, components_1:ROOT.RooArgSet, components_2:ROOT.RooArgSet,
                          content:int=-1, style:int=-1):
-        data_1 = get_str_data(components_1, 
+        data_1 = get_str_data(components_1, fill_classes=True,
                               fill_definitions=self.compare_definition,
                               content=content, style=style, fmt="dataframe")
-        data_2 = get_str_data(components_1, 
+        data_2 = get_str_data(components_2, fill_classes=True,
                               fill_definitions=self.compare_definition,
                               content=content, style=style, fmt="dataframe")
         data = ComparisonData(name_only=not self.compare_definition)

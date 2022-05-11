@@ -7,6 +7,7 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "TString.h"
 #include "RooArgSet.h"
 #include "RooArgList.h"
 #include "RooAbsArg.h"
@@ -17,6 +18,9 @@
 #include "RooFormula.h"
 #include "RooFormulaVar.h"
 #include "RooPrintable.h"
+#include "RooListProxy.h"
+#include "RooHistFunc.h"
+#include "RooStats/HistFactory/FlexibleInterpVar.h"
 
 namespace RooFitExt{
     
@@ -63,11 +67,17 @@ namespace RooFitExt{
     std::string getReconstructedFormulaStr(const RooFormula &formula);
     std::string getFunctionStrRepr(RooFormulaVar &formula_var);
     std::string getFunctionStrRepr(RooProduct &product_func);
-    std::string getPrintStr(RooPrintable &printableObj, Int_t contents=-1, Int_t style=-1,
-                            const TString &indent="", const bool& strip_newline=true);
+    std::string getCorrectPrintArgs(RooHistFunc& arg);
+    std::string getCorrectPrintArgs(RooStats::HistFactory::FlexibleInterpVar& arg);
+    std::string getCorrectPrintArgs(RooFormulaVar& arg);
+    std::string getCorrectPrintArgs(RooPrintable& arg);
+    std::string getPrintStr(RooAbsArg *printableObj, Int_t contents=-1, Int_t style=-1,
+                            const TString &indent="", const bool& strip_newline=true,
+                            const bool& correction=true);
     RooArgSetStrData getStrData(RooArgSet &components, const bool& fill_classes=false,
                                 const bool& fill_definitions=false, Int_t contents=-1,
-                                Int_t style=-1, const TString &indent="");
+                                Int_t style=-1, const TString &indent="",
+                                const bool& correction=true);
 };
 
         

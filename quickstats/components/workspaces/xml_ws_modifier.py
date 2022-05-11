@@ -101,8 +101,8 @@ class XMLWSModifier(XMLWSBase):
             constraint_node = {
                 'attrib': constraint_dict
             }
-            expr = self._get_node_attrib(node, "Name", required=True)
-            constr_expr = self.parse_constr_expression(expr, node)
+            expr = self._get_node_attrib(constraint_node, "Name", required=True)
+            constr_expr = self.parse_constr_expression(expr, constraint_node)
             if constr_expr['file'] is None:
                 actions['define'].append(expr)
             actions['constraint'].append(constr_expr)

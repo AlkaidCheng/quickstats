@@ -532,8 +532,8 @@ class XMLWSModifier(XMLWSBase):
         
         return mc
     
-    @staticmethod
-    def extract_ws_variables(ws:ROOT.RooWorkspace, variables:ROOT.RooArgSet, strict:bool=True):
+    @semistaticmethod
+    def extract_ws_variables(self, ws:ROOT.RooWorkspace, variables:ROOT.RooArgSet, strict:bool=True):
         extracted_variables = ROOT.RooArgSet()
         for variable in variables:
             variable_name = variable.GetName()
@@ -543,6 +543,7 @@ class XMLWSModifier(XMLWSBase):
                     raise RuntimeError(f"missing variable {variable_name} in the workspace {ws.GetName()}")
                 else:
                     self.stdout.warning(f"WARNING: No variable {variable_name} found in the workspace {ws.GetName()}")
+                    continue
             extracted_variables.add(extracted_variable, True)
         return extracted_variables
 
@@ -711,9 +712,10 @@ class XMLWSModifier(XMLWSBase):
             raise RuntimeError(f"pdf {pdf_name} does not exist in workspace {new_ws.GetName()}")
         category = pdf.indexCat()
         n_cat = len(category)
+        
         observables = self.extract_ws_variables(new_ws, old_mc.GetObservables(), True)
         nuisance_parameters = self.extract_ws_variables(new_ws, old_mc.GetNuisanceParameters(), False)
-        
+
         pdf_map = {}
         
         for i in range(n_cat):

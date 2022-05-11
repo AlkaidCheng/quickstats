@@ -744,12 +744,13 @@ class XMLWSModifier(XMLWSBase):
                 # check whether the current category depends on the constraint pdf
                 for nuis_name in nuis_names:
                     nuis_var = self._get_relevant_variable(nuis_name, new_ws, pdf_i)
-                    if nuis_var is None:
-                        continue
-                    base_components.add(new_pdf)
+                    if nuis_var is not None:
+                        base_components.add(new_pdf)
+                        break
             new_pdf_name = f"{pdf_i.GetName()}__addConstr"
             pdf_map[category_name] = ROOT.RooProdPdf(new_pdf_name, new_pdf_name, base_components)
-        c_pdf_map = ExtendedModel.get_pdf_map(pdf_map)    
+        c_pdf_map = ExtendedModel.get_pdf_map(pdf_map)
+        pdf_name = old_mc.GetPdf().GetName()
         sim_pdf = ROOT.RooSimultaneous(pdf_name, f"{pdf_name}__addConstr", c_pdf_map, category)
         return sim_pdf
     

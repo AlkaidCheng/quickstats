@@ -212,9 +212,7 @@ class XMLWSModifier(XMLWSBase):
         self.actions['rename'][target][old_name] = new_name
     
     def parse_constr_expression(self, expr:str, node:Dict):
-        pdf_name, obj_type = self._get_object_name_and_type_from_expr(expr)
-        if obj_type != WSObjectType.CONSTRAINT:
-            raise RuntimeError(f"invalid constraint expression: {expr}")
+        pdf_name, _ = self._get_object_name_and_type_from_expr(expr)
         nuis_name = self._get_node_attrib(node, "NP", required=False, default=[], dtype="str_list")
         glob_name = self._get_node_attrib(node, "GO", required=False, default=[], dtype="str_list")
         filename  = self._get_node_attrib(node, "FileName", required=False)

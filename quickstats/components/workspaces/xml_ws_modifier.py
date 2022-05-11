@@ -91,9 +91,22 @@ class XMLWSModifier(XMLWSBase):
             "map"        : _actions.pop("map", []),
             "define"     : _actions.pop("define", []),
             "redefine"   : _actions.pop("redefine", []),
-            "constraint" : _actions.pop("constraint", []),
-            "asimov"     : _actions.pop("asimov", [])
+            "asimov"     : _actions.pop("asimov", []),
+            "constraint" : []
         }
+        
+        # handle constraint definition
+        constraints = _actions.pop("constraint", [])
+        for constraint_dict in constraints:
+            constraint_node = {
+                'attrib': **constraint_dict
+            }
+            expr = self._get_node_attrib(node, "Name", required=True)
+            constr_expr = self.parse_constr_expression(expr, node)
+            if constr_expr['file'] is None:
+                actions['define'].append(expr)
+            actions['constraint'].append(constr_expr)
+
         _rename = _actions.pop("rename", {})
         rename = {
             "workspace"    : _rename.pop("workspace", {}),
@@ -197,7 +210,7 @@ class XMLWSModifier(XMLWSBase):
         if old_name in self.actions['rename'][target]:
             raise RuntimeError(f"the {target.replace('_','')} \"{old_name}\" is renamed more than once")
         self.actions['rename'][target][old_name] = new_name
-            
+    
     def parse_constr_expression(self, expr:str, node:Dict):
         pdf_name, obj_type = self._get_object_name_and_type_from_expr(expr)
         if obj_type != WSObjectType.CONSTRAINT:

@@ -1112,7 +1112,8 @@ class ExtendedModel(AbstractObject):
         return toys
     
     def save(self, fname:str, recreate:bool=True):
-        self.workspace.writeToFile(fname, recreate)
+        new_ws = ROOT.RooWorkspace(self.workspace)
+        new_ws.writeToFile(fname, recreate)
     
     @semistaticmethod
     def load_ws(self, fname:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None):

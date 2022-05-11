@@ -99,7 +99,7 @@ class XMLWSModifier(XMLWSBase):
         constraints = _actions.pop("constraint", [])
         for constraint_dict in constraints:
             constraint_node = {
-                'attrib': **constraint_dict
+                'attrib': constraint_dict
             }
             expr = self._get_node_attrib(node, "Name", required=True)
             constr_expr = self.parse_constr_expression(expr, node)

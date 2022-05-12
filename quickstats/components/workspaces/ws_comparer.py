@@ -59,14 +59,20 @@ class WSItem(GeneralEnum):
             
 class ComparisonData:
 
-    def __init__(self, title:str="", name_only:bool=False):
+    def __init__(self, title:str="", support_definition:bool=True, is_composite:bool=False):
         self.title = title
-        self.name_only = name_only
+        self.support_definition = support_definition
+        self.is_composite = is_composite
+        self.reset()
+    
+    def reset(self):
         import pandas as pd
         self.df_1 = pd.DataFrame({"name":[], "class":[], "definition":[]})
         self.df_2 = pd.DataFrame({"name":[], "class":[], "definition":[]})
         self.df_merge = None
-        
+        self.df_factorized = None
+        self.possible_mappings = None
+
     def set_title(self, title:str):
         self.title = title
         
@@ -92,25 +98,116 @@ class ComparisonData:
         df_merge = self.df_1.merge(self.df_2, on="name", how='outer', indicator=True, sort=True,
                                    suffixes=('_left', '_right'), validate="one_to_one")
         df_merge['same_definition'] = df_merge['definition_left'] == df_merge['definition_right']
+        regex = re.compile(r"([a-zA-Z_][a-zA-Z0-9_]*)")
+        expression_left  = df_merge['definition_left'].str.replace(regex, "")
+        expression_right = df_merge['definition_right'].str.replace(regex, "")
+        df_merge['same_expression'] = expression_left == expression_right
+        df_merge['category'] = df_merge['_merge']
+        new_categories = ["identical", "redefined", "reconstituted", "renamed", "remapped"]
+        df_merge['category'] = df_merge['category'].cat.add_categories(new_categories)
+        mask_identical = (df_merge['_merge'] == "both") & (df_merge['same_definition'])
+        mask_redefined = (df_merge['_merge'] == "both") & (~df_merge['same_definition'])
+        df_merge.loc[mask_identical, ['category']] = 'identical'
+        df_merge.loc[mask_redefined, ['category']] = 'redefined'
         self.df_merge = df_merge
         
-    def get_df(self, name_selection:str="both", same_definition:bool=False):
+    def get_df(self, category:str="any"):
+        """
+            Return a copy of the core dataframe.
+            Arguments:
+                category: str
+                    Filter the dataframe by criteria. Allowed choices:
+                    identical     = same name, same definition
+                    redefined     = same name, different definition
+                    reconstituted = same name, same expression, different constituents
+                    left_only     = different name, found in left only
+                    right_only    = different name, found in right only
+                    renamed       = different name, same definition, same servers
+                    remapped      = different name, different definition, same servers
+                    common        = same name
+                    distinct      = different_name
+                    any           = everything
+        """
         if self.df_merge is None:
             self.process()
-        if name_selection == "both":
+        if category == "any":
+            df = self.df_merge
+        elif category in ["common", "identical", "redefined"]:
             df = self.df_merge[self.df_merge['_merge'] == "both"]
-            if same_definition:
-                df = df[df['same_definition'] == True]
-        elif name_selection == "left":
+            if category == "identical":
+                df = df[df['category'] == "identical"]
+            elif category == "redefined":
+                df = df[df['category'] == "redefined"]
+        elif category in ["distinct", "renamed", "remapped"]:
+            df = self.df_merge[self.df_merge['_merge'] != "both"]
+            if category == "renamed":
+                df = df[df['category'] == "renamed"]
+            elif category == "remapped":
+                df = df[df['category'] == "remapped"]
+        elif category == "left_only":
             df = self.df_merge[self.df_merge['_merge'] == "left_only"]
-        elif name_selection == "right":
+        elif category == "right_only":
             df = self.df_merge[self.df_merge['_merge'] == "right_only"]
         else:
-            raise ValueError('invalid name selection (choose from "left", "right" or "both")')
+            raise ValueError('invalid category (choose from "identical", "redefined", "left", "right"'
+                             ', "renamed", "remapped", "common", "distinct", "any")')
+        # make a copy and reset index
+        df = df.reset_index(drop=True)
         return df
     
-    def get_print(self):
-        pass
+    def factorize_definition(self):
+        regex = re.compile(r"([a-zA-Z_][a-zA-Z0-9_]*)")
+        df = self.get_df("redefined")
+        args_left = df['definition_left'].str.findall(regex)
+        args_right = df['definition_right'].str.findall(regex)
+        df.loc[:, ['args_left']] = args_left
+        df.loc[:, ['args_right']] = args_right
+        df = df[['name', 'definition_left', 'definition_right', 'args_left', 'args_right']]
+        df['nargs_left'] = df['args_left'].apply(len)
+        df['nargs_right'] = df['args_right'].apply(len)
+        df['same_nargs'] = df['nargs_left'] == df['nargs_right']
+        self.df_factorized = df
+    
+    def evaluate_possible_mappings(self):
+        if self.df_factorized is None:
+            self.factorize_definition()
+        target_df = self.df_factorized[self.df_factorized["same_nargs"]]
+        a = target_df['args_left'].values
+        b = target_df['args_right'].values
+        names = target_df['name'].values
+        results = {}
+        statistics = {}
+        size = len(a)
+        for i in range(size):
+            a_i = a[i]
+            b_i = b[i]
+            name_i = names[i]
+            size_i = len(a_i)
+            result_i = {}
+            count_i = {}
+            for j in range(size_i):
+                a_ij = a[i][j]
+                b_ij = b[i][j]
+                if a_ij != b_ij:
+                    if a_ij not in count_i:
+                        count_i[a_ij] = 0
+                    result_i[a_ij] = b_ij
+                    count_i[a_ij] += 1
+            for a_ij, count in count_i.items():
+                if count != 1:
+                    result_i.pop(a_ij)
+                else:
+                    if a_ij not in statistics:
+                        statistics[a_ij] = {"candidates":[], "counts": {"total": 0}}
+                    b_ij = result_i[a_ij]
+                    if b_ij not in statistics[a_ij]["candidates"]:
+                        statistics[a_ij]["candidates"].append(b_ij)
+                        statistics[a_ij]["counts"][b_ij] = 0
+                    statistics[a_ij]["counts"][b_ij] += 1
+                    statistics[a_ij]["counts"]["total"] += 1
+            results[name_i] = result_i
+        self.possible_mappings = results
+        self.mapping_statistics = statistics
 
 
 class WSComparer(AbstractObject):
@@ -118,9 +215,17 @@ class WSComparer(AbstractObject):
     kDefaultItems = [WSItem.WORKSPACE, WSItem.CATEGORY, WSItem.DATASET, WSItem.POI,
                      WSItem.NUISANCE_PARAMETER, WSItem.GLOBAL_OBSERVABLE,
                      WSItem.AUXILIARY, WSItem.PDF, WSItem.FUNCTION]
+    
+    @property
+    def target_items(self) -> Union[List[str], List[WSItem]]:
+        return self._target_items
+    
+    @target_items.setter
+    def target_items(self, other:Optional[Union[List[str], List[WSItem], WSItem, str]]=None) -> None:
+        self._target_items = self._parse_items(other)
 
     def __init__(self, ws_path_1:Optional[str]=None, ws_path_2:Optional[str]=None,
-                 compare_definition:bool=True, deduce_renaming:bool=True,
+                 items:Optional[Union[List[str], List[WSItem], WSItem, str]]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
         
         super().__init__(verbosity=verbosity)
@@ -142,8 +247,8 @@ class WSComparer(AbstractObject):
             WSItemType.VARIABLE : WSItemType.VARIABLE.default_style,
         }
         
-        self.compare_definition = compare_definition
-        self.deduce_renaming = deduce_renaming
+        self.target_items = items
+        
         self.data = {}
         
     def set_targets(self, ws_path_1:str, ws_path_2:str):
@@ -155,10 +260,20 @@ class WSComparer(AbstractObject):
             self.model_2 = ExtendedModel(ws_path_2, data_name=None, verbosity="WARNING")
         self.stdout.info(f'INFO: Loaded workspace (right) from "{ws_path_2}". Time taken: {t.interval:.3f}s.')
         
-    def compare(self, items:Optional[List[str]]=None,
-                compare_expr:bool=True):
-        pass
-        
+    def _parse_items(self, items:Optional[Union[List[str], List[WSItem], WSItem, str]]=None) -> List[WSItem]:
+        if items is None:
+            parsed_items = list(self.kDefaultItems)
+        elif isinstance(items, str):
+            item = WSItem.parse(items)
+            parsed_items = [item]
+        elif isinstance(items, WSItem):
+            parsed_items = [items]
+        elif isinstance(items, list):
+            parsed_items = [WSItem.parse(i) for i in items]
+        else:
+            raise ValueError(f"invalid item format for workspace comparison: {items}")
+        return parsed_items
+    
     def set_item_content(self, item_type:Union[str, WSItemType], content:int):
         item_type = WSItemType.parse(item_type)
         self.item_contents[item_type] = content
@@ -168,14 +283,14 @@ class WSComparer(AbstractObject):
         self.item_styles[item_type] = style
 
     def _get_workspace_data(self):
-        data = ComparisonData(name_only=True)
+        data = ComparisonData(support_definition=False, is_composite=False)
         ws_name_1 = self.model_1.workspace.GetName()
         ws_name_2 = self.model_2.workspace.GetName()
         data.add_single(name_1=ws_name_1, name_2=ws_name_2)
         return data
     
     def _get_category_data(self):
-        data = ComparisonData(name_only=not self.compare_definition)
+        data = ComparisonData(support_definition=True, is_composite=False)
         category_map_1 = self.model_1.get_category_map()
         category_map_2 = self.model_2.get_category_map()
         for category in category_map_1:
@@ -189,7 +304,7 @@ class WSComparer(AbstractObject):
         return data
     
     def _get_snapshot_data(self):
-        data = ComparisonData(name_only=True)
+        data = ComparisonData(support_definition=False, is_composite=False)
         if (quickstats.root_version >= (6, 26, 0)):
             snapshots_1 = self.model_1.workspace.getSnapshots()
             snapshots_2 = self.model_2.workspace.getSnapshots()
@@ -202,7 +317,7 @@ class WSComparer(AbstractObject):
         return data
     
     def _get_dataset_data(self):
-        data = ComparisonData(name_only=True)
+        data = ComparisonData(support_definition=False, is_composite=False)
         datasets_1 = self.model_1.workspace.allData()
         datasets_2 = self.model_2.workspace.allData()
         for dataset in datasets_1:
@@ -216,31 +331,31 @@ class WSComparer(AbstractObject):
         components_2 = self.model_2.workspace.allPdfs()
         content = self.item_contents[WSItemType.PDF]
         style   = self.item_styles[WSItemType.PDF]
-        return self._get_argset_data(components_1, components_2, content, style)
+        return self._get_argset_data(components_1, components_2, content, style, is_composite=True)
     
     def _get_function_data(self):
         components_1 = self.model_1.workspace.allFunctions()
         components_2 = self.model_2.workspace.allFunctions()
         content = self.item_contents[WSItemType.FUNCTION]
         style   = self.item_styles[WSItemType.FUNCTION]
-        return self._get_argset_data(components_1, components_2, content, style)
+        return self._get_argset_data(components_1, components_2, content, style, is_composite=True)
     
     def _get_variable_data(self, variable:WSVariables):
         components_1 = self.model_1.get_variables(variable)
         components_2 = self.model_2.get_variables(variable)
         content = self.item_contents[WSItemType.VARIABLE]
         style   = self.item_styles[WSItemType.VARIABLE]
-        return self._get_argset_data(components_1, components_2, content, style)
+        return self._get_argset_data(components_1, components_2, content, style, is_composite=False)
     
     def _get_argset_data(self, components_1:ROOT.RooArgSet, components_2:ROOT.RooArgSet,
-                         content:int=-1, style:int=-1):
+                         content:int=-1, style:int=-1, is_composite:bool=False):
         data_1 = get_str_data(components_1, fill_classes=True,
-                              fill_definitions=self.compare_definition,
+                              fill_definitions=True,
                               content=content, style=style, fmt="dataframe")
         data_2 = get_str_data(components_2, fill_classes=True,
-                              fill_definitions=self.compare_definition,
+                              fill_definitions=True,
                               content=content, style=style, fmt="dataframe")
-        data = ComparisonData(name_only=not self.compare_definition)
+        data = ComparisonData(support_definition=False, is_composite=is_composite)
         data.add(data_1, data_2)
         return data
     
@@ -266,6 +381,10 @@ class WSComparer(AbstractObject):
             raise RuntimeError(f"unsupported item type: {item}")
         data.set_title(item.title)
         data.process()
+        # infer redefinition and renaming of variables
+        if item in [WSItem.PDF, WSItem.FUNCTION]:
+            data.factorize_definition()
+            data.evaluate_possible_mappings()      
         return data
     
     def clear_data(self):
@@ -276,28 +395,49 @@ class WSComparer(AbstractObject):
         with open(filename, "r") as infile:
             json_data = json.load(infile)
         instance = cls()
-        for key, data in json_data.items():
-            instance.data[key] = pd.DataFrame(data)
+        items = []
+        import pandas as pd
+        for item_str, data in json_data.items():
+            item = WSItem.parse(item_str)
+            items.append(item)
+            instance.data[item_str] = pd.DataFrame(data)
+        instance.target_items = items
         return instance
     
-    def load_data(self, items:Optional[List[str]]=None):
-        self.clear_data()
+    def process_data(self):
+        pass
+    
+    def load_data(self, items:Optional[Union[List[str], List[WSItem], WSItem, str]]=None):
+        
         if items is None:
-            items = list(self.kDefaultItems)
-        if not isinstance(items, list):
-            items = list(items)
+            items = self.target_items
+        else:
+            items = self._parse_items(items)
+            self.target_items = items
+            
+        if any(item.item_type == WSItemType.VARIABLE for item in items):
+            for _item in [WSItem.PDF, WSItem.FUNCTION]:
+                if _item not in items:
+                    self.stdout.info(f'INFO: Added "{_item.title}" to the requested data pool needed for '
+                                     'inferring renamed and redefined variables.')
+                    items.append(_item)
+        
+        self.clear_data()
         self.stdout.info("INFO: Loading workspace information...")
         with Timer() as t:
             for item in items:
                 item_name = item.name.lower()
                 self.data[item_name] = self.get_item_data(item)
-        self.stdout.info(f"INFO: All queried data have been successfully loaded. Time taken: {t.interval:.3f}s.")
+        self.stdout.info(f"INFO: All requested data have been successfully loaded. Time taken: {t.interval:.3f}s.")
     
     def save_data(self, filename:str):
         json_data = {}
-        for key, data in self.data.items():
+        for item_str, data in self.data.items():
             if data.df_merge is None:
                 data.process()
-            json_data[key] = data.df_merge.to_dict('records')
+            # only save items that are requested
+            item = WSItem.parse(item_str)
+            if item in self.target_items:
+                json_data[item_str] = data.df_merge.to_dict('records')
         with open(filename, "w") as outfile:
             json.dump(json_data, outfile, indent=2)

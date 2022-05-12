@@ -11,14 +11,16 @@ class RooDataSet:
     
     @staticmethod
     def to_numpy(dataset:ROOT.RooDataSet):
-        observables = dataset.get()
+        components = dataset.get()
+        observables = ROOT.RooArgSet()
         category = None
-        for observable in observables:
-            if observable.ClassName() == "RooCategory":
+        for component in components:
+            if component.ClassName() == "RooCategory":
                 if category is not None:
                     raise RuntimeError("found multiple RooCategory instances")
-                category = observable
-                observables.remove(observable)
+                category = component
+            else:
+                observables.add(component)
         if category is None:
             result = ROOT.RFUtils.ExtractData(dataset, observables)
         else:

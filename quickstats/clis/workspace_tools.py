@@ -151,7 +151,7 @@ def compare_ws(**kwargs):
     save_excel_data = kwargs["save_excel_data"]
     if save_text is not None:
         with open(save_text, "w") as f:
-            f.write(summar_str)
+            f.write(summary_str)
     if save_json_data is not None:
         comparer.save_json(save_json_data)
     if save_excel_data is not None:

@@ -346,7 +346,7 @@ class ComparisonData:
     
     def _get_mapped_content_summary_str(self, contents_1:List[str], contents_2:List[str],
                                         title:str, title_color:str,
-                                        equal_color:str="black",
+                                        equal_color:Optional[str]=None,
                                         delete_color:str="red",
                                         insert_color:str="green",
                                         indent:str="   ",

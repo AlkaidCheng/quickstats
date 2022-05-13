@@ -5,6 +5,7 @@ from typing import Union
 from functools import total_ordering
 
 text_color_map = {
+    None: '',
     'black': '\033[30m',
     'red': '\033[31m',
     'green': '\033[32m',
@@ -29,7 +30,7 @@ def get_colored_text(text:str, color:str):
     return f"{text_color_map[color]}{text}{text_color_map['reset']}"
 
 def format_comparison_text(text_left:str, text_right:str,
-                           equal_color:str="black", delete_color:str="red", insert_color:str="green"):
+                           equal_color=None, delete_color:str="red", insert_color:str="green"):
     codes = difflib.SequenceMatcher(a=text_left, b=text_right).get_opcodes()
     s_left  = ""
     s_right = ""

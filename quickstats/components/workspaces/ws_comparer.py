@@ -815,8 +815,8 @@ class WSComparer(AbstractObject):
             df = data.df_merge
             index_1 = df["_merge"] == "left_only"
             index_2 = df["_merge"] == "right_only"
-            names_l = df[index_1]['name'].values()
-            names_2 = df[index_2]['name'].values()
+            names_l = df[index_1]['name'].values
+            names_2 = df[index_2]['name'].values
             if (len(names_1) != 1) or (len(names_2) != 1):
                 raise RuntimeError("found multiple left/right workspaces in the comparison data")
             df.loc[index_1, ['category']] = "renamed"

@@ -141,7 +141,7 @@ def compare_ws(**kwargs):
     """
     from quickstats.components.workspaces import WSComparer
     comparer = WSComparer(kwargs["left"], kwargs["right"], items=kwargs["items"],
-                          visibility=kwargs["visibility"])
+                          visibility_map=kwargs["visibility"])
     comparer.load_data()
     comparer.process_data()
     summary_str = comparer.get_summary_str(indent=kwargs["indent"])

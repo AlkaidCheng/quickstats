@@ -40,10 +40,10 @@ class WSItemType(GeneralEnum):
     
 class WSItem(GeneralEnum):
     
-    WORKSPACE                        = (0,  WSItemType.OTHER, 'Workspace', None, False, False, 0b10001)
+    WORKSPACE                        = (0,  WSItemType.OTHER, 'Workspace', None, False, False, 0b11001)
     CATEGORY                         = (1,  WSItemType.OTHER, 'Categories', None, True, False, 0b10011)
     SNAPSHOT                         = (2,  WSItemType.OTHER, 'Snapshots', None, False, False, 0b10011)
-    DATASET                          = (3,  WSItemType.OTHER, 'Datasets', None, False, False, 0b10011)
+    DATASET                          = (3,  WSItemType.OTHER, 'Datasets', None, False, False, 0b11011)
     PDF                              = (4,  WSItemType.PDF, 'Pdfs', None, True, True, 0b01011)
     FUNCTION                         = (5,  WSItemType.FUNCTION, 'Functions', None, True, True, 0b01011)
     POI                              = (6,  WSItemType.VARIABLE, 'POIs', WSVariables.POIS, True, False, 0b01011)
@@ -463,7 +463,7 @@ class ComparisonData:
                 "contents_1": contents_1,
                 "contents_2": contents_2,
                 "title": "Renamed Object (Modified Name, Same Definition)",
-                "title_color": "bright red",
+                "title_color": "bright green",
                 "indent": indent,
                 "show_content": visibility & kRenamed
             }
@@ -475,7 +475,7 @@ class ComparisonData:
                 "contents_1": contents_1,
                 "contents_2": contents_2,
                 "title": "Remapped Object (Modified Name, Modified Definition)",
-                "title_color": "bright red",
+                "title_color": "bright green",
                 "indent": indent,
                 "show_content": visibility & kRenamed
             }
@@ -485,7 +485,7 @@ class ComparisonData:
             content_kwargs = {
                 "contents": df["definition_left"].values,
                 "title": "Unique Object (Left)",
-                "title_color": "bright red",
+                "title_color": "bright green",
                 "content_color": "red",
                 "indent": indent
             }
@@ -495,7 +495,7 @@ class ComparisonData:
             content_kwargs = {
                 "contents": df["definition_right"].values,
                 "title": "Unique Object (Right)",
-                "title_color": "bright red",
+                "title_color": "bright green",
                 "content_color": "red",
                 "indent": indent
             }            
@@ -518,11 +518,21 @@ class ComparisonData:
                 "indent": indent,
                 "show_content": visibility & kRedefined
             }
-            summary_str += self._get_content_summary_str(**content_kwargs)
+            df = self.get_df("renamed")
+            df = df[df["_merge"] == "left_only"]
+            content_kwargs = {
+                "contents_1": df["name"].values,
+                "contents_2": df["name_alt"].values,
+                "title": "Renamed Object (Modified Name, Same Definition)",
+                "title_color": "bright green",
+                "indent": indent,
+                "show_content": visibility & kRenamed
+            }
+            summary_str += self._get_mapped_content_summary_str(**content_kwargs)
             content_kwargs = {
                 "contents": self.get_df("unique_left")['name'].values,
                 "title": "Unique Object (Left)",
-                "title_color": "bright red",
+                "title_color": "bright green",
                 "content_color": "red",
                 "indent": indent,
                 "show_content": visibility & kUnique
@@ -531,7 +541,7 @@ class ComparisonData:
             content_kwargs = {
                 "contents": self.get_df("unique_right")['name'].values,
                 "title": "Unique Object (Right)",
-                "title_color": "bright red",
+                "title_color": "bright green",
                 "content_color": "red",
                 "indent": indent,
                 "show_content": visibility & kUnique
@@ -815,7 +825,7 @@ class WSComparer(AbstractObject):
             df = data.df_merge
             index_1 = df["_merge"] == "left_only"
             index_2 = df["_merge"] == "right_only"
-            names_l = df[index_1]['name'].values
+            names_1 = df[index_1]['name'].values
             names_2 = df[index_2]['name'].values
             if (len(names_1) != 1) or (len(names_2) != 1):
                 raise RuntimeError("found multiple left/right workspaces in the comparison data")

@@ -105,8 +105,8 @@ kItemChoices = ['workspace', 'dataset', 'category', 'snapshot', 'pdf',
 kDefaultItems = ",".join(['workspace', 'dataset', 'category', 'poi', 'pdf',
                           'function', 'nuisance_parameter', 'global_observable',
                           'auxiliary'])
-kDefaultVisibility = ",".join(["workspace=0b10001", "category=0b10011", "snapshot=0b10011",
-                               "dataset=0b10011", "pdf=0b01011", "function=0b01011" , "poi=0b01011",
+kDefaultVisibility = ",".join(["workspace=0b11001", "category=0b10011", "snapshot=0b10011",
+                               "dataset=0b11011", "pdf=0b01011", "function=0b01011" , "poi=0b01011",
                                "nuisance_parameter=0b01011", "global_observable=0b01011", "auxiliary=0b01011"])
 
 @click.command(name='compare_ws')

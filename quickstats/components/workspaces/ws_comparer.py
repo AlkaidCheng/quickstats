@@ -206,6 +206,8 @@ class ComparisonData:
                 if name_2 in df.index:
                     series_2 = df.loc[name_2]
                     definition_1 = series_1['definition_left']
+                    # remove original name by the new name in the definition
+                    definition_1 = re.sub(r"\b%s\b" % name_1, name_2, definition_1)
                     definition_2 = series_2['definition_right']
                     df.loc[name_1, ["name_alt"]] = name_2
                     df.loc[name_2, ["name_alt"]] = name_1

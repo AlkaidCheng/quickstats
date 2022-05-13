@@ -2,26 +2,20 @@ import click
 
 import fnmatch
 
+from .core import DelimitedStr
+
 kItemChoices = ['workspace', 'dataset', 'snapshot', 'category', 'poi', 
                 'detailed_nuisance_parameter', 'nuisance_parameter',
                 'global_observable', 'auxiliary']
 kDefaultItems = ",".join(['workspace', 'dataset', 'snapshot', 'category',
                  'poi', 'detailed_nuisance_parameter'])
-
-class DelimitedStr(click.Option):
-
-    def type_cast_value(self, ctx, value):
-        try:
-            return value.split(",")
-        except:
-            raise click.BadParameter(value)
     
 @click.command(name='inspect_ws')
 @click.option('-i', '--input_file', required=True, help='Path to the input workspace file')
 @click.option('-w', '--workspace', 'ws_name', default=None, help='Name of workspace. Auto-detect by default.')
 @click.option('-m', '--model_config', 'mc_name', default=None, help='Name of model config. Auto-detect by default.')
 @click.option('-o', '--output_file', default=None, help='Export output to text file. If None, no output is saved.')
-@click.option('--items', cls=DelimitedStr, type=click.Choice(kItemChoices),
+@click.option('--items', cls=DelimitedStr, type=click.Choice(kItemChoices), show_default=True,
               default=kDefaultItems, help='Items to include in the summary (separated by commas).')
 @click.option('--include', 'include_patterns', default=None, 
               help='Match variable names with given patterns (separated by commas).')

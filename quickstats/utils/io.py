@@ -1,4 +1,5 @@
 import sys
+import difflib
 from enum import Enum
 from typing import Union
 from functools import total_ordering
@@ -23,6 +24,28 @@ text_color_map = {
     'darkred': '\033[91m',
     'reset': '\033[0m'
 }
+
+def get_colored_text(text:str, color:str):
+    return f"{text_color_map[color]}{text}{text_color_map['reset']}"
+
+def format_comparison_text(text_left:str, text_right:str,
+                           equal_color:str="black", delete_color:str="red", insert_color:str="green"):
+    codes = difflib.SequenceMatcher(a=text_left, b=text_right).get_opcodes()
+    s_left  = ""
+    s_right = ""
+    for code in codes:
+        if code[0] == "equal":
+            s = get_colored_text(text_left[code[1]:code[2]], equal_color)
+            s_left  += s
+            s_right += s
+        elif code[0] == "delete":
+            s_left  += get_colored_text(text_left[code[1]:code[2]], delete_color)
+        elif code[0] == "insert":
+            s_right += get_colored_text(text_right[code[3]:code[4]], insert_color)
+        elif code[0] == "replace":
+            s_left  += get_colored_text(text_left[code[1]:code[2]], delete_color)
+            s_right += get_colored_text(text_right[code[3]:code[4]], insert_color)
+    return s_left, s_right
 
 @total_ordering
 class Verbosity(Enum):

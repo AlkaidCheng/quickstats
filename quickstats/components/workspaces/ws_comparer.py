@@ -238,6 +238,9 @@ class ComparisonData:
         df_merge = self.df_1.merge(self.df_2, on="name", how='outer', indicator=True, sort=True,
                                    suffixes=('_left', '_right'), validate="one_to_one")
         df_merge['same_definition'] = df_merge['definition_left'] == df_merge['definition_right']
+        columns = ["name", "definition_left", "definition_right", "class_left", "class_right"]
+        import pandas as pd
+        df_merge[columns] = df_merge[columns].astype(str)
         regex = re.compile(r"([a-zA-Z_][a-zA-Z0-9_]*)")
         expression_left  = df_merge['definition_left'].str.replace(regex, "")
         expression_right = df_merge['definition_right'].str.replace(regex, "")
@@ -518,6 +521,7 @@ class ComparisonData:
                 "indent": indent,
                 "show_content": visibility & kRedefined
             }
+            summary_str += self._get_content_summary_str(**content_kwargs)
             df = self.get_df("renamed")
             df = df[df["_merge"] == "left_only"]
             content_kwargs = {
@@ -852,7 +856,7 @@ class WSComparer(AbstractObject):
                 dist_1, dist_2 = self._get_dataset_dist(ds_name, ds_name)
                 same_definition = self._dataset_distribution_is_equal(dist_1, dist_2)
                 if not same_definition:
-                    df.loc[dataset_name, ['category']] = "redefined"
+                    df.loc[ds_name, ['category']] = "redefined"
             for ds_name_1 in dataset_names_1:
                 candidates = []
                 dist_1, _ = self._get_dataset_dist(ds_name_1, None)

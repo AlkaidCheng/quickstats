@@ -17,7 +17,7 @@ import ROOT
 import quickstats
 from quickstats import semistaticmethod
 from quickstats.components import AbstractObject
-from quickstats.maths.numerics import is_integer, pretty_value
+from quickstats.maths.numerics import is_integer, pretty_value, get_bins_given_edges, array_issubset
 from quickstats.utils.root_utils import load_macro
 from quickstats.utils.common_utils import str_list_filter
 from quickstats.utils.roofit_utils import (get_variable_attributes, variable_collection_to_dataframe,
@@ -846,9 +846,7 @@ class ExtendedModel(AbstractObject):
             pdf_class = pdf.ClassName()
             if pdf_class in ["RooGaussian", "RooBifurGauss"]:
                 globs.setVal(nuis.getVal())
-            elif pdf_class == "RooPoisson":
-                from pdb import set_trace
-                set_trace()                
+            elif pdf_class == "RooPoisson":            
                 globs.setVal(nuis.getVal()*globs.getVal())
             else:
                 raise RuntimeError(f"constraint term \"{pdf.GetName()}\" has unsupported type \"{pdf_class}\"")
@@ -1228,12 +1226,26 @@ class ExtendedModel(AbstractObject):
                 elif len(x) == default_bins:
                     binned = True
                 else:
-                    raise RuntimeError(f"detected dataset with invalid binning")
+                    # check for blinded histogram
+                    nbins     = binnings[cat]['bins']
+                    bin_range = binnings[cat]['bin_range']
+                    correct_bins = get_bins_given_edges(bin_range[0], bin_range[1], nbins)
+                    issubset = array_issubset(correct_bins, x)
+                    if issubset:
+                        binned = True
+                        missing_bins   = np.setdiff1d(correct_bins, x)
+                        # fill missing bins with zero values
+                        missing_values = np.zeros(missing_bins.shape[0])
+                        x = np.concatenate([x, missing_bins])
+                        y = np.concatenate([y, missing_values])
+                        idx = np.argsort(x)
+                        x = x[idx]
+                        y = y[idx]
+                    else:
+                        raise RuntimeError(f"detected dataset with invalid binning")
             bins = binnings[cat]['bins']
             if binned:
                 if  (bins != default_bins):
-                    from pdb import set_trace
-                    set_trace()
                     raise RuntimeError(f"cannot change binning of binned dataset ({dataset.GetName()}, cat = {cat}): "
                                        f"original binning = {default_bins}, requested binning = {bins}")
                 distributions[cat]['x'] = x

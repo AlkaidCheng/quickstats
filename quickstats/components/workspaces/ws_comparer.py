@@ -418,7 +418,7 @@ class ComparisonData:
             content_kwargs = {
                 "contents": df['definition_left'].values,
                 "title": "Common Object (Identical Definition)",
-                "title_color": "bright green",
+                "title_color": "bright yellow",
                 "content_color": "green",
                 "indent": indent,
                 "show_content": visibility & kIdentical
@@ -431,7 +431,7 @@ class ComparisonData:
                     "contents_1": contents_1,
                     "contents_2": contents_2,
                     "title": "Common Object (Same Expression, Modified Members)",
-                    "title_color": "bright green",
+                    "title_color": "bright yellow",
                     "indent": indent,
                     "show_content": visibility & kReconstituted
                 }
@@ -442,7 +442,7 @@ class ComparisonData:
                     "contents_1": contents_1,
                     "contents_2": contents_2,
                     "title": "Common Object (Modified Expression)",
-                    "title_color": "bright green",
+                    "title_color": "bright yellow",
                     "indent": indent,
                     "show_content": visibility & kRedefined
                 }
@@ -454,7 +454,7 @@ class ComparisonData:
                     "contents_1": contents_1,
                     "contents_2": contents_2,
                     "title": "Common Object (Modified Definition)",
-                    "title_color": "bright green",
+                    "title_color": "bright yellow",
                     "indent": indent,
                     "show_content": visibility & kRedefined
                 }
@@ -466,7 +466,7 @@ class ComparisonData:
                 "contents_1": contents_1,
                 "contents_2": contents_2,
                 "title": "Renamed Object (Modified Name, Same Definition)",
-                "title_color": "bright green",
+                "title_color": "bright yellow",
                 "indent": indent,
                 "show_content": visibility & kRenamed
             }
@@ -478,7 +478,7 @@ class ComparisonData:
                 "contents_1": contents_1,
                 "contents_2": contents_2,
                 "title": "Remapped Object (Modified Name, Modified Definition)",
-                "title_color": "bright green",
+                "title_color": "bright yellow",
                 "indent": indent,
                 "show_content": visibility & kRenamed
             }
@@ -488,7 +488,7 @@ class ComparisonData:
             content_kwargs = {
                 "contents": df["definition_left"].values,
                 "title": "Unique Object (Left)",
-                "title_color": "bright green",
+                "title_color": "bright yellow",
                 "content_color": "red",
                 "indent": indent
             }
@@ -498,7 +498,7 @@ class ComparisonData:
             content_kwargs = {
                 "contents": df["definition_right"].values,
                 "title": "Unique Object (Right)",
-                "title_color": "bright green",
+                "title_color": "bright yellow",
                 "content_color": "red",
                 "indent": indent
             }            
@@ -507,7 +507,7 @@ class ComparisonData:
             content_kwargs = {
                 "contents": self.get_df("identical")['name'].values,
                 "title": "Common Object",
-                "title_color": "bright green",
+                "title_color": "bright yellow",
                 "content_color": "green",
                 "indent": indent,
                 "show_content": visibility & kIdentical
@@ -516,8 +516,8 @@ class ComparisonData:
             content_kwargs = {
                 "contents": self.get_df("redefined")['name'].values,
                 "title": "Common Object (Modified Definition)",
-                "title_color": "bright green",
-                "content_color": "yellow",
+                "title_color": "bright yellow",
+                "content_color": "green",
                 "indent": indent,
                 "show_content": visibility & kRedefined
             }
@@ -528,7 +528,7 @@ class ComparisonData:
                 "contents_1": df["name"].values,
                 "contents_2": df["name_alt"].values,
                 "title": "Renamed Object (Modified Name, Same Definition)",
-                "title_color": "bright green",
+                "title_color": "bright yellow",
                 "indent": indent,
                 "show_content": visibility & kRenamed
             }
@@ -536,7 +536,7 @@ class ComparisonData:
             content_kwargs = {
                 "contents": self.get_df("unique_left")['name'].values,
                 "title": "Unique Object (Left)",
-                "title_color": "bright green",
+                "title_color": "bright yellow",
                 "content_color": "red",
                 "indent": indent,
                 "show_content": visibility & kUnique
@@ -545,7 +545,7 @@ class ComparisonData:
             content_kwargs = {
                 "contents": self.get_df("unique_right")['name'].values,
                 "title": "Unique Object (Right)",
-                "title_color": "bright green",
+                "title_color": "bright yellow",
                 "content_color": "red",
                 "indent": indent,
                 "show_content": visibility & kUnique

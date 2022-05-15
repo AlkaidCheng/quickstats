@@ -9,7 +9,7 @@ fit_bbyy:
   variables:
     GIT_SUBMODULE_STRATEGY: recursive
     GIT_SSL_NO_VERIFY: "true"
-    input: .ci/bbyy.root
+    input: .ci/bbyy/bbyy.root
     output: output_ci_bbyy/
   script:
     - set +e
@@ -29,7 +29,7 @@ fit_bbtautau:
   variables:
     GIT_SUBMODULE_STRATEGY: recursive
     GIT_SSL_NO_VERIFY: "true"
-    input: .ci/bbtautau.root
+    input: .ci/bbtautau/bbtautau.root
     output: output_ci_bbtautau/
   script:
     - set +e
@@ -48,19 +48,19 @@ compare_bbyy:
    - job: fit_bbyy
  stage: diff
  variables:
-   file1: fit_result_bbyy.json
-   file2: limits_bbyy.json
-   file3: limits_summary_bbyy.json
-   file4: klambda_bbyy.json
+   file1: fit_result.json
+   file2: limits.json
+   file3: limits_summary.json
+   file4: klambda.json
  script:
-    - sed -i '/total_time/d' .ci/$file1 output_ci_bbyy/$file1
-    - diff .ci/$file1 output_ci_bbyy/$file1
+    - sed -i '/total_time/d' .ci/bbyy/$file1 output_ci_bbyy/$file1
+    - diff .ci/bbyy/$file1 output_ci_bbyy/$file1
     - if [[ $? -ne 0 ]]; then echo "$file1 not equal"; exit 1; else echo "$file1 equal"; fi;
-    - diff .ci/$file2 output_ci_bbyy/$file2
+    - diff .ci/bbyy/$file2 output_ci_bbyy/$file2
     - if [[ $? -ne 0 ]]; then echo "$file2 not equal"; exit 2; else echo "$file2 equal"; fi;
-    - diff .ci/$file3 output_ci_bbyy/$file3
+    - diff .ci/bbyy/$file3 output_ci_bbyy/$file3
     - if [[ $? -ne 0 ]]; then echo "$file3 not equal"; exit 3; else echo "$file3 equal"; fi;
-    - diff .ci/$file4 output_ci_bbyy/likelihood_scan//$file4
+    - diff .ci/bbyy/$file4 output_ci_bbyy/likelihood_scan//$file4
     - if [[ $? -ne 0 ]]; then echo "$file4 not equal"; exit 4; else echo "$file4 equal"; fi;
 
 compare_bbtautau:
@@ -68,18 +68,18 @@ compare_bbtautau:
    - job: fit_bbtautau
  stage: diff
  variables:
-   file1: fit_result_bbtautau.json
-   file2: limits_bbtautau.json
-   file3: limits_summary_bbtautau.json
-   file4: klambda_bbtautau.json
+   file1: fit_result.json
+   file2: limits.json
+   file3: limits_summary.json
+   file4: klambda.json
  script:
-    - sed -i '/total_time/d' .ci/$file1 output_ci_bbtautau/$file1
-    - diff .ci/$file1 output_ci_bbtautau/$file1
+    - sed -i '/total_time/d' .ci/bbtautau/$file1 output_ci_bbtautau/$file1
+    - diff .ci/bbtautau/$file1 output_ci_bbtautau/$file1
     - if [[ $? -ne 0 ]]; then echo "$file1 not equal"; exit 1; else echo "$file1 equal"; fi;
-    - diff .ci/$file2 output_ci_bbtautau/$file2
+    - diff .ci/bbtautau/$file2 output_ci_bbtautau/$file2
     - if [[ $? -ne 0 ]]; then echo "$file2 not equal"; exit 2; else echo "$file2 equal"; fi;
-    - diff .ci/$file3 output_ci_bbtautau/$file3
+    - diff .ci/bbtautau/$file3 output_ci_bbtautau/$file3
     - if [[ $? -ne 0 ]]; then echo "$file3 not equal"; exit 3; else echo "$file3 equal"; fi;
-    - diff .ci/$file4 output_ci_bbtautau/likelihood_scan//$file4
+    - diff .ci/bbtautau/$file4 output_ci_bbtautau/likelihood_scan//$file4
     - if [[ $? -ne 0 ]]; then echo "$file4 not equal"; exit 4; else echo "$file4 equal"; fi;
 

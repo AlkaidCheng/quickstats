@@ -482,8 +482,13 @@ class ExtendedModel(AbstractObject):
                                                          strip_disconnected=strip_disconnected)
         return unfolded_constraints
     
-    def pair_constraints(self, fmt:str="list", to_str=False, sort:bool=True):
+    def pair_constraints(self, fmt:str="list", to_str=False, sort:bool=True, base_component:bool=False):
         constraint_pdfs = self.unfold_constraints()
+        if base_component:
+            # for glob value matching
+            return rf_ext.pair_constraints_base_component(constraint_pdfs, self.nuisance_parameters,
+                                                          self.global_observables, fmt=fmt,
+                                                          sort=sort, to_str=to_str)
         return rf_ext.pair_constraints(constraint_pdfs, self.nuisance_parameters,
                                        self.global_observables, fmt=fmt,
                                        sort=sort, to_str=to_str)
@@ -837,9 +842,9 @@ class ExtendedModel(AbstractObject):
         return asimov_data
     
     def match_globs(self):
-        pdf_list, nuis_list, globs_list = self.pair_constraints()
-        for np, glob in zip(nuis_list, globs_list):
-            glob.setVal(np.getVal())
+        _, components, globs = self.pair_constraints(fmt="argset", base_component=True, sort=True)
+        for component, glob in zip(components, globs):
+            glob.setVal(component.getVal())
             self.stdout.debug("set glob {} to val {}".format(glob.GetName(), glob.getVal()))
         """
         for nuis, globs, pdf in zip(nuis_list, globs_list, pdf_list):

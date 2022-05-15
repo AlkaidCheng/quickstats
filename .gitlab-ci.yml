@@ -1,0 +1,50 @@
+stages:
+  - run
+  - diff
+
+image: rootproject/root:6.26.00-conda
+
+fit:
+  stage: run
+  variables:
+    GIT_SUBMODULE_STRATEGY: recursive
+    GIT_SSL_NO_VERIFY: "true"
+    input: .ci/bbyy.root
+    output: output_ci/
+  script:
+    - set +e
+    - export PATH=${HOME}/.local/bin/:$PATH
+    - pip install --user .
+    - quickstats --help
+    - which quickstats
+    - mkdir -p $output && cd $output
+    - pwd
+    - ls ../
+    - ls ../.ci/
+    - quickstats cls_limit       -i ../$input -p xsec_br --unblind
+    - quickstats likelihood_fit  -i ../$input --save
+    - quickstats likelihood_scan -i ../$input --param_expr "klambda=0_1_1"
+  artifacts:
+    paths:
+      - $output
+
+compare:
+ needs:
+   - job: fit
+ stage: diff
+ variables:
+   file1: fit_result.json
+   file2: limits.json
+   file3: limits_summary.json
+   file4: klambda.json
+ script:
+    - sed -i '/total_time/d' .ci/$file1 output_ci/$file1
+    - diff .ci/$file1 output_ci/$file1
+    - if [[ $? -ne 0 ]]; then echo "$file1 not equal"; exit 1; else echo "$file1 equal"; fi;
+    - diff .ci/$file2 output_ci/$file2
+    - if [[ $? -ne 0 ]]; then echo "$file2 not equal"; exit 2; else echo "$file2 equal"; fi;
+    - diff .ci/$file3 output_ci/$file3
+    - if [[ $? -ne 0 ]]; then echo "$file3 not equal"; exit 3; else echo "$file3 equal"; fi;
+    - diff .ci/$file4 output_ci/likelihood_scan//$file4
+    - if [[ $? -ne 0 ]]; then echo "$file4 not equal"; exit 4; else echo "$file4 equal"; fi;
+

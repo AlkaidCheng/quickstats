@@ -301,6 +301,7 @@ class XMLWSModifier(XMLWSBase):
         title_str = format_delimiter_enclosed_text("Step 3: Rename variables", "-")
         self.stdout.info(title_str)
         rename_map = self.get_rename_map(ws_orig, ws_tmp)
+        actual_rename_map = self.get_actual_rename_map(rename_map, ws_orig, ws_tmp)
         self.rename_variables(mc_orig, ws_tmp, rename_map)
         if not rename_map:
             self.stdout.info("INFO: No variables are renamed.")
@@ -320,7 +321,7 @@ class XMLWSModifier(XMLWSBase):
         # post processing pdfs, functions and variables
         self.post_process_workspace(ws_final)
 
-        mc_final = self.create_model_config(mc_orig, ws_final, rename_map)
+        mc_final = self.create_model_config(mc_orig, ws_final, actual_rename_map)
         
         self.rename_objects(ws_final, mc_final)
         
@@ -694,6 +695,15 @@ class XMLWSModifier(XMLWSBase):
         if not pdf:
             raise RuntimeError(f"pdf {pdf_names} not found in the workspace loaded from {ext_rfile}")
         self.import_object(ws, pdf)
+    
+    def get_actual_rename_map(self, rename_map:Dict, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace):
+        actual_rename_map = {}
+        for old_name, new_name in rename_map.items():
+            # if the object with the new name isalready defined, it's not a renaming
+            if (old_ws.arg(new_name)) or (new_ws.arg(new_name)):
+                continue
+            actual_rename_map[old_name] = new_name
+        return actual_rename_map
     
     def get_rename_map(self, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace):
         rename_map = {}

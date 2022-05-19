@@ -707,7 +707,8 @@ class XMLWSModifier(XMLWSBase):
     
     def get_rename_map(self, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace):
         rename_map = {}
-        regex = re.compile(r"\(([\w=,]+)\)")
+        #regex = re.compile(r"\(([\w=,]+)\)")
+        regex = re.compile(r"\((.+)\)")
         strict = self.config['strict']
         # rename definitions from the "Map" node
         for expr in self.actions['map']:
@@ -715,6 +716,7 @@ class XMLWSModifier(XMLWSBase):
             if not match:
                 raise RuntimeError(f"invalid expression for a map: {expr}")
             rename_str = [i for i in match.group(1).split(",") if i]
+            rename_str = [i for
             if len(rename_str) < 2:
                 raise RuntimeError(f"no members found for a map: {expr}")
             rename_str = rename_str[1:]

@@ -716,7 +716,6 @@ class XMLWSModifier(XMLWSBase):
             if not match:
                 raise RuntimeError(f"invalid expression for a map: {expr}")
             rename_str = [i for i in match.group(1).split(",") if i]
-            rename_str = [i for
             if len(rename_str) < 2:
                 raise RuntimeError(f"no members found for a map: {expr}")
             rename_str = rename_str[1:]

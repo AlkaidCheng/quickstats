@@ -91,7 +91,6 @@ def json_load(fp, *args, **kwargs):
         raise RuntimeError(f"broken json input: {fp}")
     return data
 
-
 def parse_config(source:Optional[Union[Dict, str]]=None):
     if source is None:
         return {}

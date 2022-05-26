@@ -107,6 +107,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
             if outname is not None:
                 with open(outname, 'w') as outfile:
                     json.dump(fit_result, outfile)
+                    outfile.truncate()
                 print('INFO: Saved NLL result to {}'.format(outname))
             result = self._process_result(fit_result)
             return result

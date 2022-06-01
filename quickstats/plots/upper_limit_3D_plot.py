@@ -1,14 +1,11 @@
 from typing import Optional, Union, Dict, List
 
+import numpy as np
 import matplotlib.patches as patches
 
 from quickstats.plots import AbstractPlot
 from quickstats.plots.template import create_transform
 from quickstats.utils.common_utils import combine_dict
-
-from scipy import interpolate
-import numpy as np
-
 
 class UpperLimit3DPlot(AbstractPlot):
     
@@ -201,6 +198,7 @@ class UpperLimit3DPlot(AbstractPlot):
         for i in expectation_point_list.keys():
             if i == 'points':
                 continue
+            from scipy import interpolate
             exp_grids[i] = interpolate.griddata(expectation_point_list['points'], 
                                                 expectation_point_list[i], np.stack((X_grid, Y_grid), axis=2))
         

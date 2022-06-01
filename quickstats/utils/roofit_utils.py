@@ -10,26 +10,34 @@ def copy_attributes(source:"ROOT.RooAbsArg", target:"ROOT.RooAbsArg"):
     for attrib in source.stringAttributes():
         target.setStringAttribute(attrib.first, attrib.second)
         
-def get_variable_attributes(variable:ROOT.RooRealVar, asym_error:bool=False):
-    if asym_error:
+def get_variable_attributes(variable:ROOT.RooAbsReal, asym_error:bool=False):
+    if isinstance(variable, ROOT.RooRealVar):
+        if asym_error:
+            attributes = {
+                'name' : variable.GetName(),
+                'value': variable.getVal(),
+                'errorlo': variable.getErrorLo(),
+                'errorhi': variable.getErrorHi(),
+                'min'  : variable.getMin(),
+                'max'  : variable.getMax(),
+                'is_constant': variable.isConstant()
+            }
+        else:
+            attributes = {
+                'name' : variable.GetName(),
+                'value': variable.getVal(),
+                'error': variable.getError(),
+                'min'  : variable.getMin(),
+                'max'  : variable.getMax(),
+                'is_constant': variable.isConstant()
+            }
+    elif isinstance(variable, ROOT.RooAbsReal):
         attributes = {
             'name' : variable.GetName(),
-            'value': variable.getVal(),
-            'errorlo': variable.getErrorLo(),
-            'errorhi': variable.getErrorHi(),
-            'min'  : variable.getMin(),
-            'max'  : variable.getMax(),
-            'is_constant': variable.isConstant()
+            'value': variable.getVal()
         }
     else:
-        attributes = {
-            'name' : variable.GetName(),
-            'value': variable.getVal(),
-            'error': variable.getError(),
-            'min'  : variable.getMin(),
-            'max'  : variable.getMax(),
-            'is_constant': variable.isConstant()
-        }
+        raise ValueError("variable must be an instance of RooAbsReal")
     return attributes
 
 def variable_collection_to_dataframe(var_collection:Union[list, ROOT.RooArgSet, ROOT.RooArgSet],

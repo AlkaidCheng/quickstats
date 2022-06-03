@@ -7,6 +7,8 @@ else
 	EnvironmentName="default"
 fi
 
+# more stack memory
+ulimit -S -s unlimited
 
 # set up environmental paths
 SOURCE="${BASH_SOURCE[0]}"

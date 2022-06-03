@@ -44,7 +44,7 @@ setup(
           'matplotlib',
           'click',
           'pandas',
-          'uproot'
+          'tabulate'
       ],
     scripts=['bin/quickstats'],
     python_requires='>=3.6',

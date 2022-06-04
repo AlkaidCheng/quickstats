@@ -197,7 +197,7 @@ class ParamParser:
                                    f"in the parameter expression: {param_str}")
             param_values[param_name] = np.concatenate([param_values[param_name], values])
         param_names = list(param_values.keys())
-        combinations = [param_values[param_name] for param_name in param_names]
+        combinations = [np.unique(param_values[param_name]) for param_name in param_names]
         combinations = itertools.product(*combinations)
         param_points = []
         for combination in combinations:

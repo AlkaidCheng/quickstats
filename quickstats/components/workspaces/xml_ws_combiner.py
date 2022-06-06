@@ -293,7 +293,7 @@ class XMLWSCombiner(XMLWSBase):
         ws_filename = model.fname
         renamed_pdfs = list(channel_config["rename_map"]["pdf"])
         renamed_vars = list(channel_config["rename_map"]["var"])
-        renamed_pois = list(channel_config["poi_map"])
+        renamed_pois = list(channel_config["poi_map"].values())
         renamed_constraint = channel_config["renamed_constraint"]
         missing_obj_msg = f'{{obj_type}} "{{obj_name}}" does not exist in the workspace "{ws_filename}"'
         for pdf_name in renamed_pdfs:
@@ -343,7 +343,7 @@ class XMLWSCombiner(XMLWSBase):
             if poi_name == self.KEYWORDS['dummy']:
                 continue
             # check poi exist in workspace
-            if not model.workspace.var(poi):
+            if not model.workspace.var(poi_name):
                 raise RuntimeError(f"poi \"{poi_name}\" does not exist in the channel \"{channel}\"")
         # fix unspecified names
         channel_config['workspace_name'] = model.workspace.GetName()
@@ -828,7 +828,7 @@ class XMLWSCombiner(XMLWSBase):
                 for channel in self.channel_config:
                     if channel not in infiles:
                         raise ValueError(f'missing input workspace path for the channel "{channel}"')
-                    self.channel_config[channel] = infiles[channel]
+                    self.channel_config[channel]['input_file'] = infiles[channel]
             # override path to the combined workspace
             if outfile is not None:
                 self.combination_config['output_file'] = outfile

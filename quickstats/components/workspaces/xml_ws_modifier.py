@@ -21,7 +21,7 @@ from quickstats.utils.common_utils import format_delimiter_enclosed_text
 from quickstats.maths.numerics import is_float, pretty_value
 from quickstats.components.basics import WSArgument
 from quickstats.components.workspaces import XMLWSBase, WSObjectType, AsimovHandler
-
+from quickstats.decorators import Timer
 from quickstats.utils.enums import GeneralEnum
 
 class ModifierAction(GeneralEnum):

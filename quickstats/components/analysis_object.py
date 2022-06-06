@@ -3,6 +3,7 @@ from typing import Optional, Union, List
 from quickstats.components import AbstractObject, ExtendedModel, ExtendedMinimizer
 from quickstats.components.basics import WSArgument
 from quickstats.utils.common_utils import get_class_that_defined_method
+from quickstats.interface.root import RooArgSet
 import ROOT
 
 class AnalysisObject(AbstractObject):
@@ -30,7 +31,8 @@ class AnalysisObject(AbstractObject):
         if filename is not None:
             self.setup_model(filename, data_name, binned_likelihood, ws_name, mc_name, 
                              snapshot_name, fix_cache, fix_multi, verbosity=verbosity)
-            self.save_snapshot(self.kInitialSnapshotName)
+            self.model._load_floating_auxiliary_variables()
+            self.save_snapshot(self.kInitialSnapshotName, WSArgument.MUTABLE)
             self.set_poi(poi_name)
             if preset_param:
                 self.preset_parameters()
@@ -121,10 +123,22 @@ class AnalysisObject(AbstractObject):
             fixed_parameters = self.model.fix_parameters(fix_param)
         if profile_param:
             profiled_parameters = self.model.profile_parameters(profile_param)
+        self._update_floating_auxiliary_variables(fixed_parameters, profiled_parameters)
         if update_snapshot:
-            self.save_snapshot(self.kCurrentSnapshotName)
+            self.save_snapshot(self.kCurrentSnapshotName, WSArgument.MUTABLE)
         self._check_poi_setup(fixed_parameters, profiled_parameters)
     
+    def _update_floating_auxiliary_variables(self, fixed_parameters:List, profiled_parameters:List):
+        if self.model.floating_auxiliary_variables is None:
+            self.model._load_floating_auxiliary_variables()
+        fixed_parameters    = RooArgSet.from_list(fixed_parameters)
+        profiled_parameters = RooArgSet.from_list(profiled_parameters)
+        core_variables = self.get_variables(WSArgument.CORE)
+        fixed_parameters.remove(core_variables)
+        profiled_parameters.remove(core_variables)
+        self.model._floating_auxiliary_variables.add(profiled_parameters)
+        self.model._floating_auxiliary_variables.remove(fixed_parameters)
+        
     def _check_poi_setup(self, fixed_parameters:List, profiled_parameters:List):
         # pois defined in workspace
         ws_pois  = self.model.pois

@@ -150,7 +150,8 @@ def likelihood_fit(**kwargs):
         filename = _kwargs["save_ws"]
         if _kwargs["save_snapshot"] is not None:
             snapshot_name = _kwargs["save_snapshot"]
-            analysis.save_snapshot(snapshot_name)
+            from quickstats.components.basics import WSArgument
+            analysis.save_snapshot(snapshot_name, WSArgument.MUTABLE)
             analysis.load_snapshot(analysis.kInitialSnapshotName)
         analysis.save(filename)
         

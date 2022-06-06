@@ -3,6 +3,7 @@ import enum
 
 from quickstats.components import AnalysisObject
 from quickstats.utils.common_utils import parse_config
+from quickstats.components.basics import WSArgument
 
 class AsimovType(enum.Enum):
     Temp                   = -999
@@ -121,7 +122,7 @@ class AsimovGenerator(AnalysisObject):
         if poi_scale is None:
             poi_scale = 1.0
         poi_name = self.poi.GetName()
-        self.model.workspace.saveSnapshot("temp", self.model.workspace.allVars())
+        self.save_snapshot("temp", WSArgument.MUTABLE)
         for i, asimov_type in enumerate(asimov_types):
             self.load_snapshot("temp")
             if isinstance(asimov_type, int):

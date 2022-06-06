@@ -299,6 +299,8 @@ class XMLWSCombiner(XMLWSBase):
         for pdf_name in renamed_pdfs:
             nuis_name = renamed_constraint[pdf_name]["nuis"]
             glob_name = renamed_constraint[pdf_name]["glob"]
+            renamed_vars.remove(nuis_name)
+            renamed_vars.remove(glob_name)            
             pdf = model.workspace.pdf(pdf_name)
             if not pdf:
                 msg = missing_obj_msg.format(obj_type="Constraint PDF", obj_name=pdf_name)
@@ -332,8 +334,6 @@ class XMLWSCombiner(XMLWSBase):
                     sigma_check = True
             if not sigma_check:
                 raise RuntimeError(f"sigma of constraint pdf \"{pdf_name}\" in the workspace \"{ws_filename}\" is not unity")
-            renamed_vars.remove(nuis_name)
-            renamed_vars.remove(glob_name)
         for var_name in renamed_vars:
             if not model.workspace.var(var_name):
                 msg = missing_obj_msg.format(obj_type="variable", obj_name=var_name)
@@ -354,7 +354,6 @@ class XMLWSCombiner(XMLWSBase):
     def read_rename_syst_node(self, channel:str, node:Dict) -> None:
         self._channel_check(channel)
         channel_config = self.channel_config[channel]
-        ws_filename = model.fname
         old_name = self._get_node_attrib(node, "OldName", required=True)
         new_name = self._get_node_attrib(node, "NewName", required=True)
         if not old_name:

@@ -17,7 +17,7 @@ from quickstats import semistaticmethod
 from quickstats.components import AbstractObject, ExtendedModel
 from quickstats.utils.io import Verbosity
 from quickstats.utils.root_utils import load_macro, get_macro_dir
-from quickstats.utils.common_utils import format_delimiter_enclosed_text
+from quickstats.utils.common_utils import format_delimiter_enclosed_text, remove_list_duplicates
 from quickstats.maths.numerics import is_float, pretty_value
 from quickstats.components.basics import WSArgument
 from quickstats.components.workspaces import XMLWSBase, WSObjectType, AsimovHandler
@@ -49,7 +49,8 @@ class XMLWSModifier(XMLWSBase):
             'redefine': [],
             'asimov': [],
             'constraint': [],
-            'add_product_terms': {},            
+            'add_product_terms': {},
+            'add_syst': []
         }
         self.actions['rename'] = {
             'workspace'   : {},
@@ -101,7 +102,8 @@ class XMLWSModifier(XMLWSBase):
             "redefine"   : _actions.pop("redefine", []),
             "asimov"     : _actions.pop("asimov", []),
             "constraint" : [],
-            "add_product_terms": _actions.pop("add_product_terms", {})
+            "add_product_terms": _actions.pop("add_product_terms", {}),
+            'add_syst': _actions.pop("add_syst", [])
         }
         
         # handle constraint definition
@@ -203,6 +205,9 @@ class XMLWSModifier(XMLWSBase):
                 raise ValueError("AddProductTerm action defined multiple times for the variable "
                                  f"\"{name}\"")
             self.actions['add_product_terms'][name] = extra_terms
+        elif tag == "AddNPSet":
+            nuis_names = self._get_node_attrib(node, "Name", required=True, dtype="str_list")
+            self.actions['add_syst'] += nuis_names
         else:
             raise RuntimeError(f"unknown item `{tag}`")
     
@@ -506,12 +511,28 @@ class XMLWSModifier(XMLWSBase):
         else:
             glob_names = []
             
-        # additional nuisance_parameters and global observables
+        # newly defined nuisance_parameters and global observables
         additional_constraints = self.actions['constraint']
+        new_nuis = []
         for item in additional_constraints:
+            new_nuis   += item['nuis']
             nuis_names += item['nuis']
             glob_names += item['glob']
+            
+        # additional (unconstrained) nuisance parameters
+        extra_nuis = self.actions['add_syst']
+        nuis_names += extra_nuis
         
+        if len(new_nuis) > 0:
+            self.stdout.info("INFO: The following newly defined nuisance parameter(s) will be added to ModelConfig")
+            for nuis_name in new_nuis:
+                self.stdout.info(f"    {nuis_name}")
+        if len(extra_nuis) > 0:
+            self.stdout.info("INFO: The following additional nuisance parameter(s) will be added to ModelConfig")
+            for nuis_name in extra_nuis:
+                self.stdout.info(f"    {nuis_name}")
+        
+        nuis_names = remove_list_duplicates(nuis_names)
         # set nuisance parameters
         nuisance_parameters = ROOT.RooArgSet()
         for nuis_name in nuis_names:

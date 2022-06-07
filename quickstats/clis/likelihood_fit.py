@@ -102,11 +102,11 @@ def likelihood_fit(**kwargs):
     output['fit_result'] = fit_result
     df = {'pois':{}, 'nuisance_parameters':{}}
     analysis.load_snapshot("currentSnapshot")
-    df['pois']['prefit'] = analysis.model.as_dataframe('pois')
-    df['nuisance_parameters']['prefit'] = analysis.model.as_dataframe('nuisance_parameters')
+    df['pois']['prefit'] = analysis.model.as_dataframe('poi')
+    df['nuisance_parameters']['prefit'] = analysis.model.as_dataframe('nuisance_parameter')
     analysis.load_snapshot("nllFit")
-    df['pois']['postfit'] = analysis.model.as_dataframe('pois')
-    df['nuisance_parameters']['postfit'] = analysis.model.as_dataframe('nuisance_parameters')
+    df['pois']['postfit'] = analysis.model.as_dataframe('poi')
+    df['nuisance_parameters']['postfit'] = analysis.model.as_dataframe('nuisance_parameter')
     if _kwargs['display']:
         import pandas as pd
         pd.set_option('display.max_rows', None)

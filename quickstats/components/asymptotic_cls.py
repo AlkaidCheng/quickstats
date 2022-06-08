@@ -90,7 +90,6 @@ class AsymptoticCLs(AnalysisObject):
         self.adjust_fit_range = adjust_fit_range
         self.direction = 1
         self.global_status = 0
-        self.hypothesis = HypothesisType.parse(hypothesis)
         
         # define asimov data
         if asimov_data_name is not None:

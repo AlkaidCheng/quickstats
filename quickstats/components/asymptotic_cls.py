@@ -5,6 +5,8 @@ import json
 
 import numpy as np
 
+import ROOT
+
 from quickstats import semistaticmethod
 from quickstats.components import AnalysisObject
 from quickstats.utils.root_utils import load_macro
@@ -12,8 +14,6 @@ from quickstats.utils import common_utils
 from quickstats.utils.io import Verbosity
 from quickstats.maths.numerics import pretty_value
 from quickstats.components.basics import WSArgument
-
-import ROOT
 
 class AsymptoticCLs(AnalysisObject):
     
@@ -90,6 +90,7 @@ class AsymptoticCLs(AnalysisObject):
         self.adjust_fit_range = adjust_fit_range
         self.direction = 1
         self.global_status = 0
+        self.hypothesis = HypothesisType.parse(hypothesis)
         
         # define asimov data
         if asimov_data_name is not None:
@@ -97,8 +98,8 @@ class AsymptoticCLs(AnalysisObject):
             if not asimov_data_0:
                 raise RuntimeError(f'failed to load dataset \"{asimov_data_name}\"')
             self.asimov_data_0 = asimov_data_0
-            glob_snap_name = self.get_conditional_snapsot_name(0, "global_observables")
-            nuis_snap_name = self.get_conditional_snapsot_name(0, "nuisance_parameters")
+            glob_snap_name = self.get_conditional_snapsot_name(0, "global_observable")
+            nuis_snap_name = self.get_conditional_snapsot_name(0, "nuisance_parameter")
             if (not self.model.workspace.loadSnapshot(glob_snap_name)) or \
             (not self.model.workspace.loadSnapshot(nuis_snap_name)):
                 raise RuntimeError("when using user-defined background-only Asimov data, "

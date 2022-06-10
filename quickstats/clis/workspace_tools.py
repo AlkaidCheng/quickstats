@@ -58,6 +58,10 @@ def build_xml_ws(**kwargs):
 @click.command(name='modify_ws')
 @click.option('-i', '--filename', 'source', required=True, 
               help='Input xml/json file.')
+@click.option('--input_workspace', 
+              help='Override input workspace path from the xml/json file.')
+@click.option('--output_workspace', 
+              help='Override output workspace path from the xml/json file.')
 @click.option('-t', '--minimizer_type', default="Minuit2", show_default=True,
               help='Minimizer type')
 @click.option('-a', '--minimizer_algo', default="Migrad", show_default=True,
@@ -90,16 +94,18 @@ def modify_ws(**kwargs):
     """
     Modify workspace from XML/json config files
     """
+    infile = kwargs.pop("input_workspace")
+    outfile = kwargs.pop("output_workspace")
     _kwargs = {}
     for arg_name in ["source", "verbosity"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
     _kwargs['minimizer_config'] = kwargs
     from quickstats.components.workspaces import XMLWSModifier
     modifier = XMLWSModifier(**_kwargs)
-    modifier.create_modified_workspace()
+    modifier.create_modified_workspace(infile=infile, outfile=outfile)
     
 kItemChoices = ['workspace', 'dataset', 'category', 'snapshot', 'pdf',
-                'function', 'poi', 'nuisance_parameter', 'global_observables',
+                'function', 'poi', 'nuisance_parameter', 'global_observable',
                 'constrained_nuisance_parameter', 'unconstrained_nuisance_parameter',
                 'auxiliary']
 kDefaultItems = ",".join(['workspace', 'dataset', 'category', 'poi', 'pdf',
@@ -156,3 +162,72 @@ def compare_ws(**kwargs):
         comparer.save_json(save_json_data)
     if save_excel_data is not None:
         comparer.save_excel(save_excel_data)
+        
+        
+@click.command(name='combine_ws')
+@click.option('-i', '--filename', 'source', required=True, 
+              help='Input xml file.')
+@click.option('--input_workspace', 
+              help='Override input workspace paths from the xml file. Format: <channel>=<path>,...')
+@click.option('--output_workspace', 
+              help='Override output workspace path from the xml file.')
+@click.option('--save_rename_ws/--skip_rename_ws', default=False, show_default=True,
+              help='Save a temporary workspace after the rename step')
+@click.option('--save_combine_ws/--skip_combine_ws', default=False, show_default=True,
+              help='Save a temporary workspace after the combine step')
+@click.option('-t', '--minimizer_type', default="Minuit2", show_default=True,
+              help='Minimizer type')
+@click.option('-a', '--minimizer_algo', default="Migrad", show_default=True,
+              help='Minimizer algorithm')
+@click.option('-c', '--num_cpu', type=int, default=1, show_default=True,
+              help='Number of CPUs to use per parameter')
+@click.option('-e', '--eps', type=float, default=1.0, show_default=True,
+              help='Convergence criterium')
+@click.option('--retry', type=int, default=0, show_default=True,
+              help='Maximum number of retries upon a failed fit')
+@click.option('--strategy', type=int, default=1, show_default=True,
+              help='Default minimization strategy')
+@click.option('--print_level', type=int, default=-1, show_default=True,
+              help='Minimizer print level')
+@click.option('--fix-cache/--no-fix-cache', default=True, show_default=True,
+              help='Fix StarMomentMorph cache')
+@click.option('--fix-multi/--no-fix-cache',  default=True, show_default=True,
+              help='Fix MultiPdf level 2')
+@click.option('--max_calls', type=int, default=-1, show_default=True,
+              help='Maximum number of function calls')
+@click.option('--max_iters', type=int, default=-1, show_default=True,
+              help='Maximum number of Minuit iterations')
+@click.option('--optimize', type=int, default=2, show_default=True,
+              help='Optimize constant terms')
+@click.option('--offset/--no-offset', default=True, show_default=True,
+              help='Offset likelihood')
+@click.option('-v', '--verbosity',  default="INFO", show_default=True,
+              help='verbosity level ("DEBUG", "INFO", "WARNING", "ERROR")')
+def combine_ws(**kwargs):
+    """
+    Combine workspace from XML config files
+    """
+    infile = kwargs.pop("input_workspace")
+    outfile = kwargs.pop("output_workspace")
+    if infile is not None:
+        infiles = {}
+        for item in infile.split(","):
+            subitems = [i.strip() for i in item.split("=")]
+            if len(subitems) != 2:
+                raise ValueError("invalid format for the argument \"input_workspace\"")
+            infiles[subitems[0]] = subitems[1]
+    else:
+        infiles = None
+    save_rename_ws = kwargs.pop("save_rename_ws")
+    save_combine_ws = kwargs.pop("save_combine_ws")
+    _kwargs = {}
+    for arg_name in ["source", "verbosity"]:
+        _kwargs[arg_name] = kwargs.pop(arg_name)
+    _kwargs['minimizer_config'] = kwargs
+    from quickstats.components.workspaces import XMLWSCombiner
+    combiner = XMLWSCombiner(**_kwargs)
+    combiner.create_combined_workspace(infiles=infiles, outfile=outfile,
+                                       save_rename_ws=save_rename_ws,
+                                       save_combine_ws=save_combine_ws,
+                                       save_final_ws=True)    
+    

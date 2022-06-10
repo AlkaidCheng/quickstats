@@ -12,16 +12,17 @@ import numpy as np
 
 import ROOT
 
+import quickstats
 from quickstats import semistaticmethod
 from quickstats.components import AbstractObject, ExtendedModel
 from quickstats.utils.io import Verbosity
 from quickstats.utils.root_utils import load_macro, get_macro_dir
-from quickstats.utils.common_utils import format_delimiter_enclosed_text
+from quickstats.utils.common_utils import format_delimiter_enclosed_text, remove_list_duplicates
 from quickstats.maths.numerics import is_float, pretty_value
-from quickstats.components.basics import WSVariables
+from quickstats.components.basics import WSArgument
 from quickstats.components.workspaces import XMLWSBase, WSObjectType, AsimovHandler
-
-from quickstats.utils.general_enum import GeneralEnum
+from quickstats.decorators import Timer
+from quickstats.utils.enums import GeneralEnum
 
 class ModifierAction(GeneralEnum):
     NORMAL     = 0
@@ -31,8 +32,11 @@ class XMLWSModifier(XMLWSBase):
     
     def __init__(self, source:Union[str, Dict], basedir:Optional[str]=None,
                  minimizer_config:Optional[Dict]=None,
+                 unlimited_stack:bool=True,
                  verbosity:Optional[Union[int, str]]="INFO"):
-        super().__init__(source=source, basedir=basedir, verbosity=verbosity)
+        super().__init__(source=source, basedir=basedir,
+                         unlimited_stack=unlimited_stack,
+                         verbosity=verbosity)
         self.minimizer_config = minimizer_config
         self.load_extension()
         self.initialize(source=source)
@@ -44,7 +48,9 @@ class XMLWSModifier(XMLWSBase):
             'define': [],
             'redefine': [],
             'asimov': [],
-            'constraint': []
+            'constraint': [],
+            'add_product_terms': {},
+            'add_syst': []
         }
         self.actions['rename'] = {
             'workspace'   : {},
@@ -64,8 +70,11 @@ class XMLWSModifier(XMLWSBase):
             self.parse_config_dict(source)
         else:
             raise ValueError(f"invalid input format: {source}")
+        if len(self.actions['add_product_terms']) > 0:
+            if (quickstats.root_version < (6, 26, 0)):
+                raise RuntimeError("\"add product terms\" is only supported after ROOT 6.26")
             
-    def parse_config_dict(self, source:str):
+    def parse_config_dict(self, source:Dict):
         _actions = source.pop("actions", {})
         config = {
             "input_file"         : source.pop("input_file"),
@@ -92,7 +101,9 @@ class XMLWSModifier(XMLWSBase):
             "define"     : _actions.pop("define", []),
             "redefine"   : _actions.pop("redefine", []),
             "asimov"     : _actions.pop("asimov", []),
-            "constraint" : []
+            "constraint" : [],
+            "add_product_terms": _actions.pop("add_product_terms", {}),
+            'add_syst': _actions.pop("add_syst", [])
         }
         
         # handle constraint definition
@@ -123,6 +134,7 @@ class XMLWSModifier(XMLWSBase):
             unknown_attributes = list(_rename)
             self.stdout.warning(f"WARNING: Unknown object type in rename: {', '.join(unknown_attributes)}. "
                                 "Ignoring...")
+        
         self.config = config
         self.actions = actions
     
@@ -186,6 +198,16 @@ class XMLWSModifier(XMLWSBase):
             subnodes = node['child']
             for subnode in subnodes:
                 self.parse_rename_node(subnode)
+        elif tag == "AddProductTerm":
+            name = self._get_node_attrib(node, "Name", required=True)
+            extra_terms = self._get_node_attrib(node, "Terms", required=True, dtype="str_list")
+            if name in self.actions['add_product_terms']:
+                raise ValueError("AddProductTerm action defined multiple times for the variable "
+                                 f"\"{name}\"")
+            self.actions['add_product_terms'][name] = extra_terms
+        elif tag == "AddNPSet":
+            nuis_names = self._get_node_attrib(node, "Name", required=True, dtype="str_list")
+            self.actions['add_syst'] += nuis_names
         else:
             raise RuntimeError(f"unknown item `{tag}`")
     
@@ -223,24 +245,6 @@ class XMLWSModifier(XMLWSBase):
             'file': filename
         }
         return result
-        
-    @staticmethod
-    def _get_object_name_and_type_from_expr(expr:str):
-        if ("::" in expr) and ("(" in expr):
-            object_type = WSObjectType.FUNCTION
-            object_name = expr.split("::")[1].split("(")[0]
-        elif ("(" in expr):
-            object_type = WSObjectType.CONSTRAINT
-            object_name = expr.split("(")[0]
-        elif ("[" in expr):
-            object_type = WSObjectType.VARIABLE
-            object_name = expr.split("[")[0]
-        elif (":" in expr) and not ("::" in expr):
-            raise RuntimeError(f"syntax error for the expression `{expr}`: missing colon pair")
-        else:
-            object_type = WSObjectType.DEFINED
-            object_name = expr
-        return object_name, object_type
     
     def sanity_check(self):
         if self.config is None:
@@ -250,78 +254,104 @@ class XMLWSModifier(XMLWSBase):
         if len(self.actions['rename']['model_config']) > 1:
             raise RuntimeError("model config is renamed more than once")
     
-    def create_modified_workspace(self):
-        self.sanity_check()
-        filename = self.config['input_file']
-        ws_name  = self.config['workspace_name']
-        mc_name  = self.config['model_config_name']
-        self.stdout.info(f"INFO: Begin modification of the workspace \"{filename}\".")
-        model    = ExtendedModel(filename, ws_name=ws_name, mc_name=mc_name,
-                                 data_name=None, verbosity="WARNING")
-        ws_orig  = model.workspace
-        mc_orig  = model.model_config
-        ws_name  = ws_orig.GetName()
-        mc_name  = mc_orig.GetName()
-        
-        # create temporary workspace
-        ws_tmp = ROOT.RooWorkspace(ws_name)
+    def create_modified_workspace(self, infile:Optional[str]=None, outfile:Optional[str]=None):
+        with Timer() as t:
+            self.sanity_check()
+            # override path to the input workspace
+            if infile is None:
+                infile = self.config['input_file']
+            # override path to the output workspace
+            if outfile is None:
+                outfile = self.config['output_file']
+            ws_name  = self.config['workspace_name']
+            mc_name  = self.config['model_config_name']
+            self.stdout.info(f"INFO: Begin modification of the workspace \"{infile}\".")
+            model    = ExtendedModel(infile, ws_name=ws_name, mc_name=mc_name,
+                                     data_name=None, verbosity="WARNING")
+            ws_orig  = model.workspace
+            mc_orig  = model.model_config
+            ws_name  = ws_orig.GetName()
+            mc_name  = mc_orig.GetName()
+
+            # create temporary workspace
+            ws_tmp = ROOT.RooWorkspace(ws_name)
+
+            title_str = format_delimiter_enclosed_text("Step 1: Redefine objects", "-")
+            self.stdout.info(title_str)
+            flag = self.redefine_objects(ws_orig, ws_tmp)
+            # nothing is done
+            if not flag:
+                self.stdout.info("INFO: No objects are redefined.")
+
+            title_str = format_delimiter_enclosed_text("Step 2: Create new objects", "-")
+            self.stdout.info(title_str)
+            flag = self.implement_external_pdfs(ws_tmp)
+            flag |= self.implement_objects(ws_tmp)
+            # nothing is done
+            if not flag:
+                self.stdout.info("INFO: No objects are defined.")
+
+            # need to import datasets first so the variables are also imported into the workspace
+            self.import_datasets(ws_orig, ws_tmp)
+
+            title_str = format_delimiter_enclosed_text("Step 3: Rename variables", "-")
+            self.stdout.info(title_str)
+            rename_map = self.get_rename_map(ws_orig, ws_tmp)
+            actual_rename_map = self.get_actual_rename_map(rename_map, ws_orig, ws_tmp)
+            self.rename_variables(mc_orig, ws_tmp, rename_map)
+            if not rename_map:
+                self.stdout.info("INFO: No variables are renamed.")
+
+            title_str = format_delimiter_enclosed_text("Step 4: Making output workspace", "-")
+            self.stdout.info(title_str)
+
+            # create final workspace
+            if len(self.actions['constraint']) > 0:
+                ws_final = ROOT.RooWorkspace(ws_name)
+                sim_pdf = self.remake_simultaneous_pdf(mc_orig, ws_tmp)
+                self.import_object(ws_final, sim_pdf)
+                self.import_datasets(ws_orig, ws_final)
+            else:
+                ws_final = ws_tmp        
+
+            # post processing pdfs, functions and variables
+            self.post_process_workspace(ws_final)
+
+            mc_final = self.create_model_config(mc_orig, ws_final, actual_rename_map)
+
+            self.rename_objects(ws_final, mc_final)
+
+            self.import_object(ws_final, mc_final, silent=False)
+            self.import_class_code(ws_final)
+
+            self.create_snapshots(ws_orig, mc_orig, ws_final, mc_final, rename_map)
+
+            self.generate_asimov(ws_final)
+
+            self.setup_parameters(ws_final)
+
+            outdir  = os.path.dirname(outfile)
+            if outdir and (not os.path.exists(outdir)):
+                os.makedirs(outdir)
+            ws_final.writeToFile(outfile, True)
+            self.stdout.info(f"INFO: Saved output workspace as \"{outfile}\".")
+        self.stdout.info(f"INFO: Total time taken: {t.interval:.3f}s")
     
-        title_str = format_delimiter_enclosed_text("Step 1: Redefine objects", "-")
-        self.stdout.info(title_str)
-        flag = self.redefine_objects(ws_orig, ws_tmp)
-        # nothing is done
-        if not flag:
-            self.stdout.info("INFO: No objects are redefined.")
-        
-        title_str = format_delimiter_enclosed_text("Step 2: Create new objects", "-")
-        self.stdout.info(title_str)
-        flag = self.implement_external_pdfs(ws_tmp)
-        flag |= self.implement_objects(ws_tmp)
-        # nothing is done
-        if not flag:
-            self.stdout.info("INFO: No objects are defined.")
-            
-        # need to import datasets first so the variables are also imported into the workspace
-        self.import_datasets(ws_orig, ws_tmp)
-        
-        title_str = format_delimiter_enclosed_text("Step 3: Rename variables", "-")
-        self.stdout.info(title_str)
-        rename_map = self.get_rename_map(ws_orig, ws_tmp)
-        self.rename_variables(mc_orig, ws_tmp, rename_map)
-        if not rename_map:
-            self.stdout.info("INFO: No variables are renamed.")
-        
-        title_str = format_delimiter_enclosed_text("Step 4: Making output workspace", "-")
-        self.stdout.info(title_str)
-
-        # create final workspace
-        if len(self.actions['constraint']) > 0:
-            ws_final = ROOT.RooWorkspace(ws_name)
-            sim_pdf = self.remake_simultaneous_pdf(mc_orig, ws_tmp)
-            self.import_object(ws_final, sim_pdf)
-            self.import_datasets(ws_orig, ws_final)
-        else:
-            ws_final = ws_tmp
-
-        mc_final = self.create_model_config(mc_orig, ws_final, rename_map)
-        
-        self.rename_objects(ws_final, mc_final)
-        
-        self.import_object(ws_final, mc_final, silent=False)
-        self.import_class_code(ws_final)
-        
-        self.create_snapshots(ws_orig, mc_orig, ws_final, mc_final, rename_map)
-        
-        self.generate_asimov(ws_final)
-        
-        self.setup_parameters(ws_final)
-
-        outname = self.config['output_file']
-        outdir  = os.path.dirname(outname)
-        if outdir and (not os.path.exists(outdir)):
-            os.makedirs(outdir)
-        ws_final.writeToFile(outname, True)
-        self.stdout.info(f"INFO: Saved output workspace as \"{outname}\".")
+    def post_process_workspace(self, ws:ROOT.RooWorkspace):
+        self.add_product_terms(ws)
+    
+    def add_product_terms(self, ws:ROOT.RooWorkspace):
+        for target_name, extra_terms in self.actions["add_product_terms"].items():
+            prod_var = self.get_workspace_arg(ws, target_name, strict=True)
+            if not isinstance(prod_var, ROOT.RooProduct):
+                class_name = prod_var.ClassName()
+                raise RuntimeError(f"failed to add product term to the variable \"{target_name}\": "
+                                   f"expect a RooProduct instance but {class_name} received")
+            for extra_term in extra_terms:
+                member_var = self.get_workspace_arg(ws, extra_term, strict=True)
+                prod_var.addTerm(member_var)
+            self.stdout.info(f"INFO: The following product terms are added to the variable {target_name}: "
+                             f"{', '.join(extra_terms)}")
     
     def setup_parameters(self, ws:ROOT.RooWorkspace):
         model = ExtendedModel(ws, data_name=None, verbosity="WARNING")
@@ -358,7 +388,7 @@ class XMLWSModifier(XMLWSBase):
         
     def copy_snapshot_variables(self, old_ws:ROOT.RooWorkspace, old_mc:ROOT.RooStats.ModelConfig,
                                 new_ws:ROOT.RooWorkspace, new_mc:ROOT.RooStats.ModelConfig,
-                                snapshot_name:str, variable_type:Union[WSVariables, str],
+                                snapshot_name:str, variable_type:Union[WSArgument, str],
                                 rename_map:Optional[Dict]=None):
         snapshot = old_ws.loadSnapshot(snapshot_name)
         if not snapshot:
@@ -390,15 +420,15 @@ class XMLWSModifier(XMLWSBase):
         variables.add(renamed_variables_new)
         new_mc.saveSnapshot(snapshot_name, variables)
         
-    def get_variables(self, mc:ROOT.RooStats.ModelConfig, variable_type:Union[WSVariables, str]):
-        _variable_type = WSVariables.parse(variable_type)
-        if _variable_type == WSVariables.NUISANCE_PARAMETERS:
+    def get_variables(self, mc:ROOT.RooStats.ModelConfig, variable_type:Union[WSArgument, str]):
+        _variable_type = WSArgument.parse(variable_type)
+        if _variable_type == WSArgument.NUISANCE_PARAMETER:
             variables = mc.GetNuisanceParameters()
-        elif _variable_type == WSVariables.GLOBAL_OBSERVABLES:
+        elif _variable_type == WSArgument.GLOBAL_OBSERVABLE:
             variables = mc.GetGlobalObservables()
-        elif _variable_type == WSVariables.POIS:
+        elif _variable_type == WSArgument.POI:
             variables = mc.GetParametersOfInterest()
-        elif _variable_type == WSVariables.CORE:
+        elif _variable_type == WSArgument.CORE:
             variables = ROOT.RooArgSet()
             variables.add(mc.GetNuisanceParameters())
             variables.add(mc.GetGlobalObservables())
@@ -414,22 +444,22 @@ class XMLWSModifier(XMLWSBase):
         nuis_snapshot_names = self.config['snapshot_nuis']
         for nuis_snapshot_name in nuis_snapshot_names:
             self.copy_snapshot_variables(old_ws, old_mc, new_ws, new_mc, nuis_snapshot_name,
-                                         WSVariables.NUISANCE_PARAMETERS, rename_map)
+                                         WSArgument.NUISANCE_PARAMETER, rename_map)
         # global observable snapshots                  
         globs_snapshot_names = self.config['snapshot_globs']
         for globs_snapshot_name in globs_snapshot_names:
             self.copy_snapshot_variables(old_ws, old_mc, new_ws, new_mc, globs_snapshot_name,
-                                         WSVariables.GLOBAL_OBSERVABLES, rename_map)
+                                         WSArgument.GLOBAL_OBSERVABLE, rename_map)
         # poi snapshots 
         pois_snapshot_names = self.config['snapshot_pois']
         for pois_snapshot_name in pois_snapshot_names:
             self.copy_snapshot_variables(old_ws, old_mc, new_ws, new_mc, pois_snapshot_name,
-                                         WSVariables.POIS, rename_map)
+                                         WSArgument.POI, rename_map)
         # nuisance parameter + global observable + poi snapshots 
         vars_snapshot_names = self.config['snapshot_all']
         for vars_snapshot_name in vars_snapshot_names:
             self.copy_snapshot_variables(old_ws, old_mc, new_ws, new_mc, vars_snapshot_name,
-                                         WSVariables.CORE, rename_map)
+                                         WSArgument.CORE, rename_map)
         
     def create_model_config(self, old_mc:ROOT.RooStats.ModelConfig, new_ws:ROOT.RooWorkspace,
                             rename_map:Optional[Dict]=None):
@@ -481,12 +511,28 @@ class XMLWSModifier(XMLWSBase):
         else:
             glob_names = []
             
-        # additional nuisance_parameters and global observables
+        # newly defined nuisance_parameters and global observables
         additional_constraints = self.actions['constraint']
+        new_nuis = []
         for item in additional_constraints:
+            new_nuis   += item['nuis']
             nuis_names += item['nuis']
             glob_names += item['glob']
+            
+        # additional (unconstrained) nuisance parameters
+        extra_nuis = self.actions['add_syst']
+        nuis_names += extra_nuis
         
+        if len(new_nuis) > 0:
+            self.stdout.info("INFO: The following newly defined nuisance parameter(s) will be added to ModelConfig")
+            for nuis_name in new_nuis:
+                self.stdout.info(f"    {nuis_name}")
+        if len(extra_nuis) > 0:
+            self.stdout.info("INFO: The following additional nuisance parameter(s) will be added to ModelConfig")
+            for nuis_name in extra_nuis:
+                self.stdout.info(f"    {nuis_name}")
+        
+        nuis_names = remove_list_duplicates(nuis_names)
         # set nuisance parameters
         nuisance_parameters = ROOT.RooArgSet()
         for nuis_name in nuis_names:
@@ -662,9 +708,19 @@ class XMLWSModifier(XMLWSBase):
             raise RuntimeError(f"pdf {pdf_names} not found in the workspace loaded from {ext_rfile}")
         self.import_object(ws, pdf)
     
+    def get_actual_rename_map(self, rename_map:Dict, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace):
+        actual_rename_map = {}
+        for old_name, new_name in rename_map.items():
+            # if the object with the new name isalready defined, it's not a renaming
+            if (old_ws.arg(new_name)) or (new_ws.arg(new_name)):
+                continue
+            actual_rename_map[old_name] = new_name
+        return actual_rename_map
+    
     def get_rename_map(self, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace):
         rename_map = {}
-        regex = re.compile(r"\(([\w=,]+)\)")
+        #regex = re.compile(r"\(([\w=,]+)\)")
+        regex = re.compile(r"\((.+)\)")
         strict = self.config['strict']
         # rename definitions from the "Map" node
         for expr in self.actions['map']:

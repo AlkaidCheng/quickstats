@@ -11,6 +11,7 @@ import ROOT
 from quickstats.components import ExtendedModel, ExtendedMinimizer
 from quickstats.maths.numerics import approx_n_digit, str_encode_value, str_decode_value, pretty_value
 from quickstats.utils import common_utils
+from quickstats.components.basics import WSArgument
 
 def load_cache(fname:str):
     if (fname is not None) and os.path.exists(fname):
@@ -67,7 +68,7 @@ class Likelihood(AnalysisObject):
         poi_val = self._parse_poi_val(pois, poi_val)
 
         if snapshot_name is None:
-            self.save_snapshot(self.kTempSnapshotName)
+            self.save_snapshot(self.kTempSnapshotName, WSArgument.MUTABLE)
             snapshot_name = self.kTempSnapshotName
         
         nll_uncond = None
@@ -94,7 +95,7 @@ class Likelihood(AnalysisObject):
             prefit_nll = self.minimizer.nll.getVal()
             fit_status = self.minimizer.minimize()
             roofit_result = self.minimizer.fit_result
-            self.save_snapshot("nllFit")
+            self.save_snapshot("nllFit", WSArgument.MUTABLE)
             postfit_nll = self.minimizer.nll.getVal()
             fit_time = time.time() - start_time
             
@@ -117,7 +118,7 @@ class Likelihood(AnalysisObject):
             else:
                 fit_status_uncond = self.minimizer.minimize()
                 roofit_result['uncond'] = self.minimizer.fit_result
-            self.save_snapshot("uncondFit")
+            self.save_snapshot("uncondFit", WSArgument.MUTABLE)
             nll_uncond = self.minimizer.nll.getVal()
             for poi in pois:
                 poi_name = poi.GetName()
@@ -142,7 +143,7 @@ class Likelihood(AnalysisObject):
                     poi.setVal(val)
             fit_status_cond = self.minimizer.minimize()
             roofit_result['cond'] = self.minimizer.fit_result
-            self.save_snapshot("condFit")
+            self.save_snapshot("condFit", WSArgument.MUTABLE)
             nll_cond = self.minimizer.nll.getVal()
         fit_time_cond = time.time() - fit_time_uncond - start_time
         

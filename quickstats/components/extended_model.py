@@ -13,6 +13,8 @@ from typing import List, Optional, Union, Dict, Set, Tuple
 import numpy as np
 
 import ROOT
+from ROOT.RooPrintable import (kName, kClassName, kValue, kArgs, kExtras, kAddress,
+                               kTitle, kCollectionHeader, kSingleLine)
 
 import quickstats
 from quickstats import semistaticmethod
@@ -24,7 +26,8 @@ from quickstats.utils.roofit_utils import (get_variable_attributes, variable_col
                                            get_relevant_components)
 from quickstats.interface.root import TH1, RooDataSet, RooArgSet, RooMsgService
 from quickstats.interface.root import roofit_extension as rf_ext
-from quickstats.components.basics import WSVariables, SetValueMode
+from quickstats.interface.root.roofit_extension import get_str_data
+from quickstats.components.basics import WSArgument, SetValueMode
 
 class ExtendedModel(AbstractObject):
     
@@ -45,6 +48,11 @@ class ExtendedModel(AbstractObject):
         'range_sideband_low': 'SBLo',
         'range_blind': 'Blind',
         'range_sideband_high': 'SBHi'
+    }
+    
+    _DEFAULT_CONTENT_ = {
+        WSArgument.PDF: kClassName|kName|kArgs,
+        WSArgument.FUNCTION: kClassName|kName|kArgs
     }
     
     def __init__(self, fname:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None,
@@ -97,15 +105,17 @@ class ExtendedModel(AbstractObject):
     @property
     def observables(self):
         return self._observables
-    
     @property
     def category(self):
         return self._category
-    
+    @property
+    def floating_auxiliary_variables(self):
+        return self._floating_auxiliary_variables
+    """
     @property
     def data_cat(self):
         return self._data_cat
-    
+    """
     @property
     def initial_snapshots(self):
         return self._initial_snapshots
@@ -297,12 +307,13 @@ class ExtendedModel(AbstractObject):
             category = pdf.indexCat()
         else:
             category = None
-        
+        """
         # split dataset according to categories
         if category is not None:
             data_cat = data.split(category, True)
         else:
             data_cat = None
+        """
         
         self._file                = file
         self._workspace           = ws
@@ -314,7 +325,8 @@ class ExtendedModel(AbstractObject):
         self._pois                = pois
         self._observables         = observables
         self._category            = category
-        self._data_cat            = data_cat
+        #self._data_cat            = data_cat
+        self._floating_auxiliary_variables = None
                           
         # Load snapshots
         self.load_snapshots(self.initial_snapshots)
@@ -961,7 +973,8 @@ class ExtendedModel(AbstractObject):
             poi = self.get_poi(poi_name)
         
         # take snapshot of initial states of all variables
-        ws.saveSnapshot(nom_vars_name, self.workspace.allVars())
+        mutable_vars = self.get_variables(WSArgument.MUTABLE)
+        ws.saveSnapshot(nom_vars_name, mutable_vars)
         if not ws.getSnapshot(nom_glob_name):
             self.stdout.info('INFO: Saving snapshot "{}"'.format(nom_glob_name))
             ws.saveSnapshot(nom_glob_name, all_globs)
@@ -1052,10 +1065,10 @@ class ExtendedModel(AbstractObject):
             
         if asimov_snapshot is not None:
             self.stdout.info('INFO: Saving snapshot "{}"'.format(asimov_snapshot))
-            ws.saveSnapshot(asimov_snapshot, self.workspace.allVars())
+            ws.saveSnapshot(asimov_snapshot, mutable_vars)
     
         if restore_states == 0:
-            # load back a snapshot of all varaible's initial states
+            # load back a snapshot of all variable's initial states
             ws.loadSnapshot(nom_vars_name)
         elif restore_states == 1:
             # load back a snapshot of the initial global observable states
@@ -1114,8 +1127,12 @@ class ExtendedModel(AbstractObject):
         return toys
     
     def save(self, fname:str, recreate:bool=True):
+        """
+        # buggy, model config is messed up
         new_ws = ROOT.RooWorkspace(self.workspace)
         new_ws.writeToFile(fname, recreate)
+        """
+        self.workspace.writeToFile(fname, recreate)
     
     @semistaticmethod
     def load_ws(self, fname:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None):
@@ -1423,72 +1440,103 @@ class ExtendedModel(AbstractObject):
             pdf.close()
         return None
     
-    def get_variables(self, variable_type:Union[str, WSVariables], sort:bool=True):
-        _variable_type = WSVariables.parse(variable_type)
-        if _variable_type == WSVariables.VARIABLES:
-            variables = self.workspace.allVars()
-        elif _variable_type == WSVariables.OBSERVABLES:
-            variables = self.observables
-        elif _variable_type == WSVariables.POIS:
-            variables = self.pois
-        elif _variable_type == WSVariables.GLOBAL_OBSERVABLES:
-            variables = self.global_observables
-        elif _variable_type == WSVariables.NUISANCE_PARAMETERS:
-            variables = self.nuisance_parameters
-        elif _variable_type == WSVariables.CONSTRAINED_NUISANCE_PARAMETERS:
+    def _load_floating_auxiliary_variables(self):
+        aux_vars = self.get_variables(WSArgument.AUXILIARY)
+        floating_aux_vars = RooArgSet.from_list([v for v in aux_vars if not v.isConstant()])
+        self._floating_auxiliary_variables = floating_aux_vars
+    
+    def get_variables(self, variable_type:Union[str, WSArgument], sort:bool=True):
+        resolved_vtype = WSArgument.parse(variable_type)
+        if not resolved_vtype.is_variable:
+            raise ValueError(f"the collection \"{variable_type}\" does not contain members of the type \"RooRealVar\"")
+        if resolved_vtype == WSArgument.VARIABLE:
+            variables = ROOT.RooArgSet(self.workspace.allVars())
+        elif resolved_vtype == WSArgument.OBSERVABLE:
+            if isinstance(self.pdf, ROOT.RooSimultaneous):
+                variables = self.observables.Clone()
+                cat = self.pdf.indexCat()
+                variables.remove(cat)
+            else:
+                variables = ROOT.RooArgSet(self.observables)
+        elif resolved_vtype == WSArgument.POI:
+            variables = ROOT.RooArgSet(self.pois)
+        elif resolved_vtype == WSArgument.GLOBAL_OBSERVABLE:
+            variables = ROOT.RooArgSet(self.global_observables)
+        elif resolved_vtype == WSArgument.NUISANCE_PARAMETER:
+            variables = ROOT.RooArgSet(self.nuisance_parameters)
+        elif resolved_vtype == WSArgument.CONSTRAINED_NUISANCE_PARAMETER:
             variables = RooArgSet.from_list(self.get_constrained_nuisance_parameters())
-        elif _variable_type == WSVariables.UNCONSTRAINED_NUISANCE_PARAMETERS:
+        elif resolved_vtype == WSArgument.UNCONSTRAINED_NUISANCE_PARAMETER:
             variables = RooArgSet.from_list(self.get_unconstrained_nuisance_parameters())
-        elif _variable_type == WSVariables.CONSTRAINTS:
+        elif resolved_vtype == WSArgument.CONSTRAINT:
             nuis_list, glob_list, pdf_list = self.pair_constraints(sort=sort)
             return RooArgSet.from_list(nuis_list), RooArgSet.from_list(glob_list), RooArgSet.from_list(pdf_list)
-        elif _variable_type == WSVariables.AUXILIARY:
-            variables           = self.get_variables("variables")
-            pois                = self.get_variables("pois")
-            nuisance_parameters = self.get_variables("nuisance_parameters")
-            global_observables  = self.get_variables("global_observables")
-            observables         = self.get_variables("observables")
+        elif resolved_vtype == WSArgument.AUXILIARY:
+            variables           = self.get_variables(WSArgument.VARIABLE)
+            pois                = self.get_variables(WSArgument.POI)
+            nuisance_parameters = self.get_variables(WSArgument.NUISANCE_PARAMETER)
+            global_observables  = self.get_variables(WSArgument.GLOBAL_OBSERVABLE)
+            observables         = self.get_variables(WSArgument.OBSERVABLE)
             variables.remove(pois)
             variables.remove(nuisance_parameters)
             variables.remove(global_observables)
             variables.remove(observables)
-        elif _variable_type == WSVariables.NON_CONSTRAINT_VARIABLES:
-            variables           = self.get_variables("variables")
-            nuisance_parameters = self.get_variables("nuisance_parameters")
-            global_observables  = self.get_variables("global_observables")
-            observables         = self.get_variables("observables")
-            variables.remove(nuisance_parameters)
-            variables.remove(global_observables)
-            variables.remove(observables)
-        elif _variable_type == WSVariables.CORE:
+        elif resolved_vtype == WSArgument.CORE:
             variables = ROOT.RooArgSet()
             variables.add(self.nuisance_parameters)
             variables.add(self.global_observables)
             variables.add(self.pois)
+        elif resolved_vtype == WSArgument.MUTABLE:
+            variables = self.get_variables(WSArgument.CORE)
+            if self.floating_auxiliary_variables is None:
+                self._load_floating_auxiliary_variables()
+            variables.add(self.floating_auxiliary_variables)
         else:
             raise ValueError(f"unknown variable type \"{variable_type}\"")
         if sort:
             return RooArgSet.sort(variables)
         return variables
     
-    def as_dataframe(self, variable_type:Union[str, WSVariables, ROOT.RooArgSet],
-                     asym_error:bool=False):
-        if isinstance(variable_type, ROOT.RooArgSet):
-            vcollection = variable_type
+    def as_dataframe(self, attribute:Union[str, WSArgument, ROOT.RooArgSet],
+                     asym_error:bool=False, content:Optional[int]=None):
+        """
+        View workspace attribute in the form of a dataframe
+        """
+        if isinstance(attribute, ROOT.RooArgSet):
+            collection = attribute
         else:
-            _variable_type = WSVariables.parse(variable_type)
+            resolved_attribute = WSArgument.parse(attribute)
+            if resolved_attribute.is_variable:
+                collection = self.get_variables(resolved_attribute)
             # for the special case of displaying constrain terms
             # will print the tuple of names of NP, Global Observables and Constrain Pdf
-            if _variable_type == WSVariables.CONSTRAINTS:
+            elif resolved_attribute == WSArgument.CONSTRAINT:
                 data = self.pair_constraints(to_str=True, fmt="dict")
                 import pandas as pd
                 df = pd.DataFrame(data).rename(columns={'pdf': 'constraint pdf',
                                                         'nuis': 'nuisance parameters',
                                                         'globs': 'global observables'})
                 return df
+            elif resolved_attribute in [WSArgument.PDF, WSArgument.FUNCTION]:
+                if resolved_attribute == WSArgument.PDF:
+                    if content is None:
+                        content = self._DEFAULT_CONTENT_[WSArgument.PDF]
+                    collection = self.workspace.allPdfs()
+                elif resolved_attribute == WSArgument.FUNCTION:
+                    if content is None:
+                        content = self._DEFAULT_CONTENT_[WSArgument.FUNCTION]
+                    collection = self.workspace.allFunctions()
+                else:
+                    raise RuntimeError("unexpected error")
+                df_1 = get_str_data(collection, fill_classes=True,
+                                    fill_definitions=True, content=content,
+                                    style=kSingleLine, fmt="dataframe")
+                df_2 = variable_collection_to_dataframe(collection)
+                df = df_1.merge(df_2, on="name", how='outer', sort=True, validate="one_to_one")
+                return df
             else:
-                vcollection = self.get_variables(_variable_type)
-        df = variable_collection_to_dataframe(vcollection, asym_error=asym_error)
+                raise ValueError(f"unsupported workspace attribute: {attribute}")
+        df = variable_collection_to_dataframe(collection, asym_error=asym_error)
         return df
     
     def rename_dataset(self, rename_map:Dict):
@@ -1527,7 +1575,7 @@ class ExtendedModel(AbstractObject):
         if 'dataset' in items:
             datasets = self.workspace.allData()
             summary_str += f"Datasets ({len(datasets)}):\n"
-            summary_str += "".join([f"\t{obs.GetName()}\n" for obs in datasets])
+            summary_str += "".join([f"\t{ds.GetName()}\n" for ds in datasets])
         # snapshots
         if ('snapshot' in items):
             if (quickstats.root_version >= (6, 26, 0)):

@@ -12,9 +12,10 @@ from quickstats import semistaticmethod
 from quickstats.components import AbstractObject
 from quickstats.utils.io import Verbosity
 from quickstats.utils.xml_tools import TXMLTree
-from quickstats.utils.general_enum import GeneralEnum
+from quickstats.utils.enums import GeneralEnum
 from quickstats.maths.numerics import to_bool
 from quickstats.utils.root_utils import load_macro,get_macro_TClass
+from quickstats.utils.common_utils import set_unlimited_stacksize
 
 import ROOT
 
@@ -32,6 +33,16 @@ class XMLAttribType(GeneralEnum):
     STR_LIST   = 4
     INT_LIST   = 5
     FLOAT_LIST = 6
+
+class BracketType(GeneralEnum):
+    ROUND  = (1, r"(.+)\((.+)\)")
+    SQUARE = (2, r"(.+)\[(.+)\]")
+    CURLY  = (3, r"(.+){(.+)}")
+    ANGLE  = (4, r"(.+)<(.+)>")
+    
+    def __init__(self, enum_id:int, regex):
+        self.enum_id = enum_id
+        self.regex = re.compile(regex)
     
 ConversionOperators = {
     XMLAttribType.STR: str,
@@ -45,8 +56,10 @@ ConversionOperators = {
 
 class XMLWSBase(AbstractObject):
     
+    EPSILON = 1e-6
+    
     def __init__(self, source:Optional[Union[str, Dict]]=None, basedir:Optional[str]=None,
-                 verbosity:Optional[Union[int, str]]="INFO"):
+                 unlimited_stack:bool=True, verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
         self.source = source
         if basedir is not None:
@@ -56,10 +69,12 @@ class XMLWSBase(AbstractObject):
             self.basedir = os.path.dirname(source)
         else:
             self.basedir = os.getcwd()
+        if unlimited_stack:
+            set_unlimited_stacksize()
+            self.stdout.info("INFO: Set stack size to unlimited")
         self.suppress_roofit_message()
         self.custom_classes = {}
-        
-    @semistaticmethod
+
     def load_extension(self):
         extensions = quickstats.get_workspace_extensions()
         for extension in extensions:
@@ -113,6 +128,37 @@ class XMLWSBase(AbstractObject):
         dtype = XMLAttribType.parse(dtype)
         attrib_val = ConversionOperators[dtype](attrib_val)
         return attrib_val
+    
+    @staticmethod
+    def _get_object_name_and_type_from_expr(expr:str):
+        if ("::" in expr) and ("(" in expr):
+            object_type = WSObjectType.FUNCTION
+            object_name = expr.split("::")[1].split("(")[0]
+        elif ("(" in expr):
+            object_type = WSObjectType.CONSTRAINT
+            object_name = expr.split("(")[0]
+        elif ("[" in expr):
+            object_type = WSObjectType.VARIABLE
+            object_name = expr.split("[")[0]
+        elif (":" in expr) and not ("::" in expr):
+            raise RuntimeError(f"syntax error for the expression `{expr}`: missing colon pair")
+        else:
+            object_type = WSObjectType.DEFINED
+            object_name = expr
+        return object_name, object_type
+    
+    @staticmethod
+    def _extract_bracket_expr(expr:str, bracket_type:Union[str, BracketType]=BracketType.ROUND,
+                              match:bool=True):
+        bracket_type = BracketType.parse(bracket_type)
+        if match:
+            result = bracket_type.regex.match(expr)
+        else:
+            result = bracket_type.regex.search(expr)
+        if not result:
+            return (None, None)
+        else:
+            return (result.group(1), result.group(2))
     
     def import_object(self, ws:ROOT.RooWorkspace, obj, *args, silent:bool=True):
         if silent:
@@ -168,12 +214,26 @@ class XMLWSBase(AbstractObject):
             if strict:
                 raise RuntimeError(f"variable {arg_name} does not exist in workspace")
             return None
-        return obs    
+        return obs
     
     def import_expressions(self, ws:ROOT.RooWorkspace, object_expr_list:List[str],
-                       check_defined:bool=False):
+                           check_defined:bool=False):
         object_names = []
         for object_expr in object_expr_list:
             object_name = self.import_expression(ws, object_expr, check_defined=check_defined)
             object_names.append(object_name)
-        return ",".join(object_names)    
+        return ",".join(object_names)
+    
+    def _generate_asimov(self, ws:ROOT.RooWorkspace, asimov_definitions:List, data_name:str,
+                         range_name:Optional[str]=None, minimizer_config:Optional[Dict]=None,
+                         title_indent_str:str="\t"):
+        from quickstats.components.workspaces import AsimovHandler
+        n_asimov = len(asimov_definitions)
+        if n_asimov == 0:
+            return None
+        asimov_handler = AsimovHandler(ws, data_name=data_name, range_name=range_name,
+                                       minimizer_config=minimizer_config,
+                                       verbosity=self.stdout.verbosity)
+        asimov_handler.title_indent_str = title_indent_str
+        for attributes in asimov_definitions:
+            asimov_handler.generate_single_asimov(attributes)

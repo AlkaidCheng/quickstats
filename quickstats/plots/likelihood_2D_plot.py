@@ -71,12 +71,12 @@ class Likelihood2DPlot(AbstractPlot):
                          clabel_size=None, show_colormesh=False):
         if config is None:
             config = self.config
-        colors = ['k'] + list(config['sigma_colors'])
+        colors = list(config['sigma_colors'])
         if 'sigma_linestyles' not in config:
             config['sigma_linestyles'] = ['solid'] * \
                 len(list(config['sigma_colors']))
-        linestyles = ['solid'] + list(config['sigma_linestyles'])
-        levels = [0] + [self.likelihood_label_threshold[key]
+        linestyles = list(config['sigma_linestyles'])
+        levels = [self.likelihood_label_threshold[key]
                         for key in config['sigma_levels']]
         if config['interpolation'] is not None:
             from scipy import interpolate
@@ -144,12 +144,14 @@ class Likelihood2DPlot(AbstractPlot):
                 styles = styles_map.get(key, None)
                 label = label_map.get(key, "")
                 config = config_map.get(key, None)
+                config = combine_dict(self.CONFIG, config)
                 handle = self.draw_single_data(ax, data,
                                                xattrib=xattrib,
                                                yattrib=yattrib,
                                                zattrib=zattrib,
                                                styles=styles,
                                                config=config,
+                                               show_colormesh=show_colormesh
                                                )
                 handles[key] = handle
             # self.update_legend_handles(handles)

@@ -76,7 +76,7 @@ class UpperLimit2DPlot(AbstractPlot):
                  labels_sec:Optional[Dict]=None,
                  styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Union[Dict, str]]='default',
-                 config:Optional[Dict]=None, disable_errorband=False):
+                 config:Optional[Dict]=None):
         super().__init__(color_pallete=color_pallete,
                          color_pallete_sec=color_pallete_sec,
                          styles=styles,
@@ -93,7 +93,6 @@ class UpperLimit2DPlot(AbstractPlot):
         
         self.curve_data     = None
         self.highlight_data = None
-        self.disable_errorband = disable_errorband
         
     def get_default_legend_order(self):
         return ['observed', 'expected', '1sigma', '2sigma', 'curve', 'highlight']

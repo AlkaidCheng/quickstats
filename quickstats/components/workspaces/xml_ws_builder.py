@@ -1252,7 +1252,7 @@ class XMLWSBuilder(XMLWSBase):
         if data_filetype != self.KEYWORDS['ascii']:
             # reading from ntuples/histogram
             if data_filetype == self.KEYWORDS['histogram']:
-                data_config['histname'] = self._translate_node_attrib(node, "HistoName")
+                data_config['histname'] = self._translate_node_attrib(node, ["HistName", "HistoName"])
             else:
                 data_config['treename'] = self._translate_node_attrib(node, "TreeName")
                 data_config['varname'] = self._translate_node_attrib(node, "VarName")

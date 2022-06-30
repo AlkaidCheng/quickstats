@@ -180,7 +180,7 @@ class UpperLimit1DPlot(AbstractPlot):
             handles = [handles[0], (handles[2], border_leg), (handles[1], border_leg)]
             labels  = [labels[0], labels[2], labels[1]]
         if draw_third_column:
-            handles = [handles[0], handles[1], handles[2], (handles[4], border_leg), (handles[3], border_leg)]
-            labels  = [labels[0], labels[1], labels[2], labels[4], labels[3]]
+            handles = [handles[0], handles[1], (handles[4], border_leg), (handles[3], border_leg), handles[2]]
+            labels  = [labels[0], labels[1], labels[4], labels[3], labels[2]]
         ax.legend(handles, labels, **self.styles['legend'])
         return ax

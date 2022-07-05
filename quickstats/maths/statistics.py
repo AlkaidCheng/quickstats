@@ -21,7 +21,6 @@ def calculate_chi2(data_obs, data_exp, error_obs=None, threshold:float=3, epsilo
     if data_obs.ndim != 1:
         raise RuntimeError("only one dimensional data is supported")
     chi2, chi2_last, obs_aggregate, exp_aggregate, error2_aggregate = 0., 0., 0., 0., 0.
-     = 0.
     nbin_chi2 = 0
     bin_last = 1
     n_bins = len(data_obs)
@@ -85,3 +84,7 @@ def calculate_chi2(data_obs, data_exp, error_obs=None, threshold:float=3, epsilo
         'nbin_nll': nbin_nll
     }
     return result
+
+def get_poisson_interval(data:np.ndarray, n_sigma:float=1):
+    from quickstats.interface.root import TH1
+    return TH1.GetPoissonError(data, n_sigma)

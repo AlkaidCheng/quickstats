@@ -100,9 +100,10 @@ class TH1(TObject):
         return TArrayData.vec_to_array(c_vector)
     
     @staticmethod
-    def GetPoissonError(data:np.ndarray):
+    def GetPoissonError(data:np.ndarray, n_sigma:float=1):
+        data = np.array(data)
         c_data = as_vector(data)
-        c_result  = ROOT.THistUtils.GetPoissonError(c_data)
+        c_result  = ROOT.THistUtils.GetPoissonError(c_data, n_sigma)
         result = as_np_array(c_result)
         data_size = data.shape[0]
         pois_error = {

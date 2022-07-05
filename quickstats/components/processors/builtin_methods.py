@@ -128,4 +128,13 @@ BUILTIN_METHODS = \
                "std::vector<T> RVec2Vec(const RVec<T> v){\n"
                "    return std::vector<T>{v.begin(), v.end()};\n"
                "}\n"
+               "template <typename T>\n"
+               "RVec<typename RVec<T>::size_type> StableArgsortExt(const RVec<T> &v)\n"
+               "{\n"
+               "   using size_type = typename RVec<T>::size_type;\n"
+               "   RVec<size_type> i(v.size());\n"
+               "   std::iota(i.begin(), i.end(), 0);\n"
+               "   std::stable_sort(i.begin(), i.end(), [&v](size_type i1, size_type i2) { return v[i1] < v[i2]; });\n"
+               "   return i;\n"
+               "}\n"    
 }

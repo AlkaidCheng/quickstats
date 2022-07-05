@@ -1,5 +1,4 @@
 from typing import Optional, Union, Dict, List
-from pdb import set_trace
 
 import matplotlib.patches as patches
 import matplotlib.lines as lines

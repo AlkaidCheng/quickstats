@@ -1,4 +1,5 @@
 from typing import Optional, Union, Dict, List
+from pdb import set_trace
 
 import matplotlib.patches as patches
 import matplotlib.lines as lines
@@ -46,6 +47,12 @@ class UpperLimit1DPlot(AbstractPlot):
 
     CONFIG = {
         'top_margin': 2.2,
+        'curve_line_styles': {
+            'color': 'darkred' 
+        },
+        'curve_fill_styles':{
+            'color': 'hh:darkpink'
+        },
     }
     
     def __init__(self, category_df, label_map, line_below=None,
@@ -60,10 +67,43 @@ class UpperLimit1DPlot(AbstractPlot):
         self.category_df = category_df
         self.label_map = label_map
         self.line_below = line_below
+        self.curve_data     = None
         
         self.labels = combine_dict(self.LABELS, labels)  
         self.config = combine_dict(self.CONFIG, config)
     
+    def add_curve(self, x, xerrlo=None, xerrhi=None,
+                  label:str="Theory prediction",
+                  line_styles:Optional[Dict]=None,
+                  fill_styles:Optional[Dict]=None):
+        curve_data = {
+            'x'     : x,
+            'y'     : np.arange(0, len(self.category_df.columns)+1),
+            'xerrlo'  : xerrlo,
+            'xerrhi'  : xerrhi,
+            'label' : label,
+            'line_styles': line_styles,
+            'fill_styles': fill_styles,
+        }
+        self.curve_data = curve_data
+
+    def draw_curve(self, ax, data):
+        line_styles = data['line_styles']
+        fill_styles = data['fill_styles']
+        if line_styles is None:
+            line_styles = self.config['curve_line_styles']
+        if fill_styles is None:
+            fill_styles = self.config['curve_fill_styles']
+        if (data['xerrlo'] is None) and (data['xerrhi'] is None):
+            line_styles['color'] = fill_styles['color']
+        handle_line = ax.vlines(data['x'], data['y'][0], data['y'][-1], label=data['label'], **line_styles)
+        handles = handle_line
+        if (data['xerrlo'] is not None) and (data['xerrhi'] is not None):
+            handle_fill = ax.fill_betweenx(data['y'], data['xerrlo'], data['xerrhi'],
+                                          label=data['label'], **fill_styles)
+            handles = (handle_fill, handle_line)
+        self.update_legend_handles({'curve': handles})
+
     def draw(self, logx:bool=False, xlabel:Optional[str]=None, markersize:float=50.,
              draw_observed:bool=True, draw_stat:bool=False, draw_third_column:Optional[str]=None, sig_fig:int=2):
         if (draw_observed + draw_stat) > 1:
@@ -167,6 +207,8 @@ class UpperLimit1DPlot(AbstractPlot):
                 verticalalignment='center',
                 transform=transform,
                 **self.styles['text'])
+        if self.curve_data is not None:
+            self.draw_curve(ax, self.curve_data)   
         if xlabel is not None:
             ax.set_xlabel(xlabel, **self.styles['xlabel'])
         # border for the legend
@@ -182,5 +224,9 @@ class UpperLimit1DPlot(AbstractPlot):
         if draw_third_column:
             handles = [handles[0], handles[1], (handles[4], border_leg), (handles[3], border_leg), handles[2]]
             labels  = [labels[0], labels[1], labels[4], labels[3], labels[2]]
+        if self.curve_data is not None:
+            if isinstance(self.legend_data['curve']['handle'], tuple):
+                handles.append((*self.legend_data['curve']['handle'], border_leg))
+                labels.append(self.legend_data['curve']['label'])
         ax.legend(handles, labels, **self.styles['legend'])
         return ax

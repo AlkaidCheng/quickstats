@@ -528,8 +528,8 @@ class AsymptoticCLs(AnalysisObject):
         self.summary[0] = {'dataset': asimov_data_0, 'nll': asimov_0_nll}
         self.set_poi_value(self.mu_exp)
         self.save_nll_snapshot(asimov_0_nll, 0)
-        self.load_conditional_snapshot(0, target=WSArgument.GLOBAL_OBSERVABLE)
-        self.load_conditional_snapshot(0, target=WSArgument.NUISANCE_PARAMETER)
+        self.load_conditional_snapshot(self.mu_exp, target=WSArgument.GLOBAL_OBSERVABLE)
+        self.load_conditional_snapshot(self.mu_exp, target=WSArgument.NUISANCE_PARAMETER)
         nll_value = asimov_0_nll.getVal()
         self.fill_mappings(asimov_0_nll, asimov_data_0, 0, nll_value)
         
@@ -557,7 +557,7 @@ class AsymptoticCLs(AnalysisObject):
             limits[n] = self.evaluate_limit_band(n, med_limit)
         
         # compute observed limit
-        self.load_conditional_snapshot(0, target=WSArgument.NUISANCE_PARAMETER)
+        self.load_conditional_snapshot(self.mu_exp, target=WSArgument.NUISANCE_PARAMETER)
         # relax the range for observed limit
         if not self.adjust_fit_range:
             self.poi.setRange(poi_range_tmp[0], poi_range_tmp[1])

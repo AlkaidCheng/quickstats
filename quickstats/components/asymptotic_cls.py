@@ -28,7 +28,7 @@ class AsymptoticCLs(AnalysisObject):
     }
     
     def __init__(self, filename:str, poi_name:str=None, data_name:str='combData',
-                 asimov_data_name:Optional[str]=None,
+                 asimov_data_name:Optional[str]=None, mu_exp:float=0, 
                  CL:float=0.95, precision:float=0.005, adjust_fit_range:bool=True,
                  do_tilde:bool=True, do_better_bands:bool=True, predictive_fit:bool=False,
                  better_negative_bands:bool=False, do_blind:bool=True,
@@ -90,6 +90,7 @@ class AsymptoticCLs(AnalysisObject):
         self.adjust_fit_range = adjust_fit_range
         self.direction = 1
         self.global_status = 0
+        self.mu_exp = mu_exp
         
         # define asimov data
         if asimov_data_name is not None:
@@ -508,8 +509,11 @@ class AsymptoticCLs(AnalysisObject):
         
         if self.asimov_data_0 is None:
             # generate asimov dataset on the fly
-            asimov_data_0 = self.model.generate_asimov(self.poi.GetName(), poi_val=0,
-                                                       poi_profile=0, 
+            fit_text = "postfit" if not self.do_blind else "nominal"
+            self.stdout.info(f"INFO: Generating asimov dataset with mu = {self.mu_exp} using {fit_text} NP values")
+            asimov_data_0 = self.model.generate_asimov(self.poi.GetName(),
+                                                       poi_val=self.mu_exp,
+                                                       poi_profile=self.mu_exp, 
                                                        do_fit=not self.do_blind,
                                                        modify_globs=not self.do_blind,
                                                        dataset=self.data,

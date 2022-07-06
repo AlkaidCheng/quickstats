@@ -237,7 +237,7 @@ class AsymptoticCLs(AnalysisObject):
         self.poi.setConstant(0)
         asimov_0_nll = self.summary[0]['nll']
         if nll == asimov_0_nll:
-            self.set_poi_value(0)
+            self.set_poi_value(self.mu_exp)
             self.poi.setConstant(1)
         # case for observed limit
         if (nll not in self.nll_maps) or ('nll_mu_hat' not in self.nll_maps[nll]):
@@ -253,7 +253,7 @@ class AsymptoticCLs(AnalysisObject):
         else:
             mu_hat = self.nll_maps[nll]['mu_hat']
         
-        if (mu_hat < 0.1) or (initial_guess != 0):
+        if (mu_hat < 0.1) or (initial_guess != self.mu_exp):
             self.set_poi_value(initial_guess)
         
         mu = self.poi.getVal()
@@ -510,7 +510,7 @@ class AsymptoticCLs(AnalysisObject):
         if self.asimov_data_0 is None:
             # generate asimov dataset on the fly
             fit_text = "postfit" if not self.do_blind else "nominal"
-            self.stdout.info(f"INFO: Generating asimov dataset with mu = {self.mu_exp} using {fit_text} NP values")
+            self.stdout.info(f"INFO: Generating asimov dataset with mu = {pretty_value(self.mu_exp)} using {fit_text} NP values")
             asimov_data_0 = self.model.generate_asimov(self.poi.GetName(),
                                                        poi_val=self.mu_exp,
                                                        poi_profile=self.mu_exp, 
@@ -527,15 +527,15 @@ class AsymptoticCLs(AnalysisObject):
         asimov_0_nll = self.create_nll(asimov_data_0)
         self.summary[0] = {'dataset': asimov_data_0, 'nll': asimov_0_nll}
         self.set_poi_value(self.mu_exp)
-        self.save_nll_snapshot(asimov_0_nll, 0)
+        self.save_nll_snapshot(asimov_0_nll, self.mu_exp)
         self.load_conditional_snapshot(self.mu_exp, target=WSArgument.GLOBAL_OBSERVABLE)
         self.load_conditional_snapshot(self.mu_exp, target=WSArgument.NUISANCE_PARAMETER)
         nll_value = asimov_0_nll.getVal()
-        self.fill_mappings(asimov_0_nll, asimov_data_0, 0, nll_value)
+        self.fill_mappings(asimov_0_nll, asimov_data_0, self.mu_exp, nll_value)
         
         self.LimitTool.setTargetCLs(1 - self.CL)
         
-        med_limit = self.get_limit(asimov_0_nll, 1.0, 0)
+        med_limit = self.get_limit(asimov_0_nll, self.mu_exp + 1.0, 0)
         approx_limits = self.get_approx_limits(med_limit, self.LimitTool.getTargetCLs())
         limits = approx_limits.copy()
         

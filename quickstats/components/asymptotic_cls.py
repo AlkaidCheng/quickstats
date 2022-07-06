@@ -28,7 +28,7 @@ class AsymptoticCLs(AnalysisObject):
     }
     
     def __init__(self, filename:str, poi_name:str=None, data_name:str='combData',
-                 asimov_data_name:Optional[str]=None, mu_exp:float=0, 
+                 asimov_data_name:Optional[str]=None, mu_exp:float=0, mu_guess:float=1,
                  CL:float=0.95, precision:float=0.005, adjust_fit_range:bool=True,
                  do_tilde:bool=True, do_better_bands:bool=True, predictive_fit:bool=False,
                  better_negative_bands:bool=False, do_blind:bool=True,
@@ -91,6 +91,10 @@ class AsymptoticCLs(AnalysisObject):
         self.direction = 1
         self.global_status = 0
         self.mu_exp = mu_exp
+        if mu_guess == mu_exp:            
+            mu_guess = mu_guess + 0.1
+            self.stdout.info(f"INFO: Changed mu_guess to {mu_guess} so that it is different from mu_exp")
+        self.mu_guess = mu_guess
         
         # define asimov data
         if asimov_data_name is not None:
@@ -258,7 +262,7 @@ class AsymptoticCLs(AnalysisObject):
         
         mu = self.poi.getVal()
         qmu = self.get_qmu(asimov_0_nll, mu)
-        sigma_guess = self.LimitTool.getSigma(mu, 0, qmu)
+        sigma_guess = self.LimitTool.getSigma(mu, self.mu_exp, qmu)
         sigma_b = sigma_guess
         mu_guess = self.LimitTool.findCrossing(sigma_guess, sigma_b, mu_hat)
         pmu = self.LimitTool.calcPmu(qmu, sigma_b, mu_guess)
@@ -535,7 +539,7 @@ class AsymptoticCLs(AnalysisObject):
         
         self.LimitTool.setTargetCLs(1 - self.CL)
         
-        med_limit = self.get_limit(asimov_0_nll, self.mu_exp + 1.0, 0)
+        med_limit = self.get_limit(asimov_0_nll, self.mu_guess, 0)
         approx_limits = self.get_approx_limits(med_limit, self.LimitTool.getTargetCLs())
         limits = approx_limits.copy()
         

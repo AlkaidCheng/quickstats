@@ -526,7 +526,7 @@ class AsymptoticCLs(AnalysisObject):
             
         asimov_0_nll = self.create_nll(asimov_data_0)
         self.summary[0] = {'dataset': asimov_data_0, 'nll': asimov_0_nll}
-        self.set_poi_value(0)
+        self.set_poi_value(self.mu_exp)
         self.save_nll_snapshot(asimov_0_nll, 0)
         self.load_conditional_snapshot(0, target=WSArgument.GLOBAL_OBSERVABLE)
         self.load_conditional_snapshot(0, target=WSArgument.NUISANCE_PARAMETER)

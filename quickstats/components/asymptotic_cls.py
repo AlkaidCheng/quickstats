@@ -257,7 +257,7 @@ class AsymptoticCLs(AnalysisObject):
         else:
             mu_hat = self.nll_maps[nll]['mu_hat']
         
-        if (mu_hat < 0.1) or (initial_guess != self.mu_exp):
+        if (mu_hat < 0.1) or (initial_guess != 0):
             self.set_poi_value(initial_guess)
         
         mu = self.poi.getVal()
@@ -314,7 +314,7 @@ class AsymptoticCLs(AnalysisObject):
                     self.load_nll_snapshot(asimov_0_nll, mu_pre)
 
                 qmuA = self.get_qmu(asimov_0_nll, mu_guess)
-                sigma_b = self.LimitTool.getSigma(mu_guess, 0, qmuA)
+                sigma_b = self.LimitTool.getSigma(mu_guess, self.mu_exp, qmuA)
                 self.save_nll_snapshot(asimov_0_nll, mu_guess)
             else:
                 sigma_b = sigma_guess

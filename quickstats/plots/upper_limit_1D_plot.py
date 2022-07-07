@@ -104,7 +104,7 @@ class UpperLimit1DPlot(AbstractPlot):
         self.update_legend_handles({'curve': handles})
 
     def draw(self, logx:bool=False, xlabel:Optional[str]=None, markersize:float=50.,
-             draw_observed:bool=True, draw_stat:bool=False, draw_third_column:Optional[str]=None, sig_fig:int=2):
+             draw_observed:bool=True, draw_stat:bool=False, draw_third_column:Optional[str]=None, add_text:bool=True, sig_fig:int=2):
         if (draw_observed + draw_stat) > 1:
             raise RuntimeError("draw_observed and draw_stat can not be both True")
         n_category = len(self.category_df.columns)
@@ -129,38 +129,42 @@ class UpperLimit1DPlot(AbstractPlot):
                           zorder=1.1, label=self.labels['observed'] if i == 0 else '')
                 ax.scatter(observed_limit, i + 0.5, s=markersize, marker='o', 
                            color=self.color_pallete['observed'], zorder=1.1)
-                ax.text(text_pos['observed'], i + 0.5, f"{{:.{sig_fig}f}}".format(observed_limit), 
-                        horizontalalignment='center', 
-                        verticalalignment='center',
-                        transform=transform,
-                        **self.styles['text'])
+                if add_text:
+                    ax.text(text_pos['observed'], i + 0.5, f"{{:.{sig_fig}f}}".format(observed_limit), 
+                            horizontalalignment='center', 
+                            verticalalignment='center',
+                            transform=transform,
+                            **self.styles['text'])
             # draw stat
             if draw_stat:
                 stat_limit = df['stat']
-                ax.text(text_pos['stat'], i + 0.5, f"({{:.{sig_fig}f}})".format(stat_limit), 
-                        horizontalalignment='center', 
-                        verticalalignment='center',
-                        transform=transform,
-                        **self.styles['text'])
+                if add_text:
+                    ax.text(text_pos['stat'], i + 0.5, f"({{:.{sig_fig}f}})".format(stat_limit), 
+                            horizontalalignment='center', 
+                            verticalalignment='center',
+                            transform=transform,
+                            **self.styles['text'])
             # draw expected
             expected_limit = df['0']
             ax.vlines(expected_limit, i, i + 1, colors=self.color_pallete['expected'], linestyles = 'dotted',
                       zorder = 1.1, label=self.labels['expected'] if i==0 else '')
-            ax.text(text_pos['expected'], i + 0.5, f"{{:.{sig_fig}f}}".format(expected_limit), 
-                    horizontalalignment='center', 
-                    verticalalignment='center',
-                    transform=transform,
-                    **self.styles['text'])
+            if add_text:
+                ax.text(text_pos['expected'], i + 0.5, f"{{:.{sig_fig}f}}".format(expected_limit), 
+                        horizontalalignment='center', 
+                        verticalalignment='center',
+                        transform=transform,
+                        **self.styles['text'])
             # draw third
             if draw_third_column:
                 third_limit = df['third']
                 ax.vlines(third_limit, i, i + 1, colors=self.color_pallete['third'], linestyles = 'dashed',
                           zorder = 1.1, label=self.labels['third'] if i==0 else '')
-                ax.text(text_pos['third'], i + 0.5, f"{{:.{sig_fig}f}}".format(third_limit), 
-                        horizontalalignment='center', 
-                        verticalalignment='center',
-                        transform=transform,
-                        **self.styles['text'])
+                if add_text:
+                    ax.text(text_pos['third'], i + 0.5, f"{{:.{sig_fig}f}}".format(third_limit), 
+                            horizontalalignment='center', 
+                            verticalalignment='center',
+                            transform=transform,
+                            **self.styles['text'])
             # draw error band
             ax.fill_betweenx([i, i + 1], df['-2'], df['2'], facecolor=self.color_pallete['2sigma'], 
                              label=self.labels['2sigma'] if i==0 else '')
@@ -183,29 +187,30 @@ class UpperLimit1DPlot(AbstractPlot):
                 if position.shape[0] != 1:
                     raise ValueError("category `{}` not found in dataframe".format(category))
                 ax.axhline(position[0], color = 'k', ls = '--', lw=1)
-        if draw_observed:
-            ax.text(text_pos['observed'], n_category + 0.3, 'Obs.', 
+        if add_text:
+            if draw_observed:
+                ax.text(text_pos['observed'], n_category + 0.3, 'Obs.', 
+                        horizontalalignment='center', 
+                        verticalalignment='center',
+                        transform=transform,
+                        **self.styles['text'])
+            if draw_stat:
+                ax.text(text_pos['stat'], n_category + 0.3, '(Stat.)', 
+                        horizontalalignment='center', 
+                        verticalalignment='center',
+                        transform=transform,
+                        **self.styles['text'])
+            if draw_third_column:
+                ax.text(text_pos['third'], n_category + 0.3, draw_third_column, 
+                        horizontalalignment='center', 
+                        verticalalignment='center',
+                        transform=transform,
+                        **self.styles['text'])
+            ax.text(text_pos['expected'], n_category + 0.3, 'Exp.', 
                     horizontalalignment='center', 
                     verticalalignment='center',
                     transform=transform,
                     **self.styles['text'])
-        if draw_stat:
-            ax.text(text_pos['stat'], n_category + 0.3, '(Stat.)', 
-                    horizontalalignment='center', 
-                    verticalalignment='center',
-                    transform=transform,
-                    **self.styles['text'])
-        if draw_third_column:
-            ax.text(text_pos['third'], n_category + 0.3, draw_third_column, 
-                    horizontalalignment='center', 
-                    verticalalignment='center',
-                    transform=transform,
-                    **self.styles['text'])
-        ax.text(text_pos['expected'], n_category + 0.3, 'Exp.', 
-                horizontalalignment='center', 
-                verticalalignment='center',
-                transform=transform,
-                **self.styles['text'])
         if self.curve_data is not None:
             self.draw_curve(ax, self.curve_data)   
         if xlabel is not None:

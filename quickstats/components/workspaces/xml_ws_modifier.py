@@ -561,7 +561,7 @@ class XMLWSModifier(XMLWSBase):
                 self.stdout.warning(f"WARNING: The global observable {glob_name} is initialized as a floating "
                                     "parameter. It will be set to constant in the new workspace.")
 
-                new_nuis.setConstant(True)
+                glob.setConstant(True)
             global_observables.add(glob)
 
         # set observables

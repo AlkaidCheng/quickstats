@@ -811,7 +811,7 @@ class XMLWSModifier(XMLWSBase):
                 # check whether the current category depends on the constraint pdf
                 for nuis_name in nuis_names:
                     nuis_var = self._get_relevant_variable(nuis_name, new_ws, pdf_i)
-                    if (nuis_var is not None)
+                    if (nuis_var is not None):
                         base_components.add(new_pdf)
                         break
                         

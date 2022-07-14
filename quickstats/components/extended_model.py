@@ -157,7 +157,8 @@ class ExtendedModel(AbstractObject):
     def activate_binned_likelihood(self, ws):
         for component in ws.components():
             try:
-                flag = (component.IsA() == ROOT.RooRealSumPdf.Class())
+                # A pdf is binned if it has attribute "BinnedLikelihood" and it is a RooRealSumPdf (or derived class).
+                flag = component.IsA().InheritsFrom(ROOT.RooRealSumPdf.Class())
             except:
                 flag = (component.ClassName() == "RooRealSumPdf")
             if (flag):

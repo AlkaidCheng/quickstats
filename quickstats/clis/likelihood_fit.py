@@ -50,6 +50,8 @@ import click
               help='Default minimization strategy')
 @click.option('--hesse/--no-hesse', default=False, show_default=True,
               help='Evaluate errors using Hesse.')
+@click.option('--minos/--no-minos', default=False, show_default=True,
+              help='Evaluate errors using Minos.')
 @click.option('--print_level', type=int, default=-1, show_default=True,
               help='Minimizer print level')
 @click.option('--fix-cache/--no-fix-cache', default=True, show_default=True,
@@ -76,6 +78,7 @@ def likelihood_fit(**kwargs):
     """
     Perform likelihood fit on a workspace
     """
+    do_minos = kwargs.pop("minos")
     _kwargs = {}
     for arg_name in ["outname", "save_log", "display", "save_result",
                      "export_as_np_pulls", "outdir", "save_ws", "save_snapshot"]:
@@ -93,11 +96,11 @@ def likelihood_fit(**kwargs):
             analysis = AnalysisBase(**_init_kwargs)
             if _kwargs['export_as_np_pulls']:
                 analysis.minimizer.configure(hesse=True)
-            fit_result = analysis.nll_fit(mode=3)
+            fit_result = analysis.nll_fit(mode=3, do_minos=do_minos)
         print(f"INFO: Saved fit log to `{log_path}`")
     else:
         analysis = AnalysisBase(**_init_kwargs)
-        fit_result = analysis.nll_fit(mode=3)
+        fit_result = analysis.nll_fit(mode=3, do_minos=do_minos)
     output = {}
     output['fit_result'] = fit_result
     df = {'pois':{}, 'nuisance_parameters':{}}

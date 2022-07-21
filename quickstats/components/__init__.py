@@ -1,4 +1,3 @@
-from quickstats.components.abstract_object import AbstractObject
 from quickstats.components.extended_minimizer import ExtendedMinimizer
 from quickstats.components.extended_model import ExtendedModel
 from quickstats.components.analysis_object import AnalysisObject

@@ -37,7 +37,8 @@ class Histo1DPlot(AbstractPlot):
              bins:int=None, range=None, stacked:bool=False,
              density:bool=False, ypad:Optional[float]=None,
              xlabel:Optional[str]=None, ylabel:Optional[str]="Events",
-             xmin:Optional[float]=None, xmax:Optional[float]=None):
+             xmin:Optional[float]=None, xmax:Optional[float]=None,
+             logy:bool=False):
         
         if isinstance(columns, str):
             columns = [columns]
@@ -73,13 +74,14 @@ class Histo1DPlot(AbstractPlot):
         else:
             labels = None
         
-        ax = self.draw_frame()
+        ax = self.draw_frame(logy=logy)
         
         n, bins, patches = ax.hist(x_collection, bins=bins, range=range,
                                    stacked=stacked, density=density,
                                    label=labels, **self.styles["hist"])
         
-        ax.legend(**self.styles['legend'])
+        if n_columns > 1:
+            ax.legend(**self.styles['legend'])
         
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ypad=ypad)  

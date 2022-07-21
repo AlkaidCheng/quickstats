@@ -49,7 +49,7 @@ class AbstractPlot:
         
         self.figure_index = figure_index
         
-        self.config = combine_dict(self.CONFIG)
+        self.config = combine_dict(AbstractPlot.CONFIG, self.CONFIG)
         if config is not None:
             self.config = combine_dict(self.config, config)
 

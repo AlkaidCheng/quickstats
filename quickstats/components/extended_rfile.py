@@ -16,12 +16,11 @@ from quickstats.interface.root import TH1
 
 class ExtendedRFile(AbstractObject):
     
-    def __init__(self, fname:str, tree_name:Optional[str]=None,
+    def __init__(self, source:Union[str, Dict[str, np.ndarray], "pandas.DataFrame"],
+                 tree_name:Optional[str]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
-        self.fname = fname
-        self.tree_name = tree_name
-        self.initialize()
+        self.initialize(source, tree_name)
         
     @property
     def file(self):
@@ -57,27 +56,46 @@ class ExtendedRFile(AbstractObject):
             return True
         return False
         
-    def initialize(self):
-        if not os.path.exists(self.fname):
-            raise FileNotFoundError('workspace file {} does not exist'.format(self.fname))
-        self.stdout.info('INFO: Opening file "{}"'.format(self.fname))
-        file = ROOT.TFile(self.fname) 
-        if self.is_corrupt(file):
-            raise RuntimeError("root file is corrupted")
-        self._file = file
+    def initialize(self, source:Union[str, Dict[str, np.ndarray]], tree_name:Optional[str]=None):
         
         self._rdf_map = {}
         self._rdf     = None
-        if self.tree_name is not None:
-            self.set_tree(self.tree_name)
-            
         self._canvas = None
         self._cache  = []
-        self._components = []
+        self._components = []        
         
-    def canvas_draw(self):
+        # initialize from ROOT file
+        if isinstance(source, str):
+            if not os.path.exists(source):
+                raise FileNotFoundError(f"workspace file {source} does not exist")
+            self.stdout.info('INFO: Opening file "{}"'.format(self.fname))
+            file = ROOT.TFile(source) 
+            if self.is_corrupt(file):
+                raise RuntimeError(f"corrupted file: {source}")
+            self._file = file
+            self.fname = source
+            if tree_name is not None:
+                self.set_tree(tree_name)
+        elif isinstance(source, dict):
+            self._rdf = ROOT.RDF.MakeNumpyDataFrame(source)
+            self._rdf_map[None] = self._rdf
+            self._file = None
+            self.fname = None
+        else:
+            import pandas as pd
+            if isinstance(source, pd.DataFrame):
+                from quickstats.interface.root.data_conversion import dataframe2numpydict
+                source = dataframe2numpydict(source)
+                self.initialize(source)
+            else:
+                raise RuntimeError("invalid source")
+        
+    def create_canvas(self):
         if not self.canvas:
             self._canvas = ROOT.TCanvas()
+    
+    def canvas_draw(self):
+        self.create_canvas()
         self.canvas.Draw()
     
     def add_tree(self, tree_name:str):
@@ -86,7 +104,7 @@ class ExtendedRFile(AbstractObject):
             return None
         rdf = ROOT.RDataFrame(tree_name, self.fname)
         if not rdf:
-            raise RuntimeError(f"failed to load tree \"{self.tree_name}\"")
+            raise RuntimeError(f"failed to load tree \"{tree_name}\"")
         self._rdf_map[tree_name] = rdf
         self.stdout.info(f"INFO: Added tree \"{tree_name}\" to the rdf collection")
         
@@ -113,6 +131,7 @@ class ExtendedRFile(AbstractObject):
         if draw:
             if draw_option is None:
                 draw_option = ""
+            self.create_canvas()
             r_th1.Draw(draw_option)
             self.add_cache(r_th1)
             self.canvas_draw()

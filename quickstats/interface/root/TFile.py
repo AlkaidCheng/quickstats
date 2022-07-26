@@ -1,13 +1,37 @@
+from typing import Optional, Union, List, Dict
 import numpy as np
 
 import ROOT
 
 class TFile:
-    def __init__(self, f:ROOT.TFile):
-        self.init(f)
+    
+    def __init__(self, source:Union[str, ROOT.TFile]):
+        self.initializes(source)
         
-    def init(self, f):
-        self.obj = f
+    def initialize(self, source:Union[str, ROOT.TFile]):
+        self.rfile = TFile._open(source)
+        
+    @staticmethod
+    def is_corrupt(f:ROOT.TFile):
+        if f.IsZombie():
+            return True
+        if f.TestBit(ROOT.TFile.kRecovered):
+            return True
+        if f.GetNkeys() == 0:
+            return True
+        return False
+    
+    @staticmethod
+    def _open(source:Union[str, ROOT.TFile]):
+        # source is path to a root file
+        if isinstance(source, str):
+            source = ROOT.TFile(source)
+            
+        if TFile.is_corrupt(source):
+            raise RuntimeError(f'root file "{source.GetName()}" is corrupt')
+            
+        return source        
+        
     """
     def make_branches(self, branch_data):
         branches = {}
@@ -28,7 +52,7 @@ class TFile:
         # save only the new version of the tree
         tree.GetCurrentFile().Write("", ROOT.TObject.kOverwrite)
     """
-    
+
     def close(self):
-        self.obj.Close()
-        self.obj = None
+        self.rfile.Close()
+        self.rfile = None

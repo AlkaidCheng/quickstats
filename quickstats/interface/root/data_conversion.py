@@ -33,8 +33,10 @@ def array2root(array_data:Dict[str, np.ndarray], fname:str, tree_name:str, multi
         snapshot_templates = tuple(snapshot_templates)
         df = ROOT.RDF.MakeNumpyDataFrame(array_data)
         df.Snapshot.__getitem__(snapshot_templates)(tree_name, fname, columns)
+        
+numpy2root = array2root
 
-def dataframe2numpydict(df:"pandas.DataFrame", columns:Optional[List[str]]=None):
+def dataframe2numpy(df:"pandas.DataFrame", columns:Optional[List[str]]=None):
     if columns is not None:
         return dict(zip(columns, df[columns].to_numpy().T))
     return dict(zip(df.columns.values, df.to_numpy().T))

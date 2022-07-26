@@ -212,12 +212,18 @@ class UpperLimit2DPlot(AbstractPlot):
             
     def draw(self, xlabel:str="", ylabel:str="", ylim=None, xlim=None,
              log:bool=False, draw_observed:bool=True, draw_errorband:bool=True,
-             observed_marker:Optional[str]='o',
-             linewidth:float=1):
+             draw_sec_errorband:bool=False, observed_marker:Optional[str]='o',
+             draw_hatch:bool=True, linewidth:float=1):
         
         ax = self.draw_frame()
         
         if self.data_sec is not None:
+            if draw_hatch:
+                sigma_band_hatch = self.config['secondary_hatch']
+                alpha = self.config['secondary_alpha']
+            else:
+                sigma_band_hatch = None
+                alpha = 1.
             self.draw_single_data(ax, self.data_sec,
                                   scale_factor=self.scale_factor,
                                   log=log, 
@@ -225,12 +231,16 @@ class UpperLimit2DPlot(AbstractPlot):
                                   color_pallete=self.color_pallete_sec,
                                   labels=self.labels_sec,
                                   observed_marker=observed_marker, 
-                                  sigma_band_hatch=self.config['secondary_hatch'],
-                                  alpha=self.config['secondary_alpha'],
+                                  sigma_band_hatch=sigma_band_hatch,
+                                  alpha=alpha,
                                   sec=True,
-                                  draw_errorband=draw_errorband)
-            sigma_band_hatch = self.config['primary_hatch']
-            alpha = self.config['primary_alpha']
+                                  draw_errorband=draw_sec_errorband)
+            if draw_hatch:
+                sigma_band_hatch = self.config['primary_hatch']
+                alpha = self.config['primary_alpha']
+            else:
+                sigma_band_hatch = None
+                alpha = 1.
         else:
             sigma_band_hatch = None
             alpha = 1.
@@ -268,7 +278,7 @@ class UpperLimit2DPlot(AbstractPlot):
             if isinstance(self.legend_data['curve']['handle'], tuple):
                 self.legend_data['curve']['handle'] = (*self.legend_data['curve']['handle'], border_leg)
         
-        if (self.data_sec is not None) and (draw_errorband):
+        if (self.data_sec is not None) and (draw_sec_errorband):
             self.legend_data_sec['1sigma']['handle'] = (self.legend_data_sec['1sigma']['handle'], border_leg)
             self.legend_data_sec['2sigma']['handle'] = (self.legend_data_sec['2sigma']['handle'], border_leg)
             

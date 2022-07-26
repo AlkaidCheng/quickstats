@@ -1,4 +1,4 @@
-from quickstats.utils.enums import GeneralEnum, DescriptiveEnum
+from quickstats import GeneralEnum, DescriptiveEnum
 
 class WSVariables(GeneralEnum):
     VARIABLES                         = 0

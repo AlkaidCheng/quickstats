@@ -11,8 +11,7 @@ import numpy as np
 import ROOT
 
 import quickstats
-from quickstats import semistaticmethod
-from quickstats.components import AbstractObject
+from quickstats import semistaticmethod, AbstractObject
 from quickstats.interface.root import TH1
 
 class ExtendedRFile(AbstractObject):

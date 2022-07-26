@@ -14,6 +14,7 @@ from .likelihood_1D_plot import Likelihood1DPlot
 from .likelihood_2D_plot import Likelihood2DPlot
 from .pdf_distribution_plot import PdfDistributionPlot
 from .correlation_plot import CorrelationPlot
+from .histo_1D_plot import Histo1DPlot
 
 from matplotlib import style, colors
 

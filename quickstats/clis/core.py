@@ -175,6 +175,8 @@ def plot_pulls(**kwargs):
               help='If given, use custom background asimov dataset instead of generating on the fly.')
 @click.option('-o', '--outname', default='limits.json', show_default=True,
               help='Name of output')
+@click.option('--mu_exp', type=float, default=0, show_default=True,
+              help='Expected signal strengh value to be used for Asimov generation')
 @click.option('--blind/--unblind', 'do_blind', default=True, show_default=True,
               help='Blind/unblind analysis')
 @click.option('--CL', 'CL', type=float, default=0.95, show_default=True,

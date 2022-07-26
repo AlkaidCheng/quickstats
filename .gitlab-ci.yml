@@ -15,7 +15,7 @@ fit_bbyy:
     - set +e
     - export PATH=${HOME}/.local/bin/:$PATH
     - pip install --user .
-    - which quickstats
+    - python -c 'import quickstats as q; print(q.__version__)'
     - mkdir -p $output && cd $output
     - ls ../.ci
     - ls ../.ci/*

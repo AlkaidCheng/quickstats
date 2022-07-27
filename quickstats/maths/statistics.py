@@ -1,3 +1,6 @@
+from typing import Union
+
+import math
 import numpy as np
 
 def calculate_nll(obs:float, exp:float):
@@ -86,5 +89,76 @@ def calculate_chi2(data_obs, data_exp, error_obs=None, threshold:float=3, epsilo
     return result
 
 def get_poisson_interval(data:np.ndarray, n_sigma:float=1):
+    """
+        Calculate the Poisson error interval for binned data.
+        
+        Arguments:
+            data: np.ndarray
+                Array containing the event number in each bin.
+            n_simg: float
+                Number of sigma to use for the Poisson interval.
+    """
     from quickstats.interface.root import TH1
     return TH1.GetPoissonError(data, n_sigma)
+
+def get_counting_significance(s:float, b:float, sigma_b:float=0, leading_order:bool=False):
+    """
+        Asimov approximation for the median significance in a counting experiment.
+        
+        Arguments:
+            s: float
+                Expected number of signal events.
+            b: float
+                Expected number of background events.
+            sigma_b: float, default = 0
+                Background uncertainty. A zero value means the number of
+                background events is exactly known.
+    """
+    if sigma_b == 0:
+        if leading_order:
+            return s / np.sqrt(b)
+        n = s + b
+        return np.sqrt(2 * ((n * np.log(n / b)) - s))
+    else:
+        sigma_b2 = sigma_b * sigma_b
+        if leading_order:
+            return s / np.sqrt(b + sigma_b2)
+        n = s + b
+        b_plus_sigma2 = b + sigma_b2
+        first_term = n * np.log((n * b_plus_sigma2)/(b * b + n * sigma_b2))
+        second_term = b * b / sigma_b2 * np.log(1 + (sigma_b2 * s) / (b * b_plus_sigma2))
+        return np.sqrt(2 * (first_term - second_term))
+    
+def get_combined_counting_significance(s:np.ndarray, b:np.ndarray,
+                                       sigma_b:Union[np.ndarray, float]=0,
+                                       leading_order:bool=False):
+    """
+        Combined significance in multiple independent counting experiments.
+        
+        Arguments:
+            s: np.ndarray of float
+                Array of expected number of signal events in each experiment.
+            b: np.ndarray of float
+                Array of expected number of background events in each experiment.
+            sigma_b: float / np.ndarray of float, default = 0
+                Array of background uncertainties in each experiment. A zero value
+                means the number of background events is exactly known.
+    """
+    if sigma_b == 0:
+        if leading_order:
+            Z2 = s * s / b
+        else:
+            n = s + b
+            Z2 = 2 * ((n * np.log(n / b)) - s)
+    else:
+        sigma_b2 = sigma_b * sigma_b
+        if leading_order:
+            Z2 = s * s / (b + sigma_b2)
+        else:
+            n = s + b
+            b_plus_sigma2 = b + sigma_b2
+            first_term = n * np.log((n * b_plus_sigma2)/(b * b + n * sigma_b2))
+            second_term = b * b / sigma_b2 * np.log(1 + (sigma_b2 * s) / (b * b_plus_sigma2))
+            Z2 = 2 * (first_term - second_term)
+    Z_combined = np.sqrt(np.sum(Z2))
+    return Z_combined

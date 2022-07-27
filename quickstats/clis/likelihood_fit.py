@@ -91,7 +91,7 @@ def likelihood_fit(**kwargs):
         _init_kwargs[arg_name] = kwargs.pop(arg_name)
     _init_kwargs['config'] = kwargs
     _init_kwargs['poi_name'] = pois
-    from quickstats.components import AnalysisBase   
+    from quickstats.components import AnalysisBase
     if _kwargs['save_log']:
         from quickstats.concurrent.logging import standard_log
         log_path = os.path.splitext(_kwargs["outname"])[0] + ".log"

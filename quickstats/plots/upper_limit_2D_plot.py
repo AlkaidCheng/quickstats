@@ -17,7 +17,7 @@ class UpperLimit2DPlot(AbstractPlot):
             "linewidth": 1,
             "markersize": 5,
             "marker": 'o',
-        }        
+        }
     }
     
     COLOR_PALLETE = {
@@ -65,6 +65,20 @@ class UpperLimit2DPlot(AbstractPlot):
             'markersize' : 20,
             'color' : '#E9F1DF',
             'markeredgecolor' : 'black'
+        },
+        'errorband_plot_styles':{
+            'alpha': 1
+        },
+        'expected_plot_styles': {
+            'marker': 'None',
+            'linestyle': '--',
+            'alpha': 1,
+            'linewidth': 1
+        },
+        'observed_plot_styles': {
+            'marker': 'o',
+            'alpha': 1,
+            'linewidth': 1
         }
     }
     
@@ -151,10 +165,7 @@ class UpperLimit2DPlot(AbstractPlot):
                          draw_observed:bool=True,
                          color_pallete:Optional[Dict]=None,
                          labels:Optional[Dict]=None,
-                         observed_marker:Optional[str]='o', 
                          sigma_band_hatch:Optional[str]=None,
-                         alpha:float=1.,
-                         linewidth:float=1.,
                          sec:bool=False,
                          draw_errorband:bool=True):
         
@@ -180,12 +191,12 @@ class UpperLimit2DPlot(AbstractPlot):
                                             facecolor=color_pallete['2sigma'],
                                             label=labels['2sigma'],
                                             hatch=sigma_band_hatch,
-                                            alpha=alpha)
+                                            **self.config["errorband_plot_styles"])
             handle_1sigma = ax.fill_between(indices, n1sigma_limits, p1sigma_limits, 
                                             facecolor=color_pallete['1sigma'],
                                             label=labels['1sigma'],
                                             hatch=sigma_band_hatch,
-                                            alpha=alpha)
+                                            **self.config["errorband_plot_styles"])
             handles_map['1sigma'] = handle_1sigma
             handles_map['2sigma'] = handle_2sigma
         
@@ -198,22 +209,19 @@ class UpperLimit2DPlot(AbstractPlot):
             obs_limits = data['obs'].values * scale_factor
             handle_observed = draw_fn(indices, obs_limits, color=color_pallete['observed'], 
                                       label=labels['observed'], 
-                                      marker=observed_marker,
-                                      alpha=alpha, linewidth=linewidth)
+                                      **self.config["observed_plot_styles"])
             handles_map['observed'] = handle_observed[0]
             
         handle_expected = draw_fn(indices, exp_limits, color=color_pallete['expected'],
-                                  linestyle='--',
                                   label=labels['expected'],
-                                  alpha=alpha, linewidth=linewidth)
+                                  **self.config["expected_plot_styles"])
         handles_map['expected'] = handle_expected[0]
 
         self.update_legend_handles(handles_map, sec=sec)
             
     def draw(self, xlabel:str="", ylabel:str="", ylim=None, xlim=None,
              log:bool=False, draw_observed:bool=True, draw_errorband:bool=True,
-             draw_sec_errorband:bool=False, observed_marker:Optional[str]='o',
-             draw_hatch:bool=True, linewidth:float=1):
+             draw_sec_errorband:bool=False, draw_hatch:bool=True):
         
         ax = self.draw_frame()
         
@@ -230,9 +238,7 @@ class UpperLimit2DPlot(AbstractPlot):
                                   draw_observed=draw_observed,
                                   color_pallete=self.color_pallete_sec,
                                   labels=self.labels_sec,
-                                  observed_marker=observed_marker, 
                                   sigma_band_hatch=sigma_band_hatch,
-                                  alpha=alpha,
                                   sec=True,
                                   draw_errorband=draw_sec_errorband)
             if draw_hatch:
@@ -250,11 +256,9 @@ class UpperLimit2DPlot(AbstractPlot):
                               draw_observed=draw_observed,
                               color_pallete=self.color_pallete,
                               labels=self.labels,
-                              observed_marker=observed_marker, 
                               sigma_band_hatch=sigma_band_hatch,
-                              alpha=alpha,
-                              linewidth=linewidth,
                               draw_errorband=draw_errorband)
+        
         if self.curve_data is not None:
             self.draw_curve(ax, self.curve_data)   
         if self.highlight_data is not None:

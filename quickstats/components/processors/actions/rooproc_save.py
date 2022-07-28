@@ -24,7 +24,7 @@ class RooProcSave(RooProcHybridAction):
         treename = params['treename']
         filename = params['filename']
         if processor.cache and is_valid_file(filename):
-            processor.stdout.info(f"INFO: Cached output `{filename}`.")
+            processor.stdout.info(f'INFO: Cached output from "{filename}".')
             return rdf, processor
         columns = params.get('columns', None)
         if columns is None:
@@ -45,5 +45,5 @@ class RooProcSave(RooProcHybridAction):
                 rdf_next = templated_rdf_snapshot(rdf, save_columns)(treename, filename, save_columns)
             else:
                 rdf_next = rdf.Snapshot(treename, filename, save_columns)
-        processor.stdout.info(f"INFO: Writing output to `{filename}`.")
+        processor.stdout.info(f'INFO: Writing output to "{filename}".')
         return rdf_next, processor

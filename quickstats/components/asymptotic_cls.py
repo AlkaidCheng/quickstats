@@ -187,7 +187,8 @@ class AsymptoticCLs(AnalysisObject):
         if Verbosity.DEBUG >= self.stdout.verbosity:
             self.stdout.debug("DEBUG: Before Fit ----------------------------------------------")
             self.model.print_summary(items=['poi', 'nuisance_parameter', 'global_observable'])
-        self.global_status += self.minimizer.minimize(nll)
+        self.last_fit_status = self.minimizer.minimize(nll) 
+        self.global_status += last_fit_status
         self.minimizer_calls += 1
         nll_val = nll.getVal()
         if Verbosity.DEBUG >= self.stdout.verbosity:
@@ -210,10 +211,18 @@ class AsymptoticCLs(AnalysisObject):
         self.poi.setConstant(is_const)
         qmu = 2*(nll_value - nll_muhat)
         if qmu < 0 :
-            raise RuntimeError("qmu is negative which means the globally minimized "
-                               "NLL is larger then the NLL of interest; this can happen "
-                               "when the true global minimum is outside the valid range "
-                               "of the parameter of interest")
+            if self.last_fit_status < 0:
+                raise RuntimError("detected fit failure causing a negative qmu value;  "
+                                  "try to increase the number of retries upon a failed fit "
+                                  "(the option --retry in CLI) or check that your model can "
+                                  "accurately represent the dataset of interest")
+            else:
+                raise RuntimeError("qmu is negative which means the globally minimized "
+                                   "NLL is larger then the NLL of interest; this can happen "
+                                   "when the true global minimum is outside the valid range "
+                                   "of the parameter of interest; try to prevent automatic "
+                                   "fit range adjustment by setting adjust_fit_range to False "
+                                   "(the option --keep_fit_range in CLI)")
         return qmu
 
     def do_predictive_fit(self, nll:"ROOT.RooNLLVar", mu1:float, mu2:float, mu:float):

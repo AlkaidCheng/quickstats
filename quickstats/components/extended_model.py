@@ -1063,7 +1063,7 @@ class ExtendedModel(AbstractObject):
                                           ROOT.RooFit.Import(dataset_map),
                                           ROOT.RooFit.WeightVar(weight_var))
         if do_import:
-            if ws.data(asimov_data):
+            if ws.data(asimov_data_name):
                 self.stdout.warning(f"WARNING: Dataset with name {asimov_data_name} already exists in the "
                                     "workspace. The newly generated dataset will not overwrite the original "
                                     "dataset.")

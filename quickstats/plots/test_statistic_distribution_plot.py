@@ -14,7 +14,10 @@ class TestStatisticDistributionPlot(AbstractPlot):
         },
         'annotation':{
             'fontsize': 12
-        }
+        },
+        'errorbar': {
+            "zorder": 999
+        }        
     }
     
     COLOR_PALLETE = {
@@ -31,7 +34,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
                  annotate_str:str=r"toys",
                  sec_annotate_str:str=r"toys",
                  color_pallete:Optional[Dict]=None,
-                 styles:Optional[Union[Dict, str]]='teststat_dist',
+                 styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Union[Dict, str]]='default'):
         super().__init__(color_pallete=color_pallete, styles=styles,
                          analysis_label_options=analysis_label_options)
@@ -62,8 +65,8 @@ class TestStatisticDistributionPlot(AbstractPlot):
         bin_centers  = 0.5*(bins[1:] + bins[:-1])
         bin_width    = bin_centers[1] - bin_centers[0]
         h = ax.errorbar(bin_centers, n, color=color, xerr=0.5*bin_width, 
-                        yerr = (n/weight.sum())**0.5, **self.styles['errorbar'], 
-                        label=label, zorder=999)
+                        yerr = (n/weight.sum())**0.5, label=label,
+                        **self.styles['errorbar'])
         return h
     
     @staticmethod

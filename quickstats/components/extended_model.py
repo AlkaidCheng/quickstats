@@ -538,8 +538,11 @@ class ExtendedModel(AbstractObject):
         if pdf is None:
             pdf = self.pdf
         all_constraints = ROOT.RooArgSet()
-        cache_name = "CACHE_CONSTR_OF_PDF_{}_FOR_OBS_{}".format(self.pdf.GetName(), 
-                     ROOT.RooNameSet(self.data.get()).content())                 
+        if self.data is not None:
+            cache_name = "CACHE_CONSTR_OF_PDF_{}_FOR_OBS_{}".format(self.pdf.GetName(), 
+                         ROOT.RooNameSet(self.data.get()).content())
+        else:
+            cache_name = ""
         constr_cache = self.workspace.set(cache_name)
         if constr_cache and cache:
             # retrieve constrains from cache     
@@ -1060,6 +1063,10 @@ class ExtendedModel(AbstractObject):
                                           ROOT.RooFit.Import(dataset_map),
                                           ROOT.RooFit.WeightVar(weight_var))
         if do_import:
+            if ws.data(asimov_data):
+                self.stdout.warning(f"WARNING: Dataset with name {asimov_data_name} already exists in the "
+                                    "workspace. The newly generated dataset will not overwrite the original "
+                                    "dataset.")
             getattr(ws, "import")(asimov_data)
             self.stdout.info(f'INFO: Generated Asimov Dataset \"{asimov_data_name}\"')
             

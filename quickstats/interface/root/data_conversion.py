@@ -81,8 +81,11 @@ def root2numpy(filename:str, treename:str, columns:List[str]=None,
         f = uproot.open(filename)
         t = f[treename]
         if remove_non_standard_types:
-            columns = uproot_get_standard_columns(t)
-            columns = [column for column in columns if column in standard_columns]
+            standard_columns = uproot_get_standard_columns(t)
+            if columns is None:
+                columns = standard_columns
+            else:
+                columns = [column for column in columns if column in standard_columns]
         return f[treename].arrays(columns, library="numpy")    
     else:
         raise RuntimeError(f'unknown library "{library}" for root data conversion')
@@ -100,5 +103,8 @@ def root2dataframe(filename:str, treename:str, columns:List[str]=None,
         t = f[treename]
         if remove_non_standard_types:
             standard_columns = uproot_get_standard_columns(t)
-            columns = [column for column in columns if column in standard_columns]
+            if columns is None:
+                columns = standard_columns
+            else:
+                columns = [column for column in columns if column in standard_columns]
         return f[treename].arrays(columns, library="pd")

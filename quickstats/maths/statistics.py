@@ -143,6 +143,8 @@ def get_combined_counting_significance(s:np.ndarray, b:np.ndarray,
             sigma_b: float / np.ndarray of float, default = 0
                 Array of background uncertainties in each experiment. A zero value
                 means the number of background events is exactly known.
+            axis: int
+                Axis along which the significance is evaluated.
     """
     if sigma_b == 0:
         if leading_order:
@@ -160,5 +162,8 @@ def get_combined_counting_significance(s:np.ndarray, b:np.ndarray,
             first_term = n * np.log((n * b_plus_sigma2)/(b * b + n * sigma_b2))
             second_term = b * b / sigma_b2 * np.log(1 + (sigma_b2 * s) / (b * b_plus_sigma2))
             Z2 = 2 * (first_term - second_term)
-    Z_combined = np.sqrt(np.sum(Z2))
+    if Z2.ndim > 1:
+        Z_combined = np.sqrt(np.sum(Z2, axis=Z2.ndim - 1))
+    else:
+        Z_combined = np.sqrt(np.sum(Z2))
     return Z_combined

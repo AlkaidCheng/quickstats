@@ -43,6 +43,7 @@ class PdfDistributionPlot(AbstractPlot):
     
     def __init__(self, collective_data, blind_range:Optional[List[float]]=None,
                  plot_options:Optional[Dict]=None,
+                 scale_map:Optional[Dict]=None,
                  label_map:Optional[Dict]=None,
                  color_cycle:Optional[Dict]=None,
                  styles:Optional[Union[Dict, str]]=None,
@@ -63,6 +64,10 @@ class PdfDistributionPlot(AbstractPlot):
             self.label_map = {}
         else:
             self.label_map = label_map
+        if scale_map is None:
+            self.scape_map = {}
+        else:
+            self.scale_map = scale_map
 
         self.colors = {}
         
@@ -107,9 +112,11 @@ class PdfDistributionPlot(AbstractPlot):
         else:
             return err[mask]
         
-    def draw_single_data(self, ax, data, label:str, blind_range:Optional[List[float]]=None,
-                         plot_options:Optional[Dict]=None, show_errorbar:bool=True):
-        pdata = self.process_data(data, blind_range=blind_range)
+    def draw_single_data(self, ax, data, label:str, label_blind:Optional[str]=None,
+                         blind_range:Optional[List[float]]=None,
+                         plot_options:Optional[Dict]=None, show_errorbar:bool=True,
+                         scale_by:Optional[float]=None):
+        pdata = self.process_data(data, blind_range=blind_range, scale_by=scale_by)
         has_errorbar = not ((pdata['xerr'] is None) and (pdata['yerr'] is None))
         draw_blind = blind_range is not None
         if not has_errorbar:
@@ -127,9 +134,18 @@ class PdfDistributionPlot(AbstractPlot):
                                       pdata['y'][pdata['sideband_hi']],
                                       **combined_options)
                 combined_options['linestyle'] = self.config['blind_linestyle']
-                combined_options['label'] = f"{label} (blind)"
-                handle_blind = ax.plot(pdata['x'][pdata['blind']], 
-                                       pdata['y'][pdata['blind']],
+                if label_blind is None:
+                    combined_options['label'] = f"{label} (blind)"
+                else:
+                    combined_options['label'] = label_blind
+                x_blind_plus_sideband_edge = [pdata['x'][pdata['sideband_lo']][-1]] + \
+                                             list(pdata['x'][pdata['blind']]) + \
+                                             [pdata['x'][pdata['sideband_hi']][0]]
+                y_blind_plus_sideband_edge = [pdata['y'][pdata['sideband_lo']][-1]] + \
+                                             list(pdata['y'][pdata['blind']]) + \
+                                             [pdata['y'][pdata['sideband_hi']][0]]                
+                handle_blind = ax.plot(x_blind_plus_sideband_edge, 
+                                       y_blind_plus_sideband_edge,
                                        **combined_options)
                 handle = [handle_sblo[0], handle_blind[0]]
             else:
@@ -160,11 +176,16 @@ class PdfDistributionPlot(AbstractPlot):
                                       **combined_options)
         return handle
     
-    def process_data(self, data, blind_range:Optional[List[float]]=None):
+    def process_data(self, data, blind_range:Optional[List[float]]=None,
+                     scale_by:Optional[float]=None):
         processed_data = {}
         processed_data['x'] = data['x']
         processed_data['y'] = data['y']
         error_data = self.get_error_data(data)
+        if (scale_by is not None) and (scale_by != 1.):
+            if error_data['yerr'] is not None:
+                raise RuntimeError("scaling is not allowed for data points with error")
+            processed_data['y'] *= scale_by
         processed_data['xerr'] = error_data['xerr']
         processed_data['yerr'] = error_data['yerr']
         if blind_range is not None:
@@ -302,11 +323,15 @@ class PdfDistributionPlot(AbstractPlot):
                 continue
             data = self.collective_data[name]
             label = self.label_map.get(name, name)
+            label_blind = self.label_map.get(f"{name}_blind", None)
             plot_options = self.plot_options.get(name, {})
+            scale_by = self.scale_map.get(name, None)
             handle = self.draw_single_data(ax, data, label,
+                                           label_blind=label_blind,
                                            blind_range=blind_range,
                                            plot_options=plot_options,
-                                           show_errorbar=show_errorbar)
+                                           show_errorbar=show_errorbar,
+                                           scale_by=scale_by)
             # case draw blind
             if isinstance(handle, list) and len(handle) == 2:
                 blind_name = f"{name}_blind"

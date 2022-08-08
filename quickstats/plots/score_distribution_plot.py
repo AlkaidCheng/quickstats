@@ -45,13 +45,13 @@ class ScoreDistributionPlot(AbstractPlot):
                          analysis_label_options=analysis_label_options,
                          config=config)
     
-    def draw(self, score_name:str="score", weight_name:Optional[str]="weight",
+    def draw(self, column_name:str="score", weight_name:Optional[str]="weight",
              xlabel:str="Score", ylabel:str="Fraction of Events / {bin_width:.2f}",
              boundaries:Optional[List]=None, nbins:int=25, xmin:float=0, xmax:float=1):
         """
         
         Arguments:
-            score_name: string, default = "score"
+            column_name: string, default = "score"
                 Name of the score variable in the dataframe.
             weight_name: (optional) string, default = "weight"
                 If specified, normalize the histogram by the "weight_name" variable
@@ -80,12 +80,12 @@ class ScoreDistributionPlot(AbstractPlot):
                 norm_weights = None
             plot_type = self.plot_options[key].get("type", "hist")
             if plot_type == "hist":
-                y, x, _ = ax.hist(df[score_name], nbins, range=(xmin, xmax),
+                y, x, _ = ax.hist(df[column_name], nbins, range=(xmin, xmax),
                                   weights=norm_weights, **plot_style, zorder=-5)
             elif plot_type == "errorbar":
-                n_data = len(df[score_name])
+                n_data = len(df[column_name])
                 norm_weights = np.ones((n_data,)) / n_data
-                y, bins = np.histogram(df[score_name], nbins, weights=norm_weights)
+                y, bins = np.histogram(df[column_name], nbins, weights=norm_weights)
                 bin_centers  = 0.5*(bins[1:] + bins[:-1])
                 from quickstats.maths.statistics import get_poisson_interval
                 yerr = get_poisson_interval(y * n_data)

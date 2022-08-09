@@ -65,10 +65,9 @@ class PdfDistributionPlot(AbstractPlot):
         else:
             self.label_map = label_map
         if scale_map is None:
-            self.scape_map = {}
+            self.scale_map = {}
         else:
             self.scale_map = scale_map
-
         self.colors = {}
         
         self.annotation = None

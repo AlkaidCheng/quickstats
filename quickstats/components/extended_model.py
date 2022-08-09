@@ -1405,9 +1405,10 @@ class ExtendedModel(AbstractObject):
     def plot_distributions(self, categories:Optional[List[str]]=None, current_distributions=True, 
                            datasets:Optional[Union[List[str],List[ROOT.RooDataSet]]]=None,
                            snapshots:Optional[Union[List[str], List[ROOT.RooArgSet]]]=None,
-                           n_bins:Optional[Union[Dict, int]]=None, discriminant:Optional[str]=None,
-                           unit:Optional[str]=None, blind:bool=False, show_errorbar:bool=True,
-                           comparison_options:Optional[Dict]=None, save_as:Optional[str]=None, logx=False, logy=False, **kwargs):
+                           n_bins:Optional[Union[Dict, int]]=None, n_pdf_bins:Optional[Union[Dict, int]]=None,
+                           discriminant:Optional[str]=None, unit:Optional[str]=None, blind:bool=False,
+                           show_errorbar:bool=True, comparison_options:Optional[Dict]=None,
+                           save_as:Optional[str]=None, logx=False, logy=False, **kwargs):
         from quickstats.plots import PdfDistributionPlot
         category_map = self.get_category_map()
         if categories is None:

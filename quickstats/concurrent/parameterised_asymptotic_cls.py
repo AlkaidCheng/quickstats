@@ -103,8 +103,6 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
             'outname': param_data['outnames'],
             'parameters': param_data['parameters']
         }
-        from pdb import set_trace
-        set_trace()
         param_ind_kwargs = {
             'save_summary': self.attributes['save_summary']
         }

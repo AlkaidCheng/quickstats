@@ -112,6 +112,7 @@ class PdfDistributionPlot(AbstractPlot):
         pdata = self.process_data(data, blind_range=blind_range)
         has_errorbar = not ((pdata['xerr'] is None) and (pdata['yerr'] is None))
         draw_blind = blind_range is not None
+        plot_options = { 'marker': 'o', 'markerfacecolor': 'k', 'markersize': 3, 'linewidth': 1, }
         if not has_errorbar:
             combined_options = combine_dict(self.styles['plot'], plot_options)
             combined_options['label'] = label

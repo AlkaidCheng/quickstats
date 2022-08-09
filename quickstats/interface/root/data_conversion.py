@@ -44,7 +44,7 @@ def dataframe2numpy(df:"pandas.DataFrame", columns:Optional[List[str]]=None):
 
 def dataframe2root(df:"pandas.DataFrame", fname:str, tree_name:str,
                    columns:Optional[List[str]]=None, multithread:bool=True):
-    array_data = dataframe2numpydict(df, columns)
+    array_data = dataframe2numpy(df, columns)
     array2root(array_data, fname, tree_name, multithread=multithread)
     
 def uproot_get_standard_columns(uproot_tree):

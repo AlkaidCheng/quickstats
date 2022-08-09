@@ -84,8 +84,8 @@ class ExtendedRFile(AbstractObject):
         else:
             import pandas as pd
             if isinstance(source, pd.DataFrame):
-                from quickstats.interface.root.data_conversion import dataframe2numpydict
-                source = dataframe2numpydict(source)
+                from quickstats.interface.root.data_conversion import dataframe2numpy
+                source = dataframe2numpy(source)
                 self.initialize(source)
             else:
                 raise RuntimeError("invalid source")

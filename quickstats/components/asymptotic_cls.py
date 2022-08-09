@@ -464,9 +464,12 @@ class AsymptoticCLs(AnalysisObject):
         self.stdout.info('Observed: {}'.format(self.limits['obs']))
         self.stdout.info('')
         
-    def save(self, filename:str='limits.json', summary=True):
+    def save(self, filename:str='limits.json', parameters:Optional[Dict]=None, summary:bool=False):
         with open(filename, "w") as file:
-            json.dump(self.limits, file, indent=2)
+            if parameters is None:
+                json.dump(self.limits, file, indent=2)
+            else:
+                json.dump({**parameters, **self.limits}, file, indent=2)
             file.truncate()
         if summary:
             data = {k:{kk:vv for kk,vv in self.summary[k].items() if kk not in ['nll', 'dataset']} \

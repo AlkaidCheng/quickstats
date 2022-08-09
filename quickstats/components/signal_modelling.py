@@ -538,6 +538,7 @@ class SignalModelling(AbstractObject):
                           comparison_options=comparison_options)
         import matplotlib.pyplot as plt
         plt.savefig(outname, bbox_inches="tight")
+        plt.show()
     
     @staticmethod
     def _get_iter_save_paths(fnames:List[str], save_paths:Optional[Union[List[str], str]]=None):

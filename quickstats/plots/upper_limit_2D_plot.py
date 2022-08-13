@@ -97,8 +97,9 @@ class UpperLimit2DPlot(AbstractPlot):
         self.data     = data
         
         self.additional_data = []
-        for _data in additional_data:
-            self.add_data(**_data)
+        if additional_data is not None:
+            for _data in additional_data:
+                self.add_data(**_data)
         
         self.labels = combine_dict(self.LABELS, labels)
  

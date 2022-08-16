@@ -1066,9 +1066,9 @@ class ExtendedModel(AbstractObject):
         if do_import:
             if ws.data(asimov_data_name):
                 self.stdout.warning(f"WARNING: Dataset with name {asimov_data_name} already exists in the "
-                                    "workspace. The newly generated dataset will not overwrite the original "
+                                    "workspace. The newly generated dataset will overwrite the original "
                                     "dataset.")
-            getattr(ws, "import")(asimov_data)
+            getattr(ws, "import")(asimov_data, True)
             self.stdout.info(f'INFO: Generated Asimov Dataset \"{asimov_data_name}\"')
             
         if asimov_snapshot is not None:

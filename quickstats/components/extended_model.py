@@ -1066,9 +1066,9 @@ class ExtendedModel(AbstractObject):
         if do_import:
             if ws.data(asimov_data_name):
                 self.stdout.warning(f"WARNING: Dataset with name {asimov_data_name} already exists in the "
-                                    "workspace. The newly generated dataset will overwrite the original "
+                                    "workspace. The newly generated dataset will not overwrite the original "
                                     "dataset.")
-            getattr(ws, "import")(asimov_data, True)
+            getattr(ws, "import")(asimov_data)
             self.stdout.info(f'INFO: Generated Asimov Dataset \"{asimov_data_name}\"')
             
         if asimov_snapshot is not None:
@@ -1407,7 +1407,7 @@ class ExtendedModel(AbstractObject):
                            snapshots:Optional[Union[List[str], List[ROOT.RooArgSet]]]=None,
                            n_bins:Optional[Union[Dict, int]]=None, n_pdf_bins:Optional[Union[Dict, int]]=None,
                            discriminant:Optional[str]=None, unit:Optional[str]=None, blind:bool=False,
-                           show_errorbar:bool=True, comparison_options:Optional[Dict]=None,
+                           show_error:bool=True, comparison_options:Optional[Dict]=None,
                            save_as:Optional[str]=None, **kwargs):
         from quickstats.plots import PdfDistributionPlot
         category_map = self.get_category_map()
@@ -1482,7 +1482,7 @@ class ExtendedModel(AbstractObject):
                                           figure_index=i, **kwargs)
             ax = plotter.draw(xlabel=xlabel, ylabel=ylabel, 
                               blind_range=blind_range,
-                              show_errorbar=show_errorbar,
+                              show_error=show_error,
                               comparison_options=comparison_options)
             if pdf is not None:
                 pdf.savefig(bbox_inches="tight")

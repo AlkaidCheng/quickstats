@@ -90,8 +90,14 @@ TEMPLATE_STYLES = {
             "capthick": 1,
             "zorder": 1
         },
+        'fill_between': {
+        },
         'legend':{
             "fontsize": 20
+        },
+        'ratio_frames':{
+            'height_ratios': (3, 1),
+            'hspace': 0.07            
         }
     }
 }

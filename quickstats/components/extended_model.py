@@ -1408,6 +1408,7 @@ class ExtendedModel(AbstractObject):
                            n_bins:Optional[Union[Dict, int]]=None, n_pdf_bins:Optional[Union[Dict, int]]=None,
                            discriminant:Optional[str]=None, unit:Optional[str]=None, blind:bool=False,
                            show_error:bool=True, comparison_options:Optional[Dict]=None,
+                           logx:bool=False, logy:bool=False,
                            save_as:Optional[str]=None, **kwargs):
         from quickstats.plots import PdfDistributionPlot
         category_map = self.get_category_map()
@@ -1480,7 +1481,8 @@ class ExtendedModel(AbstractObject):
             plotter = PdfDistributionPlot(collected_distributions[category],
                                           scale_map=scale_map,
                                           figure_index=i, **kwargs)
-            ax = plotter.draw(xlabel=xlabel, ylabel=ylabel, 
+            ax = plotter.draw(xlabel=xlabel, ylabel=ylabel,
+                              logx=logx, logy=logy,
                               blind_range=blind_range,
                               show_error=show_error,
                               comparison_options=comparison_options)

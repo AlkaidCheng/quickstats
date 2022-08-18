@@ -121,16 +121,20 @@ class UpperLimit3DPlot(AbstractPlot):
         return X_grid, Y_grid
 
     def return_points(self, paths):
-        out, inn = 0, 1
+        ''' Get x-y coordinates of contour/path in order to fill color for bands '''
+        uout, inn = 0, 1
         segment1_start = paths[0].vertices[0]
         segment1_end = paths[0].vertices[-1]
-        if len(paths) == 2 and (segment1_start != segment1_end).all():
-            segment2_start = paths[1].vertices[0]
-            segment2_end = paths[1].vertices[-1]
-            if np.square(segment2_start-segment2_end) > np.square(segment1_start-segment1_end):
-                out, inn = 1, 0
-            return (paths[out].vertices, paths[inn].vertices)
-        else:
+        try:
+            if len(paths) == 2 and (segment1_start != segment1_end).all():
+                segment2_start = paths[1].vertices[0]
+                segment2_end = paths[1].vertices[-1]
+                if np.square(segment2_start-segment2_end) > np.square(segment1_start-segment1_end):
+                    out, inn = 1, 0
+                return (paths[out].vertices, paths[inn].vertices)
+            else:
+                return (np.concatenate([i.vertices for i in paths]),)
+        except:
             return (np.concatenate([i.vertices for i in paths]),)
 
     def plot_bands(self, ax, cp, labels, cp_obs=None):
@@ -172,6 +176,7 @@ class UpperLimit3DPlot(AbstractPlot):
                          sec:bool=False):
         
         assert(theory_grid.shape == (self.num_grid_points, self.num_grid_points)), '`theory_grid` in draw() fails to have shape of (`self.num_grid_points`, `self.num_grid_points`)'
+        assert(not df.isnull().values.any()), 'input dataframe contains NAN'
         if color_pallete is None:
             color_pallete = self.color_pallete
         if labels is None:

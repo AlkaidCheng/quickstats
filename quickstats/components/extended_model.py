@@ -1486,6 +1486,10 @@ class ExtendedModel(AbstractObject):
                               blind_range=blind_range,
                               show_error=show_error,
                               comparison_options=comparison_options)
+            if logy:
+                ax.set_yscale('log')
+            if logx:
+                ax.set_xscale('log')
             if pdf is not None:
                 pdf.savefig(bbox_inches="tight")
         if pdf is not None:

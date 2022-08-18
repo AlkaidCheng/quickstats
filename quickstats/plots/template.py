@@ -119,6 +119,14 @@ AXIS_LOCATOR_MAPS = {
     'maxn': MaxNLocator
 }
 
+def handle_has_label(handle):
+    try:
+        label = handle.get_label()
+        has_label = (label and not label.startswith('_'))
+    except:
+        has_label = False
+    return has_label
+
 def parse_styles(styles:Optional[Union[Dict, str]]=None):
     default_styles = deepcopy(TEMPLATE_STYLES['default'])
     if styles is None:

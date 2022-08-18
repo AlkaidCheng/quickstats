@@ -161,53 +161,56 @@ class ParamParser:
     def parse_param_str(param_str:Optional[str]=None):
         if param_str is None:
             return {}
-        param_values = {}
-        param_expr_list = [s.strip() for s in param_str.split(',')]
-        param_expr_list = [s for s in param_expr_list if s]
-        for expr in param_expr_list:
-            tokens = expr.split('=')
-            # floating poi
-            if len(tokens) == 1:
-                param_name = tokens[0]
-                if param_name in param_values:
-                    raise RuntimeError(f"profiled parameter {param_name} appeared more than once in the parameter "
-                                       f"expression: {param_str}")
-                param_values[param_name] = [None]
-                continue
-            if len(tokens) != 2:
-                raise ValueError('invalid expression for parameterisation')
-            param_name = tokens[0]
-            values_expr = tokens[1]
-            tokens = values_expr.split('_')
-            # fixed value
-            if len(tokens) == 1:
-                values = [float(tokens[0])]
-            # scan across range
-            elif len(tokens) == 3:
-                poi_min = float(tokens[0])
-                poi_max = float(tokens[1])
-                poi_step = float(tokens[2])
-                values = np.arange(poi_min, poi_max + poi_step, poi_step)
-            else:
-                raise ValueError('invalid expression for parameterisation')
-            if param_name not in param_values:
-                param_values[param_name] = np.array([])
-            if None in param_values[param_name]:
-                raise RuntimeError(f"the parameter {param_name} is being profiled and non-profiled at the same time "
-                                   f"in the parameter expression: {param_str}")
-            param_values[param_name] = np.concatenate([param_values[param_name], values])
-        param_names = list(param_values.keys())
-        # convert to numpy arrays
-        combinations = [np.array(param_values[param_name]) for param_name in param_names]
-        # take care of rounding errors and negative zeros
-        combinations = [(arr.round(decimals=8) + 0.0) if arr[0] is not None else arr for arr in combinations]
-        # take care of duplicate ploints
-        combinations = [np.unique(arr) for arr in combinations]
-        combinations = itertools.product(*combinations)
         param_points = []
-        for combination in combinations:
-            param_point = {k:v for k,v in zip(param_names, combination)}
-            param_points.append(param_point)
+        idp_param_strs = [s.strip() for s in param_str.split(";")]
+        for idp_param_str in idp_param_strs:
+            param_values = {}
+            param_expr_list = [s.strip() for s in idp_param_str.split(',')]
+            param_expr_list = [s for s in param_expr_list if s]
+            for expr in param_expr_list:
+                tokens = expr.split('=')
+                # floating poi
+                if len(tokens) == 1:
+                    param_name = tokens[0]
+                    if param_name in param_values:
+                        raise RuntimeError(f"profiled parameter {param_name} appeared more than once in the parameter "
+                                           f"expression: {idp_param_str}")
+                    param_values[param_name] = [None]
+                    continue
+                if len(tokens) != 2:
+                    raise ValueError('invalid expression for parameterisation')
+                param_name = tokens[0]
+                values_expr = tokens[1]
+                tokens = values_expr.split('_')
+                # fixed value
+                if len(tokens) == 1:
+                    values = [float(tokens[0])]
+                # scan across range
+                elif len(tokens) == 3:
+                    poi_min = float(tokens[0])
+                    poi_max = float(tokens[1])
+                    poi_step = float(tokens[2])
+                    values = np.arange(poi_min, poi_max + poi_step, poi_step)
+                else:
+                    raise ValueError('invalid expression for parameterisation')
+                if param_name not in param_values:
+                    param_values[param_name] = np.array([])
+                if None in param_values[param_name]:
+                    raise RuntimeError(f"the parameter {param_name} is being profiled and non-profiled at the same time "
+                                       f"in the parameter expression: {idp_param_str}")
+                param_values[param_name] = np.concatenate([param_values[param_name], values])
+            param_names = list(param_values.keys())
+            # convert to numpy arrays
+            combinations = [np.array(param_values[param_name]) for param_name in param_names]
+            # take care of rounding errors and negative zeros
+            combinations = [(arr.round(decimals=8) + 0.0) if arr[0] is not None else arr for arr in combinations]
+            # take care of duplicate ploints
+            combinations = [np.unique(arr) for arr in combinations]
+            combinations = itertools.product(*combinations)
+
+            for combination in combinations:
+                param_point = {k:v for k,v in zip(param_names, combination)}
+                param_points.append(param_point)
         return param_points
     
     @staticmethod

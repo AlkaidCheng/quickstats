@@ -90,8 +90,14 @@ TEMPLATE_STYLES = {
             "capthick": 1,
             "zorder": 1
         },
+        'fill_between': {
+        },
         'legend':{
             "fontsize": 20
+        },
+        'ratio_frames':{
+            'height_ratios': (3, 1),
+            'hspace': 0.07            
         }
     }
 }
@@ -112,6 +118,14 @@ AXIS_LOCATOR_MAPS = {
     'auto': AutoLocator,
     'maxn': MaxNLocator
 }
+
+def handle_has_label(handle):
+    try:
+        label = handle.get_label()
+        has_label = (label and not label.startswith('_'))
+    except:
+        has_label = False
+    return has_label
 
 def parse_styles(styles:Optional[Union[Dict, str]]=None):
     default_styles = deepcopy(TEMPLATE_STYLES['default'])

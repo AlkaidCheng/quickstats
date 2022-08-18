@@ -34,11 +34,15 @@ class General1DPlot(AbstractPlot):
             return list(self.data_map)
         
     def configure_stats(self, stat_configs:List[StatPlotConfig],
-                        targets:Optional[Union[str, List[str]]]=None):
+                        targets:Optional[Union[str, List[str]]]=None,
+                        extend:bool=True):
         if not isinstance(targets, list):
             targets = [targets]
         for target in targets:
-            self.stat_configs[target] = stat_configs
+            if extend and (target in self.stat_configs):
+                self.stat_configs[target].extend(stat_configs)
+            else:
+                self.stat_configs[target] = stat_configs
         
     def draw_single_data(self, ax, data:pd.DataFrame,
                          xattrib:str, yattrib:str,
@@ -56,7 +60,7 @@ class General1DPlot(AbstractPlot):
             stat_handles = []
             for stat_config in stat_configs:
                 stat_config.set_data(y)
-                stat_handle = stat_config.apply(ax)
+                stat_handle = stat_config.apply(ax, handle[0])
                 stat_handles.append(stat_handle)
         else:
             stat_handles = None

@@ -1,30 +1,30 @@
 from typing import Optional, Union, List, Dict
 import numpy as np
 
-import ROOT
-
 class TFile:
     
-    def __init__(self, source:Union[str, ROOT.TFile]):
+    def __init__(self, source:Union[str, "ROOT.TFile"]):
         self.initializes(source)
         
-    def initialize(self, source:Union[str, ROOT.TFile]):
+    def initialize(self, source:Union[str, "ROOT.TFile"]):
         self.rfile = TFile._open(source)
         
     @staticmethod
-    def is_corrupt(f:ROOT.TFile):
+    def is_corrupt(f:"ROOT.TFile"):
         if f.IsZombie():
             return True
-        if f.TestBit(ROOT.TFile.kRecovered):
-            return True
         if f.GetNkeys() == 0:
+            return True
+        import ROOT
+        if f.TestBit(ROOT.TFile.kRecovered):
             return True
         return False
     
     @staticmethod
-    def _open(source:Union[str, ROOT.TFile]):
+    def _open(source:Union[str, "ROOT.TFile"]):
         # source is path to a root file
         if isinstance(source, str):
+            import ROOT
             source = ROOT.TFile(source)
             
         if TFile.is_corrupt(source):

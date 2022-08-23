@@ -1,12 +1,6 @@
 from typing import Optional, Dict, List
 
-import ROOT
-import time
 import numpy as np
-
-from .helper import RMultithreadEnv
-from .TFile import TFile
-from quickstats.interface.cppyy.vectorize import np_type_str_maps, as_np_array
 
 root_datatypes = ["bool", "Bool_t", "Byte_t", "char", "char*", "Char_t", 
                   "double", "Double32_t", "Double_t", "float",
@@ -18,10 +12,11 @@ root_datatypes = ["bool", "Bool_t", "Byte_t", "char", "char*", "Char_t",
                   "unsigned long", "unsigned long long",
                   "unsigned short", "UShort_t"]
 
-uproot_datatypes = ["double", "float", "int", "int64_t", "char*", "int32_t"]
+uproot_datatypes = ["double", "float", "int", "int64_t", "char*", "int32_t", "uint64_t"]
 
 def array2root(array_data:Dict[str, np.ndarray], fname:str, tree_name:str, multithread:bool=True):
-    
+    from quickstats.interface.root.helper import RMultithreadEnv
+    from quickstats.interface.cppyy.vectorize import np_type_str_maps
     with RMultithreadEnv(multithread):
         columns = list(array_data.keys())
         snapshot_templates = []
@@ -31,6 +26,7 @@ def array2root(array_data:Dict[str, np.ndarray], fname:str, tree_name:str, multi
                 raise ValueError(f"unsupported array type \"{array_data[column].dtype}\"")
             snapshot_templates.append(template_type)
         snapshot_templates = tuple(snapshot_templates)
+        import ROOT
         df = ROOT.RDF.MakeNumpyDataFrame(array_data)
         df.Snapshot.__getitem__(snapshot_templates)(tree_name, fname, columns)
         
@@ -52,18 +48,33 @@ def uproot_get_standard_columns(uproot_tree):
     columns = list(typenames.keys())
     column_types = list(typenames.values())
     return np.array(columns)[np.where(np.isin(column_types, uproot_datatypes))]
+
+def get_default_library():
+    try:
+        import uproot
+        has_uproot = True
+    except ImportError:
+        has_uproot = False
+    if has_uproot:
+        return "uproot"
+    return "root"
     
 def root2numpy(filename:str, treename:str, columns:List[str]=None,
-               remove_non_standard_types:bool=True, library:str="uproot"):
+               remove_non_standard_types:bool=True, library:str="auto"):
+    if library.lower() == "auto":
+        library = get_default_library()
     if library.lower() == "root":
+        from quickstats.interface.root import TFile
         rfile = TFile._open(filename)
         tree  = rfile.Get(treename)
+        import ROOT
         if (not tree) or (not isinstance(tree, ROOT.TTree)):
             raise RuntimeError(f'no TTree with name "{treename}" was found')
         rdf = ROOT.RDataFrame(tree)
         if (columns is None) and (not remove_non_standard_types):
             return rdf.AsNumpy()
         else:
+            from quickstats.interface.cppyy.vectorize import as_np_array
             all_columns = as_np_array(rdf.GetColumnNames())
             if columns is not None:
                 columns = np.array(columns)
@@ -91,7 +102,9 @@ def root2numpy(filename:str, treename:str, columns:List[str]=None,
         raise RuntimeError(f'unknown library "{library}" for root data conversion')
         
 def root2dataframe(filename:str, treename:str, columns:List[str]=None,
-                   remove_non_standard_types:bool=True, library:str="uproot"):
+                   remove_non_standard_types:bool=True, library:str="auto"):
+    if library.lower() == "auto":
+        library = get_default_library()
     if library.lower() == "root":
         numpy_data = root2numpy(filename, treename, columns=columns,
                                 remove_non_standard_types=remove_non_standard_types)

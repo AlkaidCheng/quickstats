@@ -1,8 +1,5 @@
 
 class TObject:
-    
-    FUNDAMENTAL_TYPE = None
-    
     @property
     def obj(self):
         return self._obj
@@ -11,9 +8,14 @@ class TObject:
     def obj(self, ref):
         if ref is None:
             self._obj = None
-        elif not isinstance(ref, self.FUNDAMENTAL_TYPE):
-            raise ValueError(f"Invalid ROOT object. Object must be an instance of {self.FUNDAMENTAL_TYPE}.")
+        else:
+            fundamental_type = self.get_fundamental_type()
+            if not isinstance(ref, fundamental_type):
+                raise ValueError(f"Invalid ROOT object. Object must be an instance of {fundamental_type}.")
         self._obj = ref
     
     def __init__(self, obj=None):
         self.obj = obj
+        
+    def get_fundamental_type(self):
+        raise NotImplementedError

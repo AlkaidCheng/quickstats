@@ -2,14 +2,13 @@ from typing import Dict, Union, List, Optional
 
 import numpy as np
 
-import ROOT
-
 from quickstats import semistaticmethod
 
 class RooAbsData:
     @staticmethod
     def create_histogram(data, *args):
         h = data.createHistogram(*args)
+        import ROOT
         if isinstance(h, ROOT.TH1):
             from quickstats.interface.root import TH1
             py_h = TH1(h)

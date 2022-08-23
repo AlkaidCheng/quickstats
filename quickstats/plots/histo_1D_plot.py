@@ -24,7 +24,7 @@ class Histo1DPlot(AbstractPlot):
                  config:Optional[Dict]=None):
         
         if not isinstance(data, (list, np.ndarray, pd.DataFrame, dict)):
-            raise ValueError(f"unsupported data type: {type(self.data)}")
+            raise ValueError(f"unsupported data type: {type(data)}")
         self.data = data
         self.label_map = label_map
         

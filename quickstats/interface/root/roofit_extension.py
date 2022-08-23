@@ -2,14 +2,13 @@ from typing import Optional, Dict, List, Union
 
 import numpy as np
 
-import ROOT
-
 from quickstats.interface.cppyy.vectorize import list2vec, as_np_array
 from quickstats import _PRINT_
 
-def unfold_constraints(constraint_pdfs:ROOT.RooArgSet, observables:ROOT.RooArgSet,
-                       nuisance_parameters:ROOT.RooArgSet, constraint_cls:Optional[List[str]]=None,
+def unfold_constraints(constraint_pdfs:"ROOT.RooArgSet", observables:"ROOT.RooArgSet",
+                       nuisance_parameters:"ROOT.RooArgSet", constraint_cls:Optional[List[str]]=None,
                        recursion_limit:int=50, strip_disconnected:bool=False):
+    import ROOT
     result = ROOT.RooArgSet()
     if constraint_cls is None:
         constraint_cls = ROOT.RooFitExt.kConstrPdfClsList
@@ -51,9 +50,10 @@ def convert_argsets(*argsets, fmt:str="argset", to_str:bool=False):
         raise ValueError(f"format '{fmt}' not supported")    
             
         
-def pair_constraints(constraint_pdfs:ROOT.RooArgSet, nuisance_parameters:ROOT.RooArgSet,
-                     global_observables:ROOT.RooArgSet, fmt:str="list", to_str:bool=False, sort:bool=False):
+def pair_constraints(constraint_pdfs:"ROOT.RooArgSet", nuisance_parameters:"ROOT.RooArgSet",
+                     global_observables:"ROOT.RooArgSet", fmt:str="list", to_str:bool=False, sort:bool=False):
     if sort:
+        import ROOT
         ROOT.RooArgSet.sort(constraint_pdfs)
     paired_constraints = ROOT.RooFitExt.pairConstraints(constraint_pdfs, nuisance_parameters, global_observables)
     paired_pdfs  = paired_constraints.pdfs
@@ -64,9 +64,10 @@ def pair_constraints(constraint_pdfs:ROOT.RooArgSet, nuisance_parameters:ROOT.Ro
     paired_globs.setName("globs")
     return convert_argsets(paired_pdfs, paired_nuis, paired_globs, fmt=fmt, to_str=to_str)
 
-def pair_constraints_base_component(constraint_pdfs:ROOT.RooArgSet, nuisance_parameters:ROOT.RooArgSet,
-                                    global_observables:ROOT.RooArgSet, fmt:str="list", to_str:bool=False,
+def pair_constraints_base_component(constraint_pdfs:"ROOT.RooArgSet", nuisance_parameters:"ROOT.RooArgSet",
+                                    global_observables:"ROOT.RooArgSet", fmt:str="list", to_str:bool=False,
                                     sort:bool=False):
+    import ROOT
     if sort:
         ROOT.RooArgSet.sort(constraint_pdfs)
     paired_pdfs      = ROOT.RooArgSet("pdf")
@@ -112,14 +113,15 @@ def pair_constraints_base_component(constraint_pdfs:ROOT.RooArgSet, nuisance_par
         
     return convert_argsets(paired_pdfs, paired_component, paired_globs, fmt=fmt, to_str=to_str)      
         
-def get_str_data(components:ROOT.RooArgSet, fill_classes:bool=False,
+def get_str_data(components:"ROOT.RooArgSet", fill_classes:bool=False,
                  fill_definitions:bool=True, content:int=-1,
                  style:int=-1, indent:str="", fmt:str="dict",
                  correction:bool=True):
+    import ROOT
     str_data = ROOT.RooFitExt.getStrData(components, fill_classes, fill_definitions,
                                          content, style, indent, correction)
     result = {
-        "name"       : as_np_array(str_data.names),
+        "name" : as_np_array(str_data.names),
     }
     
     if fill_classes:

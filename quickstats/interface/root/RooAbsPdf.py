@@ -2,14 +2,12 @@ from typing import Dict, Union, List, Optional
 
 import numpy as np
 
-import ROOT
-
 from quickstats import semistaticmethod
 from quickstats.interface.cppyy.vectorize import as_np_array
 
 class RooAbsPdf:
     @staticmethod
-    def extract_sum_pdfs_by_category(pdf:ROOT.RooAbsPdf, poi:Optional[ROOT.RooRealVar]=None):
+    def extract_sum_pdfs_by_category(pdf:"ROOT.RooAbsPdf", poi:Optional["ROOT.RooRealVar"]=None):
         pdf_class = pdf.ClassName()
         if pdf_class != "RooSimultaneous":
             raise RuntimeError(f"input pdf must be a RooSimultaneous instance (`{pdf_class}` received)")

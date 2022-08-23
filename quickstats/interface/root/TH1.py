@@ -2,17 +2,13 @@ import uuid
 import array
 import numpy as np
 
-import ROOT
-
 from quickstats.interface.root import TObject, TArrayData
 from quickstats.interface.root import load_macro
 from quickstats.interface.cppyy.vectorize import as_vector, as_np_array, as_c_array, np_type_str_maps
 
 class TH1(TObject):
     
-    FUNDAMENTAL_TYPE = ROOT.TH1
-    
-    def __init__(self, h:ROOT.TH1, dtype:str='double', 
+    def __init__(self, h:"ROOT.TH1", dtype:str='double', 
                  underflow_bin:int=0,
                  overflow_bin:int=0):
         self.dtype = dtype
@@ -20,7 +16,11 @@ class TH1(TObject):
         self.overflow_bin  = overflow_bin
         self.init(h)
         
-    def init(self, h:ROOT.TH1):
+    def get_fundamental_type(self):
+        import ROOT
+        return ROOT.TH1
+        
+    def init(self, h:"ROOT.TH1"):
         self.bin_content  = self.GetBinContentArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
         self.bin_error    = self.GetBinErrorArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
         self.bin_center   = self.GetBinCenterArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
@@ -30,6 +30,7 @@ class TH1(TObject):
     @staticmethod
     def _to_ROOT(name:str, bin_content, bin_width=None, bin_center=None, bin_low_edge=None,
                  bin_error=None, title:str=None):
+        import ROOT
         if ((bin_low_edge is None) and (bin_center is None)) or \
            ((bin_low_edge is not None) and (bin_center is not None)):
             raise ValueError("must provide either bin low edge or bin center values")
@@ -65,7 +66,7 @@ class TH1(TObject):
                              bin_error=self.bin_error, title=title)
     
     @staticmethod
-    def remove_negative_bins(h:ROOT.TH1):
+    def remove_negative_bins(h:"ROOT.TH1"):
         py_h = TH1(h)
         neg_bin_indices = np.where(py_h.bin_content < 0.)
         neg_bin_values  = py_h.bin_content[neg_bin_indices]
@@ -74,43 +75,52 @@ class TH1(TObject):
             for i in neg_bins:
                 h.SetBinContent(int(i), 0.)
         return neg_bin_indices, neg_bin_values
+    
     @staticmethod
     def GetBinContentArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
+        import ROOT
         c_vector = ROOT.TH1Utils.GetBinContentArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)        
         
     @staticmethod
     def GetBinErrorArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
+        import ROOT
         c_vector = ROOT.TH1Utils.GetBinErrorArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
                      
     @staticmethod
     def GetBinErrorUpArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
+        import ROOT
         c_vector = ROOT.TH1Utils.GetBinErrorUpArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
 
     @staticmethod
     def GetBinErrorLowArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
+        import ROOT
         c_vector = ROOT.TH1Utils.GetBinErrorLowArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)                     
 
     @staticmethod
     def GetBinCenterArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
+        import ROOT
         c_vector = ROOT.TH1Utils.GetBinCenterArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
     
     @staticmethod
     def GetBinWidthArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
+        import ROOT
         c_vector = ROOT.TH1Utils.GetBinWidthArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
 
     @staticmethod
     def GetBinLowEdgeArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
+        import ROOT
         c_vector = ROOT.TH1Utils.GetBinLowEdgeArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
     
     @staticmethod
     def GetPoissonError(data:np.ndarray, n_sigma:float=1):
+        import ROOT
         data = np.array(data)
         c_data = as_vector(data)
         c_result  = ROOT.THistUtils.GetPoissonError(c_data, n_sigma)

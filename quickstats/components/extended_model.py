@@ -1252,7 +1252,8 @@ class ExtendedModel(AbstractObject):
             else:
                 # check if the event with non-unity weight are from the ghost
                 y_with_ghost_removed = y[y > 1e-8]
-                if np.all(y_with_ghost_removed == 1.):
+                if (np.all(y_with_ghost_removed == 1.)) or \
+                   (len(np.unique(y_with_ghost_removed)) == 1):
                     binned = False
                     ghost  = True
                 elif len(x) == default_bins:

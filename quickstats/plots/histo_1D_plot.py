@@ -1,4 +1,5 @@
 from typing import Optional, Union, List, Dict
+import builtins
 
 import pandas as pd
 import numpy as np
@@ -34,7 +35,7 @@ class Histo1DPlot(AbstractPlot):
                          config=config)
         
     def draw(self, columns:Optional[Union[str, List[str]]]=None,
-             bins:int=None, range=None, stacked:bool=False,
+             scale:float=None, bins:int=None, range=None, stacked:bool=False,
              density:bool=False, ypad:Optional[float]=None,
              xlabel:Optional[str]=None, ylabel:Optional[str]="Events",
              xmin:Optional[float]=None, xmax:Optional[float]=None,
@@ -47,7 +48,7 @@ class Histo1DPlot(AbstractPlot):
         if isinstance(self.data, (list, np.ndarray)):
             if columns is not None:
                 raise ValueError("specification of column(s) are not allowed with single data array as input")
-            x_collection.append(self.data)
+            x_collection.append(np.array(self.data))
         elif isinstance(self.data, pd.DataFrame):
             for column in columns:
                 if column not in self.data.columns:
@@ -64,7 +65,11 @@ class Histo1DPlot(AbstractPlot):
                 x_collection.append(x)
         else:
             raise ValueError(f"unsupported data type: {type(self.data)}")
-        
+            
+        if scale is not None:
+            for i in builtins.range(len(x_collection)):
+                x_collection[i] *= scale
+                
         n_columns = len(x_collection)
         if n_columns > 1:
             if self.label_map is None:

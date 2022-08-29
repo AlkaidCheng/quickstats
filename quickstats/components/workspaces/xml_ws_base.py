@@ -12,7 +12,7 @@ from quickstats import semistaticmethod, AbstractObject, GeneralEnum
 from quickstats.utils.io import Verbosity
 from quickstats.utils.xml_tools import TXMLTree
 from quickstats.maths.numerics import to_bool
-from quickstats.utils.root_utils import load_macro,get_macro_TClass
+from quickstats.utils.root_utils import load_macro, get_macro_TClass
 from quickstats.utils.common_utils import set_unlimited_stacksize
 
 import ROOT

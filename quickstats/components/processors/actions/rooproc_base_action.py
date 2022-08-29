@@ -46,6 +46,14 @@ class RooProcBaseAction(object):
         raise NotImplementedError
     
     @classmethod
+    def parse_as_list(cls, text:str):
+        match = re.match(r"\[([^\[\]]+)\]", text)
+        if not match:
+            return [text]
+        else:
+            return match.group(1).split(",")
+    
+    @classmethod
     def parse_as_kwargs(cls, text:str):
         kwargs = {}
         text = re.sub(r"\s*", "", text)

@@ -27,6 +27,8 @@ class RooProcSave(RooProcHybridAction):
             processor.stdout.info(f'INFO: Cached output from "{filename}".')
             return rdf, processor
         columns = params.get('columns', None)
+        if isinstance(columns, str):
+            columns = self.parse_as_list(columns)
         if columns is None:
             if processor.use_template:
                 from quickstats.utils.root_utils import templated_rdf_snapshot

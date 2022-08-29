@@ -1,4 +1,4 @@
-from typing import Union, Any
+from typing import Union, Any, List, Dict, Optional
 
 import numpy as np
 
@@ -117,3 +117,38 @@ def array_issubset(a:np.ndarray, b:np.ndarray):
     b = np.unique(b)
     c = np.intersect1d(a, b)
     return c.size == b.size
+
+def get_proper_ranges(ranges:Union[List[float], List[List[float]]],
+                      reference_value:Optional[float]=None,
+                      no_overlap:bool=True):
+    try:
+        ranges = np.array(ranges)
+    except:
+        ranges = None
+        
+    if (ranges is None) or ranges.dtype == np.dtype('O'):
+        raise ValueError("invalid range format")
+    # single interval
+    if ranges.ndim == 1:
+        if ranges.shape == (2,):
+            ranges = ranges.reshape([1, 2])
+        else:
+            raise ValueError("range must be array of size 2")
+    if ranges.ndim != 2:
+        raise ValueError("ranges must be a 2 dimensional array")
+    if ranges.shape[1] != 2:
+        raise ValueError("individual range must be array of size 2")
+        
+    ranges = ranges[ranges[:,0].argsort()]
+    
+    if not np.all(ranges[:, 0] <= ranges[:, 1]):
+        raise ValueError("minimum range can not be greater than maximum range")
+    if reference_value is not None:
+        if not np.all(ranges[:, 0] <= reference_value):
+            raise ValueError("minimum range is greater than the nominal value")
+        if not np.all(ranges[:, 1] >= reference_value):
+            raise ValueError("maximum range is smaller than the nominal value")
+    if no_overlap:
+        if not np.all(np.diff(ranges.flatten()) >= 0):
+            raise ValueError("found overlap ranges")
+    return ranges

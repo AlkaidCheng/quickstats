@@ -35,7 +35,12 @@ def array2root(array_data:Dict[str, np.ndarray], fname:str, tree_name:str,
             df.Snapshot.__getitem__(snapshot_templates)(tree_name, fname, columns)
     elif library == "uproot":
         import uproot
-        file = uproot.recreate(fname)
+        from packaging import version
+        uproot_version = uproot.__version__
+        if version.parse(uproot_version) < version.parse("4.2.0"):
+            file = uproot.writing.writable.recreate(fname)
+        else:
+            file = uproot.recreate(fname)
         file[tree_name] = array_data
         file.close()
     else:

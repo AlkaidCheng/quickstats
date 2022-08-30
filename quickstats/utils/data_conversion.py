@@ -28,7 +28,10 @@ def array2root(array_data:Dict[str, np.ndarray], fname:str, tree_name:str,
                 template_type = np_type_str_maps.get(array_data[column].dtype, None)
                 if template_type is None:
                     raise ValueError(f"unsupported array type \"{array_data[column].dtype}\""
-                                     f" from the columns  \"{column}\"")
+                                     f" from the column \"{column}\"")
+                if template_type == "bool":
+                    template_type = "int"
+                    array_data[column] = array_data[column].astype("int32")
                 snapshot_templates.append(template_type)
             snapshot_templates = tuple(snapshot_templates)
             import ROOT
@@ -50,8 +53,12 @@ numpy2root = array2root
 
 def dataframe2numpy(df:"pandas.DataFrame", columns:Optional[List[str]]=None):
     if columns is not None:
-        return dict(zip(columns, df[columns].to_numpy().T))
-    return dict(zip(df.columns.values, df.to_numpy().T))
+        arrays = dict(zip(columns, df[columns].to_numpy().T))
+    else:
+        arrays = dict(zip(df.columns.values, df.to_numpy().T))
+    for column in arrays:
+        arrays[column] = arrays[column].astype(df[column].dtype)
+    return arrays 
 
 
 def dataframe2root(df:"pandas.DataFrame", fname:str, tree_name:str,

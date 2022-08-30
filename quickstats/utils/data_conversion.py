@@ -27,7 +27,8 @@ def array2root(array_data:Dict[str, np.ndarray], fname:str, tree_name:str,
             for column in columns:
                 template_type = np_type_str_maps.get(array_data[column].dtype, None)
                 if template_type is None:
-                    raise ValueError(f"unsupported array type \"{array_data[column].dtype}\"")
+                    raise ValueError(f"unsupported array type \"{array_data[column].dtype}\""
+                                     f" from the columns  \"{column}\"")
                 snapshot_templates.append(template_type)
             snapshot_templates = tuple(snapshot_templates)
             import ROOT
@@ -70,6 +71,7 @@ def get_default_library():
     try:
         import uproot
         has_uproot = True
+        from packaging import version
         uproot_version = uproot.__version__
         if version.parse(uproot_version) < version.parse("4.2.0"):
             print("WARNING: uproot version too old (<4.2.0), will switch to using ROOT instead")

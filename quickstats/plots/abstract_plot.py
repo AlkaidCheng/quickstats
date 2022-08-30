@@ -183,8 +183,8 @@ class AbstractPlot:
         if xmax is not None:
             xlim[1] = xmax
         if ypad is not None:
-            if (ymin is not None) or (ymax is not None):
-                raise ValueError('can not use both "ypad" and "ymin"/"ymax" when setting axis range')
+            if (ymax is not None):
+                raise ValueError('can not use both "ypad" and "ymax" when setting axis range')
             if ypad < 0 or ypad > 1:
                 raise ValueError('"ypad" must be between 0 and 1')
             ylim[1] = ylim[1] / (1 - ypad)

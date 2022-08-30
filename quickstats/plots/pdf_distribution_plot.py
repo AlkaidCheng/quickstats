@@ -265,10 +265,22 @@ class PdfDistributionPlot(AbstractPlot):
             raise RuntimeError("cannot compare two distributions with different binnings")
         pdata_comp = {}
         pdata_comp['x'] = pdata_ref['x']
-        if pdata_tgt['yerr'] is not None:
-            raise RuntimeError("target distribution must be a pdf (i.e. no error information)")
-        pdata_comp['yerr'] = pdata_ref['yerr']
+        pdata_comp['yerr'] = 0
         pdata_comp['xerr'] = pdata_ref['xerr']
+        if pdata_ref['yerr'] is None:
+            if isinstance(pdata_tgt['yerr'], tuple):
+                yerr_ref = (np.zeros(pdata_ref['y'].shape), np.zeros(pdata_ref['y'].shape))
+            else:
+                yerr_ref = np.zeros(pdata_ref['y'].shape)
+        else:
+             yerr_ref = pdata_ref['yerr']
+        if pdata_tgt['yerr'] is None:
+            if isinstance(pdata_ref['yerr'], tuple):
+                yerr_tgt = (np.zeros(pdata_tgt['y'].shape), np.zeros(pdata_tgt['y'].shape))
+            else:
+                yerr_tgt = np.zeros(pdata_tgt['y'].shape)
+        else:
+             yerr_tgt = pdata_tgt['yerr']
         if mode == "ratio":
             vmode = 0
         elif mode in ["diff", "difference"]:
@@ -276,15 +288,21 @@ class PdfDistributionPlot(AbstractPlot):
         else:
             raise ValueError(f"unsupported mode \"{mode}\", choose between \"ratio\" and \"difference\"")
         if vmode == 0:
-            pdata_comp['y'] = pdata_ref['y'] / pdata_tgt['y']
-            if pdata_ref['yerr'] is not None:
-                if isinstance(pdata_ref['yerr'], tuple):
-                    pdata_comp['yerr'] = (pdata_ref['yerr'][0] / pdata_tgt['y'], 
-                                          pdata_ref['yerr'][1] / pdata_tgt['y'])
-                else:
-                    pdata_comp['yerr'] = pdata_ref['yerr'] / pdata_tgt['y']
+            pdata_comp['y'] = pdata_tgt['y'] / pdata_ref['y']
+            if isinstance(yerr_ref, tuple):
+                errlo = np.sqrt((yerr_ref[0]/pdata_ref['y'])**2 + (yerr_tgt[0]/pdata_tgt['y'])**2)
+                errhi = np.sqrt((yerr_ref[1]/pdata_ref['y'])**2 + (yerr_tgt[1]/pdata_tgt['y'])**2)
+                pdata_comp['yerr'] = (errlo, errhi)
+            else:
+                pdata_comp['yerr'] = np.sqrt((yerr_ref/pdata_ref['y'])**2 + (yerr_tgt/pdata_tgt['y'])**2)
         elif vmode == 1:
-            pdata_comp['y'] = pdata_ref['y'] - pdata_tgt['y']
+            pdata_comp['y'] = pdata_tgt['y'] - pdata_ref['y']
+            if isinstance(yerr_ref, tuple):
+                errlo = np.sqrt(yerr_ref[0]**2 + yerr_tgt[0]**2)
+                errhi = np.sqrt(yerr_ref[1]**2 + yerr_tgt[1]**2)
+                pdata_comp['yerr'] = (errlo, errhi)
+            else:
+                pdata_comp['yerr'] = np.sqrt(yerr_ref**2 + yerr_tgt**2)
             
         combined_options = combine_dict(plot_options)
         if combined_options.get('markersize', None) is None:
@@ -330,9 +348,9 @@ class PdfDistributionPlot(AbstractPlot):
                 ax.axhline(0, zorder=0, **ratio_linestyles)
         if not ylabel:
             if vmode == 0:
-                ylabel = "Data / Fit"
+                ylabel = "Fit / Data"
             elif vmode == 1:
-                ylabel = "Data - Fit"
+                ylabel = "Fit - Data"
             else:
                 ylabel = ""
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
@@ -374,7 +392,10 @@ class PdfDistributionPlot(AbstractPlot):
              logx:bool=False, logy:bool=False,
              blind_range:Optional[List[float]]=None,
              show_error:bool=True,
-             comparison_options:Optional[Union[Dict, List[Dict]]]=None):
+             comparison_options:Optional[Union[Dict, List[Dict]]]=None,
+             xmin:Optional[float]=None, xmax:Optional[float]=None,
+             ymin:Optional[float]=None, ymax:Optional[float]=None,
+             ypad:Optional[float]=None):
         
         if comparison_options is not None:
             ax, ax_ratio = self.draw_frame(ratio_frames, logx=logx, logy=logy,
@@ -419,6 +440,7 @@ class PdfDistributionPlot(AbstractPlot):
                     self.colors[name] = handle[0].get_color()
         
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
+        self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)  
         handles, labels = self.get_legend_handles_labels()
         ax.legend(handles, labels, **self.styles['legend'])
         

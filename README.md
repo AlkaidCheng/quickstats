@@ -18,17 +18,19 @@ To set up locally, make sure you have pyROOT 6.22+ installed (using conda is rec
 ```
 pip install quickstats
 ```
-### Important: First-time compilation
 
-To compile c++ dependencies, do this for first time use
-```
-quickstats compile
-```
 ### Installing pyROOT
 
 Simplest way to install pyROOT is via conda
 ```
 conda install -c conda-forge ROOT
+```
+
+## Important: First-time compilation
+
+To compile c++ dependencies, do this for first time use
+```
+quickstats compile
 ```
 
 # Command Line Tools
@@ -77,20 +79,69 @@ The following options are available
 quickstats plot_pulls --help
 ```
 
+## Likelihood Fit (Best-fit)
+```
+quickstats likelihood_fit --help
+```
+
 ## Run Likelihood Scan
 
 ```
 quickstats likelihood_scan --help
 ```
 
-## Inspect Workspace
-
-```
-quickstats inspect_ws --help
-```
-
 ## Asymptotic CLs Limit
 
 ```
 quickstats cls_limit --help
+```
+
+## CLs Limit Scan
+
+```
+quickstats limit_scan --help
+```
+
+
+## CLs Limit Scan
+
+```
+quickstats limit_scan --help
+```
+
+## Generate Asimov dataset
+```
+quickstats generate_standard_asimov --help
+```
+
+## Inspecting Workspace
+```
+quickstats inspect_workspace --help
+```
+
+## Creating Workspace from XML Cards
+```
+quickstats build_xml_ws --help
+```
+
+
+## Modiffy Workspace from XML Cards or Json Config
+```
+quickstats modify_ws --help
+```
+
+
+## Combine Workspace from XML Cards or Json Config
+```
+quickstats combine_ws --help
+```
+
+## Compare Workspaces
+```
+quickstats compare_ws --help
+```
+
+## Run Event Loop from Custom Config File
+```
+quickstats process_rfile --help
 ```

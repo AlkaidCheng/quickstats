@@ -103,12 +103,6 @@ quickstats limit_scan --help
 ```
 
 
-## CLs Limit Scan
-
-```
-quickstats limit_scan --help
-```
-
 ## Generate Asimov dataset
 ```
 quickstats generate_standard_asimov --help

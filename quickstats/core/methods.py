@@ -13,13 +13,15 @@ def compile_macros(macros:Optional[Union[str, List[str]]]=None):
             If str, it is a string containing comma delimited list of macro names to be compiled.
             If list of str, it is the list of macro names to be compiled.
     """
+    custom_list = True
     if macros is None:
         macros = get_all_macros()
+        custom_list = False
     elif isinstance(macros, str):
         macros = macros.split(',')
     from quickstats.utils.root_utils import compile_macro
     for macro in macros:
-        if (macro == "FlexibleInterpVarMkII") and (quickstats.root_version >= (6, 26, 0)):
+        if ((macro == "FlexibleInterpVarMkII") and (quickstats.root_version >= (6, 26, 0))) and (not custom_list):
             quickstats._PRINT_.info("INFO: Skip compiling macro \"FlexibleInterpVarMkII\" which is "
                                     "deprecated since ROOT 6.26/00")
             continue

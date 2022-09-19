@@ -195,8 +195,6 @@ def get_leaf_type_str(data):
         raise ValueError('cannot infer leaf type for {}'.format(data_type))
     return type_str
 
-        
-        
 def fill_branch(tree, values_dict):
     buffer = {}
     leaf_types = {}

@@ -2,10 +2,11 @@ from typing import Optional, Union, List, Dict, Callable
 
 import ROOT
 
-from quickstats import AbstractObject
+from quickstats import PathManager
+from quickstats.components import ROOTObject
 from quickstats.interface.root import RooRealVar
 
-class ComponentSource(AbstractObject):
+class ComponentSource(ROOTObject):
     
     """
 
@@ -32,16 +33,14 @@ class ComponentSource(AbstractObject):
         return self._observable
     
     @observable.setter
-    def observable(self, value:Union[RooRealVar, ROOT.RooRealVar]):
+    def observable(self, value:Union[RooRealVar, ROOT.RooRealVar, dict, str]):
         if value is None:
             self._observable = None
-        elif isinstance(value, ROOT.RooRealVar):
-            self._observable = RooRealVar(value)
         elif isinstance(value, RooRealVar):
             self._observable = value
         else:
-            raise ValueError("observable must be an instance of ROOT.RooRealVar or"
-                             "quickstats.interface.root.RooRealVar")
+            self._observable = RooRealVar()
+            self._observable.parse(value)
             
     @property
     def input_paths(self) -> PathManager:
@@ -57,12 +56,21 @@ class ComponentSource(AbstractObject):
             self._input_paths = PathManager(files=value)            
     
     def __init__(self, input_paths:Optional[Union[PathManager, str, List[str]]]=None,
-                 observable:Optional[RooRealVar]=None,
+                 observable:Optional[Union[RooRealVar, ROOT.RooRealVar, dict, str]]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
         
         self.input_paths  = input_paths
         self.observable   = observable
+    
+    def get_resolved_input_paths(self, **file_kwargs):
+        if self.input_paths is None:
+            raise RuntimeError("input path(s) not set")
+        full_paths = []
+        for name in self.input_paths.files:
+            path = self.input_paths.get_resolved_file(name, check_exist=True, **file_kwargs)
+            full_paths.append(path)
+        return full_paths
         
     def set_observable(self, observable:Union[RooRealVar, ROOT.RooRealVar]):
         self.observable = observable

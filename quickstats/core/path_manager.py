@@ -71,6 +71,8 @@ class PathManager:
         if files is None:
             new_files = {}
         else:
+            if isinstance(files, str):
+                files = [files]
             if isinstance(files, list):
                 files = {str(i):value for i, value in enumerate(files)}
             if not isinstance(files, dict):

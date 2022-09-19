@@ -1,4 +1,4 @@
-from typing import Optional, Dict, List
+from typing import Union, Optional, Dict, List
 
 import numpy as np
 
@@ -13,6 +13,21 @@ root_datatypes = ["bool", "Bool_t", "Byte_t", "char", "char*", "Char_t",
                   "unsigned short", "UShort_t"]
 
 uproot_datatypes = ["double", "float", "int", "int64_t", "char*", "int32_t", "uint64_t"]
+
+def get_default_library():
+    try:
+        import uproot
+        has_uproot = True
+        from packaging import version
+        uproot_version = uproot.__version__
+        if version.parse(uproot_version) < version.parse("4.2.0"):
+            print("WARNING: uproot version too old (<4.2.0), will switch to using ROOT instead")
+            has_uproot = False
+    except ImportError:
+        has_uproot = False
+    if has_uproot:
+        return "uproot"
+    return "root"
 
 def array2root(array_data:Dict[str, np.ndarray], fname:str, tree_name:str,
                library:str="auto", multithread:bool=True):
@@ -73,21 +88,6 @@ def uproot_get_standard_columns(uproot_tree):
     columns = list(typenames.keys())
     column_types = list(typenames.values())
     return np.array(columns)[np.where(np.isin(column_types, uproot_datatypes))]
-
-def get_default_library():
-    try:
-        import uproot
-        has_uproot = True
-        from packaging import version
-        uproot_version = uproot.__version__
-        if version.parse(uproot_version) < version.parse("4.2.0"):
-            print("WARNING: uproot version too old (<4.2.0), will switch to using ROOT instead")
-            has_uproot = False
-    except ImportError:
-        has_uproot = False
-    if has_uproot:
-        return "uproot"
-    return "root"
     
 def root2numpy(filename:str, treename:str, columns:List[str]=None,
                remove_non_standard_types:bool=True, library:str="auto"):
@@ -151,3 +151,21 @@ def root2dataframe(filename:str, treename:str, columns:List[str]=None,
             else:
                 columns = [column for column in columns if column in standard_columns]
         return f[treename].arrays(columns, library="pd")
+
+def root2rdataset(filename:Union[str, List[str], "quickstats.PathManager"], treename:str,
+                  observable:Union[str, dict, "ROOT.RooRealVar",
+                                   "quickstats.interface.root.RooRealVar"],
+                  weight_name:Optional[str]=None,
+                  dataset_name:str="obsData"):
+    from quickstats.components.modelling import TreeDataSource
+    source = TreeDataSource(treename, filename, observable, weight_name)
+    dataset = source.construct_dataset(dataset_name)
+    return dataset
+
+def rdataset2numpy(dataset:"ROOT.RooDataSet"):
+    from quickstats.interface.root import RooDataSet
+    return RooDataSet.to_numpy(dataset)
+
+def rdataset2dataframe(dataset:"ROOT.RooDataSet"):
+    from quickstats.interface.root import RooDataSet
+    return RooDataSet.to_pandas(dataset)

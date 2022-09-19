@@ -167,7 +167,7 @@ class MultiClassBoundaryTree:
                     _sublabel = f"{class_name}_{branch_index}"
                 else:
                     _sublabel = f"{sublabel}_{class_name}_{branch_index}"            
-                iter_branch_sig(sub_branch, _sublabel, temp_result)
+                MultiClassBoundaryTree.iter_branch_sig(sub_branch, _sublabel, temp_result)
         return temp_result
     
     def get_significance_summary(self):

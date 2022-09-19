@@ -12,11 +12,12 @@ import numpy as np
 import ROOT
 
 import quickstats
-from quickstats import semistaticmethod, AbstractObject
+from quickstats import semistaticmethod
+from quickstats.components import ROOTObject
 from quickstats.utils.root_utils import load_macro, is_corrupt
 from quickstats.utils.common_utils import combine_dict, execute_multi_tasks
 
-class SignalModelling(AbstractObject):
+class SignalModelling(ROOTObject):
     
     _DEFAULT_FIT_OPTION_ = {
         'print_level': -1,
@@ -40,7 +41,10 @@ class SignalModelling(AbstractObject):
         'styles': None,
         "xlabel": None,
         "ylabel": "Events / ({bin_width:.2f})",
-        "annotations": None
+        "annotations": None,
+        "label_map": {
+            "pdf": "fit"
+        }
     }
 
     _EXTERNAL_PDF_ = ['RooTwoSidedCBShape']
@@ -50,6 +54,16 @@ class SignalModelling(AbstractObject):
         'ExpGaussExp': 'RooExpGaussExpShape',
         'Exp': 'RooExponential',
         'Bukin': 'RooBukinPdf'
+    }
+    
+    _DEFAULT_ROOT_CONFIG_ = {
+        "SetBatch" : True,
+        "TH1Sumw2" : True
+    }
+    
+    _REQUIRE_CONFIG_ = {
+        "ROOT"  : True,
+        "RooFit": True
     }
     
     @property
@@ -72,9 +86,18 @@ class SignalModelling(AbstractObject):
                  functional_form:Union[str, Callable],
                  param_templates:Optional[Callable]=None,
                  weight:str="weight", n_bins:Optional[int]=None,
-                 fit_options:Optional[Dict]=None, plot_options:Optional[Dict]=None,
+                 fit_options:Optional[Dict]=None,
+                 plot_options:Optional[Dict]=None,
                  verbosity:str="INFO"):
-        super().__init__(verbosity=verbosity)
+        """
+        Modelling of a data distribution by a simple analytic function.
+        
+        Parameters:
+            observable: str
+                Name of observable.
+        """
+        self._fit_options  = self._DEFAULT_FIT_OPTION_
+        self._plot_options = self._DEFAULT_PLOT_OPTION_
         _fit_options = {
             'observable': observable,
             'functional_form': functional_form,
@@ -82,25 +105,16 @@ class SignalModelling(AbstractObject):
             'range': fit_range,
             'n_bins': n_bins
         }
-        self._fit_options = combine_dict(self._DEFAULT_FIT_OPTION_)
-        self._plot_options = combine_dict(self._DEFAULT_PLOT_OPTION_, plot_options)
-        self.update_fit_options(_fit_options)
+        fit_options = combine_dict(_fit_options, fit_options)
         self.update_fit_options(fit_options)
-        self._param_templates = param_templates
-        self._model_class = None
-        self.initialize()
-        
-    def initialize(self):
-        ROOT.gROOT.SetBatch(True)
-        self.configure_default_fit_options(self.fit_options['print_level'])
-        ROOT.TH1.SetDefaultSumw2(True)
-        functional_form = self.fit_options['functional_form']
-        self._model_class = self.get_model_class(functional_form)
-        if self.param_templates is None:
-            if isinstance(functional_form, str):
-                self._param_templates = self.get_param_templates(functional_form)
-            else:
-                raise RuntimeError("missing parameter templates definition")        
+        self.update_plot_options(plot_options)
+        self.set_param_templates(param_templates)
+        self.set_functional_form(functional_form)
+        roofit_config = {
+            "MinimizerPrintLevel": self.fit_options.get("print_level", -1)
+        }
+        super().__init__(roofit_config=roofit_config,
+                         verbosity=verbosity)      
         
     def update_fit_options(self, options:Optional[Dict]=None):
         self._fit_options = combine_dict(self._fit_options, options)
@@ -111,11 +125,14 @@ class SignalModelling(AbstractObject):
     def set_param_templates(self, param_templates:Callable):
         self._param_templates = param_templates
         
-    @semistaticmethod
-    def load_extension(self, name:str):
-        result = load_macro(name)
-        if (result is not None) and hasattr(ROOT, name):
-            self.stdout.info(f'INFO: Loaded extension module "{name}"')
+    def set_functional_form(self, functional_form:Union[str, Callable]):
+        self._model_class = self.get_model_class(functional_form)
+        if self.param_templates is None:
+            if isinstance(functional_form, str):
+                param_templates = self.get_param_templates(functional_form)
+                self.set_param_templates(param_templates)
+            else:
+                raise RuntimeError("missing parameter templates definition")
                 
     @semistaticmethod
     def get_model_class(self, name:Union[str, Callable]):
@@ -138,16 +155,6 @@ class SignalModelling(AbstractObject):
             return name
         from quickstats.components.model_param_templates import get_param_templates
         return get_param_templates(name)
-    
-    @staticmethod
-    def configure_default_fit_options(print_level:int=-1):
-        ROOT.Math.MinimizerOptions.SetDefaultPrintLevel(print_level)
-        ROOT.RooMsgService.instance().getStream(1).removeTopic(ROOT.RooFit.NumIntegration)
-        ROOT.RooMsgService.instance().getStream(1).removeTopic(ROOT.RooFit.Fitting)
-        ROOT.RooMsgService.instance().getStream(1).removeTopic(ROOT.RooFit.Minimization)
-        ROOT.RooMsgService.instance().getStream(1).removeTopic(ROOT.RooFit.InputArguments)
-        ROOT.RooMsgService.instance().getStream(1).removeTopic(ROOT.RooFit.Eval)
-        ROOT.RooMsgService.instance().setGlobalKillBelow(ROOT.RooFit.ERROR)
 
     def sanity_check(self):
         if self.model_class is None:
@@ -333,9 +340,10 @@ class SignalModelling(AbstractObject):
         param_summary = {}
         for name in variables:
             param_summary[name] = {
-                'value': variables[name].getVal(),
+                'value'  : variables[name].getVal(),
                 'errorhi': variables[name].getErrorHi(),
-                'errorlo': variables[name].getErrorLo()
+                'errorlo': variables[name].getErrorLo(),
+                'error'  : variables[name].getError()
             }
         return param_summary
 
@@ -407,9 +415,10 @@ class SignalModelling(AbstractObject):
                 "xlabel": plot_options['xlabel'],
                 "ylabel": plot_options['ylabel'],
                 "plot_comparison" : plot_options['plot_comparison'],
-                "comparison_mode" : plot_options['comparison_mode'],
+                "comparison_kwargs" : plot_options['comparison_kwargs'],
                 "styles" : plot_options['styles'],
-                "annotations": plot_options['annotations']
+                "annotations": plot_options['annotations'],
+                "label_map": plot_options['label_map']
             }
             if plot_options['show_params']:
                 kwargs["param_data"] = param_data
@@ -439,7 +448,7 @@ class SignalModelling(AbstractObject):
     @staticmethod
     def export_hist_data(data:ROOT.RooDataSet, pdf:ROOT.RooAbsPdf, observable:ROOT.RooRealVar,
                          bin_range:Optional[List]=None, n_bins_data:Optional[int]=None,
-                         n_bins_pdf:Optional[int]=1000, bin_error:bool=False):
+                         n_bins_pdf:Optional[int]=1000, bin_error:bool=True):
         if bin_range is None:
             bin_range = observable.getRange()
             bin_range = [bin_range.first, bin_range.second]
@@ -458,7 +467,8 @@ class SignalModelling(AbstractObject):
                                                          binning_data)
         from quickstats.interface.root import TH1
         if bin_error:
-            bin_errors = TH1.GetPoissonError(h_data.bin_content)
+            #bin_errors = TH1.GetPoissonError(h_data.bin_content)
+            bin_errors = {"lo": h_data.bin_error, "hi": h_data.bin_error}
         else:
             size = len(h_data.bin_content)
             bin_errors = {"lo": np.zeros(size), "hi": np.zeros(size)}
@@ -499,13 +509,11 @@ class SignalModelling(AbstractObject):
     @semistaticmethod
     def create_plot(self, data, outname:str, xlabel:Optional[str]=None,
                     ylabel:Optional[str]=None, param_data:Optional[Dict]=None,
+                    label_map:Optional[Dict]=None,
                     stat_data:Optional[Dict]=None, plot_comparison:bool=True,
-                    comparison_mode:str="difference", styles:Optional[Dict]=None,
+                    comparison_kwargs:Optional[Dict]=None, styles:Optional[Dict]=None,
                     annotations:Optional[List]=None):
         from quickstats.plots import PdfDistributionPlot
-        label_map = {
-            "pdf": "fit"
-        }
         plotter = PdfDistributionPlot(data, label_map=label_map, styles=styles)
         annotation = {}
         if param_data is not None:
@@ -518,8 +526,10 @@ class SignalModelling(AbstractObject):
             comparison_options = {
                 "reference": "data",
                 "target": "pdf_data_binning",
-                "mode": comparison_mode
+                "mode": "difference"
             }
+            if comparison_kwargs is not None:
+                comparison_options = combine_dict(comparison_options, comparison_kwargs)
         else:
             comparison_options = None
         if (ylabel is not None) and "bin_width" in ylabel:
@@ -529,7 +539,7 @@ class SignalModelling(AbstractObject):
             bin_width = bin_width[0]
             ylabel = ylabel.format(bin_width=bin_width)
             
-        if isinstance(annotations, dict):
+        if isinstance(annotations, dict):       
             plotter.add_annotation(**annotations)
         elif isinstance(annotations, list):
             for annotation in annotations:

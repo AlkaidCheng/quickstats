@@ -49,7 +49,8 @@ class PdfDistributionPlot(AbstractPlot):
         }        
     }
     
-    def __init__(self, collective_data:Dict, blind_range:Optional[List[float]]=None,
+    def __init__(self, collective_data:Dict,
+                 blind_range:Optional[List[float]]=None,
                  plot_options:Optional[Dict]=None,
                  scale_map:Optional[Dict]=None,
                  label_map:Optional[Dict]=None,
@@ -323,7 +324,6 @@ class PdfDistributionPlot(AbstractPlot):
             
         if not show_error:
             error_format = None
-            
         handle = self._draw_data(ax, x, y, xerr, yerr,
                                  plot_options=combined_options,
                                  error_format=error_format,
@@ -358,7 +358,7 @@ class PdfDistributionPlot(AbstractPlot):
     
     def set_annotation(self, params:Optional[Dict]=None,
                        stats:Optional[Dict]=None,
-                       val_fmt:str="{:.3f}",
+                       val_fmt:str="{:.2f}",
                        **styles):
         text = ""
         if params:
@@ -438,7 +438,7 @@ class PdfDistributionPlot(AbstractPlot):
                     self.colors[name] = handle.get_color()
                 else:
                     self.colors[name] = handle[0].get_color()
-        
+
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)  
         handles, labels = self.get_legend_handles_labels()
@@ -453,9 +453,12 @@ class PdfDistributionPlot(AbstractPlot):
                 mode      = options.get('mode', "ratio")
                 ylabel    = options.get('label', "")
                 labelsize = options.get('labelsize', None)
+                styles    = options.get('styles', {})
                 draw_ratio_line = options.get('draw_ratio_line', True)
                 plot_options = self.plot_options.get(reference, {})
-                plot_options['color'] = self.colors[reference]
+                if ('color' not in plot_options) and (target in self.colors):
+                    plot_options['color'] = self.colors[target]
+                plot_options.update(styles)
                 if (reference not in self.error_options) or \
                    (self.error_options[reference]["display_format"] is None):
                     error_format = None
@@ -487,3 +490,31 @@ class PdfDistributionPlot(AbstractPlot):
             return ax, ax_ratio
         
         return ax
+
+    @classmethod
+    def from_roofit_data(cls, data:"ROOT.RooDataSet",
+                         pdf:Optional["ROOT.RooAbsPdf"]=None,
+                         observable:Optional["ROOT.RooRealVar"]=None,
+                         bin_range:Optional[List]=None,
+                         bin_error:bool=True,
+                         n_bins_data:Optional[int]=None,
+                         n_bins_pdf:Optional[int]=1000,
+                         blind_range:Optional[List[float]]=None,
+                         label_map:Optional[Dict]=None,
+                         color_cycle:Optional[Dict]=None,
+                         styles:Optional[Union[Dict, str]]=None,
+                         analysis_label_options:Optional[Union[Dict, str]]=None,
+                         figure_index:Optional[int]=None,
+                         config:Optional[Dict]=None):
+        from quickstats.utils.roofit_utils import export_hist_data
+        hist_data = export_hist_data(data, pdf,
+                                     observable=observable,
+                                     bin_range=bin_range,
+                                     bin_error=bin_error,
+                                     n_bins_data=n_bins_data,
+                                     n_bins_pdf=n_bins_pdf)
+        plotter = cls(hist_data, blind_range=blind_range,
+                      label_map=label_map, color_cycle=color_cycle,
+                      styles=styles, analysis_label_options=analysis_label_options,
+                      figure_index=figure_index, config=config)
+        return plotter

@@ -281,6 +281,7 @@ def format_axis_ticks(ax, x_axis=True, y_axis=True, major_length:int=16, minor_l
     # update the offset text
     if plt.gca().__class__.__name__ != "AxesSubplot":
         plt.tight_layout()
+        
     if ax.xaxis.get_offset_text().get_text():
         ax.xaxis.get_offset_text().set_fontsize(offsetlabelsize)
         ax.xaxis.labelpad = ax.xaxis.labelpad + ax.xaxis.get_offset_text().get_fontsize()

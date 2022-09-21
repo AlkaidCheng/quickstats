@@ -9,7 +9,6 @@ import inspect
 import datetime
 import functools
 import collections.abc
-from itertools import chain
 
 import numpy as np
 

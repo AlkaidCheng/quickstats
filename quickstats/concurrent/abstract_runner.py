@@ -53,16 +53,14 @@ class AbstractRunner(AbstractObject):
         log_path = kwargs.get("log_path", None)
         if (outname and self.config['save_log']) and (not log_path):
             log_path = os.path.splitext(outname)[0] + ".log"
-        import multiprocessing
-        current_process = multiprocessing.current_process()
-        self.stdout.info(f"STAGE1: {current_process.name} {current_process.pid} {current_process.is_alive()}")
         if self.config['save_log']:
             with standard_log(log_path) as logger:
                 result = self._run_instance(**kwargs)
         else:
             result = self._run_instance(**kwargs)
-        self.stdout.info(f"STAGE2: {current_process.name} {current_process.pid} {current_process.is_alive()}")
+            
         self._end_of_instance_cleanup()
+        
         return result
         
     def run_batch(self, argument_list, auxiliary_args:Optional[Dict]=None):

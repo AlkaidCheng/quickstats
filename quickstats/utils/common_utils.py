@@ -9,6 +9,7 @@ import inspect
 import datetime
 import functools
 import collections.abc
+from itertools import chain
 
 import numpy as np
 
@@ -21,9 +22,10 @@ def get_cpu_count():
 def parallel_run(func, *iterables, max_workers):
     from concurrent.futures  import ProcessPoolExecutor
     with ProcessPoolExecutor(max_workers) as executor:
-        result = executor.map(func, *iterables)
-
-    return [i for i in result]
+        results = []
+        for result in executor.map(func, *iterables):
+            results.append(result)
+    return results
 
 def execute_multi_tasks(func, *iterables, parallel):
     if parallel == 0:

@@ -39,9 +39,11 @@ class AbstractRunner(AbstractObject):
     def _cached_return(self, outname:str):
         raise NotImplementedError
         
+    def _end_of_instance_cleanup(self):
+        pass
+        
     def run_instance(self, kwargs:Dict[str, Any]):
         self._prerun_instance(**kwargs)
-        
         outname = kwargs.get("outname", None)
         
         if outname and (self.config['cache'] and os.path.exists(outname) and is_valid_file(outname)):
@@ -51,12 +53,17 @@ class AbstractRunner(AbstractObject):
         log_path = kwargs.get("log_path", None)
         if (outname and self.config['save_log']) and (not log_path):
             log_path = os.path.splitext(outname)[0] + ".log"
-        
+        import multiprocessing
+        current_process = multiprocessing.current_process()
+        self.stdout.info(f"STAGE1: {current_process.name} {current_process.pid} {current_process.is_alive()}")
         if self.config['save_log']:
             with standard_log(log_path) as logger:
-                return self._run_instance(**kwargs)
+                result = self._run_instance(**kwargs)
         else:
-            return self._run_instance(**kwargs)
+            result = self._run_instance(**kwargs)
+        self.stdout.info(f"STAGE2: {current_process.name} {current_process.pid} {current_process.is_alive()}")
+        self._end_of_instance_cleanup()
+        return result
         
     def run_batch(self, argument_list, auxiliary_args:Optional[Dict]=None):
         parallel = self.config['parallel']

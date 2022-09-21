@@ -203,7 +203,7 @@ class DataModelling(ROOTObject):
             canvas = ROOT.TCanvas(uuid.uuid4().hex)
             observable_config = {
                 'name'        : fit_options['observable'],
-                'value_range' : fit_options['range'],
+                'range'       : fit_options['range'],
                 'n_bins'      : fit_options['n_bins']
             }
             data_source = TreeDataSource(tree_name, filename,

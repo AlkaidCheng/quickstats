@@ -1,4 +1,5 @@
 from .decorators import *
+from .methods import *
 from .abstract_object import AbstractObject
 from .enums import GeneralEnum, DescriptiveEnum
 from .virtual_trees import TVirtualNode, TVirtualTree

@@ -5,12 +5,12 @@ from quickstats.maths.numerics import get_proper_ranges
 class RooRealVar:
     
     @property
-    def value_range(self):
-        return self._value_range
+    def range(self):
+        return self._range
     
-    @value_range.setter
-    def value_range(self, value:Optional[List[float]]=None):
-        self._value_range = self._parse_value_range(value, self.value)
+    @range.setter
+    def range(self, value:Optional[List[float]]=None):
+        self._range = self._parse_value_range(value, self.value)
    
     @property
     def named_ranges(self):
@@ -29,7 +29,7 @@ class RooRealVar:
             self.value  = None
             self.n_bins = None
             self.unit   = None
-            self.value_range  = None
+            self.range  = None
             self.named_ranges = None
         
     def parse(self, obj:Union[str, Dict, "ROOT.RooRealVar"]):
@@ -39,7 +39,7 @@ class RooRealVar:
             self.name = obj["name"]
             self.title = obj.get("title", None)
             self.value = obj.get("value", None)
-            self.value_range = obj.get("value_range", None)
+            self.range = obj.get("range", None)
             self.named_ranges = obj.get("named_ranges", None)
             self.n_bins = obj.get("n_bins", None)
             self.unit = obj.get("unit", None)
@@ -53,7 +53,7 @@ class RooRealVar:
             self.n_bins = obj.getBins()
             self.unit   = obj.getUnit()
             _range = obj.getRange()
-            self.value_range = [_range[0], _range[1]]
+            self.range = [_range[0], _range[1]]
             named_ranges = {}
             for name in obj.getBinningNames():
                 if str(name) == "":
@@ -83,7 +83,7 @@ class RooRealVar:
     @classmethod
     def create(cls, name:str, title:Optional[str]=None,
                value:Optional[float]=None,
-               value_range:Optional[List[float]]=None,
+               range:Optional[List[float]]=None,
                named_ranges:Optional[Dict[str, List[float]]]=None,
                n_bins:Optional[int]=None, unit:Optional[str]=None):
         instance = cls()
@@ -91,7 +91,7 @@ class RooRealVar:
                     "name" : name,
                    "title" : title,
                    "value" : value,
-             "value_range" : value_range,
+                   "range" : range,
             "named_ranges" : named_ranges,
                   "n_bins" : n_bins,
                     "unit" : unit
@@ -111,13 +111,13 @@ class RooRealVar:
         else:
             title = self.name
         
-        if (self.value is not None) and (self.value_range is not None):
+        if (self.value is not None) and (self.range is not None):
             variable = ROOT.RooRealVar(self.name, title, self.value,
-                                       self.value_range[0], self.value_range[1])
-        elif (self.value is None) and (self.value_range is not None):
+                                       self.range[0], self.range[1])
+        elif (self.value is None) and (self.range is not None):
             variable = ROOT.RooRealVar(self.name, title,
-                                       self.value_range[0], self.value_range[1])
-        elif (self.value is not None) and (self.value_range is None):
+                                       self.range[0], self.range[1])
+        elif (self.value is not None) and (self.range is None):
             variable = ROOT.RooRealVar(self.name, title, self.value)
         else:
             variable = ROOT.RooRealVar(self.name, title, 0.)

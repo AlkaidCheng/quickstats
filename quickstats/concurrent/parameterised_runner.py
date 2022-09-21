@@ -89,3 +89,7 @@ class ParameterisedRunner(AbstractRunner):
     def run(self):
         kwarg_set, auxiliary_args = self.prepare_task_inputs()
         return self.run_batch(kwarg_set, auxiliary_args=auxiliary_args)
+    
+    def _end_of_instance_cleanup(self):
+        import ROOT
+        ROOT.gROOT.CloseFiles()

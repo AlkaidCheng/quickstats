@@ -89,18 +89,15 @@ def uproot_get_standard_columns(uproot_tree):
     column_types = list(typenames.values())
     return np.array(columns)[np.where(np.isin(column_types, uproot_datatypes))]
     
-def root2numpy(filename:str, treename:str, columns:List[str]=None,
-               remove_non_standard_types:bool=True, library:str="auto"):
+def root2numpy(filename:Union[str, List[str]], treename:str, columns:List[str]=None,
+               cut:Optional[str]=None, remove_non_standard_types:bool=True, library:str="auto"):
     if library.lower() == "auto":
         library = get_default_library()
     if library.lower() == "root":
-        from quickstats.interface.root import TFile
-        rfile = TFile._open(filename)
-        tree  = rfile.Get(treename)
         import ROOT
-        if (not tree) or (not isinstance(tree, ROOT.TTree)):
-            raise RuntimeError(f'no TTree with name "{treename}" was found')
-        rdf = ROOT.RDataFrame(tree)
+        rdf = ROOT.RDataFrame(treename, filename)
+        if cut is not None:
+            rdf = rdf.Filter(cut)
         if (columns is None) and (not remove_non_standard_types):
             return rdf.AsNumpy()
         else:
@@ -119,38 +116,74 @@ def root2numpy(filename:str, treename:str, columns:List[str]=None,
             return rdf.AsNumpy(list(columns))
     elif library.lower() == "uproot":
         import uproot
-        f = uproot.open(filename)
-        t = f[treename]
-        if remove_non_standard_types:
-            standard_columns = uproot_get_standard_columns(t)
-            if columns is None:
-                columns = standard_columns
+        if isinstance(filename, str):
+            f = uproot.open(filename)
+            t = f[treename]
+            if remove_non_standard_types:
+                standard_columns = uproot_get_standard_columns(t)
+                if columns is None:
+                    columns = standard_columns
+                else:
+                    columns = [column for column in columns if column in standard_columns]
+            return f[treename].arrays(columns, library="numpy", cut=cut)
+        else:
+            # iterate over multiple files
+            files = {f:treename for f in filename}
+            if remove_non_standard_types:
+                filter_typename = list(uproot_datatypes)
             else:
-                columns = [column for column in columns if column in standard_columns]
-        return f[treename].arrays(columns, library="numpy")    
+                filter_typename = None
+            result = {}
+            for batch in uproot.iterate(files, expressions=columns,
+                                        filter_typename=filter_typename,
+                                        cut=cut, library="numpy"):
+                for column in batch:
+                    if column not in result:
+                        result[column] = batch[column]
+                    else:
+                        result[column] = np.concatenate([result[column], batch[column]])
+            return result
     else:
         raise RuntimeError(f'unknown library "{library}" for root data conversion')
         
-def root2dataframe(filename:str, treename:str, columns:List[str]=None,
-                   remove_non_standard_types:bool=True, library:str="auto"):
+def root2dataframe(filename:Union[str, List[str]], treename:str, columns:List[str]=None,
+                   cut:Optional[str]=None, remove_non_standard_types:bool=True, library:str="auto"):
     if library.lower() == "auto":
         library = get_default_library()
     if library.lower() == "root":
-        numpy_data = root2numpy(filename, treename, columns=columns,
+        numpy_data = root2numpy(filename, treename, columns=columns, cut=cut,
                                 remove_non_standard_types=remove_non_standard_types)
         import pandas as pd
         return pd.DataFrame(numpy_data)
     elif library.lower() == "uproot":
         import uproot
-        f = uproot.open(filename)
-        t = f[treename]
-        if remove_non_standard_types:
-            standard_columns = uproot_get_standard_columns(t)
-            if columns is None:
-                columns = standard_columns
+        if isinstance(filename, str):
+            f = uproot.open(filename)
+            t = f[treename]
+            if remove_non_standard_types:
+                standard_columns = uproot_get_standard_columns(t)
+                if columns is None:
+                    columns = standard_columns
+                else:
+                    columns = [column for column in columns if column in standard_columns]
+            return f[treename].arrays(columns, library="pandas")
+        else:
+            import pandas as pd
+            # iterate over multiple files
+            files = {f:treename for f in filename}
+            if remove_non_standard_types:
+                filter_typename = list(uproot_datatypes)
             else:
-                columns = [column for column in columns if column in standard_columns]
-        return f[treename].arrays(columns, library="pd")
+                filter_typename = None
+            result = None
+            for batch in uproot.iterate(files, expressions=columns,
+                                        filter_typename=filter_typename,
+                                        cut=cut, library="pandas"):
+                if result is None:
+                    result = batch
+                else:
+                    result = pd.concat([result, batch])
+            return result
 
 def root2rdataset(filename:Union[str, List[str], "quickstats.PathManager"], treename:str,
                   observable:Union[str, dict, "ROOT.RooRealVar",
@@ -169,3 +202,10 @@ def rdataset2numpy(dataset:"ROOT.RooDataSet"):
 def rdataset2dataframe(dataset:"ROOT.RooDataSet"):
     from quickstats.interface.root import RooDataSet
     return RooDataSet.to_pandas(dataset)
+
+def rdataset2hist(dataset:"ROOT.RooDataSet"):
+    pass
+
+def root2hist(filename:Union[str, List[str]], treename:str,
+              column:str, bins:int=10, range:List[float]=None, weight_column:Optional[str]=None):
+    pass

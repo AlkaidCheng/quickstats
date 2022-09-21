@@ -69,3 +69,9 @@ def load_corelib():
         from quickstats.utils.root_utils import load_macro
         load_macro("QuickStatsCore")
         quickstats.corelib_loaded = True
+        
+def load_processor_methods():
+    from quickstats.components.processors.builtin_methods import BUILTIN_METHODS
+    from quickstats.utils.root_utils import declare_expression
+    for name, definition in BUILTIN_METHODS.items():
+        declare_expression(definition, name)    

@@ -265,9 +265,11 @@ class ExtendedModel(AbstractObject):
             if not data_names:
                 raise RuntimeError(f"no datasets found in the workspace: {ws_name}")
             self.data_name = data_names[0]
-        data = ws.data(self.data_name)
+        #data = ws.data(self.data_name)
+        data = [i for i in ws.allData() if i.GetName() == self.data_name]
         if not data:
             raise RuntimeError(f'failed to load dataset \"{self.data_name}\"')
+        data = data[0]
         self.stdout.info('INFO: Loaded dataset "{}" from workspace'.format(data.GetName()))
                 
         # load nuisance parameters

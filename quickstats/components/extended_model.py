@@ -1,921 +1,1703 @@
-###############################################################################
-### This is a reimplementation of workspaceCombiner library in python
-### original author: Hongtao Yang
-###############################################################################
+##################################################################################################
+# Based on https://gitlab.cern.ch/atlas-physics/stat/tools/StatisticsTools
+# Author: Alkaid Cheng
+# Email: chi.lung.cheng@cern.ch
+##################################################################################################
 import os
-import re
-import json
-import time
-from typing import Optional, Union, List, Dict
+import sys
+import copy
+import math
+import fnmatch
+from typing import List, Optional, Union, Dict, Set, Tuple
 
 import numpy as np
 
 import ROOT
+from ROOT.RooPrintable import (kName, kClassName, kValue, kArgs, kExtras, kAddress,
+                               kTitle, kCollectionHeader, kSingleLine)
 
 import quickstats
-from quickstats import semistaticmethod, Timer, AbstractObject, GeneralEnum
-from quickstats.components import ExtendedModel
-from quickstats.utils.io import Verbosity
-from quickstats.utils.root_utils import load_macro, get_macro_dir
-from quickstats.utils.common_utils import format_delimiter_enclosed_text, remove_list_duplicates
-from quickstats.maths.numerics import is_float, pretty_value
-from quickstats.components.basics import WSArgument
-from quickstats.components.workspaces import XMLWSBase, WSObjectType, AsimovHandler
+from quickstats import semistaticmethod, AbstractObject
+from quickstats.maths.numerics import is_integer, pretty_value, get_bins_given_edges, array_issubset
+from quickstats.utils.root_utils import load_macro
+from quickstats.utils.common_utils import str_list_filter
+from quickstats.utils.roofit_utils import (get_variable_attributes, variable_collection_to_dataframe,
+                                           get_relevant_components)
+from quickstats.interface.root import TH1, RooDataSet, RooArgSet, RooMsgService
+from quickstats.interface.root import roofit_extension as rf_ext
+from quickstats.interface.root.roofit_extension import get_str_data
+from quickstats.components.basics import WSArgument, SetValueMode
 
-class ModifierAction(GeneralEnum):
-    NORMAL     = 0
-    CONSTRAINT = 1
+class ExtendedModel(AbstractObject):
     
-class XMLWSModifier(XMLWSBase):
+    _DEFAULT_CONSTR_CLS_ = ["RooGaussian", "RooLognormal", "RooGamma", "RooPoisson", "RooBifurGauss"]
     
-    def __init__(self, source:Union[str, Dict], basedir:Optional[str]=None,
-                 minimizer_config:Optional[Dict]=None,
-                 unlimited_stack:bool=True,
-                 verbosity:Optional[Union[int, str]]="INFO"):
-        super().__init__(source=source, basedir=basedir,
-                         unlimited_stack=unlimited_stack,
-                         verbosity=verbosity)
-        self.minimizer_config = minimizer_config
-        self.load_extension()
-        self.initialize(source=source)
+    _DEFAULT_NAMES_ = {
+        'conditional_globs': 'conditionalGlobs_{mu}',
+        'conditional_nuis': 'conditionalNuis_{mu}',
+        'nominal_globs': 'nominalGlobs',
+        'nominal_nuis': 'nominalNuis',
+        'nominal_vars': 'nominalVars',
+        'weight': 'weightVar',
+        'dataset_args': 'obsAndWeight',
+        'asimov': 'asimovData_{mu}',
+        'asimov_no_poi': 'asimovData',
+        'channel_asimov': 'combAsimovData_{label}',
+        'nll_snapshot': '{nll_name}_{mu}',
+        'range_sideband_low': 'SBLo',
+        'range_blind': 'Blind',
+        'range_sideband_high': 'SBHi'
+    }
+    
+    _DEFAULT_CONTENT_ = {
+        WSArgument.PDF: kClassName|kName|kArgs,
+        WSArgument.FUNCTION: kClassName|kName|kArgs
+    }
+    
+    def __init__(self, fname:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None,
+                 data_name:Optional[str]="combData", snapshot_name:Optional[Union[List[str], str]]=None,
+                 binned_likelihood:bool=True, tag_as_measurement:Optional[str]=None,
+                 fix_cache:bool=True, fix_multi:bool=True, interpolation_code:int=-1,
+                 load_extension:bool=True, verbosity:Optional[Union[int, str]]="INFO"):
+        super().__init__(verbosity=verbosity)
+        self.fname = fname
+        self.ws_name = ws_name
+        self.mc_name = mc_name
+        self.data_name = data_name
+        self.initial_snapshots = snapshot_name
+        self.binned_likelihood = binned_likelihood
+        self.tag_as_measurement = tag_as_measurement
+        self.fix_cache = fix_cache
+        self.fix_multi = fix_multi
+        self.interpolation_code = interpolation_code
         
-    def initialize(self, source:Union[str, Dict]):
-        self.config = None
-        self.actions = {
-            'map': [],
-            'define': [],
-            'redefine': [],
-            'asimov': [],
-            'constraint': [],
-            'add_product_terms': {},
-            'add_syst': []
-        }
-        self.actions['rename'] = {
-            'workspace'   : {},
-            'model_config': {},
-            'dataset'     : {},
-            'variable'    : {}
-        }
-        if isinstance(source, str):
-            ext = os.path.splitext(source)[-1]
-            if ext == ".xml":
-                self.parse_config_xml(source)
-            elif ext == ".json":
-                self.parse_config_json(source)
-            else:
-                raise ValueError(f"unsupported file format: {ext}")
-        elif isinstance(source, dict):
-            self.parse_config_dict(source)
+        quickstats.load_corelib()
+        if load_extension:
+            self.load_extension()
+        
+        self.initialize()
+  
+    @property
+    def file(self):
+        return self._file
+    @property
+    def workspace(self):
+        return self._workspace
+    @property
+    def model_config(self):
+        return self._model_config
+    @property
+    def pdf(self):
+        return self._pdf
+    @property
+    def data(self):
+        return self._data
+    @property
+    def nuisance_parameters(self):
+        return self._nuisance_parameters
+    @property
+    def global_observables(self):
+        return self._global_observables
+    @property
+    def pois(self):
+        return self._pois
+    @property
+    def observables(self):
+        return self._observables
+    @property
+    def category(self):
+        return self._category
+    @property
+    def floating_auxiliary_variables(self):
+        return self._floating_auxiliary_variables
+    """
+    @property
+    def data_cat(self):
+        return self._data_cat
+    """
+    @property
+    def initial_snapshots(self):
+        return self._initial_snapshots
+    
+    @initial_snapshots.setter
+    def initial_snapshots(self, val):
+        if val is None:
+            self._initial_snapshots = []
+        elif isinstance(val, str):
+            self._initial_snapshots = [s.strip() for s in val.split(',') if s]
+        elif isinstance(val, list):
+            self._initial_snapshots = val
         else:
-            raise ValueError(f"invalid input format: {source}")
-        if len(self.actions['add_product_terms']) > 0:
-            if (quickstats.root_version < (6, 26, 0)):
-                raise RuntimeError("\"add product terms\" is only supported after ROOT 6.26")
-            
-    def parse_config_dict(self, source:Dict):
-        _actions = source.pop("actions", {})
-        config = {
-            "input_file"         : source.pop("input_file"),
-            "output_file"        : source.pop("output_file"),
-            "model_name"         : source.pop("model_name", None),
-            "workspace_name"     : source.pop("workspace_name", None),
-            "model_config_name"  : source.pop("model_config_name", None),
-            "data_name"          : source.pop("data_name", "combData"),
-            "poi_names"          : source.pop("poi_names", None),
-            "snapshot_nuis"      : source.pop("snapshot_nuis", []),
-            "snapshot_globs"     : source.pop("snapshot_globs", []),
-            "snapshot_pois"      : source.pop("snapshot_pois", []),
-            "snapshot_all"       : source.pop("snapshot_all", []),
-            "fix_parameters"     : source.pop("fix_parameters", None),
-            "profile_parameters" : source.pop("profile_parameters", None),
-            "strict"             : source.pop("strict", True)
-        }
-        if source:
-            unknown_attributes = list(source)
-            self.stdout.warning(f"WARNING: Unknown attributes received: {', '.join(unknown_attributes)}. "
-                                "Ignoring...")
-        actions = {
-            "map"        : _actions.pop("map", []),
-            "define"     : _actions.pop("define", []),
-            "redefine"   : _actions.pop("redefine", []),
-            "asimov"     : _actions.pop("asimov", []),
-            "constraint" : [],
-            "add_product_terms": _actions.pop("add_product_terms", {}),
-            'add_syst': _actions.pop("add_syst", [])
-        }
-        
-        # handle constraint definition
-        constraints = _actions.pop("constraint", [])
-        for constraint_dict in constraints:
-            constraint_node = {
-                'attrib': constraint_dict
-            }
-            expr = self._get_node_attrib(constraint_node, "Name", required=True)
-            constr_expr = self.parse_constr_expression(expr, constraint_node)
-            if constr_expr['file'] is None:
-                actions['define'].append(expr)
-            actions['constraint'].append(constr_expr)
-
-        _rename = _actions.pop("rename", {})
-        rename = {
-            "workspace"    : _rename.pop("workspace", {}),
-            "model_config" : _rename.pop("model_config", {}),
-            "dataset"      : _rename.pop("dataset", {}),
-            "variable"     : _rename.pop("variable", {})
-        }
-        actions["rename"] = rename
-        if _actions:
-            unknown_attributes = list(_actions)
-            self.stdout.warning(f"WARNING: Unknown action type: {', '.join(unknown_attributes)}. "
-                                "Ignoring...")
-        if _rename:
-            unknown_attributes = list(_rename)
-            self.stdout.warning(f"WARNING: Unknown object type in rename: {', '.join(unknown_attributes)}. "
-                                "Ignoring...")
-        
-        self.config = config
-        self.actions = actions
-    
-    def parse_config_json(self, filename:str):
-        with open(filename, 'r') as f:
-            source = json.load(f)
-        self.parse_config_dict(source)
-    
-    def parse_config_xml(self, filename:str):
-        root = self._xml_to_dict(filename)
-        config = {
-            'input_file'       : self._get_node_attrib(root, "InFile", required=True),
-            'output_file'      : self._get_node_attrib(root, "OutFile", required=True),
-            'model_name'       : self._get_node_attrib(root, "ModelName", required=False),
-            'workspace_name'   : self._get_node_attrib(root, "WorkspaceName", required=False),
-            'model_config_name': self._get_node_attrib(root, "ModelConfigName", required=False),
-            'data_name'        : self._get_node_attrib(root, "DataName", required=False, default="combData"),
-            'poi_names'        : self._get_node_attrib(root, "POINames", required=False, dtype="str_list"),
-            'snapshot_nuis'    : self._get_node_attrib(root, "SnapshotNP", required=False, default=[], dtype="str_list"),
-            'snapshot_globs'   : self._get_node_attrib(root, "SnapshotGO", required=False, default=[], dtype="str_list"),
-            'snapshot_pois'    : self._get_node_attrib(root, "SnapshotPOI", required=False, default=[], dtype="str_list"),
-            'snapshot_all'     : self._get_node_attrib(root, "SnapshotAll", required=False, default=[], dtype="str_list"),
-            "fix_parameters"     : self._get_node_attrib(root, "FixParameters", required=False, default=None),
-            "profile_parameters" : self._get_node_attrib(root, "ProfileParameters", required=False, default=None),
-            'strict'           : self._get_node_attrib(root, "Strict", required=False, default="true", dtype="bool")
-        }
-        # for compatibility with older version of workspaceCombiner
-        if config['workspace_name'] == "dummy":
-            config['workspace_name'] = None
-        if config['model_config_name'] == "dummy":
-            config['model_config_name'] = None
-        self.config = config
-        
-        # parse child nodes
-        nodes = root['children']
-        for node in nodes:
-            self.parse_action_node(node)
-            
-    def parse_action_node(self, node:Dict):
-        tag = node['tag']
-        if tag == "Item":
-            expr        = self._get_node_attrib(node, "Name", required=True)
-            action_type = self._get_node_attrib(node, "Type", required=False,
-                                                default=ModifierAction.NORMAL)
-            action_type = ModifierAction.parse(action_type)
-            if action_type == ModifierAction.CONSTRAINT:
-                constr_expr = self.parse_constr_expression(expr, node)
-                # define pdf that is not imported externally
-                if constr_expr['file'] is None:
-                    self.actions['define'].append(expr)
-                self.actions['constraint'].append(constr_expr)
-            else:
-                self.actions['define'].append(expr)
-        elif tag == "Map":
-            expr = self._get_node_attrib(node, "Name", required=True)
-            self.actions['map'].append(expr)
-        elif tag == "Asimov":
-            definitions = node['attrib']
-            self.actions['asimov'].append(definitions)
-        elif tag == "Rename":
-            subnodes = node['child']
-            for subnode in subnodes:
-                self.parse_rename_node(subnode)
-        elif tag == "AddProductTerm":
-            name = self._get_node_attrib(node, "Name", required=True)
-            extra_terms = self._get_node_attrib(node, "Terms", required=True, dtype="str_list")
-            if name in self.actions['add_product_terms']:
-                raise ValueError("AddProductTerm action defined multiple times for the variable "
-                                 f"\"{name}\"")
-            self.actions['add_product_terms'][name] = extra_terms
-        elif tag == "AddNPSet":
-            nuis_names = self._get_node_attrib(node, "Name", required=True, dtype="str_list")
-            self.actions['add_syst'] += nuis_names
-        else:
-            raise RuntimeError(f"unknown item `{tag}`")
-    
-    def parse_rename_node(self, node:Dict):
-        tag = node['tag']
-        new_name = self._get_node_attrib(node, "New", required=True)
-        if tag == 'Workspace':
-            old_name_required = False
-            target = 'workspace'
-        elif tag == 'ModelConfig':
-            old_name_required = False
-            target = 'model_config'
-        elif tag == 'Dataset':
-            old_name_required = True
-            target = 'dataset'
-        elif tag == 'Variable':
-            old_name_required = True
-            target = 'variable'
-        else:
-            raise RuntimeError(f"unknown item `{tag}`")
-        old_name = self._get_node_attrib(node, "Old", required=old_name_required)
-        if old_name in self.actions['rename'][target]:
-            raise RuntimeError(f"the {target.replace('_','')} \"{old_name}\" is renamed more than once")
-        self.actions['rename'][target][old_name] = new_name
-    
-    def parse_constr_expression(self, expr:str, node:Dict):
-        pdf_name, _ = self._get_object_name_and_type_from_expr(expr)
-        nuis_name = self._get_node_attrib(node, "NP", required=False, default=[], dtype="str_list")
-        glob_name = self._get_node_attrib(node, "GO", required=False, default=[], dtype="str_list")
-        filename  = self._get_node_attrib(node, "FileName", required=False)
-        independent  = self._get_node_attrib(node, "Independent", required=False, default="false", dtype="bool")
-        result = {
-            'pdf': pdf_name,
-            'nuis': nuis_name,
-            'glob': glob_name,
-            'file': filename,
-            'independent': independent
-        }
-        return result
-    
-    def sanity_check(self):
-        if self.config is None:
-            raise RuntimeError("core configuration not set")
-        if len(self.actions['rename']['workspace']) > 1:
-            raise RuntimeError("workspace is renamed more than once")
-        if len(self.actions['rename']['model_config']) > 1:
-            raise RuntimeError("model config is renamed more than once")
-    
-    def create_modified_workspace(self, infile:Optional[str]=None, outfile:Optional[str]=None):
-        with Timer() as t:
-            self.sanity_check()
-            # override path to the input workspace
-            if infile is None:
-                infile = self.config['input_file']
-            # override path to the output workspace
-            if outfile is None:
-                outfile = self.config['output_file']
-            ws_name  = self.config['workspace_name']
-            mc_name  = self.config['model_config_name']
-            self.stdout.info(f"INFO: Begin modification of the workspace \"{infile}\".")
-            model    = ExtendedModel(infile, ws_name=ws_name, mc_name=mc_name,
-                                     data_name=None, verbosity="WARNING")
-            ws_orig  = model.workspace
-            mc_orig  = model.model_config
-            ws_name  = ws_orig.GetName()
-            mc_name  = mc_orig.GetName()
-
-            # create temporary workspace
-            ws_tmp = ROOT.RooWorkspace(ws_name)
-
-            title_str = format_delimiter_enclosed_text("Step 1: Redefine objects", "-")
-            self.stdout.info(title_str)
-            flag = self.redefine_objects(ws_orig, ws_tmp)
-            # nothing is done
-            if not flag:
-                self.stdout.info("INFO: No objects are redefined.")
-
-            title_str = format_delimiter_enclosed_text("Step 2: Create new objects", "-")
-            self.stdout.info(title_str)
-            flag = self.implement_external_pdfs(ws_tmp)
-            flag |= self.implement_objects(ws_tmp)
-            # nothing is done
-            if not flag:
-                self.stdout.info("INFO: No objects are defined.")
-
-            # need to import datasets first so the variables are also imported into the workspace
-            self.import_datasets(ws_orig, ws_tmp)
-
-            title_str = format_delimiter_enclosed_text("Step 3: Rename variables", "-")
-            self.stdout.info(title_str)
-            rename_map = self.get_rename_map(ws_orig, ws_tmp)
-            actual_rename_map = self.get_actual_rename_map(rename_map, ws_orig, ws_tmp)
-            self.rename_variables(mc_orig, ws_tmp, rename_map)
-            if not rename_map:
-                self.stdout.info("INFO: No variables are renamed.")
-
-            title_str = format_delimiter_enclosed_text("Step 4: Making output workspace", "-")
-            self.stdout.info(title_str)
-
-            # create final workspace
-            if len(self.actions['constraint']) > 0:
-                ws_final = ROOT.RooWorkspace(ws_name)
-                sim_pdf = self.remake_simultaneous_pdf(mc_orig, ws_tmp)
-                self.import_object(ws_final, sim_pdf)
-                self.import_datasets(ws_orig, ws_final)
-            else:
-                ws_final = ws_tmp        
-
-            # post processing pdfs, functions and variables
-            self.post_process_workspace(ws_final)
-
-            mc_final = self.create_model_config(mc_orig, ws_final, actual_rename_map)
-
-            self.rename_objects(ws_final, mc_final)
-
-            self.import_object(ws_final, mc_final, silent=False)
-            self.import_class_code(ws_final)
-
-            self.create_snapshots(ws_orig, mc_orig, ws_final, mc_final, rename_map)
-
-            self.generate_asimov(ws_final)
-
-            self.setup_parameters(ws_final)
-
-            outdir  = os.path.dirname(outfile)
-            if outdir and (not os.path.exists(outdir)):
-                os.makedirs(outdir)
-            ws_final.writeToFile(outfile, True)
-            self.stdout.info(f"INFO: Saved output workspace as \"{outfile}\".")
-        self.stdout.info(f"INFO: Total time taken: {t.interval:.3f}s")
-    
-    def post_process_workspace(self, ws:ROOT.RooWorkspace):
-        self.add_product_terms(ws)
-    
-    def add_product_terms(self, ws:ROOT.RooWorkspace):
-        for target_name, extra_terms in self.actions["add_product_terms"].items():
-            prod_var = self.get_workspace_arg(ws, target_name, strict=True)
-            if not isinstance(prod_var, ROOT.RooProduct):
-                class_name = prod_var.ClassName()
-                raise RuntimeError(f"failed to add product term to the variable \"{target_name}\": "
-                                   f"expect a RooProduct instance but {class_name} received")
-            for extra_term in extra_terms:
-                member_var = self.get_workspace_arg(ws, extra_term, strict=True)
-                prod_var.addTerm(member_var)
-            self.stdout.info(f"INFO: The following product terms are added to the variable {target_name}: "
-                             f"{', '.join(extra_terms)}")
-    
-    def setup_parameters(self, ws:ROOT.RooWorkspace):
-        data_name = self.config['data_name']
-        model = ExtendedModel(ws, data_name=data_name, verbosity="WARNING")
-        model.stdout.verbosity = self.stdout.verbosity
-        if self.config["fix_parameters"] is not None:
-            model.fix_parameters(self.config["fix_parameters"])
-        if self.config["profile_parameters"] is not None:
-            model.profile_parameters(self.config["profile_parameters"])
-    
-    def import_class_code(self, ws:ROOT.RooWorkspace):
-        all_function_class = [i.ClassName().split("::")[-1] for i in ws.allFunctions()]
-        all_pdf_class = [i.ClassName().split("::")[-1] for i in ws.allPdfs()]
-        all_class = all_function_class + all_pdf_class
-        for extension, cls in self.custom_classes.items():
-            # the workspace does not use the extended class, no need to import
-            if extension not in all_class:
-                continue
-            macro_dir = get_macro_dir(extension)
-            ws.addClassDeclImportDir(macro_dir)
-            ws.addClassImplImportDir(macro_dir)
-            ws.importClassCode(cls)
-            self.stdout.info(f"INFO: Imported class code for \"{cls.GetName()}\".")
-        ws.importClassCode()
-
-    def generate_asimov(self, ws:ROOT.RooWorkspace):
-        n_asimov = len(self.actions['asimov'])
-        if n_asimov == 0:
-            return None
-        data_name = self.config['data_name']
-        asimov_handler = AsimovHandler(ws, data_name=data_name,
-                                       minimizer_config=self.minimizer_config)
-        for attributes in self.actions['asimov']:
-            asimov_handler.generate_single_asimov(attributes)
-        
-    def copy_snapshot_variables(self, old_ws:ROOT.RooWorkspace, old_mc:ROOT.RooStats.ModelConfig,
-                                new_ws:ROOT.RooWorkspace, new_mc:ROOT.RooStats.ModelConfig,
-                                snapshot_name:str, variable_type:Union[WSArgument, str],
-                                rename_map:Optional[Dict]=None):
-        snapshot = old_ws.loadSnapshot(snapshot_name)
-        if not snapshot:
-            self.stdout.warning(f"WARNING: Snapshot {snapshot_name} not found in the original workspace")
-        # get variables from orginal workspace
-        variables = self.get_variables(old_mc, variable_type)
-        if rename_map is None:
-            rename_map = {}
-        self.stdout.info(f"INFO: Copying snapshot \"{snapshot_name}\" from the original workspace "
-                         "to the new workspace")
-        renamed_variables_old = ROOT.RooArgSet()
-        renamed_variables_new = ROOT.RooArgSet()
-        for variable in variables:
-            name = variable.GetName()
-            if name in rename_map:
-                new_name = rename_map[name]
-                new_variable = new_ws.var(name)
-                if not new_variable:
-                    self.stdout.warning(f"WARNING: The snapshot variable \"{name}\" not found in the new workspace. Skipped.")
-                # avoid modifying the original value
-                _new_variable = new_variable.Clone()
-                _new_variable.setVal(variable.getVal())
-                _new_variable.setRange(variable.getMin(), variable.getMax())
-                _new_variable.setConstant(variable.isConstant())
-                _new_variable.setError(variable.getError())
-                renamed_variables_old.add(variable)
-                renamed_variables_new.add(_new_variable)
-        variables.remove(renamed_variables_old)
-        variables.add(renamed_variables_new)
-        new_mc.saveSnapshot(snapshot_name, variables)
-        
-    def get_variables(self, mc:ROOT.RooStats.ModelConfig, variable_type:Union[WSArgument, str]):
-        _variable_type = WSArgument.parse(variable_type)
-        if _variable_type == WSArgument.NUISANCE_PARAMETER:
-            variables = mc.GetNuisanceParameters()
-        elif _variable_type == WSArgument.GLOBAL_OBSERVABLE:
-            variables = mc.GetGlobalObservables()
-        elif _variable_type == WSArgument.POI:
-            variables = mc.GetParametersOfInterest()
-        elif _variable_type == WSArgument.CORE:
-            variables = ROOT.RooArgSet()
-            variables.add(mc.GetNuisanceParameters())
-            variables.add(mc.GetGlobalObservables())
-            variables.add(mc.GetParametersOfInterest())
-        else:
-            raise RuntimeError(f"unsupported variable type: {variable_type}")
-        return variables
-
-    def create_snapshots(self, old_ws:ROOT.RooWorkspace, old_mc:ROOT.RooStats.ModelConfig,
-                         new_ws:ROOT.RooWorkspace, new_mc:ROOT.RooStats.ModelConfig,
-                         rename_map:Optional[Dict]=None):
-        # nuisance parameter snapshots
-        nuis_snapshot_names = self.config['snapshot_nuis']
-        for nuis_snapshot_name in nuis_snapshot_names:
-            self.copy_snapshot_variables(old_ws, old_mc, new_ws, new_mc, nuis_snapshot_name,
-                                         WSArgument.NUISANCE_PARAMETER, rename_map)
-        # global observable snapshots                  
-        globs_snapshot_names = self.config['snapshot_globs']
-        for globs_snapshot_name in globs_snapshot_names:
-            self.copy_snapshot_variables(old_ws, old_mc, new_ws, new_mc, globs_snapshot_name,
-                                         WSArgument.GLOBAL_OBSERVABLE, rename_map)
-        # poi snapshots 
-        pois_snapshot_names = self.config['snapshot_pois']
-        for pois_snapshot_name in pois_snapshot_names:
-            self.copy_snapshot_variables(old_ws, old_mc, new_ws, new_mc, pois_snapshot_name,
-                                         WSArgument.POI, rename_map)
-        # nuisance parameter + global observable + poi snapshots 
-        vars_snapshot_names = self.config['snapshot_all']
-        for vars_snapshot_name in vars_snapshot_names:
-            self.copy_snapshot_variables(old_ws, old_mc, new_ws, new_mc, vars_snapshot_name,
-                                         WSArgument.CORE, rename_map)
-        
-    def create_model_config(self, old_mc:ROOT.RooStats.ModelConfig, new_ws:ROOT.RooWorkspace,
-                            rename_map:Optional[Dict]=None):
-        if rename_map is None:
-            rename_map = {}
-            
-        strict = self.config['strict']
-        
-        # start preparing model config
-        mc_name = old_mc.GetName()
-        mc = ROOT.RooStats.ModelConfig(mc_name, new_ws)
-
-        # set pdf
-        pdf_name = old_mc.GetPdf().GetName()
-        pdf = new_ws.pdf(pdf_name)        
-        mc.SetPdf(pdf)
-        
-        # set POIs
-        self.stdout.debug("List of POIs in the new parameterization:")
-        pois = ROOT.RooArgSet()
-        poi_names = self.config['poi_names']
-        # use old poi names if not specified
-        if poi_names is None:
-            poi_names = [i.GetName() for i in old_mc.GetParametersOfInterest()]
-            poi_names = [rename_map.get(poi_name, poi_name) for poi_name in poi_names]
-        for poi_name in poi_names:
-            poi = self._get_relevant_variable(poi_name, new_ws, pdf)
-            if not poi:
-                if strict:
-                    raise RuntimeError(f"POI {poi_name} does not exist")
-                else:
-                    self.stdout.warning(f"WARNING: POI {poi_name} does not exist. Skipping.")
-                    continue
-            pois.add(poi)
-            self.stdout.info(f"INFO: Added POI \"{poi_name}\".")
-        mc.SetParametersOfInterest(pois)
-        
-        # nuisance parameters and global observables from original workspace
-        old_nuis = old_mc.GetNuisanceParameters()
-        if old_nuis:
-            nuis_names = [nuis.GetName() for nuis in old_nuis]
-            nuis_names = [rename_map.get(nuis, nuis) for nuis in nuis_names]
-        else:
-            nuis_names = []
-        old_globs = old_mc.GetGlobalObservables()
-        if old_globs:
-            glob_names = [glob.GetName() for glob in old_globs]
-            glob_names = [rename_map.get(glob, glob) for glob in glob_names]
-        else:
-            glob_names = []
-            
-        # newly defined nuisance_parameters and global observables
-        additional_constraints = self.actions['constraint']
-        new_nuis = []
-        for item in additional_constraints:
-            new_nuis   += item['nuis']
-            nuis_names += item['nuis']
-            glob_names += item['glob']
-            
-        # additional (unconstrained) nuisance parameters
-        extra_nuis = self.actions['add_syst']
-        nuis_names += extra_nuis
-        
-        if len(new_nuis) > 0:
-            self.stdout.info("INFO: The following newly defined nuisance parameter(s) will be added to ModelConfig")
-            for nuis_name in new_nuis:
-                self.stdout.info(f"    {nuis_name}")
-        if len(extra_nuis) > 0:
-            self.stdout.info("INFO: The following additional nuisance parameter(s) will be added to ModelConfig")
-            for nuis_name in extra_nuis:
-                self.stdout.info(f"    {nuis_name}")
-        
-        nuis_names = remove_list_duplicates(nuis_names)
-        # set nuisance parameters
-        nuisance_parameters = ROOT.RooArgSet()
-        for nuis_name in nuis_names:
-            nuis = self._get_relevant_variable(nuis_name, new_ws, pdf)
-            if not nuis:
-                self.stdout.warning(f"WARNING: The nuisance parameter {nuis_name} no longer exists in "
-                                    "the new workspace. It will be removed from the new ModelConfig.")
-                continue
-            if nuis.isConstant():
-                self.stdout.warning(f"WARNING: The nuisace parameter {nuis_name} is initialized as a constant. "
-                                    "It will be floated in the new workspace.")
-                nuis.setConstant(False)
-            nuisance_parameters.add(nuis)
-                
-        # set global observables
-        global_observables = ROOT.RooArgSet()
-        for glob_name in glob_names:
-            glob = self._get_relevant_variable(glob_name, new_ws, pdf)
-            if not glob:
-                self.stdout.warning(f"WARNING: The global observable {glob_name} no longer exists in "
-                                    "the new workspace. It will be removed from the new ModelConfig.")
-                continue
-            if not glob.isConstant():
-                self.stdout.warning(f"WARNING: The global observable {glob_name} is initialized as a floating "
-                                    "parameter. It will be set to constant in the new workspace.")
-
-                glob.setConstant(True)
-            global_observables.add(glob)
-
-        # set observables
-        observables = ROOT.RooArgSet()
-        old_obs = old_mc.GetObservables()
-        if old_obs:
-            for obs in old_obs:
-                obs_name = obs.GetName()
-                new_obs = new_ws.obj(obs_name)
-                if not new_obs:
-                    raise RuntimeError(f"observable {obs_name} no longer exists in the new workspace")
-                observables.add(new_obs)
-        mc.SetNuisanceParameters(nuisance_parameters)
-        mc.SetGlobalObservables(global_observables)
-        mc.SetObservables(observables)
-        
-        return mc
+            raise ValueError("\"initial_snapshots\" must be string or list of strings")
     
     @semistaticmethod
-    def extract_ws_variables(self, ws:ROOT.RooWorkspace, variables:ROOT.RooArgSet, strict:bool=True):
-        extracted_variables = ROOT.RooArgSet()
-        for variable in variables:
-            variable_name = variable.GetName()
-            extracted_variable = ws.arg(variable_name)
-            if not extracted_variable:
-                if strict:
-                    raise RuntimeError(f"missing variable {variable_name} in the workspace {ws.GetName()}")
-                else:
-                    self.stdout.warning(f"WARNING: No variable {variable_name} found in the workspace {ws.GetName()}")
-                    continue
-            extracted_variables.add(extracted_variable, True)
-        return extracted_variables
+    def load_extension(self):
+        extensions = quickstats.get_workspace_extensions()
+        for extension in extensions:
+            result = load_macro(extension)
+            if (result is not None) and hasattr(ROOT, extension):
+                self.stdout.info(f'INFO: Loaded extension module "{extension}"')
+        
+    @semistaticmethod
+    def modify_interp_codes(self, ws, interp_code, classes=None):
+        if classes is None:
+            classes = [ROOT.RooStats.HistFactory.FlexibleInterpVar, ROOT.PiecewiseInterpolation]
+        for component in ws.components():
+            for cls in classes:
+                if (component.IsA() == cls.Class()):
+                    component.setAllInterpCodes(interp_code)
+                    class_name = cls.Class_Name().split('::')[-1]
+                    self.stdout.info('INFO: {} {} interpolation code set to {}'.format(component.GetName(),
+                                                                            class_name,
+                                                                            interp_code))
+        return None           
 
-    def rename_variables(self, old_mc:ROOT.RooStats.ModelConfig, new_ws:ROOT.RooWorkspace, rename_map:Dict):
-        old_var_expr = ",".join(list(rename_map.keys()))
-        new_var_expr = ",".join(list(rename_map.values()))
-        getattr(new_ws, "import")(old_mc.GetPdf(),
-                                  ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr),
-                                  ROOT.RooFit.RecycleConflictNodes())
-        if rename_map:
-            self.stdout.info("INFO: Renamed variables\n")
-            rename_table = "\n".join(self.get_name_mapping_str_arrays(rename_map))
-            self.stdout.info(rename_table)
-        
-    def rename_objects(self, ws:ROOT.RooWorkspace, mc:ROOT.RooStats.ModelConfig):
-        if len(self.actions['rename']['workspace']) > 0:
-            self.stdout.info("INFO: Renamed workspace\n")
-            rename_map = {}
-            for old_name, new_name in self.actions['rename']['workspace'].items():
-                rename_map[ws.GetName()] = new_name
-                ws.SetName(new_name)
-            rename_table = "\n".join(self.get_name_mapping_str_arrays(rename_map))
-            self.stdout.info(rename_table)
-        if len(self.actions['rename']['model_config']) > 0:
-            self.stdout.info("INFO: Renamed model config\n")
-            rename_map = {}
-            for old_name, new_name in self.actions['rename']['model_config'].items():
-                rename_map[mc.GetName()] = new_name
-                mc.SetName(new_name)
-            rename_table = "\n".join(self.get_name_mapping_str_arrays(rename_map))
-            self.stdout.info(rename_table)
-        if len(self.actions['rename']['dataset']) > 0:
-            rename_map = {}            
-            for old_name, new_name in self.actions['rename']['dataset'].items():
-                if old_name == new_name:
-                    continue
-                dataset = ws.data(old_name)
-                if not dataset:
-                    raise RuntimeError(f"dataset \"{old_name}\" not found in the original workspace")
-                check_dataset = ws.data(new_name)
-                if check_dataset:
-                    raise RuntimeError(f"cannot rename dataset from \"{old_name}\" to \"{new_name}\": "
-                                       f"the dataset \"{new_name}\" already exists in the original workspace")
-                rename_map[old_name] = new_name
-                dataset.SetName(new_name)
-            if rename_map:
-                self.stdout.info("INFO: Renamed dataset\n")
-                rename_table = "\n".join(self.get_name_mapping_str_arrays(rename_map))
-                self.stdout.info(rename_table)                
-        
-    def import_datasets(self, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace):
-        datasets = old_ws.allData()
-        for dataset in datasets:
-            getattr(new_ws, "import")(dataset)
-            self.stdout.info(f"INFO: Imported dataset \"{dataset.GetName()}\".")
+    @semistaticmethod
+    def activate_binned_likelihood(self, ws):
+        for component in ws.components():
+            try:
+                # A pdf is binned if it has attribute "BinnedLikelihood" and it is a RooRealSumPdf (or derived class).
+                flag = component.IsA().InheritsFrom(ROOT.RooRealSumPdf.Class())
+            except:
+                flag = (component.ClassName() == "RooRealSumPdf")
+            if (flag):
+                component.setAttribute('BinnedLikelihood')
+                self.stdout.info('INFO: Activated binned likelihood attribute for {}'.format(component.GetName()))
+        return None
+                          
+    @semistaticmethod
+    def set_measurement(self, ws, condition):
+        for component in ws.components():
+            name = component.GetName()
+            try:
+                flag = (component.IsA() == ROOT.RooAddPdf.Class())
+            except:
+                flag = (component.ClassName() == "RooAddPdf")
+            if flag and condition(name):
+                component.setAttribute('MAIN_MEASUREMENT')
+                self.stdout.info('INFO: Activated main measurement attribute for {}'.format(name))
+        return None
+    
+    @semistaticmethod
+    def deactivate_lv2_const_optimization(self, ws, condition):
+        self.stdout.info('INFO: Deactivating level 2 constant term optimization for specified pdfs')
+        for component in ws.components():
+            name = component.GetName()
+            if (component.InheritsFrom(ROOT.RooAbsPdf.Class()) and condition(name)):
+                component.setAttribute("NOCacheAndTrack")
+                self.stdout.info('INFO: Deactivated level 2 constant term optimization for {}'.format(name))
+                
+    def load_snapshots(self, snapshot_names:List[str]):
+        for snapshot_name in snapshot_names:
+            if self.workspace.getSnapshot(snapshot_name):
+                self.workspace.loadSnapshot(snapshot_name)
+                self.stdout.info(f'INFO: Loaded snapshot "{snapshot_name}"')
+            else:
+                self.stdout.warning(f'WARNING: Failed to load snapshot "{snapshot_name}"')
             
-    def redefine_objects(self, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace):
-        flag = False
-        for i, expr in enumerate(self.actions['redefine']):
-            self.stdout.info(f"INFO: (Item {i}) {expr}")
-            obj_name, obj_type = self._get_object_name_and_type_from_expr(expr)
-            arg = old_ws.arg(obj_name)
-            if not arg:
-                raise RuntimeError(f"object {obj_name} does not exist in the original workspace")
-            if obj_type == WSObjectType.VARIABLE:
-                result = re.search(r"\[(.+)\]", expr)
-                if not result:
-                    raise RuntimeError(f"invalid variable expression {expr}")
-                self.import_expression(new_ws, expr)
-                new_var = new_ws.var(obj_name)
-                tokens = result.group(1).split(",")
-                # only modify the value
-                if len(tokens) == 1:
-                    old_range = arg.getRange()
-                    # need to restore the range
-                    new_var.setRange(old_range[0], old_range[1])
-                # only modify the range
-                elif len(tokens) == 2:
-                    # need to restore the value
-                    new_var.setVal(arg.getVal())
-                # need to restore constant state
-                new_var.setConstant(arg.isConstant())
-            else:
-                self.import_expression(new_ws, expr)
-            flag = True
-        return flag
+    def initialize(self):
+        if isinstance(self.fname, str):
+            if not os.path.exists(self.fname):
+                raise FileNotFoundError(f'workspace file "{self.fname}" does not exist')
+            self.stdout.info(f'INFO: Opening file "{self.fname}"')
+            file = ROOT.TFile(self.fname) 
+            if (not file):
+                raise RuntimeError(f"Something went wrong while loading the root file: {self.fname}")
+            # load workspace
+            if self.ws_name is None:
+                ws_names = [i.GetName() for i in file.GetListOfKeys() if i.GetClassName() == 'RooWorkspace']
+                if not ws_names:
+                    raise RuntimeError(f"No workspaces found in the root file: {self.fname}")
+                if len(ws_names) > 1:
+                    self.stdout.warning("WARNING: Found multiple workspace instances from the root file: "
+                                        f"{self.fname}. Available workspaces are \"{','.join(ws_names)}\". "
+                                        f"Will choose the first one by default")
+                self.ws_name = ws_names[0]
+            ws = file.Get(self.ws_name)
+        elif isinstance(self.fname, ROOT.RooWorkspace):
+            file = None
+            ws = self.fname
+        if not ws:
+            raise RuntimeError(f'failed to load workspace "{self.ws_name}"')
+        self.ws_name = ws.GetName()
+        self.stdout.info(f'INFO: Loaded workspace "{self.ws_name}"')
+        # load model config
+        if self.mc_name is None:
+            mc_names = [i.GetName() for i in ws.allGenericObjects() if 'ModelConfig' in i.ClassName()]
+            if not mc_names:
+                raise RuntimeError(f"no ModelConfig object found in the workspace: {ws_name}")
+            if len(mc_names) > 1:
+                self.stdout.warning(f"WARNING: Found multiple ModelConfig instances from the workspace: {ws_name}. "
+                                    f"Available ModelConfigs are \"{','.join(mc_names)}\". "
+                                    "Will choose the first one by default")
+            self.mc_name = mc_names[0]
+        model_config = ws.obj(self.mc_name)
+        if not model_config:
+            raise RuntimeError(f'failed to load model config "{self.mc_name}"')
+        self.stdout.info(f'INFO: Loaded model config "{self.mc_name}"')
+            
+        # modify interpolation code
+        if self.interpolation_code != -1:
+            self.modify_interp_codes(ws, self.interpolation_code,
+                                     classes=[ROOT.RooStats.HistFactory.FlexibleInterpVar, ROOT.PiecewiseInterpolation])
         
-    def implement_objects(self, ws:ROOT.RooWorkspace):
-        flag = False
-        for i, expr in enumerate(self.actions['define']):
-            self.stdout.info(f"INFO: (Item {i}) {expr}")
-            if "FlexibleInterpVar" in expr:
-                self.implement_flexible_interp_var(ws, expr)
-            elif "RooMultiVarGaussian" in expr:
-                self.implement_multi_var_gaussian(ws, expr)
-            else:
-                self.import_expression(ws, expr)
-            flag = True
-        return flag
-                
-    def implement_external_pdfs(self, ws:ROOT.RooWorkspace):
-        flag = False
-        for i, item in enumerate(self.actions['constraint']):
-            pdf_name = item['pdf']
-            file = item['file']
-            if file is not None:
-                self.load_external_pdf(file, pdf_name, ws)
-                self.stdout.info(f"INFO: Loaded external pdf {pdf_name} from {file}")
-                flag = True
-        return flag
-                
-    def load_external_pdf(self, ext_rfile:str, pdf_name:str, ws:ROOT.RooWorkspace):
-        model = ExtendedModel(ext_rfile, data_name=None, verbosity="WARNING")
-        pdf = model.workspace.pdf(pdf_name)
-        if not pdf:
-            raise RuntimeError(f"pdf {pdf_names} not found in the workspace loaded from {ext_rfile}")
-        self.import_object(ws, pdf)
-    
-    def get_actual_rename_map(self, rename_map:Dict, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace):
-        actual_rename_map = {}
-        for old_name, new_name in rename_map.items():
-            # if the object with the new name isalready defined, it's not a renaming
-            if (old_ws.arg(new_name)) or (new_ws.arg(new_name)):
-                continue
-            actual_rename_map[old_name] = new_name
-        return actual_rename_map
-    
-    def get_rename_map(self, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace):
-        rename_map = {}
-        #regex = re.compile(r"\(([\w=,]+)\)")
-        regex = re.compile(r"\((.+)\)")
-        strict = self.config['strict']
-        # rename definitions from the "Map" node
-        for expr in self.actions['map']:
-            match = regex.search(expr)
-            if not match:
-                raise RuntimeError(f"invalid expression for a map: {expr}")
-            rename_str = [i for i in match.group(1).split(",") if i]
-            if len(rename_str) < 2:
-                raise RuntimeError(f"no members found for a map: {expr}")
-            rename_str = rename_str[1:]
-            for item in rename_str:
-                tokens = item.split("=")
-                if len(tokens) != 2:
-                    raise RuntimeError(f"invalid rename syntax: {item}")
-                old_name = tokens[0]
-                new_name = tokens[1]
-                if not old_ws.arg(old_name):
-                    if strict:
-                        raise RuntimeError(f"object {old_name} (-> {new_name}) does not exist in the original workspace")
-                    else:
-                        self.stdout.warning(f"object {old_name} does not exist in the original workspace, skipping...")
-                        continue
-                if not new_ws.arg(new_name):
-                    raise RuntimeError(f"object {new_name} (<- {old_name}) does not exist in the temporary workspace")
-                if old_name in rename_map:
-                    raise RuntimeError(f"object {old_name} is renamed more than once")
-                rename_map[old_name] = new_name
-        # rename definitions from the "Rename" node
-        for old_name, new_name in self.actions['rename']['variable'].items():
-            if not old_ws.arg(old_name):
-                if strict:
-                    raise RuntimeError(f"object {old_name} (-> {new_name}) does not exist int the original workspace")
-                else:
-                    self.stdout.warning(f"object {old_name} does not exist in the original workspace, skipping...")
-                    continue
-            if old_name in rename_map:
-                raise RuntimeError(f"object {old_name} is renamed more than once")
-            rename_map[old_name] = new_name
-        return rename_map
-    
-    def remake_simultaneous_pdf(self, old_mc:ROOT.RooStats.ModelConfig, new_ws:ROOT.RooWorkspace):
-        pdf_name = old_mc.GetPdf().GetName()
-        pdf = new_ws.pdf(pdf_name)
-        if not pdf:
-            raise RuntimeError(f"pdf {pdf_name} does not exist in workspace {new_ws.GetName()}")
-        category = pdf.indexCat()
-        n_cat = len(category)
+        # activate binned likelihood
+        if self.binned_likelihood:
+            self.activate_binned_likelihood(ws)
         
-        observables = self.extract_ws_variables(new_ws, old_mc.GetObservables(), True)
-        nuisance_parameters = self.extract_ws_variables(new_ws, old_mc.GetNuisanceParameters(), False)
+        # set main measurement
+        if self.tag_as_measurement:
+            self.set_measurement(ws, condition=lambda name: name.startswith(self.tag_as_measurement))
+                          
+        # deactivate level 2 constant term optimization
+            self.deactivate_lv2_const_optimization(ws, 
+                condition=lambda name: (name.endswith('_mm') and 'mumu_atlas' in name))
 
-        pdf_map = {}
+        # load pdf
+        pdf = model_config.GetPdf()
+        if not pdf:
+            raise RuntimeError('Failed to load pdf')
+        self.stdout.info(f'INFO: Loaded model pdf "{pdf.GetName()}" from model config')
+             
+        # load dataset
+        if self.data_name is None:
+            data_names = [i.GetName() for i in ws.allData()]
+            if not data_names:
+                raise RuntimeError(f"no datasets found in the workspace: {ws_name}")
+            self.data_name = data_names[0]
+        data = ws.data(self.data_name)
+        # in case there is a bug in hash map
+        if not data:
+            data = [i for i in ws.allData() if i.GetName() == self.data_name]
+            if not data:
+                raise RuntimeError(f'failed to load dataset \"{self.data_name}\"')
+            data = data[0]
         
-        for i in range(n_cat):
-            category.setBin(i)
-            category_name = category.getLabel()
-            self.stdout.info(f"INFO: Creating new pdf for the category {category_name}")
-            pdf_i = pdf.getPdf(category_name)
-            
-            base_components = ROOT.RooArgSet()
-            obs_terms = ROOT.RooArgList()
-            dis_constraints = ROOT.RooArgList()
-            ROOT.RooStats.FactorizePdf(observables, pdf_i, obs_terms, dis_constraints)
-            base_components.add(obs_terms)
-            
-            # remove constraint pdfs that are no longer needed
-            if dis_constraints.getSize() > 0:
-                constraints = pdf_i.getAllConstraints(observables, nuisance_parameters, True)
-                base_components.add(constraints)
-            
-            new_pdf_name = f"{pdf_i.GetName()}__addConstr"
-            # adding additional constraint pdf
-            for i, item in enumerate(self.actions['constraint']):
-                pdf_name = item['pdf']
-                nuis_names = item['nuis']
-                glob_names = item['glob']
-                independent = item['independent']
-                new_pdf = new_ws.pdf(pdf_name)
-                if not new_pdf:
-                    raise RuntimeError(f"pdf {pdf_name} does not exist in the new workspace")
-                if independent:
-                    base_components.add(new_pdf)
-                    self.stdout.info(f"INFO: Adding independent constraint pdf \"{pdf_name}\" to "
-                                     f"\"{new_pdf_name}\"")
-                    continue
-                # check whether the current category depends on the constraint pdf
-                for nuis_name in nuis_names:
-                    nuis_var = self._get_relevant_variable(nuis_name, new_ws, pdf_i)
-                    if (nuis_var is not None):
-                        base_components.add(new_pdf)
-                        break
-                        
-            
-            pdf_map[category_name] = ROOT.RooProdPdf(new_pdf_name, new_pdf_name, base_components)
-        c_pdf_map = ExtendedModel.get_pdf_map(pdf_map)
-        pdf_name = old_mc.GetPdf().GetName()
-        sim_pdf = ROOT.RooSimultaneous(pdf_name, f"{pdf_name}__addConstr", c_pdf_map, category)
-        return sim_pdf
+        self.stdout.info('INFO: Loaded dataset "{}" from workspace'.format(data.GetName()))
+                
+        # load nuisance parameters
+        nuisance_parameters = model_config.GetNuisanceParameters()
+        if not nuisance_parameters:
+            #raise RuntimeError('Failed to load nuisance parameters')
+            self.stdout.warning("WARNING: No nuisance parameters found in the workspace. "
+                                "An empty set will be loaded by default.")
+            nuisance_parameters = ROOT.RooArgSet()
+            model_config.SetNuisanceParameters(nuisance_parameters)
+        else:
+            self.stdout.info('INFO: Loaded nuisance parameters from model config')
+                
+        # Load global observables
+        global_observables = model_config.GetGlobalObservables()
+        if not global_observables:
+            self.stdout.warning("WARNING: No global observables found in the workspace. "
+                                "An empty set will be loaded by default.")            
+            global_observables = ROOT.RooArgSet()
+        else:
+            self.stdout.info('INFO: Loaded global observables from model config')                  
+    
+        # Load POIs
+        pois = model_config.GetParametersOfInterest()
+        if not pois:
+            raise RuntimeError('Failed to load parameters of interest')
+        self.stdout.info('INFO: Loaded parameters of interest from model config')
+                                  
+        # Load observables
+        observables = model_config.GetObservables()
+        if not observables:
+            raise RuntimeError('Failed to load observables')     
+        self.stdout.info('INFO: Loaded observables from model config')
+        
+        # get categories in case pdf is RooSimultaneous
+        if pdf.ClassName() == "RooSimultaneous":
+            category = pdf.indexCat()
+        else:
+            category = None
+        """
+        # split dataset according to categories
+        if category is not None:
+            data_cat = data.split(category, True)
+        else:
+            data_cat = None
+        """
+        
+        self._file                = file
+        self._workspace           = ws
+        self._model_config        = model_config
+        self._pdf                 = pdf
+        self._data                = data
+        self._nuisance_parameters = nuisance_parameters
+        self._global_observables  = global_observables
+        self._pois                = pois
+        self._observables         = observables
+        self._category            = category
+        #self._data_cat            = data_cat
+        self._floating_auxiliary_variables = None
+                          
+        # Load snapshots
+        self.load_snapshots(self.initial_snapshots)
+        
+        RooMsgService.remove_topics()
+        return None
+                
+    def set_parameters_with_expression(self, param_expr:Optional[str]=None,
+                                       source:Optional["ROOT.RooArgSet"]=None,
+                                       mode:Union[str, SetValueMode]=SetValueMode.UNCHANGED):
+        if source is None:
+            source = self.workspace.allVars()
+        param_dict = self.parse_param_expr(param_expr)
+        parameters = self._set_parameters(source, param_dict, mode=mode)
+        if not parameters:
+            self.stdout.warning("WARNING: No parameters are modified from the given fix / profile expression", "red")
+        return parameters
+        
+    def fix_parameters(self, param_expr:Optional[str]=None, source:Optional["ROOT.RooArgSet"]=None):
+        return self.set_parameters_with_expression(param_expr, source, mode=SetValueMode.FIX)
+    
+    def profile_parameters(self, param_expr:Optional[str]=None, source:Optional["ROOT.RooArgSet"]=None):
+        return self.set_parameters_with_expression(param_expr, source, mode=SetValueMode.FREE)
+    
+    def _set_parameters(self, source:"ROOT.RooArgSet", param_dict:Dict, 
+                        mode:Union[str, SetValueMode]=SetValueMode.UNCHANGED):
+        selected_parameters = []
+        source_names = [param.GetName() for param in source]
+        for name in param_dict:
+            # resolve variable set
+            if name.startswith("<") and name.endswith(">"):
+                selected_params = self.get_variables(name.strip("<>"))
+            else:
+                selected_params = [sname for sname in source_names if fnmatch.fnmatch(sname, name)]
+            if not selected_params:
+                self.stdout.warning(f'WARNING: Parameter "{name}" does not exist. No modification will be made.', "red")
+            for param in selected_params:
+                if isinstance(param, str):
+                    param = source[param]
+                self._set_parameter(param, param_dict[name], mode=mode)
+                selected_parameters.append(param)
+        return selected_parameters
+
+    def _set_parameter(self, param:"ROOT.RooRealVar", value:Union[float, int, List, Tuple], 
+                       mode:Union[str, SetValueMode]=SetValueMode.UNCHANGED):
+        mode = SetValueMode.parse(mode)
+        name = param.GetName()
+        old_value = param.getVal()
+        new_value = old_value
+        if isinstance(value, (float, int)):
+            new_value = value
+        elif isinstance(value, (list, tuple)):
+            if len(value) == 3:
+                new_value = value[0]
+                v_min, v_max = value[1], value[2]
+            elif len(value) == 2:
+                v_min, v_max = value[0], value[1]
+            else:
+                raise ValueError('invalid expression for profiling parameter: {}'.format(value))
+            if new_value is None:
+                new_value = old_value
+            # set range
+            if (v_min is not None) and (v_max is not None):
+                if (new_value < v_min) or (new_value > v_max):
+                    new_value = (v_min + v_max)/2
+                param.setRange(v_min, v_max)
+            elif (v_min is not None):
+                if (new_value < v_min):
+                    new_value = v_min
+                # lower bound is zero, if original value is negative, will flip to positive value
+                if (v_min == 0) and (old_value < 0):
+                    new_value = abs(old_value)
+                param.setMin(v_min)
+            elif (v_max is not None):
+                if (new_value > v_max):
+                    new_value = v_max
+                if (v_max == 0) and (old_value > 0):
+                    new_value = -abs(old_value)
+                param.setMax(v_max)
+        if new_value != old_value:
+            param.setVal(new_value)
+        if mode == SetValueMode.FIX:
+            param.setConstant(1)
+            self.stdout.info(f"INFO: Fixed parameter \"{name}\" at value {param.getVal()} "
+                             f"[{param.getMin()}, {param.getMax()}]")
+        elif mode == SetValueMode.FREE:
+            param.setConstant(0)
+            self.stdout.info(f"INFO: Float parameter \"{name}\" at value {param.getVal()} "
+                             f"[{param.getMin()}, {param.getMax()}]")
+        else:
+            state_str = "C" if param.isConstant() else "F"
+            self.stdout.info(f"INFO: Set parameter \"{name}\" at value {param.getVal()} "
+                             f"[{param.getMin()}, {param.getMax()}] {state_str}")
+
+    def set_parameter_defaults(self, source:"ROOT.RooArgSet", value:float=None, error:float=None,
+                               constant:bool=None, remove_range:bool=None, target:List[str]=None):
+        for param in source:
+            if (not target) or (param.GetName() in target):
+                if remove_range:
+                    param.removeRange()            
+                if value is not None:
+                    param.setVal(value)
+                if error is not None:
+                    param.setError(error)
+                if constant is not None:
+                    param.setConstant(constant)
     
     @staticmethod
-    def _get_relevant_variable(var_name:str, ws:ROOT.RooWorkspace, pdf:ROOT.RooAbsPdf, warn:bool=False):
-        var = ws.var(var_name)
-        if not var:
-            if warn:
-                self.stdout.warning(f"WARNING: Variable {var_name} does not exist in the new workspace")
-            return None
-        if not pdf.dependsOn(var):
-            if warn:
-                self.stdout.warning(f"WARNING: Variable {var_name} exists in the new workspace but is "
-                                    f"not part of the provided pdf {pdf.GetName()}")
-            return None
-        return var
-        
-    def implement_flexible_interp_var(self, ws:ROOT.RooWorkspace, expr:str):
-        # parse attributes
-        expr = re.sub('\s+', '', expr)
-        program = re.compile(r"FlexibleInterpVar::(?P<name>[\w]+)\((?P<NPName>[\w,]+),"
-                             r"(?P<nominal>[\w,]+),(?P<errHi>[\w,]+),(?P<errLo>[\w,]+),"
-                             r"(?P<interpolation>[\w,]+)\)")
-        result = program.search(expr)
-        if not result:
-            raise RuntimeError(f"invalid format for FlexibleInterpVar definition: {expr}")
-        groups = result.groupdict()
-        response_name = groups['name']
-        nuis_name     = groups['NPName']
-        nominal       = float(groups['nominal'])
-        error_hi      = float(groups['errHi'])
-        error_lo      = float(groups['errLo'])
-        interpolation = int(groups['interpolation'])
-        
-        sigma_var_low = np.array([nominal + error_lo])
-        sigma_var_high = np.array([nominal + error_hi])
-        code = np.array([interpolation])
-        
-        nuis_arglist = ROOT.RooArgList()
-        nuis = self.get_workspace_arg(ws, nuis_name)
-        nuis_arglist.add(nuis)
-        
-        function = ROOT.RooStats.HistFactory.FlexibleInterpVar(response_name, response_name, nuis_arglist,
-                                                               nominal, sigma_var_low, sigma_var_high, code)
-        self.import_object(ws, function)
-        self.stdout.info(f"INFO: Implemented FlexibleInterpVar \"{response_name}\"")
-        self.stdout.info(str(py_V))
+    def parse_param_expr(param_expr:str=None):
+        param_dict = {}
+        # if parameter expression is not empty string or None
+        if param_expr: 
+            if isinstance(param_expr, str):
+                param_dict = ExtendedModel.parse_param_str(param_expr)
+            elif isinstance(param_expr, dict):
+                param_dict = param_dict
+            else:
+                raise ValueError('invalid format for parameter expression: {}'.format(param_expr))
+        elif param_expr is None:
+        # if param_expr is None, all parameters will be parsed as None by default
+            param_dict = {param.GetName():None for param in source}
+        return param_dict
 
+    @staticmethod
+    def parse_param_str(param_str):
+        '''
+        Example: "param_1,param_2=0.5,param_3=-1,param_4=1,param_5=_0_100,param_6=__100,param_7=_0_"
+        '''
+        param_str = param_str.replace(' ', '')
+        param_list = param_str.split(',')
+        param_dict = {}
+        for param_expr in param_list:
+            expr = param_expr.split('=')
+            # case only parameter name is given
+            if len(expr) == 1:
+                param_dict[expr[0]] = None
+            # case both parameter name and value is given
+            elif len(expr) == 2:
+                param_name = expr[0]
+                param_values = [float(v) if v else None for v in expr[1].split("_")]
+                if len(param_values) == 1:
+                    param_values = param_values[0]
+                param_dict[param_name] = param_values
+            else:
+                raise ValueError('invalid parameter expression: {}'.format(param))
+        return param_dict
     
-    def implement_multi_var_gaussian(self, ws:ROOT.RooWorkspace, expr:str):
-        # parse attributes
-        expr = re.sub('\s+', '', expr)
-        program = re.compile(r"RooMultiVarGaussian::(?P<name>[\w]+)\({(?P<obsList>[\w,]+)}:"
-                             r"{(?P<meanList>[\w,]+)}:{(?P<uncertList>[\w,]+)}:"
-                             r"{(?P<correlationList>[\w,]+)}\)")
-        result = program.search(expr)
-        if not result:
-            raise RuntimeError(f"invalid format for RooMultiVarGaussian definition: {expr}")
-        groups = result.groupdict()
-        function_name    = groups['name']
-        obs_list         = groups['obsList'].split(",")
-        mean_list        = groups['meanList'].split(",")
-        uncert_list      = groups['uncertList'].split(",")
-        correlation_list = groups['correlationList'].split(",")
+    @staticmethod
+    def randomize_globs(pdf:ROOT.RooAbsPdf, globs:ROOT.RooDataSet, seed:int):
+        """Randomize values of global observables (for generating pseudo-experiments)
+        """
+        # set random seed for reproducible result
+        if seed >= 0:
+            ROOT.RooRandom.randomGenerator().SetSeed(seed)
+        pseudo_globs = pdf.generateSimGlobal(globs, 1)
+        pdf_vars = pdf.getVariables()
+        pdf_vars.assignValueOnly(pseudo_globs.get(0))
+
+    def unfold_constraints(self, constr_cls:Optional[List[str]]=None,
+                           recursion_limit:int=50, strip_disconnected:bool=False):
+        constraints = self.get_all_constraints()
+        unfolded_constraints = rf_ext.unfold_constraints(constraints, self.observables, self.nuisance_parameters,
+                                                         constraint_cls=constr_cls,
+                                                         recursion_limit=recursion_limit,
+                                                         strip_disconnected=strip_disconnected)
+        return unfolded_constraints
+    
+    def pair_constraints(self, fmt:str="list", to_str=False, sort:bool=True, base_component:bool=False):
+        constraint_pdfs = self.unfold_constraints()
+        if base_component:
+            # for glob value matching
+            return rf_ext.pair_constraints_base_component(constraint_pdfs, self.nuisance_parameters,
+                                                          self.global_observables, fmt=fmt,
+                                                          sort=sort, to_str=to_str)
+        return rf_ext.pair_constraints(constraint_pdfs, self.nuisance_parameters,
+                                       self.global_observables, fmt=fmt,
+                                       sort=sort, to_str=to_str)
+    
+    def get_constrained_nuisance_parameters(self):
+        """Get the list of constrained nuisance parameters instances
+        """
+        _, constrained_nuis, _ = self.pair_constraints()
+        return constrained_nuis
+    
+    def get_unconstrained_nuisance_parameters(self, constrained_nuis=None):
+        """Get the list of unconstrained nuisance parameters instances
+        """
+        # do not re-isolate constrained nuisance parameters
+        if constrained_nuis is None:
+            constrained_nuis = self.get_constrained_nuisance_parameters()
+        unconstrained_nuis = list(set(self.nuisance_parameters) - set(constrained_nuis))
+        return unconstrained_nuis
+    
+    def set_constrained_nuisance_parameters_to_nominal(self, set_constant:bool=False):
+        constrain_pdf, constrained_nuis, _ = self.pair_constraints(fmt="arglist", sort=False)
+        for pdf, nuis in zip(constrain_pdf, constrained_nuis):
+            pdf_class = pdf.ClassName()
+            if pdf_class in ["RooGaussian", "RooBifurGauss"]:
+                nuis.setVal(0)
+            elif pdf_class == "RooPoisson":
+                nuis.setVal(1)
+            else:
+                raise RuntimeError(f"constraint term \"{pdf.GetName()}\" has unsupported type \"{pdf_class}\"")
+        if set_constant:
+            for nuis in constrained_nuis:
+                nuis.setConstant(1)
+    
+    def get_all_constraints(self, pdf:Optional[ROOT.RooAbsPdf]=None, cache:bool=True):
+        if pdf is None:
+            pdf = self.pdf
+        all_constraints = ROOT.RooArgSet()
+        if self.data is not None:
+            cache_name = "CACHE_CONSTR_OF_PDF_{}_FOR_OBS_{}".format(self.pdf.GetName(), 
+                         ROOT.RooNameSet(self.data.get()).content())
+        else:
+            cache_name = ""
+        constr_cache = self.workspace.set(cache_name)
+        if constr_cache and cache:
+            # retrieve constrains from cache     
+            all_constraints.add(constr_cache)
+        else:
+            # load information needed to determine attributes from ModelConfig 
+            obs = self.observables.Clone()
+            nuis = self.nuisance_parameters.Clone()
+            all_constraints = pdf.getAllConstraints(obs, nuis, ROOT.kFALSE)
+            if (not constr_cache) and cache:
+                self.workspace.defineSet(cache_name, all_constraints)
+        """
+        # update: there is no need to
+        # take care of the case where we have a product of constraint terms
+        temp_all_constraints = ROOT.RooArgSet(all_constraints.GetName())
+        for constraint in all_constraints:
+            if constraint.IsA() == ROOT.RooProdPdf.Class():
+                buffer = ROOT.RooArgSet()
+                ROOT.RooFitExt.unfoldProdPdfComponents(constraint, buffer)
+                temp_all_constraints.add(buffer)
+            else:
+                temp_all_constraints.add(constraint)
+        return temp_all_constraints
+        """
+        return all_constraints
+    
+    def inspect_constrained_nuisance_parameter(self, nuis, constraints):
+        nuis_name = nuis.GetName()
+        self.stdout.info('INFO: On nuisance parameter {}'.format(nuis_name))
+        nuip_nom = 0.0
+        prefit_variation = 1.0
+        found_constraint = ROOT.kFALSE
+        found_gaussian_constraint = ROOT.kFALSE
+        constraint_type = None
+        for constraint in constraints:
+            constr_name = constraint.GetName()
+            if constraint.dependsOn(nuis):
+                found_constraint = ROOT.kTRUE
+                constraint_type = 'unknown'
+                # Loop over global observables to match nuisance parameter and
+                # global observable in case of a constrained nuisance parameter
+                found_global_observable = ROOT.kFALSE
+                for glob_obs in self.global_observables:
+                    if constraint.dependsOn(glob_obs):
+                        found_global_observable = ROOT.kTRUE
+                        # find constraint width in case of a Gaussian
+                        if constraint.IsA() == ROOT.RooGaussian.Class():
+                            found_gaussian_constraint = ROOT.kTRUE
+                            constraint_type = 'gaus'
+                            old_sigma_value = 1.0
+                            found_sigma = ROOT.kFALSE
+                            for server in constraint.servers():
+                                if (server != glob_obs) and (server != nuis):
+                                    old_sigma_value = server.getVal()
+                                    found_sigma = ROOT.kTRUE
+                            if math.isclose(old_sigma_value, 1.0, abs_tol=0.001):
+                                old_sigma_value = 1.0
+                            if not found_sigma:
+                                self.stdout.info(f'INFO: Sigma for pdf {constr_name} not found. Uisng 1.0.')
+                            else:
+                                self.stdout.info('INFO: Uisng {} for sigma of pdf {}'.format(old_sigma_value, constr_name))
+
+                            prefit_variation = old_sigma_value
+                        elif constraint.IsA() == ROOT.RooPoisson.Class():
+                            constraint_type = 'pois'
+                            tau = glob_obs.getVal()
+                            self.stdout.info(f'INFO: Found tau {constr_name} of pdf')
+                            prefit_variation = 1. / math.sqrt(tau)
+                            self.stdout.info(f'INFO: Prefit variation is {prefit_variation}')
+                            nuip_nom = 1.0
+                            self.stdout.info(f"INFO: Assume that {nuip_nom} is nominal value of the nuisance parameter")
+        return prefit_variation, constraint_type, nuip_nom
+    
+    def create_blind_range(self, blind_range:List[float], categories:Optional[List[str]]=None):
+        """Create blind ranges for observables
         
-        n_poi = len(obs_list)
-        if not all(len(l) == n_poi for l in [obs_list, mean_list, uncert_list]):
-            raise RuntimeError(f"number of items in each argument group of a RooMultiVarGaussian "
-                               f"definition must be equal: {expr}")
-        if len(correlation_list) != (n_poi * (n_poi - 1) // 2):
-            raise RuntimeError("number of correlation matrix elements must be N * (N-1) / 2, where "
-                               "N is the dimension of the matrix")
-        obs_arglist = ROOT.RooArgList()
-        mean_arglist = ROOT.RooArgList()
-        for i in range(n_poi):
-            obs_name = obs_list[i]
-            mean_name = mean_list[i]
-            obs = self.get_workspace_arg(ws, obs_name)
-            obs_arglist.add(obs)
-            mean = self.get_workspace_arg(ws, mean_name)
-            mean_arglist.add(mean)
-        V = ROOT.TMatrixDSym(n_poi)
-        py_V = np.zeros(n_poi * n_poi).reshape(n_poi, n_poi)
-        index = 0
-        for i in range(n_poi):
-            for j in range(i, n_poi):
-                if (i == j):
-                    v = float(uncert_list[i])
-                    V[i, i] = v * v
-                    py_V[i, i] = v * v
-                elif (i < j):
-                    v = float(correlation_list[index]) * float(uncert_list[i]) * float(uncert_list[j])
-                    V[i, j] = v
-                    V[j, i] = v
-                    py_V[i, j] = v
-                    py_V[j, i] = v
-                    index += 1
-        function = RooMultiVarGaussian(function_name, function_name, obs_arglist, mean_arglist, V)
-        self.import_object(ws, function)
-        self.stdout.info(f"INFO: Implemented RooMultiVarGaussian \"{function_name}\" with correlation matrix")
-        self.stdout.info(str(py_V))
+        Arguments
+            blind_range: list of float
+                A list of the form [<lower_blind_range>, <upper_blind_range>]
+            categories: (Optional) list of string
+                List of categories from which the observables will have their blind range created.
+                All categories are used by default.
+        """
+        if len(blind_range) != 2:
+            raise ValueError("invalid format for blind range, must be list of the form [xmin, xmax]")
+        range_name_SBLo  = self._DEFAULT_NAMES_['range_sideband_low']
+        range_name_Blind = self._DEFAULT_NAMES_['range_blind']
+        range_name_SBHi  = self._DEFAULT_NAMES_['range_sideband_high']
+        padding = max([len(range_name_SBLo), len(range_name_Blind), len(range_name_SBHi)]) + 2
+        blind_min = blind_range[0]
+        blind_max = blind_range[1]
+        category_map = self.get_category_map()
+        if categories is None:
+            categories = list(category_map)
+        for category in categories:
+            obs_name = category_map[category]['observable']
+            obs = self.workspace.var(obs_name)
+            obs_range = obs.getRange()
+            obs_min = obs_range.first
+            obs_max = obs_range.second
+            if (blind_max <= blind_min) or (blind_max > obs_max) or (blind_min < obs_min):
+                raise ValueError(f"invalid blinding range provided: min={blind_min}, max={blind_max}")
+            _range_name_SBLo  = f"{range_name_SBLo}_{category}"
+            _range_name_Blind = f"{range_name_Blind}_{category}"
+            _range_name_SBHi  = f"{range_name_SBHi}_{category}"            
+            obs.setRange(_range_name_SBLo, obs_min, blind_min)
+            obs.setRange(_range_name_Blind, blind_min, blind_max)
+            obs.setRange(_range_name_SBHi, blind_max, obs_max)
+            cat_padding = padding + len(category)
+            self.stdout.info(f"INFO: The following ranges are defined for the observable \"{obs_name}\"")
+            self.stdout.info(f"\t{_range_name_SBLo.ljust(cat_padding)}: [{obs_min}, {blind_min}]")
+            self.stdout.info(f"\t{_range_name_Blind.ljust(cat_padding)}: [{blind_min}, {blind_max}]")
+            self.stdout.info(f"\t{_range_name_SBHi.ljust(cat_padding)}: [{blind_max}, {obs_max}]")
+        return None
+    
+    def get_sideband_range_name(self):
+        """Get sideband range name to be used in RooAbsPdf.createNLL(..., Range(<range_name>))
+        """
+        range_name_SBLo = self._DEFAULT_NAMES_['range_sideband_low']
+        range_name_SBHi = self._DEFAULT_NAMES_['range_sideband_high']
+        return f"{range_name_SBLo},{range_name_SBHi}"
+    
+    def get_blind_range_name(self):
+        """Get blind range name that are excluded from the fit range of the observable
+        """
+        return self._DEFAULT_NAMES_['range_blind']
+    
+    def get_blind_range(self):
+        category_map = self.get_category_map()
+        blind_range_name = self.get_blind_range_name()
+        blind_range = {}
+        for category in category_map:
+            obs_name = category_map[category]['observable']
+            obs = self.workspace.var(obs_name)
+            _blind_range_name = f"{blind_range_name}_{category}"
+            dummy_range = obs.getRange(_blind_range_name)
+            dummy_min = dummy_range.first
+            dummy_max = dummy_range.second
+            obs_range = obs.getRange()
+            obs_min = obs_range.first
+            obs_max = obs_range.second
+            if (dummy_min == obs_min) and (dummy_max == obs_max):
+                # observable not blinded, skipping
+                continue
+            blind_range[obs_name] = [dummy_min, dummy_max]
+        return blind_range
+    
+    def remove_blind_range(self, categories:Optional[List[str]]=None):
+        category_map = self.get_category_map()
+        if categories is None:
+            categories = list(category_map)
+        range_name_SBLo = self._DEFAULT_NAMES_['range_sideband_low']
+        range_name_Blind = self._DEFAULT_NAMES_['range_blind']
+        range_name_SBHi = self._DEFAULT_NAMES_['range_sideband_high']
+        blind_range = self.get_blind_range()
+        for category in categories:
+            obs_name = category_map[category]['observable']
+            if obs_name not in blind_range:
+                continue
+            obs = self.workspace.var(obs_name)
+            obs_range = obs.getRange()
+            obs_min = obs_range.first
+            obs_max = obs_range.second            
+            obs.setRange(range_name_SBLo, obs_min, obs_max)
+            obs.setRange(range_name_Blind, obs_min, obs_max)
+            obs.setRange(range_name_SBHi, obs_min, obs_max)
+            self.stdout.info(f"INFO: The following ranges are removed from the observable \"{obs_name}\":")
+            self.stdout.info(f"\t{range_name_SBLo}, {range_name_Blind}, {range_name_SBHi}")
+    
+    def set_initial_errors(self, source:Optional["ROOT.RooArgSet"]=None):
+        if not source:
+            source = self.nuisance_parameters
+    
+        all_constraints = self.get_all_constraints()
+        for nuis in source:
+            nuis_name = nuis.GetName()
+            prefit_variation, constraint_type, _ = self.inspect_constrained_nuisance_parameter(nuis, all_constraints)
+            if constraint_type=='gaus':
+                self.stdout.info(f'INFO: Changing error of {nuis_name} from {nuis.getError()} to {prefit_variation}')
+                nuis.setError(prefit_variation)
+                nuis.removeRange()    
+        return None
+    
+    def get_poi(self, poi_name:Optional[str]=None, strict:bool=False):
+        """Get POI variable by name
+        
+        Arguments
+            poi_name: str
+                name of POI to retrieve
+            strict: bool
+                require the variable to be defined in the POI list, throw error otherwise
+        """
+        if poi_name is None:
+            poi = self.pois.first()
+            self.stdout.info(f"INFO: POI name not specified. The first POI \"{poi.GetName()}\" is used by default.")
+        else:
+            poi = self.workspace.var(poi_name)
+        if not poi:
+            raise RuntimeError(f"workspace does not contain the variable \"{poi_name}\"")
+        if strict and (poi not in list(self.pois)):
+            raise RuntimeError(f"workspace variable \"{poi_name}\" is not part of the POIs")
+        return poi
+    
+    def _load_obs_and_weight(self, obs_and_weight:Optional[Union["ROOT.RooArgSet",str]]=None, 
+                             weight_var:Optional[Union["ROOT.RooRealVar",str]]=None):
+        # get the weight variable
+        if weight_var is None:
+            weight_name = self._DEFAULT_NAMES_['weight']
+            weight_var = self.workspace.var(weight_name)
+            if not weight_var:
+                weight_var = ROOT.RooRealVar(weight_name, weight_name, 1)
+                getattr(self.workspace, "import")(weight_var)
+        elif isinstance(weight_var, str):
+            weight_var = self.workspace.var(weight_var)
+            if not weight_var:
+                raise RuntimeError('weight variable "{}" not found in workspace'.format(weight_var))
+        elif not isinstance(weight_var, ROOT.RooRealVar):
+            raise ValueError('weight variable must be of RooRealVar type')
+                
+        # get the obs_and_weight arg set
+        if obs_and_weight is None:
+            default_name = self._DEFAULT_NAMES_['dataset_args']
+            obs_and_weight = self.workspace.set(default_name)
+            if not obs_and_weight:
+                obs_and_weight = ROOT.RooArgSet()
+                obs_and_weight.add(self.observables)            
+                obs_and_weight.add(weight_var)
+                self.workspace.defineSet(default_name, obs_and_weight)
+        elif isinstance(obs_and_weight, str):
+            obs_and_weight = self.workspace.set(obs_and_weight)
+            if not obs_and_weight:
+                raise RuntimeError(f'named set "{obs_and_weight}" not found in workspace')
+        elif not isinstance(obs_and_weight, ROOT.RooArgSet):
+            raise ValueError('the argument "obs_and_weight" must be of RooArgSet type')
+        return obs_and_weight, weight_var
+    
+    def import_object(self, obj):
+        getattr(self.workspace, "import")(obj)
+        
+    @staticmethod
+    def get_object_map(object_dict:Dict, object_name:str):
+        if object_name not in ["RooDataSet", "RooAbsPdf"]:
+            raise ValueError(f"unsupported object \"{object_name}\"")
+        object_map = ROOT.std.map(f"string, {object_name}*")()
+        object_map.keepalive = list()
+        for c, d in object_dict.items():
+            object_map.keepalive.append(d)
+            object_map.insert(object_map.begin(), ROOT.std.pair(f"const string, {object_name}*")(c, d))
+        return object_map
+    
+    @staticmethod
+    def get_dataset_map(dataset_dict:Dict):
+        dsmap = ROOT.std.map('string, RooDataSet*')()
+        dsmap.keepalive = list()
+        for c, d in dataset_dict.items():
+            dsmap.keepalive.append(d)
+            dsmap.insert(dsmap.begin(), ROOT.std.pair("const string, RooDataSet*")(c, d))
+        return dsmap
+    
+    @staticmethod
+    def get_pdf_map(pdf_dict:Dict):
+        pdfmap = ROOT.std.map('string, RooAbsPdf*')()
+        pdfmap.keepalive = list()
+        for c, d in pdf_dict.items():
+            pdfmap.keepalive.append(d)
+            pdfmap.insert(pdfmap.begin(), ROOT.std.pair("const string, RooAbsPdf*")(c, d))
+        return pdfmap
+    
+    def generate_asimov_from_pdf(self, name:str="asimovData", pdf:Optional["ROOT.RooAbsPdf"]=None,
+                                 obs_and_weight:Optional[Union["ROOT.RooArgSet",str]]=None, 
+                                 weight_var:Optional[Union["ROOT.RooRealVar",str]]=None,
+                                 extra_args=None):
+        
+        pdf = pdf if pdf is not None else self.pdf
+        if isinstance(pdf, ROOT.RooSimultaneous):
+            raise ValueError("this method should not be called from a simultaneous pdf")
+        
+        obs_and_weight, weight_var = self._load_obs_and_weight(obs_and_weight, weight_var)
+        
+        # get the combined arg set for the asimov dataset
+        arg_set = ROOT.RooArgSet()
+        arg_set.add(obs_and_weight)
+        if extra_args is not None:
+            if isinstance(extra_args, list):
+                for arg in extra_args:
+                    arg_set.add(arg)
+            else:
+                arg_set.add(extra_args)
+                
+        asimov_data = ROOT.RooDataSet(name, name, arg_set, ROOT.RooFit.WeightVar(weight_var))
+        
+        # generate observables defined by the pdf associated with this state
+        obs = pdf.getObservables(self.observables)
+        target_obs = obs.first()
+        expected_events = pdf.expectedEvents(obs)
+        #print("INFO: Generating Asimov for pdf {}".format(pdf.GetName()))
+        for i in range(target_obs.numBins()):
+            target_obs.setBin(i)
+            norm = pdf.getVal(obs)*target_obs.getBinWidth(i)
+            n_events = norm*expected_events
+            if n_events <= 0:
+                self.stdout.warning("WARNING: Detected bin with zero expected events ({})! Please check"
+                      "your inputs. Obs = {}, bin = {}".format(n_events, target_obs.GetName(), i))
+            elif (n_events > 0) and (n_events < 1e18):
+                self.stdout.debug("pdf={}, obs={}, bin={}, val={}".format(
+                    pdf.GetName(), target_obs.GetName(), i, n_events))
+                asimov_data.add(self.observables, n_events)
+            else:
+                raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs={target_obs.GetName()},bin={i})")
+
+        if (asimov_data.sumEntries() != asimov_data.sumEntries()):
+            raise RuntimeError("asimov data sum entries is nan")
+        return asimov_data
+    
+    def match_globs(self):
+        _, components, globs = self.pair_constraints(fmt="argset", base_component=True, sort=True)
+        for component, glob in zip(components, globs):
+            glob.setVal(component.getVal())
+            self.stdout.debug("set glob {} to val {}".format(glob.GetName(), glob.getVal()))
+        """
+        for nuis, globs, pdf in zip(nuis_list, globs_list, pdf_list):
+            pdf_class = pdf.ClassName()
+            if pdf_class in ["RooGaussian", "RooBifurGauss"]:
+                globs.setVal(nuis.getVal())
+            elif pdf_class == "RooPoisson":            
+                globs.setVal(nuis.getVal()*globs.getVal())
+            else:
+                raise RuntimeError(f"constraint term \"{pdf.GetName()}\" has unsupported type \"{pdf_class}\"")
+            self.stdout.debug("set glob {} to val {}".format(globs.GetName(), globs.getVal()))
+        """
+
+    def generate_asimov(self, poi_name:Optional[str]=None, poi_val:Optional[float]=None, 
+                        poi_profile:Optional[float]=None,
+                        do_fit:bool=True,
+                        modify_globs:bool=True,
+                        do_import:bool=True,
+                        asimov_name:Optional[str]=None,
+                        asimov_snapshot:Optional[str]=None,
+                        channel_asimov_name:Optional[str]=None,
+                        dataset:Optional["ROOT.RooDataSet"]=None,
+                        constraint_option:int=0,
+                        restore_states:int=0,
+                        minimizer_options:Optional[Dict]=None, 
+                        nll_options:Optional[Union[Dict, List]]=None,
+                        snapshot_names:Optional[Dict]=None):
+        """
+            Generate Asimov dataset.
+            
+            Note:
+                Nominal (initial values) snapshots of nuisance parameters and global are saved
+                as "nominalNuis" and "nominalGlobs" if not already exist. Conditional snapshots
+                are saved as "conditionalNuis_{mu}" and "conditionalGlobs_{mu}" irrespective of
+                whether nuisance parameter profiling is performed and whether conditional mle
+                is used for the profiling. This is to faciliate the use case of Asymptotic limit
+                calculation. The names of these snahpshots can be customized via the
+                `snapshot_names` option.
+        
+            Arguments:
+                poi_name: str
+                    Name of the parameter of interest (POI).
+                poi_val: (Optional) float
+                    Generate asimov data with POI set at the specified value. If None, POI will be kept
+                    at the post-fit value if a fitting is performed or the pre-fit value if no fitting
+                    is performed.
+                poi_profile: (Optional) float
+                    Perform nuisance parameter profiling with POI set at the specified value. This option
+                    is only effective if do_fit is set to True. If None, POI is set floating 
+                    (i.e. unconditional maximum likelihood estimate). 
+                do_fit: bool, default=True    
+                    Perform nuisance parameter profiling with a fit to the given dataset.
+                modify_globs: bool, default=True
+                    Match the values of nuisance parameters and the corresponding global observables when
+                    generating the asimov data. This is important for making sure the asimov data has the 
+                    (conditional) minimal NLL.
+                constraint_option: int, default=0
+                    Customize the target of nuisance paramaters involved in the profiling.
+                    Case 0: All nuisance parameters are allowed to float;
+                    Case 1: Constrained nuisance parameters are fixed to 0. Unconstrained nuisrance
+                            parameters are allowed to float.
+                restore_states: int, default=0
+                    Restore variable states at the end of asimov data generation.
+                    Case 0: All variable states will be restored.
+                    Case 1: Only global observable states will be restored.
+                do_import: bool, default=True
+                    Import the generated asimov data to the current workspace.
+                asimov_name: (Optional) str
+                    Name of the generated asimov dataset. If None, defaults to "asimovData_{mu}" where
+                    `{mu}` will be replaced by the value of `poi_val`. Other keywords are: `{mu_cond}`
+                    which is the the value of `poi_profile`.
+                asimov_snapshot: (Optional) str
+                    Name of the snapshot taken right after asimov data generation. If None, no snapshot
+                    will be saved.
+                channel_asimov_name: (Optional) str
+                    Name of the asimov dataset in each category of a simultaneous pdf. If None,
+                    defaults to "combAsimovData_{label}" where `{label}` will be replaced by the
+                dataset: (Optional) ROOT.RooDataSet
+                    Dataset based on which the negative log likelihood (NLL) is created for nuisance parameter
+                    profiling. If None, default to self.data.
+                minimizer_options: (Optional) dict
+                    Options for minimization during nuisance parameter profiling. If None, defaults to
+                    ExtendedMinimizer._DEFAULT_MINIMIZER_OPTION_
+                nll_options: (Optional) dict, list
+                    Options for NLL creation during nuisance parameter profiling. If None, defaults to
+                    ExtendedMinimizer._DEFAULT_NLL_OPTION_
+                snapshot_names: (Optional) dict
+                    A dictionary containing a map of the snapshot type and the snapshot names. The default
+                    namings are stored in ExtendedModel._DEFAULT_NAMES_.
+        """
+        # define simplified ws variable names
+        ws = self.workspace
+        all_globs = self.global_observables
+        all_nuis  = self.nuisance_parameters
+        
+        # define names used for various objects
+        names = copy.deepcopy(self._DEFAULT_NAMES_)
+        if snapshot_names is not None:
+            names.update(snapshot_names)
+        if asimov_name is not None:
+            names['asimov'] = asimov_name
+            names['asimov_no_poi'] = asimov_name
+        if channel_asimov_name is not None:
+            names['channel_asimov'] = channel_asimov_name
+        nom_vars_name = names['nominal_vars']
+        nom_glob_name = names['nominal_globs']
+        nom_nuis_name = names['nominal_nuis']
+        con_glob_name = names['conditional_globs']
+        con_nuis_name = names['conditional_nuis']
+
+        if poi_name is None:
+            poi = None
+        else:
+            poi = self.get_poi(poi_name)
+        
+        # take snapshot of initial states of all variables
+        mutable_vars = self.get_variables(WSArgument.MUTABLE)
+        ws.saveSnapshot(nom_vars_name, mutable_vars)
+        if not ws.getSnapshot(nom_glob_name):
+            self.stdout.info('INFO: Saving snapshot "{}"'.format(nom_glob_name))
+            ws.saveSnapshot(nom_glob_name, all_globs)
+        if not ws.getSnapshot(nom_nuis_name):
+            self.stdout.info('INFO: Saving snapshot "{}"'.format(nom_nuis_name))
+            ws.saveSnapshot(nom_nuis_name, all_nuis)
+        
+        if do_fit:
+            from quickstats.components import ExtendedMinimizer
+            if dataset is None:
+                dataset = self.data
+            minimizer = ExtendedMinimizer("Minimizer", self.pdf, dataset)
+            if minimizer_options is None:
+                minimizer_options = copy.deepcopy(minimizer._DEFAULT_MINIMIZER_OPTION_)
+            if nll_options is None:
+                nll_options = copy.deepcopy(minimizer._DEFAULT_NLL_OPTION_)
+            minimizer.configure(**minimizer_options)
+            if constraint_option == 0:
+                pass
+            elif constraint_option == 1:
+                self.set_constrained_nuisance_parameters_to_nominal()
+            else:
+                raise ValueError(f"unsupported constraint option: {constraint_option}")
+            if isinstance(nll_options, dict):
+                minimizer.configure_nll(**nll_options)
+            elif isinstance(nll_options, list):
+                minimizer.set_nll_commands(nll_options)
+            else:
+                raise ValueError(f"unsupported nll options format")
+            if poi:
+                if poi_profile is not None:
+                    # conditional mle
+                    poi.setVal(poi_profile)
+                    poi.setConstant(1)
+                else:
+                    # unconditional mle
+                    poi.setConstant(0)
+            minimizer.minimize()
+        
+        if poi:
+            if poi_val is not None:
+                poi.setVal(poi_val)
+            poi.setConstant(0)
+            poi_val = poi.getVal()
+        
+        # match values of global observables to the corresponding NPs
+        if modify_globs:
+            self.match_globs()
+
+        if poi:
+            if do_fit:
+                ws.saveSnapshot(con_glob_name.format(mu=pretty_value(poi_profile)), all_globs)
+                ws.saveSnapshot(con_nuis_name.format(mu=pretty_value(poi_profile)), all_nuis)
+            else:
+                ws.saveSnapshot(con_glob_name.format(mu=pretty_value(poi_val)), all_globs)
+                ws.saveSnapshot(con_nuis_name.format(mu=pretty_value(poi_val)), all_nuis)
+
+            asimov_data_name = names['asimov'].format(mu=pretty_value(poi_val),
+                                                      mu_cond=pretty_value(poi_profile))
+        else:
+            asimov_data_name = names['asimov_no_poi']
+            
+        channel_asimov_data_name = names['channel_asimov']
+        sim_pdf = self.pdf
+        if not isinstance(sim_pdf, ROOT.RooSimultaneous):
+            asimov_data = self.generate_asimov_from_pdf(asimov_data_name, sim_pdf)
+        else:
+            asimov_data_map = {}
+            channel_cat = sim_pdf.indexCat()
+            n_cat = channel_cat.size()
+            for i in range(n_cat):
+                channel_cat.setIndex(i)
+                label = channel_cat.getLabel()
+                pdf_cat = sim_pdf.getPdf(label)
+                name = channel_asimov_data_name.format(index=i, label=label)
+                asimov_data_map[label] = self.generate_asimov_from_pdf(name, pdf_cat, extra_args=channel_cat)
+
+            obs_and_weight, weight_var = self._load_obs_and_weight()
+            dataset_map = ExtendedModel.get_dataset_map(asimov_data_map)
+            asimov_data = ROOT.RooDataSet(asimov_data_name, asimov_data_name, 
+                                          ROOT.RooArgSet(obs_and_weight, channel_cat),
+                                          ROOT.RooFit.Index(channel_cat),
+                                          ROOT.RooFit.Import(dataset_map),
+                                          ROOT.RooFit.WeightVar(weight_var))
+        if do_import:
+            if ws.data(asimov_data_name):
+                self.stdout.warning(f"WARNING: Dataset with name {asimov_data_name} already exists in the "
+                                    "workspace. The newly generated dataset will not overwrite the original "
+                                    "dataset.")
+            getattr(ws, "import")(asimov_data)
+            self.stdout.info(f'INFO: Generated Asimov Dataset \"{asimov_data_name}\"')
+            
+        if asimov_snapshot is not None:
+            snapshot_name = asimov_snapshot.format(mu=pretty_value(poi_val),
+                                                   mu_cond=pretty_value(poi_profile))
+            self.stdout.info('INFO: Saving snapshot "{}"'.format(snapshot_name))
+            ws.saveSnapshot(snapshot_name, mutable_vars)
+    
+        if restore_states == 0:
+            # load back a snapshot of all variable's initial states
+            ws.loadSnapshot(nom_vars_name)
+        elif restore_states == 1:
+            # load back a snapshot of the initial global observable states
+            ws.loadSnapshot(nom_glob_name)
+        elif restore_states == 2:
+            pass
+        else:
+            raise ValueError(f"unsupported restore state option \"{restore_states}\"")
+        
+        return asimov_data
+    
+    def generate_toys(self, n_toys:int=1, seed:Union[int, List[int]]=0, 
+                      binned:bool=True, randomize_globs:bool=True,
+                      do_import:bool=True, name="toyData_{index}_seed_{seed}"):
+        if n_toys > 1:
+            if seed == 0:
+                seeds = [0] * n_toys
+            elif (not isinstance(seed, (list, np.ndarray, range))) or (len(seed) != n_toys):
+                raise ValueError("seed must be a list of size n_toys if seed != 0")
+            else:
+                seeds = seed
+                
+        ws = self.workspace
+        # take snapshot of initial states of all variables
+        self.workspace.saveSnapshot("tmp", self.workspace.allVars())
+        
+        if binned:
+            if self.pdf.ClassName() == "RooSimultaneous":
+                index_cat = self.pdf.indexCat()
+                for cat in index_cat:
+                    pdf_i = self.pdf.getPdf(cat.first)
+                    pdf_i.setAttribute("GenerateToys::Binned")
+            else:
+                self.pdf.setAttribute("GenerateToys::Binned")
+        
+        toys = []
+        args = [self.observables, ROOT.RooFit.Extended(), ROOT.RooFit.AutoBinned(True)]
+        if binned:
+            args.append(ROOT.RooFit.GenBinned("GenerateToys::Binned"))
+        
+        for i in range(n_toys):
+            if randomize_globs:
+                self.randomize_globs(self.pdf, self.global_observables, seeds[i])
+            toy = self.pdf.generate(*args)
+            toy_name = name.format(seed=seeds[i], index=i)
+            toy.SetName(toy_name)
+            if do_import:
+                if ws.data(toy_name):
+                    raise RuntimeError(f"attempt to overwrite existing dataset `{toy_name}`")
+                getattr(ws, "import")(toy)
+                self.stdout.info(f'INFO: Generated toy dataset "{toy_name}"')
+            toys.append(toy)
+        
+        ws.loadSnapshot("tmp")
+        
+        return toys
+    
+    def save(self, fname:str, recreate:bool=True):
+        """
+        # buggy, model config is messed up
+        new_ws = ROOT.RooWorkspace(self.workspace)
+        new_ws.writeToFile(fname, recreate)
+        """
+        self.workspace.writeToFile(fname, recreate)
+    
+    @semistaticmethod
+    def load_ws(self, fname:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None):
+        if not os.path.exists(fname):
+            raise FileNotFoundError('workspace file {} does not exist'.format(fname))
+        file = ROOT.TFile(fname)
+        if (not file):
+            raise RuntimeError("Something went wrong while loading the root file: {}".format(fname))        
+        # load workspace
+        if ws_name is None:
+            ws_names = [i.GetName() for i in file.GetListOfKeys() if i.GetClassName() == 'RooWorkspace']
+            if not ws_names:
+                raise RuntimeError("No workspaces found in the root file: {}".format(fname))
+            if len(ws_names) > 1:
+                self.stdout.warning("WARNING: Found multiple workspace instances from the root file: {}. Available workspaces"
+                      " are \"{}\". Will choose the first one by default".format(fname, ','.join(ws_names)))
+            ws_name = ws_names[0]
+        ws = file.Get(ws_name)
+        if not ws:
+            raise RuntimeError('Failed to load workspace: "{}"'.format(ws_name))
+        # load model config
+        if mc_name is None:
+            mc_names = [i.GetName() for i in ws.allGenericObjects() if 'ModelConfig' in i.ClassName()]
+            if not mc_names:
+                raise RuntimeError("no ModelConfig object found in the workspace: {}".format(ws_name))
+            if len(mc_names) > 1:
+                self.stdout.warning("WARNING: Found multiple ModelConfig instances from the workspace: {}. "
+                      "Available ModelConfigs are \"{}\". "
+                      "Will choose the first one by default".format(ws_name, ','.join(mc_names)))
+            mc_name = mc_names[0]     
+        mc = ws.obj(mc_name)
+        if not mc:
+            raise RuntimeError('Failed to load model config "{}"'.format(mc_name))
+        return file, ws, mc
+    
+    def get_category_map(self, pdf=None):
+        if pdf is None:
+            pdf = self.pdf
+        if not isinstance(pdf, ROOT.RooSimultaneous):
+            raise ValueError("input pdf is not a simultaneous pdf")            
+        category_map = {}
+        index_cat = pdf.indexCat()
+        n_cat = index_cat.size()
+        for i in range(n_cat):
+            index_cat.setIndex(i)
+            label = index_cat.getLabel()
+            pdf_cat = pdf.getPdf(label)
+            obs = pdf_cat.getObservables(self.observables)
+            target_obs = obs.first()
+            category_map[label] = {}
+            category_map[label]['index'] = i
+            category_map[label]['pdf'] = pdf_cat.GetName()
+            category_map[label]['observable'] = target_obs.GetName()
+            bin_range = target_obs.getRange()
+            category_map[label]['bin_range'] = (bin_range.first, bin_range.second)
+            category_map[label]['bins'] = target_obs.getBins()
+        return category_map
+    
+    @staticmethod
+    def get_dataset_values(dataset:ROOT.RooDataSet):
+        return RooDataSet.to_numpy(dataset)
+    
+    def _get_new_binnings(self, bins:Optional[Union[Dict, int]]=None):
+        category_map = self.get_category_map()
+        binnings = {}
+        for category in category_map:
+            binnings[category] = {}
+            bin_range = category_map[category]['bin_range']
+            if bins is None:
+                _bins = category_map[category]['bins']
+            elif isinstance(bins, dict):
+                _bins = bins.get(category, None)
+                if _bins is None:
+                    raise RuntimeError(f"binning not specified for the category \"{category}\"")
+            elif isinstance(bins, int):
+                _bins = bins
+            else:
+                raise RuntimeError(f"invalid binning format: {bins}")
+            bin_width = round((bin_range[1] - bin_range[0]) / _bins, 8)
+            binnings[category]['bin_range'] = bin_range
+            binnings[category]['bins'] = _bins
+            binnings[category]['bin_width'] = bin_width
+        return binnings
+    
+    def get_dataset_distributions(self, dataset, n_bins:Optional[Union[Dict, int]]=None):
+        distributions = {}
+        dataset_values = self.get_dataset_values(dataset)
+        if 'label' not in dataset_values:
+            raise RuntimeError("no categories defined in the dataset")
+        category_map = self.get_category_map()
+        binnings = self._get_new_binnings(n_bins)
+        for cat in category_map:
+            distributions[cat] = {}
+            observable = category_map[cat]['observable']
+            if observable not in dataset_values:
+                raise RuntimeError(f"no data associated with the observable \"{observable}\" found in the dataset")
+            distributions[cat]['observable'] = observable
+            mask = (dataset_values['label'] == cat)
+            x = dataset_values[observable][mask]
+            ind = np.argsort(x)
+            x = x[ind]
+            y = dataset_values['weight'][mask][ind]
+            default_bins = category_map[cat]['bins']
+            ghost  = False
+            if np.all(y == 1.):
+                binned = False
+            else:
+                # check if the event with non-unity weight are from the ghost
+                y_with_ghost_removed = y[y > 1e-8]
+                if (np.all(y_with_ghost_removed == 1.)) or \
+                   (len(np.unique(y_with_ghost_removed)) == 1):
+                    binned = False
+                    ghost  = True
+                elif len(x) == default_bins:
+                    binned = True
+                else:
+                    # check for blinded histogram
+                    nbins     = binnings[cat]['bins']
+                    bin_range = binnings[cat]['bin_range']
+                    correct_bins = get_bins_given_edges(bin_range[0], bin_range[1], nbins)
+                    correct_bins = np.around(correct_bins, 8)
+                    dataset_bins = np.around(x, 8)
+                    issubset = array_issubset(correct_bins, dataset_bins)
+                    if issubset:
+                        binned = True
+                        missing_bins   = np.setdiff1d(correct_bins, dataset_bins)
+                        # fill missing bins with zero values
+                        missing_values = np.zeros(missing_bins.shape[0])
+                        x = np.concatenate([x, missing_bins])
+                        y = np.concatenate([y, missing_values])
+                        idx = np.argsort(x)
+                        x = x[idx]
+                        y = y[idx]
+                    else:
+                        raise RuntimeError(f"detected dataset with invalid binning")
+            bins = binnings[cat]['bins']
+            if binned:
+                if  (bins != default_bins):
+                    raise RuntimeError(f"cannot change binning of binned dataset ({dataset.GetName()}, cat = {cat}): "
+                                       f"original binning = {default_bins}, requested binning = {bins}")
+                distributions[cat]['x'] = x
+                distributions[cat]['y'] = y
+            else:
+                bin_range = binnings[cat]['bin_range']
+                if not ghost:
+                    hist, bin_edges = np.histogram(x, bins=bins, range=(bin_range[0], bin_range[1]))
+                    bin_centers = (bin_edges[1:] + bin_edges[:-1])/2
+                    distributions[cat]['x'] = bin_centers
+                    distributions[cat]['y'] = hist
+                else:
+                    ghost_idx = y < 1e-8
+                    hist, bin_edges = np.histogram(x[~ghost_idx], bins=bins, range=(bin_range[0], bin_range[1]))
+                    hist_g, _ = np.histogram(x[ghost_idx], bins=bins, range=(bin_range[0], bin_range[1]), weights=y[ghost_idx])
+                    bin_centers = (bin_edges[1:] + bin_edges[:-1])/2
+                    distributions[cat]['x'] = bin_centers
+                    distributions[cat]['y'] = hist + hist_g
+                bin_errors = TH1.GetPoissonError(distributions[cat]['y'])
+                distributions[cat]['yerrlo'] = bin_errors['lo']
+                distributions[cat]['yerrhi'] = bin_errors['hi']
+        return distributions
+
+    def get_simul_pdf_distributions(self, pdf, observables, n_bins:Optional[Union[Dict, int]]=None):
+        if not isinstance(pdf, ROOT.RooSimultaneous):
+            raise ValueError("input pdf is not a simultaneous pdf")
+        distributions = {}
+        channel_cat = pdf.indexCat()
+        n_cat = channel_cat.size()
+        binnings = self._get_new_binnings(n_bins)
+        for i in range(n_cat):
+            channel_cat.setIndex(i)
+            label = channel_cat.getLabel()
+            pdf_cat = pdf.getPdf(label)
+            obs = pdf_cat.getObservables(observables)
+            target_obs = obs.first()
+            obs_name = target_obs.GetName()
+            distributions[label] = {'x':[], 'y':[], 'observable': obs_name}
+            if n_bins is None:
+                n_bins = target_obs.numBins()
+            bins = binnings[label]['bins']
+            bin_width = binnings[label]['bin_width']
+            h = pdf_cat.createHistogram(target_obs.GetName(), bins)
+            py_h = TH1(h)
+            distributions[label]['x'] = py_h.bin_center
+            distributions[label]['y'] = py_h.bin_content * bin_width
+            # free memory to avoid memory leak
+            h.Delete()
+            """
+            expected_events = pdf_cat.expectedEvents(obs)
+            for i in range(n_bins):
+                target_obs.setBin(i)
+                norm = pdf_cat.getVal(obs)*target_obs.getBinWidth(i)
+                n_events = norm*expected_events
+                bin_value = target_obs.getVal()
+                if n_events <= 0:
+                    self.stdout.warning("WARNING: Detected bin with zero expected events ({})! "
+                                    "Please check your inputs. Obs = {}, bin = {}".format(
+                                    n_events, target_obs.GetName(), i))
+                elif (n_events > 0) and (n_events < 1e18):
+                    distributions[label]['x'].append(bin_value)
+                    distributions[label]['y'].append(n_events)
+                else:
+                    raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs={target_obs.GetName()},bin={i})")
+            """
+        return distributions
+    
+    def get_distributions(self, n_bins:Optional[Union[Dict, int]]=None):
+        return self.get_simul_pdf_distributions(self.pdf, self.observables, n_bins=n_bins)
+    
+    def get_categories(self):
+        return list(self.get_category_map())
+    
+    def get_collected_distributions(self, current_distributions=True,
+                                    datasets:Optional[Union[List[str],List[ROOT.RooDataSet]]]=None,
+                                    snapshots:Optional[List[str]]=None,
+                                    n_bins:Optional[Union[Dict, int]]=None,
+                                    n_pdf_bins:Optional[Union[Dict, int]]=None):
+        collected_distributions = {}
+                
+        if datasets is not None:
+            for dataset in datasets:
+                if isinstance(dataset, str):
+                    dataset_name = dataset
+                    dataset = self.workspace.data(dataset)
+                    if not dataset:
+                        raise ValueError(f"dataset \"{dataset_name}\" does not exist")
+                dataset_name = dataset.GetName()
+                distributions = self.get_dataset_distributions(dataset, n_bins=n_bins)
+                for category in distributions:
+                    if category not in collected_distributions:
+                        collected_distributions[category] = {}
+                    collected_distributions[category][dataset_name] = distributions[category]
+
+        if current_distributions:
+            if n_pdf_bins is not None:
+                distributions = self.get_distributions(n_bins=n_pdf_bins)
+            else:
+                distributions = self.get_distributions(n_bins=n_bins)
+            for category in distributions:
+                if category not in collected_distributions:
+                    collected_distributions[category] = {}
+                collected_distributions[category]['Current'] = distributions[category]
+
+        if snapshots is not None:
+            self.workspace.saveSnapshot("tmp", self.workspace.allVars())
+            try:
+                for snapshot in snapshots:
+                    exist = self.workspace.loadSnapshot(snapshot)
+                    if not exist:
+                        raise RuntimeError("snapshot \"{}\" not found in workspace".format(snapshot))
+                    if n_pdf_bins is not None:
+                        distributions = self.get_distributions(n_bins=n_pdf_bins)
+                    else:
+                        distributions = self.get_distributions(n_bins=n_bins)
+                    for category in distributions:
+                        if category not in collected_distributions:
+                            collected_distributions[category] = {}
+                        collected_distributions[category][snapshot] = distributions[category]
+            finally:
+                self.workspace.loadSnapshot("tmp")
+        return collected_distributions
+            
+    def plot_distributions(self, categories:Optional[List[str]]=None, current_distributions=True, 
+                           datasets:Optional[Union[List[str],List[ROOT.RooDataSet]]]=None,
+                           snapshots:Optional[Union[List[str], List[ROOT.RooArgSet]]]=None,
+                           n_bins:Optional[Union[Dict, int]]=None, n_pdf_bins:Optional[Union[Dict, int]]=None,
+                           discriminant:Optional[str]=None, unit:Optional[str]=None, blind:bool=False,
+                           show_error:bool=True, comparison_options:Optional[Dict]=None,
+                           logx:bool=False, logy:bool=False,
+                           save_as:Optional[str]=None, **kwargs):
+        from quickstats.plots import PdfDistributionPlot
+        category_map = self.get_category_map()
+        if categories is None:
+            categories = list(category_map)
+        for category in categories:
+            if category not in category_map:
+                raise ValueError("category \"{}\" not found in workspace".format(category))
+        collected_distributions = self.get_collected_distributions(current_distributions,
+                                                                   datasets, snapshots=snapshots,
+                                                                   n_bins=n_bins,
+                                                                   n_pdf_bins=n_pdf_bins)
+        if save_as is not None:
+            from matplotlib.backends.backend_pdf import PdfPages
+            pdf = PdfPages(save_as)
+        else:
+            pdf = None
+            
+        if blind:
+            all_blind_range = self.get_blind_range()
+        else:
+            all_blind_range = {}
+            
+        dataset_names = []    
+        if datasets is not None:
+            for dataset in datasets:
+                if isinstance(dataset, ROOT.RooDataSet):
+                    dataset_names.append(dataset.GetName())
+                else:
+                    dataset_names.append(dataset)
+                    
+        for i, category in enumerate(categories):
+            obs_name = category_map[category]['observable']
+            if discriminant is None:
+                xlabel = obs_name
+            else:
+                #xlabel = f"{discriminant}_{category}"
+                xlabel = f"{discriminant} (category {category})"
+            binnings  = self._get_new_binnings(n_bins)
+            bin_width = pretty_value(binnings[category]['bin_width'])
+            ylabel    = f"Events / {bin_width}"
+            if unit is not None:
+                xlabel = f"{xlabel} [{unit}]"
+                ylabel = f"{ylabel} {unit}"
+                
+            if isinstance(n_pdf_bins, dict):
+                _n_pdf_bins = n_pdf_bins.get(category, None)
+            else:
+                _n_pdf_bins = n_pdf_bins
+                
+            if _n_pdf_bins is not None:
+                binning_map = {}
+                for key in collected_distributions[category]:
+                    data = collected_distributions[category][key]
+                    binning_map[key] = data["x"].shape[0]
+                data_binnings = list(set(binning_map.values()) - set([_n_pdf_bins]))
+                if len(data_binnings) == 0:
+                    scale_map = None
+                elif len(data_binnings) == 1:
+                    data_binnings = data_binnings[0]
+                    scale_map = {}
+                    for key in binning_map:
+                        scale_map[key] = binning_map[key] / data_binnings
+                else:
+                    raise RuntimeError("found mixed binnings in the target distributions")
+            else:
+                scale_map = None
+
+            blind_range = all_blind_range.get(obs_name, None)
+            plotter = PdfDistributionPlot(collected_distributions[category],
+                                          scale_map=scale_map,
+                                          figure_index=i, **kwargs)
+            ax = plotter.draw(xlabel=xlabel, ylabel=ylabel,
+                              logx=logx, logy=logy,
+                              blind_range=blind_range,
+                              show_error=show_error,
+                              comparison_options=comparison_options)
+            if pdf is not None:
+                pdf.savefig(bbox_inches="tight")
+        if pdf is not None:
+            pdf.close()
+        return None
+    
+    def _load_floating_auxiliary_variables(self):
+        aux_vars = self.get_variables(WSArgument.AUXILIARY)
+        floating_aux_vars = RooArgSet.from_list([v for v in aux_vars if not v.isConstant()])
+        self._floating_auxiliary_variables = floating_aux_vars
+    
+    def get_variables(self, variable_type:Union[str, WSArgument], sort:bool=True):
+        resolved_vtype = WSArgument.parse(variable_type)
+        if not resolved_vtype.is_variable:
+            raise ValueError(f"the collection \"{variable_type}\" does not contain members of the type \"RooRealVar\"")
+        if resolved_vtype == WSArgument.VARIABLE:
+            variables = ROOT.RooArgSet(self.workspace.allVars())
+        elif resolved_vtype == WSArgument.OBSERVABLE:
+            if isinstance(self.pdf, ROOT.RooSimultaneous):
+                variables = self.observables.Clone()
+                cat = self.pdf.indexCat()
+                variables.remove(cat)
+            else:
+                variables = ROOT.RooArgSet(self.observables)
+        elif resolved_vtype == WSArgument.POI:
+            variables = ROOT.RooArgSet(self.pois)
+        elif resolved_vtype == WSArgument.GLOBAL_OBSERVABLE:
+            variables = ROOT.RooArgSet(self.global_observables)
+        elif resolved_vtype == WSArgument.NUISANCE_PARAMETER:
+            variables = ROOT.RooArgSet(self.nuisance_parameters)
+        elif resolved_vtype == WSArgument.CONSTRAINED_NUISANCE_PARAMETER:
+            variables = RooArgSet.from_list(self.get_constrained_nuisance_parameters())
+        elif resolved_vtype == WSArgument.UNCONSTRAINED_NUISANCE_PARAMETER:
+            variables = RooArgSet.from_list(self.get_unconstrained_nuisance_parameters())
+        elif resolved_vtype == WSArgument.CONSTRAINT:
+            nuis_list, glob_list, pdf_list = self.pair_constraints(sort=sort)
+            return RooArgSet.from_list(nuis_list), RooArgSet.from_list(glob_list), RooArgSet.from_list(pdf_list)
+        elif resolved_vtype == WSArgument.AUXILIARY:
+            variables           = self.get_variables(WSArgument.VARIABLE)
+            pois                = self.get_variables(WSArgument.POI)
+            nuisance_parameters = self.get_variables(WSArgument.NUISANCE_PARAMETER)
+            global_observables  = self.get_variables(WSArgument.GLOBAL_OBSERVABLE)
+            observables         = self.get_variables(WSArgument.OBSERVABLE)
+            variables.remove(pois)
+            variables.remove(nuisance_parameters)
+            variables.remove(global_observables)
+            variables.remove(observables)
+        elif resolved_vtype == WSArgument.CORE:
+            variables = ROOT.RooArgSet()
+            variables.add(self.nuisance_parameters)
+            variables.add(self.global_observables)
+            variables.add(self.pois)
+        elif resolved_vtype == WSArgument.MUTABLE:
+            variables = self.get_variables(WSArgument.CORE)
+            if self.floating_auxiliary_variables is None:
+                self._load_floating_auxiliary_variables()
+            variables.add(self.floating_auxiliary_variables)
+        else:
+            raise ValueError(f"unknown variable type \"{variable_type}\"")
+        if sort:
+            return RooArgSet.sort(variables)
+        return variables
+    
+    def as_dataframe(self, attribute:Union[str, WSArgument, ROOT.RooArgSet],
+                     asym_error:bool=False, content:Optional[int]=None):
+        """
+        View workspace attribute in the form of a dataframe
+        """
+        if isinstance(attribute, ROOT.RooArgSet):
+            collection = attribute
+        else:
+            resolved_attribute = WSArgument.parse(attribute)
+            if resolved_attribute.is_variable:
+                collection = self.get_variables(resolved_attribute)
+            # for the special case of displaying constrain terms
+            # will print the tuple of names of NP, Global Observables and Constrain Pdf
+            elif resolved_attribute == WSArgument.CONSTRAINT:
+                data = self.pair_constraints(to_str=True, fmt="dict")
+                import pandas as pd
+                df = pd.DataFrame(data).rename(columns={'pdf': 'constraint pdf',
+                                                        'nuis': 'nuisance parameters',
+                                                        'globs': 'global observables'})
+                return df
+            elif resolved_attribute in [WSArgument.PDF, WSArgument.FUNCTION]:
+                if resolved_attribute == WSArgument.PDF:
+                    if content is None:
+                        content = self._DEFAULT_CONTENT_[WSArgument.PDF]
+                    collection = self.workspace.allPdfs()
+                elif resolved_attribute == WSArgument.FUNCTION:
+                    if content is None:
+                        content = self._DEFAULT_CONTENT_[WSArgument.FUNCTION]
+                    collection = self.workspace.allFunctions()
+                else:
+                    raise RuntimeError("unexpected error")
+                df_1 = get_str_data(collection, fill_classes=True,
+                                    fill_definitions=True, content=content,
+                                    style=kSingleLine, fmt="dataframe")
+                df_2 = variable_collection_to_dataframe(collection)
+                df = df_1.merge(df_2, on="name", how='outer', sort=True, validate="one_to_one")
+                return df
+            else:
+                raise ValueError(f"unsupported workspace attribute: {attribute}")
+        df = variable_collection_to_dataframe(collection, asym_error=asym_error)
+        return df
+    
+    def rename_dataset(self, rename_map:Dict):
+        for old_name, new_name in rename_map.items():
+            if old_name == new_name:
+                continue
+            dataset = self.workspace.data(old_name)
+            if not dataset:
+                raise RuntimeError(f"dataset \"{old_name}\" not found in the workspace")
+            check_dataset = self.workspace.data(new_name)
+            if check_dataset:
+                raise RuntimeError(f"cannot rename dataset from \"{old_name}\" to \"{new_name}\": "
+                                   f"the dataset \"{new_name}\" already exists in the workspace")
+            dataset.SetName(new_name)
+    
+    @staticmethod
+    def _format_category_summary(category_name:str, category_map:Dict):
+        observable = category_map['observable']
+        bin_range = category_map['bin_range']
+        bins = category_map['bins']
+        summary_str = f"{category_name} (observable = {observable}, range = [{bin_range[0]}, {bin_range[1]}], bins = {bins})"
+        return summary_str
+        
+    def print_summary(self, items:Optional[List]=None, suppress_print:bool=False, detailed:bool=True,
+                      include_patterns:Optional[List]=None, exclude_patterns:Optional[List]=None,
+                      save_as:Optional[str]=None):
+        if items is None:
+            items = ['workspace', 'dataset', 'snapshot', 'category',
+                     'poi', 'detailed_nuisance_parameter']
+        summary_str = ""
+        # workspace
+        if 'workspace' in items:
+            summary_str += f"Workspace:\n"
+            summary_str += f"\t{self.workspace.GetName()}\n"
+        # datasets
+        if 'dataset' in items:
+            datasets = self.workspace.allData()
+            summary_str += f"Datasets ({len(datasets)}):\n"
+            summary_str += "".join([f"\t{ds.GetName()}\n" for ds in datasets])
+        # snapshots
+        if ('snapshot' in items):
+            if (quickstats.root_version >= (6, 26, 0)):
+                snapshots = self.workspace.getSnapshots()
+                summary_str += f"Snapshots ({len(snapshots)}):\n"
+                summary_str += "".join([f"\t{snap.GetName()}\n" for snap in snapshots])
+            else:
+                self.stdout.warning("WARNING: Snapshot listing is only available after ROOT 6.26/00")
+        # categories
+        if 'category' in items:
+            if isinstance(self.pdf, ROOT.RooSimultaneous):
+                category_map = self.get_category_map()
+                n_cat = len(category_map)
+                summary_str += f"Categories ({n_cat}):\n"
+                for category in category_map:
+                    summary_str += "\t" + self._format_category_summary(category, category_map[category]) + "\n"
+        # pois, NPs
+        param_strs     = []
+        param_sets     = []
+        if 'poi' in items:
+            pois = self.pois            
+            param_strs.append('POIs')
+            param_sets.append(pois)
+        if 'detailed_nuisance_parameter' in items:
+            constrained_nps = self.get_constrained_nuisance_parameters()
+            unconstrained_nps = self.get_unconstrained_nuisance_parameters(constrained_nps)            
+            param_strs += ['Constrained NPs', 'Unconstrained NPs']
+            param_sets += [constrained_nps, unconstrained_nps]
+        elif 'nuisance_parameter' in items:
+            param_strs += ['NPs']
+            param_sets += [self.nuisance_parameters]
+        if 'global_observable' in items:
+            param_strs += ['Global Observables']
+            param_sets += [self.global_observables]
+        if 'auxiliary' in items:
+            param_strs += ['Auxiliary Parameters']
+            param_sets += [self.get_variables('auxiliary')]            
+        for pstr, pset in zip(param_strs, param_sets):
+            summary_str += f"{pstr} ({len(pset)}):\n"
+            param_names = [p.GetName() for p in pset]
+            param_names_to_include = param_names.copy()
+            if include_patterns is not None:
+                param_names_to_include = str_list_filter(param_names_to_include, include_patterns, inclusive=True)
+            if exclude_patterns is not None:
+                param_names_to_include = str_list_filter(param_names_to_include, exclude_patterns, inclusive=False)
+            param_index = np.in1d(param_names, param_names_to_include).nonzero()
+            pset = np.array(pset)[param_index]
+            data = [get_variable_attributes(p) for p in pset]
+            data = sorted(data, key=lambda d: d['name'])
+            if detailed:
+                for d in data:
+                    name   = d['name']
+                    value  = d['value']
+                    vmin   = d['min']
+                    vmax   = d['max']
+                    const_str = "C" if d['is_constant'] else "F"
+                    summary_str += f"\t{name} = {value} [{vmin}, {vmax}] {const_str}\n"
+            else:
+                for d in data:
+                    name = d['name']
+                    summary_str += f"\t{name}\n"
+        if not suppress_print:
+            self.stdout.info(summary_str)
+        if save_as is not None:
+            with open(save_as, "w") as f:
+                f.write(summary_str)

@@ -221,6 +221,7 @@ class ExtendedModel(AbstractObject):
             raise RuntimeError(f'failed to load workspace "{self.ws_name}"')
         self.ws_name = ws.GetName()
         self.stdout.info(f'INFO: Loaded workspace "{self.ws_name}"')
+        
         # load model config
         if self.mc_name is None:
             mc_names = [i.GetName() for i in ws.allGenericObjects() if 'ModelConfig' in i.ClassName()]
@@ -272,7 +273,6 @@ class ExtendedModel(AbstractObject):
             if not data:
                 raise RuntimeError(f'failed to load dataset \"{self.data_name}\"')
             data = data[0]
-        
         self.stdout.info('INFO: Loaded dataset "{}" from workspace'.format(data.GetName()))
                 
         # load nuisance parameters

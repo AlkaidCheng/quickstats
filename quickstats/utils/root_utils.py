@@ -81,7 +81,7 @@ def load_macro(name:str):
     status_load = ROOT.gSystem.Load(macros_path)
     if (status_load != 0) and (status_load != 1):
         raise RuntimeError(f"Shared library for the macro {name} is incompatible with the current pyROOT version. "
-                           "Please recompile by typing \"quickstats compile\". "
+                           "Please recompile by using the command line \"quickstats compile\". "
                            "(use quickstats.compile_macros() instead inside a jupyter kernel)")
     return status_load
 

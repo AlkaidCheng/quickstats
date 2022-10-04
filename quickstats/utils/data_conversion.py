@@ -1,4 +1,5 @@
 from typing import Union, Optional, Dict, List
+import uuid
 
 import numpy as np
 
@@ -89,8 +90,10 @@ def uproot_get_standard_columns(uproot_tree):
     column_types = list(typenames.values())
     return np.array(columns)[np.where(np.isin(column_types, uproot_datatypes))]
     
-def root2numpy(filename:Union[str, List[str]], treename:str, columns:List[str]=None,
-               cut:Optional[str]=None, remove_non_standard_types:bool=True, library:str="auto"):
+def root2numpy(filename:Union[str, List[str]], treename:str,
+               columns:Union[Dict[str, str], List[str]]=None,
+               cut:Optional[str]=None, convert_vectors:bool=True,
+               remove_non_standard_types:bool=True, library:str="auto"):
     if library.lower() == "auto":
         library = get_default_library()
     if library.lower() == "root":
@@ -98,23 +101,68 @@ def root2numpy(filename:Union[str, List[str]], treename:str, columns:List[str]=N
         rdf = ROOT.RDataFrame(treename, filename)
         if cut is not None:
             rdf = rdf.Filter(cut)
-        if (columns is None) and (not remove_non_standard_types):
-            return rdf.AsNumpy()
+        rename_columns = {}
+        if columns is None:
+            save_columns = [str(name) for name in rdf.GetColumnNames()]
+        elif isinstance(columns, dict):
+            save_columns = []
+            for column_name, definition in columns.items():
+                if column_name == definition:
+                    save_columns.append(column_name)
+                    continue
+                if rdf.HasColumn(column_name):
+                    new_column_name = f"var_{uuid.uuid4().hex}"
+                    rename_columns[new_column_name] = column_name
+                    column_name = new_column_name
+                rdf = rdf.Define(column_name, definition)
+                save_columns.append(column_name)
         else:
-            from quickstats.interface.cppyy.vectorize import as_np_array
-            all_columns = as_np_array(rdf.GetColumnNames())
-            if columns is not None:
-                columns = np.array(columns)
-                missing_columns = np.setdiff1d(columns, all_columns)
-                if len(missing_columns) > 0:
-                    raise RuntimeError(f'missing column(s): {", ".join(missing_columns)}')
-            else:
-                columns = all_columns
-            if remove_non_standard_types:
-                column_types = np.array([rdf.GetColumnType(column) for column in columns])
-                columns = columns[np.where(np.isin(column_types, root_datatypes))]
-            return rdf.AsNumpy(list(columns))
+            save_columns = list(columns)
+
+        if remove_non_standard_types:
+            column_types = np.array([rdf.GetColumnType(column_name) for column_name in save_columns])
+            save_columns = list(np.array(save_columns)[np.where(np.isin(column_types, root_datatypes))])
+        
+        vector_columns = []
+        if convert_vectors:
+            vector_columns_tmp = []
+            for column_name in save_columns:
+                column_type = rdf.GetColumnType(column_name)
+                if column_type.count("ROOT::VecOps::RVec") == 1:
+                    vector_columns_tmp.append(column_name)
+            if len(vector_columns_tmp) > 0:
+                import quickstats
+                quickstats.load_processor_methods()
+                for column_name in vector_columns_tmp:
+                    new_column_name = f"var_{uuid.uuid4().hex}"
+                    if column_name in save_columns:
+                        save_columns = [new_column_name if name == column_name else name for name in save_columns]
+                    # mapped twice
+                    if column_name in rename_columns:
+                        rename_columns[new_column_name] = rename_columns.pop(column_name)
+                    else:
+                        rename_columns[new_column_name] = column_name
+                    rdf = rdf.Define(new_column_name, f"RVec2Vec({column_name})")
+                    vector_columns.append(new_column_name)
+                                          
+        available_columns = [str(name) for name in rdf.GetColumnNames()]
+        missing_columns = np.setdiff1d(save_columns, available_columns)
+        if len(missing_columns) > 0:
+            raise RuntimeError(f'missing column(s): {", ".join(missing_columns)}')
+        result = rdf.AsNumpy(save_columns)
+        for vector_column in vector_columns:
+            # not the most efficient way, but easiest
+            result[vector_column] = np.array([np.array(v.data()) for v in result[vector_column]], dtype=object)
+        for old_column, new_column in rename_columns.items():
+            result[new_column] = result.pop(old_column)
+        # reorder the columns to match the order given by the user
+        if columns is not None:
+            result = {column: result[column] for column in columns}
+        return result
+    
     elif library.lower() == "uproot":
+        if isinstance(columns, dict):
+            raise RuntimeError('defining new columns are not supported when using "uproot" as the library')
         import uproot
         if isinstance(filename, str):
             f = uproot.open(filename)
@@ -146,16 +194,22 @@ def root2numpy(filename:Union[str, List[str]], treename:str, columns:List[str]=N
     else:
         raise RuntimeError(f'unknown library "{library}" for root data conversion')
         
-def root2dataframe(filename:Union[str, List[str]], treename:str, columns:List[str]=None,
-                   cut:Optional[str]=None, remove_non_standard_types:bool=True, library:str="auto"):
+def root2dataframe(filename:Union[str, List[str]], treename:str,
+                   columns:Union[Dict[str, str], List[str]]=None,
+                   cut:Optional[str]=None,
+                   remove_non_standard_types:bool=True, library:str="auto"):
     if library.lower() == "auto":
         library = get_default_library()
     if library.lower() == "root":
         numpy_data = root2numpy(filename, treename, columns=columns, cut=cut,
-                                remove_non_standard_types=remove_non_standard_types)
+                                convert_vectors=True,
+                                remove_non_standard_types=remove_non_standard_types,
+                                library=library)
         import pandas as pd
         return pd.DataFrame(numpy_data)
     elif library.lower() == "uproot":
+        if isinstance(columns, dict):
+            raise RuntimeError('defining new columns are not supported when using "uproot" as the library')
         import uproot
         if isinstance(filename, str):
             f = uproot.open(filename)

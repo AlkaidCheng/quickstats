@@ -1,3 +1,4 @@
 from .analysis_base import AnalysisBase
 from .analysis_path_manager import AnalysisPathManager
+from .ntuple_process_tool import NTupleProcessTool
 from .multi_class_boundary_tree import MultiClassBoundaryTree

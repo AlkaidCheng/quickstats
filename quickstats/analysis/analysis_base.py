@@ -101,6 +101,18 @@ class AnalysisBase(AbstractObject):
         with open(config_path, "r") as file:
             self.config = json.load(file)
         self.path_manager.set_file("analysis_config", config_path)
+        try:
+            self.all_channels = self.config['channels']
+        except:
+            self.all_channels = []
+        try:
+            self.all_samples = self.config['samples']['all']
+        except:
+            self.all_samples = []
+        try:
+            self.all_variables = self.config['variables']['all']
+        except:
+            self.all_variables = []
         
     def load_plot_config(self, config_path:Optional[str]=None):
         # use the default plot config from the framework

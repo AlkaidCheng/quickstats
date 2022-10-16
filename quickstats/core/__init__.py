@@ -5,3 +5,4 @@ from .enums import GeneralEnum, DescriptiveEnum
 from .virtual_trees import TVirtualNode, TVirtualTree
 from .path_manager import DynamicFilePath, PathManager
 from .configs import ConfigComponent, ConfigParser
+from .configurable_object import ConfigurableObject

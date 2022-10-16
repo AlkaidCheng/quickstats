@@ -5,12 +5,17 @@ import json
 
 import numpy as np
 
-from quickstats import AbstractObject
-from quickstats.analysis import AnalysisPathManager
+from quickstats import ConfigurableObject, semistaticmethod
+from .analysis_path_manager import AnalysisPathManager
+from .config_format_templates import DEFAULT_SAMPLE_CONFIG_FORMAT
 
-class NTupleProcessTool(AbstractObject):
+class NTupleProcessTool(ConfigurableObject):
     """ Tool for processing root ntuples
     """
+    
+    CONFIG_FORMAT = DEFAULT_SAMPLE_CONFIG_FORMAT
+    
+    REQUIRED_CONFIG_COMPONENTS = ["sample_dir", "sample_subdir", "sample_name", "merge_sample"]
     
     DEFAULT_SAMPLE_OUTNAME         = "{sample_name}_{sample_type}.root"
     DEFAULT_MERGED_SAMPLE_OUTNAME  = "{sample_name}.root"
@@ -18,14 +23,20 @@ class NTupleProcessTool(AbstractObject):
     DEFAULT_WEIGHT_OUTNAME         = "yield_{sample_name}_{sample_type}.json"
     DEFAULT_MERGED_CUTFLOW_OUTNAME = "cutflow_{sample_name}.csv"
     
-    def __init__(self, sample_config:str, outdir:str='output',
+    @property
+    def sample_config(self):
+        return self.config
+    
+    def __init__(self, sample_config:Union[Dict, str], outdir:str='output',
                  processor_config:Optional[str]=None,
                  processor_flags:Optional[List[str]]=None,
                  use_template:bool=False,
                  multithread:bool=True,
+                 disable_config_message:bool=False,
                  verbosity:Optional[Union[int, str]]="INFO"):
         
-        super().__init__(verbosity=verbosity)
+        super().__init__(disable_config_message=disable_config_message,
+                         verbosity=verbosity)
         self.outdir = outdir
         self.path_manager = AnalysisPathManager(outdir)
         self.path_manager.set_directory("ntuple", "ntuples")
@@ -46,15 +57,19 @@ class NTupleProcessTool(AbstractObject):
         
         self.cutflow_report = None
         
-    def load_sample_config(self, config_path:str):
-        with open(config_path, 'r') as f:
-            self.sample_config = json.load(f)
+    def load_sample_config(self, config_source:Union[Dict, str]):
+        if isinstance(config_source, str):
+            if not os.path.exists(config_source):
+                raise FileNotFoundError(f'config file "{config_source}" does not exist')
+            config_path = os.path.abspath(config_source)
+            self.path_manager.set_file("sample_config", config_path)
+        self.load_config(config_source)
+        
         self.all_samples = list(self.sample_config['sample_name'])
         if 'merge_sample' in self.sample_config:
             self.all_merged_samples = list(self.sample_config['merge_sample'])
         else:
             self.all_merged_samples = list(self.all_samples)
-        self.path_manager.set_directory("sample_config", config_path, absolute=True)
         
     def load_processor_config(self, config_path:str,
                               multithread:bool=True,
@@ -64,7 +79,7 @@ class NTupleProcessTool(AbstractObject):
                                       use_template=use_template,
                                       multithread=multithread,
                                       verbosity=self.stdout.verbosity)
-        self.path_manager.set_directory("processor_config", config_path, absolute=True)
+        self.path_manager.set_file("processor_config", os.path.abspath(config_path))
         
     def get_validated_samples(self, samples:Optional[List[str]]=None, merged:bool=False):
         if merged:
@@ -81,6 +96,7 @@ class NTupleProcessTool(AbstractObject):
             samples = ref_samples
         return samples
     
+    @semistaticmethod
     def get_sample_outpath(self, sample_config:Dict, outdir:str):
         sample_name = sample_config["name"]
         sample_type = sample_config["type"]
@@ -88,11 +104,13 @@ class NTupleProcessTool(AbstractObject):
                                                       sample_type=sample_type)
         return os.path.join(outdir, basename)
     
+    @semistaticmethod
     def get_merged_sample_outpath(self, sample_config:Dict, outdir:str):
         sample_name = sample_config["name"]
         basename = self.DEFAULT_MERGED_SAMPLE_OUTNAME.format(sample_name=sample_name)        
         return os.path.join(outdir, basename)
     
+    @semistaticmethod
     def get_cutflow_outpath(self, sample_config:Dict, outdir:str):
         sample_name = sample_config["name"]
         sample_type = sample_config["type"]
@@ -102,6 +120,7 @@ class NTupleProcessTool(AbstractObject):
                                                               sample_type=sample_type)
         return [os.path.join(outdir, basename_cutflow), os.path.join(outdir, basename_weight)]  
     
+    @semistaticmethod
     def get_merged_cutflow_outpath(self, sample_config:Dict, outdir:str):
         sample_name = sample_config["name"]
         basename = self.DEFAULT_MERGED_CUTFLOW_OUTNAME.format(sample_name=sample_name)
@@ -149,14 +168,15 @@ class NTupleProcessTool(AbstractObject):
                       outdir:str,
                       samples:Optional[List[str]]=None,
                       subdirs:Optional[List[str]]=None):
-        samples = self.get_validated_samples(samples)
+        samples = self.get_validated_samples(samples, merged=True)
         sample_specs = self.sample_config['sample_name']
         if 'merge_sample' in self.sample_config:
             merged_sample_specs = self.sample_config['merge_sample']
         else:
             merged_sample_specs = {sample: [sample] for sample in samples}
         for sample in samples:
-            if sample not in merged_sample_specs:
+            if (sample not in merged_sample_specs) and \
+               all(sample not in _samples for _samples in merged_sample_specs.values()):
                 merged_sample_specs[sample] = [sample]
         if subdirs is None:
             subdirs = [""]
@@ -182,16 +202,16 @@ class NTupleProcessTool(AbstractObject):
                 self.stdout.info(f'INFO: Merging outputs for the sample "{sample}"')
                 merge_func(source_files, target_file)                      
     
-    def merge_ntuples(self, samples:Optional[List[str]]=None, subdirs:Optional[List[str]]=None):
+    def merge_samples(self, samples:Optional[List[str]]=None, subdirs:Optional[List[str]]=None):
         outdir = self.path_manager.get_directory("ntuple")
         self.merge_outputs(self.get_sample_outpath,
                            self.get_merged_sample_outpath,
-                           self._merge_ntuples_with_hadd,
+                           self._merge_samples_with_hadd,
                            outdir=outdir,
                            samples=samples,
                            subdirs=subdirs)
     
-    def _merge_ntuples_with_hadd(self, fnames:List[str], outname:str):
+    def _merge_samples_with_hadd(self, fnames:List[str], outname:str):
         for fname in fnames:
             if not os.path.exists(fname):
                 raise FileNotFoundError(f'missing ntuple file "{fname}"')

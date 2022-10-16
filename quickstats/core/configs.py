@@ -95,12 +95,21 @@ class ConfigComponent(object):
         self._required = value
         
     @property
+    def required_strict(self):
+        return self._required_strict
+    
+    @required_strict.setter
+    def required_strict(self, value):
+        assert isinstance(value, bool) 
+        self._required_strict = value        
+        
+    @property
     def default(self):
         return self._default
     
     @default.setter
     def default(self, value):
-        if (value is None) and (not self.required):
+        if value is None:
             self._default = None
         else:
             self.type_check(value)
@@ -168,26 +177,25 @@ class ConfigComponent(object):
         self.name = name
         self.dtypes = dtypes
         self.required = required
+        self.required_strict = False
         self.choice = choice
         self.default = default
         self.description = description
         self.example = example
         self.deprecated = deprecated
-        self.deprecation_message = deprecation_message
+        self.deprecation_message = deprecation_message      
         
     def type_check(self, value):
         passed = any(dtype.validate(value) for dtype in self.dtypes)
         if not passed:
             raise RuntimeError(f'Type check failed for the config component "{self.name}". '
                                f'Allowed types: {", ".join([dtype.name for dtype in self.dtypes])}')
-    
-    def set_name(self, name:str):
-        self.name = name
-    
+
     def validate(self, value=None):
         if (value is None):
-            if self.required:
-                raise RuntimeError(f'Missing value for the config component "{self.name}".')
+            if self.required or (self.required_strict and (self.default is None)):
+                raise RuntimeError(f'Missing value for the config component "{self.name}":\n'
+                                   f'{self.get_explain_text()}')
             if isinstance(self.default, (list, dict)):
                 return copy.deepcopy(self.default)
             else:
@@ -228,19 +236,36 @@ class ConfigParser(AbstractObject):
     def config_format(self, value):
         if not isinstance(value, dict):
             raise ValueError("config format must be a dictionary")
-        component_map = self.parse_config_format(value)
-        self._config_format = value
+        copied_value = copy.deepcopy(value)
+        component_map = self.parse_config_format(copied_value)
+        self._config_format = copied_value
         self._component_map = component_map
         
     @property
     def component_map(self):
         return self._component_map        
         
-    def __init__(self, config_format:Dict, 
-                 verbosity:Optional[Union[int, str]]="INFO",
-                 disable_message:bool=False):
+    def __init__(self, config_format:Dict,
+                 required_components:Optional[List[str]]=None,
+                 disable_message:bool=False,
+                 verbosity:Optional[Union[int, str]]="INFO"):
         self.config_format = config_format
+        self.set_required_components(required_components)
         self.disable_message = disable_message
+        
+    def set_required_components(self, required_components:Optional[List[str]]=None):
+        if required_components is None:
+            required_components = []
+        for label, component in self.component_map.items():
+            component.required_strict = False
+            for required_component in required_components:
+                if fnmatch.fnmatch(label, required_component):
+                    component.required_strict = True
+                    break
+                    
+    def get_required_components(self):
+        components = [component for component in self.component_map.values() if component.required_strict]
+        return components                
     
     def get_config_component(self, component_label:str):
         if component_label in self.component_map:
@@ -252,15 +277,26 @@ class ConfigParser(AbstractObject):
         return None
         
     def get_explain_text(self, node_label:Optional[str]="",
+                         required_only:bool=False,
                          indent:str="    ", bullet:str="=>",
                          linebreak:int=100):
+        if required_only:
+            required_labels = set()
+            for component in self.get_required_components():
+                tokens = component.name.split(":")
+                required_labels |= set([":".join(tokens[:i+1]) for i in range(len(tokens))])
+            required_labels = list(required_labels)
+        else:
+            required_labels = None
         def traverse_node(config_node:Dict, level:int=0,
                           current_text:str="", config_label:str="",
-                          write:bool=False):
+                          write:bool=False, filter_labels:Optional[List[str]]=None):
             margin = indent * level
             indent_text = margin + bullet
             for key, value in config_node.items():
                 if isinstance(value, ConfigComponent):
+                    if (filter_labels is not None) and (value.name not in filter_labels):
+                        continue
                     current_text += write * (indent_text + key + "\n")
                     current_text += write * (value.get_explain_text(leftmargin=len(indent_text.expandtabs()),
                                                                     linebreak=linebreak))
@@ -268,12 +304,15 @@ class ConfigParser(AbstractObject):
                     new_config_label = self._get_config_label(key, config_label)
                     new_write = write
                     if (not write):
-                        match_label = new_config_label.replace("?:", "*").replace("?", "*")
-                        if (not node_label) or fnmatch.fnmatch(node_label, match_label):
+                        match_label = new_config_label.replace("?:", "*").replace("?", "*")                        
+                        if fnmatch.fnmatch(node_label, match_label):
                             new_write = True
+                    if (filter_labels is not None) and (new_config_label not in filter_labels):
+                        continue                            
                     current_text += new_write * (indent_text + key + "\n")
                     current_text = traverse_node(value, level + int(new_write),
-                                                 current_text, new_config_label, new_write)
+                                                 current_text, new_config_label,
+                                                 new_write, filter_labels)
                 else:
                     raise RuntimeError("invalid config node")
             return current_text
@@ -283,15 +322,25 @@ class ConfigParser(AbstractObject):
             text = bullet + node_label + "\n"
             text += component.get_explain_text(linebreak=linebreak)
         else:
-            text = traverse_node(self.config_format)
+            text = traverse_node(self.config_format, write=node_label=="",
+                                 filter_labels=required_labels)
         if not text:
-            self.stdout.critical(f'ERROR: Config node "{node_label}" does not exist')
+            if required_only:
+                self.stdout.critical('ERROR: No required components matches the requested scope. '
+                                     'Try using "required_only=False" instead.')
+            elif node_label:
+                self.stdout.critical(f'ERROR: Config node "{node_label}" does not exist.')
+            else:
+                self.stdout.critical(f'ERROR: Config format is empty.')                
         return text
     
     def explain(self, node_label:Optional[str]="",
-                indent:str="    ", bullet:str="=>",
+                required_only:bool=False,
+                indent:str="    ",
+                bullet:str="=>",
                 linebreak:int=100):
         sys.stdout.write(self.get_explain_text(node_label=node_label,
+                                               required_only=required_only,
                                                indent=indent,
                                                bullet=bullet,
                                                linebreak=linebreak))
@@ -301,7 +350,7 @@ class ConfigParser(AbstractObject):
         if component_map is None:
             component_map = {}
         if isinstance(config_format, ConfigComponent):
-            config_format.set_name(label)
+            config_format.name = label
             if label in component_map:
                 raise RuntimeError(f"duplicated config component: {label}")
             component_map[label] = config_format                
@@ -373,10 +422,12 @@ class ConfigParser(AbstractObject):
                     for config_key in extra_keys:
                         config[config_key] = component.validate(config[config_key])
                 else:
-                    config[key] = component.validate(None)
-                    if not self.disable_message:
-                        self.stdout.info(f'INFO: Auto-filled missing config component "{config_label}" with '
-                                         f'default value {config[key]}.')
+                    # only fill default if component is strictly required
+                    if component.required_strict:
+                        config[key] = component.validate(None)
+                        if not self.disable_message:
+                            self.stdout.info(f'INFO: Auto-filled missing config component "{config_label}" with '
+                                         f'default value "{config[key]}".')
             else:
                 if key == "*":
                     config_keys = extra_keys

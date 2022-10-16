@@ -2,69 +2,79 @@ from typing import Union, List, Optional, Dict
 from itertools import repeat
 import os
 import sys
+import copy
 
 import numpy as np
 import pandas as pd
 
 from quickstats import semistaticmethod, AbstractObject
-from quickstats.utils.common_utils import execute_multi_tasks, combine_dict
+from quickstats.utils.common_utils import execute_multi_tasks
 from quickstats.analysis import AnalysisBase
 
 class NTupleConversionTool(AnalysisBase):
     
+    REQUIRED_CONFIG_COMPONENTS = ["paths:*"]
+    
     DEFAULT_COLUMNS = {}
     
-    def __init__(self, analysis_config_path:str,
+    DEFAULT_NTUPLE_SAMPLE_BASENAME = "{sample_name}.root"
+    DEFAULT_ARRAY_SAMPLE_BASENAME  = "{sample_name}.{fmt}"
+    
+    DEFAULT_H5_KEY = "dataset"
+    
+    def __init__(self, analysis_config:Optional[Union[Dict, str]]=None,
                  ntuple_dir:Optional[str]=None,
                  array_dir:Optional[str]=None,
-                 verbosity:Optional[Union[int, str]]="INFO"):
-        super().__init__(analysis_config_path=analysis_config_path,
+                 verbosity:Optional[Union[int, str]]="INFO",
+                 **kwargs):
+        super().__init__(analysis_config=analysis_config,
                          ntuple_dir=ntuple_dir,
                          array_dir=array_dir,
-                         verbosity=verbosity)
-    
-    @staticmethod
-    def remove_csv(sample:str, outdir:str):
-        paths = [
-            os.path.join(outdir, f"{sample}.csv"),
-            os.path.join(outdir, f"{sample}_train.csv"),
-            os.path.join(outdir, f"{sample}_val.csv"),
-            os.path.join(outdir, f"{sample}_test.csv")
-        ]
-        for path in paths:
-            if os.path.exists(path):
-                os.remove(path)
-
+                         disable_config_message=True,
+                         verbosity=verbosity,
+                         **kwargs)
+        self.stdout.info(f'INFO: Initialized ntuple directory as "{self.get_directory("ntuple")}".')
+        self.stdout.info(f'INFO: Initialized array directory as "{self.get_directory("array")}".')
+        self.stdout.info(f'INFO: Initialized ntuple treename as "{self.treename}".')
+        
     @semistaticmethod
-    def _save(self, df, sample:str, outdir:str, fmt:str="csv"):
-        if not os.path.exists(outdir):
-            os.makedirs(outdir)
-        outpath = os.path.join(outdir, f"{filename}.csv")
+    def _save(self, df, outpath:str, fmt:str="csv",
+              mode:str="a", complevel:int=None):
+        
+        assert (fmt in ["csv", "h5"])
+        assert (mode in ["w", "a", "r"])
+        
         if fmt == "csv":
-            if not os.path.exists(outpath):
-                df.to_csv(outpath, mode = 'a', index = False)
-                self.stdout.info(f'INFO: Saving data arrays as "{outpath}"')
+            if mode in ["w", "r"]:
+                header = True
             else:
-                df.to_csv(outpath, mode = 'a', index = False, header = False)
-        elif fmt == "npz":
+                header = False
+            df.to_csv(outpath, mode=mode, index=False, header=header)
         elif fmt == "h5":
-                      
-    
+            df.to_hdf(outpath, key=self.DEFAULT_H5_KEY, mode=mode,
+                      index=False, complevel=complevel)
+                
     @semistaticmethod
     def _postprocess(self, df, **kwargs):
         return df
+    
+    @semistaticmethod
+    def _finalize(self, df, **kwargs):
+        pass
 
     @semistaticmethod
-    def _convert(self, filename:str, sample:str, treename:str,
-                 outdir:str, columns:Optional[Dict]=None,
+    def _convert(self, filename:str, sample_name:str, treename:str,
+                 outdir:str, columns:Optional[Union[List, Dict]]=None,
                  apply_columns:Optional[Dict]=None,
                  drop_columns:Optional[List]=None,
                  fmt:str="csv",
+                 complevel:int=None,
                  chunksize:int=100000,
                  library:str="quickstats",
                  kwargs:Optional[Dict]=None):
         
-        columns = combine_dict(self.DEFAULT_COLUMNS, columns)
+        if columns is None:
+            columns = copy.deepcopy(self.DEFAULT_COLUMNS)
 
         self.stdout.info(f'INFO: Processing file "{filename}"')
 
@@ -87,7 +97,7 @@ class NTupleConversionTool(AnalysisBase):
         else:
             raise RuntimeError(f"invalid library: {library}")
                                
-        for df in df_iter:
+        for i, df in enumerate(df_iter):
             
             if len(df) == 0: 
                 continue            
@@ -100,44 +110,74 @@ class NTupleConversionTool(AnalysisBase):
                 for col in df.columns:
                     if df[col].dtype == 'object' and df[col].iloc[0].size == 1: df[col] = df[col].str[0]
             
-            if apply_params is not None:
-                for key, value in apply_params.items():
+            if apply_columns is not None:
+                for key, value in apply_columns.items():
                     result = df.apply(lambda x: value(x), axis=1)
                     df[list(key)] = df.apply(lambda x: value(x), axis=1)
             
-            df = self._postprocess(df, **kwargs)
+            df = self._postprocess(df, **kwargs, sample_name=sample_name)
             
-            if drop_params is not None:
-                df = df.drop(drop_params, axis=1)
-
-            self._save(df, sample, outdir=outdir, fmt=fmt)
+            if drop_columns is not None:
+                df = df.drop(drop_columns, axis=1)
+            
+            outpath = self.get_array_sample_path(sample_name=sample_name, dirname=outdir, fmt=fmt)
+            if i == 0:
+                self.stdout.info(f'INFO: Saving data array as "{outpath}"')
+                self._save(df, outpath=outpath, fmt=fmt, 
+                           mode='w', complevel=complevel)
+            else:
+                self._save(df, outpath=outpath, fmt=fmt, 
+                           mode='a', complevel=complevel)
+                
+            self._finalize(df, **kwargs, sample_name=sample_name, outdir=outdir,
+                           fmt=fmt, complevel=complevel, iteration=i)
+            
+    @semistaticmethod
+    def get_ntuple_sample_path(self, sample_name:Dict, dirname:str):
+        basename = self.DEFAULT_NTUPLE_SAMPLE_BASENAME.format(sample_name=sample_name)
+        return os.path.join(dirname, basename)
+    
+    @semistaticmethod
+    def get_array_sample_path(self, sample_name:Dict, dirname:str, fmt:str):
+        basename = self.DEFAULT_ARRAY_SAMPLE_BASENAME.format(sample_name=sample_name, fmt=fmt)
+        return os.path.join(dirname, basename)    
                  
-    def convert_ntuples(self, samples:List[str]=None,
+    def convert_samples(self, samples:List[str]=None,
                         columns:Optional[Union[List, Dict]]=None,
-                        apply_params:Optional[Dict]=None,
-                        drop_params:Optional[List]=None,
-                        fmt:str="csv",
+                        apply_columns:Optional[Dict]=None,
+                        drop_columns:Optional[List]=None,
                         library:str="quickstats",
+                        fmt:str="csv",
+                        complevel:int=None,
                         chunksize:int=100000,
                         parallel:int=0,
                         **kwargs):
         
-        samples = self.get_validated_samples(samples)
-        
-        self.path_manager.makedirs(["array"])
+        if fmt not in ["csv", "h5"]:
+            raise ValueError("only csv or h5 formats are allowed")
             
-        fnames = []
+        if (fmt != "h5") and (complevel is not None):
+            raise ValueError("compression level is only allowed in h5 format")
+        
+        if self.all_samples:
+            samples = self.resolve_samples(samples)
+        if samples is None:
+            raise RuntimeError("no samples specified")
+            
+        self.path_manager.makedirs(["array"])
+        
+        ntuple_dir = self.get_directory("ntuple")
+        filenames = []
         weight_scales = []
         for sample in samples:
-            fname = self.get_file("ntuple_sample", sample=sample)
-            weight_scale = self.weight_scales.get(sample, None)
-            weight_scales.append(weight_scale)
-            fnames.append(fname)
+            filename = self.get_ntuple_sample_path(sample_name=sample, dirname=ntuple_dir)
+            filenames.append(filename)
         
         array_dir = self.get_directory("array")
-        args = (fnames, samples, repeat(self.treename), repeat(array_dir),
-                repeat(columns), repeat(apply_params), repeat(drop_params),
-                repeat(fmt), repeat(library), repeat(chunksize), repeat(kwargs))
+        args = (filenames, samples, repeat(self.treename), repeat(array_dir),
+                repeat(columns), repeat(apply_columns), repeat(drop_columns),
+                repeat(fmt), repeat(complevel), repeat(chunksize),
+                repeat(library), repeat(kwargs))
         
         if library == "quickstats":
             import ROOT
@@ -146,5 +186,4 @@ class NTupleConversionTool(AnalysisBase):
             if parallel != 0:
                 parallel = 0
                 sys.stdout.write("INFO: Disabling multi-processing when using ROOT backend\n")
-                
         execute_multi_tasks(self._convert, *args, parallel=parallel)

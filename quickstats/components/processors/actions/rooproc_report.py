@@ -38,5 +38,6 @@ class RooProcReport(RooProcHybridAction):
             processor.stdout.info(df)
         if filename is not None:
             self.makedirs(filename)
-            df.to_csv(filename)
+            processor.stdout.info(f'INFO: Writing cutflow report to "{filename}".')
+            df.to_csv(filename, index=False)
         return rdf, processor

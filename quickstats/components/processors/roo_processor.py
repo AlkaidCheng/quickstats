@@ -61,6 +61,9 @@ class RooProcessor(AbstractObject):
         
     def set_global_variables(self, **kwargs):
         self.global_variables.update(kwargs)
+        
+    def clear_global_variables(self):
+        self.global_variables = {}
     
     def add_flags(self, flags:List[str]):
         self.flags += list(flags)

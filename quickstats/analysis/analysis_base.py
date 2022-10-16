@@ -1,31 +1,39 @@
 from typing import Dict, List, Optional, Union, Tuple
 import os
+import copy
 import json
 
-from quickstats import AbstractObject
+from quickstats import ConfigurableObject, ConfigComponent
 
 from .analysis_path_manager import AnalysisPathManager
+from .config_format_templates import DEFAULT_ANALYSIS_CONFIG_FORMAT
 
-class AnalysisBase(AbstractObject):
+class AnalysisBase(ConfigurableObject):
     
-    def __init__(self, analysis_config_path:str,
-                 plot_config_path:Optional[str]=None,
+    CONFIG_FORMAT = DEFAULT_ANALYSIS_CONFIG_FORMAT
+    
+    REQUIRED_CONFIG_COMPONENTS = ["paths:*"]
+    
+    def __init__(self, analysis_config:Optional[Union[Dict, str]]=None,
+                 plot_config:Optional[Union[Dict, str]]=None,
                  outdir:Optional[str]=None,
                  ntuple_dir:Optional[str]=None,
                  array_dir:Optional[str]=None,
                  model_dir:Optional[str]=None,
                  path_manager:Optional[AnalysisPathManager]=None,
+                 disable_config_message:bool=False,
                  verbosity:Optional[Union[int, str]]="INFO"):
         
-        super().__init__(verbosity=verbosity)
+        super().__init__(disable_config_message=disable_config_message,
+                         verbosity=verbosity)
         
         if path_manager is None:
             self.path_manager = AnalysisPathManager()
         else:
             self.path_manager = path_manager
         
-        self.load_analysis_config(analysis_config_path)
-        self.load_plot_config(plot_config_path)
+        self.load_analysis_config(analysis_config)
+        self.load_plot_config(plot_config)
         
         if outdir is None:
             outdir = self.config["paths"]["outputs"] 
@@ -94,34 +102,50 @@ class AnalysisBase(AbstractObject):
     def _check_file(self, file_name:str, **parameters):
         self.path_manager.check_file(file_name, **parameters)
         
-    def load_analysis_config(self, config_path:str):
-        if not os.path.exists(config_path):
-            raise FileNotFoundError(f'file "{config_path}" does not exist')
-        config_path = os.path.abspath(config_path)
-        with open(config_path, "r") as file:
-            self.config = json.load(file)
-        self.path_manager.set_file("analysis_config", config_path)
+    def load_analysis_config(self, config_source:Optional[Union[Dict, str]]=None):
+        if isinstance(config_source, str):
+            if not os.path.exists(config_source):
+                raise FileNotFoundError(f'config file "{config_source}" does not exist')
+            config_path = os.path.abspath(config_source)
+            self.path_manager.set_file("analysis_config", config_path)
+        if config_source is None:
+            self.load_config({})
+        else:
+            self.load_config(config_source)
+        try:
+            self.all_channels = list(self.config['channels'])
+        except:
+            self.all_channels = []
+        try:
+            self.all_samples = list(self.config['samples']['all'])
+        except:
+            self.all_samples = []
+        try:
+            self.all_variables = list(self.config['variables']['all'])
+        except:
+            self.all_variables = []
+        try:
+            self.treename = self.config['names']['tree_name']
+        except:
+            self.treename = DEFAULT_CONFIG_FORMAT["names"]["tree_name"].default
         
-    def load_plot_config(self, config_path:Optional[str]=None):
+    def load_plot_config(self, config_source:Optional[Union[Dict, str]]=None):
+        if isinstance(config_source, str):
+            if not os.path.exists(config_source):
+                raise FileNotFoundError(f'config file "{config_source}" does not exist')
+            config_path = os.path.abspath(config_source)
+            self.path_manager.set_file("plot_config", config_path)
         # use the default plot config from the framework
-        if config_path is None:
+        if config_source is None:
             self.plot_config = {}
             return None
-        if not os.path.exists(config_path):
-            raise FileNotFoundError(f'file "{config_path}" does not exist')
-        config_path = os.path.abspath(config_path)
-        with open(config_path, "r") as file:
-            self.plot_config = json.load(file)
-        self.path_manager.set_file("plot_config", config_path)
-        
-    def get_validated_samples(self, samples:Optional[List[str]]=None):
-        if samples is not None:
-            for sample in samples:
-                if sample not in self.all_samples:
-                    raise RuntimeError(f"unknown sample \"{sample}\"")
+        elif isinstance(config_source, str):
+            with open(config_source, "r") as file:
+                self.plot_config = json.load(file)
+        elif isinstance(config_source, dict):
+            self.plot_config = copy.deepcopy(config_source)
         else:
-            samples = self.all_samples
-        return samples        
+            raise RuntimeError("invalid plot config format")  
         
     def resolve_channels(self, channels:List[str]):
         for channel in channels:

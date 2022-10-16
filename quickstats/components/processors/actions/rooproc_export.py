@@ -20,5 +20,6 @@ class RooProcExport(RooProcHelperAction):
         if dirname and (not os.path.exists(dirname)):
             os.makedirs(dirname)
         with open(filename, 'w') as outfile:
+            processor.stdout.info(f'INFO: Writing auxiliary data to "{filename}".')
             json.dump(data, outfile, indent=2)
         return processor

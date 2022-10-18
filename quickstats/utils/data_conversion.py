@@ -30,6 +30,14 @@ def get_default_library():
         return "uproot"
     return "root"
 
+def downcast_dataframe(df):
+    import pandas as pd
+    fcols = df.select_dtypes('float').columns
+    icols = df.select_dtypes('integer').columns
+
+    df[fcols] = df[fcols].apply(pd.to_numeric, downcast='float')
+    df[icols] = df[icols].apply(pd.to_numeric, downcast='integer')
+
 def array2root(array_data:Dict[str, np.ndarray], fname:str, tree_name:str,
                library:str="auto", multithread:bool=True):
     if library.lower() == "auto":
@@ -197,7 +205,9 @@ def root2numpy(filename:Union[str, List[str]], treename:str,
 def root2dataframe(filename:Union[str, List[str]], treename:str,
                    columns:Union[Dict[str, str], List[str]]=None,
                    cut:Optional[str]=None,
-                   remove_non_standard_types:bool=True, library:str="auto"):
+                   remove_non_standard_types:bool=True,
+                   downcast:bool=True,
+                   library:str="auto"):
     if library.lower() == "auto":
         library = get_default_library()
     if library.lower() == "root":
@@ -206,7 +216,7 @@ def root2dataframe(filename:Union[str, List[str]], treename:str,
                                 remove_non_standard_types=remove_non_standard_types,
                                 library=library)
         import pandas as pd
-        return pd.DataFrame(numpy_data)
+        result = pd.DataFrame(numpy_data)
     elif library.lower() == "uproot":
         if isinstance(columns, dict):
             raise RuntimeError('defining new columns are not supported when using "uproot" as the library')
@@ -220,7 +230,7 @@ def root2dataframe(filename:Union[str, List[str]], treename:str,
                     columns = standard_columns
                 else:
                     columns = [column for column in columns if column in standard_columns]
-            return f[treename].arrays(columns, library="pandas")
+            result = f[treename].arrays(columns, library="pandas")
         else:
             import pandas as pd
             # iterate over multiple files
@@ -237,7 +247,9 @@ def root2dataframe(filename:Union[str, List[str]], treename:str,
                     result = batch
                 else:
                     result = pd.concat([result, batch])
-            return result
+    if downcast:
+        downcast_dataframe(result)
+    return result
 
 def root2rdataset(filename:Union[str, List[str], "quickstats.PathManager"], treename:str,
                   observable:Union[str, dict, "ROOT.RooRealVar",

@@ -117,6 +117,10 @@ class AnalysisBase(ConfigurableObject):
         except:
             self.all_channels = []
         try:
+            self.all_kinematic_regions = list(self.config['kinematic_regions'])
+        except:
+            self.all_kinematic_regions = []
+        try:
             self.all_samples = list(self.config['samples']['all'])
         except:
             self.all_samples = []

@@ -9,6 +9,7 @@ import pandas as pd
 
 from quickstats import semistaticmethod, AbstractObject
 from quickstats.utils.common_utils import execute_multi_tasks
+from quickstats.utils.data_conversion import downcast_dataframe
 from quickstats.analysis import AnalysisBase
 
 class NTupleConversionTool(AnalysisBase):
@@ -68,6 +69,7 @@ class NTupleConversionTool(AnalysisBase):
                  apply_columns:Optional[Dict]=None,
                  drop_columns:Optional[List]=None,
                  fmt:str="csv",
+                 downcast:bool=True,
                  complevel:int=None,
                  chunksize:int=100000,
                  library:str="quickstats",
@@ -85,7 +87,7 @@ class NTupleConversionTool(AnalysisBase):
             from quickstats.utils.data_conversion import root2dataframe
             df = root2dataframe(filename, treename, columns=columns,
                                 remove_non_standard_types=False,
-                                library="root")
+                                downcast=downcast, library="root")
             df_iter = [df]
         elif library == "root_pandas":
             import root_pandas
@@ -109,7 +111,10 @@ class NTupleConversionTool(AnalysisBase):
                 # Fix some columns which are just arrays of length 1
                 for col in df.columns:
                     if df[col].dtype == 'object' and df[col].iloc[0].size == 1: df[col] = df[col].str[0]
-            
+                        
+                if downcast:
+                    downcast_dataframe(df)
+                
             if apply_columns is not None:
                 for key, value in apply_columns.items():
                     result = df.apply(lambda x: value(x), axis=1)
@@ -119,7 +124,7 @@ class NTupleConversionTool(AnalysisBase):
             
             if drop_columns is not None:
                 df = df.drop(drop_columns, axis=1)
-            
+                
             outpath = self.get_array_sample_path(sample_name=sample_name, dirname=outdir, fmt=fmt)
             if i == 0:
                 self.stdout.info(f'INFO: Saving data array as "{outpath}"')
@@ -142,13 +147,15 @@ class NTupleConversionTool(AnalysisBase):
         basename = self.DEFAULT_ARRAY_SAMPLE_BASENAME.format(sample_name=sample_name, fmt=fmt)
         return os.path.join(dirname, basename)    
                  
-    def convert_samples(self, samples:List[str]=None,
+    def convert_samples(self, samples:Optional[List[str]]=None,
+                        kinematic_regions:Optional[List]=None,
                         columns:Optional[Union[List, Dict]]=None,
                         apply_columns:Optional[Dict]=None,
                         drop_columns:Optional[List]=None,
                         library:str="quickstats",
                         fmt:str="csv",
-                        complevel:int=None,
+                        downcast:Optional[bool]=None,
+                        complevel:Optional[int]=None,
                         chunksize:int=100000,
                         parallel:int=0,
                         **kwargs):
@@ -159,31 +166,53 @@ class NTupleConversionTool(AnalysisBase):
         if (fmt != "h5") and (complevel is not None):
             raise ValueError("compression level is only allowed in h5 format")
         
+        if downcast is None:
+            if fmt == "csv":
+                downcast = False
+            else:
+                downcast = True
+                
         if self.all_samples:
             samples = self.resolve_samples(samples)
         if samples is None:
             raise RuntimeError("no samples specified")
             
-        self.path_manager.makedirs(["array"])
-        
-        ntuple_dir = self.get_directory("ntuple")
-        filenames = []
-        weight_scales = []
-        for sample in samples:
-            filename = self.get_ntuple_sample_path(sample_name=sample, dirname=ntuple_dir)
-            filenames.append(filename)
-        
-        array_dir = self.get_directory("array")
-        args = (filenames, samples, repeat(self.treename), repeat(array_dir),
-                repeat(columns), repeat(apply_columns), repeat(drop_columns),
-                repeat(fmt), repeat(complevel), repeat(chunksize),
-                repeat(library), repeat(kwargs))
-        
+        if kinematic_regions is None:
+            kinematic_regions = self.all_kinematic_regions
+        # no kinematic regions defined, use inclusive data with no sub-directories
+        if not kinematic_regions:
+            kinematic_regions = [""]
+            
         if library == "quickstats":
             import ROOT
             if ROOT.IsImplicitMTEnabled():
                 ROOT.DisableImplicitMT()
             if parallel != 0:
                 parallel = 0
-                sys.stdout.write("INFO: Disabling multi-processing when using ROOT backend\n")
-        execute_multi_tasks(self._convert, *args, parallel=parallel)
+                sys.stdout.write("INFO: Disabling multi-processing when using ROOT backend\n")            
+        
+        ntuple_dir = self.get_directory("ntuple")
+        array_dir = self.get_directory("array")
+        
+        for kinematic_region in kinematic_regions:
+            if kinematic_region:
+                self.stdout.info(f'INFO: Converting ntuples in the kinematic region "{kinematic_region}"')
+                ntuple_subdir = os.path.join(ntuple_dir, kinematic_region)
+                array_subdir = os.path.join(array_dir, kinematic_region)
+                if not os.path.exists(array_subdir):
+                    os.makedirs(array_subdir)
+            else:
+                ntuple_subdir = ntuple_dir
+                array_subdir  = array_dir
+                
+            filenames = []
+            for sample in samples:
+                filename = self.get_ntuple_sample_path(sample_name=sample, dirname=ntuple_subdir)
+                filenames.append(filename)
+
+            args = (filenames, samples, repeat(self.treename), repeat(array_subdir),
+                    repeat(columns), repeat(apply_columns), repeat(drop_columns),
+                    repeat(fmt), repeat(downcast), repeat(complevel), repeat(chunksize),
+                    repeat(library), repeat(kwargs))
+
+            execute_multi_tasks(self._convert, *args, parallel=parallel)

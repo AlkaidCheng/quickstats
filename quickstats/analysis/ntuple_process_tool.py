@@ -15,7 +15,7 @@ class NTupleProcessTool(ConfigurableObject):
     
     CONFIG_FORMAT = DEFAULT_SAMPLE_CONFIG_FORMAT
     
-    REQUIRED_CONFIG_COMPONENTS = ["sample_dir", "sample_subdir", "sample_name", "merge_sample"]
+    REQUIRED_CONFIG_COMPONENTS = ["sample_dir", "sample_subdir", "samples", "merge_samples"]
     
     DEFAULT_SAMPLE_OUTNAME         = "{sample_name}_{sample_type}.root"
     DEFAULT_MERGED_SAMPLE_OUTNAME  = "{sample_name}.root"
@@ -33,7 +33,8 @@ class NTupleProcessTool(ConfigurableObject):
                  use_template:bool=False,
                  multithread:bool=True,
                  disable_config_message:bool=False,
-                 verbosity:Optional[Union[int, str]]="INFO"):
+                 verbosity:Optional[Union[int, str]]="INFO",
+                 **kwargs):
         
         super().__init__(disable_config_message=disable_config_message,
                          verbosity=verbosity)
@@ -65,11 +66,17 @@ class NTupleProcessTool(ConfigurableObject):
             self.path_manager.set_file("sample_config", config_path)
         self.load_config(config_source)
         
-        self.all_samples = list(self.sample_config['sample_name'])
-        if 'merge_sample' in self.sample_config:
-            self.all_merged_samples = list(self.sample_config['merge_sample'])
-        else:
+        self.all_samples = list(self.sample_config['samples'])
+        merge_samples = self.sample_config['merge_samples']
+        if not merge_samples:
             self.all_merged_samples = list(self.all_samples)
+        else:
+            self.all_merged_samples = list(merge_samples)
+            # fill missing samples
+            for sample in self.all_samples:
+                if ((sample not in merge_samples) and 
+                    all(sample not in _samples for _samples in merge_samples)):
+                    self.all_merged_samples.append(sample)
         
     def load_processor_config(self, config_path:str,
                               multithread:bool=True,
@@ -136,30 +143,37 @@ class NTupleProcessTool(ConfigurableObject):
         samples       = self.get_validated_samples(samples)
         sample_dir    = self.sample_config.get('sample_dir', './')
         sample_subdir = self.sample_config.get('sample_subdir', {})
-        sample_specs  = self.sample_config['sample_name']
+        sample_specs  = self.sample_config['samples']
         outdir = self.path_manager.base_path
         for sample in samples:
             self.processor.set_flags(self.processor_flags)
             for sample_type in sample_specs[sample]:
                 if (sample_types is not None) and (sample_type not in sample_types):
                     continue
-                sample_path = os.path.join(sample_dir, sample_subdir.get(sample_type, ''), 
-                                           sample_specs[sample][sample_type])
-                if os.path.isdir(sample_path):
-                    all_files = glob.glob(os.path.join(sample_path, "*.root"))
-                else:
-                    all_files = glob.glob(sample_path)
-                if len(all_files) == 0:
-                    raise RuntimeError(f"no matching samples found for {sample_path}")
+                all_files = []
+                subsamples = sample_specs[sample][sample_type]
+                if isinstance(subsamples, str):
+                    subsamples = [subsamples]
+                for subsample in subsamples:
+                    sample_path = os.path.join(sample_dir, sample_subdir.get(sample_type, ''), 
+                                               subsample)
+                    if os.path.isdir(sample_path):
+                        subfiles = glob.glob(os.path.join(sample_path, "*.root"))
+                    else:
+                        subfiles = glob.glob(sample_path)
+                    if len(subfiles) == 0:
+                        raise RuntimeError(f"no matching samples found for {sample_path}")
+                    all_files += subfiles
                 sample_config = {
                     "name": sample,
                     "path": sample_path,
                     "type": sample_type
                 }
                 self.processor.global_variables['sample'] = sample
+                self.processor.global_variables['sample_type'] = sample_type
                 self.processor.global_variables['outdir'] = outdir
                 self.prerun_process(sample_config)                
-                self.processor.run(sample_path)
+                self.processor.run(all_files)
                 self.processor.clear_global_variables()
                 
     def merge_outputs(self, source_path_func:Callable,
@@ -169,9 +183,9 @@ class NTupleProcessTool(ConfigurableObject):
                       samples:Optional[List[str]]=None,
                       subdirs:Optional[List[str]]=None):
         samples = self.get_validated_samples(samples, merged=True)
-        sample_specs = self.sample_config['sample_name']
-        if 'merge_sample' in self.sample_config:
-            merged_sample_specs = self.sample_config['merge_sample']
+        sample_specs = self.sample_config['samples']
+        if 'merge_samples' in self.sample_config:
+            merged_sample_specs = self.sample_config['merge_samples']
         else:
             merged_sample_specs = {sample: [sample] for sample in samples}
         for sample in samples:
@@ -277,7 +291,7 @@ class NTupleProcessTool(ConfigurableObject):
         import pandas as pd
         samples = self.get_validated_samples(samples, merged=True)
         
-        sample_spec   = self.sample_config['sample_name']
+        sample_spec   = self.sample_config['samples']
         cutflow_dir   = self.path_manager.get_directory("cutflow")
         
         cutflow_report = {}

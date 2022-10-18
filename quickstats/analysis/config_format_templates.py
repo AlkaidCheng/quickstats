@@ -8,16 +8,16 @@ DEFAULT_SAMPLE_CONFIG_FORMAT = {
                                                  "of input root samples in which the input root samples are located; "
                                                  "examples of sample type are the mc campaigns and data year for "
                                                  "mc and data samples respectively"),
-    "sample_name": ConfigComponent(dtypes="DICT[DICT[STR]]", required=True,
-                                   description="A map from the sample name to the sample path in the form "
-                                               "{<sample_type>: <sample_path>}; if path is given by an "
-                                               "absolute path, the absolute path is used, otherwise the path "
-                                               "{sample_dir}/{sample_subdir}/{path} is used",
+    "samples": ConfigComponent(dtypes=["DICT[DICT[STR]]", "DICT[DICT[LIST[STR]]]"], required=True,
+                               description="A map from the sample name to the sample path in the form "
+                                           "{<sample_type>: <sample_path>}; if path is given by an "
+                                           "absolute path, the absolute path is used, otherwise the path "
+                                           "{sample_dir}/{sample_subdir}/{path} is used",
                                    example='"sample_name": {"ggF": {"mc16a": "ggF_mc16a.root", "mc16d": "ggF_mc16d.root"}}'),
-    "merge_sample": ConfigComponent(dtypes="DICT[LIST[STR]]", default={},
-                                    description="merge the given list of samples into a sample with a given name in "
-                                                "the form {<merged_sample_name>: <list_of_samples_to_be_merged>}",
-                                    example='"merge_sample": {"H": ["ggF", "VBF", "VH", "ttH"]}')
+    "merge_samples": ConfigComponent(dtypes="DICT[LIST[STR]]", default={},
+                                     description="merge the given list of samples into a sample with a given name in "
+                                                 "the form {<merged_sample_name>: <list_of_samples_to_be_merged>}",
+                                     example='"merge_samples": {"H": ["ggF", "VBF", "VH", "ttH"]}')
 }
 
 DEFAULT_ANALYSIS_CONFIG_FORMAT = {
@@ -41,6 +41,12 @@ DEFAULT_ANALYSIS_CONFIG_FORMAT = {
                                    description="list of analysis samples belonging to a group with the given key",
                                    example='"signal": ["ggH", "VBF", "VH", "ttH"]')
         },
+        "kinematic_regions": ConfigComponent(dtypes="LIST[STR]", default=[],
+                                             description="kinematic regions of the analysis; if defined, input "
+                                                         "datasets are assumed to be split according to these "
+                                                         "regions; these regions typically correpond to the "
+                                                         "relevant analysis channels",
+                                             example='"kinematic_regions": ["zero_jet", "one_jet", "two_jet"]'),
         "variables":{
             "all": ConfigComponent(dtypes="LIST[STR]", default=[],
                                    description="list of all input variables"),
@@ -60,6 +66,8 @@ DEFAULT_ANALYSIS_CONFIG_FORMAT = {
                                              description="selection applied on the input variables to isolate the phase "
                                              "space for the given channel",
                                              example='"channel": {"LowPtRegion": {"selection": "jet_pt < 125"}}'),
+                "kinematic_region": ConfigComponent(dtypes="STR",
+                                                    description="kinematic region corresponding to the given channel"),
                 "train_samples": ConfigComponent(dtypes="LIST[STR]",
                                                  description="training samples used for the given channel (group label is allowed)",
                                                  example='"channel": {"LowPtRegion": {"train_samples": ["signal", "yj", "yy"]}}'),

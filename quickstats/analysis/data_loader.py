@@ -5,59 +5,66 @@ import pandas as pd
 import numpy as np
 
 from sklearn import preprocessing
-from quickstats import semistaticmethod, GeneralEnum
-from bbyy_analysis_framework.components import AnalysisBase
+from quickstats import semistaticmethod, DescriptiveEnum
+from .analysis_base import AnalysisBase
+from .data_preprocessing import fix_negative_weights, shuffle_arrays, get_class_label_encodings
 
-class DataType(GeneralEnum):
-    TRAIN = 0
-    VAL   = 1
-    TEST  = 2
+class DataType(DescriptiveEnum):
+    TRAIN = (0, "train dataset")
+    VAL   = (1, "validation dataset")
+    TEST  = (2, "test dataset")
 
 class TrainMethod(GeneralEnum):
-    DEFAULT = 0
-    KFOLD   = 1
+    EVENTNUMBER = (0, "select event using event number modularity")
+    KFOLD       = (1, "select event using the k-fold method")
 
 class DataLoader(AnalysisBase):
     
-    def __init__(self, analysis_config_path:str, array_dir:Optional[str]=None,
-                 model_dir:Optional[str]=None, outdir:Optional[str]=None,
+    REQUIRED_CONFIG_COMPONENTS = ["paths:*", ]
+    
+    def __init__(self, analysis_config:Union[Dict, str],
+                 array_dir:Optional[str]=None,
+                 model_dir:Optional[str]=None,
+                 outdir:Optional[str]=None,
                  verbosity:Optional[Union[int, str]]="INFO",
                  **kwargs):
-        super().__init__(analysis_config=analysis_config_path,
+        super().__init__(analysis_config=analysis_config,
                          array_dir=array_dir,
                          model_dir=model_dir,
                          outdir=outdir,
                          verbosity=verbosity,
                          **kwargs)
-
-    @staticmethod
-    def fix_negative_weights(data, mode:int=0):
-        if mode == 1:
-            data['weight'][data['weight'] < 0] = 0
-        elif mode == 2:
-            data['weight'][data['weight'] < 0] = abs(data['weight'][data['weight'] < 0])
+            
+    @semistaticmethod
+    def _read_data_from_file(self, filename:str, key:Optional[str]=None) -> pd.DataFrame:
+        extension = os.path.splitext(filename)[-1]
+        if extension not in [".csv", ".h5"]:
+            raise RuntimeError(f'unsupported data format "{extension.strip(".")}"; allowed '
+                               'formats are: csv, h5')
+        if extension == ".csv":
+            return pd.read_csv(filename)
+        else:
+            return pd.read_hdf(filename, key=key)
             
     @semistaticmethod
     def _load_sample_df(self, sample_path:str, selection:Optional[str]=None) -> pd.DataFrame:
         """
-            Load csv data for a training sample
+            Load array (csv or h5) data for a training sample
             
             Arguments:
                 sample_path: string
-                    Path to the csv data.
+                    Path to the array (csv or h5) data.
                 selection: (optional) str
-                    Selection applied to the csv data (via pandas.DataFrame.query)
+                    Selection applied to the array (csv or h5) data (via pandas.DataFrame.query)
         """
-        if not os.path.exists(sample_path):
-            raise FileNotFoundError(f'sample csv file "{sample_path}" does not exist')
-        df = pd.read_csv(sample_path)
+        df = self._read_data_from_file(sample_path)
         if selection not in [None, "1", 1]:
             df = df.query(selection)
         return df
 
     def load_sample_df(self, sample:str, selection:Optional[str]=None)->pd.DataFrame:
         sample_path = self.get_file("train_sample", sample=sample)
-        self.stdout.info(f'INFO: Loading inputs for the sample "{sample}" from {sample_path}')
+        self.stdout.info(f'INFO: Loading inputs for the sample "{sample}" from "{sample_path}"')
         return self._load_sample_df(sample_path, selection=selection)
     
     @semistaticmethod
@@ -74,7 +81,7 @@ class DataLoader(AnalysisBase):
         y = {}
         weight = {}
         # for non-numeric class labels
-        class_label_encodings = self._get_class_label_encodings(list(class_labels.values()))
+        class_label_encodings = get_class_label_encodings(list(class_labels.values()))
         class_label_map = {raw_label:encoded_label for raw_label, encoded_label in \
                            zip(class_label_encodings['raw'], class_label_encodings['encoded'])}
         if not isinstance(samples, list):
@@ -127,7 +134,7 @@ class DataLoader(AnalysisBase):
         weight = pd.concat([weight[sample] for sample in samples], ignore_index = True)
         if scale_weight_by_mean:
             weight = weight / weight['weight'].mean()
-            self.fix_negative_weights(weight, mode=negative_weight_mode)
+            fix_negative_weights(weight, mode=negative_weight_mode)
         return x, y, weight
     
     @semistaticmethod
@@ -150,7 +157,7 @@ class DataLoader(AnalysisBase):
             input_path = os.path.join(array_dir, f"{{sample}}_{input_type}.csv")
             x, y, weight = self._load_combined_data(input_path=input_path, **sample_kwargs,
                                                     **combine_kwargs)
-            x, y, weight = self._shuffle_data(x, y, weight, random_state=random_state)
+            x, y, weight = shuffle_arrays(x, y, weight, random_state=random_state)
             data[f"x_{input_type}"] = x
             data[f"y_{input_type}"] = y
             data[f"weight_{input_type}"] = weight
@@ -278,18 +285,12 @@ class DataLoader(AnalysisBase):
                 sample_w[sample] = df_selected[['weight']]
             x, y, weight = self._combine_sample_data(sample_x, sample_y,
                                                      sample_w, **combine_kwargs)
-            x, y, weight = self._shuffle_data(x, y, weight, random_state=random_state)
+            x, y, weight = shuffle_arrays(x, y, weight, random_state=random_state)
             data[f"x_{input_type}"] = x
             data[f"y_{input_type}"] = y
             data[f"weight_{input_type}"] = weight
         return data            
-    
-    def _shuffle_data(self, *arrays, random_state:Optional[int]=-1):
-        if random_state == -1:
-            return arrays
-        from sklearn.utils import shuffle
-        return shuffle(*arrays, random_state=random_state)
-        
+
     def load_data(self, samples:List[str], train_variables:List[str], weight_variable:str,
                   class_labels:Dict, scale_factors:Optional[Dict]=None, selection:Optional[str]=None,
                   normalize_weight:Optional[bool]=None, scale_weight_by_mean:Optional[bool]=None,
@@ -386,21 +387,12 @@ class DataLoader(AnalysisBase):
             self.stdout.info("*******************************************************************************")
             self.stdout.info("")
             
-    @staticmethod
-    def _get_class_label_encodings(class_labels:List):
-        class_label_encodings = {}
-        labelencoder = preprocessing.LabelEncoder()
-        labelencoder.fit_transform(class_labels)
-        class_label_encodings['raw']     = labelencoder.classes_
-        class_label_encodings['encoded'] = np.arange(len(class_labels))
-        return class_label_encodings
-    
-    def get_class_label_encodings(self):
-        class_label_encodings = {}
+    def get_channel_class_label_encodings(self):
+        encodings = {}
         for channel in self.all_channels:
             class_labels = list(self.config['channels'][channel]['class_labels'])
-            class_label_encodings[channel] = self._get_class_label_encodings(class_labels)
-        return class_label_encodings
+            encodings[channel] = get_class_label_encodings(class_labels)
+        return encodings
             
     def load_channel_data(self, channel:str, scale_factors:Optional[Dict]=None,
                           train_event_number:Optional[Dict[str, np.ndarray]]=None,

@@ -18,9 +18,11 @@ class BasicConfigTypes(GeneralEnum):
     LIST        = (6, lambda x: isinstance(x, list))
     DICT        = (7, lambda x: isinstance(x, dict))
     
-    def __init__(self, value:int, validate_method:Callable):
-        self._value_ = value
-        self.validate = validate_method
+    def __new__(cls, value:int, validate_method:Callable):
+        obj = object.__new__(cls)
+        obj._value_ = value
+        obj.validate = validate_method
+        return obj
 
 class CompositeConfigTypes(object):
     

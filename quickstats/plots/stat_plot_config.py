@@ -12,8 +12,11 @@ class StatMeasure(GeneralEnum):
     MAX    = (3, np.max)
     MEDIAN = (4, np.median)
     
-    def __init__(self, enum_id:int, operator:Callable):
-        self.operator = operator              
+    def __new__(cls, value:int, operator:Callable):
+        obj = object.__new__(cls)
+        obj._value_ = value
+        obj.operator = operator
+        return obj           
 
 class StatPlotConfig:
     

@@ -60,6 +60,23 @@ DEFAULT_ANALYSIS_CONFIG_FORMAT = {
             "*": ConfigComponent(dtypes="STR",
                                  description="name of any key object in the analysis"),
         },
+        "training": {
+            "normalize_weight": ConfigComponent(dtypes="BOOL", default=False,
+                                                description="whether to normalize the event weight in each sample"),
+            "scale_weight_by_mean": ConfigComponent(dtypes="BOOL", default=False,
+                                                    description="whether to rescale the event weight by the mean in"
+                                                                " the train/val/test datasets after samples are"
+                                                                " merged to the corresponding classes"),
+            "negative_weight_mode": ConfigComponent(dtypes="INT", default=0,
+                                                    description="how to treat negative weights: 0 = no action performed; "
+                                                                "1 = set weight to 0; 2 = set weight to absolute value",
+                                                    choice=[0, 1, 2]),
+            "datasets":{
+                "storage_format": ConfigComponent(dtypes="STR", default="csv",
+                                                  description="storage format for datasets used in training/categorization",
+                                                  choice=["csv", "h5"])
+            }
+        },
         "channels":{
             "*":{
                 "selection": ConfigComponent(dtypes="STR",

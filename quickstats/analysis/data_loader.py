@@ -15,8 +15,8 @@ class DataType(DescriptiveEnum):
     TEST  = (2, "test dataset")
 
 class TrainMethod(GeneralEnum):
-    EVENTNUMBER = (0, "select event using event number modularity")
-    KFOLD       = (1, "select event using the k-fold method")
+    EVENT_NUMBER = (0, "select event using event number modularity")
+    KFOLD        = (1, "select event using the k-fold method")
 
 class DataLoader(AnalysisBase):
     
@@ -34,39 +34,92 @@ class DataLoader(AnalysisBase):
                          outdir=outdir,
                          verbosity=verbosity,
                          **kwargs)
-            
+
     @semistaticmethod
-    def _read_data_from_file(self, filename:str, key:Optional[str]=None) -> pd.DataFrame:
+    def _read_data_from_file(self, filename:str, key:Optional[str]=None,
+                             columns:Opiotnal[List[str]]=None,
+                             selection:Optional[str]=None) -> pd.DataFrame:
+        """
+            Load array data from a file (csv or h5).
+            
+            Arguments:
+                filename: string
+                    Path to the input data (only csv or h5 formats are allowed).
+                selection: (optional) str
+                    Selection applied to the input data (via pandas.DataFrame.query)
+        """        
         extension = os.path.splitext(filename)[-1]
         if extension not in [".csv", ".h5"]:
             raise RuntimeError(f'unsupported data format "{extension.strip(".")}"; allowed '
                                'formats are: csv, h5')
         if extension == ".csv":
-            return pd.read_csv(filename)
+            df = pd.read_csv(filename, usecols=columns)
         else:
-            return pd.read_hdf(filename, key=key)
-            
-    @semistaticmethod
-    def _load_sample_df(self, sample_path:str, selection:Optional[str]=None) -> pd.DataFrame:
-        """
-            Load array (csv or h5) data for a training sample
-            
-            Arguments:
-                sample_path: string
-                    Path to the array (csv or h5) data.
-                selection: (optional) str
-                    Selection applied to the array (csv or h5) data (via pandas.DataFrame.query)
-        """
-        df = self._read_data_from_file(sample_path)
+            df = pd.read_hdf(filename, key=key, columns=columns)
         if selection not in [None, "1", 1]:
-            df = df.query(selection)
+            df = df.query(selection).reset_index(drop=True)
         return df
 
-    def load_sample_df(self, sample:str, selection:Optional[str]=None)->pd.DataFrame:
+    def load_sample_df(self, sample:str, key:Optional[str]=None,
+                       columns:Opiotnal[List[str]]=None,
+                       selection:Optional[str]=None)->pd.DataFrame:
         sample_path = self.get_file("train_sample", sample=sample)
         self.stdout.info(f'INFO: Loading inputs for the sample "{sample}" from "{sample_path}"')
-        return self._load_sample_df(sample_path, selection=selection)
+        df = self._read_data_from_file(sample_path, key=key, columns=columns, selection=selection)
+        return df
     
+    def load_sample_dfs(self, samples:List[str], key:Optional[str]=None,
+                        columns:Opiotnal[List[str]]=None,
+                        selection:Optional[Union[Dict, str]]=None)->pd.DataFrame:
+        dfs = {}
+        selection = self._format_selection(samples, selection)
+        for sample in samples:
+            sample_selection = selection.get(sample, None)
+            df = self.load_sample_df(sample=sample, key=key,
+                                     columns=columns, selection=selection)
+            dfs[sample] = df
+        return dfs
+    
+    def _format_selection(self, samples:List[str],
+                          old_selection:Optional[Union[Dict, str]]=None,
+                          new_selection:Optional[Union[Dict, str]]=None):
+        if old_selection is None:
+            selection = {sample: None for sample in samples}
+        elif isinstance(old_selection, str):
+            selection = {sample: selection for sample in samples}
+        elif isinstance(old_selection, dict):
+            selection = {sample: old_selection.get(sample, None) for sample in samples}
+        else:
+            raise ValueError("invalid selection format")
+        if new_selection is None:
+            return selection
+        if isinstance(new_selection, str):
+            for sample in samples:
+                if selection[sample] is None:
+                    selection[sample] = new_selection
+                else:
+                    selection[sample] = f"({selection['sample']}) and {new_selection}"                    
+        elif isinstance(new_selection, dict):
+            for sample, sample_new_selection in new_selection.items():
+                if sample not in samples:
+                    continue
+                if selection[sample] is None:
+                    selection[sample] = sample_new_selection
+                else:
+                    selection[sample] = f"({selection['sample']}) and {sample_new_selection}"
+        return selection
+    
+    def load_train_data(self, samples:List[str], train_variables:List[str],
+                        class_labels:Dict, weight_variable:Optional[str]=None,
+                        selection:Optional[Union[Dict, str]]=None,
+                        dataset_splitting:Optional[Dict]=None,
+                        weight_scales:Optional[Dict]=None,                        
+                        normalize_weight:bool=False,
+                        scale_weight_by_mean:bool=False,
+                        negative_weight_mode:int=0):
+        if dataset_splitting is None:
+            
+        selection = self._format_selection(samples, selection)
     @semistaticmethod
     def _load_sample_data(self, input_path:str, samples:List[str], train_variables:List[str],
                           weight_variable:str, class_labels:Dict, selection:Optional[str]=None):
@@ -350,7 +403,7 @@ class DataLoader(AnalysisBase):
                                                combine_kwargs=combine_kwargs,
                                                train_event_number=train_event_number,
                                                val_event_number=val_event_number,
-                                               random_state=random_state)   
+                                               random_state=random_state)
     
     def print_channel_summary(self, channels:Optional[Union[List[str],str]]=None):
         if channels is None:

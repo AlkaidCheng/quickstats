@@ -33,7 +33,6 @@ setup(
     packages=setuptools.find_packages(),
     package_data={'quickstats':['macros/*/*.cxx', 'macros/*/*.h', 'stylesheets/*']},
     classifiers=[
-        "Programming Language :: Python :: 3.6",
         "Programming Language :: Python :: 3.7",
         "Programming Language :: Python :: 3.8",
         "License :: OSI Approved :: MIT License",
@@ -47,5 +46,5 @@ setup(
           'tabulate'
       ],
     scripts=['bin/quickstats'],
-    python_requires='>=3.6',
+    python_requires='>=3.7',
 )

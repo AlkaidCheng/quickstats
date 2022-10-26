@@ -10,28 +10,24 @@ class NegativeWeightMode(DescriptiveEnum):
     SETABS    = (2, "set negative weight to its absolute value")
 
 
-def fix_negative_weights(df, mode:int=0, weight_name:str="weight"):
+def fix_negative_weights(df, mode:int=0, weight_col:str="weight"):
     mode = NegativeWeightMode.parse(mode)
     if mode == NegativeWeightMode.DONOTHING:
         return None
-    mask = df[weight_name] < 0
+    mask = df[weight_col] < 0
     if mode == NegativeWeightMode.SETZERO:
-        df[weight_name][mask] = 0
+        df[weight_col][mask] = 0
     elif mode == NegativeWeightMode.SETABS:
-        df[weight_name][mask] = abs(df[weight_name][mask])
+        df[weight_col][mask] = abs(df[weight_col][mask])
         
 def shuffle_arrays(*arrays, random_state:Optional[int]=None):
-    if random_state == -1:
-        return arrays
     from sklearn.utils import shuffle
     return shuffle(*arrays, random_state=random_state)
 
 def get_class_label_encodings(class_labels:Union[List, np.ndarray]):
+    from sklearn import preprocessing
     encodings = {}
     labelencoder = preprocessing.LabelEncoder()
     labelencoder.fit_transform(class_labels)
-    encodings = {
-        "raw"     : labelencoder.classes_,
-        "encoded" : np.arange(len(class_labels))
-    }
+    encodings = dict(zip(labelencoder.classes_, np.arange(len(class_labels))))
     return encodings

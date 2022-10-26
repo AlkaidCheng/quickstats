@@ -11,6 +11,8 @@ class ConfigurableObject(AbstractObject):
     
     REQUIRED_CONFIG_COMPONENTS = []
     
+    OPTIONAL_CONFIG_COMPONENTS = []
+    
     def __init__(self, config_source:Optional[Union[Dict, str]]=None,
                  disable_config_message:bool=False,
                  verbosity:Optional[Union[int, str]]="INFO") -> None:
@@ -19,6 +21,7 @@ class ConfigurableObject(AbstractObject):
         
         config_parser = ConfigParser(config_format=self.CONFIG_FORMAT,
                                      required_components=self.REQUIRED_CONFIG_COMPONENTS,
+                                     optional_components=self.OPTIONAL_CONFIG_COMPONENTS,
                                      disable_message=disable_config_message)
         self.config_parser = config_parser
         if config_source is not None:
@@ -34,7 +37,8 @@ class ConfigurableObject(AbstractObject):
         # call from class
         if not isinstance(self, ConfigurableObject):
             config_parser = ConfigParser(config_format=self.CONFIG_FORMAT,
-                                         required_components=self.REQUIRED_CONFIG_COMPONENTS)
+                                         required_components=self.REQUIRED_CONFIG_COMPONENTS,
+                                         optional_components=self.OPTIONAL_CONFIG_COMPONENTS)
             config_parser.explain(node_label, required_only=required_only,
                                   indent=indent, bullet=bullet, linebreak=linebreak)
         else:

@@ -8,6 +8,9 @@ import fnmatch
 from .enums import GeneralEnum
 from .abstract_object import AbstractObject
 
+class SpecialInput(GeneralEnum):
+    UNSPECIFIED = 0
+
 class BasicConfigTypes(GeneralEnum):
     NONE        = (0, lambda x: x is None)
     ANY         = (1, lambda x: True)
@@ -18,9 +21,11 @@ class BasicConfigTypes(GeneralEnum):
     LIST        = (6, lambda x: isinstance(x, list))
     DICT        = (7, lambda x: isinstance(x, dict))
     
-    def __init__(self, value:int, validate_method:Callable):
-        self._value_ = value
-        self.validate = validate_method
+    def __new__(cls, value:int, validate_method:Callable):
+        obj = object.__new__(cls)
+        obj._value_ = value
+        obj.validate = validate_method
+        return obj
 
 class CompositeConfigTypes(object):
     
@@ -190,10 +195,15 @@ class ConfigComponent(object):
         if not passed:
             raise RuntimeError(f'Type check failed for the config component "{self.name}". '
                                f'Allowed types: {", ".join([dtype.name for dtype in self.dtypes])}')
+            
+    def has_default(self):
+        # also check if None is one of the acceptable dtype
+        return (self.default is not None) or (any(dtype.validate(None) for dtype in self.dtypes))
 
     def validate(self, value=None):
-        if (value is None):
-            if self.required or (self.required_strict and (self.default is None)):
+        if (value == SpecialInput.UNSPECIFIED):
+            # throw error if missing value but no default value available
+            if self.required or (self.required_strict and (not self.has_default())):
                 raise RuntimeError(f'Missing value for the config component "{self.name}":\n'
                                    f'{self.get_explain_text()}')
             if isinstance(self.default, (list, dict)):
@@ -247,20 +257,29 @@ class ConfigParser(AbstractObject):
         
     def __init__(self, config_format:Dict,
                  required_components:Optional[List[str]]=None,
+                 optional_components:Optional[List[str]]=None,
                  disable_message:bool=False,
                  verbosity:Optional[Union[int, str]]="INFO"):
         self.config_format = config_format
-        self.set_required_components(required_components)
+        self.set_components_requirement(required_components, optional_components)
         self.disable_message = disable_message
         
-    def set_required_components(self, required_components:Optional[List[str]]=None):
+    def set_components_requirement(self, required_components:Optional[List[str]]=None,
+                                   optional_components:Optional[List[str]]=None):
+        # require everything by default
         if required_components is None:
-            required_components = []
+            required_components = ["*"]
+        if optional_components is None:
+            optional_components = []            
         for label, component in self.component_map.items():
             component.required_strict = False
             for required_component in required_components:
                 if fnmatch.fnmatch(label, required_component):
                     component.required_strict = True
+                    break
+            for optional_component in optional_components:
+                if fnmatch.fnmatch(label, required_component):
+                    component.required_strict = False
                     break
                     
     def get_required_components(self):
@@ -424,7 +443,7 @@ class ConfigParser(AbstractObject):
                 else:
                     # only fill default if component is strictly required
                     if component.required_strict:
-                        config[key] = component.validate(None)
+                        config[key] = component.validate(SpecialInput.UNSPECIFIED)
                         if not self.disable_message:
                             self.stdout.info(f'INFO: Auto-filled missing config component "{config_label}" with '
                                          f'default value "{config[key]}".')

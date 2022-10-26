@@ -12,7 +12,7 @@ class AnalysisBase(ConfigurableObject):
     
     CONFIG_FORMAT = DEFAULT_ANALYSIS_CONFIG_FORMAT
     
-    REQUIRED_CONFIG_COMPONENTS = ["paths:*"]
+    REQUIRED_CONFIG_COMPONENTS = []
     
     def __init__(self, analysis_config:Optional[Union[Dict, str]]=None,
                  plot_config:Optional[Union[Dict, str]]=None,
@@ -35,30 +35,38 @@ class AnalysisBase(ConfigurableObject):
         self.load_analysis_config(analysis_config)
         self.load_plot_config(plot_config)
         
-        if outdir is None:
-            outdir = self.config["paths"]["outputs"] 
-        if ntuple_dir is None:
-            ntuple_dir = self.config["paths"]["ntuples"]        
-        if array_dir is None:
-            array_dir = self.config["paths"]["arrays"]
-        if model_dir is None:
-            model_dir = self.config["paths"]["models"]
+        paths = {
+            "outdir": outdir,
+            "ntuple_dir", ntuple_dir,
+            "array_dir", array_dir,
+            "model_dir", model_dir
+        }
+        for dirname, config_key in [("outdir", "outputs"),
+                                    ("ntuple_dir", "ntuples"),
+                                    ("array_dir", "arrays"),
+                                    ("model_dir", "models")]:
+            # use custom path given by the user
+            if paths[dirname] is not None:
+                continue
+            # use path defined in config file
+            try:
+                paths[dirname] = self.config["paths"][config_key]
+            # use path defined in the default config format
+            except:
+                paths[dirname] = DEFAULT_ANALYSIS_CONFIG_FORMAT["paths"][config_key].default
             
         # setup file paths used in the analysis pipeline
-        self.update_paths(output_path=outdir,
-                          ntuple_dir=ntuple_dir,
-                          array_dir=array_dir,
-                          model_dir=model_dir)
+        self.update_paths(**paths)
                                         
-    def update_paths(self, output_path:Optional[str]=None,
+    def update_paths(self, outdir:Optional[str]=None,
                      directories:Optional[Dict[str, str]]=None,
                      files:Optional[Dict[str, Union[str, Tuple[Optional[str], str]]]]=None,
                      ntuple_dir:Optional[str]=None,
                      array_dir:Optional[str]=None,
                      model_dir:Optional[str]=None):
         
-        if output_path is not None:
-            self.path_manager.set_base_path(output_path)
+        if outdir is not None:
+            self.path_manager.set_base_path(outdir)
         if directories is not None:
             self.path_manager.update_directories(directories)
         if files is not None:

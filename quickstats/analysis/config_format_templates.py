@@ -13,7 +13,7 @@ DEFAULT_SAMPLE_CONFIG_FORMAT = {
                                            "{<sample_type>: <sample_path>}; if path is given by an "
                                            "absolute path, the absolute path is used, otherwise the path "
                                            "{sample_dir}/{sample_subdir}/{path} is used",
-                                   example='"sample_name": {"ggF": {"mc16a": "ggF_mc16a.root", "mc16d": "ggF_mc16d.root"}}'),
+                               example='"sample_name": {"ggF": {"mc16a": "ggF_mc16a.root", "mc16d": "ggF_mc16d.root"}}'),
     "merge_samples": ConfigComponent(dtypes="DICT[LIST[STR]]", default={},
                                      description="merge the given list of samples into a sample with a given name in "
                                                  "the form {<merged_sample_name>: <list_of_samples_to_be_merged>}",
@@ -57,16 +57,94 @@ DEFAULT_ANALYSIS_CONFIG_FORMAT = {
         "names": {
             "tree_name": ConfigComponent(dtypes="STR", default="output",
                                          description="tree name of ntuples used in the analysis"),
+            "event_number": ConfigComponent(dtypes="STR", default="event_number",
+                                            description="variable name that describes the event number of an event"),
             "*": ConfigComponent(dtypes="STR",
                                  description="name of any key object in the analysis"),
         },
+        "training": {
+            "datasets":{
+                "specification": {
+                    "*": {
+                        "selection": ConfigComponent(dtypes="STR", default="csv",
+                                                     description="selection applied to obtain the given dataset",
+                                                     example='"training":{"specification":{"train_dataset": "event_number % 4 <= 2"'
+                                                             ', "test_dataset": "event_number %4 == 3}})'),
+                        "variables": ConfigComponent(dtypes="LIST[STR]", default=[],
+                                                     description="list of variables that should be loaded on top of the "
+                                                                 "training variables to perform the dataset selection"),
+                        "effective_weight": ConfigComponent(dtypes="FLOAT", default=1,
+                                                            description="scale factor that must be applied to the weight "
+                                                                        "to represent to full statistics")
+                    }
+                },
+                "split_method": ConfigComponent(dtypes="STR", default="kfold",
+                                                description="how to split the dataset for training; custom = use the "
+                                                            "datasets defined in `specification`; kfold = split the "
+                                                            "full dataset (or a dataset in `specification`) into k folds "
+                                                            "; index = select data from a given set of indices (per-sample) "
+                                                            "which can be the entry number or a column number;"
+                                                            " manual = use a custom function to split data;",
+                                                choice=["custom", "kfold", "index", "manual"]),
+                "split_options": {
+                    "*": ConfigComponent(dtypes="ANY",
+                                         description="option specific to a given split method")
+                }
+            },
+            "sample_transformation":{
+                "normalize_weight": ConfigComponent(dtypes="BOOL", default=False,
+                                                    description="whether to normalize the event weight in each sample")
+            },
+            "dataset_transformation":{
+                "scale_weight_by_mean": ConfigComponent(dtypes="BOOL", default=False,
+                                                        description="whether to rescale the event weight by the mean in"
+                                                                     " the train/val/test datasets after samples are"
+                                                                     " merged to the corresponding classes"),
+                "negative_weight_mode": ConfigComponent(dtypes="INT", default=0,
+                                                        description="how to treat negative weights: 0 = no action performed; "
+                                                                    "1 = set weight to 0; 2 = set weight to absolute value",
+                                                        choice=[0, 1, 2]),
+                "shuffle": ConfigComponent(dtypes="BOOL", default=False,
+                                           description="whether to shuffle the data in a dataset"),
+                "random_state": ConfigComponent(dtypes=["INT","NONE"], default=None,
+                                                description="random state for shuffling data; if None,  no "
+                                                            "specific random state will be set (so every "
+                                                            "shuffle will be different)")
+            }
+        },
+        "categorization":{
+            "boundary_scan":{
+                "selection": ConfigComponent(dtypes="DICT[STR]", default={},
+                                             description="(per-sample) selection applied when performing boundary scan"),
+                "dataset": ConfigComponent(dtypes="LIST[STR]", default=[],
+                                           description="dataset(s) that should take non-zero weight when peroforming "
+                                                       "boundary scan; this is typically the test dataset; if empty, "
+                                                       "the full dataset is used"),
+                "adaptive_dataset": ConfigComponent(dtypes="BOOL", default=True,
+                                                    description="use full dataset for samples not used in training and "
+                                                                "the specified dataset for samples used in training")
+            },
+            "evaluation":{
+                "dataset": ConfigComponent(dtypes="LIST[STR]", default=[],
+                                           description="dataset(s) that should take the total weight when saving "
+                                                       "the categorized outputs; this is typically the test dataset; "
+                                                       "if empty, the full dataset is used"),
+                "adaptive_dataset": ConfigComponent(dtypes="BOOL", default=True,
+                                                    description="use full dataset for samples not used in training and "
+                                                                "the specified dataset for samples used in training")
+            },
+            "save_variables": ConfigComponent(dtypes="LIST[STR]",
+                                              description="additional variables to save in the categorized outputs"),
+        },
         "channels":{
             "*":{
-                "selection": ConfigComponent(dtypes="STR",
+                "selection": ConfigComponent(dtypes=["STR", "NONE"], default=None,
                                              description="selection applied on the input variables to isolate the phase "
-                                             "space for the given channel",
+                                                         "space for the given channel",
                                              example='"channel": {"LowPtRegion": {"selection": "jet_pt < 125"}}'),
-                "kinematic_region": ConfigComponent(dtypes="STR",
+                "selection_variables": ConfigComponent(dtypes=["LIST[STR]", "NONE"], default=None,
+                                                       description="variables used for applying the channel selection"), 
+                "kinematic_region": ConfigComponent(dtypes=["STR", "NONE"], default=None,
                                                     description="kinematic region corresponding to the given channel"),
                 "train_samples": ConfigComponent(dtypes="LIST[STR]",
                                                  description="training samples used for the given channel (group label is allowed)",
@@ -80,47 +158,50 @@ DEFAULT_ANALYSIS_CONFIG_FORMAT = {
                                                    example='"channel": {"LowPtRegion": {"train_variables": ["jets", "pt_H", "m_H"]}}'),
                 "class_labels":ConfigComponent(dtypes="DICT[LIST[STR]]",
                                                description="a dictionary that maps the class label used in training "
-                                               "to the corresponding samples",
+                                                           "to the corresponding samples",
                                                example='"channel": {"LowPtRegion": {"class_labels": {"0": '
-                                               '["yj", "yy"], "1": ["signal"]}}}'),
+                                                       '["yj", "yy"], "1": ["signal"]}}}'),
                 "hyperparameters": ConfigComponent(dtypes="DICT", default={},
                                                    description="a dictionary specifying the hyperparameters used in the training",
                                                    example='"channel": {"LowPtRegion": {"hyperparameters": '
-                                                   '{"learning_rate": 0.01, "batchsize": 100}}}'),
+                                                           '{"learning_rate": 0.01, "batchsize": 100}}}'),
                 "SF": ConfigComponent(dtypes="DICT", default={},
                                       description="a dictionary that maps the scale factor applied to the weight "
-                                      "of a sample used in the training",
+                                                  "of a sample used in the training",
                                       example='"channel": {"LowPtRegion": {"SF": {"ggF": 100, "VBF": 50}}}'),
                 "counting_significance":{
                     "?":{
                         "signal": ConfigComponent(dtypes="LIST[STR]",
-                                                  description="the samples designated as signals when evaluating the counting significance "
-                                                  "in score boundary scans (group label is allowed)",
+                                                  description="the samples designated as signals when evaluating the counting "
+                                                              "significance in score boundary scans (group label is allowed)",
                                                   example='"channel": {"LowPtRegion": {"counting_significance": '
-                                                  '{"signal": ["ggF", "VBF"]}}}'),
+                                                          '{"signal": ["ggF", "VBF"]}}}'),
                         "background": ConfigComponent(dtypes="LIST[STR]",
                                                       description="the samples designated as backgrounds when evaluating the "
-                                                      "counting significance in score boundary scans (group label is allowed)",
+                                                                  "counting significance in score boundary scans (group label "
+                                                                  "is allowed)",
                                                       example='"channel": {"LowPtRegion": {"counting_significance": '
-                                                      '{"background": ["yj", "yy"]}}}'),
+                                                              '{"background": ["yj", "yy"]}}}'),
                         "n_bins": ConfigComponent(dtypes="INT",
                                                   description="Number of bins used in score boundary scan; notice the "
-                                                  "scan time and memory consumption grow exponentially with the number of bins used"),
+                                                              "scan time and memory consumption grow exponentially with "
+                                                              "the number of bins used"),
                         "n_boundaries": ConfigComponent(dtypes="INT",
                                                         description="Number of score boundaries to apply; you will get "
-                                                        "(n_boundaries + 1) categories for the given channel if all "
-                                                        "categories are kept"),
+                                                                    "(n_boundaries + 1) categories for the given channel "
+                                                                    "if all categories are kept"),
                         "min_yield": ConfigComponent(dtypes="DICT[FLOAT]",
                                                      description="Minimum yield of specific samples required in all score regions",
                                                      example='"channel": {"LowPtRegion": {"counting_significance": '
-                                                     '{"min_yield": {"yy": 2}}}}')
+                                                             '{"min_yield": {"yy": 2}}}}')
                     }
                 },
                 "exclude_categories": ConfigComponent(dtypes="LIST[LIST[INT]]",
-                                                      description="Remove specific categories from the analysis by their category index;"
-                                                      " [0] is the first bin of a 1D (binary class) boundary scan, [0, 0] is the "
-                                                      " first bin of a 2D (multiclass, e.g. [score_signal_1, score_signal_2]) "
-                                                      "boundary scan",
+                                                      description="Remove specific categories from the analysis by their "
+                                                                  "category index; [0] is the first bin of a 1D (binary "
+                                                                  "class) boundary scan, [0, 0] is the first bin of a 2D "
+                                                                  "(multiclass, e.g. [score_signal_1, score_signal_2]) "
+                                                                  "boundary scan",
                                                       example='"channel": {"LowPtRegion": {"exclude_categories": [[0]]')
             }
         }

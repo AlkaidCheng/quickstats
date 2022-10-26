@@ -189,7 +189,7 @@ class XMLWSBuilder(XMLWSBase):
         self.stdout.info("Workspace name: ".rjust(20) + f"{self.core_config['workspace_name']}")
         self.stdout.info("ModelConfig name: ".rjust(20) + f"{self.core_config['model_config_name']}")
         self.stdout.info("Dataset name: ".rjust(20) + f"{self.core_config['dataset_name']}")
-        self.stdout.info("Bline analysis: ".rjust(20) + ("True" if self.core_config['do_blind'] else "False"))
+        self.stdout.info("Blind analysis: ".rjust(20) + ("True" if self.core_config['do_blind'] else "False"))
         self.stdout.info("POIs: ".rjust(20) + ", ".join(self.core_config['poi_names']))
         self.stdout.info("")
         self.stdout.info("Categories to be included:")

@@ -98,6 +98,17 @@ class AbstractPlot:
                 }
             else:
                 raise RuntimeError(f"the handle {handle} does not have an associated label")
+                
+    def add_legend_decoration(self, decorator, targets:List[str]):
+        for key, legend_data in self.legend_data.items():
+            if key not in targets:
+                continue
+            handle = legend_data["handle"]
+            if isinstance(handle, tuple):
+                new_handle = (*handle, decorator)
+            else:
+                new_handle = (handle, decorator)
+            legend_data["handle"] = new_handle
 
     def get_legend_handles_labels(self, sec:bool=False,
                                   idx:Optional[Union[int, List[int]]]=None):

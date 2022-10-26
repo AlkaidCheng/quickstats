@@ -21,7 +21,7 @@ class NTupleConversionTool(AnalysisBase):
     DEFAULT_NTUPLE_SAMPLE_BASENAME = "{sample_name}.root"
     DEFAULT_ARRAY_SAMPLE_BASENAME  = "{sample_name}.{fmt}"
     
-    DEFAULT_H5_KEY = "dataset"
+    DEFAULT_H5_KEY = "full_dataset"
     
     def __init__(self, analysis_config:Optional[Union[Dict, str]]=None,
                  ntuple_dir:Optional[str]=None,
@@ -199,11 +199,12 @@ class NTupleConversionTool(AnalysisBase):
                 self.stdout.info(f'INFO: Converting ntuples in the kinematic region "{kinematic_region}"')
                 ntuple_subdir = os.path.join(ntuple_dir, kinematic_region)
                 array_subdir = os.path.join(array_dir, kinematic_region)
-                if not os.path.exists(array_subdir):
-                    os.makedirs(array_subdir)
             else:
                 ntuple_subdir = ntuple_dir
                 array_subdir  = array_dir
+                
+            if not os.path.exists(array_subdir):
+                os.makedirs(array_subdir)
                 
             filenames = []
             for sample in samples:

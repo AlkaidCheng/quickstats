@@ -12,7 +12,7 @@ class AbstractObject(object):
     def debug_mode(self):
         return self.stdout._verbosity._name_ == "DEBUG"
     
-    def __init__(self, verbosity:Optional[Union[int, str]]=None):
+    def __init__(self, verbosity:Optional[Union[int, str]]=None, **kwargs):
         
         if verbosity is None:
             self.stdout = quickstats._PRINT_

@@ -37,9 +37,9 @@ class AnalysisBase(ConfigurableObject):
         
         paths = {
             "outdir": outdir,
-            "ntuple_dir", ntuple_dir,
-            "array_dir", array_dir,
-            "model_dir", model_dir
+            "ntuple_dir": ntuple_dir,
+            "array_dir": array_dir,
+            "model_dir": model_dir
         }
         for dirname, config_key in [("outdir", "outputs"),
                                     ("ntuple_dir", "ntuples"),

@@ -175,7 +175,7 @@ class KFoldSplitAlgo(SplitAlgoBase):
             dataset_names = list(dataset_config)
         else:
             dataset_names = None
-        return None
+        return dataset_names
     
     def get_extra_variables(self):
         index_variable = self.config.get("index_variable", None)
@@ -201,12 +201,12 @@ class KFoldSplitAlgo(SplitAlgoBase):
         kfolds = {}
         kfold_splits = {}
         combined_dataset = self.combine_analysis_datasets(list(analysis_datasets.values()))
-        if self.config["random_state"] < 0:
+        random_state = self.config["random_state"]
+        if (random_state is not None) and (random_state < 0):
              shuffle = False
              random_state = None
         else:
              shuffle = True
-             random_state = self.config["random_state"]
         for sample in combined_dataset:
             kfolds[sample] = KFold(n_splits=n_splits,
                                    shuffle=shuffle,

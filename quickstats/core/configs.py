@@ -8,8 +8,7 @@ import fnmatch
 from .enums import GeneralEnum
 from .abstract_object import AbstractObject
 
-class SpecialInput(GeneralEnum):
-    UNSPECIFIED = 0
+from dataclasses import MISSING
 
 class BasicConfigTypes(GeneralEnum):
     NONE        = (0, lambda x: x is None)
@@ -114,11 +113,23 @@ class ConfigComponent(object):
     
     @default.setter
     def default(self, value):
-        if value is None:
-            self._default = None
+        if value == MISSING:
+            self._default = MISSING
         else:
             self.type_check(value)
             self._default = value
+            
+    @property
+    def default_factory(self):
+        return self._default_factory
+    
+    @default_factory.setter
+    def default_factory(self, value):
+        if value == MISSING:
+            self._default_factory = MISSING
+        else:
+            self.type_check(value())
+            self._default_factory = value            
     
     @property
     def description(self):
@@ -173,7 +184,8 @@ class ConfigComponent(object):
     def __init__(self, dtypes:Union[str, Tuple[str], List[str]]="ANY",
                  name:str="",
                  required:bool=False,
-                 default:Optional[Any]=None,
+                 default:Optional[Any]=MISSING,
+                 default_factory:Optional[Callable]=MISSING,
                  description:Optional[str]=None,
                  example:Optional[str]=None,
                  choice:Optional[List[Any]]=None,
@@ -185,6 +197,9 @@ class ConfigComponent(object):
         self.required_strict = False
         self.choice = choice
         self.default = default
+        self.default_factory = default_factory
+        if (self.default is not MISSING) and (self.default_factory is not MISSING):
+            raise ValueError('cannot specify both default and default_factory')
         self.description = description
         self.example = example
         self.deprecated = deprecated
@@ -197,19 +212,22 @@ class ConfigComponent(object):
                                f'Allowed types: {", ".join([dtype.name for dtype in self.dtypes])}')
             
     def has_default(self):
-        # also check if None is one of the acceptable dtype
-        return (self.default is not None) or (any(dtype.validate(None) for dtype in self.dtypes))
+        return (self.default is not MISSING) or (self.default_factory is not MISSING)
+    
+    def get_default(self):
+        if self.default is not MISSING:
+            return self.default
+        if self.default_factory is not MISSING:
+            return self.default_factory()
+        raise RuntimeError('default value not set')
 
-    def validate(self, value=None):
-        if (value == SpecialInput.UNSPECIFIED):
+    def validate(self, value=MISSING):
+        if (value == MISSING):
             # throw error if missing value but no default value available
             if self.required or (self.required_strict and (not self.has_default())):
                 raise RuntimeError(f'Missing value for the config component "{self.name}":\n'
                                    f'{self.get_explain_text()}')
-            if isinstance(self.default, (list, dict)):
-                return copy.deepcopy(self.default)
-            else:
-                return self.default
+            return self.get_default()
         self.type_check(value)
         if (self.choice is not None) and (value not in self.choice):
             raise RuntimeError(f'Invalid value for the config component "{self.name}". '
@@ -228,6 +246,8 @@ class ConfigComponent(object):
             components["example"] = self.example
         if self.deprecated:
             components["deprecation"] = self.deprecation_message
+        if self.choice is not None:
+            components["choice"] = ", ".join([f"{i}" for i in self.choice])
             
         from quickstats.utils.common_utils import itemize_dict
         text = itemize_dict(components, leftmargin=leftmargin, linebreak=linebreak)
@@ -387,7 +407,7 @@ class ConfigParser(AbstractObject):
         if isinstance(config, str):
             extension = os.path.splitext(config)[-1]
             if not self.disable_message:
-                self.stdout.info(f'INFO: Reading config file "{config}".')
+                self.stdout.info(f'INFO: Reading configuration file "{config}".')
             if extension == ".json":
                 import json
                 with open(config, "r") as file:
@@ -443,7 +463,7 @@ class ConfigParser(AbstractObject):
                 else:
                     # only fill default if component is strictly required
                     if component.required_strict:
-                        config[key] = component.validate(SpecialInput.UNSPECIFIED)
+                        config[key] = component.validate(MISSING)
                         if not self.disable_message:
                             self.stdout.info(f'INFO: Auto-filled missing config component "{config_label}" with '
                                          f'default value "{config[key]}".')

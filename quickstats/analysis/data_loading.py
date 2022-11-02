@@ -452,6 +452,7 @@ class DataLoader(AnalysisBase):
                          **kwargs)
         self.set_data_transformer()
         self.set_split_algo()
+        self.data_format = self.get_analysis_data_format()
         
     def set_data_transformer(self, data_transformer:Optional[DataTransformer]=None):
         if data_transformer is None:
@@ -534,14 +535,18 @@ class DataLoader(AnalysisBase):
         return df
 
     def get_sample_df(self, sample:str, key:Optional[str]=None,
-                       columns:Optional[List[str]]=None,
-                       selection:Optional[str]=None,
-                       kinematic_region:Optional[str]=None)->pd.DataFrame:
+                      columns:Optional[List[str]]=None,
+                      selection:Optional[str]=None,
+                      kinematic_region:Optional[str]=None)->pd.DataFrame:
         if kinematic_region is not None:
-            sample_path = self.get_file("train_sample", sample=sample,
-                                        subdirectory=kinematic_region)
+            sample_path = self.get_file("train_sample",
+                                        subdirectory=kinematic_region,
+                                        sample=sample,
+                                        fmt=self.data_format)
         else:
-            sample_path = self.get_file("train_sample", sample=sample)
+            sample_path = self.get_file("train_sample",
+                                        sample=sample,
+                                        fmt=self.data_format)
         self.stdout.info(f'INFO: Loading inputs for the sample "{sample}" from "{sample_path}"')
         df = self._read_data_from_file(sample_path, key=key, columns=columns, selection=selection)
         return df
@@ -688,10 +693,7 @@ class DataLoader(AnalysisBase):
         
         if custom_indices is not None:
             if index_variable is None:
-                if "event_number" not in self.config["names"]:
-                    raise RuntimeError('the config component "names:event_number" must be defined when '
-                                       'using the "index" split method')
-                index_variable = self.config["names"]["event_number"]
+                index_variable = self.get_event_index_variable()
             split_options = {
                 "indices": custom_indices,
                 "index_variable": index_variable

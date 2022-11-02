@@ -13,32 +13,41 @@ from quickstats.maths.statistics import (get_poisson_interval, get_counting_sign
                                          get_combined_counting_significance)
 from quickstats.utils.common_utils import is_valid_file, combine_dict
 from quickstats.parsers import ParamParser
-from .analysis import MultiClassBoundaryTree
+from .data_loading import DataLoader
+from .multi_class_boundary_tree import MultiClassBoundaryTree
 from .data_preprocessing import get_class_label_encodings
 
 class CategorizationOutputMode(DescriptiveEnum):
     MINIMAL  = (0, "Save only outputs needed for statistical evaluation")
     MINITREE = (1, "Save minitrees for all test samples")
     ARRAY    = (2, "Save arrays(csv/h5) for all test samples")
-    STANDARD = (2, "Save arrays(csv/h5) and minitrees for all test samples")
-    FULL     = (3, "Save arrays(csv/h5), histograms and minitrees for all test samples")
+    STANDARD = (3, "Save arrays(csv/h5) and minitrees for all test samples")
+    FULL     = (4, "Save arrays(csv/h5), histograms and minitrees for all test samples")
     
 class CategorizationOutputFormat(DescriptiveEnum):
-    ARRAY     = (0, "array file (csv/h5)", "categorized_array", "array")
-    MINITREE  = (1, "ROOT file containing minitrees", "categorized_minitree", "minitree")
-    HISTOGRAM = (2, "ROOT file containing histograms", "categorized_histogram", "histogram")
+    ARRAY     = (0, "array file (csv/h5)", "categorized_array", "categorized_array_sample", "array")
+    MINITREE  = (1, "ROOT file containing minitrees", "categorized_minitree", "categorized_minitree_sample", "minitree")
+    HISTOGRAM = (2, "ROOT file containing histograms", "categorized_histogram", "categorized_histogram_sample", "histogram")
     
-    def __new__(cls, value:int, description:str="", filename:str="", short_name:str=""):
+    def __new__(cls, value:int, description:str="", dirname:str="", filename:str="", short_name:str=""):
         obj = object.__new__(cls)
         obj._value_ = value
         obj.description = description
+        obj.dirname = dirname
         obj.filename = filename
         obj.short_name = short_name
         return obj
 
 class EventCategorization(DataLoader):
+    
+    REQUIRED_CONFIG_COMPONENTS = ["paths:arrays", "paths:model", "paths:output",
+                                  "samples:*", "kinematic_regions:*",
+                                  "variables:*", "training:*", "channels:*",
+                                  "observables:*", "categorization:*",
+                                  "benchmark:*", "names:weight", "names:event_number"]
+    
     def __init__(self, study_name:str, target_channels:List[str],
-                 analysis_config_path:Optional[Union[Dict, str]]=None,
+                 analysis_config:Optional[Union[Dict, str]]=None,
                  array_dir:Optional[str]=None, outdir:Optional[str]=None,
                  data_preprocessor=None, do_blind:bool=True,
                  verbosity:Optional[Union[int, str]]="INFO",
@@ -78,7 +87,6 @@ class EventCategorization(DataLoader):
         
         # append the study name to the output directory
         self.set_study_name(study_name)
-        self.discriminant = self.config["discriminant"]["name"]
         self.do_blind  = do_blind
         self.data_preprocessor = data_preprocessor
         self.models = None
@@ -89,10 +97,6 @@ class EventCategorization(DataLoader):
         self.category_yields     = {}
         self.category_yields_err = {}
         self.benchmark_significance = {}
-    
-    @property
-    def names(self) -> Dict[str, str]:
-        return self.config["names"]
     
     def reset_channel_information(self) -> None:
         self.active_channel = None
@@ -164,7 +168,8 @@ class EventCategorization(DataLoader):
             if len(missing_channels) > 0:
                 raise RuntimeError(f'missing boundary information for the channel(s): {", ".join(missing_channels)}')
     
-    def resolve_channel_train_samples(self, channel:str) -> List[str]:
+    def resolve_train_samples(self, channel:str) -> List[str]:
+        channel_config  = self.config['channels'][channel]
         train_samples   = self.resolve_samples(channel_config['train_samples'])
         # add samples that are indirectly used in the training
         indirect_train_samples = self.resolve_samples(channel_config.get('indirect_train_samples', []))
@@ -187,7 +192,7 @@ class EventCategorization(DataLoader):
             self.stdout.info(f'INFO: Initializing configuration for the channel "{channel}"')
             channel_config  = self.config['channels'][channel]
             train_variables = self.resolve_variables(channel_config['train_variables'])
-            train_samples   = self.resolve_channel_train_samples(channel)
+            train_samples   = self.resolve_train_samples(channel)
             test_samples    = self.resolve_samples(channel_config['test_samples'])
             num_class = len(channel_config["class_labels"])
             # check that class labels are valid
@@ -253,8 +258,9 @@ class EventCategorization(DataLoader):
                 "train_samples"     : train_samples,
                 "test_samples"      : test_samples,
                 "num_class"         : num_class,
-                "selection"         : channel_config["selection"],
-                "exclude_categories": channel_config['exclude_categories']
+                "selection"         : channel_config.get("selection", None),
+                "kinematic_region"  : channel_config.get("kinematic_region", None),
+                "exclude_categories": channel_config["exclude_categories"]
             }
 
             channel_metadata[channel] = {
@@ -301,6 +307,23 @@ class EventCategorization(DataLoader):
         class_labels = list(self.channel_metadata[channel]["classes"].keys())
         return class_labels
     
+    def get_class_metadata(self, class_label:Optional[str]=None,
+                           channel:Optional[str]=None) -> Dict:
+        """Get metadata of a class defined in machine learning training in a given channel.
+        
+        Arguments:
+            class_label: (optional) str
+                Name of the class defined in machine learning training.
+            channel: (optional) str
+                The channel from which the class_label is retrieved.
+                By default, the current channel is used.
+        """
+        channel = self._parse_channel(channel)
+        class_metadata = self.channel_metadata[channel]["classes"]
+        if class_label not in class_metadata:
+            raise ValueError(f'undefined class label: "{class_label}"')
+        return class_metadata[class_label]
+        
     def get_score_column_name(self, class_label:Optional[str]=None,
                               channel:Optional[str]=None) -> str:
         """Get score column name associated with the class label in a given channel.
@@ -313,8 +336,9 @@ class EventCategorization(DataLoader):
                 The channel from which the score column name is retrieved.
                 By default, the current channel is used.
         """
-        channel = self._parse_channel(channel)
-        return self.channel_metadata[channel]["classes"][class_label]["score_column_name"]
+        class_metadata = self.get_class_metadata(class_label=class_label,
+                                                 channel=channel)
+        return class_metadata["score_column_name"]
     
     def get_category_column_name(self, class_label:Optional[str]=None,
                                  channel:Optional[str]=None) -> str:
@@ -330,8 +354,9 @@ class EventCategorization(DataLoader):
             The channel from which the category column name is retrieved.
             By default, the current channel is used.
         """
-        channel = self._parse_channel(channel)
-        return self.channel_metadata[channel]["classes"][class_label]["category_column_name"]
+        class_metadata = self.get_class_metadata(class_label=class_label,
+                                                 channel=channel)
+        return class_metadata["category_column_name"]
     
     def get_category_label(self, index:Union[int, Tuple[int], List[int]],
                            channel:Optional[str]=None) -> str:
@@ -483,9 +508,9 @@ class EventCategorization(DataLoader):
                                                       valid_only=valid_only)
         return category_names
     
-    def get_columns_to_keep(self, channel:Optional[str]=None):
+    def get_columns_to_load(self, channel:Optional[str]=None):
         """
-        Get the list of columns to be saved in csv/minitree outputs.
+        Get the list of columns to load from data arrays.
         
         Parameters
         ----------
@@ -495,22 +520,69 @@ class EventCategorization(DataLoader):
         """
         channel = self._parse_channel(channel)
         columns = set()
-        # basic variables: event number and weights
-        columns |= set([self.names["fold"], self.names["weight"],
-                        self.names["total_weight"], self.discriminant])
-        # extra variables
-        extra_variables = self.config.get("categorization_output", {}).get("extra_variables", [])
-        columns |= set(extra_variables)
+        for column in ["event_number", "weight"]:
+            if (column in self.names) and (self.names[column] is not None):
+                columns |= set([self.names[column]])
+        columns |= set(self.config["categorization"].get("save_variables", []))
+        columns |= set(self.channel_configs[channel]["train_variables"])
+        # columns needed for selecting analysis datasets
+        for spec in self.config["training"]["datasets"]["specification"].values():
+            dataset_selection_variables = spec.get("variables", [])
+            columns |= set(dataset_selection_variables)
+        channel_selection_variables = self.channel_configs[channel].get("selection_variables", None)
+        if channel_selection_variables is not None:
+            columns |= set(channel_selection_variables)
+        return list(columns)
+    
+    def get_columns_to_save(self, channel:Optional[str]=None):
+        """
+        Get the list of columns to be saved in array/minitree outputs.
+        
+        Parameters
+        ----------
+        channel: (optional) str
+            The channel from which the columns are retrieved.
+            By default, the current channel is used.
+        """
+        channel = self._parse_channel(channel)
+        columns = set()
+        for column in ["event_number", "weight", "total_weight"]:
+            if (column in self.names) and (self.names[column] is not None):
+                columns |= set([self.names[column]])
+        columns |= set(self.config["categorization"].get("save_variables", []))
         # score variables and category variables
         class_labels     = self.get_class_labels(channel)
         score_columns    = [self.get_score_column_name(class_label) for class_label in class_labels]
         category_columns = [self.get_category_column_name(class_label) for class_label in class_labels]
         columns |= set(score_columns)
         columns |= set(category_columns)
+        if ("observable" in self.config) and ("name" in self.config["observable"]):
+            columns |= set([self.config["observable"]["name"]])
         return list(columns)    
   
-    def get_sample_weight_expr(self, sample:str, for_cat:bool=True,
-                               use_custom_fold:bool=False) -> str:
+    def get_analysis_dataset_weight_expr(self, dataset_names:Union[List[str], str]):
+        if isinstance(dataset_names, str):
+            dataset_names = [dataset_names]
+        effective_weight = 0
+        weight_components = []
+        dataset_specs = self.config["training"]["datasets"]["specification"]
+        for dataset_name in dataset_names:
+            if dataset_name not in dataset_specs:
+                raise RuntimeError(f'analysis dataset "{dataset_name}" not defined')
+            ds_selection = dataset_specs[dataset_name]["selection"]
+            ds_effective_weight = dataset_specs[dataset_name]["effective_weight"]
+            weight_components.append(ds_selection)
+            effective_weight += ds_effective_weight
+        weight_expr = " or ".join([f"({c})" for c in weight_components])
+        weight_expr = f"(({weight_expr}) * {1 / effective_weight})"
+        return weight_expr
+    
+    def get_blind_selection(self):
+        # analysis specific, should be overriden
+        return "1"
+    
+    def get_sample_weight_expr(self, sample:str, for_boundary_scan:bool=True,
+                               ignore_dataset_weight:bool=False) -> str:
         """
         Get expression for filtering and weighting events.
             
@@ -518,32 +590,42 @@ class EventCategorization(DataLoader):
         ----------
         sample: str
             Name of sample.
-        for_cat: boolean, default = True
-            Whether the expression is used for categorization.
-        use_custom_fold: boolean, default = False
-            Whether custom event folding is used.
+        for_boundary_scan: boolean, default = True
+            Whether the expression is used for boundary scan.
+        ignore_dataset_weight: boolean, default = False
+            Whether to ignore weight correction from using specific analysis datasets.
+            Only relevant when `for_boundary_scan` is set to True.
         """
         weight_components = []
         weight_components.append(self.names["weight"])
         train_samples = self.channel_config["train_samples"]
-        if for_cat:
-            # categorization specific selection
-            sample_selection = self.config["categorization_selection"].get(sample, "1")
-            weight_components.append(sample_selection)
-            # select events in the "validation" fold and rescale the weights
-            if (not use_custom_fold) and ((self.cat_fold is not None) and (sample in train_samples)):
-                cat_fold_selection = f'4. * ({self.names["fold"]} % 4 == {self.cat_fold})'
-                weight_components.append(cat_fold_selection)
+        if for_boundary_scan:
+            # boundary scan specific selection
+            bs_config = self.config["categorization"]["boundary_scan"]
+            selection = bs_config.get("selection", {})
+            sample_selection = selection.get(sample, None)
+            if sample_selection is not None:
+                weight_components.append(sample_selection)
+            bs_datasets = bs_config.get("datasets", [])
+            if bs_datasets and (not ignore_dataset_weight):
+                if (not bs_config["adaptive_dataset"]) or (sample in train_samples):
+                    weight_expr = self.get_analysis_dataset_weight_expr(bs_datasets)
+                    weight_components.append(weight_expr)
         else:
-            # select events in the "test" fold and rescale the weights
-            if (self.test_fold is not None) and (sample in train_samples):
-                test_fold_selection = f'4. * ({self.names["fold"]} % 4 == {self.test_fold})'
-                weight_components.append(test_fold_selection)
+            # statistical evaluation specific selection
+            eval_config = self.config["categorization"]["evaluation"]
+            selection = eval_config.get("selection", {})
+            sample_selection = selection.get(sample, None)
+            if sample_selection is not None:
+                weight_components.append(sample_selection)
+            eval_datasets = eval_config.get("datasets", [])
+            if eval_datasets:
+                if (not eval_config["adaptive_dataset"]) or (sample in train_samples):
+                    weight_expr = self.get_analysis_dataset_weight_expr(eval_datasets)
+                    weight_components.append(weight_expr)
             # remove data events in the signal region in case of blind analysis
-            if ("data" in sample) and self.do_blind:
-                blind_range = self.config["discriminant"]["blind_range"]
-                disc_expr = self.config["discriminant"]["var"]
-                blind_selection = f"(!({disc_expr} >= {blind_range[0]} && {disc_expr} <= {blind_range[1]}))"
+            if self.is_data_sample(sample) and self.do_blind:
+                blind_selection = self.get_blind_selection()
                 weight_components.append(blind_selection)
         weight_expr = " * ".join(weight_components)
         # convert c expression to python expression
@@ -551,85 +633,105 @@ class EventCategorization(DataLoader):
         weight_expr = weight_expr.replace("!", "not")
         return weight_expr
     
-    def _fix_cat_event_number(self, cat_event_number:Optional[Dict[str, np.ndarray]]=None) -> None:
-        """
-        Correct the custom event numbers for samples used in reweighing.
-        """
-        samples = list(cat_event_number)
-        reweighted_sample_expr = self.config['kl_reweighting']['reweighted_sample']
-        reweighted_sample_expr = reweighted_sample_expr.replace("{param_val}", "<param_val[P]>")
-        regex = ParamParser.get_fname_regex(reweighted_sample_expr, "")
-        reweighted_samples = [i for i in samples if regex.match(i)]
-        channel_train_samples = self.channel_config['train_samples']
-        if len(reweighted_samples) > 1:
-            raise RuntimeError("can not use custom categorization events for multiple reweighted samples")
-        if len(reweighted_samples) == 1:
-            base_sample = self.config['kl_reweighting']['base_sample']
-            reweighted_sample = reweighted_samples[0]
-            if reweighted_sample in channel_train_samples:
-                event_number = cat_event_number[reweighted_sample]
-                cat_event_number[base_sample] = event_number
-                self.stdout.info("INFO: Fixed custom categorization events for reweighted samples.")
+    def apply_observable(self, df:pd.DataFrame):
+        name      = self.config["observable"]["name"]
+        if (name not in df.columns):
+            eval_expr = self.config["observable"].get("eval_expr", None)
+            if eval_expr is None:
+                raise RuntimeError(f'Failed evaluate observable "{name}": no evaluation expression available. '
+                                    'Please specify the expression in config["observable"]["eval_expr"]')
+            df[name] = df.eval(eval_expr)
             
     def initialize_df(self, df:pd.DataFrame, sample:str,
                       apply_score:bool=True,
-                      cat_event_number:Optional[np.ndarray]=None):       
-        # add discriminant variable for stat fitting
-        discriminant_name = self.config['discriminant']['name']
-        discriminant_expr = self.config['discriminant']['var'] 
-        df[discriminant_name] = df.eval(discriminant_expr)
-
-        use_custom_fold = cat_event_number is not None
+                      event_indices:Optional[np.ndarray]=None):
+        
+        # evaluate observable if not already exists
+        self.apply_observable(df)
+        
+        use_custom_events = event_indices is not None
+        weight_name = self.names["weight"]
         # weight for categorization
-        cat_weight_expr = self.get_sample_weight_expr(sample, for_cat=True,
-                                                      use_custom_fold=use_custom_fold)
+        cat_weight_expr = self.get_sample_weight_expr(sample, for_boundary_scan=True,
+                                                      ignore_dataset_weight=use_custom_events)
         cat_weight_name = self.names["cat_weight"]
-        if cat_event_number is None:
+        if event_indices is None:
             df[cat_weight_name] = df.eval(cat_weight_expr)
-        # validation sample from cross-validation
+        # validation data from cross-validation
         else:
-            fold_name = self.names["fold"]
-            df.set_index(fold_name, inplace=True)
+            index_variable = self.get_event_index_variable()
+            df.set_index(index_variable, inplace=True)
             df[cat_weight_name] = 0.
             # scale from validation dataset to inclsuive dataset
-            cat_event_ratio = len(df) / len(cat_event_number)
-            cat_weight = df.loc[cat_event_number].eval(cat_weight_expr) * cat_event_ratio
-            df.loc[cat_event_number, cat_weight_name] = cat_weight
+            inclusive_weight = df[weight_name].sum()
+            selected_weight = (df.loc[event_indices])[weight_name].sum()
+            weight_scale = inclusive_weight / selected_weight
+            cat_weight = df.loc[event_indices].eval(cat_weight_expr) * weight_scale
+            df.loc[event_indices, cat_weight_name] = cat_weight
             df.reset_index(inplace=True)
 
         # weight for stat analysis
-        total_weight_expr = self.get_sample_weight_expr(sample, for_cat=False)
+        total_weight_expr = self.get_sample_weight_expr(sample, for_boundary_scan=False)
         total_weight_name = self.names["total_weight"]
         df[total_weight_name] = df.eval(total_weight_expr)
 
         # evaluate MVA score
         if apply_score:
             self.apply_score(df)
+
+    def get_samples_to_load(self, channel:Optional[str]=None):
+        channel = self._parse_channel(channel)
+        channel_config = self.channel_configs[channel]
+        return channel_config['test_samples']
+    
+    def set_boundary_scan_dataset_options(self, datasets:Optional[str]=None,
+                                          adaptive:bool=True):
+        self.config["categorization"]["boundary_scan"]["datasets"] = boundary_scan
+        self.config["categorization"]["boundary_scan"]["adaptive_dataset"] = adaptive
+        
+    def set_evaluation_dataset_options(self, datasets:Optional[str]=None,
+                                       adaptive:bool=True):
+        self.config["categorization"]["evaluation"]["datasets"] = boundary_scan
+        self.config["categorization"]["evaluation"]["adaptive_dataset"] = adaptive
     
     def load_channel_df(self, samples:Optional[List]=None, apply_score:bool=True,
-                        cat_event_number:Optional[Dict[str, np.ndarray]]=None) ->  None:
+                        event_indices:Optional[Dict[str, np.ndarray]]=None) -> None:
         if apply_score:
             self.validate(check_model=True)
         else:
             self.validate(check_model=False)
         channel = self.active_channel
         channel_selection = self.channel_config['selection']
+        kinematic_region  = self.channel_config['kinematic_region']
         self.stdout.info(f"INFO: Loading inputs for the channel: {channel}")
         if samples is None:
-            kl_reweighting_sample = self.config['kl_reweighting']['reference_sample']
-            samples = self.channel_config['test_samples'] + [kl_reweighting_sample]
-        if cat_event_number is not None:
-            self._fix_cat_event_number(cat_event_number)
+            samples = self.get_samples_to_load()
+            
+        bc_ds = self.config["categorization"]["boundary_scan"].get("datasets", None)
+        eval_ds = self.config["categorization"]["evaluation"].get("datasets", None)
+        if bc_ds is not None:
+            self.stdout.info("INFO: Boundary scan will be performed on the following analysis "
+                            f"dataset(s): {', '.join(bc_ds)}")
+        else:
+            self.stdout.info("INFO: Boundary scan will be performed on the full analysis dataset.")
+        if eval_ds is not None:
+            self.stdout.info("INFO: Statistical evaluation will be performed on the following analysis "
+                            f"dataset(s): {', '.join(eval_ds)}")
+        else:
+            self.stdout.info("INFO: Statistical evaluation will be performed on the full analysis dataset.")
+            
         channel_df = {}
         for sample in samples:
-            sample_df = self.load_sample_df(sample, channel_selection)
-            if cat_event_number is not None:
-                sample_cat_event_number = cat_event_number.get(sample, None)
+            sample_df = self.get_sample_df(sample, columns=None,
+                                           selection=channel_selection,
+                                           kinematic_region=kinematic_region)
+            if event_indices is not None:
+                sample_event_indices = event_indices.get(sample, None)
             else:
-                sample_cat_event_number = None
+                sample_event_indices = None
             self.initialize_df(sample_df, sample=sample,
                                apply_score=apply_score,
-                               cat_event_number=sample_cat_event_number)
+                               event_indices=sample_event_indices)
             channel_df[sample] = sample_df
         self.channel_df = channel_df
     
@@ -979,19 +1081,21 @@ class EventCategorization(DataLoader):
             yields[category_name]     = {}
             yields_err[category_name] = {}
             for sample in samples:
-                category_df = self.get_category_df(sample, category_index)
+                is_data = self.is_data_sample(sample)
+                do_blind = is_data and self.do_blind                
+                category_df = self.get_category_df(sample, category_index,
+                                                   do_blind=do_blind)
                 key = sample
-                if (sample == "data") and self.do_blind:
-                    category_df = self.get_blind_df(category_df)
-                    key = "data_sideband"
+                if do_blind:
+                    key = self.get_blind_sample_name(sample)
                 if resampling:
                     category_df = self.get_resampled_df(category_df, random_state=resampling_random_state)
                 yields[category_name][key] = float(category_df[weight_name].sum())
-                if "data" in key:
+                if is_data:
                     #calculate poisson interval
                     poisson_interval = get_poisson_interval([yields[category_name][key]])
                     yields_err[category_name][key] = {"errlo": poisson_interval["lo"][0],
-                                                 "errhi": poisson_interval["hi"][0]}
+                                                      "errhi": poisson_interval["hi"][0]}
                 else:
                     err_val = np.sqrt((category_df[weight_name] ** 2).sum())
                     yields_err[category_name][key] = {"errlo": err_val, "errhi": err_val}
@@ -1004,8 +1108,8 @@ class EventCategorization(DataLoader):
         self.stdout.info(f"INFO: Evaluating sample yields")
         yields, yields_err = self.get_category_yields()
         channel = self.active_channel
-        self.yields[channel]     = yields
-        self.yields_err[channel] = yields_err
+        self.category_yields[channel]     = yields
+        self.category_yields_err[channel] = yields_err
         
     def apply_category(self, df:pd.DataFrame):
         """
@@ -1081,7 +1185,8 @@ class EventCategorization(DataLoader):
                         category_or_index:Optional[Union[str, int, List[int], Tuple[int]]]=None,
                         resampling:bool=False,
                         resampling_random_state:Optional[int]=None,
-                        columns:Optional[List[str]]=None):
+                        columns:Optional[List[str]]=None,
+                        do_blind:bool=False):
         """
         Return dataframe from a given category.
             
@@ -1102,6 +1207,8 @@ class EventCategorization(DataLoader):
             The random state used to resample the events.
         columns: (optional) list of str
             Columns to keep in the output dataframe.
+        do_blind: bool, default = False
+            Whether to apply a blind selection.
         """
         if isinstance(sample_or_df, str):
             if category_or_index in self.target_channels:
@@ -1115,6 +1222,8 @@ class EventCategorization(DataLoader):
             if category_or_index not in self.target_channels:
                 query_str = self.get_category_query_str(category_or_index)
                 df = df.query(query_str)
+        if do_blind:
+            df = self.get_blind_df(df)
         if resampling:
             df = self.get_resampled_df(df, random_state=resampling_random_state)
         if columns is not None:
@@ -1151,14 +1260,14 @@ class EventCategorization(DataLoader):
         df: pandas.DataFrame
             Target dataframe.
         """
-        discriminant = self.discriminant
-        blind_range  = self.config["discriminant"]["blind_range"]
-        query_str = f"({discriminant} < {blind_range[0]}) | ({discriminant} > {blind_range[1]})"
-        return df.query(query_str)    
+        blind_selection = self.get_blind_selection()
+        if blind_selection not in ["1", None]:
+            df = df.query(blind_selection)
+        return df
     
     def _get_sumed_sample_yields(self, samples:List[str],
-                                    category_or_index:Union[str, int, List[int], Tuple[int]],
-                                    weight_name:str):
+                                 category_or_index:Union[str, int, List[int], Tuple[int]],
+                                 weight_name:str):
         yields = 0.
         for sample in samples:
             category_df = self.get_category_df(sample, category_or_index)
@@ -1207,7 +1316,7 @@ class EventCategorization(DataLoader):
             benchmark_data['combined'] = combined_Z
     
     def run_channel_categorization(self, channel:str, cache_boundaries:bool=True,
-                                   cat_event_number:Optional[Dict[str, np.ndarray]]=None):
+                                   event_indices:Optional[Dict[str, np.ndarray]]=None):
         """
         Perform event categorization for a given channel.
             
@@ -1221,17 +1330,17 @@ class EventCategorization(DataLoader):
            If specified, event categorization will be performed on a specific set of events for each sample
            given in the dictionary. The format is { sample: array of event numbers }.
         """
-        if cat_event_number is not None:
+        if event_indices is not None:
             self.stdout.info("INFO: Categorization will be done on a given set of event numbers for each sample")
         self.set_active_channel(channel)
-        self.load_channel_df(cat_event_number=cat_event_number)
+        self.load_channel_df(event_indices=event_indices)
         self.scan_bounds(cache=cache_boundaries)
         self.apply_categories()
         self.evaluate_benchmark_significance()
     
-    def save_dataframe_as_csv(self, df:pd.DataFrame, savepath:str):
+    def save_dataframe_as_array(self, df:pd.DataFrame, savepath:str, fmt:Optional[str]=None):
         """
-        Save dataframe in csv format.
+        Save dataframe in array (csv/ht) format.
 
         Parameters
         ----------
@@ -1240,7 +1349,13 @@ class EventCategorization(DataLoader):
         savepath: string
             Path to save the output.       
         """
-        df.to_csv(savepath, index=False)
+        if fmt is None:
+            fmt = self.get_analysis_data_format()
+        if fmt == "csv":
+            df.to_csv(savepath, mode="w", index=False)
+        elif fmt == "h5":
+            df.to_hdf(outpath, key="categorized_data", mode="w",
+                      index=False, complevel=None)
         
     def save_dataframe_as_histogram(self, df:pd.DataFrame, savepath:str):
         """
@@ -1255,11 +1370,11 @@ class EventCategorization(DataLoader):
         """
         from quickstats.components import ExtendedRFile
         kwargs = {
-            "name"   : self.discriminant,
-            "n_bins" : self.config["discriminant"]["n_bins"],
-            "xmin"   : self.config["discriminant"]["bin_range"][0],
-            "xmax"   : self.config["discriminant"]["bin_range"][1],
-            "column" : self.discriminant,
+            "name"   : self.config["observable"]["name"],
+            "n_bins" : self.config["observable"]["n_bins"],
+            "xmin"   : self.config["observable"]["bin_range"][0],
+            "xmax"   : self.config["observable"]["bin_range"][1],
+            "column" : self.config["observable"]["name"],
             "weight" : self.names["total_weight"]
         }
         rf = ExtendedRFile(df[[kwargs["column"], kwargs["weight"]]])
@@ -1268,9 +1383,11 @@ class EventCategorization(DataLoader):
         from quickstats.interface.root import TH1
         neg_bin_indices, neg_bin_values = TH1.remove_negative_bins(hist)
         if len(neg_bin_indices) > 0:
+            index_str = [f"{i}" for i in (neg_bin_indices + 1)]
+            value_str = [f"{v}" for v in neg_bin_values]
             self.stdout.warning(f'WARNING: Detected bins with negative weights '
-                                f'(bins = {", ".join(neg_bin_indices + 1)}, '
-                                f'weights = {", ".join(neg_bin_values)}). '
+                                f'(bins = {", ".join(index_str)}, '
+                                f'weights = {", ".join(value_str)}). '
                                 f'Bin weight will be set to 0.')
         rf.save_components(savepath, components=[hist])
         
@@ -1287,40 +1404,6 @@ class EventCategorization(DataLoader):
         """
         from quickstats.interface.root.data_conversion import dataframe2root
         dataframe2root(df, savepath, self.treename)
-       
-    def save_channel_data_points(self, fmt:str="%1.3f",
-                                 resampling:bool=False,
-                                 resampling_random_state:Optional[int]=None) -> None:
-        """
-        Save data points of the discriminant variable event-by-event in the form of a text file
-        for the current chanenl.
-        
-        Parameters
-        ----------
-        fmt: string, default = "%1.3f"
-            Numerical formatting of the data points.
-        resampling: bool, default = False
-            Whether to resample the events (for bootstrapping).
-        resampling_random_state: (optional) int
-            The random state used to resample the events.                
-        """
-
-        self.validate(check_df=True, check_boundaries=True, check_categories=True)
-        
-        binary_fmt = fmt.encode('ascii')
-        category_indices = self.get_category_indices()
-        for category_index in category_indices:
-            category_name = self.get_category_name(category_index)
-            df = self.get_category_df("data", category_index)
-            if self.do_blind:
-                df = self.get_blind_df(df)
-            if resampling:
-                df = self.get_resampled_df(df, random_state=resampling_random_state)
-            data_points = df[self.discriminant].values
-            savepath = self.get_file("data_point", category=category_name)
-            np.savetxt(savepath, data_points, fmt=binary_fmt)
-            self.stdout.info(f'INFO: Exported data points for the variable "{self.discriminant}" '
-                             f'to {savepath}')
             
     def save_channel_summary(self, channel:Optional[str]=None) -> None:
         """
@@ -1364,16 +1447,16 @@ class EventCategorization(DataLoader):
             The random state used to resample the events.                
         """
         channel = self._parse_channel(channel)
-        if (channel not in self.yields) or (channel not in self.yields_err):
-            raise RuntimeError('yield information for the channel "{channel}" not initialized')
+        if (channel not in self.category_yields) or (channel not in self.category_yields_err):
+            raise RuntimeError(f'yield information for the channel "{channel}" not initialized')
         if resampling and (channel != self.active_channel):
             raise RuntimeError('resampling can only be performed on the active channel')
         if resampling:
             yields, yields_err = self.get_category_yields(resampling=resampling,
                                                           resampling_random_state=resampling_random_state)
         else:
-            yields     = self.yields[channel]
-            yields_err = self.yields_err[channel]
+            yields     = self.category_yields[channel]
+            yields_err = self.category_yields_err[channel]
         for category, category_yields in yields.items():
             savepath = self.get_file("yield_data", category=category)
             with open(savepath, "w") as outfile:
@@ -1385,9 +1468,36 @@ class EventCategorization(DataLoader):
                 json.dump(category_yields_err, outfile, indent=2)
             self.stdout.info(f'INFO: Saved yield uncertainty information to {savepath}')
             
-    def _get_sample_output_formats(self, mode:Union[str, CategorizationOutputMode]="minimal"):
+    def _get_minimal_sample_outputs(self):
+        """Get minimal set of output samples to be saved; analysis specific
         """
-        Return the list of samples to be saved in csv, hist and minitree formats in th current channel.
+        ARRAY     = CategorizationOutputFormat.ARRAY
+        MINITREE  = CategorizationOutputFormat.MINITREE
+        HISTOGRAM = CategorizationOutputFormat.HISTOGRAM        
+        minimal_samples = {
+            ARRAY     : [],
+            MINITREE  : [],
+            HISTOGRAM : []
+        }
+        return minimal_samples
+    
+    def _get_standard_sample_outputs(self):
+        """Get standard set of output samples to be saved; analysis specific
+        """
+        ARRAY     = CategorizationOutputFormat.ARRAY
+        MINITREE  = CategorizationOutputFormat.MINITREE
+        HISTOGRAM = CategorizationOutputFormat.HISTOGRAM        
+        minimal_samples = {
+            ARRAY     : [],
+            MINITREE  : [],
+            HISTOGRAM : []
+        }
+        return minimal_samples
+    
+    def _get_required_sample_outputs(self, mode:Union[str, CategorizationOutputMode]="minimal"):
+        """
+        Return the list of samples to be saved in array (csv/h5), histogram and minitree formats 
+        in the current channel.
 
         The full sample list is taken from "test_samples" of a channel-level configuration.
 
@@ -1395,50 +1505,47 @@ class EventCategorization(DataLoader):
         ----------
         mode: str or CategorizationOutputMode
             Output mode. Available choices are
-                "minimal"  : only save minitrees needed for signal modelling
+                "minimal"  : custom minimal output mode defined by analysis
                 "minitree" : save minitrees for all samples
-                "csv"      : save csv for all samples and only minitrees needed for signal modelling
-                "full"     : save csv, hist and minitrees for all samples
+                "array"    : save array (csv/h5) for all samples
+                "standard" : custom standard output mode defined by analysis
+                "full"     : save array (csv/h5), histograms and minitrees for all samples
         """
         self.validate()
         all_samples = list(self.channel_config['test_samples'])
         
         resolved_mode = CategorizationOutputMode.parse(mode)
-        CSV       = CategorizationOutputFormat.CSV
+        ARRAY     = CategorizationOutputFormat.ARRAY
         MINITREE  = CategorizationOutputFormat.MINITREE
         HISTOGRAM = CategorizationOutputFormat.HISTOGRAM
-        output_samples = {
-            CSV       : [],
+        sample_outputs = {
+            ARRAY     : [],
             MINITREE  : [],
             HISTOGRAM : []
         }
         if resolved_mode == CategorizationOutputMode.MINIMAL:
-            output_samples[MINITREE] = list(self.config['signal_modelling']['samples'])
+            sample_outputs = self._get_minimal_sample_outputs()
         elif resolved_mode == CategorizationOutputMode.MINITREE:
-            output_samples[MINITREE] = all_samples
-        elif resolved_mode == CategorizationOutputMode.CSV:
-            output_samples[CSV] = all_samples
-            output_samples[MINITREE] = list(self.config['signal_modelling']['samples'])
+            sample_outputs[MINITREE] = all_samples
+        elif resolved_mode == CategorizationOutputMode.ARRAY:
+            sample_outputs[ARRAY] = all_samples
         elif resolved_mode == CategorizationOutputMode.STANDARD:
-            output_samples[CSV]       = all_samples
-            output_samples[MINITREE]  = all_samples            
+            sample_outputs[ARRAY]     = all_samples
+            sample_outputs[MINITREE]  = all_samples            
         elif resolved_mode == CategorizationOutputMode.FULL:
-            output_samples[CSV]       = all_samples
-            output_samples[HISTOGRAM] = all_samples
-            output_samples[MINITREE]  = all_samples
+            sample_outputs[ARRAY]     = all_samples
+            sample_outputs[HISTOGRAM] = all_samples
+            sample_outputs[MINITREE]  = all_samples
         else:
             raise ValueError(f'unknown output mode "{mode}"')
-        return output_samples            
+        return sample_outputs
                 
     def save_channel_outputs(self, cache:bool=True, mode:str="minimal",
-                             save_csv:bool=True,
-                             save_minitree:bool=True,
-                             save_hist:bool=True,
                              save_yield:bool=True,
-                             save_data_point:bool=True,
                              save_summary:bool=True,
                              resampling:bool=False,
-                             resampling_random_state:Optional[int]=None):
+                             resampling_random_state:Optional[int]=None,
+                             **kwargs):
         """
         Save collection of category outputs for the current channel.
         
@@ -1453,15 +1560,11 @@ class EventCategorization(DataLoader):
         self.validate(check_df=True, check_boundaries=True, check_categories=True)
         
         channel = self.active_channel
-        columns = self.get_columns_to_keep()
-     
-        # create output directories
-        self.path_manager.makedirs(["csv", "hist", "minitree", "yield", "data", "summary"])
+        columns = self.get_columns_to_save()
         
         category_indices = self.get_category_indices()
         samples = self.channel_config['test_samples']
-        sample_output_formats = self._get_sample_output_formats(mode=mode)
-        
+        sample_outputs = self._get_required_sample_outputs(mode=mode)
         self.check_missing_columns(columns)
         
         if resampling:
@@ -1469,11 +1572,15 @@ class EventCategorization(DataLoader):
                              "be saved with resampled events: csv, minitree, histogram, "
                              "yield, data point.")
         save_methods = {
-            CategorizationOutputFormat.CSV: self.save_dataframe_as_csv,
-            CategorizationOutputFormat.MINITREE: self.save_dataframe_as_minitree,
-            CategorizationOutputFormat.HISTOGRAM: self.save_dataframe_as_histogram,
+            CategorizationOutputFormat.ARRAY     : self.save_dataframe_as_array,
+            CategorizationOutputFormat.MINITREE  : self.save_dataframe_as_minitree,
+            CategorizationOutputFormat.HISTOGRAM : self.save_dataframe_as_histogram,
         }
-        
+
+        for output_format in sample_outputs:
+            self.path_manager.makedirs([output_format.dirname])
+            
+        fmt = self.get_analysis_data_format() 
         # also save the channel-level df
         category_indices.append(None)
         
@@ -1483,15 +1590,17 @@ class EventCategorization(DataLoader):
                     category_name = channel
                 else:
                     category_name = self.get_category_name(category_index)
-                df = self.get_category_df(sample, category_index, columns=columns)
-                if (sample == "data") and self.do_blind:
-                    df = self.get_blind_df(df)
-                if resampling:
-                    df = self.get_resampled_df(df, random_state=resampling_random_state)
+                do_blind = self.is_data_sample(sample) and self.do_blind
+                df = self.get_category_df(sample, category_index,
+                                          columns=columns,
+                                          do_blind=do_blind,
+                                          resampling=resampling,
+                                          resampling_random_state=resampling_random_state)
                 for output_format in CategorizationOutputFormat:
-                    if sample not in sample_output_formats[output_format]:
+                    if sample not in sample_outputs[output_format]:
                         continue
-                    savepath = self.get_file(output_format.filename, sample=sample, category=category_name)
+                    savepath = self.get_file(output_format.filename, sample=sample,
+                                             category=category_name, fmt=fmt)
                     if cache and os.path.exists(savepath):
                         self.stdout.info(f'INFO: Cached {output_format.short_name} output from {savepath}')
                         continue
@@ -1499,21 +1608,14 @@ class EventCategorization(DataLoader):
                     self.stdout.info(f'INFO: Saved {output_format.short_name} output to {savepath}')
                     
         if save_yield:
-            
             self.update_category_yields()
+            self.path_manager.makedirs(["yield"])
             self.save_channel_yields(channel,
                                      resampling=resampling,
                                      resampling_random_state=resampling_random_state)
             
-            self.update_category_ggF_param_yields()
-            self.save_channel_ggF_param_yields(channel,
-                                               resampling=resampling,
-                                               resampling_random_state=resampling_random_state)
-        if save_data_point:
-            self.save_channel_data_points(resampling=resampling,
-                                          resampling_random_state=resampling_random_state)
-            
         if save_summary:
+            self.path_manager.makedirs(["summary"])
             self.save_channel_summary(channel)
     
     def check_missing_columns(self, columns:List[str]):
@@ -1542,46 +1644,62 @@ class EventCategorization(DataLoader):
                     self.stdout.warning(f"WARNING: The following save columns are missing for the sample {sample}: "
                                         f"{', '.join(columns)}")
     
+    def get_yield_files_and_description(self):
+        result = {
+            "yield_data"     : "yield information",
+            "yield_err_data" : "yield uncertainty information"
+        }
+        return result
+    
+    def save_combined_yields(self, cache:bool=True):
+        self.validate(check_channels=True)
+        category_names = self.get_all_category_names()
+        yield_info = self.get_yield_files_and_description()
+        for yield_file, description in yield_info.items():
+            merged_yield_file = f"merged_{yield_file}"
+            savepath = self.get_file(merged_yield_file)
+            if cache and os.path.exists(savepath):
+                self.stdout.info(f"INFO: Cached combined {description} from {savepath}")
+            yield_data = {}
+            for category_name in category_names:
+                filepath = self.get_file(yield_file, validate=True, category=category_name)
+                with open(filepath, "r") as file:
+                    yield_data[category_name] = json.load(file)
+            with open(savepath, "w") as outfile:
+                json.dump(yield_data, outfile, indent=2)
+                self.stdout.info(f"INFO: Saved combined {description} to {savepath}")
+                
+    def save_combined_benchmark_significance(self, cache:bool=True):
+        self.validate(check_channels=True)
+        benchmark_savepath = self.get_file("benchmark_significance")
+        if (is_valid_file(benchmark_savepath)) and cache:
+            self.stdout.info(f"INFO: Cached benchmark significance data from {benchmark_savepath}")
+            if not self.benchmark_significance:
+                with open(benchmark_savepath, "r") as file:
+                    self.benchmark_significance = json.load(file)
+        elif self.benchmark_significance:
+            with open(benchmark_savepath, "w") as file:
+                json.dump(self.benchmark_significance, file)
+                self.stdout.info(f"INFO: Saved benchmark significance data to {benchmark_savepath}")
+                      
     def merge_category_outputs(self, save_yield:bool=True,
                                save_benchmark:bool=True,
                                cache:bool=True):
+        for channel in self.target_channels:
+            if channel not in self.boundary_trees:
+                self.load_boundaries(channel=channel)
+        
         self.stdout.info("INFO: Merging outputs from all channels...")
-        self.validate(check_channels=True)
-        category_names = self.get_all_category_names()
+       
         if save_yield:
-            cached_data = {}
-            yield_types = [("yield_data", "yield information"), ("yield_err_data", "yield uncertainty information"),
-                           ("yield_data_ggF_param", "ggF parameterized yield information"),
-                           ("yield_err_data_ggF_param", "ggF parameterized yield uncertainty information")]
-            for yield_type, description in yield_types:
-                merged_yield_type = f"merged_{yield_type}"
-                savepath = self.get_file(merged_yield_type)
-                if cache and os.path.exists(savepath):
-                    self.stdout.info(f"INFO: Cached combined {description} from {savepath}")
-                yield_data = {}
-                for category_name in category_names:
-                    self._check_file(yield_type, category=category_name)
-                    filepath = self.get_file(yield_type, category=category_name)
-                    with open(filepath, "r") as file:
-                        yield_data[category_name] = json.load(file)
-                with open(savepath, "w") as outfile:
-                    json.dump(yield_data, outfile, indent=2)
-                    self.stdout.info(f"INFO: Saved combined {description} to {savepath}")
+            self.save_combined_yields(cache=cache)
 
         # merge benchmark significance
         if self.benchmark_significance:
             self.update_combined_benchmark_significance()
+            
         if save_benchmark:
-            benchmark_savepath = self.get_file("benchmark_significance")
-            if (is_valid_file(benchmark_savepath)) and cache:
-                self.stdout.info(f"INFO: Cached benchmark significance data from {benchmark_savepath}")
-                if not self.benchmark_significance:
-                    with open(benchmark_savepath, "r") as file:
-                        self.benchmark_significance = json.load(file)
-            elif self.benchmark_significance:
-                with open(benchmark_savepath, "w") as file:
-                    json.dump(self.benchmark_significance, file)
-                    self.stdout.info(f"INFO: Saved benchmark significance data to {benchmark_savepath}")
+            self.save_combined_benchmark_significance(cache=cache)
     
     def load_cached_category_df(self, category:str, samples:Optional[List[str]]=None):
         if category in self.target_channels:
@@ -1596,12 +1714,16 @@ class EventCategorization(DataLoader):
             resolved_samples = samples
         
         dfs = {}
+        fmt = self.get_analysis_data_format()
         for sample in resolved_samples:
-            sample_path = self.get_file("categorized_csv", sample=sample, category=category)
+            sample_path = self.get_file("categorized_array_sample", sample=sample,
+                                        category=category, fmt=fmt)
             if not os.path.exists(sample_path):
-                raise FileNotFoundError(f'missing categorized csv file for the sample "{sample}" '
+                raise FileNotFoundError(f'missing categorized array file for the sample "{sample}" '
                                         f'({sample_path})')
-            df = pd.read_csv(sample_path)
+            df = DataLoader._read_data_from_file(sample_path)
+            if self.is_data_sample(sample) and self.do_blind:
+                df = self.get_blind_df(df)
             dfs[sample] = df
         if isinstance(samples, str):
             return dfs[samples]

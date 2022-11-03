@@ -1,4 +1,4 @@
-from typing import Union
+from typing import Union, Optional, List, Dict, Tuple
 
 import math
 import numpy as np
@@ -167,3 +167,64 @@ def get_combined_counting_significance(s:np.ndarray, b:np.ndarray,
     else:
         Z_combined = np.sqrt(np.sum(Z2))
     return Z_combined
+
+def bin_edge_to_bin_center(bin_edge:np.ndarray):
+    return 0.5 * (bin_edge[1:] + bin_edge[:-1])
+
+def min_max_to_range(min_val:Optional[float]=None, max_val:Optional[float]=None):
+    if (min_val is None) and (max_val is None):
+        return None
+    if (min_val is not None) and (max_val is not None):
+        return (min_val, max_val)
+    raise ValueError("min and max values must be all None or all float")
+
+def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
+                  normalize:bool=True,
+                  range:Optional[Union[List, Tuple]]=None,
+                  bins:int=10,
+                  error_method:str="auto"):
+    x = np.array(x)
+    if weights is None:
+        if normalize:
+            weights = np.ones(x.shape) / len(x)
+        y, bin_edges = np.histogram(x, bins=bins, range=range, weights=weights)
+        bin_centers = bin_edge_to_bin_center(bin_edges)
+        hist_data = {
+            "x"    : bin_centers,
+            "y"    : y,
+            "xerr" : None,
+            "yerr" : None
+        }
+    else:
+        weights = np.array(weights)
+        error_method = error_method.lower()
+        assert error_method in ["sumw2", "poisson", "auto"]
+        if error_method == "auto":
+            unit_weight = np.allclose(weights, np.ones(weights.shape))
+            error_method = "poisson" if unit_weight else "sumw2"
+        if normalize:
+            size = weights.sum()
+        else:
+            size = 1
+        if error_method == "poisson":
+            _y, bin_edges = np.histogram(x, bins=bins, range=range, weights=weights)
+            from quickstats.maths.statistics import get_poisson_interval
+            pois_interval = get_poisson_interval(_y)
+            yerr =  (pois_interval["lo"] / size, pois_interval["hi"] / size)
+            _weights = weights / size
+            y, bin_edges = np.histogram(x, bins=bins, range=brange, weights=_weights)
+        elif error_method == "sumw2":
+            _y, bin_edges = np.histogram(x, bins=bins, range=range, weights=weights**2)
+            _weights = weights / size
+            y, bin_edges = np.histogram(x, bins=bins, range=range, weights=_weights)
+            yerr = np.sqrt(_y) / size
+        bin_centers = bin_edge_to_bin_center(bin_edges)
+        xerr = (bin_centers[1] - bin_centers[0])/2
+        hist_data = {
+            "x"    : bin_centers,
+            "y"    : y,
+            "xerr" : xerr,
+            "yerr" : yerr
+        }
+    return hist_data
+    

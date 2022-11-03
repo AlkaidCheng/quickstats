@@ -209,6 +209,8 @@ def root2numpy(filename:Union[str, List[str]], treename:str,
             return result
     else:
         raise RuntimeError(f'unknown library "{library}" for root data conversion')
+
+root2array = root2numpy        
         
 def root2dataframe(filename:Union[str, List[str]], treename:str,
                    columns:Union[Dict[str, str], List[str]]=None,

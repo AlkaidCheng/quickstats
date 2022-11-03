@@ -25,6 +25,11 @@ class AnalysisPathManager(PathManager):
     
     DEFAULT_FILES = {
         "ntuple_sample"                            : ("ntuple", "{sample}.root"),
+        "train_sample"                             : ("array", "{sample}.{fmt}"),
+        "array_sample"                             : ("array", "{sample}.{fmt}"),
+        "categorized_array_sample"                 : ("categorized_array", "{sample}_{category}.{fmt}"),
+        "categorized_minitree_sample"              : ("categorized_minitree", "{sample}_{category}.root"),
+        "categorized_histogram_sample"             : ("categorized_histogram", "{sample}_{category}.root"),
         "category_summary"                         : ("summary", "category_summary_{channel}.json"),
         "boundary_data"                            : ("summary", "boundary_tree_{channel}.json"),
         "score_distribution_plot"                  : ("plot", "score_distribution_{channel}.pdf"),
@@ -39,11 +44,6 @@ class AnalysisPathManager(PathManager):
         "input_xml"                                : ("xml_config", "input.xml"),
         "limit_summary"                            : ("summary", "limit_summary.json"),
         "likelihood_summary"                       : ("summary", "likelihood_summary.json"),
-        "train_sample"                             : ("array", "{sample}.csv"),
-        "array_sample"                             : ("array", "{sample}.csv"),
-        "categorized_array_sample"                 : ("categorized_array", "{sample}_{category}.h5"),
-        "categorized_minitree_sample"              : ("categorized_minitree", "{sample}_{category}.root"),
-        "categorized_histogram_sample"             : ("categorized_histogram", "{sample}_{category}.root"),
         "benchmark_significance"                   : ("summary", "benchmark_significance.json")
     }
     

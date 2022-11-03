@@ -9,8 +9,8 @@ class NegativeWeightMode(DescriptiveEnum):
     SETZERO   = (1, "set negative weight to 0")
     SETABS    = (2, "set negative weight to its absolute value")
 
-
-def fix_negative_weights(df, mode:int=0, weight_col:str="weight"):
+def fix_negative_weights(df, mode:Union[int, NegativeWeightMode, str]=0,
+                         weight_col:str="weight"):
     mode = NegativeWeightMode.parse(mode)
     if mode == NegativeWeightMode.DONOTHING:
         return None
@@ -21,6 +21,8 @@ def fix_negative_weights(df, mode:int=0, weight_col:str="weight"):
         df[weight_col][mask] = abs(df[weight_col][mask])
         
 def shuffle_arrays(*arrays, random_state:Optional[int]=None):
+    if random_state < 0:
+        return arrays
     from sklearn.utils import shuffle
     return shuffle(*arrays, random_state=random_state)
 

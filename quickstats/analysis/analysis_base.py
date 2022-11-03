@@ -14,6 +14,14 @@ class AnalysisBase(ConfigurableObject):
     
     REQUIRED_CONFIG_COMPONENTS = []
     
+    @property
+    def names(self) -> Dict[str, str]:
+        try:
+            names = self.config["names"]
+        except:
+            names = {}
+        return names
+    
     def __init__(self, analysis_config:Optional[Union[Dict, str]]=None,
                  plot_config:Optional[Union[Dict, str]]=None,
                  outdir:Optional[str]=None,
@@ -37,9 +45,9 @@ class AnalysisBase(ConfigurableObject):
         
         paths = {
             "outdir": outdir,
-            "ntuple_dir", ntuple_dir,
-            "array_dir", array_dir,
-            "model_dir", model_dir
+            "ntuple_dir": ntuple_dir,
+            "array_dir": array_dir,
+            "model_dir": model_dir
         }
         for dirname, config_key in [("outdir", "outputs"),
                                     ("ntuple_dir", "ntuples"),
@@ -133,6 +141,10 @@ class AnalysisBase(ConfigurableObject):
         except:
             self.all_samples = []
         try:
+            self.extra_samples = list(self.config['samples']['extra'])
+        except:
+            self.extra_samples = []            
+        try:
             self.all_variables = list(self.config['variables']['all'])
         except:
             self.all_variables = []
@@ -205,3 +217,24 @@ class AnalysisBase(ConfigurableObject):
                 else:
                     raise RuntimeError(f"multiple class labels found for the sample \"{sample}\"")
         return resolved_class_labels
+    
+    def get_analysis_data_format(self):
+        try:
+            fmt = self.config["data_storage"]["analysis_data_arrays"]["storage_format"]
+        except:
+            fmt = DEFAULT_CONFIG_FORMAT["data_storage"]["analysis_data_arrays"]["storage_format"]
+        return fmt
+    
+    def get_event_index_variable(self):
+        if "event_number" not in self.names:
+            raise RuntimeError('no event index variable defined')
+        index_variable = self.names["event_number"]
+        return index_variable
+    
+    def get_blind_sample_name(self, sample:str):
+        return f"{sample}_blind"
+    
+    def is_data_sample(self, sample:str):
+        """Check whether a given sample is the observed data. Analysis specific, should be overridden.
+        """
+        return "data" in sample

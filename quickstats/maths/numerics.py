@@ -152,3 +152,8 @@ def get_proper_ranges(ranges:Union[List[float], List[List[float]]],
         if not np.all(np.diff(ranges.flatten()) >= 0):
             raise ValueError("found overlap ranges")
     return ranges
+
+def get_batch_slice_indices(totalsize:int, batchsize:int):
+    assert (totalsize > 0) and (batchsize > 0)
+    for i in range(0, totalsize, batchsize):
+        yield (i, min(i + batchsize, totalsize))

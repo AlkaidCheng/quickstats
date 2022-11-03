@@ -70,6 +70,13 @@ def load_corelib():
         load_macro("QuickStatsCore")
         quickstats.corelib_loaded = True
         
+def load_extensions():
+    extensions = get_workspace_extensions()
+    extensions.extend(["QuickStatsCore", "AsymptoticCLsTool"])
+    from quickstats.utils.root_utils import load_macro
+    for extension in extensions:
+        load_macro(extension)
+        
 def load_processor_methods():
     from quickstats.components.processors.builtin_methods import BUILTIN_METHODS
     from quickstats.utils.root_utils import declare_expression

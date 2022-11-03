@@ -21,7 +21,7 @@ class NTupleConversionTool(AnalysisBase):
     DEFAULT_NTUPLE_SAMPLE_BASENAME = "{sample_name}.root"
     DEFAULT_ARRAY_SAMPLE_BASENAME  = "{sample_name}.{fmt}"
     
-    DEFAULT_H5_KEY = "full_dataset"
+    DEFAULT_H5_KEY = "analysis_data"
     
     def __init__(self, analysis_config:Optional[Union[Dict, str]]=None,
                  ntuple_dir:Optional[str]=None,
@@ -153,13 +153,14 @@ class NTupleConversionTool(AnalysisBase):
                         apply_columns:Optional[Dict]=None,
                         drop_columns:Optional[List]=None,
                         library:str="quickstats",
-                        fmt:str="csv",
+                        fmt:Optional[str]=None,
                         downcast:Optional[bool]=None,
                         complevel:Optional[int]=None,
                         chunksize:int=100000,
                         parallel:int=0,
                         **kwargs):
-        
+        if fmt is None:
+            fmt = self.get_analysis_data_format()
         if fmt not in ["csv", "h5"]:
             raise ValueError("only csv or h5 formats are allowed")
             

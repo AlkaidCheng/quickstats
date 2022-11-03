@@ -15,7 +15,8 @@ class ConfigurableObject(AbstractObject):
     
     def __init__(self, config_source:Optional[Union[Dict, str]]=None,
                  disable_config_message:bool=False,
-                 verbosity:Optional[Union[int, str]]="INFO") -> None:
+                 verbosity:Optional[Union[int, str]]="INFO",
+                 **kwargs) -> None:
         
         super().__init__(verbosity=verbosity)
         

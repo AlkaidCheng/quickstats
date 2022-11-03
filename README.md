@@ -14,7 +14,7 @@ source setup.sh
 
 ### 2. Genearl User
 
-To set up locally, make sure you have pyROOT 6.22+ installed (using conda is recommended), and do
+To set up locally, make sure you have pyROOT 6.24+ installed (using conda is recommended), and do
 ```
 pip install quickstats
 ```
@@ -35,7 +35,7 @@ quickstats compile
 
 # Command Line Tools
 
-## Run Pulls
+## Run Nuisance Parameter Pulls and Ranking
 ```
 quickstats run_pulls -i <input_ws_path> -d <dataset_name> -p <np_name/pattern> --poi <poi_name> --parallel -1 -o <output_dir>
 ```
@@ -73,7 +73,7 @@ The following options are available
 | `--cache/--no-cache` | Cache existing result | True |
 | `--exclude` | Exclude NPs (wildcard is accepted) | "" |
 
-## Plot Pulls
+## Plot Nuisance Parameter Pulls and Ranking
 
 ```
 quickstats plot_pulls --help
@@ -108,18 +108,18 @@ quickstats limit_scan --help
 quickstats generate_standard_asimov --help
 ```
 
-## Inspecting Workspace
+## Inspect Workspace
 ```
 quickstats inspect_workspace --help
 ```
 
-## Creating Workspace from XML Cards
+## Create Workspace from XML Cards
 ```
 quickstats build_xml_ws --help
 ```
 
 
-## Modiffy Workspace from XML Cards or Json Config
+## Modify Workspace from XML Cards or Json Config
 ```
 quickstats modify_ws --help
 ```

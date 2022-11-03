@@ -190,7 +190,7 @@ class KFoldSplitAlgo(SplitAlgoBase):
         n_splits     = self.config["n_splits"]
         random_state = self.config["random_state"]
         
-        self.stdout.info("INFO: Data will be split using the KFold method")
+        self.stdout.info("INFO: Data will be split using the KFold method.")
         self.stdout.info(f"   Analysis datasets used: {self.get_analysis_dataset_names()}")
         self.stdout.info(f"         Number of splits: {n_splits}")
         self.stdout.info(f"       KFold random state: {random_state}")
@@ -268,7 +268,7 @@ class CustomSplitAlgo(SplitAlgoBase):
     
     def train_val_test_split(self, analysis_datasets:Dict, data_transformer:DataTransformer):
         dataset_map = self.get_train_val_test_map()
-        self.stdout.info("INFO: Data will be split using custom analysis datasets")
+        self.stdout.info("INFO: Data will be split using custom analysis datasets.")
         self.stdout.info(f'        Train dataset: {dataset_map["train"]}')
         self.stdout.info(f'   Validation dataset: {dataset_map.get("val", None)}')
         self.stdout.info(f'         Test dataset: {dataset_map.get("test", None)}')
@@ -318,7 +318,7 @@ class IndexSplitAlgo(SplitAlgoBase):
     def train_val_test_split(self, analysis_datasets:Dict, data_transformer:DataTransformer):
         
         index_variable = self.config["index_variable"]
-        self.stdout.info("INFO: Data will be split using custom event indices")
+        self.stdout.info("INFO: Data will be split using custom event indices.")
         self.stdout.info(f"       Index variable: {index_variable}")
         
         analysis_dataset = analysis_datasets[None]
@@ -392,7 +392,7 @@ class ManualSplitAlgo(SplitAlgoBase):
     
     def train_val_test_split(self, analysis_datasets:Dict, data_transformer:DataTransformer):
         
-        self.stdout.info("INFO: Data will be split using a user-defined function")
+        self.stdout.info("INFO: Data will be split using a user-defined function.")
         
         split_func = self.config["split_func"]
         extra_variables = self.config.get("extra_variables", [])
@@ -425,8 +425,7 @@ class DatasetSplitMethod(DescriptiveEnum):
     
 class DataLoader(AnalysisBase):
     
-    REQUIRED_CONFIG_COMPONENTS = ["paths:arrays", "paths:model",
-                                  "samples:*", "kinematic_regions:*",
+    REQUIRED_CONFIG_COMPONENTS = ["paths:arrays", "samples:*", "kinematic_regions:*",
                                   "variables:*", "training:*", "channels:*",
                                   "names:weight", "names:event_number"]
     

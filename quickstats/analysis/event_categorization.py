@@ -185,6 +185,20 @@ class EventCategorization(DataLoader):
         target_channels: list of string
             Channels to perform the initialization.
         """
+        
+        bc_ds = self.config["categorization"]["boundary_scan"].get("datasets", None)
+        eval_ds = self.config["categorization"]["evaluation"].get("datasets", None)
+        if bc_ds is not None:
+            self.stdout.info("INFO: Boundary scan will be performed on the following analysis "
+                            f"dataset(s): {', '.join(bc_ds)}")
+        else:
+            self.stdout.info("INFO: Boundary scan will be performed on the full analysis dataset.")
+        if eval_ds is not None:
+            self.stdout.info("INFO: Statistical evaluation will be performed on the following analysis "
+                            f"dataset(s): {', '.join(eval_ds)}")
+        else:
+            self.stdout.info("INFO: Statistical evaluation will be performed on the full analysis dataset.")
+            
         self.target_channels = self.resolve_channels(target_channels)
         channel_configs  = {}
         channel_metadata = {}
@@ -707,19 +721,6 @@ class EventCategorization(DataLoader):
         if samples is None:
             samples = self.get_samples_to_load()
             
-        bc_ds = self.config["categorization"]["boundary_scan"].get("datasets", None)
-        eval_ds = self.config["categorization"]["evaluation"].get("datasets", None)
-        if bc_ds is not None:
-            self.stdout.info("INFO: Boundary scan will be performed on the following analysis "
-                            f"dataset(s): {', '.join(bc_ds)}")
-        else:
-            self.stdout.info("INFO: Boundary scan will be performed on the full analysis dataset.")
-        if eval_ds is not None:
-            self.stdout.info("INFO: Statistical evaluation will be performed on the following analysis "
-                            f"dataset(s): {', '.join(eval_ds)}")
-        else:
-            self.stdout.info("INFO: Statistical evaluation will be performed on the full analysis dataset.")
-            
         channel_df = {}
         for sample in samples:
             sample_df = self.get_sample_df(sample, columns=None,
@@ -1186,6 +1187,7 @@ class EventCategorization(DataLoader):
                         resampling:bool=False,
                         resampling_random_state:Optional[int]=None,
                         columns:Optional[List[str]]=None,
+                        selection:Optional[str]=None,
                         do_blind:bool=False):
         """
         Return dataframe from a given category.
@@ -1207,6 +1209,8 @@ class EventCategorization(DataLoader):
             The random state used to resample the events.
         columns: (optional) list of str
             Columns to keep in the output dataframe.
+        selection: (optional) str
+            Additional selection applied to the dataframe.
         do_blind: bool, default = False
             Whether to apply a blind selection.
         """
@@ -1222,6 +1226,8 @@ class EventCategorization(DataLoader):
             if category_or_index not in self.target_channels:
                 query_str = self.get_category_query_str(category_or_index)
                 df = df.query(query_str)
+        if selection is not None:
+            df = df.query(selection)
         if do_blind:
             df = self.get_blind_df(df)
         if resampling:
@@ -1402,7 +1408,7 @@ class EventCategorization(DataLoader):
         savepath: string
             Path to save the output.       
         """
-        from quickstats.interface.root.data_conversion import dataframe2root
+        from quickstats.utils.data_conversion import dataframe2root
         dataframe2root(df, savepath, self.treename)
             
     def save_channel_summary(self, channel:Optional[str]=None) -> None:

@@ -86,6 +86,16 @@ def dataframe2numpy(df:"pandas.DataFrame", columns:Optional[List[str]]=None):
         arrays[column] = arrays[column].astype(df[column].dtype)
     return arrays 
 
+def numpy2dataframe(array_data:Dict[str, np.ndarray]):
+    array_shallow_copy = {**array_data}
+    for key, array in array_data.items():
+        if (array.ndim > 1) and (array.dtype != object):
+            array_shallow_copy[key] = list(array)
+    import pandas as pd
+    df = pd.DataFrame(array_shallow_copy)
+    return df
+
+array2dataframe = numpy2dataframe
 
 def dataframe2root(df:"pandas.DataFrame", fname:str, treename:str,
                    columns:Optional[List[str]]=None,
@@ -155,7 +165,12 @@ def rdf2numpy(rdf, columns:Union[Dict[str, str], List[str]]=None,
     result = rdf.AsNumpy(save_columns)
     for vector_column in vector_columns:
         # not the most efficient way, but easiest
-        result[vector_column] = np.array([np.array(v.data()) for v in result[vector_column]], dtype=object)
+        numpy_array = np.array([np.array(v.data()) for v in result[vector_column]], dtype=object)
+        # in case it't array of regular size
+        if len(numpy_array) and (numpy_array[0].dtype == object):
+            result[vector_column] = np.array([np.array(v.data()) for v in result[vector_column]])
+        else:
+            result[vector_column] = numpy_array
     for old_column, new_column in rename_columns.items():
         result[new_column] = result.pop(old_column)
     # reorder the columns to match the order given by the user
@@ -210,7 +225,7 @@ def root2numpy(filename:Union[str, List[str]], treename:str,
     else:
         raise RuntimeError(f'unknown library "{library}" for root data conversion')
 
-root2array = root2numpy        
+root2array = root2numpy
         
 def root2dataframe(filename:Union[str, List[str]], treename:str,
                    columns:Union[Dict[str, str], List[str]]=None,
@@ -225,8 +240,7 @@ def root2dataframe(filename:Union[str, List[str]], treename:str,
                                 convert_vectors=True,
                                 remove_non_standard_types=remove_non_standard_types,
                                 library=library)
-        import pandas as pd
-        result = pd.DataFrame(numpy_data)
+        result = numpy2dataframe(numpy_data)
     elif library.lower() == "uproot":
         if isinstance(columns, dict):
             raise RuntimeError('defining new columns are not supported when using "uproot" as the library')

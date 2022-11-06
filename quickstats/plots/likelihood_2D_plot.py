@@ -58,7 +58,6 @@ class Likelihood2DPlot(AbstractPlot):
         self.config_map = config_map
         self.highlight_data = []
         self.legend_order = []
-        self.contours = {'keys': [], 'contours': [], 'levels': []}
 
         super().__init__(color_cycle=color_cycle,
                          styles=styles,
@@ -130,6 +129,7 @@ class Likelihood2DPlot(AbstractPlot):
              clabel_size=None, draw_sm_line: bool = False, draw_bestfit:bool=True,
              show_colormesh=False):
         ax = self.draw_frame()
+        self.contours = {'keys': [], 'contours': [], 'levels': []}
         if isinstance(self.data_map, pd.DataFrame):
             self.draw_single_data(ax, self.data_map, xattrib=xattrib, yattrib=yattrib,
                                   zattrib=zattrib, styles=self.styles_map, config=self.config,

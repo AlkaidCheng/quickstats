@@ -58,6 +58,7 @@ class Likelihood2DPlot(AbstractPlot):
         self.config_map = config_map
         self.highlight_data = []
         self.legend_order = []
+        self.contours = None
 
         super().__init__(color_cycle=color_cycle,
                          styles=styles,
@@ -111,6 +112,8 @@ class Likelihood2DPlot(AbstractPlot):
             ax.pcolormesh(X, Y, Z, cmap=cmap, shading='auto')
         cp = ax.contour(X, Y, Z, levels=levels, colors=colors,
                         linestyles=linestyles, linewidths=3)
+        self.contours['contours'].append(cp)
+        self.contours['levels'].append(levels)
         if clabel_size is not None:
             ax.clabel(cp, inline=True, fontsize=clabel_size)
         custom_handles = [Line2D([0], [0], color=color, linestyle=linestyle, lw=3, label=label) \
@@ -127,6 +130,7 @@ class Likelihood2DPlot(AbstractPlot):
              clabel_size=None, draw_sm_line: bool = False, draw_bestfit:bool=True,
              show_colormesh=False):
         ax = self.draw_frame()
+        self.contours = {'keys': [], 'contours': [], 'levels': []}
         if isinstance(self.data_map, pd.DataFrame):
             self.draw_single_data(ax, self.data_map, xattrib=xattrib, yattrib=yattrib,
                                   zattrib=zattrib, styles=self.styles_map, config=self.config,
@@ -146,6 +150,7 @@ class Likelihood2DPlot(AbstractPlot):
                 config_map = self.config_map
                 
             for key in self.data_map:
+                self.contours['keys'].append(key)
                 data = self.data_map[key]
                 styles = styles_map.get(key, None)
                 label = label_map.get(key, "")

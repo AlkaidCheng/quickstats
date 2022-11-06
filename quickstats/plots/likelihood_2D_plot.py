@@ -58,6 +58,7 @@ class Likelihood2DPlot(AbstractPlot):
         self.config_map = config_map
         self.highlight_data = []
         self.legend_order = []
+        self.contours = None
 
         super().__init__(color_cycle=color_cycle,
                          styles=styles,

@@ -41,7 +41,7 @@ class BracketType(GeneralEnum):
     def __new__(cls, value:int, regex:str):
         obj = object.__new__(cls)
         obj._value_ = value
-        obj.regex = regex
+        obj.regex = re.compile(regex)
         return obj
     
 ConversionOperators = {

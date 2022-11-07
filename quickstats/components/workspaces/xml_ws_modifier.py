@@ -75,8 +75,8 @@ class XMLWSModifier(XMLWSBase):
     def parse_config_dict(self, source:Dict):
         _actions = source.pop("actions", {})
         config = {
-            "input_file"         : source.pop("input_file"),
-            "output_file"        : source.pop("output_file"),
+            "input_file"         : source.pop("input_file", "dummy"),
+            "output_file"        : source.pop("output_file", "dummy"),
             "model_name"         : source.pop("model_name", None),
             "workspace_name"     : source.pop("workspace_name", None),
             "model_config_name"  : source.pop("model_config_name", None),
@@ -92,8 +92,8 @@ class XMLWSModifier(XMLWSBase):
         }
         if source:
             unknown_attributes = list(source)
-            self.stdout.warning(f"WARNING: Unknown attributes received: {', '.join(unknown_attributes)}. "
-                                "Ignoring...")
+            self.stdout.warning(f"WARNING: The following unrecognized configuration attribute(s) will be ignored: "
+                                f"{', '.join(unknown_attributes)}")
         actions = {
             "map"        : _actions.pop("map", []),
             "define"     : _actions.pop("define", []),
@@ -289,7 +289,7 @@ class XMLWSModifier(XMLWSBase):
             flag |= self.implement_objects(ws_tmp)
             # nothing is done
             if not flag:
-                self.stdout.info("INFO: No objects are defined.")
+                self.stdout.info("INFO: No new objects are defined.")
 
             # need to import datasets first so the variables are also imported into the workspace
             self.import_datasets(ws_orig, ws_tmp)

@@ -56,6 +56,11 @@ class AnalysisBase(ConfigurableObject):
             # use custom path given by the user
             if paths[dirname] is not None:
                 continue
+            # already defined in path manager
+            if (dirname == "outdir") and (self.path_manager.base_path is not None):
+                continue
+            elif (dirname.replace("_dir", "") in self.path_manager.directories):
+                continue
             # use path defined in config file
             try:
                 paths[dirname] = self.config["paths"][config_key]

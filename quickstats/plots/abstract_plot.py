@@ -160,11 +160,11 @@ class AbstractPlot:
     def draw_axis_labels(self, ax, xlabel:Optional[str]=None, ylabel:Optional[str]=None,
                          xlabellinebreak:Optional[int]=None, ylabellinebreak:Optional[int]=None):
         if xlabel is not None:
-            if xlabellinebreak is not None:
+            if (xlabellinebreak is not None) and (xlabel.count("$") < 2):
                 xlabel = insert_periodic_substr(xlabel, xlabellinebreak)
             ax.set_xlabel(xlabel, **self.styles['xlabel'])
         if ylabel is not None:
-            if ylabellinebreak is not None:
+            if (ylabellinebreak is not None) and (ylabel.count("$") < 2):
                 ylabel = insert_periodic_substr(ylabel, ylabellinebreak)            
             ax.set_ylabel(ylabel, **self.styles['ylabel'])
             

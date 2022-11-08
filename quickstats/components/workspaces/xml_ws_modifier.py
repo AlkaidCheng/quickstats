@@ -64,7 +64,7 @@ class XMLWSModifier(XMLWSBase):
                 self.parse_config_xml(source)
             elif ext == ".json":
                 self.parse_config_json(source)
-            elif ext == ".json":
+            elif ext == ".yaml":
                 self.parse_config_yaml(source)
             else:
                 raise ValueError(f"unsupported file format: {ext}")

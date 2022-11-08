@@ -4,8 +4,10 @@
 ###############################################################################
 import os
 import re
+import copy
 import json
 import time
+import yaml
 from typing import Optional, Union, List, Dict
 
 import numpy as np
@@ -62,6 +64,8 @@ class XMLWSModifier(XMLWSBase):
                 self.parse_config_xml(source)
             elif ext == ".json":
                 self.parse_config_json(source)
+            elif ext == ".json":
+                self.parse_config_yaml(source)
             else:
                 raise ValueError(f"unsupported file format: {ext}")
         elif isinstance(source, dict):
@@ -73,6 +77,7 @@ class XMLWSModifier(XMLWSBase):
                 raise RuntimeError("\"add product terms\" is only supported after ROOT 6.26")
             
     def parse_config_dict(self, source:Dict):
+        source = copy.deepcopy(source)
         _actions = source.pop("actions", {})
         config = {
             "input_file"         : source.pop("input_file", "dummy"),
@@ -140,6 +145,11 @@ class XMLWSModifier(XMLWSBase):
         with open(filename, 'r') as f:
             source = json.load(f)
         self.parse_config_dict(source)
+        
+    def parse_config_yaml(self, filename:str):
+        with open(filename, 'r') as f:
+            source = yaml.safe_load(f)
+        self.parse_config_dict(source)        
     
     def parse_config_xml(self, filename:str):
         root = self._xml_to_dict(filename)

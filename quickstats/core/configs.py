@@ -239,7 +239,7 @@ class ConfigComponent(object):
             "dtype"       : "|".join([dtype.name for dtype in self.dtypes]),
             "required"    : str(self.required),
         }
-        if self.default is not None:
+        if self.default is not MISSING:
             components["default"] = str(self.default)
         components["description"] = self.description
         if self.example is not None:

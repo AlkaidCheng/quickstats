@@ -1,4 +1,5 @@
 from typing import Union, Optional, Dict, List, Set
+import re
 import uuid
 
 import ROOT
@@ -312,3 +313,13 @@ def export_hist_data(data:ROOT.RooDataSet,
         }
         
     return hist_data
+
+def translate_formula(name:str, formula:str):
+    variable_regex = re.compile(r"\b[a-zA-Z]\w+\b")
+    variables = variable_regex.findall(formula)
+    variables = sorted(set(variables))
+    expr = formula
+    for i, variable in enumerate(variables):
+        expr = re.sub(r"\b" + variable + r"\b", f"@{i}", expr)
+    translated_formula = f"expr::{name}('{expr}', {','.join(variables)})"
+    return translated_formula, variables

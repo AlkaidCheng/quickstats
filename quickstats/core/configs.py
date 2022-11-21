@@ -10,6 +10,7 @@ from .abstract_object import AbstractObject
 
 from dataclasses import MISSING, _MISSING_TYPE
 
+
 class BasicConfigTypes(GeneralEnum):
     NONE        = (0, lambda x: x is None)
     ANY         = (1, lambda x: True)
@@ -288,6 +289,7 @@ class ConfigParser(AbstractObject):
         
     def set_components_requirement(self, required_components:Optional[List[str]]=None,
                                    optional_components:Optional[List[str]]=None):
+        
         # require everything by default
         if required_components is None:
             required_components = ["*"]

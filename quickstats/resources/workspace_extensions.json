@@ -2,10 +2,7 @@
   "required": [
     "RooTwoSidedCBShape",
     "FlexibleInterpVarMkII",
-    "ResponseFunction",
-    "ProcessNormalization",
-    "RooGaussStepBernstein",
-    "RooMultiPdf"
+    "ResponseFunction"
   ],
   "strict": false
 }

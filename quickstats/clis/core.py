@@ -286,8 +286,8 @@ def add_macro(**kwargs):
 @click.command(name='remove_macro')
 @click.option('-n', '--name', required=True,
               help='Name of the macro.')
-@click.option('--workspace-extension-only/--remove-files', 'remove_from_workspace_extension_only',
-              default=True, show_default=True,
+@click.option('--remove-files/--do-not-remove-files', 'remove_files',
+              default=False, show_default=True,
               help='Whether to remove the macro from the workspace extension list only or also remove the files.')
 def remove_macro(**kwargs):
     """

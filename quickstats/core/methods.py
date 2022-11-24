@@ -102,19 +102,19 @@ def add_macro(path:str, name:Optional[str]=None, copy_files:bool=True, workspace
                 json.dump(extension_config, file, indent=2)
         quickstats._PRINT_.info(f'INFO: The macro "{name}" has been added to the workspace extension list.')
         
-def remove_macro(name:str, remove_from_workspace_extension_only:bool=True):
+def remove_macro(name:str, remove_files:bool=True):
     resource_path = quickstats.resource_path
     extension_config_file = os.path.join(resource_path, "workspace_extensions.json")
     with open(extension_config_file, "r") as file:
         extension_config = json.load(file)
-    if (name not in extension_config) and remove_from_workspace_extension_only:
+    if (name not in extension_config):
         quickstats.__PRINT__.info(f'WARNING: Extension "{name}" not found in the workspace extension list. Skipped.')
-    elif (name in extension_config):
+    else:
         extension_config.remove(name)
         with open(extension_config_file, "w") as file:
             json.dump(extension_config, file, indent=2)
         quickstats.__PRINT__.info(f'INFO: The extension "{name}" has been removed from the workspace extension list.')
-    if not remove_from_workspace_extension_only:
+    if remove_files:
         macro_path = quickstats.macro_path
         extension_path = os.path.abspath(os.path.join(macro_path, name))
         answer = input(f'WARNING: Attempting to remove files from {extension_path}, confirm? [Y/N]')

@@ -41,10 +41,29 @@ class AnalysisObject(AbstractObject):
             if preset_param:
                 self.preset_parameters()
             self.setup_parameters(fix_param, profile_param, update_snapshot=True)
-            self.setup_minimizer(minimizer_type, minimizer_algo, precision, eps, retry, strategy,
-                                 num_cpu, offset, optimize, eigen, hesse, max_calls, max_iters, print_level,
-                                 timer, constrain_nuis, batch_mode, int_bin_precision,
-                                 verbosity=verbosity)
+            minimizer_options = {
+                "minimizer_type"    : minimizer_type,
+                "minimizer_algo"    : minimizer_algo,
+                "precision"         : precision,
+                "eps"               : eps,
+                "retry"             : retry,
+                "strategy"          : strategy,
+                "num_cpu"           : num_cpu,
+                "offset"            : offset,
+                "optimize"          : optimize,
+                "eigen"             : eigen,
+                "hesse"             : hesse,
+                "improve"           : improve,
+                "max_calls"         : max_calls,
+                "max_iters"         : max_iters,
+                "print_level"       : print_level,
+                "timer"             : timer,
+                "constraint_nuis"   : constraint_nuis,
+                "batch_mode"        : batch_mode,
+                "int_bin_precision" : int_bin_precision,
+                "verbosity"         : verbosity
+            }
+            self.setup_minimizer(**minimizer_options)
             self.sanity_check()
         
     def sanity_check(self):

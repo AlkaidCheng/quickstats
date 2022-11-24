@@ -52,7 +52,9 @@ class ExtendedMinimizer(AbstractObject):
         return self._config
     
     def __init__(self, minimizer_name:str, pdf:"ROOT.RooAbsPdf", data:"ROOT.RooAbsData",
-                 minimizer_options:Optional[Dict]=None, verbosity:Optional[Union[int, str]]="INFO"):
+                 minimizer_options:Optional[Dict]=None,
+                 verbosity:Optional[Union[int, str]]="INFO",
+                 **kwargs):
         super().__init__(verbosity=verbosity)
         """
             Minimizr Options:
@@ -86,7 +88,7 @@ class ExtendedMinimizer(AbstractObject):
         
         self.configure_default_minimizer_options()
         
-        self.stdout.info('INFO: Created ExtendedMinimizer("{}") instance'.format(self.name))
+        self.stdout.info(f'INFO: Created ExtendedMinimizer("{self.name}") instance')
         
     @property
     def data(self):

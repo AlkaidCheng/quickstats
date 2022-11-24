@@ -174,7 +174,8 @@ class AnalysisObject(AbstractObject):
                         timer:bool=False, constrain_nuis:bool=True, batch_mode:bool=False,
                         int_bin_precision:float=-1., verbosity:Optional[Union[int, str]]="INFO"):
         
-        minimizer = self.minimizer_cls("Minimizer", self.model.pdf, self.model.data, verbosity=verbosity)
+        minimizer = self.minimizer_cls("Minimizer", self.model.pdf, self.model.data,
+                                       workspace=self.model.workspace, verbosity=verbosity)
         
         nll_options = {
             "num_cpu": num_cpu,

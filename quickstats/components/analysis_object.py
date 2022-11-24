@@ -58,7 +58,7 @@ class AnalysisObject(AbstractObject):
                 "max_iters"         : max_iters,
                 "print_level"       : print_level,
                 "timer"             : timer,
-                "constraint_nuis"   : constraint_nuis,
+                "constrain_nuis"    : constrain_nuis,
                 "batch_mode"        : batch_mode,
                 "int_bin_precision" : int_bin_precision,
                 "verbosity"         : verbosity

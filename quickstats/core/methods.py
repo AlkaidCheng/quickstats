@@ -1,6 +1,8 @@
 from typing import List, Union, Optional, Dict
 import os
 import glob
+import json
+import shutil
 
 import quickstats
 
@@ -33,7 +35,7 @@ def get_all_macros():
     
     Note: Only macros ending in .cxx will be considered
     """
-    macro_dir = os.path.join(quickstats.macro_path, 'macros')
+    macro_dir = quickstats.macro_path
     macro_subdirs = [path for path in glob.glob(os.path.join(macro_dir, "*")) if os.path.isdir(path)]
     macro_names = []
     for macro_subdir in macro_subdirs:
@@ -56,13 +58,71 @@ def get_root_version():
     return root_version
 
 def get_workspace_extensions():
-    if (quickstats.root_version >= (6, 26, 0)):
-        extensions = ['RooTwoSidedCBShape', 'ResponseFunction']
-    elif (quickstats.root_version >= (6, 24, 0)):
-        extensions = ['RooTwoSidedCBShape', 'FlexibleInterpVarMkII', 'ResponseFunction']
-    else:
-        extensions = ['RooTwoSidedCBShape', 'FlexibleInterpVarMkII']
+    resource_path = quickstats.resource_path
+    extension_config_file = os.path.join(resource_path, "workspace_extensions.json")
+    with open(extension_config_file, "r") as file:
+        extension_config = json.load(file)
+    extensions = extension_config['required']
+    if not extension_config['strict']:
+        # deprecated extension
+        if (quickstats.root_version >= (6, 26, 0)) and 'FlexibleInterpVarMkII' in extensions:
+            extensions.remove('FlexibleInterpVarMkII')
     return extensions
+
+def add_macro(path:str, name:Optional[str]=None, copy_files:bool=True, workspace_extension:bool=True):
+    if not os.path.isdir(path):
+        raise ValueError("macro path must be a directory")
+    if name is None:
+        name = os.path.basename(os.path.abspath(path))
+    source_path = os.path.join(path, f"{name}.cxx")
+    if not os.path.exists(source_path):
+        raise FileNotFoundError(f"macro path must contain a source file named {name}.cxx")
+    macro_path = quickstats.macro_path
+    if copy_files:
+        dest_path = os.path.join(macro_path, name)
+        if os.path.exists(dest_path):
+            answer = input(f'WARNING: The macro already exists in {dest_path}, overwrite? [Y/N]')
+            if answer == "Y":
+                shutil.rmtree(dest_path)
+                shutil.copytree(path, dest_path)
+                quickstats._PRINT_.info(f'INFO: Overwritten contents for the macro "{name}" from {path} to {dest_path}.')
+            else:
+                quickstats._PRINT_.info(f'INFO: Overwrite cancelled.')
+        else:
+            shutil.copytree(path, dest_path)
+            quickstats._PRINT_.info(f'INFO: Copied contents for the macro "{name}" from {path} to {dest_path}.')
+    if workspace_extension:
+        resource_path = quickstats.resource_path
+        extension_config_file = os.path.join(resource_path, "workspace_extensions.json")
+        with open(extension_config_file, "r") as file:
+            extension_config = json.load(file)
+        if name not in extension_config['required']:
+            extension_config['required'].append(name)
+            with open(extension_config_file, "w") as file:
+                json.dump(extension_config, file, indent=2)
+        quickstats._PRINT_.info(f'INFO: The macro "{name}" has been added to the workspace extension list.')
+        
+def remove_macro(name:str, remove_from_workspace_extension_only:bool=True):
+    resource_path = quickstats.resource_path
+    extension_config_file = os.path.join(resource_path, "workspace_extensions.json")
+    with open(extension_config_file, "r") as file:
+        extension_config = json.load(file)
+    if (name not in extension_config) and remove_from_workspace_extension_only:
+        quickstats.__PRINT__.info(f'WARNING: Extension "{name}" not found in the workspace extension list. Skipped.')
+    elif (name in extension_config):
+        extension_config.remove(name)
+        with open(extension_config_file, "w") as file:
+            json.dump(extension_config, file, indent=2)
+        quickstats.__PRINT__.info(f'INFO: The extension "{name}" has been removed from the workspace extension list.')
+    if not remove_from_workspace_extension_only:
+        macro_path = quickstats.macro_path
+        extension_path = os.path.abspath(os.path.join(macro_path, name))
+        answer = input(f'WARNING: Attempting to remove files from {extension_path}, confirm? [Y/N]')
+        if answer == "Y":
+            quickstats._PRINT_.info(f'INFO: Removal confirmed.')
+            shutil.rmtree(extension_path)
+        else:
+            quickstats._PRINT_.info(f'INFO: Removal cancelled.')
 
 def load_corelib():
     if not quickstats.corelib_loaded:

@@ -27,6 +27,7 @@ class ExtendedMinimizer(AbstractObject):
         'hesse': 0,
         'minos': 0,
         'scan': 0,
+        'improve': 0,
         'num_ee': 5,
         'do_ee_wall': 1,
         'retry': 1,
@@ -412,6 +413,8 @@ class ExtendedMinimizer(AbstractObject):
         minimizer_algo = self.config['minimizer_algo']
 
         status = self.minimizer.minimize(minimizer_type, minimizer_algo)
+        if self.config['improve']:
+            status = self.minimizer.improve()
         while ((status != 0) and (status!=1) and (retry>0)):
             if (strategy < 2):
                 strategy += 1

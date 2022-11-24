@@ -20,11 +20,10 @@ class AnalysisObject(AbstractObject):
                  minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', precision:float=0.001, 
                  eps:float=1.0, retry:int=1, strategy:int=1, print_level:int=-1, timer:bool=False,
                  num_cpu:int=1, offset:bool=True, optimize:int=2, eigen:bool=False, hesse:bool=False,
-                 fix_cache:bool=True, fix_multi:bool=True, max_calls:int=-1, 
+                 improve:int=0, fix_cache:bool=True, fix_multi:bool=True, max_calls:int=-1, 
                  max_iters:int=-1, constrain_nuis:bool=True, batch_mode:bool=False,
                  int_bin_precision:float=-1., preset_param:bool=False,
-                 minimizer_cls=None,
-                 verbosity:Optional[Union[int, str]]="INFO"):
+                 minimizer_cls=None, verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)    
         self.model = None
         self.minimizer = None
@@ -170,9 +169,10 @@ class AnalysisObject(AbstractObject):
     def setup_minimizer(self, minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', 
                         precision:float=0.001, eps:float=1.0, retry:int=1, strategy:int=0, 
                         num_cpu:int=1, offset:bool=True, optimize:bool=True, eigen:bool=False,
-                        hesse:bool=False, max_calls:int=-1, max_iters:int=-1, print_level:int=-1,
-                        timer:bool=False, constrain_nuis:bool=True, batch_mode:bool=False,
-                        int_bin_precision:float=-1., verbosity:Optional[Union[int, str]]="INFO"):
+                        hesse:bool=False, improve:int=0, max_calls:int=-1, max_iters:int=-1,
+                        print_level:int=-1, timer:bool=False, constrain_nuis:bool=True,
+                        batch_mode:bool=False, int_bin_precision:float=-1.,
+                        verbosity:Optional[Union[int, str]]="INFO"):
         
         minimizer = self.minimizer_cls("Minimizer", self.model.pdf, self.model.data,
                                        workspace=self.model.workspace, verbosity=verbosity)
@@ -201,6 +201,7 @@ class AnalysisObject(AbstractObject):
             'retry'            : retry,
             'eigen'            : eigen,
             'hesse'            : hesse,
+            'improve'          : improve,
             'max_calls'        : max_calls,
             'max_iters'        : max_iters,
             'print_level'      : print_level,

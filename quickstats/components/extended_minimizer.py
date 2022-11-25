@@ -30,6 +30,7 @@ class ExtendedMinimizer(AbstractObject):
         'improve': 0,
         'num_ee': 5,
         'do_ee_wall': 1,
+        'minimizer_offset': 0,
         'retry': 1,
         'eigen': 0,
         'reuse_minimizer': 0,
@@ -213,6 +214,7 @@ class ExtendedMinimizer(AbstractObject):
         if (self.minimizer is None) or (not self.config['reuse_minimizer']):
             self.configure_default_minimizer_options()
             self.minimizer = ROOT.RooMinimizer(self.nll)
+            self.minimizer.setOffsetting(self.config['minimizer_offset'])
             self.minimizer.setPrintLevel(self.config['print_level'])
             self.minimizer.optimizeConst(self.config['opt_const'])
             self.minimizer.setMinimizerType(self.config['minimizer_type'])
@@ -331,6 +333,10 @@ class ExtendedMinimizer(AbstractObject):
         else:
             status = self.robust_minimize()
 
+        # Evaluate errors with improve
+        if self.config['improve']:
+            self.minimizer.improve()
+            
         # Evaluate errors with Hesse
         if self.config['hesse']:
             self.minimizer.hesse()
@@ -413,8 +419,6 @@ class ExtendedMinimizer(AbstractObject):
         minimizer_algo = self.config['minimizer_algo']
 
         status = self.minimizer.minimize(minimizer_type, minimizer_algo)
-        if self.config['improve']:
-            status = self.minimizer.improve()
         while ((status != 0) and (status!=1) and (retry>0)):
             if (strategy < 2):
                 strategy += 1

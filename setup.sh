@@ -30,11 +30,11 @@ then
 	export PYTHONPATH=${DIR}:${PYTHONPATH}	
 elif [[ "$EnvironmentName" = "dev" ]];
 then
-	export PATH=/afs/cern.ch/work/c/chlcheng/local/miniconda/envs/ml-base/bin:$PATH
+	export PATH=/afs/cern.ch/work/c/chlcheng/local/miniconda/envs/root-latest/bin:$PATH
 	export PATH=${DIR}/bin:${PATH}
 	export PYTHONPATH=${DIR}:${PYTHONPATH}
 elif [[ "$EnvironmentName" = "conda" ]];
 then
 	echo Entering default conda environment
-	export PATH=/afs/cern.ch/work/c/chlcheng/local/miniconda/envs/ml-base/bin:$PATH
+	export PATH=/afs/cern.ch/work/c/chlcheng/local/miniconda/envs/root-latest/bin:$PATH
 fi

@@ -58,16 +58,22 @@ def get_root_version():
     return root_version
 
 def get_workspace_extensions():
-    resource_path = quickstats.resource_path
-    extension_config_file = os.path.join(resource_path, "workspace_extensions.json")
-    with open(extension_config_file, "r") as file:
-        extension_config = json.load(file)
+    extension_config = get_workspace_extension_config()
     extensions = extension_config['required']
     if not extension_config['strict']:
         # deprecated extension
         if (quickstats.root_version >= (6, 26, 0)) and 'FlexibleInterpVarMkII' in extensions:
             extensions.remove('FlexibleInterpVarMkII')
     return extensions
+
+def get_workspace_extension_config():
+    resource_path = quickstats.resource_path
+    extension_config_file = os.path.join(resource_path, "workspace_extensions.json")
+    if not os.path.exists(extension_config_file):
+        extension_config_file = os.path.join(resource_path, "default_workspace_extensions.json")
+    with open(extension_config_file, "r") as file:
+        extension_config = json.load(file)
+    return extension_config
 
 def add_macro(path:str, name:Optional[str]=None, copy_files:bool=True, workspace_extension:bool=True):
     if not os.path.isdir(path):
@@ -94,8 +100,7 @@ def add_macro(path:str, name:Optional[str]=None, copy_files:bool=True, workspace
     if workspace_extension:
         resource_path = quickstats.resource_path
         extension_config_file = os.path.join(resource_path, "workspace_extensions.json")
-        with open(extension_config_file, "r") as file:
-            extension_config = json.load(file)
+        extension_config = get_workspace_extension_config()
         if name not in extension_config['required']:
             extension_config['required'].append(name)
             with open(extension_config_file, "w") as file:
@@ -105,8 +110,7 @@ def add_macro(path:str, name:Optional[str]=None, copy_files:bool=True, workspace
 def remove_macro(name:str, remove_files:bool=True):
     resource_path = quickstats.resource_path
     extension_config_file = os.path.join(resource_path, "workspace_extensions.json")
-    with open(extension_config_file, "r") as file:
-        extension_config = json.load(file)
+    extension_config = get_workspace_extension_config()
     if (name not in extension_config):
         quickstats.__PRINT__.info(f'WARNING: Extension "{name}" not found in the workspace extension list. Skipped.')
     else:

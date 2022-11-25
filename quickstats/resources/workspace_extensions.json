@@ -2,7 +2,8 @@
   "required": [
     "RooTwoSidedCBShape",
     "FlexibleInterpVarMkII",
-    "ResponseFunction"
+    "ResponseFunction",
+    "CMSSWCore"
   ],
   "strict": false
 }

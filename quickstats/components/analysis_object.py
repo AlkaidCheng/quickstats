@@ -22,7 +22,7 @@ class AnalysisObject(AbstractObject):
                  num_cpu:int=1, offset:bool=True, optimize:int=2, eigen:bool=False, hesse:bool=False,
                  improve:int=0, fix_cache:bool=True, fix_multi:bool=True, max_calls:int=-1, 
                  max_iters:int=-1, constrain_nuis:bool=True, batch_mode:bool=False,
-                 int_bin_precision:float=-1., preset_param:bool=False, minimizer_offset:int=0,
+                 int_bin_precision:float=-1., preset_param:bool=False, minimizer_offset:int=1,
                  minimizer_cls=None, verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)    
         self.model = None
@@ -191,7 +191,7 @@ class AnalysisObject(AbstractObject):
                         num_cpu:int=1, offset:bool=True, optimize:bool=True, eigen:bool=False,
                         hesse:bool=False, improve:int=0, max_calls:int=-1, max_iters:int=-1,
                         print_level:int=-1, timer:bool=False, constrain_nuis:bool=True,
-                        batch_mode:bool=False, int_bin_precision:float=-1., minimizer_offset:int=0,
+                        batch_mode:bool=False, int_bin_precision:float=-1., minimizer_offset:int=1,
                         verbosity:Optional[Union[int, str]]="INFO"):
         
         minimizer = self.minimizer_cls("Minimizer", self.model.pdf, self.model.data,

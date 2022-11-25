@@ -30,7 +30,7 @@ class ExtendedMinimizer(AbstractObject):
         'improve': 0,
         'num_ee': 5,
         'do_ee_wall': 1,
-        'minimizer_offset': 0,
+        'minimizer_offset': 1,
         'retry': 1,
         'eigen': 0,
         'reuse_minimizer': 0,
@@ -214,7 +214,7 @@ class ExtendedMinimizer(AbstractObject):
         if (self.minimizer is None) or (not self.config['reuse_minimizer']):
             self.configure_default_minimizer_options()
             self.minimizer = ROOT.RooMinimizer(self.nll)
-            self.minimizer.setOffsetting(1)
+            self.minimizer.setOffsetting(self.config['minimizer_offset'])
             self.minimizer.setPrintLevel(self.config['print_level'])
             self.minimizer.optimizeConst(self.config['opt_const'])
             self.minimizer.setMinimizerType(self.config['minimizer_type'])

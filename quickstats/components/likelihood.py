@@ -240,7 +240,7 @@ class Likelihood(AnalysisObject):
         return fit_result
         
     def evaluate_nll(self, poi_val:Optional[Union[Dict[str, float], float]]=None,
-                     mode:int=2, snapshot_name:Optional[str]="currentSnapshot"):
+                     mode:Union[int, FitMode]=FitMode.COND, snapshot_name:Optional[str]="currentSnapshot"):
         """Evalute post-fit NLL value
         
         Arguments:
@@ -256,12 +256,12 @@ class Likelihood(AnalysisObject):
                 Name of snapshot to load before fitting.
         """
         fit_result = self.nll_fit(poi_val=poi_val, mode=mode, snapshot_name=snapshot_name)
-        
-        if mode == 0:
+        mode = FitMode.parse(mode)
+        if mode == FitMode.HYBRID:
             return fit_result['pnll']
-        if mode == 1:
+        elif mode == FitMode.UNCOND:
             return fit_result['uncond_fit']['nll']
-        if mode == 2:
+        elif mode == FitMode.COND:
             return fit_result['cond_fit']['nll']
-        if mode == 3:
+        elif mode == FitMode.NOMINAL:
             return fit_result['postfit_nll']

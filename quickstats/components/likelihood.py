@@ -63,14 +63,16 @@ class Likelihood(AnalysisObject):
         return poi_val
         
     def nll_fit(self, poi_val:Optional[Union[Dict[str, float], float]]=None,
-                mode:Union[int, FitMode]=FitMode.COND, snapshot_name:Optional[str]=AnalysisObject.kCurrentSnapshotName,
+                mode:Union[int, FitMode]=FitMode.COND,
+                snapshot_name:Optional[str]=AnalysisObject.kCurrentSnapshotName,
                 do_minos:bool=False):
         mode = FitMode.parse(mode)
         if not isinstance(self.poi, ROOT.RooArgSet):
             pois = ROOT.RooArgSet(self.poi)
         else:
             pois = self.poi
-
+        
+        self.load_snapshot(snapshot_name)
         poi_val = self._parse_poi_val(pois, poi_val)
 
         if snapshot_name is None:
@@ -175,7 +177,7 @@ class Likelihood(AnalysisObject):
             }
         if mode in [FitMode.HYBRID, FitMode.COND]:
             mu = {name:pretty_value(value) for name, value in poi_val.items()}
-            mu_str = ", ".join([f"{name}={pretty_value(value)}" for name, value in poi_val.items()])
+            mu_str = ", ".join([f"{name} = {pretty_value(value)}" for name, value in poi_val.items()])
             self.stdout.info("mu : ".rjust(15) + f"{mu_str}")
             # also add the best-fit value for profiled POIs
             for name, value in poi_val.items():

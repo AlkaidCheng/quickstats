@@ -321,5 +321,21 @@ def translate_formula(name:str, formula:str):
     expr = formula
     for i, variable in enumerate(variables):
         expr = re.sub(r"\b" + variable + r"\b", f"@{i}", expr)
-    translated_formula = f"expr::{name}('{expr}', {','.join(variables)})"
+    translated_formula = f"expr::{name}('{expr}', {', '.join(variables)})"
     return translated_formula, variables
+
+def recover_formula(formula:str):
+    expr_regex = re.compile(r"'(.*?)'")
+    expressions = expr_regex.findall(formula)
+    if len(expressions) != 1:
+        raise RuntimeError("invalid RooFit factory expression")
+    expression = expressions[0]
+    variables_regex = re.compile(r"\('.*?',(.*)\)")
+    variables = variables_regex.findall(formula)
+    if len(variables) != 1:
+        raise RuntimeError("invalid RooFit factory expression")
+    variables = [i.strip() for i in variables[0].split(",") if i.strip()]
+    recovered_formula = expression
+    for i, variable in enumerate(variables):
+        recovered_formula = re.sub(f"@{i}(?![0-9])", variable, recovered_formula)
+    return recovered_formula

@@ -275,6 +275,8 @@ def compile_macros(macros):
               help='Path to the directory containing the source file for the macro.')
 @click.option('-n', '--name',
               help='Name of the macro. By default, the name of the input directory is used.')
+@click.option('-f', '--force', is_flag=True,
+              help='Force overwrite existing files.')
 @click.option('--copy-files/--do-not-copy-files', 'copy_files', default=True,
               help='Whether to copy files from the input directory (required if not already copied).')
 @click.option('--add-to-workspace-extension/--do-not-add-to-workspace-extension', 'workspace_extension',
@@ -290,6 +292,8 @@ def add_macro(**kwargs):
 @click.command(name='remove_macro')
 @click.option('-n', '--name', required=True,
               help='Name of the macro.')
+@click.option('-f', '--force', is_flag=True,
+              help='Force remove files without notification.')
 @click.option('--remove-files/--do-not-remove-files', 'remove_files',
               default=False, show_default=True,
               help='Whether to remove the macro from the workspace extension list only or also remove the files.')

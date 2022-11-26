@@ -162,7 +162,7 @@ class Likelihood(AnalysisObject):
         fit_result = {}
         self.stdout.info("INFO: NLL evaluation completed with")
         if mode in [FitMode.HYBRID, FitMode.UNCOND, FitMode.NOFIT]:
-            best_fit_str = ", ".join([f"{name}={value:.5f}" for name, value in muhat.items()])
+            best_fit_str = ", ".join([f"{name} = {value:.5f}" for name, value in muhat.items()])
             self.stdout.info("best fit : ".rjust(15) + f"{best_fit_str}")
             self.stdout.info("uncond NLL = ".rjust(15) + f"{nll_uncond:.5f}")
             fit_result['uncond_fit'] = {

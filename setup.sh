@@ -37,4 +37,23 @@ elif [[ "$EnvironmentName" = "conda" ]];
 then
 	echo Entering default conda environment
 	export PATH=/afs/cern.ch/work/c/chlcheng/local/miniconda/envs/root-latest/bin:$PATH
+elif [[ "$EnvironmentName" = "nightly" ]];
+then
+setupATLAS
+source /cvmfs/sft.cern.ch/lcg/views/dev3/latest/x86_64-centos7-gcc11-opt/setup.sh
+	export PATH=${DIR}/bin:${PATH}
+	export PYTHONPATH=${DIR}:${PYTHONPATH}	
+elif [[ "$EnvironmentName" = "102b" ]];
+then
+setupATLAS
+source /cvmfs/sft.cern.ch/lcg/views/LCG_102b/x86_64-centos7-gcc11-opt/setup.sh
+	export PATH=${DIR}/bin:${PATH}
+	export PYTHONPATH=${DIR}:${PYTHONPATH}	
+elif [[ "$EnvironmentName" = "102a" ]];
+then
+setupATLAS
+source /cvmfs/sft.cern.ch/lcg/views/LCG_102a/x86_64-centos7-gcc11-opt/setup.sh
+	export PATH=${DIR}/bin:${PATH}
+	export PYTHONPATH=${DIR}:${PYTHONPATH}	
 fi
+

@@ -433,7 +433,7 @@ class XMLWSModifier(XMLWSBase):
                 renamed_variables_new.add(_new_variable)
         variables.remove(renamed_variables_old)
         variables.add(renamed_variables_new)
-        new_mc.saveSnapshot(snapshot_name, variables)
+        new_ws.saveSnapshot(snapshot_name, variables)
         
     def get_variables(self, mc:ROOT.RooStats.ModelConfig, variable_type:Union[WSArgument, str]):
         _variable_type = WSArgument.parse(variable_type)

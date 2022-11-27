@@ -145,7 +145,7 @@ class Likelihood(AnalysisObject):
             for poi in self.model.pois:
                 poi.setConstant(1)
             for poi in pois:
-                val = poi_val.get[poi.GetName()]
+                val = poi_val[poi.GetName()]
                 # profiled poi
                 if val is None:
                     poi.setConstant(0)

@@ -122,9 +122,6 @@ class Likelihood(AnalysisObject):
                 poi.setConstant(1)
             for poi in pois:
                 poi.setConstant(0)
-                val = poi_val[poi.GetName()]
-                if val is not None:
-                    poi.setVal(val)
             if mode == FitMode.NOFIT:
                 self.minimizer.create_nll()
                 fit_status_uncond = None
@@ -148,7 +145,7 @@ class Likelihood(AnalysisObject):
             for poi in self.model.pois:
                 poi.setConstant(1)
             for poi in pois:
-                val = poi_val.get(poi.GetName(), poi.getVal())
+                val = poi_val.get[poi.GetName()]
                 # profiled poi
                 if val is None:
                     poi.setConstant(0)

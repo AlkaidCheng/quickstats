@@ -407,7 +407,7 @@ class XMLWSModifier(XMLWSBase):
             self.stdout.warning(f"WARNING: Snapshot {snapshot_name} not found in the original workspace")
         # get variables from orginal workspace
         if variable_type is None:
-            variables = snapshot
+            variables = old_ws.getSnapshot(snapshot_name)
         else:
             variables = self.get_variables(old_mc, variable_type)
         if rename_map is None:

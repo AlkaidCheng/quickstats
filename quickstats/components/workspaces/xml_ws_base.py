@@ -81,7 +81,10 @@ class XMLWSBase(AbstractObject):
             result = load_macro(extension)
             if (result is not None) and hasattr(ROOT, extension):
                 self.stdout.info(f'INFO: Loaded extension module "{extension}"')
-            cls = get_macro_TClass(extension)
+            try:
+                cls = get_macro_TClass(extension)
+            except:
+                continue
             self.custom_classes[extension] = cls
     
     @staticmethod

@@ -91,6 +91,7 @@ class XMLWSModifier(XMLWSBase):
             "snapshot_globs"     : source.pop("snapshot_globs", []),
             "snapshot_pois"      : source.pop("snapshot_pois", []),
             "snapshot_all"       : source.pop("snapshot_all", []),
+            "snapshot"           : source.pop("snapshot", []),
             "fix_parameters"     : source.pop("fix_parameters", None),
             "profile_parameters" : source.pop("profile_parameters", None),
             "strict"             : source.pop("strict", True)
@@ -399,13 +400,16 @@ class XMLWSModifier(XMLWSBase):
         
     def copy_snapshot_variables(self, old_ws:ROOT.RooWorkspace, old_mc:ROOT.RooStats.ModelConfig,
                                 new_ws:ROOT.RooWorkspace, new_mc:ROOT.RooStats.ModelConfig,
-                                snapshot_name:str, variable_type:Union[WSArgument, str],
+                                snapshot_name:str, variable_type:Optional[Union[WSArgument, str]]=None,
                                 rename_map:Optional[Dict]=None):
         snapshot = old_ws.loadSnapshot(snapshot_name)
         if not snapshot:
             self.stdout.warning(f"WARNING: Snapshot {snapshot_name} not found in the original workspace")
         # get variables from orginal workspace
-        variables = self.get_variables(old_mc, variable_type)
+        if variable_type is None:
+            variables = old_ws.getSnapshot(snapshot_name)
+        else:
+            variables = self.get_variables(old_mc, variable_type)
         if rename_map is None:
             rename_map = {}
         self.stdout.info(f"INFO: Copying snapshot \"{snapshot_name}\" from the original workspace "
@@ -429,7 +433,7 @@ class XMLWSModifier(XMLWSBase):
                 renamed_variables_new.add(_new_variable)
         variables.remove(renamed_variables_old)
         variables.add(renamed_variables_new)
-        new_mc.saveSnapshot(snapshot_name, variables)
+        new_ws.saveSnapshot(snapshot_name, variables)
         
     def get_variables(self, mc:ROOT.RooStats.ModelConfig, variable_type:Union[WSArgument, str]):
         _variable_type = WSArgument.parse(variable_type)
@@ -471,6 +475,11 @@ class XMLWSModifier(XMLWSBase):
         for vars_snapshot_name in vars_snapshot_names:
             self.copy_snapshot_variables(old_ws, old_mc, new_ws, new_mc, vars_snapshot_name,
                                          WSArgument.CORE, rename_map)
+        # any variables
+        vars_snapshot_names = self.config['snapshot']
+        for vars_snapshot_name in vars_snapshot_names:
+            self.copy_snapshot_variables(old_ws, old_mc, new_ws, new_mc, vars_snapshot_name,
+                                         None, rename_map)            
         
     def create_model_config(self, old_mc:ROOT.RooStats.ModelConfig, new_ws:ROOT.RooWorkspace,
                             rename_map:Optional[Dict]=None):

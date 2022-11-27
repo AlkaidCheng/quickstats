@@ -1158,13 +1158,25 @@ class ExtendedModel(AbstractObject):
         
         return toys
     
-    def save(self, fname:str, recreate:bool=True):
+    def save(self, fname:str, recreate:bool=True, rebuild:bool=False):
         """
         # buggy, model config is messed up
         new_ws = ROOT.RooWorkspace(self.workspace)
         new_ws.writeToFile(fname, recreate)
         """
-        self.workspace.writeToFile(fname, recreate)
+        # rebuild the entire workspace
+        if rebuild:
+            from quickstats.components.workspaces import XMLWSModifier
+            if (quickstats.root_version >= (6, 26, 0)):
+                snapshots = [i.GetName() for i in self.workspace.getSnapshots()]
+            else:
+                self.stdout.warning("WARNING: Saving of snapshots not supported with ROOT version < 6.26.0. "
+                                    "No snapshots will be saved in the rebuilt workspace.")
+                snapshots = []
+            modifier = XMLWSModifier({"data_name": None, "snapshot": snapshots}, verbosity="ERROR")
+            modifier.create_modified_workspace(self.workspace, fname)
+        else:
+            self.workspace.writeToFile(fname, recreate)
     
     @semistaticmethod
     def load_ws(self, fname:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None):

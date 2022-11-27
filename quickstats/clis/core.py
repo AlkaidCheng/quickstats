@@ -369,7 +369,7 @@ def harmonize_np(ws_files, reference, input_config_path, base_path, outfile):
 @click.option('-c', '--configuration', default=None,
               help='Path to the json configuration file containing'
                    ' the minimizer options for NP profiling.')
-@click.option('--rebuild/--do-not-rebuild', default=False, show_default=True
+@click.option('--rebuild/--do-not-rebuild', default=False, show_default=True,
               help='Rebuild the workspace.')
 @click.option('-v', '--verbosity', default='INFO', show_default=True,
               type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
@@ -430,7 +430,7 @@ def generate_asimov(**kwargs):
               help='Parameters to profile')
 @click.option('-s', '--snapshot', 'snapshot_name', default=None, show_default=True,
               help='Name of initial snapshot')
-@click.option('--rebuild/--do-not-rebuild', default=False, show_default=True
+@click.option('--rebuild/--do-not-rebuild', default=False, show_default=True,
               help='Rebuild the workspace.')
 @click.option('--asimov_names', default=None, show_default=True,
               help='Names of the output asimov datasets (separated by commas). If not specified, '

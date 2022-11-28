@@ -1174,7 +1174,7 @@ class ExtendedModel(AbstractObject):
                                     "No snapshots will be saved in the rebuilt workspace.")
                 snapshots = []
             modifier = XMLWSModifier({"data_name": None, "snapshot": snapshots}, verbosity="ERROR")
-            modifier.create_modified_workspace(self.workspace, fname)
+            modifier.create_modified_workspace(self.workspace, fname, import_class_code=False)
         else:
             self.workspace.writeToFile(fname, recreate)
     

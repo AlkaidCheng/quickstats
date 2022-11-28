@@ -249,7 +249,7 @@ class XMLWSBase(AbstractObject):
             ws.addClassImplImportDir(macro_dir)
             ws.importClassCode(cls)
             self.stdout.info(f"INFO: Imported class code for \"{cls.GetName()}\".")
-        ws.importClassCode()    
+        #ws.importClassCode()    
     
     def _generate_asimov(self, ws:ROOT.RooWorkspace, asimov_definitions:List, data_name:str,
                          range_name:Optional[str]=None, minimizer_config:Optional[Dict]=None,

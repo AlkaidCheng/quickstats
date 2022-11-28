@@ -16,4 +16,5 @@ deprecated
 backup/
 dev/
 quickstats/macros/CMSSWCore/
+quickstats/macros/ATLASSWCore/
 quickstats/resources/workspace_extensions.json

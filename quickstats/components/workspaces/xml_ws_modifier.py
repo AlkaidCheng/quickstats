@@ -265,7 +265,8 @@ class XMLWSModifier(XMLWSBase):
         if len(self.actions['rename']['model_config']) > 1:
             raise RuntimeError("model config is renamed more than once")
     
-    def create_modified_workspace(self, infile:Optional[str]=None, outfile:Optional[str]=None):
+    def create_modified_workspace(self, infile:Optional[str]=None, outfile:Optional[str]=None,
+                                  import_class_code:bool=True):
         with Timer() as t:
             self.sanity_check()
             # override path to the input workspace
@@ -333,7 +334,8 @@ class XMLWSModifier(XMLWSBase):
             self.rename_objects(ws_final, mc_final)
 
             self.import_object(ws_final, mc_final, silent=False)
-            self.import_class_code(ws_final)
+            if import_class_code:
+                self.import_class_code(ws_final)
 
             self.create_snapshots(ws_orig, mc_orig, ws_final, mc_final, rename_map)
 
@@ -372,21 +374,6 @@ class XMLWSModifier(XMLWSBase):
             model.fix_parameters(self.config["fix_parameters"])
         if self.config["profile_parameters"] is not None:
             model.profile_parameters(self.config["profile_parameters"])
-    
-    def import_class_code(self, ws:ROOT.RooWorkspace):
-        all_function_class = [i.ClassName().split("::")[-1] for i in ws.allFunctions()]
-        all_pdf_class = [i.ClassName().split("::")[-1] for i in ws.allPdfs()]
-        all_class = all_function_class + all_pdf_class
-        for extension, cls in self.custom_classes.items():
-            # the workspace does not use the extended class, no need to import
-            if extension not in all_class:
-                continue
-            macro_dir = get_macro_dir(extension)
-            ws.addClassDeclImportDir(macro_dir)
-            ws.addClassImplImportDir(macro_dir)
-            ws.importClassCode(cls)
-            self.stdout.info(f"INFO: Imported class code for \"{cls.GetName()}\".")
-        ws.importClassCode()
 
     def generate_asimov(self, ws:ROOT.RooWorkspace):
         n_asimov = len(self.actions['asimov'])

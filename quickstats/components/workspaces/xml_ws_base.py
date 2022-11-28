@@ -236,6 +236,21 @@ class XMLWSBase(AbstractObject):
             object_names.append(object_name)
         return ",".join(object_names)
     
+    def import_class_code(self, ws:ROOT.RooWorkspace):
+        all_function_class = [i.ClassName().split("::")[-1] for i in ws.allFunctions()]
+        all_pdf_class = [i.ClassName().split("::")[-1] for i in ws.allPdfs()]
+        all_class = all_function_class + all_pdf_class
+        for extension, cls in self.custom_classes.items():
+            # the workspace does not use the extended class, no need to import
+            if extension not in all_class:
+                continue
+            macro_dir = get_macro_dir(extension)
+            ws.addClassDeclImportDir(macro_dir)
+            ws.addClassImplImportDir(macro_dir)
+            ws.importClassCode(cls)
+            self.stdout.info(f"INFO: Imported class code for \"{cls.GetName()}\".")
+        #ws.importClassCode()    
+    
     def _generate_asimov(self, ws:ROOT.RooWorkspace, asimov_definitions:List, data_name:str,
                          range_name:Optional[str]=None, minimizer_config:Optional[Dict]=None,
                          title_indent_str:str="\t"):

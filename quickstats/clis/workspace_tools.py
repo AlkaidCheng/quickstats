@@ -201,6 +201,8 @@ def compare_ws(**kwargs):
               help='Optimize constant terms')
 @click.option('--offset/--no-offset', default=True, show_default=True,
               help='Offset likelihood')
+@click.option('--import-class-code/--no-import-class-code', default=True, show_default=True,
+              help='Import class code')
 @click.option('-v', '--verbosity',  default="INFO", show_default=True,
               help='verbosity level ("DEBUG", "INFO", "WARNING", "ERROR")')
 def combine_ws(**kwargs):

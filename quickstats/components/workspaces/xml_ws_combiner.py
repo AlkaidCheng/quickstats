@@ -785,7 +785,8 @@ class XMLWSCombiner(XMLWSBase):
                               minimizer_config=self.minimizer_config,
                               title_indent_str="")    
         
-    def finalize(self, load_combine_ws:bool=True, save_final_ws:bool=True) -> None:
+    def finalize(self, load_combine_ws:bool=True, save_final_ws:bool=True,
+                 import_class_code:bool=True) -> None:
         if load_combine_ws:
             self.load_cache_ws("combine")
         
@@ -793,7 +794,8 @@ class XMLWSCombiner(XMLWSBase):
         self.stdout.info(f'INFO: Creating ModelConfig "{self.combination_config["model_config_name"]}"')
         model_config = self.get_combined_model_config()
         self.comb_ws.Import(model_config)
-        self.comb_ws.importClassCode()
+        if import_class_code:
+            self.import_class_code(self.comb_ws)
         
         title = format_delimiter_enclosed_text(f"Generate Asimov Dataset",
                                                delimiter="-", indent_str="")
@@ -818,7 +820,8 @@ class XMLWSCombiner(XMLWSBase):
                                   outfile:Optional[str]=None,
                                   save_rename_ws:bool=False,
                                   save_combine_ws:bool=False,
-                                  save_final_ws:bool=True) -> None:
+                                  save_final_ws:bool=True,
+                                  import_class_code:bool=True) -> None:
         with Timer() as t:
             # override path to the input channel workspaces
             if infiles is not None:
@@ -834,5 +837,6 @@ class XMLWSCombiner(XMLWSBase):
             self.print_input_summary()
             self.rename(save_rename_ws=save_rename_ws)
             self.combine(load_rename_ws=save_rename_ws, save_combine_ws=save_combine_ws)
-            self.finalize(load_combine_ws=save_combine_ws, save_final_ws=save_final_ws)
+            self.finalize(load_combine_ws=save_combine_ws, save_final_ws=save_final_ws,
+                          import_class_code=import_class_code)
         self.stdout.info(f"INFO: Total time taken: {t.interval:.3f}s")

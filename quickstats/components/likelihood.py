@@ -16,7 +16,7 @@ class FitMode(DescriptiveEnum):
     UNCOND  = (1, "Execute unconditional fit for a given set of POIs")
     COND    = (2, "Execute conditional fit with specified conditional values for a given set of POIs")
     NOMINAL = (3, "Execute fit without any POIs")
-    NOFIT   = (4, "Do not perform only fit")
+    NOFIT   = (4, "Do not perform any fit")
 
 def load_cache(fname:str):
     if (fname is not None) and os.path.exists(fname):

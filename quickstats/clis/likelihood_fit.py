@@ -18,7 +18,7 @@ import click
 @click.option('--save_snapshot', default=None, show_default=True,
               help='Save fitted values of all variables as a snapshot and restore all variables to '
               'their initial values. Should be used together with --save_ws.')
-@click.option('--rebuild', is_flag=True, default=True, show_default=True,
+@click.option('--rebuild/--no-rebuild', default=True, show_default=True,
               help='Save fitted workspace by rebuilding it. Should be used together with --save_ws.')
 @click.option('--outdir', default="pulls", show_default=True,
               help='Output directory for pulls output.')

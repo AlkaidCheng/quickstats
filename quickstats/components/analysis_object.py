@@ -278,6 +278,6 @@ class AnalysisObject(AbstractObject):
                 self.model.workspace.saveSnapshot(snapshot_name, variables)
             self.stdout.debug(f"DEBUG: Saved snapshot \"{snapshot_name}\"")
         
-    def save(self, fname:str, recreate:bool=True, rebuild:bool=False):
+    def save(self, fname:str, recreate:bool=True, rebuild:bool=True):
         self.model.save(fname, recreate=recreate, rebuild=rebuild)
         self.stdout.info(f"INFO: Saved workspace file as `{fname}`")

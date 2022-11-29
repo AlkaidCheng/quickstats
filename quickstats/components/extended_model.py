@@ -1158,7 +1158,7 @@ class ExtendedModel(AbstractObject):
         
         return toys
     
-    def save(self, fname:str, recreate:bool=True, rebuild:bool=False):
+    def save(self, fname:str, recreate:bool=True, rebuild:bool=True):
         """
         # buggy, model config is messed up
         new_ws = ROOT.RooWorkspace(self.workspace)

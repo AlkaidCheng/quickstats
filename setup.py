@@ -32,7 +32,8 @@ setup(
     long_description_content_type="text/markdown",
     packages=setuptools.find_packages(),
     package_data={'quickstats':['macros/*/*.cxx', 'macros/*/*.h', 'stylesheets/*', 'resources/*']},
-    exclude_package_data={'quickstats':['macros/CMSSWCore/*', 'resources/workspace_extensions.json']},
+    exclude_package_data={'quickstats':['macros/CMSSWCore/*', 'macros/ATLASSWCore/*',
+                                        'resources/workspace_extensions.json']},
     classifiers=[
         "Programming Language :: Python :: 3.7",
         "Programming Language :: Python :: 3.8",

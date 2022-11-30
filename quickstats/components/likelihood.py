@@ -7,9 +7,12 @@ import json
 
 import numpy as np
 import ROOT
+
+from quickstats import DescriptiveEnum
 from quickstats.maths.numerics import pretty_value
 from quickstats.components.basics import WSArgument
-from quickstats import DescriptiveEnum
+from quickstats.components import AnalysisObject
+from quickstats.utils.common_utils import parse_config
 
 class FitMode(DescriptiveEnum):
     HYBRID  = (0, "Execute both conditional and unconditional fits for a given set of POIs")
@@ -17,17 +20,6 @@ class FitMode(DescriptiveEnum):
     COND    = (2, "Execute conditional fit with specified conditional values for a given set of POIs")
     NOMINAL = (3, "Execute fit without any POIs")
     NOFIT   = (4, "Do not perform any fit")
-
-def load_cache(fname:str):
-    if (fname is not None) and os.path.exists(fname):
-        with open(fname, 'r') as file:
-            data = json.load(file)
-        return data
-    else:
-        return None
-
-from quickstats.components import AnalysisObject
-from quickstats.utils.common_utils import parse_config
 
 class Likelihood(AnalysisObject):
     

@@ -6,16 +6,19 @@ from quickstats.components import AnalysisObject
 from quickstats.utils.common_utils import parse_config
 from quickstats.components.basics import WSArgument
 
-class AsimovType(enum.Enum):
-    Temp                   = -999
-    S_NP_Nom               = -2
-    B_NP_Nom               = -1
-    B_NP_Fit               = 0
-    S_NP_Fit               = 1
-    S_NP_Fit_muhat         = 2
-    B_unconstrained_NP_Fit = 3
-    S_unconstrained_NP_Fit = 4
-    S_unconstrained_NP_Fit_muhat = 5
+class AsimovType(DescriptiveEnum):
+    Temp                         = (-999, "do not generate any asimov")
+    S_NP_Nom                     = (-2, "S + B Asimov (mu = 1) with nominal NP values")
+    B_NP_Nom                     = (-1, "B only Asimov (mu = 0) with nominal NP values")
+    B_NP_Fit                     = (0, "B only Asimov (mu = 0) with NP values profiled to data (fit with mu fixed at 0)")
+    S_NP_Fit                     = (1, "S + B Asimov (mu = 1) with NP values profiled to data (fit with mu fixed at 1)")
+    S_NP_Fit_muhat               = (2, "S + B Asimov (mu = 1) with NP values profiled to data (fit with mu floating)")
+    B_unconstrained_NP_Fit       = (3, "B only Asimov (mu = 0) with unconstrained NP values profiled to data "
+                                   "(fit with mu fixed at 0 and constrained NP fixed at 0)")
+    S_unconstrained_NP_Fit       = (4, "S + B Asimov (mu = 1) with unconstrained NP values profiled to data "
+                                   "(fit with mu fixed at 1 and constrained NP fixed at 0)")
+    S_unconstrained_NP_Fit_muhat = (5, "S + B Asimov (mu = 1) with unconstrained NP values profiled to data "
+                                   "(fit with mu floating and constrained NP fixed at 0)")
     
 class AsimovGenerator(AnalysisObject):
 
@@ -134,14 +137,16 @@ class AsimovGenerator(AnalysisObject):
         }
         return self.model.generate_asimov(**kwargs)
         
-    def generate_standard_asimov(self, asimov_types:Optional[Union[List[AsimovType], List[int]]]=None,
+    def generate_standard_asimov(self, asimov_types:Optional[Union[List[AsimovType], List[int], List[str]]]=None,
                                  asimov_names:Optional[Union[List[str], str]]=None,
                                  asimov_snapshots:Optional[Union[List[str], str]]=None,
                                  poi_scale:Optional[float]=None):
         if asimov_types is None:
             asimov_types = self.DEFAULT_ASIMOV_TYPES
-        if isinstance(asimov_types, (int, AsimovType)):
-            asimov_types = [asimov_types]
+        if isinstance(asimov_types, (int, str, AsimovType)):
+            asimov_types = [AsimovType.parse(asimov_types)]
+        else:
+            asimov_types = [AsimovType.parse(atype) for atype in asimov_types]
         if asimov_names is not None:
             if isinstance(asimov_names, str):
                 asimov_names = [asimov_names]
@@ -156,8 +161,6 @@ class AsimovGenerator(AnalysisObject):
         self.save_snapshot("temp", WSArgument.MUTABLE)
         for i, asimov_type in enumerate(asimov_types):
             self.load_snapshot("temp")
-            if isinstance(asimov_type, int):
-                asimov_type = AsimovType(asimov_type)
             kwargs = self.ASIMOV_SETTINGS[asimov_type]
             if kwargs is None:
                 continue

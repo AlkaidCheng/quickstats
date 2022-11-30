@@ -176,7 +176,7 @@ class AsimovGenerator(AnalysisObject):
             if asimov_snapshots is not None:
                 kwargs['asimov_snapshot'] = asimov_snapshots[i]
             kwargs['minimizer_options'] = self.minimizer.config
-            kwargs['nll_options'] = self.minimizer.nll_commands.values()
+            kwargs['nll_options'] = list(self.minimizer.nll_commands.values())
             kwargs['do_import'] = do_import
             asimov_dataset = self.model.generate_asimov(**kwargs)
             asimov_datasets.append(asimov_dataset)

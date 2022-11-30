@@ -16,7 +16,7 @@ import ROOT
 
 import quickstats
 from quickstats import semistaticmethod, Timer, AbstractObject, GeneralEnum
-from quickstats.components import ExtendedModel, AnalysisObject
+from quickstats.components import ExtendedModel
 from quickstats.utils.io import Verbosity
 from quickstats.utils.root_utils import load_macro, get_macro_dir
 from quickstats.utils.common_utils import format_delimiter_enclosed_text, remove_list_duplicates

@@ -228,7 +228,10 @@ class ExtendedMinimizer(AbstractObject):
             self.minimizer.setEps(self.config['eps'])
             
             if self.config['max_calls'] != -1:
-                self.minimizer.setMaxFunctionCalls(self.config['max_calls'])
+                max_calls = self.config['max_calls']
+                if max_calls == 0:
+                    max_calls = 5000 * self.pdf.getVariables().getSize()
+                self.minimizer.setMaxFunctionCalls(max_calls)
             if self.config['max_iters'] != -1:
                 self.minimizer.setMaxIterations(self.config['max_iters'])
     

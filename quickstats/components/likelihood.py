@@ -63,13 +63,13 @@ class Likelihood(AnalysisObject):
             pois = ROOT.RooArgSet(self.poi)
         else:
             pois = self.poi
+            
+        if snapshot_name is None:
+            self.save_snapshot(self.kTempSnapshotName, WSArgument.MUTABLE)
+            snapshot_name = self.kTempSnapshotName            
         
         self.load_snapshot(snapshot_name)
         poi_val = self._parse_poi_val(pois, poi_val)
-
-        if snapshot_name is None:
-            self.save_snapshot(self.kTempSnapshotName, WSArgument.MUTABLE)
-            snapshot_name = self.kTempSnapshotName
         
         nll_uncond = None
         nll_cond   = None

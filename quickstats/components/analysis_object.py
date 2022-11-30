@@ -242,6 +242,9 @@ class AnalysisObject(AbstractObject):
             else:
                 self.model.workspace.loadSnapshot(snapshot_name)
                 self.stdout.debug(f"DEBUG: Loaded snapshot \"{snapshot_name}\"")
+                
+    def restore_snapshot(self):
+        self.load_snapshot(self.kCurrentSnapshotName)
     
     def get_variables(self, variable_type:Union[str, WSArgument], sort:bool=True):
         return self.model.get_variables(variable_type, sort=sort)

@@ -226,7 +226,7 @@ class ExtendedMinimizer(AbstractObject):
             self.minimizer.setProfile(self.config['timer'])
             self.minimizer.setStrategy(self.config['strategy'])
             self.minimizer.setEps(self.config['eps'])
-            
+            # https://root.cern/doc/master/VariableMetricBuilder_8cxx_source.html
             if self.config['max_calls'] != -1: 
                 self.minimizer.setMaxFunctionCalls(self.config['max_calls'])
             else:

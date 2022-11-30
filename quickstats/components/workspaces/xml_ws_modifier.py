@@ -16,7 +16,7 @@ import ROOT
 
 import quickstats
 from quickstats import semistaticmethod, Timer, AbstractObject, GeneralEnum
-from quickstats.components import ExtendedModel
+from quickstats.components import ExtendedModel, AnalysisObject
 from quickstats.utils.io import Verbosity
 from quickstats.utils.root_utils import load_macro, get_macro_dir
 from quickstats.utils.common_utils import format_delimiter_enclosed_text, remove_list_duplicates
@@ -389,14 +389,15 @@ class XMLWSModifier(XMLWSBase):
                                 new_ws:ROOT.RooWorkspace, new_mc:ROOT.RooStats.ModelConfig,
                                 snapshot_name:str, variable_type:Optional[Union[WSArgument, str]]=None,
                                 rename_map:Optional[Dict]=None):
-        snapshot = old_ws.loadSnapshot(snapshot_name)
+        snapshot = old_ws.getSnapshot(snapshot_name)
         if not snapshot:
             self.stdout.warning(f"WARNING: Snapshot {snapshot_name} not found in the original workspace")
-        # get variables from orginal workspace
+        # get variables from orginal workspace, make sure to make a clone
         if variable_type is None:
-            variables = old_ws.getSnapshot(snapshot_name)
+            variables = snapshot.Clone()
         else:
-            variables = self.get_variables(old_mc, variable_type)
+            target_variables = self.get_variables(old_mc, variable_type)
+            variables = snapshot.Clone().selectCommon(target_variables)
         if rename_map is None:
             rename_map = {}
         self.stdout.info(f"INFO: Copying snapshot \"{snapshot_name}\" from the original workspace "

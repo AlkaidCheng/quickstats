@@ -7,17 +7,17 @@ from quickstats.utils.common_utils import parse_config
 from quickstats.components.basics import WSArgument
 
 class AsimovType(DescriptiveEnum):
-    Temp                         = (-999, "do not generate any asimov")
-    S_NP_Nom                     = (-2, "S + B Asimov (mu = 1) with nominal NP values")
-    B_NP_Nom                     = (-1, "B only Asimov (mu = 0) with nominal NP values")
-    B_NP_Fit                     = (0, "B only Asimov (mu = 0) with NP values profiled to data (fit with mu fixed at 0)")
-    S_NP_Fit                     = (1, "S + B Asimov (mu = 1) with NP values profiled to data (fit with mu fixed at 1)")
-    S_NP_Fit_muhat               = (2, "S + B Asimov (mu = 1) with NP values profiled to data (fit with mu floating)")
-    B_unconstrained_NP_Fit       = (3, "B only Asimov (mu = 0) with unconstrained NP values profiled to data "
+    TEMP                         = (-999, "do not generate any asimov")
+    S_NP_NOM                     = (-2, "S + B Asimov (mu = 1) with nominal NP values")
+    B_NP_NOM                     = (-1, "B only Asimov (mu = 0) with nominal NP values")
+    B_NP_FIT                     = (0, "B only Asimov (mu = 0) with NP values profiled to data (fit with mu fixed at 0)")
+    S_NP_FIT                     = (1, "S + B Asimov (mu = 1) with NP values profiled to data (fit with mu fixed at 1)")
+    S_NP_FIT_MUHAT               = (2, "S + B Asimov (mu = 1) with NP values profiled to data (fit with mu floating)")
+    B_UNCONSTR_NP_FIT            = (3, "B only Asimov (mu = 0) with unconstrained NP values profiled to data "
                                    "(fit with mu fixed at 0 and constrained NP fixed at 0)")
-    S_unconstrained_NP_Fit       = (4, "S + B Asimov (mu = 1) with unconstrained NP values profiled to data "
+    S_UNCONSTR_NP_FIT            = (4, "S + B Asimov (mu = 1) with unconstrained NP values profiled to data "
                                    "(fit with mu fixed at 1 and constrained NP fixed at 0)")
-    S_unconstrained_NP_Fit_muhat = (5, "S + B Asimov (mu = 1) with unconstrained NP values profiled to data "
+    S_UNCONSTR_NP_FIT_MUHAT      = (5, "S + B Asimov (mu = 1) with unconstrained NP values profiled to data "
                                    "(fit with mu floating and constrained NP fixed at 0)")
     
 class AsimovGenerator(AnalysisObject):

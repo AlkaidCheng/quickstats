@@ -71,6 +71,7 @@ class ExtendedModel(AbstractObject):
         self.fix_cache = fix_cache
         self.fix_multi = fix_multi
         self.interpolation_code = interpolation_code
+        self.last_fit_status = None
         if minimizer_cls is None:
             self.minimizer_cls = ExtendedMinimizer
         else:
@@ -1003,10 +1004,10 @@ class ExtendedModel(AbstractObject):
         mutable_vars = self.get_variables(WSArgument.MUTABLE)
         ws.saveSnapshot(nom_vars_name, mutable_vars)
         if not ws.getSnapshot(nom_glob_name):
-            self.stdout.info('INFO: Saving snapshot "{}"'.format(nom_glob_name))
+            self.stdout.info(f'INFO: Saving snapshot "{nom_glob_name}"')
             ws.saveSnapshot(nom_glob_name, all_globs)
         if not ws.getSnapshot(nom_nuis_name):
-            self.stdout.info('INFO: Saving snapshot "{}"'.format(nom_nuis_name))
+            self.stdout.info(f'INFO: Saving snapshot "{nom_nuis_name}"')
             ws.saveSnapshot(nom_nuis_name, all_nuis)
         
         if do_fit:
@@ -1038,8 +1039,9 @@ class ExtendedModel(AbstractObject):
                 else:
                     # unconditional mle
                     poi.setConstant(0)
-            minimizer.minimize()
-        
+            status = minimizer.minimize()
+            self.last_fit_status = status
+            
         if poi:
             if poi_val is not None:
                 poi.setVal(poi_val)
@@ -1091,12 +1093,12 @@ class ExtendedModel(AbstractObject):
                                     "workspace. The newly generated dataset will not overwrite the original "
                                     "dataset.")
             getattr(ws, "import")(asimov_data)
-            self.stdout.info(f'INFO: Generated Asimov Dataset \"{asimov_data_name}\"')
+            self.stdout.info(f'INFO: Generated Asimov Dataset "{asimov_data_name}"')
             
         if asimov_snapshot is not None:
             snapshot_name = asimov_snapshot.format(mu=pretty_value(poi_val),
                                                    mu_cond=pretty_value(poi_profile))
-            self.stdout.info('INFO: Saving snapshot "{}"'.format(snapshot_name))
+            self.stdout.info(f'INFO: Saving snapshot "{snapshot_name}"')
             ws.saveSnapshot(snapshot_name, mutable_vars)
     
         if restore_states == 0:
@@ -1108,7 +1110,7 @@ class ExtendedModel(AbstractObject):
         elif restore_states == 2:
             pass
         else:
-            raise ValueError(f"unsupported restore state option \"{restore_states}\"")
+            raise ValueError(f'unsupported restore state option "{restore_states}"')
         
         return asimov_data
     

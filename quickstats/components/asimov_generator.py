@@ -1,7 +1,7 @@
 from typing import Optional, Dict, List, Union
-from quickstats import GeneralEnum, DescriptiveEnum
-import enum
+import copy
 
+from quickstats import GeneralEnum, DescriptiveEnum
 from quickstats.components import AnalysisObject
 from quickstats.utils.common_utils import parse_config
 from quickstats.components.basics import WSArgument
@@ -140,11 +140,13 @@ class AsimovGenerator(AnalysisObject):
     def generate_standard_asimov(self, asimov_types:Optional[Union[List[AsimovType], List[int], List[str]]]=None,
                                  asimov_names:Optional[Union[List[str], str]]=None,
                                  asimov_snapshots:Optional[Union[List[str], str]]=None,
-                                 poi_scale:Optional[float]=None):
+                                 poi_scale:Optional[float]=None, do_import:bool=True):
+        single_asimov = False
         if asimov_types is None:
             asimov_types = self.DEFAULT_ASIMOV_TYPES
         if isinstance(asimov_types, (int, str, AsimovType)):
             asimov_types = [AsimovType.parse(asimov_types)]
+            single_asimov = True
         else:
             asimov_types = [AsimovType.parse(atype) for atype in asimov_types]
         if asimov_names is not None:
@@ -159,9 +161,10 @@ class AsimovGenerator(AnalysisObject):
             poi_scale = 1.0
         poi_name = self.poi.GetName()
         self.save_snapshot("temp", WSArgument.MUTABLE)
+        asimov_datasets = []
         for i, asimov_type in enumerate(asimov_types):
             self.load_snapshot("temp")
-            kwargs = self.ASIMOV_SETTINGS[asimov_type]
+            kwargs = copy.deepcopy(self.ASIMOV_SETTINGS[asimov_type])
             if kwargs is None:
                 continue
             kwargs['poi_name'] = poi_name
@@ -174,4 +177,9 @@ class AsimovGenerator(AnalysisObject):
                 kwargs['asimov_snapshot'] = asimov_snapshots[i]
             kwargs['minimizer_options'] = self.minimizer_options
             kwargs['nll_options'] = self.nll_commands
-            self.model.generate_asimov(**kwargs)
+            kwargs['do_import'] = do_import
+            asimov_dataset = self.model.generate_asimov(**kwargs)
+            asimov_datasets.append(asimov_dataset)
+        if single_asimov:
+            return asimov_datasets[0]
+        return asimov_datasets

@@ -38,6 +38,7 @@ class AnalysisObject(AbstractObject):
                 "ws_name"           : ws_name,
                 "mc_name"           : mc_name,
                 "data_name"         : data_name,
+                "snapshot_name"     : snapshot_name,
                 "binned_likelihood" : binned_likelihood,
                 "fix_cache"         : fix_cache,
                 "fix_multi"         : fix_multi

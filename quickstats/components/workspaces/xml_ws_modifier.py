@@ -346,8 +346,7 @@ class XMLWSModifier(XMLWSBase):
             outdir  = os.path.dirname(outfile)
             if outdir and (not os.path.exists(outdir)):
                 os.makedirs(outdir)
-            from pdb import set_trace
-            set_trace()
+
             ws_final.writeToFile(outfile, True)
             self.stdout.info(f"INFO: Saved output workspace as \"{outfile}\".")
         self.stdout.info(f"INFO: Total time taken: {t.interval:.3f}s")

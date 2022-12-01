@@ -270,7 +270,7 @@ class ExtendedModel(AbstractObject):
         if self.data_name is None:
             data_names = [i.GetName() for i in ws.allData()]
             if not data_names:
-                raise RuntimeError(f"no datasets found in the workspace: {ws_name}")
+                raise RuntimeError(f"no datasets found in the workspace: {ws.GetName()}")
             self.data_name = data_names[0]
         data = ws.data(self.data_name)
         # in case there is a bug in hash map

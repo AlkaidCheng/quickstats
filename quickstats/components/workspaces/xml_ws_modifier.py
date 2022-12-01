@@ -92,7 +92,7 @@ class XMLWSModifier(XMLWSBase):
             "snapshot_pois"      : source.pop("snapshot_pois", []),
             "snapshot_all"       : source.pop("snapshot_all", []),
             "snapshot_list"      : source.pop("snapshot_list", []),
-            "dataset_list"       : source.pop("dataset_list", []),
+            "dataset_list"       : source.pop("dataset_list", None),
             "fix_parameters"     : source.pop("fix_parameters", None),
             "profile_parameters" : source.pop("profile_parameters", None),
             "strict"             : source.pop("strict", True)
@@ -168,7 +168,7 @@ class XMLWSModifier(XMLWSBase):
             'snapshot_pois'    : self._get_node_attrib(root, "SnapshotPOI", required=False, default=[], dtype="str_list"),
             'snapshot_all'     : self._get_node_attrib(root, "SnapshotAll", required=False, default=[], dtype="str_list"),
             'snapshot_list'    : self._get_node_attrib(root, "SnapshotList", required=False, default=[], dtype="str_list"),
-            'dataset_list'     : self._get_node_attrib(root, "DatasetList", required=False, default=[], dtype="str_list"),
+            'dataset_list'     : self._get_node_attrib(root, "DatasetList", required=False, default=None, dtype="str_list"),
             "fix_parameters"     : self._get_node_attrib(root, "FixParameters", required=False, default=None),
             "profile_parameters" : self._get_node_attrib(root, "ProfileParameters", required=False, default=None),
             'strict'           : self._get_node_attrib(root, "Strict", required=False, default="true", dtype="bool")

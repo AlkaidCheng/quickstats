@@ -727,7 +727,7 @@ class XMLWSCombiner(XMLWSBase):
                     poi.setConstant(True)
                 else:
                     poi.setRange(poi_min, poi_max)
-                    if (poi_value > poi_min) and (poi_value < poi_max):
+                    if (poi_value is not None) and ((poi_value > poi_min) and (poi_value < poi_max)):
                         poi.setVal(poi_value)
                 pois.add(poi)
             else:

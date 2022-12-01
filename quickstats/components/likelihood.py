@@ -53,6 +53,39 @@ class Likelihood(AnalysisObject):
                 if poi_name not in poi_val:
                     poi_val[poi_name] = poi.getVal()
         return poi_val
+    
+    @staticmethod
+    def get_combined_fit_result(uncond_fit_result:Dict, cond_fit_result:Dict):
+        combined_fit_result = {}
+        nll_uncond = uncond_fit_result['nll']
+        nll_cond = cond_fit_result['nll']
+        pnll = nll_cond - nll_uncond
+        qmu  = 2 * pnll
+        combined_fit_result['pnll'] = pnll
+        combined_fit_result['qmu']  = qmu
+        poi_val = cond_fit_result['mu']
+        if (qmu >= 0):
+            ndof = len(poi_val)
+            if ndof == 1:
+                # ndof = 1 case
+                poi_name = list(poi_val)[0]
+                x0 = poi_val[poi_name]
+                significance = math.sqrt(qmu)
+                pvalue = 1 - ROOT.Math.normal_cdf(significance, 1, x0)
+            else:
+                x0 = list(set(poi_val.values()))
+                if len(x0) > 1:
+                    combined_fit_result['significance'] = None
+                    combined_fit_result['pvalue'] = None
+                else:
+                    pvalue = ROOT.Math.chisquared_cdf_c(qmu, ndof, x0[0])
+                    significance = ROOT.RooStats.PValueToSignificance(pvalue)
+            combined_fit_result['significance'] = significance
+            combined_fit_result['pvalue'] = pvalue
+        else:
+            combined_fit_result['significance'] = None
+            combined_fit_result['pvalue'] = None
+        return combined_fit_result
         
     def nll_fit(self, poi_val:Optional[Union[Dict[str, float], float]]=None,
                 mode:Union[int, FitMode]=FitMode.COND,

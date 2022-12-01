@@ -136,7 +136,7 @@ class AnalysisObject(AbstractObject):
         else:
             self.poi = self.model.get_poi(poi_name)
             if poi_name is not None:
-                self.stdout.info('INFO: POI set to "{}"'.format(poi_name))            
+                self.stdout.info(f'INFO: POI set to "{poi_name}"')
         
     def setup_model(self, **kwargs):
         model = ExtendedModel(**kwargs, verbosity=self.stdout.verbosity)
@@ -217,7 +217,7 @@ class AnalysisObject(AbstractObject):
     def set_data(self, data_name:str='combData'):
         data = self.model.workspace.data(data_name)
         if not data:
-            raise RuntimeError(f"workspace does not contain the dataset \"{data_name}\"")
+            raise RuntimeError(f'workspace does not contain the dataset "{data_name}"')
         self.minimizer.set_data(data)
         self.model._data = data
         
@@ -238,10 +238,10 @@ class AnalysisObject(AbstractObject):
         if snapshot_name is not None:
             snapshot = self.model.workspace.getSnapshot(snapshot_name)
             if (not snapshot) and ('0x(nil)' in snapshot.__repr__()):
-                self.stdout.warning(f"WARNING: Snapshot \"{snapshot_name}\" does not exist.")
+                self.stdout.warning(f'WARNING: Snapshot "{snapshot_name}" does not exist.')
             else:
                 self.model.workspace.loadSnapshot(snapshot_name)
-                self.stdout.debug(f"DEBUG: Loaded snapshot \"{snapshot_name}\"")
+                self.stdout.debug(f'DEBUG: Loaded snapshot "{snapshot_name}"')
                 
     def restore_snapshot(self):
         self.load_snapshot(self.kCurrentSnapshotName)
@@ -258,8 +258,8 @@ class AnalysisObject(AbstractObject):
                 if isinstance(variables, (str, WSArgument)):
                     variables = self.get_variables(variables)
                 self.model.workspace.saveSnapshot(snapshot_name, variables)
-            self.stdout.debug(f"DEBUG: Saved snapshot \"{snapshot_name}\"")
+            self.stdout.debug(f'DEBUG: Saved snapshot "{snapshot_name}"')
         
-    def save(self, fname:str, recreate:bool=True, rebuild:bool=True):
-        self.model.save(fname, recreate=recreate, rebuild=rebuild)
-        self.stdout.info(f"INFO: Saved workspace file as `{fname}`")
+    def save(self, filename:str, recreate:bool=True, rebuild:bool=True):
+        self.model.save(filename, recreate=recreate, rebuild=rebuild)
+        self.stdout.info(f'INFO: Saved workspace file as "{filename}"')

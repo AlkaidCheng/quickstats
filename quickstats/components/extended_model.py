@@ -1160,7 +1160,9 @@ class ExtendedModel(AbstractObject):
         
         return toys
     
-    def save(self, fname:str, recreate:bool=True, rebuild:bool=True):
+    def save(self, fname:str, recreate:bool=True, rebuild:bool=True,
+             keep_snapshots:Optional[List[str]]=None,
+             keep_datasets:Optional[List[str]]=None):
         """
         # buggy, model config is messed up
         new_ws = ROOT.RooWorkspace(self.workspace)
@@ -1175,8 +1177,15 @@ class ExtendedModel(AbstractObject):
                 self.stdout.warning("WARNING: Saving of snapshots not supported with ROOT version < 6.26.0. "
                                     "No snapshots will be saved in the rebuilt workspace.")
                 snapshots = []
-            modifier = XMLWSModifier({"data_name": None, "snapshot": snapshots}, verbosity="ERROR")
-            modifier.create_modified_workspace(self.workspace, fname, import_class_code=False)
+            config = {"data_name": None}
+            if keep_snapshots is not None:
+                config["snapshot_list"] = keep_snapshots
+            if keep_datasets is not None:
+                config["dataset_list"] = keep_datasets
+            modifier = XMLWSModifier(config, verbosity="ERROR")
+            modifier.create_modified_workspace(self.workspace, fname,
+                                               import_class_code=False,
+                                               recreate=recreate)
         else:
             self.workspace.writeToFile(fname, recreate)
     

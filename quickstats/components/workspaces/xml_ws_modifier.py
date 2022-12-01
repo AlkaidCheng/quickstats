@@ -91,7 +91,8 @@ class XMLWSModifier(XMLWSBase):
             "snapshot_globs"     : source.pop("snapshot_globs", []),
             "snapshot_pois"      : source.pop("snapshot_pois", []),
             "snapshot_all"       : source.pop("snapshot_all", []),
-            "snapshot"           : source.pop("snapshot", []),
+            "snapshot_list"      : source.pop("snapshot_list", []),
+            "dataset_list"       : source.pop("dataset_list", []),
             "fix_parameters"     : source.pop("fix_parameters", None),
             "profile_parameters" : source.pop("profile_parameters", None),
             "strict"             : source.pop("strict", True)
@@ -166,6 +167,8 @@ class XMLWSModifier(XMLWSBase):
             'snapshot_globs'   : self._get_node_attrib(root, "SnapshotGO", required=False, default=[], dtype="str_list"),
             'snapshot_pois'    : self._get_node_attrib(root, "SnapshotPOI", required=False, default=[], dtype="str_list"),
             'snapshot_all'     : self._get_node_attrib(root, "SnapshotAll", required=False, default=[], dtype="str_list"),
+            'snapshot_list'    : self._get_node_attrib(root, "SnapshotList", required=False, default=[], dtype="str_list"),
+            'dataset_list'     : self._get_node_attrib(root, "DatasetList", required=False, default=[], dtype="str_list"),
             "fix_parameters"     : self._get_node_attrib(root, "FixParameters", required=False, default=None),
             "profile_parameters" : self._get_node_attrib(root, "ProfileParameters", required=False, default=None),
             'strict'           : self._get_node_attrib(root, "Strict", required=False, default="true", dtype="bool")
@@ -266,7 +269,7 @@ class XMLWSModifier(XMLWSBase):
             raise RuntimeError("model config is renamed more than once")
     
     def create_modified_workspace(self, infile:Optional[str]=None, outfile:Optional[str]=None,
-                                  import_class_code:bool=True):
+                                  import_class_code:bool=True, recreate:bool=True):
         with Timer() as t:
             self.sanity_check()
             # override path to the input workspace
@@ -302,9 +305,10 @@ class XMLWSModifier(XMLWSBase):
             # nothing is done
             if not flag:
                 self.stdout.info("INFO: No new objects are defined.")
-
+            
+            dataset_list = self.config['dataset_list']
             # need to import datasets first so the variables are also imported into the workspace
-            self.import_datasets(ws_orig, ws_tmp)
+            self.import_datasets(ws_orig, ws_tmp, dataset_list)
 
             title_str = format_delimiter_enclosed_text("Step 3: Rename variables", "-")
             self.stdout.info(title_str)
@@ -322,7 +326,7 @@ class XMLWSModifier(XMLWSBase):
                 ws_final = ROOT.RooWorkspace(ws_name)
                 sim_pdf = self.remake_simultaneous_pdf(mc_orig, ws_tmp)
                 self.import_object(ws_final, sim_pdf)
-                self.import_datasets(ws_orig, ws_final)
+                self.import_datasets(ws_orig, ws_final, dataset_list)
             else:
                 ws_final = ws_tmp        
 
@@ -347,8 +351,8 @@ class XMLWSModifier(XMLWSBase):
             if outdir and (not os.path.exists(outdir)):
                 os.makedirs(outdir)
 
-            ws_final.writeToFile(outfile, True)
-            self.stdout.info(f"INFO: Saved output workspace as \"{outfile}\".")
+            ws_final.writeToFile(outfile, recreate)
+            self.stdout.info(f'INFO: Saved output workspace as "{outfile}".')
         self.stdout.info(f"INFO: Total time taken: {t.interval:.3f}s")
     
     def post_process_workspace(self, ws:ROOT.RooWorkspace):
@@ -466,7 +470,7 @@ class XMLWSModifier(XMLWSBase):
             self.copy_snapshot_variables(old_ws, old_mc, new_ws, new_mc, vars_snapshot_name,
                                          WSArgument.CORE, rename_map)
         # any variables
-        vars_snapshot_names = self.config['snapshot']
+        vars_snapshot_names = self.config['snapshot_list']
         for vars_snapshot_name in vars_snapshot_names:
             self.copy_snapshot_variables(old_ws, old_mc, new_ws, new_mc, vars_snapshot_name,
                                          None, rename_map)
@@ -650,8 +654,17 @@ class XMLWSModifier(XMLWSBase):
                 rename_table = "\n".join(self.get_name_mapping_str_arrays(rename_map))
                 self.stdout.info(rename_table)                
         
-    def import_datasets(self, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace):
-        datasets = old_ws.allData()
+    def import_datasets(self, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace,
+                        dataset_names:Optional[List[str]]=None):
+        if dataset_names is None:
+            datasets = old_ws.allData()
+        else:
+            datasets = []
+            for dataset_name in dataset_names:
+                dataset = old_ws.data(dataset_name)
+                if not dataset:
+                    raise RuntimeError(f"dataset {dataset_name} does not exist in the original workspace")
+                datasets.append(dataset)
         for dataset in datasets:
             getattr(new_ws, "import")(dataset)
             self.stdout.info(f"INFO: Imported dataset \"{dataset.GetName()}\".")

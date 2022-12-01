@@ -132,6 +132,14 @@ class Likelihood(AnalysisObject):
                 "uncond": snapshot_name,
                 "cond"  : snapshot_name
             }
+        if "uncond" not in snapshot_name:
+            snapshot_name["uncond"] = self.kCurrentSnapshotName
+            self.stdout.info(f'INFO: No snapshot given for unconditional fit. The snapshot "{self.kCurrentSnapshotName}" '
+                             'will be used by default')
+        if "cond" not in snapshot_name:
+            snapshot_name["cond"] = self.kCurrentSnapshotName
+            self.stdout.info(f'INFO: No snapshot given for conditional fit. The snapshot "{self.kCurrentSnapshotName}" '
+                             'will be used by default')
         if set(snapshot_name.keys()) != set(["uncond", "cond"]):
             raise ValueError('when snapshot name is given as a dictionary, it must be of the '
             'form {"cond": <conditional_fit_snapshot>, "uncond": <unconditional_fit_snapshot>}')

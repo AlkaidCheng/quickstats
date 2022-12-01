@@ -346,6 +346,8 @@ class XMLWSModifier(XMLWSBase):
             outdir  = os.path.dirname(outfile)
             if outdir and (not os.path.exists(outdir)):
                 os.makedirs(outdir)
+            from pdb import set_trace
+            set_trace()
             ws_final.writeToFile(outfile, True)
             self.stdout.info(f"INFO: Saved output workspace as \"{outfile}\".")
         self.stdout.info(f"INFO: Total time taken: {t.interval:.3f}s")
@@ -421,7 +423,8 @@ class XMLWSModifier(XMLWSBase):
                 renamed_variables_new.add(_new_variable)
         variables.remove(renamed_variables_old)
         variables.add(renamed_variables_new)
-        new_ws.saveSnapshot(snapshot_name, variables)
+        # important: the third argument decide whether to take values from the argset or from the workspace
+        new_ws.saveSnapshot(snapshot_name, variables, True)
         
     def get_variables(self, mc:ROOT.RooStats.ModelConfig, variable_type:Union[WSArgument, str]):
         _variable_type = WSArgument.parse(variable_type)
@@ -467,7 +470,7 @@ class XMLWSModifier(XMLWSBase):
         vars_snapshot_names = self.config['snapshot']
         for vars_snapshot_name in vars_snapshot_names:
             self.copy_snapshot_variables(old_ws, old_mc, new_ws, new_mc, vars_snapshot_name,
-                                         None, rename_map)            
+                                         None, rename_map)
         
     def create_model_config(self, old_mc:ROOT.RooStats.ModelConfig, new_ws:ROOT.RooWorkspace,
                             rename_map:Optional[Dict]=None):

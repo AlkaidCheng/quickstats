@@ -346,6 +346,7 @@ class XMLWSModifier(XMLWSBase):
             outdir  = os.path.dirname(outfile)
             if outdir and (not os.path.exists(outdir)):
                 os.makedirs(outdir)
+
             ws_final.writeToFile(outfile, True)
             self.stdout.info(f"INFO: Saved output workspace as \"{outfile}\".")
         self.stdout.info(f"INFO: Total time taken: {t.interval:.3f}s")
@@ -389,14 +390,15 @@ class XMLWSModifier(XMLWSBase):
                                 new_ws:ROOT.RooWorkspace, new_mc:ROOT.RooStats.ModelConfig,
                                 snapshot_name:str, variable_type:Optional[Union[WSArgument, str]]=None,
                                 rename_map:Optional[Dict]=None):
-        snapshot = old_ws.loadSnapshot(snapshot_name)
+        snapshot = old_ws.getSnapshot(snapshot_name)
         if not snapshot:
             self.stdout.warning(f"WARNING: Snapshot {snapshot_name} not found in the original workspace")
-        # get variables from orginal workspace
+        # get variables from orginal workspace, make sure to make a clone
         if variable_type is None:
-            variables = old_ws.getSnapshot(snapshot_name)
+            variables = snapshot.Clone()
         else:
-            variables = self.get_variables(old_mc, variable_type)
+            target_variables = self.get_variables(old_mc, variable_type)
+            variables = snapshot.Clone().selectCommon(target_variables)
         if rename_map is None:
             rename_map = {}
         self.stdout.info(f"INFO: Copying snapshot \"{snapshot_name}\" from the original workspace "
@@ -420,7 +422,8 @@ class XMLWSModifier(XMLWSBase):
                 renamed_variables_new.add(_new_variable)
         variables.remove(renamed_variables_old)
         variables.add(renamed_variables_new)
-        new_ws.saveSnapshot(snapshot_name, variables)
+        # important: the third argument decide whether to take values from the argset or from the workspace
+        new_ws.saveSnapshot(snapshot_name, variables, True)
         
     def get_variables(self, mc:ROOT.RooStats.ModelConfig, variable_type:Union[WSArgument, str]):
         _variable_type = WSArgument.parse(variable_type)
@@ -466,7 +469,7 @@ class XMLWSModifier(XMLWSBase):
         vars_snapshot_names = self.config['snapshot']
         for vars_snapshot_name in vars_snapshot_names:
             self.copy_snapshot_variables(old_ws, old_mc, new_ws, new_mc, vars_snapshot_name,
-                                         None, rename_map)            
+                                         None, rename_map)
         
     def create_model_config(self, old_mc:ROOT.RooStats.ModelConfig, new_ws:ROOT.RooWorkspace,
                             rename_map:Optional[Dict]=None):

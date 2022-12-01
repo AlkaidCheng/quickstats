@@ -226,9 +226,13 @@ class ExtendedMinimizer(AbstractObject):
             self.minimizer.setProfile(self.config['timer'])
             self.minimizer.setStrategy(self.config['strategy'])
             self.minimizer.setEps(self.config['eps'])
-            
-            if self.config['max_calls'] != -1:
+            # https://root.cern/doc/master/VariableMetricBuilder_8cxx_source.html
+            if self.config['max_calls'] != -1: 
                 self.minimizer.setMaxFunctionCalls(self.config['max_calls'])
+            else:
+                max_calls = 5000 * self.pdf.getVariables().getSize()
+                self.minimizer.setMaxFunctionCalls(max_calls)
+                
             if self.config['max_iters'] != -1:
                 self.minimizer.setMaxIterations(self.config['max_iters'])
     

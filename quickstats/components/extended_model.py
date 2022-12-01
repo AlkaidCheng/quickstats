@@ -270,7 +270,7 @@ class ExtendedModel(AbstractObject):
         if self.data_name is None:
             data_names = [i.GetName() for i in ws.allData()]
             if not data_names:
-                raise RuntimeError(f"no datasets found in the workspace: {ws_name}")
+                raise RuntimeError(f"no datasets found in the workspace: {ws.GetName()}")
             self.data_name = data_names[0]
         data = ws.data(self.data_name)
         # in case there is a bug in hash map
@@ -1160,12 +1160,29 @@ class ExtendedModel(AbstractObject):
         
         return toys
     
-    def save(self, fname:str, recreate:bool=True, rebuild:bool=True):
+    def save(self, filename:str, recreate:bool=True, rebuild:bool=True,
+             keep_snapshots:Optional[List[str]]=None,
+             keep_datasets:Optional[List[str]]=None):
+        """Save the current workspace as a ROOT file.
+        
+        Parameters:
+        ---------------------------------------------
+        filename: str
+            Name of the output ROOT file.
+        recreate: bool, default = True
+            Recreate the output file if exists.
+        rebuild: bool, default = True
+            Rebuild the workspace from scratch.
+        keep_snapshots: (optional) list of str
+            Snapshots to keep. If not specified, all snapshots will be kept.
+        keep_datasets: (optional) list of str
+            Datasets to keep. If not specified, all datasets will be kept.
         """
+        
         # buggy, model config is messed up
-        new_ws = ROOT.RooWorkspace(self.workspace)
-        new_ws.writeToFile(fname, recreate)
-        """
+        # new_ws = ROOT.RooWorkspace(self.workspace)
+        # new_ws.writeToFile(filename, recreate)
+
         # rebuild the entire workspace
         if rebuild:
             from quickstats.components.workspaces import XMLWSModifier
@@ -1175,10 +1192,17 @@ class ExtendedModel(AbstractObject):
                 self.stdout.warning("WARNING: Saving of snapshots not supported with ROOT version < 6.26.0. "
                                     "No snapshots will be saved in the rebuilt workspace.")
                 snapshots = []
-            modifier = XMLWSModifier({"data_name": None, "snapshot": snapshots}, verbosity="ERROR")
-            modifier.create_modified_workspace(self.workspace, fname, import_class_code=False)
+            config = {"data_name": None}
+            if keep_snapshots is not None:
+                config["snapshot_list"] = keep_snapshots
+            if keep_datasets is not None:
+                config["dataset_list"] = keep_datasets
+            modifier = XMLWSModifier(config, verbosity="ERROR")
+            modifier.create_modified_workspace(self.workspace, filename,
+                                               import_class_code=False,
+                                               recreate=recreate)
         else:
-            self.workspace.writeToFile(fname, recreate)
+            self.workspace.writeToFile(filename, recreate)
     
     @semistaticmethod
     def load_ws(self, fname:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None):

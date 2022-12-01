@@ -53,11 +53,69 @@ class Likelihood(AnalysisObject):
                 if poi_name not in poi_val:
                     poi_val[poi_name] = poi.getVal()
         return poi_val
+    
+    @staticmethod
+    def get_combined_fit_result(uncond_fit_result:Dict, cond_fit_result:Dict):
+        combined_fit_result = {}
+        nll_uncond = uncond_fit_result['nll']
+        nll_cond = cond_fit_result['nll']
+        pnll = nll_cond - nll_uncond
+        qmu  = 2 * pnll
+        combined_fit_result['pnll'] = pnll
+        combined_fit_result['qmu']  = qmu
+        poi_val = cond_fit_result['mu']
+        if (qmu >= 0):
+            ndof = len(poi_val)
+            if ndof == 1:
+                # ndof = 1 case
+                poi_name = list(poi_val)[0]
+                x0 = poi_val[poi_name]
+                significance = math.sqrt(qmu)
+                pvalue = 1 - ROOT.Math.normal_cdf(significance, 1, x0)
+            else:
+                x0 = list(set(poi_val.values()))
+                if len(x0) > 1:
+                    combined_fit_result['significance'] = None
+                    combined_fit_result['pvalue'] = None
+                else:
+                    pvalue = ROOT.Math.chisquared_cdf_c(qmu, ndof, x0[0])
+                    significance = ROOT.RooStats.PValueToSignificance(pvalue)
+            combined_fit_result['significance'] = significance
+            combined_fit_result['pvalue'] = pvalue
+        else:
+            combined_fit_result['significance'] = None
+            combined_fit_result['pvalue'] = None
+        return combined_fit_result
         
     def nll_fit(self, poi_val:Optional[Union[Dict[str, float], float]]=None,
-                mode:Union[int, FitMode]=FitMode.COND,
+                mode:Union[int, str, FitMode]="uncond",
                 snapshot_name:Optional[str]=AnalysisObject.kCurrentSnapshotName,
                 do_minos:bool=False):
+        """
+        Perform a fit based on the Maximum Likelihood Estimate (MLE). In particular,
+        the negative log-likelihood (NLL) is minimized.
+        
+        Parameters
+        ----------------------------------------------------------------------------
+        poi_val: (optional) float or dictionary of float
+            Value(s) of parameter(s) of interest when performing a conditional MLE fit.
+            If value is a float, then all parameters of interest will be assigned the given value.
+            If value is a dictionary, it represents a map between the parameter name and the assigned value.
+            Any missing parameter name will be assigned its current value (as in the snapshot).
+        mode: int, str or FitMode, default = "uncond"
+            Evaluation mode. Choose from:
+                0 or "hybrid"  : Evaluate unconditional + conditional NLL
+                1 or "uncond"  : Evaluate unconditional NLL (globally minimized NLL)
+                2 or "cond"    : Evaluate conditional NLL (NLL minimized at fixed mu values)
+                3 or "nominal" : Evaluate post-fit NLL (POI states remain as is)
+                4 or "nofit"   : Evaluate pre-fit NLL (No fit performed)
+        snapshot_name: (Optional) str or dictionary, default=AnalysisObject.kCurrentSnapshotName
+            Name of snapshot to load before fitting. If value is a dictionary, it must be of the
+            form {"cond": <conditional_fit_snapshot>, "uncond": <unconditional_fit_snapshot>} and
+            can only be used if evaluation mode = "hybrid".
+        do_minos: bool, default = False
+            Evalate minos error for all parameters of interest.
+        """
         mode = FitMode.parse(mode)
         if not isinstance(self.poi, ROOT.RooArgSet):
             pois = ROOT.RooArgSet(self.poi)
@@ -66,9 +124,27 @@ class Likelihood(AnalysisObject):
             
         if snapshot_name is None:
             self.save_snapshot(self.kTempSnapshotName, WSArgument.MUTABLE)
-            snapshot_name = self.kTempSnapshotName            
+            snapshot_name = self.kTempSnapshotName
+        if isinstance(snapshot_name, dict) and (mode != FitMode.HYBRID):
+            raise ValueError('snapshot name is allowed to be a dictionary only when hybrid evaluation mode is used')
+        if isinstance(snapshot_name, str):
+            snapshot_name = {
+                "uncond": snapshot_name,
+                "cond"  : snapshot_name
+            }
+        if "uncond" not in snapshot_name:
+            snapshot_name["uncond"] = self.kCurrentSnapshotName
+            self.stdout.info(f'INFO: No snapshot given for unconditional fit. The snapshot "{self.kCurrentSnapshotName}" '
+                             'will be used by default')
+        if "cond" not in snapshot_name:
+            snapshot_name["cond"] = self.kCurrentSnapshotName
+            self.stdout.info(f'INFO: No snapshot given for conditional fit. The snapshot "{self.kCurrentSnapshotName}" '
+                             'will be used by default')
+        if set(snapshot_name.keys()) != set(["uncond", "cond"]):
+            raise ValueError('when snapshot name is given as a dictionary, it must be of the '
+            'form {"cond": <conditional_fit_snapshot>, "uncond": <unconditional_fit_snapshot>}')
         
-        self.load_snapshot(snapshot_name)
+        self.load_snapshot(snapshot_name["cond"])
         poi_val = self._parse_poi_val(pois, poi_val)
         
         nll_uncond = None
@@ -90,7 +166,7 @@ class Likelihood(AnalysisObject):
         # no poi fit
         if mode == FitMode.NOMINAL:
             # restore initial parameter values after each fit
-            self.load_snapshot(snapshot_name)
+            self.load_snapshot(snapshot_name["cond"])
             if len(pois) > 0:
                 # fix other pois if they are not studied
                 for poi in self.model.pois:
@@ -108,7 +184,7 @@ class Likelihood(AnalysisObject):
         # unconditional nll
         if mode in [FitMode.HYBRID, FitMode.UNCOND, FitMode.NOFIT]:
             # restore initial parameter values after each fit
-            self.load_snapshot(snapshot_name)
+            self.load_snapshot(snapshot_name["uncond"])
             # fix other pois if they are not studied
             for poi in self.model.pois:
                 poi.setConstant(1)
@@ -132,7 +208,7 @@ class Likelihood(AnalysisObject):
         # conditional nll
         if mode in [FitMode.HYBRID, FitMode.COND]:
             # restore initial parameter values after each fit
-            self.load_snapshot(snapshot_name)
+            self.load_snapshot(snapshot_name["cond"])
             # fix other pois if they are not studied
             for poi in self.model.pois:
                 poi.setConstant(1)
@@ -231,20 +307,26 @@ class Likelihood(AnalysisObject):
         return fit_result
         
     def evaluate_nll(self, poi_val:Optional[Union[Dict[str, float], float]]=None,
-                     mode:Union[int, FitMode]=FitMode.COND, snapshot_name:Optional[str]="currentSnapshot"):
-        """Evalute post-fit NLL value
+                     mode:Union[int, str, FitMode]="uncond",
+                     snapshot_name:Optional[str]=AnalysisObject.kCurrentSnapshotName):
+        """
+        Evalute post-fit NLL value
         
-        Arguments:
-            poi_val: (Optional) float
-                Value of parameter of interest during fit. If not specified, the original value is used.
-            mode: int
-                Evaluation mode. Choose from:
-                    0: Evaluate nll_mu - nll_muhat
-                    1: Evaluate unconditional NLL (nll_muhat)
-                    2: Evaluate conditional NLL (nll_mu)
-                    3: Evaluate post-fit NLL (POI state remain as is)
-            snapshot_name: (Optional) str
-                Name of snapshot to load before fitting.
+        Parameters
+        ------------------------------------------------------------------------------
+        poi_val: (optional) float or dictionary of float
+            Value(s) of parameter(s) of interest when performing a conditional MLE fit.
+            If value is a float, then all parameters of interest will be assigned the given value.
+            If value is a dictionary, it represents a map between the parameter name and the assigned value.
+            Any missing parameter name will be assigned its current value (as in the snapshot).
+        mode: int, str or FitMode, default = "uncond"
+            Evaluation mode. Choose from:
+                0: Evaluate nll_mu - nll_muhat
+                1: Evaluate unconditional NLL (nll_muhat)
+                2: Evaluate conditional NLL (nll_mu)
+                3: Evaluate post-fit NLL (POI state remain as is)
+        snapshot_name: (Optional) str, default=AnalysisObject.kCurrentSnapshotName
+            Name of snapshot to load before fitting.
         """
         fit_result = self.nll_fit(poi_val=poi_val, mode=mode, snapshot_name=snapshot_name)
         mode = FitMode.parse(mode)

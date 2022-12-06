@@ -391,7 +391,31 @@ class XMLWSModifier(XMLWSBase):
                                        minimizer_config=self.minimizer_config)
         for attributes in self.actions['asimov']:
             asimov_handler.generate_single_asimov(attributes)
-        
+            
+    def copy_variables(self, variables:ROOT.RooArgSet, new_ws:ROOT.RooWorkspace, rename_map:Optional[Dict]=None):
+        if rename_map is None:
+            rename_map = {}
+        renamed_variables_old = ROOT.RooArgSet()
+        renamed_variables_new = ROOT.RooArgSet()
+        for variable in variables:
+            name = variable.GetName()
+            if name in rename_map:
+                new_name = rename_map[name]
+                # note only renaming of RooRealVar instance will be considered
+                new_variable = new_ws.var(new_name)
+                if not new_variable:
+                    self.stdout.warning(f'WARNING: The argset variable "{name}" not found in the new workspace. Skipped.')
+                # avoid modifying the original value
+                _new_variable = new_variable.Clone()
+                _new_variable.setVal(variable.getVal())
+                _new_variable.setRange(variable.getMin(), variable.getMax())
+                _new_variable.setConstant(variable.isConstant())
+                _new_variable.setError(variable.getError())
+                renamed_variables_old.add(variable)
+                renamed_variables_new.add(_new_variable)
+        variables.remove(renamed_variables_old)
+        variables.add(renamed_variables_new)
+                               
     def copy_snapshot_variables(self, old_ws:ROOT.RooWorkspace, old_mc:ROOT.RooStats.ModelConfig,
                                 new_ws:ROOT.RooWorkspace, new_mc:ROOT.RooStats.ModelConfig,
                                 snapshot_name:str, variable_type:Optional[Union[WSArgument, str]]=None,
@@ -409,25 +433,7 @@ class XMLWSModifier(XMLWSBase):
             rename_map = {}
         self.stdout.info(f"INFO: Copying snapshot \"{snapshot_name}\" from the original workspace "
                          "to the new workspace")
-        renamed_variables_old = ROOT.RooArgSet()
-        renamed_variables_new = ROOT.RooArgSet()
-        for variable in variables:
-            name = variable.GetName()
-            if name in rename_map:
-                new_name = rename_map[name]
-                new_variable = new_ws.var(name)
-                if not new_variable:
-                    self.stdout.warning(f"WARNING: The snapshot variable \"{name}\" not found in the new workspace. Skipped.")
-                # avoid modifying the original value
-                _new_variable = new_variable.Clone()
-                _new_variable.setVal(variable.getVal())
-                _new_variable.setRange(variable.getMin(), variable.getMax())
-                _new_variable.setConstant(variable.isConstant())
-                _new_variable.setError(variable.getError())
-                renamed_variables_old.add(variable)
-                renamed_variables_new.add(_new_variable)
-        variables.remove(renamed_variables_old)
-        variables.add(renamed_variables_new)
+        self.copy_variables(variables, new_ws, rename_map)
         # important: the third argument decide whether to take values from the argset or from the workspace
         new_ws.saveSnapshot(snapshot_name, variables, True)
         
@@ -487,58 +493,14 @@ class XMLWSModifier(XMLWSBase):
         for generic_object in generic_objects:
             name = generic_object.GetName()
             if not name:
-                self.stdout.info(f'WARNING: Found generic object without name. The object will not be imported to the new workspace')
+                self.stdout.warning('WARNING: Found generic object without name. '
+                                    'The object will not be imported to the new workspace')
                 continue
             self.stdout.info(f'INFO: Copying generic object "{name}" from the original workspace to the new workspace"')
             variables = generic_object.Clone()
             self.copy_variables(variables, new_ws, rename_map)
             new_ws.Import(variables, name, True)
-            
-    def copy_variables(self, variables:ROOT.RooArgSet, new_ws:ROOT.RooWorkspace, rename_map:Optional[Dict]=None):
-        if rename_map is None:
-            rename_map = {}
-        renamed_variables_old = ROOT.RooArgSet()
-        renamed_variables_new = ROOT.RooArgSet()
-        for variable in variables:
-            name = variable.GetName()
-            if name in rename_map:
-                new_name = rename_map[name]
-                # note only renaming of RooRealVar instance will be considered
-                new_variable = new_ws.var(new_name)
-                if not new_variable:
-                    self.stdout.warning(f'WARNING: The argset variable "{name}" not found in the new workspace. Skipped.')
-                # avoid modifying the original value
-                _new_variable = new_variable.Clone()
-                _new_variable.setVal(variable.getVal())
-                _new_variable.setRange(variable.getMin(), variable.getMax())
-                _new_variable.setConstant(variable.isConstant())
-                _new_variable.setError(variable.getError())
-                renamed_variables_old.add(variable)
-                renamed_variables_new.add(_new_variable)
-        variables.remove(renamed_variables_old)
-        variables.add(renamed_variables_new)
-                               
-    def copy_snapshot_variables(self, old_ws:ROOT.RooWorkspace, old_mc:ROOT.RooStats.ModelConfig,
-                                new_ws:ROOT.RooWorkspace, new_mc:ROOT.RooStats.ModelConfig,
-                                snapshot_name:str, variable_type:Optional[Union[WSArgument, str]]=None,
-                                rename_map:Optional[Dict]=None):
-        snapshot = old_ws.getSnapshot(snapshot_name)
-        if not snapshot:
-            self.stdout.warning(f"WARNING: Snapshot {snapshot_name} not found in the original workspace")
-        # get variables from orginal workspace, make sure to make a clone
-        if variable_type is None:
-            variables = snapshot.Clone()
-        else:
-            target_variables = self.get_variables(old_mc, variable_type)
-            variables = snapshot.Clone().selectCommon(target_variables)
-        if rename_map is None:
-            rename_map = {}
-        self.stdout.info(f"INFO: Copying snapshot \"{snapshot_name}\" from the original workspace "
-                         "to the new workspace")
-        self.copy_variables(variables, new_ws, rename_map)
-        # important: the third argument decide whether to take values from the argset or from the workspace
-        new_ws.saveSnapshot(snapshot_name, variables, True)
-        
+ 
     def create_model_config(self, old_mc:ROOT.RooStats.ModelConfig, new_ws:ROOT.RooWorkspace,
                             rename_map:Optional[Dict]=None):
         if rename_map is None:

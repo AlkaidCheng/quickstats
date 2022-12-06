@@ -1197,7 +1197,7 @@ class ExtendedModel(AbstractObject):
                 config["snapshot_list"] = keep_snapshots
             if keep_datasets is not None:
                 config["dataset_list"] = keep_datasets
-            modifier = XMLWSModifier(config, verbosity="ERROR")
+            modifier = XMLWSModifier(config, verbosity="WARNING")
             modifier.create_modified_workspace(self.workspace, filename,
                                                import_class_code=False,
                                                recreate=recreate)

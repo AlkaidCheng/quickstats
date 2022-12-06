@@ -482,10 +482,13 @@ class XMLWSModifier(XMLWSBase):
         generic_objects = old_ws.allGenericObjects()
         # only create objects of type RooArgSet
         generic_objects = [obj for obj in generic_objects if isinstance(obj, ROOT.RooArgSet)]
-        if rename_name is None:
+        if rename_map is None:
             rename_map = {}
         for generic_object in generic_objects:
             name = generic_object.GetName()
+            if not name:
+                self.stdout.info(f'WARNING: Found generic object without name. The object will not be imported to the new workspace')
+                continue
             self.stdout.info(f'INFO: Copying generic object "{name}" from the original workspace to the new workspace"')
             variables = generic_object.Clone()
             self.copy_variables(variables, new_ws, rename_map)

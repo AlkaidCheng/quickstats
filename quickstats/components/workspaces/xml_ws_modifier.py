@@ -392,6 +392,14 @@ class XMLWSModifier(XMLWSBase):
         for attributes in self.actions['asimov']:
             asimov_handler.generate_single_asimov(attributes)
             
+    def copy_variable(self, old_variable:ROOT.RooRealVar, new_variable:ROOT.RooRealVar):
+        copied_variable = new_variable.Clone()
+        copied_variable.setVal(old_variable.getVal())
+        copied_variable.setRange(old_variable.getMin(), old_variable.getMax())
+        copied_variable.setConstant(old_variable.isConstant())
+        copied_variable.setError(old_variable.getError())
+        return copied_variable
+            
     def copy_variables(self, variables:ROOT.RooArgSet, new_ws:ROOT.RooWorkspace, rename_map:Optional[Dict]=None):
         if rename_map is None:
             rename_map = {}
@@ -406,13 +414,9 @@ class XMLWSModifier(XMLWSBase):
                 if not new_variable:
                     self.stdout.warning(f'WARNING: The argset variable "{name}" not found in the new workspace. Skipped.')
                 # avoid modifying the original value
-                _new_variable = new_variable.Clone()
-                _new_variable.setVal(variable.getVal())
-                _new_variable.setRange(variable.getMin(), variable.getMax())
-                _new_variable.setConstant(variable.isConstant())
-                _new_variable.setError(variable.getError())
+                copied_variable = self.copy_variable(variable, new_variable)
                 renamed_variables_old.add(variable)
-                renamed_variables_new.add(_new_variable)
+                renamed_variables_new.add(copied_variable)
         variables.remove(renamed_variables_old)
         variables.add(renamed_variables_new)
                                
@@ -497,9 +501,31 @@ class XMLWSModifier(XMLWSBase):
                                     'The object will not be imported to the new workspace')
                 continue
             self.stdout.info(f'INFO: Copying generic object "{name}" from the original workspace to the new workspace"')
-            variables = generic_object.Clone()
-            self.copy_variables(variables, new_ws, rename_map)
-            new_ws.Import(variables, name, True)
+            if all(isinstance(obj, ROOT.RooRealVar) for obj in generic_object):
+                argset = generic_object.Clone()
+                self.copy_variables(argset, new_ws, rename_map)
+            else:
+                argset = self.recreate_argset(generic_object, new_ws, rename_map)
+            new_ws.Import(argset, name, True)
+            
+            
+    def recreate_argset(self, argset:ROOT.RooArgSet, ws:ROOT.RooWorkspace, rename_map:Optional[Dict]=None):
+        argset_name = argset.GetName()
+        new_argset = ROOT.RooArgSet()
+        new_argset.setName(argset_name)
+        for arg in argset:
+            name = arg.GetName()
+            name = rename_map.get(name, name)
+            new_arg = ws.obj(name)
+            if not new_arg:
+                raise RuntimeError(f'WARNING: The variable "{name}" from the argset "{argset_name}" '
+                                   f'not found in the new workspace.')
+            if isinstance(new_arg, ROOT.RooRealVar):
+                copied_arg = self.copy_variable(arg, new_arg)
+                new_argset.add(copied_arg)
+            else:
+                new_argset.add(new_arg)
+        return new_argset
  
     def create_model_config(self, old_mc:ROOT.RooStats.ModelConfig, new_ws:ROOT.RooWorkspace,
                             rename_map:Optional[Dict]=None):

@@ -1,8 +1,11 @@
 from typing import Union, Optional, Dict, List, Set
 import re
 import uuid
+import fnmatch
 
 import ROOT
+
+from .string_utils import remove_whitespace
 
 def copy_attributes(source:"ROOT.RooAbsArg", target:"ROOT.RooAbsArg"):
     if source is target:
@@ -339,3 +342,158 @@ def recover_formula(formula:str):
     for i, variable in enumerate(variables):
         recovered_formula = re.sub(f"@{i}(?![0-9])", variable, recovered_formula)
     return recovered_formula
+
+def get_nuis_beta_terms(nuis_name:str, components):
+    nuis_term = None
+    beta_term = None
+    if components.size() != 2:
+        return nuis_term, beta_term
+    for component in components:
+        if component.GetName() == nuis_name:
+            nuis_term = component
+        else:
+            beta_term = component
+    return nuis_term, beta_term
+
+def get_gaus_response_variations(nuis:ROOT.RooRealVar, client:ROOT.RooAddition):
+    result = {"nominal": None, "low": None, "high": None, "type": None}
+    if not isinstance(client, ROOT.RooAddition):
+        raise ValueError("gaussian response function must be an instance of RooAddition")
+    nuis_name = nuis.GetName()
+    nominal_term, beta_term, nuis_term, resp_term = None, None, None
+    terms = client.list()
+    for term in terms:
+        if isinstance(term, ROOT.RooProduct):
+            for subterm in term.components():
+                if isinstance(subterm, ROOT.RooProduct):
+                    nuis_term, beta_term = get_nuis_beta_terms(nuis_name, subterm.components())
+                elif isinstance(subterm , ROOT.RooRealVar):
+                    resp_term = subterm
+        elif isinstance(term, ROOT.RooRealVar):
+            nominal_term = term
+    if any(term is None for term in [beta_term, nuis_term, nominal_term, resp_term]):
+        return result
+    nominal = nominal_term.getVal()
+    magnitude = resp_term.getVal()
+    beta = beta_term.getVal()
+    value = round(magnitude * beta, 8)
+    return {"nominal": nominal, "low": value, "high": value, "type": "gaus"}
+
+def get_logn_response_variations(nuis:ROOT.RooRealVar, client:ROOT.RooFormulaVar):
+    result = {"nominal": None, "low": None, "high": None, "type": None}
+    if not isinstance(client, ROOT.RooFormulaVar):
+        raise ValueError("lognormal response function must be an instance of RooFormulaVar")    
+    nuis_name = nuis.GetName()
+    formula = client.formula()
+    formula_str = formula.formulaString()
+    formula_str = remove_whitespace(formula_str)
+    if not formula_str.startswith("exp("):
+        return result
+    dependents = formula.actualDependents()
+    if dependents.size() != 2:
+        return result
+    beta_term, nuis_term, resp_term = None, None, None
+    for dependent in dependents:
+        if isinstance(dependent, ROOT.RooProduct):
+            nuis_term, beta_term = get_nuis_beta_terms(nuis_name, dependent.components())
+        elif isinstance(dependent, ROOT.RooFormulaVar):
+            resp_term = dependent
+    if any(term is None for term in [beta_term, nuis_term, resp_term]):
+        return result
+    beta = beta_term.getVal()
+    resp_formula_str = resp_term.formula().formulaString()
+    resp_formula_str = remove_whitespace(resp_formula_str)
+    if resp_formula_str == "log(1+x[0]/x[1])":
+        resp_dependents = resp_term.formula().actualDependents()
+        magnitude = resp_dependents[0].getVal()
+        value = round(magnitude * beta, 8)
+        nominal = resp_dependents[1].getVal()
+        return {"nominal": nominal, "low": value, "high": value, "type": "logn"}
+    return result
+
+def get_asym_response_variations(nuis:ROOT.RooRealVar, client):
+    if not isinstance(client, ROOT.RooStats.HistFactory.FlexibleInterpVar):
+        raise ValueError("asymmetric response function must be an instance of RooFormulaVar") 
+    low = client.low()
+    high = client.high()
+    nominal = client.nominal()
+    if (low.size() != 1) or (high.size() != 1):
+        raise RuntimeError(f'invalid low/high value format for the FlexibleInterpVar '
+                           f'intance "{client.GetName()}"')
+    return {"nominal": nominal, "low": round(low[0], 8), "high": round(high[0], 8), "type": "asym"}
+
+def get_ProcessNormalization_response_variations(nuis:ROOT.RooRealVar, client):
+    if client.ClassName() != "ProcessNormalization":
+        raise ValueError("response function must be an instance of ProcessNormalization")
+    nuis_name = nuis.GetName()
+    kappas = client.getKappa(nuis_name)
+    if not kappas:
+        raise RuntimeError(f'failed to extract magnitude for the systematic "{nuis_name}" from '
+                           f'the ProcessNormalization client "{client.GetName()}"')
+    if len(kappas) == 1:
+        return {"nominal": 1, "low":  round(kappas[0] - 1, 8), "high": round(kappas[0] - 1, 8), "type": "logn"}
+    elif len(kappas) == 2:
+        return {"nominal": 1, "low":  round(kappas[0] - 1, 8), "high": round(kappas[1] - 1, 8), "type": "asym"}
+    else:
+        raise RuntimeError(f'invalid kappa values for the systematic "{nuis_name}" from '
+                           f'the ProcessNormalization client "{client.GetName()}"')
+            
+def get_systematic_variations_from_client(nuis:ROOT.RooRealVar, client):
+    result = {"client": None, "nominal": None, "low": None, "high": None, "type": None}
+    class_name = client.ClassName()
+    nuis_name = nuis.GetName()
+    # CMS dedicated normalization response function
+    if class_name == "ProcessNormalization":
+        result["client"] = client.GetName()
+        result.update(get_ProcessNormalization_response_variations(nuis, client))
+    elif class_name == "RooProduct":
+        parent_clients = client.clients()
+        if parent_clients.size() != 1:
+            return result
+        parent_client = parent_clients[0]
+        result["client"] = parent_client.GetName()
+        parent_class_name = parent_client.ClassName()
+        if isinstance(parent_client, ROOT.RooFormulaVar):
+            result.update(get_logn_response_variations(nuis, parent_client))
+        elif isinstance(parent_client, ROOT.RooAddition):
+            result.update(get_gaus_response_variations(nuis, parent_client))
+        elif isinstance(parent_client, ROOT.RooStats.HistFactory.FlexibleInterpVar):
+            result.update(get_asym_response_variations(nuis, parent_client))
+    return result
+
+def get_systematic_variations_from_clients(nuis:ROOT.RooRealVar, constr_pdf:ROOT.RooAbsPdf):
+    constr_pdf_name = constr_pdf.GetName()
+    clients = [c for c in nuis.clients() if c.GetName() != constr_pdf_name]
+    result = {}
+    for client in clients:
+        client_result = get_systematic_variations_from_client(nuis, client)
+        client_name = client_result.pop("client")
+        if client_name is not None:
+            result[client_name] = client_result
+    return result
+
+def get_systematics_variations(nuis_set:Union[List, ROOT.RooArgSet], constr_set:Union[List, ROOT.RooArgSet],
+                               filter_name:Optional[str]=None,
+                               filter_client:Optional[str]=None,
+                               fmt:str="pandas"):
+    assert len(nuis_set) == len(constr_set)
+    result = {}
+    for nuis, constr in zip(nuis_set, constr_set):
+        nuis_name = nuis.GetName()
+        result[nuis_name] = get_systematic_variations_from_clients(nuis, constr)
+    import pandas as pd
+    data = []
+    for nuis_name, client_results in result.items():
+        for client_name, client_result in client_results.items():
+            data.append({"name": nuis_name, "client": client_name, **client_result})
+    df = pd.DataFrame(data)
+    if filter_name is not None:
+        df = df[df.apply(lambda x: fnmatch.fnmatch(x["name"], filter_name), axis=1)]
+    if filter_client is not None:
+        df = df[df.apply(lambda x: fnmatch.fnmatch(x["client"], filter_client), axis=1)]
+    if fmt.lower() == "dict":
+        df = df.set_index(["name", "client"])
+        return {level: df.xs(level).to_dict('index') for level in df.index.levels[0]}
+    if fmt.lower() == "pandas":
+        return df
+    raise ValueError(f'invalid output format "{fmt}" (choose between "dict" or "pandas")')

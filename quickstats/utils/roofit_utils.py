@@ -1,6 +1,7 @@
 from typing import Union, Optional, Dict, List, Set
 import re
 import uuid
+import fnmatch
 
 import ROOT
 
@@ -375,7 +376,7 @@ def get_gaus_response_variations(nuis:ROOT.RooRealVar, client:ROOT.RooAddition):
     nominal = nominal_term.getVal()
     magnitude = resp_term.getVal()
     beta = beta_term.getVal()
-    value = magnitude * beta
+    value = round(magnitude * beta, 8)
     return {"nominal": nominal, "low": value, "high": value, "type": "gaus"}
 
 def get_logn_response_variations(nuis:ROOT.RooRealVar, client:ROOT.RooFormulaVar):
@@ -405,7 +406,7 @@ def get_logn_response_variations(nuis:ROOT.RooRealVar, client:ROOT.RooFormulaVar
     if resp_formula_str == "log(1+x[0]/x[1])":
         resp_dependents = resp_term.formula().actualDependents()
         magnitude = resp_dependents[0].getVal()
-        value = magnitude * beta
+        value = round(magnitude * beta, 8)
         nominal = resp_dependents[1].getVal()
         return {"nominal": nominal, "low": value, "high": value, "type": "logn"}
     return result
@@ -419,7 +420,7 @@ def get_asym_response_variations(nuis:ROOT.RooRealVar, client):
     if (low.size() != 1) or (high.size() != 1):
         raise RuntimeError(f'invalid low/high value format for the FlexibleInterpVar '
                            f'intance "{client.GetName()}"')
-    return {"nominal": nominal, "low": low, "high": high, "type": "asym"}
+    return {"nominal": nominal, "low": round(low[0], 8), "high": round(high[0], 8), "type": "asym"}
 
 def get_ProcessNormalization_response_variations(nuis:ROOT.RooRealVar, client):
     if client.ClassName() != "ProcessNormalization":
@@ -430,32 +431,34 @@ def get_ProcessNormalization_response_variations(nuis:ROOT.RooRealVar, client):
         raise RuntimeError(f'failed to extract magnitude for the systematic "{nuis_name}" from '
                            f'the ProcessNormalization client "{client.GetName()}"')
     if len(kappas) == 1:
-        return {"nominal": 1, "low":  kappas[0] - 1, "high": kappas[0] - 1, "type": "logn"}
+        return {"nominal": 1, "low":  round(kappas[0] - 1, 8), "high": round(kappas[0] - 1, 8), "type": "logn"}
     elif len(kappas) == 2:
-        return {"nominal": 1, "low":  kappas[0] - 1, "high": kappas[1] - 1, "type": "asym"}
+        return {"nominal": 1, "low":  round(kappas[0] - 1, 8), "high": round(kappas[1] - 1, 8), "type": "asym"}
     else:
         raise RuntimeError(f'invalid kappa values for the systematic "{nuis_name}" from '
                            f'the ProcessNormalization client "{client.GetName()}"')
             
 def get_systematic_variations_from_client(nuis:ROOT.RooRealVar, client):
-    result = {"nominal": None, "low": None, "high": None, "type": None}
+    result = {"client": None, "nominal": None, "low": None, "high": None, "type": None}
     class_name = client.ClassName()
     nuis_name = nuis.GetName()
     # CMS dedicated normalization response function
     if class_name == "ProcessNormalization":
-        return get_ProcessNormalization_response_variations(nuis, parent_client)
+        result["client"] = client.GetName()
+        result.update(get_ProcessNormalization_response_variations(nuis, client))
     elif class_name == "RooProduct":
         parent_clients = client.clients()
         if parent_clients.size() != 1:
             return result
         parent_client = parent_clients[0]
+        result["client"] = parent_client.GetName()
         parent_class_name = parent_client.ClassName()
         if isinstance(parent_client, ROOT.RooFormulaVar):
-            return get_logn_response_variations(nuis, parent_client)
+            result.update(get_logn_response_variations(nuis, parent_client))
         elif isinstance(parent_client, ROOT.RooAddition):
-            return get_gaus_response_variations(nuis, parent_client)
+            result.update(get_gaus_response_variations(nuis, parent_client))
         elif isinstance(parent_client, ROOT.RooStats.HistFactory.FlexibleInterpVar):
-            return get_asym_response_variations(nuis, parent_client)
+            result.update(get_asym_response_variations(nuis, parent_client))
     return result
 
 def get_systematic_variations_from_clients(nuis:ROOT.RooRealVar, constr_pdf:ROOT.RooAbsPdf):
@@ -463,27 +466,34 @@ def get_systematic_variations_from_clients(nuis:ROOT.RooRealVar, constr_pdf:ROOT
     clients = [c for c in nuis.clients() if c.GetName() != constr_pdf_name]
     result = {}
     for client in clients:
-        client_name = client.GetName()
-        result[client_name] = get_systematic_variations_from_client(nuis, client)
+        client_result = get_systematic_variations_from_client(nuis, client)
+        client_name = client_result.pop("client")
+        if client_name is not None:
+            result[client_name] = client_result
     return result
 
-
 def get_systematics_variations(nuis_set:Union[List, ROOT.RooArgSet], constr_set:Union[List, ROOT.RooArgSet],
+                               filter_name:Optional[str]=None,
+                               filter_client:Optional[str]=None,
                                fmt:str="pandas"):
     assert len(nuis_set) == len(constr_set)
     result = {}
     for nuis, constr in zip(nuis_set, constr_set):
         nuis_name = nuis.GetName()
         result[nuis_name] = get_systematic_variations_from_clients(nuis, constr)
+    import pandas as pd
+    data = []
+    for nuis_name, client_results in result.items():
+        for client_name, client_result in client_results.items():
+            data.append({"name": nuis_name, "client": client_name, **client_result})
+    df = pd.DataFrame(data)
+    if filter_name is not None:
+        df = df[df.apply(lambda x: fnmatch.fnmatch(x["name"], filter_name), axis=1)]
+    if filter_client is not None:
+        df = df[df.apply(lambda x: fnmatch.fnmatch(x["client"], filter_client), axis=1)]
     if fmt.lower() == "dict":
-        return result
+        df = df.set_index(["name", "client"])
+        return {level: df.xs(level).to_dict('index') for level in df.index.levels[0]}
     if fmt.lower() == "pandas":
-        import pandas as pd
-        data = []
-        for nuis_name, client_results in result.items():
-            for client_name, client_result in client_results.items():
-                data.append({"name": nuis_name, "client": client_name, **client_result})
-        df = pd.DataFrame(data)
         return df
     raise ValueError(f'invalid output format "{fmt}" (choose between "dict" or "pandas")')
-    

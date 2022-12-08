@@ -422,7 +422,7 @@ def get_asym_response_variations(nuis:ROOT.RooRealVar, client):
     return {"nominal": nominal, "low": low, "high": high, "type": "asym"}
 
 def get_ProcessNormalization_response_variations(nuis:ROOT.RooRealVar, client):
-    if client.ClassName() != "ProcessNormalization"
+    if client.ClassName() != "ProcessNormalization":
         raise ValueError("response function must be an instance of ProcessNormalization")
     nuis_name = nuis.GetName()
     kappas = client.getKappa(nuis_name)

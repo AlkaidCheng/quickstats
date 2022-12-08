@@ -500,12 +500,7 @@ class PdfDistributionPlot(AbstractPlot):
                          n_bins_data:Optional[int]=None,
                          n_bins_pdf:Optional[int]=1000,
                          blind_range:Optional[List[float]]=None,
-                         label_map:Optional[Dict]=None,
-                         color_cycle:Optional[Dict]=None,
-                         styles:Optional[Union[Dict, str]]=None,
-                         analysis_label_options:Optional[Union[Dict, str]]=None,
-                         figure_index:Optional[int]=None,
-                         config:Optional[Dict]=None):
+                         **kwargs):
         from quickstats.utils.roofit_utils import export_hist_data
         hist_data = export_hist_data(data, pdf,
                                      observable=observable,
@@ -513,8 +508,27 @@ class PdfDistributionPlot(AbstractPlot):
                                      bin_error=bin_error,
                                      n_bins_data=n_bins_data,
                                      n_bins_pdf=n_bins_pdf)
-        plotter = cls(hist_data, blind_range=blind_range,
-                      label_map=label_map, color_cycle=color_cycle,
-                      styles=styles, analysis_label_options=analysis_label_options,
-                      figure_index=figure_index, config=config)
+        plotter = cls(hist_data, **kwargs)
         return plotter
+    
+    @classmethod
+    def from_dataframes(cls, collective_df:Dict[str, "pandas.DataFrame"],
+                        observable:str, weight:Optional[str]=None,
+                        range:Optional[Union[List, Tuple]]=None,
+                        bins:int=10, normalize:bool=True,
+                        error_method:str="auto", **kwargs):
+        from quickstats.maths.statistics import get_hist_data
+        collective_data = {}
+        for key, df in collective_df.items():
+            x = df[observable].values
+            if weight is None:
+                weights = None
+            else:
+                weights = df[weight].values
+            hist_data = get_hist_data(x, weights, normalize=normalize,
+                                      range=range, bins=bins, error_method=error_method)
+            collective_data[key] = hist_data
+        plotter = cls(collective_data, **kwargs)
+        return plotter
+        
+                        

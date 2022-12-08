@@ -1756,3 +1756,8 @@ class ExtendedModel(AbstractObject):
         if save_as is not None:
             with open(save_as, "w") as f:
                 f.write(summary_str)
+                
+    def get_systematics_variations(self, fmt:str="pandas"):
+        from quickstats.utils.roofit_utils import get_systematics_variations
+        constr_pdfs, constr_nuis, _ = self.pair_constraints()
+        return get_systematics_variations(constr_nuis, constr_pdfs, fmt=fmt)

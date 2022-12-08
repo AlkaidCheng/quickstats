@@ -468,7 +468,7 @@ def get_systematic_variations_from_clients(nuis:ROOT.RooRealVar, constr_pdf:ROOT
     return result
 
 
-def get_systematics_variations(nuis_set:Union[List, ROOT.RooArgSet], constr_set:Union[List, Roo.RooArgSet],
+def get_systematics_variations(nuis_set:Union[List, ROOT.RooArgSet], constr_set:Union[List, ROOT.RooArgSet],
                                fmt:str="pandas"):
     assert len(nuis_set) == len(constr_set)
     result = {}

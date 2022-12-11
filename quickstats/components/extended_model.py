@@ -1186,15 +1186,16 @@ class ExtendedModel(AbstractObject):
         # rebuild the entire workspace
         if rebuild:
             from quickstats.components.workspaces import XMLWSModifier
-            if (quickstats.root_version >= (6, 26, 0)):
-                snapshots = [i.GetName() for i in self.workspace.getSnapshots()]
-            else:
-                self.stdout.warning("WARNING: Saving of snapshots not supported with ROOT version < 6.26.0. "
-                                    "No snapshots will be saved in the rebuilt workspace.")
-                snapshots = []
             config = {"data_name": None}
             if keep_snapshots is not None:
                 config["snapshot_list"] = keep_snapshots
+            else:
+                if (quickstats.root_version >= (6, 26, 0)):
+                    config["snapshot_list"] = [i.GetName() for i in self.workspace.getSnapshots()]
+                else:
+                    self.stdout.warning("WARNING: Saving of snapshots not supported with ROOT version < 6.26.0. "
+                                        "No snapshots will be saved in the rebuilt workspace.")
+                    config["snapshot_list"] = []
             if keep_datasets is not None:
                 config["dataset_list"] = keep_datasets
             modifier = XMLWSModifier(config, verbosity="WARNING")

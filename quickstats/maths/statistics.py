@@ -113,6 +113,8 @@ def get_counting_significance(s:float, b:float, sigma_b:float=0, leading_order:b
             sigma_b: float, default = 0
                 Background uncertainty. A zero value means the number of
                 background events is exactly known.
+            leading_order: bool, default=False
+                Whether to use leading order approximation.
     """
     if sigma_b == 0:
         if leading_order:
@@ -143,8 +145,8 @@ def get_combined_counting_significance(s:np.ndarray, b:np.ndarray,
             sigma_b: float / np.ndarray of float, default = 0
                 Array of background uncertainties in each experiment. A zero value
                 means the number of background events is exactly known.
-            axis: int
-                Axis along which the significance is evaluated.
+            leading_order: bool, default=False
+                Whether to use leading order approximation.
     """
     if sigma_b == 0:
         if leading_order:

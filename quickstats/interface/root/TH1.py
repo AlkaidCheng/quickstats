@@ -1,3 +1,4 @@
+from typing import Optional
 import uuid
 import array
 import numpy as np

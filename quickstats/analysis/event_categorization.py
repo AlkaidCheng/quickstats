@@ -877,12 +877,12 @@ class EventCategorization(DataLoader):
                     if sample not in all_hists:
                         raise RuntimeError(f"the sample {sample} is not used in testing")
                     min_yield = minimum_yields[sample]
-                    proc_yield = self.get_region_yields(all_hists[sample], boundary_indices, filter_regions=filter_regions)
-                    valid_boundaries &= np.all(proc_yield > min_yield, axis=1)
+                    sample_yields = self.get_region_yields(all_hists[sample], boundary_indices, filter_regions=filter_regions)
+                    valid_boundaries &= np.all(sample_yields > min_yield, axis=1)
             self.stdout.info(f"INFO: Number of valid boundary combinations: {valid_boundaries.sum()}")
             if valid_boundaries.sum() == 0:
                 self.stdout.info("INFO: Not enough combinations to scan due to minimum yield requirements. "
-                                 "No boundaries are set")
+                                 "No boundaries are set.")
                 return None
             combined_significances = get_combined_counting_significance(signal_yields[valid_boundaries],
                                                                         background_yields[valid_boundaries])
@@ -893,7 +893,7 @@ class EventCategorization(DataLoader):
             min_significance = combined_significances[min_boundary_idx]
             if ((max_significance - min_significance) / min_significance) < 0.1:
                 self.stdout.info("INFO: Improvement in Z is less than 10%. "
-                                 "No boundaries are set")
+                                 "No boundaries are set.")
                 return None
             max_bins         = boundary_indices[valid_boundaries][max_boundary_idx]
             max_boundary     = [bins[i] for i in max_bins]

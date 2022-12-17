@@ -497,3 +497,65 @@ def get_systematics_variations(nuis_set:Union[List, ROOT.RooArgSet], constr_set:
     if fmt.lower() == "pandas":
         return df
     raise ValueError(f'invalid output format "{fmt}" (choose between "dict" or "pandas")')
+    
+def decompose_nll(nll:"ROOT.RooRealSum", global_observables:"ROOT.RooArgSet", fmt:str="pandas"):
+    nll_main_components = [component for component in nll.list()]
+    data_terms = [component for component in nll_main_components if component.ClassName() == "RooNLLVar"]
+    assert len(data_terms) > 0
+    constr_terms = [component for component in nll_main_components if component.ClassName() == "RooConstraintSum"]
+    result = {
+        "name": [],
+        "class": [],
+        "type": [],
+        "nll":[]
+    }
+    for data_term in data_terms:
+        result["name"].append(data_term.GetName())
+        result["class"].append(data_term.ClassName())
+        result["type"].append("data")
+        result["nll"].append(data_term.getVal())
+    for constr_term in constr_terms:
+        for constr_pdf in constr_term.list():
+            result["name"].append(constr_pdf.GetName())
+            result["class"].append(constr_pdf.ClassName())
+            result["type"].append("constraint")
+            result["nll"].append(-constr_pdf.getLogVal(global_observables))
+    if fmt.lower() == "dict":
+        return result
+    if fmt.lower() == "pandas":
+        import pandas as pd
+        return pd.DataFrame(result)
+    raise ValueError(f'invalid output format "{fmt}" (choose between "dict" or "pandas")')
+    
+def get_pdf_attributes(pdfs:"ROOT.RooArgSet", attributes, pdf_class=None, fmt:str="pandas"):
+    import quickstats
+    if not (quickstats.root_version >= (6, 26, 0)):
+        raise RuntimeError("this method requires ROOT version > 6.26.0")
+    results = []
+    for pdf in pdfs:
+        if (pdf_class is not None) and (not isinstance(pdf, pdf_class)):
+            continue
+        result = {}
+        result["name"] = pdf.GetName()
+        result["value"] = pdf.getVal()
+        for attribute in attributes:
+            getter_method_str = f"get{attribute}"
+            if not hasattr(pdf, getter_method_str):
+                raise ValueError(f"pdf {pdf.GetName()}(class = {pdf.Class()}) does not contain the method {getter_method_str}")
+            variable = getattr(pdf, getter_method_str)()
+            result[f"{attribute.lower()} (name)"] = variable.GetName()
+            result[f"{attribute.lower()} (value)"] = variable.getVal()
+        results.append(result)
+    if fmt.lower == "dict":
+        return results
+    if fmt.lower() == "pandas":
+        import pandas as pd
+        return pd.DataFrame(results)
+    raise ValueError(f'invalid output format "{fmt}" (choose between "dict" or "pandas")')
+    
+def get_gaussian_pdf_attributes(pdfs:"ROOT.RooArgSet", fmt:str="pandas"):
+    return get_pdf_attributes(pdfs, ["X", "Mean", "Sigma"], ROOT.RooGaussian, fmt=fmt)
+
+def get_poisson_pdf_attributes(pdfs:"ROOT.RooArgSet", fmt:str="pandas"):
+    return get_pdf_attributes(pdfs, ["X", "Mean"], pdf_class=ROOT.RooPoisson, fmt=fmt)
+    

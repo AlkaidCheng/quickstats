@@ -99,6 +99,23 @@ ROOT_MACROS = \
         }    
     }; 
     """,
+    "TF1Utils":
+    """
+    namespace TF1Utils {
+        std::vector<double> GetRandomArray(TF1* f, const int &size, const double &xmin, const double &xmax){
+            std::vector<double> result(size);
+            for (size_t i = 0; i < size; i++)
+                result[i] = f->GetRandom(xmin, xmax);
+            return result;
+        }
+        std::vector<double> GetRandomArray(TF1* f, const int &size){
+            std::vector<double> result(size);
+            for (size_t i = 0; i < size; i++)
+                result[i] = f->GetRandom();
+            return result;
+        }
+    }; 
+    """,    
     "TAxisUtils": 
     """
     namespace TAxisUtils{
@@ -230,6 +247,9 @@ ROOT_MACROS = \
             }
           }
         } ;
+        
+        #if ROOT_VERSION_CODE >= ROOT_VERSION(6,26,0)
+        #endif
     };
     """
 }

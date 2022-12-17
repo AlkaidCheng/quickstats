@@ -263,3 +263,13 @@ class AnalysisObject(AbstractObject):
     def save(self, filename:str, recreate:bool=True, rebuild:bool=True):
         self.model.save(filename, recreate=recreate, rebuild=rebuild)
         self.stdout.info(f'INFO: Saved workspace file as "{filename}"')
+        
+        
+    def decompose_nll(self, fmt:str="pandas"):
+        from quickstats.utils.roofit_utils import decompose_nll
+        if not self.minimizer.nll:
+            self.minimizer.create_nll()
+            result = decompose_nll(self.minimizer.nll, self.model.global_observables, fmt=fmt)
+            self.minimizer.nll = None
+            return result
+        return decompose_nll(self.minimizer.nll, self.model.global_observables, fmt=fmt)

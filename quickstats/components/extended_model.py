@@ -1047,7 +1047,7 @@ class ExtendedModel(AbstractObject):
                 poi.setVal(poi_val)
             poi.setConstant(0)
             poi_val = poi.getVal()
-        
+
         # match values of global observables to the corresponding NPs
         if modify_globs:
             self.match_globs()
@@ -1087,6 +1087,7 @@ class ExtendedModel(AbstractObject):
                                           ROOT.RooFit.Index(channel_cat),
                                           ROOT.RooFit.Import(dataset_map),
                                           ROOT.RooFit.WeightVar(weight_var))
+
         if do_import:
             if ws.data(asimov_data_name):
                 self.stdout.warning(f"WARNING: Dataset with name {asimov_data_name} already exists in the "
@@ -1764,3 +1765,69 @@ class ExtendedModel(AbstractObject):
         constr_pdfs, constr_nuis, _ = self.pair_constraints()
         return get_systematics_variations(constr_nuis, constr_pdfs, filter_name=filter_name,
                                           filter_client=filter_client, fmt=fmt)
+    
+    def compare_datasets(self, ds1:Union[str, ROOT.RooDataSet], ds2:Union[str, ROOT.RooDataSet]):
+        datasets = {}
+        for label, ds in [("left", ds1), ("right", ds2)]:
+            if isinstance(ds, str):
+                if not self.workspace.data(ds):
+                    raise ValueError(f'workspace does not contain a dataset named "{ds}"')
+                ds = self.workspace.data(ds)
+            if not isinstance(ds, ROOT.RooDataSet):
+                raise TypeError('dataset must be an instance of RooDataSet')
+            datasets[label] = ds
+        dataset_values = {}
+        from quickstats.interface.root import RooDataSet
+        for key, ds in datasets.items():
+            dataset_values[key] = RooDataSet.to_category_data(ds, self.pdf)
+        categories = list(dataset_values["left"])
+        difference = {}
+        identical_cats = []
+        modified_cats = []
+        for category in categories:
+            difference[category] = dataset_values["left"][category] - dataset_values["right"][category]
+            if np.allclose(dataset_values["left"][category], dataset_values["right"][category], rtol=1e-8):
+                identical_cats.append(category)
+            else:
+                modified_cats.append(category)
+        for cat_type, cats in [("identical", identical_cats), ("modified", modified_cats)]:
+            self.stdout.info(f"Categories with {cat_type} dataset values:")
+            for cat in cats:
+                self.stdout.info(f"\t{cat}")
+        return difference
+    
+    def compare_snapshots(self, ss1:Union[str, ROOT.RooArgSet], ss2:Union[str, ROOT.RooArgSet]):
+        snapshots = {}
+        for label, ss in [("left", ss1), ("right", ss2)]:
+            if isinstance(ss, str):
+                if not self.workspace.getSnapshot(ss):
+                    raise ValueError(f'workspace does not contain a snapshot named "{ss}"')
+                ss = self.workspace.getSnapshot(ss)
+            if not isinstance(ss, ROOT.RooArgSet):
+                raise TypeError('dataset must be an instance of RooDataSet')
+            snapshots[label] = ss
+        from quickstats.components.workspaces import ComparisonData, WSItemType
+        from quickstats.interface.root.roofit_extension import get_str_data
+        data = ComparisonData("Snapshots", True, False)
+        content = WSItemType.VARIABLE.default_content
+        style   = WSItemType.VARIABLE.default_style
+        data_1 = get_str_data(snapshots["left"], fill_classes=False,
+                              fill_definitions=True,
+                              content=content, style=style, fmt="dataframe")
+        data_2 = get_str_data(snapshots["right"], fill_classes=False,
+                              fill_definitions=True,
+                              content=content, style=style, fmt="dataframe")
+        data.add(data_1, data_2)
+        data.process()
+        summary_str = data.get_summary_str(visibility=0b01011, indent="    ")
+        self.stdout.info(summary_str)
+    
+    def get_gaussian_constraint_attributes(self, fmt:str="pandas"):
+        constr_pdfs, _, _ = self.pair_constraints()
+        from quickstats.utils.roofit_utils import get_gaussian_pdf_attributes
+        return get_gaussian_pdf_attributes(constr_pdfs, fmt=fmt)
+   
+    def get_poisson_constraint_attributes(self, fmt:str="pandas"):
+        constr_pdfs, _, _ = self.pair_constraints()
+        from quickstats.utils.roofit_utils import get_poisson_pdf_attributes
+        return get_poisson_pdf_attributes(constr_pdfs, fmt=fmt)

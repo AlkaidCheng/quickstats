@@ -17,8 +17,7 @@ import ROOT
 import quickstats
 from quickstats import semistaticmethod, Timer, AbstractObject, GeneralEnum
 from quickstats.components import ExtendedModel
-from quickstats.utils.io import Verbosity
-from quickstats.utils.root_utils import load_macro, get_macro_dir
+from quickstats.utils.xml_tools import TXMLTree
 from quickstats.utils.common_utils import format_delimiter_enclosed_text, remove_list_duplicates
 from quickstats.maths.numerics import is_float, pretty_value
 from quickstats.components.basics import WSArgument
@@ -154,7 +153,7 @@ class XMLWSModifier(XMLWSBase):
         self.parse_config_dict(source)        
     
     def parse_config_xml(self, filename:str):
-        root = self._xml_to_dict(filename)
+        root = TXMLTree.load_as_dict(filename)
         config = {
             'input_file'       : self._get_node_attrib(root, "InFile", required=True),
             'output_file'      : self._get_node_attrib(root, "OutFile", required=True),

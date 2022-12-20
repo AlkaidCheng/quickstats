@@ -23,6 +23,7 @@ class Sample:
         else:
             raise TypeError(f"cannot compare object of type {type(other)} with "
                             "object of type Sample")
+            
     def get_tag_name(self) -> str:
         is_shared_pdf = self.share_pdf_group != ""
         if is_shared_pdf:

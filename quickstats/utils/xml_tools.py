@@ -272,7 +272,15 @@ class TXMLTree(ET.ElementTree):
     def to_dict(self):
         if self._root is None:
             return {}
-        return self._root.to_dict()     
+        return self._root.to_dict()
+    
+    @staticmethod
+    def load_as_dict(filename:str):
+        try:
+            xml_dict = TXMLTree(file=filename).to_dict()
+        except:
+            raise RuntimeError(f'failed to load xml document "{filename}"')
+        return xml_dict
     
     def to_diagram(self, indent=' '*4, show_attrib=False):
         if self._root is None:

@@ -243,3 +243,36 @@ class RooDataSet:
             bin_weight = data['weight'][mask][ind]
             result[cat_name] = bin_weight
         return result
+    
+    @staticmethod
+    def fill_from_TH1(dataset:"ROOT.RooDataSet", hist:"ROOT.TH1",
+                      skip_out_of_range:bool=True,
+                      blind_range:Optional[List[float]]=None,
+                      min_bin_value:float=0,
+                      weight_scale:int=1):
+        import ROOT
+        parameters = dataset.get()
+        if parameters.size() > 1:
+            raise RuntimeError("multiple observables are not allowed")
+        x = parameters.first()
+        weight_var = dataset.weightVar()
+        # blinding will be taken care of
+        xmin = x.getMin()
+        xmax = x.getMax()
+        n_bins = hist.GetNbinsX()
+        for i in range(1, n_bins + 1):
+            bin_center = hist.GetBinCenter(i)
+            # skip bins that are out of range
+            if skip_out_of_range and ((bin_center > xmax) or (bin_center < xmin)):
+                continue
+            # skip bins in the blind range
+            if (blind_range and (bin_center > blind_range[0]) and (bin_center < blind_range[1])):
+                continue
+            x.setVal(bin_center)
+            bin_content = hist.GetBinContent(i)
+            weight = max(bin_content * weight_scale, min_bin_value)
+            if weight_var:
+                weight_var.setVal(weight)
+                dataset.add(ROOT.RooArgSet(x, weight_var), weight)
+            else:
+                dataset.add(ROOT.RooArgSet(x), weight)

@@ -112,9 +112,9 @@ class TH1(TObject):
         neg_bin_indices = np.where(py_h.bin_content < 0.)
         neg_bin_values  = py_h.bin_content[neg_bin_indices]
         neg_bins = neg_bin_indices[0] + 1
-        if len(neg_bins) > 0:
-            for i in neg_bins:
-                h.SetBinContent(int(i), 0.)
+        for i in neg_bins:
+            h.SetBinContent(i, 0)
+            h.SetBinError(i, 0)
         return neg_bin_indices[0], neg_bin_values
     
     @staticmethod

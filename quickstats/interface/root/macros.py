@@ -92,7 +92,8 @@ ROOT_MACROS = \
             std::vector<T> result;
             result.reserve(n_bin);
             const size_t bin_min = 1 - underflow_bin;
-            const size_t bin_max = n_bin + overflow_bin;
+            // the + 1 is because number of bin low edges = number of bins + 1
+            const size_t bin_max = n_bin + overflow_bin + 1;
             for (size_t bin_index = bin_min; bin_index <= bin_max; bin_index++)
                 result.push_back(h->GetBinLowEdge(bin_index));
             return result;

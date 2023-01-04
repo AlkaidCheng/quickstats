@@ -741,11 +741,11 @@ class XMLWSBuilder(XMLWSBase):
     @staticmethod
     def _find_bin(h:ROOT.TH1, low_edge:float):
         h_first_bin = h.GetBinLowEdge(1)
-        if (low_edge < h_first_bin) and abs(low_edge - h_first_bin > XMLWSBuilder.EPSILON):
+        if (low_edge < h_first_bin) and (abs(low_edge - h_first_bin) > XMLWSBuilder.EPSILON):
             return 0
         n_bins = h.GetNbinsX()
         h_last_bin = h.GetBinLowEdge(n_bins)
-        if (low_edge > h_last_bin) and abs(low_edge - h_last_bin > XMLWSBuilder.EPSILON):
+        if (low_edge > h_last_bin) and (abs(low_edge - h_last_bin) > XMLWSBuilder.EPSILON):
             return n_bins + 1
         for i in range(1, n_bins + 1):
             bin_edge = h.GetBinLowEdge(i)

@@ -8,7 +8,7 @@ from functools import partial
 import numpy as np
 
 import quickstats
-from quickstats import semistaticmethod, AbstractObject, GeneralEnum
+from quickstats import semistaticmethod, AbstractObject, GeneralEnum, PathManager
 from quickstats.utils.io import Verbosity
 from quickstats.utils.xml_tools import TXMLTree
 from quickstats.maths.numerics import to_bool
@@ -69,6 +69,7 @@ class XMLWSBase(AbstractObject):
             self.basedir = os.path.dirname(source)
         else:
             self.basedir = os.getcwd()
+        self.path_manager = PathManager(self.basedir)
         if unlimited_stack:
             set_unlimited_stacksize()
             self.stdout.info("INFO: Set stack size to unlimited")

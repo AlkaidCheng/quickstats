@@ -276,3 +276,7 @@ class RooDataSet:
                 dataset.add(ROOT.RooArgSet(x, weight_var), weight)
             else:
                 dataset.add(ROOT.RooArgSet(x), weight)
+                
+    def fill_from_dataset(source:"ROOT.RooDataSet", target:"ROOT.RooDataSet"):
+        pass
+                          

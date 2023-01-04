@@ -98,6 +98,66 @@ class TH1(TObject):
                              bin_error=self.bin_error, title=title)
     
     @staticmethod
+    def find_bin_by_edge(h:"ROOT.TH1", low_edge:float, tol:float=1e-6):
+        import ROOT
+        return ROOT.TH1Utils.FindBinIndexByBinEdge(h, low_edge, tol)
+    
+    @staticmethod
+    def find_binnings_relative_to_variable(h:"ROOT.TH1", variable:"ROOT.RooRealVar", tol:float=1e-6):
+        vmin, vmax = variable.getMin(), variable.getMax()
+        bin_low  = TH1.find_bin_by_edge(h, vmin, tol=tol)
+        bin_high = TH1.find_bin_by_edge(h, vmax, tol=tol)
+        n_bins   = bin_high - bin_low
+        return bin_low, bin_high, n_bins
+    
+    
+    @staticmethod
+    def rebin_to_variable(h:"ROOT.TH1", variable:"ROOT.RooRealVar", tol:float=1e-6):
+        bin_low, bin_high, n_bins = TH1.find_binnings_relative_to_variable(h, variable, tol=tol)
+        var_n_bins = variable.getBins()
+        if n_bins != var_n_bins:
+            histname = h.GetName()
+            varname = variable.GetName()
+            if n_bins == 0:
+                raise RuntimeError(f"Input histogram `{histname}` has 0 bins in the "
+                                   f"range defined by the variable `{varname}`."
+                                   f"Please check compatibility between your "
+                                   f"variable and the histogram range")
+            if (n_bins < var_n_bins):
+                raise RuntimeError(f"input histogram `{histname}` has fewer bins "
+                                   f"({n_bins}) than the variable `{varname}` "
+                                   f"({var_n_bins})")
+            if (n_bins > var_n_bins) and (n_bins % var_n_bins != 0):
+                raise RuntimeError(f"input histogram `{histname}` has inconsistent "
+                                   f"number of bins ({n_bins}) with the "
+                                   f"variable `{varname}` ({var_n_bins})")
+            else:
+                ratio = n_bins // obs_n_bins
+                h.Rebin(ratio)
+                return ratio
+        return 1
+    
+    @staticmethod
+    def copy_histogram_in_effective_range(source:"ROOT.TH1", target:"ROOT.TH1",
+                                          tol:float=1e-6, weight_scale:float=1):
+        source_bin_edges = TH1.GetBinLowEdgeArray(source)
+        target_bin_edges = TH1.GetBinLowEdgeArray(target)
+        idx_first = np.where(np.abs(source_bin_edges - target_bin_edges[0]) < tol)[0]
+        idx_last = np.where(np.abs(source_bin_edges - target_bin_edges[-1]) < tol)[0]
+        if (((not idx_first) or (not idx_last)) or 
+            (not np.allclose(source_bin_edges[idx_first[0]:idx_last[0]+1], target_bin_edges, atol=tol))):
+            raise RuntimeError("binnings of the target histogram is not a subset of the "
+                               "binnings of the source histogram")
+        idx_first, idx_last = int(idx_first[0]), int(idx_last[0])
+        n_bins = target.GetNbinsX()
+        for i in range(1, n_bins + 1):
+            bin_index = idx_first + i
+            bin_content = source.GetBinContent(bin_index) * weight_scale
+            bin_error = source.GetBinError(bin_index) * weight_scale
+            target.SetBinContent(i, bin_content)
+            target.SetBinError(i, bin_error)
+    
+    @staticmethod
     def apply_blind_range(h:"ROOT.TH1", blind_range:List[float]):
         assert len(blind_range) == 2
         n_bins = h.GetNbinsX()
@@ -113,6 +173,8 @@ class TH1(TObject):
         neg_bin_values  = py_h.bin_content[neg_bin_indices]
         neg_bins = neg_bin_indices[0] + 1
         for i in neg_bins:
+            # cast from np.int64 to int
+            i = int(i)
             h.SetBinContent(i, 0)
             h.SetBinError(i, 0)
         return neg_bin_indices[0], neg_bin_values

@@ -134,18 +134,10 @@ class XMLWSBuilder(XMLWSBase):
         self.comb_ws = ROOT.RooWorkspace(ws_name)
         self.model_config = ROOT.RooStats.ModelConfig(mc_name, self.comb_ws)
     
-    @semistaticmethod
-    def _xml_to_dict(self, filename:str):
-        try:
-            xml_dict = TXMLTree(file=filename).to_dict()
-        except:
-            raise RuntimeError(f"failed to load xml document `{filename}`")
-        return xml_dict
-    
     def parse_core_xml(self, filename:str):
         self.stdout.info(f"INFO: Parsing file `{filename}`")
         # load xml file
-        core_xml = self._xml_to_dict(filename)
+        core_xml = TXMLTree.load_as_dict(filename)
         # parse basic attributes
         attributes = core_xml['attrib']
         content = {
@@ -399,7 +391,7 @@ class XMLWSBuilder(XMLWSBase):
         expected_map   = {}
         # load xml file
         filepath = self.get_relpath(filename)
-        cat_xml = self._xml_to_dict(filepath)
+        cat_xml = TXMLTree.load_as_dict(filepath)
         attributes = cat_xml['attrib']
         nodes = cat_xml['children']
         category_name = attributes['Name']
@@ -650,10 +642,10 @@ class XMLWSBuilder(XMLWSBase):
                 weight = self.EPSILON / 1000.
             else:
                 weight = num_data * data_scale
-            obs.setVal(bin_centee)
+            obs.setVal(bin_center)
             weight_var.setVal(weight)
             dataset.add(ROOT.RooArgSet(obs, weight_var), weight)
-            datahist.Fill(bin_ceeer, weight)
+            datahist.Fill(bin_center, weight)
         #  histogram
         elif (filetype == self.KEYWORDS['histogram']):
             histname = data_config['histname']
@@ -749,11 +741,11 @@ class XMLWSBuilder(XMLWSBase):
     @staticmethod
     def _find_bin(h:ROOT.TH1, low_edge:float):
         h_first_bin = h.GetBinLowEdge(1)
-        if (low_edge < h_first_bin) and abs(low_edge - h_first_bin > XMLWSBuilder.EPSILON):
+        if (low_edge < h_first_bin) and (abs(low_edge - h_first_bin) > XMLWSBuilder.EPSILON):
             return 0
         n_bins = h.GetNbinsX()
         h_last_bin = h.GetBinLowEdge(n_bins)
-        if (low_edge > h_last_bin) and abs(low_edge - h_last_bin > XMLWSBuilder.EPSILON):
+        if (low_edge > h_last_bin) and (abs(low_edge - h_last_bin) > XMLWSBuilder.EPSILON):
             return n_bins + 1
         for i in range(1, n_bins + 1):
             bin_edge = h.GetBinLowEdge(i)
@@ -1190,7 +1182,7 @@ class XMLWSBuilder(XMLWSBase):
         if not os.path.exists(filepath):
             raise FileNotFoundError(f"import XML file `{filepath}` not found")
         self.stdout.debug(f"REGTEST: Reading import XML file `{filepath}`")
-        xml_data = self._xml_to_dict(filepath)
+        xml_data = TXMLTree.load_as_dict(filepath)
         nodes = xml_data['children']
         self.read_channel_xml_nodes(nodes, ws)
         
@@ -1200,7 +1192,7 @@ class XMLWSBuilder(XMLWSBase):
         if not os.path.exists(filepath):
             raise FileNotFoundError(f"import XML file `{filepath}` not found")
         self.stdout.info(f"REGTEST: Importing items for `{sample.process}` from {filepath}")
-        xml_data = self._xml_to_dict(filepath)
+        xml_data = TXMLTree.load_as_dict(filepath)
         nodes = xml_data['children']
         self.read_sample_subnode(nodes, sample)
     
@@ -1477,7 +1469,7 @@ class XMLWSBuilder(XMLWSBase):
         filepath = self.get_relpath(filename)
         if not os.path.exists(filepath):
             raise FileNotFoundError(f"model xml file `{filepath}` not found")
-        root_node = self._xml_to_dict(filepath)
+        root_node = TXMLTree.load_as_dict(filepath)
         
         model_type = self._get_node_attrib(root_node, "Type").lower()
         if model_type == self.KEYWORDS['userdef']:

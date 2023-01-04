@@ -20,6 +20,7 @@ import quickstats
 from quickstats import semistaticmethod, AbstractObject, GeneralEnum, Timer
 from quickstats.components import ExtendedModel
 from quickstats.utils.io import Verbosity
+from quickstats.utils.xml_tools import TXMLTree
 from quickstats.utils.root_utils import load_macro, get_macro_dir, is_corrupt
 from quickstats.utils.common_utils import format_delimiter_enclosed_text
 from quickstats.maths.numerics import is_float, pretty_value
@@ -78,7 +79,7 @@ class XMLWSCombiner(XMLWSBase):
         self.reset_comb_ws()
  
     def parse_config_xml(self, filename:str) -> None:
-        root = self._xml_to_dict(filename)
+        root = TXMLTree.load_as_dict(filename)
         combination_config = {
             'output_file'      : self._get_node_attrib(root, "OutputFile", required=True),
             'workspace_name'   : self._get_node_attrib(root, "WorkspaceName", required=False,
@@ -276,7 +277,7 @@ class XMLWSCombiner(XMLWSBase):
     def read_channel_rename_node(self, channel:str, node:Dict) -> None:
         ext_file = self._get_node_attrib(node, "InputFile", required=False)
         if ext_file is not None:
-            node = self._xml_to_dict(ext_file)
+            node = TXMLTree.load_as_dict(ext_file)
         child_nodes = node['children']
         for child_node in child_nodes:
             tag = child_node['tag']

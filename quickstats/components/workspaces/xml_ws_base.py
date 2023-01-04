@@ -8,7 +8,7 @@ from functools import partial
 import numpy as np
 
 import quickstats
-from quickstats import semistaticmethod, AbstractObject, GeneralEnum
+from quickstats import semistaticmethod, AbstractObject, GeneralEnum, PathManager
 from quickstats.utils.io import Verbosity
 from quickstats.utils.xml_tools import TXMLTree
 from quickstats.maths.numerics import to_bool
@@ -69,6 +69,7 @@ class XMLWSBase(AbstractObject):
             self.basedir = os.path.dirname(source)
         else:
             self.basedir = os.getcwd()
+        self.path_manager = PathManager(self.basedir)
         if unlimited_stack:
             set_unlimited_stacksize()
             self.stdout.info("INFO: Set stack size to unlimited")
@@ -102,15 +103,7 @@ class XMLWSBase(AbstractObject):
         return os.path.join(self.basedir, filename)
     
     def check_file_exist(self, filename:str):
-        return os.path.exists(self.get_relpath(filename))        
-    
-    @semistaticmethod
-    def _xml_to_dict(self, filename:str):
-        try:
-            xml_dict = TXMLTree(file=filename).to_dict()
-        except:
-            raise RuntimeError(f"failed to load xml document `{filename}`")
-        return xml_dict
+        return os.path.exists(self.get_relpath(filename))
     
     @staticmethod
     def _get_node_attrib(node:Dict, attrib_name:Union[str, List[str]], required:bool=True,

@@ -153,7 +153,12 @@ class PathManager:
             file_names = list(self.files.keys())
         for file_name in file_names:
             file_paths[file_name] = self.get_file(file_name)
-        return file_paths    
+        return file_paths
+    
+    def get_relpath(self, path:str):
+        if self.base_path is None:
+            return path
+        return os.path.join(self.base_path, path)
     
     def directory_exists(self, directory_name:str):
         directory = self.get_directory(directory_name)

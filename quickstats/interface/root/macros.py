@@ -92,11 +92,30 @@ ROOT_MACROS = \
             std::vector<T> result;
             result.reserve(n_bin);
             const size_t bin_min = 1 - underflow_bin;
-            const size_t bin_max = n_bin + overflow_bin;
+            // the + 1 is because number of bin low edges = number of bins + 1
+            const size_t bin_max = n_bin + overflow_bin + 1;
             for (size_t bin_index = bin_min; bin_index <= bin_max; bin_index++)
                 result.push_back(h->GetBinLowEdge(bin_index));
             return result;
-        }    
+        }
+        
+        template<typename T>
+        int FindBinIndexByBinEdge(TH1* h, const T &bin_edge, const double &epsilon=1e-6)
+        {
+            const T first_edge = h->GetBinLowEdge(1);
+            if ((bin_edge < first_edge) && abs(bin_edge - first_edge) > epsilon)
+                return 0;
+            auto n_bins = h->GetNbinsX();
+            const T last_edge = h->GetBinLowEdge(n_bins);
+            if ((bin_edge > last_edge) && abs(bin_edge - last_edge) > epsilon)
+                return n_bins + 1;
+            for (size_t i = 1; i < n_bins + 1; i++){
+                const T edge_i = h->GetBinLowEdge(i);
+                if (abs(bin_edge - edge_i) < epsilon)
+                    return i;
+            }
+            return -1;
+        }
     }; 
     """,
     "TF1Utils":

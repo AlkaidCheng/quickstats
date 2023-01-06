@@ -12,6 +12,9 @@ class Systematic:
         self.beta = 0.
         self.errorlo = None
         self.errorhi = None
-        
-    def is_equal(self, other:"Systematic"):
+    
+    def __eq__(self, other:"Systematic"):
         return (self.name == other.name) and (self.process == other.process) and (self.whereto == other.whereto)
+    
+    def is_equal(self, other:"Systematic"):
+        return self.__eq__(other)

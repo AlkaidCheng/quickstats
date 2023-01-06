@@ -15,7 +15,7 @@ class Sample:
         self.norm_name = ""
         self.share_pdf_group = ""
         
-    def is_equal(self, other:Union[str, "Sample"]):
+    def __eq__(self, other:Union[str, "Sample"]):
         if isinstance(other, str):
             return self.process == other
         elif isinstance(other, type(self)):
@@ -23,6 +23,9 @@ class Sample:
         else:
             raise TypeError(f"cannot compare object of type {type(other)} with "
                             "object of type Sample")
+        
+    def is_equal(self, other:Union[str, "Sample"]):
+        return self.__eq__(other)
             
     def get_tag_name(self) -> str:
         is_shared_pdf = self.share_pdf_group != ""

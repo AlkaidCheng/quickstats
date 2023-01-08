@@ -1,3 +1,4 @@
+from typing import Any
 from enum import Enum
 
 class GeneralEnum(Enum):
@@ -39,6 +40,15 @@ class GeneralEnum(Enum):
     @classmethod
     def get_aliases_map(cls):
         return {k.lower():v for k, v in cls.__aliases__.items()}
+    
+    @classmethod
+    def has_member(cls, name:str):
+        return name in cls.__members__
+    
+    @classmethod
+    def get_member_by_attribute(cls, attribute:str, value:Any):
+        members = cls.__members__
+        return next((x for x in members.values() if getattr(x, attribute) == value), None)
     
 class DescriptiveEnum(GeneralEnum):
     

@@ -4,7 +4,7 @@ from .systematic import Systematic, SystematicType
 from .systematics_domain import SystematicsDomain
 from .core_argument_sets import CoreArgumentSets
 from .asimov_handler import AsimovHandler
-from .xml_ws_builder import XMLWSBuilder
+from .xml_ws_builder_v2 import XMLWSBuilder
 from .xml_ws_modifier import XMLWSModifier
 from .xml_ws_combiner import XMLWSCombiner
 from .ws_comparer import WSComparer, ComparisonData, WSItemType

@@ -568,9 +568,7 @@ class XMLWSBuilder(XMLWSBase):
                 dataset_tmp = ROOT.RooDataSet(_dataset_name, _dataset_name,
                                               ROOT.RooArgSet(x_tree),
                                               ROOT.RooFit.Import(chain))
-            xdata_tmp = dataset_tmp.get().first()
-            do_blind = self.core_config['do_blind']
-            blind_range = data_config['blind_range']            
+            xdata_tmp = dataset_tmp.get().first()          
             for i in range(dataset_tmp.numEntries()):
                 dataset_tmp.get(i)
                 x_val = xdata_tmp.getVal()
@@ -578,7 +576,7 @@ class XMLWSBuilder(XMLWSBase):
                 weight = dataset_tmp.weight() * data_scale
                 weight_var.setVal(weight)
                 # ignore data in the blind range
-                if (do_blind and blind_range) and (x_val > blind_range[0]) and (x_val < blind_range[1]):
+                if (blind_range) and (x_val > blind_range[0]) and (x_val < blind_range[1]):
                     continue
                 dataset.add(ROOT.RooArgSet(obs, weight_var), weight)
                 datahist.Fill(x_val, weight)

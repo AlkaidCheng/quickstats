@@ -143,12 +143,12 @@ class Systematic:
             errhi, errlo = values
             # both are numbers, need to handle the relative sign
             if is_float(errhi) and is_float(errlo):
-                if float(errhi) > 0:
+                if float(errhi) < 0:
                     self.errorhi = float(errhi)
-                    self.errorlo = -abs(float(errhi))
+                    self.errorlo = abs(float(errlo))
                 else:
                     self.errorhi = float(errhi)
-                    self.errorlo = abs(float(errhi))
+                    self.errorlo = -abs(float(errlo))
             else:
                 self.errorhi = errhi
                 self.errorlo = errlo

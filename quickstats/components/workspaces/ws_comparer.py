@@ -361,6 +361,8 @@ class ComparisonData:
         size_1 = len(contents_1)
         size_2 = len(contents_2)
         if size_1 != size_2:
+            from pdb import set_trace
+            set_trace()
             raise ValueError("content_1 and content_2 must have the same size")
         if size_1 > 0:
             s = f"{indent}[{title} ({size_1})]\n"
@@ -377,6 +379,9 @@ class ComparisonData:
         contents = df[['definition_left', 'definition_right']].to_dict('list')
         contents_1 = contents["definition_left"]
         contents_2 = contents["definition_right"]
+        if len(contents_1) != len(contents_2):
+            from pdb import set_trace
+            set_trace()
         return contents_1, contents_2
     
     def _get_ext_mapping_contents(self, df:"pandas.DataFrame", ext_ref:Optional[Dict]=None):
@@ -414,7 +419,10 @@ class ComparisonData:
             if (alt_name  in ext_ref):
                 contents_1.append(ext_ref[alt_name])
             else:
-                contents_1.append(f"{alt_name} [definition not inferred]")            
+                contents_1.append(f"{alt_name} [definition not inferred]")
+        if len(contents_1) != len(contents_2):
+            from pdb import set_trace
+            set_trace()
         return contents_1, contents_2
     
     def get_summary_str(self, visibility:int=0b00011, indent:str="   ",
@@ -944,6 +952,7 @@ class WSComparer(AbstractObject):
                         name_2 = candidates[0]
                         valid_mappings[name_1] = name_2
                 for item_str in relevant_items:
+                    print("########", item_str)
                     data = self.data[item_str]
                     data.process_mappings(valid_mappings)
             self.stdout.info(f"INFO: Processing finished. Time taken: {t.interval:.3f}s")

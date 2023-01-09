@@ -6,18 +6,13 @@ from quickstats.components import AnalysisBase
 from quickstats.maths.numerics import is_float
 from quickstats.utils.common_utils import format_delimiter_enclosed_text
 
+from .settings import (GEN_ASIMOV_ACTION, FLOAT_ASIMOV_ACTION, RAW_ASIMOV_ACTION,
+                       FIT_ASIMOV_ACTION, RESET_ASIMOV_ACTION, FIX_SYST_ASIMOV_ACTION,
+                       FIX_ALL_ASIMOV_ACTION, MATCH_GLOB_ASIMOV_ACTION,
+                       SAVE_SNAPSHOT_ASIMOV_ACTION)
+
 class AsimovHandler(AnalysisBase):
-    _DEFAULTS_ = {
-        "raw": "raw",
-        "fit": "fit",
-        "reset": "reset",
-        "gen_asimov": "genasimov",
-        "float": "float",
-        "fix_syst": "fixsyst",
-        "fix_all": "fixall",
-        "match_glob": "matchglob",
-        "save_snapshot": "savesnapshot"
-    }
+
     def __init__(self, ws:ROOT.RooWorkspace, data_name:str,
                  range_name:Optional[str]=None,
                  minimizer_config:Optional[Dict]=None,
@@ -31,8 +26,8 @@ class AsimovHandler(AnalysisBase):
 
     def initialize(self):
         self.core_variables = self.get_variables("core")
-        self.save_snapshot(self._DEFAULTS_['raw'], self.core_variables)
-        self.saved_snapshots = [self._DEFAULTS_['raw']]
+        self.save_snapshot(RAW_ASIMOV_ACTION, self.core_variables)
+        self.saved_snapshots = [RAW_ASIMOV_ACTION]
         
     def parse_setup(self, setup_str:str):
         setup_str = setup_str.replace(" ", "")
@@ -148,25 +143,25 @@ class AsimovHandler(AnalysisBase):
         fixed_variables = []
         for action in action_list:
             status = -1
-            if action == self._DEFAULTS_['fit']:
+            if action == FIT_ASIMOV_ACTION:
                 data_name = config['data']
                 status = self.profile_to_data(data_name)
                 if status not in [0, 1]:
                     raise RuntimeError("fit not converging properly")
             # reset to initial parameter values
-            elif action == self._DEFAULTS_['raw']:
-                self.load_snapshot(self._DEFAULTS_['raw'])
+            elif action == RAW_ASIMOV_ACTION:
+                self.load_snapshot(RAW_ASIMOV_ACTION)
             # reset to parameter values at beginning of this round
-            elif action == self._DEFAULTS_['reset']:
+            elif action == RESET_ASIMOV_ACTION:
                 self.core_variables.__assign__(orig_snapshot)
             # float fixed nuisance parameters
-            elif action == self._DEFAULTS_['float']:
+            elif action == FLOAT_ASIMOV_ACTION:
                 for varname in fixed_variables:
                     if self.model.pois.find(varname):
                         continue
                     else:
                         self.model.workspace.var(varname).setConstant(False)
-            elif action == self._DEFAULTS_['gen_asimov']:
+            elif action == GEN_ASIMOV_ACTION:
                 self.stdout.info(f"REGTEST: Generating Asimov dataset `{asimov_name}`")
                 algorithm = config['algorithm']
                 if algorithm == "roostats":
@@ -176,20 +171,20 @@ class AsimovHandler(AnalysisBase):
                 else:
                     asimov_data = self.model.generate_asimov(do_fit=False, modify_globs=False, do_import=True,
                                                              asimov_name=asimov_name, restore_status=0)
-            elif action == self._DEFAULTS_['fix_syst']:
+            elif action == FIX_SYST_ASIMOV_ACTION:
                 constrained_np = self.model.get_constrained_nuisance_parameters()
                 for np in constrained_np:
                     np.setConstant(True)
                 fixed_variables += [np.GetName() for np in constrained_np]
-            elif action == self._DEFAULTS_['fix_all']:
+            elif action == FIX_ALL_ASIMOV_ACTION:
                 all_np = self.model.nuisance_parameters
                 for np in all_np:
                     np.setConstant(True)
                 fixed_variables += [np.GetName() for np in all_np]
-            elif action == self._DEFAULTS_['match_glob']:
+            elif action == MATCH_GLOB_ASIMOV_ACTION:
                 if len(self.model.global_observables) > 0:
                     self.model.match_globs()
-            elif action == self._DEFAULTS_['save_snapshot']:
+            elif action == SAVE_SNAPSHOT_ASIMOV_ACTION:
                 param_str_map = {
                     'all': 'parameters of interest, nuisance parameters, and global observables',
                     'nuis': 'nuisance parameters',

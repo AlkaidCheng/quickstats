@@ -1,8 +1,10 @@
-from quickstats.components.workspaces.xml_ws_base import XMLWSBase, WSObjectType, XMLAttribType, BracketType
-from quickstats.components.workspaces.sample import Sample
-from quickstats.components.workspaces.systematic import Systematic
-from quickstats.components.workspaces.asimov_handler import AsimovHandler
-from quickstats.components.workspaces.xml_ws_builder import XMLWSBuilder
-from quickstats.components.workspaces.xml_ws_modifier import XMLWSModifier
-from quickstats.components.workspaces.xml_ws_combiner import XMLWSCombiner
-from quickstats.components.workspaces.ws_comparer import WSComparer, ComparisonData, WSItemType
+from .xml_ws_base import XMLWSBase, WSObjectType, XMLAttribType, BracketType
+from .sample import Sample
+from .systematic import Systematic, SystematicType
+from .systematics_domain import SystematicsDomain
+from .core_argument_sets import CoreArgumentSets
+from .asimov_handler import AsimovHandler
+from .xml_ws_builder_v2 import XMLWSBuilder
+from .xml_ws_modifier import XMLWSModifier
+from .xml_ws_combiner import XMLWSCombiner
+from .ws_comparer import WSComparer, ComparisonData, WSItemType

@@ -820,7 +820,7 @@ class XMLWSBuilder(XMLWSBase):
             np_name = constr_name.replace(self.KEYWORDS['constrterm_prefix'], "")
             if not pdf.getVariables().find(np_name):
                 self.stdout.warning(f"WARNING: constraint term {constr_name} with NP "
-                                    f" {np_name} is redundant in the category {category_name}. "
+                                    f"{np_name} is redundant in the category {category_name}. "
                                     f"It will be removed...", "red")
                 remove_set.add(constraint)
             else:
@@ -1205,7 +1205,7 @@ class XMLWSBuilder(XMLWSBase):
         is_correlated = self._get_node_attrib(node, "Correlate", False, "0", dtype="int")
         if is_correlated:
             cat_config = self.get_active_category_config()
-            item_name = self._get_object_name_and_type_from_expr(factor)
+            item_name, item_type = self._get_object_name_and_type_from_expr(factor)
             cat_config['correlate_items'].append(item_name)
     
     def read_data_node(self, node:Dict, ws:ROOT.RooWorkspace):

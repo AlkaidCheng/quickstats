@@ -235,3 +235,15 @@ class TH1(TObject):
         }
         return pois_error
         
+    @staticmethod
+    def add_ghost_weights(h:"ROOT.TH1",
+                          blind_range:Optional[List[float]]=None,
+                          ghost_weight:float=1e-9):
+        n_bins = h.GetNbinsX()
+        for i in range(1, n_bins + 1):
+            if h.GetBinContent(i) != 0:
+                continue
+            bin_center = h.GetBinCenter(i)
+            if blind_range and (bin_center > blind_range[0]) and (bin_center < blind_range[1]):
+                continue
+            h.SetBinContent(i, ghost_weight)

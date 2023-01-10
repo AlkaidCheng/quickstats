@@ -111,7 +111,8 @@ class Likelihood2DPlot(AbstractPlot):
             cmap = config['cmap']
             im = ax.pcolormesh(X, Y, Z, cmap=cmap, shading='auto')
             import matplotlib.pyplot as plt
-            plt.colorbar(im, ax=ax, **config['colorbar']).set_label(**config['colorbar_label'])
+            self.cbar = plt.colorbar(im, ax=ax, **config['colorbar'])
+            self.cbar.set_label(**config['colorbar_label'])
         if levels:
             cp = ax.contour(X, Y, Z, levels=levels, colors=colors,
                         linestyles=linestyles, linewidths=3)

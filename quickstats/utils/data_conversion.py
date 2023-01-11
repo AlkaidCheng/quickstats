@@ -1,4 +1,6 @@
 from typing import Union, Optional, Dict, List
+import os
+import glob
 import uuid
 
 import numpy as np
@@ -183,6 +185,8 @@ def root2numpy(filename:Union[str, List[str]], treename:str,
                cut:Optional[str]=None, convert_vectors:bool=True,
                remove_non_standard_types:bool=True,
                library:str="auto"):
+    if isinstance(filename, str) and os.path.isdir(filename):
+        filename = glob.glob(os.path.join(filename, "*.root"))
     if library.lower() == "auto":
         library = get_default_library(custom_columns=isinstance(columns,dict))
     if library.lower() == "root":

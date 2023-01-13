@@ -41,17 +41,23 @@ from .core import DelimitedStr
 @click.option('--offset/--no-offset', default=True, show_default=True,
               help='Offset likelihood')
 @click.option('-v', '--verbosity',  default="INFO", show_default=True,
-              help='verbosity level ("DEBUG", "INFO", "WARNING", "ERROR")')
+              help='Verbosity level ("DEBUG", "INFO", "WARNING", "ERROR")')
+@click.option('--version', type=int,  default=2, show_default=True,
+              help='Version of XMLWSBuilder to use (Choose between 1 and 2).')
 def build_xml_ws(**kwargs):
     """
     Build workspace from XML config files
     """
+    version == kwargs.pop("version")
     _kwargs = {}
     for arg_name in ["source", "use_binned", "data_storage_type",
                      "basedir", "verbosity"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
     _kwargs['minimizer_config'] = kwargs
-    from quickstats.components.workspaces import XMLWSBuilder
+    if version == 1:
+        from quickstats.components.workspaces import XMLWSBuilderV1 as XMLWSBuilder
+    else:        
+        from quickstats.components.workspaces import XMLWSBuilder
     builder = XMLWSBuilder(**_kwargs)
     builder.generate_workspace()
     

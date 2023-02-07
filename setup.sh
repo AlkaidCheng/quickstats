@@ -25,7 +25,7 @@ if [ "$EnvironmentName" = "default" ]; #Default is python3
 then
 	setupATLAS
 	#lsetup "views LCG_101 x86_64-centos7-gcc8-opt"
-    lsetup "views LCG_102 x86_64-centos7-gcc11-opt"
+    lsetup "views LCG_102a x86_64-centos7-gcc11-opt"
 	export PATH=${DIR}/bin:${PATH}
 	export PYTHONPATH=${DIR}:${PYTHONPATH}	
 elif [[ "$EnvironmentName" = "dev" ]];

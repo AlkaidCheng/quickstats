@@ -1,7 +1,12 @@
 from typing import Union, Optional, Dict, List
+import os
+import re
+import glob
 import uuid
 
 import numpy as np
+
+from quickstats import DescriptiveEnum
 
 root_datatypes = ["bool", "Bool_t", "Byte_t", "char", "char*", "Char_t", 
                   "double", "Double32_t", "Double_t", "float",
@@ -14,6 +19,11 @@ root_datatypes = ["bool", "Bool_t", "Byte_t", "char", "char*", "Char_t",
                   "unsigned short", "UShort_t"]
 
 uproot_datatypes = ["double", "float", "int", "int64_t", "char*", "int32_t", "uint64_t"]
+
+class ConversionMode(DescriptiveEnum):
+    ALL = (0, "Convert all variable types")
+    REMOVE_NON_STANDARD_TYPE = (1, "Remove variables of non-standard type (i.e. other than bool, int, float, str, etc.)")
+    REMOVE_NON_ARRAY_TYPE = (2, "Remove variables of non-standard type or not convertible to array of standard type")
 
 def get_default_library(custom_columns:bool=False):
     if custom_columns:
@@ -110,9 +120,35 @@ def uproot_get_standard_columns(uproot_tree):
     column_types = list(typenames.values())
     return np.array(columns)[np.where(np.isin(column_types, uproot_datatypes))]
 
+def get_rdf_column_type(rdf, column_name:str):
+    try:
+        column_type = rdf.GetColumnType(column_name)
+    except:
+        column_type = ""
+    return column_type
+
+def reduce_vector_types(column_types:List[str]):
+    reduced_column_types = []
+    vec_expr1 = re.compile(r"ROOT::VecOps::RVec<(\w+)>")
+    vec_expr2 = re.compile(r"vector<(\w+)>")
+    def match(pattern, string):
+        result = pattern.match(string)
+        if result:
+            return result.group(1)
+        return string
+    for column_type in column_types:
+        if column_type.startswith("ROOT::VecOps::RVec"):
+            reduced_column_types.append(match(vec_expr1, column_type))
+        elif column_type.startswith("vector"):
+            reduced_column_types.append(match(vec_expr2, column_type))
+        else:
+            reduced_column_types.append(column_type)
+    reduced_column_types = np.array(reduced_column_types)
+    return reduced_column_types
+    
 def rdf2numpy(rdf, columns:Union[Dict[str, str], List[str]]=None,
               cut:Optional[str]=None, convert_vectors:bool=True,
-              remove_non_standard_types:bool=True):
+              mode:Union[str, int, ConversionMode]=1):
     if cut is not None:
         rdf = rdf.Filter(cut)     
     rename_columns = {}
@@ -132,15 +168,19 @@ def rdf2numpy(rdf, columns:Union[Dict[str, str], List[str]]=None,
             save_columns.append(column_name)
     else:
         save_columns = list(columns)
-    if remove_non_standard_types:
-        column_types = np.array([rdf.GetColumnType(column_name) for column_name in save_columns])
+    conversion_mode = ConversionMode.parse(mode)
+    if conversion_mode in [ConversionMode.REMOVE_NON_STANDARD_TYPE,
+                           ConversionMode.REMOVE_NON_ARRAY_TYPE]:
+        column_types = np.array([get_rdf_column_type(rdf, column_name) for column_name in save_columns])
+        if conversion_mode == ConversionMode.REMOVE_NON_ARRAY_TYPE:
+            column_types = reduce_vector_types(column_types)
         save_columns = list(np.array(save_columns)[np.where(np.isin(column_types, root_datatypes))])
         rename_columns = {k:v for k,v in rename_columns.items() if k in save_columns}
     vector_columns = []
     if convert_vectors:
         vector_columns_tmp = []
         for column_name in save_columns:
-            column_type = rdf.GetColumnType(column_name)
+            column_type = get_rdf_column_type(rdf, column_name)
             if column_type.count("ROOT::VecOps::RVec") == 1:
                 vector_columns_tmp.append(column_name)
         if len(vector_columns_tmp) > 0:
@@ -155,7 +195,12 @@ def rdf2numpy(rdf, columns:Union[Dict[str, str], List[str]]=None,
                     rename_columns[new_column_name] = rename_columns.pop(column_name)
                 else:
                     rename_columns[new_column_name] = column_name
-                rdf = rdf.Define(new_column_name, f"RVec2Vec({column_name})")
+                try:
+                    rdf = rdf.Define(new_column_name, f"RVec2Vec({column_name})")
+                except:
+                    tmp_column_name = f"var_{uuid.uuid4().hex}"
+                    rdf = rdf.Alias(tmp_column_name, column_name)
+                    rdf = rdf.Define(new_column_name, f"RVec2Vec({tmp_column_name})")
                 vector_columns.append(new_column_name)
 
     available_columns = [str(name) for name in rdf.GetColumnNames()]
@@ -181,8 +226,13 @@ def rdf2numpy(rdf, columns:Union[Dict[str, str], List[str]]=None,
 def root2numpy(filename:Union[str, List[str]], treename:str,
                columns:Union[Dict[str, str], List[str]]=None,
                cut:Optional[str]=None, convert_vectors:bool=True,
-               remove_non_standard_types:bool=True,
+               mode:Union[str, int, ConversionMode]=1,
                library:str="auto"):
+    if isinstance(filename, str) and os.path.isdir(filename):
+        filename = glob.glob(os.path.join(filename, "*.root"))
+    conversion_mode = ConversionMode.parse(mode)
+    if conversion_mode == ConversionMode.REMOVE_NON_ARRAY_TYPE:
+        library = "root"
     if library.lower() == "auto":
         library = get_default_library(custom_columns=isinstance(columns,dict))
     if library.lower() == "root":
@@ -190,7 +240,7 @@ def root2numpy(filename:Union[str, List[str]], treename:str,
         rdf = ROOT.RDataFrame(treename, filename)
         return rdf2numpy(rdf, columns=columns, cut=cut,
                          convert_vectors=convert_vectors,
-                         remove_non_standard_types=remove_non_standard_types)
+                         mode=mode)
     elif library.lower() == "uproot":
         if isinstance(columns, dict):
             raise RuntimeError('defining new columns are not supported when using "uproot" as the library')
@@ -198,7 +248,7 @@ def root2numpy(filename:Union[str, List[str]], treename:str,
         if isinstance(filename, str):
             f = uproot.open(filename)
             t = f[treename]
-            if remove_non_standard_types:
+            if conversion_mode == ConversionMode.REMOVE_NON_STANDARD_TYPE:
                 standard_columns = uproot_get_standard_columns(t)
                 if columns is None:
                     columns = standard_columns
@@ -208,7 +258,7 @@ def root2numpy(filename:Union[str, List[str]], treename:str,
         else:
             # iterate over multiple files
             files = {f:treename for f in filename}
-            if remove_non_standard_types:
+            if conversion_mode == ConversionMode.REMOVE_NON_STANDARD_TYPE:
                 filter_typename = list(uproot_datatypes)
             else:
                 filter_typename = None
@@ -230,15 +280,18 @@ root2array = root2numpy
 def root2dataframe(filename:Union[str, List[str]], treename:str,
                    columns:Union[Dict[str, str], List[str]]=None,
                    cut:Optional[str]=None,
-                   remove_non_standard_types:bool=True,
+                   mode:Union[str, int, ConversionMode]=1,
                    downcast:bool=True,
                    library:str="auto"):
+    conversion_mode = ConversionMode.parse(mode)
+    if conversion_mode == ConversionMode.REMOVE_NON_ARRAY_TYPE:
+        library = "root"    
     if library.lower() == "auto":
         library = get_default_library(custom_columns=isinstance(columns,dict))
     if library.lower() == "root":
         numpy_data = root2numpy(filename, treename, columns=columns, cut=cut,
                                 convert_vectors=True,
-                                remove_non_standard_types=remove_non_standard_types,
+                                mode=mode,
                                 library=library)
         result = numpy2dataframe(numpy_data)
     elif library.lower() == "uproot":
@@ -248,7 +301,7 @@ def root2dataframe(filename:Union[str, List[str]], treename:str,
         if isinstance(filename, str):
             f = uproot.open(filename)
             t = f[treename]
-            if remove_non_standard_types:
+            if conversion_mode == ConversionMode.REMOVE_NON_STANDARD_TYPE:
                 standard_columns = uproot_get_standard_columns(t)
                 if columns is None:
                     columns = standard_columns
@@ -259,7 +312,7 @@ def root2dataframe(filename:Union[str, List[str]], treename:str,
             import pandas as pd
             # iterate over multiple files
             files = {f:treename for f in filename}
-            if remove_non_standard_types:
+            if conversion_mode == ConversionMode.REMOVE_NON_STANDARD_TYPE:
                 filter_typename = list(uproot_datatypes)
             else:
                 filter_typename = None

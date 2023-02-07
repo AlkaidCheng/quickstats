@@ -1,3 +1,7 @@
+from typing import List, Dict, Optional, Union
+from cycler import cycler
+
+import numpy as np
 
 def set_attrib(obj, **kwargs):
     for key, value in kwargs.items():
@@ -26,3 +30,80 @@ def set_attrib(obj, **kwargs):
         else:
             getattr(target, method_name)(value)
     return obj
+
+
+# taken from https://matplotlib.org/stable/tutorials/colors/colormaps.html
+def plot_color_gradients(cmap_list:List[str], size:Optional[int]=None):
+    """
+    Parameters
+    ----------
+    cmap_list : list of str
+        List of color map names.
+    size: int or None, default: None
+        The colormap will be resampled to have size entries in the lookup table.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.cm import get_cmap
+    gradient = np.linspace(0, 1, 256)
+    gradient = np.vstack((gradient, gradient))    
+    # Create figure and adjust figure height to number of colormaps
+    nrows = len(cmap_list)
+    figh = 0.35 + 0.15 + (nrows + (nrows - 1) * 0.1) * 0.22
+    fig, axs = plt.subplots(nrows=nrows + 1, figsize=(6.4, figh))
+    fig.subplots_adjust(top=1 - 0.35 / figh, bottom=0.15 / figh,
+                        left=0.2, right=0.99)
+
+    for ax, name in zip(axs, cmap_list):
+        ax.imshow(gradient, aspect='auto', cmap=get_cmap(name, size))
+        ax.text(-0.01, 0.5, name, va='center', ha='right', fontsize=10,
+                transform=ax.transAxes)
+
+    # Turn off *all* ticks & spines, not just the ones with colormaps.
+    for ax in axs:
+        ax.set_axis_off()
+        
+def register_cmaps(listed_colors:Dict[str, List[str]]):
+    """
+    Parameters
+    ----------
+    listed_colors : dictionary of list of str
+        A map from cmap name to the underlying list of colors
+    """
+    from matplotlib.colors import ListedColormap
+    from matplotlib.cm import register_cmap
+    for name, colors in listed_colors.items():
+        cmap = ListedColormap(colors, name=name)
+        register_cmap(name=name, cmap=cmap, override_builtin=True)
+        
+def get_cmap(source:Optional[Union[List, str]], name:Optional[str]="from_list", size:Optional[int]=None, resample:bool=True):
+    from matplotlib.colors import ListedColormap
+    if isinstance(source, str):
+        from matplotlib.cm import get_cmap as gcm
+        cmap = gcm(source)
+        return get_cmap(cmap, size=size, resample=resample)
+    elif isinstance(source, ListedColormap):
+        if size is None:
+            return source
+        if resample or (size >= source.N):
+            return source.resampled(size)
+        else:
+            cmap_rgba = source(range(source.N))[:size]
+            return get_cmap(cmap_rgba, name=source.name)
+    else:
+        return ListedColormap(source, name=name, N=size)
+    
+def get_cmap_rgba(source:Optional[Union[List, str]], size:Optional[int]=None, resample:bool=True):
+    cmap = get_cmap(source, size=size, resample=resample)
+    N = cmap.N
+    return cmap(range(N))
+    
+def get_color_cycle(source:Optional[Union[List, str, "ListedColorMap"]]="default"):
+    from matplotlib.colors import ListedColormap
+    if isinstance(source, str):
+        cmap = get_cmap(source)
+        return get_color_cycle(cmap)
+    elif isinstance(source, ListedColormap):
+        colors = source.colors
+        return get_color_cycle(colors)
+    return (cycler(color=source))
+    

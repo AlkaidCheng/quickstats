@@ -1,7 +1,7 @@
 from typing import Optional, Union, Dict, List, Tuple, Callable
+import numbers
 
 from cycler import cycler
-
 import numpy as np
 
 from quickstats.plots.color_schemes import QUICKSTATS_PALETTES
@@ -513,16 +513,21 @@ class PdfDistributionPlot(AbstractPlot):
     
     @classmethod
     def from_dataframes(cls, collective_df:Dict[str, "pandas.DataFrame"],
-                        observable:str, weight:Optional[str]=None,
+                        observable:str, weight:Optional[Union[float, str]]=None,
                         range:Optional[Union[List, Tuple]]=None,
                         bins:int=10, normalize:bool=True,
+                        x_scale:Optional[float]=None,                        
                         error_method:str="auto", **kwargs):
         from quickstats.maths.statistics import get_hist_data
         collective_data = {}
         for key, df in collective_df.items():
-            x = df[observable].values
+            x = df[observable].values 
+            if x_scale is not None:
+                x = x * x_scale
             if weight is None:
                 weights = None
+            elif isinstance(weight, numbers.Number):
+                weights = np.full(shape=len(df.index), fill_value=weight)
             else:
                 weights = df[weight].values
             hist_data = get_hist_data(x, weights, normalize=normalize,

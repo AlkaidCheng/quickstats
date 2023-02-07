@@ -1077,7 +1077,7 @@ class EventCategorization(DataLoader):
         """
         self.validate(check_df=True, check_categories=True)
         channel = self.active_channel
-        category_indices = self.get_category_indices()
+        category_indices = self.get_category_indices(valid_only=False)
         samples = self.channel_config['test_samples']
         weight_name = self.names["total_weight"]
         yields     = {}

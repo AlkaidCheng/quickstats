@@ -136,6 +136,17 @@ class PathManager:
                 raise FileNotFoundError(f'file "{fullname}" does not exist')
         return fullname
     
+    @staticmethod
+    def check_files(files:List[str], file_only:bool=True, check_exist:bool=True):
+        if check_exist:
+            for file in files:
+                if not os.path.exists(file):
+                    raise FileNotFoundError(f'file "{fullname}" does not exist')
+        if file_only:
+            for file in files:
+                if os.path.isdir(file):
+                    raise ValueError(f'"{file}" is a directory')
+    
     def get_file(self, file_name:str, check_exist:bool=False):
         return self.get_resolved_file(file_name, check_exist=check_exist)
     

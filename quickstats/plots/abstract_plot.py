@@ -3,6 +3,7 @@ from cycler import cycler
 
 import matplotlib
 
+from quickstats.plots import get_color_cycle, get_cmap
 from quickstats.plots.color_schemes import QUICKSTATS_PALETTES
 from quickstats.plots.template import (single_frame, parse_styles, format_axis_ticks,
                                        parse_analysis_label_options)
@@ -12,7 +13,7 @@ class AbstractPlot:
     
     STYLES = {}
     
-    COLOR_CYCLE = QUICKSTATS_PALETTES['default']
+    COLOR_CYCLE = "default"
     
     COLOR_PALLETE = {}
     COLOR_PALLETE_SEC = {}
@@ -25,7 +26,7 @@ class AbstractPlot:
     def __init__(self,
                  color_pallete:Optional[Dict]=None,
                  color_pallete_sec:Optional[Dict]=None,
-                 color_cycle:Optional[Dict]=None,
+                 color_cycle:Optional[Union[List, str, "ListedColorMap"]]=None,
                  styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Dict]=None,
                  figure_index:Optional[int]=None,
@@ -55,13 +56,8 @@ class AbstractPlot:
             self.config = combine_dict(self.config, config)
 
         if color_cycle is None:
-            self.prop_cycle = (cycler(color=self.COLOR_CYCLE))
-        else:
-            if isinstance(color_cycle, str):
-                if color_cycle not in QUICKSTATS_PALETTES:
-                    raise RuntimeError(f"unknown color palette: {color_cycle}")
-                color_cycle = QUICKSTATS_PALETTES[color_cycle]
-            self.prop_cycle = (cycler(color=color_cycle))
+            color_cycle = self.COLOR_CYCLE
+        self.cmap = get_cmap(color_cycle)
             
         self.annotation_list = []
         
@@ -144,7 +140,7 @@ class AbstractPlot:
         if frame_method is None:
             frame_method = single_frame
         ax = frame_method(styles=self.styles,
-                          prop_cycle=self.prop_cycle,
+                          prop_cycle=get_color_cycle(self.cmap),
                           analysis_label_options=self.analysis_label_options,
                           figure_index=self.figure_index,
                           **kwargs)
@@ -169,7 +165,9 @@ class AbstractPlot:
             ax.set_ylabel(ylabel, **self.styles['ylabel'])
             
     def draw_axis_components(self, ax, xlabel:Optional[str]=None, ylabel:Optional[str]=None,
-                             ylim:Optional[Tuple[float]]=None, xlim:Optional[Tuple[float]]=None):
+                             ylim:Optional[Tuple[float]]=None, xlim:Optional[Tuple[float]]=None,
+                             xticks:Optional[List]=None, yticks:Optional[List]=None,
+                             xticklabels:Optional[List]=None, yticklabels:Optional[List]=None):
         
         self.draw_axis_labels(ax, xlabel, ylabel,
                               xlabellinebreak=self.config["xlabellinebreak"],
@@ -183,6 +181,14 @@ class AbstractPlot:
             ax.set_ylim(*ylim)
         if xlim is not None:
             ax.set_xlim(*xlim)
+        if xticks is not None:
+            ax.set_xticks(xticks)
+        if yticks is not None:
+            ax.set_yticks(yticks)
+        if xticklabels is not None:
+            ax.set_xticklabels(xticklabels)
+        if yticklabels is not None:
+            ax.set_yticklabels(yticklabels)                
     
     def set_axis_range(self, ax,
                        xmin:Optional[float]=None, xmax:Optional[float]=None,

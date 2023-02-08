@@ -1083,7 +1083,6 @@ class EventCategorization(DataLoader):
         yields_err = {}
         for category_index in category_indices:
             category_name = self.get_category_name(category_index)
-            print(category_name)
             yields[category_name]     = {}
             yields_err[category_name] = {}
             for sample in samples:

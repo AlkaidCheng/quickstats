@@ -48,7 +48,7 @@ def build_xml_ws(**kwargs):
     """
     Build workspace from XML config files
     """
-    version == kwargs.pop("version")
+    version = kwargs.pop("version")
     _kwargs = {}
     for arg_name in ["source", "use_binned", "data_storage_type",
                      "basedir", "verbosity"]:

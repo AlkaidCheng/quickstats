@@ -20,7 +20,8 @@ def compile_macros(macros:Optional[Union[str, List[str]]]=None):
         macros = get_all_macros()
         custom_list = False
     elif isinstance(macros, str):
-        macros = macros.split(',')
+        from quickstats.utils.string_utils import split_str
+        macros = split_str(macros, sep=',', remove_empty=True)
     from quickstats.utils.root_utils import compile_macro
     for macro in macros:
         if ((macro == "FlexibleInterpVarMkII") and (quickstats.root_version >= (6, 26, 0))) and (not custom_list):

@@ -224,10 +224,12 @@ def combine_ws(**kwargs):
     infile = kwargs.pop("input_workspace")
     outfile = kwargs.pop("output_workspace")
     import_class_code = kwargs.pop('import_class_code')
+    from quickstats.utils.string_utils import split_str
     if infile is not None:
         infiles = {}
-        for item in infile.split(","):
-            subitems = [i.strip() for i in item.split("=")]
+        items = split_str(infile, sep=",", remove_empty=True)
+        for item in items:
+            subitems = split_str(item, sep='=')
             if len(subitems) != 2:
                 raise ValueError("invalid format for the argument \"input_workspace\"")
             infiles[subitems[0]] = subitems[1]

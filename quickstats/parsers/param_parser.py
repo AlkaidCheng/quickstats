@@ -11,7 +11,7 @@ import numpy as np
 
 from quickstats import semistaticmethod, DescriptiveEnum
 from quickstats.maths.numerics import pretty_float, str_encode_value, str_decode_value, to_string, to_rounded_float
-from quickstats.utils.string_utils import remove_whitespace
+from quickstats.utils.string_utils import remove_whitespace, split_str
 
 signature_regex = {
     'F': r"\d+[.]?\d*",
@@ -152,10 +152,9 @@ class ParamParser:
         if param_str is None:
             return []
         attributes = []
-        param_expr_list = [s.strip() for s in param_str.split(',')]
-        param_expr_list = [s for s in param_expr_list if s]
+        param_expr_list = split_str(param_str, sep=',', remove_empty=True)
         for expr in param_expr_list:
-            tokens = expr.split('=')
+            tokens = split_str(expr, sep='=')
             if len(tokens) not in [1, 2]:
                 raise ValueError('invalid expression for parameterisation')
             attribute = tokens[0]
@@ -175,11 +174,10 @@ class ParamParser:
         if param_str is None:
             return {}
         param_points = []
-        idp_param_strs = [s.strip() for s in param_str.split(";")]
+        idp_param_strs = split_str(param_str, sep=';', remove_empty=True)
         for idp_param_str in idp_param_strs:
             param_values = {}
-            param_expr_list = [s.strip() for s in idp_param_str.split(',')]
-            param_expr_list = [s for s in param_expr_list if s]
+            param_expr_list = split_str(idp_param_str, sep=',', remove_empty=True)
             for expr in param_expr_list:
                 tokens = expr.split('=')
                 # floating poi
@@ -194,7 +192,7 @@ class ParamParser:
                     raise ValueError('invalid expression for parameterisation')
                 param_name = tokens[0]
                 values_expr = tokens[1]
-                tokens = values_expr.split('_')
+                tokens = split_str(values_expr, sep='_')
                 # fixed value
                 if len(tokens) == 1:
                     values = [float(tokens[0])]
@@ -285,12 +283,12 @@ class ParamParser:
             return []
         expr = remove_whitespace(expr)
         match_conditions = []
-        tokens = expr.split(";")
+        tokens = split_str(expr, sep=';', remove_empty=True)
         for token in tokens:
             match_condition = {}
-            param_conditions = token.split(",")
+            param_conditions = split_str(token, sep=',', remove_empty=True)
             for param_condition in param_conditions:
-                subtokens = param_condition.split("=")
+                subtokens = split_str(param_condition, sep='=')
                 if len(subtokens) != 2:
                     raise RuntimeError(f"invalid parameter condition `{param_condition}` in the "
                                        f"filter/exclude expression `{expr}`")

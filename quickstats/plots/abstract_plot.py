@@ -212,3 +212,7 @@ class AbstractPlot:
             ylim[1] = ymax                
         ax.set_xlim(*xlim)
         ax.set_ylim(*ylim)
+    
+    @staticmethod
+    def close_all_figures():
+        matplotlib.pyplot.close()

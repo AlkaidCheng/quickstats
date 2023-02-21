@@ -173,7 +173,7 @@ class NTupleProcessTool(ConfigurableObject):
                 self.processor.global_variables['sample'] = sample
                 self.processor.global_variables['sample_type'] = sample_type
                 self.processor.global_variables['outdir'] = outdir
-                self.prerun_process(sample_config)                
+                self.prerun_process(sample_config)
                 self.processor.run(all_files)
                 self.processor.clear_global_variables()
                 

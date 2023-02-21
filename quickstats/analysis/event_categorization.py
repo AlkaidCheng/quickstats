@@ -621,7 +621,8 @@ class EventCategorization(DataLoader):
                 weight_components.append(sample_selection)
             bs_datasets = bs_config.get("datasets", [])
             if bs_datasets and (not ignore_dataset_weight):
-                if (not bs_config["adaptive_dataset"]) or (sample in train_samples):
+                if ((not self.is_data_sample(sample)) and
+                    ((not bs_config["adaptive_dataset"]) or (sample in train_samples))):
                     weight_expr = self.get_analysis_dataset_weight_expr(bs_datasets)
                     weight_components.append(weight_expr)
         else:
@@ -633,7 +634,8 @@ class EventCategorization(DataLoader):
                 weight_components.append(sample_selection)
             eval_datasets = eval_config.get("datasets", [])
             if eval_datasets:
-                if (not eval_config["adaptive_dataset"]) or (sample in train_samples):
+                if ((not self.is_data_sample(sample)) and
+                    ((not eval_config["adaptive_dataset"]) or (sample in train_samples))):
                     weight_expr = self.get_analysis_dataset_weight_expr(eval_datasets)
                     weight_components.append(weight_expr)
             # remove data events in the signal region in case of blind analysis

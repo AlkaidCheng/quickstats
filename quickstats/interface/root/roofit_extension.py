@@ -52,8 +52,8 @@ def convert_argsets(*argsets, fmt:str="argset", to_str:bool=False):
         
 def pair_constraints(constraint_pdfs:"ROOT.RooArgSet", nuisance_parameters:"ROOT.RooArgSet",
                      global_observables:"ROOT.RooArgSet", fmt:str="list", to_str:bool=False, sort:bool=False):
+    import ROOT
     if sort:
-        import ROOT
         ROOT.RooArgSet.sort(constraint_pdfs)
     paired_constraints = ROOT.RooFitExt.pairConstraints(constraint_pdfs, nuisance_parameters, global_observables)
     paired_pdfs  = paired_constraints.pdfs

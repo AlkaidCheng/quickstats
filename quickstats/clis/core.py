@@ -458,7 +458,10 @@ def generate_standard_asimov(**kwargs):
     from quickstats.utils.string_utils import split_str
     outname = kwargs.pop('outname')
     asimov_types = kwargs.pop('asimov_types')
-    asimov_types = split_str(asimov_types, sep=",", cast=int)
+    try:
+        asimov_types = split_str(asimov_types, sep=",", cast=int)
+    except:
+        asimov_types = split_str(asimov_types, sep=",")
     fix_param = kwargs.pop('fix_param')
     profile_param = kwargs.pop('profile_param')
     snapshot_name = kwargs.pop('snapshot_name')

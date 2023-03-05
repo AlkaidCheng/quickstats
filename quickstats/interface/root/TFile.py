@@ -52,6 +52,14 @@ class TFile:
         # save only the new version of the tree
         tree.GetCurrentFile().Write("", ROOT.TObject.kOverwrite)
     """
+    
+    def get_tree(self, name:str, strict:bool=True):
+        tree = self.rfile.Get(name)
+        if not tree:
+            if strict:
+                raise RuntimeError(f'In TFile.Get: Tree "{name}" does not exist')
+            return None
+        return tree
 
     def close(self):
         self.rfile.Close()

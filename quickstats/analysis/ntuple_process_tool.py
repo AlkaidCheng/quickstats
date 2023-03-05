@@ -7,6 +7,8 @@ import math
 import numpy as np
 
 from quickstats import ConfigurableObject, semistaticmethod
+from quickstats.utils.common_utils import (combine_dict, reindex_dataframe,
+                                           filter_dataframe_by_index_values)
 from .analysis_path_manager import AnalysisPathManager
 from .config_format_templates import DEFAULT_SAMPLE_CONFIG_FORMAT
 
@@ -18,15 +20,45 @@ class NTupleProcessTool(ConfigurableObject):
     
     REQUIRED_CONFIG_COMPONENTS = ["sample_dir", "sample_subdir", "samples", "merge_samples"]
     
-    DEFAULT_SAMPLE_OUTNAME         = "{sample_name}_{sample_type}.root"
-    DEFAULT_MERGED_SAMPLE_OUTNAME  = "{sample_name}.root"
-    DEFAULT_CUTFLOW_OUTNAME        = "cutflow_{sample_name}_{sample_type}.csv"
-    DEFAULT_WEIGHT_OUTNAME         = "yield_{sample_name}_{sample_type}.json"
-    DEFAULT_MERGED_CUTFLOW_OUTNAME = "cutflow_{sample_name}.csv"
+    DEFAULT_SAMPLE_OUTNAME             = "{sample_name}_{sample_type}.root"
+    DEFAULT_SYST_SAMPLE_OUTNAME        = "{sample_name}_{syst_name}_{syst_var}_{sample_type}.root"
+    DEFAULT_MERGED_SAMPLE_OUTNAME      = "{sample_name}.root"
+    DEFAULT_MERGED_SYST_SAMPLE_OUTNAME = "{sample_name}_{syst_name}_{syst_var}.root"
+    DEFAULT_CUTFLOW_OUTNAME            = "cutflow_{sample_name}_{sample_type}.csv"
+    DEFAULT_WEIGHT_OUTNAME             = "yield_{sample_name}_{sample_type}.json"
+    DEFAULT_MERGED_CUTFLOW_OUTNAME     = "cutflow_{sample_name}.csv"
     
     @property
     def sample_config(self):
         return self.config
+    
+    @property
+    def syst_theme_list(self):
+        return self._syst_theme_list
+
+    @property
+    def sample_list(self):
+        return self._sample_list
+    
+    @property
+    def merge_sample_map(self):
+        return self._merge_sample_map
+    
+    @property
+    def sample_type_list(self):
+        return self._sample_type_list
+    
+    @property
+    def syst_name_list(self):
+        return self._syst_name_list
+    
+    @property
+    def sample_df(self):
+        return self._sample_df
+    
+    @property
+    def attribute_df(self):
+        return self._attribute_df
     
     def __init__(self, sample_config:Union[Dict, str], outdir:str='output',
                  processor_config:Optional[str]=None,
@@ -67,18 +99,83 @@ class NTupleProcessTool(ConfigurableObject):
             self.path_manager.set_file("sample_config", config_path)
         self.load_config(config_source)
         
-        self.all_samples = list(self.sample_config['samples'])
-        merge_samples = self.sample_config['merge_samples']
-        if not merge_samples:
-            self.all_merged_samples = list(self.all_samples)
+        if 'nominal' in self.sample_config['systematic_samples']:
+            raise ValueError('nominal samples should be placed in the "samples" key '
+                             '(instead of "systematic_samples")')
+        sample_list = list(self.sample_config['samples'])
+        self._syst_theme_list = list(self.sample_config['systematic_samples'])
+        for syst_theme in self.syst_theme_list:
+            sample_list.extend(list(self.sample_config['systematic_samples'][syst_theme]))
+        self._syst_theme_list.append('nominal')
+        import pandas as pd
+        self._sample_list = list(pd.unique(sample_list))
+        merge_sample_map = combine_dict(self.sample_config['merge_samples'])
+        if not merge_sample_map:
+            merge_sample_map = {sample: [sample] for sample in self.sample_list}
         else:
-            self.all_merged_samples = list(merge_samples)
             # fill missing samples
-            for sample in self.all_samples:
-                if ((sample not in merge_samples) and 
-                    all(sample not in _samples for _samples in merge_samples.values())):
-                    self.all_merged_samples.append(sample)
-        
+            for sample in self.sample_list:
+                if ((sample not in merge_sample_map) and 
+                    all(sample not in samples for samples in merge_sample_map.values())):
+                    merge_sample_map[sample] = [sample]
+        self._merge_sample_map = merge_sample_map
+        self._sample_df = self.get_sample_df()
+        self._sample_type_list = list(self.sample_df.index.get_level_values('sample_type').unique())
+        self._attribute_df = self.get_attribute_df(self.sample_df)
+        syst_name_list = []
+        for syst_names in self.sample_config['systematics'].values():
+            syst_name_list.extend(syst_names)
+        self._syst_name_list = pd.unique(syst_name_list)
+    
+    def get_sample_df(self):
+        sample_data = []
+        samples = combine_dict(self.sample_config['systematic_samples'],
+                               {'nominal': self.sample_config['samples']})
+        for syst_theme in samples:
+            for sample in samples[syst_theme]:
+                for sample_type, filepaths in samples[syst_theme][sample].items():
+                    if isinstance(filepaths, str):
+                        filepaths = [filepaths]
+                    for index, filepath in enumerate(filepaths):
+                        data = {
+                            'syst_theme': syst_theme,
+                            'sample': sample,
+                            'sample_type': sample_type,
+                            'file_index': index,
+                            'filepath': filepath
+                        }
+                        sample_data.append(data)
+        index_list = ['syst_theme', 'sample', 'sample_type', 'file_index']
+        import pandas as pd
+        sample_df = pd.DataFrame(sample_data).set_index(index_list)
+        return sample_df
+    
+    def get_attribute_df(self, sample_df):
+        sample_df = sample_df.reset_index()[['syst_theme', 'sample', 'sample_type']]
+        tuple_data = list(sample_df.itertuples(index=False, name=None))
+        tuple_data = list(dict.fromkeys(tuple_data))
+        attribute_data = {'syst_theme': [], 'sample':[], 'syst_name': [], 'syst_var':[],
+                          'sample_type':[]}
+        for syst_theme, sample, sample_type in tuple_data:
+            if syst_theme == 'nominal':
+                attribute_data['syst_theme'].append(syst_theme)
+                attribute_data['sample'].append(sample)
+                attribute_data['syst_name'].append("")
+                attribute_data['syst_var'].append("")
+                attribute_data['sample_type'].append(sample_type)
+                continue
+            for syst_name in self.sample_config['systematics'][syst_theme]:
+                for syst_var in ['1up', '1down']:
+                    attribute_data['syst_theme'].append(syst_theme)
+                    attribute_data['sample'].append(sample)
+                    attribute_data['syst_name'].append(syst_name)
+                    attribute_data['syst_var'].append(syst_var)
+                    attribute_data['sample_type'].append(sample_type)
+        import pandas as pd
+        index_list = ['syst_theme', 'sample', 'syst_name', 'sample_type', 'syst_var']
+        attribute_df = pd.DataFrame(attribute_data).set_index(index_list)
+        return attribute_df  
+    
     def load_processor_config(self, config_path:str,
                               multithread:bool=True,
                               use_template:bool=False):
@@ -89,39 +186,130 @@ class NTupleProcessTool(ConfigurableObject):
                                       verbosity=self.stdout.verbosity)
         self.path_manager.set_file("processor_config", os.path.abspath(config_path))
         
+    def get_validated_syst_themes(self, syst_themes:Optional[List[str]]=None):
+        if syst_themes is None:
+            return list(self.syst_theme_list)
+        invalid_syst_themes = list(set(syst_themes) - set(self.syst_theme_list))
+        if invalid_syst_themes:
+            raise ValueError(f'the following systematic themes are not defined in the sample config: '
+                             f'{", ".join(invalid_syst_themes)}')
+        return list(syst_themes)
+        
     def get_validated_samples(self, samples:Optional[List[str]]=None, merged:bool=False):
         if merged:
-            ref_samples = self.all_merged_samples
+            sample_list = list(self.merge_sample_map)
         else:
-            ref_samples = self.all_samples
-            
-        if samples is not None:
-            for sample in samples:
-                if sample not in ref_samples:
-                    raise RuntimeError(f'no information regarding the sample "{sample}" '
-                                       f'is specified in the sample config file')
+            sample_list = self.sample_list
+        if samples is None:
+            samples = sample_list
+        invalid_samples = list(set(samples) - set(sample_list))
+        if invalid_samples:
+            raise ValueError(f'the following samples are not defined in the sample config: '
+                             f'{", ".join(invalid_samples)}')
+        return list(samples)
+    
+    def get_validated_sample_types(self, sample_types:Optional[List[str]]=None):
+        if sample_types is None:
+            return list(self.sample_type_list)
+        invalid_sample_types = list(set(sample_types) - set(self.sample_type_list))
+        if invalid_sample_types:
+            raise ValueError(f'the following sample types are not defined in the sample config: '
+                             f'{", ".join(invalid_sample_types)}')
+        return list(sample_types)
+    
+    def get_validated_syst_names(self, syst_names:Optional[List[str]]=None):
+        if syst_names is None:
+            return self.syst_name_list
+        invalid_syst_names = list(set(syst_names) - set(self.syst_name_list))
+        if invalid_syst_names:
+            raise ValueError(f'the following systematic names are not defined in the sample config: '
+                             f'{", ".join(invalid_syst_names)}')
+        return list(syst_names)
+    
+    def get_syst_names_from_theme(self, syst_theme:str):
+        return list(self.sample_config['systematics'].get(syst_theme, []))
+    
+    def get_selected_paths(self, samples:Optional[List[str]]=None,
+                           sample_types:Optional[List[str]]=None,
+                           syst_themes:Optional[List[str]]=None,
+                           fullpath:bool=True,
+                           fmt:str="dict"):
+        samples = self.get_validated_samples(samples)
+        sample_types = self.get_validated_sample_types(sample_types)
+        syst_themes = self.get_validated_syst_themes(syst_themes)
+        df = self.sample_df
+        selected_df = filter_dataframe_by_index_values(df, (syst_themes, samples, sample_types),
+                                                       ('syst_theme', 'sample', 'sample_type'))
+        if fullpath:
+            sample_dir = self.sample_config['sample_dir']
+            for sample_type in self.sample_type_list:
+                sample_subdir = self.sample_config['sample_subdir'].get(sample_type, '')
+                path_lambda = lambda x: os.path.join(sample_dir, sample_subdir, x)
+                mask = selected_df.index.get_level_values('sample_type') == sample_type
+                selected_df.loc[mask, ['filepath']] = selected_df.loc[mask, 'filepath'].apply(path_lambda)
+        # reindex to the order given in the arguments
+        selected_df = reindex_dataframe(selected_df, (syst_themes,
+                                                      samples,
+                                                      sample_types))
+        if fmt.lower() in ["dataframe", "df"]:
+            return selected_df
+        elif fmt.lower() == "dict":
+            result = {}
+            iter_data = selected_df.reset_index().itertuples(index=False, name=None)
+            for syst_theme, sample, sample_type, _, filepath in iter_data:
+                if syst_theme not in result:
+                    result[syst_theme] = {}
+                if sample not in result[syst_theme]:
+                    result[syst_theme][sample] = {}
+                if sample_type not in result[syst_theme][sample]:
+                    result[syst_theme][sample][sample_type] = []
+                result[syst_theme][sample][sample_type].append(filepath)
+            return result
         else:
-            samples = ref_samples
-        return samples
+            raise ValueError(f'unsupported format: {fmt}')
     
     @semistaticmethod
     def get_sample_outpath(self, sample_config:Dict, outdir:str):
-        sample_name = sample_config["name"]
-        sample_type = sample_config["type"]
+        sample_name = sample_config["sample"]
+        sample_type = sample_config["sample_type"]
         basename = self.DEFAULT_SAMPLE_OUTNAME.format(sample_name=sample_name,
                                                       sample_type=sample_type)
         return os.path.join(outdir, basename)
     
     @semistaticmethod
+    def get_syst_sample_outpath(self, sample_config:Dict, outdir:str):
+        sample_name = sample_config["sample"]
+        sample_type = sample_config["sample_type"]
+        syst_theme = sample_config["syst_theme"]
+        syst_name = sample_config["syst_name"]
+        syst_var = sample_config["syst_var"]
+        basename = self.DEFAULT_SYST_SAMPLE_OUTNAME.format(sample_name=sample_name,
+                                                           sample_type=sample_type,
+                                                           syst_var=syst_var,
+                                                           syst_name=syst_name)
+        return os.path.join(outdir, syst_theme, basename)
+    
+    @semistaticmethod
     def get_merged_sample_outpath(self, sample_config:Dict, outdir:str):
-        sample_name = sample_config["name"]
+        sample_name = sample_config["sample"]
         basename = self.DEFAULT_MERGED_SAMPLE_OUTNAME.format(sample_name=sample_name)        
         return os.path.join(outdir, basename)
     
     @semistaticmethod
+    def get_merged_syst_sample_outpath(self, sample_config:Dict, outdir:str):
+        sample_name = sample_config["sample"]
+        syst_theme = sample_config["syst_theme"]
+        syst_name = sample_config["syst_name"]
+        syst_var = sample_config["syst_var"]
+        basename = self.DEFAULT_MERGED_SYST_SAMPLE_OUTNAME.format(sample_name=sample_name,
+                                                                  syst_var=syst_var,
+                                                                  syst_name=syst_name)        
+        return os.path.join(outdir, syst_theme, basename)
+    
+    @semistaticmethod
     def get_cutflow_outpath(self, sample_config:Dict, outdir:str):
-        sample_name = sample_config["name"]
-        sample_type = sample_config["type"]
+        sample_name = sample_config["sample"]
+        sample_type = sample_config["sample_type"]
         basename_cutflow = self.DEFAULT_CUTFLOW_OUTNAME.format(sample_name=sample_name,
                                                                sample_type=sample_type)
         basename_weight  = self.DEFAULT_WEIGHT_OUTNAME.format(sample_name=sample_name,
@@ -130,51 +318,88 @@ class NTupleProcessTool(ConfigurableObject):
     
     @semistaticmethod
     def get_merged_cutflow_outpath(self, sample_config:Dict, outdir:str):
-        sample_name = sample_config["name"]
+        sample_name = sample_config["sample"]
         basename = self.DEFAULT_MERGED_CUTFLOW_OUTNAME.format(sample_name=sample_name)
         return os.path.join(outdir, basename)    
     
+    @semistaticmethod
+    def get_expanded_paths(self, paths:Union[str, List[str]]):
+        all_paths = []
+        if isinstance(paths, str):
+            paths = [paths]
+        for path in paths:
+            if os.path.isdir(path):
+                subpaths = glob.glob(os.path.join(path, "*.root"))
+            else:
+                subpaths = glob.glob(path)
+            if len(subpaths) == 0:
+                raise RuntimeError(f"no matching samples found for {path}")
+            all_paths.extend(subpaths)
+        return all_paths
+                    
     def prerun_process(self, sample_config:Dict):
         pass
+    
+    def process_syst_samples(self, syst_names:Optional[List[str]]=None,
+                             syst_themes:Optional[List[str]]=None,
+                             samples:Optional[List[str]]=None,
+                             sample_types:Optional[List[str]]=None):
+        if self.processor is None:
+            raise RuntimeError("processor not initialized (probably missing a processor config)")
+        paths = self.get_selected_paths(syst_themes=syst_themes,
+                                        samples=samples,
+                                        sample_types=sample_types)
+        outdir = self.path_manager.base_path
+        syst_names = self.get_validated_syst_names(syst_names)
+        for syst_theme in paths:
+            for sample in paths[syst_theme]:
+                self.processor.set_flags(self.processor_flags)
+                for sample_type in paths[syst_theme][sample]:
+                    sample_paths = paths[syst_theme][sample][sample_type]
+                    sample_config = {
+                        "name": sample,
+                        "path": sample_paths,
+                        "type": sample_type
+                    }
+                    expended_paths = self.get_expanded_paths(sample_paths)
+                    syst_names_by_theme = self.get_syst_names_from_theme(syst_theme)
+                    syst_names_by_theme = np.intersect1d(syst_names_by_theme, syst_names)
+                    for syst_name in syst_names_by_theme:
+                        self.processor.global_variables['sample'] = sample
+                        self.processor.global_variables['sample_type'] = sample_type
+                        self.processor.global_variables['syst_theme'] = syst_theme
+                        self.processor.global_variables['syst_name'] = syst_name
+                        self.processor.global_variables['outdir'] = outdir
+                        self.prerun_process(sample_config)
+                        self.processor.run(expended_paths)
+                        self.processor.clear_global_variables()
 
     def process_samples(self, samples:Optional[List[str]]=None,
                         sample_types:Optional[List[str]]=None):
         if self.processor is None:
             raise RuntimeError("processor not initialized (probably missing a processor config)")
-        samples       = self.get_validated_samples(samples)
-        sample_dir    = self.sample_config.get('sample_dir', './')
-        sample_subdir = self.sample_config.get('sample_subdir', {})
-        sample_specs  = self.sample_config['samples']
+        paths = self.get_selected_paths(syst_themes=['nominal'],
+                                        samples=samples,
+                                        sample_types=sample_types)
+        if not paths:
+            self.stdout.warning('WARNING: No inputs matching the given conditions. Skipped processing.')
+        paths = paths['nominal']
         outdir = self.path_manager.base_path
-        for sample in samples:
+        for sample in paths:
             self.processor.set_flags(self.processor_flags)
-            for sample_type in sample_specs[sample]:
-                if (sample_types is not None) and (sample_type not in sample_types):
-                    continue
-                all_files = []
-                subsamples = sample_specs[sample][sample_type]
-                if isinstance(subsamples, str):
-                    subsamples = [subsamples]
-                for subsample in subsamples:
-                    sample_path = os.path.join(sample_dir, sample_subdir.get(sample_type, ''), 
-                                               subsample)
-                    if os.path.isdir(sample_path):
-                        subfiles = glob.glob(os.path.join(sample_path, "*.root"))
-                    else:
-                        subfiles = glob.glob(sample_path)
-                    if len(subfiles) == 0:
-                        raise RuntimeError(f"no matching samples found for {sample_path}")
-                    all_files += subfiles
+            for sample_type in paths[sample]:
+                sample_paths = subsamples[sample][sample_type]
                 sample_config = {
                     "name": sample,
-                    "path": sample_path,
+                    "path": sample_paths,
                     "type": sample_type
                 }
+                expended_paths = self.get_expanded_paths(sample_paths)
                 self.processor.global_variables['sample'] = sample
                 self.processor.global_variables['sample_type'] = sample_type
                 self.processor.global_variables['outdir'] = outdir
                 self.prerun_process(sample_config)
-                self.processor.run(all_files)
+                self.processor.run(expended_paths)
                 self.processor.clear_global_variables()
                 
     def merge_outputs(self, source_path_func:Callable,
@@ -182,40 +407,40 @@ class NTupleProcessTool(ConfigurableObject):
                       merge_func:Callable,
                       outdir:str,
                       samples:Optional[List[str]]=None,
+                      syst_themes:Optional[List[str]]=None,
+                      syst_names:Optional[List[str]]=None,
                       subdirs:Optional[List[str]]=None):
-        samples = self.get_validated_samples(samples, merged=True)
-        sample_specs = self.sample_config['samples']
-        if 'merge_samples' in self.sample_config:
-            merged_sample_specs = self.sample_config['merge_samples']
-        else:
-            merged_sample_specs = {sample: [sample] for sample in samples}
-        for sample in samples:
-            if (sample not in merged_sample_specs) and \
-               all(sample not in _samples for _samples in merged_sample_specs.values()):
-                merged_sample_specs[sample] = [sample]
         if subdirs is None:
             subdirs = [""]
+        syst_themes = self.get_validated_syst_themes(syst_themes)
+        syst_names = self.get_validated_syst_names(syst_names)
+        attribute_df = filter_dataframe_by_index_values(self.attribute_df,
+                                                        (syst_themes, syst_names),
+                                                        ('syst_theme', 'syst_name'))
+        samples = self.get_validated_samples(samples, merged=True)
+        group_level = ['syst_theme', 'syst_name', 'syst_var']
         for subdir in subdirs:
             sample_subdir = os.path.join(outdir, subdir)
-            for sample in merged_sample_specs:
-                # only merge what is requested
-                if sample not in samples:
-                    continue
-                subsamples = merged_sample_specs[sample]
-                source_files = []
-                for subsample in subsamples:
-                    # merge n-tuples from different mc campaigns / data years
-                    for sample_type in sample_specs[subsample]:
-                        sample_config = {
-                            "name": subsample,
-                            "type": sample_type
-                        }
-                        file = source_path_func(sample_config, sample_subdir)
+            for sample in samples:
+                subsamples = self.merge_sample_map[sample]
+                filtered_attribute_df = filter_dataframe_by_index_values(attribute_df, subsamples, 'sample')
+                for indices, selected_df in filtered_attribute_df.groupby(level=group_level):
+                    sample_subattributes = selected_df.reset_index().to_dict('records')
+                    source_files = []
+                    for subattributes in sample_subattributes:
+                        file = source_path_func(subattributes, sample_subdir)
                         source_files.append(file)
-                sample_config = {"name": sample}
-                target_file = target_path_func(sample_config, sample_subdir)
-                self.stdout.info(f'INFO: Merging outputs for the sample "{sample}"')
-                merge_func(source_files, target_file)                      
+                    main_attributes = dict(zip(group_level, indices))
+                    main_attributes['sample'] = sample
+                    target_file = target_path_func(main_attributes, sample_subdir)
+                    if main_attributes['syst_theme'] == 'nominal':
+                        self.stdout.info(f'INFO: Merging outputs for the sample "{sample}"')
+                    else:
+                        syst_name = main_attributes['syst_name']
+                        syst_var = main_attributes['syst_var']
+                        self.stdout.info(f'INFO: Merging outputs for the sample "{sample}" '
+                                         f'(systematic = "{syst_name}", variation = "{syst_var}")')
+                    merge_func(source_files, target_file)
     
     def merge_samples(self, samples:Optional[List[str]]=None, subdirs:Optional[List[str]]=None):
         outdir = self.path_manager.get_directory("ntuple")
@@ -224,6 +449,22 @@ class NTupleProcessTool(ConfigurableObject):
                            self._merge_samples_with_hadd,
                            outdir=outdir,
                            samples=samples,
+                           syst_themes=['nominal'],
+                           syst_names=[''],
+                           subdirs=subdirs)
+        
+    def merge_syst_samples(self, samples:Optional[List[str]]=None,
+                           syst_names:Optional[List[str]]=None,
+                           syst_themes:Optional[List[str]]=None,
+                           subdirs:Optional[List[str]]=None):
+        outdir = self.path_manager.get_directory("ntuple")
+        self.merge_outputs(self.get_syst_sample_outpath,
+                           self.get_merged_syst_sample_outpath,
+                           self._merge_samples_with_hadd,
+                           outdir=outdir,
+                           samples=samples,
+                           syst_themes=syst_themes,
+                           syst_names=syst_names,
                            subdirs=subdirs)
     
     def _merge_samples_with_hadd(self, fnames:List[str], outname:str):
@@ -337,7 +578,7 @@ class NTupleProcessTool(ConfigurableObject):
         cutflow_dir   = self.path_manager.get_directory("cutflow")
         
         cutflow_report = {}
-        for sample in self.all_merged_samples:
+        for sample in self.merged_sample_list:
             if sample not in samples:
                 continue
             sample_config = {
@@ -378,7 +619,7 @@ class NTupleProcessTool(ConfigurableObject):
         for sample in samples: 
             
             if sample not in self.cutflow_report:
-                print(f'WARNING: Missing cutflow report for the sample "{sample}". Skipped.')
+                self.stdout.warning(f'WARNING: Missing cutflow report for the sample "{sample}". Skipped.')
                 continue
 
             df = self.cutflow_report[sample].fillna(0)

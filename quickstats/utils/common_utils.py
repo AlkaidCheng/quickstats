@@ -1,4 +1,4 @@
-from typing import Optional, Union, Dict, List
+from typing import Optional, Union, Dict, List, Tuple
 import os
 import sys
 import copy
@@ -271,3 +271,28 @@ def in_notebook() -> bool:
     except NameError:
         return False      # Probably standard Python interpreter    
     return True
+
+def reindex_dataframe(df, index_values:Union[Tuple[List], List],
+                      index_levels:Optional[Union[Tuple[str], Tuple[int], str, int]]=None):
+    if not isinstance(index_values, tuple):
+        index_values = tuple([index_values])
+    if index_levels is None:
+        index_levels = tuple(range(len(index_values)))
+    if isinstance(index_levels, (str, int)):
+        index_levels = (index_levels,)
+    for values, level in zip(index_values, index_levels):
+        mask = np.in1d(values, df.index.get_level_values(level))
+        df = df.reindex(np.array(values)[mask], level=level)
+    return df
+
+def filter_dataframe_by_index_values(df, index_values:Union[Tuple[List], List],
+                     index_levels:Optional[Union[Tuple[str], Tuple[int], str, int]]=None):
+    if not isinstance(index_values, tuple):
+        index_values = tuple([index_values])
+    if index_levels is None:
+        index_levels = tuple(range(len(index_values)))
+    if isinstance(index_levels, (int, str)):
+        index_levels = (index_levels,)
+    for values, level in zip(index_values, index_levels):
+        df = df.loc[df.index.get_level_values(level).isin(values)]
+    return df

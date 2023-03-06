@@ -173,6 +173,14 @@ def get_combined_counting_significance(s:np.ndarray, b:np.ndarray,
 def bin_edge_to_bin_center(bin_edge:np.ndarray):
     return 0.5 * (bin_edge[1:] + bin_edge[:-1])
 
+def bin_center_to_bin_edge(bin_center:np.ndarray):
+    bin_widths = np.diff(bin_center)
+    if len(np.unique(bin_widths)) != 1:
+        raise ValueError("can not deduce bin edges from bin centers of irregular bin widths")
+    bin_width = bin_widths[0]
+    bin_edges = np.concatenate([bin_center - bin_width / 2, [bin_center[-1] + bin_width/2]])
+    return bin_edges
+
 def min_max_to_range(min_val:Optional[float]=None, max_val:Optional[float]=None):
     if (min_val is None) and (max_val is None):
         return None

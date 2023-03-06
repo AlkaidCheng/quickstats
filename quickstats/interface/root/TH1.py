@@ -1,4 +1,4 @@
-from typing import Optional, Tuple, List, Dict
+from typing import Optional, Tuple, List, Dict, Union
 import uuid
 import array
 import numpy as np
@@ -247,3 +247,13 @@ class TH1(TObject):
             if blind_range and (bin_center > blind_range[0]) and (bin_center < blind_range[1]):
                 continue
             h.SetBinContent(i, ghost_weight)
+            
+    def rebin(self, bins:Union[int, np.ndarray]=None):
+        if isinstance(bins, int):
+            bins = np.linspace(self.bin_low_edge[0], self.bin_low_edge[-1], bins + 1)
+        h = self.to_ROOT('temp', 'temp')
+        h_new = h.Rebin(bins.shape[0] - 1, 'temp_2', bins)
+        self.init(h_new)
+        # free memory
+        h.Delete()
+        h_new.Delete()

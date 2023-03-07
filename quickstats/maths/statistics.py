@@ -237,4 +237,6 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
             "yerr" : yerr
         }
     return hist_data
-    
+
+def get_sumw2(weights:np.ndarray):
+    return np.sqrt(np.sum(weights ** 2))

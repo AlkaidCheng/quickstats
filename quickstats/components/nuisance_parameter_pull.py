@@ -148,7 +148,7 @@ class NuisanceParameterPull(object):
         minimize_options = {
             'minimizer_type'   : minimizer_type,
             'minimizer_algo'   : minimizer_algo,
-            'default_strategy' : strategy,
+            'strategy' : strategy,
             'optimize'         : optimize,
             'precision'        : precision,
             'eps'              : eps,

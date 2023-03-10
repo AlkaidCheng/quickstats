@@ -100,6 +100,7 @@ class Likelihood1DPlot(General1DPlot):
                 for sm_value, sm_name in zip(sm_values, sm_names):
                     ax.text(sm_value, sm_pos, sm_name, color='gray', ha='right', rotation=90,
                             va='bottom' if (sm_pos > 0 and sm_pos < 1) else 'center', fontsize=20, transform=transform)
+        
         if draw_sigma_intervals:
             if isinstance(self.data_map, pd.DataFrame):
                 x = self.data_map[xattrib]

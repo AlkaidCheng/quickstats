@@ -55,6 +55,8 @@ ACCEPTANCE_PREFIX = "_A"
 CORRECTION_PREFIX = "_C"
 COMMON_SYST_DOMAIN_NAME = "_allproc_"
 
+COMBINED_PDF_NAME = "CombinedPdf"
+
 #model sources
 USERDEF_MODEL = "userdef"
 EXTERNAL_MODEL = "external"

@@ -224,7 +224,7 @@ class PdfDistributionPlot(AbstractPlot):
                    plot_options:Optional[Dict]=None,
                    error_format:Optional[Union[ErrorDisplayFormat, str]]="error_bar",
                    error_styles:Optional[Dict]=None):
-        combined_options = combine_dict(plot_options, self.styles['errorbar'])
+        combined_options = combine_dict(self.styles['errorbar'], plot_options)
         if error_format is None:
             combined_options['elinewidth'] = 0
             combined_options['capsize'] = 0
@@ -456,6 +456,7 @@ class PdfDistributionPlot(AbstractPlot):
                 styles    = options.get('styles', {})
                 draw_ratio_line = options.get('draw_ratio_line', True)
                 plot_options = self.plot_options.get(target, {})
+                plot_options = combine_dict(plot_options, styles)
                 if ('color' not in plot_options) and (target in self.colors):
                     plot_options['color'] = self.colors[target]
                 plot_options.update(styles)

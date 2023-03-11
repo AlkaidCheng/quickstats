@@ -286,7 +286,7 @@ def reindex_dataframe(df, index_values:Union[Tuple[List], List],
     return df
 
 def filter_dataframe_by_index_values(df, index_values:Union[Tuple[List], List],
-                     index_levels:Optional[Union[Tuple[str], Tuple[int], str, int]]=None):
+                                     index_levels:Optional[Union[Tuple[str], Tuple[int], str, int]]=None):
     if not isinstance(index_values, tuple):
         index_values = tuple([index_values])
     if index_levels is None:

@@ -173,6 +173,14 @@ def get_combined_counting_significance(s:np.ndarray, b:np.ndarray,
 def bin_edge_to_bin_center(bin_edge:np.ndarray):
     return 0.5 * (bin_edge[1:] + bin_edge[:-1])
 
+def bin_center_to_bin_edge(bin_center:np.ndarray):
+    bin_widths = np.diff(bin_center)
+    if len(np.unique(bin_widths)) != 1:
+        raise ValueError("can not deduce bin edges from bin centers of irregular bin widths")
+    bin_width = bin_widths[0]
+    bin_edges = np.concatenate([bin_center - bin_width / 2, [bin_center[-1] + bin_width/2]])
+    return bin_edges
+
 def min_max_to_range(min_val:Optional[float]=None, max_val:Optional[float]=None):
     if (min_val is None) and (max_val is None):
         return None
@@ -229,4 +237,41 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
             "yerr" : yerr
         }
     return hist_data
+
+def get_sumw2(weights:np.ndarray):
+    return np.sqrt(np.sum(weights ** 2))
+
+def get_hist_mean(x:np.ndarray, y:np.ndarray):
+    return np.sum(x * y) / np.sum(y)
+
+def get_hist_std(x:np.ndarray, y:np.ndarray):
+    mean = get_hist_mean(x, y)
+    count = np.sum(y)
+    if count == 0.:
+        return 0.
+    # for negative stddev (e.g. when having negative weights) - return std=0
+    std2 = np.max([np.sum(y * (x - mean)**2) / count, 0.])
+    return np.sqrt(std2)
+
+
+def get_hist_effective_entries(y:np.ndarray, yerr:np.ndarray):
+    # neff = \frac{(\sum Weights )^2}{(\sum Weight^2 )}
+    sumw2 = np.sum(yerr ** 2)
+    if sumw2 != 0.:
+        return (np.sum(y) ** 2) / sumw2
+    else:
+        return 0
     
+def get_hist_mean_error(x:np.ndarray, y:np.ndarray, yerr:np.ndarray):
+    # mean error = StdDev / sqrt( Neff )
+    neff = get_hist_effective_entries(y, yerr)
+    if neff > 0.:
+        std = get_hist_std(x, y)
+        return std / np.sqrt(neff)
+    else:
+        return 0.
+    
+def get_cumul_hist(y:np.ndarray, yerr:np.ndarray):
+    y_cum = np.cumsum(y)
+    yerr_cum = np.sqrt(np.cumsum(yerr ** 2))
+    return y_cum, yerr_cum

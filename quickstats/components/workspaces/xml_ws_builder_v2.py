@@ -182,7 +182,7 @@ class XMLWSBuilder(XMLWSBase):
         self.stdout.info("")
         self.stdout.info("Categories to be included:")
         input_categories = self.core_config['input_categories']
-        for i,input_category in enumerate(input_categories.values()):
+        for i, input_category in enumerate(input_categories.values()):
             self.stdout.info(f"XML file {i}: ".rjust(20) + f"{input_category}")
         asimov_definitions = self.core_config['asimov_definitions']
         if asimov_definitions:
@@ -613,6 +613,8 @@ class XMLWSBuilder(XMLWSBase):
                 dataset.add(ROOT.RooArgSet(obs, weight), weight)
         else:
             dataset = ROOT.RooDataSet.read(file, ROOT.RooArgList(obs))
+            if not dataset:
+                raise FileNotFoundError(f"data file {file} does not exist")
         return dataset    
         
     def release_ghost(self, dataset:ROOT.RooDataSet, datahist:ROOT.RooDataHist,
@@ -1049,7 +1051,8 @@ class XMLWSBuilder(XMLWSBase):
             data_config['cut'] = self._translate_node_attrib(node, "Cut", "",
                                                              required=False, default="")
 
-        inject_ghost = self._get_node_attrib(node, "InjectGhost", required=False, default=0, dtype="int")
+        inject_ghost = self._get_node_attrib(node, "InjectGhost", required=False,
+                                             default=False, dtype="bool")
         data_config['inject_ghost'] = inject_ghost
         if (is_counting and data_filename == ""):
             data_config['num_data'] = self._get_node_attrib(node, "NumData", dtype="int")
@@ -1103,8 +1106,8 @@ class XMLWSBuilder(XMLWSBase):
         # assemble the yield central value
         
         if cat_config['luminosity'] > 0:
-            multiply_lumi = self._get_node_attrib(node, "MultiplyLumi",
-                                                  required=False, default=1, dtype="int")
+            multiply_lumi = self._get_node_attrib(node, "MultiplyLumi", required=False,
+                                                  default=1, dtype="bool")
             if multiply_lumi:
                 sample.norm_factors.append(LUMI_NAME)
 
@@ -1138,7 +1141,7 @@ class XMLWSBuilder(XMLWSBase):
                 self.read_systematics_node(node, sample.process)
             elif SampleFactorType.has_member(name):
                 self.read_sample_factor_node(node, sample)
-            elif name == "ImportItems":
+            elif name in ["ImportItems", "IncludeSysts"]:
                 self.read_sample_import_node(node, sample)
             else:
                 raise RuntimeError(f"unsupported node `{name}`")        
@@ -1152,7 +1155,7 @@ class XMLWSBuilder(XMLWSBase):
                 self.read_systematics_node(node, domain=Systematic.default_domain())
             elif name == "Sample":
                 self.read_sample_node(node)
-            elif name == "ImportItems":
+            elif name in ["ImportItems", "IncludeSysts"]:
                 self.read_channel_import_node(node, ws)
             else:
                 raise RuntimeError(f"unsupported node `{name}`")
@@ -1436,24 +1439,26 @@ class XMLWSBuilder(XMLWSBase):
     def get_pdf_name(self, category:str):
         return f"{FINAL_PDF_NAME}_{category}"
     
-    def implement_model_config_and_sets(self, ws:"ROOT.RooWorkspace", mc:"ROOT.RooStats.ModelConfig",
+    def implement_model_config_and_sets(self, ws:"ROOT.RooWorkspace",
+                                        mc:"ROOT.RooStats.ModelConfig",
                                         obs:ROOT.RooArgSet, pois:ROOT.RooArgSet,
                                         nuis:ROOT.RooArgSet, globs:ROOT.RooArgSet):
-        ws.defineSet("nuisanceParameters", nuis)
-        ws.defineSet("globalObservables", globs)
-        ws.defineSet("Observables", obs)        
-        ws.defineSet("POI", pois)
-        mc.SetPdf(ws.pdf("CombinedPdf"))
-        mc.SetObservables(ws.set("Observables"))
-        mc.SetParametersOfInterest(ws.set("POI"))
-        mc.SetNuisanceParameters(ws.set("nuisanceParameters"))
-        mc.SetGlobalObservables(ws.set("globalObservables"))
+        ws.defineSet(OBS_SET, obs)        
+        ws.defineSet(POI_SET, pois)
+        ws.defineSet(NUIS_SET, nuis)
+        ws.defineSet(GLOB_SET, globs)
+        
+        mc.SetPdf(ws.pdf(COMBINED_PDF_NAME))
+        mc.SetObservables(ws.set(OBS_SET))
+        mc.SetParametersOfInterest(ws.set(POI_SET))
+        mc.SetNuisanceParameters(ws.set(NUIS_SET))
+        mc.SetGlobalObservables(ws.set(GLOB_SET))
         self.import_object(ws, mc, silent=False)
                     
     def generate_workspace(self):
         t0 = time.time()
         channel_list = ROOT.RooCategory("channellist", "channellist")
-        combined_pdf = ROOT.RooSimultaneous("CombinedPdf", "", channel_list)
+        combined_pdf = ROOT.RooSimultaneous(COMBINED_PDF_NAME, "", channel_list)
         
         obs          = ROOT.RooArgSet()
         pois         = ROOT.RooArgSet()

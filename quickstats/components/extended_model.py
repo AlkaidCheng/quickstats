@@ -1290,13 +1290,15 @@ class ExtendedModel(AbstractObject):
             binnings[category]['bin_width'] = bin_width
         return binnings
     
-    def get_dataset_distributions(self, dataset, n_bins:Optional[Union[Dict, int]]=None):
+    def get_dataset_distributions(self, dataset, n_bins:Optional[Union[Dict, int]]=None,
+                                  sum_over_category:bool=False):
         distributions = {}
         dataset_values = self.get_dataset_values(dataset)
         if 'label' not in dataset_values:
             raise RuntimeError("no categories defined in the dataset")
         category_map = self.get_category_map()
         binnings = self._get_new_binnings(n_bins)
+        is_binned = {}
         for cat in category_map:
             distributions[cat] = {}
             observable = category_map[cat]['observable']
@@ -1344,10 +1346,19 @@ class ExtendedModel(AbstractObject):
             bins = binnings[cat]['bins']
             if binned:
                 if  (bins != default_bins):
-                    raise RuntimeError(f"cannot change binning of binned dataset ({dataset.GetName()}, cat = {cat}): "
-                                       f"original binning = {default_bins}, requested binning = {bins}")
+                    # rebinning
+                    from quickstats.maths.statistics import bin_center_to_bin_edge
+                    bin_edges = bin_center_to_bin_edge(x)
+                    from quickstats.interface.root import TH1
+                    pyh = TH1.from_numpy_histogram(y, bin_edges=bin_edges)
+                    pyh.rebin(bins)
+                    self.stdout.warning(f"WARNING: Rebinned dataset ({dataset.GetName()}, cat = {cat}) from "
+                                        f"nbins = {default_bins} to nbins = {bins}")
+                    x = pyh.bin_center
+                    y = pyh.bin_content
                 distributions[cat]['x'] = x
                 distributions[cat]['y'] = y
+                is_binned[cat] = True
             else:
                 bin_range = binnings[cat]['bin_range']
                 if not ghost:
@@ -1362,12 +1373,37 @@ class ExtendedModel(AbstractObject):
                     bin_centers = (bin_edges[1:] + bin_edges[:-1])/2
                     distributions[cat]['x'] = bin_centers
                     distributions[cat]['y'] = hist + hist_g
-                bin_errors = TH1.GetPoissonError(distributions[cat]['y'])
-                distributions[cat]['yerrlo'] = bin_errors['lo']
-                distributions[cat]['yerrhi'] = bin_errors['hi']
+                is_binned[cat] = False
+        if sum_over_category:
+            distributions = self._merged_category_distributions(distributions)
+        for cat in distributions:
+            if is_binned[cat]:
+                continue
+            from quickstats.interface.root import TH1
+            bin_errors = TH1.GetPoissonError(distributions[cat]['y'])
+            distributions[cat]['yerrlo'] = bin_errors['lo']
+            distributions[cat]['yerrhi'] = bin_errors['hi']
+        return distributions
+    
+    def _merged_category_distributions(self, distributions):
+        categories = list(distributions)
+        if len(categories) == 1:
+            distributions['all_cat'] = distributions.pop(categories[0])
+        else:
+            binning_first_cat = distributions[categories[0]]['x']
+            if not all(np.allclose(binning_first_cat, distributions[categories[j]]['x']) 
+                       for j in range(1, len(categories))):
+                raise ValueError('can not sum over categories with different binnings')
+            distributions['all_cat'] = distributions.pop(categories[0])
+            for category in categories[1:]:
+                distributions['all_cat']['y'] += distributions[category]['y']
+                distributions.pop(category)
+            distributions['all_cat']['observable'] = ''
         return distributions
 
-    def get_simul_pdf_distributions(self, pdf, observables, n_bins:Optional[Union[Dict, int]]=None):
+    def get_simul_pdf_distributions(self, pdf, observables,
+                                    n_bins:Optional[Union[Dict, int]]=None,
+                                    sum_over_category:bool=False):
         if not isinstance(pdf, ROOT.RooSimultaneous):
             raise ValueError("input pdf is not a simultaneous pdf")
         distributions = {}
@@ -1409,10 +1445,14 @@ class ExtendedModel(AbstractObject):
                 else:
                     raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs={target_obs.GetName()},bin={i})")
             """
+        if sum_over_category:
+            distributions = self._merged_category_distributions(distributions)
         return distributions
     
-    def get_distributions(self, n_bins:Optional[Union[Dict, int]]=None):
-        return self.get_simul_pdf_distributions(self.pdf, self.observables, n_bins=n_bins)
+    def get_distributions(self, n_bins:Optional[Union[Dict, int]]=None,
+                          sum_over_category:bool=False):
+        return self.get_simul_pdf_distributions(self.pdf, self.observables, n_bins=n_bins,
+                                                sum_over_category=sum_over_category)
     
     def get_categories(self):
         return list(self.get_category_map())
@@ -1421,7 +1461,8 @@ class ExtendedModel(AbstractObject):
                                     datasets:Optional[Union[List[str],List[ROOT.RooDataSet]]]=None,
                                     snapshots:Optional[List[str]]=None,
                                     n_bins:Optional[Union[Dict, int]]=None,
-                                    n_pdf_bins:Optional[Union[Dict, int]]=None):
+                                    n_pdf_bins:Optional[Union[Dict, int]]=None,
+                                    sum_over_category:bool=False):
         collected_distributions = {}
                 
         if datasets is not None:
@@ -1432,7 +1473,8 @@ class ExtendedModel(AbstractObject):
                     if not dataset:
                         raise ValueError(f"dataset \"{dataset_name}\" does not exist")
                 dataset_name = dataset.GetName()
-                distributions = self.get_dataset_distributions(dataset, n_bins=n_bins)
+                distributions = self.get_dataset_distributions(dataset, n_bins=n_bins,
+                                                               sum_over_category=sum_over_category)
                 for category in distributions:
                     if category not in collected_distributions:
                         collected_distributions[category] = {}
@@ -1440,13 +1482,20 @@ class ExtendedModel(AbstractObject):
 
         if current_distributions:
             if n_pdf_bins is not None:
-                distributions = self.get_distributions(n_bins=n_pdf_bins)
+                distributions = self.get_distributions(n_bins=n_pdf_bins,
+                                                       sum_over_category=sum_over_category)
+                distributions_binned = self.get_distributions(n_bins=n_bins,
+                                                              sum_over_category=sum_over_category)
             else:
-                distributions = self.get_distributions(n_bins=n_bins)
+                distributions = self.get_distributions(n_bins=n_bins,
+                                                       sum_over_category=sum_over_category)
+                distributions_binned = None
             for category in distributions:
                 if category not in collected_distributions:
                     collected_distributions[category] = {}
                 collected_distributions[category]['Current'] = distributions[category]
+                if distributions_binned is not None:
+                    collected_distributions[category]['Current_binned'] = distributions_binned[category]
 
         if snapshots is not None:
             self.workspace.saveSnapshot("tmp", self.workspace.allVars())
@@ -1456,13 +1505,20 @@ class ExtendedModel(AbstractObject):
                     if not exist:
                         raise RuntimeError("snapshot \"{}\" not found in workspace".format(snapshot))
                     if n_pdf_bins is not None:
-                        distributions = self.get_distributions(n_bins=n_pdf_bins)
+                        distributions = self.get_distributions(n_bins=n_pdf_bins,
+                                                               sum_over_category=sum_over_category)
+                        distributions_binned = self.get_distributions(n_bins=n_bins,
+                                                                      sum_over_category=sum_over_category)
                     else:
-                        distributions = self.get_distributions(n_bins=n_bins)
+                        distributions = self.get_distributions(n_bins=n_bins,
+                                                               sum_over_category=sum_over_category)
+                        distributions_binned = None
                     for category in distributions:
                         if category not in collected_distributions:
                             collected_distributions[category] = {}
                         collected_distributions[category][snapshot] = distributions[category]
+                        if distributions_binned is not None:
+                            collected_distributions[category][f'{snapshot}_binned'] = distributions_binned[category]
             finally:
                 self.workspace.loadSnapshot("tmp")
         return collected_distributions
@@ -1470,9 +1526,11 @@ class ExtendedModel(AbstractObject):
     def plot_distributions(self, categories:Optional[List[str]]=None, current_distributions=True, 
                            datasets:Optional[Union[List[str],List[ROOT.RooDataSet]]]=None,
                            snapshots:Optional[Union[List[str], List[ROOT.RooArgSet]]]=None,
+                           sum_over_category:bool=False,
                            n_bins:Optional[Union[Dict, int]]=None, n_pdf_bins:Optional[Union[Dict, int]]=None,
                            discriminant:Optional[str]=None, unit:Optional[str]=None, blind:bool=False,
                            show_error:bool=True, comparison_options:Optional[Dict]=None,
+                           draw_options:Optional[Dict]=None,
                            logx:bool=False, logy:bool=False,
                            save_as:Optional[str]=None, **kwargs):
         from quickstats.plots import PdfDistributionPlot
@@ -1485,12 +1543,16 @@ class ExtendedModel(AbstractObject):
         collected_distributions = self.get_collected_distributions(current_distributions,
                                                                    datasets, snapshots=snapshots,
                                                                    n_bins=n_bins,
-                                                                   n_pdf_bins=n_pdf_bins)
+                                                                   n_pdf_bins=n_pdf_bins,
+                                                                   sum_over_category=sum_over_category)
         if save_as is not None:
             from matplotlib.backends.backend_pdf import PdfPages
             pdf = PdfPages(save_as)
         else:
             pdf = None
+            
+        if draw_options is None:
+            draw_options = {}
             
         if blind:
             all_blind_range = self.get_blind_range()
@@ -1504,7 +1566,20 @@ class ExtendedModel(AbstractObject):
                     dataset_names.append(dataset.GetName())
                 else:
                     dataset_names.append(dataset)
-                    
+        target_distributions = []
+        if current_distributions:
+            target_distributions.append(['Current'])
+        if datasets:
+            target_distributions.extend(datasets)
+        if snapshots:
+            target_distributions.extend(snapshots)
+        
+        
+        if sum_over_category:
+            category_map['all_cat'] = ''
+            binnings['all_cat'] = combine_dict(binnings[categories[0]])
+            
+        categories = list(collected_distributions)
         for i, category in enumerate(categories):
             obs_name = category_map[category]['observable']
             if discriminant is None:
@@ -1550,7 +1625,9 @@ class ExtendedModel(AbstractObject):
                               logx=logx, logy=logy,
                               blind_range=blind_range,
                               show_error=show_error,
-                              comparison_options=comparison_options)
+                              targets=target_distributions,
+                              comparison_options=comparison_options,
+                              **draw_options)
             if pdf is not None:
                 pdf.savefig(bbox_inches="tight")
         if pdf is not None:

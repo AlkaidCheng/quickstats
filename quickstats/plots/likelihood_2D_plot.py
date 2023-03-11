@@ -171,9 +171,9 @@ class Likelihood2DPlot(AbstractPlot):
         highlight_index = 0
         
         if draw_bestfit and isinstance(self.data_map, pd.DataFrame):
-            bestfit_idx = self.data_map[[zattrib]].idxmin()
-            bestfit_x   = self.data_map[xattrib].iloc[bestfit_idx].values[0]
-            bestfit_y   = self.data_map[yattrib].iloc[bestfit_idx].values[0]
+            bestfit_idx = np.argmin(self.data_map[zattrib].values)
+            bestfit_x   = self.data_map.iloc[bestfit_idx][xattrib]
+            bestfit_y   = self.data_map.iloc[bestfit_idx][yattrib]
             highlight_data = {
                 'x': bestfit_x,
                 'y': bestfit_y,

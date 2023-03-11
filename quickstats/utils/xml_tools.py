@@ -23,9 +23,8 @@ class TXMLElement(ET.Element):
         attrib =source['attrib']
         xml_element = cls(tag, attrib)
         xml_element.text = source['text']
-        for sub_element in source:
+        for sub_element in source['children']:
             xml_element.append(cls.from_dict(sub_element))
-        
         return xml_element
     
     @classmethod
@@ -284,7 +283,12 @@ class TXMLTree(ET.ElementTree):
             return {}
         return self._root.to_dict()
     
-    @staticmethod
+    @classmethod
+    def from_dict(cls, dict_element):
+        instance = cls()
+        instance._root = TXMLElement.from_dict(dict_element)
+        return instance
+    
     def load_as_dict(filename:str):
         try:
             xml_dict = TXMLTree(file=filename).to_dict()

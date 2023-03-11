@@ -3,6 +3,8 @@ import uuid
 import array
 import numpy as np
 
+from quickstats.maths.statistics import (get_hist_mean, get_hist_mean_error,
+                                         get_hist_std, get_cumul_hist)
 from quickstats.interface.root import TObject, TArrayData
 from quickstats.interface.root import load_macro
 from quickstats.interface.cppyy.vectorize import as_vector, as_np_array, as_c_array, np_type_str_maps
@@ -43,15 +45,34 @@ class TH1(TObject):
     @classmethod
     def from_numpy_data(cls, x:np.ndarray, bins:int=10, range:Optional[Tuple[float]]=None,
                         density:bool=False, weights:Optional[np.ndarray]=None, **kwargs):
-        hist, bin_edges = np.histogram(x, bins=bins, range=range, density=density, weights=weights)
-        return cls.from_numpy_histogram(hist, bin_edges, **kwargs)
+        hist, bin_edges = np.histogram(x, bins=bins, range=range, weights=weights)
+        if weights is None:
+            weights = np.ones(len(x))
+        w2 = weights ** 2
+        w2_hist, _ = np.histogram(x, bins=bins, range=range, weights=w2)
+        bin_error = np.sqrt(w2_hist)
+        if density:
+            integral = np.sum(hist)
+            hist /= integral
+            bin_error /= integral
+        return cls.from_numpy_histogram(hist, bin_edges,
+                                        bin_error=bin_error,
+                                        **kwargs)
     
     @classmethod
-    def from_numpy_histogram(cls, hist:np.ndarray, bin_edges:np.ndarray, **kwargs):
-        assert (hist.ndim == 1) and (bin_edges.ndim == 1)
+    def from_numpy_histogram(cls, bin_content:np.ndarray,
+                             bin_edges:np.ndarray,
+                             bin_error:Optional[np.ndarray]=None,
+                             **kwargs):
+        assert (bin_content.ndim == 1) and (bin_edges.ndim == 1)
         th1 = TH1(**kwargs)
-        th1.bin_content = np.array(hist)
-        th1.bin_error = np.zeros(th1.bin_content.shape)
+        th1.bin_content = np.array(bin_content)
+        if bin_error is None:
+            th1.bin_error = np.zeros(th1.bin_content.shape)
+        else:
+            bin_error = np.array(bin_error)
+            assert bin_error.shape == th1.bin_content.shape
+            th1.bin_error = bin_error
         th1.bin_low_edge = np.array(bin_edges)
         from quickstats.maths.statistics import bin_edge_to_bin_center
         th1.bin_center = bin_edge_to_bin_center(th1.bin_low_edge)
@@ -257,3 +278,20 @@ class TH1(TObject):
         # free memory
         h.Delete()
         h_new.Delete()
+        
+    def GetMean(self):
+        return get_hist_mean(x=self.bin_center, y=self.bin_content)
+    
+    def GetMeanError(self):
+        return get_hist_mean_error(x=self.bin_center,
+                                   y=self.bin_content,
+                                   yerr=self.bin_error)
+    
+    def GetStdDev(self):
+        return get_hist_std(x=self.bin_center, y=self.bin_content)
+    
+    def GetCumulativeHist(self):
+        bin_content, bin_error = get_cumul_hist(self.bin_content, self.bin_error)
+        return self.from_numpy_histogram(bin_content=bin_content,
+                                         bin_edges=self.bin_low_edge,
+                                         bin_error=bin_error)

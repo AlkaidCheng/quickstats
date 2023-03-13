@@ -210,6 +210,28 @@ ROOT_MACROS = \
           }
         } ;
         
+        RooCategory* GetDatasetCategory(const RooAbsData* dataset){
+            RooCategory* category = 0;
+            const RooArgSet* argset = dataset->get();
+            for (auto &arg: *argset){
+                if (strcmp(((RooAbsArg*)arg)->ClassName(), "RooCategory") == 0){
+                    category = (RooCategory*) arg;
+                    break;
+                }
+            }
+            return category;
+        }
+        
+        RooArgSet GetDatasetObservables(const RooAbsData* dataset){
+            RooArgSet observables;
+            const RooArgSet* argset = dataset->get();
+            for (auto &arg: *argset){
+                if (strcmp(((RooAbsArg*)arg)->ClassName(), "RooRealVar") == 0)
+                    observables.add(*arg);
+            }
+            return observables;
+        }
+        
         DatasetStruct ExtractCategoryData(const RooAbsData* dataset, const RooArgSet* observables, const RooCategory* cat){
             const size_t n_entries = dataset->numEntries();
             const size_t n_obs = observables->size();
@@ -251,6 +273,29 @@ ROOT_MACROS = \
                  target_var->setVal(source_var->getVal());
                  target->add(RooArgSet(*target_var, *weight), weight_val);
              }
+        }
+        
+        std::vector<double> GetRooRealVarBinWidths(const RooRealVar* var){
+            const size_t n_bins = var->numBins();
+            std::vector<double> result(n_bins, 0);
+            for (size_t i = 0; i < n_bins; i++)
+                result[i] = var->getBinWidth(i);
+            return result;
+        }
+        
+        template<typename T>
+        std::vector<double> GetPdfValues(const RooAbsPdf* pdf,
+                                         const RooArgSet* vars,
+                                         const std::vector<T> &bin_centers){
+            const auto pdf_obs = pdf->getObservables(*vars);
+            const auto target_obs = pdf_obs->first();
+            const size_t n_bins = bin_centers.size();
+            std::vector<double> result(n_bins, 0);
+            for (size_t i = 0; i < n_bins; i++){
+                ((RooRealVar*)target_obs)->setVal(bin_centers[i]);
+                result[i] = pdf->getVal(pdf_obs);
+            }
+            return result;
         }
         
         struct RooArgSetInfo {

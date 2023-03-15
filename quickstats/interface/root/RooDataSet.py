@@ -713,7 +713,8 @@ class RooDataSet(AbstractObject):
                 y = distribution['y']
             elif not np.array_equal(x, distribution['x']):
                 raise RuntimeError('can not merge categories with different binnings')
-            y += distribution['y']
+            else:
+                y += distribution['y']
             if ('yerrlo' in distribution) and ('yerrhi' in distribution):
                 if (yerrlo is None) and (yerrhi is None):
                     yerrlo = distribution['yerrlo'] ** 2
@@ -727,7 +728,7 @@ class RooDataSet(AbstractObject):
         }
         if (yerrlo is not None) and (yerrhi is not None):
             result["yerrlo"] = np.sqrt(yerrlo)
-            result["yerrhi"] = np.sqrt(yerrlo)
+            result["yerrhi"] = np.sqrt(yerrhi)
         return result
     
     def get_weight_error(self, weight:np.ndarray):

@@ -1436,7 +1436,8 @@ class ExtendedModel(AbstractObject):
                 y = distribution['y']
             elif not np.array_equal(x, distribution['x']):
                 raise RuntimeError('can not merge categories with different binnings')
-            y += distribution['y']
+            else:
+                y += distribution['y']
         result = {
             'x': x,
             'y': y

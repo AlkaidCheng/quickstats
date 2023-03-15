@@ -458,6 +458,9 @@ class XMLWSBuilder(XMLWSBase):
                 # sample without systematics
                 elif sample.process == syst_domain:
                     continue
+                # no common systematics but included :common: in ImportSyst
+                elif syst_domain == COMMON_SYST_DOMAIN_NAME:
+                    continue
                 else:
                     raise RuntimeError(f"unknown systematic domain {syst_domain} in sample {sample.process}")
             norm_factor_components_str = ",".join(norm_factor_components)

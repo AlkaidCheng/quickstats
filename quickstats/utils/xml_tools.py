@@ -71,7 +71,12 @@ class TXMLElement(ET.Element):
     def add_node(self, tag, attrib={}, text=None, tail=None, path=None, **extra):
         element = TXMLElement(tag, attrib, text, tail, **extra)
         self.append(element)
-        return element    
+        return element
+    
+    def add_comment(self, text:str):
+        comment = ET.Comment(text)
+        self.append(comment)
+        return comment
     
     def to_diagram(self, indent=' '*4, show_attrib=False):
         return self._to_diagram(self, indent=indent, show_attrib=show_attrib)
@@ -200,7 +205,15 @@ class TXMLTree(ET.ElementTree):
             root = self._root.find(path)
         root.append(element)
         return element
-        
+    
+    def add_comment(self, text:str, path=None, **extra):
+        if self._root is None:
+            raise RuntimeError('root node is not initialized')
+        if path is None:
+            root = self._root
+        else:
+            root = self._root.find(path)
+        return root.add_comment(text)
         
     def set_root(self, element):
         if not isinstance(source, ET.Element):

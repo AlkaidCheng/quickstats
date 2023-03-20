@@ -995,7 +995,7 @@ class XMLWSBuilder(XMLWSBase):
             object_name = expr
         return object_name, object_type
             
-    def import_uncert_expr(self, ws:ROOT.RooWorkspace, expr:str, var_name:str, prefix:str):
+    def import_uncert_expr(self, ws:ROOT.RooWorkspace, expr:str, var_name:Optional[str]=None, prefix:Optional[str]=None):
         if is_float(expr):
             new_expr = f"{prefix}{var_name}[{expr}]"
             return self.import_expression(ws, new_expr)

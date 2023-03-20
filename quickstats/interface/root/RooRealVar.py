@@ -1,6 +1,9 @@
 from typing import Dict, Union, List, Optional
+import copy
 
+from quickstats import semistaticmethod
 from quickstats.maths.numerics import get_proper_ranges
+from quickstats.interface.root import TArrayData
 
 class RooRealVar:
     
@@ -43,9 +46,11 @@ class RooRealVar:
             self.named_ranges = obj.get("named_ranges", None)
             self.n_bins = obj.get("n_bins", None)
             self.unit = obj.get("unit", None)
+        elif isinstance(obj, RooRealVar):
+            self.__dict__ = copy.deepcopy(obj.__dict__)
         else:
-            import ROOT
-            if not isinstance(obj, ROOT.RooRealVar):
+            isvalid = hasattr(obj, 'ClassName') and (obj.ClassName() == 'RooRealVar')
+            if not isvalid:
                 raise ValueError("object must be an instance of ROOT.RooRealVar")
             self.name   = str(obj.GetName())
             self.title  = str(obj.getTitle())
@@ -131,5 +136,11 @@ class RooRealVar:
             
         if self.unit is not None:
             variable.setUnit(self.unit)
-            
+        ROOT.SetOwnership(variable, False)
         return variable
+
+    @semistaticmethod
+    def get_bin_widths(self, obj:"ROOT.RooRealVar"):
+        import ROOT
+        c_vector = ROOT.RFUtils.GetRooRealVarBinWidths(obj)
+        return TArrayData.vec_to_array(c_vector)

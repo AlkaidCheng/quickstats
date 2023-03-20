@@ -81,4 +81,13 @@ def get_rounded_extremal(value, mode):
             rounded -= 1
         rounded /= np.power(10, dummy)
     return rounded  
-    
+
+@jit(nopython=True)
+def random_poisson_elementwise_seed(seeds, size):
+    n_seed = seeds.shape[0]
+    poisson_weights = np.zeros((size, n_seed))
+    for i, seed in enumerate(seeds):
+        np.random.seed(seed)
+        for j in range(size):
+            poisson_weights[j, i] = np.random.poisson()
+    return poisson_weights

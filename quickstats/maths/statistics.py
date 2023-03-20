@@ -3,6 +3,8 @@ from typing import Union, Optional, List, Dict, Tuple
 import math
 import numpy as np
 
+from .numerics import array_issubset
+
 def calculate_nll(obs:float, exp:float):
     import ROOT
     return np.log(ROOT.TMath.Poisson(obs, exp))
@@ -275,3 +277,56 @@ def get_cumul_hist(y:np.ndarray, yerr:np.ndarray):
     y_cum = np.cumsum(y)
     yerr_cum = np.sqrt(np.cumsum(yerr ** 2))
     return y_cum, yerr_cum
+
+def get_bin_centers_from_range(xlow:float, xhigh:float, nbins:int, bin_precision:int=8):
+    bin_width = (xhigh - xlow) / nbins
+    low_bin_center  = xlow + bin_width / 2
+    high_bin_center = xhigh - bin_width /2
+    bins = np.around(np.linspace(low_bin_center, high_bin_center, nbins), bin_precision)
+    return bins
+
+def dataset_is_binned(x:np.ndarray, y:np.ndarray, xlow:float, xhigh:float, nbins:int,
+                      ghost_threshold:float=1e-8, bin_precision:int=8):
+    bin_centers = get_bin_centers_from_range(xlow, xhigh, nbins, bin_precision=bin_precision)
+    x = np.around(x, bin_precision)
+    same_nbins = len(x) == len(bin_centers)
+    if same_nbins and np.allclose(bin_centers, x):
+        return True
+    elif np.all(y == 1.):
+        return False
+    else:
+        y_no_ghost = y[y > ghost_threshold]
+        unit_weight_no_ghost = np.all(y_no_ghost) == 1.
+        scaled_weight_no_ghost = len(np.unique(y_no_ghost)) == 1
+        if unit_weight_no_ghost or scaled_weight_no_ghost:
+            return False
+        elif same_nbins:
+            return True
+        elif array_issubset(bin_centers, x):
+            return True
+    raise RuntimeError('found dataset with invalid binning')
+    
+def fill_missing_bins(x:np.ndarray, y:np.ndarray, xlow:float, xhigh:float, nbins:int,
+                      value:float=0, bin_precision:int=8):
+    bin_centers = get_bin_centers_from_range(xlow, xhigh, nbins, bin_precision=bin_precision)
+    x_rounded = np.around(x, bin_precision)
+    missing_bins = np.setdiff1d(bin_centers, x_rounded)
+    if value == 0:
+        missing_values = np.zeros(missing_bins.shape)
+    else:
+        missing_values = np.full(missing_bins.shape, value)
+    x = np.concatenate([x, missing_bins])
+    y = np.concatenate([y, missing_values])
+    idx = np.argsort(x)
+    x = x[idx]
+    y = y[idx]
+    return x, y
+
+def rebin_dataset(x:np.ndarray, y:np.ndarray, nbins:int):
+    bin_edges = bin_center_to_bin_edge(x)
+    from quickstats.interface.root import TH1
+    pyh = TH1.from_numpy_histogram(y, bin_edges=bin_edges)
+    pyh.rebin(nbins)
+    x = pyh.bin_center
+    y = pyh.bin_content
+    return x, y

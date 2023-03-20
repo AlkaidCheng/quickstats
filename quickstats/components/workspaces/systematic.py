@@ -74,7 +74,7 @@ class Systematic:
     def get_constr_type(self):
         result = ConstraintType.get_member_by_attribute("keyword", self.constr_term)
         if result is None:
-            return ConstraintType.Other
+            raise ValueError(f'unknown constraint type: {self.constr_term}')
         return result
     
     def is_common_domain(self):
@@ -88,7 +88,7 @@ class Systematic:
             # remove it from common systematic
             if self.process != "":
                 if syst_type == SystematicType.Shape:
-                    self.domain = f"{self.whereto}_{self.name}_{self.process}"
+                    self.domain = f"{self.whereto}_{self.process}"
                 else:
                     self.domain = self.process
             # otherwise consider it as common systematic
@@ -116,7 +116,7 @@ class Systematic:
             else:
                 self.process = f"{domain}_{self.process}"
                 if syst_type == SystematicType.Shape:
-                    self.domain = f"{self.whereto}_{self.name}_{self.process}"
+                    self.domain = f"{self.whereto}_{self.process}"
         self.raw_domain = domain
         
     def set_magnitudes(self, values:Union[float, str, List[float], List[str]]):

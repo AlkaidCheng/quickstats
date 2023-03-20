@@ -1,39 +1,119 @@
-from typing import Dict, Union, List, Optional
+from typing import Dict, Union, List, Optional, Tuple
 
 import numpy as np
 
-from quickstats import semistaticmethod
+from quickstats import semistaticmethod, AbstractObject
 from quickstats.interface.cppyy.vectorize import as_np_array
+from quickstats.maths.statistics import (dataset_is_binned, fill_missing_bins,
+                                         rebin_dataset, bin_edge_to_bin_center)
 
-class RooDataSet:
+class RooDataSet(AbstractObject):
     
-    @staticmethod
-    def to_numpy(dataset:"ROOT.RooDataSet"):
-        import ROOT
-        components = dataset.get()
-        observables = ROOT.RooArgSet()
-        category = None
-        for component in components:
-            if component.ClassName() == "RooCategory":
-                if category is not None:
-                    raise RuntimeError("found multiple RooCategory instances")
-                category = component
-            else:
-                observables.add(component)
-        if category is None:
-            result = ROOT.RFUtils.ExtractData(dataset, observables)
+    def __init__(self, dataset:"ROOT.RooDataSet",
+                 verbosity:Optional[Union[int, str]]=None):
+        super().__init__(verbosity=verbosity)
+        self.parse(dataset)
+        self.ghost_threshold = 1e-8
+        self.bin_precision = 8
+        self.error_method = 'poisson'
+        
+    def parse(self, dataset:"ROOT.RooDataSet"):
+        category = self.get_dataset_category(dataset)
+        if not category:
+            raise RuntimeError('no category defined in the dataset')
+        self.set_category_variable(category)
+        observables = self.get_dataset_observables(dataset)
+        self.set_observable_variables(observables)
+        self.data = self.to_numpy(dataset, copy=True, rename_columns=False,
+                                  category_label=False)
+        self.name = dataset.GetName()
+        self.title = dataset.GetTitle()
+        self.set_weight_variable(dataset.weightVar())
+        
+        obs_cat_pairing = self.pair_category_and_observable(dataset)
+        category_map = {}
+        for pairing in obs_cat_pairing:
+            category_map[pairing['category_label']] = {
+                'observable': pairing['observable'],
+                'category_index': pairing['category_index']
+            }
+        self.category_map = category_map
+            
+    @semistaticmethod
+    def to_numpy(self, dataset:"ROOT.RooDataSet", copy:bool=True,
+                 rename_columns:bool=True, category_label:bool=True,
+                 split_category:bool=False):
+        # use ROOT's built-in method if available
+        if hasattr(dataset, "to_numpy"):
+            data = dataset.to_numpy(copy=copy)
+        # just copy the implementation from ROOT
         else:
-            result = ROOT.RFUtils.ExtractCategoryData(dataset, observables, category)
-        obs_values = as_np_array(result.observable_values)
-        n_entries = dataset.numEntries()
-        data = {}
-        for i, obs in enumerate(observables):
-            obs_name = obs.GetName()
-            data[obs_name] = obs_values[i*n_entries: (i + 1)*n_entries]
-        data['weight'] = as_np_array(result.weights)
+            import ROOT
+
+            data = {}
+
+            if isinstance(dataset.store(), ROOT.RooVectorDataStore):
+                for name, array in dataset.store().to_numpy(copy=copy).items():
+                    data[name] = array
+            elif isinstance(dataset.store(), ROOT.RooTreeDataStore):
+                # first create a VectorDataStore so we can read arrays
+                store = dataset.store()
+                variables = dataset.get()
+                store_name = dataset.GetName()
+                tmp_store = ROOT.RooVectorDataStore(store, variables, store_name)
+                for name, array in tmp_store.to_numpy(copy=copy).items():
+                    data[name] = array
+            else:
+                raise RuntimeError(
+                    "Exporting RooDataSet to numpy arrays failed. The data store type "
+                    + dataset.store().__class__.__name__
+                    + " is not supported."
+                )
+                
+        category = self.get_dataset_category(dataset)
         if category is not None:
-            data['label'] = as_np_array(result.category_labels)
-            data['index'] = as_np_array(result.category_index)
+            category_col = category.GetName()
+        else:
+            category_col = None
+            
+        weight_var = dataset.weightVar()
+        if weight_var:
+            weight_col = weight_var.GetName()
+        else:
+            weight_col = None
+
+        if category_label and (category is not None):
+            index_values = data[category_col]
+            category_map = {d.second:d.first for d in category}
+            label_values = np.vectorize(category_map.get)(index_values)
+        else:
+            label_values = None
+            
+        if rename_columns:
+            if weight_col is not None:
+                data['weight'] = data.pop(weight_col)
+                weight_col = 'weight'
+            if category_col is not None:
+                data['category_index'] = data.pop(category_col)
+                category_col = 'category_index'
+                
+        if label_values is not None:
+            data['category_label'] = label_values
+            
+        if split_category and (category is not None):
+            cat_obs_info_list = self.pair_category_and_observable(dataset)
+            cat_data = {}
+            for cat_obs_info in cat_obs_info_list:
+                cat_label = cat_obs_info['category_label']
+                cat_index = cat_obs_info['category_index']
+                observable = cat_obs_info['observable']
+                mask = data[category_col] == cat_index
+                cat_data[cat_label] = {
+                    observable: data[observable][mask],
+                    weight_col: data[weight_col][mask]
+                }
+            return cat_data
+            
         return data
     
     @staticmethod
@@ -60,8 +140,8 @@ class RooDataSet:
             if var_name == weight_name:
                 continue
             if var_name not in data:
-                if (class_name == "RooCategory") and ("index" in data):
-                    var_name = "index"
+                if (class_name == "RooCategory") and ("category_index" in data):
+                    var_name = "category_index"
                 else:
                     raise RuntimeError(f"missing data for the variable `{var_name}`")
             if class_name == "RooCategory":
@@ -77,6 +157,7 @@ class RooDataSet:
                 weight_name = "weight"
             else:
                 raise RuntimeError(f"missing data for the variable `{weight_name}`")
+                
         data_sizes = [len(data[k]) for k in data]
         if len(set(data_sizes)) > 1:
             raise RuntimeError("data has inconsistent sizes")
@@ -95,14 +176,27 @@ class RooDataSet:
                     variable.setIndex(int(data[name][i]))
                 weight = data[weight_name][i]
                 dataset.add(variables, weight)
+            
         return dataset
     
     @semistaticmethod
-    def to_pandas(self, dataset:"ROOT.RooDataSet"):
-        numpy_data = self.to_numpy(dataset)
+    def to_pandas(self, dataset:"ROOT.RooDataSet", copy:bool=True,
+                  rename_columns:bool=True, category_label:bool=True,
+                  split_category:bool=False):
+        numpy_data = self.to_numpy(dataset, copy=copy,
+                                   rename_columns=rename_columns,
+                                   category_label=category_label,
+                                   split_category=split_category)
         import pandas as pd
+        if split_category:
+            df_cat = {}
+            for category, category_data in numpy_data.items():
+                df_cat[category] = pd.DataFrame(category_data)
+            return df_cat
         df = pd.DataFrame(numpy_data)
         return df
+    
+    to_dataframe = to_pandas
     
     @staticmethod
     def get_dataset_map(dataset_dict:Dict):
@@ -179,6 +273,61 @@ class RooDataSet:
         if cat_variable is None:
             raise RuntimeError("missing RooCategory instance from variables")
         return cat_variable, observables
+    
+    @staticmethod
+    def get_dataset_observables(dataset:"ROOT.RooDataSet", fmt:str="argset"):
+        """
+        Extract the observables from the dataset.
+        """
+        import ROOT
+        observables = ROOT.RFUtils.GetDatasetObservables(dataset)
+        if fmt == "list":
+            return [obs for obs in observables]
+        elif fmt == "argset":
+            return observables
+        else:
+            raise ValueError(f'unsupported output format: {fmt}')
+    
+    @staticmethod
+    def get_dataset_category(dataset:"ROOT.RooDataSet"):
+        """
+        Extract the category variable from the dataset.
+        """
+        import ROOT
+        category = ROOT.RFUtils.GetDatasetCategory(dataset)
+        if not category:
+            return None
+        return category
+    
+    @semistaticmethod
+    def pair_category_and_observable(self, dataset):
+        category = self.get_dataset_category(dataset)
+        if category is None:
+            return None
+        observables = self.get_dataset_observables(dataset)
+        observables = [obs.GetName() for obs in observables]
+        numpy_data = self.to_numpy(dataset, copy=False,
+                                   rename_columns=True,
+                                   category_label=False)
+        result = []
+        for cat_data in category:
+            cat_label = cat_data.first
+            cat_index = cat_data.second
+            mask = numpy_data['category_index'] == cat_index
+            obs_with_changing_values = []
+            for observable in observables:
+                obs_values = numpy_data[observable][mask]
+                if len(np.unique(obs_values)) > 1:
+                    obs_with_changing_values.append(observable)
+            if len(obs_with_changing_values) != 1:
+                raise RuntimeError(f'unable to deduce observable for the category: {cat_label}')
+            paired_data = {
+                'observable': obs_with_changing_values[0],
+                'category_index': cat_index,
+                'category_label': cat_label
+            }
+            result.append(paired_data)
+        return result
 
     @semistaticmethod
     def create_binned_category_dataset(self, data:Dict[str, "numpy.ndarray"],
@@ -225,8 +374,10 @@ class RooDataSet:
     @semistaticmethod
     def to_category_data(self, dataset:"ROOT.RooDataSet",
                          pdf:"ROOT.RooAbsPdf"):
-        variables = dataset.get()
-        cat_variable, observables = self._get_cat_and_obs(variables)
+        cat_and_obs = self.get_category_and_observables(dataset)
+        cat_variable = cat_and_obs['category']
+        if cat_variable is None:
+            raise RuntimeError('no category defined in the dataset')
         n_cat = cat_variable.size()
         data = self.to_numpy(dataset)
         result = {}
@@ -335,3 +486,277 @@ class RooDataSet:
             x.setVal(bin_center)
             weight_var.setVal(ghost_weight)
             dataset.add(ROOT.RooArgSet(x, weight_var), ghost_weight)
+         
+    @semistaticmethod
+    def compare_category_data(self, ds1:"ROOT.RooDataSet", ds2:"ROOT.RooDataSet", rtol=1e-8):
+        ds1_data = self.to_numpy(ds1, split_category=True)
+        ds2_data = self.to_numpy(ds1, split_category=True)
+        ds1_has_cat = self.get_dataset_category(ds1) is not None
+        ds2_has_cat = self.get_dataset_category(ds2) is not None
+        if (not ds1_has_cat) or  (not ds2_has_cat):
+            raise RuntimeError('all input datasets must have category index')
+        df1_cats = list(ds1_data.keys())
+        df2_cats = list(ds2_data.keys())
+        common_cats = list(set(df1_cats).intersection(df2_cats))
+        unique_cats_left = list(set(df1_cats) - set(common_cats))
+        unique_cats_right = list(set(df2_cats) - set(common_cats))
+        def get_sorted_obs_and_weight(data):
+            columns = list(data.keys())
+            try:
+                obs_col = [i for i in columns if i != 'weight'][0]
+            except:
+                raise RuntimeError('unable to deduce observable column from data')
+            obs_values = data[obs_col]
+            weight_values = data['weight']
+            indices = np.argsort(obs_values)
+            return obs_values[indices], weight_values[indices]
+        result = {
+            'identical': [],
+            'modified': [],
+            'unique_left': unique_cats_left,
+            'unique_right': unique_cats_right
+        }
+        for category in common_cats:
+            obs_values_1, weight_values_1 = get_sorted_obs_and_weight(ds1_data[category])
+            obs_values_2, weight_values_2 = get_sorted_obs_and_weight(ds2_data[category])
+            if (np.allclose(obs_values_1, obs_values_2, rtol=rtol) and 
+                np.allclose(weight_values_1, weight_values_2, rtol=rtol)):
+                result['identical'].append(category)
+            else:
+                result['modified'].append(category)
+        return result
+    
+    @semistaticmethod
+    def dataset_equal(self, ds1:"ROOT.RooDataSet", ds2:"ROOT.RooDataSet", rtol=1e-8):
+        result = self.compare_category_data(ds1, ds2)
+        return (len(result['modified']) == 0) and (len(result['unique_left']) == 0) and (len(result['unique_right']) == 0)
+    
+    
+    def set_observable_variables(self, observables):
+        _observables = []
+        from .RooRealVar import RooRealVar
+        for observable in observables:
+            _observables.append(RooRealVar(observable))
+        self.observables = _observables
+        
+    def set_category_variable(self, category):
+        from .RooCategory import RooCategory
+        self.category = RooCategory(category)
+        
+    def set_weight_variable(self, weight):
+        if weight:
+            from .RooRealVar import RooRealVar
+            self.weight = RooRealVar(weight)
+        else:
+            self.weight = None
+    
+    def clip_to_range(self, ranges:Optional[Union[Tuple[float], Dict[str, Tuple[float]]]]=None,
+                      inplace:bool=True):
+        index_map = {}
+        
+        for category in self.category_map:
+            category_index = self.category_map[category]['category_index']
+            observable = self.category_map[category]['observable']
+            if observable not in index_map:
+                index_map[observable] = []
+            index_map[observable].append(category_index)
+            
+        if ranges is None:
+            ranges = {observable.name: observable.range for observable in self.observables}
+        elif not isinstance(ranges, dict):
+            ranges = {observable.name: ranges for observable in self.observables}
+        
+        range_mask = np.ones_like(list(self.data.values())[0], dtype=bool)
+
+        def in_range(arr, variable):
+            return (arr >= ranges[variable][0]) & (arr <= ranges[variable][1])
+        
+        def in_cat(arr, variable):
+            return np.isin(arr, index_map[variable])
+        
+        cat_name = self.category.name
+        range_mask = np.logical_and.reduce([(in_range(self.data[obs], obs) | \
+                                            ~in_cat(self.data[cat_name], obs)) \
+                                            for obs in ranges])
+        
+        if range_mask.all():
+            if inplace:
+                return None
+            else:
+                return self.data.copy()
+        result = {column: self.data[column][range_mask] for column in self.data}
+        if inplace:
+            self.data = result
+            return None
+        else:
+            return result
+    
+    def scale_category_weights(self, scale_factors:Union[float, Dict[str, float]]):
+        if not isinstance(scale_factors, dict):
+            scale_factors = {category: scale_factors for category in self.category_map}
+        category_name = self.category.name
+        weight_name = self.weight.name
+        for category, scale_factor in scale_factors.items():
+            if category not in self.category_map:
+                raise ValueError(f'dataset has no category "{category}"')
+            category_index = self.category_map[category]['category_index']
+            mask = self.data[category_name] == category_index
+            self.data[weight_name][mask] *= scale_factor
+    
+    def get_category_data(self, category:str):
+        category_name = self.category.name
+        weight_name = self.weight.name
+        category_index = self.category_map[category]['category_index']
+        observable_name = self.category_map[category]['observable']
+        mask = self.data[category_name] == category_index
+        category_data = {
+            observable_name: self.data[observable_name][mask],
+            weight_name: self.data[weight_name][mask]
+        }
+        return category_data
+    
+    def get_category_distribution(self, category:str, nbins:Optional[int]=None,
+                                  bin_range:Optional[Tuple[float]]=None,
+                                  weight_scale:Optional[float]=None,
+                                  include_error:bool=True):
+        data = self.get_category_data(category)
+        observable_name = self.category_map[category]['observable']
+        weight_name = self.weight.name
+        x, y = data[observable_name], data[weight_name]
+        idx = np.argsort(x)
+        x, y = x[idx], y[idx]
+        observable = [v for v in self.observables if v.name == observable_name]
+        assert len(observable) == 1
+        observable = observable[0]
+        default_nbins = observable.n_bins
+        if nbins is None:
+            nbins = default_nbins
+        if bin_range is None:
+            bin_range = observable.range
+        else:
+            #remove bins outside custom range
+            range_mask = (x >= bin_range[0]) & (x <= bin_range[1])
+            x, y = x[range_mask], y[range_mask]
+        binned_dataset = dataset_is_binned(x, y, xlow=bin_range[0],
+                                           xhigh=bin_range[1],
+                                           nbins=default_nbins,
+                                           ghost_threshold=self.ghost_threshold,
+                                           bin_precision=self.bin_precision)
+        # binned dataset with blinded range
+        if binned_dataset and (len(x) != default_nbins):
+            x, y = fill_missing_bins(x, y, xlow=bin_range[0],
+                                     xhigh=bin_range[1],
+                                     nbins=default_nbins,
+                                     bin_precision=self.bin_precision)
+        # rebin binned dataset
+        if binned_dataset and (nbins != default_nbins):
+            x, y = rebin_dataset(x, y, nbins)
+            self.stdout.warning(f"WARNING: Rebinned dataset ({self.name}, category = {category}) "
+                                f"from nbins = {default_nbins} to nbins = {nbins}")
+        if not binned_dataset:
+            non_ghost_mask = (y > self.ghost_threshold)
+            if non_ghost_mask.all():
+                x_non_ghost = x
+                y_non_ghost = y
+            else:
+                x_non_ghost = x[non_ghost_mask]
+                y_non_ghost = y[non_ghost_mask]
+            hist, bin_edges = np.histogram(x_non_ghost, bins=nbins, range=(bin_range[0], bin_range[1]),
+                                           density=False, weights=y_non_ghost)
+            bin_centers = bin_edge_to_bin_center(bin_edges)
+            x = bin_centers
+            y = hist
+
+        if include_error:
+            yerrlo, yerrhi = self.get_weight_error(y)
+        else:
+            yerrlo, yerrhi = None, None
+            
+        if weight_scale is not None:
+            y *= weight_scale
+            if (yerrlo is not None) and (yerrhi is not None):
+                yerrlo *= weight_scale
+                yerrhi *= weight_scale
+        result = {
+            "x": x,
+            "y": y
+        }
+        if (yerrlo is not None) and (yerrhi is not None):
+            result["yerrlo"] = yerrlo
+            result["yerrhi"] = yerrhi
+        return result
+    
+    def create_binned_dataset(self, binnings:Optional[Union[Dict[str, int], int]]=None) -> "RooDataSet":
+        pass
+    
+    def get_merged_distribution(self, categories:Optional[List[str]]=None,
+                                nbins:Optional[int]=None,
+                                bin_range:Optional[Tuple[float]]=None,
+                                include_error:bool=True,
+                                weight_scales:Optional[Union[float, Dict[str, float]]]=None):
+        if categories is None:
+            categories = list(self.category_map)
+        if weight_scales is None:
+            weight_scales = {}
+        if not isinstance(weight_scales, dict):
+            weight_scales = {category: weight_scales for category in categories}
+        x, y, yerrlo, yerrhi = None, None, None, None
+        for category in categories:
+            weight_scale = weight_scales.get(category, None)
+            distribution = self.get_category_distribution(category=category,
+                                                          nbins=nbins,
+                                                          bin_range=bin_range,
+                                                          weight_scale=weight_scale,
+                                                          include_error=include_error)
+            if x is None:
+                x = distribution['x']
+                y = distribution['y']
+            elif not np.array_equal(x, distribution['x']):
+                raise RuntimeError('can not merge categories with different binnings')
+            else:
+                y += distribution['y']
+            if ('yerrlo' in distribution) and ('yerrhi' in distribution):
+                if (yerrlo is None) and (yerrhi is None):
+                    yerrlo = distribution['yerrlo'] ** 2
+                    yerrhi = distribution['yerrhi'] ** 2
+                else:
+                    yerrlo += distribution['yerrlo'] ** 2
+                    yerrhi += distribution['yerrhi'] ** 2
+        result = {
+            'x': x,
+            'y': y
+        }
+        if (yerrlo is not None) and (yerrhi is not None):
+            result["yerrlo"] = np.sqrt(yerrlo)
+            result["yerrhi"] = np.sqrt(yerrhi)
+        return result
+    
+    def get_weight_error(self, weight:np.ndarray):
+        if self.error_method == "poisson":
+            from quickstats.interface.root import TH1
+            weight_error = TH1.GetPoissonError(weight)
+            return weight_error['lo'], weight_error['hi']
+        elif self.error_method == "sumw2":
+            weight_error = np.sqrt(y)
+            return weight_error, weight_error
+        else:
+            raise RuntimeError(f'unknown error method: {self.error_method}')
+    
+    def new(self) -> "ROOT.RooDataSet":
+        import ROOT
+        variables = ROOT.RooArgSet()
+        for observable in self.observables:
+            variables.add(observable.new())
+        variables.add(self.category.new())
+        if self.weight is not None:
+            weight_var = self.weight.new()
+            variables.add(weight_var)
+            weight_name = weight_var.GetName()
+        else:
+            weight_name = None
+        dataset = ROOT.RooDataSet.from_numpy(self.data, variables,
+                                             name=self.name,
+                                             title=self.title,
+                                             weight_name=weight_name)
+        return dataset
+    

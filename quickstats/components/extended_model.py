@@ -7,6 +7,7 @@ import os
 import sys
 import copy
 import math
+import uuid
 import fnmatch
 from typing import List, Optional, Union, Dict, Set, Tuple
 
@@ -24,7 +25,7 @@ from quickstats.utils.common_utils import str_list_filter
 from quickstats.utils.roofit_utils import (get_variable_attributes, variable_collection_to_dataframe,
                                            get_relevant_components)
 from quickstats.utils.string_utils import split_str
-from quickstats.interface.root import TH1, RooDataSet, RooArgSet, RooMsgService
+from quickstats.interface.root import TH1, RooDataSet, RooArgSet, RooMsgService, RooAbsPdf
 from quickstats.interface.root import roofit_extension as rf_ext
 from quickstats.interface.root.roofit_extension import get_str_data
 from quickstats.components.basics import WSArgument, SetValueMode
@@ -1249,19 +1250,19 @@ class ExtendedModel(AbstractObject):
         category_map = {}
         index_cat = pdf.indexCat()
         n_cat = index_cat.size()
-        for i in range(n_cat):
-            index_cat.setIndex(i)
-            label = index_cat.getLabel()
-            pdf_cat = pdf.getPdf(label)
+        for cat_data in index_cat:
+            cat_label = cat_data.first
+            cat_index = cat_data.second
+            pdf_cat = pdf.getPdf(cat_label)
             obs = pdf_cat.getObservables(self.observables)
             target_obs = obs.first()
-            category_map[label] = {}
-            category_map[label]['index'] = i
-            category_map[label]['pdf'] = pdf_cat.GetName()
-            category_map[label]['observable'] = target_obs.GetName()
+            category_map[cat_label] = {}
+            category_map[cat_label]['index'] = cat_index
+            category_map[cat_label]['pdf'] = pdf_cat.GetName()
+            category_map[cat_label]['observable'] = target_obs.GetName()
             bin_range = target_obs.getRange()
-            category_map[label]['bin_range'] = (bin_range.first, bin_range.second)
-            category_map[label]['bins'] = target_obs.getBins()
+            category_map[cat_label]['bin_range'] = (bin_range.first, bin_range.second)
+            category_map[cat_label]['bins'] = target_obs.getBins()
         return category_map
     
     @staticmethod
@@ -1294,18 +1295,19 @@ class ExtendedModel(AbstractObject):
                                   sum_over_category:bool=False):
         distributions = {}
         dataset_values = self.get_dataset_values(dataset)
-        if 'label' not in dataset_values:
+        if 'category_index' not in dataset_values:
             raise RuntimeError("no categories defined in the dataset")
         category_map = self.get_category_map()
         binnings = self._get_new_binnings(n_bins)
         is_binned = {}
-        for cat in category_map:
+        for cat, cat_data in category_map.items():
             distributions[cat] = {}
             observable = category_map[cat]['observable']
             if observable not in dataset_values:
                 raise RuntimeError(f"no data associated with the observable \"{observable}\" found in the dataset")
             distributions[cat]['observable'] = observable
-            mask = (dataset_values['label'] == cat)
+            cat_index = cat_data['index']
+            mask = (dataset_values['category_index'] == cat_index)
             x = dataset_values[observable][mask]
             ind = np.argsort(x)
             x = x[ind]
@@ -1401,6 +1403,47 @@ class ExtendedModel(AbstractObject):
             distributions['all_cat']['observable'] = ''
         return distributions
 
+    def get_category_pdf_distribution(self, category:str,
+                                      nbins:Optional[int]=None,
+                                      bin_range:Optional[Tuple[float]]=None,
+                                      weight_scale:Optional[float]=None):
+        pdf_cat = self.pdf.getPdf(category)
+        result = RooAbsPdf.get_distribution(pdf_cat, self.observables,
+                                            nbins=nbins, bin_range=bin_range,
+                                            weight_scale=weight_scale)
+        return result
+    
+    def get_merged_pdf_distribution(self, categories:Optional[List[str]]=None,
+                                    nbins:Optional[int]=None,
+                                    bin_range:Optional[Tuple[float]]=None,
+                                    weight_scales:Optional[Union[float, Dict[str, float]]]=None):
+        if categories is None:
+            categories = list(self.get_category_map())
+        if weight_scales is None:
+            weight_scales = {}
+        if not isinstance(weight_scales, dict):
+            weight_scales = {category: weight_scales for category in categories}
+        x = None
+        y = None
+        for category in categories:
+            weight_scale = weight_scales.get(category, None)
+            distribution = self.get_category_pdf_distribution(category=category,
+                                                              nbins=nbins,
+                                                              bin_range=bin_range,
+                                                              weight_scale=weight_scale)
+            if x is None:
+                x = distribution['x']
+                y = distribution['y']
+            elif not np.array_equal(x, distribution['x']):
+                raise RuntimeError('can not merge categories with different binnings')
+            else:
+                y += distribution['y']
+        result = {
+            'x': x,
+            'y': y
+        }
+        return result
+    
     def get_simul_pdf_distributions(self, pdf, observables,
                                     n_bins:Optional[Union[Dict, int]]=None,
                                     sum_over_category:bool=False):
@@ -1428,23 +1471,6 @@ class ExtendedModel(AbstractObject):
             distributions[label]['y'] = py_h.bin_content * bin_width
             # free memory to avoid memory leak
             h.Delete()
-            """
-            expected_events = pdf_cat.expectedEvents(obs)
-            for i in range(n_bins):
-                target_obs.setBin(i)
-                norm = pdf_cat.getVal(obs)*target_obs.getBinWidth(i)
-                n_events = norm*expected_events
-                bin_value = target_obs.getVal()
-                if n_events <= 0:
-                    self.stdout.warning("WARNING: Detected bin with zero expected events ({})! "
-                                    "Please check your inputs. Obs = {}, bin = {}".format(
-                                    n_events, target_obs.GetName(), i))
-                elif (n_events > 0) and (n_events < 1e18):
-                    distributions[label]['x'].append(bin_value)
-                    distributions[label]['y'].append(n_events)
-                else:
-                    raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs={target_obs.GetName()},bin={i})")
-            """
         if sum_over_category:
             distributions = self._merged_category_distributions(distributions)
         return distributions
@@ -1844,36 +1870,6 @@ class ExtendedModel(AbstractObject):
         return get_systematics_variations(constr_nuis, constr_pdfs, filter_name=filter_name,
                                           filter_client=filter_client, fmt=fmt)
     
-    def compare_datasets(self, ds1:Union[str, ROOT.RooDataSet], ds2:Union[str, ROOT.RooDataSet]):
-        datasets = {}
-        for label, ds in [("left", ds1), ("right", ds2)]:
-            if isinstance(ds, str):
-                if not self.workspace.data(ds):
-                    raise ValueError(f'workspace does not contain a dataset named "{ds}"')
-                ds = self.workspace.data(ds)
-            if not isinstance(ds, ROOT.RooDataSet):
-                raise TypeError('dataset must be an instance of RooDataSet')
-            datasets[label] = ds
-        dataset_values = {}
-        from quickstats.interface.root import RooDataSet
-        for key, ds in datasets.items():
-            dataset_values[key] = RooDataSet.to_category_data(ds, self.pdf)
-        categories = list(dataset_values["left"])
-        difference = {}
-        identical_cats = []
-        modified_cats = []
-        for category in categories:
-            difference[category] = dataset_values["left"][category] - dataset_values["right"][category]
-            if np.allclose(dataset_values["left"][category], dataset_values["right"][category], rtol=1e-8):
-                identical_cats.append(category)
-            else:
-                modified_cats.append(category)
-        for cat_type, cats in [("identical", identical_cats), ("modified", modified_cats)]:
-            self.stdout.info(f"Categories with {cat_type} dataset values:")
-            for cat in cats:
-                self.stdout.info(f"\t{cat}")
-        return difference
-    
     def compare_snapshots(self, ss1:Union[str, ROOT.RooArgSet], ss2:Union[str, ROOT.RooArgSet]):
         snapshots = {}
         for label, ss in [("left", ss1), ("right", ss2)]:
@@ -1909,3 +1905,20 @@ class ExtendedModel(AbstractObject):
         constr_pdfs, _, _ = self.pair_constraints()
         from quickstats.utils.roofit_utils import get_poisson_pdf_attributes
         return get_poisson_pdf_attributes(constr_pdfs, fmt=fmt)
+    
+    
+    def get_category_expected_events_over_range(self, category:str, range:List[float],
+                                                normalized:bool=False):
+        assert len(range) == 2
+        range_name = uuid.uuid4().hex
+        pdf_cat = self.pdf.getPdf(category)
+        if not pdf_cat:
+            raise RuntimeError(f'{category} is not a valid category in the workspace')
+        observables = pdf_cat.getObservables(self.observables)
+        observables.first().setRange(range_name, range[0], range[1])
+        integral = pdf_cat.createIntegral(observables, ROOT.RooFit.NormSet(observables),
+                                          ROOT.RooFit.Range(range_name)).getVal()
+        observables.first().removeRange(range_name)
+        if not normalized:
+            integral *= pdf_cat.expectedEvents(observables)
+        return integral

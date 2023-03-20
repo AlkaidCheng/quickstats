@@ -202,7 +202,7 @@ class PdfDistributionPlot(AbstractPlot):
         if (scale_by is not None) and (scale_by != 1.):
             if error_data['yerr'] is not None:
                 raise RuntimeError("scaling is not allowed for data points with error")
-            processed_data['y'] *= scale_by
+            processed_data['y'] = processed_data['y'] * scale_by
         processed_data['xerr'] = error_data['xerr']
         processed_data['yerr'] = error_data['yerr']
         if blind_range is not None:
@@ -467,13 +467,16 @@ class PdfDistributionPlot(AbstractPlot):
                 else:
                     error_format = self.error_options[reference]["display_format"]
                     error_styles = self.error_options[reference]["styles"]
+                comparison_show_error = options.get('show_error', None)
+                if comparison_show_error is None:
+                    comparison_show_error = show_error
                 self.draw_comparison(ax_ratio,
                                      self.collective_data[reference],
                                      self.collective_data[target],
                                      xlabel=ax.get_xlabel(),
                                      ylabel=ylabel, mode=mode,
                                      plot_options=plot_options,
-                                     show_error=show_error,
+                                     show_error=comparison_show_error,
                                      error_format=error_format,
                                      error_styles=error_styles,
                                      blind_range=blind_range,

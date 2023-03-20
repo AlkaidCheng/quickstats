@@ -1,8 +1,7 @@
 {
   "required": [
     "RooTwoSidedCBShape",
-    "FlexibleInterpVarMkII",
     "ResponseFunction"
   ],
-  "strict": false
+  "strict": true
 }

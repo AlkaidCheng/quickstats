@@ -91,6 +91,7 @@ TEMPLATE_STYLES = {
             "zorder": 1
         },
         'fill_between': {
+            "alpha": 0.5
         },
         'legend':{
             "fontsize": 20

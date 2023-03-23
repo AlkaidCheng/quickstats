@@ -40,6 +40,7 @@ class VariableDistributionPlot(AbstractPlot):
              xlabel:str="", ylabel:str="Fraction of Events / {bin_width:.2f}",
              nbins:int=25, xmin:Optional[float]=None, xmax:Optional[float]=None,
              ypad:float=0.4, rescale_by:Optional[float]=None,
+             shade_error:bool=False,
              normalize:bool=True):
         """
         
@@ -96,8 +97,26 @@ class VariableDistributionPlot(AbstractPlot):
                 if normalize and (weights is not None):
                     weights = weights / weights.sum()
                 plot_style = combine_dict(self.styles["hist"], plot_style)
-                y, x, _ = ax.hist(x, nbins, range=bin_range,
+                hist_y, hist_x, patches = ax.hist(x, nbins, range=bin_range,
                                   weights=weights, **plot_style, zorder=-5)
+                if shade_error:
+                    from quickstats.maths.statistics import get_hist_data
+                    hist_data = get_hist_data(x, weights, normalize=normalize,
+                                              range=bin_range, bins=nbins,
+                                              error_method='auto')
+                    color = patches[0].get_edgecolor()
+                    x, y, yerr = hist_data['x'], hist_data['y'], hist_data['yerr']
+                    binwidth = np.diff(x)[0]
+                    if isinstance(yerr, tuple):
+                        ax.bar(x=x - binwidth/2, height=yerr[0] + yerr[1],
+                               bottom=y - yerr[0], width=np.diff(x)[0],
+                               align='edge', linewidth=0, color=color,
+                               alpha=0.5, zorder=-1)
+                    else:
+                        ax.bar(x=x - binwidth/2, height=2*yerr,
+                               bottom=y - yerr, width=np.diff(x)[0],
+                               align='edge', linewidth=0, color=color,
+                               alpha=0.5, zorder=-1)
             elif plot_type == "errorbar":
                 from quickstats.maths.statistics import get_hist_data
                 hist_data = get_hist_data(x, weights,

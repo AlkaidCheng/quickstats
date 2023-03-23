@@ -70,9 +70,10 @@ class General1DPlot(AbstractPlot):
              xlabel:Optional[str]=None, ylabel:Optional[str]=None,
              ymin:Optional[float]=None, ymax:Optional[float]=None,
              xmin:Optional[float]=None, xmax:Optional[float]=None,
+             logx:bool=False, logy:bool=False,
              draw_stats:bool=True):
         
-        ax = self.draw_frame()
+        ax = self.draw_frame(logx=logx, logy=logy)
         
         legend_order = []
         if isinstance(self.data_map, pd.DataFrame):

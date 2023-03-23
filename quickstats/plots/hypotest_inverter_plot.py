@@ -110,16 +110,18 @@ class HypoTestInverterPlot(AbstractPlot):
 
     def draw(self, nsig:int=2, draw_CLs:bool=True, 
              draw_CLb:bool=True, draw_CLsplusb:bool=True,
-             ymax:float=0.55, draw_CL:bool=True):
+             ymax:float=0.55, draw_CL:bool=True,
+             draw_observed:bool=True):
         if nsig < 0 or nsig > 2:
             raise ValueError("nsig must be between 0 and 2")
             
         ax = self.draw_frame()
         
         self.draw_expected(ax, nsig=nsig)
-        self.draw_observed(ax, draw_CLs=draw_CLs,
-                           draw_CLb=draw_CLb,
-                           draw_CLsplusb=draw_CLsplusb)
+        if draw_observed:
+            self.draw_observed(ax, draw_CLs=draw_CLs,
+                               draw_CLb=draw_CLb,
+                               draw_CLsplusb=draw_CLsplusb)
         ax.set_xlabel("$\mu$", **self.styles['xlabel'])
         ax.set_ylabel("p value", **self.styles['ylabel'])
         
@@ -146,7 +148,7 @@ class HypoTestInverterPlot(AbstractPlot):
         elif nsig == 2:
             handles[1].set_linewidth(1.0)
             handles[2].set_linewidth(1.0)
-            handles = handles[3:] + [handles[0], (handles[1], border_leg), (handles[2], border_leg)]
+            handles = handles[3:] + [handles[0], handles[1], (handles[2], border_leg)]
             labels = labels[3:] + [labels[0], labels[1], labels[2]]
         ax.legend(handles, labels, loc='upper right', frameon=False, **self.styles['legend'])
         return ax

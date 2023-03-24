@@ -2,6 +2,7 @@
   "fit_result": {
     "prefit_nll": 292290.3878759724,
     "postfit_nll": 290961.65236822236,
+    "status": 0,
     "total_time": 51.498948097229004
   },
   "pois": {

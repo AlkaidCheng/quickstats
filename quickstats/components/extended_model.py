@@ -1594,7 +1594,7 @@ class ExtendedModel(AbstractObject):
                     dataset_names.append(dataset)
         target_distributions = []
         if current_distributions:
-            target_distributions.append(['Current'])
+            target_distributions.append('Current')
         if datasets:
             target_distributions.extend(datasets)
         if snapshots:
@@ -1604,7 +1604,7 @@ class ExtendedModel(AbstractObject):
         if sum_over_category:
             category_map['all_cat'] = ''
             binnings['all_cat'] = combine_dict(binnings[categories[0]])
-            
+        
         categories = list(collected_distributions)
         for i, category in enumerate(categories):
             obs_name = category_map[category]['observable']

@@ -134,7 +134,7 @@ def run_pulls(**kwargs):
               help='Show ranking label')
 @click.option('--energy', default="13 TeV", show_default=True, 
               help='Beam energy')
-@click.option('--lumi', default="139 fb$^{-1}$", show_default=True, 
+@click.option('--lumi', default="140 fb$^{-1}$", show_default=True, 
               help='Luminosity')
 @click.option('--status', default="int", show_default=True, 
               help='\b\n Analysis status. Choose from'

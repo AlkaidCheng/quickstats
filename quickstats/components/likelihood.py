@@ -296,6 +296,7 @@ class Likelihood(AnalysisObject):
             self.stdout.info("time = ".rjust(18) + f"{fit_time:.3f}")
             fit_result['prefit_nll'] = prefit_nll
             fit_result['postfit_nll'] = postfit_nll
+            fit_result['status'] =  fit_status
             fit_result['total_time'] = fit_time
         
         self.roofit_result = roofit_result

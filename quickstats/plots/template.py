@@ -41,8 +41,6 @@ class NumericFormatter(ScalarFormatter):
         self.format = tmp_format
         return result
 
-COLOR_PALLETE = ['#000000', '#F2385A', '#4AD9D9', '#FDC536', '#125125', '#E88EED', '#B68D40']
-
 TEMPLATE_STYLES = {
     'default': {
         'figure':{

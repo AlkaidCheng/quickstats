@@ -274,10 +274,8 @@ class AsymptoticCLs(AnalysisObject):
             self.set_poi_value(initial_guess)
 
         mu = self.poi.getVal()
-        from pdb import set_trace
         
         qmu = self.get_qmu(asimov_0_nll, mu)
-        #set_trace()
         sigma_guess = self.LimitTool.getSigma(mu, self.mu_exp, qmu)
         sigma_b = sigma_guess
         mu_guess = self.LimitTool.findCrossing(sigma_guess, sigma_b, mu_hat)

@@ -18,7 +18,7 @@ root_datatypes = ["bool", "Bool_t", "Byte_t", "char", "char*", "Char_t",
                   "unsigned long", "unsigned long long",
                   "unsigned short", "UShort_t"]
 
-uproot_datatypes = ["double", "float", "int", "int64_t", "char*", "int32_t", "uint64_t", "uint32_t"]
+uproot_datatypes = ["double", "float", "int", "int8_t", "int64_t", "char*", "int32_t", "uint64_t", "uint32_t"]
 
 class ConversionMode(DescriptiveEnum):
     ALL = (0, "Convert all variable types")

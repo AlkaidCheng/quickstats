@@ -1,9 +1,15 @@
-from typing import Union, Optional, List, Dict, Tuple
+from typing import Union, Optional, List, Dict, Tuple, Sequence
 
 import math
 import numpy as np
 
 from .numerics import array_issubset
+from quickstats import DescriptiveEnum
+
+class BinErrorOption(DescriptiveEnum):
+    AUTO    = (0, "Determine bin error method from data weights")
+    SUMW2   = (1, "Errors with Wald approximation: sqrt(sum of weight^2)")
+    POISSON = (2, "Errors from Poisson interval at 68.3% (1 sigma)")
 
 def calculate_nll(obs:float, exp:float):
     import ROOT
@@ -108,6 +114,7 @@ def get_counting_significance(s:float, b:float, sigma_b:float=0, leading_order:b
         Asimov approximation for the median significance in a counting experiment.
         
         Arguments:
+        -------------------------------------------------------------------------------
             s: float
                 Expected number of signal events.
             b: float
@@ -140,6 +147,7 @@ def get_combined_counting_significance(s:np.ndarray, b:np.ndarray,
         Combined significance in multiple independent counting experiments.
         
         Arguments:
+        ----------------------------------------------------------------------------
             s: np.ndarray of float
                 Array of expected number of signal events in each experiment.
             b: np.ndarray of float
@@ -190,54 +198,160 @@ def min_max_to_range(min_val:Optional[float]=None, max_val:Optional[float]=None)
         return (min_val, max_val)
     raise ValueError("min and max values must be all None or all float")
 
-def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
-                  normalize:bool=True,
-                  range:Optional[Union[List, Tuple]]=None,
-                  bins:int=10,
-                  error_method:str="auto"):
+def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
+              bins:Union[int, Sequence]=10,
+              bin_range:Optional[Sequence]=None,
+              normalize:bool=True,
+              clip_weight:bool=False,
+              evaluate_error:bool=True,
+              error_option:Union[BinErrorOption, str]="auto"):
+    """
+        Compute the histogram of a data array.
+        
+        Arguments:
+        -------------------------------------------------------------------------------
+        x: ndarray
+            Input data array from which the histogram is computed.
+        weights: (optional) ndarray
+            Array of weights with same shape as input data. If not given, the
+            input data is assumed to have unit weights.
+        bins: (optional) int or sequence of scalars, default = 10
+            If integer, it defines the number of equal-width bins in the
+            given range.
+            If sequence, it defines a monotonically increasing array of bin edges,
+            including the rightmost edge.
+       bin_range: (optional) sequence of the form (float, float)
+           The lower and upper range of the bins.  If not provided, range is simply 
+           ``(x.min(), x.max())``.  Values outside the range are ignored.
+       normalize: bool, default = True
+           If True, the sum of bin contents is normalized to one.
+       clip_weight: bool, default = True
+           If True, ignore data outside given range when evaluating total weight
+           used in normalization.
+       evaluate_error: bool, default = True
+           If True, evaluate the error of the bin contents using the given error
+           option.
+       error_option: BinErrorOption or str, default = "auto"
+           How to evaluate bin errors. If "sumw2", symmetric errors from the Wald
+           approximation is used (square root of sum of squares of weights). If
+           "poisson", asymmetric errors from Poisson interval at one sigma is
+           used. If "auto", it will use sumw2 error if data has unit weights,
+           else Poisson error will be used.
+           
+       Returns
+       -------------------------------------------------------------------------------
+       bin_content: np.ndarray
+           The bin content of the histogram.
+       bin_edges: np.ndarray
+           The bin edges of the histogram.
+       bin_errors: np.ndarray
+           The bin errors of the histogram.
+    """
     x = np.array(x)
+    
     if weights is None:
-        if normalize:
-            weights = np.ones(x.shape) / len(x)
-        y, bin_edges = np.histogram(x, bins=bins, range=range, weights=weights)
-        bin_centers = bin_edge_to_bin_center(bin_edges)
-        hist_data = {
-            "x"    : bin_centers,
-            "y"    : y,
-            "xerr" : None,
-            "yerr" : None
-        }
+        weights = np.ones(x.shape)
     else:
         weights = np.array(weights)
-        error_method = error_method.lower()
-        assert error_method in ["sumw2", "poisson", "auto"]
-        if error_method == "auto":
-            unit_weight = np.allclose(weights, np.ones(weights.shape))
-            error_method = "poisson" if unit_weight else "sumw2"
-        if normalize:
-            size = weights.sum()
+        
+    if normalize:
+        if clip_weight and (bin_range is not None):
+            first_edge, last_edge = bin_range
+            norm_factor = weights[(x >= first_edge) & (x <= last_edge)].sum()
         else:
-            size = 1
-        if error_method == "poisson":
-            _y, bin_edges = np.histogram(x, bins=bins, range=range, weights=weights)
-            from quickstats.maths.statistics import get_poisson_interval
-            pois_interval = get_poisson_interval(_y)
-            yerr =  (pois_interval["lo"] / size, pois_interval["hi"] / size)
-            _weights = weights / size
-            y, bin_edges = np.histogram(x, bins=bins, range=range, weights=_weights)
-        elif error_method == "sumw2":
-            _y, bin_edges = np.histogram(x, bins=bins, range=range, weights=weights**2)
-            _weights = weights / size
-            y, bin_edges = np.histogram(x, bins=bins, range=range, weights=_weights)
-            yerr = np.sqrt(_y) / size
-        bin_centers = bin_edge_to_bin_center(bin_edges)
-        xerr = (bin_centers[1] - bin_centers[0])/2
-        hist_data = {
-            "x"    : bin_centers,
-            "y"    : y,
-            "xerr" : xerr,
-            "yerr" : yerr
-        }
+            norm_factor = weights.sum()
+    else:
+        norm_factor = 1
+        
+    bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range, weights=weights)
+        
+    if evaluate_error:
+        error_option = BinErrorOption.parse(error_option)
+        if error_option == BinErrorOption.AUTO:
+            unit_weight = np.allclose(weights, np.ones(weights.shape))
+            error_option = BinErrorOption.POISSON if unit_weight else BinErrorOption.SUMW2
+        if error_option == BinErrorOption.POISSON:
+            pois_interval = get_poisson_interval(bin_content)
+            bin_errors =  (pois_interval["lo"] / norm_factor, pois_interval["hi"] / norm_factor)
+        elif error_option == BinErrorOption.SUMW2:
+            bin_content_weight2, _ = np.histogram(x, bins=bins, range=bin_range, weights=weights**2)
+            bin_errors = np.sqrt(bin_content_weight2)
+        if norm_factor != 1:
+            bin_errors /= norm_factor
+    else:
+        bin_errors = None
+        
+    if norm_factor != 1:
+        bin_content /= norm_factor
+    
+    return bin_content, bin_edges, bin_errors
+        
+def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
+                  bins:Union[int, Sequence]=10,
+                  bin_range:Optional[Sequence]=None,
+                  normalize:bool=True,
+                  clip_weight:bool=False,
+                  xerr:bool=True,
+                  yerr:bool=True,
+                  error_option:Union[BinErrorOption, str]="auto"):
+    """
+        Extract histogram data from a data array.
+        
+        Arguments:
+        -------------------------------------------------------------------------------
+        x: ndarray
+            Input data array from which the histogram is computed.
+        weights: (optional) ndarray
+            Array of weights with same shape as input data. If not given, the
+            input data is assumed to have unit weights.
+        bins: (optional) int or sequence of scalars, default = 10
+            If integer, it defines the number of equal-width bins in the
+            given range.
+            If sequence, it defines a monotonically increasing array of bin edges,
+            including the rightmost edge.
+       bin_range: (optional) sequence of the form (float, float)
+           The lower and upper range of the bins.  If not provided, range is simply 
+           ``(x.min(), x.max())``.  Values outside the range are ignored.
+       normalize: bool, default = True
+           If True, the sum of bin contents is normalized to one.
+       clip_weight: bool, default = True
+           If True, ignore data outside given range when evaluating total weight
+           used in normalization.
+       xerr: bool, default = True
+           If True, evaluate the error of the bin centers (= bin widths / 2).
+       yerr: bool, default = True
+           If True, evaluate the error of the bin contents using the given error
+           option.
+       error_option: BinErrorOption or str, default = "auto"
+           How to evaluate bin errors. If "sumw2", symmetric errors from the Wald
+           approximation is used (square root of sum of squares of weights). If
+           "poisson", asymmetric errors from Poisson interval at one sigma is
+           used. If "auto", it will use sumw2 error if data has unit weights,
+           else Poisson error will be used.
+           
+       Returns
+       -------------------------------------------------------------------------------
+       hist_data: dict
+           A dictionary with the keys "x", "y", "xerr", "yerr" with the bin centers,
+           bin content, half bin widths and bin errors as values.
+    """
+    y, bin_edges, yerr = histogram(x, weights=weights,
+                                   bins=bins, bin_range=bin_range,
+                                   normalize=normalize,
+                                   clip_weight=clip_weight,
+                                   evaluate_error=yerr,
+                                   error_option=error_option)
+    x = bin_edge_to_bin_center(bin_edges)
+    if xerr:
+        xerr = np.diff(bin_edges) / 2
+    else:
+        xerr = None
+    hist_data = {
+        "x": x,
+        "y": y,
+        "xerr": xerr,
+        "yerr": yerr
+    }
     return hist_data
 
 def get_sumw2(weights:np.ndarray):

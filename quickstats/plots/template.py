@@ -2,6 +2,8 @@ from typing import Optional, Union, Dict, List, Tuple
 from copy import deepcopy
 import re
 from cycler import cycler
+from contextlib import contextmanager
+
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.transforms as transforms
@@ -13,7 +15,23 @@ from matplotlib.ticker import (MultipleLocator, FormatStrFormatter,
                                MaxNLocator)
 
 from quickstats.utils.common_utils import update_nested_dict
+from quickstats import DescriptiveEnum
 
+class ResultStatus(DescriptiveEnum):
+    
+    FINAL    = (0, "Finalised results", "")
+    INT      = (1, "Internal results", "Internal")
+    WIP      = (2, "Work in progress results", "Work in Progress")
+    PRELIM   = (3, "Preliminary results", "Preliminary")
+    OPENDATA = (4, "Open data results", "Open Data")
+
+    def __new__(cls, value:int, description:str="", display_text:str=""):
+        obj = object.__new__(cls)
+        obj._value_ = value
+        obj.description = description
+        obj.display_text = display_text
+        return obj
+        
 class NumericFormatter(ScalarFormatter):
     def __call__(self, x, pos=None):
         tmp_format = self.format
@@ -102,19 +120,23 @@ TEMPLATE_STYLES = {
         },
         'barh': {
             'height': 0.5
+        },
+        'bar': {
         }
     }
 }
 
 ANALYSIS_OPTIONS = {
     'default': {
+        'status': 'int',
         'loc': (0.05, 0.95),
         'fontsize': 25
     },
-    'Run2': {
+    'ATLASRun2': {
+        'colab': 'ATLAS',
         'status': 'int', 
         'energy' : '13 TeV', 
-        'lumi' : 139,
+        'lumi' : "140 fb$^{-1}$"
     }
 }
 
@@ -222,7 +244,6 @@ def single_frame(logx:bool=False, logy:bool=False,
         ax.set_prop_cycle(prop_cycle)
     
     return ax
-
 
 def suggest_markersize(nbins:int):
     bin_max  = 200
@@ -389,87 +410,67 @@ def draw_hatches(axis, ymax, height=1.0, **styles):
     for y in y_values:
         axis.add_patch(Rectangle((0, y), 1, 1, **styles, zorder=-1, transform=transform))
 
-def draw_text(axis, x, y, s, transform_x:str='axis', 
-              transform_y:str='axis', **styles):
-    current_axis = plt.gca()
-    plt.sca(axis)
-    transform = transforms.blended_transform_factory(parse_transform(transform_x), 
-                                                     parse_transform(transform_y))
-    text = axis.text(x, y, s, transform=transform, **styles)
-    xmin, xmax, ymin, ymax = get_box_dimension(text)
-    plt.sca(current_axis)
+def draw_text(axis, x, y, s,
+              transform_x:str='axis',
+              transform_y:str='axis',
+              **styles):
+    
+    with change_axis(axis):
+        transform = transforms.blended_transform_factory(parse_transform(transform_x), 
+                                                         parse_transform(transform_y))
+        text = axis.text(x, y, s, transform=transform, **styles)
+        xmin, xmax, ymin, ymax = get_box_dimension(text)
     return xmin, xmax, ymin, ymax
 
-
-def _draw_analysis_label(axis, loc=(0.05, 0.95), fontsize=25, extra='Internal',
-                     colab:str='ATLAS', transform_x='axis', transform_y='axis', 
-                     vertical_align='top', horizontal_align='left'):
+@contextmanager
+def change_axis(axis):
     current_axis = plt.gca()
     plt.sca(axis)
-    if vertical_align not in ['top', 'bottom']:
-        raise ValueError('only "top" or "bottom" vertical alignment is allowed')
-    if horizontal_align not in ['left', 'right']:
-        raise ValueError('only "left" or "right" horizontal alignment is allowed') 
-    transform = transforms.blended_transform_factory(parse_transform(transform_x), 
-                                                     parse_transform(transform_y))
-    x, y = loc
-    text_atlas = axis.text(x, y, colab, fontsize=fontsize, transform=transform,
-                           horizontalalignment=horizontal_align,
-                           verticalalignment=vertical_align,
-                           fontproperties={"weight":"bold", "style":"italic"})
-    xmin, xmax, ymin, ymax = get_box_dimension(text_atlas)
-    text_width = xmax - xmin
-    dx = text_width/15
-    text_extra = axis.text(xmax + dx, ymin, extra, fontsize=fontsize, transform=axis.transAxes,
-                           horizontalalignment='left', verticalalignment='bottom')
-    _, xmax, _, ymax = get_box_dimension(text_atlas)
+    yield
     plt.sca(current_axis)
-    return xmin, xmax, ymin, ymax
 
 def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize=25, status:str='int',
                         energy:Optional[str]=None, lumi:Optional[str]=None,
                         colab:str='ATLAS', extra_text:Optional[str]=None, dy:float=0.05,
                         transform_x:str='axis', transform_y:str='axis',
+                        vertical_align='top', horizontal_align='left',
                         text_options:Optional[Dict]=None):
     
-    if status == "final":
-        status_str = ""
-    elif status == "int":
-        status_str = "Internal"
-    elif status == "wip":
-        status_str = "Work in Progress"
-    elif status == "prelim":
-        status_str = "Preliminary"
-    elif status == "opendata":
-        status_str = "Open Data"
-    else:
-        status_str = status
-        
-    xmin, xmax, ymin, ymax = _draw_analysis_label(axis, loc, fontsize, 
-                                                  extra=" "+status_str,
-                                                  colab=colab,
-                                                  transform_x=transform_x,
-                                                  transform_y=transform_y)
-
+    status = ResultStatus.parse(status)
+    status_text = status.display_text
+    
+    with change_axis(axis):
+        transform = create_transform(transform_x, transform_y)
+        x, y = loc
+        # draw collaboration label
+        text_colab = axis.text(x, y, colab, fontsize=fontsize, transform=transform,
+                               horizontalalignment=horizontal_align,
+                               verticalalignment=vertical_align,
+                               fontproperties={"weight":"bold", "style":"italic"})
+        xmin, xmax, ymin, _ = get_box_dimension(text_colab)
+        text_width = xmax - xmin
+        dx = text_width / 15
+        # draw status label
+        text_status = axis.text(xmax + dx, ymin, status_text, fontsize=fontsize,
+                                transform=axis.transAxes,
+                                horizontalalignment='left',
+                                verticalalignment='bottom')
     elumi_text = []
     if energy is not None:
         elumi_text.append(r"$\sqrt{s} = $" + energy )
     if lumi is not None:
         elumi_text.append(lumi)
-
     elumi_text = ", ".join(elumi_text)
-    
-    texts = []
+
+    all_texts = []
     if elumi_text:
-        texts.append(elumi_text)
-        
+        all_texts.append(elumi_text)
+
     if extra_text is not None:
-        texts += extra_text.split("//")
-    
+        all_texts.extend(extra_text.split("//"))
+
     if text_options is None:
         text_options = {}
-    
-    for text in texts:
+
+    for text in all_texts:
         _, _, ymin, _ = draw_text(axis, xmin, ymin - dy, text, **text_options)
-        
-    return

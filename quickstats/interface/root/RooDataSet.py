@@ -15,7 +15,7 @@ class RooDataSet(AbstractObject):
         self.parse(dataset)
         self.ghost_threshold = 1e-8
         self.bin_precision = 8
-        self.error_method = 'poisson'
+        self.error_option = 'poisson'
         
     def parse(self, dataset:"ROOT.RooDataSet"):
         category = self.get_dataset_category(dataset)
@@ -732,15 +732,15 @@ class RooDataSet(AbstractObject):
         return result
     
     def get_weight_error(self, weight:np.ndarray):
-        if self.error_method == "poisson":
+        if self.error_option == "poisson":
             from quickstats.interface.root import TH1
             weight_error = TH1.GetPoissonError(weight)
             return weight_error['lo'], weight_error['hi']
-        elif self.error_method == "sumw2":
+        elif self.error_option == "sumw2":
             weight_error = np.sqrt(y)
             return weight_error, weight_error
         else:
-            raise RuntimeError(f'unknown error method: {self.error_method}')
+            raise RuntimeError(f'unknown error option: {self.error_option}')
     
     def new(self) -> "ROOT.RooDataSet":
         import ROOT

@@ -382,20 +382,20 @@ def get_box_dimension(box):
     axis = plt.gca()
     plt.gcf().canvas.draw()
     bb = box.get_window_extent()
-    points  = bb.transformed(axis.transAxes.inverted()).get_points().transpose()
+    points = bb.transformed(axis.transAxes.inverted()).get_points().transpose()
     xmin = np.min(points[0])
     xmax = np.max(points[0])
     ymin = np.min(points[1])
     ymax = np.max(points[1])
     return xmin, xmax, ymin, ymax
 
-def draw_sigma_bands(axis, ymax, height=1.0):
+def draw_sigma_bands(axis, ymax:float, height:float=1.0):
     # +- 2 sigma band
     axis.add_patch(Rectangle((-2, -height/2), 2*2, ymax + height/2, fill=True, color='yellow'))
     # +- 1 sigma band
     axis.add_patch(Rectangle((-1, -height/2), 1*2, ymax + height/2, fill=True, color='lime'))
     
-def draw_sigma_lines(axis, ymax, height=1.0, **styles):
+def draw_sigma_lines(axis, ymax:float, height:float=1.0, **styles):
     y = [-height/2, ymax*height - height/2]
     axis.add_line(Line2D([-1, -1], y, **styles))
     axis.add_line(Line2D([+1, +1], y, **styles))
@@ -410,14 +410,12 @@ def draw_hatches(axis, ymax, height=1.0, **styles):
     for y in y_values:
         axis.add_patch(Rectangle((0, y), 1, 1, **styles, zorder=-1, transform=transform))
 
-def draw_text(axis, x, y, s,
+def draw_text(axis, x:float, y:float, s:str,
               transform_x:str='axis',
               transform_y:str='axis',
               **styles):
-    
     with change_axis(axis):
-        transform = transforms.blended_transform_factory(parse_transform(transform_x), 
-                                                         parse_transform(transform_y))
+        transform = create_transform(transform_x, transform_y)
         text = axis.text(x, y, s, transform=transform, **styles)
         xmin, xmax, ymin, ymax = get_box_dimension(text)
     return xmin, xmax, ymin, ymax
@@ -429,15 +427,55 @@ def change_axis(axis):
     yield
     plt.sca(current_axis)
 
-def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize=25, status:str='int',
+def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='int',
                         energy:Optional[str]=None, lumi:Optional[str]=None,
                         colab:str='ATLAS', extra_text:Optional[str]=None, dy:float=0.05,
                         transform_x:str='axis', transform_y:str='axis',
-                        vertical_align='top', horizontal_align='left',
+                        vertical_align:str='top', horizontal_align:str='left',
                         text_options:Optional[Dict]=None):
+    """
+    Draw analysis label and additional texts on a given axis.
     
-    status = ResultStatus.parse(status)
-    status_text = status.display_text
+        Parameters
+        ---------------------------------------------------------------
+        axis: matplotlib.pyplot.axis
+            Axis to be drawn on.
+        loc: (float, float), default = (0.05, 0.95)
+            The location of the analysis label and additional texts.
+        fontsize: float, default = 25
+            Font size of the analysis label and the status label.
+        status: str or ResultStatus, default = 'int'
+            Display text for the analysis status. Certain keywords can be used to convert
+            automatically to the corresponding built-in status texts
+            (see `ResultStatus`).
+        energy: (optional) str
+            Display text for the Center-of-mass energy. A prefix of "\sqrt{s} = " will be
+            automatically appended to the front of the text.
+        lumi: (optional) str
+            Display text for the luminosity. It will be displayed as is.
+        colab: str
+            Display text for the collaboration involved in the analysis. It will be
+            bolded and italised.
+        extra_text: (optional) str
+            Extra text to be displayed after energy and luminosity texts. A new line
+            can be added by adding a double-slash, i.e. "//".
+        dy: float, default = 0.05
+            Vertical separation between each line of text in the axis coordinates.
+        transform_x: str, default = 'axis'
+            Coordinate transform for the x location of the analysis label.
+        transform_y: str, default = 'axis'
+            Coordinate transform for the y location of the analysis label.
+        vertical_align: str, default = 'top'
+            Vertical alignment of the analysis label.
+        horizontal_align: str, default = 'top'
+            Horizontal alignment of the analysis label.
+        text_options: (optional), dict
+            A dictionary specifying the styles for drawing texts.
+    """
+    try:
+        status_text = ResultStatus.parse(status).display_text
+    except:
+        status_text = status
     
     with change_axis(axis):
         transform = create_transform(transform_x, transform_y)
@@ -455,6 +493,8 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize=25, status:str='int',
                                 transform=axis.transAxes,
                                 horizontalalignment='left',
                                 verticalalignment='bottom')
+        
+    # draw energy and luminosity labels as well as additional texts
     elumi_text = []
     if energy is not None:
         elumi_text.append(r"$\sqrt{s} = $" + energy )

@@ -166,3 +166,7 @@ def get_batch_slice_indices(totalsize:int, batchsize:int):
     assert (totalsize > 0) and (batchsize > 0)
     for i in range(0, totalsize, batchsize):
         yield (i, min(i + batchsize, totalsize))
+        
+def safe_div(dividend, divisor, usenan:bool=False):
+    out = np.full(dividend.shape, np.nan) if usenan else np.zeros_like(dividend)
+    return np.divide(dividend, divisor, out=out, where=divisor!=0)

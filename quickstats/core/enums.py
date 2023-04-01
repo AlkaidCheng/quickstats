@@ -14,7 +14,9 @@ class GeneralEnum(Enum):
     
     @classmethod
     def parse(cls, expr:str):
-        if isinstance(expr, cls):
+        if expr is None:
+            return None
+        elif isinstance(expr, cls):
             return expr
         elif isinstance(expr, int):
             return cls(expr)

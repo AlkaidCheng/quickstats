@@ -1632,20 +1632,17 @@ class ExtendedModel(AbstractObject):
                     binning_map[key] = data["x"].shape[0]
                 data_binnings = list(set(binning_map.values()) - set([_n_pdf_bins]))
                 if len(data_binnings) == 0:
-                    scale_map = None
+                    pass
                 elif len(data_binnings) == 1:
                     data_binnings = data_binnings[0]
-                    scale_map = {}
                     for key in binning_map:
-                        scale_map[key] = binning_map[key] / data_binnings
+                        data = collected_distributions[category][key]
+                        data['y'] *= binning_map[key] / data_binnings
                 else:
                     raise RuntimeError("found mixed binnings in the target distributions")
-            else:
-                scale_map = None
 
             blind_range = all_blind_range.get(obs_name, None)
             plotter = PdfDistributionPlot(collected_distributions[category],
-                                          scale_map=scale_map,
                                           figure_index=i, **kwargs)
             ax = plotter.draw(xlabel=xlabel, ylabel=ylabel,
                               logx=logx, logy=logy,

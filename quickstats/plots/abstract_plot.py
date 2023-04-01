@@ -3,13 +3,14 @@ from cycler import cycler
 
 import matplotlib
 
+from quickstats import AbstractObject
 from quickstats.plots import get_color_cycle, get_cmap
 from quickstats.plots.color_schemes import QUICKSTATS_PALETTES
 from quickstats.plots.template import (single_frame, parse_styles, format_axis_ticks,
                                        parse_analysis_label_options)
 from quickstats.utils.common_utils import combine_dict, insert_periodic_substr
 
-class AbstractPlot:
+class AbstractPlot(AbstractObject):
     
     STYLES = {}
     
@@ -30,7 +31,9 @@ class AbstractPlot:
                  styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Dict]=None,
                  figure_index:Optional[int]=None,
-                 config:Optional[Dict]=None):
+                 config:Optional[Dict]=None,
+                 verbosity:Optional[Union[int, str]]='INFO'):
+        super().__init__(verbosity=verbosity)
         
         self.color_pallete     = combine_dict(self.COLOR_PALLETE, color_pallete)
         self.color_pallete_sec = combine_dict(self.COLOR_PALLETE_SEC, color_pallete_sec)
@@ -55,17 +58,26 @@ class AbstractPlot:
         if config is not None:
             self.config = combine_dict(self.config, config)
 
-        if color_cycle is None:
-            color_cycle = self.COLOR_CYCLE
-        self.cmap = get_cmap(color_cycle)
+        self.set_color_cycle(color_cycle)
             
         self.annotation_list = []
         
     def add_annotation(self, text:str, **kwargs):
         self.annotation_list.append({"text": text, **kwargs})
         
+    def set_color_cycle(self, color_cycle:Optional[Union[List, str, "ListedColorMap"]]=None):
+        if color_cycle is None:
+            color_cycle = self.COLOR_CYCLE
+        self.cmap = get_cmap(color_cycle)
+        
+    def get_colors(self):
+        return get_color_cycle(self.cmap).by_key()['color']
+        
     def get_default_legend_order(self):
         return []
+    
+    def get_styles(self, name:str):
+        return self.styles.get(name, {})
     
     def update_legend_handles(self, handles:Dict, sec:bool=False,
                               idx:Optional[int]=None):

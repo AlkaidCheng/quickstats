@@ -247,16 +247,37 @@ DEFAULT_ANALYSIS_CONFIG_FORMAT = {
 DEFAULT_SYSTEMATIC_EVAL_CONFIG = {
     "observable": ConfigComponent(dtypes="STR", required=True,
                                   description="Branch name of the observable in the root file"),
+    "weight": ConfigComponent(dtypes="STR", required=True,
+                              description="Branch name of the event weight in the root file"),
+    "index": ConfigComponent(dtypes=["STR", "LIST[STR]"], required=True,
+                             description="Branch name(s) used to index an event in the root file "
+                                         "(e.g. event number, run numver)"),
+    "category_selection": ConfigComponent(dtypes=["DICT[STR]"], required=True,
+                                          description="A map from the category to the corresponding selection"
+                                                      "criteria",
+                                          example='"category_selection": {"cat1": "cat_index == 1", '
+                                                  '"cat2": "cat_index==2"}'),
+    "systematics": ConfigComponent(dtypes=["DICT[LIST[STR]]"], default_factory=dict,
+                                          description="A map to the list systematic names in the form "
+                                                      "<syst_theme>: [<syst_name>]"),
+    "samples": ConfigComponent(dtypes=["LIST[STR]"], default_factory=list,
+                              description="List of samples to evaluate the systematics"),
     "prune_significative": ConfigComponent(dtypes="BOOL", default=True,
                                            description="Whether to prune non-significative systematics."),
     "prune_threshold": ConfigComponent(dtypes="FLOAT", default=0,
                                        description="Magnitude of systematic below which should be pruned."),
     "n_toys": ConfigComponent(dtypes="INT", default=100,
                               description="Number of bootstrap toys to use when evaluating shape systematics."),
-    "error_method": ConfigComponent(dtypes="STR", default="analytic",
-                                    description="Method by which systematic error should be evaluated"),
-    "shape_syst_method": ConfigComponent(dtypes="STR", default="mean_IQR",
-                                         description="Method by which shape systematic should be evaluated"),
-    "partition_method": ConfigComponent(dtypes="STR", default="bootstrap",
-                                        description="Method by which (shape) systematic partitions should be created.")
+    "norm_syst_eval_method": ConfigComponent(dtypes="STR", default="analytic",
+                                             description="Method by which normalization systematics should be evaluated"),
+    "shape_syst_eval_method": ConfigComponent(dtypes="STR", default="bootstrap",
+                                              description="Method by which shape systematic should be evaluated"),
+    "shape_estimator": ConfigComponent(dtypes="STR", default="mean_IQR",
+                                       description="How the shape parameters (position, spread) should be estimated"),
+    "shape_syst_eval_options": ConfigComponent(dtypes="DICT", default_factory=dict,
+                                               description="Options passed to the shape systematics evaluator"),
+    "norm_syst_eval_options": ConfigComponent(dtypes="DICT", default_factory=dict,
+                                              description="Options passed to the normalization systematics evaluator"),
+    "shape_estimator_options": ConfigComponent(dtypes="DICT", default_factory=dict,
+                                               description="Options passed to the shape estimator"),
 }

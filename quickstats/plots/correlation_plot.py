@@ -38,7 +38,8 @@ class CorrelationPlot():
         
     def draw(self, cmap:str='seismic', xlabel_rotation:float=90, ylabel_rotation:float=0, label_size:float=25,
               figscale:int=1, show_values:bool=True, value_color:str="black", value_size=16, value_precision:int=2,
-              gridline:Optional[str]="--", gridcolor:str="black"):
+              gridline:Optional[str]="--", gridcolor:str="black", xlabelpad:Optional[float]=None,
+              ylabelpad:Optional[float]=None):
         plt.clf()
         size = len(self.data)
         figsize = size * figscale
@@ -47,8 +48,14 @@ class CorrelationPlot():
         ticks = np.arange(0, len(self.data), 1)
         ax.set_xticks(ticks)
         ax.set_yticks(ticks)
-        ax.set_xticklabels(self.data.columns, rotation=xlabel_rotation, fontsize=label_size)
-        ax.set_yticklabels(self.data.index, rotation=ylabel_rotation, fontsize=label_size)
+        ax.set_xticklabels(self.data.columns, rotation=xlabel_rotation,
+                           fontsize=label_size)
+        if xlabelpad is not None:
+            ax.tick_params(axis='x', which='major', pad=xlabelpad)
+        ax.set_yticklabels(self.data.index, rotation=ylabel_rotation,
+                           fontsize=label_size)
+        if ylabelpad is not None:
+            ax.tick_params(axis='y', which='major', pad=ylabelpad)
         ax.tick_params(axis="both", which="both", length=0)
         if show_values:
             fmt_str = f'{{:0.{value_precision}f}}'

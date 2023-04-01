@@ -82,8 +82,9 @@ class PdfFitTool(AbstractObject):
         observable = parameters.first()
         return observable
         
-    def mle_fit(self, minos:bool=False, hesse:bool=True, sumw2:bool=True, strategy:int=1,
-                min_fit:int=2, max_fit:int=3, range_expand_rate:Optional[int]=None, print_level:int=-1):
+    def mle_fit(self, minos:bool=False, hesse:bool=True, sumw2:bool=True, asymptotic:bool=False,
+                strategy:int=1, min_fit:int=2, max_fit:int=3, range_expand_rate:Optional[int]=None,
+                print_level:int=-1):
         
         observable = self.get_observable(self.data)
         vmin = observable.getMin()
@@ -101,8 +102,12 @@ class PdfFitTool(AbstractObject):
         
         fit_args = [ROOT.RooFit.Range("fitRange"), ROOT.RooFit.PrintLevel(print_level),
                     ROOT.RooFit.Minos(minos), ROOT.RooFit.Hesse(hesse),
-                    ROOT.RooFit.Save(), ROOT.RooFit.SumW2Error(sumw2),
-                    ROOT.RooFit.Strategy(strategy)]
+                    ROOT.RooFit.Save(), ROOT.RooFit.Strategy(strategy)]
+        
+        if asymptotic:
+            fit_args.append(ROOT.RooFit.AsymptoticError(True))
+        elif sumw2:
+            fit_args.append(ROOT.RooFit.SumW2Error(True))
 
         status_label = {
             True  : 'SUCCESS',

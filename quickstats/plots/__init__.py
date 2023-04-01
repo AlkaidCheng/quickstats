@@ -20,6 +20,7 @@ from .pdf_distribution_plot import PdfDistributionPlot
 from .correlation_plot import CorrelationPlot
 from .histo_1D_plot import Histo1DPlot
 from .sample_purity_plot import SamplePurityPlot
+from .bidirectional_bar_chart import BidirectionalBarChart
 
 from matplotlib import style, colors
 

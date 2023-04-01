@@ -18,7 +18,7 @@ class ScoreDistributionPlot(AbstractPlot):
     CONFIG = {
         "boundary_style": {
             "ymin": 0,
-            "ymax": 0.5,
+            "ymax": 0.4,
             "linestyle": "--",
             "color": "k"
         }
@@ -34,7 +34,7 @@ class ScoreDistributionPlot(AbstractPlot):
                 A dictionary containing plot options for various group of samples.
                 Format: { <sample_group>: {
                             "samples": <list of sample names>,
-                            "style": <options in mpl.hist>},
+                            "styles": <options in mpl.hist>},
                             "type": "hist" or "errorbar"
                           ...}
              
@@ -47,7 +47,8 @@ class ScoreDistributionPlot(AbstractPlot):
     
     def draw(self, column_name:str="score", weight_name:Optional[str]="weight",
              xlabel:str="Score", ylabel:str="Fraction of Events / {bin_width:.2f}",
-             boundaries:Optional[List]=None, nbins:int=25, xmin:float=0, xmax:float=1):
+             boundaries:Optional[List]=None, nbins:int=25, xmin:float=0, xmax:float=1,
+             ymin:float=0, ymax:float=1, logy:bool=False):
         """
         
         Arguments:
@@ -68,11 +69,17 @@ class ScoreDistributionPlot(AbstractPlot):
                 Minimum value of x-axis.
             xmax: float, default = 1
                 Maximum value of x-axis.
+            ymin: float, default = 0
+                Minimum value of y-axis.
+            ymax: float, default = 1
+                Maximum value of y-axis.
+            logy: bool, default = False
+                Draw y-axis with log scale.
         """
-        ax = self.draw_frame()
+        ax = self.draw_frame(logy=logy)
         for key in self.plot_options:
             samples = self.plot_options[key]["samples"]
-            plot_style  = self.plot_options[key].get("style", {})
+            plot_style  = self.plot_options[key].get("styles", {})
             df = pd.concat([self.data_map[sample] for sample in samples], ignore_index = True)
             if weight_name is not None:
                 norm_weights = df[weight_name] / df[weight_name].sum()
@@ -99,10 +106,11 @@ class ScoreDistributionPlot(AbstractPlot):
         ylabel = ylabel.format(bin_width=bin_width)
         
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
-        self.set_axis_range(ax, xmin=xmin, xmax=xmax)
+        self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
         
-        ax.yaxis.set_major_locator(MaxNLocator(prune='lower', steps=[10]))
-        ax.xaxis.set_major_locator(MaxNLocator(steps=[10]))
+        if not logy:
+            ax.yaxis.set_major_locator(MaxNLocator(prune='lower', steps=[10]))
+            ax.xaxis.set_major_locator(MaxNLocator(steps=[10]))
 
         handles, labels = ax.get_legend_handles_labels()
         new_handles = [Line2D([], [], c=h.get_edgecolor(), linestyle=h.get_linestyle(),

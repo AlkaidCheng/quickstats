@@ -66,5 +66,7 @@ QUICKSTATS_PALETTES  = dict(
     simple_contrast=["#ED553B", "#20639B", "#3CAEA3", "#F6D55C", "#BF51A0", "#735245"],
     checker=["#068EAC", "#DE5B7D", "#4A9451", "#F97623", "#FAE215", "#BF51A0",
              "#84E4D0", "#B32A32", "#ADE85B", "#FFA41A", "#505BB6", "#596D3D",
-             "#2C388E", "#5B3F7B", "#8D89C2", "#6586B3", "#CCA18D", "#735245"]
+             "#2C388E", "#5B3F7B", "#8D89C2", "#6586B3", "#CCA18D", "#735245"],
+    atlas_hdbs=["#047cbc", "#283044", "#ebf5ee", "#fa7e61", "#ca1551", "#b8336a"],
+    atlas_hh=["#f2385a", "#343844", "#36b1bf", "#4ad9d9", "#e9f1df", "#fdc536", "#125125"]
 )

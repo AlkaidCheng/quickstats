@@ -14,6 +14,7 @@ from quickstats import GeneralEnum
 class ErrorDisplayFormat(GeneralEnum):
     ERRORBAR = 0
     FILL     = 1
+    SHADE    = 2
 
 class PdfDistributionPlot(AbstractPlot):
     
@@ -50,9 +51,7 @@ class PdfDistributionPlot(AbstractPlot):
     }
     
     def __init__(self, collective_data:Dict,
-                 blind_range:Optional[List[float]]=None,
                  plot_options:Optional[Dict]=None,
-                 scale_map:Optional[Dict]=None,
                  label_map:Optional[Dict]=None,
                  color_cycle:Optional[Dict]=None,
                  styles:Optional[Union[Dict, str]]=None,
@@ -73,10 +72,6 @@ class PdfDistributionPlot(AbstractPlot):
             self.label_map = {}
         else:
             self.label_map = label_map
-        if scale_map is None:
-            self.scale_map = {}
-        else:
-            self.scale_map = scale_map
         self.colors = {}
         
         self.annotation = None
@@ -132,77 +127,84 @@ class PdfDistributionPlot(AbstractPlot):
                          plot_options:Optional[Dict]=None, show_error:bool=True,
                          error_format:Union[ErrorDisplayFormat, str]="error_bar",
                          error_styles:Optional[Dict]=None,
-                         scale_by:Optional[float]=None):
-        pdata = self.process_data(data, blind_range=blind_range, scale_by=scale_by)
+                         plot_type:str="errorbar"):
+        pdata = self.process_data(data, blind_range=blind_range)
         has_errorbar = not ((pdata['xerr'] is None) and (pdata['yerr'] is None))
         draw_blind = blind_range is not None
         if not has_errorbar:
-            combined_options = combine_dict(self.styles['plot'], plot_options)
-            combined_options['label'] = label
-            if draw_blind:
-                # draw sideband low
-                handle_sblo = ax.plot(pdata['x'][pdata['sideband_lo']], 
-                                      pdata['y'][pdata['sideband_lo']],
-                                      **combined_options)
-                # avoid going through internal color cycle for the three regions
-                combined_options['color'] = handle_sblo[0].get_color()
-                # draw sideband high
-                handle_sbhi = ax.plot(pdata['x'][pdata['sideband_hi']], 
-                                      pdata['y'][pdata['sideband_hi']],
-                                      **combined_options)
-                combined_options['linestyle'] = self.config['blind_linestyle']
-                if label_blind is None:
-                    combined_options['label'] = f"{label} (blind)"
+            if plot_type == "errorbar":
+                combined_options = combine_dict(self.styles['plot'], plot_options)
+                combined_options['label'] = label
+                if draw_blind:
+                    # draw sideband low
+                    handle_sblo = ax.plot(pdata['x'][pdata['sideband_lo']], 
+                                          pdata['y'][pdata['sideband_lo']],
+                                          **combined_options)
+                    # avoid going through internal color cycle for the three regions
+                    combined_options['color'] = handle_sblo[0].get_color()
+                    # draw sideband high
+                    handle_sbhi = ax.plot(pdata['x'][pdata['sideband_hi']], 
+                                          pdata['y'][pdata['sideband_hi']],
+                                          **combined_options)
+                    combined_options['linestyle'] = self.config['blind_linestyle']
+                    if label_blind is None:
+                        combined_options['label'] = f"{label} (blind)"
+                    else:
+                        combined_options['label'] = label_blind
+                    x_blind_plus_sideband_edge = [pdata['x'][pdata['sideband_lo']][-1]] + \
+                                                 list(pdata['x'][pdata['blind']]) + \
+                                                 [pdata['x'][pdata['sideband_hi']][0]]
+                    y_blind_plus_sideband_edge = [pdata['y'][pdata['sideband_lo']][-1]] + \
+                                                 list(pdata['y'][pdata['blind']]) + \
+                                                 [pdata['y'][pdata['sideband_hi']][0]]                
+                    handle_blind = ax.plot(x_blind_plus_sideband_edge, 
+                                           y_blind_plus_sideband_edge,
+                                           **combined_options)
+                    handle = [handle_sblo[0], handle_blind[0]]
                 else:
-                    combined_options['label'] = label_blind
-                x_blind_plus_sideband_edge = [pdata['x'][pdata['sideband_lo']][-1]] + \
-                                             list(pdata['x'][pdata['blind']]) + \
-                                             [pdata['x'][pdata['sideband_hi']][0]]
-                y_blind_plus_sideband_edge = [pdata['y'][pdata['sideband_lo']][-1]] + \
-                                             list(pdata['y'][pdata['blind']]) + \
-                                             [pdata['y'][pdata['sideband_hi']][0]]                
-                handle_blind = ax.plot(x_blind_plus_sideband_edge, 
-                                       y_blind_plus_sideband_edge,
-                                       **combined_options)
-                handle = [handle_sblo[0], handle_blind[0]]
-            else:
-                handle = ax.plot(pdata['x'], pdata['y'], **combined_options)
-                handle = handle[0]
+                    handle = ax.plot(pdata['x'], pdata['y'], **combined_options)
+                    handle = handle[0]
+            elif plot_tye == "hist":
+                pass
         else:
-            
-            combined_options = combine_dict(plot_options, {"label": label})
-            if combined_options.get('markersize', None) is None:
-                nbins = len(pdata['x'])
-                combined_options['markersize'] = suggest_markersize(nbins)
-                
-            if draw_blind:
-                x = pdata['x'][pdata['sideband']]
-                y = pdata['y'][pdata['sideband']]
-                xerr = self._get_selected_err(pdata['xerr'], pdata['sideband'])
-                yerr = self._get_selected_err(pdata['yerr'], pdata['sideband'])
-            else:
+            if plot_type == "errorbar":
+                combined_options = combine_dict(plot_options, {"label": label})
+                if combined_options.get('markersize', None) is None:
+                    nbins = len(pdata['x'])
+                    combined_options['markersize'] = suggest_markersize(nbins)
+
+                if draw_blind:
+                    x = pdata['x'][pdata['sideband']]
+                    y = pdata['y'][pdata['sideband']]
+                    xerr = self._get_selected_err(pdata['xerr'], pdata['sideband'])
+                    yerr = self._get_selected_err(pdata['yerr'], pdata['sideband'])
+                else:
+                    x = pdata['x']
+                    y = pdata['y']
+                    xerr = pdata['xerr']
+                    yerr = pdata['yerr']
+                if not show_error:
+                    error_format = None
+                handle = self._draw_data(ax, x, y, xerr, yerr,
+                                         plot_options=combined_options,
+                                         error_format=error_format,
+                                         error_styles=error_styles)
+            elif plot_type == "hist":
                 x = pdata['x']
                 y = pdata['y']
                 xerr = pdata['xerr']
                 yerr = pdata['yerr']
-            if not show_error:
-                error_format = None
-            handle = self._draw_data(ax, x, y, xerr, yerr,
-                                     plot_options=combined_options,
-                                     error_format=error_format,
-                                     error_styles=error_styles)
+                width = np.diff(x)[0]
+                combined_options = combine_dict(self.styles['bar'], plot_options)
+                combined_options['label'] = label
+                handle = ax.stairs(x, y, align='center', width=width, **combined_options)
         return handle
     
-    def process_data(self, data, blind_range:Optional[List[float]]=None,
-                     scale_by:Optional[float]=None):
+    def process_data(self, data, blind_range:Optional[List[float]]=None):
         processed_data = {}
         processed_data['x'] = data['x']
         processed_data['y'] = data['y']
         error_data = self.get_error_data(data)
-        if (scale_by is not None) and (scale_by != 1.):
-            if error_data['yerr'] is not None:
-                raise RuntimeError("scaling is not allowed for data points with error")
-            processed_data['y'] = processed_data['y'] * scale_by
         processed_data['xerr'] = error_data['xerr']
         processed_data['yerr'] = error_data['yerr']
         if blind_range is not None:
@@ -392,6 +394,7 @@ class PdfDistributionPlot(AbstractPlot):
              logx:bool=False, logy:bool=False,
              blind_range:Optional[List[float]]=None,
              show_error:bool=True,
+             plot_type:str='errorbar',
              comparison_options:Optional[Union[Dict, List[Dict]]]=None,
              xmin:Optional[float]=None, xmax:Optional[float]=None,
              ymin:Optional[float]=None, ymax:Optional[float]=None,
@@ -410,7 +413,6 @@ class PdfDistributionPlot(AbstractPlot):
             label = self.label_map.get(name, name)
             label_blind = self.label_map.get(f"{name}_blind", None)
             plot_options = self.plot_options.get(name, {})
-            scale_by = self.scale_map.get(name, None)
             if (name not in self.error_options) or \
                (self.error_options[name]["display_format"] is None):
                 error_format = None
@@ -425,19 +427,21 @@ class PdfDistributionPlot(AbstractPlot):
                                            show_error=show_error,
                                            error_format=error_format,
                                            error_styles=error_styles,
-                                           scale_by=scale_by)
+                                           plot_type=plot_type)
+            if not handle.get_children():
+                    self.colors[name] = handle.get_color()
+            else:
+                if plot_type == 'errorbar':
+                    self.colors[name] = handle[0].get_color()
+                elif plot_type == 'hist':
+                    self.colors[name] = handle[0].get_edgecolor()
             # case draw blind
             if isinstance(handle, list) and len(handle) == 2:
                 blind_name = f"{name}_blind"
                 self.legend_order.append(blind_name)
                 self.update_legend_handles({name: handle[0], blind_name: handle[1]})
-                self.colors[name] = handle[0].get_color()
             else:
                 self.update_legend_handles({name: handle})
-                if not handle.get_children():
-                    self.colors[name] = handle.get_color()
-                else:
-                    self.colors[name] = handle[0].get_color()
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)  
@@ -518,10 +522,10 @@ class PdfDistributionPlot(AbstractPlot):
     @classmethod
     def from_dataframes(cls, collective_df:Dict[str, "pandas.DataFrame"],
                         observable:str, weight:Optional[Union[float, str]]=None,
-                        range:Optional[Union[List, Tuple]]=None,
-                        bins:int=10, normalize:bool=True,
+                        bin_range:Optional[Union[List, Tuple]]=None,
+                        nbins:int=10, normalize:bool=True,
                         x_scale:Optional[float]=None,                        
-                        error_method:str="auto", **kwargs):
+                        error_option:str="auto", **kwargs):
         from quickstats.maths.statistics import get_hist_data
         collective_data = {}
         for key, df in collective_df.items():
@@ -535,9 +539,8 @@ class PdfDistributionPlot(AbstractPlot):
             else:
                 weights = df[weight].values
             hist_data = get_hist_data(x, weights, normalize=normalize,
-                                      range=range, bins=bins, error_method=error_method)
+                                      bin_range=bin_range, bins=nbins,
+                                      error_option=error_option)
             collective_data[key] = hist_data
         plotter = cls(collective_data, **kwargs)
         return plotter
-        
-                        

@@ -3,6 +3,31 @@ from cycler import cycler
 
 import numpy as np
 
+from quickstats import DescriptiveEnum
+
+class ErrorDisplayFormat(DescriptiveEnum):
+    ERRORBAR = (0, "Error bar", "errorbar")
+    FILL     = (1, "Fill interpolated error range across bins", "fill_between")
+    SHADE    = (2, "Shade error range in each bin", "bar")
+    
+    def __new__(cls, value:int, description:str="", mpl_method:str=""):
+        obj = object.__new__(cls)
+        obj._value_ = value
+        obj.description = description
+        obj.mpl_method = mpl_method
+        return obj
+    
+class PlotFormat(DescriptiveEnum):
+    ERRORBAR = (0, "Error bar", "errorbar")
+    HIST     = (1, "Histogram", "hist")
+                
+    def __new__(cls, value:int, description:str="", mpl_method:str=""):
+        obj = object.__new__(cls)
+        obj._value_ = value
+        obj.description = description
+        obj.mpl_method = mpl_method
+        return obj                
+
 def set_attrib(obj, **kwargs):
     for key, value in kwargs.items():
         target = obj

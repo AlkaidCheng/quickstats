@@ -99,14 +99,14 @@ class NTupleProcessTool(ConfigurableObject):
             self.path_manager.set_file("sample_config", config_path)
         self.load_config(config_source)
         
-        if 'nominal' in self.sample_config['systematic_samples']:
-            raise ValueError('nominal samples should be placed in the "samples" key '
+        if 'Nominal' in self.sample_config['systematic_samples']:
+            raise ValueError('Nominal samples should be placed in the "samples" key '
                              '(instead of "systematic_samples")')
         sample_list = list(self.sample_config['samples'])
         self._syst_theme_list = list(self.sample_config['systematic_samples'])
         for syst_theme in self.syst_theme_list:
             sample_list.extend(list(self.sample_config['systematic_samples'][syst_theme]))
-        self._syst_theme_list.append('nominal')
+        self._syst_theme_list.append('Nominal')
         import pandas as pd
         self._sample_list = list(pd.unique(sample_list))
         merge_sample_map = combine_dict(self.sample_config['merge_samples'])
@@ -130,7 +130,7 @@ class NTupleProcessTool(ConfigurableObject):
     def get_sample_df(self):
         sample_data = []
         samples = combine_dict(self.sample_config['systematic_samples'],
-                               {'nominal': self.sample_config['samples']})
+                               {'Nominal': self.sample_config['samples']})
         for syst_theme in samples:
             for sample in samples[syst_theme]:
                 for sample_type, filepaths in samples[syst_theme][sample].items():
@@ -157,7 +157,7 @@ class NTupleProcessTool(ConfigurableObject):
         attribute_data = {'syst_theme': [], 'sample':[], 'syst_name': [], 'syst_var':[],
                           'sample_type':[]}
         for syst_theme, sample, sample_type in tuple_data:
-            if syst_theme == 'nominal':
+            if syst_theme == 'Nominal':
                 attribute_data['syst_theme'].append(syst_theme)
                 attribute_data['sample'].append(sample)
                 attribute_data['syst_name'].append("")
@@ -378,17 +378,17 @@ class NTupleProcessTool(ConfigurableObject):
                         sample_types:Optional[List[str]]=None):
         if self.processor is None:
             raise RuntimeError("processor not initialized (probably missing a processor config)")
-        paths = self.get_selected_paths(syst_themes=['nominal'],
+        paths = self.get_selected_paths(syst_themes=['Nominal'],
                                         samples=samples,
                                         sample_types=sample_types)
         if not paths:
             self.stdout.warning('WARNING: No inputs matching the given conditions. Skipped processing.')
-        paths = paths['nominal']
+        paths = paths['Nominal']
         outdir = self.path_manager.base_path
         for sample in paths:
             self.processor.set_flags(self.processor_flags)
             for sample_type in paths[sample]:
-                sample_paths = subsamples[sample][sample_type]
+                sample_paths = paths[sample][sample_type]
                 sample_config = {
                     "name": sample,
                     "path": sample_paths,
@@ -414,6 +414,8 @@ class NTupleProcessTool(ConfigurableObject):
             subdirs = [""]
         syst_themes = self.get_validated_syst_themes(syst_themes)
         syst_names = self.get_validated_syst_names(syst_names)
+        if "Nominal" in syst_themes:
+            syst_names = np.concatenate([syst_names, [""]])
         attribute_df = filter_dataframe_by_index_values(self.attribute_df,
                                                         (syst_themes, syst_names),
                                                         ('syst_theme', 'syst_name'))
@@ -433,7 +435,7 @@ class NTupleProcessTool(ConfigurableObject):
                     main_attributes = dict(zip(group_level, indices))
                     main_attributes['sample'] = sample
                     target_file = target_path_func(main_attributes, sample_subdir)
-                    if main_attributes['syst_theme'] == 'nominal':
+                    if main_attributes['syst_theme'] == 'Nominal':
                         self.stdout.info(f'INFO: Merging outputs for the sample "{sample}"')
                     else:
                         syst_name = main_attributes['syst_name']
@@ -449,8 +451,7 @@ class NTupleProcessTool(ConfigurableObject):
                            self._merge_samples_with_hadd,
                            outdir=outdir,
                            samples=samples,
-                           syst_themes=['nominal'],
-                           syst_names=[''],
+                           syst_themes=['Nominal'],
                            subdirs=subdirs)
         
     def merge_syst_samples(self, samples:Optional[List[str]]=None,
@@ -481,7 +482,8 @@ class NTupleProcessTool(ConfigurableObject):
                            self._merge_cutflow_data,
                            outdir=outdir,
                            samples=samples,
-                           subdirs=subdirs)
+                           subdirs=subdirs,
+                           syst_themes=['Nominal'])
     
     def _process_exported_data(self, df, filename:str=None):
         import pandas as pd

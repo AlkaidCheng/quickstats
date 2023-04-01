@@ -21,6 +21,9 @@ class NTupleConversionTool(AnalysisBase):
     DEFAULT_NTUPLE_SAMPLE_BASENAME = "{sample_name}.root"
     DEFAULT_ARRAY_SAMPLE_BASENAME  = "{sample_name}.{fmt}"
     
+    DEFAULT_NTUPLE_SYST_SAMPLE_BASENAME = "{sample_name}_{syst_name}.root"
+    DEFAULT_ARRAY_SYST_SAMPLE_BASENAME  = "{sample_name}_{syst_name}.{fmt}"
+    
     DEFAULT_H5_KEY = "analysis_data"
     
     def __init__(self, analysis_config:Optional[Union[Dict, str]]=None,
@@ -145,7 +148,7 @@ class NTupleConversionTool(AnalysisBase):
     @semistaticmethod
     def get_array_sample_path(self, sample_name:Dict, dirname:str, fmt:str):
         basename = self.DEFAULT_ARRAY_SAMPLE_BASENAME.format(sample_name=sample_name, fmt=fmt)
-        return os.path.join(dirname, basename)    
+        return os.path.join(dirname, basename)
                  
     def convert_samples(self, samples:Optional[List[str]]=None,
                         kinematic_regions:Optional[List]=None,

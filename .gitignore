@@ -15,6 +15,7 @@ create.sh
 deprecated
 backup/
 dev/
+.ipynb_checkpoints
 quickstats/macros/CMSSWCore/
 quickstats/macros/ATLASSWCore/
 quickstats/resources/workspace_extensions.json

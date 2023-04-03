@@ -1,14 +1,17 @@
-from typing import Optional, Union, Dict, List, Tuple, Callable
+from typing import Optional, Union, Dict, List, Tuple, Callable, Sequence
 from cycler import cycler
 
+import numpy as np
 import matplotlib
 
-from quickstats import AbstractObject
+from quickstats import AbstractObject, semistaticmethod
 from quickstats.plots import get_color_cycle, get_cmap
 from quickstats.plots.color_schemes import QUICKSTATS_PALETTES
 from quickstats.plots.template import (single_frame, parse_styles, format_axis_ticks,
                                        parse_analysis_label_options)
 from quickstats.utils.common_utils import combine_dict, insert_periodic_substr
+from quickstats.maths.statistics import bin_center_to_bin_edge, get_hist_comparison_data
+from .core import PlotFormat, ErrorDisplayFormat
 
 class AbstractPlot(AbstractObject):
     
@@ -79,6 +82,22 @@ class AbstractPlot(AbstractObject):
     def get_styles(self, name:str):
         return self.styles.get(name, {})
     
+    @semistaticmethod
+    def resolve_handle_label(self, handle):
+        if isinstance(handle, matplotlib.container.Container):
+            label = handle.get_label()
+            if label.startswith('_'):
+                return self.resolve_handle_label(handle[0])
+        elif isinstance(handle, list):
+            return self.resolve_handle_label(handle[0])
+        elif isinstance(handle, tuple):
+            _, label = self.resolve_handle_label(handle[0])
+        elif hasattr(handle, 'get_label'):
+            label = handle.get_label()
+        else:
+            raise RuntimeError('unable to extract label from the handle')
+        return handle, label
+                      
     def update_legend_handles(self, handles:Dict, sec:bool=False,
                               idx:Optional[int]=None):
         if idx is None:
@@ -93,12 +112,7 @@ class AbstractPlot(AbstractObject):
             
         for key in handles:
             handle = handles[key]
-            if isinstance(handle, matplotlib.container.Container):
-                label = handle.get_label()
-            elif isinstance(handle, (tuple, list)):
-                label = handle[0].get_label()
-            else:
-                label = handle.get_label()               
+            handle, label = self.resolve_handle_label(handle)
             if label and not label.startswith('_'):
                 legend_data[key] = {
                     'handle': handle,
@@ -112,7 +126,7 @@ class AbstractPlot(AbstractObject):
             if key not in targets:
                 continue
             handle = legend_data["handle"]
-            if isinstance(handle, tuple):
+            if isinstance(handle, (list, tuple)):
                 new_handle = (*handle, decorator)
             else:
                 new_handle = (handle, decorator)
@@ -166,28 +180,34 @@ class AbstractPlot(AbstractObject):
         return ax
     
     def draw_axis_labels(self, ax, xlabel:Optional[str]=None, ylabel:Optional[str]=None,
-                         xlabellinebreak:Optional[int]=None, ylabellinebreak:Optional[int]=None):
+                         xlabellinebreak:Optional[int]=None, ylabellinebreak:Optional[int]=None,
+                         combined_styles:Optional[Dict]=None):
+        if combined_styles is None:
+            combined_styles = self.styles
         if xlabel is not None:
             if (xlabellinebreak is not None) and (xlabel.count("$") < 2):
                 xlabel = insert_periodic_substr(xlabel, xlabellinebreak)
-            ax.set_xlabel(xlabel, **self.styles['xlabel'])
+            ax.set_xlabel(xlabel, **combined_styles['xlabel'])
         if ylabel is not None:
             if (ylabellinebreak is not None) and (ylabel.count("$") < 2):
                 ylabel = insert_periodic_substr(ylabel, ylabellinebreak)            
-            ax.set_ylabel(ylabel, **self.styles['ylabel'])
+            ax.set_ylabel(ylabel, **combined_styles['ylabel'])
             
     def draw_axis_components(self, ax, xlabel:Optional[str]=None, ylabel:Optional[str]=None,
                              ylim:Optional[Tuple[float]]=None, xlim:Optional[Tuple[float]]=None,
                              xticks:Optional[List]=None, yticks:Optional[List]=None,
-                             xticklabels:Optional[List]=None, yticklabels:Optional[List]=None):
-        
+                             xticklabels:Optional[List]=None, yticklabels:Optional[List]=None,
+                             combined_styles:Optional[Dict]=None):
+        if combined_styles is None:
+            combined_styles = self.styles
         self.draw_axis_labels(ax, xlabel, ylabel,
                               xlabellinebreak=self.config["xlabellinebreak"],
-                              ylabellinebreak=self.config["ylabellinebreak"],)
+                              ylabellinebreak=self.config["ylabellinebreak"],
+                              combined_styles=combined_styles)
         
-        format_axis_ticks(ax, **self.styles['axis'],
-                          xtick_styles=self.styles['xtick'],
-                          ytick_styles=self.styles['ytick'])
+        format_axis_ticks(ax, **combined_styles['axis'],
+                          xtick_styles=combined_styles['xtick'],
+                          ytick_styles=combined_styles['ytick'])
         
         if ylim is not None:
             ax.set_ylim(*ylim)
@@ -228,3 +248,56 @@ class AbstractPlot(AbstractObject):
     @staticmethod
     def close_all_figures():
         matplotlib.pyplot.close()
+        
+    def draw_binned_data(self, ax, data,
+                         draw_data:bool=True,
+                         draw_error:bool=True,
+                         bin_edges:Optional[np.ndarray]=None,
+                         plot_format:Union[PlotFormat, str]='errorbar',
+                         error_format:Union[ErrorDisplayFormat, str]='errorbar',
+                         styles:Optional[Dict]=None,
+                         error_styles:Optional[Dict]=None):
+        if styles is None:
+            styles = {}
+        if error_styles is None:
+            error_styles = {}
+        plot_format = PlotFormat.parse(plot_format)
+        error_format = ErrorDisplayFormat.parse(error_format)
+        handle, error_handle = None, None
+        
+        x, y = data['x'], data['y']
+        xerr, yerr = data.get('xerr', 0), data.get('yerr', 0)
+        
+        if draw_data:
+            if plot_format == PlotFormat.ERRORBAR:
+                if (not draw_error) or (error_format != ErrorDisplayFormat.ERRORBAR):
+                    handle = ax.errorbar(x, y, **styles)
+                else:
+                    handle = ax.errorbar(**data, **styles)
+            else:
+                raise RuntimeError(f'unsupported plot format: {plot_format.name}')
+                
+        if draw_error:
+            if error_format == ErrorDisplayFormat.FILL:
+                if isinstance(yerr, tuple):
+                    error_handle = ax.fill_between(x, y - yerr[0], y + yerr[1],
+                                                   **error_styles, zorder=-1)
+                else:
+                    error_handle = ax.fill_between(x, y - yerr, y + yerr,
+                                                   **error_styles, zorder=-1)
+            elif error_format == ErrorDisplayFormat.SHADE:
+                if bin_edges is None:
+                    bin_edges = bin_center_to_bin_edge(x)
+                bin_widths = np.diff(bin_edges)
+                if isinstance(yerr, tuple):
+                    error_handle = ax.bar(x=x, height=yerr[0] + yerr[1],
+                                          bottom=y - yerr[0], width=bin_widths,
+                                          **error_styles, zorder=-1)
+                else:
+                    error_handle = ax.bar(x=x, height=2*yerr,
+                                          bottom=y - yerr, width=bin_widths,
+                                          **error_styles, zorder=-1)
+            elif error_format == ErrorDisplayFormat.ERRORBAR:
+                error_handle = ax.errorbar(**data, **error_styles)
+                
+        return handle, error_handle

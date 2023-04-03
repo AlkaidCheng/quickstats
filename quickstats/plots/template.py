@@ -130,11 +130,12 @@ ANALYSIS_OPTIONS = {
         'loc': (0.05, 0.95),
         'fontsize': 25
     },
-    'ATLASRun2': {
+    'ATLAS_Run2': {
         'colab': 'ATLAS',
         'status': 'int', 
         'energy' : '13 TeV', 
-        'lumi' : "140 fb$^{-1}$"
+        'lumi' : "140 fb$^{-1}$",
+        'fontsize': 25
     }
 }
 
@@ -171,7 +172,7 @@ def parse_analysis_label_options(options:Optional[Dict]=None):
     elif isinstance(options, str):
         template_options = ANALYSIS_OPTIONS.get(options, None)
         if template_options is None:
-            raise ValueError(f"template analysis label options `{styles}` not found")
+            raise ValueError(f"template analysis label options `{options}` not found")
         options = update_nested_dict(default_options, deepcopy(template_options))
     else:
         options = update_nested_dict(default_options, deepcopy(options))

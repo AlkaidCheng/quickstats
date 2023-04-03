@@ -26,7 +26,7 @@ class PlotFormat(DescriptiveEnum):
         obj._value_ = value
         obj.description = description
         obj.mpl_method = mpl_method
-        return obj                
+        return obj
 
 def set_attrib(obj, **kwargs):
     for key, value in kwargs.items():

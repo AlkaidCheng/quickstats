@@ -4,8 +4,8 @@ import re
 whitespace_trans = str.maketrans('', '', " \t\r\n\v")
 
 def split_lines(string:str, comment_string:Optional[str]="#", remove_blank:bool=True,
-                with_line_number:bool=False):
-    lines = string.splitlines(True)
+                with_line_number:bool=False, keepends:bool=False):
+    lines = string.splitlines(keepends=keepends)
     # remove comments
     lines = [l.split(comment_string)[0] for l in lines]
     # remove blank lines
@@ -14,7 +14,7 @@ def split_lines(string:str, comment_string:Optional[str]="#", remove_blank:bool=
             return [(l, i+1) for i, l in enumerate(lines) if not re.match(r'^\s*$', l)]
         return [(l, i+1) for i, l in enumerate(lines)]
     if remove_blank:
-        lines = filter(lambda x: not re.match(r'^\s*$', x), lines)
+        lines = list(filter(lambda x: not re.match(r'^\s*$', x), lines))
     return lines
 
 

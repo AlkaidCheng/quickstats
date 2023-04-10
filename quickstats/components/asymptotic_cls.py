@@ -186,7 +186,7 @@ class AsymptoticCLs(AnalysisObject):
         if snapshot_name:
             self.load_snapshot(snapshot_name)
         else:
-            raise RuntimeError('Failed to load snapshot for nll "{}"'.format(nll.GetName()))
+            raise RuntimeError(f'Failed to load snapshot for nll "{nll.GetName()}"')
         if Verbosity.DEBUG >= self.stdout.verbosity:
             self.stdout.debug("DEBUG: Before Fit ----------------------------------------------")
             self.model.print_summary(items=['poi', 'nuisance_parameter', 'global_observable'])

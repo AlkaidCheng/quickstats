@@ -21,7 +21,7 @@ class SystematicType(DescriptiveEnum):
     
 class ConstraintType(DescriptiveEnum):
     LogN  = (0, "Lognormal constraint", CONSTR_LOGN, 1)
-    Asym  = (1, "Assymetric constraint", CONSTR_ASYM, 4)
+    Asym  = (1, "Asymmetric constraint", CONSTR_ASYM, 4)
     Gaus  = (2, "Gaussian constraint", CONSTR_GAUSSIAN, 0)
     DFD   = (3, "Double Fermi-Dirac", CONSTR_DFD, 0)
     Other = (4, "Unclassified constraint type", OTHER, -1)

@@ -437,7 +437,31 @@ def get_ProcessNormalization_response_variations(nuis:ROOT.RooRealVar, client):
     else:
         raise RuntimeError(f'invalid kappa values for the systematic "{nuis_name}" from '
                            f'the ProcessNormalization client "{client.GetName()}"')
-            
+
+def get_response_function_variations(nuis:ROOT.RooRealVar, client):
+    result = {}
+    param_names = [param.GetName() for param in client.parameters()]
+    nuis_idx = param_names.index(nuis.GetName())
+    low_names = [param.GetName() for param in client.low()]
+    tokens = split_str(low_names[nuis_idx], '_', remove_empty=True)
+    client_name = "_".join(tokens[1:])
+    low_values = [param.getVal() for param in client.low()]
+    high_values = [param.getVal() for param in client.high()]
+    norm_values = [param for param in client.nominal()]
+    interp_codes = [param for param in client.interpolationCodes()]
+    norm_value, interp_code = round(norm_values[nuis_idx], 8), interp_codes[nuis_idx]
+    low_value, high_value = round(low_values[nuis_idx], 8), round(high_values[nuis_idx], 8)
+    result = {"client": client_name, "nominal": norm_value, "low": low_value, "high": high_value}
+    if interp_code == 0:
+        result['type'] = 'gaus'
+    elif interp_code == 1:
+        result['type'] = 'logn'
+    elif interp_code == 4:
+        result['type'] = 'asym'
+    else:
+        result['type'] = 'unknown'
+    return result
+    
 def get_systematic_variations_from_client(nuis:ROOT.RooRealVar, client):
     result = {"client": None, "nominal": None, "low": None, "high": None, "type": None}
     class_name = client.ClassName()
@@ -459,6 +483,8 @@ def get_systematic_variations_from_client(nuis:ROOT.RooRealVar, client):
             result.update(get_gaus_response_variations(nuis, parent_client))
         elif isinstance(parent_client, ROOT.RooStats.HistFactory.FlexibleInterpVar):
             result.update(get_asym_response_variations(nuis, parent_client))
+    elif class_name == "ResponseFunction":
+        result = get_response_function_variations(nuis, client)
     return result
 
 def get_systematic_variations_from_clients(nuis:ROOT.RooRealVar, constr_pdf:ROOT.RooAbsPdf):

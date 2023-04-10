@@ -80,6 +80,10 @@ class SamplePolyParamTool(AbstractObject):
     def display_sets(self, *objects):
         from sympy import FiniteSet
         self.display_expression(FiniteSet(*objects))
+        
+    def display_equation(self, variable, expression):
+        from sympy import Eq
+        self.display_expression(Eq(variable, expression))
     
     def solve_coefficients(self, formula, parameter_symbols:Dict, coefficient_symbols:Dict,
                     basis_symbols:Dict, basis_value_map:Dict):
@@ -140,7 +144,7 @@ class SamplePolyParamTool(AbstractObject):
         solution = solutions[0]
         self.stdout.info("Solutions:")
         for coefficient in coefficient_symbols.values():
-            self.display_sets(coefficient, solution[coefficient])
+            self.display_equation(coefficient, solution[coefficient])
         subs = [(k, v) for k, v in solution.items()]
         resolved_formula = formula_expr.subs(subs).expand()
         coefficient_map = {basis:resolved_formula.coeff(basis_symbols[basis]) for basis in bases}
@@ -150,7 +154,7 @@ class SamplePolyParamTool(AbstractObject):
             coefficient_map_delatexed[basis] = self.get_delatexed_formula(coefficient_formula, inverse_latex_map)
         self.stdout.info("Contribution from basis sample:")
         for basis, expr in coefficient_map.items():
-            self.display_sets(basis_symbols[basis], expr)
+            self.display_equation(basis_symbols[basis], expr)
         for basis in bases:
             param_data['sample'].append(basis_sample_map[basis])
             for parameter, value in basis_value_map[basis].items():

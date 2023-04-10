@@ -104,6 +104,8 @@ class AsimovGenerator(AnalysisObject):
         config['poi_name']  = poi_name
         config['data_name'] = data_name
         config['verbosity'] = verbosity
+        if 'preset_param' not in config:
+            config['preset_param'] = True
         self._inherit_init(super(AsimovGenerator, self).__init__, **config)
         
     def generate_asimov(self, poi_val:Optional[float]=None, 
@@ -159,6 +161,7 @@ class AsimovGenerator(AnalysisObject):
             assert len(asimov_snapshots) == len(asimov_types)            
         if poi_scale is None:
             poi_scale = 1.0
+            
         poi_name = self.poi.GetName()
         self.save_snapshot("temp", WSArgument.MUTABLE)
         asimov_datasets = []
@@ -175,8 +178,9 @@ class AsimovGenerator(AnalysisObject):
                 kwargs['asimov_name'] = asimov_names[i]
             if asimov_snapshots is not None:
                 kwargs['asimov_snapshot'] = asimov_snapshots[i]
-            kwargs['minimizer_options'] = self.minimizer.config
-            kwargs['nll_options'] = list(self.minimizer.nll_commands.values())
+            kwargs['dataset'] = self.model.data
+            kwargs['minimizer_options'] = self.default_minimizer_options
+            kwargs['nll_options'] = self.default_nll_options
             kwargs['do_import'] = do_import
             asimov_dataset = self.model.generate_asimov(**kwargs)
             asimov_datasets.append(asimov_dataset)

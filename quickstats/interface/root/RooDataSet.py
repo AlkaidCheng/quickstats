@@ -661,7 +661,8 @@ class RooDataSet(AbstractObject):
             else:
                 x_non_ghost = x[non_ghost_mask]
                 y_non_ghost = y[non_ghost_mask]
-            hist, bin_edges = np.histogram(x_non_ghost, bins=nbins, range=(bin_range[0], bin_range[1]),
+            hist, bin_edges = np.histogram(x_non_ghost, bins=nbins,
+                                           range=(bin_range[0], bin_range[1]),
                                            density=False, weights=y_non_ghost)
             bin_centers = bin_edge_to_bin_center(bin_edges)
             x = bin_centers

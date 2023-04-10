@@ -24,10 +24,10 @@ class GaussianShapeSystematics(BaseSystematics):
                                                      observable:str, weight:str):
         x_nom, weight_nom = df_nom[observable].values, df_nom[weight].values
         x_sys, weight_sys = df_sys[observable].values, df_sys[weight].values
-        h_nom = TH1.from_numpy_data(x=x_nom, bins=n_bins, range=(xmin, xmax),
-                                    density=True, weights=weight_nom)
-        h_sys = TH1.from_numpy_data(x=x_sys, bins=n_bins, range=(xmin, xmax),
-                                    density=True, weights=weight_sys)
+        h_nom = TH1.from_numpy_data(x=x_nom, bins=n_bins, bin_range=(xmin, xmax),
+                                    normalize=True, weights=weight_nom)
+        h_sys = TH1.from_numpy_data(x=x_sys, bins=n_bins, bin_range=(xmin, xmax),
+                                    normalize=True, weights=weight_sys)
         nom_val, nom_err = h_nom.GetMean(), h_nom.GetMeanError()
         sys_val, sys_err = h_sys.GetMean(), h_sys.GetMeanError()
         rel_effect_position_shape = get_sys_rel_effect(nom_val, sys_val)

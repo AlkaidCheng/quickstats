@@ -1,7 +1,7 @@
 from typing import Optional, Union, List, Dict
 import os
 import json
-from ast import literal_eval
+import itertools
 
 import numpy as np
 import pandas as pd
@@ -81,7 +81,12 @@ class BaseSystematics(ConfigurableObject):
         return list(choices)
     
     def resolve_samples(self, samples:Optional[List]=None):
-        return self._resolve_choices(list(self.config['samples']),
+        sample_list = list(self.config['samples'])
+        if self.dataframe is not None:
+            df_samples = list(self.dataframe.index.get_level_values('sample').unique())
+            sample_list.extend(df_samples)
+            sample_list = pd.unique(sample_list)
+        return self._resolve_choices(sample_list,
                                      samples, 'samples')
     
     def resolve_syst_themes(self, syst_themes:Optional[List]=None):
@@ -102,13 +107,17 @@ class BaseSystematics(ConfigurableObject):
         if self.dataframe is not None:
             df_syst_names = list(self.dataframe.index.get_level_values('systematics').unique())
             syst_name_list.extend(df_syst_names)
-        import pandas as pd
         syst_name_list = pd.unique(syst_name_list)
         return self._resolve_choices(syst_name_list,
                                      syst_names, 'systematics')
     
     def resolve_categories(self, categories:Optional[List]=None):
-        return self._resolve_choices(self.get_categories(),
+        category_list = self.get_categories()
+        if self.dataframe is not None:
+            df_categories = list(self.dataframe.index.get_level_values('category').unique())
+            category_list.extend(df_categories)
+            category_list = pd.unique(category_list)
+        return self._resolve_choices(category_list,
                                      categories, 'categories')
     
     def get_syst_names_from_theme(self, syst_theme:str):
@@ -131,6 +140,7 @@ class BaseSystematics(ConfigurableObject):
         df = pd.read_hdf(filename, key=key)
         return df
     
+    @semistaticmethod
     def get_syst_types(self):
         if self.SYST_TYPES is None:
             return ['']
@@ -192,8 +202,6 @@ class BaseSystematics(ConfigurableObject):
             for category in categories:
                 selection = category_selection[category]
                 cat_df_nom[category] = df_nom.query(selection).set_index(self.config['index']).sort_index()
-                from pdb import set_trace
-                set_trace()
             if n_toys is not None:
                 self.stdout.info(f'INFO: Evaluating bootstrap weights for the nominal sample')
                 for category in categories:
@@ -405,6 +413,7 @@ class BaseSystematics(ConfigurableObject):
                 for variation in variations:
                     val_label = self.format_column(f"{variation}_rel_effect_val", syst_type)
                     err_label = self.format_column(f"{variation}_rel_effect_err", syst_type)
+                    # actual calculation of the combined relative effect and associated stat errors
                     combined_df[val_label] = mc_smear_df[val_label] - pd_smear_df[val_label]
                     combined_df[err_label] = np.sqrt(np.power(mc_smear_df[err_label],2) + \
                                                      np.power(pd_smear_df[err_label],2))
@@ -414,92 +423,52 @@ class BaseSystematics(ConfigurableObject):
     
     def merge_smear_systematics(self):
         self.dataframe = self._merge_smear_systematics(self.dataframe)
-    
-    @classmethod
-    def merge_index_level_df_by_max_effect(cls, df, index_level_condition, target_index, ungrouped_index=None,
-                                           ignore_pruned=True):
-        if ungrouped_index is None:
-            ungrouped_index = list(df.index.names)
-            ungrouped_index.remove(target_index)
-        merged_df = pd.DataFrame([], columns=list(df.index.names) + list(df.columns))
-        merged_df.set_index(df.index.names, inplace=True)
-        if len(ungrouped_index) > 0:
-            current_index = ungrouped_index[-1]
-            for index_value, new_df in df.groupby(current_index):
-                intermediate_df = cls.merge_index_level_df_by_max_effect(new_df, 
-                                  index_level_condition, target_index, ungrouped_index[:-1],
-                                  ignore_pruned=ignore_pruned)
-                merged_df = merged_df.combine_first(intermediate_df)
-        else:
-            label_loc = df.index.names.index(target_index)
-            all_labels = df.index.get_level_values(target_index).unique()
-            all_labels_to_merge = []
-            for labels in index_level_condition.values():
-                all_labels_to_merge += labels
-            untouched_labels = list(set(all_labels) - set(all_labels_to_merge))
-            untouched_df = df[df.index.get_level_values(target_index).isin(untouched_labels)]
-            merged_df = merged_df.combine_first(untouched_df)
-            all_series = []
-            for merged_label, labels_to_merge in index_level_condition.items():
-                # gather systematics that should be merged
-                target_df = df[df.index.get_level_values(target_index).isin(labels_to_merge)]
-                if len(target_df) == 0:
-                    continue
-                merged_series = target_df.iloc[0].copy()
-                # set all systematics values to 0 by default
-                for syst_type in cls.PRIMARY_KEYS:
-                    for syst_effect in cls.PRIMARY_KEYS[syst_type]:
-                        syst_effect_val = syst_effect + ('val',)
-                        syst_effect_err = syst_effect + ('err',)                        
-                        merged_series[syst_effect_val] = 0.
-                        merged_series[syst_effect_err] = 0.
-                # set all other auxiliary values to None by default
-                if cls.AUXILIARY_KEYS is not None:
-                    for syst_type in cls.AUXILIARY_KEYS:
-                        for aux_keys in cls.AUXILIARY_KEYS[syst_type]:
-                            for aux_key in aux_keys:
-                                merged_series[aux_key] = None
-                for syst_type in cls.PRIMARY_KEYS:
-                    # filter out systematics that failed pruning
-                    if ignore_pruned and (syst_type, "prune_status") in target_df:
-                        good_df = target_df[target_df[(syst_type, "prune_status")] == 0]                     
-                        if len(good_df) == 0:
-                            continue
-                        merged_series[(syst_type, "prune_status")] = 0
-                    else:
-                        good_df = target_df
-                    for i, syst_effect in enumerate(cls.PRIMARY_KEYS[syst_type]):
-                        syst_effect_val = syst_effect + ('val',)
-                        syst_effect_err = syst_effect + ('err',)
-                        idxmax = np.abs(good_df[syst_effect_val]).idxmax()
-                        merged_series[syst_effect_val] = good_df.loc[idxmax, [syst_effect_val]][0]
-                        merged_series[syst_effect_err] = good_df.loc[idxmax, [syst_effect_err]][0]
-                        if cls.AUXILIARY_KEYS is not None:
-                            aux_keys = cls.AUXILIARY_KEYS[syst_type][i]
-                            merged_series[aux_keys] = good_df.loc[idxmax, aux_keys]
-                merged_index = list(merged_series.name)
-                merged_index[label_loc] = merged_label
-                merged_series.name = tuple(merged_index)
-                all_series.append(merged_series)
-            merged_df = merged_df.append(all_series)
+   
+    def get_merged_systematics_by_max_effect(self, df, samples:Dict[str, List[str]]=None,
+                                             syst_names:Dict[str, List[str]]=None,
+                                             categories:Dict[str, List[str]]=None):
+        grouped = {
+            'samples': samples,
+            'categories': categories,
+            'syst_names': syst_names
+        }
+        index_components = {}
+        for index in grouped:
+            if grouped[index] is None:
+                continue
+            index_components[index] = list(grouped[index].keys())
+        if not index_components:
+            raise RunError('nothing to merge')
+        merge_indices = list(index_components.keys())
+        n_index = len(merge_indices)
+        combinations = list(itertools.product(*index_components.values()))
+        syst_types = self.get_syst_types()
+        index_names = list(df.index.names)
+        index_map = {
+            'samples': 'sample',
+            'categories': 'category',
+            'syst_names': 'systematics'
+        }
+        merge_index_names = [index_map[index] for index in merge_indices]
+        outer_index = list(set(index_names) - set(merge_index_names))
+        dfs_to_merge = []
+        for combination in combinations:
+            select_kwargs = {merge_indices[i]: grouped[merge_indices[i]][combination[i]] \
+                             for i in range(n_index)}
+            selected_df = self.get_dataframe(**select_kwargs)
+            for _, group_df in selected_df.groupby(level=outer_index):
+                group_merged_df = group_df.iloc[[0]].copy().reset_index()
+                group_merged_df.loc[:, merge_index_names] = combination
+                for syst_type in syst_types:
+                    for variation in ['up', 'down']:
+                        value_col = self.format_column(f"{variation}_rel_effect_val", syst_type)
+                        error_col = self.format_column(f"{variation}_rel_effect_err", syst_type)
+                        idxmax = group_df[value_col].abs().idxmax()
+                        group_merged_df.loc[:, [value_col, error_col]] = group_df.loc[idxmax, [value_col, error_col]].values
+                dfs_to_merge.append(group_merged_df)
+        merged_df = pd.concat(dfs_to_merge)
+        merged_df = merged_df.set_index(index_names)
         return merged_df
-
-    @classmethod
-    def merge_df_by_max_effect(cls, df, condition, ungrouped_index=None, ignore_pruned=True):  
-        if ungrouped_index is None:
-            ungrouped_index = df.index.names
-        if len(ungrouped_index) > 0:
-            target_index = ungrouped_index[-1]
-            if target_index in condition:
-                index_level_condition = condition[target_index]
-                merged_df = cls.merge_index_level_df_by_max_effect(df, index_level_condition, target_index,
-                                                                   ignore_pruned=ignore_pruned)
-            else:
-                merged_df = df
-            return cls.merge_df_by_max_effect(merged_df, condition, ungrouped_index[:-1],
-                                              ignore_pruned=ignore_pruned)
-        else:
-            return df
         
     @semistaticmethod
     def _fix_same_sign(self, df):
@@ -532,7 +501,7 @@ class BaseSystematics(ConfigurableObject):
         self.sanity_check(check_dataframe=True)
         self.dataframe = self.dataframe[self.dataframe['status'] == 1]
         
-    def post_process(self):
+    def post_process(self, merge_config:Optional[Dict]=None):
         pass_check = self.sanity_check(check_dataframe=True,
                                        check_rel_effect=True,
                                        strict=False)
@@ -541,10 +510,16 @@ class BaseSystematics(ConfigurableObject):
         # remove systematics with failed status
         self.stdout.info("INFO: Filtering systematics with failed status")
         self.remove_failed_results()
-        self.stdout.info("INFO: Merging smear systematics")
+        self.stdout.info("INFO: Merging JER systematics")
         self.merge_smear_systematics()
         self.stdout.info("INFO: Applying systematics pruning")
         self.prune_systematics()
+        if merge_config is not None:
+            self.stdout.info("INFO: Merging systematics by max effect")
+            merged_dataframe = self.get_merged_systematics_by_max_effect(self.dataframe,
+                                                                         **merge_config)
+            self.dataframe = self.dataframe.combine_first(merged_dataframe)
+            self.prune_systematics()
         self.stdout.info("INFO: Fixing systematics with same signs")
         self.fix_same_sign()
         """

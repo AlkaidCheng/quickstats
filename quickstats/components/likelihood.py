@@ -32,6 +32,8 @@ class Likelihood(AnalysisObject):
         config['poi_name']  = poi_name
         config['data_name'] = data_name
         config['verbosity'] = verbosity
+        if 'preset_param' not in config:
+            config['preset_param'] = True
         self._inherit_init(super().__init__, **config)
         self.roofit_result = None
     

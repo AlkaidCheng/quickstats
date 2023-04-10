@@ -11,8 +11,8 @@ class Likelihood1DPlot(General1DPlot):
     STYLES = {
         'annotation':{
             'fontsize': 20
-        }    
-    }    
+        }
+    }
     
     CONFIG = {
         'sigma_values': (1, 4),

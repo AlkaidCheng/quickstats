@@ -27,20 +27,20 @@ class Likelihood2DPlot(AbstractPlot):
             'linewidth': 0,
             'markersize': 15
         },
-        'bestfit_label': "Best fit ({x}, {y})",
+        'bestfit_label': "Best fit ({x:.2f}, {y:.2f})",
         'cmap': 'GnBu',
         'interpolation': 'cubic',
-        'num_grid_points': 100,
+        'num_grid_points': 500,
     }
     # https://pdg.lbl.gov/2018/reviews/rpp2018-rev-statistics.pdf#page=31
     likelihood_label_threshold = {
         '0.68': 2.30,
-        '1sigma': 2.30,
+        '1sigma': 2.30, # 68.2%
         '0.90': 4.61,
         '0.95': 5.99,
-        '2sigma': 6.18,
+        '2sigma': 6.18, # 95.45%
         '0.99': 9.21,
-        '3sigma': 11.83,
+        '3sigma': 11.83, #  99.73%
     }
 
     def __init__(self, data_map: Union[pd.DataFrame, Dict[str, pd.DataFrame]],

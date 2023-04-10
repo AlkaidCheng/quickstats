@@ -188,7 +188,7 @@ class NTupleProcessTool(ConfigurableObject):
         
     def get_validated_syst_themes(self, syst_themes:Optional[List[str]]=None):
         if syst_themes is None:
-            return list(self.syst_theme_list)
+            return [theme for theme in list(self.syst_theme_list) if theme != 'Nominal']
         invalid_syst_themes = list(set(syst_themes) - set(self.syst_theme_list))
         if invalid_syst_themes:
             raise ValueError(f'the following systematic themes are not defined in the sample config: '

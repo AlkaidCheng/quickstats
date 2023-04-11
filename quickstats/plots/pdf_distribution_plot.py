@@ -185,6 +185,18 @@ class PdfDistributionPlot(AbstractPlot):
                     yerr = pdata['yerr']
                 if not show_error:
                     error_format = None
+                y_nonzero = np.where(y != 0)
+                x, y = x[y_nonzero], y[y_nonzero]
+                if (xerr is not None):
+                    if isinstance(xerr, tuple):
+                        xerr = (xerr[0][y_nonzero], xerr[1][y_nonzero])
+                    else:
+                        xerr = xerr[y_nonzero]
+                if (yerr is not None):
+                    if isinstance(yerr, tuple):
+                        yerr = (yerr[0][y_nonzero], yerr[1][y_nonzero])
+                    else:
+                        yerr = yerr[y_nonzero]
                 handle = self._draw_data(ax, x, y, xerr, yerr,
                                          plot_options=combined_options,
                                          error_format=error_format,

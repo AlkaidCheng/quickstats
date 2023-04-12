@@ -8,6 +8,7 @@ import itertools
 from functools import partial
 
 import numpy as np
+import pandas as pd
 
 from quickstats import semistaticmethod, DescriptiveEnum
 from quickstats.maths.numerics import pretty_float, str_encode_value, str_decode_value, to_string, to_rounded_float
@@ -152,14 +153,16 @@ class ParamParser:
         if param_str is None:
             return []
         attributes = []
-        param_expr_list = split_str(param_str, sep=',', remove_empty=True)
-        for expr in param_expr_list:
-            tokens = split_str(expr, sep='=')
-            if len(tokens) not in [1, 2]:
-                raise ValueError('invalid expression for parameterisation')
-            attribute = tokens[0]
-            if attribute not in attributes:
-                attributes.append(attribute)
+        idp_param_strs = split_str(param_str, sep=';', remove_empty=True)
+        for idp_param_str in idp_param_strs:
+            param_expr_list = split_str(idp_param_str, sep=',', remove_empty=True)
+            for expr in param_expr_list:
+                tokens = split_str(expr, sep='=')
+                if len(tokens) not in [1, 2]:
+                    raise ValueError('invalid expression for parameterisation')
+                attribute = tokens[0]
+                if attribute not in attributes:
+                    attributes.append(attribute)
         return attributes
     
     @semistaticmethod
@@ -175,6 +178,7 @@ class ParamParser:
             return {}
         param_points = []
         idp_param_strs = split_str(param_str, sep=';', remove_empty=True)
+        all_combinations = []
         for idp_param_str in idp_param_strs:
             param_values = {}
             param_expr_list = split_str(idp_param_str, sep=',', remove_empty=True)
@@ -218,10 +222,11 @@ class ParamParser:
             # take care of duplicate ploints
             combinations = [np.unique(arr) for arr in combinations]
             combinations = itertools.product(*combinations)
-
-            for combination in combinations:
-                param_point = {k:v for k,v in zip(param_names, combination)}
-                param_points.append(param_point)
+            all_combinations.extend(list(combinations))
+        all_combinations = pd.unique(all_combinations)
+        for combination in all_combinations:
+            param_point = {k:v for k,v in zip(param_names, combination)}
+            param_points.append(param_point)
         return param_points
     
     @staticmethod

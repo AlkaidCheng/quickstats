@@ -310,7 +310,35 @@ ROOT_MACROS = \
                 this->class_names[i] = ((TObject*)(*argset)[i])->GetName();
             }
           }
-        } ;
+        };
+        
+        void FillDataSetValues(RooAbsData* dataset, RooRealVar* observable,
+                               double *values, const size_t &size){
+            RooArgSet row(*observable);
+            for (size_t i = 0; i < size; i++){
+                observable->setVal(values[i]);
+                dataset->add(row);
+            }
+        }
+        
+        void FillWeightedDataSetValues(RooAbsData* dataset, RooRealVar* observable,
+                                       double *values, const size_t &size, RooRealVar* weightVar=0){
+            RooArgSet row(*observable);
+            if (weightVar){
+                row.add(*weightVar);
+                for (size_t i = 0; i < size; i++){
+                    observable->setVal(values[2 * i]);
+                    weightVar->setVal(values[2 * i + 1]);
+                    dataset->add(row, values[2 * i + 1]);
+                }
+            }
+            else {
+                for (size_t i = 0; i < size; i++){
+                    observable->setVal(values[2 * i]);
+                    dataset->add(row, values[2 * i + 1]);
+                }
+            }
+        }
         
         #if ROOT_VERSION_CODE >= ROOT_VERSION(6,26,0)
         #endif

@@ -1,4 +1,5 @@
 from typing import Dict, Union, List, Optional, Tuple
+import os
 
 import numpy as np
 
@@ -761,3 +762,30 @@ class RooDataSet(AbstractObject):
                                              weight_name=weight_name)
         return dataset
     
+    @staticmethod
+    def get_dataset_from_txt_file(filename:str, observable:"ROOT.RooRealVar",
+                                  weight_var:Optional["ROOT.RooRealVar"]=None,
+                                  dataset_name:str="dataset"):
+        if not os.path.exists(filename):
+            raise FileNotFoundError(f'file does not exist: {filename}')
+        try:
+            data = np.loadtxt(filename)
+        except:
+            raise RuntimeError(f'failed to read data from text file: {filename}')
+        import ROOT
+        if weight_var is None:
+            weight_var = ROOT.RooRealVar("weight", "weight", 1)
+        dataset = ROOT.RooDataSet(dataset_name, dataset_name,
+                                  ROOT.RooArgSet(observable, weight_var),
+                                  ROOT.RooFit.WeightVar(weight_var))
+        if (data.ndim == 1):
+            ROOT.RFUtils.FillDataSetValues(dataset, observable, data.data,
+                                           data.shape[0])
+        elif (data.ndim == 2) and (data.shape[1] == 2):
+            ROOT.RFUtils.FillWeightedDataSetValues(dataset, observable,
+                                                   data.flatten().data,
+                                                   data.shape[0],
+                                                   weight_var)
+        else:
+            raise RuntimeError('invalid file format')
+        return dataset 

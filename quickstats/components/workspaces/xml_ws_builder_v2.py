@@ -560,15 +560,17 @@ class XMLWSBuilder(XMLWSBase):
         else:
             if filetype == DATA_SOURCE_ASCII:
                 filepath = self.path_manager.get_relpath(filename)
-                dataset_tmp = self.get_dataset_from_ascii_file(filepath, obs, weight_var)
+                dataset_name = f"{OBS_DATASET_NAME}_tmp"
+                dataset_tmp = RooDataSet.get_dataset_from_txt_file(filepath, observable,
+                                                                   weight_var, dataset_name)
             else:
                 cut      = data_config['cut']
                 treename = data_config['treename']
                 varname  = data_config['varname']
                 chain, _ = self.get_chain_and_branch(filepath, treename, varname, cut)
                 x_tree = ROOT.RooRealVar(varname, varname, obs.getMin(), obs.getMax())
-                _dataset_name = f"{OBS_DATASET_NAME}_tmp"
-                dataset_tmp = ROOT.RooDataSet(_dataset_name, _dataset_name,
+                dataset_name = f"{OBS_DATASET_NAME}_tmp"
+                dataset_tmp = ROOT.RooDataSet(dataset_name, dataset_name,
                                               ROOT.RooArgSet(x_tree),
                                               ROOT.RooFit.Import(chain))
             xdata_tmp = dataset_tmp.get().first()          

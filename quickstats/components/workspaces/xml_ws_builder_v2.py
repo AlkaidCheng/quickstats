@@ -564,15 +564,18 @@ class XMLWSBuilder(XMLWSBase):
                 dataset_tmp = RooDataSet.get_dataset_from_txt_file(filepath, observable,
                                                                    weight_var, dataset_name)
             else:
-                cut      = data_config['cut']
-                treename = data_config['treename']
-                varname  = data_config['varname']
-                chain, _ = self.get_chain_and_branch(filepath, treename, varname, cut)
-                x_tree = ROOT.RooRealVar(varname, varname, obs.getMin(), obs.getMax())
-                dataset_name = f"{OBS_DATASET_NAME}_tmp"
-                dataset_tmp = ROOT.RooDataSet(dataset_name, dataset_name,
-                                              ROOT.RooArgSet(x_tree),
-                                              ROOT.RooFit.Import(chain))
+                filepaths = [self.path_manager.get_relpath(filename) for filename in filename.split(',')]
+                kwargs = {
+                    'filenames'         : filepaths,
+                    'observable'        : observable,
+                    'treename'          : data_config['treename'],
+                    'branchname'        : data_config['varname'],
+                    'weight_branchname' : data_config['weightname'],
+                    'cut'               : data_config['cut'],
+                    'weight_var'        : weight_var,
+                    'dataset_name'      : f"{OBS_DATASET_NAME}_tmp"
+                }
+                dataset_tmp = RooDataSet.get_dataset_from_root_files(**kwargs)
             xdata_tmp = dataset_tmp.get().first()          
             for i in range(dataset_tmp.numEntries()):
                 dataset_tmp.get(i)
@@ -860,7 +863,7 @@ class XMLWSBuilder(XMLWSBase):
             raise RuntimeError(f"cannot find TBranch `{varname}` in TTree `{treename}` "
                                f"in data file `{filename}`")
         if check_only:
-            return Nones
+            return None
         return chain, branch
     
     def get_histogram(self, filename:str, histname:str, check_only:bool=False):
@@ -1055,6 +1058,8 @@ class XMLWSBuilder(XMLWSBase):
             data_config['varname'] = self._translate_node_attrib(node, "VarName")
             data_config['cut'] = self._translate_node_attrib(node, "Cut", "",
                                                              required=False, default="")
+            data_config['weightname'] = self._get_node_attrib(node, "WeightName", required=False,
+                                                              default=None)
 
         inject_ghost = self._get_node_attrib(node, "InjectGhost", required=False,
                                              default=False, dtype="bool")

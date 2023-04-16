@@ -372,30 +372,6 @@ class RooDataSet(AbstractObject):
                 dataset.add(variables, data_i[j])
         return dataset
     
-    @semistaticmethod
-    def to_category_data(self, dataset:"ROOT.RooDataSet",
-                         pdf:"ROOT.RooAbsPdf"):
-        cat_and_obs = self.get_category_and_observables(dataset)
-        cat_variable = cat_and_obs['category']
-        if cat_variable is None:
-            raise RuntimeError('no category defined in the dataset')
-        n_cat = cat_variable.size()
-        data = self.to_numpy(dataset)
-        result = {}
-        for i in range(n_cat):
-            cat_variable.setIndex(i)
-            cat_name = cat_variable.getLabel()
-            pdf_cat = pdf.getPdf(cat_name)
-            obs = pdf_cat.getObservables(variables)
-            cat_obs = obs.first()
-            obs_name = cat_obs.GetName()
-            mask = (data['index'] == i)
-            bin_value = data[obs_name][mask]
-            ind = np.argsort(bin_value)
-            bin_weight = data['weight'][mask][ind]
-            result[cat_name] = bin_weight
-        return result
-    
     @staticmethod
     def fill_from_TH1(dataset:"ROOT.RooDataSet", hist:"ROOT.TH1",
                       skip_out_of_range:bool=True,
@@ -788,4 +764,46 @@ class RooDataSet(AbstractObject):
                                                    weight_var)
         else:
             raise RuntimeError('invalid file format')
-        return dataset 
+        return dataset
+    
+    @staticmethod
+    def get_dataset_from_root_files(filenames:Union[str, List[str]],
+                                    observable:"ROOT.RooRealVar",
+                                    treename:str, branchname:str,
+                                    weight_var:Optional["ROOT.RooRealVar"]=None,
+                                    weight_branchname:Optional[str]=None,
+                                    cut:str="",
+                                    dataset_name:str="dataset"):
+        import ROOT
+        chain = ROOT.TChain(treename)
+        if isinstance(filenames, str):
+            filenames = filenames.split(",")
+        for filename in filenames:
+            if not os.path.exists(filename):
+                raise FileNotFoundError(f"file does not exist: {filename}")
+            status = chain.AddFile(filename, -1)
+            if not status:
+                raise RuntimeError(f'cannot find tree "{treename}" in file "{filename}"')
+        if cut:
+            chain = chain.CopyTree(cut)
+        branch = chain.FindBranch(branchname)
+        if not branch:
+            raise RuntimeError(f'cannot find branch "{branchname}" in tree "{treename}"')
+        x = ROOT.RooRealVar(branchname, branchname, observable.getMin(), observable.getMax())
+        if weight_branchname is not None:
+            weight_branch = chain.FindBranch(weight_branchname)
+            if not weight_branch:
+                raise RuntimeError(f'cannot find branch "{weight_branchname}" in tree "{treename}"')
+            w = ROOT.RooRealVar(weight_branchname, weight_branchname, 1)
+            dataset = ROOT.RooDataSet(dataset_name, dataset_name,
+                                      ROOT.RooArgSet(x, w),
+                                      ROOT.RooFit.Import(chain),
+                                      ROOT.RooFit.WeightVar(w))
+            if weight_var is not None:
+                dataset.weightVar().SetName(weight_var.GetName())
+        else:
+            dataset = ROOT.RooDataSet(dataset_name, dataset_name,
+                                      ROOT.RooArgSet(x),
+                                      ROOT.RooFit.Import(chain))
+        dataset.get().first().SetName(observable.GetName())
+        return dataset

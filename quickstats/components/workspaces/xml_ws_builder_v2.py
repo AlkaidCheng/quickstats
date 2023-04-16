@@ -393,7 +393,7 @@ class XMLWSBuilder(XMLWSBase):
             ws.Print()
             
         obs = self.get_observable(ws)
-        weight_var = ROOT.RooRealVar("wt", "wt", 1)
+        weight_var = ROOT.RooRealVar("weight", "weight", 1)
         dataset, datahist = self.generate_dataset(obs, weight_var)
     
         # prepare binned data
@@ -1509,7 +1509,7 @@ class XMLWSBuilder(XMLWSBase):
         self.implement_model_config_and_sets(self.comb_ws, self.model_config,
                                              obs, pois, nuis, globs)
         
-        weight_var = ROOT.RooRealVar("wt", "wt", 1)
+        weight_var = ROOT.RooRealVar("weight", "weight", 1)
         args = ROOT.RooArgSet()
         args.add(obs)
         args.add(weight_var)

@@ -393,7 +393,7 @@ class XMLWSBuilder(XMLWSBase):
             ws.Print()
             
         obs = self.get_observable(ws)
-        weight_var = ROOT.RooRealVar("wt", "wt", 1)
+        weight_var = ROOT.RooRealVar("weight", "weight", 1)
         dataset, datahist = self.generate_dataset(obs, weight_var)
     
         # prepare binned data
@@ -560,17 +560,22 @@ class XMLWSBuilder(XMLWSBase):
         else:
             if filetype == DATA_SOURCE_ASCII:
                 filepath = self.path_manager.get_relpath(filename)
-                dataset_tmp = self.get_dataset_from_ascii_file(filepath, obs, weight_var)
+                dataset_name = f"{OBS_DATASET_NAME}_tmp"
+                dataset_tmp = RooDataSet.get_dataset_from_txt_file(filepath, obs,
+                                                                   weight_var, dataset_name)
             else:
-                cut      = data_config['cut']
-                treename = data_config['treename']
-                varname  = data_config['varname']
-                chain, _ = self.get_chain_and_branch(filepath, treename, varname, cut)
-                x_tree = ROOT.RooRealVar(varname, varname, obs.getMin(), obs.getMax())
-                _dataset_name = f"{OBS_DATASET_NAME}_tmp"
-                dataset_tmp = ROOT.RooDataSet(_dataset_name, _dataset_name,
-                                              ROOT.RooArgSet(x_tree),
-                                              ROOT.RooFit.Import(chain))
+                filepaths = [self.path_manager.get_relpath(filename) for filename in filename.split(',')]
+                kwargs = {
+                    'filenames'         : filepaths,
+                    'observable'        : obs,
+                    'treename'          : data_config['treename'],
+                    'branchname'        : data_config['varname'],
+                    'weight_branchname' : data_config['weightname'],
+                    'cut'               : data_config['cut'],
+                    'weight_var'        : weight_var,
+                    'dataset_name'      : f"{OBS_DATASET_NAME}_tmp"
+                }
+                dataset_tmp = RooDataSet.get_dataset_from_root_files(**kwargs)
             xdata_tmp = dataset_tmp.get().first()          
             for i in range(dataset_tmp.numEntries()):
                 dataset_tmp.get(i)
@@ -596,47 +601,6 @@ class XMLWSBuilder(XMLWSBase):
             RooDataSet.add_ghost_weights(dataset, blind_range=blind_range, ghost_weight=self.EPSILON / 1000.)
             TH1.add_ghost_weights(datahist, blind_range=blind_range, ghost_weight=self.EPSILON / 1000.)
         return dataset, datahist
-    
-    def get_dataset_from_ascii_file(self, file:str, obs:ROOT.RooRealVar, weight_var:ROOT.RooRealVar):
-        cat_config = self.get_active_category_config()
-        weighted_data = cat_config['weighted_data']
-        if weighted_data:
-            dataset_name = f"{OBS_DATASET_NAME}_tmp"
-            dataset = ROOT.RooDataSet(dataset_name, dataset_name,
-                                      ROOT.RooArgSet(obs, weight_var),
-                                      ROOT.RooFit.WeightVar(weight_var))
-            try:
-                data = np.loadtxt(file)
-            except:
-                raise RuntimeError('invalid ascii file format')
-            assert (data.ndim == 2) and (data.shape[1] == 2)
-            for data_i in data:
-                obs.setVal(data_i[0])
-                weight.setVal(data_i[1])
-                dataset.add(ROOT.RooArgSet(obs, weight), weight)
-        else:
-            dataset = ROOT.RooDataSet.read(file, ROOT.RooArgList(obs))
-            if not dataset:
-                raise FileNotFoundError(f"data file {file} does not exist")
-        return dataset    
-        
-    def release_ghost(self, dataset:ROOT.RooDataSet, datahist:ROOT.RooDataHist,
-                      obs:ROOT.RooRealVar, weight_var:ROOT.RooRealVar, ghost_weight:float):
-        do_blind = self.core_config['do_blind']
-        cat_config = self.get_active_category_config()
-        blind_range = cat_config['dataset']['blind_range']
-        n_bins = datahist.GetNbinsX()
-        for i in range(1, n_bins + 1):
-            if datahist.GetBinContent(i) == 0:
-                bin_center = datahist.GetBinCenter(i)
-                if (do_blind and blind_range) and \
-                   (bin_center > blind_range[0]) and (bin_center < blind_range[1]):
-                    continue
-                obs.setVal(bin_center)
-                weight_var.setVal(ghost_weight)
-                dataset.add(ROOT.RooArgSet(obs, weight_var), ghost_weight)
-                # also put the ghost weight in the histograms
-                datahist.SetBinContent(i, ghost_weight)
                 
     def attach_constraints(self, ws:ROOT.RooWorkspace, constraints:ROOT.RooArgSet):
         category_name = self.active_category
@@ -858,7 +822,7 @@ class XMLWSBuilder(XMLWSBase):
             raise RuntimeError(f"cannot find TBranch `{varname}` in TTree `{treename}` "
                                f"in data file `{filename}`")
         if check_only:
-            return Nones
+            return None
         return chain, branch
     
     def get_histogram(self, filename:str, histname:str, check_only:bool=False):
@@ -1053,6 +1017,8 @@ class XMLWSBuilder(XMLWSBase):
             data_config['varname'] = self._translate_node_attrib(node, "VarName")
             data_config['cut'] = self._translate_node_attrib(node, "Cut", "",
                                                              required=False, default="")
+            data_config['weightname'] = self._get_node_attrib(node, "WeightName", required=False,
+                                                              default=None)
 
         inject_ghost = self._get_node_attrib(node, "InjectGhost", required=False,
                                              default=False, dtype="bool")
@@ -1502,13 +1468,13 @@ class XMLWSBuilder(XMLWSBase):
         self.implement_model_config_and_sets(self.comb_ws, self.model_config,
                                              obs, pois, nuis, globs)
         
-        weight_var = ROOT.RooRealVar("wt", "wt", 1)
+        weight_var = ROOT.RooRealVar("weight", "weight", 1)
         args = ROOT.RooArgSet()
         args.add(obs)
         args.add(weight_var)
         
-        dataset_map = ExtendedModel.get_dataset_map(self.datasets)
-        dataset_binned_map = ExtendedModel.get_dataset_map(self.datasets_binned)
+        dataset_map = RooDataSet.get_dataset_map(self.datasets)
+        dataset_binned_map = RooDataSet.get_dataset_map(self.datasets_binned)
         
         dataset_name = self.core_config['dataset_name']
         obs_data = ROOT.RooDataSet(dataset_name, "Combined data", args,

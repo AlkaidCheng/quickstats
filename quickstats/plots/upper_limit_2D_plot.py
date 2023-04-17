@@ -162,6 +162,7 @@ class UpperLimit2DPlot(AbstractPlot):
         
     def draw_single_data(self, ax, data, scale_factor=None,
                          log:bool=False, 
+                         draw_expected:bool=True,
                          draw_observed:bool=True,
                          color_pallete:Optional[Dict]=None,
                          labels:Optional[Dict]=None,
@@ -211,28 +212,32 @@ class UpperLimit2DPlot(AbstractPlot):
                                       label=labels['observed'], 
                                       **self.config["observed_plot_styles"])
             handles_map['observed'] = handle_observed[0]
-            
-        handle_expected = draw_fn(indices, exp_limits, color=color_pallete['expected'],
-                                  label=labels['expected'],
-                                  **self.config["expected_plot_styles"])
-        handles_map['expected'] = handle_expected[0]
+        
+        if draw_expected:
+            handle_expected = draw_fn(indices, exp_limits, color=color_pallete['expected'],
+                                      label=labels['expected'],
+                                      **self.config["expected_plot_styles"])
+            handles_map['expected'] = handle_expected[0]
 
         self.update_legend_handles(handles_map, idx=idx)
         
     def add_data(self, data:pd.DataFrame, color_pallete:Optional[Dict]=None,
-                 labels:Optional[Dict]=None, draw_observed:bool=False,
+                 labels:Optional[Dict]=None, draw_expected:bool=True,
+                 draw_observed:bool=False,
                  draw_errorband:bool=False):
         config = {
             "data": data,
             "color_pallete": combine_dict(self.COLOR_PALLETE_EXTRA, color_pallete),
             "labels": combine_dict(self.LABELS_EXTRA, labels),
             "draw_observed": draw_observed,
+            "draw_expected": draw_expected,
             "draw_errorband": draw_errorband
         }
         self.additional_data.append(config)
             
     def draw(self, xlabel:str="", ylabel:str="", ylim=None, xlim=None,
-             log:bool=False, draw_observed:bool=True, draw_errorband:bool=True,
+             log:bool=False, draw_expected:bool=True,
+             draw_observed:bool=True, draw_errorband:bool=True,
              draw_sec_errorband:bool=False, draw_hatch:bool=True):
         
         ax = self.draw_frame()
@@ -247,7 +252,8 @@ class UpperLimit2DPlot(AbstractPlot):
             for idx, config in enumerate(self.additional_data):
                 self.draw_single_data(ax, config["data"],
                                       scale_factor=self.scale_factor,
-                                      log=log, 
+                                      log=log,
+                                      draw_expected=config["draw_expected"],
                                       draw_observed=config["draw_observed"],
                                       color_pallete=config["color_pallete"],
                                       labels=config["labels"],
@@ -265,7 +271,8 @@ class UpperLimit2DPlot(AbstractPlot):
             alpha = 1.
         self.draw_single_data(ax, self.data,
                               scale_factor=self.scale_factor,
-                              log=log, 
+                              log=log,
+                              draw_expected=draw_expected,
                               draw_observed=draw_observed,
                               color_pallete=self.color_pallete,
                               labels=self.labels,

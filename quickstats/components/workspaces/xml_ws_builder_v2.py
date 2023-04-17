@@ -601,47 +601,6 @@ class XMLWSBuilder(XMLWSBase):
             RooDataSet.add_ghost_weights(dataset, blind_range=blind_range, ghost_weight=self.EPSILON / 1000.)
             TH1.add_ghost_weights(datahist, blind_range=blind_range, ghost_weight=self.EPSILON / 1000.)
         return dataset, datahist
-    
-    def get_dataset_from_ascii_file(self, file:str, obs:ROOT.RooRealVar, weight_var:ROOT.RooRealVar):
-        cat_config = self.get_active_category_config()
-        weighted_data = cat_config['weighted_data']
-        if weighted_data:
-            dataset_name = f"{OBS_DATASET_NAME}_tmp"
-            dataset = ROOT.RooDataSet(dataset_name, dataset_name,
-                                      ROOT.RooArgSet(obs, weight_var),
-                                      ROOT.RooFit.WeightVar(weight_var))
-            try:
-                data = np.loadtxt(file)
-            except:
-                raise RuntimeError('invalid ascii file format')
-            assert (data.ndim == 2) and (data.shape[1] == 2)
-            for data_i in data:
-                obs.setVal(data_i[0])
-                weight.setVal(data_i[1])
-                dataset.add(ROOT.RooArgSet(obs, weight), weight)
-        else:
-            dataset = ROOT.RooDataSet.read(file, ROOT.RooArgList(obs))
-            if not dataset:
-                raise FileNotFoundError(f"data file {file} does not exist")
-        return dataset    
-        
-    def release_ghost(self, dataset:ROOT.RooDataSet, datahist:ROOT.RooDataHist,
-                      obs:ROOT.RooRealVar, weight_var:ROOT.RooRealVar, ghost_weight:float):
-        do_blind = self.core_config['do_blind']
-        cat_config = self.get_active_category_config()
-        blind_range = cat_config['dataset']['blind_range']
-        n_bins = datahist.GetNbinsX()
-        for i in range(1, n_bins + 1):
-            if datahist.GetBinContent(i) == 0:
-                bin_center = datahist.GetBinCenter(i)
-                if (do_blind and blind_range) and \
-                   (bin_center > blind_range[0]) and (bin_center < blind_range[1]):
-                    continue
-                obs.setVal(bin_center)
-                weight_var.setVal(ghost_weight)
-                dataset.add(ROOT.RooArgSet(obs, weight_var), ghost_weight)
-                # also put the ghost weight in the histograms
-                datahist.SetBinContent(i, ghost_weight)
                 
     def attach_constraints(self, ws:ROOT.RooWorkspace, constraints:ROOT.RooArgSet):
         category_name = self.active_category
@@ -1514,8 +1473,8 @@ class XMLWSBuilder(XMLWSBase):
         args.add(obs)
         args.add(weight_var)
         
-        dataset_map = ExtendedModel.get_dataset_map(self.datasets)
-        dataset_binned_map = ExtendedModel.get_dataset_map(self.datasets_binned)
+        dataset_map = RooDataSet.get_dataset_map(self.datasets)
+        dataset_binned_map = RooDataSet.get_dataset_map(self.datasets_binned)
         
         dataset_name = self.core_config['dataset_name']
         obs_data = ROOT.RooDataSet(dataset_name, "Combined data", args,

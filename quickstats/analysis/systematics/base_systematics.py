@@ -67,7 +67,7 @@ class BaseSystematics(ConfigurableObject):
         if self.dataframe is None:
             self.dataframe = dataframe
         else:
-            self.dataframe = self.dataframe.combine_first(dataframe)
+            self.dataframe = dataframe.combine_first(self.dataframe)
     
     def _resolve_choices(self, full_list:List,
                          choices:Optional[List]=None,

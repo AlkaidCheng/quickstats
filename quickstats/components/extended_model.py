@@ -1117,6 +1117,24 @@ class ExtendedModel(AbstractObject):
         
         return asimov_data
     
+    def generate_observed_toys(self, dataset=None, n_toys:int=1, seed:Optional[int]=None,
+                               add_ghost:bool=True, do_import:bool=True,
+                               name="toyObsData_{index}"):
+        if dataset is None:
+            dataset = self.data
+        if seed is not None:
+            np.random.seed(seed)
+        interface = RooDataSet(dataset)
+        generator = interface.generate_toy_dataset(n_toys,
+                                                   add_ghost=add_ghost,
+                                                   name_fmt=name)
+        toys = []
+        for toy in generator:
+            if do_import:
+                self.workspace.Import(toy)
+            toys.append(toy)
+        return toys
+    
     def generate_toys(self, n_toys:int=1, seed:Union[int, List[int]]=0, 
                       binned:bool=True, randomize_globs:bool=True,
                       do_import:bool=True, name="toyData_{index}_seed_{seed}"):

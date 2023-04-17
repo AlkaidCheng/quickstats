@@ -561,13 +561,13 @@ class XMLWSBuilder(XMLWSBase):
             if filetype == DATA_SOURCE_ASCII:
                 filepath = self.path_manager.get_relpath(filename)
                 dataset_name = f"{OBS_DATASET_NAME}_tmp"
-                dataset_tmp = RooDataSet.get_dataset_from_txt_file(filepath, observable,
+                dataset_tmp = RooDataSet.get_dataset_from_txt_file(filepath, obs,
                                                                    weight_var, dataset_name)
             else:
                 filepaths = [self.path_manager.get_relpath(filename) for filename in filename.split(',')]
                 kwargs = {
                     'filenames'         : filepaths,
-                    'observable'        : observable,
+                    'observable'        : obs,
                     'treename'          : data_config['treename'],
                     'branchname'        : data_config['varname'],
                     'weight_branchname' : data_config['weightname'],

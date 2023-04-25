@@ -169,7 +169,7 @@ double ResponseFunction::PolyInterpValue(int i, double x) const
   if (!_logInit)
   {
     // Create polynomial array
-    const unsigned int n = (unsigned int)_lowList.getSize();
+    const unsigned int n = _lowList.getSize();
     assert(n == (unsigned int)_highList.getSize());
     _polCoeff.resize(n * 6);
     // cache the polynomial coefficient values
@@ -215,7 +215,7 @@ Double_t ResponseFunction::evaluate() const
   RooAbsReal *param;
   int i = 0;
 
-  for (size_t i=0; i < (size_t)_paramList.getSize(); i++) {
+  for (size_t i=0; i < _paramList.getSize(); i++) {
     const auto& param = static_cast<RooAbsReal&>(_paramList[i]);
     const auto& low = static_cast<RooAbsReal&>(_lowList[i]);
     const auto& high = static_cast<RooAbsReal&>(_highList[i]);
@@ -281,7 +281,7 @@ void ResponseFunction::printMultiline(std::ostream &os, Int_t contents,
 
 void ResponseFunction::printResponseFunctions(std::ostream &os) const
 {
-  for (size_t i = 0; i < (size_t)_paramList.getSize(); i++)
+  for (size_t i = 0; i < _paramList.getSize(); i++)
   {
     const auto& param = static_cast<RooAbsReal&>(_paramList[i]);
     const auto& low = static_cast<RooAbsReal&>(_lowList[i]);
@@ -334,16 +334,17 @@ void ResponseFunction::cacheCoef(unsigned j) const
   coeff[5] = 1. / (8 * pow(x0, 6)) * (-8 + 8 * S0 - 5 * x0 * A1 + x0 * x0 * S2);
 }
 
-#if ROOT_VERSION_CODE >= ROOT_VERSION(6,26,0)
+#if ROOT_VERSION_CODE >= ROOT_VERSION(6,29,0)
 
 #include <RooFitHS3/RooJSONFactoryWSTool.h>
-#include <RooFitHS3/JSONInterface.h>
+#include <RooFit/Detail/JSONInterface.h>
+#include <RooFitHS3/JSONIO.h>
 #include <RooWorkspace.h>
 
-using namespace RooFit::Experimental;
+using namespace RooFit::Detail;
 
 namespace {
-class ResponseFunctionStreamer : public RooJSONFactoryWSTool::Exporter {
+  class ResponseFunctionStreamer : public RooFit::JSONIO::Exporter {
 public:
   virtual const std::string& key() const override {
     static const std::string _key = "resonse";
@@ -354,27 +355,11 @@ public:
   {
     const ResponseFunction *pip = static_cast<const ResponseFunction *>(func);
     elem["type"] << key();
-    elem["interpolationCodes"] << pip->interpolationCodes();
-    auto &vars = elem["vars"];
-    vars.set_seq();
-    for (const auto &v : pip->parameters()) {
-      vars.append_child() << v->GetName();
-    }
-
-    auto &nom = elem["nom"];
-    nom << pip->nominal();
-
-    auto &high = elem["high"];
-    high.set_seq();
-    for (const auto &v : pip->high()) {
-      high.append_child() << v->GetName();
-    }
-
-    auto &low = elem["low"];
-    low.set_seq();
-    for (const auto &v : pip->low()) {
-      low.append_child() << v->GetName();
-    }
+    elem["interpolationCodes"].fill_seq(pip->interpolationCodes());
+    elem["vars"].fill_seq(pip->parameters(), [](auto const &f) { return f->GetName(); });    
+    elem["nom"].fill_seq(pip->nominal());
+    elem["high"].fill_seq(pip->high(), [](auto const &f) { return f->GetName(); });
+    elem["low"].fill_seq(pip->low(), [](auto const &f) { return f->GetName(); });    
     return true;
   }
 };
@@ -382,7 +367,7 @@ public:
 
 
 namespace {
-class ResponseFunctionFactory : public RooJSONFactoryWSTool::Importer {
+class ResponseFunctionFactory : public RooFit::JSONIO::Importer {
 public:
    virtual bool importFunction(RooJSONFactoryWSTool *tool, const JSONNode &p) const override
    {
@@ -438,8 +423,8 @@ public:
 
 namespace {
   int register_serializations(){
-    RooJSONFactoryWSTool::registerImporter("response", std::make_unique<ResponseFunctionFactory>());
-    RooJSONFactoryWSTool::registerExporter(ResponseFunction::Class(), std::make_unique<ResponseFunctionStreamer>());
+    RooFit::JSONIO::registerImporter("response", std::make_unique<ResponseFunctionFactory>());
+    RooFit::JSONIO::registerExporter(ResponseFunction::Class(), std::make_unique<ResponseFunctionStreamer>());
     return 1;
   }
   int _dummy = register_serializations();

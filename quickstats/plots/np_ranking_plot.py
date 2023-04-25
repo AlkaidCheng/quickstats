@@ -446,13 +446,12 @@ class NPRankingPlot:
         extra_texts = []
         
         if extra_text:
-            extra_texts.append(extra_texts)
+            extra_texts.extend(extra_text.split('//'))
             
         if ranking_label:
             rank_text = 'Rank {} to {}'.format(r_start, r_end)
             extra_texts.append(rank_text)
-        
-        
+
         draw_options = {
             'axis': axis,
             'loc': (x_logo, -height),

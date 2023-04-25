@@ -147,7 +147,10 @@ class VariableDistributionPlot(AbstractPlot):
                 options['styles']['color'] = colors[color_i % n_colors]
                 color_i += 1
             if 'label' not in options['styles']:
-                options['styles']['label'] = label_map.get(target, target)
+                label = label_map.get(target, target)
+                if label is None:
+                    label = 'None'
+                options['styles']['label'] = label
             if 'samples' not in options:
                 options['samples'] = [target]
             if 'error_styles' not in options:
@@ -450,13 +453,15 @@ class VariableDistributionPlot(AbstractPlot):
         
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ypad=ypad)
-
+        
         if not self.legend_order:
             self.legend_order = list(plot_options)
             if show_error_legend and (not stacked):
                 self.legend_order.extend([f"{target}_error" for target in self.legend_order])
-        handles, labels = self.get_legend_handles_labels()
-        ax.legend(handles=handles, labels=labels, **self.styles['legend'])
+                
+        if not self.is_single_data():
+            handles, labels = self.get_legend_handles_labels()
+            ax.legend(handles=handles, labels=labels, **self.styles['legend'])
         
         if comparison_options is not None:
             components = comparison_options.pop('components')

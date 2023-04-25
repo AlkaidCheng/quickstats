@@ -302,6 +302,7 @@ class PdfDistributionPlot(AbstractPlot):
             vmode = 1
         else:
             raise ValueError(f"unsupported mode \"{mode}\", choose between \"ratio\" and \"difference\"")
+        valid_mask = (pdata_tgt['y'] > 0) & (pdata_ref['y'] > 0)
         if vmode == 0:
             pdata_comp['y'] = pdata_tgt['y'] / pdata_ref['y']
             if isinstance(yerr_ref, tuple):
@@ -326,16 +327,12 @@ class PdfDistributionPlot(AbstractPlot):
             
         draw_blind = blind_range is not None
         if draw_blind:
-            x = pdata_comp['x'][pdata_ref['sideband']]
-            y = pdata_comp['y'][pdata_ref['sideband']]
-            xerr = self._get_selected_err(pdata_comp['xerr'], pdata_ref['sideband'])
-            yerr = self._get_selected_err(pdata_comp['yerr'], pdata_ref['sideband'])
-        else:
-            x = pdata_comp['x']
-            y = pdata_comp['y']
-            xerr = pdata_comp['xerr']
-            yerr = pdata_comp['yerr']
-            
+            valid_mask &= pdata_ref['sideband']
+        x = pdata_comp['x'][valid_mask]
+        y = pdata_comp['y'][valid_mask]
+        xerr = self._get_selected_err(pdata_comp['xerr'], valid_mask)
+        yerr = self._get_selected_err(pdata_comp['yerr'], valid_mask)
+        
         if not show_error:
             error_format = None
         handle = self._draw_data(ax, x, y, xerr, yerr,

@@ -1,4 +1,5 @@
 from typing import Dict, Union, List, Optional, Tuple
+import uuid
 
 import numpy as np
 
@@ -89,3 +90,52 @@ class RooAbsPdf:
             'y': y
         }
         return result
+    
+    @semistaticmethod
+    def get_expected_events_over_range(self, pdf:"RooAbsPdf",
+                                       observables:"ROOT.RooArgSet",
+                                       range_lo:float,
+                                       range_li:float,
+                                       normalize:bool=False):
+        import ROOT
+        expected_events = ROOT.RFUtils.GetPdfExpectedEventsOverRange(pdf, observables,
+                                                                     range_lo, range_li,
+                                                                     normalize)
+        return expected_events
+    
+    @semistaticmethod
+    def get_expected_events_and_error_band_over_range(self, pdf:"RooAbsPdf",
+                                                      observables:"ROOT.RooArgSet",
+                                                      range_lo:float,
+                                                      range_hi:float,
+                                                      parameters:"ROOT.RooArgSet",
+                                                      fit_result,
+                                                      Z:int=1,
+                                                      n_samples:Optional[int]=None,
+                                                      seed:int=0):
+        import ROOT
+        central_curve = ROOT.RooCurve()
+        nominal_yield = self.get_expected_events_over_range(pdf, observables, range_lo, range_hi)
+        central_curve.addPoint(0, nominal_yield)
+        clone_func = pdf.cloneTree()
+        clone_params = clone_func.getObservables(fit_result.floatParsFinal())
+        error_params = clone_params.selectCommon(parameters)
+        param_pdf = fit_result.createHessePdf(error_params)
+        ROOT.gRandom.SetSeed(seed)
+        if n_samples is None:
+            n_samples = int(100 / ROOT.TMath.Erfc(Z / ROOT.TMath.Sqrt2())) * 100
+        if (n_samples < 100):
+            n_samples = 100
+        dataset = param_pdf.generate(error_params, n_samples)
+        toy_yields = ROOT.RFUtils.GetPdfExpectedEventsOverRangeAcrossDataset(clone_func, dataset,
+                                                                             observables,
+                                                                             range_lo, range_hi)
+        errorband_curve = ROOT.RFUtils.createErrorBandFromArrayData(central_curve, toy_yields, Z)
+        # only one point, no need to loop over points
+        result = {
+            'central': central_curve.GetPointY(0),
+            'errorlo': central_curve.GetPointY(0) - errorband_curve.GetPointY(0),
+            'errorhi': errorband_curve.GetPointY(1) - central_curve.GetPointY(0)
+        }
+        return result
+        

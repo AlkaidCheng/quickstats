@@ -62,14 +62,18 @@ class ToyLimitCalculator(AbstractObject):
             poi_range[1] = poi_max
         self.poi.setRange(poi_range[0], poi_range[1])
         self.stdout.info("INFO: Using POI \"{}\" with range [{}, {}]".format(self.poi.GetName(),
-                                                                       poi_range[0],
-                                                                       poi_range[1]))
-        
+                                                                             poi_range[0],
+                                                                             poi_range[1]))
+        poi_toy = ROOT.RooArgSet(self.poi)
+        # null hypothesis
         self.model_SB = self.model_base.model_config
+        self.model_SB.SetParametersOfInterest(poi_toy)
         self.poi.setVal(1)
         self.model_SB.SetSnapshot(self.poi)
         
+        # alternative hypothesis
         self.model_B = self.model_base.model_config.Clone("B_only")
+        self.model_B.SetParametersOfInterest(poi_toy)
         self.poi.setVal(0)
         self.model_B.SetSnapshot(self.poi)
         
@@ -104,6 +108,7 @@ class ToyLimitCalculator(AbstractObject):
                                                                   self.model_B, 
                                                                   self.model_SB,
                                                                   self.toy_mc)
+            # self.calculator.SetToys(toysNull, toysAlt)
         elif mode == 'asymptotic':
             self.calculator = ROOT.RooStats.AsymptoticCalculator(self.model_base.data, 
                                                                  self.model_B, 
@@ -114,7 +119,7 @@ class ToyLimitCalculator(AbstractObject):
             self.calculator.Initialize()
         else:
             raise ValueError("mode must be either `toy` or `asymptotic`")
-
+        
         self.do_coarse_scan = do_coarse_scan
         self.eps            = eps
         self.mode           = mode
@@ -309,7 +314,6 @@ class ToyLimitCalculator(AbstractObject):
         result = self.calculator.GetHypoTest()
         result.SetBackgroundAsAlt(True)
         result.SetName(f"{self.poi.GetName()}_{poi_val}")
-        
         self.poi.setVal(poi_val_0)
         
         if append and self.mode == 'toy':

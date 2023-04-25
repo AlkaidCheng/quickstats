@@ -565,8 +565,9 @@ class ExtendedModel(AbstractObject):
             pdf = self.pdf
         all_constraints = ROOT.RooArgSet()
         if self.data is not None:
-            cache_name = "CACHE_CONSTR_OF_PDF_{}_FOR_OBS_{}".format(self.pdf.GetName(), 
-                         ROOT.RooNameSet(self.data.get()).content())
+            obs_set = self.data.get()
+            obs_str = ":".join([obs.GetName() for obs in obs_set])
+            cache_name = "CACHE_CONSTR_OF_PDF_{}_FOR_OBS_{}".format(self.pdf.GetName(), obs_str)
         else:
             cache_name = ""
         constr_cache = self.workspace.set(cache_name)
@@ -763,13 +764,13 @@ class ExtendedModel(AbstractObject):
         """
         if poi_name is None:
             poi = self.pois.first()
-            self.stdout.info(f"INFO: POI name not specified. The first POI \"{poi.GetName()}\" is used by default.")
+            self.stdout.info(f'INFO: POI name not specified. The first POI "{poi.GetName()}" is used by default.')
         else:
             poi = self.workspace.var(poi_name)
         if not poi:
-            raise RuntimeError(f"workspace does not contain the variable \"{poi_name}\"")
+            raise RuntimeError(f'workspace does not contain the variable "{poi_name}"')
         if strict and (poi not in list(self.pois)):
-            raise RuntimeError(f"workspace variable \"{poi_name}\" is not part of the POIs")
+            raise RuntimeError(f'workspace variable "{poi_name}" is not part of the POIs')
         return poi
     
     def _load_obs_and_weight(self, obs_and_weight:Optional[Union["ROOT.RooArgSet",str]]=None, 
@@ -784,7 +785,7 @@ class ExtendedModel(AbstractObject):
         elif isinstance(weight_var, str):
             weight_var = self.workspace.var(weight_var)
             if not weight_var:
-                raise RuntimeError('weight variable "{}" not found in workspace'.format(weight_var))
+                raise RuntimeError(f'weight variable "{weight_var}" not found in workspace')
         elif not isinstance(weight_var, ROOT.RooRealVar):
             raise ValueError('weight variable must be of RooRealVar type')
                 
@@ -838,6 +839,7 @@ class ExtendedModel(AbstractObject):
         return pdfmap
     
     def generate_asimov_from_pdf(self, name:str="asimovData", pdf:Optional["ROOT.RooAbsPdf"]=None,
+                                 observables:Optional["ROOT.RooArgSet"]=None,
                                  obs_and_weight:Optional[Union["ROOT.RooArgSet",str]]=None, 
                                  weight_var:Optional[Union["ROOT.RooRealVar",str]]=None,
                                  extra_args=None):
@@ -859,9 +861,10 @@ class ExtendedModel(AbstractObject):
                 arg_set.add(extra_args)
                 
         asimov_data = ROOT.RooDataSet(name, name, arg_set, ROOT.RooFit.WeightVar(weight_var))
-        
+        if observables is None:
+            observables = self.observables
         # generate observables defined by the pdf associated with this state
-        obs = pdf.getObservables(self.observables)
+        obs = pdf.getObservables(observables)
         target_obs = obs.first()
         expected_events = pdf.expectedEvents(obs)
         #print("INFO: Generating Asimov for pdf {}".format(pdf.GetName()))
@@ -875,7 +878,7 @@ class ExtendedModel(AbstractObject):
             elif (n_events > 0) and (n_events < 1e18):
                 self.stdout.debug("pdf={}, obs={}, bin={}, val={}".format(
                     pdf.GetName(), target_obs.GetName(), i, n_events))
-                asimov_data.add(self.observables, n_events)
+                asimov_data.add(observables, n_events)
             else:
                 raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs={target_obs.GetName()},bin={i})")
 
@@ -1118,15 +1121,16 @@ class ExtendedModel(AbstractObject):
         return asimov_data
     
     def generate_observed_toys(self, dataset=None, n_toys:int=1, seed:Optional[int]=None,
+                               event_seed:Optional[Dict]=None,
                                add_ghost:bool=True, do_import:bool=True,
                                name="toyObsData_{index}"):
         if dataset is None:
             dataset = self.data
-        if seed is not None:
-            np.random.seed(seed)
         interface = RooDataSet(dataset)
         generator = interface.generate_toy_dataset(n_toys,
+                                                   seed=seed,
                                                    add_ghost=add_ghost,
+                                                   event_seed=event_seed,
                                                    name_fmt=name)
         toys = []
         for toy in generator:
@@ -1923,17 +1927,12 @@ class ExtendedModel(AbstractObject):
     
     
     def get_category_expected_events_over_range(self, category:str, range:List[float],
-                                                normalized:bool=False):
+                                                normalize:bool=False):
         assert len(range) == 2
-        range_name = uuid.uuid4().hex
         pdf_cat = self.pdf.getPdf(category)
         if not pdf_cat:
             raise RuntimeError(f'{category} is not a valid category in the workspace')
-        observables = pdf_cat.getObservables(self.observables)
-        observables.first().setRange(range_name, range[0], range[1])
-        integral = pdf_cat.createIntegral(observables, ROOT.RooFit.NormSet(observables),
-                                          ROOT.RooFit.Range(range_name)).getVal()
-        observables.first().removeRange(range_name)
-        if not normalized:
-            integral *= pdf_cat.expectedEvents(observables)
-        return integral
+        expected_events = RooAbsPdf.get_expected_events_over_range(pdf_cat, self.observables,
+                                                                   range[0], range[1],
+                                                                   normalize=normalize)
+        return expected_events

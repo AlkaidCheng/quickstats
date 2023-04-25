@@ -340,6 +340,79 @@ ROOT_MACROS = \
             }
         }
         
+        double GetPdfExpectedEventsOverRange(RooAbsPdf* pdf, const RooArgSet* observables,
+                                             double rangeLo, double rangeHi,
+                                             bool normalize=false){
+            RooArgSet* pdfObs = pdf->getObservables(observables);
+            RooRealVar* targetObs = (RooRealVar*) pdfObs->first();
+            double tempRangeLo = 0.;
+            double tempRangeHi = 0.;
+            bool modifiedRange = false;
+            // save existing range
+            if (targetObs->hasRange("temp")){
+                tempRangeLo = targetObs->getMin("temp");
+                tempRangeHi = targetObs->getMax("temp");
+                modifiedRange = true;
+            }
+            targetObs->setRange("temp", rangeLo, rangeHi);
+            double integral = pdf->createIntegral(*pdfObs, RooFit::NormSet(*pdfObs),
+                                                  RooFit::Range("temp"))->getVal();
+            if (modifiedRange)
+                targetObs->setRange("temp", tempRangeLo, tempRangeHi);
+            else
+                targetObs->removeRange("temp");
+            if (!normalize)
+                integral *= pdf->expectedEvents(*pdfObs);
+            return integral;
+        }
+        
+        std::vector<double> GetPdfExpectedEventsOverRangeAcrossDataset(RooAbsPdf* pdf, RooAbsData* dataset,
+                                                                       const RooArgSet* observables,
+                                                                       double rangeLo, double rangeHi,
+                                                                       bool normalize=false){
+            const size_t numEntries = dataset->numEntries();
+            std::vector<double> integrals(numEntries);
+            RooArgSet* pdfObs = pdf->getObservables(observables);
+            RooArgSet* pdfDataSetObs = pdf->getObservables(dataset->get());
+            RooRealVar* targetObs = (RooRealVar*) pdfObs->first();
+            double tempRangeLo = 0.;
+            double tempRangeHi = 0.;
+            bool modifiedRange = false;
+            // save existing range
+            if (targetObs->hasRange("temp")){
+                tempRangeLo = targetObs->getMin("temp");
+                tempRangeHi = targetObs->getMax("temp");
+                modifiedRange = true;
+            }
+            targetObs->setRange("temp", rangeLo, rangeHi);
+            for (size_t i = 0; i < numEntries; i++){
+                *pdfDataSetObs = *dataset->get(i);
+                double integral = pdf->createIntegral(*pdfObs, RooFit::NormSet(*pdfObs),
+                                                      RooFit::Range("temp"))->getVal();
+                if (!normalize)
+                    integral *= pdf->expectedEvents(*pdfObs);
+                integrals[i] = integral;
+            }
+
+            if (modifiedRange)
+                targetObs->setRange("temp", tempRangeLo, tempRangeHi);
+            else
+                targetObs->removeRange("temp");
+            return integrals;
+        }
+        
+        RooCurve *createErrorBandFromArrayData(RooCurve* centralCurve, const std::vector<double> &data,
+                                               const double &Z=1){
+            vector<RooCurve*> variations;
+            for (size_t i = 0; i < data.size(); i++){
+                RooCurve *curve = new RooCurve();
+                curve->addPoint(0, data[i]);
+                variations.push_back(curve);
+            }
+            RooCurve *errorBand = centralCurve->makeErrorBand(variations, Z);
+            return errorBand;
+        }
+        
         #if ROOT_VERSION_CODE >= ROOT_VERSION(6,26,0)
         #endif
     };

@@ -876,14 +876,19 @@ class RooDataSet(AbstractObject):
     
     
     def generate_toy_dataset(self, n_toys:int=1,
+                             seed:Optional[int]=None,
+                             event_seed:Optional[Dict]=None,
                              add_ghost:bool=True,
                              name_fmt:str="{name}_toy_{index}",
                              title_fmt:str="{title}_toy_{index}"):
+        from quickstats.maths.statistics_jitted import random_poisson_elementwise_seed
         import ROOT
         cat_data = {}
         weight_name = self.weight.name
         for category in self.category_map:
-            cat_data[category] = self.get_category_data(category, remove_ghost=True)
+            cat_data[category] = self.get_category_data(category,
+                                                        remove_ghost=True,
+                                                        sort=True)
             unbinned = (cat_data[category][weight_name] == 1).all()
             if not unbinned:
                 raise RuntimeError('cannot generate toy dataset from binned data')
@@ -891,13 +896,28 @@ class RooDataSet(AbstractObject):
         for observable in self.observables:
             variables.add(observable.new())
         variables.add(self.category.new())
+        
+        if seed is not None:
+            np.random.seed(seed)
+        
         for i in range(n_toys):
             toy_data = {}
             for category in self.category_map:
                 toy_data[category] = {}
-                pois_weight = np.random.poisson(size=cat_data[category][weight_name].shape)
                 obs_name = self.category_map[category]['observable']
-                toy_data[category][obs_name] = np.repeat(cat_data[category][obs_name], pois_weight)
+                obs_values = cat_data[category][obs_name]
+                if event_seed is not None:
+                    if category not in event_seed:
+                        raise ValueError(f'no event seed defined for the category: {category}')
+                    cat_event_seed = np.array(event_seed[category])
+                    if cat_event_seed.shape != obs_values.shape:
+                        raise ValueError(f'number of event seeds in a category must match '
+                                         f'the number of events in the category dataset')
+                    cat_event_seed = cat_event_seed + i
+                    pois_weights = random_poisson_elementwise_seed(cat_event_seed, 1).flatten()
+                else:
+                    pois_weights = np.random.poisson(size=cat_data[category][weight_name].shape)
+                toy_data[category][obs_name] = np.repeat(obs_values, pois_weights)
                 toy_data[category][weight_name] = np.ones(toy_data[category][obs_name].shape)
             name  = name_fmt.format(name=self.name, index=(i+1))
             if title_fmt is None:

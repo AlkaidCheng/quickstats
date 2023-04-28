@@ -14,6 +14,7 @@ from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.numerics import safe_div
 from quickstats.maths.statistics import (HistComparisonMode,
                                          min_max_to_range, get_hist_data,
+                                         get_stacked_hist_data,
                                          get_hist_comparison_data)
 
 from .core import PlotFormat, ErrorDisplayFormat
@@ -23,6 +24,9 @@ class VariableDistributionPlot(AbstractPlot):
     COLOR_CYCLE = "simple_contrast"
     
     STYLES = {
+        "legend": {
+            "handletextpad": 0.3
+        },
         "hist": {
             'histtype' : 'step',
             'linestyle': '-'
@@ -37,10 +41,11 @@ class VariableDistributionPlot(AbstractPlot):
         'errorbar': {
             "marker": 'o',
             "markersize": None,
+            'linestyle': 'none',
             "linewidth": 0,
             "elinewidth": 1,
-            "capsize": 3,
-            "capthick": 1
+            "capsize": 0,
+            "capthick": 0
         },        
     }
     
@@ -53,7 +58,8 @@ class VariableDistributionPlot(AbstractPlot):
         'plot_format': 'hist',
         'error_format': 'shade',
         'error_label_format': r'{label} $\pm \sigma$',
-        'show_xerr': True
+        'show_xerr': True,
+        'stacked_label': ':stacked_{index}:'
     }
     
     def __init__(self, data_map:Union["pandas.DataFrame", Dict[str, "pandas.DataFrame"]],
@@ -77,17 +83,32 @@ class VariableDistributionPlot(AbstractPlot):
                 { <sample_group>:
                   {
                     "samples": <list of sample names>,
+                    "weight_scale": <scale factor>,
                     "styles" : <options in mpl.hist or mpl.errorbar>,
-                    "error_styles": <options in mpl.bar>
+                    "error_styles": <options in mpl.bar>,
+                    "plot_format": "hist" or "errorbar",
+                    "stack_index": <stack index>
                   }
                 }
                 where "styles" should match the options available in mpl.hist if
-                `plot_format` = "hist" or mpl.errorbar if `plot_format` = "errorbar";
+                `plot_format` = "hist" or mpl.errorbar if `plot_format` = "errorbar"
+                
+                (optional) "weight_scale" is used to scale the weights of the given
+                group of samples by the given factor
+                
                 "error_styles" should match the options available in mpl.errorbar if
-                `error_format` = "errorbar", mpl.bar if `plot_format` = "shade" or
+                `error_format` = "errorbar", mpl.bar if `error_format` = "shade" or
                 mpl.fill_between if `error_format` = "fill"
+                
+                (optional) "stack_index" is be used when multiple stacked plots are made;
+                sample groups with the same stack index will be stacked; this option
+                is only used when `plot_format` = "hist" and the draw method is called
+                with the `stack` option set to True; by default a stack index of 0 will
+                be assigned
+                
                 Note: If both `plot_format` and `error_format` are errorbar, "styles"
                 will be used instead of "error_styles" for the error styles.
+                
                 
         """
         self.load_data(data_map)
@@ -160,6 +181,21 @@ class VariableDistributionPlot(AbstractPlot):
             if 'label' not in options['error_styles']:
                 fmt = self.config['error_label_format']
                 options['error_styles']['label'] = fmt.format(label=options['styles']['label'])
+            if 'plot_format' not in options:
+                options['plot_format'] = PlotFormat.parse(self.config['plot_format'])
+            else:
+                options['plot_format'] = PlotFormat.parse(options['plot_format'])
+            if 'error_format' not in options:
+                if options['plot_format'] == PlotFormat.ERRORBAR:
+                    options['error_format'] = ErrorDisplayFormat.ERRORBAR
+                else:
+                    options['error_format'] = ErrorDisplayFormat.parse(self.config['error_format'])
+            else:
+                options['error_format'] = ErrorDisplayFormat.parse(options['error_format'])
+            if 'stack_index' not in options:
+                options['stack_index'] = 0
+            if 'weight_scale' not in options:
+                options['weight_scale'] = None
             final_plot_options[target] = options
         return final_plot_options
     
@@ -217,6 +253,7 @@ class VariableDistributionPlot(AbstractPlot):
     def decorate_comparison_axis(self, ax, xlabel:str="", ylabel:str="", 
                                  mode:Union[HistComparisonMode, str]="ratio",
                                  ylim:Optional[Sequence]=None,
+                                 ypad:Optional[float]=0.1,
                                  draw_ratio_line:bool=True):
         mode = HistComparisonMode.parse(mode)
         if ylim is not None:
@@ -224,12 +261,12 @@ class VariableDistributionPlot(AbstractPlot):
         do_centralize_axis = ylim is None
         if mode == HistComparisonMode.RATIO:
             if do_centralize_axis:
-                centralize_axis(ax, which="y", ref_value=1)
+                centralize_axis(ax, which="y", ref_value=1, padding=ypad)
             if draw_ratio_line:
                 ax.axhline(1, **self.config['ratio_line_styles'])
         elif mode == HistComparisonMode.DIFFERENCE:
             if do_centralize_axis:
-                centralize_axis(ax, which="y", ref_value=0)
+                centralize_axis(ax, which="y", ref_value=0, padding=ypad)
             if draw_ratio_line:
                 ax.axhline(0, **self.config['ratio_line_styles'])
         # set default ylabel if not given
@@ -292,26 +329,81 @@ class VariableDistributionPlot(AbstractPlot):
     
     def get_sample_data(self, samples:List[str],
                         column_name:str,
-                        rescale_by:Optional[float]=None,
+                        variable_scale:Optional[float]=None,
+                        weight_scale:Optional[float]=None,
                         weight_name:Optional[str]=None):
         df = pd.concat([self.data_map[sample] for sample in samples], ignore_index=True)
         x = df[column_name].values
-        if rescale_by is not None:
-            x = x * rescale_by
+        if variable_scale is not None:
+            x = x * variable_scale
         if weight_name is not None:
             weights = df[weight_name]
         else:
             weights = np.ones(x.shape)
+        if weight_scale is not None:
+            weights = weights * weight_scale            
         return x, weights
     
+    def draw_stacked(self, ax, plot_options:Dict,
+                     column_name:str, weight_name:Optional[str]=None,
+                     bins:Union[int, Sequence]=25,
+                     bin_range:Optional[Sequence]=None,
+                     normalize:bool=True,
+                     show_error:bool=False,
+                     variable_scale:Optional[float]=None):
+        stacked_data = {
+            'x'       : [],
+            'weights' : [],
+            'color'   : [],
+            'label'   : [],
+        }
+
+        stacked_styles = []
+        for target, options in plot_options.items():
+            samples, styles = options['samples'], options['styles']
+            label, color = styles['label'], styles['color']
+            weight_scale = options['weight_scale']
+            x, weights = self.get_sample_data(samples, column_name,
+                                              variable_scale=variable_scale,
+                                              weight_scale=weight_scale,
+                                              weight_name=weight_name)
+            stacked_data['x'].append(x)
+            stacked_data['weights'].append(weights)
+            stacked_data['color'].append(color)
+            stacked_data['label'].append(label)
+            stacked_styles.append(styles)
+        if normalize:
+            norm_factor = np.sum([np.sum(weights) for weights in stacked_data['weights']])
+            stacked_data['weights'] = [weights / norm_factor for weights in stacked_data['weights']]
+        stacked_styles = {k:v for k,v in stacked_styles[0].items() if k not in ['color', 'label']}
+        hist_y, bin_edges, handle = ax.hist(**stacked_data,
+                                            bins=bins,
+                                            range=bin_range,
+                                            stacked=True,
+                                            **stacked_styles)
+        for i, target in enumerate(plot_options):
+            self.update_legend_handles({target:handle[i]})
+        bin_edges = np.histogram_bin_edges(np.concatenate(stacked_data['x']).flatten(),
+                                           bins=bins, range=bin_range)
+        hist_data = get_stacked_hist_data(stacked_data['x'], stacked_data['weights'],
+                                          normalize=normalize,
+                                          bin_range=bin_range, bins=bins,
+                                          clip_weight=False,
+                                          xerr=show_error and self.config['show_xerr'],
+                                          yerr=show_error,
+                                          error_option='auto')
+        return bin_edges, hist_data
+            
     def draw(self, column_name:str, weight_name:Optional[str]=None,
              targets:Optional[List[str]]=None,
              xlabel:str="", ylabel:str="Fraction of Events / {bin_width:.2f}",
              bins:Union[int, Sequence]=25, bin_range:Optional[Sequence]=None,
              normalize:bool=True, show_error:bool=False, show_error_legend:bool=False,
              stacked:bool=False, xmin:Optional[float]=None, xmax:Optional[float]=None,
-             ypad:float=0.3, rescale_by:Optional[float]=None, logy:bool=False,
-             comparison_options:Optional[Union[Dict, List[Dict]]]=None):
+             ymin:Optional[float]=None, ymax:Optional[float]=None, ypad:float=0.3,
+             variable_scale:Optional[float]=None, logy:bool=False,
+             comparison_options:Optional[Union[Dict, List[Dict]]]=None,
+             legend_order:Optional[List[str]]=None):
         """
         
         Arguments:
@@ -345,21 +437,33 @@ class VariableDistributionPlot(AbstractPlot):
                 Minimum range of x-axis.
             xmax: (optional) float
                 Maximum range of x-axis.
+            ymin: (optional) float
+                Minimum range of y-axis.
+            ymax: (optional) float
+                Maximum range of y-axis.
             ypad: float, default = 0.4
-                Fraction of the y-axis that should be padded.
-            rescale_by: (optional) float
+                Fraction of the y-axis that should be padded. This options will be
+                ignored if ymax is set.
+            variable_scale: (optional) float
                 Rescale variable values by a factor.
             logy: bool, default = False
                 Use log scale for y-axis.
             comparison_options: (optional) dict or list of dict
                 One or multiple dictionaries containing instructions on
-                making comparison plots.                
+                making comparison plots.
+            legend_order: (optional) list of str
+                Order of legend labels. The same order as targets will be used by default.
         """
         plot_options = self.resolve_plot_options(self.plot_options, targets=targets)
         comparison_options = self.resolve_comparison_options(comparison_options,
                                                              plot_options)
-        plot_format  = PlotFormat.parse(self.config['plot_format'])
-        error_format = ErrorDisplayFormat.parse(self.config['error_format'])
+        if legend_order is not None:
+            self.legend_order = list(legend_order)
+        else:
+            self.legend_order = list(plot_options)
+        if show_error_legend and (not stacked):
+            self.legend_order.extend([f"{target}_error" for target in self.legend_order])
+                
         if comparison_options is not None:
             ax, ax_ratio = self.draw_frame(ratio_frames, logy=logy,
                                            **self.styles["ratio_frames"])
@@ -370,81 +474,73 @@ class VariableDistributionPlot(AbstractPlot):
                                 for sample in options['samples']]
             bin_range = self.deduce_bin_range(relevant_samples, column_name, rescale_by=rescale_by)
             self.stdout.info(f"INFO: Using deduced bin range ({bin_range[0]:.3f}, {bin_range[1]:.3f})")
+
+        binned_data   = {}
+        target_bin_edges = {}
+        
+        stacked_plot_options = {}
         if stacked:
-            if plot_format != PlotFormat.HIST:
-                raise RuntimeError('stacked plot is only available for hist format')
-            if show_error:
-                self.stdout.warning('WARNING: No error will be drawn for stacked plot')
-            stack_x = []
-            stack_weight = []
-            stack_color = []
-            stack_label = []
-            stack_styles = []
-            for target, options in plot_options.items():
-                samples, styles = options['samples'], options['styles']
-                label, color = styles['label'], styles['color']
-                x, weights = self.get_sample_data(samples, column_name,
-                                                  rescale_by=rescale_by,
-                                                  weight_name=weight_name)
-                stack_x.append(x)
-                stack_weight.append(weights)
-                stack_color.append(color)
-                stack_label.append(label)
-                stack_styles.append(styles)
-            if normalize:
-                norm_factor = np.sum([np.sum(weights) for weights in stack_weight])
-                stack_weight = [weights / norm_factor for weights in stack_weight]
-            styles = {k:v for k,v in stack_styles[0].items() if k not in ['color', 'label']}
-            hist_y, bin_edges, handle = ax.hist(stack_x, bins, range=bin_range,
-                                                weights=stack_weight,
-                                                color=stack_color,
-                                                label=stack_label,
-                                                stacked=True,
-                                                **styles)
-            binned_data = None
-            target_bin_edges = None
-            for i, target in enumerate(plot_options):
-                self.update_legend_handles({target:handle[i]})
-        else:
-            binned_data   = {}
-            target_bin_edges = {}
-            for target, options in plot_options.items():
-                samples, styles, error_styles = options['samples'], options['styles'], options['error_styles']
-                label = styles['label']
-                x, weights = self.get_sample_data(samples, column_name,
-                                                  rescale_by=rescale_by,
-                                                  weight_name=weight_name)
-                bin_edges = np.histogram_bin_edges(x, bins=bins, range=bin_range)
-                hist_data = get_hist_data(x, weights, normalize=normalize,
-                                          bin_range=bin_range, bins=bins,
-                                          clip_weight=False,
-                                          xerr=show_error and self.config['show_xerr'],
-                                          yerr=show_error,
-                                          error_option='auto')
-                binned_data[target] = hist_data
-                target_bin_edges[target] = bin_edges
-                if plot_format == PlotFormat.HIST:
-                    if normalize:
-                        weights /= weights.sum()
-                    hist_y, _, handle = ax.hist(x, bins, range=bin_range,
-                                                weights=weights, **styles)
-                    assert np.allclose(hist_data['y'], hist_y)
-                    _, error_handle = self.draw_binned_data(ax, hist_data,
-                                                            bin_edges=bin_edges,
-                                                            draw_data=False,
-                                                            draw_error=show_error,
-                                                            error_format=error_format,
-                                                            error_styles=error_styles)
-                elif plot_format == PlotFormat.ERRORBAR:
-                    handle, error_handle = self.draw_binned_data(ax, hist_data,
-                                                                 bin_edges=bin_edges,
-                                                                 styles=styles,
-                                                                 draw_error=show_error,
-                                                                 error_format=error_format,
-                                                                 error_styles=error_styles)
-                self.update_legend_handles({target:handle})
-                if error_handle is not None:
-                    self.update_legend_handles({f"{target}_error": error_handle})
+            stack_targets = [target for target, options in plot_options.items() if \
+                             options['plot_format'] == PlotFormat.HIST]
+            if not stack_targets:
+                raise RuntimeError('no histograms to be stacked')
+            for target in stack_targets:
+                options = plot_options.pop(target)
+                stack_index = options['stack_index']
+                if stack_index not in stacked_plot_options:
+                    stacked_plot_options[stack_index] = {}
+                stacked_plot_options[stack_index][target] = options
+            for stack_index, stacked_plot_options_i in stacked_plot_options.items():
+                bin_edges, hist_data = self.draw_stacked(ax, stacked_plot_options_i,
+                                                         column_name=column_name,
+                                                         weight_name=weight_name,
+                                                         bins=bins, bin_range=bin_range,
+                                                         normalize=normalize,
+                                                         variable_scale=variable_scale)
+                label = self.config['stacked_label'].format(index=stack_index)
+                binned_data[label] = hist_data
+                target_bin_edges[label] = bin_edges
+
+        for target, options in plot_options.items():
+            samples, styles, error_styles = options['samples'], options['styles'], options['error_styles']
+            label = styles['label']
+            weight_scale = options['weight_scale']
+            plot_format, error_format = options['plot_format'], options['error_format']
+            x, weights = self.get_sample_data(samples, column_name,
+                                              variable_scale=variable_scale,
+                                              weight_scale=weight_scale,
+                                              weight_name=weight_name)
+            bin_edges = np.histogram_bin_edges(x, bins=bins, range=bin_range)
+            hist_data = get_hist_data(x, weights, normalize=normalize,
+                                      bin_range=bin_range, bins=bins,
+                                      clip_weight=False,
+                                      xerr=show_error and self.config['show_xerr'],
+                                      yerr=show_error,
+                                      error_option='auto')
+            binned_data[target] = hist_data
+            target_bin_edges[target] = bin_edges
+            if plot_format == PlotFormat.HIST:
+                if normalize:
+                    weights /= weights.sum()
+                hist_y, _, handle = ax.hist(x, bins, range=bin_range,
+                                            weights=weights, **styles)
+                assert np.allclose(hist_data['y'], hist_y)
+                _, error_handle = self.draw_binned_data(ax, hist_data,
+                                                        bin_edges=bin_edges,
+                                                        draw_data=False,
+                                                        draw_error=show_error,
+                                                        error_format=error_format,
+                                                        error_styles=error_styles)
+            elif plot_format == PlotFormat.ERRORBAR:
+                handle, error_handle = self.draw_binned_data(ax, hist_data,
+                                                             bin_edges=bin_edges,
+                                                             styles=styles,
+                                                             draw_error=show_error,
+                                                             error_format=error_format,
+                                                             error_styles=error_styles)
+            self.update_legend_handles({target:handle})
+            if error_handle is not None:
+                self.update_legend_handles({f"{target}_error": error_handle})
                     
         # propagate bin width to ylabel if needed
         if isinstance(bins, int):
@@ -452,12 +548,8 @@ class VariableDistributionPlot(AbstractPlot):
             ylabel = ylabel.format(bin_width=bin_width)
         
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
-        self.set_axis_range(ax, xmin=xmin, xmax=xmax, ypad=ypad)
-        
-        if not self.legend_order:
-            self.legend_order = list(plot_options)
-            if show_error_legend and (not stacked):
-                self.legend_order.extend([f"{target}_error" for target in self.legend_order])
+        self.set_axis_range(ax, xmin=xmin, xmax=xmax,
+                            ymin=ymin, ymax=ymax, ypad=ypad)
                 
         if not self.is_single_data():
             handles, labels = self.get_legend_handles_labels()

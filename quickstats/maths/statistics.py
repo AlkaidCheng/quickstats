@@ -257,7 +257,8 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
     if weights is None:
         weights = np.ones(x.shape)
     else:
-        weights = np.array(weights)
+        # fix overflow bugs
+        weights = np.array(weights, dtype=float)
         
     if normalize:
         if clip_weight and (bin_range is not None):
@@ -269,7 +270,6 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
         norm_factor = 1
         
     bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range, weights=weights)
-        
     if evaluate_error:
         error_option = BinErrorOption.parse(error_option)
         if error_option == BinErrorOption.AUTO:

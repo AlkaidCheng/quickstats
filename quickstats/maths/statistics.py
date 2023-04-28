@@ -111,7 +111,8 @@ def get_poisson_interval(data:np.ndarray, n_sigma:float=1):
                 Number of sigma to use for the Poisson interval.
     """
     from quickstats.interface.root import TH1
-    return TH1.GetPoissonError(data, n_sigma)
+    result = TH1.GetPoissonError(data, n_sigma)
+    return result
 
 def get_counting_significance(s:float, b:float, sigma_b:float=0, leading_order:bool=False):
     """
@@ -350,7 +351,8 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
                                    error_option=error_option)
     x = bin_edge_to_bin_center(bin_edges)
     if xerr:
-        xerr = np.diff(bin_edges) / 2
+        # todo do not hard-code number of digits to keep
+        xerr = np.round(np.diff(bin_edges) / 2, 5)
     else:
         xerr = None
     hist_data = {
@@ -360,6 +362,28 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
         "yerr": yerr
     }
     return hist_data
+
+def get_stacked_hist_data(x:List[np.ndarray],
+                          weights:List[Optional[np.ndarray]]=None,
+                          bins:Union[int, Sequence]=10,
+                          bin_range:Optional[Sequence]=None,
+                          normalize:bool=True,
+                          clip_weight:bool=False,
+                          xerr:bool=True,
+                          yerr:bool=True,
+                          error_option:Union[BinErrorOption, str]="auto"):
+    x = np.concatenate(x)
+    if weights is not None:
+        weights = np.concatenate(weights)
+        assert x.shape == weights.shape
+    if bin_range is None:
+        bin_range = (np.min(x), np.max(x))
+    return get_hist_data(x=x, weights=weights,
+                         bins=bins, bin_range=bin_range,
+                         normalize=normalize,
+                         clip_weight=clip_weight,
+                         xerr=xerr, yerr=yerr,
+                         error_option=error_option)
 
 def get_sumw2(weights:np.ndarray):
     return np.sqrt(np.sum(weights ** 2))
@@ -459,7 +483,7 @@ def get_hist_comparison_data(reference_data, target_data,
     if not np.allclose(target_data['x'], reference_data['x']):
         raise RuntimeError("cannot compare two distributions with different binnings")
     comparison_data = {}
-    comparison_data['x']    = reference_data['x']
+    comparison_data['x'] = reference_data['x']
     source_data = {}
     all_zero = {}
     # fill zero error if not given
@@ -491,17 +515,29 @@ def get_hist_comparison_data(reference_data, target_data,
         allclose = np.allclose(source_data['reference']['xerr'],
                                source_data['target']['xerr'])
     if not allclose:
-        raise RuntimeError('xerr of the reference and target distributions must match')
+        if (all_zero['reference']['xerr'] or all_zero['target']['xerr']):
+            if not all_zero['reference']['xerr']:
+                comparison_xerr = source_data['reference']['xerr']
+            else:
+                comparison_xerr = source_data['target']['xerr']
+        else:
+            raise RuntimeError('xerr of the reference and target distributions must match')
+    else:
+        comparison_xerr = source_data['reference']['xerr']
     
     if not (all_zero['reference']['xerr'] and all_zero['target']['xerr']):
-        comparison_data['xerr'] = source_data['reference']['xerr']
+        comparison_data['xerr'] = comparison_xerr
     else:
         comparison_data['xerr'] = np.zeros(comparison_data['x'].shape)
+        
+    if mode == HistComparisonMode.RATIO:
+        comparison_data['y'] = safe_div(target_data['y'], reference_data['y'], True)
+    elif mode == HistComparisonMode.DIFFERENCE:
+        comparison_data['y'] = target_data['y'] - reference_data['y']
     
-    if not (all_zero['reference']['xerr'] and all_zero['target']['xerr']):
+    if not (all_zero['reference']['yerr'] and all_zero['target']['yerr']):
         yerr_ref, yerr_tgt = source_data['reference']['yerr'], source_data['target']['yerr']
         if mode == HistComparisonMode.RATIO:
-            comparison_data['y'] = safe_div(target_data['y'], reference_data['y'], True)
             if isinstance(yerr_ref, tuple):
                 errlo = np.sqrt(safe_div(yerr_ref[0], reference_data['y'], True)**2 + 
                                 safe_div(yerr_tgt[0], target_data['y'], True)**2)
@@ -512,7 +548,6 @@ def get_hist_comparison_data(reference_data, target_data,
                 comparison_data['yerr'] = np.sqrt(safe_div(yerr_ref, reference_data['y'], True)**2 + 
                                                   safe_div(yerr_tgt, target_data['y'], True)**2)
         elif mode == HistComparisonMode.DIFFERENCE:
-            comparison_data['y'] = target_data['y'] - reference_data['y']
             if isinstance(yerr_ref, tuple):
                 errlo = np.sqrt(yerr_ref[0]**2 + yerr_tgt[0]**2)
                 errhi = np.sqrt(yerr_ref[1]**2 + yerr_tgt[1]**2)

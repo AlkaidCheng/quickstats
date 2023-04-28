@@ -233,8 +233,6 @@ class AbstractPlot(AbstractObject):
         if xmax is not None:
             xlim[1] = xmax
         if ypad is not None:
-            if (ymax is not None):
-                raise ValueError('can not use both "ypad" and "ymax" when setting axis range')
             if ypad < 0 or ypad > 1:
                 raise ValueError('"ypad" must be between 0 and 1')
             ylim[1] = ylim[1] / (1 - ypad)
@@ -269,6 +267,7 @@ class AbstractPlot(AbstractObject):
         xerr, yerr = data.get('xerr', 0), data.get('yerr', 0)
         
         if draw_data:
+            styles = combine_dict(self.styles['errorbar'], styles)
             if plot_format == PlotFormat.ERRORBAR:
                 if (not draw_error) or (error_format != ErrorDisplayFormat.ERRORBAR):
                     handle = ax.errorbar(x, y, **styles)

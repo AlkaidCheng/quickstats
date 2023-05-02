@@ -233,15 +233,6 @@ class AnalysisObject(AbstractObject):
         self.minimizer.nll_commands.pop("SplitRange", None)
         self.stdout.info("INFO: Blind range removed from list of  NLL commands. NLL is reset.")
         self._use_blind_range = False
-        
-    def load_snapshot(self, snapshot_name:Optional[str]=None):
-        if snapshot_name is not None:
-            snapshot = self.model.workspace.getSnapshot(snapshot_name)
-            if (not snapshot) and ('0x(nil)' in snapshot.__repr__()):
-                self.stdout.warning(f'WARNING: Snapshot "{snapshot_name}" does not exist.')
-            else:
-                self.model.workspace.loadSnapshot(snapshot_name)
-                self.stdout.debug(f'DEBUG: Loaded snapshot "{snapshot_name}"')
                 
     def restore_snapshot(self):
         self.load_snapshot(self.kCurrentSnapshotName)
@@ -251,20 +242,15 @@ class AnalysisObject(AbstractObject):
     
     def save_snapshot(self, snapshot_name:Optional[str]=None, 
                       variables:Optional[Union[ROOT.RooArgSet, str, WSArgument]]=None):
-        if snapshot_name is not None:
-            if variables is None:
-                self.model.workspace.saveSnapshot(snapshot_name, self.model.workspace.allVars())
-            else:
-                if isinstance(variables, (str, WSArgument)):
-                    variables = self.get_variables(variables)
-                self.model.workspace.saveSnapshot(snapshot_name, variables)
-            self.stdout.debug(f'DEBUG: Saved snapshot "{snapshot_name}"')
+        self.model.save_snapshot(snapshot_name, variables=variables)
+        
+    def load_snapshot(self, snapshot_name:Optional[str]=None):
+        self.model.load_snapshot(snapshot_name)
         
     def save(self, filename:str, recreate:bool=True, rebuild:bool=True):
         self.model.save(filename, recreate=recreate, rebuild=rebuild)
         self.stdout.info(f'INFO: Saved workspace file as "{filename}"')
-        
-        
+                
     def decompose_nll(self, fmt:str="pandas"):
         from quickstats.utils.roofit_utils import decompose_nll
         if not self.minimizer.nll:

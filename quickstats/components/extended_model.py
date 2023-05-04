@@ -1943,7 +1943,7 @@ class ExtendedModel(AbstractObject):
             if (not snapshot) and ('0x(nil)' in snapshot.__repr__()):
                 self.stdout.warning(f'WARNING: Snapshot "{snapshot_name}" does not exist.')
             else:
-                self.model.workspace.loadSnapshot(snapshot_name)
+                self.workspace.loadSnapshot(snapshot_name)
                 self.stdout.debug(f'DEBUG: Loaded snapshot "{snapshot_name}"')
                 
     def save_snapshot(self, snapshot_name:Optional[str]=None, 

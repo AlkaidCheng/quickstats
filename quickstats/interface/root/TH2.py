@@ -1,12 +1,20 @@
 import array
 import numpy as np
 
+from quickstats import semistaticmethod
 from quickstats.interface.root import TObject, TArrayData
 from quickstats.interface.cppyy.vectorize import c_array_to_np_array
 
 class TH2(TObject):
     
+    DTYPE_MAP = {
+        "TH2I": "int",
+        "TH2F": "float",
+        "TH2D": "double"
+    }
+    
     def __init__(self, h:"ROOT.TH2", underflow_bin:bool=False, overflow_bin:bool=False):
+        import ROOT
         dtype_map = {
             ROOT.TH2I: "int",
             ROOT.TH2F: "float",
@@ -97,12 +105,12 @@ class TH2(TObject):
     def GetYBinLowEdgeArray(h:"ROOT.TH2", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
         return TH2.GetAxisBinLowEdgeArray(h.GetYaxis(), dtype, underflow_bin, overflow_bin)
     
-    @staticmethod
-    def correlationHist_to_dataframe(h:"ROOT.TH2"):
-        dtype = TH2.DTYPE_MAP.get(type(h), "double")
-        data = TH2.GetBinContentArray(h, dtype)
-        xlabels = TH2.GetXLabelArray(h)
-        ylabels = TH2.GetYLabelArray(h)
+    @semistaticmethod
+    def correlationHist_to_dataframe(self, h:"ROOT.TH2"):
+        dtype = self.DTYPE_MAP.get(h.ClassName(), "double")
+        data = self.GetBinContentArray(h, dtype)
+        xlabels = self.GetXLabelArray(h)
+        ylabels = self.GetYLabelArray(h)
         if not np.array_equal(xlabels, ylabels):
             raise RuntimeError("invalid correlation histogram: labels along x-axis and y-axis do not match")
         if (data.shape[0] != len(xlabels)) or (data.shape[1] != len(ylabels)):
@@ -113,4 +121,5 @@ class TH2(TObject):
         import pandas as pd
         df = pd.DataFrame(_data)
         df.index = ylabels[::-1]
+        df = df.loc[df.index[::-1]]
         return df

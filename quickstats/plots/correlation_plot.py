@@ -39,12 +39,12 @@ class CorrelationPlot():
     def draw(self, cmap:str='seismic', xlabel_rotation:float=90, ylabel_rotation:float=0, label_size:float=25,
               figscale:int=1, show_values:bool=True, value_color:str="black", value_size=16, value_precision:int=2,
               gridline:Optional[str]="--", gridcolor:str="black", xlabelpad:Optional[float]=None,
-              ylabelpad:Optional[float]=None):
+              ylabelpad:Optional[float]=None, vmin:float=-1, vmax:float=1):
         plt.clf()
         size = len(self.data)
         figsize = size * figscale
         fig, ax = plt.subplots(nrows=1, ncols=1, figsize=(figsize, figsize), facecolor= "#FFFFFF", dpi=72)
-        ax.matshow(self.data, cmap=cmap, vmin=-1, vmax=1)
+        ax.matshow(self.data, cmap=cmap, vmin=vmin, vmax=vmax)
         ticks = np.arange(0, len(self.data), 1)
         ax.set_xticks(ticks)
         ax.set_yticks(ticks)

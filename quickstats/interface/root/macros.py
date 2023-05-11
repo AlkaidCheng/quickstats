@@ -236,7 +236,6 @@ ROOT_MACROS = \
             const size_t n_entries = dataset->numEntries();
             const size_t n_obs = observables->size();
             DatasetStruct result(n_entries, n_obs);
-            TIterator* iter(observables->createIterator());
             RooRealVar* obs;
             for (size_t i = 0; i < n_entries; i++){
                 dataset->get(i);
@@ -253,7 +252,6 @@ ROOT_MACROS = \
             const size_t n_entries = dataset->numEntries();
             const size_t n_obs = observables->size();
             DatasetStruct result(n_entries, n_obs);
-            TIterator* iter(observables->createIterator());
             RooRealVar* obs;
             for (size_t i = 0; i < n_entries; i++){
                 dataset->get(i);
@@ -411,6 +409,37 @@ ROOT_MACROS = \
             }
             RooCurve *errorBand = centralCurve->makeErrorBand(variations, Z);
             return errorBand;
+        }
+        
+        void GetProdPdfBaseComponents(RooProdPdf* pdf, RooArgSet* components){
+            RooArgList pdfList = pdf->pdfList();
+            if (pdfList.getSize() == 1){
+                components->add(pdfList);
+            }
+            else{
+                std::unique_ptr<TIterator> iter(pdfList.createIterator());
+                RooAbsArg* component;
+                while ((component = (RooAbsArg *)iter->Next())){
+                    if ((std::string) component->ClassName() == "RooProdPdf"){
+                        RooProdPdf *thisPdf = dynamic_cast<RooProdPdf *>(component);
+                        if (thisPdf)
+                            GetProdPdfBaseComponents(thisPdf, components);
+                    }
+                    else{
+                        components->add(*component);
+                    }
+                }
+                iter = NULL;
+            }
+        }
+        
+        RooArgSet SelectConstantArgs(RooArgSet* args, bool isConstant=true){
+            RooArgSet result;
+            const size_t n_args = args->size();
+            for (size_t i = 0; i < n_args; i++)
+                if (((RooRealVar*)(*args)[i])->isConstant() == isConstant)
+                    result.add(*((*args)[i]));
+            return result;
         }
         
         #if ROOT_VERSION_CODE >= ROOT_VERSION(6,26,0)

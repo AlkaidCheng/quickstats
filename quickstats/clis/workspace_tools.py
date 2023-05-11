@@ -247,5 +247,38 @@ def combine_ws(**kwargs):
                                        save_rename_ws=save_rename_ws,
                                        save_combine_ws=save_combine_ws,
                                        save_final_ws=True,
-                                       import_class_code=import_class_code)    
+                                       import_class_code=import_class_code)
     
+    
+@click.command(name='decompose_ws')
+@click.option('-i', '--infile', required=True, 
+              help='Path to the input workspace file')
+@click.option('-o', '--outfile', required=True, 
+              help='Path to the output workspace file')
+@click.option('--import-class-code/--no-import-class-code', 'import_class_code',
+              default=True, show_default=True,
+              help='Import class code')
+@click.option('-c', '--category_expr', default='*', show_default=True,
+              help='Categories to keep in the decomposed workspace (separated by commas). '
+              'Both category index and category label can be used. Category index can be '
+              'a single number or a range "<min_index>-<max_index>. Wildcard is supported '
+              'for category labels.')
+@click.option('-v', '--verbosity',  default="INFO", show_default=True,
+              help='verbosity level ("DEBUG", "INFO", "WARNING", "ERROR")')
+@click.option('--snapshots', 'snapshots_to_save', default=None, show_default=True,
+              help='Snapshots to save (separated by commas)'
+              'By default, all existing snapshots will be saved')
+@click.option('--rebuild-nuis/--no-rebuild-nuis', default=False, show_default=True,
+              help='Whether to rebuild the nuisance parameter set')
+@click.option('--rebuild-pdf/--no-rebuild-pdf', default=False, show_default=True,
+              help='Whether to rebuild category pdfs')
+def decompose_ws(**kwargs):
+    """
+    Decompose workspace into subcategories.
+    """
+    init_kwargs = {}
+    for key in ['verbosity']:
+        init_kwargs[key] = kwargs.pop(key)
+    from quickstats.components.workspaces import WSDecomposer
+    decomposer = WSDecomposer(**init_kwargs)
+    decomposer.create_decomposed_workspace(**kwargs)

@@ -396,8 +396,8 @@ class AsymptoticCLs(AnalysisObject):
                 self.summary[summary_label] = summary
             else:
                 self.summary[summary_label].update(summary)
-        self.stdout.info('Found limit for nll {}: {}'.format(nll_name, mu_guess))
-        self.stdout.info('Finished in {} itreations'.format(n_iter))
+        self.stdout.info(f'Found limit for nll {nll_name}: {mu_guess}')
+        self.stdout.info(f'Finished in {n_iter} itreations')
         return mu_guess
     
     @staticmethod
@@ -582,7 +582,6 @@ class AsymptoticCLs(AnalysisObject):
         # relax the range for observed limit
         if not self.adjust_fit_range:
             self.poi.setRange(poi_range_tmp[0], poi_range_tmp[1])
-
         obs_limit = 0 if self.do_blind else self.get_limit(obs_nll, med_limit, 'obs')
         limits['obs'] = obs_limit
         

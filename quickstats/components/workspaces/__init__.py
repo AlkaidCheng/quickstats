@@ -9,3 +9,4 @@ from .xml_ws_builder_v2 import XMLWSBuilder
 from .xml_ws_modifier import XMLWSModifier
 from .xml_ws_combiner import XMLWSCombiner
 from .ws_comparer import WSComparer, ComparisonData, WSItemType
+from .ws_decomposer import WSDecomposer

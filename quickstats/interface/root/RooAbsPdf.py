@@ -138,4 +138,52 @@ class RooAbsPdf:
             'errorhi': errorband_curve.GetPointY(1) - central_curve.GetPointY(0)
         }
         return result
-        
+    
+    @staticmethod
+    def get_pdf_map(pdf_dict:Dict):
+        import ROOT
+        pdf_map = ROOT.std.map('string, RooAbsPdf*')()
+        pdf_map.keepalive = list()
+        for c, d in pdf_dict.items():
+            pdf_map.keepalive.append(d)
+            pdf_map.insert(pdf_map.begin(), ROOT.std.pair("const string, RooAbsPdf*")(c, d))
+        return pdf_map
+    
+    @semistaticmethod
+    def build_simultaneous_pdf(self, pdfs:Union["RooAbsPdf", List["RooAbsPdf"]],
+                               pdf_name:str="simPdf",
+                               cat_name:str="indexCat"):
+        import ROOT
+        category = ROOT.RooCategory(cat_name, cat_name)
+        sim_pdf = ROOT.RooSimultaneous(pdf_name, pdf_name, category)
+        if not isinstance(pdfs, list):
+            pdfs = [pdfs]
+        for pdf in pdfs:
+            category_name = pdf.GetName()
+            category.defineType(category_name)
+            sim_pdf.addPdf(pdf, category_name)
+        ROOT.SetOwnership(category, False)
+        return sim_pdf
+
+    @semistaticmethod
+    def remove_disconnected_components(self, pdf:"ROOT.RooProdPdf",
+                                       data:"ROOT.RooDataSet",
+                                       pdf_name:Optional[str]=None,
+                                       pdf_title:Optional[str]=None):
+        assert pdf.ClassName() == "RooProdPdf"
+        pdf_parameters = pdf.getParameters(data)
+        data_parameters = data.get()
+        constraints = pdf.getAllConstraints(data_parameters, pdf_parameters, True)
+        disconnected_constraints = pdf.getAllConstraints(data_parameters, pdf_parameters, False)
+        disconnected_constraints.remove(constraints)
+        import ROOT
+        base_components = ROOT.RooArgSet()
+        ROOT.RFUtils.GetProdPdfBaseComponents(pdf, base_components)
+        # remove disconnected pdfs
+        base_components.remove(disconnected_constraints)
+        if pdf_name is None:
+            pdf_name = pdf.GetName()
+        if pdf_title is None:
+            pdf_title = pdf.GetTitle()
+        new_pdf = ROOT.RooProdPdf(pdf_name, pdf_title, base_components)
+        return new_pdf

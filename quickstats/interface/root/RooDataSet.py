@@ -874,7 +874,38 @@ class RooDataSet(AbstractObject):
         dataset.get().first().SetName(observable.GetName())
         return dataset
     
-    
+    def filter_categories(self, categories:List[str]):
+        cat_indices = []
+        excluded_categories = []
+        excluded_obs  = []
+        for category in categories:
+            if category not in self.category_map:
+                raise ValueError(f'dataset does not contain the category "{category}"')
+            cat_index = self.category_map[category]['category_index']
+            cat_indices.append(cat_index)
+        for category in self.category_map:
+            if category not in categories:
+                excluded_categories.append(category)
+                obs_label = self.category_map[category]['observable']
+                excluded_obs.append(obs_label)
+        cat_column = self.category.name
+        mask = np.isin(self.data[cat_column], cat_indices)
+        # clean up observable and category information
+        for key in self.data:
+            self.data[key] = self.data[key][mask]
+        self.observables = [obs for obs in self.observables if obs.name not in excluded_obs]       
+        for category in excluded_categories:
+            self.category_map.pop(category)
+        self.category.category_labels = list(categories)
+        # reset category index
+        index_map = {}
+        for new_index, category in enumerate(categories):
+            old_index = self.category_map[category]['category_index']
+            index_map[old_index] = new_index
+            self.category_map[category]['category_index'] = new_index
+        self.data[cat_column] = np.vectorize(index_map.get)(self.data[cat_column])
+        
+            
     def generate_toy_dataset(self, n_toys:int=1,
                              seed:Optional[int]=None,
                              event_seed:Optional[Dict]=None,

@@ -6,12 +6,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from quickstats.utils.common_utils import combine_dict
+
 STYLES = {
     "default": {
         'cmap': 'seismic',
         'value_color': 'black'
     },
-    "viridis":{
+    "viridis": {
         'cmap': 'viridis',
         'value_color': 'black'
     }
@@ -19,9 +21,10 @@ STYLES = {
 
 class CorrelationPlot():
     
-    def __init__(self, data:pd.DataFrame):
+    def __init__(self, data:pd.DataFrame, label_map:Optional[Dict]=None):
         
         self.data = data
+        self.label_map = label_map
         
     @staticmethod
     def parse_style(style:Optional[str]=None):
@@ -39,20 +42,27 @@ class CorrelationPlot():
     def draw(self, cmap:str='seismic', xlabel_rotation:float=90, ylabel_rotation:float=0, label_size:float=25,
               figscale:int=1, show_values:bool=True, value_color:str="black", value_size=16, value_precision:int=2,
               gridline:Optional[str]="--", gridcolor:str="black", xlabelpad:Optional[float]=None,
-              ylabelpad:Optional[float]=None):
+              ylabelpad:Optional[float]=None, vmin:float=-1, vmax:float=1):
+        if self.label_map is None:
+            label_map = {}
+        else:
+            label_map = combine_dict(self.label_map)
         plt.clf()
-        size = len(self.data)
+        size = np.max([len(self.data.columns), len(self.data.index)])
         figsize = size * figscale
         fig, ax = plt.subplots(nrows=1, ncols=1, figsize=(figsize, figsize), facecolor= "#FFFFFF", dpi=72)
-        ax.matshow(self.data, cmap=cmap, vmin=-1, vmax=1)
-        ticks = np.arange(0, len(self.data), 1)
-        ax.set_xticks(ticks)
-        ax.set_yticks(ticks)
-        ax.set_xticklabels(self.data.columns, rotation=xlabel_rotation,
+        ax.matshow(self.data, cmap=cmap, vmin=vmin, vmax=vmax)
+        xticks = np.arange(0, len(self.data.columns), 1)
+        yticks = np.arange(0, len(self.data.index), 1)
+        ax.set_xticks(xticks)
+        ax.set_yticks(yticks)
+        ax.set_xticklabels([label_map.get(label, label) for label in self.data.columns],
+                           rotation=xlabel_rotation,
                            fontsize=label_size)
         if xlabelpad is not None:
             ax.tick_params(axis='x', which='major', pad=xlabelpad)
-        ax.set_yticklabels(self.data.index, rotation=ylabel_rotation,
+        ax.set_yticklabels([label_map.get(label, label) for label in self.data.index],
+                           rotation=ylabel_rotation,
                            fontsize=label_size)
         if ylabelpad is not None:
             ax.tick_params(axis='y', which='major', pad=ylabelpad)
@@ -62,8 +72,9 @@ class CorrelationPlot():
             for (i, j), z in np.ndenumerate(self.data.values):
                 ax.text(j, i, fmt_str.format(z), ha='center', va='center', color=value_color, fontsize=value_size)
         if gridline:
-            for i in range(len(ticks) - 1):
+            for i in range(len(yticks) - 1):
                 ax.axhline(i + 0.5, linestyle=gridline, color=gridcolor)
+            for i in range(len(xticks) - 1):
                 ax.axvline(i + 0.5, linestyle=gridline, color=gridcolor)
         return ax
     

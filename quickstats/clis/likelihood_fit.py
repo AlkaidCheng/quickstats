@@ -279,7 +279,7 @@ def np_correlation(**kwargs):
         selected = filter_by_wildcards(labels, _kwargs['select'])
         selected = filter_by_wildcards(selected, _kwargs['remove'], exclusion=True)
         to_drop = list(set(labels) - set(selected))
-        df = df.drop(to_drop, axis=0).drop(to_drop, axis=1)
+        df = df.drop(to_drop, axis=0).drop(to_drop, axis=1).transpose()
         if _kwargs['save_json']:
             data = df.to_dict()
             outname = basename + ".json"

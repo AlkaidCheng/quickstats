@@ -1,6 +1,6 @@
 ###############################################################################
 ### This is a reimplementation of workspaceCombiner library in python
-### original author: Hongtao Yang
+### original author: Hongtao Yang, Haoshuang Ji
 ###############################################################################
 import os
 import re

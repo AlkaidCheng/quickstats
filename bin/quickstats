@@ -11,7 +11,7 @@ from quickstats.clis.limit_setting import limit_scan
 from quickstats.clis.processor_cli import process_rfile
 from quickstats.clis.likelihood_scan import likelihood_scan
 from quickstats.clis.likelihood_fit import likelihood_fit, np_correlation
-from quickstats.clis.workspace_tools import build_xml_ws, modify_ws, compare_ws, combine_ws
+from quickstats.clis.workspace_tools import build_xml_ws, modify_ws, compare_ws, combine_ws, decompose_ws
 
 @click.group()
 def cli():
@@ -40,4 +40,5 @@ if __name__ == "__main__":
     cli.add_command(modify_ws)
     cli.add_command(compare_ws)
     cli.add_command(combine_ws)
+    cli.add_command(decompose_ws)
     cli()

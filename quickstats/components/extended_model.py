@@ -1627,7 +1627,6 @@ class ExtendedModel(AbstractObject):
             category_map['all_cat'] = ''
             binnings['all_cat'] = combine_dict(binnings[categories[0]])
         
-        categories = list(collected_distributions)
         for i, category in enumerate(categories):
             obs_name = category_map[category]['observable']
             if discriminant is None:
@@ -1936,3 +1935,24 @@ class ExtendedModel(AbstractObject):
                                                                    range[0], range[1],
                                                                    normalize=normalize)
         return expected_events
+    
+    
+    def load_snapshot(self, snapshot_name:Optional[str]=None):
+        if snapshot_name is not None:
+            snapshot = self.workspace.getSnapshot(snapshot_name)
+            if (not snapshot) and ('0x(nil)' in snapshot.__repr__()):
+                self.stdout.warning(f'WARNING: Snapshot "{snapshot_name}" does not exist.')
+            else:
+                self.workspace.loadSnapshot(snapshot_name)
+                self.stdout.debug(f'DEBUG: Loaded snapshot "{snapshot_name}"')
+                
+    def save_snapshot(self, snapshot_name:Optional[str]=None, 
+                      variables:Optional[Union[ROOT.RooArgSet, str, WSArgument]]=None):
+        if snapshot_name is not None:
+            if variables is None:
+                self.workspace.saveSnapshot(snapshot_name, self.workspace.allVars())
+            else:
+                if isinstance(variables, (str, WSArgument)):
+                    variables = self.get_variables(variables)
+                self.workspace.saveSnapshot(snapshot_name, variables)
+            self.stdout.debug(f'DEBUG: Saved snapshot "{snapshot_name}"')

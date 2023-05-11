@@ -61,7 +61,7 @@ class RooRealVar:
             self.range = [_range[0], _range[1]]
             named_ranges = {}
             for name in obj.getBinningNames():
-                if str(name) == "":
+                if str(name) in ["", "cache"]:
                     continue
                 _range = obj.getRange(name)
                 named_ranges[name] = [_range[0], _range[1]]

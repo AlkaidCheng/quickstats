@@ -15,6 +15,7 @@ from quickstats.utils.root_utils import declare_expression, close_all_root_files
 
 class RooProcessor(AbstractObject):
     def __init__(self, config_path:Optional[str]=None,
+                 config_text:Optional[str]=None,
                  flags:Optional[List[str]]=None,
                  multithread:bool=True,
                  cache:bool=False,
@@ -40,7 +41,9 @@ class RooProcessor(AbstractObject):
             ROOT.EnableImplicitMT()
         
         if config_path is not None:
-            self.load_config(config_path)
+            self.load_config(config_path=config_path)
+        elif config_text is not None:
+            self.load_config(config_text=config_text)
             
     def set_cache(self, cache:bool=True):
         self.cache = cache
@@ -49,8 +52,14 @@ class RooProcessor(AbstractObject):
         for name, definition in BUILTIN_METHODS.items():
             declare_expression(definition, name)
     
-    def load_config(self, config_path:Optional[str]=None):
-        action_tree = RooConfigParser.parse_file(config_path)
+    def load_config(self, config_path:Optional[str]=None,
+                    config_text:Optional[str]=None):
+        if config_path is not None:
+            action_tree = RooConfigParser.parse_file(config_path)
+        elif config_text is not None:
+            action_tree = RooConfigParser.parse_text(config_text)
+        else:
+            raise RuntimeError('missing config input')
         action_tree.construct_actions()
         if not action_tree.root_node.has_child:
             raise RuntimeError("no actions found in the process card")

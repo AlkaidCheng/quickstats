@@ -73,7 +73,7 @@ class XMLWSBase(AbstractObject):
         self.path_manager = PathManager(self.basedir)
         if unlimited_stack:
             set_unlimited_stacksize()
-            self.stdout.info("INFO: Set stack size to unlimited")
+            self.stdout.info("[INFO] Set stack size to unlimited")
         self.suppress_roofit_message()
         self.custom_classes = {}
 
@@ -82,7 +82,7 @@ class XMLWSBase(AbstractObject):
         for extension in extensions:
             result = load_macro(extension)
             if (result is not None) and hasattr(ROOT, extension):
-                self.stdout.info(f'INFO: Loaded extension module "{extension}"')
+                self.stdout.info(f'[INFO] Loaded extension module "{extension}"')
             try:
                 cls = get_macro_TClass(extension)
             except:
@@ -242,7 +242,7 @@ class XMLWSBase(AbstractObject):
             ws.addClassDeclImportDir(macro_dir)
             ws.addClassImplImportDir(macro_dir)
             ws.importClassCode(cls)
-            self.stdout.info(f"INFO: Imported class code for \"{cls.GetName()}\".")
+            self.stdout.info(f"[INFO] Imported class code for \"{cls.GetName()}\".")
         #ws.importClassCode()    
     
     def _generate_asimov(self, ws:ROOT.RooWorkspace, asimov_definitions:List, data_name:str,

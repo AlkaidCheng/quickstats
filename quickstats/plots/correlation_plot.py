@@ -21,10 +21,22 @@ STYLES = {
 
 class CorrelationPlot():
     
-    def __init__(self, data:pd.DataFrame, label_map:Optional[Dict]=None):
+    CONFIG = {
+        'cax_kwargs': {
+            'position': 'right',
+            'size': '5%',
+            'pad' : 0.05
+        },
+        'colorbar_kwargs': {
+        }
+    }
+    
+    def __init__(self, data:pd.DataFrame, label_map:Optional[Dict]=None,
+                 config:Optional[Dict]=None):
         
         self.data = data
         self.label_map = label_map
+        self.config = combine_dict(self.CONFIG, config)
         
     @staticmethod
     def parse_style(style:Optional[str]=None):
@@ -43,7 +55,7 @@ class CorrelationPlot():
              figscale:int=1, show_values:bool=True, value_color:str="black", value_size=16, value_precision:int=2,
              gridline:Optional[str]="--", gridcolor:str="black", xlabelpad:Optional[float]=None,
              ylabelpad:Optional[float]=None, vmin:float=-1, vmax:float=1,
-             draw_colorbar:bool=False, colorbar_kwargs:Optional[Dict]=None):
+             draw_colorbar:bool=False):
         if self.label_map is None:
             label_map = {}
         else:
@@ -55,9 +67,10 @@ class CorrelationPlot():
         handle = ax.matshow(self.data, cmap=cmap, vmin=vmin, vmax=vmax)
         if draw_colorbar:
             figure = plt.gcf()
-            if colorbar_kwargs is None:
-                colorbar_kwargs = {}
-            figure.colorbar(handle, **colorbar_kwargs)
+            from mpl_toolkits.axes_grid1 import make_axes_locatable
+            divider = make_axes_locatable(ax)
+            cax = divider.append_axes(**self.config['cax_kwargs'])
+            figure.colorbar(handle, cax=cax, **self.config['colorbar_kwargs'])
         xticks = np.arange(0, len(self.data.columns), 1)
         yticks = np.arange(0, len(self.data.index), 1)
         ax.set_xticks(xticks)

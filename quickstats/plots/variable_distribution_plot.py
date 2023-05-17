@@ -309,14 +309,14 @@ class VariableDistributionPlot(AbstractPlot):
         return handle, error_handle
     
     def deduce_bin_range(self, samples:List[str], column_name:str,
-                         rescale_by:Optional[float]=None):
+                         variable_scale:Optional[float]=None):
         xmin = None
         xmax = None
         for sample in samples:
             df = self.data_map[sample]
             x = df[column_name].values
-            if rescale_by is not None:
-                x = x * rescale_by
+            if variable_scale is not None:
+                x = x * variable_scale
             if xmin is None:
                 xmin = np.min(x)
             else:
@@ -472,7 +472,7 @@ class VariableDistributionPlot(AbstractPlot):
         if bin_range is None:
             relevant_samples = [sample for options in plot_options.values() \
                                 for sample in options['samples']]
-            bin_range = self.deduce_bin_range(relevant_samples, column_name, rescale_by=rescale_by)
+            bin_range = self.deduce_bin_range(relevant_samples, column_name, variable_scale=variable_scale)
             self.stdout.info(f"INFO: Using deduced bin range ({bin_range[0]:.3f}, {bin_range[1]:.3f})")
 
         binned_data   = {}

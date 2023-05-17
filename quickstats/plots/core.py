@@ -101,12 +101,12 @@ def register_cmaps(listed_colors:Dict[str, List[str]]):
         register_cmap(name=name, cmap=cmap, override_builtin=True)
         
 def get_cmap(source:Optional[Union[List, str]], name:Optional[str]="from_list", size:Optional[int]=None, resample:bool=True):
-    from matplotlib.colors import ListedColormap
+    from matplotlib.colors import ListedColormap, LinearSegmentedColormap
     if isinstance(source, str):
         from matplotlib.cm import get_cmap as gcm
         cmap = gcm(source)
         return get_cmap(cmap, size=size, resample=resample)
-    elif isinstance(source, ListedColormap):
+    elif isinstance(source, (ListedColormap, LinearSegmentedColormap)):
         if size is None:
             return source
         if resample or (size >= source.N):

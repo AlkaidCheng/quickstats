@@ -43,7 +43,7 @@ class CorrelationPlot():
              figscale:int=1, show_values:bool=True, value_color:str="black", value_size=16, value_precision:int=2,
              gridline:Optional[str]="--", gridcolor:str="black", xlabelpad:Optional[float]=None,
              ylabelpad:Optional[float]=None, vmin:float=-1, vmax:float=1,
-             draw_colorbar:bool=True):
+             draw_colorbar:bool=False, colorbar_kwargs:Optional[Dict]=None):
         if self.label_map is None:
             label_map = {}
         else:
@@ -55,7 +55,9 @@ class CorrelationPlot():
         handle = ax.matshow(self.data, cmap=cmap, vmin=vmin, vmax=vmax)
         if draw_colorbar:
             figure = plt.gcf()
-            figure.colorbar(handle)
+            if colorbar_kwargs is None:
+                colorbar_kwargs = {}
+            figure.colorbar(handle, **colorbar_kwargs)
         xticks = np.arange(0, len(self.data.columns), 1)
         yticks = np.arange(0, len(self.data.index), 1)
         ax.set_xticks(xticks)

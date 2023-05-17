@@ -54,8 +54,10 @@ class CorrelationPlot():
     def draw(self, cmap:str='seismic', xlabel_rotation:float=90, ylabel_rotation:float=0, label_size:float=25,
              figscale:int=1, show_values:bool=True, value_color:str="black", value_size=16, value_precision:int=2,
              gridline:Optional[str]="--", gridcolor:str="black", xlabelpad:Optional[float]=None,
-             ylabelpad:Optional[float]=None, vmin:float=-1, vmax:float=1,
+             ylabelpad:Optional[float]=None, vmin:float=-1, vmax:float=1, norm:Optional=None,
              draw_colorbar:bool=False):
+        if norm is not None:
+            vmin, vmax = None, None
         if self.label_map is None:
             label_map = {}
         else:
@@ -64,7 +66,7 @@ class CorrelationPlot():
         size = np.max([len(self.data.columns), len(self.data.index)])
         figsize = size * figscale
         fig, ax = plt.subplots(nrows=1, ncols=1, figsize=(figsize, figsize), facecolor= "#FFFFFF", dpi=72)
-        handle = ax.matshow(self.data, cmap=cmap, vmin=vmin, vmax=vmax)
+        handle = ax.matshow(self.data, cmap=cmap, norm=norm, vmin=vmin, vmax=vmax)
         if draw_colorbar:
             figure = plt.gcf()
             from mpl_toolkits.axes_grid1 import make_axes_locatable

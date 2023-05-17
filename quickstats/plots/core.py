@@ -108,7 +108,7 @@ def get_cmap(source:Optional[Union[List, str]], name:Optional[str]="from_list", 
         return get_cmap(cmap, size=size, resample=resample)
     elif isinstance(source, (ListedColormap, LinearSegmentedColormap)):
         if size is None:
-            return source
+            return source.copy()
         if resample or (size >= source.N):
             return source.resampled(size)
         else:

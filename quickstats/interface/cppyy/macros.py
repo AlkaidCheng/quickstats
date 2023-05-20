@@ -42,13 +42,13 @@ SUPPLEMENTARY_CPP_MACROS = \
                         XGBoosterSetParam(*m_booster.get(), "nthread", "1");
                 }
                 
-                std::vector<float> getXGBoostWeightsFromDMatrix(std::vector<float> &vars, const int &size=1){
+                std::vector<float> getWeightsFromDMatrix(std::vector<float> &vars, const int &size=1){
                     const int nvars = vars.size();
-                    std::vector<float> weights = getXGBoostWeightsFromDMatrix(vars.data(), nvars, size);
+                    std::vector<float> weights = getWeightsFromDMatrix(vars.data(), nvars, size);
                     return weights;
                 }
                 
-                std::vector<float> getXGBoostWeightsFromDMatrix(float* vars, const int nvars, const int &size=1){
+                std::vector<float> getWeightsFromDMatrix(float* vars, const int nvars, const int &size=1){
                     DMatrixHandle dmat;
                     XGDMatrixCreateFromMat(vars, size, nvars, -1, &dmat);
                     bst_ulong out_len;
@@ -60,13 +60,13 @@ SUPPLEMENTARY_CPP_MACROS = \
                     return weights;
                 }
                 
-                std::vector<float> getXGBoostWeightsFromDense(std::vector<float> &vars, const int &size=1){
+                std::vector<float> getWeightsFromDense(std::vector<float> &vars, const int &size=1){
                     const int nvars = vars.size();
-                    std::vector<float> weights = getXGBoostWeightsFromDense(vars.data(), nvars, size);
+                    std::vector<float> weights = getWeightsFromDense(vars.data(), nvars, size);
                     return weights;
                 }
 
-                std::vector<float> getXGBoostWeightsFromDense(float* vars, const int nvars, const int &size=1){
+                std::vector<float> getWeightsFromDense(float* vars, const int nvars, const int &size=1){
                     const char str_format[] = "{\\"data\\": [%lu, true], \\"shape\\": [%lu, %lu], "
                                               "\\"typestr\\": \\"<f4\\", \\"version\\": 3}";
                     const char config[] = "{\\"type\\": 0, \\"training\\": false, \\"iteration_begin\\": 0, "
@@ -87,6 +87,16 @@ SUPPLEMENTARY_CPP_MACROS = \
             private:
                 std::unique_ptr<BoosterHandle> m_booster;
         };
+        
+        std::vector<float> getXGBoostWeightsFromDMatrix(XGBoostHandle & handle, std::vector<float> &vars, const int &size=1){
+            std::vector<float> result = handle.getWeightsFromDMatrix(vars, size);
+            return result;
+        }
+        
+        std::vector<float> getXGBoostWeightsFromDense(XGBoostHandle & handle, std::vector<float> &vars, const int &size=1){
+            std::vector<float> result = handle.getWeightsFromDense(vars, size);
+            return result;
+        }
     };
     """
 }

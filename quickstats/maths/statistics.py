@@ -189,7 +189,7 @@ def bin_edge_to_bin_center(bin_edge:np.ndarray):
     return 0.5 * (bin_edge[1:] + bin_edge[:-1])
 
 def bin_center_to_bin_edge(bin_center:np.ndarray):
-    bin_widths = np.diff(bin_center)
+    bin_widths = np.round(np.diff(bin_center), 8)
     if len(np.unique(bin_widths)) != 1:
         raise ValueError("can not deduce bin edges from bin centers of irregular bin widths")
     bin_width = bin_widths[0]

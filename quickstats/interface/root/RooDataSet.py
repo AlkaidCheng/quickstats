@@ -660,6 +660,30 @@ class RooDataSet(AbstractObject):
         }
         return category_data
     
+    def get_category_histogram(self, category:str, histname:str='hist',
+                               histtitle:Optional[str]=None,
+                               nbins:Optional[int]=None,
+                               bin_range:Optional[Tuple[float]]=None,
+                               weight_scale:Optional[float]=None,
+                               include_error:bool=True):
+        distribution = self.get_category_distribution(category, nbins=nbins,
+                                                      bin_range=bin_range,
+                                                      weight_scale=weight_scale,
+                                                      include_error=False)
+        if include_error:
+            bin_error, _ = self.get_weight_error(distribution['y'], error_option='sumw2')
+        else:
+            bin_error = None
+        from quickstats.interface.root import TH1
+        from quickstats.maths.statistics import bin_center_to_bin_edge
+        bin_edges = bin_center_to_bin_edge(distribution['x'])
+        hist = TH1.from_numpy_histogram(distribution['y'],
+                                        bin_edges=bin_edges,
+                                        bin_error=bin_error)
+        roohist = hist.to_ROOT(histname, histtitle)
+        return roohist
+        
+    
     def get_category_distribution(self, category:str, nbins:Optional[int]=None,
                                   bin_range:Optional[Tuple[float]]=None,
                                   weight_scale:Optional[float]=None,
@@ -712,7 +736,7 @@ class RooDataSet(AbstractObject):
             y = hist
 
         if include_error:
-            yerrlo, yerrhi = self.get_weight_error(y)
+            yerrlo, yerrhi = self.get_weight_error(y, self.error_option)
         else:
             yerrlo, yerrhi = None, None
             
@@ -775,13 +799,14 @@ class RooDataSet(AbstractObject):
             result["yerrhi"] = np.sqrt(yerrhi)
         return result
     
-    def get_weight_error(self, weight:np.ndarray):
-        if self.error_option == "poisson":
+    @semistaticmethod
+    def get_weight_error(self, weight:np.ndarray, error_option:str='sumw2'):
+        if error_option == "poisson":
             from quickstats.interface.root import TH1
             weight_error = TH1.GetPoissonError(weight)
             return weight_error['lo'], weight_error['hi']
-        elif self.error_option == "sumw2":
-            weight_error = np.sqrt(y)
+        elif error_option == "sumw2":
+            weight_error = np.sqrt(weight)
             return weight_error, weight_error
         else:
             raise RuntimeError(f'unknown error option: {self.error_option}')

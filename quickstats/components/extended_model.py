@@ -144,7 +144,7 @@ class ExtendedModel(AbstractObject):
         for extension in extensions:
             result = load_macro(extension)
             if (result is not None) and hasattr(ROOT, extension):
-                self.stdout.info(f'[INFO] Loaded extension module "{extension}"')
+                self.stdout.info(f'Loaded extension module "{extension}"')
         
     @semistaticmethod
     def modify_interp_codes(self, ws, interp_code, classes=None):
@@ -155,9 +155,7 @@ class ExtendedModel(AbstractObject):
                 if (component.IsA() == cls.Class()):
                     component.setAllInterpCodes(interp_code)
                     class_name = cls.Class_Name().split('::')[-1]
-                    self.stdout.info('[INFO] {} {} interpolation code set to {}'.format(component.GetName(),
-                                                                            class_name,
-                                                                            interp_code))
+                    self.stdout.info(f'{component.GetName()} {class_name} interpolation code set to {interp_code}')
         return None           
 
     @semistaticmethod
@@ -170,7 +168,7 @@ class ExtendedModel(AbstractObject):
                 flag = (component.ClassName() == "RooRealSumPdf")
             if (flag):
                 component.setAttribute('BinnedLikelihood')
-                self.stdout.info('[INFO] Activated binned likelihood attribute for {}'.format(component.GetName()))
+                self.stdout.info(f'Activated binned likelihood attribute for {component.GetName()}')
         return None
                           
     @semistaticmethod
@@ -183,31 +181,31 @@ class ExtendedModel(AbstractObject):
                 flag = (component.ClassName() == "RooAddPdf")
             if flag and condition(name):
                 component.setAttribute('MAIN_MEASUREMENT')
-                self.stdout.info('[INFO] Activated main measurement attribute for {}'.format(name))
+                self.stdout.info(f'Activated main measurement attribute for {name}')
         return None
     
     @semistaticmethod
     def deactivate_lv2_const_optimization(self, ws, condition):
-        self.stdout.info('[INFO] Deactivating level 2 constant term optimization for specified pdfs')
+        self.stdout.info('Deactivating level 2 constant term optimization for specified pdfs')
         for component in ws.components():
             name = component.GetName()
             if (component.InheritsFrom(ROOT.RooAbsPdf.Class()) and condition(name)):
                 component.setAttribute("NOCacheAndTrack")
-                self.stdout.info('[INFO] Deactivated level 2 constant term optimization for {}'.format(name))
+                self.stdout.info(f'Deactivated level 2 constant term optimization for {name}')
                 
     def load_snapshots(self, snapshot_names:List[str]):
         for snapshot_name in snapshot_names:
             if self.workspace.getSnapshot(snapshot_name):
                 self.workspace.loadSnapshot(snapshot_name)
-                self.stdout.info(f'[INFO] Loaded snapshot "{snapshot_name}"')
+                self.stdout.info(f'Loaded snapshot "{snapshot_name}"')
             else:
-                self.stdout.warning(f'WARNING: Failed to load snapshot "{snapshot_name}"')
+                self.stdout.warning(f'Failed to load snapshot "{snapshot_name}"')
             
     def initialize(self):
         if isinstance(self.fname, str):
             if not os.path.exists(self.fname):
                 raise FileNotFoundError(f'workspace file "{self.fname}" does not exist')
-            self.stdout.info(f'[INFO] Opening file "{self.fname}"')
+            self.stdout.info(f'Opening file "{self.fname}"')
             file = ROOT.TFile(self.fname) 
             if (not file):
                 raise RuntimeError(f"Something went wrong while loading the root file: {self.fname}")
@@ -217,7 +215,7 @@ class ExtendedModel(AbstractObject):
                 if not ws_names:
                     raise RuntimeError(f"No workspaces found in the root file: {self.fname}")
                 if len(ws_names) > 1:
-                    self.stdout.warning("WARNING: Found multiple workspace instances from the root file: "
+                    self.stdout.warning("Found multiple workspace instances from the root file: "
                                         f"{self.fname}. Available workspaces are \"{','.join(ws_names)}\". "
                                         f"Will choose the first one by default")
                 self.ws_name = ws_names[0]
@@ -228,7 +226,7 @@ class ExtendedModel(AbstractObject):
         if not ws:
             raise RuntimeError(f'failed to load workspace "{self.ws_name}"')
         self.ws_name = ws.GetName()
-        self.stdout.info(f'[INFO] Loaded workspace "{self.ws_name}"')
+        self.stdout.info(f'Loaded workspace "{self.ws_name}"')
         
         # load model config
         if self.mc_name is None:
@@ -236,14 +234,14 @@ class ExtendedModel(AbstractObject):
             if not mc_names:
                 raise RuntimeError(f"no ModelConfig object found in the workspace: {ws_name}")
             if len(mc_names) > 1:
-                self.stdout.warning(f"[WARNING] Found multiple ModelConfig instances from the workspace: {ws_name}. "
+                self.stdout.warning(f"Found multiple ModelConfig instances from the workspace: {ws_name}. "
                                     f"Available ModelConfigs are \"{','.join(mc_names)}\". "
                                     "Will choose the first one by default")
             self.mc_name = mc_names[0]
         model_config = ws.obj(self.mc_name)
         if not model_config:
             raise RuntimeError(f'failed to load model config "{self.mc_name}"')
-        self.stdout.info(f'[INFO] Loaded model config "{self.mc_name}"')
+        self.stdout.info(f'Loaded model config "{self.mc_name}"')
             
         # modify interpolation code
         if self.interpolation_code != -1:
@@ -266,7 +264,7 @@ class ExtendedModel(AbstractObject):
         pdf = model_config.GetPdf()
         if not pdf:
             raise RuntimeError('Failed to load pdf')
-        self.stdout.info(f'[INFO] Loaded model pdf "{pdf.GetName()}" from model config')
+        self.stdout.info(f'Loaded model pdf "{pdf.GetName()}" from model config')
              
         # load dataset
         if self.data_name is None:
@@ -281,39 +279,39 @@ class ExtendedModel(AbstractObject):
             if not data:
                 raise RuntimeError(f'failed to load dataset "{self.data_name}"')
             data = data[0]
-        self.stdout.info(f'[INFO] Loaded dataset "{data.GetName()}" from workspace')
+        self.stdout.info(f'Loaded dataset "{data.GetName()}" from workspace')
                 
         # load nuisance parameters
         nuisance_parameters = model_config.GetNuisanceParameters()
         if not nuisance_parameters:
             #raise RuntimeError('Failed to load nuisance parameters')
-            self.stdout.warning("[WARNING] No nuisance parameters found in the workspace. "
+            self.stdout.warning("No nuisance parameters found in the workspace. "
                                 "An empty set will be loaded by default.")
             nuisance_parameters = ROOT.RooArgSet()
             model_config.SetNuisanceParameters(nuisance_parameters)
         else:
-            self.stdout.info('[INFO] Loaded nuisance parameters from model config')
+            self.stdout.info('Loaded nuisance parameters from model config')
                 
         # Load global observables
         global_observables = model_config.GetGlobalObservables()
         if not global_observables:
-            self.stdout.warning("WARNING: No global observables found in the workspace. "
+            self.stdout.warning("No global observables found in the workspace. "
                                 "An empty set will be loaded by default.")            
             global_observables = ROOT.RooArgSet()
         else:
-            self.stdout.info('[INFO] Loaded global observables from model config')                  
+            self.stdout.info('Loaded global observables from model config')                  
     
         # Load POIs
         pois = model_config.GetParametersOfInterest()
         if not pois:
             raise RuntimeError('Failed to load parameters of interest')
-        self.stdout.info('[INFO] Loaded parameters of interest from model config')
+        self.stdout.info('Loaded parameters of interest from model config')
                                   
         # Load observables
         observables = model_config.GetObservables()
         if not observables:
             raise RuntimeError('Failed to load observables')     
-        self.stdout.info('[INFO] Loaded observables from model config')
+        self.stdout.info('Loaded observables from model config')
         
         # get categories in case pdf is RooSimultaneous
         if pdf.ClassName() == "RooSimultaneous":
@@ -355,7 +353,7 @@ class ExtendedModel(AbstractObject):
         param_dict = self.parse_param_expr(param_expr)
         parameters = self._set_parameters(source, param_dict, mode=mode)
         if not parameters:
-            self.stdout.warning("[WARNING] No parameters are modified from the given fix / profile expression", "red")
+            self.stdout.warning("No parameters are modified from the given fix / profile expression", "red")
         return parameters
         
     def fix_parameters(self, param_expr:Optional[str]=None, source:Optional["ROOT.RooArgSet"]=None):
@@ -380,7 +378,7 @@ class ExtendedModel(AbstractObject):
                 if param:
                     selected_params = [param]
                 else:
-                    self.stdout.warning(f'WARNING: Parameter "{name}" does not exist. No modification will be made.', "red")
+                    self.stdout.warning(f'Parameter "{name}" does not exist. No modification will be made.', "red")
             for param in selected_params:
                 if isinstance(param, str):
                     param = source[param]
@@ -395,10 +393,10 @@ class ExtendedModel(AbstractObject):
         if not isinstance(param, ROOT.RooRealVar):
             if mode == SetValueMode.FIX:
                 param.setConstant(1)
-                self.stdout.info(f"[INFO] Fixed object \"{name}\" as constant.")
+                self.stdout.info(f"Fixed object \"{name}\" as constant.")
             elif mode == SetValueMode.FREE:
                 param.setConstant(0)
-                self.stdout.info(f"[INFO] Float object \"{name}\".")
+                self.stdout.info(f"Float object \"{name}\".")
             return None
         old_value = param.getVal()
         new_value = old_value
@@ -436,15 +434,15 @@ class ExtendedModel(AbstractObject):
             param.setVal(new_value)
         if mode == SetValueMode.FIX:
             param.setConstant(1)
-            self.stdout.info(f"[INFO] Fixed parameter \"{name}\" at value {param.getVal()} "
+            self.stdout.info(f"Fixed parameter \"{name}\" at value {param.getVal()} "
                              f"[{param.getMin()}, {param.getMax()}]")
         elif mode == SetValueMode.FREE:
             param.setConstant(0)
-            self.stdout.info(f"[INFO] Float parameter \"{name}\" at value {param.getVal()} "
+            self.stdout.info(f"Float parameter \"{name}\" at value {param.getVal()} "
                              f"[{param.getMin()}, {param.getMax()}]")
         else:
             state_str = "C" if param.isConstant() else "F"
-            self.stdout.info(f"[INFO] Set parameter \"{name}\" at value {param.getVal()} "
+            self.stdout.info(f"Set parameter \"{name}\" at value {param.getVal()} "
                              f"[{param.getMin()}, {param.getMax()}] {state_str}")
 
     def set_parameter_defaults(self, source:"ROOT.RooArgSet", value:float=None, error:float=None,
@@ -628,19 +626,19 @@ class ExtendedModel(AbstractObject):
                             if math.isclose(old_sigma_value, 1.0, abs_tol=0.001):
                                 old_sigma_value = 1.0
                             if not found_sigma:
-                                self.stdout.info(f'INFO: Sigma for pdf {constr_name} not found. Uisng 1.0.')
+                                self.stdout.info(f'Sigma for pdf {constr_name} not found. Uisng 1.0.')
                             else:
-                                self.stdout.info(f'INFO: Uisng {old_sigma_value} for sigma of pdf {constr_name}')
+                                self.stdout.info(f'Uisng {old_sigma_value} for sigma of pdf {constr_name}')
 
                             prefit_variation = old_sigma_value
                         elif constraint.IsA() == ROOT.RooPoisson.Class():
                             constraint_type = 'pois'
                             tau = glob_obs.getVal()
-                            self.stdout.info(f'INFO: Found tau {constr_name} of pdf')
+                            self.stdout.info(f'Found tau {constr_name} of pdf')
                             prefit_variation = 1. / math.sqrt(tau)
-                            self.stdout.info(f'INFO: Prefit variation is {prefit_variation}')
+                            self.stdout.info(f'Prefit variation is {prefit_variation}')
                             nuip_nom = 1.0
-                            self.stdout.info(f"INFO: Assume that {nuip_nom} is nominal value of the nuisance parameter")
+                            self.stdout.info(f"Assume that {nuip_nom} is nominal value of the nuisance parameter")
         return prefit_variation, constraint_type, nuip_nom
     
     def create_blind_range(self, blind_range:List[float], categories:Optional[List[str]]=None):
@@ -679,10 +677,10 @@ class ExtendedModel(AbstractObject):
             obs.setRange(_range_name_Blind, blind_min, blind_max)
             obs.setRange(_range_name_SBHi, blind_max, obs_max)
             cat_padding = padding + len(category)
-            self.stdout.info(f"INFO: The following ranges are defined for the observable \"{obs_name}\"")
-            self.stdout.info(f"\t{_range_name_SBLo.ljust(cat_padding)}: [{obs_min}, {blind_min}]")
-            self.stdout.info(f"\t{_range_name_Blind.ljust(cat_padding)}: [{blind_min}, {blind_max}]")
-            self.stdout.info(f"\t{_range_name_SBHi.ljust(cat_padding)}: [{blind_max}, {obs_max}]")
+            self.stdout.info(f"The following ranges are defined for the observable \"{obs_name}\"")
+            self.stdout.info(f"\t{_range_name_SBLo.ljust(cat_padding)}: [{obs_min}, {blind_min}]", bare=True)
+            self.stdout.info(f"\t{_range_name_Blind.ljust(cat_padding)}: [{blind_min}, {blind_max}]", bare=True)
+            self.stdout.info(f"\t{_range_name_SBHi.ljust(cat_padding)}: [{blind_max}, {obs_max}]", bare=True)
         return None
     
     def get_sideband_range_name(self):
@@ -736,8 +734,8 @@ class ExtendedModel(AbstractObject):
             obs.setRange(range_name_SBLo, obs_min, obs_max)
             obs.setRange(range_name_Blind, obs_min, obs_max)
             obs.setRange(range_name_SBHi, obs_min, obs_max)
-            self.stdout.info(f"[INFO] The following ranges are removed from the observable \"{obs_name}\":")
-            self.stdout.info(f"\t{range_name_SBLo}, {range_name_Blind}, {range_name_SBHi}")
+            self.stdout.info(f"The following ranges are removed from the observable \"{obs_name}\":")
+            self.stdout.info(f"\t{range_name_SBLo}, {range_name_Blind}, {range_name_SBHi}", bare=True)
     
     def set_initial_errors(self, source:Optional["ROOT.RooArgSet"]=None):
         if not source:
@@ -748,7 +746,7 @@ class ExtendedModel(AbstractObject):
             nuis_name = nuis.GetName()
             prefit_variation, constraint_type, _ = self.inspect_constrained_nuisance_parameter(nuis, all_constraints)
             if constraint_type=='gaus':
-                self.stdout.info(f'INFO: Changing error of {nuis_name} from {nuis.getError()} to {prefit_variation}')
+                self.stdout.info(f'Changing error of {nuis_name} from {nuis.getError()} to {prefit_variation}')
                 nuis.setError(prefit_variation)
                 nuis.removeRange()    
         return None
@@ -764,7 +762,7 @@ class ExtendedModel(AbstractObject):
         """
         if poi_name is None:
             poi = self.pois.first()
-            self.stdout.info(f'INFO: POI name not specified. The first POI "{poi.GetName()}" is used by default.')
+            self.stdout.info(f'POI name not specified. The first POI "{poi.GetName()}" is used by default.')
         else:
             poi = self.workspace.var(poi_name)
         if not poi:
@@ -873,8 +871,8 @@ class ExtendedModel(AbstractObject):
             norm = pdf.getVal(obs)*target_obs.getBinWidth(i)
             n_events = norm*expected_events
             if n_events <= 0:
-                self.stdout.warning("[WARNING] Detected bin with zero expected events ({})! Please check"
-                      "your inputs. Obs = {}, bin = {}".format(n_events, target_obs.GetName(), i))
+                self.stdout.warning("Detected bin with zero expected events ({})! Please check"
+                                    "your inputs. Obs = {}, bin = {}".format(n_events, target_obs.GetName(), i))
             elif (n_events > 0) and (n_events < 1e18):
                 self.stdout.debug("pdf={}, obs={}, bin={}, val={}".format(
                     pdf.GetName(), target_obs.GetName(), i, n_events))
@@ -1009,10 +1007,10 @@ class ExtendedModel(AbstractObject):
         mutable_vars = self.get_variables(WSArgument.MUTABLE)
         ws.saveSnapshot(nom_vars_name, mutable_vars)
         if not ws.getSnapshot(nom_glob_name):
-            self.stdout.info(f'[INFO] Saving snapshot "{nom_glob_name}"')
+            self.stdout.info(f'Saving snapshot "{nom_glob_name}"')
             ws.saveSnapshot(nom_glob_name, all_globs)
         if not ws.getSnapshot(nom_nuis_name):
-            self.stdout.info(f'[INFO] Saving snapshot "{nom_nuis_name}"')
+            self.stdout.info(f'Saving snapshot "{nom_nuis_name}"')
             ws.saveSnapshot(nom_nuis_name, all_nuis)
         
         if do_fit:
@@ -1099,12 +1097,12 @@ class ExtendedModel(AbstractObject):
                                     "workspace. The newly generated dataset will not overwrite the original "
                                     "dataset.")
             getattr(ws, "import")(asimov_data)
-            self.stdout.info(f'[INFO] Generated Asimov Dataset "{asimov_data_name}"')
+            self.stdout.info(f'Generated Asimov Dataset "{asimov_data_name}"')
             
         if asimov_snapshot is not None:
             snapshot_name = asimov_snapshot.format(mu=pretty_value(poi_val),
                                                    mu_cond=pretty_value(poi_profile))
-            self.stdout.info(f'[INFO] Saving snapshot "{snapshot_name}"')
+            self.stdout.info(f'Saving snapshot "{snapshot_name}"')
             ws.saveSnapshot(snapshot_name, mutable_vars)
     
         if restore_states == 0:
@@ -1178,7 +1176,7 @@ class ExtendedModel(AbstractObject):
                 if ws.data(toy_name):
                     raise RuntimeError(f"attempt to overwrite existing dataset `{toy_name}`")
                 getattr(ws, "import")(toy)
-                self.stdout.info(f'[INFO] Generated toy dataset "{toy_name}"')
+                self.stdout.info(f'Generated toy dataset "{toy_name}"')
             toys.append(toy)
         
         ws.loadSnapshot("tmp")
@@ -1218,7 +1216,7 @@ class ExtendedModel(AbstractObject):
                 if (quickstats.root_version >= (6, 26, 0)):
                     config["snapshot_list"] = [i.GetName() for i in self.workspace.getSnapshots()]
                 else:
-                    self.stdout.warning("[WARNING] Saving of snapshots not supported with ROOT version < 6.26.0. "
+                    self.stdout.warning("Saving of snapshots not supported with ROOT version < 6.26.0. "
                                         "No snapshots will be saved in the rebuilt workspace.")
                     config["snapshot_list"] = []
             if keep_datasets is not None:
@@ -1243,7 +1241,7 @@ class ExtendedModel(AbstractObject):
             if not ws_names:
                 raise RuntimeError(f"No workspaces found in the root file: {fname}")
             if len(ws_names) > 1:
-                self.stdout.warning("WARNING: Found multiple workspace instances from the root file: {}. Available workspaces"
+                self.stdout.warning("Found multiple workspace instances from the root file: {}. Available workspaces"
                       " are \"{}\". Will choose the first one by default".format(fname, ','.join(ws_names)))
             ws_name = ws_names[0]
         ws = file.Get(ws_name)
@@ -1255,7 +1253,7 @@ class ExtendedModel(AbstractObject):
             if not mc_names:
                 raise RuntimeError(f"no ModelConfig object found in the workspace: {ws_name}")
             if len(mc_names) > 1:
-                self.stdout.warning("[WARNING] Found multiple ModelConfig instances from the workspace: {}. "
+                self.stdout.warning("Found multiple ModelConfig instances from the workspace: {}. "
                       "Available ModelConfigs are \"{}\". "
                       "Will choose the first one by default".format(ws_name, ','.join(mc_names)))
             mc_name = mc_names[0]     
@@ -1376,7 +1374,7 @@ class ExtendedModel(AbstractObject):
                     from quickstats.interface.root import TH1
                     pyh = TH1.from_numpy_histogram(y, bin_edges=bin_edges)
                     pyh.rebin(bins)
-                    self.stdout.warning(f"[WARNING] Rebinned dataset ({dataset.GetName()}, cat = {cat}) from "
+                    self.stdout.warning(f"Rebinned dataset ({dataset.GetName()}, cat = {cat}) from "
                                         f"nbins = {default_bins} to nbins = {bins}")
                     x = pyh.bin_center
                     y = pyh.bin_content
@@ -1821,7 +1819,7 @@ class ExtendedModel(AbstractObject):
                 summary_str += f"Snapshots ({len(snapshots)}):\n"
                 summary_str += "".join([f"\t{snap.GetName()}\n" for snap in snapshots])
             else:
-                self.stdout.warning("[WARNING] Snapshot listing is only available after ROOT 6.26/00")
+                self.stdout.warning("Snapshot listing is only available after ROOT 6.26/00")
         # categories
         if 'category' in items:
             if isinstance(self.pdf, ROOT.RooSimultaneous):
@@ -1876,7 +1874,7 @@ class ExtendedModel(AbstractObject):
                     name = d['name']
                     summary_str += f"\t{name}\n"
         if not suppress_print:
-            self.stdout.info(summary_str)
+            self.stdout.info(summary_str, bare=True)
         if save_as is not None:
             with open(save_as, "w") as f:
                 f.write(summary_str)
@@ -1912,7 +1910,7 @@ class ExtendedModel(AbstractObject):
         data.add(data_1, data_2)
         data.process()
         summary_str = data.get_summary_str(visibility=0b01011, indent="    ")
-        self.stdout.info(summary_str)
+        self.stdout.info(summary_str, bare=True)
     
     def get_gaussian_constraint_attributes(self, fmt:str="pandas"):
         constr_pdfs, _, _ = self.pair_constraints()
@@ -1941,10 +1939,10 @@ class ExtendedModel(AbstractObject):
         if snapshot_name is not None:
             snapshot = self.workspace.getSnapshot(snapshot_name)
             if (not snapshot) and ('0x(nil)' in snapshot.__repr__()):
-                self.stdout.warning(f'[WARNING] Snapshot "{snapshot_name}" does not exist.')
+                self.stdout.warning(f'Snapshot "{snapshot_name}" does not exist.')
             else:
                 self.workspace.loadSnapshot(snapshot_name)
-                self.stdout.debug(f'[DEBUG] Loaded snapshot "{snapshot_name}"')
+                self.stdout.debug(f'Loaded snapshot "{snapshot_name}"')
                 
     def save_snapshot(self, snapshot_name:Optional[str]=None, 
                       variables:Optional[Union[ROOT.RooArgSet, str, WSArgument]]=None):
@@ -1955,4 +1953,4 @@ class ExtendedModel(AbstractObject):
                 if isinstance(variables, (str, WSArgument)):
                     variables = self.get_variables(variables)
                 self.workspace.saveSnapshot(snapshot_name, variables)
-            self.stdout.debug(f'[DEBUG] Saved snapshot "{snapshot_name}"')
+            self.stdout.debug(f'Saved snapshot "{snapshot_name}"')

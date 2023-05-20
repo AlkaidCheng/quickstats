@@ -382,7 +382,7 @@ class NTupleProcessTool(ConfigurableObject):
                                         samples=samples,
                                         sample_types=sample_types)
         if not paths:
-            self.stdout.warning('WARNING: No inputs matching the given conditions. Skipped processing.')
+            self.stdout.warning('No inputs matching the given conditions. Skipped processing.')
         paths = paths['Nominal']
         outdir = self.path_manager.base_path
         for sample in paths:
@@ -436,11 +436,11 @@ class NTupleProcessTool(ConfigurableObject):
                     main_attributes['sample'] = sample
                     target_file = target_path_func(main_attributes, sample_subdir)
                     if main_attributes['syst_theme'] == 'Nominal':
-                        self.stdout.info(f'INFO: Merging outputs for the sample "{sample}"')
+                        self.stdout.info(f'Merging outputs for the sample "{sample}"')
                     else:
                         syst_name = main_attributes['syst_name']
                         syst_var = main_attributes['syst_var']
-                        self.stdout.info(f'INFO: Merging outputs for the sample "{sample}" '
+                        self.stdout.info(f'Merging outputs for the sample "{sample}" '
                                          f'(systematic = "{syst_name}", variation = "{syst_var}")')
                     merge_func(source_files, target_file)
     
@@ -570,7 +570,7 @@ class NTupleProcessTool(ConfigurableObject):
             merged_df['yield_efficiency'] = yield_efficiency
             merged_df['yield_cumulative_efficiency'] = yield_cumul_efficiency
         merged_df.to_csv(outname, index=False)
-        self.stdout.info(f'INFO: Saved cutflow data as "{outname}"')
+        self.stdout.info(f'Saved cutflow data as "{outname}"')
         
     def load_cutflow_report(self, samples:Optional[List[str]]=None):
         import pandas as pd
@@ -588,7 +588,7 @@ class NTupleProcessTool(ConfigurableObject):
             }
             cutflow_file = self.get_merged_cutflow_outpath(sample_config, cutflow_dir)
             if not os.path.exists(cutflow_file):
-                self.stdout.warning(f'WARNING: Missing cutflow file for the sample "{sample}".')
+                self.stdout.warning(f'Missing cutflow file for the sample "{sample}".')
                 continue
             df = pd.read_csv(cutflow_file)
             cutflow_report[sample] = df
@@ -621,7 +621,7 @@ class NTupleProcessTool(ConfigurableObject):
         for sample in samples: 
             
             if sample not in self.cutflow_report:
-                self.stdout.warning(f'WARNING: Missing cutflow report for the sample "{sample}". Skipped.')
+                self.stdout.warning(f'Missing cutflow report for the sample "{sample}". Skipped.')
                 continue
 
             df = self.cutflow_report[sample].fillna(0)

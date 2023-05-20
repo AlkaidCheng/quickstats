@@ -28,7 +28,7 @@ class RooInspector(AbstractObject):
                     file_expr = os.path.join(expr, "*.root")
                 fnames_i = glob.glob(expr)
                 if not fnames_i:
-                    self.stdout.warning(f"WARNING: No root files found matching the expression {expr}")
+                    self.stdout.warning(f"No root files found matching the expression {expr}")
                 fnames += fnames_i
         if not fnames:
             raise RuntimeError("no root files found from the given file expression")
@@ -77,7 +77,7 @@ class RooInspector(AbstractObject):
             ctype_str = "(" + ctype + ")"
             summary_str += f"{ctype_str:<30}{cname}\n"
         if not suppress_print:
-            self.stdout.info(summary_str)
+            self.stdout.info(summary_str, bare=True)
         if save_as is not None:
             with open(save_as, "w") as f:
                 f.write(summary_str)

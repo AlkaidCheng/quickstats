@@ -92,7 +92,7 @@ class ExtendedMinimizer(AbstractObject):
         
         self.configure_default_minimizer_options()
         
-        self.stdout.info(f'INFO: Created ExtendedMinimizer("{self.name}") instance')
+        self.stdout.info(f'Created ExtendedMinimizer("{self.name}") instance')
         
     @property
     def data(self):
@@ -160,7 +160,7 @@ class ExtendedMinimizer(AbstractObject):
                         observable.setRange(named_range, value_range[0], value_range[1])
             index = [i for i, cmd in enumerate(nll_commands) if cmd.GetName() == "SplitRange"][0]
             nll_commands.pop(index)
-            self.stdout.warning("WARNING: Renamed observable ranges to fix a bug in ROOT")
+            self.stdout.warning("Renamed observable ranges to fix a bug in ROOT")
     
     def _create_nll(self, nll_commands:List["ROOT.RooCmdArg"]=None, 
                     dataset:Optional["ROOT.RooDataSet"]=None):
@@ -170,7 +170,7 @@ class ExtendedMinimizer(AbstractObject):
         for command in nll_commands:
             if command.GetName() == "RangeWithName":
                 range_name = command.getString(0)
-                self.stdout.info(f"INFO: Using the range \"{range_name}\" for NLL calculation")
+                self.stdout.info(f"Using the range \"{range_name}\" for NLL calculation")
         if dataset is None:
             dataset = self.data
         
@@ -183,7 +183,7 @@ class ExtendedMinimizer(AbstractObject):
             # bug: can't have more than 6 arguments
             elif len(nll_commands) == 7:
                 reduced_command_list = [i for i in nll_commands if i.GetName() != 'NumCPU']
-                self.stdout.warning("WARNING: Maximum number (6) of NLL commands reached. "
+                self.stdout.warning("Maximum number (6) of NLL commands reached. "
                                     "Will remove `NumCPU` from the command list")
                 if len(reduced_command_list) <= 6:
                     nll = self.pdf.createNLL(dataset, *reduced_command_list)
@@ -191,7 +191,7 @@ class ExtendedMinimizer(AbstractObject):
                     raise RuntimeError("due to a bug in ROOT, nll can not have more than 6 arguments")
             elif len(nll_commands) == 8:
                 reduced_command_list = [i for i in nll_commands if i.GetName() not in ['NumCPU', 'IntegrateBins']]
-                self.stdout.warning("WARNING: Maximum number (6) of NLL commands reached. "
+                self.stdout.warning("Maximum number (6) of NLL commands reached. "
                                     "Will remove `NumCPU` and `IntegrateBins` from the command list")
                 if len(reduced_command_list) <= 6:
                     nll = self.pdf.createNLL(dataset, *reduced_command_list)
@@ -334,7 +334,7 @@ class ExtendedMinimizer(AbstractObject):
         perform_minimization = any(not attached.isConstant() for attached in attached_set)
 
         if not perform_minimization:
-            self.stdout.info('INFO: ExtendedMinimizer::minimize("{}") no floating parameters found'
+            self.stdout.info('ExtendedMinimizer::minimize("{}") no floating parameters found'
                          '-- skipping minimization'.format(self.name))
         else:
             status = self.robust_minimize()
@@ -375,7 +375,7 @@ class ExtendedMinimizer(AbstractObject):
             data_name = self.data.GetName()
             save_name = "fitresult_{}_{}".format(self.name, data_name)
             save_title = "Result of fit of p.d.f. {} to dataset {}".format(self.name, data_name)
-            self.stdout.info('INFO: ExtendedMinimizer::minimize("{}") saving results as {}'.format(self.name, save_name))
+            self.stdout.info('ExtendedMinimizer::minimize("{}") saving results as {}'.format(self.name, save_name))
             self.fit_result = self.minimizer.save(save_name, save_title)
         # if the 'scan' option is used, minimizer will get deleted before this line
         elif self.minimizer is not None:
@@ -522,7 +522,7 @@ class ExtendedMinimizer(AbstractObject):
         snapshot = self.cond_set.snapshot()
         for i in range(max_iter):
             self.stdout.info(f'{front_str} Parameter {par.GetName()} {n_sigma}sigma '
-                             f'iteration {i + 1}: start {val_guess} (MLE{val_guess - val_mle})')
+                             f'iteration {i + 1}: start {val_guess} (MLE{val_guess - val_mle})', bare=True)
             val_pre = val_guess
             
             poi_set = ROOT.RooArgSet(par).snapshot()
@@ -553,7 +553,7 @@ class ExtendedMinimizer(AbstractObject):
             for guess in guess_to_corr:
                 if (abs(guess - val_pre) < direction*val_pre*0.02):
                     damping_factor *= 0.8
-                    self.stdout.info(f'{front_str} Changing damping factor to {damping_factor}')
+                    self.stdout.info(f'{front_str} Changing damping factor to {damping_factor}', bare=True)
                     n_damping += 1
                     if n_damping > 10:
                         n_damping = 1
@@ -572,27 +572,27 @@ class ExtendedMinimizer(AbstractObject):
             self.stdout.info('{} {} {:.3f} (MLE {:.3f}) -> {:.3f} (MLE {:.3f}), '
                              'change {:.3f}, precision {:.3f}, -2lnL {:.4f}, sigma(guess) {:.3f})'.format(
                              front_str, param_name, val_pre, val_pre - val_mle, val_guess, val_guess - val_mle,
-                             delta, rel_precision, t_mu, sigma_guess))
-            self.stdout.info('{} NLL:                 {}'.format(front_str, nll))
-            self.stdout.info('{} delta(NLL):          {}'.format(front_str, nll - nll_min))
-            self.stdout.info('{} nsigma*sigma(pre):   {}'.format(front_str, abs(val_pre - val_mle)))
-            self.stdout.info('{} sigma(guess):        {}'.format(front_str, sigma_guess))
-            self.stdout.info('{} par(guess):          {}'.format(front_str, val_guess + corr))
-            self.stdout.info('{} best-fit val:        {}'.format(front_str, val_mle))
-            self.stdout.info('{} tmu:                 {}'.format(front_str, t_mu))
-            self.stdout.info('{} Precision:           {}'.format(front_str, direction*val_guess*precision))
-            self.stdout.info('{} Correction:          {}'.format(front_str, -corr))
-            self.stdout.info('{} nsigma*sigma(guess): {}'.format(front_str, abs(val_guess-val_mle)))
+                             delta, rel_precision, t_mu, sigma_guess), bare=True)
+            self.stdout.info('{} NLL:                 {}'.format(front_str, nll), bare=True)
+            self.stdout.info('{} delta(NLL):          {}'.format(front_str, nll - nll_min), bare=True)
+            self.stdout.info('{} nsigma*sigma(pre):   {}'.format(front_str, abs(val_pre - val_mle)), bare=True)
+            self.stdout.info('{} sigma(guess):        {}'.format(front_str, sigma_guess), bare=True)
+            self.stdout.info('{} par(guess):          {}'.format(front_str, val_guess + corr), bare=True)
+            self.stdout.info('{} best-fit val:        {}'.format(front_str, val_mle), bare=True)
+            self.stdout.info('{} tmu:                 {}'.format(front_str, t_mu), bare=True)
+            self.stdout.info('{} Precision:           {}'.format(front_str, direction*val_guess*precision), bare=True)
+            self.stdout.info('{} Correction:          {}'.format(front_str, -corr), bare=True)
+            self.stdout.info('{} nsigma*sigma(guess): {}'.format(front_str, abs(val_guess-val_mle)), bare=True)
             
             if abs(delta) <= rel_precision:
                 break
         if i >= max_iter:
-            self.stdout.error(f'ERROR: find_sigma failed after {i + 1} iterations')
+            self.stdout.error(f'find_sigma failed after {i + 1} iterations')
             return ROOT.TMath.QuietNan()
         
         err = val_guess - val_mle
         self.stdout.info('{} {} {}sigma = {:.3F} at -2lnL = {:4f} after {} iterations'.format(
-                         front_str, par.GetName(), n_sigma, err, t_mu, i+1))
+                         front_str, par.GetName(), n_sigma, err, t_mu, i+1), bare=True)
         
         return err
     

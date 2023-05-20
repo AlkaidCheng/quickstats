@@ -104,7 +104,7 @@ class RooProcessor(AbstractObject):
         for file in all_files:
             rf = ROOT.TFile(file)
             if TFile.is_corrupt(rf):
-                self.stdout.warning(f'WARNING: Found empty/corrupted file "{file}". Skipped.')
+                self.stdout.warning(f'Found empty/corrupted file "{file}". Skipped.')
             else:
                 valid_files.append(file)
         return valid_files
@@ -130,7 +130,7 @@ class RooProcessor(AbstractObject):
             raise RuntimeError("action tree not initialized")
         node = self.action_tree.get_next(consider_child=consider_child)
         if node is not None:
-            self.stdout.debug(f'DEBUG: Executing node "{node.name}" defined at line {node.data["start_line_number"]}')
+            self.stdout.debug(f'Executing node "{node.name}" defined at line {node.data["start_line_number"]}')
             action = node.action
             return_code = self.run_action(action)
             if return_code == RooProcReturnCode.NORMAL:
@@ -140,13 +140,13 @@ class RooProcessor(AbstractObject):
             else:
                 raise RuntimeError("unknown return code")
         else:
-            self.stdout.debug(f'DEBUG: All node executed')
+            self.stdout.debug(f'All node executed')
             
     def sanity_check(self):
         if not self.action_tree:
             raise RuntimeError("action tree not initialized")        
         if not self.action_tree.root_node.has_child:
-            self.stdout.warning("WARNING: No actions to be performed.")
+            self.stdout.warning("No actions to be performed.")
             return None
         if self.treename is None:
             raise RuntimeError("tree name is undefined")
@@ -155,15 +155,15 @@ class RooProcessor(AbstractObject):
         self.sanity_check()
         all_files = self._get_all_files(filename)
         if len(all_files) == 1:
-            self.stdout.info(f'INFO: Processing file "{all_files[0]}".')
+            self.stdout.info(f'Processing file "{all_files[0]}".')
         else:
-            self.stdout.info(f"INFO: Professing files")
+            self.stdout.info(f"Professing files")
             for f in all_files:
-                self.stdout.info(f'\t"{f}"')  
+                self.stdout.info(f'\t"{f}"', bare=True)  
         with Timer() as t:
             self.rdf = ROOT.RDataFrame(self.treename, all_files)
             self.action_tree.reset()
             self.run_all_actions()
             self.cleanup()
             
-        self.stdout.info(f"INFO: Task finished. Total time taken: {t.interval:.3f} s.")
+        self.stdout.info(f"Task finished. Total time taken: {t.interval:.3f} s.")

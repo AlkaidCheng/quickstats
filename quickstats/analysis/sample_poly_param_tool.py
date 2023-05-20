@@ -72,7 +72,7 @@ class SamplePolyParamTool(AbstractObject):
     
     def display_expression(self, expr):
         if not in_notebook():
-            self.stdout.info(str(expr))
+            self.stdout.info(str(expr), bare=True)
         else:
             from IPython import display
             display.display(expr)
@@ -129,11 +129,11 @@ class SamplePolyParamTool(AbstractObject):
         basis_sample_map = dict(zip(bases, samples))
         formula_expr = self.initialize_formula(formula, parameter_symbols,
                                                coefficient_symbols, latex_map=latex_map)
-        self.stdout.info("Formula:")
+        self.stdout.info("Formula:", bare=True)
         self.display_expression(formula_expr)
-        self.stdout.info("Parameters:")
+        self.stdout.info("Parameters:", bare=True)
         self.display_sets(*parameter_symbols.values())
-        self.stdout.info("Coefficients:")
+        self.stdout.info("Coefficients:", bare=True)
         self.display_sets(*coefficient_symbols.values())
         solutions = self.solve_coefficients(formula_expr, parameter_symbols, coefficient_symbols,
                                            basis_symbols, basis_value_map)
@@ -142,7 +142,7 @@ class SamplePolyParamTool(AbstractObject):
         elif len(solutions) > 1:
             raise RuntimeError("system of linear equations gives non-unique solutions")
         solution = solutions[0]
-        self.stdout.info("Solutions:")
+        self.stdout.info("Solutions:", bare=True)
         for coefficient in coefficient_symbols.values():
             self.display_equation(coefficient, solution[coefficient])
         subs = [(k, v) for k, v in solution.items()]
@@ -152,7 +152,7 @@ class SamplePolyParamTool(AbstractObject):
         coefficient_map_delatexed = {}
         for basis, coefficient_formula in coefficient_map.items():
             coefficient_map_delatexed[basis] = self.get_delatexed_formula(coefficient_formula, inverse_latex_map)
-        self.stdout.info("Contribution from basis sample:")
+        self.stdout.info("Contribution from basis sample:", bare=True)
         for basis, expr in coefficient_map.items():
             self.display_equation(basis_symbols[basis], expr)
         for basis in bases:

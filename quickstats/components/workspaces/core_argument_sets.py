@@ -41,5 +41,5 @@ class CoreArgumentSets(AbstractObject):
         for argset, name in [(self.obs_set, OBS_SET), (self.poi_set, POI_SET),
                              (self.nuis_set, NUIS_SET), (self.glob_set, GLOB_SET)]:
             ws.defineSet(name, argset)
-        self.stdout.debug(f'DEBUG: Defined argument set "{name}" for the workspace "{ws.GetName()}".')
+        self.stdout.debug(f'Defined argument set "{name}" for the workspace "{ws.GetName()}".')
         

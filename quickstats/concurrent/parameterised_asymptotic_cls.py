@@ -47,7 +47,7 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
             param_str = "("+ParamParser.val_encode_parameters(parameters)+")"
         else:
             param_str = ""
-        self.stdout.info(f"INFO: Evaluating limit for the workspace {filename} {param_str}")
+        self.stdout.info(f"Evaluating limit for the workspace {filename} {param_str}")
     
     @semistaticmethod
     def _cached_return(self, outname:str):

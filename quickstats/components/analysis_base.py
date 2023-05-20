@@ -24,12 +24,12 @@ class AnalysisBase(Likelihood, AsimovGenerator):
         snapshots = []
         if cond_fit:
             if not self.model.workspace.getSnapshot("condFit"):
-                self.stdout.warning("WARNING: No conditional fit is made. The corresponding plot will not be shown")
+                self.stdout.warning("No conditional fit is made. The corresponding plot will not be shown")
             else:
                 snapshots.append("condFit")
         if uncond_fit:
             if not self.model.workspace.getSnapshot("uncondFit"):
-                self.stdout.warning("WARNING: No unconditional fit is made. The corresponding plot will not be shown")
+                self.stdout.warning("No unconditional fit is made. The corresponding plot will not be shown")
             else:
                 snapshots.append("uncondFit")
         kwargs = {
@@ -53,12 +53,12 @@ class AnalysisBase(Likelihood, AsimovGenerator):
             comparison_options['reference'] = data_name
             if "target" not in comparison_options:
                 if "uncondFit" in kwargs['snapshots']:
-                    self.stdout.info("INFO: Using data vs unconditional fit for comparison plot")
+                    self.stdout.info("Using data vs unconditional fit for comparison plot")
                     comparison_options["target"] = "uncondFit"
                 elif "condFit" in kwargs['snapshots']:
                     comparison_options["target"] = "condFit"
                 else:
-                    self.stdout.warning("WARNING: No fit results available. Comparison plot will not be made.")
+                    self.stdout.warning("No fit results available. Comparison plot will not be made.")
                     comparison_options = None
             kwargs['comparison_options'] = comparison_options
         self.model.plot_distributions(**kwargs)

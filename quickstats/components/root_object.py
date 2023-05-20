@@ -51,14 +51,14 @@ class ROOTObject(AbstractObject):
                     roofit_topic = getattr(ROOT.RooFit, topic)
                     stream.removeTopic(roofit_topic)
                 except:
-                    self.stdout.warning(f'WARNING: Failed to remove RooFit message topic "{topic}".')
+                    self.stdout.warning(f'Failed to remove RooFit message topic "{topic}".')
         if "GlobalKillBelow" in self._roofit_config:
             try:
                 kill_level = self._roofit_config["GlobalKillBelow"]
                 roofit_kill_level = getattr(ROOT.RooFit, kill_level)
                 ROOT.RooMsgService.instance().setGlobalKillBelow(roofit_kill_level)
             except:
-                self.stdout.warning(f'WARNING: Failed to set RooFit global kill below "{kill_level}"')
+                self.stdout.warning(f'Failed to set RooFit global kill below "{kill_level}"')
                 
     def configure_root(self):
         set_batch = self._root_config.get("SetBatch", None)
@@ -78,4 +78,4 @@ class ROOTObject(AbstractObject):
     def load_extension(self, name:str):
         result = load_macro(name)
         if (result is not None) and hasattr(ROOT, name):
-            self.stdout.info(f'INFO: Loaded extension module "{name}"')            
+            self.stdout.info(f'Loaded extension module "{name}"')            

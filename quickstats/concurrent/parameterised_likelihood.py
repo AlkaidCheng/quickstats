@@ -43,7 +43,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
 
     def _prerun_batch(self):
         self.stdout.info("TIPS: When running likelihood scan on an Asimov dataset, remember to restore the global "
-                         "observables to their Asimov values by loading the appropriate snapshot.")
+                         "observables to their Asimov values by loading the appropriate snapshot.", bare=True)
         outdir = self.attributes['outdir']
         cache_dir = self.get_cache_dir()
         batch_makedirs([outdir, cache_dir])
@@ -52,9 +52,9 @@ class ParameterisedLikelihood(ParameterisedRunner):
     def _prerun_instance(self, filename:str, mode:int, poi_val:Optional[Union[float, Dict[str, float]]]=None, **kwargs):
         if mode == 2:
             param_str = "("+ParamParser.val_encode_parameters(poi_val)+")"
-            self.stdout.info(f"INFO: Evaluating conditional NLL {param_str} for the workspace {filename}")
+            self.stdout.info(f"Evaluating conditional NLL {param_str} for the workspace {filename}")
         elif mode == 1:
-            self.stdout.info(f"INFO: Evaluating unconditional NLL for the workspace {filename}")
+            self.stdout.info(f"Evaluating unconditional NLL for the workspace {filename}")
     
     @semistaticmethod
     def _cached_return(self, outname:str):

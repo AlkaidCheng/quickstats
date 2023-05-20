@@ -47,7 +47,7 @@ class AbstractRunner(AbstractObject):
         outname = kwargs.get("outname", None)
         
         if outname and (self.config['cache'] and os.path.exists(outname) and is_valid_file(outname)):
-            self.stdout.info(f"INFO: Cached output from {outname}")
+            self.stdout.info(f"Cached output from {outname}")
             return self._cached_return(outname)
         
         log_path = kwargs.get("log_path", None)
@@ -72,7 +72,7 @@ class AbstractRunner(AbstractObject):
         t1 = time.time()
         dt = t1 - t0        
         if self.config['timed']:
-            self.stdout.info('INFO: All jobs have finished. Total time taken: {:.3f} s'.format(dt))
+            self.stdout.info('All jobs have finished. Total time taken: {:.3f} s'.format(dt))
         return results
     
     def postprocess(self, raw_result, auxiliary_args:Optional[Dict]=None):

@@ -694,7 +694,7 @@ class RooDataSet(AbstractObject):
         # rebin binned dataset
         if binned_dataset and (nbins != default_nbins):
             x, y = rebin_dataset(x, y, nbins)
-            self.stdout.warning(f"WARNING: Rebinned dataset ({self.name}, category = {category}) "
+            self.stdout.warning(f"Rebinned dataset ({self.name}, category = {category}) "
                                 f"from nbins = {default_nbins} to nbins = {nbins}")
         if not binned_dataset:
             non_ghost_mask = (y > self.ghost_threshold)

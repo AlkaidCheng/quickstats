@@ -61,9 +61,9 @@ class ToyLimitCalculator(AbstractObject):
         if poi_max is not None:
             poi_range[1] = poi_max
         self.poi.setRange(poi_range[0], poi_range[1])
-        self.stdout.info("INFO: Using POI \"{}\" with range [{}, {}]".format(self.poi.GetName(),
-                                                                             poi_range[0],
-                                                                             poi_range[1]))
+        self.stdout.info("Using POI \"{}\" with range [{}, {}]".format(self.poi.GetName(),
+                                                                       poi_range[0],
+                                                                       poi_range[1]))
         poi_toy = ROOT.RooArgSet(self.poi)
         # null hypothesis
         self.model_SB = self.model_base.model_config
@@ -162,17 +162,17 @@ class ToyLimitCalculator(AbstractObject):
 
     def display_limits(self, scan_result):
         limits = ToyLimitCalculator.scan_result_to_dict(scan_result)['limits']
-        self.stdout.info("Limit Bands")
-        self.stdout.info(f"+2 sigma : {limits[2]}")
-        self.stdout.info(f"+1 sigma : {limits[1]}")
-        self.stdout.info(f"-1 sigma : {limits[-1]}")
-        self.stdout.info(f"-2 sigma : {limits[-2]}")
-        self.stdout.info(f"  Median : {limits[0]}")
+        self.stdout.info("Limit Bands", bare=True)
+        self.stdout.info(f"+2 sigma : {limits[2]}", bare=True)
+        self.stdout.info(f"+1 sigma : {limits[1]}", bare=True)
+        self.stdout.info(f"-1 sigma : {limits[-1]}", bare=True)
+        self.stdout.info(f"-2 sigma : {limits[-2]}", bare=True)
+        self.stdout.info(f"  Median : {limits[0]}", bare=True)
         self.stdout.info("Observed : {}".format(limits["obs"]))
         
     def check_test_statistics(self, scan_min:float, scan_max:float, steps:int):
         poi_val_0 = self.poi.getVal()
-        self.stdout.info("INFO: Checking convergence of test statistics...")
+        self.stdout.info("Checking convergence of test statistics...")
         interval = (scan_max - scan_min) / (steps - 1)
         for i in range(steps):
             mu = scan_min + i * interval
@@ -184,7 +184,7 @@ class ToyLimitCalculator(AbstractObject):
         test_statistic = self.plr.EvaluateProfileLikelihood(0, 
                                                             self.model_base.data,
                                                             ROOT.RooArgSet(self.poi))
-        self.stdout.info(f"INFO: mu = {mu}, test statistic = {test_statistic}")
+        self.stdout.info(f"mu = {mu}, test statistic = {test_statistic}")
         if test_statistic < 0:
             raise RuntimeError("test statistic failed to converge")
         self.poi.setVal(mu_0)
@@ -204,8 +204,8 @@ class ToyLimitCalculator(AbstractObject):
         steps_ceil = math.ceil(steps)
         start, end = scan_min, scan_max
         
-        self.stdout.info("INFO: Starting coarse search")
-        self.stdout.info(f"INFO: Evaluating {steps_ceil} logarithmic points from {start} to {end}")
+        self.stdout.info("Starting coarse search")
+        self.stdout.info(f"Evaluating {steps_ceil} logarithmic points from {start} to {end}")
         
         inverter = ROOT.RooStats.HypoTestInverter(self.calculator)
         inverter.SetVerbose(self.inverter_verbose)
@@ -213,7 +213,7 @@ class ToyLimitCalculator(AbstractObject):
         inverter.SetConfidenceLevel(0.95) 
         inverter.UseCLs(True)
         
-        self.stdout.info("INFO: Checking for problematic CLs values...")
+        self.stdout.info("Checking for problematic CLs values...")
         
         snapshot_0 = self.freq_calculator.GetNullModel().GetSnapshot()
 
@@ -240,9 +240,9 @@ class ToyLimitCalculator(AbstractObject):
         steps      = math.log(end / start) / math.log(scale) + 1
         steps_ceil = math.ceil(steps)
         self.freq_calculator.GetNullModel().SetSnapshot(snapshot_0)
-        self.stdout.info(f"INFO: Recalculated scan running {steps_ceil} logarithmic points from {start} to {end}")
+        self.stdout.info(f"Recalculated scan running {steps_ceil} logarithmic points from {start} to {end}")
         
-        self.stdout.info("INFO: Running fixed scan")
+        self.stdout.info("Running fixed scan")
         inverter.SetFixedScan(steps, start, end, True)
         result = inverter.GetInterval()
         result.SetInterpolationOption(ROOT.RooStats.HypoTestInverterResult.kLinear)
@@ -263,19 +263,19 @@ class ToyLimitCalculator(AbstractObject):
                 raise RuntimeError("Got non-finite bound from coarse limits")
             if (start < self.poi.getRange()[0]):
                 raise RuntimeError("Got lower bound beyond POI minimum range")
-            self.stdout.info(f"INFO: Bounds for fine search: [{start}, {end}]")
+            self.stdout.info(f"Bounds for fine search: [{start}, {end}]")
             self.display_limits(coarse_result)
         
-        self.stdout.info("INFO: Starting fine search")
+        self.stdout.info("Starting fine search")
         
         if steps is None:
             scale      = 1. + self.eps
             steps      = (math.log(end / start) / math.log(scale)) + 1
             steps_ceil = math.ceil(steps)
             use_log   = True
-            self.stdout.info(f"INFO: Evaluating {steps_ceil} logarithmic points from {start} to {end}")
+            self.stdout.info(f"Evaluating {steps_ceil} logarithmic points from {start} to {end}")
         else:
-            self.stdout.info(f"INFO: Evaluating {steps} points from {start} to {end}")
+            self.stdout.info(f"Evaluating {steps} points from {start} to {end}")
         inverter = ROOT.RooStats.HypoTestInverter(self.calculator)
         inverter.SetVerbose(self.inverter_verbose)
         # 95% CLs limits
@@ -285,7 +285,7 @@ class ToyLimitCalculator(AbstractObject):
         if self.mode == 'toy':
             self.check_test_statistics(start, end, steps)
         
-        self.stdout.info("INFO: Running fixed scan")
+        self.stdout.info("Running fixed scan")
         inverter.RunFixedScan(steps, start, end, use_log)
         result = inverter.GetInterval()
         result.SetInterpolationOption(ROOT.RooStats.HypoTestInverterResult.kLinear)
@@ -294,7 +294,7 @@ class ToyLimitCalculator(AbstractObject):
                                               steps))
         time_end = time.time()
         
-        self.stdout.info("INFO: Scan finished. Total time taken: {}s".format(time_end-time_start))
+        self.stdout.info("Scan finished. Total time taken: {}s".format(time_end-time_start))
         
         self.display_limits(result)
         
@@ -307,7 +307,7 @@ class ToyLimitCalculator(AbstractObject):
         
         poi_val_0 = self.poi.getVal()
         
-        self.stdout.info(f"INFO: Running HypoTest on mu value {poi_val}.")
+        self.stdout.info(f"Running HypoTest on mu value {poi_val}.")
     
         self.poi.setVal(poi_val)
         self.calculator.GetNullModel().SetSnapshot(self.poi)
@@ -334,7 +334,7 @@ class ToyLimitCalculator(AbstractObject):
     
     def save_as_root(self, basename:str="toy_result_seed_{seed}.root"):
         if not self.result:
-            self.stdout.warning("WARNING: No result to save.")
+            self.stdout.warning("No result to save.")
             return None
         filename = basename.format(seed=self.seed)
         self.write_to_root(self.result, filename)
@@ -345,12 +345,12 @@ class ToyLimitCalculator(AbstractObject):
         result.Write()
         f.Write()
         f.Close()
-        self.stdout.info(f"INFO: Saved toy limit result as `{filename}`.")
+        self.stdout.info(f"Saved toy limit result as `{filename}`.")
     
     def save(self, filename:str="toy_limit_result.json"):
         
         if (self.result is None) and (self.coarse_result is None) and (self.one_point_result is None):
-            self.stdout.warning("WARNING: No result to save")
+            self.stdout.warning("No result to save")
 
         base_dir = os.path.dirname(filename)
         base_name = os.path.basename(filename)
@@ -361,13 +361,13 @@ class ToyLimitCalculator(AbstractObject):
             filename_coarse = os.path.join(base_dir, f"{base_name}_coarse{extension}")
             with open(filename_coarse) as f:
                 json.dump(result, f, indent=2)
-            self.stdout.info(f"INFO: Saved coarse toy limit result as `{filename}`.")
+            self.stdout.info(f"Saved coarse toy limit result as `{filename}`.")
             
         if self.result is not None:
             result = self.scan_result_to_dict(self.result)
             with open(filename) as f:
                 json.dump(result, f, indent=2)
-            self.stdout.info(f"INFO: Saved toy limit result as `{filename}`.")
+            self.stdout.info(f"Saved toy limit result as `{filename}`.")
 
         if self.one_point_result is not None:
             for mu_val in self.one_point_result:
@@ -376,7 +376,7 @@ class ToyLimitCalculator(AbstractObject):
                 filename_one_point = os.path.join(base_dir, f"{base_name}_{mu_str}{extension}")
                 with open(filename_one_point) as f:
                     json.dump(result, f, indent=2)
-                self.stdout.info(f"INFO: Saved toy limit result for mu = {mu_val} as `{filename}`.")
+                self.stdout.info(f"Saved toy limit result for mu = {mu_val} as `{filename}`.")
                 
 def evaluate_toy_limits(filename:str, data_name:str, 
                         scan_min:Optional[float]=None, 

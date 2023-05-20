@@ -163,7 +163,7 @@ class VariableDistributionPlot(AbstractPlot):
                 options['styles'] = combine_dict(self.get_styles(plot_format.mpl_method))
             if 'color' not in options['styles']:
                 if color_i == n_colors:
-                    self.stdout.warning("WARNING: Number of targets is more than the number of colors "
+                    self.stdout.warning("Number of targets is more than the number of colors "
                                         "available in the color map. The colors will be repeated.")
                 options['styles']['color'] = colors[color_i % n_colors]
                 color_i += 1
@@ -473,7 +473,7 @@ class VariableDistributionPlot(AbstractPlot):
             relevant_samples = [sample for options in plot_options.values() \
                                 for sample in options['samples']]
             bin_range = self.deduce_bin_range(relevant_samples, column_name, variable_scale=variable_scale)
-            self.stdout.info(f"INFO: Using deduced bin range ({bin_range[0]:.3f}, {bin_range[1]:.3f})")
+            self.stdout.info(f"Using deduced bin range ({bin_range[0]:.3f}, {bin_range[1]:.3f})")
 
         binned_data   = {}
         target_bin_edges = {}

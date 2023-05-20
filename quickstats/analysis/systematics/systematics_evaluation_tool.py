@@ -182,9 +182,9 @@ class SystematicsEvaluationTool(ConfigurableObject):
             # discard certain unwanted systematics by pattern
             if self.discard_data is not None:
                 for item in self.discard_data:
-                    print("INFO: Discarding `{}` from {} systematics".format(item, syst_type))
+                    self.stdout.info("Discarding `{}` from {} systematics".format(item, syst_type))
                     modules[syst_type].discard(**self.discard_data[item])
-            print("INFO: Post-processing {} systematics results".format(syst_type))
+            self.stdout.info("Post-processing {} systematics results".format(syst_type))
             modules[syst_type].post_process(merge_condition=self.merge_condition)
             
     def load_result(self, syst_types=None, mode="processed"):
@@ -202,10 +202,10 @@ class SystematicsEvaluationTool(ConfigurableObject):
             fname = os.path.join(dirname, basename)
             if os.path.exists(fname):
                 modules[syst_type].load(fname)
-                print("INFO: Loaded results for {} systematics from `{}`".format(syst_type, fname))
+                self.stdout.info("Loaded results for {} systematics from `{}`".format(syst_type, fname))
                 modules[syst_type].processed = (mode == "processed")
             else:
-                print("ERROR: No savaed results found for {} systematics (in `{}`)".format(syst_type, fname))
+                self.stdout.error("No saved results found for {} systematics (in `{}`)".format(syst_type, fname))
                 
     def save_result(self, syst_types=None):
         modules = {"yield": self.yield_syst_module, "shape": self.shape_syst_module}
@@ -221,7 +221,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
             if not os.path.exists(dirname):
                 os.makedirs(dirname)
             modules[syst_type].save(fname)
-            print("INFO: Saved results for {} systematics in `{}`".format(syst_type, fname))
+            self.stdout.info("Saved results for {} systematics in `{}`".format(syst_type, fname))
             
     def get_combined_summary(self):
         modules = {"yield": self.yield_syst_module, "shape": self.shape_syst_module}
@@ -242,7 +242,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
         fname = os.path.join(dirname, basename)
         with open(fname, 'w') as f:
             json.dump(combined_result, f, indent=2)
-        print("INFO: Saved combined summary in `{}`".format(fname))
+        self.stdout.info("Saved combined summary in `{}`".format(fname))
             
     def get_dataframe(self, syst_type, simplified=True):
         if syst_type == "yield":

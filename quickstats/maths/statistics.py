@@ -430,6 +430,11 @@ def get_bin_centers_from_range(xlow:float, xhigh:float, nbins:int, bin_precision
     bins = np.around(np.linspace(low_bin_center, high_bin_center, nbins), bin_precision)
     return bins
 
+def pvalue_to_significance(pvalue:float):
+    import ROOT
+    significance = ROOT.RooStats.PValueToSignificance(pvalue)
+    return significance
+
 def dataset_is_binned(x:np.ndarray, y:np.ndarray, xlow:float, xhigh:float, nbins:int,
                       ghost_threshold:float=1e-8, bin_precision:int=8):
     bin_centers = get_bin_centers_from_range(xlow, xhigh, nbins, bin_precision=bin_precision)

@@ -80,7 +80,7 @@ class AnalysisObject(AbstractObject):
         aux_vars = self.model.get_variables("auxiliary")
         floating_aux_vars = [v.GetName() for v in aux_vars if not v.isConstant()]
         if len(floating_aux_vars) > 0:
-            self.stdout.warning("WARNING: The following auxiliary variables (variables that are not "
+            self.stdout.warning("The following auxiliary variables (variables that are not "
                                 "part of the POIs, observables, nuisance parameters and global "
                                 f"observables) are floating: {','.join(floating_aux_vars)}. If this is "
                                 "not intended, please make sure to fix them before fitting.", "red")            
@@ -89,9 +89,9 @@ class AnalysisObject(AbstractObject):
         ROOT.RooStats.SetAllConstant(self.model.global_observables, True)
         #ROOT.RooStats.SetAllConstant(self.model.nuisance_parameters, False)
         ROOT.RooStats.SetAllConstant(self.model.pois, True)
-        self.stdout.info("INFO: Preset POIs as constant parameters.")
+        self.stdout.info("Preset POIs as constant parameters.")
         #self.stdout.info("INFO: Preset nuisance parameters as floating parameters.")
-        self.stdout.info("INFO: Preset global observables as constant parameters.")
+        self.stdout.info("Preset global observables as constant parameters.")
     
     @property
     def use_blind_range(self):
@@ -132,11 +132,11 @@ class AnalysisObject(AbstractObject):
                 self.poi.add(poi)
                 true_poi_names.append(poi.GetName())
             if true_poi_names:
-                self.stdout.info('INFO: POIs set to {}'.format(", ".join([f"\"{name}\"" for name in true_poi_names])))
+                self.stdout.info('POIs set to {}'.format(", ".join([f"\"{name}\"" for name in true_poi_names])))
         else:
             self.poi = self.model.get_poi(poi_name)
             if poi_name is not None:
-                self.stdout.info(f'INFO: POI set to "{poi_name}"')
+                self.stdout.info(f'POI set to "{poi_name}"')
         
     def setup_model(self, **kwargs):
         model = ExtendedModel(**kwargs, verbosity=self.stdout.verbosity)
@@ -179,14 +179,14 @@ class AnalysisObject(AbstractObject):
         for profiled_param in profiled_parameters:
             if aux_pois.contains(profiled_param):
                 param_name = profiled_param.GetName()
-                self.stdout.warning(f"WARNING: Attemping to profile the parameter \"{param_name}\" which is a "
+                self.stdout.warning(f"Attemping to profile the parameter \"{param_name}\" which is a "
                                     f"POI defined in the workspace but not a POI used in this study. This "
                                     f"parameter will still be fixed during likelihood fit / limit setting. "
                                     f"Please designate the parameter as a POI in this study if intended.", "red")
         for fixed_param in fixed_parameters:
             if ana_pois.contains(fixed_param):
                 param_name = fixed_param.GetName()
-                self.stdout.warning(f"WARNING: Attemping to fix the parameter \"{param_name}\" which is a "
+                self.stdout.warning(f"Attemping to fix the parameter \"{param_name}\" which is a "
                                     f"POI used in this study. This parameter will still be floated during "
                                     f"unconditional likelihood fit / limit setting.", "red")
             
@@ -231,7 +231,7 @@ class AnalysisObject(AbstractObject):
         self.minimizer.nll = None
         self.minimizer.nll_commands.pop("RangeWithName", None)
         self.minimizer.nll_commands.pop("SplitRange", None)
-        self.stdout.info("INFO: Blind range removed from list of  NLL commands. NLL is reset.")
+        self.stdout.info("Blind range removed from list of  NLL commands. NLL is reset.")
         self._use_blind_range = False
                 
     def restore_snapshot(self):
@@ -249,7 +249,7 @@ class AnalysisObject(AbstractObject):
         
     def save(self, filename:str, recreate:bool=True, rebuild:bool=True):
         self.model.save(filename, recreate=recreate, rebuild=rebuild)
-        self.stdout.info(f'INFO: Saved workspace file as "{filename}"')
+        self.stdout.info(f'Saved workspace file as "{filename}"')
                 
     def decompose_nll(self, fmt:str="pandas"):
         from quickstats.utils.roofit_utils import decompose_nll

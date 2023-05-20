@@ -37,9 +37,9 @@ class NTupleConversionTool(AnalysisBase):
                          disable_config_message=True,
                          verbosity=verbosity,
                          **kwargs)
-        self.stdout.info(f'INFO: Initialized ntuple directory as "{self.get_directory("ntuple")}".')
-        self.stdout.info(f'INFO: Initialized array directory as "{self.get_directory("array")}".')
-        self.stdout.info(f'INFO: Initialized ntuple treename as "{self.treename}".')
+        self.stdout.info(f'Initialized ntuple directory as "{self.get_directory("ntuple")}".')
+        self.stdout.info(f'Initialized array directory as "{self.get_directory("array")}".')
+        self.stdout.info(f'Initialized ntuple treename as "{self.treename}".')
         
     @semistaticmethod
     def _save(self, df, outpath:str, fmt:str="csv",
@@ -81,7 +81,7 @@ class NTupleConversionTool(AnalysisBase):
         if columns is None:
             columns = copy.deepcopy(self.DEFAULT_COLUMNS)
 
-        self.stdout.info(f'INFO: Processing file "{filename}"')
+        self.stdout.info(f'Processing file "{filename}"')
 
         #NTupleProcessTool.remove_csv(sample, outdir)
         
@@ -130,7 +130,7 @@ class NTupleConversionTool(AnalysisBase):
                 
             outpath = self.get_array_sample_path(sample_name=sample_name, dirname=outdir, fmt=fmt)
             if i == 0:
-                self.stdout.info(f'INFO: Saving data array as "{outpath}"')
+                self.stdout.info(f'Saving data array as "{outpath}"')
                 self._save(df, outpath=outpath, fmt=fmt, 
                            mode='w', complevel=complevel)
             else:
@@ -193,14 +193,14 @@ class NTupleConversionTool(AnalysisBase):
                 ROOT.DisableImplicitMT()
             if parallel != 0:
                 parallel = 0
-                sys.stdout.write("INFO: Disabling multi-processing when using ROOT backend\n")            
+                sys.stdout.write("Disabling multi-processing when using ROOT backend\n")            
         
         ntuple_dir = self.get_directory("ntuple")
         array_dir = self.get_directory("array")
         
         for kinematic_region in kinematic_regions:
             if kinematic_region:
-                self.stdout.info(f'INFO: Converting ntuples in the kinematic region "{kinematic_region}"')
+                self.stdout.info(f'Converting ntuples in the kinematic region "{kinematic_region}"')
                 ntuple_subdir = os.path.join(ntuple_dir, kinematic_region)
                 array_subdir = os.path.join(array_dir, kinematic_region)
             else:

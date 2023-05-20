@@ -24,6 +24,7 @@ from .rooproc_load_frame import RooProcLoadFrame
 from .rooproc_as_numpy import RooProcAsNumpy
 from .rooproc_if_defined import RooProcIfDefined
 from .rooproc_if_not_defined import RooProcIfNotDefined
+from .rooproc_load_macro import RooProcLoadMacro
 from .auxiliary import *
 
 ACTION_MAP = {
@@ -47,7 +48,8 @@ ACTION_MAP = {
     "LOAD_FRAME": RooProcLoadFrame,
     "AS_NUMPY": RooProcAsNumpy,
     "IFDEF": RooProcIfDefined,
-    "IFNDEF": RooProcIfNotDefined    
+    "IFNDEF": RooProcIfNotDefined,
+    "LOAD_MACRO": RooProcLoadMacro
 }
 
 def get_action(action_name:str):

@@ -203,15 +203,15 @@ class BaseSystematics(ConfigurableObject):
                 selection = category_selection[category]
                 cat_df_nom[category] = df_nom.query(selection).set_index(self.config['index']).sort_index()
             if n_toys is not None:
-                self.stdout.info(f'INFO: Evaluating bootstrap weights for the nominal sample')
+                self.stdout.info(f'Evaluating bootstrap weights for the nominal sample')
                 for category in categories:
                     toy_weights_nom[category] = self.get_nom_toy_weights(cat_df_nom[category], n_toys)
             for syst_theme in syst_themes:
                 syst_names_by_theme = self.get_syst_names_from_theme(syst_theme)
                 syst_names_by_theme = np.intersect1d(syst_names_by_theme, syst_names)
-                self.stdout.info(f"Sample: {sample}\tSystematic Theme: {syst_theme}")
+                self.stdout.info(f"Sample: {sample}\tSystematic Theme: {syst_theme}", bare=True)
                 for syst_name in syst_names_by_theme:
-                    self.stdout.info(f'INFO: Reading systematic data for the systematic "{syst_name}"')
+                    self.stdout.info(f'Reading systematic data for the systematic "{syst_name}"')
                     syst_data = {}
                     for variation in variations:
                         df_sys = self.get_input_df(syst_theme=syst_theme,
@@ -266,7 +266,7 @@ class BaseSystematics(ConfigurableObject):
                 if strict:
                     raise RuntimeError("systematics dataframe not initialized")
                 else:
-                    self.stdout.warning("WARNING: Systematics dataframe not initialized. Skipping.")
+                    self.stdout.warning("Systematics dataframe not initialized. Skipping.")
                     return False
         if check_rel_effect:
             primary_keys = self.resolve_primary_keys(self.SYST_TYPES)
@@ -274,7 +274,7 @@ class BaseSystematics(ConfigurableObject):
                 if strict:
                     raise RuntimeError("systematic relative effects not evaluated")
                 else:
-                    self.stdout.warning("WARNING: Systematic relative effects not evaluated. Skipping.")
+                    self.stdout.warning("Systematic relative effects not evaluated. Skipping.")
                     return False
         return True
     
@@ -508,23 +508,23 @@ class BaseSystematics(ConfigurableObject):
         if not pass_check:
             return None
         # remove systematics with failed status
-        self.stdout.info("INFO: Filtering systematics with failed status")
+        self.stdout.info("Filtering systematics with failed status")
         self.remove_failed_results()
-        self.stdout.info("INFO: Merging JER systematics")
+        self.stdout.info("Merging JER systematics")
         self.merge_smear_systematics()
-        self.stdout.info("INFO: Applying systematics pruning")
+        self.stdout.info("Applying systematics pruning")
         self.prune_systematics()
         if merge_config is not None:
-            self.stdout.info("INFO: Merging systematics by max effect")
+            self.stdout.info("Merging systematics by max effect")
             merged_dataframe = self.get_merged_systematics_by_max_effect(self.dataframe,
                                                                          **merge_config)
             self.dataframe = self.dataframe.combine_first(merged_dataframe)
             self.prune_systematics()
-        self.stdout.info("INFO: Fixing systematics with same signs")
+        self.stdout.info("Fixing systematics with same signs")
         self.fix_same_sign()
         """
         if merge_condition is not None:
-            self.stdout.info("INFO: Merging systematics by maximum effect")
+            self.stdout.info("Merging systematics by maximum effect")
             self.dataframe = self.merge_df_by_max_effect(self.dataframe, merge_condition)
         """
         self.processed = True

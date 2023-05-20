@@ -96,7 +96,7 @@ class AsymptoticCLs(AnalysisObject):
         self.mu_exp = mu_exp
         if mu_guess == mu_exp:            
             mu_guess = mu_guess + 0.1
-            self.stdout.info(f"INFO: Changed mu_guess to {mu_guess} so that it is different from mu_exp")
+            self.stdout.info(f"Changed mu_guess to {mu_guess} so that it is different from mu_exp")
         self.mu_guess = mu_guess
         
         # define asimov data
@@ -136,17 +136,17 @@ class AsymptoticCLs(AnalysisObject):
             if not hasattr(ROOT, 'AsymptoticCLsTool'):
                 result = load_macro('AsymptoticCLsTool')
                 if hasattr(ROOT, 'AsymptoticCLsTool'):
-                    self.stdout.info('INFO: Loaded extension module "AsymptoticCLsTool"')
+                    self.stdout.info('Loaded extension module "AsymptoticCLsTool"')
         except Exception as e:
             print(e)
             
     def set_poi(self, poi_name:Optional[str]=None):
         if poi_name is None:
             self.poi = self.model.pois.first()
-            self.stdout.info('INFO: POI name not given. Set to first poi "{}" by default.'.format(self.poi.GetName()))
+            self.stdout.info('POI name not given. Set to first poi "{}" by default.'.format(self.poi.GetName()))
         else:
             self.poi = self.model.get_poi(poi_name)
-            self.stdout.info('INFO: POI set to "{}"'.format(poi_name))
+            self.stdout.info('POI set to "{}"'.format(poi_name))
         
     def set_poi_value(self, val:float):
         if math.isnan(val):
@@ -188,14 +188,14 @@ class AsymptoticCLs(AnalysisObject):
         else:
             raise RuntimeError(f'Failed to load snapshot for nll "{nll.GetName()}"')
         if Verbosity.DEBUG >= self.stdout.verbosity:
-            self.stdout.debug("DEBUG: Before Fit ----------------------------------------------")
+            self.stdout.debug("Before Fit ----------------------------------------------")
             self.model.print_summary(items=['poi', 'nuisance_parameter', 'global_observable'])
         self.last_fit_status = self.minimizer.minimize(nll) 
         self.global_status += self.last_fit_status
         self.minimizer_calls += 1
         nll_val = nll.getVal()
         if Verbosity.DEBUG >= self.stdout.verbosity:
-            self.stdout.debug("DEBUG: After Fit ----------------------------------------------")
+            self.stdout.debug("After Fit ----------------------------------------------")
             self.model.print_summary(items=['poi', 'nuisance_parameter', 'global_observable'])          
         self.load_snapshot(self.nom_glob_name)
         return nll_val
@@ -249,8 +249,8 @@ class AsymptoticCLs(AnalysisObject):
     def get_limit(self, nll:"ROOT.RooNLLVar", initial_guess:float, summary_label:Optional[int]=None):
         self.global_status = 0
         nll_name = nll.GetName()
-        self.stdout.info("----------------------------------")
-        self.stdout.info(f"Getting limit for nll: {nll_name}")
+        self.stdout.info("----------------------------------", bare=True)
+        self.stdout.info(f"Getting limit for nll: {nll_name}", bare=True)
         self.poi.setConstant(0)
         asimov_0_nll = self.summary[0]['nll']
         if nll == asimov_0_nll:
@@ -284,15 +284,15 @@ class AsymptoticCLs(AnalysisObject):
         CLs = self.LimitTool.calcCLs(qmu, sigma_b, mu_guess)
         qmu95 = self.LimitTool.getQmu95(sigma_b, mu_guess)
         self.set_poi_value(mu_guess)
-        self.stdout.info(f"Initial guess:  {mu_guess}")
-        self.stdout.info(f"Sigma(obs):     {sigma_guess}")
-        self.stdout.info(f"Sigma(mu,0):    {sigma_b}")
-        self.stdout.info(f"muhat:          {mu_hat}")
-        self.stdout.info(f"qmu95:          {qmu95}")
-        self.stdout.info(f"qmu:            {qmu}")
-        self.stdout.info(f"pmu:            {pmu}")
-        self.stdout.info(f"1-pb:           {pb}")
-        self.stdout.info(f"CLs:            {CLs}")
+        self.stdout.info(f"Initial guess:  {mu_guess}", bare=True)
+        self.stdout.info(f"Sigma(obs):     {sigma_guess}", bare=True)
+        self.stdout.info(f"Sigma(mu,0):    {sigma_b}", bare=True)
+        self.stdout.info(f"muhat:          {mu_hat}", bare=True)
+        self.stdout.info(f"qmu95:          {qmu95}", bare=True)
+        self.stdout.info(f"qmu:            {qmu}", bare=True)
+        self.stdout.info(f"pmu:            {pmu}", bare=True)
+        self.stdout.info(f"1-pb:           {pb}", bare=True)
+        self.stdout.info(f"CLs:            {CLs}", bare=True)
 
         n_damping = 1
         guess_to_corr = {}
@@ -302,8 +302,8 @@ class AsymptoticCLs(AnalysisObject):
         mu_pre2 = mu_hat
         
         while (abs(mu_pre-mu_guess) > self.precision*mu_guess):
-            self.stdout.info('----------------------------------')
-            self.stdout.info('Starting iteration {} of {}'.format(n_iter, nll_name))
+            self.stdout.info('----------------------------------', bare=True)
+            self.stdout.info(f'Starting iteration {n_iter} of {nll_name}', bare=True)
             # do this to avoid comparing multiple minima in the conditional and unconditional fits           
             if (n_iter == 0):
                 self.load_nll_snapshot(nll, mu_hat)
@@ -338,7 +338,7 @@ class AsymptoticCLs(AnalysisObject):
                 if (abs(first - (mu_guess - corr)) < self.direction*mu_guess*0.02) and \
                 (abs(corr) > self.direction*mu_guess*self.precision):
                     damping_factor *= 0.8
-                    self.stdout.info('Changing damping factor to {}, n_damping = {}'.format(damping_factor, n_damping))
+                    self.stdout.info(f'Changing damping factor to {damping_factor}, n_damping = {n_damping}', bare=True)
                     n_damping += 1
                     if n_damping > 10:
                         n_damping = 1
@@ -356,20 +356,20 @@ class AsymptoticCLs(AnalysisObject):
             CLs = self.LimitTool.calcCLs(qmu, sigma_b, mu_pre)
             qmu95 = self.LimitTool.getQmu95(sigma_b, mu_pre)
             
-            self.stdout.info(f"NLL:            {nll_name}")
-            self.stdout.info(f"Previous guess: {mu_pre}")
-            self.stdout.info(f"Sigma(obs):     {sigma_guess}")
-            self.stdout.info(f"Sigma(mu,0):    {sigma_b}")
-            self.stdout.info(f"muhat:          {mu_hat}")
-            self.stdout.info(f"pmu:            {pmu}")
-            self.stdout.info(f"1-pb:           {pb}")
-            self.stdout.info(f"CLs:            {CLs}")
-            self.stdout.info(f"qmu95:          {qmu95}")
-            self.stdout.info(f"qmu:            {qmu}")
-            self.stdout.info(f"qmuA0:          {qmuA}")
-            self.stdout.info(f"Precision:      {self.direction*mu_guess*self.precision}")
-            self.stdout.info(f"Correction:     {-corr}")
-            self.stdout.info(f"New guess:      {mu_guess}")
+            self.stdout.info(f"NLL:            {nll_name}", bare=True)
+            self.stdout.info(f"Previous guess: {mu_pre}", bare=True)
+            self.stdout.info(f"Sigma(obs):     {sigma_guess}", bare=True)
+            self.stdout.info(f"Sigma(mu,0):    {sigma_b}", bare=True)
+            self.stdout.info(f"muhat:          {mu_hat}", bare=True)
+            self.stdout.info(f"pmu:            {pmu}", bare=True)
+            self.stdout.info(f"1-pb:           {pb}", bare=True)
+            self.stdout.info(f"CLs:            {CLs}", bare=True)
+            self.stdout.info(f"qmu95:          {qmu95}", bare=True)
+            self.stdout.info(f"qmu:            {qmu}", bare=True)
+            self.stdout.info(f"qmuA0:          {qmuA}", bare=True)
+            self.stdout.info(f"Precision:      {self.direction*mu_guess*self.precision}", bare=True)
+            self.stdout.info(f"Correction:     {-corr}", bare=True)
+            self.stdout.info(f"New guess:      {mu_guess}", bare=True)
             
             n_iter += 1
             if (n_iter > 25):
@@ -396,8 +396,8 @@ class AsymptoticCLs(AnalysisObject):
                 self.summary[summary_label] = summary
             else:
                 self.summary[summary_label].update(summary)
-        self.stdout.info(f'Found limit for nll {nll_name}: {mu_guess}')
-        self.stdout.info(f'Finished in {n_iter} itreations')
+        self.stdout.info(f'Found limit for nll {nll_name}: {mu_guess}', bare=True)
+        self.stdout.info(f'Finished in {n_iter} itreations', bare=True)
         return mu_guess
     
     @staticmethod
@@ -436,12 +436,12 @@ class AsymptoticCLs(AnalysisObject):
     def print_failures(self):
         has_failtures = any(self.summary[sigma].get('status', 0) > 0 for sigma in self.summary)
         if has_failtures:
-            self.stdout.info('-----------------------------------------------')
-            self.stdout.info('Unresolved fit failures detected')
+            self.stdout.info('-----------------------------------------------', bare=True)
+            self.stdout.info('Unresolved fit failures detected', bare=True)
             for sigma in self.summary:
                 label = self._SIGMA_LABEL_.get(sigma, sigma)
-                self.stdout.info("{}:".format(label).ljust(10) + str(self.summary[sigma].get('status', None)))
-            self.stdout.info('-----------------------------------------------')
+                self.stdout.info("{}:".format(label).ljust(10) + str(self.summary[sigma].get('status', None)), bare=True)
+            self.stdout.info('-----------------------------------------------', bare=True)
 
     def print_summary(self):
         if (not self.limits) or (not self.approx_limits):
@@ -450,21 +450,21 @@ class AsymptoticCLs(AnalysisObject):
         print('')
         self.print_failures()
         if self.do_better_bands:
-            self.stdout.info('Guess for bands')
-        self.stdout.info(f'+2sigma:  {self.approx_limits[2]}')
-        self.stdout.info(f'+1sigma:  {self.approx_limits[1]}')
-        self.stdout.info(f'-1sigma:  {self.approx_limits[-1]}')
-        self.stdout.info(f'-2sigma:  {self.approx_limits[-2]}')
+            self.stdout.info('Guess for bands', bare=True)
+        self.stdout.info(f'+2sigma:  {self.approx_limits[2]}', bare=True)
+        self.stdout.info(f'+1sigma:  {self.approx_limits[1]}', bare=True)
+        self.stdout.info(f'-1sigma:  {self.approx_limits[-1]}', bare=True)
+        self.stdout.info(f'-2sigma:  {self.approx_limits[-2]}', bare=True)
         if self.do_better_bands:
-            self.stdout.info('\nCorrect bands')
-            self.stdout.info(f'+2sigma:  {self.limits[2]}')
-            self.stdout.info(f'+1sigma:  {self.limits[1]}')
-            self.stdout.info(f'-1sigma:  {self.limits[-1]}')
-            self.stdout.info(f'-2sigma:  {self.limits[-2]}')
-        self.stdout.info('Injected: {}'.format(self.limits['inj']))
-        self.stdout.info(f'Median:   {self.limits[0]}')
-        self.stdout.info('Observed: {}'.format(self.limits['obs']))
-        self.stdout.info('')
+            self.stdout.info('\nCorrect bands', bare=True)
+            self.stdout.info(f'+2sigma:  {self.limits[2]}', bare=True)
+            self.stdout.info(f'+1sigma:  {self.limits[1]}', bare=True)
+            self.stdout.info(f'-1sigma:  {self.limits[-1]}', bare=True)
+            self.stdout.info(f'-2sigma:  {self.limits[-2]}', bare=True)
+        self.stdout.info('Injected: {}'.format(self.limits['inj']), bare=True)
+        self.stdout.info(f'Median:   {self.limits[0]}', bare=True)
+        self.stdout.info('Observed: {}'.format(self.limits['obs']), bare=True)
+        self.stdout.info('', bare=True)
         
     def save(self, filename:str='limits.json', parameters:Optional[Dict]=None, summary:bool=False):
         with open(filename, "w") as file:
@@ -492,7 +492,7 @@ class AsymptoticCLs(AnalysisObject):
         n_times_sigma = self.get_limit(asimov_0_nll, mu_guess)
         status = self.global_status
         sigma = n_times_sigma/n
-        self.stdout.info('Found N * sigma = {} * {}'.format(n, sigma))
+        self.stdout.info(f'Found N * sigma = {n} * {sigma}', bare=True)
         snapshot_0_name = self.nll_maps[asimov_0_nll]['snapshot']
         self.load_snapshot(snapshot_0_name)
         asimov_data_n = self.model.generate_asimov(self.poi.GetName(), poi_val=n_times_sigma,
@@ -531,7 +531,7 @@ class AsymptoticCLs(AnalysisObject):
         if self.asimov_data_0 is None:
             # generate asimov dataset on the fly
             fit_text = "postfit" if not self.do_blind else "nominal"
-            self.stdout.info(f"INFO: Generating asimov dataset with mu = {pretty_value(self.mu_exp)} using {fit_text} NP values")
+            self.stdout.info(f"Generating asimov dataset with mu = {pretty_value(self.mu_exp)} using {fit_text} NP values")
             asimov_data_0 = self.model.generate_asimov(self.poi.GetName(),
                                                        poi_val=self.mu_exp,
                                                        poi_profile=self.mu_exp, 
@@ -593,7 +593,7 @@ class AsymptoticCLs(AnalysisObject):
         
         self.print_summary()
         
-        self.stdout.info(f'INFO: Finished with {self.minimizer_calls} calls to minimize(nll)')
+        self.stdout.info(f'Finished with {self.minimizer_calls} calls to minimize(nll)')
         return limits
 
     def evaluate_cls(self, poi:float):
@@ -617,8 +617,8 @@ class AsymptoticCLs(AnalysisObject):
         self.fill_mappings(asimov_0_nll, asimov_data_0, 0, nll_value)
         
         nll_name = asimov_0_nll.GetName()
-        self.stdout.info("----------------------------------")
-        self.stdout.info(f"Getting CLs for nll: {nll_name}")
+        self.stdout.info("----------------------------------", bare=True)
+        self.stdout.info(f"Getting CLs for nll: {nll_name}", bare=True)
         
         qmu = self.get_qmu(asimov_0_nll, poi)
         sigma= self.LimitTool.getSigma(poi, 0, qmu)
@@ -626,11 +626,11 @@ class AsymptoticCLs(AnalysisObject):
         pb = self.LimitTool.calcPb(qmu, sigma, poi)
         CLs = self.LimitTool.calcCLs(qmu, sigma, poi)
         qmu95 = self.LimitTool.getQmu95(sigma, poi)
-        self.stdout.info(f"POI:            {poi}")
-        self.stdout.info(f"Sigma:          {sigma}")
-        self.stdout.info(f"NLL(muhat):     {nll_value}")
-        self.stdout.info(f"qmu95:          {qmu95}")
-        self.stdout.info(f"qmu:            {qmu}")
-        self.stdout.info(f"pmu:            {pmu}")
-        self.stdout.info(f"1-pb:           {pb}")
-        self.stdout.info(f"CLs:            {CLs}")
+        self.stdout.info(f"POI:            {poi}", bare=True)
+        self.stdout.info(f"Sigma:          {sigma}", bare=True)
+        self.stdout.info(f"NLL(muhat):     {nll_value}", bare=True)
+        self.stdout.info(f"qmu95:          {qmu95}", bare=True)
+        self.stdout.info(f"qmu:            {qmu}", bare=True)
+        self.stdout.info(f"pmu:            {pmu}", bare=True)
+        self.stdout.info(f"1-pb:           {pb}", bare=True)
+        self.stdout.info(f"CLs:            {CLs}", bare=True)

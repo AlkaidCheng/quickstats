@@ -80,7 +80,7 @@ class TreeDataSource(ComponentSource):
         else:
             vmin, vmax = bin_range[0], bin_range[1]
         if (vmin == -1e30) and (vmax == 1e30):
-            self.stdout.warning("WARNING: Observable range is unbounded (-1e30, 1e30). "
+            self.stdout.warning("Observable range is unbounded (-1e30, 1e30). "
                                 "The resulting histogram could be buggy.")
         hist = ROOT.TH1D(h_name, h_name, n_bins, vmin, vmax)
         canvas = ROOT.TCanvas(uuid.uuid4().hex)

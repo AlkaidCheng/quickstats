@@ -67,7 +67,7 @@ class PdfFitTool(AbstractObject):
     
     @semistaticmethod
     def print_fit_stats(self, fit_stats:Dict):
-        self.stdout.info(f"INFO: chi^2/ndf = {fit_stats['chi2/ndf']}, "
+        self.stdout.info(f"chi^2/ndf = {fit_stats['chi2/ndf']}, "
                          f"Number of Floating Parameters + Normalization = {fit_stats['n_float_params'] + 1}, "
                          f"Number of bins = {fit_stats['n_bins']}, "
                          f"ndf = {fit_stats['ndf']}, "
@@ -95,10 +95,10 @@ class PdfFitTool(AbstractObject):
         data_name  = self.data.GetName()
         obs_name   = observable.GetName()
         
-        self.stdout.info(f"INFO: Begin model fitting...")
-        self.stdout.info(f"      Model : ".rjust(20) + f"{model_name}")
-        self.stdout.info(f"    Dataset : ".rjust(20) + f"{data_name}")
-        self.stdout.info(f" Observable : ".rjust(20) + f"{obs_name}")
+        self.stdout.info(f"Begin model fitting...")
+        self.stdout.info(f"      Model : ".rjust(20) + f"{model_name}", bare=True)
+        self.stdout.info(f"    Dataset : ".rjust(20) + f"{data_name}", bare=True)
+        self.stdout.info(f" Observable : ".rjust(20) + f"{obs_name}", bare=True)
         
         fit_args = [ROOT.RooFit.Range("fitRange"), ROOT.RooFit.PrintLevel(print_level),
                     ROOT.RooFit.Minos(minos), ROOT.RooFit.Hesse(hesse),
@@ -117,14 +117,14 @@ class PdfFitTool(AbstractObject):
         for i in range(1, max_fit + 1):
             fit_result = self.pdf.fitTo(self.data, *fit_args)
             is_success = self.is_fit_success(fit_result)
-            self.stdout.info(f" Fit iteration {i} : ".rjust(20) + f"{status_label[is_success]}")
+            self.stdout.info(f" Fit iteration {i} : ".rjust(20) + f"{status_label[is_success]}", bare=True)
             if i >= min_fit:
                 if is_success:
                     return fit_result
                 elif range_expand_rate is not None:
                     new_vmin = observable.getRange("fitRange").first - range_expand_rate
                     new_vmax = observable.getRange("fitRange").second + range_expand_rate
-                    self.stdout.info(f"INFO: Fit failed to converge, refitting with "
+                    self.stdout.info(f"Fit failed to converge, refitting with "
                                      f"expanded fit range [{new_vmin}, {new_vmax}]")
                     observable.setRange("fitRange", new_vmin, new_vmax)
         return fit_result

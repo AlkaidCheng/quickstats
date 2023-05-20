@@ -87,7 +87,7 @@ def random_poisson_elementwise_seed(seeds, size):
     n_seed = seeds.shape[0]
     poisson_weights = np.zeros((size, n_seed), dtype=int64)
     for i, seed in enumerate(seeds):
-        np.random.seed(seed)
+        np.random.seed(seed % 4294967296)
         for j in range(size):
             poisson_weights[j, i] = np.random.poisson()
     return poisson_weights

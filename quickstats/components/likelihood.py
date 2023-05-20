@@ -136,11 +136,11 @@ class Likelihood(AnalysisObject):
             }
         if "uncond" not in snapshot_name:
             snapshot_name["uncond"] = self.kCurrentSnapshotName
-            self.stdout.info(f'INFO: No snapshot given for unconditional fit. The snapshot "{self.kCurrentSnapshotName}" '
+            self.stdout.info(f'No snapshot given for unconditional fit. The snapshot "{self.kCurrentSnapshotName}" '
                              'will be used by default')
         if "cond" not in snapshot_name:
             snapshot_name["cond"] = self.kCurrentSnapshotName
-            self.stdout.info(f'INFO: No snapshot given for conditional fit. The snapshot "{self.kCurrentSnapshotName}" '
+            self.stdout.info(f'No snapshot given for conditional fit. The snapshot "{self.kCurrentSnapshotName}" '
                              'will be used by default')
         if set(snapshot_name.keys()) != set(["uncond", "cond"]):
             raise ValueError('when snapshot name is given as a dictionary, it must be of the '
@@ -229,11 +229,11 @@ class Likelihood(AnalysisObject):
         fit_time_cond = time.time() - fit_time_uncond - start_time
         
         fit_result = {}
-        self.stdout.info("INFO: NLL evaluation completed with")
+        self.stdout.info("NLL evaluation completed with")
         if mode in [FitMode.HYBRID, FitMode.UNCOND, FitMode.NOFIT]:
             best_fit_str = ", ".join([f"{name} = {value:.5f}" for name, value in muhat.items()])
-            self.stdout.info("best fit : ".rjust(15) + f"{best_fit_str}")
-            self.stdout.info("uncond NLL = ".rjust(15) + f"{nll_uncond:.5f}")
+            self.stdout.info("best fit : ".rjust(15) + f"{best_fit_str}", bare=True)
+            self.stdout.info("uncond NLL = ".rjust(15) + f"{nll_uncond:.5f}", bare=True)
             fit_result['uncond_fit'] = {
                 'muhat': muhat,
                 'muhat_errlo': muhat_errlo,
@@ -245,12 +245,12 @@ class Likelihood(AnalysisObject):
         if mode in [FitMode.HYBRID, FitMode.COND]:
             mu = {name:pretty_value(value) for name, value in poi_val.items()}
             mu_str = ", ".join([f"{name} = {pretty_value(value)}" for name, value in poi_val.items()])
-            self.stdout.info("mu : ".rjust(15) + f"{mu_str}")
+            self.stdout.info("mu : ".rjust(15) + f"{mu_str}", bare=True)
             # also add the best-fit value for profiled POIs
             for name, value in poi_val.items():
                 if value == None:
                     muhat[name] = self.model.workspace.var(name).getVal()
-            self.stdout.info("cond NLL = ".rjust(15)+f"{nll_cond:.5f}")
+            self.stdout.info("cond NLL = ".rjust(15)+f"{nll_cond:.5f}", bare=True)
             fit_result['cond_fit'] = {
                 'mu': mu,
                 'muhat': muhat,
@@ -262,7 +262,7 @@ class Likelihood(AnalysisObject):
         if mode == FitMode.HYBRID:
             pnll = nll_cond - nll_uncond
             qmu  = 2*pnll
-            self.stdout.info("PNLL = ".rjust(15) + "{:.5f}".format(nll_cond - nll_uncond))
+            self.stdout.info("PNLL = ".rjust(15) + "{:.5f}".format(nll_cond - nll_uncond), bare=True)
             fit_result['pnll'] = pnll
             fit_result['qmu']  = qmu
             
@@ -290,12 +290,12 @@ class Likelihood(AnalysisObject):
                 
         if mode != FitMode.NOMINAL:
             self.stdout.info("time = ".rjust(15) + \
-                             "(uncond_fit) {:.3f}, (cond_fit) {:.3f}".format(fit_time_uncond, fit_time_cond))
+                             "(uncond_fit) {:.3f}, (cond_fit) {:.3f}".format(fit_time_uncond, fit_time_cond), bare=True)
             fit_result['total_time'] = fit_time_uncond + fit_time_cond
         else:
-            self.stdout.info("prefit NLL = ".rjust(18) + f"{prefit_nll:.5f}")
-            self.stdout.info("postfit NLL = ".rjust(18) + f"{postfit_nll:.5f}")
-            self.stdout.info("time = ".rjust(18) + f"{fit_time:.3f}")
+            self.stdout.info("prefit NLL = ".rjust(18) + f"{prefit_nll:.5f}", bare=True)
+            self.stdout.info("postfit NLL = ".rjust(18) + f"{postfit_nll:.5f}", bare=True)
+            self.stdout.info("time = ".rjust(18) + f"{fit_time:.3f}", bare=True)
             fit_result['prefit_nll'] = prefit_nll
             fit_result['postfit_nll'] = postfit_nll
             fit_result['status'] =  fit_status

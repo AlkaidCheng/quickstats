@@ -706,13 +706,13 @@ class WSComparer(AbstractObject):
         self.data = {}
 
     def set_targets(self, ws_path_1:str, ws_path_2:str):
-        self.stdout.info(f"INFO: Initializing targets...")
+        self.stdout.info(f"Initializing targets...")
         with Timer() as t:
             self.model_1 = ExtendedModel(ws_path_1, data_name=None, verbosity="WARNING")
-        self.stdout.info(f'INFO: Loaded workspace (left) from "{ws_path_1}". Time taken: {t.interval:.3f}s.')
+        self.stdout.info(f'Loaded workspace (left) from "{ws_path_1}". Time taken: {t.interval:.3f}s.')
         with Timer() as t:
             self.model_2 = ExtendedModel(ws_path_2, data_name=None, verbosity="WARNING")
-        self.stdout.info(f'INFO: Loaded workspace (right) from "{ws_path_2}". Time taken: {t.interval:.3f}s.')
+        self.stdout.info(f'Loaded workspace (right) from "{ws_path_2}". Time taken: {t.interval:.3f}s.')
         
     def _parse_items(self, items:Optional[Union[List[str], List[WSItem], WSItem, str]]=None) -> List[WSItem]:
         if items is None:
@@ -750,17 +750,17 @@ class WSComparer(AbstractObject):
         if any(item.item_type == WSItemType.VARIABLE for item in items):
             for _item in [WSItem.PDF, WSItem.FUNCTION]:
                 if _item not in items:
-                    self.stdout.info(f'INFO: Added "{_item.title}" to the requested data pool needed for '
+                    self.stdout.info(f'Added "{_item.title}" to the requested data pool needed for '
                                      'inferring renamed and redefined variables.')
                     items.append(_item)
         
         self.clear_data()
-        self.stdout.info("INFO: Loading workspace information...")
+        self.stdout.info("Loading workspace information...")
         with Timer() as t:
             for item in items:
                 item_name = item.name.lower()
                 self.data[item_name] = self.get_item_data(item)
-        self.stdout.info(f"INFO: All requested data have been successfully loaded. Time taken: {t.interval:.3f}s.")        
+        self.stdout.info(f"All requested data have been successfully loaded. Time taken: {t.interval:.3f}s.")        
 
     def _get_workspace_data(self):
         item = WSItem.WORKSPACE
@@ -796,7 +796,7 @@ class WSComparer(AbstractObject):
             for snapshot in snapshots_2:
                 data.add_single(name_2=snapshot.GetName())
         else:
-            self.stdout.warning("WARNING: Snapshot listing is only available after ROOT 6.26/00")
+            self.stdout.warning("Snapshot listing is only available after ROOT 6.26/00")
         return data
      
     def _get_dataset_data(self):
@@ -849,7 +849,7 @@ class WSComparer(AbstractObject):
     def get_item_data(self, item:Union[str, WSItem]):
         item = WSItem.parse(item)
         title = item.title
-        self.stdout.info(f'INFO: Retrieving information for the item: "{title}"')
+        self.stdout.info(f'Retrieving information for the item: "{title}"')
         if item == WSItem.WORKSPACE:
             data = self._get_workspace_data()
         elif item == WSItem.CATEGORY:
@@ -920,9 +920,9 @@ class WSComparer(AbstractObject):
     def _process_dataset_data(self):
         item = WSItem.DATASET
         item_name = item.name.lower()
-        self.stdout.info(f'INFO: Processing dataset definitions...')
+        self.stdout.info(f'Processing dataset definitions...')
         if item_name not in self.data:
-            self.stdout.warning("WARNING: Dataset data not loaded. Skipping.")
+            self.stdout.warning("Dataset data not loaded. Skipping.")
             return None
         with Timer() as t:
             data = self.data[item_name]
@@ -952,7 +952,7 @@ class WSComparer(AbstractObject):
                     df.loc[ds_name_2, ['category']] = "renamed"
                     df.loc[ds_name_2, ['name_alt']] = ds_name_1
             df.reset_index(inplace=True)
-        self.stdout.info(f"INFO: Processing finished. Time taken: {t.interval:.3f}s.")
+        self.stdout.info(f"Processing finished. Time taken: {t.interval:.3f}s.")
         
     def _get_combined_mapping_statistics(self):
         pdf_item_name = WSItem.PDF.name.lower()
@@ -966,11 +966,11 @@ class WSComparer(AbstractObject):
         if len(items_to_request) > 0:
             with Timer() as t:
                 for item in items_to_request:
-                    self.stdout.info(f'INFO: Added "{item.title}" to the requested data pool needed for '
+                    self.stdout.info(f'Added "{item.title}" to the requested data pool needed for '
                                      'inferring renamed and redefined variables.')
                     item_name = item.name.lower()
                     self.data[item_name] = self.get_item_data(item)
-            self.stdout.info(f"INFO: All requested data have been successfully loaded. Time taken: {t.interval:.3f}s.")
+            self.stdout.info(f"All requested data have been successfully loaded. Time taken: {t.interval:.3f}s.")
             return self._get_combined_mapping_statistics()
         
         pdf_mapping_statistics_left = self.data[pdf_item_name].mapping_statistics_left
@@ -1022,14 +1022,14 @@ class WSComparer(AbstractObject):
         relevant_items = self._get_items_with_definition()
                 
         if len(relevant_items) > 0:
-            self.stdout.info("INFO: Processing renamed and remapped variables...")
+            self.stdout.info("Processing renamed and remapped variables...")
             with Timer() as t:
                 map_stat_left, map_stat_right = self._get_combined_mapping_statistics()
                 mappings = self._get_mappings(map_stat_left, map_stat_right)
                 for item_str in relevant_items:
                     data = self.data[item_str]
                     data.process_mappings(mappings)
-            self.stdout.info(f"INFO: Processing finished. Time taken: {t.interval:.3f}s")
+            self.stdout.info(f"Processing finished. Time taken: {t.interval:.3f}s")
  
     def process_data(self):
         self._process_workspace_data()
@@ -1100,7 +1100,7 @@ class WSComparer(AbstractObject):
     
     def save_json(self, filename:str):
         json_data = {}
-        self.stdout.info(f'INFO: Saving comparison result in json format as "{filename}"...')
+        self.stdout.info(f'Saving comparison result in json format as "{filename}"...')
         for item_str, data in self.data.items():
             if data.df_merge is None:
                 data.process()
@@ -1112,7 +1112,7 @@ class WSComparer(AbstractObject):
             json.dump(json_data, outfile, indent=2)
     
     def save_excel(self, filename:str):
-        self.stdout.info(f'INFO: Saving comparison result in excel format as "{filename}"...')
+        self.stdout.info(f'Saving comparison result in excel format as "{filename}"...')
         import pandas as pd
         writer = pd.ExcelWriter(filename, engine='xlsxwriter')
         for item_str, data in self.data.items():

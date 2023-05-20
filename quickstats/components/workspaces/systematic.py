@@ -153,7 +153,7 @@ class Systematic:
                 self.errorhi = errhi
                 self.errorlo = errlo
             if self.get_constr_type() != ConstraintType.Asym:
-                self.stdout.warn(f"WARNING: The systematic {self.name} under domain {self.domain} "
+                self.stdout.warn(f"The systematic {self.name} under domain {self.domain} "
                                  f"will be implemented as an asymmetric uncertainty for now. Please "
                                  f"double-check your config file and use the keyword "
                                  f"{CONSTR_ASYM} for constraint "

@@ -66,13 +66,13 @@ class AsimovHandler(AnalysisBase):
         passed = (len(invalid_setup) == 0) and (len(undefined_setup) == 0)
         if len(invalid_setup) > 0:
             invalid_setup_str = ", ".join([f"`{s}`" for s in invalid_setup])
-            self.stdout.error(f"ERROR: Invalid setup info {invalid_setup_str}.", "red")
+            self.stdout.error(f"Invalid setup info {invalid_setup_str}.", "red")
         if len(undefined_setup) > 0:
             undefined_setup_str = ", ".join([f"`{s}`" for s in undefined_setup])
-            self.stdout.error(f"ERROR: Setup info with undefined variable {undefined_setup_str}.", "red")
+            self.stdout.error(f"Setup info with undefined variable {undefined_setup_str}.", "red")
         if passed:
             if (not fix_setup) and (not profile_setup):
-                self.stdout.info("REGTEST: There is no setup info provided. "
+                self.stdout.info("There is no setup info provided. "
                                  "Proceed with current variable values and ranges.")
             setups = {
                 "fix_param"    : ",".join(fix_setup),
@@ -132,12 +132,12 @@ class AsimovHandler(AnalysisBase):
         if setup_str:
             setup_kwargs = self.parse_setup(setup_str)
             if not setup_kwargs:
-                self.stdout.error(f"\tStop generating Asimov data `{asimov_name}`")
+                self.stdout.error(f"Stop generating Asimov data `{asimov_name}`")
                 return None
             else:
                 self.setup_parameters(**setup_kwargs, update_snapshot=False)
         action_str = config['action'].strip()
-        self.stdout.info(f"REGTEST: Action list ({action_str})")
+        self.stdout.info(f"Action list ({action_str})")
         if not action_str:
             return None
         action_list = action_str.split(":")
@@ -163,7 +163,7 @@ class AsimovHandler(AnalysisBase):
                     else:
                         self.model.workspace.var(varname).setConstant(False)
             elif action == GEN_ASIMOV_ACTION:
-                self.stdout.info(f"REGTEST: Generating Asimov dataset `{asimov_name}`")
+                self.stdout.info(f"Generating Asimov dataset `{asimov_name}`")
                 algorithm = config['algorithm']
                 if algorithm == "roostats":
                     generator = ROOT.RooStats.AsymptoticCalculator.GenerateAsimovData
@@ -201,7 +201,7 @@ class AsimovHandler(AnalysisBase):
                 for param, param_str in param_str_map.items():
                     snapshot_name = config[f"snapshot_{param}"]
                     if snapshot_name != "":
-                        self.stdout.info(f"REGTEST: Saving snapshot {snapshot_name} for current {param_str}")
+                        self.stdout.info(f"Saving snapshot {snapshot_name} for current {param_str}")
                         self.save_snapshot(snapshot_name, param_var_map[param])
                         self.saved_snapshots.append(snapshot_name)
             elif action in self.saved_snapshots:

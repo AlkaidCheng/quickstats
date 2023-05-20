@@ -163,7 +163,7 @@ class VariableDistributionPlot(AbstractPlot):
                 options['styles'] = combine_dict(self.get_styles(plot_format.mpl_method))
             if 'color' not in options['styles']:
                 if color_i == n_colors:
-                    self.stdout.warning("WARNING: Number of targets is more than the number of colors "
+                    self.stdout.warning("Number of targets is more than the number of colors "
                                         "available in the color map. The colors will be repeated.")
                 options['styles']['color'] = colors[color_i % n_colors]
                 color_i += 1
@@ -309,14 +309,14 @@ class VariableDistributionPlot(AbstractPlot):
         return handle, error_handle
     
     def deduce_bin_range(self, samples:List[str], column_name:str,
-                         rescale_by:Optional[float]=None):
+                         variable_scale:Optional[float]=None):
         xmin = None
         xmax = None
         for sample in samples:
             df = self.data_map[sample]
             x = df[column_name].values
-            if rescale_by is not None:
-                x = x * rescale_by
+            if variable_scale is not None:
+                x = x * variable_scale
             if xmin is None:
                 xmin = np.min(x)
             else:
@@ -472,8 +472,8 @@ class VariableDistributionPlot(AbstractPlot):
         if bin_range is None:
             relevant_samples = [sample for options in plot_options.values() \
                                 for sample in options['samples']]
-            bin_range = self.deduce_bin_range(relevant_samples, column_name, rescale_by=rescale_by)
-            self.stdout.info(f"INFO: Using deduced bin range ({bin_range[0]:.3f}, {bin_range[1]:.3f})")
+            bin_range = self.deduce_bin_range(relevant_samples, column_name, variable_scale=variable_scale)
+            self.stdout.info(f"Using deduced bin range ({bin_range[0]:.3f}, {bin_range[1]:.3f})")
 
         binned_data   = {}
         target_bin_edges = {}

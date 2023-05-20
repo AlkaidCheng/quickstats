@@ -245,7 +245,7 @@ class DataModelling(ROOTObject):
             canvas.Close()
             ROOT.gSystem.ProcessEvents()
             
-        self.stdout.info(f"INFO: Task finished. Total time taken: {t.interval:.3f}s")
+        self.stdout.info(f"Task finished. Total time taken: {t.interval:.3f}s")
         
         param_data = self.get_param_data(model_parameters)
         param_data_value_only = self.get_param_data(model_parameters, value_only=True)

@@ -276,7 +276,7 @@ def merge_root_files(source_files:Union[str, List[str]], target_file:str, treena
         rfiles += files
     # now all rfiles are guaranteed to exist
     for i, rfile in enumerate(rfiles):
-        stdout.info(f"Source {i+1}: {rfile}")
+        stdout.info(f"Source {i+1}: {rfile}", bare=True)
         if is_corrupt(rfile):
             raise RuntimeError(f"the root file \"{rfile}\" is corrupted")
     if not rfiles:
@@ -288,7 +288,7 @@ def merge_root_files(source_files:Union[str, List[str]], target_file:str, treena
             raise RuntimeError("unable to deduce tree name from source files: "
                                "multiple trees are present")
         treename = treenames[0]
-        stdout.info("INFO: No tree name specified for merging. Will use "
+        stdout.info("No tree name specified for merging. Will use "
                     f"the auto-detected tree name \"{treename}\".")
         
     # configure multi-threading setting
@@ -309,11 +309,11 @@ def merge_root_files(source_files:Union[str, List[str]], target_file:str, treena
         for fname, columns in column_map.items():
             if columns != all_columns:
                 missing_columns = list(all_columns - columns)
-                stdout.warning(f"WARNING: The root file \"{rfile}\" is missing the following column(s): "
+                stdout.warning(f"The root file \"{rfile}\" is missing the following column(s): "
                                f"{','.join(missing_columns)}. The missing column(s) will not be saved.")
         columns_to_keep = list(set.intersection(*column_map.values()))
         rdf = ROOT.RDataFrame(treename, rfiles)
-        stdout.info(f"Target path: {target_file}")
+        stdout.info(f"Target path: {target_file}", bare=True)
         if use_template:
             snapshot = templated_rdf_snapshot(rdf, columns_to_keep)
         else:
@@ -321,7 +321,7 @@ def merge_root_files(source_files:Union[str, List[str]], target_file:str, treena
         snapshot(treename, target_file, columns_to_keep)
     else:
         rdf = ROOT.RDataFrame(treename, rfiles)
-        stdout.info(f"Target path: {target_file}")
+        stdout.info(f"Target path: {target_file}", bare=True)
         if use_template:
             snapshot = templated_rdf_snapshot(rdf, columns_to_keep)
         else:

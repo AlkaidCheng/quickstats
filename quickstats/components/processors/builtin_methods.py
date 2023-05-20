@@ -141,4 +141,11 @@ BUILTIN_METHODS = \
                "{\n"
                "   return TVector2::Phi_mpi_pi(x);\n"
                "}\n"
+               "template <typename T>\n"
+               "RVec<T> TakeExt(const RVec<T> &v, const RVec<typename RVec<T>::size_type> &index, const int &size, const T &default_val){\n"
+               "    RVec<T> result = Take(v, index);\n"
+               "    for (int i=0; i < size - (int)result.size(); i++)\n"
+               "        result.push_back(default_val);\n"
+               "    return result;\n"
+               "}\n"
 }

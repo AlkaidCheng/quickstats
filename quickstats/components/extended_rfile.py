@@ -68,7 +68,7 @@ class ExtendedRFile(AbstractObject):
         if isinstance(source, str):
             if not os.path.exists(source):
                 raise FileNotFoundError(f"workspace file {source} does not exist")
-            self.stdout.info('INFO: Opening file "{}"'.format(self.fname))
+            self.stdout.info('Opening file "{}"'.format(self.fname))
             file = ROOT.TFile(source) 
             if self.is_corrupt(file):
                 raise RuntimeError(f"corrupted file: {source}")
@@ -100,19 +100,19 @@ class ExtendedRFile(AbstractObject):
     
     def add_tree(self, tree_name:str):
         if tree_name in self._rdf_map:
-            self.stdout.info("INFO: Tree already added to the rdf collection.")
+            self.stdout.info("Tree already added to the rdf collection.")
             return None
         rdf = ROOT.RDataFrame(tree_name, self.fname)
         if not rdf:
             raise RuntimeError(f"failed to load tree \"{tree_name}\"")
         self._rdf_map[tree_name] = rdf
-        self.stdout.info(f"INFO: Added tree \"{tree_name}\" to the rdf collection")
+        self.stdout.info(f"Added tree \"{tree_name}\" to the rdf collection")
         
     def set_tree(self, tree_name:str):
         if tree_name not in self._rdf_map:
             self.add_tree(tree_name)
         self._rdf = self._rdf_map[tree_name]
-        self.stdout.info(f"INFO: Set active tree to \"{tree_name}\"")
+        self.stdout.info(f"Set active tree to \"{tree_name}\"")
     
     def validate(self):
         if self._rdf is None:
@@ -143,11 +143,11 @@ class ExtendedRFile(AbstractObject):
     def append(self, robject:ROOT.TObject):
         if not isinstance(robject, ROOT.TObject):
             raise RuntimeError("only TObject can be added to TFile")
-        self.stdout.info(f"INFO: Added object \"{robject.GetName()}\" to internal components")
+        self.stdout.info(f"Added object \"{robject.GetName()}\" to internal components")
         self._components.append(robject)
     
     def add_cache(self, robject:ROOT.TObject):
-        self.stdout.info(f"INFO: Added object \"{robject.GetName()}\" to cache")
+        self.stdout.info(f"Added object \"{robject.GetName()}\" to cache")
         self._cache.append(robject)
         
     def clear_cache(self):

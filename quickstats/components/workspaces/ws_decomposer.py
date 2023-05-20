@@ -86,7 +86,7 @@ class WSDecomposer(XMLWSBase):
         for snapshot_name in snapshot_names:
             snapshot = ws.getSnapshot(snapshot_name)
             if not snapshot:
-                self.stdout.warning(f'WARNING: No snapshot named "{snapshot_name}"')
+                self.stdout.warning(f'No snapshot named "{snapshot_name}"')
                 continue
             snapshots.append(snapshot)
         return snapshots
@@ -116,9 +116,9 @@ class WSDecomposer(XMLWSBase):
                 'obs'  : ROOT.RooArgSet()
             }
             argsets['obs'].add(new_cat)
-            self.stdout.info(f'[INFO] Categories to include: {", ".join(categories)}')
+            self.stdout.info(f'Categories to include: {", ".join(categories)}')
             for category in categories:
-                self.stdout.info(f'[INFO] Processing category "{category}"')
+                self.stdout.info(f'Processing category "{category}"')
                 pdf_cat = model.pdf.getPdf(category)
                 if not pdf_cat:
                     raise RuntimeError(f'missing pdf for the category: {category}')
@@ -176,7 +176,7 @@ class WSDecomposer(XMLWSBase):
                 self.import_class_code(new_ws)
                 
             if outfile is not None:
-                self.stdout.info(f'[INFO] Saving decomposed workspace to "{outfile}"')
+                self.stdout.info(f'Saving decomposed workspace to "{outfile}"')
                 new_ws.writeToFile(outfile, True)
-        self.stdout.info(f"[INFO] Total time taken: {t.interval:.3f}s")
+        self.stdout.info(f"Total time taken: {t.interval:.3f}s")
         return new_ws

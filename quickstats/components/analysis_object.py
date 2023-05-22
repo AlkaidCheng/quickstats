@@ -24,7 +24,7 @@ class AnalysisObject(AbstractObject):
                  max_iters:int=-1, constrain_nuis:bool=True, batch_mode:bool=False,
                  int_bin_precision:float=-1., preset_param:bool=False, minimizer_offset:int=1,
                  minimizer_cls=None, verbosity:Optional[Union[int, str]]="INFO"):
-        super().__init__(verbosity=verbosity)    
+        super().__init__(verbosity=verbosity)
         self.model = None
         self.minimizer = None
         self._use_blind_range = False
@@ -207,7 +207,6 @@ class AnalysisObject(AbstractObject):
             #nll_commands.append(ROOT.RooFit.ExternalConstraints(ROOT.RooArgSet()))
         
         minimizer_options = {k:v for k,v in kwargs.items() if k in ExtendedMinimizer._DEFAULT_MINIMIZER_OPTION_}
-
         minimizer.configure_nll(**nll_options)
         minimizer.configure(**minimizer_options)
         self.minimizer = minimizer

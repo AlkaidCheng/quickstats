@@ -21,5 +21,5 @@ class RooProcLoadMacro(RooProcHelperAction):
         if not result:
             raise RuntimeError(f'failed to load macro "{macro_name}" '
                                f'(forget to load shared library or missing include paths?)')
-        processor.stdout.info(f'INFO: Loaded macro "{macro_name}"')
+        processor.stdout.info(f'Loaded macro "{macro_name}"')
         return processor

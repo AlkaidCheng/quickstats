@@ -1,12 +1,14 @@
 from typing import Optional, Union, List, Dict
 
 from quickstats.components import AnalysisObject, Likelihood, AsimovGenerator
+from quickstats.utils.common_utils import combine_dict
 
 class AnalysisBase(Likelihood, AsimovGenerator):
     def __init__(self, filename:str, poi_name:Optional[Union[str, List[str]]]=None,
                  data_name:str='combData', 
                  config:Optional[Union[Dict, str]]=None,
                  verbosity:Optional[Union[int, str]]="INFO", **kwargs):
+        config = combine_dict(config, kwargs)
         super().__init__(filename=filename,
                          poi_name=poi_name,
                          data_name=data_name,

@@ -52,6 +52,26 @@ class RooAbsPdf:
         return values
     
     @semistaticmethod
+    def get_histogram(self, pdf:"RooAbsPdf",
+                      observables:"ROOT.RooArgSet",
+                      histname:str='hist',
+                      histtitle:Optional[str]=None,
+                      nbins:Optional[int]=None,
+                      bin_range:Optional[Tuple[float]]=None,
+                      weight_scale:Optional[float]=None):
+        distribution = self.get_distribution(pdf, observables,
+                                             nbins=nbins,
+                                             bin_range=bin_range,
+                                             weight_scale=weight_scale)
+        from quickstats.interface.root import TH1
+        from quickstats.maths.statistics import bin_center_to_bin_edge
+        bin_edges = bin_center_to_bin_edge(distribution['x'])
+        hist = TH1.from_numpy_histogram(distribution['y'],
+                                        bin_edges=bin_edges)
+        roohist = hist.to_ROOT(histname, histtitle)
+        return roohist
+    
+    @semistaticmethod
     def get_distribution(self, pdf:"RooAbsPdf",
                          observables:"ROOT.RooArgSet", 
                          nbins:Optional[int]=None,

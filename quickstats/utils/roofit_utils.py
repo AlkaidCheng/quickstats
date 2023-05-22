@@ -585,3 +585,17 @@ def get_gaussian_pdf_attributes(pdfs:"ROOT.RooArgSet", fmt:str="pandas"):
 def get_poisson_pdf_attributes(pdfs:"ROOT.RooArgSet", fmt:str="pandas"):
     return get_pdf_attributes(pdfs, ["X", "Mean"], pdf_class=ROOT.RooPoisson, fmt=fmt)
     
+    
+def get_sim_pdf_ndof(pdf:"ROOT.RooSimultaneous", observables:"ROOT.RooArgSet", exclude_syst:bool=True):
+    import ROOT
+    if not isinstance(pdf, ROOT.RooSimultaneous):
+        raise RuntimeError('not a simultaneous pdf')
+    params = pdf.getVariables()
+    nuis_pdf = ROOT.RooStats.MakeNuisancePdf(pdf, observables, "nuisancePdf")
+    ndof = 0
+    for param in params:
+        param_name = param.GetName()
+        if ((not param.isConstant()) and (not observables.find(param_name))
+            and (exclude_syst and not nuis_pdf.dependsOn(ROOT.RooArgSet(param)))):
+            ndof += 1
+    return ndof

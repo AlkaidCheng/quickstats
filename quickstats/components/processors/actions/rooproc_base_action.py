@@ -3,10 +3,15 @@ import os
 import re
 
 class RooProcBaseAction(object):
+        
     def __init__(self, **params):
         self._params = params
         self.executed = False
         self.status   = None
+    
+    @staticmethod
+    def allow_multiline():
+        return False
     
     def get_formatted_parameters(self, global_vars:Optional[Dict]=None):
         if global_vars is None:

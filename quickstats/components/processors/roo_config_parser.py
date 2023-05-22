@@ -116,7 +116,10 @@ class RooConfigParser(object):
             if current_node.name is not None:
                 action = get_action(current_node.name)
             if action and not issubclass(action, RooProcNestedAction):
-                current_node.data["main_text"] += cline.text
+                if action.allow_multiline():
+                    current_node.data["main_text"] += f'\n{cline.text}'
+                else:
+                    current_node.data["main_text"] += cline.text
             else:
                 tokens = split_str(cline.text)
                 action_name = tokens[0]

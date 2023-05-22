@@ -2,6 +2,7 @@ from typing import Optional, Callable
 import re
 
 whitespace_trans = str.maketrans('', '', " \t\r\n\v")
+newline_trans = str.maketrans('', '', "\r\n")
 
 def split_lines(string:str, comment_string:Optional[str]="#", remove_blank:bool=True,
                 with_line_number:bool=False, keepends:bool=False):
@@ -33,3 +34,6 @@ def split_str(string:str, sep:str=None, strip:bool=True,
 
 def remove_whitespace(string:str):
     return string.translate(whitespace_trans)
+
+def remove_newline(string:str):
+    return string.translate(newline_trans)

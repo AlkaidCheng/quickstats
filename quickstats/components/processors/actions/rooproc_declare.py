@@ -10,6 +10,10 @@ class RooProcDeclare(RooProcHelperAction):
         super().__init__(expression=expression,
                          name=name)
         
+    @staticmethod
+    def allow_multiline():
+        return True
+        
     @classmethod
     def parse(cls, main_text:str, block_text:Optional[str]=None):
         return cls(expression=main_text)        

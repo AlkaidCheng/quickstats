@@ -20,10 +20,12 @@ class GeneralEnum(Enum):
             return expr
         elif isinstance(expr, int):
             return cls(expr)
+        if not isinstance(expr, str):
+            raise RuntimeError(f'invalid expression: {expr}')
         _expr = expr.strip().lower()
         members = cls.get_members_map()
         if _expr in members:
-            return cls(members[_expr])
+            return members[_expr]
         else:
             # check aliases
             aliases = cls.get_aliases_map()

@@ -191,10 +191,7 @@ class Likelihood(AnalysisObject):
                 fit_status_uncond = None
                 roofit_result['uncond'] = None
             else:
-                from pdb import set_trace
-                set_trace()
                 fit_status_uncond = self.minimizer.minimize()
-                set_trace()
                 roofit_result['uncond'] = self.minimizer.fit_result
             self.save_snapshot("uncondFit", WSArgument.MUTABLE)
             nll_uncond = self.minimizer.nll.getVal()

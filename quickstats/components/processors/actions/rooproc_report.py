@@ -35,7 +35,7 @@ class RooProcReport(RooProcHybridAction):
             result.append(data)
         df = pd.DataFrame(result)
         if int(display):
-            processor.stdout.info(df)
+            processor.stdout.info(f'Cutflow Table\n{df}')
         if filename is not None:
             self.makedirs(filename)
             processor.stdout.info(f'INFO: Writing cutflow report to "{filename}".')

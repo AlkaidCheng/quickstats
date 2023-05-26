@@ -10,6 +10,7 @@ class RooProcDefine(RooProcRDFAction):
         
     @classmethod
     def parse(cls, main_text:str, block_text:Optional[str]=None):
+        main_text = re.sub(' +', ' ', main_text)
         result = re.search(r"^\s*(\w+)\s*=(.*)", main_text)
         if not result:
             raise RuntimeError(f"invalid expression {main_text}")

@@ -613,6 +613,7 @@ class ExtendedModel(AbstractObject):
                 for glob_obs in self.global_observables:
                     if constraint.dependsOn(glob_obs):
                         found_global_observable = ROOT.kTRUE
+                        nuip_nom = glob_obs.getVal()
                         # find constraint width in case of a Gaussian
                         if constraint.IsA() == ROOT.RooGaussian.Class():
                             found_gaussian_constraint = ROOT.kTRUE

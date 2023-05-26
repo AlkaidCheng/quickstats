@@ -15,8 +15,10 @@ class Likelihood1DPlot(General1DPlot):
     }
     
     CONFIG = {
+        #'sigma_values': (0.99, 3.84),
         'sigma_values': (1, 4),
         'sigma_pos': 0.93,
+        #'sigma_names': ('68% CL', '95% CL'),
         'sigma_names': ('1 $\sigma$', '2 $\sigma$'),
         'sigma_line_styles':{
             'color': 'gray',

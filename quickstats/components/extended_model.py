@@ -9,7 +9,7 @@ import copy
 import math
 import uuid
 import fnmatch
-from typing import List, Optional, Union, Dict, Set, Tuple
+from typing import List, Optional, Union, Dict, Set, Tuple, Sequence
 
 import numpy as np
 
@@ -24,7 +24,7 @@ from quickstats.utils.root_utils import load_macro
 from quickstats.utils.common_utils import str_list_filter
 from quickstats.utils.roofit_utils import (get_variable_attributes, variable_collection_to_dataframe,
                                            get_relevant_components)
-from quickstats.utils.string_utils import split_str
+from quickstats.utils.string_utils import split_str, remove_whitespace
 from quickstats.interface.root import TH1, RooDataSet, RooArgSet, RooMsgService, RooAbsPdf
 from quickstats.interface.root import roofit_extension as rf_ext
 from quickstats.interface.root.roofit_extension import get_str_data
@@ -345,105 +345,122 @@ class ExtendedModel(AbstractObject):
         RooMsgService.remove_topics()
         return None
                 
-    def set_parameters_with_expression(self, param_expr:Optional[str]=None,
+    def set_parameters_with_expression(self, param_setup_expr:Optional[str]=None,
                                        source:Optional["ROOT.RooArgSet"]=None,
                                        mode:Union[str, SetValueMode]=SetValueMode.UNCHANGED):
         if source is None:
             source = self.workspace.allVars()
-        param_dict = self.parse_param_expr(param_expr)
-        parameters = self._set_parameters(source, param_dict, mode=mode)
+        param_setup = self.parse_param_setup(param_setup_expr)
+        parameters = self._set_parameters(source, param_setup, mode=mode)
         if not parameters:
             self.stdout.warning("No parameters are modified from the given fix / profile expression", "red")
         return parameters
         
-    def fix_parameters(self, param_expr:Optional[str]=None, source:Optional["ROOT.RooArgSet"]=None):
-        return self.set_parameters_with_expression(param_expr, source, mode=SetValueMode.FIX)
+    def fix_parameters(self, param_setup_expr:Optional[str]=None, source:Optional["ROOT.RooArgSet"]=None):
+        return self.set_parameters_with_expression(param_setup_expr, source, mode=SetValueMode.FIX)
     
-    def profile_parameters(self, param_expr:Optional[str]=None, source:Optional["ROOT.RooArgSet"]=None):
-        return self.set_parameters_with_expression(param_expr, source, mode=SetValueMode.FREE)
+    def profile_parameters(self, param_setup_expr:Optional[str]=None, source:Optional["ROOT.RooArgSet"]=None):
+        return self.set_parameters_with_expression(param_setup_expr, source, mode=SetValueMode.FREE)
     
-    def _set_parameters(self, source:"ROOT.RooArgSet", param_dict:Dict, 
+    def _set_parameters(self, source:"ROOT.RooArgSet", param_setup:Dict, 
                         mode:Union[str, SetValueMode]=SetValueMode.UNCHANGED):
         selected_parameters = []
         source_names = [param.GetName() for param in source]
-        for name in param_dict:
+        for param_name in param_setup:
             # resolve variable set
-            if name.startswith("<") and name.endswith(">"):
-                selected_params = self.get_variables(name.strip("<>"))
+            if param_name.startswith("<") and param_name.endswith(">"):
+                selected_params = self.get_variables(param_name.strip("<>"))
             else:
-                selected_params = [sname for sname in source_names if fnmatch.fnmatch(sname, name)]
+                selected_params = [sname for sname in source_names if fnmatch.fnmatch(sname, param_name)]
             if not selected_params:
                 # check the possibility that the parameter is not a variable
-                param = self.workspace.obj(name)
+                param = self.workspace.obj(param_name)
                 if param:
                     selected_params = [param]
                 else:
-                    self.stdout.warning(f'Parameter "{name}" does not exist. No modification will be made.', "red")
+                    self.stdout.warning(f'Parameter "{param_name}" does not exist. No modification will be made.', "red")
             for param in selected_params:
                 if isinstance(param, str):
                     param = source[param]
-                self._set_parameter(param, param_dict[name], mode=mode)
+                self._set_parameter(param, param_setup[param_name], mode=mode)
                 selected_parameters.append(param)
         return selected_parameters
 
-    def _set_parameter(self, param:"ROOT.RooRealVar", value:Union[float, int, List, Tuple], 
+    def _set_parameter(self, param:"ROOT.RooRealVar", value:Union[float, int, Sequence], 
                        mode:Union[str, SetValueMode]=SetValueMode.UNCHANGED):
         mode = SetValueMode.parse(mode)
         name = param.GetName()
+        # for non-variable objects, only fix or free them
         if not isinstance(param, ROOT.RooRealVar):
             if mode == SetValueMode.FIX:
                 param.setConstant(1)
-                self.stdout.info(f"Fixed object \"{name}\" as constant.")
+                self.stdout.info(f'Fixed object "{name}" as constant.')
             elif mode == SetValueMode.FREE:
                 param.setConstant(0)
-                self.stdout.info(f"Float object \"{name}\".")
+                self.stdout.info(f'Float object "{name}".')
             return None
         old_value = param.getVal()
-        new_value = old_value
+        setup = {
+            'value': old_value,
+            'vmin' : None,
+            'vmax' : None,
+            'error': None
+        }
+        # set parameter range first
         if isinstance(value, (float, int)):
-            new_value = value
+            setup['value'] = value
         elif isinstance(value, (list, tuple)):
-            if len(value) == 3:
-                new_value = value[0]
-                v_min, v_max = value[1], value[2]
-            elif len(value) == 2:
-                v_min, v_max = value[0], value[1]
+            nargs = len(value)
+            if nargs == 4:
+                setup['value'], setup['vmin'], setup['vmax'], setup['error'] = value
+            elif nargs == 3:
+                setup['value'], setup['vmin'], setup['vmax'] = value
+            elif nargs == 2:
+                setup['vmin'], setup['vmax'] = value
+            elif nargs == 1:
+                setup['value'] = value
             else:
-                raise ValueError('invalid expression for profiling parameter: {}'.format(value))
-            if new_value is None:
-                new_value = old_value
-            # set range
-            if (v_min is not None) and (v_max is not None):
-                if (new_value < v_min) or (new_value > v_max):
-                    new_value = (v_min + v_max)/2
-                param.setRange(v_min, v_max)
-            elif (v_min is not None):
-                if (new_value < v_min):
-                    new_value = v_min
-                # lower bound is zero, if original value is negative, will flip to positive value
-                if (v_min == 0) and (old_value < 0):
-                    new_value = abs(old_value)
-                param.setMin(v_min)
-            elif (v_max is not None):
-                if (new_value > v_max):
-                    new_value = v_max
-                if (v_max == 0) and (old_value > 0):
-                    new_value = -abs(old_value)
-                param.setMax(v_max)
-        if new_value != old_value:
-            param.setVal(new_value)
+                raise ValueError(f'invalid parameter setup: {value}')
+        if setup['value'] is None:
+            setup['value'] = old_value
+        # set range
+        if (setup['vmin'] is not None) and (setup['vmax'] is not None):
+            if (setup['value'] < setup['vmin']) or (setup['value'] > setup['vmax']):
+                setup['value'] = (setup['vmax'] + setup['vmin']) / 2
+            param.setRange(setup['vmin'], setup['vmax'])
+        elif (setup['vmin'] is not None):
+            if (setup['value'] < setup['vmin']):
+                setup['value'] = setup['vmin']
+            # lower bound is zero, if original value is negative, will flip to positive value
+            if (setup['vmin'] == 0) and (old_value < 0):
+                setup['value'] = abs(old_value)
+            param.setMin(setup['vmin'])
+        elif (setup['vmax'] is not None):
+            if (setup['value'] > setup['vmax']):
+                setup['value'] = setup['vmax']
+             # upper bound is zero, if original value is positive, will flip to negative value
+            if (setup['vmax'] == 0) and (old_value > 0):
+                setup['value'] = -abs(old_value)
+            param.setMax(setup['vmax'])
+        # set parameter value
+        if setup['value'] != old_value:
+            param.setVal(setup['value'])
         if mode == SetValueMode.FIX:
             param.setConstant(1)
-            self.stdout.info(f"Fixed parameter \"{name}\" at value {param.getVal()} "
-                             f"[{param.getMin()}, {param.getMax()}]")
+            self.stdout.info(f'Fixed parameter "{name}" at value {param.getVal()} '
+                             f'[{param.getMin()}, {param.getMax()}]')
         elif mode == SetValueMode.FREE:
             param.setConstant(0)
-            self.stdout.info(f"Float parameter \"{name}\" at value {param.getVal()} "
-                             f"[{param.getMin()}, {param.getMax()}]")
+            self.stdout.info(f'Float parameter "{name}" at value {param.getVal()} '
+                             f'[{param.getMin()}, {param.getMax()}]')
         else:
             state_str = "C" if param.isConstant() else "F"
-            self.stdout.info(f"Set parameter \"{name}\" at value {param.getVal()} "
-                             f"[{param.getMin()}, {param.getMax()}] {state_str}")
+            self.stdout.info(f'Set parameter "{name}" at value {param.getVal()} '
+                             f'[{param.getMin()}, {param.getMax()}] {state_str}')
+        # set error value
+        if setup['error'] is not None:
+            param.setError(setup['error'])
+            self.stdout.info(f'Set error for parameter "{name}" to {param.getError()}')
 
     def set_parameter_defaults(self, source:"ROOT.RooArgSet", value:float=None, error:float=None,
                                constant:bool=None, remove_range:bool=None, target:List[str]=None):
@@ -457,46 +474,32 @@ class ExtendedModel(AbstractObject):
                     param.setError(error)
                 if constant is not None:
                     param.setConstant(constant)
-    
-    @staticmethod
-    def parse_param_expr(param_expr:str=None):
-        param_dict = {}
-        # if parameter expression is not empty string or None
-        if param_expr: 
-            if isinstance(param_expr, str):
-                param_dict = ExtendedModel.parse_param_str(param_expr)
-            elif isinstance(param_expr, dict):
-                param_dict = param_dict
-            else:
-                raise ValueError(f'invalid format for parameter expression: {param_expr}')
-        elif param_expr is None:
-        # if param_expr is None, all parameters will be parsed as None by default
-            param_dict = {param.GetName():None for param in source}
-        return param_dict
 
     @staticmethod
-    def parse_param_str(param_str):
+    def parse_param_setup(param_setup_expr:str):
         '''
-        Example: "param_1,param_2=0.5,param_3=-1,param_4=1,param_5=_0_100,param_6=__100,param_7=_0_"
+        `param_setup` should have the format "<param_name>=<nominal_value>_<min_value>_<max_value>_<error_value>"
+        Examples: 
+            "param_1,param_2=0.5,param_3=-1,param_4=1,param_5=_0_100,param_6=__100,param_7=_0_"
         '''
-        param_str = param_str.replace(' ', '')
-        param_list = split_str(param_str, sep=',', remove_empty=True)
-        param_dict = {}
-        for param_expr in param_list:
+        param_setup_expr = remove_whitespace(param_setup_expr)
+        param_expr_list  = split_str(param_setup_expr, sep=',', remove_empty=True)
+        param_setup = {}
+        for param_expr in param_expr_list:
             expr = param_expr.split('=')
             # case only parameter name is given
             if len(expr) == 1:
-                param_dict[expr[0]] = None
+                param_setup[expr[0]] = None
             # case both parameter name and value is given
             elif len(expr) == 2:
                 param_name = expr[0]
                 param_values = [float(v) if v else None for v in split_str(expr[1], sep="_")]
                 if len(param_values) == 1:
                     param_values = param_values[0]
-                param_dict[param_name] = param_values
+                param_setup[param_name] = param_values
             else:
-                raise ValueError(f'invalid parameter expression: {param}')
-        return param_dict
+                raise ValueError(f'invalid parameter setup expression: {param_setup_expr}')
+        return param_setup
     
     @staticmethod
     def randomize_globs(pdf:ROOT.RooAbsPdf, globs:ROOT.RooArgSet, seed:int):

@@ -195,7 +195,7 @@ SUPPLEMENTARY_CPP_MACROS = \
                     XGDMatrixCreateFromMat(vars, size, nvars, -1, &dmat);
                     bst_ulong out_len;
                     const float *f;
-                    XGBoosterPredict(*m_booster.get(), dmat, 0, m_bst_ntree_limit, 1, &out_len, &f);
+                    XGBoosterPredict(*m_booster.get(), dmat, 0, m_bst_ntree_limit, 0, &out_len, &f);
                     XGDMatrixFree(dmat);
                     std::vector<float> weights(size);
                     weights.assign(f, f + size);

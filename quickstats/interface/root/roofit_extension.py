@@ -24,7 +24,8 @@ def convert_argsets(*argsets, fmt:str="argset", to_str:bool=False):
     if to_str and (fmt == "argset"):
         raise ValueError("argset format does not support to_str")
     if fmt == "argset":
-        return argsets
+        import ROOT
+        return [ROOT.RooArgSet(argset) for argset in argsets]
     elif fmt in ["list", "dict"]:
         results = []
         if to_str:

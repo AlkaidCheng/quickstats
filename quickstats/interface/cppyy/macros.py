@@ -175,18 +175,21 @@ SUPPLEMENTARY_CPP_MACROS = \
                         XGBoosterSetParam(*m_booster.get(), "nthread", "1");
                 }
                 
-                std::vector<float> getWeightsFromDMatrix(std::vector<float> &vars, const int &size=1){
+                std::vector<float> getWeightsFromDMatrix(std::vector<float> &vars, const int &size=1,
+                                                         const int &ntree_limit=0){
                     const int nvars = vars.size();
-                    std::vector<float> weights = getWeightsFromDMatrix(vars.data(), nvars, size);
+                    std::vector<float> weights = getWeightsFromDMatrix(vars.data(), nvars, size,
+                                                                        ntree_limit);
                     return weights;
                 }
                 
-                std::vector<float> getWeightsFromDMatrix(float* vars, const int nvars, const int &size=1){
+                std::vector<float> getWeightsFromDMatrix(float* vars, const int nvars, const int &size=1,
+                                                         const int &ntree_limit=0){
                     DMatrixHandle dmat;
                     XGDMatrixCreateFromMat(vars, size, nvars, -1, &dmat);
                     bst_ulong out_len;
                     const float *f;
-                    XGBoosterPredict(*m_booster.get(), dmat, 0, 0, 1, &out_len, &f);
+                    XGBoosterPredict(*m_booster.get(), dmat, 0, ntree_limit, 1, &out_len, &f);
                     XGDMatrixFree(dmat);
                     std::vector<float> weights(size);
                     weights.assign(f, f + size);

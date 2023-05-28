@@ -212,7 +212,7 @@ BUILTIN_METHODS = \
     "CosineThetaStar":
     """
     template<typename T1, typename T2>
-    auto GetCosineThetaStar(const LorentzVector<T1> &p1, const LorentzVector<T2> &p2){
+    auto GetCosineThetaStar(const LorentzVector<T1> &p1, const LorentzVector<T2> &p2, const bool sign=true){
         auto p12 = p1 + p2;
         auto p1p = (p1.E() + p1.Pz());
         auto p2p = (p2.E() + p2.Pz());
@@ -222,8 +222,11 @@ BUILTIN_METHODS = \
         auto m12_squared = m12 * m12;
         auto pt12 = p12.Pt();
         auto pt12_squared = pt12 * pt12;
-        auto sign = (p12.Pz()/abs(p12.Pz()));
-        return ((p1p * p2m - p1m * p2p) / sqrt(m12_squared * (m12_squared + pt12_squared))) * sign;
-    }    
+        auto result = ((p1p * p2m - p1m * p2p) / sqrt(m12_squared * (m12_squared + pt12_squared)));
+        if (sign)
+            result *= (p12.Pz()/abs(p12.Pz()));
+        return result;
+    }
+    
     """
 }

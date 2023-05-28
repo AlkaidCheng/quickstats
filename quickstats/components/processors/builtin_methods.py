@@ -24,9 +24,21 @@ BUILTIN_METHODS = \
         LorentzVector<PtEtaPhiM4D<double>> result{pt, eta, phi, M};
         return result;
     }
+    LorentzVector<PtEtaPhiM4D<double>> getLV_PtEtaPhiM(const float &pt, const float &eta, const float &phi, const float &M,
+                                                       const float &pt_threshold){
+        if (pt > pt_threshold)
+            return LorentzVector<PtEtaPhiM4D<double>>{pt, eta, phi, M};
+        return LorentzVector<PtEtaPhiM4D<double>>{};
+    }
     LorentzVector<PtEtaPhiE4D<double>> getLV_PtEtaPhiE(const float &pt, const float &eta, const float &phi, const float &E){
         LorentzVector<PtEtaPhiE4D<double>> result{pt, eta, phi, E};
         return result;
+    }
+    LorentzVector<PtEtaPhiE4D<double>> getLV_PtEtaPhiE(const float &pt, const float &eta, const float &phi, const float &E,
+                                                       const float &pt_threshold){
+        if (pt > pt_threshold)
+            return LorentzVector<PtEtaPhiE4D<double>>{pt, eta, phi, E};
+        return LorentzVector<PtEtaPhiE4D<double>>{};
     }
     RVec<LorentzVector<PtEtaPhiM4D<double>>> getLVArray_PtEtaPhiM(const RVec<float> &pt, const RVec<float> &eta, 
                                                                  const RVec<float> &phi, const RVec<float> &M){
@@ -51,6 +63,15 @@ BUILTIN_METHODS = \
         RVec<LorentzVector<PtEtaPhiE4D<double>>> result;
         for (size_t i=0; i<pt.size(); i++){
             LorentzVector<PtEtaPhiE4D<double>> lv{pt[i], eta[i], phi[i], E[i]};
+            result.push_back(lv);
+        }
+        return result;
+    }
+    RVec<LorentzVector<PtEtaPhiE4D<double>>> getLVArray_PtEtaPhiE(const RVec<float> &pt, const float &eta, 
+                                                                  const RVec<float> &phi, const RVec<float> &E){
+        RVec<LorentzVector<PtEtaPhiE4D<double>>> result;
+        for (size_t i=0; i<pt.size(); i++){
+            LorentzVector<PtEtaPhiE4D<double>> lv{pt[i], eta, phi[i], E[i]};
             result.push_back(lv);
         }
         return result;
@@ -173,8 +194,8 @@ BUILTIN_METHODS = \
     template<typename T>
     RVec< typename RVec< T >::size_type > ArgSortLVByPT(const RVec<LorentzVector<T>> &lv_vec, const bool descending=true){
         if (descending)
-            return ArgSort(lv_vec, [](LorentzVector<T> x, LorentzVector<T> y){return x.Pt() > y.Pt();});
-        return ArgSort(lv_vec, [](LorentzVector<T> x, LorentzVector<T> y){return x.Pt() < y.Pt();});
+            return Argsort(lv_vec, [](LorentzVector<T> x, LorentzVector<T> y){return x.Pt() > y.Pt();});
+        return Argsort(lv_vec, [](LorentzVector<T> x, LorentzVector<T> y){return x.Pt() < y.Pt();});
     }
     
     template<typename T1, typename T2>
@@ -191,15 +212,18 @@ BUILTIN_METHODS = \
     "CosineThetaStar":
     """
     template<typename T1, typename T2>
-    auto CosineThetaStar(T1 P1, T2 P2){
-        auto P12 = P1 + P2;
-        double P1_plus  = (P1.E() + P1.Pz())/1.41421356;
-        double P2_plus  = (P2.E() + P2.Pz())/1.41421356;
-        double P1_minus = (P1.E() - P1.Pz())/1.41421356;
-        double P2_minus = (P2.E() - P2.Pz())/1.41421356;
-        double M12_squared = pow(P12.M(),2);
-        double PT12_squared = pow(P12.Pt(),2);
-        return 2*((P1_plus*P2_minus -P1_minus*P2_plus)/sqrt(M12_squared*(M12_squared+PT12_squared)))*(P12.Pz()/abs(P12.Pz()));
+    auto GetCosineThetaStar(const LorentzVector<T1> &p1, const LorentzVector<T2> &p2){
+        auto p12 = p1 + p2;
+        auto p1p = (p1.E() + p1.Pz());
+        auto p2p = (p2.E() + p2.Pz());
+        auto p1m = (p1.E() - p1.Pz());
+        auto p2m = (p2.E() - p2.Pz());
+        auto m12 = p12.M();
+        auto m12_squared = m12 * m12;
+        auto pt12 = p12.Pt();
+        auto pt12_squared = pt12 * pt12;
+        auto sign = (p12.Pz()/abs(p12.Pz()));
+        return ((p1p * p2m - p1m * p2p) / sqrt(m12_squared * (m12_squared + pt12_squared))) * sign;
     }    
     """
 }

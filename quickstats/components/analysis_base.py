@@ -8,7 +8,7 @@ class AnalysisBase(Likelihood, AsimovGenerator):
                  data_name:str='combData', 
                  config:Optional[Union[Dict, str]]=None,
                  verbosity:Optional[Union[int, str]]="INFO", **kwargs):
-        config = combine_dict(config, kwargs)
+        config = combine_dict(kwargs, config)
         super().__init__(filename=filename,
                          poi_name=poi_name,
                          data_name=data_name,

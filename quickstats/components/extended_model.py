@@ -118,11 +118,6 @@ class ExtendedModel(AbstractObject):
     @property
     def floating_auxiliary_variables(self):
         return self._floating_auxiliary_variables
-    """
-    @property
-    def data_cat(self):
-        return self._data_cat
-    """
     @property
     def initial_snapshots(self):
         return self._initial_snapshots
@@ -445,23 +440,27 @@ class ExtendedModel(AbstractObject):
         # set parameter value
         if setup['value'] != old_value:
             param.setVal(setup['value'])
-        if mode == SetValueMode.FIX:
-            param.setConstant(1)
-            self.stdout.info(f'Fixed parameter "{name}" at value {param.getVal()} '
-                             f'[{param.getMin()}, {param.getMax()}]')
-        elif mode == SetValueMode.FREE:
-            param.setConstant(0)
-            self.stdout.info(f'Float parameter "{name}" at value {param.getVal()} '
-                             f'[{param.getMin()}, {param.getMax()}]')
-        else:
-            state_str = "C" if param.isConstant() else "F"
-            self.stdout.info(f'Set parameter "{name}" at value {param.getVal()} '
-                             f'[{param.getMin()}, {param.getMax()}] {state_str}')
         # set error value
         if setup['error'] is not None:
             param.setError(setup['error'])
-            self.stdout.info(f'Set error for parameter "{name}" to {param.getError()}')
+            error_str = f'+/- {param.getError()} '
+        else:
+            error_str = ''
+            
+        if mode == SetValueMode.FIX:
+            param.setConstant(1)
+            self.stdout.info(f'Fixed parameter "{name}" at value {param.getVal()} {error_str}'
+                             f'[{param.getMin()}, {param.getMax()}]')
+        elif mode == SetValueMode.FREE:
+            param.setConstant(0)
+            self.stdout.info(f'Float parameter "{name}" at value {param.getVal()}  {error_str}'
+                             f'[{param.getMin()}, {param.getMax()}]')
+        else:
+            state_str = "C" if param.isConstant() else "F"
+            self.stdout.info(f'Set parameter "{name}" at value {param.getVal()}  {error_str}'
+                             f'[{param.getMin()}, {param.getMax()}] {state_str}')
 
+    # deprecated
     def set_parameter_defaults(self, source:"ROOT.RooArgSet", value:float=None, error:float=None,
                                constant:bool=None, remove_range:bool=None, target:List[str]=None):
         for param in source:
@@ -501,6 +500,18 @@ class ExtendedModel(AbstractObject):
                 raise ValueError(f'invalid parameter setup expression: {param_setup_expr}')
         return param_setup
     
+    def get_var(self, name:str):
+        variable = self.workspace.var(name)
+        if not variable:
+            raise ValueError(f'Variable "{name}" not found in the workspace')
+        return variable
+            
+    def get_obj(self, name:str):
+        obj = self.workspace.obj(name)
+        if not obj:
+            raise ValueError(f'Object "{name}" not found in the workspace')
+        return obj
+    
     @staticmethod
     def randomize_globs(pdf:ROOT.RooAbsPdf, globs:ROOT.RooArgSet, seed:int):
         """Randomize values of global observables (for generating pseudo-experiments)
@@ -532,10 +543,10 @@ class ExtendedModel(AbstractObject):
                                        self.global_observables, fmt=fmt,
                                        sort=sort, to_str=to_str)
     
-    def get_constrained_nuisance_parameters(self):
+    def get_constrained_nuisance_parameters(self, fmt:str='list'):
         """Get the list of constrained nuisance parameters instances
         """
-        _, constrained_nuis, _ = self.pair_constraints()
+        _, constrained_nuis, _ = self.pair_constraints(fmt=fmt)
         return constrained_nuis
     
     def get_unconstrained_nuisance_parameters(self, constrained_nuis=None):

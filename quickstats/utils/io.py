@@ -123,19 +123,19 @@ class VerbosePrint:
         self.set_timefmt(datefmt, msecfmt)
         self._name = name
         
-    def info(self, text:str, color=None, bare:bool=False):
+    def info(self, text:str='', color=None, bare:bool=False):
         self.__call__(text, Verbosity.INFO, color=color, bare=bare)
         
-    def warning(self, text:str, color=None, bare:bool=False):
+    def warning(self, text:str='', color=None, bare:bool=False):
         self.__call__(text, Verbosity.WARNING, color=color, bare=bare)
         
-    def error(self, text:str, color=None, bare:bool=False):
+    def error(self, text:str='', color=None, bare:bool=False):
         self.__call__(text, Verbosity.ERROR, color=color, bare=bare)
         
-    def critical(self, text:str, color=None, bare:bool=False):
+    def critical(self, text:str='', color=None, bare:bool=False):
         self.__call__(text, Verbosity.CRITICAL, color=color, bare=bare)
 
-    def debug(self, text:str, color=None, bare:bool=False):
+    def debug(self, text:str='', color=None, bare:bool=False):
         self.__call__(text, Verbosity.DEBUG, color=color, bare=bare)
         
     def set_format(self, fmt:Optional[str]=None):

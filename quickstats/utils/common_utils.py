@@ -125,7 +125,10 @@ def update_nested_dict(d:Dict, u:Dict):
     return d
 
 def combine_dict(d:Dict, u:Optional[Dict]=None):
-    d_copy = copy.deepcopy(d)
+    if d is None:
+        d_copy = {}
+    else:
+        d_copy = copy.deepcopy(d)
     if u is None:
         return d_copy
     else:

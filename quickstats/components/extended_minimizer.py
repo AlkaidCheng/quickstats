@@ -173,7 +173,6 @@ class ExtendedMinimizer(AbstractObject):
                 self.stdout.info(f"Using the range \"{range_name}\" for NLL calculation")
         if dataset is None:
             dataset = self.data
-        
         if quickstats.root_version >= (6, 26, 0):
             self._bug_fix_create_nll(dataset, nll_commands)
             nll = self.pdf.createNLL(dataset, *nll_commands)
@@ -522,7 +521,7 @@ class ExtendedMinimizer(AbstractObject):
         snapshot = self.cond_set.snapshot()
         for i in range(max_iter):
             self.stdout.info(f'{front_str} Parameter {par.GetName()} {n_sigma}sigma '
-                             f'iteration {i + 1}: start {val_guess} (MLE{val_guess - val_mle})', bare=True)
+                             f'iteration {i + 1}: start {val_guess} (MLE {val_guess - val_mle})', bare=True)
             val_pre = val_guess
             
             poi_set = ROOT.RooArgSet(par).snapshot()

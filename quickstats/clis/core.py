@@ -10,27 +10,27 @@ class DelimitedStr(click.Option):
             raise click.BadParameter(value)
 
 @click.command(name='run_pulls')
-@click.option('-i', '--input_file', required=True, 
+@click.option('-i', '--input_file', 'filename', required=True, 
               help='Path to the input workspace file')
-@click.option('-x', '--poi', required=True,
-              help='POIs to measure')
+@click.option('-x', '--poi', 'poi_name', default=None,
+              help='POI to measure NP impact on')
 @click.option('-o', '--outdir', default="pulls", show_default=True,
               help='Output directory')
-@click.option('-w', '--workspace', default=None, 
+@click.option('-w', '--workspace', 'ws_name', default=None, 
               help='Name of workspace. Auto-detect by default.')
-@click.option('-m', '--model_config', default=None, 
+@click.option('-m', '--model_config', 'mc_name', default=None, 
               help='Name of model config. Auto-detect by default.')
-@click.option('-d', '--data', default='combData', show_default=True,
+@click.option('-d', '--data', 'data_name', default='combData', show_default=True,
               help='Name of dataset')
-@click.option('-p', '--parameter', default='', show_default=True,
-              help='Nuisance parameter(s) to run pulls on.'+\
+@click.option('--filter', 'filter_expr', default=None, show_default=True,
+              help='Filter nuisance parameter(s) to run pulls and impacts on.'+\
                    'Multiple parameters are separated by commas.'+\
-                   'Wildcards are accepted. All NPs are run by default.')
-@click.option('-r', '--profile', default=None, show_default=True,
+                   'Wildcards are accepted. All NPs are included by default.')
+@click.option('-r', '--profile', 'profile_param', default=None, show_default=True,
               help='Parameters to profile')
-@click.option('-f', '--fix', default=None, show_default=True,
+@click.option('-f', '--fix', 'fix_param', default=None, show_default=True,
               help='Parameters to fix')
-@click.option('-s', '--snapshot', default="nominalNuis", show_default=True,
+@click.option('-s', '--snapshot', 'snapshot_name', default=None, show_default=True,
               help='Name of initial snapshot')
 @click.option('-t', '--minimizer_type', default="Minuit2", show_default=True,
               help='Minimizer type')
@@ -38,17 +38,15 @@ class DelimitedStr(click.Option):
               help='Minimizer algorithm')
 @click.option('-c', '--num_cpu', type=int, default=1, show_default=True,
               help='Number of CPUs to use per parameter')
-@click.option('--binned/--unbinned', default=True, show_default=True,
+@click.option('--binned/--unbinned', 'binned_likelihood', default=True, show_default=True,
               help='Binned likelihood')
 @click.option('-q', '--precision', type=float, default=0.001, show_default=True,
               help='Precision for scan')
 @click.option('-e', '--eps', type=float, default=1.0, show_default=True,
               help='Convergence criterium')
-@click.option('--retry', type=int, default=0, show_default=True,
+@click.option('--retry', type=int, default=2, show_default=True,
               help='Maximum number of retries upon a failed fit')
-@click.option('-l', '--log_level', default="INFO", show_default=True,
-              help='Log level')
-@click.option('--print_level', type=int, default=1, show_default=True,
+@click.option('--print_level', type=int, default=-1, show_default=True,
               help='Minimizer print level')
 @click.option('--strategy', type=int, default=1, show_default=True,
               help='Default strategy')
@@ -75,16 +73,37 @@ class DelimitedStr(click.Option):
                    '\b\n Case -1: Jobs are run across N_CPU workers.')
 @click.option('--cache/--no-cache', default=True, show_default=True,
               help='Cache existing result')
-@click.option('--exclude', default="", show_default=True,
-              help='Exclude NPs (wildcard is accepted)')
+@click.option('--exclude', 'exclude_expr', default=None, show_default=True,
+              help='Exclude NPs to run pulls and impacts on. '+\
+                   'Multiple parameters are separated by commas.'+\
+                   'Wildcards are accepted.')
+@click.option('--save_log/--skip_log', default=True, show_default=True,
+              help='Save log file.')
 @click.option('--constrained_only/--any_nuis', default=True, show_default=True,
               help='Whether to include constrained nuisance parameters only')
+@click.option('--version', type=click.Choice(['1', '2']), default='2', show_default=True,
+              help='Version of tool to use (Choose between 1 and 2).')
+@click.option('-v', '--verbosity', default='INFO', show_default=True,
+              type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
+              help='Verbosity level.')
 def run_pulls(**kwargs):
     """
     Tool for computing NP pulls and impacts
     """
-    from quickstats.components import NuisanceParameterPull
-    NuisanceParameterPull().run_pulls(**kwargs)
+    version = kwargs.pop('version')
+    if version == '1':
+        from quickstats.components import NuisanceParameterPull
+        NuisanceParameterPull().run_pulls(**kwargs)
+    elif version == '2':
+        from quickstats.concurrent import NuisanceParameterRankingRunner
+        init_kwargs = {}
+        for key in ['filename', 'filter_expr', 'exclude_expr', 'poi_name',
+                    'data_name', 'cache', 'outdir', 'constrained_only',
+                    'save_log', 'parallel', 'verbosity']:
+            init_kwargs[key] = kwargs.pop(key)
+        init_kwargs['config'] = kwargs
+        runner = NuisanceParameterRankingRunner(**init_kwargs)
+        runner.run()
     
 @click.command(name='plot_pulls')
 @click.option('-i', '--inputdir', required=True, help='Path to directory containing pull results')
@@ -154,13 +173,16 @@ def run_pulls(**kwargs):
                    'Specify path to yaml file to set custom plotting style.')
 @click.option('--fix_axis_scale/--free_axis_scale', default=True, show_default=True,
               help='Fix the axis scale across all ranking plots')
+@click.option('--version', type=click.Choice(['1', '2']), default='2', show_default=True,
+              help='Version of tool to use (Choose between 1 and 2).')
 def plot_pulls(**kwargs):
     """
     Tool for plotting NP pulls and impact rankings
     """    
     from quickstats.plots.np_ranking_plot import NPRankingPlot
     inputdir, poi = kwargs.pop('inputdir'), kwargs.pop('poi')
-    ranking_plot = NPRankingPlot(inputdir, poi)
+    version = kwargs.pop('version')
+    ranking_plot = NPRankingPlot(inputdir, poi, version=version)
     ranking_plot.plot(**kwargs)
 
 @click.command(name='cls_limit')

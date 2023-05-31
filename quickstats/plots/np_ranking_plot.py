@@ -12,6 +12,7 @@ import matplotlib.pyplot as plt
 import matplotlib.transforms as transforms
 from matplotlib.patches import Rectangle
 from matplotlib.backends.backend_pdf import PdfPages
+from quickstats import AbstractObject, semistaticmethod
 from quickstats.utils.process_tools import parallel_run
 from quickstats.plots.template import draw_analysis_label, format_axis_ticks, parse_transform, draw_hatches, \
                                       draw_sigma_bands, draw_sigma_lines, get_box_dimension, draw_text, centralize_axis
@@ -147,9 +148,11 @@ TREX_STYLE = {
     }, **BASE_STYLE
 }
 
-class NPRankingPlot:
-    def __init__(self, input_dir:str=None, poi:Optional[str]=None):
+class NPRankingPlot(AbstractObject):
+    def __init__(self, input_dir:str=None, poi:Optional[str]=None,
+                 version:int=1, verbosity:Optional[Union[int, str]]=None):
         self._data = None
+        self._version = version
         if input_dir is not None:
             self.load(input_dir, poi=poi)
         
@@ -157,37 +160,78 @@ class NPRankingPlot:
     def data(self):
         return self._data
     
-    @staticmethod
-    def _extract_pull_result(file:str, poi:str=None):
-        with open(file, 'r') as infile:
-                data = json_load(infile)
+    @property
+    def version(self):
+        return self._version
+    
+    @semistaticmethod
+    def _extract_pull_result(self, filename:str, poi:str=None, version:int=1):
+        with open(filename, 'r') as file:
+                data = json_load(file)
         result = {}
-        nuis_data = data['nuis']
-        result['nuis_label']  = nuis_data['nuisance']
-        result['nuis_val']    = nuis_data['nuis_hat'] - nuis_data['nuis_nom']
-        result['nuis_up']     = nuis_data['nuis_hi']
-        result['nuis_down']   = nuis_data['nuis_lo']
-        result['nuis_prefit'] = nuis_data['nuis_prefit']
-        if poi:
-            poi_data = data['pois'].get(poi, None)
-            if not poi_data:
-                raise ValueError("No impact evaluated for the POI \"{}\" in the file {}".format(poi, file))
-            result['poi_hat']      = poi_data['hat']
-            result['impact_postfit_up']    = poi_data['up'] 
-            result['impact_postfit_down']  = poi_data['down'] 
-            result['impact_prefit_up']   = poi_data['up_nom'] 
-            result['impact_prefit_down'] = poi_data['down_nom']
+        version = int(version)
+        if version == 1:
+            nuis_data = data['nuis']
+            result['nuis_label']  = nuis_data['nuisance']
+            result['nuis_val']    = nuis_data['nuis_hat'] - nuis_data['nuis_nom']
+            result['nuis_up']     = nuis_data['nuis_hi']
+            result['nuis_down']   = nuis_data['nuis_lo']
+            result['nuis_prefit'] = nuis_data['nuis_prefit']
+            if poi:
+                poi_data = data['pois'].get(poi, None)
+                if not poi_data:
+                    raise ValueError("No impact evaluated for the POI \"{}\" in the file {}".format(poi, file))
+                result['poi_hat']      = poi_data['hat']
+                result['impact_postfit_up']    = poi_data['up'] 
+                result['impact_postfit_down']  = poi_data['down'] 
+                result['impact_prefit_up']   = poi_data['up_nom'] 
+                result['impact_prefit_down'] = poi_data['down_nom']
+        else:
+            nuis_data = data['nuis']
+            nuis_name = nuis_data['name']
+            result['nuis_label']  = nuis_name
+            result['nuis_val']    = nuis_data['theta_hat'] - nuis_data['theta_0']
+            result['nuis_up']     = nuis_data['theta_errhi']
+            result['nuis_down']   = nuis_data['theta_errlo']
+            result['nuis_prefit'] = nuis_data['theta_errprefit']
+            if data['fit_status']['uncond_fit'] < 0:
+                
+                self.stdout.warning(f'Unconditional fit failed during the evaluation of pulls for the NP "{nuis_name}".')
+            if poi:
+                poi_data = data['poi']
+                if poi_data['name'] != poi:
+                    raise ValueError(f'No impact evaluated for the POI "{poi}" in the file {filename}')
+                result['poi_hat']             = poi_data['mu_hat']
+                result['impact_postfit_up']   = poi_data['up'] 
+                result['impact_postfit_down'] = poi_data['down']
+                result['impact_prefit_up']    = poi_data['up_nom'] 
+                result['impact_prefit_down']  = poi_data['down_nom']
+                if data['fit_status']['sigma_up_postfit'] < 0:
+                    self.stdout.warning(f'Fit failed during the evaluation of postfit +1 sigma impact for the '
+                                        f'NP "{nuis_name}" on the POI "{poi}".')
+                if data['fit_status']['sigma_down_postfit'] < 0:
+                    self.stdout.warning(f'Fit failed during the evaluation of postfit -1 sigma impact for the '
+                                        f'NP "{nuis_name}" on the POI "{poi}".')
+                if data['fit_status']['sigma_up_prefit'] < 0:
+                    self.stdout.warning(f'Fit failed during the evaluation of prefit +1 sigma impact for the '
+                                        f'NP "{nuis_name}" on the POI "{poi}".')
+                if data['fit_status']['sigma_down_prefit'] < 0:
+                    self.stdout.warning(f'Fit failed during the evaluation of prefit -1 sigma impact for the '
+                                        f'NP "{nuis_name}" on the POI "{poi}".')
         return result
     
-    @staticmethod
-    def extract_pull_results(input_dir:str, poi:str=None):
+    @semistaticmethod
+    def extract_pull_results(self, input_dir:str, poi:str=None, version:int=1):
         if not os.path.exists(input_dir):
             raise FileNotFoundError('input directory {} does not exist'.format(input_dir))
         if not os.path.isdir(input_dir):
-            raise ValueError('{} is not a directory'.format(input_dir))
+            raise ValueError(f'{input_dir} is not a directory')
         input_files = glob.glob(os.path.join(input_dir, "*.json"))
-        data = parallel_run(NPRankingPlot._extract_pull_result, input_files, repeat(poi))
-        df = pd.DataFrame(data)
+        pull_results = []
+        for input_file in input_files:
+            result = self._extract_pull_result(input_file, poi, version)
+            pull_results.append(result)
+        df = pd.DataFrame(pull_results)
         if poi:
             df['impact_postfit_up']   -= df['poi_hat']
             df['impact_postfit_down'] -= df['poi_hat']
@@ -198,7 +242,7 @@ class NPRankingPlot:
         return df
     
     def load(self, input_dir:str, poi:Optional[str]=None):
-        self._data = self.extract_pull_results(input_dir, poi=poi)
+        self._data = self.extract_pull_results(input_dir, poi=poi, version=self.version)
         
     @staticmethod
     def get_processed_data(df, num=None, threshold=None, ranking=True):

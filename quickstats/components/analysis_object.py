@@ -85,13 +85,16 @@ class AnalysisObject(AbstractObject):
                                 f"observables) are floating: {','.join(floating_aux_vars)}. If this is "
                                 "not intended, please make sure to fix them before fitting.", "red")            
     
-    def preset_parameters(self):
-        ROOT.RooStats.SetAllConstant(self.model.global_observables, True)
-        #ROOT.RooStats.SetAllConstant(self.model.nuisance_parameters, False)
-        ROOT.RooStats.SetAllConstant(self.model.pois, True)
-        self.stdout.info("Preset POIs as constant parameters.")
-        #self.stdout.info("INFO: Preset nuisance parameters as floating parameters.")
-        self.stdout.info("Preset global observables as constant parameters.")
+    def preset_parameters(self, fix_pois:bool=True, fix_globs:bool=True, float_nuis:bool=False):
+        if fix_pois:
+            ROOT.RooStats.SetAllConstant(self.model.pois, True)
+            self.stdout.info("Preset POIs as constant parameters.")
+        if fix_globs:
+            ROOT.RooStats.SetAllConstant(self.model.global_observables, True)
+            self.stdout.info("Preset global observables as constant parameters.")
+        if float_nuis:
+            ROOT.RooStats.SetAllConstant(self.model.nuisance_parameters, False)
+            self.stdout.info("INFO: Preset nuisance parameters as floating parameters.")
     
     @property
     def use_blind_range(self):
@@ -233,8 +236,12 @@ class AnalysisObject(AbstractObject):
         self.stdout.info("Blind range removed from list of  NLL commands. NLL is reset.")
         self._use_blind_range = False
                 
-    def restore_snapshot(self):
+    def restore_prefit_snapshot(self):
         self.load_snapshot(self.kCurrentSnapshotName)
+        
+    def restore_init_snapshot(self):
+        self.load_snapshot(self.kInitialSnapshotName)
+        self.save_snapshot(self.kCurrentSnapshotName)
     
     def get_variables(self, variable_type:Union[str, WSArgument], sort:bool=True):
         return self.model.get_variables(variable_type, sort=sort)

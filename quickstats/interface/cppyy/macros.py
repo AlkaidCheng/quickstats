@@ -163,7 +163,8 @@ SUPPLEMENTARY_CPP_MACROS = \
     namespace XGBoostUtils{
         class XGBoostHandle {
             public:
-                XGBoostHandle(const std::string &model_path, bool multithread=false){
+                XGBoostHandle(const std::string &model_path, const bool &multithread=false, 
+                              const bool &use_best_ntree_limit=false){
                     // load xgboost model
                     m_booster = std::unique_ptr<BoosterHandle>(new BoosterHandle());
                     XGBoosterCreate(0, 0, m_booster.get());
@@ -173,6 +174,14 @@ SUPPLEMENTARY_CPP_MACROS = \
                     // control multithreading
                     if (!multithread)
                         XGBoosterSetParam(*m_booster.get(), "nthread", "1");
+                    if (use_best_ntree_limit){
+                        const char* out;
+                        int success;
+                        XGBoosterGetAttr(*m_booster.get(), "best_iteration", &out, &success);
+                        m_bst_ntree_limit = atoi(out);
+                    }
+                    else
+                        m_bst_ntree_limit = 0;
                 }
                 
                 std::vector<float> getWeightsFromDMatrix(std::vector<float> &vars, const int &size=1){
@@ -186,7 +195,7 @@ SUPPLEMENTARY_CPP_MACROS = \
                     XGDMatrixCreateFromMat(vars, size, nvars, -1, &dmat);
                     bst_ulong out_len;
                     const float *f;
-                    XGBoosterPredict(*m_booster.get(), dmat, 0, 0, 1, &out_len, &f);
+                    XGBoosterPredict(*m_booster.get(), dmat, 0, m_bst_ntree_limit, 0, &out_len, &f);
                     XGDMatrixFree(dmat);
                     std::vector<float> weights(size);
                     weights.assign(f, f + size);
@@ -219,6 +228,7 @@ SUPPLEMENTARY_CPP_MACROS = \
                 }
             private:
                 std::unique_ptr<BoosterHandle> m_booster;
+                unsigned m_bst_ntree_limit;
         };
         
         std::vector<float> getXGBoostWeightsFromDMatrix(XGBoostHandle & handle, std::vector<float> &vars, const int &size=1){

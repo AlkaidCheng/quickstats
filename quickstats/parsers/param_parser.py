@@ -8,7 +8,6 @@ import itertools
 from functools import partial
 
 import numpy as np
-import pandas as pd
 
 from quickstats import semistaticmethod, DescriptiveEnum
 from quickstats.maths.numerics import pretty_float, str_encode_value, str_decode_value, to_string, to_rounded_float
@@ -223,6 +222,7 @@ class ParamParser:
             combinations = [np.unique(arr) for arr in combinations]
             combinations = itertools.product(*combinations)
             all_combinations.extend(list(combinations))
+        import pandas as pd
         all_combinations = pd.unique(all_combinations)
         for combination in all_combinations:
             param_point = {k:v for k,v in zip(param_names, combination)}

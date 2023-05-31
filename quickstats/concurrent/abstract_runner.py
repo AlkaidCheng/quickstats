@@ -1,8 +1,6 @@
 import os
-import sys
-import time
 from typing import Optional, Union, Dict, List, Any
-from quickstats import semistaticmethod, AbstractObject
+from quickstats import semistaticmethod, AbstractObject, Timer
 from quickstats.concurrent.logging import standard_log
 from quickstats.utils.common_utils import execute_multi_tasks, is_valid_file
 
@@ -41,20 +39,28 @@ class AbstractRunner(AbstractObject):
         
     def _end_of_instance_cleanup(self):
         pass
+    
+    def get_instance_outpath(self, kwargs:Dict):
+        outpath = kwargs.get("outname", None)
+        return outpath
+    
+    def get_instance_logpath(self, kwargs:Dict):
+        outpath = self.get_instance_outpath(kwargs)
+        if outpath:
+            return os.path.splitext(outpath)[0] + ".log"
+        return None
         
     def run_instance(self, kwargs:Dict[str, Any]):
         self._prerun_instance(**kwargs)
-        outname = kwargs.get("outname", None)
+        outpath = self.get_instance_outpath(kwargs)
         
-        if outname and (self.config['cache'] and os.path.exists(outname) and is_valid_file(outname)):
-            self.stdout.info(f"Cached output from {outname}")
-            return self._cached_return(outname)
+        if outpath and (self.config['cache'] and os.path.exists(outpath) and is_valid_file(outpath)):
+            self.stdout.info(f"Cached output from {outpath}")
+            return self._cached_return(outpath)
         
-        log_path = kwargs.get("log_path", None)
-        if (outname and self.config['save_log']) and (not log_path):
-            log_path = os.path.splitext(outname)[0] + ".log"
-        if self.config['save_log']:
-            with standard_log(log_path) as logger:
+        logpath = self.get_instance_logpath(kwargs)
+        if logpath and self.config['save_log']:
+            with standard_log(logpath) as logger:
                 result = self._run_instance(**kwargs)
         else:
             result = self._run_instance(**kwargs)
@@ -65,15 +71,20 @@ class AbstractRunner(AbstractObject):
         
     def run_batch(self, argument_list, auxiliary_args:Optional[Dict]=None):
         parallel = self.config['parallel']
-        t0 = time.time()
-        self._prerun_batch()
-        raw_result = execute_multi_tasks(self.run_instance, argument_list, parallel=parallel)
-        results = self.postprocess(raw_result, auxiliary_args)
-        t1 = time.time()
-        dt = t1 - t0        
+        with Timer() as t:
+            self._prerun_batch()
+            raw_result = execute_multi_tasks(self.run_instance, argument_list, parallel=parallel)
+            results = self.postprocess(raw_result, auxiliary_args)        
         if self.config['timed']:
-            self.stdout.info('All jobs have finished. Total time taken: {:.3f} s'.format(dt))
+            self.stdout.info(f'All jobs have finished. Total time taken: {t.interval:.3f} s')
         return results
+    
+    def run(self):
+        argument_list, auxiliary_args = self.prepare_task_inputs()
+        return self.run_batch(argument_list, auxiliary_args=auxiliary_args)
+    
+    def prepare_task_inputs(self):
+        raise NotImplementedError
     
     def postprocess(self, raw_result, auxiliary_args:Optional[Dict]=None):
         return raw_result

@@ -5,13 +5,11 @@ import json
 from typing import Optional, Union, Dict, List, Any
 from itertools import repeat
 
-import pandas as pd
-
 from quickstats import semistaticmethod
 from quickstats.parsers import ParamParser
 from quickstats.concurrent import ParameterisedRunner
-from quickstats.components import AsymptoticCLs
 from quickstats.utils.common_utils import batch_makedirs, json_load
+from quickstats.components import AsymptoticCLs
 
 class ParameterisedAsymptoticCLs(ParameterisedRunner):
     def __init__(self, input_path:str, config:Optional[Dict]=None,
@@ -132,6 +130,7 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
                 raise RuntimeError(f'Job failed for the input "{filename}" {param_str}. '
                                    'Please check the log file for more details.')
             final_result.append({**params, **limit})
+        import pandas as pd
         final_result = pd.DataFrame(final_result).to_dict('list')
         
         outdir     = self.attributes['outdir']

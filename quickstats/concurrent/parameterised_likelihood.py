@@ -5,15 +5,13 @@ import json
 from typing import Optional, Union, Dict, List, Any
 from itertools import repeat
 
-import pandas as pd
-
 import ROOT
 from quickstats import semistaticmethod
 from quickstats.parsers import ParamParser
 from quickstats.concurrent import ParameterisedRunner
-from quickstats.components import Likelihood
 from quickstats.utils.common_utils import batch_makedirs
 from quickstats.maths.numerics import pretty_value
+from quickstats.components import Likelihood
 
 class ParameterisedLikelihood(ParameterisedRunner):
     def __init__(self, input_file:str, param_expr:str,
@@ -42,8 +40,8 @@ class ParameterisedLikelihood(ParameterisedRunner):
         self.attributes['poi_names'] = ParamParser._get_param_str_attributes(param_expr)
 
     def _prerun_batch(self):
-        self.stdout.info("TIPS: When running likelihood scan on an Asimov dataset, remember to restore the global "
-                         "observables to their Asimov values by loading the appropriate snapshot.", bare=True)
+        self.stdout.tips("When running likelihood scan on an Asimov dataset, remember to restore the global "
+                         "observables to their Asimov values by loading the appropriate snapshot.")
         outdir = self.attributes['outdir']
         cache_dir = self.get_cache_dir()
         batch_makedirs([outdir, cache_dir])
@@ -109,7 +107,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
                 with open(outname, 'w') as outfile:
                     json.dump(fit_result, outfile)
                     outfile.truncate()
-                print('INFO: Saved NLL result to {}'.format(outname))
+                self.stdout.info(f'Saved NLL result to {outname}')
             result = self._process_result(fit_result)
             return result
         except Exception as e:

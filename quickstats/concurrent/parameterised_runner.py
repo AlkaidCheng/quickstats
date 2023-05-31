@@ -1,7 +1,7 @@
 from typing import Optional, List, Dict, Union, Tuple
 import os
 
-from quickstats.concurrent import AbstractRunner
+from . import AbstractRunner
 from quickstats.parsers import ParamParser
 from quickstats.utils.common_utils import combine_dict
 

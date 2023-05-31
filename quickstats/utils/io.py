@@ -61,6 +61,7 @@ class Verbosity(Enum):
     
     CRITICAL = (50, 'CRITICAL')
     ERROR = (40, 'ERROR')
+    TIPS = (35, 'TIPS')
     WARNING = (30, 'WARNING')
     INFO = (20, 'INFO')
     DEBUG = (10, 'DEBUG')
@@ -122,6 +123,9 @@ class VerbosePrint:
         self.set_format(fmt)
         self.set_timefmt(datefmt, msecfmt)
         self._name = name
+        
+    def tips(self, text:str='', color=None, bare:bool=False):
+        self.__call__(text, Verbosity.TIPS, color=color, bare=bare)
         
     def info(self, text:str='', color=None, bare:bool=False):
         self.__call__(text, Verbosity.INFO, color=color, bare=bare)

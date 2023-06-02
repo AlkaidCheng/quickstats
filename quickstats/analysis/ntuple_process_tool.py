@@ -99,6 +99,11 @@ class NTupleProcessTool(ConfigurableObject):
             self.path_manager.set_file("sample_config", config_path)
         self.load_config(config_source)
         
+        if 'systematic_samples' not in self.config:
+            self.config['systematic_samples'] = {}
+        if 'systematics' not in self.config:
+            self.config['systematics'] = {}
+            
         if 'Nominal' in self.sample_config['systematic_samples']:
             raise ValueError('Nominal samples should be placed in the "samples" key '
                              '(instead of "systematic_samples")')

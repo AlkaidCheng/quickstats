@@ -311,7 +311,7 @@ def root2dataframe(filename:Union[str, List[str]], treename:str,
                     columns = standard_columns
                 else:
                     columns = [column for column in columns if column in standard_columns]
-            result = f[treename].arrays(columns, library="pandas")
+            result = f[treename].arrays(columns, cut=cut, library="pandas")
         else:
             import pandas as pd
             # iterate over multiple files

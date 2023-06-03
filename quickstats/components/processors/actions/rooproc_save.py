@@ -9,6 +9,7 @@ class RooProcSave(RooProcHybridAction):
     
     def __init__(self, treename:str, filename:str, 
                  columns:Optional[List[str]]=None,
+                 exclude:Optional[List[str]]=None,
                  frame:Optional[str]=None):
         super().__init__(treename=treename,
                          filename=filename,

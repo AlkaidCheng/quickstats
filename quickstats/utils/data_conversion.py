@@ -50,7 +50,7 @@ def downcast_dataframe(df):
     df[fcols] = df[fcols].apply(pd.to_numeric, downcast='float')
     df[icols] = df[icols].apply(pd.to_numeric, downcast='integer')
 
-def array2root(array_data:Dict[str, np.ndarray], fname:str, treename:str,
+def array2root(array_data:Dict[str, np.ndarray], filename:str, treename:str,
                library:str="auto", multithread:bool=True):
     if library.lower() == "auto":
         library = get_default_library()
@@ -72,14 +72,14 @@ def array2root(array_data:Dict[str, np.ndarray], fname:str, treename:str,
             snapshot_templates = tuple(snapshot_templates)
             import ROOT
             df = ROOT.RDF.MakeNumpyDataFrame(array_data)
-            df.Snapshot.__getitem__(snapshot_templates)(treename, fname, columns)
+            df.Snapshot.__getitem__(snapshot_templates)(treename, filename, columns)
     elif library == "uproot":
         import uproot
         from packaging import version
         uproot_version = uproot.__version__
         if version.parse(uproot_version) < version.parse("4.2.0"):
             raise RuntimeError("uproot version too old (requires 4.2.0+)")
-        file = uproot.recreate(fname)
+        file = uproot.recreate(filename)
         file[treename] = array_data
         file.close()
     else:
@@ -107,11 +107,11 @@ def numpy2dataframe(array_data:Dict[str, np.ndarray]):
 
 array2dataframe = numpy2dataframe
 
-def dataframe2root(df:"pandas.DataFrame", fname:str, treename:str,
+def dataframe2root(df:"pandas.DataFrame", filename:str, treename:str,
                    columns:Optional[List[str]]=None,
                    library:str="auto", multithread:bool=True):
     array_data = dataframe2numpy(df, columns)
-    array2root(array_data, fname, treename, library=library,
+    array2root(array_data, filename, treename, library=library,
                multithread=multithread)
     
 def uproot_get_standard_columns(uproot_tree):

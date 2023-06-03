@@ -14,6 +14,7 @@ class RooProcSave(RooProcHybridAction):
         super().__init__(treename=treename,
                          filename=filename,
                          columns=columns,
+                         exclude=exclude,
                          frame=frame)
         
     @classmethod

@@ -3,7 +3,7 @@ import fnmatch
 
 from .rooproc_hybrid_action import RooProcHybridAction
 
-from quickstats.utils.common_utils import is_valid_file
+from quickstats.utils.common_utils import is_valid_file, filter_by_wildcards
 
 class RooProcSave(RooProcHybridAction):
     
@@ -27,25 +27,22 @@ class RooProcSave(RooProcHybridAction):
             processor.stdout.info(f'INFO: Cached output from "{filename}".')
             return rdf, processor
         columns = params.get('columns', None)
+        exclude = params.get('exclude', None)
         self.makedirs(filename)
         if isinstance(columns, str):
             columns = self.parse_as_list(columns)
         if columns is None:
-            if processor.use_template:
-                from quickstats.utils.root_utils import templated_rdf_snapshot
-                rdf_next = templated_rdf_snapshot(rdf)(treename, filename)
-            else:
-                rdf_next = rdf.Snapshot(treename, filename)
+            columns = ["*"]
+        if exclude is None:
+            exclude = []
+        all_columns = [str(c) for c in rdf.GetColumnNames()]
+        save_columns = filter_by_wildcards(all_columns, columns)
+        save_columns = filter_by_wildcards(all_columns, exclude, exclusion=True)
+        save_columns = list(set(save_columns))
+        if processor.use_template:
+            from quickstats.utils.root_utils import templated_rdf_snapshot 
+            rdf_next = templated_rdf_snapshot(rdf, save_columns)(treename, filename, save_columns)
         else:
-            all_columns = [str(c) for c in rdf.GetColumnNames()]
-            save_columns = []
-            for column in columns:
-                save_columns += [c for c in all_columns if fnmatch.fnmatch(c, column)]
-            save_columns = list(set(save_columns))
-            if processor.use_template:
-                from quickstats.utils.root_utils import templated_rdf_snapshot 
-                rdf_next = templated_rdf_snapshot(rdf, save_columns)(treename, filename, save_columns)
-            else:
-                rdf_next = rdf.Snapshot(treename, filename, save_columns)
+            rdf_next = rdf.Snapshot(treename, filename, save_columns)
         processor.stdout.info(f'Writing output to "{filename}".')
         return rdf_next, processor

@@ -27,6 +27,7 @@ class RooProcSave(RooProcHybridAction):
             processor.stdout.info(f'INFO: Cached output from "{filename}".')
             return rdf, processor
         columns = params.get('columns', None)
+        self.makedirs(filename)
         if isinstance(columns, str):
             columns = self.parse_as_list(columns)
         if columns is None:
@@ -41,7 +42,6 @@ class RooProcSave(RooProcHybridAction):
             for column in columns:
                 save_columns += [c for c in all_columns if fnmatch.fnmatch(c, column)]
             save_columns = list(set(save_columns))
-            self.makedirs(filename)
             if processor.use_template:
                 from quickstats.utils.root_utils import templated_rdf_snapshot 
                 rdf_next = templated_rdf_snapshot(rdf, save_columns)(treename, filename, save_columns)

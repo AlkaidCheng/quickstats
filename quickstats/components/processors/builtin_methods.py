@@ -192,10 +192,31 @@ BUILTIN_METHODS = \
     }
     
     template<typename T>
-    RVec< typename RVec< T >::size_type > ArgSortLVByPT(const RVec<LorentzVector<T>> &lv_vec, const bool descending=true){
+    RVec< typename RVec< T >::size_type > ArgSortLVByPT(const RVec<LorentzVector<T>> &lv_vec, const bool &descending=true){
         if (descending)
             return Argsort(lv_vec, [](LorentzVector<T> x, LorentzVector<T> y){return x.Pt() > y.Pt();});
         return Argsort(lv_vec, [](LorentzVector<T> x, LorentzVector<T> y){return x.Pt() < y.Pt();});
+    }
+    
+    template<typename T>
+    RVec< typename RVec< T >::size_type > GetP4RankedByPT(const RVec<LorentzVector<T>> &p4_vec, const size_t &rank, const bool descending=true){
+        auto sort_indices = ArgSortLVByPT(p4_vec, descending);
+        
+    }
+    
+    template<typename T>
+    LorentzVector<T> GetP4RankedByPT(const RVec<LorentzVector<T>> &p4_vec, const RVec< typename RVec< T >::size_type > &sort_indices, const size_t &rank){
+        if (p4_vec.size() != sort_indices.size())
+            throw std::runtime_error("size mismatch between p4 vectors and sort indices");
+        if (rank >= p4_vec.size())
+            return LorentzVector<T>{};
+        return p4_vec[sort_indices[rank]];
+    }
+
+    template<typename T>
+    LorentzVector<T> GetP4RankedByPT(const RVec<LorentzVector<T>> &p4_vec, const size_t &rank, const bool descending=true){
+         RVec< typename RVec< T >::size_type > sort_indices = ArgSortLVByPT(p4_vec, descending);
+        return GetP4RankedByPT(p4_vec, sort_indices, rank);
     }
     
     template<typename T1, typename T2>

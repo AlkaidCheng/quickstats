@@ -28,18 +28,18 @@ class RooProcSave(RooProcHybridAction):
         if processor.cache and is_valid_file(filename):
             processor.stdout.info(f'INFO: Cached output from "{filename}".')
             return rdf, processor
+        all_columns = [str(c) for c in rdf.GetColumnNames()]
         columns = params.get('columns', None)
         exclude = params.get('exclude', None)
         self.makedirs(filename)
         if isinstance(columns, str):
             columns = self.parse_as_list(columns)
         if columns is None:
-            columns = ["*"]
+            columns = list(all_columns)
         if exclude is None:
             exclude = []
-        all_columns = [str(c) for c in rdf.GetColumnNames()]
         save_columns = filter_by_wildcards(all_columns, columns)
-        save_columns = filter_by_wildcards(all_columns, exclude, exclusion=True)
+        save_columns = filter_by_wildcards(save_columns, exclude, exclusion=True)
         save_columns = list(set(save_columns))
         if processor.use_template:
             from quickstats.utils.root_utils import templated_rdf_snapshot 

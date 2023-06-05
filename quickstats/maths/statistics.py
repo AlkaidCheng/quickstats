@@ -202,6 +202,23 @@ def min_max_to_range(min_val:Optional[float]=None, max_val:Optional[float]=None)
     if (min_val is not None) and (max_val is not None):
         return (min_val, max_val)
     raise ValueError("min and max values must be all None or all float")
+    
+def get_extended_bins_and_range(x:np.ndarray, 
+                                bins:Union[int, Sequence]=10,
+                                bin_range:Optional[Sequence]=None,
+                                underflow:bool=False,
+                                overflow:bool=False):
+    if (underflow or overflow) and (bin_range is not None):
+        extended_bins = np.histogram_bin_edges(x, bins=bins, range=bin_range)
+        if underflow:
+            extended_bins[0] = -np.inf
+        if overflow:
+            extended_bins[-1] = np.inf
+        extended_range = (extended_bins[0], extended_bins[-1])
+    else:
+        extended_bins  = bins
+        extended_range = bin_range
+    return extended_bins, extended_range
 
 def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
               bins:Union[int, Sequence]=10,
@@ -267,16 +284,10 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
         # fix overflow bugs
         weights = np.array(weights, dtype=float)
     
-    if (underflow or overflow) and (bin_range is not None):
-        extended_bins = np.histogram_bin_edges(x, bins=bins, range=bin_range)
-        if underflow:
-            extended_bins[0] = -np.inf
-        if overflow:
-            extended_bins[-1] = np.inf
-        extended_range = (extended_bins[0], extended_bins[-1])
-    else:
-        extended_bins = bins
-        extended_range = bin_range
+    extended_bins, extended_range = get_extended_bins_and_range(x, bins=bins,
+                                                                bin_range=bin_range,
+                                                                underflow=underflow,
+                                                                overflow=overflow)
         
     if normalize:
         if clip_weight and (extended_range is not None):

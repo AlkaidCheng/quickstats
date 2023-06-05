@@ -206,9 +206,11 @@ def min_max_to_range(min_val:Optional[float]=None, max_val:Optional[float]=None)
 def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
               bins:Union[int, Sequence]=10,
               bin_range:Optional[Sequence]=None,
+              underflow:bool=False,
+              overflow:bool=False,
               normalize:bool=True,
               clip_weight:bool=False,
-              evaluate_error:bool=True,
+              evaluate_error:bool=False,
               error_option:Union[BinErrorOption, str]="auto"):
     """
         Compute the histogram of a data array.
@@ -228,14 +230,19 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
        bin_range: (optional) sequence of the form (float, float)
            The lower and upper range of the bins.  If not provided, range is simply 
            ``(x.min(), x.max())``.  Values outside the range are ignored.
+       underflow: bool, default = False
+           Include undeflow data in the first bin.
+       overflow: bool, default = False
+           Include overflow data in the last bin.
        normalize: bool, default = True
-           If True, the sum of bin contents is normalized to one.
-       clip_weight: bool, default = True
-           If True, ignore data outside given range when evaluating total weight
+           Normalize the sum of weights to one. Weights outside the bin range will
+           not be counted if ``clip_weight`` is set to false, so the sum of bin
+           content could be less than one.
+       clip_weight: bool, default = False
+           Ignore data outside given range when evaluating total weight
            used in normalization.
        evaluate_error: bool, default = True
-           If True, evaluate the error of the bin contents using the given error
-           option.
+           Evaluate the error of the bin contents using the given error option.
        error_option: BinErrorOption or str, default = "auto"
            How to evaluate bin errors. If "sumw2", symmetric errors from the Wald
            approximation is used (square root of sum of squares of weights). If
@@ -259,17 +266,29 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
     else:
         # fix overflow bugs
         weights = np.array(weights, dtype=float)
+    
+    if (underflow or overflow) and (bin_range is not None):
+        extended_bins = np.histogram_bin_edges(x, bins=bins, range=bin_range)
+        if underflow:
+            extended_bins[0] = -np.inf
+        if overflow:
+            extended_bins[-1] = np.inf
+        extended_range = (extended_bins[0], extended_bins[-1])
+    else:
+        extended_bins = bins
+        extended_range = bin_range
         
     if normalize:
-        if clip_weight and (bin_range is not None):
-            first_edge, last_edge = bin_range
+        if clip_weight and (extended_range is not None):
+            first_edge, last_edge = extended_range
             norm_factor = weights[(x >= first_edge) & (x <= last_edge)].sum()
         else:
             norm_factor = weights.sum()
     else:
         norm_factor = 1
         
-    bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range, weights=weights)
+    bin_content, bin_edges = np.histogram(x, bins=extended_bins, range=extended_range, weights=weights)
+    
     if evaluate_error:
         error_option = BinErrorOption.parse(error_option)
         if error_option == BinErrorOption.AUTO:
@@ -277,9 +296,9 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
             error_option = BinErrorOption.POISSON if unit_weight else BinErrorOption.SUMW2
         if error_option == BinErrorOption.POISSON:
             pois_interval = get_poisson_interval(bin_content)
-            bin_errors =  (pois_interval["lo"] / norm_factor, pois_interval["hi"] / norm_factor)
+            bin_errors =  (pois_interval["lo"], pois_interval["hi"])
         elif error_option == BinErrorOption.SUMW2:
-            bin_content_weight2, _ = np.histogram(x, bins=bins, range=bin_range, weights=weights**2)
+            bin_content_weight2, _ = np.histogram(x, bins=extended_bins, range=extended_range, weights=weights**2)
             bin_errors = np.sqrt(bin_content_weight2)
         if norm_factor != 1:
             if isinstance(bin_errors, tuple):
@@ -291,12 +310,17 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
         
     if norm_factor != 1:
         bin_content /= norm_factor
+        
+    if (underflow or overflow) and (bin_range is not None):
+        bin_edges[0], bin_edges[-1] = bin_range
     
     return bin_content, bin_edges, bin_errors
         
 def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
                   bins:Union[int, Sequence]=10,
                   bin_range:Optional[Sequence]=None,
+                  underflow:bool=False,
+                  overflow:bool=False,
                   normalize:bool=True,
                   clip_weight:bool=False,
                   xerr:bool=True,
@@ -320,8 +344,14 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
        bin_range: (optional) sequence of the form (float, float)
            The lower and upper range of the bins.  If not provided, range is simply 
            ``(x.min(), x.max())``.  Values outside the range are ignored.
+       underflow: bool, default = False
+           Include undeflow data in the first bin.
+       overflow: bool, default = False
+           Include overflow data in the last bin.
        normalize: bool, default = True
-           If True, the sum of bin contents is normalized to one.
+           Normalize the sum of weights to one. Weights outside the bin range will
+           not be counted if ``clip_weight`` is set to false, so the sum of bin
+           content could be less than one.
        clip_weight: bool, default = True
            If True, ignore data outside given range when evaluating total weight
            used in normalization.
@@ -345,6 +375,8 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
     """
     y, bin_edges, yerr = histogram(x, weights=weights,
                                    bins=bins, bin_range=bin_range,
+                                   underflow=underflow,
+                                   overflow=overflow,
                                    normalize=normalize,
                                    clip_weight=clip_weight,
                                    evaluate_error=yerr,
@@ -367,6 +399,8 @@ def get_stacked_hist_data(x:List[np.ndarray],
                           weights:List[Optional[np.ndarray]]=None,
                           bins:Union[int, Sequence]=10,
                           bin_range:Optional[Sequence]=None,
+                          underflow:bool=False,
+                          overflow:bool=False,
                           normalize:bool=True,
                           clip_weight:bool=False,
                           xerr:bool=True,
@@ -380,6 +414,8 @@ def get_stacked_hist_data(x:List[np.ndarray],
         bin_range = (np.min(x), np.max(x))
     return get_hist_data(x=x, weights=weights,
                          bins=bins, bin_range=bin_range,
+                         underflow=underflow,
+                         overflow=overflow,
                          normalize=normalize,
                          clip_weight=clip_weight,
                          xerr=xerr, yerr=yerr,

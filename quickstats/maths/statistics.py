@@ -203,22 +203,15 @@ def min_max_to_range(min_val:Optional[float]=None, max_val:Optional[float]=None)
         return (min_val, max_val)
     raise ValueError("min and max values must be all None or all float")
     
-def get_extended_bins_and_range(x:np.ndarray, 
-                                bins:Union[int, Sequence]=10,
-                                bin_range:Optional[Sequence]=None,
-                                underflow:bool=False,
-                                overflow:bool=False):
-    if (underflow or overflow) and (bin_range is not None):
-        extended_bins = np.histogram_bin_edges(x, bins=bins, range=bin_range)
-        if underflow:
-            extended_bins[0] = -np.inf
-        if overflow:
-            extended_bins[-1] = np.inf
-        extended_range = (extended_bins[0], extended_bins[-1])
-    else:
-        extended_bins  = bins
-        extended_range = bin_range
-    return extended_bins, extended_range
+def get_clipped_data(x:np.ndarray,
+                     bin_range:Optional[Sequence]=None,
+                     clip_lower:bool=True,
+                     clip_upper:bool=True):
+    if (bin_range is None) or ((clip_lower == False) and (clip_upper == False)):
+        return np.array(x)
+    xmin = bin_range[0] if clip_lower else None
+    xmax = bin_range[1] if clip_upper else None
+    return np.clip(x, xmin, xmax)
 
 def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
               bins:Union[int, Sequence]=10,
@@ -276,29 +269,25 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
        bin_errors: np.ndarray
            The bin errors of the histogram.
     """
-    x = np.array(x)
+    x = get_clipped_data(x, bin_range=bin_range, clip_lower=underflow,
+                         clip_upper=overflow)
     
     if weights is None:
         weights = np.ones(x.shape)
     else:
         # fix overflow bugs
         weights = np.array(weights, dtype=float)
-    
-    extended_bins, extended_range = get_extended_bins_and_range(x, bins=bins,
-                                                                bin_range=bin_range,
-                                                                underflow=underflow,
-                                                                overflow=overflow)
         
     if normalize:
-        if clip_weight and (extended_range is not None):
-            first_edge, last_edge = extended_range
+        if clip_weight and (bin_range is not None):
+            first_edge, last_edge = bin_range
             norm_factor = weights[(x >= first_edge) & (x <= last_edge)].sum()
         else:
             norm_factor = weights.sum()
     else:
         norm_factor = 1
         
-    bin_content, bin_edges = np.histogram(x, bins=extended_bins, range=extended_range, weights=weights)
+    bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range, weights=weights)
     
     if evaluate_error:
         error_option = BinErrorOption.parse(error_option)
@@ -309,7 +298,7 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
             pois_interval = get_poisson_interval(bin_content)
             bin_errors =  (pois_interval["lo"], pois_interval["hi"])
         elif error_option == BinErrorOption.SUMW2:
-            bin_content_weight2, _ = np.histogram(x, bins=extended_bins, range=extended_range, weights=weights**2)
+            bin_content_weight2, _ = np.histogram(x, bins=bins, range=bin_range, weights=weights**2)
             bin_errors = np.sqrt(bin_content_weight2)
         if norm_factor != 1:
             if isinstance(bin_errors, tuple):
@@ -321,9 +310,6 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
         
     if norm_factor != 1:
         bin_content /= norm_factor
-        
-    if (underflow or overflow) and (bin_range is not None):
-        bin_edges[0], bin_edges[-1] = bin_range
     
     return bin_content, bin_edges, bin_errors
         

@@ -154,7 +154,10 @@ class RooProcessor(AbstractObject):
     def run(self, filename:Union[List[str], str]):
         self.sanity_check()
         all_files = self._get_all_files(filename)
-        if len(all_files) == 1:
+        if len(all_files) == 0:
+            self.stdout.info(f'No files to be processed. Skipped.')
+            return None
+        elif len(all_files) == 1:
             self.stdout.info(f'Processing file "{all_files[0]}".')
         else:
             self.stdout.info(f"Professing files")

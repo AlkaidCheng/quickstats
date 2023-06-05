@@ -183,6 +183,8 @@ def set_scripts_path(scripts_path, undo=False):
         os.environ["PYTHONPATH"] = scripts_path + ":" + os.environ.get("PYTHONPATH", "")
         
 def is_valid_file(fname:str):
+    if not fname:
+        return False
     if not os.path.exists(fname):
         return False
     ext = os.path.splitext(fname)[-1]

@@ -15,7 +15,8 @@ from quickstats.maths.numerics import safe_div
 from quickstats.maths.statistics import (HistComparisonMode,
                                          min_max_to_range, get_hist_data,
                                          get_stacked_hist_data,
-                                         get_hist_comparison_data)
+                                         get_hist_comparison_data,
+                                         get_clipped_data)
 
 from .core import PlotFormat, ErrorDisplayFormat
 
@@ -348,6 +349,8 @@ class VariableDistributionPlot(AbstractPlot):
                      column_name:str, weight_name:Optional[str]=None,
                      bins:Union[int, Sequence]=25,
                      bin_range:Optional[Sequence]=None,
+                     underflow:bool=False,
+                     overflow:bool=False,
                      normalize:bool=True,
                      show_error:bool=False,
                      variable_scale:Optional[float]=None):
@@ -367,6 +370,7 @@ class VariableDistributionPlot(AbstractPlot):
                                               variable_scale=variable_scale,
                                               weight_scale=weight_scale,
                                               weight_name=weight_name)
+            x = get_clipped_data(x, bin_range=bin_range, clip_lower=underflow, clip_upper=overflow)
             stacked_data['x'].append(x)
             stacked_data['weights'].append(weights)
             stacked_data['color'].append(color)
@@ -386,6 +390,8 @@ class VariableDistributionPlot(AbstractPlot):
         bin_edges = np.histogram_bin_edges(np.concatenate(stacked_data['x']).flatten(),
                                            bins=bins, range=bin_range)
         hist_data = get_stacked_hist_data(stacked_data['x'], stacked_data['weights'],
+                                          underflow=underflow,
+                                          overflow=overflow,
                                           normalize=normalize,
                                           bin_range=bin_range, bins=bins,
                                           clip_weight=False,
@@ -398,6 +404,7 @@ class VariableDistributionPlot(AbstractPlot):
              targets:Optional[List[str]]=None,
              xlabel:str="", ylabel:str="Fraction of Events / {bin_width:.2f}",
              bins:Union[int, Sequence]=25, bin_range:Optional[Sequence]=None,
+             underflow:bool=False, overflow:bool=False,
              normalize:bool=True, show_error:bool=False, show_error_legend:bool=False,
              stacked:bool=False, xmin:Optional[float]=None, xmax:Optional[float]=None,
              ymin:Optional[float]=None, ymax:Optional[float]=None, ypad:float=0.3,
@@ -427,8 +434,14 @@ class VariableDistributionPlot(AbstractPlot):
                 including the rightmost edge.
             bin_range: (optional) (float, float)
                 Range of histogram bins.
+            underflow: bool, default = False
+                Include undeflow data in the first bin.
+            overflow: bool, default = False
+                Include overflow data in the last bin.
             normalize: bool, default = True
-                Normalize the sum of histogram to unity.
+                Normalize the sum of weights to one. Weights outside the bin range will
+                not be counted if ``clip_weight`` is set to false, so the sum of bin
+                content could be less than one.
             show_error: bool, default = False
                 Whether to display data error.
             show_error_legend: bool, default = False
@@ -495,6 +508,8 @@ class VariableDistributionPlot(AbstractPlot):
                                                          column_name=column_name,
                                                          weight_name=weight_name,
                                                          bins=bins, bin_range=bin_range,
+                                                         underflow=underflow,
+                                                         overflow=overflow,
                                                          normalize=normalize,
                                                          variable_scale=variable_scale)
                 label = self.config['stacked_label'].format(index=stack_index)
@@ -511,7 +526,8 @@ class VariableDistributionPlot(AbstractPlot):
                                               weight_scale=weight_scale,
                                               weight_name=weight_name)
             bin_edges = np.histogram_bin_edges(x, bins=bins, range=bin_range)
-            hist_data = get_hist_data(x, weights, normalize=normalize,
+            hist_data = get_hist_data(x, weights, underflow=underflow,
+                                      overflow=overflow, normalize=normalize,
                                       bin_range=bin_range, bins=bins,
                                       clip_weight=False,
                                       xerr=show_error and self.config['show_xerr'],
@@ -522,7 +538,8 @@ class VariableDistributionPlot(AbstractPlot):
             if plot_format == PlotFormat.HIST:
                 if normalize:
                     weights /= weights.sum()
-                hist_y, _, handle = ax.hist(x, bins, range=bin_range,
+                x_ = get_clipped_data(x, bin_range=bin_range, clip_lower=underflow, clip_upper=overflow)
+                hist_y, _, handle = ax.hist(x_, bins, range=bin_range,
                                             weights=weights, **styles)
                 assert np.allclose(hist_data['y'], hist_y)
                 _, error_handle = self.draw_binned_data(ax, hist_data,

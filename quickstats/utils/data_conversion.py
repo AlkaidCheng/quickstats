@@ -1,4 +1,4 @@
-from typing import Union, Optional, Dict, List
+from typing import Union, Optional, Dict, List, Sequence
 import os
 import re
 import glob
@@ -50,7 +50,7 @@ def downcast_dataframe(df):
     df[fcols] = df[fcols].apply(pd.to_numeric, downcast='float')
     df[icols] = df[icols].apply(pd.to_numeric, downcast='integer')
 
-def array2root(array_data:Dict[str, np.ndarray], fname:str, treename:str,
+def array2root(array_data:Dict[str, np.ndarray], filename:str, treename:str,
                library:str="auto", multithread:bool=True):
     if library.lower() == "auto":
         library = get_default_library()
@@ -72,14 +72,14 @@ def array2root(array_data:Dict[str, np.ndarray], fname:str, treename:str,
             snapshot_templates = tuple(snapshot_templates)
             import ROOT
             df = ROOT.RDF.MakeNumpyDataFrame(array_data)
-            df.Snapshot.__getitem__(snapshot_templates)(treename, fname, columns)
+            df.Snapshot.__getitem__(snapshot_templates)(treename, filename, columns)
     elif library == "uproot":
         import uproot
         from packaging import version
         uproot_version = uproot.__version__
         if version.parse(uproot_version) < version.parse("4.2.0"):
             raise RuntimeError("uproot version too old (requires 4.2.0+)")
-        file = uproot.recreate(fname)
+        file = uproot.recreate(filename)
         file[treename] = array_data
         file.close()
     else:
@@ -107,11 +107,11 @@ def numpy2dataframe(array_data:Dict[str, np.ndarray]):
 
 array2dataframe = numpy2dataframe
 
-def dataframe2root(df:"pandas.DataFrame", fname:str, treename:str,
+def dataframe2root(df:"pandas.DataFrame", filename:str, treename:str,
                    columns:Optional[List[str]]=None,
                    library:str="auto", multithread:bool=True):
     array_data = dataframe2numpy(df, columns)
-    array2root(array_data, fname, treename, library=library,
+    array2root(array_data, filename, treename, library=library,
                multithread=multithread)
     
 def uproot_get_standard_columns(uproot_tree):
@@ -145,6 +145,65 @@ def reduce_vector_types(column_types:List[str]):
             reduced_column_types.append(column_type)
     reduced_column_types = np.array(reduced_column_types)
     return reduced_column_types
+
+
+def make_iter_result(results, downcast:bool=False):
+    if downcast:
+        for result in results:
+            downcast_dataframe(result)
+            yield result
+    for result in results:
+        yield result
+        
+def iterate_uproot(files:List[str], columns:Optional[Union[str, List[str], Dict]]=None,
+                   filter_typename=None, step_size:Union[str, int]='100 MB',
+                   cut:Optional[str]=None, iterate:bool=False, library:str='numpy',
+                   downcast:bool=True):
+    import uproot
+    assert library in ['numpy', 'pandas']
+    if columns is None:
+        expressions = None
+        aliases = None
+    elif isinstance(columns, str):
+        expressions = columns
+        aliases = None
+    elif isinstance(columns, Sequence):
+        expressions = list(columns)
+        aliases = None
+    elif isinstance(columns, dict):
+        expressions = list(columns)
+        aliases = {k:v for k, v in columns.items() if k != v}
+    else:
+        raise TypeError('columns must be a string, list of strings or a dictionary')
+    results = uproot.iterate(files, expressions=expressions,
+                             filter_typename=filter_typename,
+                             step_size=step_size,
+                             aliases=aliases,
+                             cut=cut, library=library)
+    if not iterate:
+        if library == 'numpy':
+            result = {}
+            for batch in results:
+                for column in batch:
+                    if column not in result:
+                        result[column] = batch[column]
+                    else:
+                        result[column] = np.concatenate([result[column], batch[column]])
+            return result
+        else:
+            result = None
+            for batch in results:
+                if downcast:
+                    downcast_dataframe(batch)
+                if result is None:
+                    result = batch
+                else:
+                    result = pd.concat([result, batch])
+            return result
+    else:
+        if (library == 'pandas') and (downcast):
+            return make_iter_result(results, downcast=True)
+        return make_iter_result(results, downcast=False)
     
 def rdf2numpy(rdf, columns:Union[Dict[str, str], List[str]]=None,
               cut:Optional[str]=None, convert_vectors:bool=True,
@@ -228,6 +287,7 @@ def root2numpy(filename:Union[str, List[str]], treename:str,
                columns:Union[Dict[str, str], List[str]]=None,
                cut:Optional[str]=None, convert_vectors:bool=True,
                mode:Union[str, int, ConversionMode]=1,
+               step_size:Union[str, int]='100 MB', iterate:bool=False,
                library:str="auto", multithread:bool=True):
     if isinstance(filename, str) and os.path.isdir(filename):
         filename = glob.glob(os.path.join(filename, "*.root"))
@@ -245,36 +305,22 @@ def root2numpy(filename:Union[str, List[str]], treename:str,
                              convert_vectors=convert_vectors,
                              mode=mode)
     elif library.lower() == "uproot":
-        if isinstance(columns, dict):
-            raise RuntimeError('defining new columns are not supported when using "uproot" as the library')
         import uproot
-        if isinstance(filename, str):
-            f = uproot.open(filename)
-            t = f[treename]
-            if conversion_mode == ConversionMode.REMOVE_NON_STANDARD_TYPE:
-                standard_columns = uproot_get_standard_columns(t)
-                if columns is None:
-                    columns = standard_columns
-                else:
-                    columns = [column for column in columns if column in standard_columns]
-            return f[treename].arrays(columns, library="numpy", cut=cut)
+        if not isinstance(filename, list):
+            filename = [filename]
+        # iterate over multiple files
+        files = {f:treename for f in filename}
+        if conversion_mode == ConversionMode.REMOVE_NON_STANDARD_TYPE:
+            filter_typename = list(uproot_datatypes)
         else:
-            # iterate over multiple files
-            files = {f:treename for f in filename}
-            if conversion_mode == ConversionMode.REMOVE_NON_STANDARD_TYPE:
-                filter_typename = list(uproot_datatypes)
-            else:
-                filter_typename = None
-            result = {}
-            for batch in uproot.iterate(files, expressions=columns,
-                                        filter_typename=filter_typename,
-                                        cut=cut, library="numpy"):
-                for column in batch:
-                    if column not in result:
-                        result[column] = batch[column]
-                    else:
-                        result[column] = np.concatenate([result[column], batch[column]])
-            return result
+            filter_typename = None
+        result = iterate_uproot(files, columns=columns,
+                                filter_typename=filter_typename,
+                                step_size=step_size,
+                                cut=cut, library='numpy',
+                                iterate=iterate,
+                                downcast=False)
+        return result
     else:
         raise RuntimeError(f'unknown library "{library}" for root data conversion')
 
@@ -284,7 +330,8 @@ def root2dataframe(filename:Union[str, List[str]], treename:str,
                    columns:Union[Dict[str, str], List[str]]=None,
                    cut:Optional[str]=None,
                    mode:Union[str, int, ConversionMode]=1,
-                   downcast:bool=True,
+                   downcast:bool=True, iterate:bool=False,
+                   step_size:Union[str, int]='100 MB',
                    library:str="auto", multithread:bool=True):
     conversion_mode = ConversionMode.parse(mode)
     if conversion_mode == ConversionMode.REMOVE_NON_ARRAY_TYPE:
@@ -298,38 +345,25 @@ def root2dataframe(filename:Union[str, List[str]], treename:str,
                                 library=library,
                                 multithread=multithread)
         result = numpy2dataframe(numpy_data)
+        if downcast:
+            downcast_dataframe(result)
     elif library.lower() == "uproot":
-        if isinstance(columns, dict):
-            raise RuntimeError('defining new columns are not supported when using "uproot" as the library')
         import uproot
-        if isinstance(filename, str):
-            f = uproot.open(filename)
-            t = f[treename]
-            if conversion_mode == ConversionMode.REMOVE_NON_STANDARD_TYPE:
-                standard_columns = uproot_get_standard_columns(t)
-                if columns is None:
-                    columns = standard_columns
-                else:
-                    columns = [column for column in columns if column in standard_columns]
-            result = f[treename].arrays(columns, library="pandas")
+        if not isinstance(filename, list):
+            filename = [filename]
+        import pandas as pd
+        # iterate over multiple files
+        files = {f:treename for f in filename}
+        if conversion_mode == ConversionMode.REMOVE_NON_STANDARD_TYPE:
+            filter_typename = list(uproot_datatypes)
         else:
-            import pandas as pd
-            # iterate over multiple files
-            files = {f:treename for f in filename}
-            if conversion_mode == ConversionMode.REMOVE_NON_STANDARD_TYPE:
-                filter_typename = list(uproot_datatypes)
-            else:
-                filter_typename = None
-            result = None
-            for batch in uproot.iterate(files, expressions=columns,
-                                        filter_typename=filter_typename,
-                                        cut=cut, library="pandas"):
-                if result is None:
-                    result = batch
-                else:
-                    result = pd.concat([result, batch])
-    if downcast:
-        downcast_dataframe(result)
+            filter_typename = None
+        result = iterate_uproot(files, columns=columns,
+                                filter_typename=filter_typename,
+                                step_size=step_size,
+                                cut=cut, library='pandas',
+                                iterate=iterate,
+                                downcast=False)
     return result
 
 def root2rdataset(filename:Union[str, List[str], "quickstats.PathManager"], treename:str,

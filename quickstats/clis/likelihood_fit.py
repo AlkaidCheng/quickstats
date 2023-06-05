@@ -37,7 +37,7 @@ import click
 @click.option('-f', '--fix', 'fix_param', default="", show_default=True,
               help='Parameters to fix')
 @click.option('--pois', default="", show_default=True,
-              help='Define the set of POIs (separated by commas) sed for calculating Minos errors.')
+              help='Define the set of POIs (separated by commas) set for calculating Minos errors.')
 @click.option('--constrain/--no-constrain', 'constrain_nuis', default=True, show_default=True,
               help='Use constrained NLL (i.e. include systematics)')
 @click.option('-t', '--minimizer_type', default="Minuit2", show_default=True,

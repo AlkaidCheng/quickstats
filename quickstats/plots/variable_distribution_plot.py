@@ -15,7 +15,8 @@ from quickstats.maths.numerics import safe_div
 from quickstats.maths.statistics import (HistComparisonMode,
                                          min_max_to_range, get_hist_data,
                                          get_stacked_hist_data,
-                                         get_hist_comparison_data)
+                                         get_hist_comparison_data,
+                                         get_extended_bins_and_range)
 
 from .core import PlotFormat, ErrorDisplayFormat
 
@@ -378,9 +379,14 @@ class VariableDistributionPlot(AbstractPlot):
             norm_factor = np.sum([np.sum(weights) for weights in stacked_data['weights']])
             stacked_data['weights'] = [weights / norm_factor for weights in stacked_data['weights']]
         stacked_styles = {k:v for k,v in stacked_styles[0].items() if k not in ['color', 'label']}
+        extended_bins, extended_bin_range = get_extended_bins_and_range(np.concatenate(stacked_data['x']).flatten(),
+                                                                        bins=bins,
+                                                                        bin_range=bin_range,
+                                                                        underflow=underflow,
+                                                                        overflow=overflow)
         hist_y, bin_edges, handle = ax.hist(**stacked_data,
-                                            bins=bins,
-                                            range=bin_range,
+                                            bins=extended_bins,
+                                            range=extended_bin_range,
                                             stacked=True,
                                             **stacked_styles)
         for i, target in enumerate(plot_options):
@@ -536,7 +542,11 @@ class VariableDistributionPlot(AbstractPlot):
             if plot_format == PlotFormat.HIST:
                 if normalize:
                     weights /= weights.sum()
-                hist_y, _, handle = ax.hist(x, bins, range=bin_range,
+                extended_bins, extended_bin_range = get_extended_bins_and_range(x, bins=bins,
+                                                                                bin_range=bin_range,
+                                                                                underflow=underflow,
+                                                                                overflow=overflow)
+                hist_y, _, handle = ax.hist(x, extended_bins, range=extended_bin_range,
                                             weights=weights, **styles)
                 assert np.allclose(hist_data['y'], hist_y)
                 _, error_handle = self.draw_binned_data(ax, hist_data,

@@ -262,8 +262,8 @@ class ComparisonData:
         import pandas as pd
         df_merge[columns] = df_merge[columns].astype(str)
         regex = re.compile(r"([a-zA-Z_][a-zA-Z0-9_]*)")
-        expression_left  = df_merge['definition_left'].str.replace(regex, "")
-        expression_right = df_merge['definition_right'].str.replace(regex, "")
+        expression_left  = df_merge['definition_left'].str.replace(regex, "", regex=True)
+        expression_right = df_merge['definition_right'].str.replace(regex, "", regex=True)
         df_merge['same_expression'] = expression_left == expression_right
         df_merge['category'] = df_merge['_merge']
         new_categories = ["identical", "redefined", "reconstituted", "renamed", "remapped", "splitted", "merged"]

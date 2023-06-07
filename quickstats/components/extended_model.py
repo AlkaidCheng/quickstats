@@ -1022,11 +1022,9 @@ class ExtendedModel(AbstractObject):
         mutable_vars = self.get_variables(WSArgument.MUTABLE)
         ws.saveSnapshot(nom_vars_name, mutable_vars)
         if not ws.getSnapshot(nom_glob_name):
-            self.stdout.info(f'Saving snapshot "{nom_glob_name}"')
-            ws.saveSnapshot(nom_glob_name, all_globs)
+            self.save_snapshot(nom_glob_name, all_globs)
         if not ws.getSnapshot(nom_nuis_name):
-            self.stdout.info(f'Saving snapshot "{nom_nuis_name}"')
-            ws.saveSnapshot(nom_nuis_name, all_nuis)
+            self.save_snapshot(nom_nuis_name, all_nuis)
         
         if do_fit:
             if dataset is None:
@@ -1117,8 +1115,7 @@ class ExtendedModel(AbstractObject):
         if asimov_snapshot is not None:
             snapshot_name = asimov_snapshot.format(mu=pretty_value(poi_val),
                                                    mu_cond=pretty_value(poi_profile))
-            self.stdout.info(f'Saving snapshot "{snapshot_name}"')
-            ws.saveSnapshot(snapshot_name, mutable_vars)
+            self.save_snapshot(snapshot_name, mutable_vars)
     
         if restore_states == 0:
             # load back a snapshot of all variable's initial states
@@ -1957,7 +1954,7 @@ class ExtendedModel(AbstractObject):
                 self.stdout.warning(f'Snapshot "{snapshot_name}" does not exist.')
             else:
                 self.workspace.loadSnapshot(snapshot_name)
-                self.stdout.debug(f'Loaded snapshot "{snapshot_name}"')
+                self.stdout.info(f'Loaded snapshot "{snapshot_name}"')
                 
     def save_snapshot(self, snapshot_name:Optional[str]=None, 
                       variables:Optional[Union[ROOT.RooArgSet, str, WSArgument]]=None):
@@ -1968,4 +1965,4 @@ class ExtendedModel(AbstractObject):
                 if isinstance(variables, (str, WSArgument)):
                     variables = self.get_variables(variables)
                 self.workspace.saveSnapshot(snapshot_name, variables)
-            self.stdout.debug(f'Saved snapshot "{snapshot_name}"')
+            self.stdout.info(f'Saved snapshot "{snapshot_name}"')

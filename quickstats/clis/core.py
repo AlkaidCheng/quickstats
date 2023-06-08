@@ -442,7 +442,7 @@ def generate_asimov(**kwargs):
 @click.option('-d', '--data', 'data_name', default='combData', show_default=True,
               help='Name of the dataset used in NP profiling.')
 @click.option('-p', '--poi', 'poi_name', required=True, 
-              help='Name of the parameter of interest (POI).')
+              help='Name of the parameter of interest (POI). Multiple POIs are separated by commas.')
 @click.option('-s', '--poi_scale', type=float, default=1.0, show_default=True,
               help='Scale factor applied to the poi value')
 @click.option('-f', '--fix', 'fix_param', default="", show_default=True,
@@ -492,6 +492,7 @@ def generate_standard_asimov(**kwargs):
     asimov_snapshots = kwargs.pop("asimov_snapshots")
     verbosity = kwargs.pop("verbosity")
     rebuild = kwargs.pop("rebuild")
+    kwargs['poi_name'] = split_str(kwargs.pop('poi_name'), sep=",")
     config = {
         'fix_param': fix_param,
         'profile_param': profile_param,

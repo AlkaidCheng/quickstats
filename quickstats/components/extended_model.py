@@ -21,7 +21,7 @@ import quickstats
 from quickstats import semistaticmethod, AbstractObject
 from quickstats.maths.numerics import is_integer, pretty_value, get_bins_given_edges, array_issubset
 from quickstats.utils.root_utils import load_macro
-from quickstats.utils.common_utils import str_list_filter
+from quickstats.utils.common_utils import str_list_filter, combine_dict
 from quickstats.utils.roofit_utils import (get_variable_attributes, variable_collection_to_dataframe,
                                            get_relevant_components)
 from quickstats.utils.string_utils import split_str, remove_whitespace
@@ -41,6 +41,7 @@ class ExtendedModel(AbstractObject):
         'nominal_globs': 'nominalGlobs',
         'nominal_nuis': 'nominalNuis',
         'nominal_vars': 'nominalVars',
+        'nominal_pois': 'nominalPOIs',
         'weight': 'weightVar',
         'dataset_args': 'obsAndWeight',
         'asimov': 'asimovData_{mu}',
@@ -357,23 +358,63 @@ class ExtendedModel(AbstractObject):
     def profile_parameters(self, param_setup_expr:Optional[str]=None, source:Optional["ROOT.RooArgSet"]=None):
         return self.set_parameters_with_expression(param_setup_expr, source, mode=SetValueMode.FREE)
     
-    def _set_parameters(self, source:"ROOT.RooArgSet", param_setup:Dict, 
-                        mode:Union[str, SetValueMode]=SetValueMode.UNCHANGED):
+    @semistaticmethod
+    def _parse_param_setup(self, source:"ROOT.RooArgSet",
+                           param_setup:Optional[Union[float, Dict, Sequence]]=None,
+                           fill_missing:bool=False):
+        if isinstance(source, ROOT.RooRealVar):
+            source = ROOT.RooArgSet(source)
+        assert isinstance(source, ROOT.RooArgSet)
+        if isinstance(param_setup, (float, int)):
+            param_value = param_setup
+            param_setup = {param.GetName(): param_value for param in source}
+        elif isinstance(param_setup, Sequence):
+            if len(source) != len(param_setup):
+                raise ValueError('number of parameters do not match the number of setup values')
+            param_names = [param.GetName() for param in source]
+            param_setup = {param_name: value for param_name, value in zip(param_names, param_setup)}
+        elif isinstance(param_setup, dict):
+            param_setup_cpy = combine_dict(param_setup)
+            param_setup = {}
+            for param in source:
+                param_name = param.GetName()
+                if param_name in param_setup_cpy:
+                    param_setup[param_name] = param_setup_cpy[param_name]
+                elif fill_missing:
+                    param_setup[param_name] = param.getVal()
+        elif param_setup is None:
+            param_setup = {}
+            if fill_missing:
+                param_setup = {param.GetName(): param.getVal() for param in source}
+        else:
+            raise ValueError('invalid param_setup format')
+        return param_setup
+    
+    def _set_parameters(self, source:"ROOT.RooArgSet", param_setup:Union[Dict, Sequence], 
+                        mode:Union[str, SetValueMode]=SetValueMode.UNCHANGED,
+                        strict:bool=False):
+        if isinstance(source, ROOT.RooRealVar):
+            source = ROOT.RooArgSet(source)
         selected_parameters = []
         source_names = [param.GetName() for param in source]
+        param_setup = self._parse_param_setup(source, param_setup)
         for param_name in param_setup:
             # resolve variable set
             if param_name.startswith("<") and param_name.endswith(">"):
                 selected_params = self.get_variables(param_name.strip("<>"))
             else:
                 selected_params = [sname for sname in source_names if fnmatch.fnmatch(sname, param_name)]
-            if not selected_params:
-                # check the possibility that the parameter is not a variable
-                param = self.workspace.obj(param_name)
-                if param:
-                    selected_params = [param]
+            if (not selected_params):
+                if (not strict):
+                    # check the possibility that the parameter is not a variable
+                    param = self.workspace.obj(param_name)
+                    if param:
+                        selected_params = [param]
+                    else:
+                        self.stdout.warning(f'Parameter "{param_name}" does not exist. No modification will be made.')
                 else:
-                    self.stdout.warning(f'Parameter "{param_name}" does not exist. No modification will be made.', "red")
+                    self.stdout.warning(f'Parameter "{param_name}" do not belong to the given '
+                                        'parameter set. No modification will be made.')
             for param in selected_params:
                 if isinstance(param, str):
                     param = source[param]
@@ -766,25 +807,35 @@ class ExtendedModel(AbstractObject):
                 nuis.removeRange()    
         return None
     
-    def get_poi(self, poi_name:Optional[str]=None, strict:bool=False):
+    def get_poi(self, poi_name:Optional[Union[str, List[str]]]=None, strict:bool=False):
         """Get POI variable by name
         
         Arguments
-            poi_name: str
-                name of POI to retrieve
+            poi_name: (optional) str, list of str
+                Name of POI to retrieve. A list of names can be given to retrieve multiple POIs.
+                If None, the first POI defined in the model config will be returned.
             strict: bool
                 require the variable to be defined in the POI list, throw error otherwise
         """
         if poi_name is None:
             poi = self.pois.first()
             self.stdout.info(f'POI name not specified. The first POI "{poi.GetName()}" is used by default.')
+            return poi
+        if isinstance(poi_name, str):
+            poi_names = [poi_name]
         else:
-            poi = self.workspace.var(poi_name)
-        if not poi:
-            raise RuntimeError(f'workspace does not contain the variable "{poi_name}"')
-        if strict and (poi not in list(self.pois)):
-            raise RuntimeError(f'workspace variable "{poi_name}" is not part of the POIs')
-        return poi
+            poi_names = list(poi_name)
+        pois = ROOT.RooArgSet()
+        for name in poi_names:
+            poi = self.workspace.var(name)
+            if not poi:
+                raise RuntimeError(f'workspace does not contain the variable "{name}"')
+            if strict and (poi not in list(self.pois)):
+                raise RuntimeError(f'workspace variable "{name}" is not part of the POIs')
+            pois.add(poi)
+        if isinstance(poi_name, str):
+            return pois.first()
+        return pois
     
     def _load_obs_and_weight(self, obs_and_weight:Optional[Union["ROOT.RooArgSet",str]]=None, 
                              weight_var:Optional[Union["ROOT.RooRealVar",str]]=None):
@@ -943,15 +994,16 @@ class ExtendedModel(AbstractObject):
                 `snapshot_names` option.
         
             Arguments:
-                poi_name: str
-                    Name of the parameter of interest (POI).
-                poi_val: (Optional) float
-                    Generate asimov data with POI set at the specified value. If None, POI will be kept
-                    at the post-fit value if a fitting is performed or the pre-fit value if no fitting
+                poi_name: (optional) str, list of str
+                    Name of POI to retrieve. A list of names can be given to retrieve multiple POIs.
+                If None, the first POI defined in the model config will be returned.
+                poi_val: (Optional) float, list of float
+                    Generate asimov data with POI(s) set at the specified value(s). If None, POI(s) will be kept
+                    at the post-fit value(s) if a fitting is performed or the pre-fit value if no fitting
                     is performed.
-                poi_profile: (Optional) float
-                    Perform nuisance parameter profiling with POI set at the specified value. This option
-                    is only effective if do_fit is set to True. If None, POI is set floating 
+                poi_profile: (Optional) float, list of float
+                    Perform nuisance parameter profiling with POI(s) set at the specified value(s). This option
+                    is only effective if do_fit is set to True. If None, POI(s) is set floating 
                     (i.e. unconditional maximum likelihood estimate). 
                 do_fit: bool, default=True    
                     Perform nuisance parameter profiling with a fit to the given dataset.
@@ -973,7 +1025,9 @@ class ExtendedModel(AbstractObject):
                 asimov_name: (Optional) str
                     Name of the generated asimov dataset. If None, defaults to "asimovData_{mu}" where
                     `{mu}` will be replaced by the value of `poi_val`. Other keywords are: `{mu_cond}`
-                    which is the the value of `poi_profile`.
+                    which is the the value of `poi_profile`. If multiple POIs are defined, `{mu}`
+                    will be replaced by `<poi_name_i>_<mu_i>_<poi_name_j>_<mu_j>...` and similarly for
+                    `{mu_cond}`
                 asimov_snapshot: (Optional) str
                     Name of the snapshot taken right after asimov data generation. If None, no snapshot
                     will be saved.
@@ -999,7 +1053,7 @@ class ExtendedModel(AbstractObject):
         all_nuis  = self.nuisance_parameters
         
         # define names used for various objects
-        names = copy.deepcopy(self._DEFAULT_NAMES_)
+        names = combine_dict(self._DEFAULT_NAMES_)
         if snapshot_names is not None:
             names.update(snapshot_names)
         if asimov_name is not None:
@@ -1014,28 +1068,34 @@ class ExtendedModel(AbstractObject):
         con_nuis_name = names['conditional_nuis']
 
         if poi_name is None:
-            poi = None
+            poi_set = None
         else:
-            poi = self.get_poi(poi_name)
+            poi_set = self.get_poi(poi_name)
+            
+        poi_const_state = {}
+        if poi_set is not None:
+            if isinstance(poi_set, ROOT.RooRealVar):
+                poi_const_state[poi_set] = poi_set.isConstant()
+            else:
+                for poi in poi_set:
+                    poi_const_state[poi] = poi.isConstant()
         
         # take snapshot of initial states of all variables
         mutable_vars = self.get_variables(WSArgument.MUTABLE)
-        ws.saveSnapshot(nom_vars_name, mutable_vars)
+        self.save_snapshot(nom_vars_name, mutable_vars)
         if not ws.getSnapshot(nom_glob_name):
-            self.stdout.info(f'Saving snapshot "{nom_glob_name}"')
-            ws.saveSnapshot(nom_glob_name, all_globs)
+            self.save_snapshot(nom_glob_name, all_globs)
         if not ws.getSnapshot(nom_nuis_name):
-            self.stdout.info(f'Saving snapshot "{nom_nuis_name}"')
-            ws.saveSnapshot(nom_nuis_name, all_nuis)
+            self.save_snapshot(nom_nuis_name, all_nuis)
         
         if do_fit:
             if dataset is None:
                 dataset = self.data
             minimizer = self.minimizer_cls("Minimizer", self.pdf, dataset, workspace=self.workspace)
             if minimizer_options is None:
-                minimizer_options = copy.deepcopy(minimizer._DEFAULT_MINIMIZER_OPTION_)
+                minimizer_options = combine_dict(minimizer._DEFAULT_MINIMIZER_OPTION_)
             if nll_options is None:
-                nll_options = copy.deepcopy(minimizer._DEFAULT_NLL_OPTION_)
+                nll_options = combine_dict(minimizer._DEFAULT_NLL_OPTION_)
             minimizer.configure(**minimizer_options)
             if constraint_option == 0:
                 pass
@@ -1049,37 +1109,54 @@ class ExtendedModel(AbstractObject):
                 minimizer.set_nll_commands(nll_options)
             else:
                 raise ValueError(f"unsupported nll options format")
-            if poi:
-                if poi_profile is not None:
-                    # conditional mle
-                    poi.setVal(poi_profile)
-                    poi.setConstant(1)
-                else:
+                
+            if poi_set is not None:
+                uncond_fit = poi_profile is None
+                poi_profile = self._parse_param_setup(poi_set, poi_profile, fill_missing=True)
+                if uncond_fit:
                     # unconditional mle
-                    poi.setConstant(0)
+                    self._set_parameters(poi_set, poi_profile, mode=SetValueMode.FREE)
+                else:
+                    # conditional mle
+                    self._set_parameters(poi_set, poi_profile, mode=SetValueMode.FIX)
+                    
             status = minimizer.minimize()
             self.last_fit_status = status
+        else:
+            poi_profile = self._parse_param_setup(poi_set, poi_profile, fill_missing=True)
             
-        if poi:
-            if poi_val is not None:
-                poi.setVal(poi_val)
-            poi.setConstant(0)
-            poi_val = poi.getVal()
-
+        if poi_set is not None:
+            poi_val = self._parse_param_setup(poi_set, poi_val)
+            self._set_parameters(poi_set, poi_val)
+            
+        # restore the constant state of the pois
+        for poi, const_state in poi_const_state.items():
+            poi.setConstant(const_state)
+            
         # match values of global observables to the corresponding NPs
         if modify_globs:
             self.match_globs()
+            
+        def format_mu_str(poi_setup):
+            npoi = len(poi_setup)
+            assert npoi > 0
+            if (npoi == 1):
+                return pretty_value(list(poi_setup.values())[0])
+            components = []
+            for poi_name, value in poi_setup.items():
+                    components.append(f"{poi_name}_{pretty_value(value)}")
+            return "_".join(components)
 
-        if poi:
+        if poi_set is not None:
             if do_fit:
-                ws.saveSnapshot(con_glob_name.format(mu=pretty_value(poi_profile)), all_globs)
-                ws.saveSnapshot(con_nuis_name.format(mu=pretty_value(poi_profile)), all_nuis)
+                self.save_snapshot(con_glob_name.format(mu=format_mu_str(poi_profile)), all_globs)
+                self.save_snapshot(con_nuis_name.format(mu=format_mu_str(poi_profile)), all_nuis)
             else:
-                ws.saveSnapshot(con_glob_name.format(mu=pretty_value(poi_val)), all_globs)
-                ws.saveSnapshot(con_nuis_name.format(mu=pretty_value(poi_val)), all_nuis)
+                self.save_snapshot(con_glob_name.format(mu=format_mu_str(poi_val)), all_globs)
+                self.save_snapshot(con_nuis_name.format(mu=format_mu_str(poi_val)), all_nuis)
 
-            asimov_data_name = names['asimov'].format(mu=pretty_value(poi_val),
-                                                      mu_cond=pretty_value(poi_profile))
+            asimov_data_name = names['asimov'].format(mu=format_mu_str(poi_val),
+                                                      mu_cond=format_mu_str(poi_profile))
         else:
             asimov_data_name = names['asimov_no_poi']
             
@@ -1111,21 +1188,20 @@ class ExtendedModel(AbstractObject):
                 self.stdout.warning(f"[WARNING] Dataset with name {asimov_data_name} already exists in the "
                                     "workspace. The newly generated dataset will not overwrite the original "
                                     "dataset.")
-            getattr(ws, "import")(asimov_data)
+            ws.Import(asimov_data)
             self.stdout.info(f'Generated Asimov Dataset "{asimov_data_name}"')
             
         if asimov_snapshot is not None:
-            snapshot_name = asimov_snapshot.format(mu=pretty_value(poi_val),
-                                                   mu_cond=pretty_value(poi_profile))
-            self.stdout.info(f'Saving snapshot "{snapshot_name}"')
-            ws.saveSnapshot(snapshot_name, mutable_vars)
+            snapshot_name = asimov_snapshot.format(mu=format_mu_str(poi_val),
+                                                   mu_cond=format_mu_str(poi_profile))
+            self.save_snapshot(snapshot_name, mutable_vars)
     
         if restore_states == 0:
             # load back a snapshot of all variable's initial states
-            ws.loadSnapshot(nom_vars_name)
+            self.load_snapshot(nom_vars_name)
         elif restore_states == 1:
             # load back a snapshot of the initial global observable states
-            ws.loadSnapshot(nom_glob_name)
+            self.load_snapshot(nom_glob_name)
         elif restore_states == 2:
             pass
         else:
@@ -1957,7 +2033,7 @@ class ExtendedModel(AbstractObject):
                 self.stdout.warning(f'Snapshot "{snapshot_name}" does not exist.')
             else:
                 self.workspace.loadSnapshot(snapshot_name)
-                self.stdout.debug(f'Loaded snapshot "{snapshot_name}"')
+                self.stdout.info(f'Loaded snapshot "{snapshot_name}"')
                 
     def save_snapshot(self, snapshot_name:Optional[str]=None, 
                       variables:Optional[Union[ROOT.RooArgSet, str, WSArgument]]=None):
@@ -1968,4 +2044,4 @@ class ExtendedModel(AbstractObject):
                 if isinstance(variables, (str, WSArgument)):
                     variables = self.get_variables(variables)
                 self.workspace.saveSnapshot(snapshot_name, variables)
-            self.stdout.debug(f'Saved snapshot "{snapshot_name}"')
+            self.stdout.info(f'Saved snapshot "{snapshot_name}"')

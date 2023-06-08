@@ -38,25 +38,6 @@ class Likelihood(AnalysisObject):
         self.roofit_result = None
     
     @staticmethod
-    def _parse_poi_val(pois:"ROOT.RooArgSet", poi_val:Optional[Union[Dict[str, float], float]]=None):
-        if poi_val is None:
-            poi_val = {}
-            for poi in pois:
-                poi_val[poi.GetName()] = poi.getVal()
-        elif not isinstance(poi_val, dict):
-            poi_val_tmp = poi_val
-            poi_val = {}
-            for poi in pois:
-                poi_val[poi.GetName()] = poi_val_tmp
-        else:
-            # fill in missing values
-            for poi in pois:
-                poi_name = poi.GetName()
-                if poi_name not in poi_val:
-                    poi_val[poi_name] = poi.getVal()
-        return poi_val
-    
-    @staticmethod
     def get_combined_fit_result(uncond_fit_result:Dict, cond_fit_result:Dict):
         combined_fit_result = {}
         nll_uncond = uncond_fit_result['nll']
@@ -145,10 +126,7 @@ class Likelihood(AnalysisObject):
         if set(snapshot_name.keys()) != set(["uncond", "cond"]):
             raise ValueError('when snapshot name is given as a dictionary, it must be of the '
             'form {"cond": <conditional_fit_snapshot>, "uncond": <unconditional_fit_snapshot>}')
-        
-        self.load_snapshot(snapshot_name["cond"])
-        poi_val = self._parse_poi_val(pois, poi_val)
-        
+
         nll_uncond = None
         nll_cond   = None
         muhat      = None
@@ -205,6 +183,7 @@ class Likelihood(AnalysisObject):
         if mode in [FitMode.HYBRID, FitMode.COND]:
             # restore initial parameter values after each fit
             self.load_snapshot(snapshot_name["cond"])
+            poi_val = self.model._parse_param_setup(pois, poi_val, fill_missing=True)
             # fix other pois if they are not studied
             for poi in self.model.pois:
                 poi.setConstant(1)
@@ -239,7 +218,7 @@ class Likelihood(AnalysisObject):
         if mode in [FitMode.HYBRID, FitMode.COND]:
             mu = {name:pretty_value(value) for name, value in poi_val.items()}
             mu_str = ", ".join([f"{name} = {pretty_value(value)}" for name, value in poi_val.items()])
-            self.stdout.info("mu : ".rjust(15) + f"{mu_str}", bare=True)
+            self.stdout.info("cond value : ".rjust(15) + f"{mu_str}", bare=True)
             # also add the best-fit value for profiled POIs
             for name, value in poi_val.items():
                 if value == None:

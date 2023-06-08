@@ -108,6 +108,10 @@ class AnalysisObject(AbstractObject):
     def nll_commands(self):
         return self.minimizer.nll_commands
     
+    @property
+    def get_poi(self):
+        return self.model.get_poi
+    
     # black magic
     def _inherit_init(self, init_func, **kwargs):
         import inspect
@@ -122,24 +126,23 @@ class AnalysisObject(AbstractObject):
             that_kwargs = {k:v for k,v in kwargs.items() if k in that_parameters}
             this_kwargs = {k:v for k,v in kwargs.items() if k not in that_parameters}
             init_func(config=this_kwargs, **that_kwargs)
-
+        
     def set_poi(self, poi_name:Optional[Union[str, List[str]]]=None):
-        # multi POI case
-        if isinstance(poi_name, list):
-            self.poi = ROOT.RooArgSet()
-            true_poi_names = []
-            # remove duplicates
-            poi_name = list(set(poi_name))
-            for pname in poi_name:
-                poi = self.model.get_poi(pname)
-                self.poi.add(poi)
-                true_poi_names.append(poi.GetName())
-            if true_poi_names:
-                self.stdout.info('POIs set to {}'.format(", ".join([f"\"{name}\"" for name in true_poi_names])))
+        pois = self.get_poi(poi_name)
+        if isinstance(pois, ROOT.RooRealVar):
+            poi_text = f'"{pois.GetName()}"'
+            n_poi = 1
+        elif isinstance(pois, ROOT.RooArgSet) and (len(pois) > 0):
+            poi_text = ", ".join([f'"{poi.GetName()}"' for poi in pois])
+            n_poi = len(pois)
         else:
-            self.poi = self.model.get_poi(poi_name)
-            if poi_name is not None:
-                self.stdout.info(f'POI set to "{poi_name}"')
+            poi_text = None
+            n_poi = 0
+        if n_poi == 1:
+            self.stdout.info(f'POI set to {poi_text}')
+        elif n_poi > 1:
+            self.stdout.info(f'POIs set to {poi_text}')
+        self.poi = pois
         
     def setup_model(self, **kwargs):
         model = ExtendedModel(**kwargs, verbosity=self.stdout.verbosity)

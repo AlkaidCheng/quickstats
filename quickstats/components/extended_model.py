@@ -361,7 +361,8 @@ class ExtendedModel(AbstractObject):
     @semistaticmethod
     def _parse_param_setup(self, source:"ROOT.RooArgSet",
                            param_setup:Optional[Union[float, Dict, Sequence]]=None,
-                           fill_missing:bool=False):
+                           fill_missing:bool=False,
+                           strict_match:bool=True):
         if isinstance(source, ROOT.RooRealVar):
             source = ROOT.RooArgSet(source)
         assert isinstance(source, ROOT.RooArgSet)
@@ -374,14 +375,17 @@ class ExtendedModel(AbstractObject):
             param_names = [param.GetName() for param in source]
             param_setup = {param_name: value for param_name, value in zip(param_names, param_setup)}
         elif isinstance(param_setup, dict):
-            param_setup_cpy = combine_dict(param_setup)
-            param_setup = {}
-            for param in source:
-                param_name = param.GetName()
-                if param_name in param_setup_cpy:
-                    param_setup[param_name] = param_setup_cpy[param_name]
-                elif fill_missing:
-                    param_setup[param_name] = param.getVal()
+            if strict_match:
+                param_setup_cpy = combine_dict(param_setup)
+                param_setup = {}
+                for param in source:
+                    param_name = param.GetName()
+                    if param_name in param_setup_cpy:
+                        param_setup[param_name] = param_setup_cpy[param_name]
+                    elif fill_missing:
+                        param_setup[param_name] = param.getVal()
+            else:
+                param_setup = combine_dict(param_setup)
         elif param_setup is None:
             param_setup = {}
             if fill_missing:
@@ -397,7 +401,7 @@ class ExtendedModel(AbstractObject):
             source = ROOT.RooArgSet(source)
         selected_parameters = []
         source_names = [param.GetName() for param in source]
-        param_setup = self._parse_param_setup(source, param_setup)
+        param_setup = self._parse_param_setup(source, param_setup, strict_match=False)
         for param_name in param_setup:
             # resolve variable set
             if param_name.startswith("<") and param_name.endswith(">"):
@@ -1185,7 +1189,7 @@ class ExtendedModel(AbstractObject):
 
         if do_import:
             if ws.data(asimov_data_name):
-                self.stdout.warning(f"[WARNING] Dataset with name {asimov_data_name} already exists in the "
+                self.stdout.warning(f"Dataset with name {asimov_data_name} already exists in the "
                                     "workspace. The newly generated dataset will not overwrite the original "
                                     "dataset.")
             ws.Import(asimov_data)

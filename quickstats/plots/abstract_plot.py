@@ -48,12 +48,8 @@ class AbstractPlot(AbstractObject):
             self.analysis_label_options = None
         else:
             self.analysis_label_options = parse_analysis_label_options(analysis_label_options)
-            
-        self.legend_order = self.get_default_legend_order()
-        
-        self.legend_data = {}
-        self.legend_data_sec = {}
-        self.legend_data_ext = {}
+
+        self.reset_legend_data()
         
         self.figure_index = figure_index
         
@@ -64,6 +60,12 @@ class AbstractPlot(AbstractObject):
         self.set_color_cycle(color_cycle)
             
         self.annotation_list = []
+    
+    def reset_legend_data(self):
+        self.legend_data = {}
+        self.legend_data_sec = {}
+        self.legend_data_ext = {}
+        self.legend_order = self.get_default_legend_order()
         
     def add_annotation(self, text:str, **kwargs):
         self.annotation_list.append({"text": text, **kwargs})

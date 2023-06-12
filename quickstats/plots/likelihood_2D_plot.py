@@ -1,20 +1,27 @@
-from typing import Dict, Optional, Union, List
+from typing import Dict, Optional, Union, List, Sequence
+
+from itertools import repeat
+
 import numpy as np
 import pandas as pd
 
 from quickstats.plots import AbstractPlot
 from quickstats.plots.template import create_transform
 from quickstats.utils.common_utils import combine_dict
+from quickstats.maths.interpolation import get_regular_meshgrid
 from matplotlib.lines import Line2D
 
 
 class Likelihood2DPlot(AbstractPlot):
 
     CONFIG = {
-        'sigma_levels': ('1sigma', '2sigma', '3sigma'),
-        'sigma_pos': 0.93,
-        'sigma_names': ('1 $\sigma$', '2 $\sigma$', '3 $\sigma$'),
-        'sigma_colors': ("hh:darkblue", "#F2385A", "#FDC536"),
+        # intervals to include in the plot
+        "interval_formats": {
+            "68_95"               : ('0.68', '0.95'),
+            "one_two_sigma"       : ('1sigma', '2sigma'),
+            "68_95_99"            : ('0.68', '0.95', '0.99'),
+            "one_two_three_sigma" : ('1sigma', '2sigma', '3sigma')
+        },
         'highlight_styles': {
             'linewidth': 0,
             'marker': '*',
@@ -27,20 +34,53 @@ class Likelihood2DPlot(AbstractPlot):
             'linewidth': 0,
             'markersize': 15
         },
+        'contour_styles': {
+            'linestyles': 'solid',
+            'linewidths': 3
+        },
         'bestfit_label': "Best fit ({x:.2f}, {y:.2f})",
         'cmap': 'GnBu',
         'interpolation': 'cubic',
         'num_grid_points': 500,
     }
-    # https://pdg.lbl.gov/2018/reviews/rpp2018-rev-statistics.pdf#page=31
-    likelihood_label_threshold = {
-        '0.68': 2.30,
-        '1sigma': 2.30, # 68.2%
-        '0.90': 4.61,
-        '0.95': 5.99,
-        '2sigma': 6.18, # 95.45%
-        '0.99': 9.21,
-        '3sigma': 11.83, #  99.73%
+    
+    # qmu from https://pdg.lbl.gov/2018/reviews/rpp2018-rev-statistics.pdf#page=31
+    coverage_proba_data = {
+        '0.68': {
+            'qmu': 2.30,
+            'label': '68% CL',
+            'color': "hh:darkblue"
+        },
+        '1sigma': {  
+            'qmu': 2.30, # 68.2%
+            'label': '1 $\sigma$',
+            'color': "hh:darkblue"
+        },
+        '0.90': {
+            'qmu': 4.61,
+            'label': '90% CL',
+            'color': "#36b1bf"
+        },
+        '0.95': {
+            'qmu': 5.99,
+            'label': '95% CL',
+            'color': "#F2385A"
+        },
+        '2sigma': {
+            'qmu': 6.18, # 95.45%
+            'label': '2 $\sigma$',
+            'color': "#F2385A"
+        },
+        '0.99': {
+            'qmu': 9.21,
+            'label': '99% CL',
+            'color': "#FDC536"
+        },
+        '3sigma': {
+            'qmu': 11.83, # 99.73%
+            'label': '3 $\sigma$',
+            'color': "#FDC536"
+        }
     }
 
     def __init__(self, data_map: Union[pd.DataFrame, Dict[str, pd.DataFrame]],
@@ -57,86 +97,111 @@ class Likelihood2DPlot(AbstractPlot):
         self.styles_map = styles_map
         self.config_map = config_map
         self.highlight_data = []
-        self.legend_order = []
         self.contours = None
 
         super().__init__(color_cycle=color_cycle,
                          styles=styles,
                          analysis_label_options=analysis_label_options,
                          config=config)
-
-    def get_default_legend_order(self):
-        if not isinstance(self.data_map, dict):
-            return self.legend_order
-        else:
-            return list(self.data_map)
+        
+    def get_sigma_levels(self, interval_format:str="one_two_three_sigma"):
+        if interval_format not in self.config['interval_formats']:
+            choices = ','.join([f'"{choice}"' for choice in self.config['interval_formats']])
+            raise ValueError(f'undefined sigma interval format: {interval_format} (choose from {choices})')
+        sigma_levels = self.config['interval_formats'][interval_format]
+        return sigma_levels
 
     def draw_single_data(self, ax, data: pd.DataFrame,
-                         xattrib: str, yattrib: str, zattrib: str = 'qmu',
+                         xattrib: str, yattrib: str,
+                         zattrib: str = 'qmu',
                          styles: Optional[Dict] = None,
-                         config: Optional[Dict] = None,
-                         clabel_size=None, show_colormesh=False):
-        if config is None:
-            config = self.config
-        colors = list(config['sigma_colors'])
-        if 'sigma_linestyles' not in config:
-            config['sigma_linestyles'] = ['solid'] * \
-                len(list(config['sigma_colors']))
-        linestyles = list(config['sigma_linestyles'])
-        levels = [self.likelihood_label_threshold[key]
-                        for key in config['sigma_levels']]
-        if config['interpolation'] is not None:
+                         clabel_size=None, show_colormesh=False,
+                         interval_format:str="one_two_three_sigma"):
+        config = combine_dict(self.config)
+        sigma_levels = self.get_sigma_levels(interval_format=interval_format)
+        sigma_values = [self.coverage_proba_data[level]['qmu'] for level in sigma_levels]
+        sigma_labels = [self.coverage_proba_data[level]['label'] for level in sigma_levels]
+        sigma_colors = [self.coverage_proba_data[level]['color'] for level in sigma_levels]
+
+        interpolate_method = config.get('interpolation', None)
+        if interpolate_method is not None:
             from scipy import interpolate
-            x = data[xattrib]
-            y = data[yattrib]
-            z = data[zattrib]
-
-            def get_grid(X_range, Y_range, num_grid_points):
-                X_points = np.linspace(*X_range, num_grid_points)
-                Y_points = np.linspace(*Y_range, num_grid_points)
-                X_grid, Y_grid = np.meshgrid(X_points, Y_points)
-                return X_grid, Y_grid
-            X, Y = get_grid(X_range=(x.min(), x.max()), Y_range=(
-                y.min(), y.max()), num_grid_points=config['num_grid_points'])
-            Z = interpolate.griddata(
-                np.stack((x, y), axis=1), z, (X, Y), method=config['interpolation'])
-        else:  # buggy for [dict]
-            X_unique = np.sort(self.data_map[xattrib].unique())
-            Y_unique = np.sort(self.data_map[yattrib].unique())
+            x, y, z = data[xattrib], data[yattrib], data[zattrib]
+            n = config.get('num_grid_points', 500)
+            X, Y = get_regular_meshgrid(x, y, n=n)
+            Z = interpolate.griddata(np.stack((x, y), axis=1), z, (X, Y), interpolate_method)
+        else:
+            X_unique = np.sort(data[xattrib].unique())
+            Y_unique = np.sort(data[yattrib].unique())
             X, Y = np.meshgrid(X_unique, Y_unique)
-            Z = self.data_map.pivot_table(
-                index=xattrib, columns=yattrib, values=zattrib).T.values - self.data_map[zattrib].min()
-
+            Z = (data.pivot_table(index=xattrib, columns=yattrib, values=zattrib).T.values
+                 - data[zattrib].min())
+            
         if show_colormesh:
             cmap = config['cmap']
             im = ax.pcolormesh(X, Y, Z, cmap=cmap, shading='auto')
             import matplotlib.pyplot as plt
             self.cbar = plt.colorbar(im, ax=ax, **config['colorbar'])
             self.cbar.set_label(**config['colorbar_label'])
-        if levels:
-            cp = ax.contour(X, Y, Z, levels=levels, colors=colors,
-                        linestyles=linestyles, linewidths=3)
+            
+        if sigma_values:
+            cp = ax.contour(X, Y, Z, levels=sigma_values, colors=sigma_colors,
+                            **config['contour_styles'])
             if clabel_size is not None:
                 ax.clabel(cp, inline=True, fontsize=clabel_size)
-        custom_handles = [Line2D([0], [0], color=color, linestyle=linestyle, lw=3, label=label) \
-                          for color, key, label, linestyle in \
-                          zip(config['sigma_colors'], config['sigma_levels'], config['sigma_names'], config['sigma_linestyles'])]
-        self.update_legend_handles(
-            dict(zip(config['sigma_names'], custom_handles)))
-        self.legend_order.extend(config['sigma_names'])
+                
+        line_styles = self._get_line_styles(config['contour_styles'])
+        custom_handles = [Line2D([0], [0], color=color, label=label, **styles) \
+                          for color, label, styles in zip(sigma_colors, sigma_labels, line_styles)]
+        self.update_legend_handles(dict(zip(sigma_labels, custom_handles)))
+        self.legend_order.extend(sigma_labels)
         return custom_handles
+    
+    def _get_line_styles(self, styles:Dict):
+        style_key_map = {
+            'linestyles': 'linestyle',
+            'linewidths': 'linewidth'
+        }
+        new_styles = {new_name: styles[old_name] for old_name, new_name \
+                      in style_key_map.items() if old_name in styles}
+        sizes = []
+        for style in new_styles.values():
+            if (isinstance(style, Sequence)) and (not isinstance(style, str)):
+                sizes.append(len(style))
+            else:
+                sizes.append(1)
+        if not sizes:
+            return repeat({})
+        if not len(np.unique(sizes)) == 1:
+            raise ValueError('contour line styles have inconsistent sizes')
+        size = np.unique(sizes)[0]
+        if size == 1:
+            return repeat(new_styles)
+        list_styles = []
+        for i in range(size):
+            styles_i = {key: value[i] for key, value in new_styles.items()}
+            list_styles.append(styles_i)
+        return list_styles
 
-    def draw(self, xattrib: str, yattrib: str, zattrib: str = 'qmu', xlabel: Optional[str] = "",
+    def draw(self, xattrib:str, yattrib:str, zattrib:str='qmu', xlabel: Optional[str] = "",
              ylabel: Optional[str] = "", zlabel: Optional[str] = "$-2\Delta ln(L)$",
-             ymax: float = 5, ymin: float = -5, xmin: Optional[float] = -10, xmax: Optional[float] = 10,
+             ymax:Optional[float]=None, ymin:Optional[float]=None,
+             xmin:Optional[float]=None, xmax:Optional[float]=None,
              clabel_size=None, draw_sm_line: bool = False, draw_bestfit:bool=True,
-             show_colormesh=False, show_legend=True):
+             show_colormesh=False, show_legend=True,
+             interval_format:str="one_two_three_sigma"):
+        self.reset_legend_data()
         ax = self.draw_frame()
         self.contours = {'keys': [], 'contours': [], 'levels': []}
         if isinstance(self.data_map, pd.DataFrame):
             self.draw_single_data(ax, self.data_map, xattrib=xattrib, yattrib=yattrib,
-                                  zattrib=zattrib, styles=self.styles_map, config=self.config,
-                                  clabel_size=clabel_size, show_colormesh=show_colormesh)
+                                  zattrib=zattrib, styles=self.styles_map,
+                                  clabel_size=clabel_size, show_colormesh=show_colormesh,
+                                  interval_format=interval_format)
+        else:
+            raise ValueError("invalid data format")
+            
+        """
         elif isinstance(self.data_map, dict):
             if self.styles_map is None:
                 styles_map = {k: None for k in self.data_map}
@@ -165,8 +230,8 @@ class Likelihood2DPlot(AbstractPlot):
                                                styles=styles,
                                                config=config,
                                                show_colormesh=show_colormesh)
-        else:
-            raise ValueError("invalid data format")
+                         
+        """
         
         highlight_index = 0
         

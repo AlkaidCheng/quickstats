@@ -11,27 +11,54 @@ class Likelihood1DPlot(General1DPlot):
     STYLES = {
         'annotation':{
             'fontsize': 20
+        },
+        'text':{
+            'fontsize': 20
         }
     }
     
     CONFIG = {
-        #'sigma_values': (0.99, 3.84),
-        'sigma_values': (1, 4),
-        'sigma_pos': 0.93,
-        #'sigma_names': ('68% CL', '95% CL'),
-        'sigma_names': ('1 $\sigma$', '2 $\sigma$'),
+        # intervals to include in the plot
+        "interval_formats": {
+            "68_95"         : ('0.68', '0.95'),
+            "one_two_sigma" : ('1sigma', '2sigma')
+        },
         'sigma_line_styles':{
             'color': 'gray',
             'linestyle': '--'
         },
+        'sigma_text_styles':{
+            'x': 0.98,
+            'ha': 'right',
+            'color': 'gray'
+        },        
         'sigma_interval_styles':{
             'loc': (0.2, 0.4),
             'main_text': '',
-            'sigma_text': r'{sigma_name}: {xlabel}$\in {intervals}$',
+            'sigma_text': r'{sigma_label}: {xlabel}$\in {intervals}$',
             'dy': 0.05,
             'decimal_place': 2
         }
     }
+    
+    coverage_proba_data = {
+        '0.68': {
+            'qmu': 0.99,
+            'label': '68% CL'
+        },
+        '1sigma': {  
+            'qmu': 1, # 68.2%
+            'label': '1 $\sigma$'
+        },
+        '0.95': {
+            'qmu': 3.84,
+            'label': '95% CL'
+        },
+        '2sigma': {
+            'qmu': 4,
+            'label': '2 $\sigma$'
+        }
+    }    
     
     def __init__(self, data_map:Union[pd.DataFrame, Dict[str, pd.DataFrame]],
                  label_map:Optional[Dict]=None,
@@ -47,49 +74,81 @@ class Likelihood1DPlot(General1DPlot):
                          styles=styles,
                          analysis_label_options=analysis_label_options,
                          config=config)
-        self.intersections = {}
+        self.intervals = {}
     
-    def draw_sigma_intervals(self, ax, x:np.ndarray, y:np.ndarray, xlabel:str=""):
-        from quickstats.maths.interpolation import get_intersections
-        sigma_values = self.config['sigma_values']
-        sigma_names  = self.config['sigma_names']
-        anno_loc = self.config['sigma_interval_styles']['loc']
-        anno_main_text = self.config['sigma_interval_styles']['main_text']
-        anno_sigma_text = self.config['sigma_interval_styles']['sigma_text']
-        anno_dy = self.config['sigma_interval_styles']['dy']
-        dp = self.config['sigma_interval_styles']['decimal_place']
-        ax.annotate(anno_main_text, anno_loc, xycoords='axes fraction', **self.styles['annotation'])
-        for i, (sigma_value, sigma_name) in enumerate(zip(sigma_values, sigma_names)):
-            intersections = get_intersections(x, y, sigma_value)
-            self.intersections[sigma_name] = intersections
-            intersection_str = r" \cup ".join([f"[{lo:.{dp}f}, {hi:.{dp}f}]" for (lo, hi) in intersections])
-            sigma_text = anno_sigma_text.format(sigma_name=sigma_name, xlabel=xlabel, intervals=intersection_str)
-            ax.annotate(sigma_text, (anno_loc[0], anno_loc[1] - (i + 1) * anno_dy),
+    def get_sigma_levels_values_labels(self, interval_format:str="one_two_sigma"):
+        if interval_format not in self.config['interval_formats']:
+            choices = ','.join([f'"{choice}"' for choice in self.config['interval_formats']])
+            raise ValueError(f'undefined sigma interval format: {interval_format} (choose from {choices})')
+        sigma_levels = self.config['interval_formats'][interval_format]
+        sigma_values = []
+        sigma_labels = []
+        for sigma_level in sigma_levels:
+            if sigma_level not in self.coverage_proba_data:
+                raise RuntimeError(f'undefined sigma level: {sigma_level}')
+            sigma_values.append(self.coverage_proba_data[sigma_level]['qmu'])
+            sigma_labels.append(self.coverage_proba_data[sigma_level]['label'])
+        return sigma_levels, sigma_values, sigma_labels
+    
+    def get_sigma_intervals(self, x:np.ndarray, y:np.ndarray,
+                            interval_format:str="one_two_sigma"):
+        from quickstats.maths.interpolation import get_intervals
+        sigma_levels, sigma_values, sigma_labels = self.get_sigma_levels_values_labels(interval_format)
+        sigma_intervals = {}
+        for i, (sigma_level, sigma_value, sigma_label) in enumerate(zip(sigma_levels, sigma_values, sigma_labels)):
+            intervals = get_intervals(x, y, sigma_value)
+            sigma_intervals[sigma_level] = intervals
+        return sigma_intervals
+        
+    def draw_sigma_lines(self, ax, interval_format:str="one_two_sigma"):
+        sigma_line_styles = self.config['sigma_line_styles']
+        sigma_levels, sigma_values, sigma_labels = self.get_sigma_levels_values_labels(interval_format)
+        transform = create_transform(transform_x="axis", transform_y="data")
+        ax.hlines(sigma_values, xmin=0, xmax=1, zorder=0, transform=transform,
+                  **self.config['sigma_line_styles'])
+        styles = combine_dict(self.styles['text'], self.config['sigma_text_styles'])
+        if 'va' not in styles:
+            styles['va'] = 'bottom' if ((styles['x'] > 0) and (styles['x'] < 1)) else 'center'
+        for sigma_value, sigma_label in zip(sigma_values, sigma_labels):
+            ax.text(y=sigma_value, s=sigma_label, **styles, transform=transform)
+    
+    def draw_sigma_intervals(self, ax, x:np.ndarray, y:np.ndarray, xlabel:str="",
+                             interval_format:str="one_two_sigma"):
+        from quickstats.maths.interpolation import get_intervals
+        sigma_levels, sigma_values, sigma_labels = self.get_sigma_levels_values_labels(interval_format)
+        sigma_intervals = self.get_sigma_intervals(x, y, interval_format=interval_format)
+        self.intervals  = sigma_intervals
+        styles     = self.config['sigma_interval_styles']
+        loc        = styles['loc']
+        dp         = styles['decimal_place']
+        dy         = styles['dy']
+        sigma_text = styles['sigma_text']
+        ax.annotate(styles['main_text'], loc, xycoords='axes fraction', **self.styles['annotation'])
+        for i, (sigma_level, sigma_label) in enumerate(zip(sigma_levels, sigma_labels)):
+            sigma_interval = sigma_intervals[sigma_level]
+            interval_str = r" \cup ".join([f"[{lo:.{dp}f}, {hi:.{dp}f}]" for (lo, hi) in sigma_interval])
+            text = sigma_text.format(sigma_label=sigma_label,
+                                     xlabel=xlabel,
+                                     intervals=interval_str)
+            ax.annotate(text, (loc[0], loc[1] - (i + 1) * dy),
                         xycoords='axes fraction', **self.styles['annotation'])
 
     def draw(self, xattrib:str='mu', yattrib:str='qmu', xlabel:Optional[str]=None, 
              ylabel:Optional[str]="$-2\Delta ln(L)$",
              ymin:float=0, ymax:float=7, xmin:Optional[float]=None, xmax:Optional[float]=None,
-             draw_sigma_line:bool=True, draw_sm_line:bool=False,
-             draw_sigma_intervals:Union[str, bool]=False):
+             draw_sigma_line:bool=True,
+             #draw_sm_line:bool=False,
+             draw_sigma_intervals:Union[str, bool]=False,
+             interval_format:str="one_two_sigma"):
                         
         ax = super().draw(xattrib=xattrib, yattrib=yattrib,
                           xlabel=xlabel, ylabel=ylabel,
                           ymin=ymin, ymax=ymax, xmin=xmin, xmax=xmax)
 
         if draw_sigma_line:
-            transform = create_transform(transform_x="axis", transform_y="data")
-            sigma_line_styles = self.config['sigma_line_styles']
-            sigma_values = self.config['sigma_values']
-            sigma_names = self.config['sigma_names']
-            ax.hlines(sigma_values, xmin=0, xmax=1, zorder=0, transform=transform,
-                      **sigma_line_styles)
-            if sigma_names:
-                sigma_pos = self.config['sigma_pos']
-                for sigma_value, sigma_name in zip(sigma_values, sigma_names):
-                    ax.text(sigma_pos, sigma_value, sigma_name, color='gray', ha='left',
-                            va='bottom' if (sigma_pos > 0 and sigma_pos < 1) else 'center', fontsize=20, transform=transform)
+            self.draw_sigma_lines(ax, interval_format=interval_format)
             
+        """
         if draw_sm_line:
             transform = create_transform(transform_y="axis", transform_x="data")
             sm_line_styles = self.config['sm_line_styles']
@@ -102,6 +161,7 @@ class Likelihood1DPlot(General1DPlot):
                 for sm_value, sm_name in zip(sm_values, sm_names):
                     ax.text(sm_value, sm_pos, sm_name, color='gray', ha='right', rotation=90,
                             va='bottom' if (sm_pos > 0 and sm_pos < 1) else 'center', fontsize=20, transform=transform)
+        """
         
         if draw_sigma_intervals:
             if isinstance(self.data_map, pd.DataFrame):
@@ -116,5 +176,5 @@ class Likelihood1DPlot(General1DPlot):
                 y = self.data_map[target][yattrib]
             else:
                 raise ValueError("invalid data format")
-            self.draw_sigma_intervals(ax, x, y, xlabel=xlabel)
+            self.draw_sigma_intervals(ax, x, y, xlabel=xlabel, interval_format=interval_format)
         return ax

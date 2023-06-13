@@ -5,9 +5,14 @@ def get_intervals(x:np.ndarray, y:np.ndarray, level:float, delta:float=0.0001):
     func_interp = interp1d(x, y)
     x_interp = np.arange(min(x), max(x), delta)
     y_interp = func_interp(x_interp)
-
+    # remove points that are nan
+    mask = np.argwhere(~np.isnan(y_interp))
+    x_interp = x_interp[mask]
+    y_interp = y_interp[mask]
     asign = np.sign(y_interp - level)
     sign_change   = (np.roll(asign, 1) - asign) != 0
+    # first point can not have a sign change
+    sign_change[0][0] = False
     intersections = x_interp[sign_change]
     sign_slope    = asign[sign_change]
     # no intersections

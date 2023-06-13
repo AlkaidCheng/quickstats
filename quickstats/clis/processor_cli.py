@@ -20,9 +20,8 @@ def process_rfile(filename, config_path, multithread, glob, flag, verbosity):
     """
     from quickstats.components.processors import RooProcessor
     from quickstats.components.processors.actions import RooProcGlobalVariables
-    _parse
     from quickstats.utils.string_utils import split_str
-    if flag is not None:s
+    if flag is not None:
         flags = split_str(flag, sep=',', remove_empty=True)
     else:
         flags = []

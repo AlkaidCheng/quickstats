@@ -196,6 +196,9 @@ def bin_center_to_bin_edge(bin_center:np.ndarray):
     bin_edges = np.concatenate([bin_center - bin_width / 2, [bin_center[-1] + bin_width/2]])
     return bin_edges
 
+def bin_edge_to_bin_width(bin_edge:np.ndarray):
+    return np.diff(bin_edge)
+
 def min_max_to_range(min_val:Optional[float]=None, max_val:Optional[float]=None):
     if (min_val is None) and (max_val is None):
         return None
@@ -218,6 +221,7 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
               bin_range:Optional[Sequence]=None,
               underflow:bool=False,
               overflow:bool=False,
+              divide_bin_width:bool=False,
               normalize:bool=True,
               clip_weight:bool=False,
               evaluate_error:bool=False,
@@ -244,6 +248,8 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
            Include undeflow data in the first bin.
        overflow: bool, default = False
            Include overflow data in the last bin.
+       divide_bin_width: bool, default = False
+           Divide each bin by the bin width.           
        normalize: bool, default = True
            Normalize the sum of weights to one. Weights outside the bin range will
            not be counted if ``clip_weight`` is set to false, so the sum of bin
@@ -289,6 +295,10 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
         
     bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range, weights=weights)
     
+    if divide_bin_width:
+        bin_width = bin_edge_to_bin_width(bin_edges)
+        bin_content /= bin_width
+    
     if evaluate_error:
         error_option = BinErrorOption.parse(error_option)
         if error_option == BinErrorOption.AUTO:
@@ -318,6 +328,7 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
                   bin_range:Optional[Sequence]=None,
                   underflow:bool=False,
                   overflow:bool=False,
+                  divide_bin_width:bool=False,
                   normalize:bool=True,
                   clip_weight:bool=False,
                   xerr:bool=True,
@@ -338,43 +349,46 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
             given range.
             If sequence, it defines a monotonically increasing array of bin edges,
             including the rightmost edge.
-       bin_range: (optional) sequence of the form (float, float)
-           The lower and upper range of the bins.  If not provided, range is simply 
-           ``(x.min(), x.max())``.  Values outside the range are ignored.
-       underflow: bool, default = False
-           Include undeflow data in the first bin.
-       overflow: bool, default = False
-           Include overflow data in the last bin.
-       normalize: bool, default = True
-           Normalize the sum of weights to one. Weights outside the bin range will
-           not be counted if ``clip_weight`` is set to false, so the sum of bin
-           content could be less than one.
-       clip_weight: bool, default = True
-           If True, ignore data outside given range when evaluating total weight
-           used in normalization.
-       xerr: bool, default = True
-           If True, evaluate the error of the bin centers (= bin widths / 2).
-       yerr: bool, default = True
-           If True, evaluate the error of the bin contents using the given error
-           option.
-       error_option: BinErrorOption or str, default = "auto"
-           How to evaluate bin errors. If "sumw2", symmetric errors from the Wald
-           approximation is used (square root of sum of squares of weights). If
-           "poisson", asymmetric errors from Poisson interval at one sigma is
-           used. If "auto", it will use sumw2 error if data has unit weights,
-           else Poisson error will be used.
-           
-       Returns
-       -------------------------------------------------------------------------------
-       hist_data: dict
-           A dictionary with the keys "x", "y", "xerr", "yerr" with the bin centers,
-           bin content, half bin widths and bin errors as values.
+        bin_range: (optional) sequence of the form (float, float)
+            The lower and upper range of the bins.  If not provided, range is simply 
+            ``(x.min(), x.max())``.  Values outside the range are ignored.
+        underflow: bool, default = False
+            Include undeflow data in the first bin.
+        overflow: bool, default = False
+            Include overflow data in the last bin.
+        divide_bin_width: bool, default = False
+            Divide each bin by the bin width.
+        normalize: bool, default = True
+            Normalize the sum of weights to one. Weights outside the bin range will
+            not be counted if ``clip_weight`` is set to false, so the sum of bin
+            content could be less than one.
+        clip_weight: bool, default = True
+            If True, ignore data outside given range when evaluating total weight
+            used in normalization.
+        xerr: bool, default = True
+            If True, evaluate the error of the bin centers (= bin widths / 2).
+        yerr: bool, default = True
+            If True, evaluate the error of the bin contents using the given error
+            option.
+        error_option: BinErrorOption or str, default = "auto"
+            How to evaluate bin errors. If "sumw2", symmetric errors from the Wald
+            approximation is used (square root of sum of squares of weights). If
+            "poisson", asymmetric errors from Poisson interval at one sigma is
+            used. If "auto", it will use sumw2 error if data has unit weights,
+            else Poisson error will be used.
+            
+        Returns
+        -------------------------------------------------------------------------------
+        hist_data: dict
+            A dictionary with the keys "x", "y", "xerr", "yerr" with the bin centers,
+            bin content, half bin widths and bin errors as values.
     """
     y, bin_edges, yerr = histogram(x, weights=weights,
                                    bins=bins, bin_range=bin_range,
                                    underflow=underflow,
                                    overflow=overflow,
                                    normalize=normalize,
+                                   divide_bin_width=divide_bin_width,
                                    clip_weight=clip_weight,
                                    evaluate_error=yerr,
                                    error_option=error_option)
@@ -398,25 +412,63 @@ def get_stacked_hist_data(x:List[np.ndarray],
                           bin_range:Optional[Sequence]=None,
                           underflow:bool=False,
                           overflow:bool=False,
+                          divide_bin_width:bool=False,
                           normalize:bool=True,
                           clip_weight:bool=False,
                           xerr:bool=True,
                           yerr:bool=True,
+                          merge:bool=True,
                           error_option:Union[BinErrorOption, str]="auto"):
-    x = np.concatenate(x)
-    if weights is not None:
-        weights = np.concatenate(weights)
-        assert x.shape == weights.shape
+    merged_x = np.concatenate(x)
     if bin_range is None:
-        bin_range = (np.min(x), np.max(x))
-    return get_hist_data(x=x, weights=weights,
-                         bins=bins, bin_range=bin_range,
-                         underflow=underflow,
-                         overflow=overflow,
-                         normalize=normalize,
-                         clip_weight=clip_weight,
-                         xerr=xerr, yerr=yerr,
-                         error_option=error_option)
+        bin_range = (np.min(merged_x), np.max(merged_x))
+    if merge:
+        if weights is not None:
+            merged_weights = np.concatenate(weights)
+            assert merged_x.shape == merged_weights.shape
+        else:
+            merged_weights = None
+        hist_data = get_hist_data(x=merged_x, weights=merged_weights,
+                                  bins=bins, bin_range=bin_range,
+                                  underflow=underflow,
+                                  overflow=overflow,
+                                  divide_bin_width=divide_bin_width,
+                                  normalize=normalize,
+                                  clip_weight=clip_weight,
+                                  xerr=xerr, yerr=yerr,
+                                  error_option=error_option)
+    else:
+        stacked_hist_data = {
+            "x": [],
+            "y": [],
+            "xerr": [],
+            "yerr": []
+        }
+        if weights is None:
+            weights = len(x) * None
+        for x_i, weights_i in zip(x, weights):
+            hist_data = get_hist_data(x=x_i, weights=weights_i,
+                                      bins=bins, bin_range=bin_range,
+                                      underflow=underflow,
+                                      overflow=overflow,
+                                      divide_bin_width=False,
+                                      normalize=False,
+                                      clip_weight=clip_weight,
+                                      xerr=xerr, yerr=yerr,
+                                      error_option=error_option)
+            stacked_hist_data['x'].append(hist_data['x'])
+            stacked_hist_data['y'].append(hist_data['y'])
+            stacked_hist_data['xerr'].append(hist_data['xerr'])
+            stacked_hist_data['yerr'].append(hist_data['yerr'])
+        if normalize:
+            norm_factor = np.sum(stacked_hist_data['y'])
+            stacked_hist_data['y'] = [y / norm_factor for y in stacked_hist_data['y']]
+        if divide_bin_width:
+            bin_edges = np.histogram_bin_edges([bin_range[0], bin_range[1]],
+                                               bins=bins, range=bin_range)
+            bin_widths = bin_edge_to_bin_width(bin_edges)
+            stacked_hist_data['y'] = [y / bin_widths for y in stacked_hist_data['y']]
+        return stacked_hist_data
 
 def get_sumw2(weights:np.ndarray):
     return np.sqrt(np.sum(weights ** 2))
@@ -513,7 +565,6 @@ def rebin_dataset(x:np.ndarray, y:np.ndarray, nbins:int):
     x = pyh.bin_center
     y = pyh.bin_content
     return x, y
-
 
 def get_hist_comparison_data(reference_data, target_data,
                              mode:Union[HistComparisonMode, str]="ratio"):

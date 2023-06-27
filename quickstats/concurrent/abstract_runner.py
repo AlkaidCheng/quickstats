@@ -49,14 +49,23 @@ class AbstractRunner(AbstractObject):
         if outpath:
             return os.path.splitext(outpath)[0] + ".log"
         return None
+    
+    def _is_valid_cache(self, cached_result):
+        return True
         
     def run_instance(self, kwargs:Dict[str, Any]):
         self._prerun_instance(**kwargs)
         outpath = self.get_instance_outpath(kwargs)
         
         if outpath and (self.config['cache'] and os.path.exists(outpath) and is_valid_file(outpath)):
-            self.stdout.info(f"Cached output from {outpath}")
-            return self._cached_return(outpath)
+            try:
+                cached_result = self._cached_return(outpath)
+                self.stdout.info(f"Cached output from {outpath}")
+                if self._is_valid_cache(cached_result):
+                    return cached_result
+            except:
+                self.stdout.info(f'Broken output: {outpath}. Retrying')
+                pass
         
         logpath = self.get_instance_logpath(kwargs)
         if logpath and self.config['save_log']:

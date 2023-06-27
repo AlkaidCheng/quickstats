@@ -2,6 +2,7 @@ import os
 import sys
 import copy
 import json
+import math
 from typing import Optional, Union, Dict, List, Any
 from itertools import repeat
 
@@ -19,7 +20,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
                  data_name:str="combData", uncond_snapshot:Optional[str]=None,
                  config:Optional[Dict]=None, outdir:str="output", cachedir:str="cache",
                  outname:str="{poi_names}.json", cache:bool=True,
-                 save_log:bool=True, parallel:int=-1,
+                 save_log:bool=True, parallel:int=-1, allow_nan:bool=True,
                  verbosity:Optional[Union[int, str]]="INFO"):
         
         super().__init__(file_expr=None, param_expr=param_expr,
@@ -36,6 +37,8 @@ class ParameterisedLikelihood(ParameterisedRunner):
             'cachedir': cachedir,
             'outname': outname
         }
+        
+        self.allow_nan = allow_nan
         
         self.attributes['poi_names'] = ParamParser._get_param_str_attributes(param_expr)
 
@@ -60,6 +63,11 @@ class ParameterisedLikelihood(ParameterisedRunner):
             result = json.load(f)
             processed_result = self._process_result(result)
         return processed_result
+    
+    def _is_valid_cache(self, cached_result):
+        if (not self.allow_nan) and math.isnan(cached_result['nll']):
+            self.stdout.info('Found cached result with nan nll. Retrying')
+        return False
     
     @semistaticmethod
     def _process_result(self, result:Dict):

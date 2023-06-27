@@ -9,7 +9,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon
 
 from quickstats.plots import AbstractPlot, get_color_cycle
-from quickstats.plots.template import ratio_frames, suggest_markersize, centralize_axis
+from quickstats.plots.template import ratio_frames, centralize_axis
 from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.numerics import safe_div
 from quickstats.maths.statistics import (HistComparisonMode,
@@ -250,34 +250,7 @@ class VariableDistributionPlot(AbstractPlot):
             component['mode'] = comparison_options['mode']
         comparison_options['components'] = components
         return comparison_options
-    
-    def decorate_comparison_axis(self, ax, xlabel:str="", ylabel:str="", 
-                                 mode:Union[HistComparisonMode, str]="ratio",
-                                 ylim:Optional[Sequence]=None,
-                                 ypad:Optional[float]=0.1,
-                                 draw_ratio_line:bool=True):
-        mode = HistComparisonMode.parse(mode)
-        if ylim is not None:
-            ax.set_ylim(ylim)
-        do_centralize_axis = ylim is None
-        if mode == HistComparisonMode.RATIO:
-            if do_centralize_axis:
-                centralize_axis(ax, which="y", ref_value=1, padding=ypad)
-            if draw_ratio_line:
-                ax.axhline(1, **self.config['ratio_line_styles'])
-        elif mode == HistComparisonMode.DIFFERENCE:
-            if do_centralize_axis:
-                centralize_axis(ax, which="y", ref_value=0, padding=ypad)
-            if draw_ratio_line:
-                ax.axhline(0, **self.config['ratio_line_styles'])
-        # set default ylabel if not given
-        if not ylabel:
-            if mode == HistComparisonMode.RATIO:
-                ylabel = "Ratio"
-            elif mode == HistComparisonMode.DIFFERENCE:
-                ylabel = "Difference"
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
-        
+
     def draw_comparison_data(self, ax, reference_data, target_data,
                              bin_edges:Optional[np.ndarray]=None,
                              mode:Union[HistComparisonMode, str]="ratio",
@@ -351,6 +324,7 @@ class VariableDistributionPlot(AbstractPlot):
                      bin_range:Optional[Sequence]=None,
                      underflow:bool=False,
                      overflow:bool=False,
+                     divide_bin_width:bool=False,
                      normalize:bool=True,
                      show_error:bool=False,
                      variable_scale:Optional[float]=None):
@@ -376,35 +350,45 @@ class VariableDistributionPlot(AbstractPlot):
             stacked_data['color'].append(color)
             stacked_data['label'].append(label)
             stacked_styles.append(styles)
-        if normalize:
-            norm_factor = np.sum([np.sum(weights) for weights in stacked_data['weights']])
-            stacked_data['weights'] = [weights / norm_factor for weights in stacked_data['weights']]
-        stacked_styles = {k:v for k,v in stacked_styles[0].items() if k not in ['color', 'label']}
-        hist_y, bin_edges, handle = ax.hist(**stacked_data,
-                                            bins=bins,
-                                            range=bin_range,
-                                            stacked=True,
-                                            **stacked_styles)
-        for i, target in enumerate(plot_options):
-            self.update_legend_handles({target:handle[i]})
         bin_edges = np.histogram_bin_edges(np.concatenate(stacked_data['x']).flatten(),
                                            bins=bins, range=bin_range)
         hist_data = get_stacked_hist_data(stacked_data['x'], stacked_data['weights'],
                                           underflow=underflow,
                                           overflow=overflow,
+                                          divide_bin_width=divide_bin_width,
                                           normalize=normalize,
                                           bin_range=bin_range, bins=bins,
                                           clip_weight=False,
                                           xerr=show_error and self.config['show_xerr'],
                                           yerr=show_error,
                                           error_option='auto')
+        stacked_styles = {k:v for k,v in stacked_styles[0].items() if k not in ['color', 'label']}
+        stacked_data_processed = get_stacked_hist_data(stacked_data['x'], stacked_data['weights'],
+                                                       underflow=underflow,
+                                                       overflow=overflow,
+                                                       divide_bin_width=divide_bin_width,
+                                                       normalize=normalize,
+                                                       bin_range=bin_range, bins=bins,
+                                                       clip_weight=False,
+                                                       xerr=False,
+                                                       yerr=False,
+                                                       merge=False,
+                                                       error_option='auto')
+        stacked_data.update(stacked_data_processed)
+        hist_y, bin_edges_, handle = ax.hist(**stacked_data,
+                                             bins=bins,
+                                             range=bin_range,
+                                             stacked=True,
+                                             **stacked_styles)
+        for i, target in enumerate(plot_options):
+            self.update_legend_handles({target:handle[i]})
         return bin_edges, hist_data
             
     def draw(self, column_name:str, weight_name:Optional[str]=None,
              targets:Optional[List[str]]=None,
              xlabel:str="", ylabel:str="Fraction of Events / {bin_width:.2f}",
              bins:Union[int, Sequence]=25, bin_range:Optional[Sequence]=None,
-             underflow:bool=False, overflow:bool=False,
+             underflow:bool=False, overflow:bool=False, divide_bin_width:bool=False,
              normalize:bool=True, show_error:bool=False, show_error_legend:bool=False,
              stacked:bool=False, xmin:Optional[float]=None, xmax:Optional[float]=None,
              ymin:Optional[float]=None, ymax:Optional[float]=None, ypad:float=0.3,
@@ -438,6 +422,8 @@ class VariableDistributionPlot(AbstractPlot):
                 Include undeflow data in the first bin.
             overflow: bool, default = False
                 Include overflow data in the last bin.
+            divide_bin_width: bool, default = False
+                Divide each bin by the bin width.
             normalize: bool, default = True
                 Normalize the sum of weights to one. Weights outside the bin range will
                 not be counted if ``clip_weight`` is set to false, so the sum of bin
@@ -482,7 +468,8 @@ class VariableDistributionPlot(AbstractPlot):
                                            **self.styles["ratio_frames"])
         else:
             ax = self.draw_frame(logy=logy)
-        if bin_range is None:
+            
+        if (bin_range is None) and isinstance(bins, (int, float)):
             relevant_samples = [sample for options in plot_options.values() \
                                 for sample in options['samples']]
             bin_range = self.deduce_bin_range(relevant_samples, column_name, variable_scale=variable_scale)
@@ -511,6 +498,7 @@ class VariableDistributionPlot(AbstractPlot):
                                                          underflow=underflow,
                                                          overflow=overflow,
                                                          normalize=normalize,
+                                                         divide_bin_width=divide_bin_width,
                                                          variable_scale=variable_scale)
                 label = self.config['stacked_label'].format(index=stack_index)
                 binned_data[label] = hist_data
@@ -528,6 +516,7 @@ class VariableDistributionPlot(AbstractPlot):
             bin_edges = np.histogram_bin_edges(x, bins=bins, range=bin_range)
             hist_data = get_hist_data(x, weights, underflow=underflow,
                                       overflow=overflow, normalize=normalize,
+                                      divide_bin_width=divide_bin_width,
                                       bin_range=bin_range, bins=bins,
                                       clip_weight=False,
                                       xerr=show_error and self.config['show_xerr'],
@@ -536,11 +525,11 @@ class VariableDistributionPlot(AbstractPlot):
             binned_data[target] = hist_data
             target_bin_edges[target] = bin_edges
             if plot_format == PlotFormat.HIST:
-                if normalize:
-                    weights /= weights.sum()
-                x_ = get_clipped_data(x, bin_range=bin_range, clip_lower=underflow, clip_upper=overflow)
-                hist_y, _, handle = ax.hist(x_, bins, range=bin_range,
-                                            weights=weights, **styles)
+                #if normalize:
+                #    weights /= weights.sum()
+                #x_ = get_clipped_data(x, bin_range=bin_range, clip_lower=underflow, clip_upper=overflow)
+                hist_y, _, handle = ax.hist(hist_data['x'], bins, range=bin_range,
+                                            weights=hist_data['y'], **styles)
                 assert np.allclose(hist_data['y'], hist_y)
                 _, error_handle = self.draw_binned_data(ax, hist_data,
                                                         bin_edges=bin_edges,
@@ -558,7 +547,6 @@ class VariableDistributionPlot(AbstractPlot):
             self.update_legend_handles({target:handle})
             if error_handle is not None:
                 self.update_legend_handles({f"{target}_error": error_handle})
-                    
         # propagate bin width to ylabel if needed
         if isinstance(bins, int):
             bin_width = (bin_range[1] - bin_range[0]) / bins

@@ -8,9 +8,10 @@ from quickstats import AbstractObject, semistaticmethod
 from quickstats.plots import get_color_cycle, get_cmap
 from quickstats.plots.color_schemes import QUICKSTATS_PALETTES
 from quickstats.plots.template import (single_frame, parse_styles, format_axis_ticks,
-                                       parse_analysis_label_options)
+                                       parse_analysis_label_options, centralize_axis)
 from quickstats.utils.common_utils import combine_dict, insert_periodic_substr
 from quickstats.maths.statistics import bin_center_to_bin_edge, get_hist_comparison_data
+from quickstats.maths.statistics import HistComparisonMode
 from .core import PlotFormat, ErrorDisplayFormat
 
 class AbstractPlot(AbstractObject):
@@ -24,7 +25,12 @@ class AbstractPlot(AbstractObject):
     
     CONFIG = {
         "xlabellinebreak": 50,
-        "ylabellinebreak": 50
+        "ylabellinebreak": 50,
+        'ratio_line_styles':{
+            'color': 'gray',
+            'linestyle': '--',
+            'zorder': 0
+        },        
     }
     
     def __init__(self,
@@ -248,6 +254,33 @@ class AbstractPlot(AbstractObject):
     @staticmethod
     def close_all_figures():
         matplotlib.pyplot.close()
+        
+    def decorate_comparison_axis(self, ax, xlabel:str="", ylabel:str="", 
+                                 mode:Union[HistComparisonMode, str]="ratio",
+                                 ylim:Optional[Sequence]=None,
+                                 ypad:Optional[float]=0.1,
+                                 draw_ratio_line:bool=True):
+        mode = HistComparisonMode.parse(mode)
+        if ylim is not None:
+            ax.set_ylim(ylim)
+        do_centralize_axis = ylim is None
+        if mode == HistComparisonMode.RATIO:
+            if do_centralize_axis:
+                centralize_axis(ax, which="y", ref_value=1, padding=ypad)
+            if draw_ratio_line:
+                ax.axhline(1, **self.config['ratio_line_styles'])
+        elif mode == HistComparisonMode.DIFFERENCE:
+            if do_centralize_axis:
+                centralize_axis(ax, which="y", ref_value=0, padding=ypad)
+            if draw_ratio_line:
+                ax.axhline(0, **self.config['ratio_line_styles'])
+        # set default ylabel if not given
+        if not ylabel:
+            if mode == HistComparisonMode.RATIO:
+                ylabel = "Ratio"
+            elif mode == HistComparisonMode.DIFFERENCE:
+                ylabel = "Difference"
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         
     def draw_binned_data(self, ax, data,
                          draw_data:bool=True,

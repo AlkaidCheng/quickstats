@@ -83,6 +83,8 @@ import click
               help='Enable minimizer offsetting')
 @click.option('--offset/--no-offset', default=True, show_default=True,
               help='Offset likelihood.')
+@click.option('--allow-nan/--not-allow-nan', default=True, show_default=True,
+              help='Allow cached nll to be nan.')
 @click.option('-v', '--verbosity', default='INFO', show_default=True,
               type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
               help='Verbosity level.')
@@ -96,7 +98,8 @@ def likelihood_scan(**kwargs):
     """
     _kwargs = {}
     for arg_name in ["input_file", "param_expr", "data_name", "outdir", "filter_expr", "uncond_snapshot",
-                     "exclude_expr", "outname", "cache", "cachedir", "save_log", "parallel", "verbosity"]:
+                     "exclude_expr", "outname", "cache", "cachedir", "save_log", "parallel", "verbosity",
+                     "allow_nan"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
     _kwargs['config'] = kwargs
     

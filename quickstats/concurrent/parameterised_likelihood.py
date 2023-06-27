@@ -67,7 +67,8 @@ class ParameterisedLikelihood(ParameterisedRunner):
     def _is_valid_cache(self, cached_result):
         if (not self.allow_nan) and math.isnan(cached_result['nll']):
             self.stdout.info('Found cached result with nan nll. Retrying')
-        return False
+            return False
+        return True
     
     @semistaticmethod
     def _process_result(self, result:Dict):

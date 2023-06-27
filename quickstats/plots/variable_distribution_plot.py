@@ -374,7 +374,8 @@ class VariableDistributionPlot(AbstractPlot):
                                                        yerr=False,
                                                        merge=False,
                                                        error_option='auto')
-        stacked_data.update(stacked_data_processed)
+        stacked_data['x'] = stacked_data_processed['x']
+        stacked_data['weights'] = stacked_data_processed['y']
         hist_y, bin_edges_, handle = ax.hist(**stacked_data,
                                              bins=bins,
                                              range=bin_range,

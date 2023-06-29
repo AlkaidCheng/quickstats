@@ -121,8 +121,8 @@ class Likelihood2DPlot(AbstractPlot):
         return sigma_levels
 
     def get_nan_shapes(self, data: pd.DataFrame,
-                      xattrib: str, yattrib: str,
-                      zattrib: str = 'qmu'):
+                       xattrib: str, yattrib: str,
+                       zattrib: str = 'qmu'):
         df_nan = data[np.isnan(data[zattrib])]
         xy = df_nan[[xattrib, yattrib]].values
         import alphashape

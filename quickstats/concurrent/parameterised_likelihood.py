@@ -78,13 +78,15 @@ class ParameterisedLikelihood(ParameterisedRunner):
             fit_result = result['cond_fit']
         else:
             raise RuntimeError("unexpected output (expect only conditional/unconditional fit in each task)")        
-        nll   = fit_result['nll']
-        mu    = fit_result.get("mu", {})
-        muhat = fit_result.get("muhat", {})
+        nll    = fit_result['nll']
+        status = fit_result['status']
+        mu     = fit_result.get("mu", {})
+        muhat  = fit_result.get("muhat", {})
         
         processed_result = {
             'nll': nll,
-            'mu' : mu
+            'mu' : mu,
+            'status': status
         }
         processed_result['mu'].update(muhat)
         return processed_result
@@ -201,14 +203,16 @@ class ParameterisedLikelihood(ParameterisedRunner):
                                    "is needed")
         uncond_result = raw_result[0]
         uncond_nll = uncond_result['nll']
-        data = {'nll':[], 'qmu':[]}
+        data = {'nll':[], 'qmu':[], 'status': []}
         poi_names = self.attributes['poi_names']
         for poi_name in poi_names:
             data[poi_name] = []
         for result, poi_values in zip(raw_result, points):
             nll   = result['nll']
+            status = result['status']
             data['nll'].append(nll)
             data['qmu'].append(2*(nll-uncond_nll))
+            data['status'].append(status)
             for poi_name in poi_names:
                 mu_map = result['mu']
                 if poi_name not in mu_map:

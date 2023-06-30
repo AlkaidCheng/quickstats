@@ -482,6 +482,10 @@ class ExtendedModel(AbstractObject):
             if (setup['vmax'] == 0) and (old_value > 0):
                 setup['value'] = -abs(old_value)
             param.setMax(setup['vmax'])
+        if (setup['value'] < param.getMin()):
+            param.setMin(setup['value'])
+        elif (setup['value'] > param.getMax()):
+            param.setMax(setup['value'])
         # set parameter value
         if setup['value'] != old_value:
             param.setVal(setup['value'])

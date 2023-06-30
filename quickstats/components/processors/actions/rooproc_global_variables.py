@@ -9,10 +9,10 @@ class RooProcGlobalVariables(RooProcHelperAction):
         super().__init__(**kwargs)
         
     def commarepl(matchobj):
-        return matchobj.group(0).replace(",", "::COMMA::")        
-        
+        return matchobj.group(0).replace(",", "::COMMA::")
+    
     @classmethod
-    def parse(cls, main_text:str, block_text:Optional[str]=None):
+    def _parse(cls, main_text:str, block_text:Optional[str]=None):
         main_text = re.sub(r"\s*", "", main_text)
         main_text = re.sub(r'\[(.*?)\]', cls.commarepl, main_text)
         tokens = [token.replace("::COMMA::", ",") for token in main_text.split(",")]
@@ -22,6 +22,11 @@ class RooProcGlobalVariables(RooProcHelperAction):
             if not result:
                 raise RuntimeError(f"invalid expression {token}")
             global_variables[result[1]] = result[2]
+        return global_variables
+        
+    @classmethod
+    def parse(cls, main_text:str, block_text:Optional[str]=None):
+        global_variables = cls._parse(main_text, block_text)
         return cls(**global_variables)
     
     def _execute(self, processor:"quickstats.RooProcessor", **params):

@@ -10,6 +10,7 @@ from quickstats.plots.template import create_transform
 from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.interpolation import get_regular_meshgrid
 from matplotlib.lines import Line2D
+from matplotlib.patches import Polygon
 
 
 class Likelihood2DPlot(AbstractPlot):
@@ -42,6 +43,14 @@ class Likelihood2DPlot(AbstractPlot):
         'cmap': 'GnBu',
         'interpolation': 'cubic',
         'num_grid_points': 500,
+        'alphashape_alpha': 2,
+        'polygon_styles': {
+            'fill': True,
+            'hatch': '/',
+            'alpha': 0.5,
+            'color': 'gray'
+        },
+        'polygon_label': "Nan NLL region"
     }
     
     # qmu from https://pdg.lbl.gov/2018/reviews/rpp2018-rev-statistics.pdf#page=31
@@ -111,12 +120,40 @@ class Likelihood2DPlot(AbstractPlot):
         sigma_levels = self.config['interval_formats'][interval_format]
         return sigma_levels
 
+    def get_nan_shapes(self, data: pd.DataFrame,
+                       xattrib: str, yattrib: str,
+                       zattrib: str = 'qmu'):
+        df_nan = data[np.isnan(data[zattrib])]
+        xy = df_nan[[xattrib, yattrib]].values
+        import alphashape
+        shape = alphashape.alphashape(xy, alpha=self.config['alphashape_alpha'])
+        if hasattr(shape, 'geoms'):
+            shapes = [s for s in shape.geoms]
+        else:
+            shapes = [shape]
+        return shapes
+    
+    def draw_shades(self, ax, shapes):
+        if len(shapes) == 0:
+            return None
+        for shape in shapes:
+            x, y = shape.exterior.coords.xy
+            xy = np.column_stack((np.array(x).ravel(), np.array(y).ravel()))
+            polygon = Polygon(xy, **self.config['polygon_styles'],
+                              label=self.config['polygon_label'])
+            ax.add_patch(polygon)
+            if 'shade' not in self.legend_data:
+                self.update_legend_handles({f'shade': polygon})
+                self.legend_order.append(f'shade')
+
     def draw_single_data(self, ax, data: pd.DataFrame,
                          xattrib: str, yattrib: str,
                          zattrib: str = 'qmu',
                          styles: Optional[Dict] = None,
                          clabel_size=None, show_colormesh=False,
-                         interval_format:str="one_two_three_sigma"):
+                         interval_format:str="one_two_three_sigma",
+                         remove_nan_points_within_distance:Optional[float]=None,
+                         shade_nan_points:bool=False):
         config = combine_dict(self.config)
         sigma_levels = self.get_sigma_levels(interval_format=interval_format)
         sigma_values = [self.coverage_proba_data[level]['qmu'] for level in sigma_levels]
@@ -127,6 +164,8 @@ class Likelihood2DPlot(AbstractPlot):
         if interpolate_method is not None:
             from scipy import interpolate
             x, y, z = data[xattrib], data[yattrib], data[zattrib]
+            mask = ~np.isnan(z)
+            x, y, z = x[mask], y[mask], z[mask]
             n = config.get('num_grid_points', 500)
             X, Y = get_regular_meshgrid(x, y, n=n)
             Z = interpolate.griddata(np.stack((x, y), axis=1), z, (X, Y), interpolate_method)
@@ -136,7 +175,20 @@ class Likelihood2DPlot(AbstractPlot):
             X, Y = np.meshgrid(X_unique, Y_unique)
             Z = (data.pivot_table(index=xattrib, columns=yattrib, values=zattrib).T.values
                  - data[zattrib].min())
-            
+        if (remove_nan_points_within_distance is not None) or (shade_nan_points):
+            nan_shapes = self.get_nan_shapes(data, xattrib, yattrib, zattrib)
+        else:
+            nan_shapes = None
+        if (remove_nan_points_within_distance is not None) and (len(nan_shapes) > 0):
+            if len(nan_shapes) > 0:
+                from shapely import Point
+                XY = np.column_stack((X.ravel(), Y.ravel()))
+                mask = np.ones(Z.shape)
+                d = remove_nan_points_within_distance
+                for shape in nan_shapes:
+                    new_mask = np.array([shape.exterior.distance(Point(xy)) > d for xy in XY])
+                    mask = np.logical_and(mask, new_mask.reshape(mask.shape))
+                Z[~mask] = np.nan
         if show_colormesh:
             cmap = config['cmap']
             im = ax.pcolormesh(X, Y, Z, cmap=cmap, shading='auto')
@@ -155,6 +207,10 @@ class Likelihood2DPlot(AbstractPlot):
                           for color, label, styles in zip(sigma_colors, sigma_labels, line_styles)]
         self.update_legend_handles(dict(zip(sigma_labels, custom_handles)))
         self.legend_order.extend(sigma_labels)
+        
+        if shade_nan_points and (len(nan_shapes) > 0):
+            self.draw_shades(ax, nan_shapes)
+            
         return custom_handles
     
     def _get_line_styles(self, styles:Dict):
@@ -189,7 +245,9 @@ class Likelihood2DPlot(AbstractPlot):
              xmin:Optional[float]=None, xmax:Optional[float]=None,
              clabel_size=None, draw_sm_line: bool = False, draw_bestfit:bool=True,
              show_colormesh=False, show_legend=True,
-             interval_format:str="one_two_three_sigma"):
+             interval_format:str="one_two_three_sigma",
+             remove_nan_points_within_distance:Optional[float]=None,
+             shade_nan_points:bool=False):
         self.reset_legend_data()
         ax = self.draw_frame()
         self.contours = {'keys': [], 'contours': [], 'levels': []}
@@ -197,7 +255,9 @@ class Likelihood2DPlot(AbstractPlot):
             self.draw_single_data(ax, self.data_map, xattrib=xattrib, yattrib=yattrib,
                                   zattrib=zattrib, styles=self.styles_map,
                                   clabel_size=clabel_size, show_colormesh=show_colormesh,
-                                  interval_format=interval_format)
+                                  interval_format=interval_format,
+                                  remove_nan_points_within_distance=remove_nan_points_within_distance,
+                                  shade_nan_points=shade_nan_points)
         else:
             raise ValueError("invalid data format")
             
@@ -236,9 +296,10 @@ class Likelihood2DPlot(AbstractPlot):
         highlight_index = 0
         
         if draw_bestfit and isinstance(self.data_map, pd.DataFrame):
-            bestfit_idx = np.argmin(self.data_map[zattrib].values)
-            bestfit_x   = self.data_map.iloc[bestfit_idx][xattrib]
-            bestfit_y   = self.data_map.iloc[bestfit_idx][yattrib]
+            data = self.data_map.query(f'{zattrib} >= 0')
+            bestfit_idx = np.argmin(data[zattrib].values)
+            bestfit_x   = data.iloc[bestfit_idx][xattrib]
+            bestfit_y   = data.iloc[bestfit_idx][yattrib]
             highlight_data = {
                 'x': bestfit_x,
                 'y': bestfit_y,

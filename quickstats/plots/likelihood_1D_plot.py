@@ -76,11 +76,14 @@ class Likelihood1DPlot(General1DPlot):
                          config=config)
         self.intervals = {}
     
-    def get_sigma_levels_values_labels(self, interval_format:str="one_two_sigma"):
-        if interval_format not in self.config['interval_formats']:
-            choices = ','.join([f'"{choice}"' for choice in self.config['interval_formats']])
-            raise ValueError(f'undefined sigma interval format: {interval_format} (choose from {choices})')
-        sigma_levels = self.config['interval_formats'][interval_format]
+    def get_sigma_levels_values_labels(self, interval_format:Union[str, List[str]]="one_two_sigma"):
+        if isinstance(interval_format, (list, tuple)):
+            sigma_levels = list(interval_format)
+        else:
+            if interval_format not in self.config['interval_formats']:
+                choices = ','.join([f'"{choice}"' for choice in self.config['interval_formats']])
+                raise ValueError(f'undefined sigma interval format: {interval_format} (choose from {choices})')
+            sigma_levels = self.config['interval_formats'][interval_format]
         sigma_values = []
         sigma_labels = []
         for sigma_level in sigma_levels:
@@ -91,7 +94,7 @@ class Likelihood1DPlot(General1DPlot):
         return sigma_levels, sigma_values, sigma_labels
     
     def get_sigma_intervals(self, x:np.ndarray, y:np.ndarray,
-                            interval_format:str="one_two_sigma"):
+                            interval_format:Union[str, List[str]]="one_two_sigma"):
         from quickstats.maths.interpolation import get_intervals
         sigma_levels, sigma_values, sigma_labels = self.get_sigma_levels_values_labels(interval_format)
         sigma_intervals = {}
@@ -99,8 +102,14 @@ class Likelihood1DPlot(General1DPlot):
             intervals = get_intervals(x, y, sigma_value)
             sigma_intervals[sigma_level] = intervals
         return sigma_intervals
+    
+    def get_bestfit(self, x:np.ndarray, y:np.ndarray):
+        bestfit_idx = np.argmin(y)
+        bestfit_x   = x[bestfit_idx]
+        bestfit_y   = y[bestfit_idx]
+        return bestfit_x, bestfit_y
         
-    def draw_sigma_lines(self, ax, interval_format:str="one_two_sigma"):
+    def draw_sigma_lines(self, ax, interval_format:Union[str, List[str]]="one_two_sigma"):
         sigma_line_styles = self.config['sigma_line_styles']
         sigma_levels, sigma_values, sigma_labels = self.get_sigma_levels_values_labels(interval_format)
         transform = create_transform(transform_x="axis", transform_y="data")
@@ -113,7 +122,7 @@ class Likelihood1DPlot(General1DPlot):
             ax.text(y=sigma_value, s=sigma_label, **styles, transform=transform)
     
     def draw_sigma_intervals(self, ax, x:np.ndarray, y:np.ndarray, xlabel:str="",
-                             interval_format:str="one_two_sigma"):
+                             interval_format:Union[str, List[str]]="one_two_sigma"):
         from quickstats.maths.interpolation import get_intervals
         sigma_levels, sigma_values, sigma_labels = self.get_sigma_levels_values_labels(interval_format)
         sigma_intervals = self.get_sigma_intervals(x, y, interval_format=interval_format)
@@ -139,7 +148,7 @@ class Likelihood1DPlot(General1DPlot):
              draw_sigma_line:bool=True,
              #draw_sm_line:bool=False,
              draw_sigma_intervals:Union[str, bool]=False,
-             interval_format:str="one_two_sigma"):
+             interval_format:Union[str, List[str]]="one_two_sigma"):
                         
         ax = super().draw(xattrib=xattrib, yattrib=yattrib,
                           xlabel=xlabel, ylabel=ylabel,

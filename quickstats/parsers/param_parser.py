@@ -51,7 +51,7 @@ class MatchMode(DescriptiveEnum):
 
 class ParamParser:
     
-    DEFAULT_FORMAT_STR = r"[\w-]+"
+    DEFAULT_FORMAT_STR = r"[\.\w-]+"
     
     DEFAULT_FILE_EXT = ".root"
     
@@ -359,7 +359,7 @@ class ParamParser:
     def get_param_points(self, dirname:str="",
                          filter_expr:Optional[str]=None,
                          exclude_expr:Optional[str]=None):
-        external_param_points = self.get_external_param_points(dirname, filter_expr, exclude_expr)     
+        external_param_points = self.get_external_param_points(dirname, filter_expr, exclude_expr)
         internal_param_points = self.get_internal_param_points(filter_expr, exclude_expr)
         self.sanity_check(internal_param_points, external_param_points)
         if len(internal_param_points) == 0:

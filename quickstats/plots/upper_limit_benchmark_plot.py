@@ -1,13 +1,15 @@
-from typing import Optional, Union, Dict, List
+from typing import Optional, Union, Dict, List, Callable, Sequence
 
-import matplotlib.patches as patches
-import matplotlib.lines as lines
+from matplotlib.lines import Line2D
+from matplotlib.container import ErrorbarContainer
+from matplotlib.legend_handler import HandlerErrorbar
 import numpy as np
 import pandas as pd
 
-from quickstats.plots.template import single_frame, parse_styles, format_axis_ticks, create_transform
+from quickstats.plots.template import single_frame, ratio_frames
 from quickstats.plots import AbstractPlot
 from quickstats.utils.common_utils import combine_dict
+from quickstats.maths.statistics import HistComparisonMode
 
 class UpperLimitBenchmarkPlot(AbstractPlot):
     
@@ -17,11 +19,14 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             'dpi': 72,
             'facecolor': "#FFFFFF"
         },
-        'text':{
-            'fontsize': 25
-        },
         'ylabel':{
             'labelpad': 0
+        },
+        'errorbar': {
+            'linestyle': 'none',
+            'marker': 'o',
+            'capsize': 0.0,
+            'markersize': 8
         }
     }
     
@@ -32,43 +37,137 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         'observed': 'k',
     }
     
+    COLOR_PALLETE_EXTRA = {
+        '2sigma': '#ffcc00',
+        '1sigma': '#00cc00',
+        'expected': 'r',
+        'observed': 'r',
+    }
+    
     LABELS = {
         '2sigma': r'Expected limit $\pm 2\sigma$',
         '1sigma': r'Expected limit $\pm 1\sigma$',
         'expected': r'Expected limit (95% CL)',
         'observed': r'Observed limit (95% CL)',
     }
+    
+    LABELS_EXTRA = {
+        '2sigma': r'Alt. Expected limit $\pm 2\sigma$',
+        '1sigma': r'Alt. Expected limit $\pm 1\sigma$',
+        'expected': r'Alt. Expected limit (95% CL)',
+        'observed': r'Alt. Observed limit (95% CL)',
+    }
 
     CONFIG = {     
         'xmargin': 0.3,
         'sigma_width': 0.6,
-        'markersize': None
     }
     
-    def __init__(self, benchmark_df, label_map,
-                 limit_scale:float=1,
+    CUSTOM_STYLES = {
+        '2sigma': {
+            'alpha': 1
+        },
+        '1sigma': {
+            'alpha': 1
+        },
+        'expected': {
+            'elinestyle': 'None',
+            'elinewidth': 1,
+            'markerfacecolor': 'None',
+            'marker': 'o'
+        },
+        'observed': {
+            'elinestyle': 'None',
+            'elinewidth': 1,
+            'marker': 'o'
+        }
+    }
+        
+    CUSTOM_STYLES_EXTRA = {
+        '2sigma': {
+            'alpha': 1
+        },
+        '1sigma': {
+            'alpha': 1
+        },
+        'expected': {
+            'elinestyle': 'None',
+            'elinewidth': 1,
+            'markerfacecolor': 'None',
+            'marker': '^'
+        },
+        'observed': {
+            'elinestyle': 'None',
+            'elinewidth': 1,
+            'marker': '^'
+        }
+    }
+    
+    @property
+    def theory_func(self):
+        return self._theory_func    
+    
+    def __init__(self, data:pd.DataFrame,
+                 theory_func:Callable=None,
                  color_pallete:Optional[Dict]=None,
                  labels:Optional[Dict]=None,
                  styles:Optional[Union[Dict, str]]=None,
                  config:Optional[Dict]=None,
+                 custom_styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Union[Dict, str]]=None):
         """
-        Args:
-            benchmark_df: pandas.DataFrame
+        Parameters:
+            df: pandas.DataFrame
                 dataframe with columns ("-2", "-1", "0", "1", "2", "obs") representing
                 the corresponding limit level and rows indexed by the benchmark names
         """
         super().__init__(color_pallete=color_pallete,
                          styles=styles, config=config,
                          analysis_label_options=analysis_label_options)
-        self.benchmark_df = benchmark_df
-        self.label_map = label_map
-        self.limit_scale = limit_scale
+        self.data = data.copy()
+        self.set_theory_function(theory_func)        
         self.labels = combine_dict(self.LABELS, labels)
+        self.custom_styles = combine_dict(self.CUSTOM_STYLES, custom_styles)
+        self.alt_data = {}
+        self.alt_color_pallete = {}
+        self.alt_custom_styles = {}
+        self.alt_labels = {}
         self.hline_data = []
+        
+    def add_alternative_data(self, data:Optional[pd.DataFrame],
+                             key:str="alt",
+                             color_pallete:Optional[Dict]=None,
+                             labels:Optional[Dict]=None,
+                             custom_styles:Optional[Dict]=None):
+        if key is None:
+            raise RuntimeError('key can not be None')
+        self.alt_data[key] = data
+        self.alt_color_pallete[key] = combine_dict(self.COLOR_PALLETE_EXTRA, color_pallete)
+        self.alt_labels[key] = combine_dict(self.LABELS_EXTRA, labels)
+        self.alt_custom_styles[key] = combine_dict(self.CUSTOM_STYLES_EXTRA, custom_styles)
         
     def get_default_legend_order(self):
         return ['observed', 'expected', '1sigma', '2sigma']
+    
+    def set_theory_function(self, func:Optional[Callable]=None):
+        if func is None:
+            self._theory_func = None
+            return
+        if not isinstance(func, Callable):
+            raise TypeError('theory function must be callable')
+        self._theory_func = func
+        
+    def get_theory_prediction(self, *x:np.ndarray):
+        if self.theory_func is None:
+            raise RuntimeError('theory function not set')
+        prediction = self.theory_func(*x)
+        if not isinstance(prediction, tuple):
+            return *x, prediction, None, None
+        if len(prediction) == (len(x) + 1):
+            return *prediction, None, None
+        elif len(prediction) == (len(x) + 3):
+            return *prediction,
+        raise RuntimeError('invalid return format from theory function')        
     
     def add_hline(self, y:float,
                   label:str="Theory prediction",
@@ -85,46 +184,203 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         for data in self.hline_data:
             h = ax.axhline(data['y'], label=data['label'], **data['styles'])
             self.update_legend_handles({data['label']: h})
-    
-    def draw(self, logy:bool=False, xlabel:str="", ylabel:str="", ylim=None,
-             draw_observed:bool=True):
-        
+            
+    def draw_single_data(self, ax, data:pd.DataFrame,
+                         color_pallete:Dict,
+                         labels:Dict,
+                         custom_styles:Dict,
+                         data_key:Optional[str]=None,
+                         draw_expected:bool=True,
+                         draw_observed:bool=True,
+                         draw_errorband:bool=True,
+                         update_handle:bool=True):
+        df = data
+        nbenchmark = len(df.index)
         eps = self.config['sigma_width'] / 2
-        scale = self.limit_scale
-        xmargin = self.config['xmargin']
-        n_benchmarks = len(self.benchmark_df.index)
+        handle_keys = {}
+        for handle_type in ['expected', 'observed', '1sigma', '2sigma']:
+            handle_keys[handle_type] = handle_type if data_key is None else f"{handle_type}_{data_key}"
+        for index, (benchmark, limit) in enumerate(df.iterrows()):
+            if draw_errorband:
+                h_2sigma = ax.fill_between([index - eps, index + eps], limit['-2'] , limit['2'],
+                                           facecolor=color_pallete['2sigma'],
+                                           label=labels['2sigma'],
+                                           **custom_styles['2sigma'])
+                h_1sigma = ax.fill_between([index - eps, index + eps], limit['-1'], limit['1'],
+                                           facecolor=color_pallete['1sigma'],
+                                           label=labels['1sigma'],
+                                           **custom_styles['1sigma'])
+                if update_handle:
+                    self.update_legend_handles({handle_keys['2sigma']: h_2sigma,
+                                                handle_keys['1sigma']: h_1sigma})
+        x = np.arange(nbenchmark)
+        for flag, column, key in [(draw_expected, '0', 'expected'),
+                                  (draw_observed, 'obs', 'observed')]:
+            if not flag:
+                continue
+            styles = combine_dict(self.styles['errorbar'], custom_styles[key])
+            # overwrite marker and errorbar colors
+            for color_key in ['markerfacecolor', 'markeredgecolor', 'ecolor']:
+                if color_key not in styles:
+                    styles[color_key] = color_pallete[key]
+            # overwrite the errorbar linestyle
+            elinestyle = styles.pop('elinestyle', None)
+            if elinestyle in ['None', 'none', None]:
+                handle = ax.errorbar(x=x, y=df[column],
+                                     label=labels[key], **styles)
+            else:
+                handle = ax.errorbar(x=x, y=df[column], xerr=eps,
+                                     label=labels[key], **styles)
+                if elinestyle is not None:
+                    handle[-1][0].set_linestyle(elinestyle)
+            if update_handle:
+                self.update_legend_handles({handle_keys[key]: handle})
+            
+    def draw_comparison_data(self, ax,
+                             reference_data:pd.DataFrame,
+                             target_data:pd.DataFrame,
+                             color_pallete:Dict,
+                             labels:Dict,
+                             custom_styles:Dict,
+                             mode:Union[HistComparisonMode, str]="ratio",
+                             ignore_index:bool=False,
+                             compare_expected:bool=True,
+                             compare_observed:bool=True,
+                             compare_errorband:bool=False):
+        mode = HistComparisonMode.parse(mode)
+        comparison_data = target_data.copy()
+        if ignore_index:
+            comparison_data.index = reference_data.index
+        cols = ['-2', '-1', '0', '1', '2', 'obs']
+        if mode == HistComparisonMode.RATIO:
+            if compare_errorband:
+                raise ValueError('can not compare errorband when comparison mode is set to "ratio"')
+            comparison_data.loc[:, cols] = comparison_data.loc[:, cols].divide(reference_data[cols], axis="index")
+        elif mode == HistComparisonMode.DIFFERENCE:
+            comparison_data.loc[:, cols] = comparison_data.loc[:, cols].subtract(reference_data[cols], axis="index")
+        self.draw_single_data(ax, comparison_data,
+                              color_pallete=color_pallete,
+                              labels=labels,
+                              custom_styles=custom_styles,
+                              draw_expected=compare_expected,
+                              draw_observed=compare_observed,
+                              draw_errorband=compare_errorband,
+                              update_handle=False)
         
-        ax = self.draw_frame(logy=logy)
-        xlim = (0 - eps - xmargin, n_benchmarks - 1 + eps + xmargin)
+        # expand ylim according to data range
+        target_cols = []
+        if compare_expected:
+            target_cols.append('0')
+        if compare_observed:
+            target_cols.append('obs')
+        if compare_errorband:
+            target_cols.extend(['-2', '-1', '1', '2'])
+        y = comparison_data[target_cols].values
+        ylim = list(ax.get_ylim())
+        if ylim[0] > np.min(y):
+            ylim[0] = np.min(y)
+        if ylim[1] < np.max(y):
+            ylim[1] = np.max(y)
+        ax.set_ylim(ylim)      
+    
+    def draw(self, iloc:Optional[List[int]]=None, xticklabels:Optional[List[str]]=None,
+             logy:bool=False, xlabel:str="", ylabel:str="", ylim=None,
+             scale_theory:bool=False, draw_expected:bool=True,
+             draw_observed:bool=True, draw_errorband:bool=True,
+             alt_draw_options:Optional[Dict]=None,
+             comparison_options:Optional[Dict]=None):
+        # setup input data
+        targets = [None]
+        if alt_draw_options is not None:
+            targets.extend(list(alt_draw_options.keys()))
+        target_kwargs = {}
+        nbenchmark = None
+        for target in targets:
+            target_kwargs[target] = {}
+            if target is None:
+                df = self.data.copy()
+                target_kwargs[target]['color_pallete'] = self.color_pallete
+                target_kwargs[target]['labels'] = self.labels
+                target_kwargs[target]['custom_styles'] = self.custom_styles
+                target_kwargs[target]['draw_expected'] = draw_expected
+                target_kwargs[target]['draw_observed'] = draw_observed
+                target_kwargs[target]['draw_errorband'] = draw_errorband
+                target_scale_theory = scale_theory
+            else:
+                df = self.alt_data[target].copy()
+                draw_options = alt_draw_options[target]
+                target_kwargs[target]['color_pallete'] = self.alt_color_pallete[target]
+                target_kwargs[target]['labels'] = self.alt_labels[target]
+                target_kwargs[target]['custom_styles'] = self.alt_custom_styles[target] 
+                target_kwargs[target]['draw_expected'] = draw_options.get('draw_expected', draw_expected)
+                target_kwargs[target]['draw_observed'] = draw_options.get('draw_observed', draw_observed)
+                target_kwargs[target]['draw_errorband'] = draw_options.get('draw_errorband', draw_errorband)
+                target_scale_theory = draw_options.get('scale_theory', scale_theory)
+            if iloc is not None:
+                df = df[iloc]
+            if nbenchmark is None:
+                nbenchmark = len(df.index)
+            elif len(df.index) != nbenchmark:
+                RuntimeError(f'main and alternative data ("{target}") have different number of benchmark points')
+            if target_scale_theory:
+                nlevel = df.index.nlevels 
+                values = np.array(sum(df.index.values, ())).reshape(nbenchmark, nlevel).T
+                scale_factor = self.get_theory_prediction(*values)[-3]
+                df['scale'] = scale_factor
+                cols = ['-2', '-1', '0', '1', '2', 'obs']
+                df.loc[:, cols] = df.loc[:, cols].multiply(df.loc[:, 'scale'], axis="index")
+            target_kwargs[target]['data'] = df
+            
+        if xticklabels is None:
+            xticklabels = [str(i) for i in range(nbenchmark)]
+        elif len(xticklabels) != nbenchmark:
+            raise ValueError('number of xtick labels does not match the number of benchmark points')
+        else:
+            xticklabels = list(xticklabels)
+
+        if comparison_options is not None:
+            ax, ax_ratio = self.draw_frame(ratio_frames, logy=logy,
+                                           **self.styles["ratio_frames"])
+        else:
+            ax = self.draw_frame(logy=logy)
+            
+        eps = self.config['sigma_width'] / 2
+        xmargin = self.config['xmargin']
+        xlim = (0 - eps - xmargin, nbenchmark - 1 + eps + xmargin)
         self.draw_axis_components(ax, ylabel=ylabel, xlabel=xlabel, ylim=ylim, xlim=xlim)
         
-        xticklabels = []
-        for index, (benchmark, limit) in enumerate(self.benchmark_df.iterrows()):
-            benchmark_label = self.label_map.get(benchmark, benchmark)
-            xticklabels.append(benchmark_label)
-            h_2sigma = ax.fill_between([index - eps, index + eps], limit['-2'] * scale, limit['2'] * scale,
-                                       facecolor=self.color_pallete['2sigma'],
-                                       label=self.labels['2sigma'])
-            h_1sigma = ax.fill_between([index - eps, index + eps], limit['-1'] * scale, limit['1'] * scale,
-                                       facecolor=self.color_pallete['1sigma'],
-                                       label=self.labels['1sigma'])
-            h_exp = ax.scatter(x=index, y=limit['0'] * scale,
-                               edgecolors=self.color_pallete['expected'],
-                               facecolors='none', s=self.config['markersize'],
-                               label=self.labels['expected'])
-            self.update_legend_handles({"2sigma": h_2sigma, "1sigma": h_1sigma, "expected": h_exp})
-            if draw_observed:
-                h_obs = ax.scatter(x=index, y=limit['obs'] * scale,
-                                   color=self.color_pallete['observed'],
-                                   s=self.config['markersize'],
-                                   label=self.labels['observed'])
-                self.update_legend_handles({"observed": h_obs})
-                
+        for data_key, kwargs in target_kwargs.items():
+            self.draw_single_data(ax, **kwargs, data_key=data_key)
+
         self.draw_hlines(ax)
         
-        ax.set_xticks(range(n_benchmarks))
+        if comparison_options is not None:
+            components = comparison_options.pop('components')
+            for component in components:
+                reference = component.pop('reference')
+                target    = component.pop('target')
+                kwargs    = {k:v for k,v in target_kwargs[target].items() \
+                             if k in ['color_pallete', 'labels', 'custom_styles']}
+                kwargs    = combine_dict(kwargs, component)
+                if ('mode' not in kwargs) and ('mode' in comparison_options):
+                    kwargs['mode'] = comparison_options['mode']
+                self.draw_comparison_data(ax_ratio,
+                                          target_kwargs[reference]['data'],
+                                          target_kwargs[target]['data'],
+                                          **kwargs)
+            comparison_options['xlabel'] = ax.get_xlabel()
+            self.decorate_comparison_axis(ax_ratio, **comparison_options)
+            ax.set(xlabel=None)
+            ax.tick_params(axis="x", labelbottom=False)        
+        
+        ax.set_xticks(np.arange(nbenchmark))
         ax.set_xticklabels(xticklabels)
         
         handles, labels = self.get_legend_handles_labels()
-        ax.legend(handles, labels, **self.styles['legend'])
+        handler_map = {ErrorbarContainer: HandlerErrorbar(xerr_size=1)}
+        ax.legend(handles, labels, **self.styles['legend'], handler_map=handler_map)
+        
+        if comparison_options is not None:
+            return ax, ax_ratio
+        
         return ax

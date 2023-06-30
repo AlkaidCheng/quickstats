@@ -2,12 +2,20 @@ import numpy as np
 
 def get_intervals(x:np.ndarray, y:np.ndarray, level:float, delta:float=0.0001):
     from scipy.interpolate import interp1d
-    func_interp = interp1d(x, y)
+    sort_idx = np.argsort(x)
+    x = x[sort_idx]
+    y = y[sort_idx]
+    func_interp = interp1d(x, y, fill_value="extrapolate")
     x_interp = np.arange(min(x), max(x), delta)
     y_interp = func_interp(x_interp)
-
+    # remove points that are nan
+    mask = np.argwhere(~np.isnan(y_interp))
+    x_interp = x_interp[mask]
+    y_interp = y_interp[mask]
     asign = np.sign(y_interp - level)
     sign_change   = (np.roll(asign, 1) - asign) != 0
+    # first point can not have a sign change
+    sign_change[0][0] = False
     intersections = x_interp[sign_change]
     sign_slope    = asign[sign_change]
     # no intersections
@@ -33,7 +41,7 @@ def get_regular_meshgrid(*xi, n):
     return np.meshgrid(*reg_xi)
     
 def get_x_intersections(x1, y1, x2, y2):
-    """Get intersections of two curves
+    """Get x intersections of two curves
     """
     interp_y1 = np.interp(x2, x1, y1) 
 

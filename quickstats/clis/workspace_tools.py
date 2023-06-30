@@ -139,11 +139,12 @@ kDefaultVisibility = ",".join(["workspace=0b11001", "category=0b10011", "snapsho
 @click.option('--visibility', default=kDefaultVisibility, show_default=True,
               help='\b\n Set visibility of the items included in the comparison:'
                    '\b\n boolean mask for showing definitions of certain objects'
-                   '\b\n 0b00001 = show definitions for unique objects'
-                   '\b\n 0b00010 = show definitions for redefined objects'
-                   '\b\n 0b00100 = show definitions for reconstituted objects'
-                   '\b\n 0b01000 = show definitions for renamed/remapped objects'
-                   '\b\n 0b10000 = show definitions for identical objects')
+                   '\b\n 0b000001 = show definitions for unique objects'
+                   '\b\n 0b000010 = show definitions for redefined objects'
+                   '\b\n 0b000100 = show definitions for reconstituted objects'
+                   '\b\n 0b001000 = show definitions for renamed/remapped objects'
+                   '\b\n 0b010000 = show definitions for identical objects'
+                   '\b\n 0b100000 = show definitions for regrouped objects')
 @click.option('--save_text', default=None,
               help='Save summary print out as a text file.')
 @click.option('--save_json_data', default=None,

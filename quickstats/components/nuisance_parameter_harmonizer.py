@@ -198,7 +198,8 @@ class NuisanceParameterHarmonizer(object):
             print('Remained NPs:')
             for unknown in unknown_nuis:
                 NuisanceParameterHarmonizer.display_difference(unknown, '?')
-        flattened_mappings.update({np:None for np in unknown_nuis})
+        # keep name for unknown nuisance parameter
+        flattened_mappings.update({np:np for np in unknown_nuis})
         return flattened_mappings
     
     def harmonize(self, ws_paths, outfile=None):

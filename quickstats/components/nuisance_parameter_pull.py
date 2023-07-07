@@ -339,6 +339,6 @@ class NuisanceParameterPull(object):
     @staticmethod
     def parse_root_result(filename:str):
         import uproot
-        with uproot.open(filename:str) as file:
+        with uproot.open(filename) as file:
             result = root_utils.uproot_to_dict(file)
         return result

@@ -1,25 +1,30 @@
 #!/bin/bash
 
-if [ "$#" -ge 1 ];
-then
-	EnvironmentName=$1
+# check if inside SWAN setup
+if [[ -z "${SWAN_HOME}" ] && [ -z "${USER_ENV_SCRIPT}" ]]; then
+    if [ "$#" -ge 1 ];
+    then
+        EnvironmentName=$1
+    else
+        EnvironmentName="default"
+    fi
+    
+    SOURCE="${BASH_SOURCE[0]}"
+    while [ -h "$SOURCE" ]; do # resolve $SOURCE until the file is no longer a symlink
+      DIR="$( cd -P "$( dirname "$SOURCE" )" >/dev/null 2>&1 && pwd )"
+      SOURCE="$(readlink "$SOURCE")"
+      [[ $SOURCE != /* ]] && SOURCE="$DIR/$SOURCE" # if $SOURCE was a relative symlink, we need to resolve it relative to the path where the symlink file was located
+    done
+
+    export DIR="$( cd -P "$( dirname "$SOURCE" )" >/dev/null 2>&1 && pwd )"
+
 else
-	EnvironmentName="default"
+  EnvironmentName="swan"
+  export DIR=$(dirname "$USER_ENV_SCRIPT")
 fi
 
 # more stack memory
 ulimit -S -s unlimited
-
-# set up environmental paths
-SOURCE="${BASH_SOURCE[0]}"
-while [ -h "$SOURCE" ]; do # resolve $SOURCE until the file is no longer a symlink
-  DIR="$( cd -P "$( dirname "$SOURCE" )" >/dev/null 2>&1 && pwd )"
-  SOURCE="$(readlink "$SOURCE")"
-  [[ $SOURCE != /* ]] && SOURCE="$DIR/$SOURCE" # if $SOURCE was a relative symlink, we need to resolve it relative to the path where the symlink file was located
-done
-
-
-DIR="$( cd -P "$( dirname "$SOURCE" )" >/dev/null 2>&1 && pwd )"
 
 if [ "$EnvironmentName" = "default" ]; #Default is python3
 then
@@ -48,12 +53,9 @@ then
 setupATLAS
 source /cvmfs/sft.cern.ch/lcg/views/LCG_102b/x86_64-centos7-gcc11-opt/setup.sh
 	export PATH=${DIR}/bin:${PATH}
-	export PYTHONPATH=${DIR}:${PYTHONPATH}	
-elif [[ "$EnvironmentName" = "102a" ]];
+	export PYTHONPATH=${DIR}:${PYTHONPATH}
+elif [[ "$EnvironmentName" = "swan" ]];
 then
-setupATLAS
-source /cvmfs/sft.cern.ch/lcg/views/LCG_102a/x86_64-centos7-gcc11-opt/setup.sh
-	export PATH=${DIR}/bin:${PATH}
-	export PYTHONPATH=${DIR}:${PYTHONPATH}	
+    export PATH=${DIR}/bin:${PATH}
+    export PYTHONPATH=${DIR}:${PYTHONPATH}
 fi
-

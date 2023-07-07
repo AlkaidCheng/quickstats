@@ -132,8 +132,8 @@ class SystematicsEvaluationTool(ConfigurableObject):
             categories = self.get_categories(process)
             for syst_theme in tree_paths[process]:
                 syst_list = self.systematics_by_theme[syst_theme]
-                fname = tree_paths[process][syst_theme]
-                executor(fname, categories, syst_list, process, append=True)
+                filename = tree_paths[process][syst_theme]
+                executor(filename, categories, syst_list, process, append=True)
                 
     def create_bootstrap_trees(self, cache:Optional[bool]=None):
         if cache is None:
@@ -142,7 +142,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
         cache = self.config['cache']
         parallel = self.config['parallel']
         executor = partial(self.shape_syst_module.create_bootstrap_trees_from_root_file, cache=cache)
-        args_fnames = []
+        args_filenames = []
         args_categories = []
         args_syst_list = []
         args_processes = []
@@ -150,12 +150,12 @@ class SystematicsEvaluationTool(ConfigurableObject):
             categories = self.get_categories(process)
             for syst_theme in tree_paths[process]:
                 syst_list = self.systematics_by_theme[syst_theme]
-                fname = tree_paths[process][syst_theme]
-                args_fnames.append(fname)
+                filename = tree_paths[process][syst_theme]
+                args_filenames.append(filename)
                 args_categories.append(categories)
                 args_syst_list.append(syst_list)
                 args_processes.append(process)
-        task_args = (args_fnames, args_categories, args_syst_list, args_processes)
+        task_args = (args_filenames, args_categories, args_syst_list, args_processes)
         execute_multi_tasks(executor, *task_args, parallel=parallel)
                 
     def evaluate_shape_systematics(self):
@@ -199,13 +199,13 @@ class SystematicsEvaluationTool(ConfigurableObject):
                 basename = self.FILE_NAMES['individual_processed'].format(syst_type=syst_type)
             else:
                 raise ValueError("unknown mode: {}".format(mode))
-            fname = os.path.join(dirname, basename)
-            if os.path.exists(fname):
-                modules[syst_type].load(fname)
-                self.stdout.info("Loaded results for {} systematics from `{}`".format(syst_type, fname))
+            filename = os.path.join(dirname, basename)
+            if os.path.exists(filename):
+                modules[syst_type].load(filename)
+                self.stdout.info("Loaded results for {} systematics from `{}`".format(syst_type, filename))
                 modules[syst_type].processed = (mode == "processed")
             else:
-                self.stdout.error("No saved results found for {} systematics (in `{}`)".format(syst_type, fname))
+                self.stdout.error("No saved results found for {} systematics (in `{}`)".format(syst_type, filename))
                 
     def save_result(self, syst_types=None):
         modules = {"yield": self.yield_syst_module, "shape": self.shape_syst_module}
@@ -217,11 +217,11 @@ class SystematicsEvaluationTool(ConfigurableObject):
                 basename = self.FILE_NAMES['individual_processed'].format(syst_type=syst_type)
             else:
                 basename = self.FILE_NAMES['individual_detailed'].format(syst_type=syst_type)
-            fname = os.path.join(dirname, basename)
+            filename = os.path.join(dirname, basename)
             if not os.path.exists(dirname):
                 os.makedirs(dirname)
-            modules[syst_type].save(fname)
-            self.stdout.info("Saved results for {} systematics in `{}`".format(syst_type, fname))
+            modules[syst_type].save(filename)
+            self.stdout.info("Saved results for {} systematics in `{}`".format(syst_type, filename))
             
     def get_combined_summary(self):
         modules = {"yield": self.yield_syst_module, "shape": self.shape_syst_module}
@@ -239,10 +239,10 @@ class SystematicsEvaluationTool(ConfigurableObject):
         basename = self.FILE_NAMES['combined_summary']
         if not os.path.exists(dirname):
             os.makedirs(dirname)
-        fname = os.path.join(dirname, basename)
-        with open(fname, 'w') as f:
+        filename = os.path.join(dirname, basename)
+        with open(filename, 'w') as f:
             json.dump(combined_result, f, indent=2)
-        self.stdout.info("Saved combined summary in `{}`".format(fname))
+        self.stdout.info("Saved combined summary in `{}`".format(filename))
             
     def get_dataframe(self, syst_type, simplified=True):
         if syst_type == "yield":

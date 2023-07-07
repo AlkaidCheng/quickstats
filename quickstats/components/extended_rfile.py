@@ -68,19 +68,19 @@ class ExtendedRFile(AbstractObject):
         if isinstance(source, str):
             if not os.path.exists(source):
                 raise FileNotFoundError(f"workspace file {source} does not exist")
-            self.stdout.info('Opening file "{}"'.format(self.fname))
+            self.stdout.info(f'Opening file "{source}"')
             file = ROOT.TFile(source) 
             if self.is_corrupt(file):
                 raise RuntimeError(f"corrupted file: {source}")
             self._file = file
-            self.fname = source
+            self.filename = source
             if tree_name is not None:
                 self.set_tree(tree_name)
         elif isinstance(source, dict):
             self._rdf = ROOT.RDF.MakeNumpyDataFrame(source)
             self._rdf_map[None] = self._rdf
             self._file = None
-            self.fname = None
+            self.filename = None
         else:
             import pandas as pd
             if isinstance(source, pd.DataFrame):
@@ -102,7 +102,7 @@ class ExtendedRFile(AbstractObject):
         if tree_name in self._rdf_map:
             self.stdout.info("Tree already added to the rdf collection.")
             return None
-        rdf = ROOT.RDataFrame(tree_name, self.fname)
+        rdf = ROOT.RDataFrame(tree_name, self.filename)
         if not rdf:
             raise RuntimeError(f"failed to load tree \"{tree_name}\"")
         self._rdf_map[tree_name] = rdf
@@ -153,10 +153,10 @@ class ExtendedRFile(AbstractObject):
     def clear_cache(self):
         self._cache = []
     
-    def save_components(self, fname:str, mode:str="RECREATE", components:Optional[List]=None):
+    def save_components(self, filename:str, mode:str="RECREATE", components:Optional[List]=None):
         if components is None:
             components = self.components
-        f = ROOT.TFile(fname, mode)
+        f = ROOT.TFile(filename, mode)
         f.cd()
         for component in components:
             component.Write()

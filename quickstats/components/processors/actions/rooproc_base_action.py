@@ -42,8 +42,8 @@ class RooProcBaseAction(object):
             formatted_parameters[k] = v
         return formatted_parameters
     
-    def makedirs(self, fname:str):
-        dirname = os.path.dirname(fname)
+    def makedirs(self, filename:str):
+        dirname = os.path.dirname(filename)
         if dirname and (not os.path.exists(dirname)):
             os.makedirs(dirname)
     

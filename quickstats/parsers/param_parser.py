@@ -65,7 +65,7 @@ class ParamParser:
             self._format_str = self.DEFAULT_FORMAT_STR
         else:
             self._format_str = val
-        self.fname_regex   = self.get_fname_regex(self._format_str, self.file_ext)
+        self.filename_regex   = self.get_filename_regex(self._format_str, self.file_ext)
         self.attribute_parser = self.get_attribute_parser(self._format_str)
         
     @property
@@ -116,7 +116,7 @@ class ParamParser:
         return signature_map
     
     @staticmethod
-    def get_fname_regex(format_str:str, ext:Optional[str]=None):
+    def get_filename_regex(format_str:str, ext:Optional[str]=None):
         if ext is None:
             ext = ParamParser.DEFAULT_FILE_EXT    
         expr = format_str
@@ -254,16 +254,16 @@ class ParamParser:
                                   filter_expr:Optional[str]=None,
                                   exclude_expr:Optional[str]=None):
         if os.path.isdir(dirname):
-            fnames = glob.glob(os.path.join(dirname, '*'))
+            filenames = glob.glob(os.path.join(dirname, '*'))
         else:
-            fnames = glob.glob(dirname)
+            filenames = glob.glob(dirname)
         param_points = []
-        for fname in fnames:
-            basename = os.path.basename(fname)
-            match = self.fname_regex.match(basename)
+        for filename in filenames:
+            basename = os.path.basename(filename)
+            match = self.filename_regex.match(basename)
             if not match:
                 continue
-            point = {'filename': fname, 'parameters':{}}
+            point = {'filename': filename, 'parameters':{}}
             point['basename'] = basename.split('.')[0]
             for key, value in match.groupdict().items():
                 parser = self.attribute_parser[key]
@@ -366,12 +366,12 @@ class ParamParser:
             internal_param_points = [{}]
         param_points = []
         for ext_point in external_param_points:
-            fname = ext_point['filename']
+            filename = ext_point['filename']
             basename = ext_point['basename']
             ext_params = ext_point['parameters']
             for int_params in internal_param_points:
                 param_point = {}
-                param_point['filename'] = fname
+                param_point['filename'] = filename
                 param_point['basename'] = basename
                 param_point['external_parameters'] = {**ext_params}
                 param_point['internal_parameters'] = {**int_params}

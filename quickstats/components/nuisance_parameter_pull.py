@@ -87,6 +87,8 @@ class NuisanceParameterPull(object):
                    outdir:str='pulls', cache=True, logfile_path=None,
                    minimizer_cls=None, verbosity:str="INFO", **kwargs):
         stdout = VerbosePrint(verbosity)
+        stdout.warning("The NuisanceParameterPull class is deprecated. "
+                       "Please switch to the NuisanceParameterRanking class instead")
         # create output directory if not exists
         if not os.path.exists(outdir):
             os.makedirs(outdir, exist_ok=True)        
@@ -102,7 +104,7 @@ class NuisanceParameterPull(object):
             common_utils.redirect_stdout(logfile_path)
         start_time = time.time()
         # load model
-        model = ExtendedModel(fname=filename, ws_name=ws_name,
+        model = ExtendedModel(filename=filename, ws_name=ws_name,
                               mc_name=mc_name, data_name=data_name, 
                               snapshot_name=snapshot_name, binned_likelihood=binned_likelihood,
                               fix_cache=fix_cache, fix_multi=fix_multi,
@@ -335,8 +337,8 @@ class NuisanceParameterPull(object):
 
         
     @staticmethod
-    def parse_root_result(fname):
+    def parse_root_result(filename:str):
         import uproot
-        with uproot.open(fname) as file:
+        with uproot.open(filename:str) as file:
             result = root_utils.uproot_to_dict(file)
         return result

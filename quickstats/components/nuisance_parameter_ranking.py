@@ -257,8 +257,8 @@ class NuisanceParameterRanking(AnalysisBase):
         self.stdout(f'INFO: Saved NP pulls and impact output to {outname}')
         
     @staticmethod
-    def parse_root_result(fname):
+    def parse_root_result(filename):
         import uproot
-        with uproot.open(fname) as file:
+        with uproot.open(filename) as file:
             result = root_utils.uproot_to_dict(file)
         return result

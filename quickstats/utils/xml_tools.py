@@ -131,7 +131,7 @@ class TXMLElement(ET.Element):
             raise TypeError('souce node must be ElementTree.Element, not %s' % (
                 source.__class__.__name__,))
         element_str = ET.tostring(source, 'unicode')
-        fieldnames = [fname for _, fname, _, _ in Formatter().parse(element_str) if fname]
+        fieldnames = [fieldname for _, fieldname, _, _ in Formatter().parse(element_str) if fieldname]
         argnames = argument_list.keys()
         if set(fieldnames) != set(argnames):
             raise ValueError('mismatch between field names in source node and argument names in argument list')

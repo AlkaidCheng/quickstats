@@ -94,6 +94,7 @@ class XMLWSModifier(XMLWSBase):
             "dataset_list"       : source.pop("dataset_list", None),
             "fix_parameters"     : source.pop("fix_parameters", None),
             "profile_parameters" : source.pop("profile_parameters", None),
+            "reset_parameters"   : source.pop("reset_parameters", None),
             "strict"             : source.pop("strict", True)
         }
         if source:
@@ -170,6 +171,7 @@ class XMLWSModifier(XMLWSBase):
             'dataset_list'     : self._get_node_attrib(root, "DatasetList", required=False, default=None, dtype="str_list"),
             "fix_parameters"     : self._get_node_attrib(root, "FixParameters", required=False, default=None),
             "profile_parameters" : self._get_node_attrib(root, "ProfileParameters", required=False, default=None),
+            "reset_parameters" : self._get_node_attrib(root, "ResetParameters", required=False, default=None),
             'strict'           : self._get_node_attrib(root, "Strict", required=False, default="true", dtype="bool")
         }
         # for compatibility with older version of workspaceCombiner
@@ -380,6 +382,8 @@ class XMLWSModifier(XMLWSBase):
             model.fix_parameters(self.config["fix_parameters"])
         if self.config["profile_parameters"] is not None:
             model.profile_parameters(self.config["profile_parameters"])
+        if self.config["reset_parameters"] is not None:
+            model.reset_parameters(self.config["reset_parameters"])
 
     def generate_asimov(self, ws:ROOT.RooWorkspace):
         n_asimov = len(self.actions['asimov'])

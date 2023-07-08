@@ -437,6 +437,7 @@ def get_stacked_hist_data(x:List[np.ndarray],
                                   clip_weight=clip_weight,
                                   xerr=xerr, yerr=yerr,
                                   error_option=error_option)
+        return hist_data
     else:
         stacked_hist_data = {
             "x": [],

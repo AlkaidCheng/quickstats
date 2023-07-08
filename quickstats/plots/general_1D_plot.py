@@ -70,6 +70,7 @@ class General1DPlot(AbstractPlot):
              xlabel:Optional[str]=None, ylabel:Optional[str]=None,
              ymin:Optional[float]=None, ymax:Optional[float]=None,
              xmin:Optional[float]=None, xmax:Optional[float]=None,
+             ypad:Optional[float]=0.3,
              logx:bool=False, logy:bool=False,
              draw_stats:bool=True):
         
@@ -131,6 +132,6 @@ class General1DPlot(AbstractPlot):
         ax.legend(handles, labels, **self.styles['legend'])
         
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
-        self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
+        self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
         
         return ax

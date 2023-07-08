@@ -8,6 +8,7 @@ import pandas as pd
 from quickstats.plots import AbstractPlot
 from quickstats.plots.template import create_transform
 from quickstats.utils.common_utils import combine_dict
+from quickstats.utils.string_utils import remove_neg_zero
 from quickstats.maths.interpolation import get_regular_meshgrid
 from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon
@@ -39,7 +40,9 @@ class Likelihood2DPlot(AbstractPlot):
             'linestyles': 'solid',
             'linewidths': 3
         },
-        'bestfit_label': "Best fit ({x:.2f}, {y:.2f})",
+        'legend_label': '{sigma_label}',
+        'bestfit_label': 'Best fit ({x:.2f}, {y:.2f})',
+        'polygon_label': "Nan NLL region",
         'cmap': 'GnBu',
         'interpolation': 'cubic',
         'num_grid_points': 500,
@@ -49,8 +52,7 @@ class Likelihood2DPlot(AbstractPlot):
             'hatch': '/',
             'alpha': 0.5,
             'color': 'gray'
-        },
-        'polygon_label': "Nan NLL region"
+        }
     }
     
     # qmu from https://pdg.lbl.gov/2018/reviews/rpp2018-rev-statistics.pdf#page=31
@@ -94,22 +96,17 @@ class Likelihood2DPlot(AbstractPlot):
 
     def __init__(self, data_map: Union[pd.DataFrame, Dict[str, pd.DataFrame]],
                  label_map: Optional[Dict] = None,
-                 styles_map: Optional[Dict] = None,
-                 config_map: Optional[Dict] = None,
-                 color_cycle=None,
                  styles: Optional[Union[Dict, str]] = None,
                  analysis_label_options: Optional[Dict] = None,
-                 config: Optional[Dict] = None):
+                 config: Optional[Dict] = None,
+                 config_map: Optional[Dict] = None):
 
         self.data_map = data_map
         self.label_map = label_map
-        self.styles_map = styles_map
-        self.config_map = config_map
+        self.config_map = combine_dict(config_map)
         self.highlight_data = []
-        self.contours = None
 
-        super().__init__(color_cycle=color_cycle,
-                         styles=styles,
+        super().__init__(styles=styles,
                          analysis_label_options=analysis_label_options,
                          config=config)
         
@@ -149,12 +146,13 @@ class Likelihood2DPlot(AbstractPlot):
     def draw_single_data(self, ax, data: pd.DataFrame,
                          xattrib: str, yattrib: str,
                          zattrib: str = 'qmu',
-                         styles: Optional[Dict] = None,
-                         clabel_size=None, show_colormesh=False,
+                         config: Optional[Dict] = None,
+                         clabel_size=None, draw_colormesh=False,
                          interval_format:str="one_two_three_sigma",
                          remove_nan_points_within_distance:Optional[float]=None,
                          shade_nan_points:bool=False):
-        config = combine_dict(self.config)
+        if config is None:
+            config = self.config
         sigma_levels = self.get_sigma_levels(interval_format=interval_format)
         sigma_values = [self.coverage_proba_data[level]['qmu'] for level in sigma_levels]
         sigma_labels = [self.coverage_proba_data[level]['label'] for level in sigma_levels]
@@ -189,7 +187,7 @@ class Likelihood2DPlot(AbstractPlot):
                     new_mask = np.array([shape.exterior.distance(Point(xy)) > d for xy in XY])
                     mask = np.logical_and(mask, new_mask.reshape(mask.shape))
                 Z[~mask] = np.nan
-        if show_colormesh:
+        if draw_colormesh:
             cmap = config['cmap']
             im = ax.pcolormesh(X, Y, Z, cmap=cmap, shading='auto')
             import matplotlib.pyplot as plt
@@ -197,26 +195,38 @@ class Likelihood2DPlot(AbstractPlot):
             self.cbar.set_label(**config['colorbar_label'])
             
         if sigma_values:
-            cp = ax.contour(X, Y, Z, levels=sigma_values, colors=sigma_colors,
-                            **config['contour_styles'])
+            if 'colors' not in config['contour_styles']:
+                cp = ax.contour(X, Y, Z, levels=sigma_values, colors=sigma_colors,
+                                **config['contour_styles'])
+            else:
+                cp = ax.contour(X, Y, Z, levels=sigma_values, **config['contour_styles'])
             if clabel_size is not None:
                 ax.clabel(cp, inline=True, fontsize=clabel_size)
                 
-        line_styles = self._get_line_styles(config['contour_styles'])
-        custom_handles = [Line2D([0], [0], color=color, label=label, **styles) \
-                          for color, label, styles in zip(sigma_colors, sigma_labels, line_styles)]
-        self.update_legend_handles(dict(zip(sigma_labels, custom_handles)))
-        self.legend_order.extend(sigma_labels)
+        contour_styles = self._get_contour_styles(config['contour_styles'])
+        labels = [config['legend_label'].format(sigma_label=sigma_label) for sigma_label in sigma_labels]
+        def line2d_kwargs(color, styles):
+            kwargs = combine_dict(styles)
+            if 'color' not in kwargs:
+                kwargs['color'] = color
+            return kwargs
+        custom_handles = [Line2D([0], [0], label=label,
+                                 **line2d_kwargs(color, styles))
+                          for color, label, styles in
+                          zip(sigma_colors, labels, contour_styles)]
+        self.update_legend_handles(dict(zip(labels, custom_handles)))
+        self.legend_order.extend(labels)
         
         if shade_nan_points and (len(nan_shapes) > 0):
             self.draw_shades(ax, nan_shapes)
             
         return custom_handles
     
-    def _get_line_styles(self, styles:Dict):
+    def _get_contour_styles(self, styles:Dict):
         style_key_map = {
             'linestyles': 'linestyle',
-            'linewidths': 'linewidth'
+            'linewidths': 'linewidth',
+            'colors'    : 'color'
         }
         new_styles = {new_name: styles[old_name] for old_name, new_name \
                       in style_key_map.items() if old_name in styles}
@@ -228,104 +238,93 @@ class Likelihood2DPlot(AbstractPlot):
                 sizes.append(1)
         if not sizes:
             return repeat({})
-        if not len(np.unique(sizes)) == 1:
-            raise ValueError('contour line styles have inconsistent sizes')
-        size = np.unique(sizes)[0]
+        sizes_not_one = [size for size in sizes if size != 1]
+        if not len(np.unique(sizes_not_one)) == 1:
+            raise ValueError('contour styles have inconsistent sizes')
+        size = np.max(sizes)
         if size == 1:
             return repeat(new_styles)
         list_styles = []
         for i in range(size):
-            styles_i = {key: value[i] for key, value in new_styles.items()}
+            styles_i = {key: value if sizes[j] == 1 else value[i]
+                        for j, (key, value) in enumerate(new_styles.items())}
             list_styles.append(styles_i)
         return list_styles
+    
+    def is_single_data(self):
+        return (None in self.data_map) and (len(self.data_map) == 1)    
+    
+    def resolve_target_configs(self, config_map:Optional[Dict]=None,
+                               targets:Optional[List[str]]=None):
+        if targets is None:
+            targets = [None] if self.is_single_data else list(self.data_map)
+        if config_map is None:
+            config_map = {}
+        target_configs = {}
+        for target in targets:
+            if target is None:
+                target_configs[target] = combine_dict(self.config)
+            else:
+                target_configs[target] = combine_dict(self.config, config_map.get(target))
+        return target_configs                
 
-    def draw(self, xattrib:str, yattrib:str, zattrib:str='qmu', xlabel: Optional[str] = "",
-             ylabel: Optional[str] = "", zlabel: Optional[str] = "$-2\Delta ln(L)$",
+    def draw(self, xattrib:str, yattrib:str, zattrib:str='qmu',
+             targets:Optional[List[str]]=None,
+             xlabel: Optional[str] = "", ylabel: Optional[str] = "",
+             zlabel: Optional[str] = "$-2\Delta ln(L)$",
              ymax:Optional[float]=None, ymin:Optional[float]=None,
              xmin:Optional[float]=None, xmax:Optional[float]=None,
              clabel_size=None, draw_sm_line: bool = False, draw_bestfit:bool=True,
-             show_colormesh=False, show_legend=True,
+             draw_colormesh=False, draw_legend=True,
              interval_format:str="one_two_three_sigma",
              remove_nan_points_within_distance:Optional[float]=None,
              shade_nan_points:bool=False):
+        
         self.reset_legend_data()
         ax = self.draw_frame()
-        self.contours = {'keys': [], 'contours': [], 'levels': []}
-        if isinstance(self.data_map, pd.DataFrame):
-            self.draw_single_data(ax, self.data_map, xattrib=xattrib, yattrib=yattrib,
-                                  zattrib=zattrib, styles=self.styles_map,
-                                  clabel_size=clabel_size, show_colormesh=show_colormesh,
+        
+        target_configs = self.resolve_target_configs(self.config_map, targets=targets)
+        highlight_index = 0
+        for target, config in target_configs.items():
+            if (target is None):
+                data = self.data_map
+            else:
+                if target not in self.data_map:
+                    raise RuntimeError(f'no input data for the target "{target}" is found')
+                data = self.data_map[target]
+                
+            self.draw_single_data(ax, data, xattrib=xattrib, yattrib=yattrib,
+                                  zattrib=zattrib, config=config,
+                                  clabel_size=clabel_size, draw_colormesh=draw_colormesh,
                                   interval_format=interval_format,
                                   remove_nan_points_within_distance=remove_nan_points_within_distance,
                                   shade_nan_points=shade_nan_points)
-        else:
-            raise ValueError("invalid data format")
-            
-        """
-        elif isinstance(self.data_map, dict):
-            if self.styles_map is None:
-                styles_map = {k: None for k in self.data_map}
-            else:
-                styles_map = self.styles_map
-            if self.label_map is None:
-                label_map = {k: k for k in self.data_map}
-            else:
-                label_map = self.label_map
-            if self.config_map is None:
-                config_map = {k: k for k in self.data_map}
-            else:
-                config_map = self.config_map
-                
-            for key in self.data_map:
-                self.contours['keys'].append(key)
-                data = self.data_map[key]
-                styles = styles_map.get(key, None)
-                label = label_map.get(key, "")
-                config = config_map.get(key, None)
-                config = combine_dict(self.CONFIG, config)
-                handle = self.draw_single_data(ax, data,
-                                               xattrib=xattrib,
-                                               yattrib=yattrib,
-                                               zattrib=zattrib,
-                                               styles=styles,
-                                               config=config,
-                                               show_colormesh=show_colormesh)
-                         
-        """
-        
-        highlight_index = 0
-        
-        if draw_bestfit and isinstance(self.data_map, pd.DataFrame):
-            data = self.data_map.query(f'{zattrib} >= 0')
-            bestfit_idx = np.argmin(data[zattrib].values)
-            bestfit_x   = data.iloc[bestfit_idx][xattrib]
-            bestfit_y   = data.iloc[bestfit_idx][yattrib]
-            highlight_data = {
-                'x': bestfit_x,
-                'y': bestfit_y,
-                'label': self.config["bestfit_label"].format(x=bestfit_x, y=bestfit_y),
-                'styles': self.config["bestfit_styles"]
-            }
-            self.draw_highlight(ax, highlight_data, highlight_index)
-            highlight_index += 1
+            if draw_bestfit:
+                valid_data = data.query(f'{zattrib} >= 0')
+                bestfit_idx = np.argmin(valid_data[zattrib].values)
+                bestfit_x   = valid_data.iloc[bestfit_idx][xattrib]
+                bestfit_y   = valid_data.iloc[bestfit_idx][yattrib]
+                label = remove_neg_zero(config["bestfit_label"].format(x=bestfit_x, y=bestfit_y))
+                self.draw_highlight(ax, bestfit_x, bestfit_y, label=label,
+                                    styles=config['bestfit_styles'],
+                                    index=highlight_index)
+                highlight_index += 1
         
         if self.highlight_data is not None:
-            for i, h in enumerate(self.highlight_data):
-                self.draw_highlight(ax, h, highlight_index + i)
+            for i, options in enumerate(self.highlight_data):
+                self.draw_highlight(ax, **options,
+                                    index=highlight_index + i)
 
         if draw_sm_line:
-            sm_line_styles = self.config['sm_line_styles']
-            sm_values = self.config['sm_values']
-            transform = create_transform(
-                transform_y="axis", transform_x="data")
-            ax.vlines(sm_values[0], ymin=0, ymax=1, zorder=0, transform=transform,
+            sm_x, sm_y = self.config['sm_values']
+            transform = create_transform(transform_x="data", transform_y="axis")
+            ax.vlines(sm_x, ymin=0, ymax=1, zorder=0, transform=transform,
                       **sm_line_styles)
-            transform = create_transform(
-                transform_x="axis", transform_y="data")
-            ax.hlines(sm_values[1], xmin=0, xmax=1, zorder=0, transform=transform,
-                      **sm_line_styles)
+            transform = create_transform(transform_x="axis", transform_y="data")
+            ax.hlines(sm_y, xmin=0, xmax=1, zorder=0, transform=transform,
+                      **self.config['sm_line_styles'])
 
-        if show_legend:
+        if draw_legend:
             handles, labels = self.get_legend_handles_labels()
             ax.legend(handles, labels, **self.styles['legend'])
 
@@ -334,11 +333,12 @@ class Likelihood2DPlot(AbstractPlot):
 
         return ax
 
-    def draw_highlight(self, ax, data, index=0):
-        styles = data['styles']
+    def draw_highlight(self, ax, x, y, label:str,
+                       styles:Optional[Dict]=None,
+                       index:int=0):
         if styles is None:
             styles = self.config['highlight_styles']
-        handle = ax.plot(data['x'], data['y'], label=data['label'], **styles)
+        handle = ax.plot(x, y, label=label, **styles)
         self.update_legend_handles({f'highlight_{index}': handle[0]})
         self.legend_order.append(f'highlight_{index}')
 

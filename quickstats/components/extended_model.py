@@ -358,6 +358,9 @@ class ExtendedModel(AbstractObject):
     def profile_parameters(self, param_setup_expr:Optional[str]=None, source:Optional["ROOT.RooArgSet"]=None):
         return self.set_parameters_with_expression(param_setup_expr, source, mode=SetValueMode.FREE)
     
+    def reset_parameters(self, param_setup_expr:Optional[str]=None, source:Optional["ROOT.RooArgSet"]=None):
+        return self.set_parameters_with_expression(param_setup_expr, source, mode=SetValueMode.UNCHANGED)
+    
     @semistaticmethod
     def _parse_param_setup(self, source:"ROOT.RooArgSet",
                            param_setup:Optional[Union[float, Dict, Sequence]]=None,

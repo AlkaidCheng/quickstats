@@ -182,16 +182,16 @@ def set_scripts_path(scripts_path, undo=False):
         sys.path.insert(0, scripts_path)
         os.environ["PYTHONPATH"] = scripts_path + ":" + os.environ.get("PYTHONPATH", "")
         
-def is_valid_file(fname:str):
-    if not fname:
+def is_valid_file(filename:str):
+    if not filename:
         return False
-    if not os.path.exists(fname):
+    if not os.path.exists(filename):
         return False
-    ext = os.path.splitext(fname)[-1]
+    ext = os.path.splitext(filename)[-1]
     if ext == ".root":
         from quickstats.utils.root_utils import is_corrupt
-        return not is_corrupt(fname)
-    return (os.path.isfile(fname)) and (os.path.getsize(fname) > 0)
+        return not is_corrupt(filename)
+    return (os.path.isfile(filename)) and (os.path.getsize(filename) > 0)
 
 def remove_list_duplicates(seq:List, keep_order:bool=True):
     if keep_order:

@@ -86,17 +86,17 @@ class RooProcessor(AbstractObject):
         self.rdf_frames = {}
         self.rdf = None
         
-    def _get_all_files(self, filename:Union[List[str], str]):
+    def _get_all_files(self, filenames:Union[List[str], str]):
         all_files = []
         if isinstance(filename, str):
             filename = [filename]
         if not isinstance(filename, list):
             raise ValueError("filename must be either string or list of strings")
-        for fname in filename:
-            if os.path.isdir(fname):
-                all_files += glob.glob(os.path.join(fname, "*.root"))
+        for filename in filenames:
+            if os.path.isdir(filename):
+                all_files += glob.glob(os.path.join(filename, "*.root"))
             else:
-                all_files += glob.glob(fname)
+                all_files += glob.glob(filename)
         if not all_files:
             raise FileNotFoundError(f'file "{filename}" does not exist')
         PathManager.check_files(all_files)
@@ -151,9 +151,9 @@ class RooProcessor(AbstractObject):
         if self.treename is None:
             raise RuntimeError("tree name is undefined")
     
-    def run(self, filename:Union[List[str], str]):
+    def run(self, filenames:Union[List[str], str]):
         self.sanity_check()
-        all_files = self._get_all_files(filename)
+        all_files = self._get_all_files(filenames)
         if len(all_files) == 0:
             self.stdout.info(f'No files to be processed. Skipped.')
             return None

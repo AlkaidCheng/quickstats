@@ -132,10 +132,16 @@ class Likelihood1DPlot(General1DPlot):
         dp         = styles['decimal_place']
         dy         = styles['dy']
         sigma_text = styles['sigma_text']
+        # do not draw when no intervals available
+        if all(len(intervals) == 0 for intervals in sigma_intervals.values()):
+            return None
         ax.annotate(styles['main_text'], loc, xycoords='axes fraction', **self.styles['annotation'])
         for i, (sigma_level, sigma_label) in enumerate(zip(sigma_levels, sigma_labels)):
             sigma_interval = sigma_intervals[sigma_level]
+            if len(sigma_interval) == 0:
+                continue
             interval_str = r" \cup ".join([f"[{lo:.{dp}f}, {hi:.{dp}f}]" for (lo, hi) in sigma_interval])
+            interval_str = interval_str.replace('-inf', r'N.A.').replace('inf', 'N.A.')
             text = sigma_text.format(sigma_label=sigma_label,
                                      xlabel=xlabel,
                                      intervals=interval_str)
@@ -174,15 +180,15 @@ class Likelihood1DPlot(General1DPlot):
         
         if draw_sigma_intervals:
             if isinstance(self.data_map, pd.DataFrame):
-                x = self.data_map[xattrib]
-                y = self.data_map[yattrib]
+                x = self.data_map[xattrib].values
+                y = self.data_map[yattrib].values
             elif isinstance(self.data_map, dict):
                 if not isinstance(draw_sigma_intervals, str):
                     raise RuntimeError("name of the target likelihood curve must be specified "
                                        "when drawing sigma intervals")
                 target = draw_sigma_intervals
-                x = self.data_map[target][xattrib]
-                y = self.data_map[target][yattrib]
+                x = self.data_map[target][xattrib].values
+                y = self.data_map[target][yattrib].values
             else:
                 raise ValueError("invalid data format")
             self.draw_sigma_intervals(ax, x, y, xlabel=xlabel, interval_format=interval_format)

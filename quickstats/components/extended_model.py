@@ -58,13 +58,13 @@ class ExtendedModel(AbstractObject):
         WSArgument.FUNCTION: kClassName|kName|kArgs
     }
     
-    def __init__(self, fname:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None,
+    def __init__(self, filename:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None,
                  data_name:Optional[str]="combData", snapshot_name:Optional[Union[List[str], str]]=None,
                  binned_likelihood:bool=True, tag_as_measurement:Optional[str]=None,
                  fix_cache:bool=True, fix_multi:bool=True, interpolation_code:int=-1,
                  load_extension:bool=True, minimizer_cls=None, verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
-        self.fname = fname
+        self.filename = filename
         self.ws_name = ws_name
         self.mc_name = mc_name
         self.data_name = data_name
@@ -198,27 +198,27 @@ class ExtendedModel(AbstractObject):
                 self.stdout.warning(f'Failed to load snapshot "{snapshot_name}"')
             
     def initialize(self):
-        if isinstance(self.fname, str):
-            if not os.path.exists(self.fname):
-                raise FileNotFoundError(f'workspace file "{self.fname}" does not exist')
-            self.stdout.info(f'Opening file "{self.fname}"')
-            file = ROOT.TFile(self.fname) 
+        if isinstance(self.filename, str):
+            if not os.path.exists(self.filename):
+                raise FileNotFoundError(f'workspace file "{self.filename}" does not exist')
+            self.stdout.info(f'Opening file "{self.filename}"')
+            file = ROOT.TFile(self.filename) 
             if (not file):
-                raise RuntimeError(f"Something went wrong while loading the root file: {self.fname}")
+                raise RuntimeError(f"Something went wrong while loading the root file: {self.filename}")
             # load workspace
             if self.ws_name is None:
                 ws_names = [i.GetName() for i in file.GetListOfKeys() if i.GetClassName() == 'RooWorkspace']
                 if not ws_names:
-                    raise RuntimeError(f"No workspaces found in the root file: {self.fname}")
+                    raise RuntimeError(f"No workspaces found in the root file: {self.filename}")
                 if len(ws_names) > 1:
                     self.stdout.warning("Found multiple workspace instances from the root file: "
-                                        f"{self.fname}. Available workspaces are \"{','.join(ws_names)}\". "
+                                        f"{self.filename}. Available workspaces are \"{','.join(ws_names)}\". "
                                         f"Will choose the first one by default")
                 self.ws_name = ws_names[0]
             ws = file.Get(self.ws_name)
-        elif isinstance(self.fname, ROOT.RooWorkspace):
+        elif isinstance(self.filename, ROOT.RooWorkspace):
             file = None
-            ws = self.fname
+            ws = self.filename
         if not ws:
             raise RuntimeError(f'failed to load workspace "{self.ws_name}"')
         self.ws_name = ws.GetName()
@@ -1331,20 +1331,20 @@ class ExtendedModel(AbstractObject):
             self.workspace.writeToFile(filename, recreate)
     
     @semistaticmethod
-    def load_ws(self, fname:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None):
-        if not os.path.exists(fname):
-            raise FileNotFoundError(f'workspace file {fname} does not exist')
-        file = ROOT.TFile(fname)
+    def load_ws(self, filename:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None):
+        if not os.path.exists(filename):
+            raise FileNotFoundError(f'workspace file {filename} does not exist')
+        file = ROOT.TFile(filename)
         if (not file):
-            raise RuntimeError(f"Something went wrong while loading the root file: {fname}")        
+            raise RuntimeError(f"Something went wrong while loading the root file: {filename}")        
         # load workspace
         if ws_name is None:
             ws_names = [i.GetName() for i in file.GetListOfKeys() if i.GetClassName() == 'RooWorkspace']
             if not ws_names:
-                raise RuntimeError(f"No workspaces found in the root file: {fname}")
+                raise RuntimeError(f"No workspaces found in the root file: {filename}")
             if len(ws_names) > 1:
                 self.stdout.warning("Found multiple workspace instances from the root file: {}. Available workspaces"
-                      " are \"{}\". Will choose the first one by default".format(fname, ','.join(ws_names)))
+                      " are \"{}\". Will choose the first one by default".format(filename, ','.join(ws_names)))
             ws_name = ws_names[0]
         ws = file.Get(ws_name)
         if not ws:

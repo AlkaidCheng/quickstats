@@ -477,11 +477,11 @@ class NTupleProcessTool(ConfigurableObject):
                            syst_names=syst_names,
                            subdirs=subdirs)
     
-    def _merge_samples_with_hadd(self, fnames:List[str], outname:str):
-        for fname in fnames:
-            if not os.path.exists(fname):
-                raise FileNotFoundError(f'missing ntuple file "{fname}"')
-        hadd_cmd = "hadd -f {} {}".format(outname, " ".join(fnames))
+    def _merge_samples_with_hadd(self, filenames:List[str], outname:str):
+        for filename in filenames:
+            if not os.path.exists(filename):
+                raise FileNotFoundError(f'missing ntuple file "{filename}"')
+        hadd_cmd = "hadd -f {} {}".format(outname, " ".join(filenames))
         os.system(hadd_cmd)
             
     def merge_cutflows(self, samples:Optional[List[str]]=None, subdirs:Optional[List[str]]=None):
@@ -542,23 +542,23 @@ class NTupleProcessTool(ConfigurableObject):
             efficiency.append(100 * (weight_values[i] / weight_values[last_idx][0]))
         return efficiency, cumul_efficiency
     
-    def _merge_cutflow_data(self, fnames:List[str], outname:str):
+    def _merge_cutflow_data(self, filenames:List[str], outname:str):
         import pandas as pd
         merged_df = None
-        for fname in fnames:
-            if isinstance(fname, (list, tuple)):
+        for filename in filenames:
+            if isinstance(filename, (list, tuple)):
                 # first file contains cutflow information
                 # second file contains weight information                
-                assert len(fname) == 2
-                cutflow_fname = fname[0]
-                weight_fname = fname[1]
+                assert len(filename) == 2
+                cutflow_filename = filename[0]
+                weight_filename = filename[1]
             else:
-                cutflow_fname = fname
-                weight_fname = None
-            if not os.path.exists(cutflow_fname):
-                raise FileNotFoundError(f'missing cutflow file "{cutflow_fname}"')
-            cutflow_df = pd.read_csv(cutflow_fname)
-            cutflow_df, yield_values = self._process_exported_data(cutflow_df, weight_fname)
+                cutflow_filename = filename
+                weight_filename = None
+            if not os.path.exists(cutflow_filename):
+                raise FileNotFoundError(f'missing cutflow file "{cutflow_filename}"')
+            cutflow_df = pd.read_csv(cutflow_filename)
+            cutflow_df, yield_values = self._process_exported_data(cutflow_df, weight_filename)
             if merged_df is None:
                 merged_df = cutflow_df.copy()
                 if yield_values is not None:
@@ -569,7 +569,7 @@ class NTupleProcessTool(ConfigurableObject):
                 if 'yield' in merged_df:
                     if yield_values is None:
                         raise RuntimeError(f'missing weight file that is in association with the '
-                                           f'cutflow file "{cutflow_fname}"')
+                                           f'cutflow file "{cutflow_filename}"')
                     merged_df['yield'] += yield_values
         efficiency, cumul_efficiency = self._get_efficiency_values(merged_df, 'pass')
         merged_df['efficiency'] = efficiency

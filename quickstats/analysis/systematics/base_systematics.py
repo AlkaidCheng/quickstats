@@ -570,9 +570,9 @@ class BaseSystematics(ConfigurableObject):
             return self.dataframe[self.dataframe[(syst_type, 'prune_status')] == 0]
         return self.dataframe
     
-    def save_simplified_data(self, fname):
+    def save_simplified_data(self, filename:str):
         data = self.get_simplified_data()
-        with open(fname, 'w') as f:
+        with open(filename, 'w') as f:
             json.dump(data, f, indent=2)
     
     @staticmethod

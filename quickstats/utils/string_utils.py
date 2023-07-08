@@ -37,3 +37,6 @@ def remove_whitespace(string:str):
 
 def remove_newline(string:str):
     return string.translate(newline_trans)
+
+def remove_neg_zero(string:str):
+    return re.sub(r'(?![\w\d])-(0.[0]+)(?![\w\d])', r'\1', string)

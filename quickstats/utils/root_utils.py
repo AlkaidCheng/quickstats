@@ -306,7 +306,7 @@ def merge_root_files(source_files:Union[str, List[str]], target_file:str, treena
             columns = set([str(i) for i in rdf.GetColumnNames()])
             all_columns.update(columns)
             column_map[rfile] = columns
-        for fname, columns in column_map.items():
+        for rfile, columns in column_map.items():
             if columns != all_columns:
                 missing_columns = list(all_columns - columns)
                 stdout.warning(f"The root file \"{rfile}\" is missing the following column(s): "

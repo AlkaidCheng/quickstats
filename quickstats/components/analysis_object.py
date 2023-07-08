@@ -34,7 +34,7 @@ class AnalysisObject(AbstractObject):
             self.minimizer_cls = minimizer_cls
         if filename is not None:
             model_options = {
-                "fname"             : filename,
+                "filename"          : filename,
                 "ws_name"           : ws_name,
                 "mc_name"           : mc_name,
                 "data_name"         : data_name,

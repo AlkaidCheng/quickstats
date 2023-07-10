@@ -281,7 +281,28 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             ylim[0] = np.min(y)
         if ylim[1] < np.max(y):
             ylim[1] = np.max(y)
-        ax.set_ylim(ylim)      
+        ax.set_ylim(ylim)
+        
+    def get_theory_scale(self, df:Optional[pd.DataFrame]=None,
+                         iloc:Optional[List[int]]=None, target:Optional[str]=None):
+        if df is None:
+            df = self.get_target_df(iloc=iloc, target=target)
+        nbenchmark = len(df.index)
+        nlevel = df.index.nlevels 
+        values = np.array(sum(df.index.values, ())).reshape(nbenchmark, nlevel).T
+        theory_scale = self.get_theory_prediction(*values)[-3]
+        df_theory = df.drop(columns=df.columns)
+        df_theory['theory_scale'] = theory_scale
+        return df_theory
+    
+    def get_target_df(self, iloc:Optional[List[int]]=None, target:Optional[str]=None):
+        if target is None:
+            df = self.data.copy()
+        else:
+            df = self.alt_data[target].copy()
+        if iloc is not None:
+            df = df[iloc]
+        return df
     
     def draw(self, iloc:Optional[List[int]]=None, xticklabels:Optional[List[str]]=None,
              logy:bool=False, xlabel:str="", ylabel:str="", ylim=None,
@@ -297,8 +318,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         nbenchmark = None
         for target in targets:
             target_kwargs[target] = {}
+            df = self.get_target_df(iloc=iloc, target=target)
             if target is None:
-                df = self.data.copy()
                 target_kwargs[target]['color_pallete'] = self.color_pallete
                 target_kwargs[target]['labels'] = self.labels
                 target_kwargs[target]['custom_styles'] = self.custom_styles
@@ -307,7 +328,6 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                 target_kwargs[target]['draw_errorband'] = draw_errorband
                 target_scale_theory = scale_theory
             else:
-                df = self.alt_data[target].copy()
                 draw_options = alt_draw_options[target]
                 target_kwargs[target]['color_pallete'] = self.alt_color_pallete[target]
                 target_kwargs[target]['labels'] = self.alt_labels[target]
@@ -316,17 +336,13 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                 target_kwargs[target]['draw_observed'] = draw_options.get('draw_observed', draw_observed)
                 target_kwargs[target]['draw_errorband'] = draw_options.get('draw_errorband', draw_errorband)
                 target_scale_theory = draw_options.get('scale_theory', scale_theory)
-            if iloc is not None:
-                df = df[iloc]
             if nbenchmark is None:
                 nbenchmark = len(df.index)
             elif len(df.index) != nbenchmark:
                 RuntimeError(f'main and alternative data ("{target}") have different number of benchmark points')
             if target_scale_theory:
-                nlevel = df.index.nlevels 
-                values = np.array(sum(df.index.values, ())).reshape(nbenchmark, nlevel).T
-                scale_factor = self.get_theory_prediction(*values)[-3]
-                df['scale'] = scale_factor
+                df_theory = self.get_theory_scale(df=df)
+                df.loc[df_theory.index, ['scale']] = df_theory['theory_scale']
                 cols = ['-2', '-1', '0', '1', '2', 'obs']
                 df.loc[:, cols] = df.loc[:, cols].multiply(df.loc[:, 'scale'], axis="index")
             target_kwargs[target]['data'] = df

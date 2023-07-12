@@ -88,9 +88,9 @@ class RooProcessor(AbstractObject):
         
     def _get_all_files(self, filenames:Union[List[str], str]):
         all_files = []
-        if isinstance(filename, str):
-            filename = [filename]
-        if not isinstance(filename, list):
+        if isinstance(filenames, str):
+            filenames = [filenames]
+        if not isinstance(filenames, list):
             raise ValueError("filename must be either string or list of strings")
         for filename in filenames:
             if os.path.isdir(filename):

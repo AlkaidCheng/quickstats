@@ -53,21 +53,34 @@ class Likelihood(AnalysisObject):
                 # ndof = 1 case
                 poi_name = list(poi_val)[0]
                 x0 = poi_val[poi_name]
-                significance = math.sqrt(qmu)
+                sign = np.sign(uncond_fit_result['muhat'][poi_name])
+                significance = sign * math.sqrt(qmu)
                 pvalue = 1 - ROOT.Math.normal_cdf(significance, 1, x0)
+                if sign < 0:
+                    significance_capped = 0
+                    pvalue_capped = 0.5
+                else:
+                    significance_capped = significance
+                    pvalue_capped = pvalue
             else:
                 x0 = list(set(poi_val.values()))
                 if len(x0) > 1:
-                    combined_fit_result['significance'] = None
-                    combined_fit_result['pvalue'] = None
+                    pvalue = None
+                    significance = None
                 else:
                     pvalue = ROOT.Math.chisquared_cdf_c(qmu, ndof, x0[0])
                     significance = ROOT.RooStats.PValueToSignificance(pvalue)
+                pvalue_capped = pvalue
+                significance_capped = significance
             combined_fit_result['significance'] = significance
             combined_fit_result['pvalue'] = pvalue
+            combined_fit_result['significance_capped'] = significance_capped
+            combined_fit_result['pvalue_capped'] = pvalue_capped
         else:
             combined_fit_result['significance'] = None
             combined_fit_result['pvalue'] = None
+            combined_fit_result['significance_capped'] = None
+            combined_fit_result['pvalue_capped'] = None
         return combined_fit_result
         
     def nll_fit(self, poi_val:Optional[Union[Dict[str, float], float]]=None,
@@ -233,33 +246,8 @@ class Likelihood(AnalysisObject):
             }
             
         if mode == FitMode.HYBRID:
-            pnll = nll_cond - nll_uncond
-            qmu  = 2*pnll
-            self.stdout.info("PNLL = ".rjust(15) + "{:.5f}".format(nll_cond - nll_uncond), bare=True)
-            fit_result['pnll'] = pnll
-            fit_result['qmu']  = qmu
-            
-            if (qmu >= 0):
-                ndof = len(pois)
-                if ndof == 1:
-                    # ndof = 1 case
-                    poi_name = pois.first().GetName()
-                    x0 = poi_val[poi_name]
-                    significance = math.sqrt(qmu)
-                    pvalue = 1 - ROOT.Math.normal_cdf(significance, 1, x0)
-                else:
-                    x0 = list(set(poi_val.values()))
-                    if len(x0) > 1:
-                        fit_result['significance'] = None
-                        fit_result['pvalue'] = None
-                    else:
-                        pvalue = ROOT.Math.chisquared_cdf_c(qmu, ndof, x0[0])
-                        significance = ROOT.RooStats.PValueToSignificance(pvalue)
-                fit_result['significance'] = significance
-                fit_result['pvalue'] = pvalue
-            else:
-                fit_result['significance'] = None
-                fit_result['pvalue'] = None
+            hybrid_result = self.get_combined_fit_result(fit_result['uncond_fit'], fit_result['cond_fit'])
+            fit_result.update(hybrid_result)
                 
         if mode != FitMode.NOMINAL:
             self.stdout.info("time = ".rjust(15) + \

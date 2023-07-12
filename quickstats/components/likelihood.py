@@ -56,12 +56,6 @@ class Likelihood(AnalysisObject):
                 sign = np.sign(uncond_fit_result['muhat'][poi_name])
                 significance = sign * math.sqrt(qmu)
                 pvalue = 1 - ROOT.Math.normal_cdf(significance, 1, x0)
-                if sign < 0:
-                    significance_capped = 0
-                    pvalue_capped = 0.5
-                else:
-                    significance_capped = significance
-                    pvalue_capped = pvalue
             else:
                 x0 = list(set(poi_val.values()))
                 if len(x0) > 1:
@@ -70,17 +64,11 @@ class Likelihood(AnalysisObject):
                 else:
                     pvalue = ROOT.Math.chisquared_cdf_c(qmu, ndof, x0[0])
                     significance = ROOT.RooStats.PValueToSignificance(pvalue)
-                pvalue_capped = pvalue
-                significance_capped = significance
             combined_fit_result['significance'] = significance
             combined_fit_result['pvalue'] = pvalue
-            combined_fit_result['significance_capped'] = significance_capped
-            combined_fit_result['pvalue_capped'] = pvalue_capped
         else:
             combined_fit_result['significance'] = None
             combined_fit_result['pvalue'] = None
-            combined_fit_result['significance_capped'] = None
-            combined_fit_result['pvalue_capped'] = None
         return combined_fit_result
         
     def nll_fit(self, poi_val:Optional[Union[Dict[str, float], float]]=None,

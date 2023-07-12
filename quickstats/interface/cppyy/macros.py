@@ -184,43 +184,44 @@ SUPPLEMENTARY_CPP_MACROS = \
                         m_bst_ntree_limit = 0;
                 }
                 
-                std::vector<float> getWeightsFromDMatrix(std::vector<float> &vars, const int &size=1){
+                std::vector<float> getWeightsFromDMatrix(std::vector<float> &vars, const int &size=1, int option_mask=0){
                     const int nvars = vars.size();
-                    std::vector<float> weights = getWeightsFromDMatrix(vars.data(), nvars, size);
+                    std::vector<float> weights = getWeightsFromDMatrix(vars.data(), nvars, size, option_mask);
                     return weights;
                 }
                 
-                std::vector<float> getWeightsFromDMatrix(float* vars, const int nvars, const int &size=1){
+                std::vector<float> getWeightsFromDMatrix(float* vars, const int nvars, const int &size=1, int option_mask=0){
                     DMatrixHandle dmat;
                     XGDMatrixCreateFromMat(vars, size, nvars, -1, &dmat);
                     bst_ulong out_len;
                     const float *f;
-                    XGBoosterPredict(*m_booster.get(), dmat, 0, m_bst_ntree_limit, 0, &out_len, &f);
+                    XGBoosterPredict(*m_booster.get(), dmat, option_mask, m_bst_ntree_limit, 0, &out_len, &f);
                     XGDMatrixFree(dmat);
                     std::vector<float> weights(size);
                     weights.assign(f, f + size);
                     return weights;
                 }
                 
-                std::vector<float> getWeightsFromDense(std::vector<float> &vars, const int &size=1){
+                std::vector<float> getWeightsFromDense(std::vector<float> &vars, const int &size=1, int option_mask=0){
                     const int nvars = vars.size();
-                    std::vector<float> weights = getWeightsFromDense(vars.data(), nvars, size);
+                    std::vector<float> weights = getWeightsFromDense(vars.data(), nvars, size, option_mask);
                     return weights;
                 }
 
-                std::vector<float> getWeightsFromDense(float* vars, const int nvars, const int &size=1){
+                std::vector<float> getWeightsFromDense(float* vars, const int nvars, const int &size=1, int option_mask=0){
                     const char str_format[] = "{\\"data\\": [%lu, true], \\"shape\\": [%lu, %lu], "
                                               "\\"typestr\\": \\"<f4\\", \\"version\\": 3}";
-                    const char config[] = "{\\"type\\": 0, \\"training\\": false, \\"iteration_begin\\": 0, "
-                                          "\\"iteration_end\\": 0, \\"strict_shape\\": true, \\"cache_id\\": 0"
-                                          ", \\"missing\\": NaN}";
+                    std::string config = (std::string)("{\\"type\\": " + std::to_string(option_mask) + 
+                                                       ", \\"training\\": false, \\"iteration_begin\\": 0,"
+                                                       "\\"iteration_end\\": 0, \\"strict_shape\\": true,"
+                                                       "\\"cache_id\\": 0, \\"missing\\": NaN}");
                     char array_interface[256];
                     memset(array_interface, '\\0', sizeof(array_interface));
                     sprintf(array_interface, str_format, (size_t) vars, (size_t)size, (size_t)nvars);
                     const float *f;
                     bst_ulong out_len;
                     uint64_t const *out_shape;
-                    XGBoosterPredictFromDense(*m_booster.get(), array_interface, config, NULL,
+                    XGBoosterPredictFromDense(*m_booster.get(), array_interface, config.c_str(), NULL,
                                               &out_shape, &out_len, &f);
                     std::vector<float> weights(size);
                     weights.assign(f, f + size);

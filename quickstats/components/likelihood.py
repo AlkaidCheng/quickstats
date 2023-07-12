@@ -53,8 +53,11 @@ class Likelihood(AnalysisObject):
                 # ndof = 1 case
                 poi_name = list(poi_val)[0]
                 x0 = poi_val[poi_name]
-                sign = np.sign(uncond_fit_result['muhat'][poi_name])
-                significance = sign * math.sqrt(qmu)
+                if x0 == 0:
+                    sign = np.sign(uncond_fit_result['muhat'][poi_name])
+                    significance = sign * math.sqrt(qmu)
+                else:
+                    significance = math.sqrt(qmu)
                 pvalue = 1 - ROOT.Math.normal_cdf(significance, 1, x0)
             else:
                 x0 = list(set(poi_val.values()))

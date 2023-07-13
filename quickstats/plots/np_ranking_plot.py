@@ -586,11 +586,13 @@ class NPRankingPlot(AbstractObject):
              sigma_lines:bool=True, shade:bool=True, correlation:bool=True, onesided:bool=True, relative:bool=False,
              theta_max:float=2, padding:int=7, height:float=1, spacing:float=0, display_poi:str=r"$\mu$", 
              extra_text:str=None, elumi_label:bool=True, ranking_label:bool=True, energy:str=r"13 TeV", 
-             lumi:str=r"139 fb$^{-1}$",
+             lumi:str=r"139 fb$^{-1}$", label_fontsize:Optional[float]=None,
              status:str='int', n_rank=None, rank_per_plot=20, combine_pdf=True, threshold=0, ranking=True, 
              fix_axis_scale=True, outdir="ranking_plots", outname:str='ranking', style:Union[str, Dict]=DEFAULT_STYLE):
         if isinstance(style, str):
             style = self.parse_style(style)
+        if label_fontsize is not None:
+            style['label']['fontsize'] = label_fontsize
         if self.data is None:
             raise ValueError("no data to process")
         has_impact = any('impact' in i for i in self.data)

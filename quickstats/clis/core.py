@@ -143,6 +143,8 @@ def run_pulls(**kwargs):
               help='NP column height')
 @click.option('-s', '--spacing', type=float, default=0., show_default=True,
               help='Spacing between impact box')
+@click.option('--label-fontsize', type=float, default=20., show_default=True,
+              help='Fontsize of analysis label text')
 @click.option('-d', '--display_poi', default=r"$\mu$", show_default=True,
               help='POI name to be shown in the plot')
 @click.option('-t', '--extra_text', default=None, help='Extra texts below the ATLAS label. '+\

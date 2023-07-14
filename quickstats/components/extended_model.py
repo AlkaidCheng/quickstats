@@ -2016,16 +2016,18 @@ class ExtendedModel(AbstractObject):
         from quickstats.utils.roofit_utils import get_poisson_pdf_attributes
         return get_poisson_pdf_attributes(constr_pdfs, fmt=fmt)
     
-    
-    def get_category_expected_events_over_range(self, category:str, range:List[float],
-                                                normalize:bool=False):
+    def get_category_pdf(self, category:str):
         pdf_cat = self.pdf.getPdf(category)
         if not pdf_cat:
             raise RuntimeError(f'{category} is not a valid category in the workspace')
+        return pdf_cat
+        
+    def get_category_expected_events_over_range(self, category:str, range:List[float],
+                                                normalize:bool=False):
+        pdf_cat = self.get_category_pdf(category)
         rmin, rmax = get_rmin_rmax(range)
         expected_events = RooAbsPdf.get_expected_events_over_range(pdf_cat, self.observables,
-                                                                   rmin, rmax,
-                                                                   normalize=normalize)
+                                                                   rmin, rmax, normalize=normalize)
         return expected_events
     
     def load_snapshots(self, snapshot_names:List[str]):

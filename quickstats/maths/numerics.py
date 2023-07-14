@@ -1,4 +1,4 @@
-from typing import Union, Any, List, Dict, Optional
+from typing import Union, Any, List, Dict, Optional, Tuple
 from fractions import Fraction
 
 import numpy as np
@@ -161,6 +161,17 @@ def get_proper_ranges(ranges:Union[List[float], List[List[float]]],
         if not np.all(np.diff(ranges.flatten()) >= 0):
             raise ValueError("found overlap ranges")
     return ranges
+
+def get_rmin_rmax(range:Tuple[float], require_finite:bool=True):
+    try:
+        rmin, rmax = range
+    except:
+        raise RuntimeError('range must be convertible to a 2-tuple of the form (rmin, rmax)')
+    if rmin > rmax:
+        raise ValueError('max range must be larger than min range')
+    if require_finite and (not (np.isfinite(rmin) and np.isfinite(rmax))):
+        raise ValueError(f'supplied range of [{rmin}, {rmax}] is not finite')
+    return rmin, rmax
 
 def get_batch_slice_indices(totalsize:int, batchsize:int):
     assert (totalsize > 0) and (batchsize > 0)

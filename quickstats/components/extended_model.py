@@ -188,15 +188,7 @@ class ExtendedModel(AbstractObject):
             if (component.InheritsFrom(ROOT.RooAbsPdf.Class()) and condition(name)):
                 component.setAttribute("NOCacheAndTrack")
                 self.stdout.info(f'Deactivated level 2 constant term optimization for {name}')
-                
-    def load_snapshots(self, snapshot_names:List[str]):
-        for snapshot_name in snapshot_names:
-            if self.workspace.getSnapshot(snapshot_name):
-                self.workspace.loadSnapshot(snapshot_name)
-                self.stdout.info(f'Loaded snapshot "{snapshot_name}"')
-            else:
-                self.stdout.warning(f'Failed to load snapshot "{snapshot_name}"')
-            
+     
     def initialize(self):
         if isinstance(self.filename, str):
             if not os.path.exists(self.filename):
@@ -2036,12 +2028,15 @@ class ExtendedModel(AbstractObject):
                                                                    normalize=normalize)
         return expected_events
     
-    
+    def load_snapshots(self, snapshot_names:List[str]):
+        for snapshot_name in snapshot_names:
+            self.load_snapshot(snapshot_name)
+
     def load_snapshot(self, snapshot_name:Optional[str]=None):
         if snapshot_name is not None:
             snapshot = self.workspace.getSnapshot(snapshot_name)
             if (not snapshot) and ('0x(nil)' in snapshot.__repr__()):
-                self.stdout.warning(f'Snapshot "{snapshot_name}" does not exist.')
+                self.stdout.warning(f'Failed to load snapshot "{snapshot_name}" (snapshot does not exist)')
             else:
                 self.workspace.loadSnapshot(snapshot_name)
                 self.stdout.info(f'Loaded snapshot "{snapshot_name}"')

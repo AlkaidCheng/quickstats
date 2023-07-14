@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # check if inside SWAN setup
-if [[ -z "${SWAN_HOME}" ] && [ -z "${USER_ENV_SCRIPT}" ]]; then
+if [[ -z "${SWAN_HOME}" ]] && [[ -z "${USER_ENV_SCRIPT}" ]]; then
     if [ "$#" -ge 1 ];
     then
         EnvironmentName=$1

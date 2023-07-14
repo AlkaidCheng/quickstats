@@ -263,8 +263,11 @@ class ParamParser:
             match = self.filename_regex.match(basename)
             if not match:
                 continue
-            point = {'filename': filename, 'parameters':{}}
-            point['basename'] = basename.split('.')[0]
+            point = {
+                'filename'   : filename,
+                'basename'   : os.path.splitext(basename)[0],
+                'parameters' : {}
+            }
             for key, value in match.groupdict().items():
                 parser = self.attribute_parser[key]
                 point['parameters'][key] = parser(value)

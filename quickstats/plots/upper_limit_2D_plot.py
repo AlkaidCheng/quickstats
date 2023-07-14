@@ -211,8 +211,10 @@ class UpperLimit2DPlot(AbstractPlot):
         self.update_legend_handles({'highlight': handle[0]}, idx=0)
         
     def draw_single_data(self, ax, data:pd.DataFrame,
+                         column:Optional[str]=None,
                          scale_theory:bool=False,
-                         log:bool=False,
+                         logx:bool=False,
+                         logy:bool=False,
                          draw_expected:bool=True,
                          draw_observed:bool=True,
                          color_pallete:Optional[Dict]=None,
@@ -226,8 +228,12 @@ class UpperLimit2DPlot(AbstractPlot):
             
         if labels is None:
             labels = self.labels
-   
-        x = data.index.astype(float).values
+       
+        if column is None:
+            x = data.index.astype(float).values
+        else:
+            x = data[column].values
+            
         if (not scale_theory) or (self.theory_func is None):
             scale_factor = 1.0
         else:
@@ -254,10 +260,14 @@ class UpperLimit2DPlot(AbstractPlot):
             handles_map['1sigma'] = handle_1sigma
             handles_map['2sigma'] = handle_2sigma
         
-        if log:
-            draw_fn = ax.semilogy
-        else:
+        if (not logx) and (not logy):
             draw_fn = ax.plot
+        elif logy and (not logx):
+            draw_fn = ax.semilogy
+        elif logx and (not logy):
+            draw_fn = ax.semilogx
+        else:
+            draw_fn = ax.loglog
  
         if draw_observed:
             y_obs = data['obs'].values * scale_factor
@@ -340,8 +350,8 @@ class UpperLimit2DPlot(AbstractPlot):
         return cols
     
     def draw(self, column:Optional[str]=None, xlabel:str="", ylabel:str="",
-             ylim=None, xlim=None, scale_theory:bool=False, log:bool=False,
-             draw_expected:bool=True, draw_observed:bool=True,
+             ylim=None, xlim=None, scale_theory:bool=False, logx:bool=False,
+             logy:bool=False, draw_expected:bool=True, draw_observed:bool=True,
              draw_errorband:bool=True, draw_hatch:bool=True,
              draw_theory_curve:bool=False, draw_interval:bool=False,
              draw_length:bool=False):
@@ -357,8 +367,9 @@ class UpperLimit2DPlot(AbstractPlot):
                 alpha = 1.
             for idx, config in enumerate(self.additional_data):
                 data_i = config["data"].copy().sort_index()
-                self.draw_single_data(ax, data_i,
-                                      log=log, scale_theory=scale_theory,
+                self.draw_single_data(ax, data_i, column=column,
+                                      logx=logx, logy=logy,
+                                      scale_theory=scale_theory,
                                       draw_expected=config["draw_expected"],
                                       draw_observed=config["draw_observed"],
                                       color_pallete=config["color_pallete"],
@@ -376,8 +387,9 @@ class UpperLimit2DPlot(AbstractPlot):
             sigma_band_hatch = None
             alpha = 1.
             
-        self.draw_single_data(ax, self.data,
-                              log=log, scale_theory=scale_theory,
+        self.draw_single_data(ax, self.data, column=column,
+                              logx=logx, logy=logy,
+                              scale_theory=scale_theory,
                               draw_expected=draw_expected,
                               draw_observed=draw_observed,
                               color_pallete=self.color_pallete,

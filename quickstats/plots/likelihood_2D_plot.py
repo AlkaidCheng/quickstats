@@ -181,12 +181,26 @@ class Likelihood2DPlot(AbstractPlot):
             if len(nan_shapes) > 0:
                 from shapely import Point
                 XY = np.column_stack((X.ravel(), Y.ravel()))
-                mask = np.ones(Z.shape)
                 d = remove_nan_points_within_distance
                 for shape in nan_shapes:
-                    new_mask = np.array([shape.exterior.distance(Point(xy)) > d for xy in XY])
-                    mask = np.logical_and(mask, new_mask.reshape(mask.shape))
-                Z[~mask] = np.nan
+                    x_ext, y_ext = shape.exterior.coords.xy
+                    min_x_cutoff, max_x_cutoff = np.min(x_ext) - d, np.max(x_ext) + d
+                    min_y_cutoff, max_y_cutoff = np.min(y_ext) - d, np.max(y_ext) + d
+                    # only focus on points within the largest box formed by the convex hull + distance
+                    box_mask = (((XY[:, 0] > min_x_cutoff) & (XY[:, 0] < max_x_cutoff)) & 
+                                ((XY[:, 1] > min_y_cutoff) & (XY[:, 1] < max_y_cutoff)))
+                    mask = np.full(box_mask.shape, False)
+                    XY_box = XY[box_mask]
+                    # remove points inside the polygon
+                    mask_int = np.array([shape.contains(Point(xy)) for xy in XY_box])
+                    XY_box_ext = XY_box[~mask_int]
+                    # remove points within distance d of the polygon
+                    mask_int_d = np.array([shape.exterior.distance(Point(xy)) < d for xy in XY_box_ext])
+                    slice_int = np.arange(mask.shape[0])[box_mask][mask_int]
+                    slice_int_d = np.arange(mask.shape[0])[box_mask][~mask_int][mask_int_d]
+                    mask[slice_int] = True
+                    mask[slice_int_d] = True
+                    Z[mask.reshape(Z.shape)] = np.nan
         if draw_colormesh:
             cmap = config['cmap']
             im = ax.pcolormesh(X, Y, Z, cmap=cmap, shading='auto')

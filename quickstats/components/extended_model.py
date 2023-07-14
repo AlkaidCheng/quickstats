@@ -19,7 +19,7 @@ from ROOT.RooPrintable import (kName, kClassName, kValue, kArgs, kExtras, kAddre
 
 import quickstats
 from quickstats import semistaticmethod, AbstractObject
-from quickstats.maths.numerics import is_integer, pretty_value, get_bins_given_edges, array_issubset
+from quickstats.maths.numerics import is_integer, pretty_value, get_bins_given_edges, array_issubset, get_rmin_rmax
 from quickstats.utils.root_utils import load_macro
 from quickstats.utils.common_utils import str_list_filter, combine_dict
 from quickstats.utils.roofit_utils import (get_variable_attributes, variable_collection_to_dataframe,
@@ -2019,12 +2019,12 @@ class ExtendedModel(AbstractObject):
     
     def get_category_expected_events_over_range(self, category:str, range:List[float],
                                                 normalize:bool=False):
-        assert len(range) == 2
         pdf_cat = self.pdf.getPdf(category)
         if not pdf_cat:
             raise RuntimeError(f'{category} is not a valid category in the workspace')
+        rmin, rmax = get_rmin_rmax(range)
         expected_events = RooAbsPdf.get_expected_events_over_range(pdf_cat, self.observables,
-                                                                   range[0], range[1],
+                                                                   rmin, rmax,
                                                                    normalize=normalize)
         return expected_events
     

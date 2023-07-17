@@ -22,8 +22,7 @@ from quickstats import semistaticmethod, AbstractObject
 from quickstats.maths.numerics import is_integer, pretty_value, get_bins_given_edges, array_issubset, get_rmin_rmax
 from quickstats.utils.root_utils import load_macro
 from quickstats.utils.common_utils import str_list_filter, combine_dict
-from quickstats.utils.roofit_utils import (get_variable_attributes, variable_collection_to_dataframe,
-                                           get_relevant_components)
+from quickstats.utils import roofit_utils
 from quickstats.utils.string_utils import split_str, remove_whitespace
 from quickstats.interface.root import TH1, RooDataSet, RooArgSet, RooMsgService, RooAbsPdf
 from quickstats.interface.root import roofit_extension as rf_ext
@@ -1861,12 +1860,12 @@ class ExtendedModel(AbstractObject):
                 df_1 = get_str_data(collection, fill_classes=True,
                                     fill_definitions=True, content=content,
                                     style=kSingleLine, fmt="dataframe")
-                df_2 = variable_collection_to_dataframe(collection)
+                df_2 = roofit_utils.variable_collection_to_dataframe(collection)
                 df = df_1.merge(df_2, on="name", how='outer', sort=True, validate="one_to_one")
                 return df
             else:
                 raise ValueError(f"unsupported workspace attribute: {attribute}")
-        df = variable_collection_to_dataframe(collection, asym_error=asym_error)
+        df = roofit_utils.variable_collection_to_dataframe(collection, asym_error=asym_error)
         return df
     
     def rename_dataset(self, rename_map:Dict):
@@ -1875,19 +1874,20 @@ class ExtendedModel(AbstractObject):
                 continue
             dataset = self.workspace.data(old_name)
             if not dataset:
-                raise RuntimeError(f"dataset \"{old_name}\" not found in the workspace")
+                raise RuntimeError(f'dataset "{old_name}" not found in the workspace')
             check_dataset = self.workspace.data(new_name)
             if check_dataset:
-                raise RuntimeError(f"cannot rename dataset from \"{old_name}\" to \"{new_name}\": "
-                                   f"the dataset \"{new_name}\" already exists in the workspace")
+                raise RuntimeError(f'cannot rename dataset from "{old_name}" to "{new_name}": '
+                                   f'dataset "{new_name}" already exists in the workspace')
             dataset.SetName(new_name)
     
     @staticmethod
     def _format_category_summary(category_name:str, category_map:Dict):
         observable = category_map['observable']
-        bin_range = category_map['bin_range']
+        bin_range  = category_map['bin_range']
+        rmin, rmax = get_rmin_rmax(bin_range)
         bins = category_map['bins']
-        summary_str = f"{category_name} (observable = {observable}, range = [{bin_range[0]}, {bin_range[1]}], bins = {bins})"
+        summary_str = f"{category_name} (observable = {observable}, range = [{rmin}, {rmax}], bins = {bins})"
         return summary_str
         
     def print_summary(self, items:Optional[List]=None, suppress_print:bool=False, detailed:bool=True,
@@ -1953,7 +1953,7 @@ class ExtendedModel(AbstractObject):
                 param_names_to_include = str_list_filter(param_names_to_include, exclude_patterns, inclusive=False)
             param_index = np.in1d(param_names, param_names_to_include).nonzero()
             pset = np.array(pset)[param_index]
-            data = [get_variable_attributes(p) for p in pset]
+            data = [roofit_utils.get_variable_attributes(p) for p in pset]
             data = sorted(data, key=lambda d: d['name'])
             if detailed:
                 for d in data:
@@ -1972,14 +1972,7 @@ class ExtendedModel(AbstractObject):
         if save_as is not None:
             with open(save_as, "w") as f:
                 f.write(summary_str)
-                
-    def get_systematics_variations(self, filter_name:Optional[str]=None,
-                                   filter_client:Optional[str]=None, fmt:str="pandas"):
-        from quickstats.utils.roofit_utils import get_systematics_variations
-        constr_pdfs, constr_nuis, _ = self.pair_constraints()
-        return get_systematics_variations(constr_nuis, constr_pdfs, filter_name=filter_name,
-                                          filter_client=filter_client, fmt=fmt)
-    
+
     def compare_snapshots(self, ss1:Union[str, ROOT.RooArgSet], ss2:Union[str, ROOT.RooArgSet]):
         snapshots = {}
         for label, ss in [("left", ss1), ("right", ss2)]:
@@ -2005,16 +1998,24 @@ class ExtendedModel(AbstractObject):
         data.process()
         summary_str = data.get_summary_str(visibility=0b01011, indent="    ")
         self.stdout.info(summary_str, bare=True)
+        
+    def get_systematics_variations(self, filter_name:Optional[str]=None,
+                                   filter_client:Optional[str]=None, fmt:str="pandas"):
+        constr_pdfs, constr_nuis, _ = self.pair_constraints()
+        syst_variations = roofit_utils. get_systematics_variations(constr_nuis, constr_pdfs,
+                                                                   filter_name=filter_name,
+                                                                   filter_client=filter_client, fmt=fmt)
+        return syst_variations
     
     def get_gaussian_constraint_attributes(self, fmt:str="pandas"):
         constr_pdfs, _, _ = self.pair_constraints()
-        from quickstats.utils.roofit_utils import get_gaussian_pdf_attributes
-        return get_gaussian_pdf_attributes(constr_pdfs, fmt=fmt)
+        constr_attributes = roofit_utils.get_gaussian_pdf_attributes(constr_pdfs, fmt=fmt)
+        return constr_attributes
    
     def get_poisson_constraint_attributes(self, fmt:str="pandas"):
         constr_pdfs, _, _ = self.pair_constraints()
-        from quickstats.utils.roofit_utils import get_poisson_pdf_attributes
-        return get_poisson_pdf_attributes(constr_pdfs, fmt=fmt)
+        constr_attributes = roofit_utils.get_poisson_pdf_attributes(constr_pdfs, fmt=fmt)
+        return constr_attributes
     
     def get_category_pdf(self, category:str):
         pdf_cat = self.pdf.getPdf(category)

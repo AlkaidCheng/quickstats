@@ -64,6 +64,16 @@ TEMPLATE_STYLES = {
             'offsetlabelsize': 20,
             'tick_bothsides': True
         },
+        'cbar_axis': {
+            'labelsize': 20,
+            'y_axis_styles': {
+                'labelleft': False,
+                'labelright': True,
+                'left': False,
+                'right': True,
+                'direction': 'out'
+            }
+        },
         'xtick':{
             'format': 'numeric',
             'locator': 'auto',
@@ -120,6 +130,10 @@ TEMPLATE_STYLES = {
             'height': 0.5
         },
         'bar': {
+        },
+        'colorbar': {
+            'fraction': 0.15, 
+            'shrink': 1.
         }
     }
 }

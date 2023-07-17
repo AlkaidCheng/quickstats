@@ -15,6 +15,13 @@ from matplotlib.patches import Polygon
 
 
 class Likelihood2DPlot(AbstractPlot):
+    
+    STYLES = {
+        'contour': {
+            'linestyles': 'solid',
+            'linewidths': 3            
+        }
+    }
 
     CONFIG = {
         # intervals to include in the plot
@@ -35,10 +42,6 @@ class Likelihood2DPlot(AbstractPlot):
             'marker': 'P',
             'linewidth': 0,
             'markersize': 15
-        },
-        'contour_styles': {
-            'linestyles': 'solid',
-            'linewidths': 3
         },
         'legend_label': '{sigma_label}',
         'bestfit_label': 'Best fit ({x:.2f}, {y:.2f})',
@@ -173,6 +176,7 @@ class Likelihood2DPlot(AbstractPlot):
             X, Y = np.meshgrid(X_unique, Y_unique)
             Z = (data.pivot_table(index=xattrib, columns=yattrib, values=zattrib).T.values
                  - data[zattrib].min())
+            
         if (remove_nan_points_within_distance is not None) or (shade_nan_points):
             nan_shapes = self.get_nan_shapes(data, xattrib, yattrib, zattrib)
         else:
@@ -209,15 +213,15 @@ class Likelihood2DPlot(AbstractPlot):
             self.cbar.set_label(**config['colorbar_label'])
             
         if sigma_values:
-            if 'colors' not in config['contour_styles']:
+            if 'colors' not in self.styles['contour']:
                 cp = ax.contour(X, Y, Z, levels=sigma_values, colors=sigma_colors,
-                                **config['contour_styles'])
+                                **self.styles['contour'])
             else:
-                cp = ax.contour(X, Y, Z, levels=sigma_values, **config['contour_styles'])
+                cp = ax.contour(X, Y, Z, levels=sigma_values, **self.styles['contour'])
             if clabel_size is not None:
                 ax.clabel(cp, inline=True, fontsize=clabel_size)
                 
-        contour_styles = self._get_contour_styles(config['contour_styles'])
+        contour_styles = self._get_contour_styles(self.styles['contour'])
         labels = [config['legend_label'].format(sigma_label=sigma_label) for sigma_label in sigma_labels]
         def line2d_kwargs(color, styles):
             kwargs = combine_dict(styles)

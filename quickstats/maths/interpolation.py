@@ -53,3 +53,11 @@ def get_x_intersections(x1, y1, x2, y2):
     #y = 0 -> x = x1 - (x2-x1)/(y2-y1) * y1
     intersections = [x2[i] - (x2[i + 1] - x2[i])/(diff[i + 1] - diff[i]) * diff[i] for i in idx]
     return intersections
+
+def interpolate_2d(x:np.ndarray, y:np.ndarray, z:np.ndarray, method:str='cubic', n:int=500):
+    from scipy import interpolate
+    mask = ~np.isnan(z)
+    x, y, z = x[mask], y[mask], z[mask]
+    X, Y = get_regular_meshgrid(x, y, n=n)
+    Z = interpolate.griddata(np.stack((x, y), axis=1), z, (X, Y), method)
+    return X, Y, Z

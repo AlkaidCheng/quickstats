@@ -10,7 +10,7 @@ from .variable_distribution_plot import VariableDistributionPlot
 from .score_distribution_plot import score_distribution_plot, score_distribution_plot_2D, ScoreDistributionPlot
 from .test_statistic_distribution_plot import TestStatisticDistributionPlot
 from .general_1D_plot import General1DPlot
-from .general_1D_plot import General2DPlot
+from .general_2D_plot import General2DPlot
 from .upper_limit_1D_plot import UpperLimit1DPlot
 from .upper_limit_2D_plot import UpperLimit2DPlot
 from .upper_limit_3D_plot import UpperLimit3DPlot

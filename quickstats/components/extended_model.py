@@ -27,7 +27,7 @@ from quickstats.utils.string_utils import split_str, remove_whitespace
 from quickstats.interface.root import TH1, RooDataSet, RooArgSet, RooMsgService, RooAbsPdf
 from quickstats.interface.root import roofit_extension as rf_ext
 from quickstats.interface.root.roofit_extension import get_str_data
-from quickstats.components.basics import WSArgument, SetValueMode
+from quickstats.components.basics import WSArgument, SetValueMode, ConstraintType
 from .extended_minimizer import ExtendedMinimizer
 
 class ExtendedModel(AbstractObject):
@@ -575,8 +575,13 @@ class ExtendedModel(AbstractObject):
                                                          strip_disconnected=strip_disconnected)
         return unfolded_constraints
     
-    def pair_constraints(self, fmt:str="list", to_str=False, sort:bool=True, base_component:bool=False):
+    def pair_constraints(self, fmt:str="list", to_str=False, sort:bool=True, base_component:bool=False,
+                         constraint_type:Optional[ConstraintType]=None):
         constraint_pdfs = self.unfold_constraints()
+        if constraint_type is not None:
+            constraint_type = ConstraintType.parse(constraint_type)
+            constraint_pdfs = [pdf for pdf in constraint_pdfs if pdf.ClassName() == constraint_type.classname]
+            constraint_pdfs = ROOT.RooArgSet(*constraint_pdfs)
         if base_component:
             # for glob value matching
             return rf_ext.pair_constraints_base_component(constraint_pdfs, self.nuisance_parameters,
@@ -586,10 +591,11 @@ class ExtendedModel(AbstractObject):
                                        self.global_observables, fmt=fmt,
                                        sort=sort, to_str=to_str)
     
-    def get_constrained_nuisance_parameters(self, fmt:str='list'):
+    def get_constrained_nuisance_parameters(self, fmt:str='list',
+                                            constraint_type:Optional[ConstraintType]=None):
         """Get the list of constrained nuisance parameters instances
         """
-        _, constrained_nuis, _ = self.pair_constraints(fmt=fmt)
+        _, constrained_nuis, _ = self.pair_constraints(fmt=fmt, constraint_type=constraint_type)
         return constrained_nuis
     
     def get_unconstrained_nuisance_parameters(self, constrained_nuis=None):
@@ -1795,6 +1801,10 @@ class ExtendedModel(AbstractObject):
             variables = ROOT.RooArgSet(self.nuisance_parameters)
         elif resolved_vtype == WSArgument.CONSTRAINED_NUISANCE_PARAMETER:
             variables = RooArgSet.from_list(self.get_constrained_nuisance_parameters())
+        elif resolved_vtype == WSArgument.GAUSSIAN_CONSTRAINT_NP:
+            variables = RooArgSet.from_list(self.get_constrained_nuisance_parameters(constraint_type=ConstraintType.GAUSSIAN))
+        elif resolved_vtype == WSArgument.POISSON_CONSTRAINT_NP:
+            variables = RooArgSet.from_list(self.get_constrained_nuisance_parameters(constraint_type=ConstraintType.POISSON))
         elif resolved_vtype == WSArgument.UNCONSTRAINED_NUISANCE_PARAMETER:
             variables = RooArgSet.from_list(self.get_unconstrained_nuisance_parameters())
         elif resolved_vtype == WSArgument.CONSTRAINT:

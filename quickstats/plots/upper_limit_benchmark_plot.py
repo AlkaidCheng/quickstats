@@ -36,6 +36,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         '1sigma': 'hh:lightturquoise',
         'expected': 'k',
         'observed': 'k',
+        'theory'  : 'r'
     }
     
     COLOR_PALLETE_EXTRA = {
@@ -50,6 +51,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         '1sigma': r'Expected limit $\pm 1\sigma$',
         'expected': r'Expected limit (95% CL)',
         'observed': r'Observed limit (95% CL)',
+        'theory'  : r'Theory prediction'
     }
     
     LABELS_EXTRA = {
@@ -84,6 +86,11 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             'elinestyle': 'None',
             'elinewidth': 1,
             'marker': 'o'
+        },
+        'theory': {
+            'elinestyle': 'None',
+            'elinewidth': 1,            
+            'marker': 'P'
         },
         'shade': {
             'hatch': '/',
@@ -161,7 +168,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         self.alt_custom_styles[key] = combine_dict(self.CUSTOM_STYLES_EXTRA, custom_styles)
         
     def get_default_legend_order(self):
-        return ['observed', 'expected', '1sigma', '2sigma']
+        return ['observed', 'expected', '1sigma', '2sigma', 'theory']
     
     def set_theory_function(self, func:Optional[Callable]=None):
         if func is None:
@@ -334,12 +341,52 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             df = df.iloc[iloc]
         return df
     
+    def draw_theory_points(self, ax, df:Optional[pd.DataFrame]=None,
+                           iloc:Optional[List[int]]=None,
+                           target:Optional[str]=None,
+                           shade_index:Optional[List[int]]=None,
+                           styles:Optional[Dict]=None,
+                           color:Optional[str]=None,
+                           label:Optional[str]=None):
+        if styles is None:
+            styles = combine_dict(self.CUSTOM_STYLES['theory'])
+        if color is None:
+            color = self.COLOR_PALLETE['theory']
+        if label is None:
+            label = self.LABELS['theory']
+        if shade_index is None:
+            shade_index = []
+        df_theory = self.get_theory_scale(df=df, iloc=iloc, target=target)
+        nbenchmark = len(df_theory.index)
+        eps = self.config['sigma_width'] / 2
+        x = np.arange(nbenchmark)
+        hide_shaded = self.config['hide_shaded_data']
+        if hide_shaded:
+            x = np.delete(x, shade_index)
+        styles = combine_dict(self.styles['errorbar'], styles)
+        # overwrite marker and errorbar colors
+        for color_key in ['markerfacecolor', 'markeredgecolor', 'ecolor']:
+            if color_key not in styles:
+                styles[color_key] = color
+        # overwrite the errorbar linestyle
+        elinestyle = styles.pop('elinestyle', None)
+        y = df_theory['theory_scale'].values[x]
+        if elinestyle in ['None', 'none', None]:
+            handle = ax.errorbar(x=x, y=y, label=label, **styles)
+        else:
+            handle = ax.errorbar(x=x, y=y, xerr=eps,
+                                 label=label, **styles)
+            if elinestyle is not None:
+                handle[-1][0].set_linestyle(elinestyle)
+        self.update_legend_handles({'theory': handle})
+    
     def draw(self, iloc:Optional[List[int]]=None,
              shade_index:Optional[List[int]]=None,
              xticklabels:Optional[List[str]]=None,
              logy:bool=False, xlabel:str="", ylabel:str="", ylim=None,
              scale_theory:bool=False, draw_expected:bool=True,
              draw_observed:bool=True, draw_errorband:bool=True,
+             draw_theory:bool=False,
              alt_draw_options:Optional[Dict]=None,
              comparison_options:Optional[Dict]=None):
         # setup input data
@@ -430,7 +477,14 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                     ax_ratio.fill_between([index - eps, index + eps], 0, 1,
                                           **fill_styles,
                                           transform=transform)
-        
+        if draw_theory:
+            theory_styles = target_kwargs[None]['custom_styles']['theory']
+            theory_label  = target_kwargs[None]['labels']['theory']
+            theory_color  = target_kwargs[None]['color_pallete']['theory']
+            self.draw_theory_points(ax, shade_index=shade_index,
+                                    styles=theory_styles,
+                                    color=theory_color,
+                                    label=theory_label)
         ax.set_xticks(np.arange(nbenchmark))
         ax.set_xticklabels(xticklabels)
         

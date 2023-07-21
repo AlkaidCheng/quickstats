@@ -191,6 +191,7 @@ def iterate_uproot(files:List[str], columns:Optional[Union[str, List[str], Dict]
                         result[column] = np.concatenate([result[column], batch[column]])
             return result
         else:
+            import pandas as pd
             result = None
             for batch in results:
                 if downcast:

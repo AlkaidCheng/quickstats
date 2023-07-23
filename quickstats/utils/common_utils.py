@@ -94,6 +94,38 @@ def parse_config(source:Optional[Union[Dict, str]]=None):
         raise ValueError("invalid config input")
         
 class NpEncoder(json.JSONEncoder):
+    """
+    Custom JSON Encoder for handling NumPy data types in JSON serialization.
+
+    This custom JSONEncoder subclass is designed to handle NumPy data types 
+    (such as np.integer, np.floating, and np.ndarray) during JSON serialization. 
+    
+    Note:
+        To use this custom encoder, you can pass it as the 'cls' argument when 
+        calling the json.dumps() function or json.dump() method.
+
+    Example:
+        import json
+        import numpy as np
+
+        # Create a dictionary with NumPy data types
+        data = {
+            'integer': np.int64(42),
+            'floating': np.float64(3.14),
+            'array': np.array([1, 2, 3])
+        }
+
+        # Serialize the dictionary using the NpEncoder
+        json_string = json.dumps(data, cls=NpEncoder)
+
+        # Deserialize the JSON string
+        decoded_data = json.loads(json_string)
+
+        # The NumPy data types are now properly serialized and deserialized
+        print(decoded_data['integer'])  # outputs: 42
+        print(decoded_data['floating'])  # outputs: 3.14
+        print(decoded_data['array'])  # outputs: [1, 2, 3]
+    """
     def default(self, obj):
         if isinstance(obj, np.integer):
             return int(obj)
@@ -102,6 +134,7 @@ class NpEncoder(json.JSONEncoder):
         if isinstance(obj, np.ndarray):
             return obj.tolist()
         return super(NpEncoder, self).default(obj)
+
     
 def update_nested_dict(d:Dict, u:Dict):
     for k, v in u.items():

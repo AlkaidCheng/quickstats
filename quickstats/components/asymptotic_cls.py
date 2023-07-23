@@ -11,7 +11,6 @@ from quickstats import semistaticmethod, cls_method_timer
 from quickstats.components import AnalysisObject
 from quickstats.utils.root_utils import load_macro
 from quickstats.utils import common_utils
-from quickstats.utils.io import Verbosity
 from quickstats.maths.numerics import pretty_value
 from quickstats.components.basics import WSArgument
 
@@ -187,14 +186,14 @@ class AsymptoticCLs(AnalysisObject):
             self.load_snapshot(snapshot_name)
         else:
             raise RuntimeError(f'Failed to load snapshot for nll "{nll.GetName()}"')
-        if Verbosity.DEBUG >= self.stdout.verbosity:
+        if self.stdout.verbosity <= "DEBUG":
             self.stdout.debug("Before Fit ----------------------------------------------")
             self.model.print_summary(items=['poi', 'nuisance_parameter', 'global_observable'])
         self.last_fit_status = self.minimizer.minimize(nll) 
         self.global_status += self.last_fit_status
         self.minimizer_calls += 1
         nll_val = nll.getVal()
-        if Verbosity.DEBUG >= self.stdout.verbosity:
+        if self.stdout.verbosity <= "DEBUG":
             self.stdout.debug("After Fit ----------------------------------------------")
             self.model.print_summary(items=['poi', 'nuisance_parameter', 'global_observable'])          
         self.load_snapshot(self.nom_glob_name)

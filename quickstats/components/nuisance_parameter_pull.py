@@ -9,7 +9,7 @@ import time
 import json
 import fnmatch
 from itertools import repeat
-from typing import List, Optional
+from typing import List, Optional, Union
 
 import numpy as np
 

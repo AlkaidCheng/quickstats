@@ -7,7 +7,7 @@ from matplotlib.patches import Polygon
 import numpy as np
 import pandas as pd
 
-from quickstats.plots.template import single_frame, ratio_frames, create_transform
+from quickstats.plots.template import single_frame, ratio_frames, create_transform, remake_handles
 from quickstats.plots import AbstractPlot
 from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.statistics import HistComparisonMode
@@ -32,11 +32,12 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     }
     
     COLOR_PALLETE = {
-        '2sigma': 'hh:darkyellow',
-        '1sigma': 'hh:lightturquoise',
-        'expected': 'k',
-        'observed': 'k',
-        'theory'  : 'r'
+        '2sigma'     : 'hh:darkyellow',
+        '1sigma'     : 'hh:lightturquoise',
+        'expected'   : 'k',
+        'observed'   : 'k',
+        'theory'     : 'darkred',
+        'theory_unc' : 'hh:darkpink'
     }
     
     COLOR_PALLETE_EXTRA = {
@@ -91,6 +92,9 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             'elinestyle': 'None',
             'elinewidth': 1,            
             'marker': 'P'
+        },
+        'theory_unc': {
+            'alpha': 1
         },
         'shade': {
             'hatch': '/',
@@ -328,8 +332,12 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         nlevel = df.index.nlevels 
         values = np.array(sum(df.index.values, ())).reshape(nbenchmark, nlevel).T
         theory_scale = self.get_theory_prediction(*values)[-3]
+        theory_errlo = self.get_theory_prediction(*values)[-2]
+        theory_errhi = self.get_theory_prediction(*values)[-1]
         df_theory = df.drop(columns=df.columns)
         df_theory['theory_scale'] = theory_scale
+        df_theory['theory_errlo'] = theory_errlo
+        df_theory['theory_errhi'] = theory_errhi
         return df_theory
     
     def get_target_df(self, iloc:Optional[List[int]]=None, target:Optional[str]=None):
@@ -347,11 +355,17 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                            shade_index:Optional[List[int]]=None,
                            styles:Optional[Dict]=None,
                            color:Optional[str]=None,
+                           unc_styles:Optional[Dict]=None,
+                           unc_color:Optional[str]=None,
                            label:Optional[str]=None):
         if styles is None:
             styles = combine_dict(self.CUSTOM_STYLES['theory'])
         if color is None:
             color = self.COLOR_PALLETE['theory']
+        if unc_styles is None:
+            unc_styles = combine_dict(self.CUSTOM_STYLES['theory_unc'])
+        if unc_color is None:
+            unc_color = self.COLOR_PALLETE['theory_unc']
         if label is None:
             label = self.LABELS['theory']
         if shade_index is None:
@@ -364,6 +378,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         if hide_shaded:
             x = np.delete(x, shade_index)
         styles = combine_dict(self.styles['errorbar'], styles)
+        unc_styles = combine_dict(unc_styles)
         # overwrite marker and errorbar colors
         for color_key in ['markerfacecolor', 'markeredgecolor', 'ecolor']:
             if color_key not in styles:
@@ -371,13 +386,27 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         # overwrite the errorbar linestyle
         elinestyle = styles.pop('elinestyle', None)
         y = df_theory['theory_scale'].values[x]
+        yerrlo = df_theory['theory_errlo'].values[x]
+        yerrhi = df_theory['theory_errhi'].values[x]
+        # draw errorbands
+        handle_fill = None
+        if (yerrlo[0] is not None) or (yerrhi[0] is not None):
+            unc_styles['color'] = unc_color
+            for x_i, yerrlo_i, yerrhi_i in zip(x, yerrlo, yerrhi):
+                handle_fill = ax.fill_between([x_i - eps, x_i + eps], yerrlo_i , yerrhi_i,
+                                              label=label, **unc_styles)
+        # draw values
         if elinestyle in ['None', 'none', None]:
-            handle = ax.errorbar(x=x, y=y, label=label, **styles)
+            handle_line = ax.errorbar(x=x, y=y, label=label, **styles)
         else:
-            handle = ax.errorbar(x=x, y=y, xerr=eps,
-                                 label=label, **styles)
+            handle_line = ax.errorbar(x=x, y=y, xerr=eps,
+                                      label=label, **styles)
             if elinestyle is not None:
-                handle[-1][0].set_linestyle(elinestyle)
+                handle_line[-1][0].set_linestyle(elinestyle)
+        if handle_fill is None:
+            handle = handle_line
+        else:
+            handle = (handle_fill, handle_line)
         self.update_legend_handles({'theory': handle})
     
     def draw(self, iloc:Optional[List[int]]=None,
@@ -481,14 +510,19 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             theory_styles = target_kwargs[None]['custom_styles']['theory']
             theory_label  = target_kwargs[None]['labels']['theory']
             theory_color  = target_kwargs[None]['color_pallete']['theory']
+            theory_unc_styles = target_kwargs[None]['custom_styles']['theory_unc']
+            theory_unc_color = target_kwargs[None]['color_pallete']['theory_unc']
             self.draw_theory_points(ax, shade_index=shade_index,
                                     styles=theory_styles,
                                     color=theory_color,
-                                    label=theory_label)
+                                    label=theory_label,
+                                    unc_styles=theory_unc_styles,
+                                    unc_color=theory_unc_color)
         ax.set_xticks(np.arange(nbenchmark))
         ax.set_xticklabels(xticklabels)
         
         handles, labels = self.get_legend_handles_labels()
+        handles = remake_handles(handles, polygon_to_line=False, fill_border=True)
         handler_map = {ErrorbarContainer: HandlerErrorbar(xerr_size=1)}
         ax.legend(handles, labels, **self.styles['legend'], handler_map=handler_map)
         

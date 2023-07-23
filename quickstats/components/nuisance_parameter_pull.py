@@ -13,13 +13,14 @@ from typing import List, Optional
 
 import numpy as np
 
+from quickstats import AbstractObject, cls_method_timer
 from quickstats.components import ExtendedModel, ExtendedMinimizer
 from quickstats.utils import root_utils, common_utils, string_utils
 from quickstats.utils.io import VerbosePrint
 
 import ROOT
 
-class NuisanceParameterPull(object):
+class NuisanceParameterPull(AbstractObject):
     @property
     def model(self):
         return self._model
@@ -49,7 +50,8 @@ class NuisanceParameterPull(object):
     def observables(self):
         return self._observables  
     
-    def __init__(self):
+    def __init__(self, verbosity:Optional[Union[int, str]]="INFO"):
+        super().__init__(verbosity=verbosity)
         self._model               = None
         self._workspace           = None
         self._model_config        = None
@@ -278,7 +280,7 @@ class NuisanceParameterPull(object):
         if logfile_path is not None:
             common_utils.restore_stdout()
 
-    @common_utils.timer
+    @cls_method_timer
     def run_pulls(self, filename:str, data_name:str='combData', poi_name:str='', 
                   snapshot_name:Optional[str]=None, outdir:str='output', profile_param:Optional[str]=None,
                   fix_param:Optional[str]=None, ws_name:Optional[str]=None, mc_name:Optional[str]=None,

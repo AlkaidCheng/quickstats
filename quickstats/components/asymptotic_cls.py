@@ -7,7 +7,7 @@ import numpy as np
 
 import ROOT
 
-from quickstats import semistaticmethod
+from quickstats import semistaticmethod, cls_method_timer
 from quickstats.components import AnalysisObject
 from quickstats.utils.root_utils import load_macro
 from quickstats.utils import common_utils
@@ -518,7 +518,7 @@ class AsymptoticCLs(AnalysisObject):
         limit = self.get_limit(asimov_n_nll, mu_guess, n)
         return limit    
     
-    @common_utils.timer
+    @cls_method_timer
     def evaluate_limits(self):
         # TODO: maybe load nominal snapshot first
         self.reset()

@@ -59,7 +59,7 @@ namespace QStringUtils{
 
         while (std::getline(tokenStream, token, delimiter)) {
             if (stripWhitespace) {
-                token = trim(token);
+                token = strip(token);
             }
             if (!removeEmptyTokens || !token.empty()) {
                 tokens.push_back(token);

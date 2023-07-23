@@ -20,7 +20,7 @@ def cls_method_timer(func):
         result = func(self, *args, **kwargs)
         t2 = time.time()
         method_name = f"{type(self).__name__}::{func.__name__}"
-        self.stdout.info(f'Task {method_name!r} executed in {(t2-t1):.4f}s')
+        self.stdout.info(f'Task {method_name!r} executed in {(t2-t1):.3f} s')
         return result
     return wrapper 
 

@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Optional, Union, List, Dict, Any
 from enum import Enum
 
 class GeneralEnum(Enum):
@@ -84,7 +84,7 @@ class GeneralEnum(Enum):
         cls.on_parse_exception(expr)
             
     @classmethod
-    def get_members(cls) -> list[str]:
+    def get_members(cls) -> List[str]:
         """
         Returns a list of all enum members in lowercase.
 
@@ -94,7 +94,7 @@ class GeneralEnum(Enum):
         return [i.lower() for i in cls.__members__]
     
     @classmethod
-    def get_members_map(cls) -> dict[str, "GeneralEnum"]:
+    def get_members_map(cls) -> Dict[str, "GeneralEnum"]:
         """
         Returns a dictionary mapping lowercase member names to enum members.
 
@@ -104,7 +104,7 @@ class GeneralEnum(Enum):
         return {k.lower(): v for k, v in cls.__members__.items()}
     
     @classmethod
-    def get_aliases_map(cls) -> dict[str, "GeneralEnum"]:
+    def get_aliases_map(cls) -> Dict[str, "GeneralEnum"]:
         """
         Returns a dictionary mapping lowercase aliases to enum members.
 

@@ -119,7 +119,7 @@ class PValueToys():
         arguments = (batches, repeat(seed), batch_indices, batch_save_as)
         
         
-        tmp_verbosity = quickstats._PRINT_.verbosity
+        tmp_verbosity = quickstats.stdout.verbosity
 
         batch_results = execute_multi_tasks(self._get_toy_results, *arguments, parallel=parallel)
         

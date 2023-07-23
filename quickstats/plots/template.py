@@ -7,7 +7,8 @@ from contextlib import contextmanager
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.transforms as transforms
-from matplotlib.patches import Rectangle
+from matplotlib.patches import Rectangle, Polygon
+from matplotlib.collections import PolyCollection
 from matplotlib.lines import Line2D
 from matplotlib.ticker import (MultipleLocator, FormatStrFormatter,
                                AutoMinorLocator, ScalarFormatter,
@@ -527,3 +528,26 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
 
     for text in all_texts:
         _, _, ymin, _ = draw_text(axis, xmin, ymin - dy, text, **text_options)
+        
+def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=True):
+    new_handles = []
+    for handle in handles:
+        new_subhandles = []
+        if isinstance(handle, (list, tuple)):
+            subhandles = handle
+        else:
+            subhandles = [handle]
+        for subhandle in subhandles:
+            if (polygon_to_line) and isinstance(subhandle, Polygon):
+                subhandle = Line2D([], [], c=subhandle.get_edgecolor())
+            new_subhandles.append(subhandle)
+            if fill_border and isinstance(subhandle, PolyCollection):
+                border_handle = Rectangle((0, 0), 1, 1, facecolor='none',
+                                          edgecolor='black', linewidth=1)
+                new_subhandles.append(border_handle)
+        if len(new_subhandles) == 1:
+            new_subhandles = new_subhandles[0]
+        else:
+            new_subhandles = tuple(new_subhandles)
+        new_handles.append(new_subhandles)
+    return new_handles

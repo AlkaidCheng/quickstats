@@ -1,4 +1,5 @@
 from .decorators import *
+from .io import VerbosePrint, Verbosity
 from .methods import *
 from .abstract_object import AbstractObject
 from .enums import GeneralEnum, DescriptiveEnum

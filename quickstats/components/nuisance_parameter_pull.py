@@ -13,10 +13,9 @@ from typing import List, Optional, Union
 
 import numpy as np
 
-from quickstats import AbstractObject, cls_method_timer
+from quickstats import AbstractObject, cls_method_timer, VerbosePrint
 from quickstats.components import ExtendedModel, ExtendedMinimizer
 from quickstats.utils import root_utils, common_utils, string_utils
-from quickstats.utils.io import VerbosePrint
 
 import ROOT
 

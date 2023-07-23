@@ -263,7 +263,7 @@ def get_tree_names(f:ROOT.TFile):
 def merge_root_files(source_files:Union[str, List[str]], target_file:str, treename:str=None,
                      multithread:bool=True, keep_order:bool=False, use_template:bool=True,
                      ignore_missing_columns:bool=True, verbosity:str="INFO"):
-    from quickstats.utils.io import VerbosePrint
+    from quickstats import VerbosePrint
     stdout = VerbosePrint(verbosity)
     
     if isinstance(source_files, str):

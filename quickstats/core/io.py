@@ -30,7 +30,17 @@ text_color_map = {
     'reset': '\033[0m'
 }
 
-def get_colored_text(text:str, color:str):
+def get_colored_text(text: str, color: str) -> str:
+    """
+    Returns the text formatted with the specified color.
+
+    Args:
+        text (str): The text to be colored.
+        color (str): The color to apply to the text. 
+
+    Returns:
+        str: The input text with the specified color formatting.
+    """
     return f"{text_color_map[color]}{text}{text_color_map['reset']}"
 
 def format_comparison_text(text_left:str, text_right:str,

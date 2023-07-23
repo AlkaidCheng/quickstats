@@ -1,21 +1,19 @@
 from typing import Optional, Union, List, Dict
 
-import quickstats
-
-from quickstats.utils.io import VerbosePrint
+from .io import VerbosePrint
 
 class AbstractObject(object):
     
-    stdout = quickstats._PRINT_
+    stdout = VerbosePrint("INFO")
     
     @property
     def debug_mode(self):
         return self.stdout._verbosity._name_ == "DEBUG"
     
-    def __init__(self, verbosity:Optional[Union[int, str]]=None, **kwargs):
+    def __init__(self, verbosity:Optional[Union[int, str]]="INFO", **kwargs):
         
         if verbosity is None:
-            self.stdout = quickstats._PRINT_
+            self.stdout = AbstractObject.stdout
         else:
             self.stdout = VerbosePrint(verbosity)
         

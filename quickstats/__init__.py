@@ -16,11 +16,10 @@ resource_path = os.path.join(module_path, 'resources')
 
 MAX_WORKERS = 8
 
-from quickstats.utils.io import VerbosePrint
-_PRINT_ = VerbosePrint("INFO")
-
 corelib_loaded = False
 
 from quickstats.core import *
+
+stdout = AbstractObject.stdout
 
 root_version = get_root_version()

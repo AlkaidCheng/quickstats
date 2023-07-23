@@ -8,6 +8,7 @@
 #include "RooAbsPdf.h"
 
 #include "RooFitExt.cxx"
+#include "QStringUtils.cxx"
 
 #ifdef __CINT__
 

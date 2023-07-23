@@ -13,7 +13,7 @@ import matplotlib.transforms as transforms
 from matplotlib.patches import Rectangle
 from matplotlib.backends.backend_pdf import PdfPages
 from quickstats import AbstractObject, semistaticmethod
-from quickstats.utils.process_tools import parallel_run
+from quickstats.utils.common_utils import parallel_run
 from quickstats.plots.template import draw_analysis_label, format_axis_ticks, parse_transform, draw_hatches, \
                                       draw_sigma_bands, draw_sigma_lines, get_box_dimension, draw_text, centralize_axis
 from quickstats.maths.numerics import ceildiv

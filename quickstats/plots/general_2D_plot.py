@@ -19,7 +19,18 @@ class General2DPlot(AbstractPlot):
         },
         'contour': {
             'linestyles': 'solid',
-            'linewidths': 3            
+            'linewidths': 3
+        },
+        'scatter': {
+            'c': 'hh:darkpink',
+            'marker': 'o',
+            's': 40,
+            'edgecolors': 'hh:darkblue',
+            'alpha': 0.7,
+            'linewidth': 1,
+        },
+        'legend': {
+            'handletextpad': 0.,
         },
         'clabel': {
             'inline': True,
@@ -49,10 +60,12 @@ class General2DPlot(AbstractPlot):
              xmin:Optional[float]=None, xmax:Optional[float]=None,
              zmin:Optional[float]=None, zmax:Optional[float]=None,
              logx:bool=False, logy:bool=False, norm:Optional=None,
-             draw_colormesh:bool=True, draw_contour:bool=False, draw_clabel:bool=True,
-             contour_levels:Optional[Union[float, List[float]]]=None):
+             draw_colormesh:bool=True, draw_contour:bool=False,
+             draw_scatter:bool=False, draw_clabel:bool=True,
+             contour_levels:Optional[Union[float, List[float]]]=None, ax=None):
         
-        ax = self.draw_frame(logx=logx, logy=logy)
+        if ax is None:
+            ax = self.draw_frame(logx=logx, logy=logy)
         
         data = self.data
         x, y, z = data[xattrib], data[yattrib], data[zattrib]
@@ -77,6 +90,10 @@ class General2DPlot(AbstractPlot):
             if draw_clabel:
                 ax.clabel(handle, **self.styles['clabel'])             
         
+        if draw_scatter:
+            handle = ax.scatter(x, y, **self.styles['scatter'])
+            ax.legend(**self.styles['legend'])
+             
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
         

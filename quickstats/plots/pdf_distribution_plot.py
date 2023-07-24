@@ -78,7 +78,6 @@ class PdfDistributionPlot(AbstractPlot):
         
     def set_data(self, collective_data:Dict):
         self.collective_data = collective_data
-        self.legend_order = list(collective_data.keys())
         for name in self.collective_data:
             if name not in self.error_options:
                 self.set_error_options(name)
@@ -351,12 +350,12 @@ class PdfDistributionPlot(AbstractPlot):
             centralize_axis(ax, which="y", ref_value=1)
             if draw_ratio_line:
                 ratio_linestyles = self.config['ratio_line_styles']
-                ax.axhline(1, zorder=0, **ratio_linestyles)
+                ax.axhline(1, **ratio_linestyles)
         elif vmode == 1:
             centralize_axis(ax, which="y", ref_value=0)
             if draw_ratio_line:
                 ratio_linestyles = self.config['ratio_line_styles']
-                ax.axhline(0, zorder=0, **ratio_linestyles)
+                ax.axhline(0, **ratio_linestyles)
         if not ylabel:
             if vmode == 0:
                 ylabel = "Fit / Data"
@@ -414,21 +413,25 @@ class PdfDistributionPlot(AbstractPlot):
                                            **self.styles["ratio_frames"])
         else:
             ax = self.draw_frame(logx=logx, logy=logy)
-
-        for name in self.collective_data:
-            if (targets is not None) and(name not in targets):
-                continue
-            data = self.collective_data[name]
-            label = self.label_map.get(name, name)
-            label_blind = self.label_map.get(f"{name}_blind", None)
-            plot_options = self.plot_options.get(name, {})
-            if (name not in self.error_options) or \
-               (self.error_options[name]["display_format"] is None):
+        
+        if targets is None:
+            targets = list(self.collective_data)
+        if not self.legend_order:
+            self.legend_order = list(targets)
+        for target in targets:
+            if target not in self.collective_data:
+                raise RuntimeError(f'no input found for the target: {target}')
+            data = self.collective_data[target]
+            label = self.label_map.get(target, target)
+            label_blind = self.label_map.get(f"{target}_blind", None)
+            plot_options = self.plot_options.get(target, {})
+            if (target not in self.error_options) or \
+               (self.error_options[target]["display_format"] is None):
                 error_format = None
                 error_styles = None
             else:
-                error_format = self.error_options[name]["display_format"]
-                error_styles = self.error_options[name]["styles"]
+                error_format = self.error_options[target]["display_format"]
+                error_styles = self.error_options[target]["styles"]
             handle = self.draw_single_data(ax, data, label,
                                            label_blind=label_blind,
                                            blind_range=blind_range,
@@ -438,19 +441,19 @@ class PdfDistributionPlot(AbstractPlot):
                                            error_styles=error_styles,
                                            plot_type=plot_type)
             if not handle.get_children():
-                    self.colors[name] = handle.get_color()
+                    self.colors[target] = handle.get_color()
             else:
                 if plot_type == 'errorbar':
-                    self.colors[name] = handle[0].get_color()
+                    self.colors[target] = handle[0].get_color()
                 elif plot_type == 'hist':
-                    self.colors[name] = handle[0].get_edgecolor()
+                    self.colors[target] = handle[0].get_edgecolor()
             # case draw blind
             if isinstance(handle, list) and len(handle) == 2:
-                blind_name = f"{name}_blind"
-                self.legend_order.append(blind_name)
-                self.update_legend_handles({name: handle[0], blind_name: handle[1]})
+                blind_target = f"{target}_blind"
+                self.legend_order.append(blind_target)
+                self.update_legend_handles({target: handle[0], blind_target: handle[1]})
             else:
-                self.update_legend_handles({name: handle})
+                self.update_legend_handles({target: handle})
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)  

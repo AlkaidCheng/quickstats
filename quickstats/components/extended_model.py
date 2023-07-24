@@ -19,16 +19,15 @@ from ROOT.RooPrintable import (kName, kClassName, kValue, kArgs, kExtras, kAddre
 
 import quickstats
 from quickstats import semistaticmethod, AbstractObject
-from quickstats.maths.numerics import is_integer, pretty_value, get_bins_given_edges, array_issubset
+from quickstats.maths.numerics import is_integer, pretty_value, get_bins_given_edges, array_issubset, get_rmin_rmax
 from quickstats.utils.root_utils import load_macro
 from quickstats.utils.common_utils import str_list_filter, combine_dict
-from quickstats.utils.roofit_utils import (get_variable_attributes, variable_collection_to_dataframe,
-                                           get_relevant_components)
+from quickstats.utils import roofit_utils
 from quickstats.utils.string_utils import split_str, remove_whitespace
 from quickstats.interface.root import TH1, RooDataSet, RooArgSet, RooMsgService, RooAbsPdf
 from quickstats.interface.root import roofit_extension as rf_ext
 from quickstats.interface.root.roofit_extension import get_str_data
-from quickstats.components.basics import WSArgument, SetValueMode
+from quickstats.components.basics import WSArgument, SetValueMode, ConstraintType
 from .extended_minimizer import ExtendedMinimizer
 
 class ExtendedModel(AbstractObject):
@@ -188,15 +187,7 @@ class ExtendedModel(AbstractObject):
             if (component.InheritsFrom(ROOT.RooAbsPdf.Class()) and condition(name)):
                 component.setAttribute("NOCacheAndTrack")
                 self.stdout.info(f'Deactivated level 2 constant term optimization for {name}')
-                
-    def load_snapshots(self, snapshot_names:List[str]):
-        for snapshot_name in snapshot_names:
-            if self.workspace.getSnapshot(snapshot_name):
-                self.workspace.loadSnapshot(snapshot_name)
-                self.stdout.info(f'Loaded snapshot "{snapshot_name}"')
-            else:
-                self.stdout.warning(f'Failed to load snapshot "{snapshot_name}"')
-            
+     
     def initialize(self):
         if isinstance(self.filename, str):
             if not os.path.exists(self.filename):
@@ -584,8 +575,13 @@ class ExtendedModel(AbstractObject):
                                                          strip_disconnected=strip_disconnected)
         return unfolded_constraints
     
-    def pair_constraints(self, fmt:str="list", to_str=False, sort:bool=True, base_component:bool=False):
+    def pair_constraints(self, fmt:str="list", to_str=False, sort:bool=True, base_component:bool=False,
+                         constraint_type:Optional[ConstraintType]=None):
         constraint_pdfs = self.unfold_constraints()
+        if constraint_type is not None:
+            constraint_type = ConstraintType.parse(constraint_type)
+            constraint_pdfs = [pdf for pdf in constraint_pdfs if pdf.ClassName() == constraint_type.classname]
+            constraint_pdfs = ROOT.RooArgSet(*constraint_pdfs)
         if base_component:
             # for glob value matching
             return rf_ext.pair_constraints_base_component(constraint_pdfs, self.nuisance_parameters,
@@ -595,10 +591,11 @@ class ExtendedModel(AbstractObject):
                                        self.global_observables, fmt=fmt,
                                        sort=sort, to_str=to_str)
     
-    def get_constrained_nuisance_parameters(self, fmt:str='list'):
+    def get_constrained_nuisance_parameters(self, fmt:str='list',
+                                            constraint_type:Optional[ConstraintType]=None):
         """Get the list of constrained nuisance parameters instances
         """
-        _, constrained_nuis, _ = self.pair_constraints(fmt=fmt)
+        _, constrained_nuis, _ = self.pair_constraints(fmt=fmt, constraint_type=constraint_type)
         return constrained_nuis
     
     def get_unconstrained_nuisance_parameters(self, constrained_nuis=None):
@@ -1804,6 +1801,10 @@ class ExtendedModel(AbstractObject):
             variables = ROOT.RooArgSet(self.nuisance_parameters)
         elif resolved_vtype == WSArgument.CONSTRAINED_NUISANCE_PARAMETER:
             variables = RooArgSet.from_list(self.get_constrained_nuisance_parameters())
+        elif resolved_vtype == WSArgument.GAUSSIAN_CONSTRAINT_NP:
+            variables = RooArgSet.from_list(self.get_constrained_nuisance_parameters(constraint_type=ConstraintType.GAUSSIAN))
+        elif resolved_vtype == WSArgument.POISSON_CONSTRAINT_NP:
+            variables = RooArgSet.from_list(self.get_constrained_nuisance_parameters(constraint_type=ConstraintType.POISSON))
         elif resolved_vtype == WSArgument.UNCONSTRAINED_NUISANCE_PARAMETER:
             variables = RooArgSet.from_list(self.get_unconstrained_nuisance_parameters())
         elif resolved_vtype == WSArgument.CONSTRAINT:
@@ -1869,12 +1870,12 @@ class ExtendedModel(AbstractObject):
                 df_1 = get_str_data(collection, fill_classes=True,
                                     fill_definitions=True, content=content,
                                     style=kSingleLine, fmt="dataframe")
-                df_2 = variable_collection_to_dataframe(collection)
+                df_2 = roofit_utils.variable_collection_to_dataframe(collection)
                 df = df_1.merge(df_2, on="name", how='outer', sort=True, validate="one_to_one")
                 return df
             else:
                 raise ValueError(f"unsupported workspace attribute: {attribute}")
-        df = variable_collection_to_dataframe(collection, asym_error=asym_error)
+        df = roofit_utils.variable_collection_to_dataframe(collection, asym_error=asym_error)
         return df
     
     def rename_dataset(self, rename_map:Dict):
@@ -1883,19 +1884,20 @@ class ExtendedModel(AbstractObject):
                 continue
             dataset = self.workspace.data(old_name)
             if not dataset:
-                raise RuntimeError(f"dataset \"{old_name}\" not found in the workspace")
+                raise RuntimeError(f'dataset "{old_name}" not found in the workspace')
             check_dataset = self.workspace.data(new_name)
             if check_dataset:
-                raise RuntimeError(f"cannot rename dataset from \"{old_name}\" to \"{new_name}\": "
-                                   f"the dataset \"{new_name}\" already exists in the workspace")
+                raise RuntimeError(f'cannot rename dataset from "{old_name}" to "{new_name}": '
+                                   f'dataset "{new_name}" already exists in the workspace')
             dataset.SetName(new_name)
     
     @staticmethod
     def _format_category_summary(category_name:str, category_map:Dict):
         observable = category_map['observable']
-        bin_range = category_map['bin_range']
+        bin_range  = category_map['bin_range']
+        rmin, rmax = get_rmin_rmax(bin_range)
         bins = category_map['bins']
-        summary_str = f"{category_name} (observable = {observable}, range = [{bin_range[0]}, {bin_range[1]}], bins = {bins})"
+        summary_str = f"{category_name} (observable = {observable}, range = [{rmin}, {rmax}], bins = {bins})"
         return summary_str
         
     def print_summary(self, items:Optional[List]=None, suppress_print:bool=False, detailed:bool=True,
@@ -1961,7 +1963,7 @@ class ExtendedModel(AbstractObject):
                 param_names_to_include = str_list_filter(param_names_to_include, exclude_patterns, inclusive=False)
             param_index = np.in1d(param_names, param_names_to_include).nonzero()
             pset = np.array(pset)[param_index]
-            data = [get_variable_attributes(p) for p in pset]
+            data = [roofit_utils.get_variable_attributes(p) for p in pset]
             data = sorted(data, key=lambda d: d['name'])
             if detailed:
                 for d in data:
@@ -1980,14 +1982,7 @@ class ExtendedModel(AbstractObject):
         if save_as is not None:
             with open(save_as, "w") as f:
                 f.write(summary_str)
-                
-    def get_systematics_variations(self, filter_name:Optional[str]=None,
-                                   filter_client:Optional[str]=None, fmt:str="pandas"):
-        from quickstats.utils.roofit_utils import get_systematics_variations
-        constr_pdfs, constr_nuis, _ = self.pair_constraints()
-        return get_systematics_variations(constr_nuis, constr_pdfs, filter_name=filter_name,
-                                          filter_client=filter_client, fmt=fmt)
-    
+
     def compare_snapshots(self, ss1:Union[str, ROOT.RooArgSet], ss2:Union[str, ROOT.RooArgSet]):
         snapshots = {}
         for label, ss in [("left", ss1), ("right", ss2)]:
@@ -2013,35 +2008,48 @@ class ExtendedModel(AbstractObject):
         data.process()
         summary_str = data.get_summary_str(visibility=0b01011, indent="    ")
         self.stdout.info(summary_str, bare=True)
+        
+    def get_systematics_variations(self, filter_name:Optional[str]=None,
+                                   filter_client:Optional[str]=None, fmt:str="pandas"):
+        constr_pdfs, constr_nuis, _ = self.pair_constraints()
+        syst_variations = roofit_utils. get_systematics_variations(constr_nuis, constr_pdfs,
+                                                                   filter_name=filter_name,
+                                                                   filter_client=filter_client, fmt=fmt)
+        return syst_variations
     
     def get_gaussian_constraint_attributes(self, fmt:str="pandas"):
         constr_pdfs, _, _ = self.pair_constraints()
-        from quickstats.utils.roofit_utils import get_gaussian_pdf_attributes
-        return get_gaussian_pdf_attributes(constr_pdfs, fmt=fmt)
+        constr_attributes = roofit_utils.get_gaussian_pdf_attributes(constr_pdfs, fmt=fmt)
+        return constr_attributes
    
     def get_poisson_constraint_attributes(self, fmt:str="pandas"):
         constr_pdfs, _, _ = self.pair_constraints()
-        from quickstats.utils.roofit_utils import get_poisson_pdf_attributes
-        return get_poisson_pdf_attributes(constr_pdfs, fmt=fmt)
+        constr_attributes = roofit_utils.get_poisson_pdf_attributes(constr_pdfs, fmt=fmt)
+        return constr_attributes
     
-    
-    def get_category_expected_events_over_range(self, category:str, range:List[float],
-                                                normalize:bool=False):
-        assert len(range) == 2
+    def get_category_pdf(self, category:str):
         pdf_cat = self.pdf.getPdf(category)
         if not pdf_cat:
             raise RuntimeError(f'{category} is not a valid category in the workspace')
+        return pdf_cat
+        
+    def get_category_expected_events_over_range(self, category:str, range:List[float],
+                                                normalize:bool=False):
+        pdf_cat = self.get_category_pdf(category)
+        rmin, rmax = get_rmin_rmax(range)
         expected_events = RooAbsPdf.get_expected_events_over_range(pdf_cat, self.observables,
-                                                                   range[0], range[1],
-                                                                   normalize=normalize)
+                                                                   rmin, rmax, normalize=normalize)
         return expected_events
     
-    
+    def load_snapshots(self, snapshot_names:List[str]):
+        for snapshot_name in snapshot_names:
+            self.load_snapshot(snapshot_name)
+
     def load_snapshot(self, snapshot_name:Optional[str]=None):
         if snapshot_name is not None:
             snapshot = self.workspace.getSnapshot(snapshot_name)
             if (not snapshot) and ('0x(nil)' in snapshot.__repr__()):
-                self.stdout.warning(f'Snapshot "{snapshot_name}" does not exist.')
+                self.stdout.warning(f'Failed to load snapshot "{snapshot_name}" (snapshot does not exist)')
             else:
                 self.workspace.loadSnapshot(snapshot_name)
                 self.stdout.info(f'Loaded snapshot "{snapshot_name}"')

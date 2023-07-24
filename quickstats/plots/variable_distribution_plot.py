@@ -9,7 +9,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon
 
 from quickstats.plots import AbstractPlot, get_color_cycle
-from quickstats.plots.template import ratio_frames, centralize_axis
+from quickstats.plots.template import ratio_frames, centralize_axis, remake_handles
 from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.numerics import safe_div
 from quickstats.maths.statistics import (HistComparisonMode,
@@ -60,7 +60,8 @@ class VariableDistributionPlot(AbstractPlot):
         'error_format': 'shade',
         'error_label_format': r'{label} $\pm \sigma$',
         'show_xerr': True,
-        'stacked_label': ':stacked_{index}:'
+        'stacked_label': ':stacked_{index}:',
+        'box_legend_handle': True
     }
     
     def __init__(self, data_map:Union["pandas.DataFrame", Dict[str, "pandas.DataFrame"]],
@@ -559,6 +560,9 @@ class VariableDistributionPlot(AbstractPlot):
                 
         if not self.is_single_data():
             handles, labels = self.get_legend_handles_labels()
+            box_legend_handle = self.config['box_legend_handle']
+            if not box_legend_handle:
+                handles = remake_handles(handles, polygon_to_line=True)
             ax.legend(handles=handles, labels=labels, **self.styles['legend'])
         
         if comparison_options is not None:

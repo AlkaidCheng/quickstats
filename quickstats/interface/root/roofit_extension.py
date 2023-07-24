@@ -3,7 +3,7 @@ from typing import Optional, Dict, List, Union
 import numpy as np
 
 from quickstats.interface.cppyy.vectorize import list2vec, as_np_array
-from quickstats import _PRINT_
+from quickstats import stdout
 
 def unfold_constraints(constraint_pdfs:"ROOT.RooArgSet", observables:"ROOT.RooArgSet",
                        nuisance_parameters:"ROOT.RooArgSet", constraint_cls:Optional[List[str]]=None,
@@ -99,14 +99,14 @@ def pair_constraints_base_component(constraint_pdfs:"ROOT.RooArgSet", nuisance_p
                     target_component = nuis
                     break
         if not target_component:
-            _PRINT_.warning(f'WARNING: Could not find base component for the constraint: {pdf_name}')
+            stdout.warning(f'WARNING: Could not find base component for the constraint: {pdf_name}')
             continue
         for glob in global_observables:
             if pdf.dependsOn(glob):
                 target_glob = glob
                 break
         if not target_glob:
-            _PRINT_.warning(f'WARNING: Could not find global observable for the constraint: {pdf_name}')
+            stdout.warning(f'WARNING: Could not find global observable for the constraint: {pdf_name}')
             continue
         paired_pdfs.add(pdf)
         paired_component.add(target_component)

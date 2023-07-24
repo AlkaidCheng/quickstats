@@ -7,7 +7,8 @@ from contextlib import contextmanager
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.transforms as transforms
-from matplotlib.patches import Rectangle
+from matplotlib.patches import Rectangle, Polygon
+from matplotlib.collections import PolyCollection
 from matplotlib.lines import Line2D
 from matplotlib.ticker import (MultipleLocator, FormatStrFormatter,
                                AutoMinorLocator, ScalarFormatter,
@@ -63,6 +64,16 @@ TEMPLATE_STYLES = {
             'labelsize': 20,
             'offsetlabelsize': 20,
             'tick_bothsides': True
+        },
+        'cbar_axis': {
+            'labelsize': 20,
+            'y_axis_styles': {
+                'labelleft': False,
+                'labelright': True,
+                'left': False,
+                'right': True,
+                'direction': 'out'
+            }
         },
         'xtick':{
             'format': 'numeric',
@@ -120,6 +131,10 @@ TEMPLATE_STYLES = {
             'height': 0.5
         },
         'bar': {
+        },
+        'colorbar': {
+            'fraction': 0.15, 
+            'shrink': 1.
         }
     }
 }
@@ -409,14 +424,43 @@ def draw_hatches(axis, ymax, height=1.0, **styles):
     for y in y_values:
         axis.add_patch(Rectangle((0, y), 1, 1, **styles, zorder=-1, transform=transform))
 
+special_text_fontstyles = {
+    re.compile(r'\\bolditalic\{(.*?)\}'): {
+        "weight":"bold", "style":"italic"
+    },
+    re.compile(r'\\italic\{(.*?)\}'): {
+        "style":"italic"
+    },
+    re.compile(r'\\bold\{(.*?)\}'): {
+        "weight":"bold"
+    }    
+}
+special_text_regex = re.compile("|".join([f"({regex.pattern.replace('(', '').replace(')', '')})" 
+                                          for regex in special_text_fontstyles.keys()]))
+
 def draw_text(axis, x:float, y:float, s:str,
               transform_x:str='axis',
               transform_y:str='axis',
               **styles):
     with change_axis(axis):
         transform = create_transform(transform_x, transform_y)
-        text = axis.text(x, y, s, transform=transform, **styles)
-        xmin, xmax, ymin, ymax = get_box_dimension(text)
+        components = special_text_regex.split(s)
+        components = [component for component in components if component]
+        xmax = x
+        xmin = None
+        for component in components:
+            if special_text_regex.match(component):
+                for regex, fontstyles in special_text_fontstyles.items():
+                    match = regex.match(component)
+                    if match:
+                        text = axis.text(xmax, y, match.group(1), transform=transform,
+                                         **styles, **fontstyles)
+                        break
+            else:
+                text = axis.text(xmax, y, component, transform=transform, **styles)
+            xmin_, xmax, ymin, ymax = get_box_dimension(text)
+            if xmin is None:
+                xmin = xmin_
     return xmin, xmax, ymin, ymax
 
 @contextmanager
@@ -428,7 +472,8 @@ def change_axis(axis):
 
 def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='int',
                         energy:Optional[str]=None, lumi:Optional[str]=None,
-                        colab:str='ATLAS', extra_text:Optional[str]=None, dy:float=0.05,
+                        colab:Optional[str]='ATLAS', main_text:Optional[str]=None,
+                        extra_text:Optional[str]=None, dy:float=0.05, dy_main:float=0.02,
                         transform_x:str='axis', transform_y:str='axis',
                         vertical_align:str='top', horizontal_align:str='left',
                         text_options:Optional[Dict]=None):
@@ -452,14 +497,21 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
             automatically appended to the front of the text.
         lumi: (optional) str
             Display text for the luminosity. It will be displayed as is.
-        colab: str
+        colab: (optional) str
             Display text for the collaboration involved in the analysis. It will be
             bolded and italised.
+        main_text: (optional) str
+            Main text to be displayed before the colab text. A new line
+            can be added by adding a double-slash, i.e. "//". Use the "\bolditalic{<text>}"
+            keyword for bold-italic styled text.            
         extra_text: (optional) str
             Extra text to be displayed after energy and luminosity texts. A new line
-            can be added by adding a double-slash, i.e. "//".
+            can be added by adding a double-slash, i.e. "//". Use the "\bolditalic{<text>}"
+            keyword for bold-italic styled text.
         dy: float, default = 0.05
-            Vertical separation between each line of text in the axis coordinates.
+            Vertical separation between each line of the sub-texts in the axis coordinates.
+        dy_main: float, default = 0.02
+            Vertical separation between each line of the main-texts in the axis coordinates.
         transform_x: str, default = 'axis'
             Coordinate transform for the x location of the analysis label.
         transform_y: str, default = 'axis'
@@ -477,9 +529,24 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
         status_text = status
     
     with change_axis(axis):
-        transform = create_transform(transform_x, transform_y)
-        x, y = loc
-        # draw collaboration label
+        xmin, ymin = loc
+        main_texts = []
+        if main_text is not None:
+            main_texts.extend(main_text.split("//"))
+        if colab is not None:
+            # add collaboration and status text
+            colab_text = r"\bolditalic{" + colab + "} " + status_text
+            main_texts.append(colab_text)
+        for text in main_texts:
+            _, _, ymin, _ = draw_text(axis, xmin, ymin, text,
+                                      fontsize=fontsize,
+                                      transform_x=transform_x,
+                                      transform_y=transform_y,
+                                      horizontalalignment=horizontal_align,
+                                      verticalalignment=vertical_align)
+            ymin -= dy_main
+            transform_x, transform_y = 'axis', 'axis'
+        """
         text_colab = axis.text(x, y, colab, fontsize=fontsize, transform=transform,
                                horizontalalignment=horizontal_align,
                                verticalalignment=vertical_align,
@@ -492,6 +559,7 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
                                 transform=axis.transAxes,
                                 horizontalalignment='left',
                                 verticalalignment='bottom')
+        """
         
     # draw energy and luminosity labels as well as additional texts
     elumi_text = []
@@ -513,3 +581,26 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
 
     for text in all_texts:
         _, _, ymin, _ = draw_text(axis, xmin, ymin - dy, text, **text_options)
+        
+def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=True):
+    new_handles = []
+    for handle in handles:
+        new_subhandles = []
+        if isinstance(handle, (list, tuple)):
+            subhandles = handle
+        else:
+            subhandles = [handle]
+        for subhandle in subhandles:
+            if (polygon_to_line) and isinstance(subhandle, Polygon):
+                subhandle = Line2D([], [], c=subhandle.get_edgecolor())
+            new_subhandles.append(subhandle)
+            if fill_border and isinstance(subhandle, PolyCollection):
+                border_handle = Rectangle((0, 0), 1, 1, facecolor='none',
+                                          edgecolor='black', linewidth=1)
+                new_subhandles.append(border_handle)
+        if len(new_subhandles) == 1:
+            new_subhandles = new_subhandles[0]
+        else:
+            new_subhandles = tuple(new_subhandles)
+        new_handles.append(new_subhandles)
+    return new_handles

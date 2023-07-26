@@ -135,6 +135,14 @@ TEMPLATE_STYLES = {
         'colorbar': {
             'fraction': 0.15, 
             'shrink': 1.
+        },
+        'contour':{
+            'linestyles': 'solid',
+            'linewidths': 3            
+        },
+        'contourf':{
+            'alpha': 0.5,
+            'zorder': 0
         }
     }
 }
@@ -445,11 +453,11 @@ def draw_text(axis, x:float, y:float, s:str,
     with change_axis(axis):
         transform = create_transform(transform_x, transform_y)
         components = special_text_regex.split(s)
-        components = [component for component in components if component]
+        components = [component for component in components]
         xmax = x
         xmin = None
         for component in components:
-            if special_text_regex.match(component):
+            if component and special_text_regex.match(component):
                 for regex, fontstyles in special_text_fontstyles.items():
                     match = regex.match(component)
                     if match:

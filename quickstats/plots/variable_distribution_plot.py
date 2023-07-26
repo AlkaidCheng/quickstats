@@ -527,12 +527,11 @@ class VariableDistributionPlot(AbstractPlot):
             binned_data[target] = hist_data
             target_bin_edges[target] = bin_edges
             if plot_format == PlotFormat.HIST:
-                #if normalize:
-                #    weights /= weights.sum()
-                #x_ = get_clipped_data(x, bin_range=bin_range, clip_lower=underflow, clip_upper=overflow)
+                # draw data
                 hist_y, _, handle = ax.hist(hist_data['x'], bins, range=bin_range,
                                             weights=hist_data['y'], **styles)
                 assert np.allclose(hist_data['y'], hist_y)
+                # draw error only
                 _, error_handle = self.draw_binned_data(ax, hist_data,
                                                         bin_edges=bin_edges,
                                                         draw_data=False,

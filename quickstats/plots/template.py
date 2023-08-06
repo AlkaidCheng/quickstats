@@ -600,7 +600,8 @@ def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=Tru
             subhandles = [handle]
         for subhandle in subhandles:
             if (polygon_to_line) and isinstance(subhandle, Polygon):
-                subhandle = Line2D([], [], c=subhandle.get_edgecolor())
+                subhandle = Line2D([], [], color=subhandle.get_edgecolor(),
+                                   linestyle=subhandle.get_linestyle())
             new_subhandles.append(subhandle)
             if fill_border and isinstance(subhandle, PolyCollection):
                 border_handle = Rectangle((0, 0), 1, 1, facecolor='none',

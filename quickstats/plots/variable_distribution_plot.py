@@ -61,7 +61,7 @@ class VariableDistributionPlot(AbstractPlot):
         'error_label_format': r'{label} $\pm \sigma$',
         'show_xerr': True,
         'stacked_label': ':stacked_{index}:',
-        'box_legend_handle': True
+        'box_legend_handle': False
     }
     
     def __init__(self, data_map:Union["pandas.DataFrame", Dict[str, "pandas.DataFrame"]],
@@ -163,6 +163,8 @@ class VariableDistributionPlot(AbstractPlot):
             # use default styles if not specified
             if 'styles' not in options:
                 options['styles'] = combine_dict(self.get_styles(plot_format.mpl_method))
+            else:
+                options['styles'] = combine_dict(self.get_styles(plot_format.mpl_method), options['styles'])
             if 'color' not in options['styles']:
                 if color_i == n_colors:
                     self.stdout.warning("Number of targets is more than the number of colors "
@@ -178,6 +180,8 @@ class VariableDistributionPlot(AbstractPlot):
                 options['samples'] = [target]
             if 'error_styles' not in options:
                 options['error_styles'] = combine_dict(self.get_styles(error_format.mpl_method))
+            else:
+                options['error_styles'] = combine_dict(self.get_styles(error_format.mpl_method), options['error_styles'])
             if 'color' not in options['error_styles']:
                 options['error_styles']['color'] = options['styles']['color']
             if 'label' not in options['error_styles']:
@@ -442,7 +446,7 @@ class VariableDistributionPlot(AbstractPlot):
                 Minimum range of y-axis.
             ymax: (optional) float
                 Maximum range of y-axis.
-            ypad: float, default = 0.4
+            ypad: float, default = 0.3
                 Fraction of the y-axis that should be padded. This options will be
                 ignored if ymax is set.
             variable_scale: (optional) float

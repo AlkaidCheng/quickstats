@@ -522,7 +522,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         ax.set_xticklabels(xticklabels)
         
         handles, labels = self.get_legend_handles_labels()
-        handles = remake_handles(handles, polygon_to_line=False, fill_border=True)
+        handles = remake_handles(handles, polygon_to_line=False, fill_border=True,
+                                 border_styles=self.styles['legend_border'])
         handler_map = {ErrorbarContainer: HandlerErrorbar(xerr_size=1)}
         ax.legend(handles, labels, **self.styles['legend'], handler_map=handler_map)
         

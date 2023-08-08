@@ -219,7 +219,7 @@ class Likelihood2DPlot(AbstractPlot):
             contour_func = ax.contourf
             contour_styles = combine_dict(self.styles['contourf'], config['contourf_styles'])
             if sigma_values:
-                sigma_values = [0] + sigma_values
+                sigma_values = [-np.inf] + sigma_values
         else:
             contour_func = ax.contour
             contour_styles = combine_dict(self.styles['contour'], config['contour_styles'])

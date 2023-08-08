@@ -15,7 +15,7 @@ from matplotlib.ticker import (MultipleLocator, FormatStrFormatter,
                                Locator, Formatter, AutoLocator,
                                MaxNLocator)
 
-from quickstats.utils.common_utils import update_nested_dict
+from quickstats.utils.common_utils import combine_dict
 from quickstats import DescriptiveEnum
 
 class ResultStatus(DescriptiveEnum):
@@ -52,6 +52,10 @@ TEMPLATE_STYLES = {
         'legend_Line2D': {
             'linewidth': 3
         },
+        'legend_border': {
+            'edgecolor' : 'black',
+            'linewidth' : 1
+        },        
         'annotation':{
             'fontsize': 12
         },
@@ -176,16 +180,16 @@ def handle_has_label(handle):
     return has_label
 
 def parse_styles(styles:Optional[Union[Dict, str]]=None):
-    default_styles = deepcopy(TEMPLATE_STYLES['default'])
+    default_styles = combine_dict(TEMPLATE_STYLES['default'])
     if styles is None:
         styles = default_styles
     elif isinstance(styles, str):
         template_styles = TEMPLATE_STYLES.get(styles, None)
         if template_styles is None:
             raise ValueError(f"template styles `{styles}` not found")
-        styles = update_nested_dict(default_styles, deepcopy(template_styles))
+        styles = combine_dict(default_styles, template_styles)
     else:
-        styles = update_nested_dict(default_styles, deepcopy(styles))
+        styles = combine_dict(default_styles, styles)
     return styles
 
 def parse_analysis_label_options(options:Optional[Dict]=None):
@@ -196,9 +200,9 @@ def parse_analysis_label_options(options:Optional[Dict]=None):
         template_options = ANALYSIS_OPTIONS.get(options, None)
         if template_options is None:
             raise ValueError(f"template analysis label options `{options}` not found")
-        options = update_nested_dict(default_options, deepcopy(template_options))
+        options = combine_dict(default_options, template_options)
     else:
-        options = update_nested_dict(default_options, deepcopy(options))
+        options = combine_dict(default_options, options)
     return options
 
 def ratio_frames(height_ratios:Tuple[int]=(3, 1), hspace:float=0.07,
@@ -590,7 +594,8 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
     for text in all_texts:
         _, _, ymin, _ = draw_text(axis, xmin, ymin - dy, text, **text_options)
         
-def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=True):
+def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=True,
+                   line2d_styles:Optional[Dict]=None, border_styles:Optional[Dict]=None):
     new_handles = []
     for handle in handles:
         new_subhandles = []
@@ -600,12 +605,15 @@ def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=Tru
             subhandles = [handle]
         for subhandle in subhandles:
             if (polygon_to_line) and isinstance(subhandle, Polygon):
+                line2d_styles = combine_dict(line2d_styles)
                 subhandle = Line2D([], [], color=subhandle.get_edgecolor(),
-                                   linestyle=subhandle.get_linestyle())
+                                   linestyle=subhandle.get_linestyle(),
+                                   **line2d_styles)
             new_subhandles.append(subhandle)
             if fill_border and isinstance(subhandle, PolyCollection):
+                border_styles = combine_dict(border_styles)
                 border_handle = Rectangle((0, 0), 1, 1, facecolor='none',
-                                          edgecolor='black', linewidth=1)
+                                          **border_styles)
                 new_subhandles.append(border_handle)
         if len(new_subhandles) == 1:
             new_subhandles = new_subhandles[0]

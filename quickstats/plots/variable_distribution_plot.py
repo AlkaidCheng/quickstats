@@ -30,7 +30,8 @@ class VariableDistributionPlot(AbstractPlot):
         },
         "hist": {
             'histtype' : 'step',
-            'linestyle': '-'
+            'linestyle': '-',
+            'linewidth': 2
         },
         "bar": {
             'linewidth' : 0,
@@ -565,7 +566,8 @@ class VariableDistributionPlot(AbstractPlot):
             handles, labels = self.get_legend_handles_labels()
             box_legend_handle = self.config['box_legend_handle']
             if not box_legend_handle:
-                handles = remake_handles(handles, polygon_to_line=True)
+                handles = remake_handles(handles, polygon_to_line=True,
+                                         line2d_styles=self.styles['legend_Line2D'])
             ax.legend(handles=handles, labels=labels, **self.styles['legend'])
         
         if comparison_options is not None:

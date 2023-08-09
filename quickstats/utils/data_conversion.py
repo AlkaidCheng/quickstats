@@ -213,8 +213,19 @@ def rdf2numpy(rdf, columns:Union[Dict[str, str], List[str]]=None,
         rdf = rdf.Filter(cut)     
     rename_columns = {}
     if columns is None:
-        save_columns = [str(name) for name in rdf.GetColumnNames()]
-    elif isinstance(columns, dict):
+        column_names = [str(name) for name in rdf.GetColumnNames()]
+        columns = {}
+        for name in column_names:
+            if "." in name:
+                name_fix = name.replace(".", "_")
+                if name_fix not in column_names:
+                    columns[name_fix] = name
+                else:
+                    raise RuntimeError(f'failed to rename column {name} to {name_fix}: column already exists')
+            
+            else:
+                columns[name] = name
+    if isinstance(columns, dict):
         save_columns = []
         for column_name, definition in columns.items():
             if column_name == definition:
@@ -224,7 +235,10 @@ def rdf2numpy(rdf, columns:Union[Dict[str, str], List[str]]=None,
                 new_column_name = f"var_{uuid.uuid4().hex}"
                 rename_columns[new_column_name] = column_name
                 column_name = new_column_name
-            rdf = rdf.Define(column_name, definition)
+            if rdf.HasColumn(definition):
+                rdf = rdf.Alias(column_name, definition)
+            else:
+                rdf = rdf.Define(column_name, definition)
             save_columns.append(column_name)
     else:
         save_columns = list(columns)

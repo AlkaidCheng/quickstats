@@ -664,6 +664,10 @@ class EventCategorization(DataLoader):
         # evaluate observable if not already exists
         self.apply_observable(df)
         
+        # apply blinding
+        if self.is_data_sample(sample) and self.do_blind:
+            df = self.get_blind_df(df.copy())
+        
         use_custom_events = event_indices is not None
         weight_name = self.names["weight"]
         # weight for categorization
@@ -1087,11 +1091,8 @@ class EventCategorization(DataLoader):
             category_name = self.get_category_name(category_index)
             yields[category_name]     = {}
             yields_err[category_name] = {}
-            for sample in samples:
-                is_data = self.is_data_sample(sample)
-                do_blind = is_data and self.do_blind                
-                category_df = self.get_category_df(sample, category_index,
-                                                   do_blind=do_blind)
+            for sample in samples:       
+                category_df = self.get_category_df(sample, category_index)
                 key = sample
                 if do_blind:
                     key = self.get_blind_sample_name(sample)
@@ -1194,7 +1195,7 @@ class EventCategorization(DataLoader):
                         resampling_random_state:Optional[int]=None,
                         columns:Optional[List[str]]=None,
                         selection:Optional[str]=None,
-                        do_blind:bool=False):
+                        do_blind:Optional[bool]=None):
         """
         Return dataframe from a given category.
             
@@ -1217,9 +1218,12 @@ class EventCategorization(DataLoader):
             Columns to keep in the output dataframe.
         selection: (optional) str
             Additional selection applied to the dataframe.
-        do_blind: bool, default = False
-            Whether to apply a blind selection.
+        do_blind: (optional) bool
+            Whether to apply blind selection to the dataframe. If not specified, the internal value of
+            do_blind will be used.
         """
+        if do_blind is None:
+            do_blind = self.do_blind
         if isinstance(sample_or_df, str):
             if category_or_index in self.target_channels:
                 self.validate(check_df=True)
@@ -1234,7 +1238,7 @@ class EventCategorization(DataLoader):
                 df = df.query(query_str)
         if selection is not None:
             df = df.query(selection)
-        if do_blind:
+        if do_blind and isinstance(sample_or_df, str) and self.is_data_sample(sample_or_df):
             df = self.get_blind_df(df)
         if resampling:
             df = self.get_resampled_df(df, random_state=resampling_random_state)
@@ -1609,10 +1613,8 @@ class EventCategorization(DataLoader):
                     category_name = channel
                 else:
                     category_name = self.get_category_name(category_index)
-                do_blind = self.is_data_sample(sample) and self.do_blind
                 df = self.get_category_df(sample, category_index,
                                           columns=columns,
-                                          do_blind=do_blind,
                                           resampling=resampling,
                                           resampling_random_state=resampling_random_state)
                 for output_format in CategorizationOutputFormat:

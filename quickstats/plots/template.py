@@ -13,6 +13,7 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import (MultipleLocator, FormatStrFormatter,
                                AutoMinorLocator, ScalarFormatter,
                                Locator, Formatter, AutoLocator,
+                               LogFormatter, LogFormatterSciNotation,
                                MaxNLocator)
 
 from quickstats.utils.common_utils import combine_dict
@@ -40,6 +41,12 @@ class NumericFormatter(ScalarFormatter):
             self.format = re.sub(r"1\.\d+f", r"1.0f", self.format)
         result = super().__call__(x, pos)
         self.format = tmp_format
+        return result
+    
+class LogNumericFormatter(LogFormatterSciNotation):
+    def __call__(self, x, pos=None):
+        result = super().__call__(x, pos)
+        result = result.replace('10^{1}', '10').replace('10^{0}', '1')
         return result
 
 TEMPLATE_STYLES = {
@@ -345,20 +352,25 @@ def format_axis_ticks(ax, x_axis=True, y_axis=True, major_length:int=16, minor_l
 def set_axis_tick_styles(ax, styles=None):   
     if styles is None:
         return None
-    if ax.get_scale() == "log":
-        return None
+  
     fmt = styles['format']
     if fmt is not None:
         formatter = None
         if isinstance(fmt, str):
             if fmt == 'numeric':
-                formatter = NumericFormatter()
+                if ax.get_scale() == "log":
+                    formatter = LogNumericFormatter()
+                else:
+                    formatter = NumericFormatter()
         if isinstance(fmt, Formatter):
             formatter = fmt
         if formatter is None:
             raise ValueError(f"unsupported axis tick format {fmt}")
         ax.set_major_formatter(formatter)
         
+    if ax.get_scale() == "log":
+        return None
+    
     locator = ax.get_major_locator()
     
     if isinstance(locator, (AutoLocator, MaxNLocator)):

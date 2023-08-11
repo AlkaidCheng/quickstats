@@ -19,7 +19,6 @@ import ROOT
 import quickstats
 from quickstats import semistaticmethod, AbstractObject, GeneralEnum, Timer
 from quickstats.components import ExtendedModel
-from quickstats.utils.io import Verbosity
 from quickstats.utils.xml_tools import TXMLTree
 from quickstats.utils.root_utils import load_macro, get_macro_dir, is_corrupt
 from quickstats.utils.common_utils import format_delimiter_enclosed_text

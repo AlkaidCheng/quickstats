@@ -40,6 +40,8 @@ from .core import DelimitedStr
               help='Optimize constant terms')
 @click.option('--offset/--no-offset', default=True, show_default=True,
               help='Offset likelihood')
+@click.option('--apply-fix/--do-not-apply-fix', default=False, show_default=True,
+              help='Apply a fix on the up/down uncertainty implementation')
 @click.option('-v', '--verbosity',  default="INFO", show_default=True,
               help='Verbosity level ("DEBUG", "INFO", "WARNING", "ERROR")')
 @click.option('--version', type=int,  default=2, show_default=True,
@@ -51,7 +53,7 @@ def build_xml_ws(**kwargs):
     version = kwargs.pop("version")
     _kwargs = {}
     for arg_name in ["source", "use_binned", "data_storage_type",
-                     "basedir", "verbosity"]:
+                     "basedir", "verbosity", "apply_fix"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
     _kwargs['minimizer_config'] = kwargs
     if version == 1:

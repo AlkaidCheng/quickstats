@@ -13,7 +13,6 @@ import ROOT
 
 from quickstats import semistaticmethod, DescriptiveEnum, PathManager
 from quickstats.components import ExtendedModel
-from quickstats.utils.io import Verbosity
 from quickstats.utils.xml_tools import TXMLTree
 from quickstats.utils.common_utils import remove_list_duplicates, format_delimiter_enclosed_text
 from quickstats.maths.numerics import is_float, pretty_value
@@ -42,11 +41,13 @@ class XMLWSBuilder(XMLWSBase):
                  data_storage_type:str="vector",
                  minimizer_config:Optional[Dict]=None,
                  unlimited_stack:bool=True,
+                 apply_fix:bool=False,
                  verbosity:Optional[Union[int, str]]="INFO") -> None:
         super().__init__(source=source, basedir=basedir,
                          unlimited_stack=unlimited_stack,
                          verbosity=verbosity)
         self.use_binned = use_binned
+        self.apply_fix = apply_fix
         self.data_storage_type = data_storage_type
         self.minimizer_config = minimizer_config
         self.load_extension()
@@ -217,11 +218,11 @@ class XMLWSBuilder(XMLWSBase):
             self.stdout.info(f"\t\tIndex: {i}, Pdf: {pdf_i.GetName()}, Data: {data_i.GetName()}, SumEntries: {sum_entries}", bare=True)
         title_str = format_delimiter_enclosed_text("POI", "-")
         self.stdout.info(title_str, bare=True)
-        if Verbosity.INFO >= self.stdout.verbosity:
+        if self.stdout.verbosity <= "INFO":
             model.pois.Print("v")
         title_str = format_delimiter_enclosed_text("Dataset", "-")
         self.stdout.info(title_str, bare=True)
-        if Verbosity.INFO >= self.stdout.verbosity:
+        if self.stdout.verbosity <= "INFO":
             for dataset in model.workspace.allData():
                 dataset.Print()
         title_str = format_delimiter_enclosed_text("End Summary", "~")
@@ -885,7 +886,7 @@ class XMLWSBuilder(XMLWSBase):
         cat_config = self.get_active_category_config()
         syst_expr = self._get_node_attrib(node, "Name")
         self.stdout.debug(f"Reading systematic `{syst_expr}`")
-        syst = Systematic()
+        syst = Systematic(apply_fix=self.apply_fix)
         syst.name = self._translate_node_attrib(node, "Name", domain)
         # if the process of the systematic is specified, use the 
         # specified process. Otherwise it is set to empty

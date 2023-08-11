@@ -45,7 +45,7 @@ class VariableDistributionPlot(AbstractPlot):
             "markersize": None,
             'linestyle': 'none',
             "linewidth": 0,
-            "elinewidth": 1,
+            "elinewidth": 2,
             "capsize": 0,
             "capthick": 0
         },        
@@ -60,7 +60,7 @@ class VariableDistributionPlot(AbstractPlot):
         'plot_format': 'hist',
         'error_format': 'shade',
         'error_label_format': r'{label} $\pm \sigma$',
-        'show_xerr': True,
+        'show_xerr': False,
         'stacked_label': ':stacked_{index}:',
         'box_legend_handle': False
     }
@@ -90,6 +90,7 @@ class VariableDistributionPlot(AbstractPlot):
                     "styles" : <options in mpl.hist or mpl.errorbar>,
                     "error_styles": <options in mpl.bar>,
                     "plot_format": "hist" or "errorbar",
+                    "show_error": True or False,
                     "stack_index": <stack index>
                   }
                 }
@@ -102,6 +103,9 @@ class VariableDistributionPlot(AbstractPlot):
                 "error_styles" should match the options available in mpl.errorbar if
                 `error_format` = "errorbar", mpl.bar if `error_format` = "shade" or
                 mpl.fill_between if `error_format` = "fill"
+                
+                (optional) "show_error" is used to specify whether to show the errorbar/
+                errorbands for this particular target.
                 
                 (optional) "stack_index" is be used when multiple stacked plots are made;
                 sample groups with the same stack index will be stacked; this option
@@ -139,8 +143,6 @@ class VariableDistributionPlot(AbstractPlot):
     
     def resolve_plot_options(self, plot_options:Optional[Dict]=None,
                              targets:Optional[List[str]]=None):
-        plot_format = PlotFormat.parse(self.config['plot_format'])
-        error_format = ErrorDisplayFormat.parse(self.config['error_format'])
         if self.is_single_data():
             if targets is not None:
                 raise ValueError('no targets should be specified if only a single set of input data is given')
@@ -161,11 +163,22 @@ class VariableDistributionPlot(AbstractPlot):
             label_map = {}
         for target in targets:
             options = combine_dict(plot_options.get(target, {}))
+            if 'plot_format' not in options:
+                options['plot_format'] = PlotFormat.parse(self.config['plot_format'])
+            else:
+                options['plot_format'] = PlotFormat.parse(options['plot_format'])
+            if 'error_format' not in options:
+                if options['plot_format'] == PlotFormat.ERRORBAR:
+                    options['error_format'] = ErrorDisplayFormat.ERRORBAR
+                else:
+                    options['error_format'] = ErrorDisplayFormat.parse(self.config['error_format'])
+            else:
+                options['error_format'] = ErrorDisplayFormat.parse(options['error_format'])
             # use default styles if not specified
             if 'styles' not in options:
-                options['styles'] = combine_dict(self.get_styles(plot_format.mpl_method))
+                options['styles'] = combine_dict(self.get_styles(options['plot_format'].mpl_method))
             else:
-                options['styles'] = combine_dict(self.get_styles(plot_format.mpl_method), options['styles'])
+                options['styles'] = combine_dict(self.get_styles(options['plot_format'].mpl_method), options['styles'])
             if 'color' not in options['styles']:
                 if color_i == n_colors:
                     self.stdout.warning("Number of targets is more than the number of colors "
@@ -180,25 +193,14 @@ class VariableDistributionPlot(AbstractPlot):
             if 'samples' not in options:
                 options['samples'] = [target]
             if 'error_styles' not in options:
-                options['error_styles'] = combine_dict(self.get_styles(error_format.mpl_method))
+                options['error_styles'] = combine_dict(self.get_styles(options['error_format'].mpl_method))
             else:
-                options['error_styles'] = combine_dict(self.get_styles(error_format.mpl_method), options['error_styles'])
+                options['error_styles'] = combine_dict(self.get_styles(options['error_format'].mpl_method), options['error_styles'])
             if 'color' not in options['error_styles']:
                 options['error_styles']['color'] = options['styles']['color']
             if 'label' not in options['error_styles']:
                 fmt = self.config['error_label_format']
                 options['error_styles']['label'] = fmt.format(label=options['styles']['label'])
-            if 'plot_format' not in options:
-                options['plot_format'] = PlotFormat.parse(self.config['plot_format'])
-            else:
-                options['plot_format'] = PlotFormat.parse(options['plot_format'])
-            if 'error_format' not in options:
-                if options['plot_format'] == PlotFormat.ERRORBAR:
-                    options['error_format'] = ErrorDisplayFormat.ERRORBAR
-                else:
-                    options['error_format'] = ErrorDisplayFormat.parse(self.config['error_format'])
-            else:
-                options['error_format'] = ErrorDisplayFormat.parse(options['error_format'])
             if 'stack_index' not in options:
                 options['stack_index'] = 0
             if 'weight_scale' not in options:
@@ -515,6 +517,7 @@ class VariableDistributionPlot(AbstractPlot):
             samples, styles, error_styles = options['samples'], options['styles'], options['error_styles']
             label = styles['label']
             weight_scale = options['weight_scale']
+            show_this_error = options.get('show_error', show_error)
             plot_format, error_format = options['plot_format'], options['error_format']
             x, weights = self.get_sample_data(samples, column_name,
                                               variable_scale=variable_scale,
@@ -526,8 +529,8 @@ class VariableDistributionPlot(AbstractPlot):
                                       divide_bin_width=divide_bin_width,
                                       bin_range=bin_range, bins=bins,
                                       clip_weight=False,
-                                      xerr=show_error and self.config['show_xerr'],
-                                      yerr=show_error,
+                                      xerr=show_this_error and self.config['show_xerr'],
+                                      yerr=show_this_error,
                                       error_option='auto')
             binned_data[target] = hist_data
             target_bin_edges[target] = bin_edges
@@ -537,22 +540,22 @@ class VariableDistributionPlot(AbstractPlot):
                                             weights=hist_data['y'], **styles)
                 assert np.allclose(hist_data['y'], hist_y)
                 # draw error only
-                _, error_handle = self.draw_binned_data(ax, hist_data,
-                                                        bin_edges=bin_edges,
-                                                        draw_data=False,
-                                                        draw_error=show_error,
-                                                        error_format=error_format,
-                                                        error_styles=error_styles)
+                handles = self.draw_binned_data(ax, hist_data,
+                                                bin_edges=bin_edges,
+                                                draw_data=False,
+                                                draw_error=show_this_error,
+                                                error_format=error_format,
+                                                error_styles=error_styles)
+                handles = tuple(list(handles) + handle)
             elif plot_format == PlotFormat.ERRORBAR:
-                handle, error_handle = self.draw_binned_data(ax, hist_data,
-                                                             bin_edges=bin_edges,
-                                                             styles=styles,
-                                                             draw_error=show_error,
-                                                             error_format=error_format,
-                                                             error_styles=error_styles)
-            self.update_legend_handles({target:handle})
-            if error_handle is not None:
-                self.update_legend_handles({f"{target}_error": error_handle})
+                handles = self.draw_binned_data(ax, hist_data,
+                                                bin_edges=bin_edges,
+                                                styles=styles,
+                                                draw_error=show_this_error,
+                                                error_format=error_format,
+                                                error_styles=error_styles)
+            
+            self.update_legend_handles({target:handles})
         # propagate bin width to ylabel if needed
         if isinstance(bins, int):
             bin_width = (bin_range[1] - bin_range[0]) / bins

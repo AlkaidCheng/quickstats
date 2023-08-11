@@ -155,7 +155,7 @@ class Likelihood1DPlot(General1DPlot):
              #draw_sm_line:bool=False,
              draw_sigma_intervals:Union[str, bool]=False,
              interval_format:Union[str, List[str]]="one_two_sigma"):
-                        
+        # ylabel = "$-2\Delta ln(L)$"
         ax = super().draw(xattrib=xattrib, yattrib=yattrib,
                           xlabel=xlabel, ylabel=ylabel, targets=targets,
                           ymin=ymin, ymax=ymax, xmin=xmin, xmax=xmax)

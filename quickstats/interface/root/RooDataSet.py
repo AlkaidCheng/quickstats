@@ -187,7 +187,10 @@ class RooDataSet(AbstractObject):
         import ROOT
         # use ROOT's built-in method
         if hasattr(ROOT.RooDataSet, "from_pandas"):
-            dataset = ROOT.RooDataSet.from_pandas()
+            dataset = ROOT.RooDataSet.from_pandas(df, variables,
+                                                  name=name,
+                                                  title=title,
+                                                  weight_name=weight_name)
         else:
             raise NotImplementedError
         return dataset

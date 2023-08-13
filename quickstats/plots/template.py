@@ -46,7 +46,7 @@ class NumericFormatter(ScalarFormatter):
 class LogNumericFormatter(LogFormatterSciNotation):
     def __call__(self, x, pos=None):
         result = super().__call__(x, pos)
-        result = result.replace('10^{1}', '10').replace('10^{0}', '1')
+        #result = result.replace('10^{1}', '10').replace('10^{0}', '1')
         return result
 
 TEMPLATE_STYLES = {
@@ -616,12 +616,13 @@ def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=Tru
         else:
             subhandles = [handle]
         for subhandle in subhandles:
-            if ((polygon_to_line) and isinstance(subhandle, Polygon)
-                and (np.sum(subhandle.get_facecolor()) == 0)):
-                line2d_styles = combine_dict(line2d_styles)
-                subhandle = Line2D([], [], color=subhandle.get_edgecolor(),
-                                   linestyle=subhandle.get_linestyle(),
-                                   **line2d_styles)
+            if ((polygon_to_line) and isinstance(subhandle, Polygon)):
+                if not (isinstance(subhandle, Rectangle) and
+                        np.sum(subhandle.get_facecolor()) != 0):
+                    line2d_styles = combine_dict(line2d_styles)
+                    subhandle = Line2D([], [], color=subhandle.get_edgecolor(),
+                                       linestyle=subhandle.get_linestyle(),
+                                       **line2d_styles)
             new_subhandles.append(subhandle)
             if fill_border and isinstance(subhandle, PolyCollection):
                 border_styles = combine_dict(border_styles)

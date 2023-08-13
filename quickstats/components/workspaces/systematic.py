@@ -1,5 +1,7 @@
 from typing import Optional, Union, List, Dict
 
+import numpy as np
+
 from quickstats import DescriptiveEnum
 from quickstats.maths.numerics import is_float
 
@@ -145,7 +147,11 @@ class Systematic:
             # both are numbers, need to handle the relative sign
             if is_float(errhi) and is_float(errlo):
                 errlo, errhi = float(errlo), float(errhi)
-                if self.apply_fix and (errlo > 0) and (errhi <= 0):
+                if (errlo != 0) and (errhi == 0):
+                    errhi = 1e-8 * (-np.sign(errlo))
+                elif (errhi != 0) and (errlo == 0):
+                    errlo = 1e-8 * (-np.sign(errhi))
+                if self.apply_fix and (errlo >= 0) and (errhi <= 0):
                     self.errorhi = -errlo
                     self.errorlo = abs(errhi)
                 elif float(errhi) == 0:
@@ -156,7 +162,7 @@ class Systematic:
                     self.errorlo = abs(errlo)
                 else:
                     self.errorhi = errhi
-                    self.errorlo = -abs(errlo)
+                    self.errorlo = -abs(errlo)                   
             else:
                 self.errorhi = errhi
                 self.errorlo = errlo

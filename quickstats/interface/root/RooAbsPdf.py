@@ -130,6 +130,7 @@ class RooAbsPdf:
                                                       range_hi:float,
                                                       parameters:"ROOT.RooArgSet",
                                                       fit_result,
+                                                      dataset:Optional[Dict]=None,
                                                       Z:int=1,
                                                       n_samples:Optional[int]=None,
                                                       seed:int=0):
@@ -141,21 +142,35 @@ class RooAbsPdf:
         clone_params = clone_func.getObservables(fit_result.floatParsFinal())
         error_params = clone_params.selectCommon(parameters)
         param_pdf = fit_result.createHessePdf(error_params)
-        ROOT.gRandom.SetSeed(seed)
-        if n_samples is None:
-            n_samples = int(100 / ROOT.TMath.Erfc(Z / ROOT.TMath.Sqrt2())) * 100
-        if (n_samples < 100):
-            n_samples = 100
-        dataset = param_pdf.generate(error_params, n_samples)
-        toy_yields = ROOT.RFUtils.GetPdfExpectedEventsOverRangeAcrossDataset(clone_func, dataset,
+        if dataset is None:
+            ROOT.gRandom.SetSeed(seed)
+            if n_samples is None:
+                n_samples = int(100 / ROOT.TMath.Erfc(Z / ROOT.TMath.Sqrt2())) * 100
+            if (n_samples < 100):
+                n_samples = 100
+            dataset = param_pdf.generate(error_params, n_samples)
+        else:
+            from quickstats.interface.root import RooDataSet
+            dataset = RooDataSet.from_numpy(dataset, error_params)
+        toy_values = ROOT.RFUtils.GetPdfExpectedEventsOverRangeAcrossDataset(clone_func, dataset,
                                                                              observables,
                                                                              range_lo, range_hi)
-        errorband_curve = ROOT.RFUtils.createErrorBandFromArrayData(central_curve, toy_yields, Z)
+        from quickstats.interface.cppyy.vectorize import as_np_array
+        values = as_np_array(toy_values)
+        median_yield = np.median(values)
+        median_curve = ROOT.RooCurve()
+        median_curve.addPoint(0, median_yield)
+        errorband_curve = ROOT.RFUtils.createErrorBandFromArrayData(central_curve, toy_values, Z)
+        median_errorband_curve = ROOT.RFUtils.createErrorBandFromArrayData(median_curve, toy_values, Z)
         # only one point, no need to loop over points
         result = {
             'central': central_curve.GetPointY(0),
+            'median' : median_curve.GetPointY(0),
             'errorlo': central_curve.GetPointY(0) - errorband_curve.GetPointY(0),
-            'errorhi': errorband_curve.GetPointY(1) - central_curve.GetPointY(0)
+            'errorhi': errorband_curve.GetPointY(1) - central_curve.GetPointY(0),
+            'median_errorlo': median_curve.GetPointY(0) - median_errorband_curve.GetPointY(0),
+            'median_errorhi': median_errorband_curve.GetPointY(1) - median_curve.GetPointY(0),
+            'values': values
         }
         return result
     

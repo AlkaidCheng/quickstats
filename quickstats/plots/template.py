@@ -21,11 +21,14 @@ from quickstats import DescriptiveEnum
 
 class ResultStatus(DescriptiveEnum):
     
-    FINAL    = (0, "Finalised results", "")
-    INT      = (1, "Internal results", "Internal")
-    WIP      = (2, "Work in progress results", "Work in Progress")
-    PRELIM   = (3, "Preliminary results", "Preliminary")
-    OPENDATA = (4, "Open data results", "Open Data")
+    FINAL     = (0, "Finalised results", "")
+    INT       = (1, "Internal results", "Internal")
+    WIP       = (2, "Work in progress results", "Work in Progress")
+    PRELIM    = (3, "Preliminary results", "Preliminary")
+    OPENDATA  = (4, "Open data results", "Open Data")
+    SIM       = (5, "Simulation results", "Simulation")
+    SIMINT    = (6, "Simulation internal results", "Simulation Internal")
+    SIMPRELIM = (7, "Simulation preliminary results", "Simulation Preliminary")
 
     def __new__(cls, value:int, description:str="", display_text:str=""):
         obj = object.__new__(cls)
@@ -125,8 +128,7 @@ TEMPLATE_STYLES = {
             "markersize": 0,
             "elinewidth": 1,
             "capsize": 2,
-            "capthick": 1,
-            "zorder": 1
+            "capthick": 1
         },
         'fill_between': {
             "alpha": 0.5

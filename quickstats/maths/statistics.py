@@ -362,7 +362,7 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
             Normalize the sum of weights to one. Weights outside the bin range will
             not be counted if ``clip_weight`` is set to false, so the sum of bin
             content could be less than one.
-        clip_weight: bool, default = True
+        clip_weight: bool, default = False
             If True, ignore data outside given range when evaluating total weight
             used in normalization.
         xerr: bool, default = True

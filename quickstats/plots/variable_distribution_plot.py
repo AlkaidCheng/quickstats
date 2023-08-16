@@ -330,6 +330,7 @@ class VariableDistributionPlot(AbstractPlot):
                      column_name:str, weight_name:Optional[str]=None,
                      bins:Union[int, Sequence]=25,
                      bin_range:Optional[Sequence]=None,
+                     clip_weight:bool=False,
                      underflow:bool=False,
                      overflow:bool=False,
                      divide_bin_width:bool=False,
@@ -366,7 +367,7 @@ class VariableDistributionPlot(AbstractPlot):
                                           divide_bin_width=divide_bin_width,
                                           normalize=normalize,
                                           bin_range=bin_range, bins=bins,
-                                          clip_weight=False,
+                                          clip_weight=clip_weight,
                                           xerr=show_error and self.config['show_xerr'],
                                           yerr=show_error,
                                           error_option='auto')
@@ -377,7 +378,7 @@ class VariableDistributionPlot(AbstractPlot):
                                                        divide_bin_width=divide_bin_width,
                                                        normalize=normalize,
                                                        bin_range=bin_range, bins=bins,
-                                                       clip_weight=False,
+                                                       clip_weight=clip_weight,
                                                        xerr=False,
                                                        yerr=False,
                                                        merge=False,
@@ -394,9 +395,10 @@ class VariableDistributionPlot(AbstractPlot):
         return bin_edges, hist_data
             
     def draw(self, column_name:str, weight_name:Optional[str]=None,
-             targets:Optional[List[str]]=None,
-             xlabel:str="", ylabel:str="Fraction of Events / {bin_width:.2f}",
-             bins:Union[int, Sequence]=25, bin_range:Optional[Sequence]=None,
+             targets:Optional[List[str]]=None, 
+             xlabel:str="", ylabel:str="Fraction of Events / {bin_width:.2f}{unit}",
+             unit:Optional[str]=None, bins:Union[int, Sequence]=25,
+             bin_range:Optional[Sequence]=None, clip_weight:bool=True,
              underflow:bool=False, overflow:bool=False, divide_bin_width:bool=False,
              normalize:bool=True, show_error:bool=False, show_error_legend:bool=False,
              stacked:bool=False, xmin:Optional[float]=None, xmax:Optional[float]=None,
@@ -427,6 +429,9 @@ class VariableDistributionPlot(AbstractPlot):
                 including the rightmost edge.
             bin_range: (optional) (float, float)
                 Range of histogram bins.
+            clip_weight: bool, default = True
+                If True, ignore data outside given range when evaluating total weight
+                used in normalization.
             underflow: bool, default = False
                 Include undeflow data in the first bin.
             overflow: bool, default = False
@@ -507,12 +512,12 @@ class VariableDistributionPlot(AbstractPlot):
                                                          underflow=underflow,
                                                          overflow=overflow,
                                                          normalize=normalize,
+                                                         clip_weight=clip_weight,
                                                          divide_bin_width=divide_bin_width,
                                                          variable_scale=variable_scale)
                 label = self.config['stacked_label'].format(index=stack_index)
                 binned_data[label] = hist_data
                 target_bin_edges[label] = bin_edges
-
         for target, options in plot_options.items():
             samples, styles, error_styles = options['samples'], options['styles'], options['error_styles']
             label = styles['label']
@@ -528,7 +533,7 @@ class VariableDistributionPlot(AbstractPlot):
                                       overflow=overflow, normalize=normalize,
                                       divide_bin_width=divide_bin_width,
                                       bin_range=bin_range, bins=bins,
-                                      clip_weight=False,
+                                      clip_weight=clip_weight,
                                       xerr=show_this_error and self.config['show_xerr'],
                                       yerr=show_this_error,
                                       error_option='auto')
@@ -559,8 +564,14 @@ class VariableDistributionPlot(AbstractPlot):
         # propagate bin width to ylabel if needed
         if isinstance(bins, int):
             bin_width = (bin_range[1] - bin_range[0]) / bins
-            ylabel = ylabel.format(bin_width=bin_width)
+            if unit is None:
+                unit_str = ""
+            else:
+                unit_str = f" {unit}"
+            ylabel = ylabel.format(bin_width=bin_width, unit=unit_str)
         
+        if unit is not None:
+            xlabel = f"{xlabel} [{unit}]"
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax,
                             ymin=ymin, ymax=ymax, ypad=ypad)

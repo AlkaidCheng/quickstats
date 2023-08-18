@@ -611,6 +611,18 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
     for text in all_texts:
         _, _, ymin, _ = draw_text(axis, xmin, ymin - dy, text, **text_options)
 
+def is_edgy_polygon(handle):
+    # not a polygon
+    if not isinstance(handle, Polygon):
+        return False
+    # no edges
+    if np.sum(handle.get_edgecolor()) == 0:
+        return False
+    # filled polygon
+    if handle.get_fill():
+        return False
+    return True
+    
 def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=True,
                    line2d_styles:Optional[Dict]=None, border_styles:Optional[Dict]=None):
     new_handles = []
@@ -621,9 +633,7 @@ def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=Tru
         else:
             subhandles = [handle]
         for subhandle in subhandles:
-            if ((polygon_to_line) and isinstance(subhandle, Polygon)):
-                if not (isinstance(subhandle, Rectangle) and
-                        np.sum(subhandle.get_facecolor()) != 0):
+            if ((polygon_to_line) and is_edgy_polygon(subhandle)):
                     line2d_styles = combine_dict(line2d_styles)
                     subhandle = Line2D([], [], color=subhandle.get_edgecolor(),
                                        linestyle=subhandle.get_linestyle(),

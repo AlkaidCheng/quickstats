@@ -77,7 +77,9 @@ TEMPLATE_STYLES = {
             'spine_width': 2,
             'labelsize': 20,
             'offsetlabelsize': 20,
-            'tick_bothsides': True
+            'tick_bothsides': True,
+            'x_axis_styles': {},
+            'y_axis_styles': {}
         },
         'cbar_axis': {
             'labelsize': 20,
@@ -134,7 +136,8 @@ TEMPLATE_STYLES = {
             "alpha": 0.5
         },
         'legend':{
-            "fontsize": 20
+            "fontsize": 20,
+            "columnspacing": 0.8
         },
         'ratio_frames':{
             'height_ratios': (3, 1),
@@ -607,7 +610,7 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
 
     for text in all_texts:
         _, _, ymin, _ = draw_text(axis, xmin, ymin - dy, text, **text_options)
-        
+
 def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=True,
                    line2d_styles:Optional[Dict]=None, border_styles:Optional[Dict]=None):
     new_handles = []

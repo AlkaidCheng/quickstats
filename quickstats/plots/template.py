@@ -38,6 +38,22 @@ class ResultStatus(DescriptiveEnum):
         return obj
         
 class NumericFormatter(ScalarFormatter):
+    """
+    Custom numeric formatter for matplotlib axis ticks.
+
+    It adjusts the formatting of tick labels for integer values with an absolute magnitude less than
+    1000 to display as integers without decimal places (e.g., 5 instead of 5.0). This enhances the
+    readability of tick labels for small integer values.
+
+    Examples
+    --------
+    >>> import matplotlib.pyplot as plt
+    >>> fig, ax = plt.subplots()
+    >>> ax.plot([1, 2, 3], [100, 200, 300])
+    >>> ax.yaxis.set_major_formatter(NumericFormatter())
+
+    """
+    
     def __call__(self, x, pos=None):
         tmp_format = self.format
         if (x.is_integer() and abs(x) < 1e3):
@@ -391,19 +407,43 @@ def set_axis_tick_styles(ax, styles=None):
                 locator_params[param] = value
         new_locator.set_params(**locator_params)
         ax.set_major_locator(new_locator)
-                
+    
+def centralize_axis(ax, which: str = 'x', ref_value: float = 0, padding: float = 0.1):
+    """
+    Centralize the axis around a reference value.
 
-def centralize_axis(ax, which='x', ref_value:float=0, padding:float=0.1):
+    Parameters
+    ----------
+    ax : matplotlib.axes._base.Axes
+        The axis to be centralized.
+    which : str, optional
+        The axis to centralize. 'x' for x-axis, 'y' for y-axis. Default is 'x'.
+    ref_value : float, optional
+        The reference value around which the axis will be centralized. Default is 0.
+    padding : float, optional
+        The padding applied around the data to create space. Default is 0.1.
+
+    Example
+    -------
+    >>> import matplotlib.pyplot as plt
+    >>> fig, ax = plt.subplots()
+    >>> ax.plot([1, 2, 3], [2, 4, 6])
+    >>> centralize_axis(ax, which='y', ref_value=3)
+    """
     if which == 'x':
         get_lim = ax.get_xlim
         set_lim = ax.set_xlim
     elif which == 'y':
         get_lim = ax.get_ylim
-        set_lim = ax.set_ylim    
+        set_lim = ax.set_ylim
+    else:
+        raise ValueError('axis to centralize must be either "x" or "y"')
+    
     limits = get_lim()
-    vmax = np.max(np.abs([ref_value - limits[0], limits[1] - ref_value]))
+    delta = max(abs(ref_value - limits[0]), abs(limits[1] - ref_value))
     pad = (limits[1] - limits[0]) * padding
-    set_lim(ref_value - vmax - pad, ref_value + vmax + pad)
+    new_limits = (ref_value - delta - pad, ref_value + delta + pad)
+    set_lim(*new_limits)    
         
 def parse_transform(target: str = None) -> transforms.Transform:
     """

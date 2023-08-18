@@ -469,15 +469,45 @@ def create_transform(transform_x:str='axis', transform_y:str='axis'):
                                                      parse_transform(transform_y))
     return transform
 
-def get_box_dimension(box):
+def get_artist_dimension(artist):
+    """
+    Get the dimensions of an artist's bounding box in axis coordinates.
+
+    This function calculates the dimensions (x-min, x-max, y-min, y-max) of an artist's
+    bounding box in axis coordinates based on the provided artist.
+
+    Parameters
+    ----------
+    artist : matplotlib.artist.Artist
+        The artist for which dimensions need to be calculated.
+
+    Returns
+    -------
+    xmin, xmax, ymin, ymax : float
+        The calculated dimensions of the artist's bounding box in axis coordinates.
+
+    Example
+    -------
+    >>> from matplotlib.patches import Rectangle
+    >>> rectangle = Rectangle((0.2, 0.3), 0.4, 0.4)
+    >>> xmin, xmax, ymin, ymax = get_artist_dimension(rectangle)
+
+    """
+
     axis = plt.gca()
     plt.gcf().canvas.draw()
-    bb = box.get_window_extent()
-    points = bb.transformed(axis.transAxes.inverted()).get_points().transpose()
+
+    # Get the bounding box of the artist in display coordinates
+    box = artist.get_window_extent()
+
+    # Transform the bounding box to axis coordinates
+    points = box.transformed(axis.transAxes.inverted()).get_points().transpose()
+
     xmin = np.min(points[0])
     xmax = np.max(points[0])
     ymin = np.min(points[1])
     ymax = np.max(points[1])
+
     return xmin, xmax, ymin, ymax
 
 def draw_sigma_bands(axis, ymax:float, height:float=1.0):
@@ -535,7 +565,7 @@ def draw_text(axis, x:float, y:float, s:str,
                         break
             else:
                 text = axis.text(xmax, y, component, transform=transform, **styles)
-            xmin_, xmax, ymin, ymax = get_box_dimension(text)
+            xmin_, xmax, ymin, ymax = get_artist_dimension(text)
             if xmin is None:
                 xmin = xmin_
     return xmin, xmax, ymin, ymax
@@ -649,20 +679,6 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
                                       verticalalignment=vertical_align)
             ymin -= dy_main
             transform_x, transform_y = 'axis', 'axis'
-        """
-        text_colab = axis.text(x, y, colab, fontsize=fontsize, transform=transform,
-                               horizontalalignment=horizontal_align,
-                               verticalalignment=vertical_align,
-                               fontproperties={"weight":"bold", "style":"italic"})
-        xmin, xmax, ymin, _ = get_box_dimension(text_colab)
-        text_width = xmax - xmin
-        dx = text_width / 15
-        # draw status label
-        text_status = axis.text(xmax + dx, ymin, status_text, fontsize=fontsize,
-                                transform=axis.transAxes,
-                                horizontalalignment='left',
-                                verticalalignment='bottom')
-        """
         
     # draw energy and luminosity labels as well as additional texts
     elumi_text = []

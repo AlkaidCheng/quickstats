@@ -15,7 +15,7 @@ from matplotlib.backends.backend_pdf import PdfPages
 from quickstats import AbstractObject, semistaticmethod
 from quickstats.utils.common_utils import parallel_run
 from quickstats.plots.template import draw_analysis_label, format_axis_ticks, parse_transform, draw_hatches, \
-                                      draw_sigma_bands, draw_sigma_lines, get_box_dimension, draw_text, centralize_axis
+                                      draw_sigma_bands, draw_sigma_lines, get_artist_dimension, draw_text, centralize_axis
 from quickstats.maths.numerics import ceildiv
 from quickstats.utils.common_utils import json_load
 
@@ -279,7 +279,7 @@ class NPRankingPlot(AbstractObject):
         style_type1, style_type2 = styles['{}_1'.format(impact_type)], styles['{}_2'.format(impact_type)]
         text_prefit = axis.text(x, y - dy, header, fontsize=fontsize, transform=axis.transAxes,
                                 horizontalalignment='left', verticalalignment='top')
-        _, _, ymin, _ = get_box_dimension(text_prefit)
+        _, _, ymin, _ = get_artist_dimension(text_prefit)
         # y-position of marker and label
         y_marker = ymin - dy - box_height
         y_label  = y_marker + box_height/2
@@ -291,7 +291,7 @@ class NPRankingPlot(AbstractObject):
                                   fontsize=fontsize_minor, transform=axis.transAxes,
                                   horizontalalignment='left',
                                   verticalalignment='center')
-        _, x_2, _, _ = get_box_dimension(label_box_1)
+        _, x_2, _, _ = get_artist_dimension(label_box_1)
         # draw second marker
         axis.add_patch(Rectangle((x_2 + 2*dx, y_marker), box_width, 
                                  box_height, transform=axis.transAxes, **style_type2))
@@ -335,7 +335,7 @@ class NPRankingPlot(AbstractObject):
         
         #########################################################################################
         # draw one sigma legend
-        _, _, ymin, ymax = get_box_dimension(text_pull)
+        _, _, ymin, ymax = get_artist_dimension(text_pull)
         y_curr = ymin
         if show_sigma:
             height = ymax - ymin
@@ -346,7 +346,7 @@ class NPRankingPlot(AbstractObject):
                                    fontsize=fontsize, transform=axis.transAxes,
                                    horizontalalignment='left',
                                    verticalalignment='center')
-            _, _, y_curr, _ = get_box_dimension(text_sigma)
+            _, _, y_curr, _ = get_artist_dimension(text_sigma)
         #########################################################################################
         if correlation:
             prefit_label1 = r"Correlated"

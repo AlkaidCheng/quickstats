@@ -460,13 +460,6 @@ def create_transform(transform_x: str = 'axis', transform_y: str = 'axis') -> tr
     """
     transform = transforms.blended_transform_factory(parse_transform(transform_x),
                                                      parse_transform(transform_y))
-    return transform 
-        
-        
-def create_transform(transform_x:str='axis', transform_y:str='axis'):
-    
-    transform = transforms.blended_transform_factory(parse_transform(transform_x), 
-                                                     parse_transform(transform_y))
     return transform
 
 def get_artist_dimension(artist):

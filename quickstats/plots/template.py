@@ -405,18 +405,66 @@ def centralize_axis(ax, which='x', ref_value:float=0, padding:float=0.1):
     pad = (limits[1] - limits[0]) * padding
     set_lim(ref_value - vmax - pad, ref_value + vmax + pad)
         
-def parse_transform(obj:str):
-    if not obj:
-        transform = None
-    elif obj == 'figure':
-        transform = plt.gcf().transFigure
-    elif obj == 'axis':
-        transform = plt.gca().transAxes
-    elif obj == 'data':
-        transform = plt.gca().transData
-    return transform
+def parse_transform(target: str = None) -> transforms.Transform:
+    """
+    Parse a string into a matplotlib transform.
 
+    Parameters
+    ----------
+    target : str, optional
+        The string representation of the transformation target.
+        Possible values: 'figure', 'axis', 'data', or an empty string.
+
+    Returns
+    -------
+    transform : matplotlib.transforms.Transform or None
+        The corresponding transformation object. Returns None if the input is an empty string.
+
+    Examples
+    --------
+    >>> transform_figure = parse_transform('figure')
+    >>> transform_data = parse_transform('data')
+    >>> transform_invalid = parse_transform('invalid')  # Raises ValueError
+    """
+    if target == 'figure':
+        return plt.gcf().transFigure
+    elif target == 'axis':
+        return plt.gca().transAxes
+    elif target == 'data':
+        return plt.gca().transData
+    elif not target:
+        return None
+    else:
+        raise ValueError("Invalid transform target: '{}'".format(target))
+
+def create_transform(transform_x: str = 'axis', transform_y: str = 'axis') -> transforms.Transform:
+    """
+    Create a composite transformation from two string representations of transformations.
+
+    Parameters
+    ----------
+    transform_x : str, optional
+        The string representation of the transformation for the x-direction.
+    transform_y : str, optional
+        The string representation of the transformation for the y-direction.
+
+    Returns
+    -------
+    transform : matplotlib.transforms.Transform
+        The composite transformation object.
+
+    Examples
+    --------
+    >>> combined_transform = create_transform('axis', 'data')
+
+    """
+    transform = transforms.blended_transform_factory(parse_transform(transform_x),
+                                                     parse_transform(transform_y))
+    return transform 
+        
+        
 def create_transform(transform_x:str='axis', transform_y:str='axis'):
+    
     transform = transforms.blended_transform_factory(parse_transform(transform_x), 
                                                      parse_transform(transform_y))
     return transform
@@ -494,6 +542,32 @@ def draw_text(axis, x:float, y:float, s:str,
 
 @contextmanager
 def change_axis(axis):
+    """
+    Temporarily change the current axis to the specified axis within a context.
+
+    Parameters
+    ----------
+    axis : matplotlib.axes._base.Axes
+        The axis to which the current axis will be temporarily changed.
+
+    Examples
+    --------
+    >>> import matplotlib.pyplot as plt
+    >>> from contextlib import contextmanager
+
+    >>> @contextmanager
+    ... def change_axis(axis):
+    ...     current_axis = plt.gca()
+    ...     plt.sca(axis)
+    ...     yield
+    ...     plt.sca(current_axis)
+
+    >>> fig, axes = plt.subplots(1, 2)
+    >>> with change_axis(axes[0]):
+    ...     plt.plot([1, 2, 3], [4, 5, 6])
+    ...     plt.title('First Axis')
+    
+    """
     current_axis = plt.gca()
     plt.sca(axis)
     yield
@@ -509,48 +583,48 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
     """
     Draw analysis label and additional texts on a given axis.
     
-        Parameters
-        ---------------------------------------------------------------
-        axis: matplotlib.pyplot.axis
-            Axis to be drawn on.
-        loc: (float, float), default = (0.05, 0.95)
-            The location of the analysis label and additional texts.
-        fontsize: float, default = 25
-            Font size of the analysis label and the status label.
-        status: str or ResultStatus, default = 'int'
-            Display text for the analysis status. Certain keywords can be used to convert
-            automatically to the corresponding built-in status texts
-            (see `ResultStatus`).
-        energy: (optional) str
-            Display text for the Center-of-mass energy. A prefix of "\sqrt{s} = " will be
-            automatically appended to the front of the text.
-        lumi: (optional) str
-            Display text for the luminosity. It will be displayed as is.
-        colab: (optional) str
-            Display text for the collaboration involved in the analysis. It will be
-            bolded and italised.
-        main_text: (optional) str
-            Main text to be displayed before the colab text. A new line
-            can be added by adding a double-slash, i.e. "//". Use the "\bolditalic{<text>}"
-            keyword for bold-italic styled text.            
-        extra_text: (optional) str
-            Extra text to be displayed after energy and luminosity texts. A new line
-            can be added by adding a double-slash, i.e. "//". Use the "\bolditalic{<text>}"
-            keyword for bold-italic styled text.
-        dy: float, default = 0.05
-            Vertical separation between each line of the sub-texts in the axis coordinates.
-        dy_main: float, default = 0.02
-            Vertical separation between each line of the main-texts in the axis coordinates.
-        transform_x: str, default = 'axis'
-            Coordinate transform for the x location of the analysis label.
-        transform_y: str, default = 'axis'
-            Coordinate transform for the y location of the analysis label.
-        vertical_align: str, default = 'top'
-            Vertical alignment of the analysis label.
-        horizontal_align: str, default = 'top'
-            Horizontal alignment of the analysis label.
-        text_options: (optional), dict
-            A dictionary specifying the styles for drawing texts.
+    Parameters
+    ---------------------------------------------------------------
+    axis: matplotlib.pyplot.axis
+        Axis to be drawn on.
+    loc: (float, float), default = (0.05, 0.95)
+        The location of the analysis label and additional texts.
+    fontsize: float, default = 25
+        Font size of the analysis label and the status label.
+    status: str or ResultStatus, default = 'int'
+        Display text for the analysis status. Certain keywords can be used to convert
+        automatically to the corresponding built-in status texts
+        (see `ResultStatus`).
+    energy: (optional) str
+        Display text for the Center-of-mass energy. A prefix of "\sqrt{s} = " will be
+        automatically appended to the front of the text.
+    lumi: (optional) str
+        Display text for the luminosity. It will be displayed as is.
+    colab: (optional) str
+        Display text for the collaboration involved in the analysis. It will be
+        bolded and italised.
+    main_text: (optional) str
+        Main text to be displayed before the colab text. A new line
+        can be added by adding a double-slash, i.e. "//". Use the "\bolditalic{<text>}"
+        keyword for bold-italic styled text.            
+    extra_text: (optional) str
+        Extra text to be displayed after energy and luminosity texts. A new line
+        can be added by adding a double-slash, i.e. "//". Use the "\bolditalic{<text>}"
+        keyword for bold-italic styled text.
+    dy: float, default = 0.05
+        Vertical separation between each line of the sub-texts in the axis coordinates.
+    dy_main: float, default = 0.02
+        Vertical separation between each line of the main-texts in the axis coordinates.
+    transform_x: str, default = 'axis'
+        Coordinate transform for the x location of the analysis label.
+    transform_y: str, default = 'axis'
+        Coordinate transform for the y location of the analysis label.
+    vertical_align: str, default = 'top'
+        Vertical alignment of the analysis label.
+    horizontal_align: str, default = 'top'
+        Horizontal alignment of the analysis label.
+    text_options: (optional), dict
+        A dictionary specifying the styles for drawing texts.
     """
     try:
         status_text = ResultStatus.parse(status).display_text
@@ -612,15 +686,36 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
         _, _, ymin, _ = draw_text(axis, xmin, ymin - dy, text, **text_options)
 
 def is_edgy_polygon(handle):
-    # not a polygon
+    """
+    Check if a legend handle represents a polygon with only edges and no fill.
+
+    Parameters
+    ----------
+    handle : matplotlib.patches.Polygon
+        The legend handle to be checked.
+
+    Returns
+    -------
+    bool
+        True if the provided legend handle represents an edgy polygon (only edges, no fill).
+        False if the provided legend handle does not meet the criteria of an edgy polygon.
+
+    Examples
+    --------
+    >>> from matplotlib.patches import Polygon
+    >>> polygon_handle = Polygon([(0, 0), (1, 1), (2, 0)], edgecolor='black', fill=False)
+    >>> is_edgy_polygon(polygon_handle)
+    True
+    """
     if not isinstance(handle, Polygon):
         return False
-    # no edges
+
     if np.sum(handle.get_edgecolor()) == 0:
         return False
-    # filled polygon
+
     if handle.get_fill():
         return False
+
     return True
     
 def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=True,

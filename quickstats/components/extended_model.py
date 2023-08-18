@@ -219,9 +219,9 @@ class ExtendedModel(AbstractObject):
         if self.mc_name is None:
             mc_names = [i.GetName() for i in ws.allGenericObjects() if 'ModelConfig' in i.ClassName()]
             if not mc_names:
-                raise RuntimeError(f"no ModelConfig object found in the workspace: {ws_name}")
+                raise RuntimeError(f"no ModelConfig object found in the workspace: {self.ws_name}")
             if len(mc_names) > 1:
-                self.stdout.warning(f"Found multiple ModelConfig instances from the workspace: {ws_name}. "
+                self.stdout.warning(f"Found multiple ModelConfig instances from the workspace: {self.ws_name}. "
                                     f"Available ModelConfigs are \"{','.join(mc_names)}\". "
                                     "Will choose the first one by default")
             self.mc_name = mc_names[0]
@@ -2012,9 +2012,9 @@ class ExtendedModel(AbstractObject):
     def get_systematics_variations(self, filter_name:Optional[str]=None,
                                    filter_client:Optional[str]=None, fmt:str="pandas"):
         constr_pdfs, constr_nuis, _ = self.pair_constraints()
-        syst_variations = roofit_utils. get_systematics_variations(constr_nuis, constr_pdfs,
-                                                                   filter_name=filter_name,
-                                                                   filter_client=filter_client, fmt=fmt)
+        syst_variations = roofit_utils.get_systematics_variations(constr_nuis, constr_pdfs,
+                                                                  filter_name=filter_name,
+                                                                  filter_client=filter_client, fmt=fmt)
         return syst_variations
     
     def get_gaussian_constraint_attributes(self, fmt:str="pandas"):

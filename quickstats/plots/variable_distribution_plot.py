@@ -68,7 +68,7 @@ class VariableDistributionPlot(AbstractPlot):
     def __init__(self, data_map:Union["pandas.DataFrame", Dict[str, "pandas.DataFrame"]],
                  plot_options:Optional[Dict]=None,
                  label_map:Optional[Dict]=None,
-                 color_cycle:Optional[Union[List, str, "ListedColorMap"]]=None,
+                 color_cycle:Optional[Union[List, str, "ListedColorMap"]]='simple_contrast',
                  styles:Optional[Union[Dict, str]]=None,
                  comparison_styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Dict]=None,
@@ -306,7 +306,7 @@ class VariableDistributionPlot(AbstractPlot):
             if xmax is None:
                 xmax = np.max(x)
             else:
-                xmax = min(xmax, np.max(x))
+                xmax = max(xmax, np.max(x))
         return (xmin, xmax)
     
     def get_sample_data(self, samples:List[str],
@@ -551,6 +551,8 @@ class VariableDistributionPlot(AbstractPlot):
                                                 draw_error=show_this_error,
                                                 error_format=error_format,
                                                 error_styles=error_styles)
+                if not isinstance(handle, list):
+                    handle = [handle]
                 handles = tuple(list(handles) + handle)
             elif plot_format == PlotFormat.ERRORBAR:
                 handles = self.draw_binned_data(ax, hist_data,

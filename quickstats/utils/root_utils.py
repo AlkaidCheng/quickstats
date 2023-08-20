@@ -1,4 +1,4 @@
-from typing import Optional, Dict, List, Union
+from typing import Optional, Dict, List, Union, Sequence
 import os
 import glob
 import time
@@ -7,6 +7,7 @@ import numpy as np
 
 import ROOT
 import quickstats
+
 
 root_type_str_maps = {
     'Char_t'    : 'char',
@@ -333,4 +334,47 @@ def merge_root_files(source_files:Union[str, List[str]], target_file:str, treena
         if multithread_orig_state:
             ROOT.DisableImplicitMT()
         else:
-            ROOT.EnableImplicitMT() 
+            ROOT.EnableImplicitMT()
+            
+def list_root_files(filenames:Union[List[str], str], strict:bool=False):
+    all_files = []
+    if isinstance(filenames, str):
+        filenames = [filenames]
+    if not isinstance(filenames, list):
+        raise ValueError("filename must be either string or list of strings")
+    for filename in filenames:
+        if os.path.isdir(filename):
+            all_files += glob.glob(os.path.join(filename, "*.root"))
+        else:
+            all_files += glob.glob(filename)
+    if not all_files:
+        raise FileNotFoundError(f'file "{filename}" does not exist')
+    valid_files = []
+    from quickstats.interface.root import TFile
+    for file in all_files:
+        rf = ROOT.TFile(file)
+        if not TFile.is_corrupt(rf):
+            valid_files.append(file)
+        elif strict:
+            raise RuntimeError(f'Found empty/corrupted file "{file}"')
+    return valid_files
+
+def get_th1d_model(bins:Union[int, Sequence]=128,
+                   bin_range:Optional[Sequence]=None,
+                   name:str='h',
+                   title:Optional[str]=None):
+    if title is None:
+        title = name
+    if isinstance(bins, Sequence):
+        if bin_range is not None:
+            raise ValueError('can not specify bin_range when bins is a sequence')
+        bins = np.array(bins)
+        nbinsx = len(bins)
+        from quickstats.interface.cppyy.vectorize import as_pointer
+        xbins = as_pointer(np.array(bins, dtype='float'))
+        return ROOT.RDF.TH1DModel(name, title, nbinsx, xbins)
+    if bin_range is None:
+        xlow, xup = 0., 0.
+    else:
+        xlow, xup = bin_range
+    return ROOT.RDF.TH1DModel(name, title, bins, xlow, xup)

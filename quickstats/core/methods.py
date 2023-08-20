@@ -17,7 +17,7 @@ def compile_macros(macros:Optional[Union[str, List[str]]]=None):
     """
     custom_list = True
     if macros is None:
-        macros = get_all_macros()
+        macros = get_all_macros(required_only=True)
         custom_list = False
     elif isinstance(macros, str):
         from quickstats.utils.string_utils import split_str
@@ -30,12 +30,18 @@ def compile_macros(macros:Optional[Union[str, List[str]]]=None):
             continue
         compile_macro(macro)
         
-def get_all_macros():
+def get_all_macros(required_only:bool=False):
     """
     Get the list of macros names
     
     Note: Only macros ending in .cxx will be considered
     """
+    
+    if required_only:
+        macro_names = ['AsymptoticCLsTool', 'QuickStatsCore']
+        macro_names.extend(get_workspace_extensions())
+        return macro_names
+    
     macro_dir = quickstats.macro_path
     macro_subdirs = [path for path in glob.glob(os.path.join(macro_dir, "*")) if os.path.isdir(path)]
     macro_names = []

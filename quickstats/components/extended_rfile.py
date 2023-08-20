@@ -4,7 +4,7 @@
 ##################################################################################################
 import os
 import sys
-from typing import List, Optional, Union, Dict, Set
+from typing import List, Optional, Union, Dict, Set, Sequence, Tuple
 
 import numpy as np
 
@@ -13,6 +13,8 @@ import ROOT
 import quickstats
 from quickstats import semistaticmethod, AbstractObject
 from quickstats.interface.root import TH1
+from quickstats.utils.root_utils import list_root_files, get_th1d_model
+from quickstats.utils.string_utils import remove_whitespace
 
 class ExtendedRFile(AbstractObject):
     
@@ -21,10 +23,6 @@ class ExtendedRFile(AbstractObject):
                  verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
         self.initialize(source, tree_name)
-        
-    @property
-    def file(self):
-        return self._file
     
     @property
     def components(self):
@@ -65,22 +63,15 @@ class ExtendedRFile(AbstractObject):
         self._components = []        
         
         # initialize from ROOT file
-        if isinstance(source, str):
-            if not os.path.exists(source):
-                raise FileNotFoundError(f"workspace file {source} does not exist")
-            self.stdout.info(f'Opening file "{source}"')
-            file = ROOT.TFile(source) 
-            if self.is_corrupt(file):
-                raise RuntimeError(f"corrupted file: {source}")
-            self._file = file
-            self.filename = source
+        if isinstance(source, (str, list)):
+            filenames = list_root_files(source)
+            self.filenames = filenames
             if tree_name is not None:
                 self.set_tree(tree_name)
         elif isinstance(source, dict):
             self._rdf = ROOT.RDF.MakeNumpyDataFrame(source)
             self._rdf_map[None] = self._rdf
-            self._file = None
-            self.filename = None
+            self.filenames = None
         else:
             import pandas as pd
             if isinstance(source, pd.DataFrame):
@@ -102,31 +93,56 @@ class ExtendedRFile(AbstractObject):
         if tree_name in self._rdf_map:
             self.stdout.info("Tree already added to the rdf collection.")
             return None
-        rdf = ROOT.RDataFrame(tree_name, self.filename)
+        rdf = ROOT.RDataFrame(tree_name, self.filenames)
         if not rdf:
-            raise RuntimeError(f"failed to load tree \"{tree_name}\"")
+            raise RuntimeError(f'failed to load tree "{tree_name}"')
         self._rdf_map[tree_name] = rdf
-        self.stdout.info(f"Added tree \"{tree_name}\" to the rdf collection")
+        self.stdout.info(f'Added tree "{tree_name}" to the rdf collection')
         
     def set_tree(self, tree_name:str):
         if tree_name not in self._rdf_map:
             self.add_tree(tree_name)
         self._rdf = self._rdf_map[tree_name]
-        self.stdout.info(f"Set active tree to \"{tree_name}\"")
+        self.stdout.info(f'Set active tree to "{tree_name}"')
     
     def validate(self):
         if self._rdf is None:
             raise RuntimeError("active tree not set")
             
-    def get_Histo1D(self, name:str, n_bins:int, xmin:float, xmax:float, column:str, weight:Optional[str]=None,
-                    title:Optional[str]=None, pyobject:bool=False, draw:bool=False, draw_option:Optional[str]=None):
+    def _get_column(self, expr:str):
+        if expr is None:
+            return None
+        expr = remove_whitespace(expr)
+        if self.rdf.HasColumn(expr):
+            return expr
+        hash_str = str(hash(expr)).replace("-", "n")
+        column_name = f'col_{hash_str}'
+        if self.rdf.HasColumn(column_name):
+            return column_name
+        # define column if not exist
+        self._rdf = self.rdf.Define(column_name, expr)
+        return column_name
+            
+    def get_Histo1D(self, column:str, weight:Optional[str]=None,
+                    bins:Union[int, Sequence]=128,
+                    bin_range:Optional[Sequence]=None,
+                    name:Optional[str]=None, title:Optional[str]=None,
+                    pyobject:bool=False, draw:bool=False, draw_option:Optional[str]=None):
         self.validate()
+        column = self._get_column(column)
+        weight = self._get_column(weight)
+        if name is None:
+            if weight is None:
+                name = column
+            else:
+                name = f'{columns}_times_{weight}'
         if title is None:
             title = name
+        th1d_model = get_th1d_model(bins=bins, bin_range=bin_range, name=name, title=title)
         if weight is None:
-            r_th1_ptr = self.rdf.Histo1D((name, title, n_bins, xmin, xmax), column)
+            r_th1_ptr = self.rdf.Histo1D(th1d_model, column)
         else:
-            r_th1_ptr = self.rdf.Histo1D((name, title, n_bins, xmin, xmax), column, weight)
+            r_th1_ptr = self.rdf.Histo1D(th1d_model, column, weight)
         r_th1 = r_th1_ptr.GetPtr()
         if draw:
             if draw_option is None:

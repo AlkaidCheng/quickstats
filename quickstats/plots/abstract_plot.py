@@ -135,8 +135,6 @@ class AbstractPlot(AbstractObject):
                     'handle': handle,
                     'label': label
                 }
-            else:
-                raise RuntimeError(f"the handle {handle} does not have an associated label")
                 
     def add_legend_decoration(self, decorator, targets:List[str]):
         for key, legend_data in self.legend_data.items():
@@ -252,11 +250,11 @@ class AbstractPlot(AbstractObject):
         if ypad is not None:
             if ypad < 0 or ypad > 1:
                 raise ValueError('"ypad" must be between 0 and 1')
-            ylim[1] = ylim[1] / (1 - ypad)
+            ylim[1] = ylim[0] + (ylim[1] - ylim[0]) / (1 - ypad)
         if ymin is not None:
             ylim[0] = ymin
         if ymax is not None:
-            ylim[1] = ymax                
+            ylim[1] = ymax
         ax.set_xlim(*xlim)
         ax.set_ylim(*ylim)
     

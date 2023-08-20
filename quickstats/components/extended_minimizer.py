@@ -175,7 +175,11 @@ class ExtendedMinimizer(AbstractObject):
             dataset = self.data
         if quickstats.root_version >= (6, 26, 0):
             self._bug_fix_create_nll(dataset, nll_commands)
-            nll = self.pdf.createNLL(dataset, *nll_commands)
+            nll_command_list = ROOT.RooLinkedList()
+            for command in nll_commands:
+                nll_command_list.Add(command)
+            #nll = self.pdf.createNLL(dataset, *nll_commands)
+            nll = self.pdf.createNLL(dataset, nll_command_list)
         else:
             if len(nll_commands) <= 6:
                 nll = self.pdf.createNLL(dataset, *nll_commands)

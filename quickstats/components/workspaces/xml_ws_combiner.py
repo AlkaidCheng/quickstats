@@ -636,8 +636,7 @@ class XMLWSCombiner(XMLWSBase):
         old_cat_name = cat.GetName()
         new_cat_name = f"{self.KEYWORDS['comb_cat_name']}_{channel}"
         pdf.SetName(f"{self.KEYWORDS['comb_pdf_name']}_{channel}")
-        data.SetName(f"{self.combination_config['data_name']}_{channel}")
-        
+        data.SetName(f"{self.KEYWORDS['comb_data_name']}_{channel}")
         self.import_object(self.tmp_ws, pdf,
                            ROOT.RooFit.RenameVariable(old_cat_name, new_cat_name),
                            ROOT.RooFit.RecycleConflictNodes(), silent=True)

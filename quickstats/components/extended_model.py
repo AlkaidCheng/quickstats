@@ -53,8 +53,8 @@ class ExtendedModel(AbstractObject):
     }
     
     _DEFAULT_CONTENT_ = {
-        WSArgument.PDF: kClassName|kName|kArgs,
-        WSArgument.FUNCTION: kClassName|kName|kArgs
+        WSArgument.PDF      : kClassName|kName|kArgs,
+        WSArgument.FUNCTION : kClassName|kName|kArgs
     }
     
     def __init__(self, filename:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None,

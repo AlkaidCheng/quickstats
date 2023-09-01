@@ -870,9 +870,6 @@ class ExtendedModel(AbstractObject):
             raise ValueError('the argument "obs_and_weight" must be of RooArgSet type')
         return obs_and_weight, weight_var
     
-    def import_object(self, obj):
-        getattr(self.workspace, "import")(obj)
-        
     @staticmethod
     def get_object_map(object_dict:Dict, object_name:str):
         if object_name not in ["RooDataSet", "RooAbsPdf"]:

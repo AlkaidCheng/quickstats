@@ -37,27 +37,33 @@ def split_lines(s: str, comment_string: Optional[str] = "#", remove_blank: bool 
     return lines
 
 
-def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = False, cast: Optional[Callable] = None):
+def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = False, cast: Optional[Callable] = None) -> list:
     """
-    Splits a string into a list by a specified separator and applies optional transformations.
+    Splits a string and applies optional transformations.
 
-    This function splits a string into a list where each element is a substring of the original 
-    string. By default, it trims leading and trailing whitespace from each substring. 
+    This function splits a string into a list where each element is a substring of the 
+    original string. By default, it trims leading and trailing whitespace from each substring. 
     It can also optionally remove empty substrings and apply a casting function to each substring.
 
-    Parameters:
-        s (str): The string to split.
-        sep (str, optional): The separator according to which the string is split. If not specified 
-                             or None, any whitespace string is a separator. Defaults to None.
-        strip (bool, optional): Whether to trim leading and trailing whitespace from each substring. 
-                                Defaults to True.
-        remove_empty (bool, optional): Whether to remove empty substrings from the list. Defaults to False.
-        cast (Optional[Callable], optional): An optional casting function to apply to each substring. 
-                                             If specified, it should be a function that takes a single string 
-                                             argument and returns a value. Defaults to None.
+    Parameters
+    ----------
+    s : str
+        The string to split.
+    sep : str, optional
+        The separator according to which the string is split. If not specified or None, 
+        the string is split at any whitespace. Defaults to None.
+    strip : bool, optional
+        Whether to trim leading and trailing whitespace from each substring. Defaults to True.
+    remove_empty : bool, optional
+        Whether to remove empty substrings from the list. Defaults to False.
+    cast : Callable, optional
+        An optional casting function to apply to each substring. It should be a function 
+        that takes a single string argument and returns a value. Defaults to None.
 
-    Returns:
-        list: A list of substrings (or transformed substrings) obtained by splitting the input string.
+    Returns
+    -------
+    list
+        A list of substrings (or transformed substrings) obtained by splitting the input string.
     """
     items = s.split(sep)
     if strip:
@@ -71,18 +77,22 @@ def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = 
 whitespace_trans = str.maketrans('', '', " \t\r\n\v")
 newline_trans = str.maketrans('', '', "\r\n")
 
-def remove_whitespace(s:str):
+def remove_whitespace(s: str) -> str:
     """
     Removes all whitespace characters from a string.
 
-    The whitespace characters it removes include space, tab, carriage return, 
-    newline, and vertical tab.
-    
-    Parameters:
-        s (str): The input string from which to remove whitespace.
+    The function effectively removes characters like space, tab, carriage return, 
+    newline, and vertical tab from the provided string.
 
-    Returns:
-        str: The input string with all whitespace characters removed.
+    Parameters
+    ----------
+    s : str
+        The input string from which to remove whitespace.
+
+    Returns
+    -------
+    str
+        The string with all whitespace characters removed.
     """
     return s.translate(whitespace_trans)
 

@@ -177,11 +177,8 @@ class RooAbsPdf:
     @staticmethod
     def get_pdf_map(pdf_dict:Dict):
         import ROOT
-        pdf_map = ROOT.std.map('string, RooAbsPdf*')()
-        pdf_map.keepalive = list()
-        for c, d in pdf_dict.items():
-            pdf_map.keepalive.append(d)
-            pdf_map.insert(pdf_map.begin(), ROOT.std.pair("const string, RooAbsPdf*")(c, d))
+        from quickstats.interface.cppyy.basic_methods import get_std_object_map
+        pdf_map = get_std_object_map(dataset_dict, 'RooAbsPdf')
         return pdf_map
     
     @semistaticmethod

@@ -316,7 +316,6 @@ class ExtendedModel(AbstractObject):
         self._pois                = pois
         self._observables         = observables
         self._category            = category
-        #self._data_cat            = data_cat
         self._floating_auxiliary_variables = None
                           
         # Load snapshots

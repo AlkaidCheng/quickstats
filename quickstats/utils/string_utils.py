@@ -6,7 +6,7 @@ def split_lines(s: str, comment_string: Optional[str] = "#", remove_blank: bool 
     """
     Split a multi-line string into individual lines and optionally remove comments and/or blank lines.
 
-    Args:
+    Parameters:
         s (str): The input multi-line string to be split.
         comment_string (Optional[str], optional): The string representing the start of a comment line.
                                                   Lines starting with this string will be considered as comments 
@@ -45,7 +45,7 @@ def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = 
     string. By default, it trims leading and trailing whitespace from each substring. 
     It can also optionally remove empty substrings and apply a casting function to each substring.
 
-    Args:
+    Parameters:
         s (str): The string to split.
         sep (str, optional): The separator according to which the string is split. If not specified 
                              or None, any whitespace string is a separator. Defaults to None.
@@ -78,7 +78,7 @@ def remove_whitespace(s:str):
     The whitespace characters it removes include space, tab, carriage return, 
     newline, and vertical tab.
     
-    Args:
+    Parameters:
         s (str): The input string from which to remove whitespace.
 
     Returns:
@@ -90,7 +90,7 @@ def remove_newline(s: str):
     """
     Removes newline characters from a string.
 
-    Args:
+    Parameters:
         s (str): The input string from which to remove newline characters.
 
     Returns:
@@ -104,7 +104,7 @@ def remove_neg_zero(s:str):
     """
     Replaces instances of negative zero in a string with zero.
     
-    Args:
+    Parameters:
         string (str): The input string in which to replace negative zeros.
 
     Returns:

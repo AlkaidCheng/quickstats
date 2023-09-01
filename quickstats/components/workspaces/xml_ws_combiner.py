@@ -24,6 +24,7 @@ from quickstats.utils.root_utils import load_macro, get_macro_dir, is_corrupt
 from quickstats.utils.common_utils import format_delimiter_enclosed_text
 from quickstats.maths.numerics import is_float, pretty_value
 from quickstats.components.workspaces import XMLWSBase, WSObjectType, BracketType
+from quickstats.interface.root import RooDataSet
 
 class XMLWSCombiner(XMLWSBase):
     
@@ -741,7 +742,7 @@ class XMLWSCombiner(XMLWSBase):
         self.stdout.info(f'Generating combined dataset "{data_name}"')
         self.comb_obs.add(self.comb_cat)
         obs_and_weight, weight_var = self._get_obs_and_weight(self.comb_obs)
-        dataset_map = ExtendedModel.get_dataset_map(self.comb_data_map)
+        dataset_map = RooDataSet.get_dataset_map(self.comb_data_map)
         comb_data = ROOT.RooDataSet(data_name, data_name, obs_and_weight,
                                     ROOT.RooFit.Index(self.comb_cat),
                                     ROOT.RooFit.Import(dataset_map),

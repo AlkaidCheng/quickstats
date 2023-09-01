@@ -869,36 +869,7 @@ class ExtendedModel(AbstractObject):
         elif not isinstance(obs_and_weight, ROOT.RooArgSet):
             raise ValueError('the argument "obs_and_weight" must be of RooArgSet type')
         return obs_and_weight, weight_var
-    
-    @staticmethod
-    def get_object_map(object_dict:Dict, object_name:str):
-        if object_name not in ["RooDataSet", "RooAbsPdf"]:
-            raise ValueError(f"unsupported object \"{object_name}\"")
-        object_map = ROOT.std.map(f"string, {object_name}*")()
-        object_map.keepalive = list()
-        for c, d in object_dict.items():
-            object_map.keepalive.append(d)
-            object_map.insert(object_map.begin(), ROOT.std.pair(f"const string, {object_name}*")(c, d))
-        return object_map
-    
-    @staticmethod
-    def get_dataset_map(dataset_dict:Dict):
-        dsmap = ROOT.std.map('string, RooDataSet*')()
-        dsmap.keepalive = list()
-        for c, d in dataset_dict.items():
-            dsmap.keepalive.append(d)
-            dsmap.insert(dsmap.begin(), ROOT.std.pair("const string, RooDataSet*")(c, d))
-        return dsmap
-    
-    @staticmethod
-    def get_pdf_map(pdf_dict:Dict):
-        pdfmap = ROOT.std.map('string, RooAbsPdf*')()
-        pdfmap.keepalive = list()
-        for c, d in pdf_dict.items():
-            pdfmap.keepalive.append(d)
-            pdfmap.insert(pdfmap.begin(), ROOT.std.pair("const string, RooAbsPdf*")(c, d))
-        return pdfmap
-    
+
     def generate_asimov_from_pdf(self, name:str="asimovData", pdf:Optional["ROOT.RooAbsPdf"]=None,
                                  observables:Optional["ROOT.RooArgSet"]=None,
                                  obs_and_weight:Optional[Union["ROOT.RooArgSet",str]]=None, 
@@ -1173,7 +1144,7 @@ class ExtendedModel(AbstractObject):
                 asimov_data_map[label] = self.generate_asimov_from_pdf(name, pdf_cat, extra_args=channel_cat)
 
             obs_and_weight, weight_var = self._load_obs_and_weight()
-            dataset_map = ExtendedModel.get_dataset_map(asimov_data_map)
+            dataset_map = RooDataSet.get_dataset_map(asimov_data_map)
             asimov_data = ROOT.RooDataSet(asimov_data_name, asimov_data_name, 
                                           ROOT.RooArgSet(obs_and_weight, channel_cat),
                                           ROOT.RooFit.Index(channel_cat),

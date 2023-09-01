@@ -301,18 +301,11 @@ class ExtendedModel(AbstractObject):
         self.stdout.info('Loaded observables from model config')
         
         # get categories in case pdf is RooSimultaneous
-        if pdf.ClassName() == "RooSimultaneous":
+        if pdf.InheritsFrom('RooSimultaneous'):
             category = pdf.indexCat()
         else:
             category = None
-        """
-        # split dataset according to categories
-        if category is not None:
-            data_cat = data.split(category, True)
-        else:
-            data_cat = None
-        """
-        
+
         self._file                = file
         self._workspace           = ws
         self._model_config        = model_config

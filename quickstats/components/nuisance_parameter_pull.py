@@ -114,14 +114,14 @@ class NuisanceParameterPull(AbstractObject):
             model.fix_parameters(fix_param)
             
         # by default fix all POIs before floating
-        model.set_parameter_defaults(model.pois, error=0.15, constant=1, remove_range=True)
+        model.set_parameters_with_expression('<poi>=___0.15', mode='fix')
         for param in model.pois:
             extra_str = 'Fixing' if param.isConstant() else 'Set'
             stdout.info('{} POI {} at value {}'.format(extra_str, param.GetName(), param.getVal()))
         
         # collect pois
         rank_pois = model.profile_parameters(poi_name)
-        model.set_parameter_defaults(rank_pois, error=0.15)     
+        model.set_parameters_with_expression(f'{poi_name}=___0.15', mode='unchanged')
         
         # profile pois
         if profile_param:

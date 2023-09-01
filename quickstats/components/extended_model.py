@@ -495,20 +495,6 @@ class ExtendedModel(AbstractObject):
             self.stdout.info(f'Set parameter "{name}" at value {param.getVal()}  {error_str}'
                              f'[{param.getMin()}, {param.getMax()}] {state_str}')
 
-    # deprecated
-    def set_parameter_defaults(self, source:"ROOT.RooArgSet", value:float=None, error:float=None,
-                               constant:bool=None, remove_range:bool=None, target:List[str]=None):
-        for param in source:
-            if (not target) or (param.GetName() in target):
-                if remove_range:
-                    param.removeRange()            
-                if value is not None:
-                    param.setVal(value)
-                if error is not None:
-                    param.setError(error)
-                if constant is not None:
-                    param.setConstant(constant)
-
     @staticmethod
     def parse_param_setup(param_setup_expr:str):
         '''

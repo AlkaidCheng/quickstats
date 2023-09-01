@@ -830,7 +830,7 @@ class ExtendedModel(AbstractObject):
             poi = self.workspace.var(name)
             if not poi:
                 raise RuntimeError(f'workspace does not contain the variable "{name}"')
-            if strict and (poi not in list(self.pois)):
+            if strict and (poi not in self.pois):
                 raise RuntimeError(f'workspace variable "{name}" is not part of the POIs')
             pois.add(poi)
         if isinstance(poi_name, str):

@@ -999,10 +999,10 @@ class ExtendedModel(AbstractObject):
                 poi_profile = RooParamSetupParser.parse(poi_set, poi_profile, fill_missing=True)
                 if uncond_fit:
                     # unconditional mle
-                    self._set_parameters(poi_set, poi_profile, mode=SetValueMode.FREE)
+                    self.set_parameters(poi_profile, poi_set, mode=SetValueMode.FREE)
                 else:
                     # conditional mle
-                    self._set_parameters(poi_set, poi_profile, mode=SetValueMode.FIX)
+                    self.set_parameters(poi_profile, poi_set, mode=SetValueMode.FIX)
                     
             status = minimizer.minimize()
             self.last_fit_status = status
@@ -1011,7 +1011,7 @@ class ExtendedModel(AbstractObject):
             
         if poi_set is not None:
             poi_val = RooParamSetupParser.parse(poi_set, poi_val)
-            self._set_parameters(poi_set, poi_val)
+            self.set_parameters(poi_val, poi_set)
             
         # restore the constant state of the pois
         for poi, const_state in poi_const_state.items():

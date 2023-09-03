@@ -99,6 +99,9 @@ class ExtendedModel(AbstractObject):
     def pdf(self):
         return self._pdf
     @property
+    def category_pdfs(self):
+        return self._category_pdfs
+    @property
     def data(self):
         return self._data
     @property
@@ -304,13 +307,19 @@ class ExtendedModel(AbstractObject):
         # get categories in case pdf is RooSimultaneous
         if pdf.InheritsFrom('RooSimultaneous'):
             category = pdf.indexCat()
+            category_pdfs = {}
+            for index_label in category:
+                label = index_label.first
+                category_pdfs[label] = pdf.getPdf(label)
         else:
             category = None
+            category_pdfs = None
 
         self._file                = file
         self._workspace           = ws
         self._model_config        = model_config
         self._pdf                 = pdf
+        self._category_pdfs       = category_pdfs
         self._data                = data
         self._nuisance_parameters = nuisance_parameters
         self._global_observables  = global_observables
@@ -498,7 +507,8 @@ class ExtendedModel(AbstractObject):
     def unfold_constraints(self, constr_cls:Optional[List[str]]=None,
                            recursion_limit:int=50, strip_disconnected:bool=False):
         constraints = self.get_all_constraints()
-        unfolded_constraints = rf_ext.unfold_constraints(constraints, self.observables, self.nuisance_parameters,
+        unfolded_constraints = rf_ext.unfold_constraints(constraints, self.observables,
+                                                         self.nuisance_parameters,
                                                          constraint_cls=constr_cls,
                                                          recursion_limit=recursion_limit,
                                                          strip_disconnected=strip_disconnected)
@@ -564,6 +574,10 @@ class ExtendedModel(AbstractObject):
             obs = self.observables.Clone()
             nuis = self.nuisance_parameters.Clone()
             all_constraints = pdf.getAllConstraints(obs, nuis, ROOT.kFALSE)
+            # custom CMS workspace needs extra attention
+            if pdf.ClassName() == "RooSimultaneousOpt":
+                extra_constraints = ROOT.RooArgSet(pdf.extraConstraints())
+                all_constraints.add(extra_constraints)
             if (not constr_cache) and cache:
                 self.workspace.defineSet(cache_name, all_constraints)
         return all_constraints

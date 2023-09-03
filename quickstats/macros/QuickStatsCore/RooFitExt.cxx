@@ -74,8 +74,14 @@ namespace RooFitExt{
             throw std::runtime_error( "failed to unfold constraints: recusion limit reached" );
         
         for (const auto pdf : constraintPdfs){
-            std::string class_name = pdf->ClassName();
-            if (std::find(std::begin(constrPdfClsList), std::end(constrPdfClsList), class_name) == std::end(constrPdfClsList)){
+            bool isProperConstraintPdf = false;
+            for (const auto class_name : constrPdfClsList){
+                if (pdf->InheritsFrom(class_name.c_str())){
+                    isProperConstraintPdf = true;
+                    break;
+                }
+            }
+            if (!isProperConstraintPdf){
                 RooArgSet* allConstraints = ((RooAbsPdf *)pdf)->getAllConstraints(observables, nuisanceParams, stripDisconnected);
                 unfoldConstraints(*allConstraints, observables, nuisanceParams, unfoldedConstraintPdfs,
                                   constrPdfClsList, recursion_count + 1, recursion_limit, stripDisconnected);

@@ -94,7 +94,7 @@ class XMLWSModifier(XMLWSBase):
             "dataset_list"       : source.pop("dataset_list", None),
             "fix_parameters"     : source.pop("fix_parameters", None),
             "profile_parameters" : source.pop("profile_parameters", None),
-            "reset_parameters"   : source.pop("reset_parameters", None),
+            "set_parameters"     : source.pop("set_parameters", None),
             "strict"             : source.pop("strict", True)
         }
         if source:
@@ -156,23 +156,23 @@ class XMLWSModifier(XMLWSBase):
     def parse_config_xml(self, filename:str):
         root = TXMLTree.load_as_dict(filename)
         config = {
-            'input_file'       : self._get_node_attrib(root, "InFile", required=True),
-            'output_file'      : self._get_node_attrib(root, "OutFile", required=True),
-            'model_name'       : self._get_node_attrib(root, "ModelName", required=False),
-            'workspace_name'   : self._get_node_attrib(root, "WorkspaceName", required=False),
-            'model_config_name': self._get_node_attrib(root, "ModelConfigName", required=False),
-            'data_name'        : self._get_node_attrib(root, "DataName", required=False, default="combData"),
-            'poi_names'        : self._get_node_attrib(root, "POINames", required=False, dtype="str_list"),
-            'snapshot_nuis'    : self._get_node_attrib(root, "SnapshotNP", required=False, default=[], dtype="str_list"),
-            'snapshot_globs'   : self._get_node_attrib(root, "SnapshotGO", required=False, default=[], dtype="str_list"),
-            'snapshot_pois'    : self._get_node_attrib(root, "SnapshotPOI", required=False, default=[], dtype="str_list"),
-            'snapshot_all'     : self._get_node_attrib(root, "SnapshotAll", required=False, default=[], dtype="str_list"),
-            'snapshot_list'    : self._get_node_attrib(root, "SnapshotList", required=False, default=[], dtype="str_list"),
-            'dataset_list'     : self._get_node_attrib(root, "DatasetList", required=False, default=None, dtype="str_list"),
+            'input_file'         : self._get_node_attrib(root, "InFile", required=True),
+            'output_file'        : self._get_node_attrib(root, "OutFile", required=True),
+            'model_name'         : self._get_node_attrib(root, "ModelName", required=False),
+            'workspace_name'     : self._get_node_attrib(root, "WorkspaceName", required=False),
+            'model_config_name'  : self._get_node_attrib(root, "ModelConfigName", required=False),
+            'data_name'          : self._get_node_attrib(root, "DataName", required=False, default="combData"),
+            'poi_names'          : self._get_node_attrib(root, "POINames", required=False, dtype="str_list"),
+            'snapshot_nuis'      : self._get_node_attrib(root, "SnapshotNP", required=False, default=[], dtype="str_list"),
+            'snapshot_globs'     : self._get_node_attrib(root, "SnapshotGO", required=False, default=[], dtype="str_list"),
+            'snapshot_pois'      : self._get_node_attrib(root, "SnapshotPOI", required=False, default=[], dtype="str_list"),
+            'snapshot_all'       : self._get_node_attrib(root, "SnapshotAll", required=False, default=[], dtype="str_list"),
+            'snapshot_list'      : self._get_node_attrib(root, "SnapshotList", required=False, default=[], dtype="str_list"),
+            'dataset_list'       : self._get_node_attrib(root, "DatasetList", required=False, default=None, dtype="str_list"),
             "fix_parameters"     : self._get_node_attrib(root, "FixParameters", required=False, default=None),
             "profile_parameters" : self._get_node_attrib(root, "ProfileParameters", required=False, default=None),
-            "reset_parameters" : self._get_node_attrib(root, "ResetParameters", required=False, default=None),
-            'strict'           : self._get_node_attrib(root, "Strict", required=False, default="true", dtype="bool")
+            "set_parameters"     : self._get_node_attrib(root, "SetParameters", required=False, default=None),
+            'strict'             : self._get_node_attrib(root, "Strict", required=False, default="true", dtype="bool")
         }
         # for compatibility with older version of workspaceCombiner
         if config['workspace_name'] == "dummy":
@@ -382,8 +382,8 @@ class XMLWSModifier(XMLWSBase):
             model.fix_parameters(self.config["fix_parameters"])
         if self.config["profile_parameters"] is not None:
             model.profile_parameters(self.config["profile_parameters"])
-        if self.config["reset_parameters"] is not None:
-            model.reset_parameters(self.config["reset_parameters"])
+        if self.config["set_parameters"] is not None:
+            model.set_parameters(self.config["set_parameters"])
 
     def generate_asimov(self, ws:ROOT.RooWorkspace):
         n_asimov = len(self.actions['asimov'])

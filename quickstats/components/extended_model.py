@@ -404,9 +404,6 @@ class ExtendedModel(AbstractObject):
         return self.set_parameters(param_setup_expr, source, mode=SetValueMode.FREE)
     
     float_parameters = profile_parameters
-    
-    def reset_parameters(self, param_setup_expr: Optional[str] = None, source: Optional["ROOT.RooArgSet"] = None):
-        return self.set_parameters(param_setup_expr, source, mode=SetValueMode.UNCHANGED)
 
     def set_parameter_attributes(self, param: "ROOT.RooRealVar", value: Union[float, int, Sequence], 
                                  mode: Union[str, SetValueMode] = SetValueMode.UNCHANGED):

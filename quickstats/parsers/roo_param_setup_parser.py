@@ -39,7 +39,7 @@ class RooParamSetupParser:
 
             Examples
             --------
-            >>> _parse_param_setup_expr("param_1,param_2=0.5,param_3=-1,param_4=1,param_5=_0_100,param_6=__100,param_7=_0_")
+            >>> parse_expr("param_1,param_2=0.5,param_3=-1,param_4=1,param_5=_0_100,param_6=__100,param_7=_0_")
             {'param_1': None, 'param_2': 0.5, 'param_3': -1.0, 'param_4': 1.0, 'param_5': [None, 0.0, 100.0], 'param_6': [None, None, 100.0], 'param_7': [None, 0.0, None]}
         """
         param_setup_expr = remove_whitespace(param_setup_expr)

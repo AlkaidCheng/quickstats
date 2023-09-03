@@ -500,6 +500,29 @@ class ExtendedModel(AbstractObject):
         pseudo_globs = pdf.generateSimGlobal(globs, 1)
         pdf_vars = pdf.getVariables()
         pdf_vars.assignValueOnly(pseudo_globs.get(0))
+        
+    def get_all_constraints(self, pdf:Optional["ROOT.RooAbsPdf"]=None, cache:bool=True):
+        if pdf is None:
+            pdf = self.pdf
+        all_constraints = ROOT.RooArgSet()
+        obs_str = ":".join([obs.GetName() for obs in self.observables])
+        cache_name = "CACHE_CONSTR_OF_PDF_{}_FOR_OBS_{}".format(self.pdf.GetName(), obs_str)
+        constr_cache = self.workspace.set(cache_name)
+        if constr_cache and cache:
+            # retrieve constrains from cache     
+            all_constraints.add(constr_cache)
+        else:
+            # load information needed to determine attributes from ModelConfig 
+            obs = self.observables.Clone()
+            nuis = self.nuisance_parameters.Clone()
+            all_constraints = pdf.getAllConstraints(obs, nuis, ROOT.kFALSE)
+            # custom CMS workspace needs extra attention
+            if pdf.ClassName() == "RooSimultaneousOpt":
+                extra_constraints = ROOT.RooArgSet(pdf.extraConstraints())
+                all_constraints.add(extra_constraints)
+            if (not constr_cache) and cache:
+                self.workspace.defineSet(cache_name, all_constraints)
+        return all_constraints        
 
     def unfold_constraints(self, constr_cls:Optional[List[str]]=None,
                            recursion_limit:int=50, strip_disconnected:bool=False):
@@ -555,30 +578,7 @@ class ExtendedModel(AbstractObject):
                 raise RuntimeError(f'constraint term "{pdf.GetName()}" has unsupported type "{pdf_class}"')
         if set_constant:
             constrained_nuis.setAttribAll('Constant', True)
-    
-    def get_all_constraints(self, pdf:Optional["ROOT.RooAbsPdf"]=None, cache:bool=True):
-        if pdf is None:
-            pdf = self.pdf
-        all_constraints = ROOT.RooArgSet()
-        obs_str = ":".join([obs.GetName() for obs in self.observables])
-        cache_name = "CACHE_CONSTR_OF_PDF_{}_FOR_OBS_{}".format(self.pdf.GetName(), obs_str)
-        constr_cache = self.workspace.set(cache_name)
-        if constr_cache and cache:
-            # retrieve constrains from cache     
-            all_constraints.add(constr_cache)
-        else:
-            # load information needed to determine attributes from ModelConfig 
-            obs = self.observables.Clone()
-            nuis = self.nuisance_parameters.Clone()
-            all_constraints = pdf.getAllConstraints(obs, nuis, ROOT.kFALSE)
-            # custom CMS workspace needs extra attention
-            if pdf.ClassName() == "RooSimultaneousOpt":
-                extra_constraints = ROOT.RooArgSet(pdf.extraConstraints())
-                all_constraints.add(extra_constraints)
-            if (not constr_cache) and cache:
-                self.workspace.defineSet(cache_name, all_constraints)
-        return all_constraints
-    
+
     def inspect_constrained_nuisance_parameter(self, nuis, constraints):
         nuis_name = nuis.GetName()
         self.stdout.info('INFO: On nuisance parameter {}'.format(nuis_name))
@@ -996,7 +996,7 @@ class ExtendedModel(AbstractObject):
                 
             if poi_set is not None:
                 uncond_fit = poi_profile is None
-                poi_profile = self._parse_param_setup(poi_set, poi_profile, fill_missing=True)
+                poi_profile = RooParamSetupParser.parse(poi_set, poi_profile, fill_missing=True)
                 if uncond_fit:
                     # unconditional mle
                     self._set_parameters(poi_set, poi_profile, mode=SetValueMode.FREE)
@@ -1007,10 +1007,10 @@ class ExtendedModel(AbstractObject):
             status = minimizer.minimize()
             self.last_fit_status = status
         else:
-            poi_profile = self._parse_param_setup(poi_set, poi_profile, fill_missing=True)
+            poi_profile = RooParamSetupParser.parse(poi_set, poi_profile, fill_missing=True)
             
         if poi_set is not None:
-            poi_val = self._parse_param_setup(poi_set, poi_val)
+            poi_val = RooParamSetupParser.parse(poi_set, poi_val)
             self._set_parameters(poi_set, poi_val)
             
         # restore the constant state of the pois

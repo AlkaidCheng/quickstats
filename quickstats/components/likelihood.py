@@ -13,6 +13,7 @@ from quickstats.maths.numerics import pretty_value
 from quickstats.components.basics import WSArgument
 from quickstats.components import AnalysisObject
 from quickstats.utils.common_utils import parse_config
+from quickstats.parsers import RooParamSetupParser
 
 class FitMode(DescriptiveEnum):
     HYBRID  = (0, "Execute both conditional and unconditional fits for a given set of POIs")
@@ -187,7 +188,7 @@ class Likelihood(AnalysisObject):
         if mode in [FitMode.HYBRID, FitMode.COND]:
             # restore initial parameter values after each fit
             self.load_snapshot(snapshot_name["cond"])
-            poi_val = self.model._parse_param_setup(pois, poi_val, fill_missing=True)
+            poi_val = RooParamSetupParser.parse(pois, poi_val, fill_missing=True)
             # fix other pois if they are not studied
             for poi in self.model.pois:
                 poi.setConstant(1)

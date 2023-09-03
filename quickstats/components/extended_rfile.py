@@ -129,20 +129,20 @@ class ExtendedRFile(AbstractObject):
                     name:Optional[str]=None, title:Optional[str]=None,
                     pyobject:bool=False, draw:bool=False, draw_option:Optional[str]=None):
         self.validate()
-        column = self._get_column(column)
-        weight = self._get_column(weight)
+        column_ = self._get_column(column)
+        weight_ = self._get_column(weight)
         if name is None:
             if weight is None:
                 name = column
             else:
-                name = f'{columns}_times_{weight}'
+                name = f'{columns} * {weight}'
         if title is None:
             title = name
         th1d_model = get_th1d_model(bins=bins, bin_range=bin_range, name=name, title=title)
         if weight is None:
-            r_th1_ptr = self.rdf.Histo1D(th1d_model, column)
+            r_th1_ptr = self.rdf.Histo1D(th1d_model, column_)
         else:
-            r_th1_ptr = self.rdf.Histo1D(th1d_model, column, weight)
+            r_th1_ptr = self.rdf.Histo1D(th1d_model, column_, weight_)
         r_th1 = r_th1_ptr.GetPtr()
         if draw:
             if draw_option is None:

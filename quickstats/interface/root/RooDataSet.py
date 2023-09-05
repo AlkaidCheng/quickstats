@@ -152,6 +152,10 @@ class RooDataSet(AbstractObject):
         import ROOT
         # use ROOT's built-in method
         if hasattr(ROOT.RooDataSet, "from_numpy"):
+            # make arrays c-contiguous
+            for key, arr in data.items():
+                if not arr.flags.c_contiguous:
+                    data[key] = np.ascontiguousarray(arr)
             dataset = ROOT.RooDataSet.from_numpy(data, variables,
                                                  name=name,
                                                  title=title,
@@ -159,7 +163,7 @@ class RooDataSet(AbstractObject):
         else:
             raise NotImplementedError
         return dataset
-    
+
     @semistaticmethod
     def to_pandas(self, dataset:"ROOT.RooDataSet", copy:bool=True,
                   rename_columns:bool=True, category_label:bool=True,

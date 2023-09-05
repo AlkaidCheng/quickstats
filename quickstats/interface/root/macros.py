@@ -196,6 +196,12 @@ ROOT_MACROS = \
     """,
     "RFUtils":
     """
+    #include <iostream>
+    #include <chrono>
+    using std::chrono::high_resolution_clock;
+    using std::chrono::duration;
+    using std::chrono::milliseconds;
+
     namespace RFUtils{
         struct DatasetStruct {
           std::vector<double> observable_values;
@@ -364,6 +370,7 @@ ROOT_MACROS = \
             return integral;
         }
         
+        // here the dataset is meant to be varying the NP values
         std::vector<double> GetPdfExpectedEventsOverRangeAcrossDataset(RooAbsPdf* pdf, RooAbsData* dataset,
                                                                        const RooArgSet* observables,
                                                                        double rangeLo, double rangeHi,
@@ -399,6 +406,26 @@ ROOT_MACROS = \
             return integrals;
         }
         
+        // here the dataset is meant to be varying the observable values
+        // not normalized by bin width!
+        std::vector<double> GetPdfValuesAcrossObsDataset(RooAbsPdf* pdf, RooAbsData* dataset,
+                                                         bool normalize=true){
+            const size_t numEntries = dataset->numEntries();
+            std::vector<double> values(numEntries);
+            RooArgSet* pdfObs = pdf->getObservables(dataset->get());
+            double expected_events = 1.;
+            if (normalize)
+                expected_events = pdf->expectedEvents(*pdfObs);
+            for (size_t i = 0; i < numEntries; i++){
+                // faster than
+                // pdfObs->assignFast(*dataset->get(i));
+                for (auto const& x : *dataset->get(i))
+                    ((RooRealVar*)(pdfObs->find(x->GetName())))->setVal(((RooRealVar*)x)->getVal());
+                values[i] = pdf->getVal(*pdfObs) * expected_events;
+            }
+            return values;
+        }
+
         RooCurve *createErrorBandFromArrayData(RooCurve* centralCurve, const std::vector<double> &data,
                                                const double &Z=1){
             vector<RooCurve*> variations;

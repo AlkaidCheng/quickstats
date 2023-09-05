@@ -19,6 +19,7 @@ from ROOT.RooPrintable import (kName, kClassName, kValue, kArgs, kExtras, kAddre
 
 import quickstats
 from quickstats import semistaticmethod, AbstractObject
+from quickstats.core.io import switch_verbosity
 from quickstats.maths.numerics import is_integer, pretty_value, get_bins_given_edges, array_issubset, get_rmin_rmax
 from quickstats.parsers import RooParamSetupParser
 from quickstats.utils.root_utils import load_macro
@@ -42,7 +43,7 @@ class ExtendedModel(AbstractObject):
         'nominal_nuis': 'nominalNuis',
         'nominal_vars': 'nominalVars',
         'nominal_pois': 'nominalPOIs',
-        'weight': 'weightVar',
+        'weight': 'weight',
         'dataset_args': 'obsAndWeight',
         'asimov': 'asimovData_{mu}',
         'asimov_no_poi': 'asimovData',
@@ -813,22 +814,45 @@ class ExtendedModel(AbstractObject):
             observables = self.observables
         # generate observables defined by the pdf associated with this state
         obs = pdf.getObservables(observables)
-        target_obs = obs.first()
-        expected_events = pdf.expectedEvents(obs)
-        #print("INFO: Generating Asimov for pdf {}".format(pdf.GetName()))
-        for i in range(target_obs.numBins()):
-            target_obs.setBin(i)
-            norm = pdf.getVal(obs)*target_obs.getBinWidth(i)
-            n_events = norm*expected_events
-            if n_events <= 0:
-                self.stdout.warning("Detected bin with zero expected events ({})! Please check"
-                                    "your inputs. Obs = {}, bin = {}".format(n_events, target_obs.GetName(), i))
-            elif (n_events > 0) and (n_events < 1e18):
-                self.stdout.debug("pdf={}, obs={}, bin={}, val={}".format(
-                    pdf.GetName(), target_obs.GetName(), i, n_events))
-                asimov_data.add(observables, n_events)
-            else:
-                raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs={target_obs.GetName()},bin={i})")
+        
+        if len(obs)==2:
+            target_obs_1 = obs[0]
+            target_obs_2 = obs[1]
+            expected_events = pdf.expectedEvents(obs)
+            for i in range(target_obs_1.numBins()):
+                target_obs_1.setBin(i)
+                binWidth_1 = target_obs_1.getBinWidth(i)
+                for j in range(target_obs_2.numBins()):
+                    target_obs_2.setBin(j)
+                    binWidth_2 = target_obs_2.getBinWidth(j)
+                    norm  = pdf.getVal(obs)*binWidth_1*binWidth_2
+                    n_events = norm*expected_events
+                    if n_events <= 0:
+                        self.stdout.warning("Detected bin with zero expected events ({})! Please check"
+                                            "your inputs. Obs = {}, bin = {}".format(n_events, target_obs.GetName(), i))
+                    elif (n_events > 0) and (n_events < 1e18):
+                        self.stdout.debug("pdf={}, obs_1={}, bin_1={}, obs_2={}, bin_2={}, val={}".format(
+                            pdf.GetName(), target_obs_1.GetName(), i, target_obs_2.GetName(), j, n_events))
+                        asimov_data.add(observables, n_events)
+                    else:
+                        raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs={target_obs.GetName()},bin={i})")
+        else:
+            target_obs = obs.first()
+            expected_events = pdf.expectedEvents(obs)
+            #print("INFO: Generating Asimov for pdf {}".format(pdf.GetName()))
+            for i in range(target_obs.numBins()):
+                target_obs.setBin(i)
+                norm  = pdf.getVal(obs)*target_obs.getBinWidth(i)
+                n_events = norm*expected_events
+                if n_events <= 0:
+                    self.stdout.warning("Detected bin with zero expected events ({})! Please check"
+                                        "your inputs. Obs = {}, bin = {}".format(n_events, target_obs.GetName(), i))
+                elif (n_events > 0) and (n_events < 1e18):
+                    self.stdout.debug("pdf={}, obs={}, bin={}, val={}".format(
+                        pdf.GetName(), target_obs.GetName(), i, n_events))
+                    asimov_data.add(observables, n_events)
+                else:
+                    raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs={target_obs.GetName()},bin={i})")
 
         if (asimov_data.sumEntries() != asimov_data.sumEntries()):
             raise RuntimeError("asimov data sum entries is nan")
@@ -851,7 +875,8 @@ class ExtendedModel(AbstractObject):
             self.stdout.debug("set glob {} to val {}".format(globs.GetName(), globs.getVal()))
         """
 
-    def generate_asimov(self, poi_name:Optional[str]=None, poi_val:Optional[float]=None, 
+    def generate_asimov(self, poi_name:Optional[str]=None,
+                        poi_val:Optional[float]=None, 
                         poi_profile:Optional[float]=None,
                         do_fit:bool=True,
                         modify_globs:bool=True,
@@ -864,7 +889,8 @@ class ExtendedModel(AbstractObject):
                         restore_states:int=0,
                         minimizer_options:Optional[Dict]=None, 
                         nll_options:Optional[Union[Dict, List]]=None,
-                        snapshot_names:Optional[Dict]=None):
+                        snapshot_names:Optional[Dict]=None,
+                        method:str="new"):
         """
             Generate Asimov dataset.
             
@@ -930,6 +956,8 @@ class ExtendedModel(AbstractObject):
                 snapshot_names: (Optional) dict
                     A dictionary containing a map of the snapshot type and the snapshot names. The default
                     namings are stored in ExtendedModel._DEFAULT_NAMES_.
+                method: str, default = "new"
+                    Method for generating asimov dataset from main pdf.
         """
         # define simplified ws variable names
         ws = self.workspace
@@ -1043,29 +1071,37 @@ class ExtendedModel(AbstractObject):
                                                       mu_cond=format_mu_str(poi_profile))
         else:
             asimov_data_name = names['asimov_no_poi']
-            
-        channel_asimov_data_name = names['channel_asimov']
-        sim_pdf = self.pdf
-        if not isinstance(sim_pdf, ROOT.RooSimultaneous):
-            asimov_data = self.generate_asimov_from_pdf(asimov_data_name, sim_pdf)
+        
+        if method == "old":
+            channel_asimov_data_name = names['channel_asimov']
+            sim_pdf = self.pdf
+            if not isinstance(sim_pdf, ROOT.RooSimultaneous):
+                asimov_data = self.generate_asimov_from_pdf(asimov_data_name, sim_pdf)
+            else:
+                asimov_data_map = {}
+                channel_cat = sim_pdf.indexCat()
+                n_cat = channel_cat.size()
+                for i in range(n_cat):
+                    channel_cat.setIndex(i)
+                    label = channel_cat.getLabel()
+                    pdf_cat = sim_pdf.getPdf(label)
+                    name = channel_asimov_data_name.format(index=i, label=label)
+                    asimov_data_map[label] = self.generate_asimov_from_pdf(name, pdf_cat, extra_args=channel_cat)
+                obs_and_weight, weight_var = self._load_obs_and_weight()
+                dataset_map = RooDataSet.get_dataset_map(asimov_data_map)
+                asimov_data = ROOT.RooDataSet(asimov_data_name, asimov_data_name, 
+                                              ROOT.RooArgSet(obs_and_weight, channel_cat),
+                                              ROOT.RooFit.Index(channel_cat),
+                                              ROOT.RooFit.Import(dataset_map),
+                                              ROOT.RooFit.WeightVar(weight_var))
+        elif method == "new":
+            weight_name = self._DEFAULT_NAMES_['weight']
+            with switch_verbosity(RooAbsPdf.stdout, self.stdout.verbosity):
+                asimov_data = RooAbsPdf.get_asimov_dataset(self.pdf, self.observables,
+                                                           weight_name=weight_name,
+                                                           dataset_name=asimov_data_name)
         else:
-            asimov_data_map = {}
-            channel_cat = sim_pdf.indexCat()
-            n_cat = channel_cat.size()
-            for i in range(n_cat):
-                channel_cat.setIndex(i)
-                label = channel_cat.getLabel()
-                pdf_cat = sim_pdf.getPdf(label)
-                name = channel_asimov_data_name.format(index=i, label=label)
-                asimov_data_map[label] = self.generate_asimov_from_pdf(name, pdf_cat, extra_args=channel_cat)
-
-            obs_and_weight, weight_var = self._load_obs_and_weight()
-            dataset_map = RooDataSet.get_dataset_map(asimov_data_map)
-            asimov_data = ROOT.RooDataSet(asimov_data_name, asimov_data_name, 
-                                          ROOT.RooArgSet(obs_and_weight, channel_cat),
-                                          ROOT.RooFit.Index(channel_cat),
-                                          ROOT.RooFit.Import(dataset_map),
-                                          ROOT.RooFit.WeightVar(weight_var))
+            raise RuntimeError(f'unknown method: {method}')
 
         if do_import:
             if ws.data(asimov_data_name):

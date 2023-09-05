@@ -9,7 +9,6 @@ import numpy as np
 
 import quickstats
 from quickstats import semistaticmethod, AbstractObject, GeneralEnum, PathManager
-from quickstats.utils.io import Verbosity
 from quickstats.utils.xml_tools import TXMLTree
 from quickstats.maths.numerics import to_bool
 from quickstats.utils.root_utils import load_macro, get_macro_TClass, get_macro_dir

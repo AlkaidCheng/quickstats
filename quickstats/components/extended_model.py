@@ -19,12 +19,14 @@ from ROOT.RooPrintable import (kName, kClassName, kValue, kArgs, kExtras, kAddre
 
 import quickstats
 from quickstats import semistaticmethod, AbstractObject
+from quickstats.core.io import switch_verbosity
 from quickstats.maths.numerics import is_integer, pretty_value, get_bins_given_edges, array_issubset, get_rmin_rmax
+from quickstats.parsers import RooParamSetupParser
 from quickstats.utils.root_utils import load_macro
-from quickstats.utils.common_utils import str_list_filter, combine_dict
+from quickstats.utils.common_utils import str_list_filter, combine_dict, filter_by_wildcards
 from quickstats.utils import roofit_utils
 from quickstats.utils.string_utils import split_str, remove_whitespace
-from quickstats.interface.root import TH1, RooDataSet, RooArgSet, RooMsgService, RooAbsPdf
+from quickstats.interface.root import TH1, RooDataSet, RooArgSet, RooMsgService, RooAbsPdf, RooAbsArg
 from quickstats.interface.root import roofit_extension as rf_ext
 from quickstats.interface.root.roofit_extension import get_str_data
 from quickstats.components.basics import WSArgument, SetValueMode, ConstraintType
@@ -41,7 +43,7 @@ class ExtendedModel(AbstractObject):
         'nominal_nuis': 'nominalNuis',
         'nominal_vars': 'nominalVars',
         'nominal_pois': 'nominalPOIs',
-        'weight': 'weightVar',
+        'weight': 'weight',
         'dataset_args': 'obsAndWeight',
         'asimov': 'asimovData_{mu}',
         'asimov_no_poi': 'asimovData',
@@ -53,8 +55,8 @@ class ExtendedModel(AbstractObject):
     }
     
     _DEFAULT_CONTENT_ = {
-        WSArgument.PDF: kClassName|kName|kArgs,
-        WSArgument.FUNCTION: kClassName|kName|kArgs
+        WSArgument.PDF      : kClassName|kName|kArgs,
+        WSArgument.FUNCTION : kClassName|kName|kArgs
     }
     
     def __init__(self, filename:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None,
@@ -97,6 +99,9 @@ class ExtendedModel(AbstractObject):
     @property
     def pdf(self):
         return self._pdf
+    @property
+    def category_pdfs(self):
+        return self._category_pdfs
     @property
     def data(self):
         return self._data
@@ -219,9 +224,9 @@ class ExtendedModel(AbstractObject):
         if self.mc_name is None:
             mc_names = [i.GetName() for i in ws.allGenericObjects() if 'ModelConfig' in i.ClassName()]
             if not mc_names:
-                raise RuntimeError(f"no ModelConfig object found in the workspace: {ws_name}")
+                raise RuntimeError(f"no ModelConfig object found in the workspace: {self.ws_name}")
             if len(mc_names) > 1:
-                self.stdout.warning(f"Found multiple ModelConfig instances from the workspace: {ws_name}. "
+                self.stdout.warning(f"Found multiple ModelConfig instances from the workspace: {self.ws_name}. "
                                     f"Available ModelConfigs are \"{','.join(mc_names)}\". "
                                     "Will choose the first one by default")
             self.mc_name = mc_names[0]
@@ -301,29 +306,27 @@ class ExtendedModel(AbstractObject):
         self.stdout.info('Loaded observables from model config')
         
         # get categories in case pdf is RooSimultaneous
-        if pdf.ClassName() == "RooSimultaneous":
+        if pdf.InheritsFrom('RooSimultaneous'):
             category = pdf.indexCat()
+            category_pdfs = {}
+            for index_label in category:
+                label = index_label.first
+                category_pdfs[label] = pdf.getPdf(label)
         else:
             category = None
-        """
-        # split dataset according to categories
-        if category is not None:
-            data_cat = data.split(category, True)
-        else:
-            data_cat = None
-        """
-        
+            category_pdfs = None
+
         self._file                = file
         self._workspace           = ws
         self._model_config        = model_config
         self._pdf                 = pdf
+        self._category_pdfs       = category_pdfs
         self._data                = data
         self._nuisance_parameters = nuisance_parameters
         self._global_observables  = global_observables
         self._pois                = pois
         self._observables         = observables
         self._category            = category
-        #self._data_cat            = data_cat
         self._floating_auxiliary_variables = None
                           
         # Load snapshots
@@ -332,98 +335,99 @@ class ExtendedModel(AbstractObject):
         RooMsgService.remove_topics()
         return None
                 
-    def set_parameters_with_expression(self, param_setup_expr:Optional[str]=None,
-                                       source:Optional["ROOT.RooArgSet"]=None,
-                                       mode:Union[str, SetValueMode]=SetValueMode.UNCHANGED):
-        if source is None:
-            source = self.workspace.allVars()
-        param_setup = self.parse_param_setup(param_setup_expr)
-        parameters = self._set_parameters(source, param_setup, mode=mode)
-        if not parameters:
-            self.stdout.warning("No parameters are modified from the given fix / profile expression", "red")
-        return parameters
-        
-    def fix_parameters(self, param_setup_expr:Optional[str]=None, source:Optional["ROOT.RooArgSet"]=None):
-        return self.set_parameters_with_expression(param_setup_expr, source, mode=SetValueMode.FIX)
-    
-    def profile_parameters(self, param_setup_expr:Optional[str]=None, source:Optional["ROOT.RooArgSet"]=None):
-        return self.set_parameters_with_expression(param_setup_expr, source, mode=SetValueMode.FREE)
-    
-    def reset_parameters(self, param_setup_expr:Optional[str]=None, source:Optional["ROOT.RooArgSet"]=None):
-        return self.set_parameters_with_expression(param_setup_expr, source, mode=SetValueMode.UNCHANGED)
-    
-    @semistaticmethod
-    def _parse_param_setup(self, source:"ROOT.RooArgSet",
-                           param_setup:Optional[Union[float, Dict, Sequence]]=None,
-                           fill_missing:bool=False,
-                           strict_match:bool=True):
-        if isinstance(source, ROOT.RooRealVar):
-            source = ROOT.RooArgSet(source)
-        assert isinstance(source, ROOT.RooArgSet)
-        if isinstance(param_setup, (float, int)):
-            param_value = param_setup
-            param_setup = {param.GetName(): param_value for param in source}
-        elif isinstance(param_setup, Sequence):
-            if len(source) != len(param_setup):
-                raise ValueError('number of parameters do not match the number of setup values')
-            param_names = [param.GetName() for param in source]
-            param_setup = {param_name: value for param_name, value in zip(param_names, param_setup)}
-        elif isinstance(param_setup, dict):
-            if strict_match:
-                param_setup_cpy = combine_dict(param_setup)
-                param_setup = {}
-                for param in source:
-                    param_name = param.GetName()
-                    if param_name in param_setup_cpy:
-                        param_setup[param_name] = param_setup_cpy[param_name]
-                    elif fill_missing:
-                        param_setup[param_name] = param.getVal()
-            else:
-                param_setup = combine_dict(param_setup)
-        elif param_setup is None:
-            param_setup = {}
-            if fill_missing:
-                param_setup = {param.GetName(): param.getVal() for param in source}
+    def set_parameters(self, param_setup: Optional[Union[str, Sequence, Dict]] = None,
+                       params: Optional["ROOT.RooArgSet"] = None,
+                       mode: Union[str, SetValueMode] = SetValueMode.UNCHANGED,
+                       strict: bool = False):
+        """
+        Sets parameters based on a given setup configuration.
+
+        Parameters
+        ----------
+        param_setup_expr : dict, sequence, str, optional
+            The setup configuration specifying how parameters should be set up.
+        params : ROOT.RooArgSet, optional
+            The input parameter set. If not specified, all workspace variables will be included.
+        mode : str or SetValueMode, default = SetValueMode.UNCHANGED
+            The mode for setting the value.
+
+        Returns
+        -------
+        list
+            List of modified parameters.
+        """
+        if params is None:
+            params = self.workspace.allVars()
+        elif isinstance(params, ROOT.RooRealVar):
+            params = ROOT.RooArgSet(params)
+        if isinstance(param_setup, str):
+            param_setup_expr = param_setup
+            param_setup = RooParamSetupParser.parse_expr(param_setup_expr)
         else:
-            raise ValueError('invalid param_setup format')
-        return param_setup
-    
-    def _set_parameters(self, source:"ROOT.RooArgSet", param_setup:Union[Dict, Sequence], 
-                        mode:Union[str, SetValueMode]=SetValueMode.UNCHANGED,
-                        strict:bool=False):
-        if isinstance(source, ROOT.RooRealVar):
-            source = ROOT.RooArgSet(source)
-        selected_parameters = []
-        source_names = [param.GetName() for param in source]
-        param_setup = self._parse_param_setup(source, param_setup, strict_match=False)
+            param_setup_expr = None
+        param_setup = RooParamSetupParser.parse(params, param_setup, strict_match=False)
+        params_names = [param.GetName() for param in params]
+        modified_parameters = []
         for param_name in param_setup:
             # resolve variable set
             if param_name.startswith("<") and param_name.endswith(">"):
-                selected_params = self.get_variables(param_name.strip("<>"))
+                params_to_modify = self.get_variables(param_name.strip("<>"))
             else:
-                selected_params = [sname for sname in source_names if fnmatch.fnmatch(sname, param_name)]
-            if (not selected_params):
-                if (not strict):
-                    # check the possibility that the parameter is not a variable
-                    param = self.workspace.obj(param_name)
-                    if param:
-                        selected_params = [param]
+                params_to_modify = filter_by_wildcards(params_names, param_name)
+                if (not params_to_modify):
+                    if (not strict):
+                        # check the possibility that the parameter is not a variable
+                        param = self.workspace.obj(param_name)
+                        if param:
+                            params_to_modify = [param]
+                        else:
+                            self.stdout.warning(f'Parameter "{param_name}" does not exist. '
+                                                'No modification will be made.', "red")
                     else:
-                        self.stdout.warning(f'Parameter "{param_name}" does not exist. No modification will be made.')
-                else:
-                    self.stdout.warning(f'Parameter "{param_name}" do not belong to the given '
-                                        'parameter set. No modification will be made.')
-            for param in selected_params:
+                        self.stdout.warning(f'Parameter "{param_name}" does not belong to the given '
+                                            'parameter set. No modification will be made.', "red")
+            for param in params_to_modify:
                 if isinstance(param, str):
-                    param = source[param]
-                self._set_parameter(param, param_setup[param_name], mode=mode)
-                selected_parameters.append(param)
-        return selected_parameters
+                    param = params[param]
+                self.set_parameter_attributes(param, param_setup[param_name], mode=mode)
+                modified_parameters.append(param)
+        if (not modified_parameters):
+            if param_setup_expr is not None:
+                self.stdout.warning(f"No parameters are modified from the given expression: {param_setup_expr}", "red")
+            else:
+                self.stdout.warning(f"No parameters are modified from the given setup: {param_setup}", "red")
+        return modified_parameters
+        
+    def fix_parameters(self, param_setup_expr: Optional[str] = None, source: Optional["ROOT.RooArgSet"] = None):
+        return self.set_parameters(param_setup_expr, source, mode=SetValueMode.FIX)
+    
+    def profile_parameters(self, param_setup_expr: Optional[str] = None, source: Optional["ROOT.RooArgSet"] = None):
+        return self.set_parameters(param_setup_expr, source, mode=SetValueMode.FREE)
+    
+    float_parameters = profile_parameters
 
-    def _set_parameter(self, param:"ROOT.RooRealVar", value:Union[float, int, Sequence], 
-                       mode:Union[str, SetValueMode]=SetValueMode.UNCHANGED):
+    def set_parameter_attributes(self, param: "ROOT.RooRealVar", value: Union[float, int, Sequence], 
+                                 mode: Union[str, SetValueMode] = SetValueMode.UNCHANGED):
+        """
+        Set a parameter with the given attributes and mode.
+
+        Parameters
+        ----------
+        param : ROOT.RooRealVar
+            The parameter to be set.
+        value : float, int or sequence
+            The value of the attributes to set for the parameter.
+        mode : str or SetValueMode, optional
+            The constant state mode.
+
+        Returns
+        -------
+        None
+        """
+        
         mode = SetValueMode.parse(mode)
         name = param.GetName()
+        
         # for non-variable objects, only fix or free them
         if not isinstance(param, ROOT.RooRealVar):
             if mode == SetValueMode.FIX:
@@ -433,115 +437,47 @@ class ExtendedModel(AbstractObject):
                 param.setConstant(0)
                 self.stdout.info(f'Float object "{name}".')
             return None
-        old_value = param.getVal()
+        
         setup = {
-            'value': old_value,
-            'vmin' : None,
-            'vmax' : None,
-            'error': None
+            'vnom'  : None,
+            'vmin'  : None,
+            'vmax'  : None,
+            'verr'  : None,
+            'const' : mode.const_state
         }
-        # set parameter range first
         if isinstance(value, (float, int)):
-            setup['value'] = value
+            setup['vnom'] = value
         elif isinstance(value, (list, tuple)):
             nargs = len(value)
             if nargs == 4:
-                setup['value'], setup['vmin'], setup['vmax'], setup['error'] = value
+                setup['vnom'], setup['vmin'], setup['vmax'], setup['verr'] = value
             elif nargs == 3:
-                setup['value'], setup['vmin'], setup['vmax'] = value
+                setup['vnom'], setup['vmin'], setup['vmax'] = value
             elif nargs == 2:
                 setup['vmin'], setup['vmax'] = value
             elif nargs == 1:
-                setup['value'] = value
+                setup['vnom'] = value
             else:
                 raise ValueError(f'invalid parameter setup: {value}')
-        if setup['value'] is None:
-            setup['value'] = old_value
-        # set range
-        if (setup['vmin'] is not None) and (setup['vmax'] is not None):
-            if (setup['value'] < setup['vmin']) or (setup['value'] > setup['vmax']):
-                setup['value'] = (setup['vmax'] + setup['vmin']) / 2
-            param.setRange(setup['vmin'], setup['vmax'])
-        elif (setup['vmin'] is not None):
-            if (setup['value'] < setup['vmin']):
-                setup['value'] = setup['vmin']
-            # lower bound is zero, if original value is negative, will flip to positive value
-            if (setup['vmin'] == 0) and (old_value < 0):
-                setup['value'] = abs(old_value)
-            param.setMin(setup['vmin'])
-        elif (setup['vmax'] is not None):
-            if (setup['value'] > setup['vmax']):
-                setup['value'] = setup['vmax']
-             # upper bound is zero, if original value is positive, will flip to negative value
-            if (setup['vmax'] == 0) and (old_value > 0):
-                setup['value'] = -abs(old_value)
-            param.setMax(setup['vmax'])
-        if (setup['value'] < param.getMin()):
-            param.setMin(setup['value'])
-        elif (setup['value'] > param.getMax()):
-            param.setMax(setup['value'])
-        # set parameter value
-        if setup['value'] != old_value:
-            param.setVal(setup['value'])
-        # set error value
-        if setup['error'] is not None:
-            param.setError(setup['error'])
+                
+        RooAbsArg.set_parameter_attributes(param, **setup)
+        
+        # display summary of modification to the parameter
+        if setup['verr'] is not None:
             error_str = f'+/- {param.getError()} '
         else:
             error_str = ''
-            
+        
         if mode == SetValueMode.FIX:
-            param.setConstant(1)
             self.stdout.info(f'Fixed parameter "{name}" at value {param.getVal()} {error_str}'
                              f'[{param.getMin()}, {param.getMax()}]')
         elif mode == SetValueMode.FREE:
-            param.setConstant(0)
-            self.stdout.info(f'Float parameter "{name}" at value {param.getVal()}  {error_str}'
+            self.stdout.info(f'Float parameter "{name}" at value {param.getVal()} {error_str}'
                              f'[{param.getMin()}, {param.getMax()}]')
         else:
             state_str = "C" if param.isConstant() else "F"
-            self.stdout.info(f'Set parameter "{name}" at value {param.getVal()}  {error_str}'
+            self.stdout.info(f'Set parameter "{name}" at value {param.getVal()} {error_str}'
                              f'[{param.getMin()}, {param.getMax()}] {state_str}')
-
-    # deprecated
-    def set_parameter_defaults(self, source:"ROOT.RooArgSet", value:float=None, error:float=None,
-                               constant:bool=None, remove_range:bool=None, target:List[str]=None):
-        for param in source:
-            if (not target) or (param.GetName() in target):
-                if remove_range:
-                    param.removeRange()            
-                if value is not None:
-                    param.setVal(value)
-                if error is not None:
-                    param.setError(error)
-                if constant is not None:
-                    param.setConstant(constant)
-
-    @staticmethod
-    def parse_param_setup(param_setup_expr:str):
-        '''
-        `param_setup` should have the format "<param_name>=<nominal_value>_<min_value>_<max_value>_<error_value>"
-        Examples: 
-            "param_1,param_2=0.5,param_3=-1,param_4=1,param_5=_0_100,param_6=__100,param_7=_0_"
-        '''
-        param_setup_expr = remove_whitespace(param_setup_expr)
-        param_expr_list  = split_str(param_setup_expr, sep=',', remove_empty=True)
-        param_setup = {}
-        for param_expr in param_expr_list:
-            expr = param_expr.split('=')
-            # case only parameter name is given
-            if len(expr) == 1:
-                param_setup[expr[0]] = None
-            # case both parameter name and value is given
-            elif len(expr) == 2:
-                param_name = expr[0]
-                param_values = [float(v) if v else None for v in split_str(expr[1], sep="_")]
-                if len(param_values) == 1:
-                    param_values = param_values[0]
-                param_setup[param_name] = param_values
-            else:
-                raise ValueError(f'invalid parameter setup expression: {param_setup_expr}')
-        return param_setup
     
     def get_var(self, name:str):
         variable = self.workspace.var(name)
@@ -565,11 +501,35 @@ class ExtendedModel(AbstractObject):
         pseudo_globs = pdf.generateSimGlobal(globs, 1)
         pdf_vars = pdf.getVariables()
         pdf_vars.assignValueOnly(pseudo_globs.get(0))
+        
+    def get_all_constraints(self, pdf:Optional["ROOT.RooAbsPdf"]=None, cache:bool=True):
+        if pdf is None:
+            pdf = self.pdf
+        all_constraints = ROOT.RooArgSet()
+        obs_str = ":".join([obs.GetName() for obs in self.observables])
+        cache_name = "CACHE_CONSTR_OF_PDF_{}_FOR_OBS_{}".format(self.pdf.GetName(), obs_str)
+        constr_cache = self.workspace.set(cache_name)
+        if constr_cache and cache:
+            # retrieve constrains from cache     
+            all_constraints.add(constr_cache)
+        else:
+            # load information needed to determine attributes from ModelConfig 
+            obs = self.observables.Clone()
+            nuis = self.nuisance_parameters.Clone()
+            all_constraints = pdf.getAllConstraints(obs, nuis, ROOT.kFALSE)
+            # custom CMS workspace needs extra attention
+            if pdf.ClassName() == "RooSimultaneousOpt":
+                extra_constraints = ROOT.RooArgSet(pdf.extraConstraints())
+                all_constraints.add(extra_constraints)
+            if (not constr_cache) and cache:
+                self.workspace.defineSet(cache_name, all_constraints)
+        return all_constraints        
 
     def unfold_constraints(self, constr_cls:Optional[List[str]]=None,
                            recursion_limit:int=50, strip_disconnected:bool=False):
         constraints = self.get_all_constraints()
-        unfolded_constraints = rf_ext.unfold_constraints(constraints, self.observables, self.nuisance_parameters,
+        unfolded_constraints = rf_ext.unfold_constraints(constraints, self.observables,
+                                                         self.nuisance_parameters,
                                                          constraint_cls=constr_cls,
                                                          recursion_limit=recursion_limit,
                                                          strip_disconnected=strip_disconnected)
@@ -618,45 +578,8 @@ class ExtendedModel(AbstractObject):
             else:
                 raise RuntimeError(f'constraint term "{pdf.GetName()}" has unsupported type "{pdf_class}"')
         if set_constant:
-            for nuis in constrained_nuis:
-                nuis.setConstant(1)
-    
-    def get_all_constraints(self, pdf:Optional[ROOT.RooAbsPdf]=None, cache:bool=True):
-        if pdf is None:
-            pdf = self.pdf
-        all_constraints = ROOT.RooArgSet()
-        if self.data is not None:
-            obs_set = self.data.get()
-            obs_str = ":".join([obs.GetName() for obs in obs_set])
-            cache_name = "CACHE_CONSTR_OF_PDF_{}_FOR_OBS_{}".format(self.pdf.GetName(), obs_str)
-        else:
-            cache_name = ""
-        constr_cache = self.workspace.set(cache_name)
-        if constr_cache and cache:
-            # retrieve constrains from cache     
-            all_constraints.add(constr_cache)
-        else:
-            # load information needed to determine attributes from ModelConfig 
-            obs = self.observables.Clone()
-            nuis = self.nuisance_parameters.Clone()
-            all_constraints = pdf.getAllConstraints(obs, nuis, ROOT.kFALSE)
-            if (not constr_cache) and cache:
-                self.workspace.defineSet(cache_name, all_constraints)
-        """
-        # update: there is no need to
-        # take care of the case where we have a product of constraint terms
-        temp_all_constraints = ROOT.RooArgSet(all_constraints.GetName())
-        for constraint in all_constraints:
-            if constraint.IsA() == ROOT.RooProdPdf.Class():
-                buffer = ROOT.RooArgSet()
-                ROOT.RooFitExt.unfoldProdPdfComponents(constraint, buffer)
-                temp_all_constraints.add(buffer)
-            else:
-                temp_all_constraints.add(constraint)
-        return temp_all_constraints
-        """
-        return all_constraints
-    
+            constrained_nuis.setAttribAll('Constant', True)
+
     def inspect_constrained_nuisance_parameter(self, nuis, constraints):
         nuis_name = nuis.GetName()
         self.stdout.info('INFO: On nuisance parameter {}'.format(nuis_name))
@@ -800,25 +723,11 @@ class ExtendedModel(AbstractObject):
             obs.setRange(range_name_SBHi, obs_min, obs_max)
             self.stdout.info(f"The following ranges are removed from the observable \"{obs_name}\":")
             self.stdout.info(f"\t{range_name_SBLo}, {range_name_Blind}, {range_name_SBHi}", bare=True)
-    
-    def set_initial_errors(self, source:Optional["ROOT.RooArgSet"]=None):
-        if not source:
-            source = self.nuisance_parameters
-    
-        all_constraints = self.get_all_constraints()
-        for nuis in source:
-            nuis_name = nuis.GetName()
-            prefit_variation, constraint_type, _ = self.inspect_constrained_nuisance_parameter(nuis, all_constraints)
-            if constraint_type=='gaus':
-                self.stdout.info(f'Changing error of {nuis_name} from {nuis.getError()} to {prefit_variation}')
-                nuis.setError(prefit_variation)
-                nuis.removeRange()    
-        return None
-    
+
     def get_poi(self, poi_name:Optional[Union[str, List[str]]]=None, strict:bool=False):
-        """Get POI variable by name
+        """Get POI variable(s) by name
         
-        Arguments
+        Parameters
             poi_name: (optional) str, list of str
                 Name of POI to retrieve. A list of names can be given to retrieve multiple POIs.
                 If None, the first POI defined in the model config will be returned.
@@ -838,7 +747,7 @@ class ExtendedModel(AbstractObject):
             poi = self.workspace.var(name)
             if not poi:
                 raise RuntimeError(f'workspace does not contain the variable "{name}"')
-            if strict and (poi not in list(self.pois)):
+            if strict and (poi not in self.pois):
                 raise RuntimeError(f'workspace variable "{name}" is not part of the POIs')
             pois.add(poi)
         if isinstance(poi_name, str):
@@ -877,39 +786,7 @@ class ExtendedModel(AbstractObject):
         elif not isinstance(obs_and_weight, ROOT.RooArgSet):
             raise ValueError('the argument "obs_and_weight" must be of RooArgSet type')
         return obs_and_weight, weight_var
-    
-    def import_object(self, obj):
-        getattr(self.workspace, "import")(obj)
-        
-    @staticmethod
-    def get_object_map(object_dict:Dict, object_name:str):
-        if object_name not in ["RooDataSet", "RooAbsPdf"]:
-            raise ValueError(f"unsupported object \"{object_name}\"")
-        object_map = ROOT.std.map(f"string, {object_name}*")()
-        object_map.keepalive = list()
-        for c, d in object_dict.items():
-            object_map.keepalive.append(d)
-            object_map.insert(object_map.begin(), ROOT.std.pair(f"const string, {object_name}*")(c, d))
-        return object_map
-    
-    @staticmethod
-    def get_dataset_map(dataset_dict:Dict):
-        dsmap = ROOT.std.map('string, RooDataSet*')()
-        dsmap.keepalive = list()
-        for c, d in dataset_dict.items():
-            dsmap.keepalive.append(d)
-            dsmap.insert(dsmap.begin(), ROOT.std.pair("const string, RooDataSet*")(c, d))
-        return dsmap
-    
-    @staticmethod
-    def get_pdf_map(pdf_dict:Dict):
-        pdfmap = ROOT.std.map('string, RooAbsPdf*')()
-        pdfmap.keepalive = list()
-        for c, d in pdf_dict.items():
-            pdfmap.keepalive.append(d)
-            pdfmap.insert(pdfmap.begin(), ROOT.std.pair("const string, RooAbsPdf*")(c, d))
-        return pdfmap
-    
+
     def generate_asimov_from_pdf(self, name:str="asimovData", pdf:Optional["ROOT.RooAbsPdf"]=None,
                                  observables:Optional["ROOT.RooArgSet"]=None,
                                  obs_and_weight:Optional[Union["ROOT.RooArgSet",str]]=None, 
@@ -937,22 +814,45 @@ class ExtendedModel(AbstractObject):
             observables = self.observables
         # generate observables defined by the pdf associated with this state
         obs = pdf.getObservables(observables)
-        target_obs = obs.first()
-        expected_events = pdf.expectedEvents(obs)
-        #print("INFO: Generating Asimov for pdf {}".format(pdf.GetName()))
-        for i in range(target_obs.numBins()):
-            target_obs.setBin(i)
-            norm = pdf.getVal(obs)*target_obs.getBinWidth(i)
-            n_events = norm*expected_events
-            if n_events <= 0:
-                self.stdout.warning("Detected bin with zero expected events ({})! Please check"
-                                    "your inputs. Obs = {}, bin = {}".format(n_events, target_obs.GetName(), i))
-            elif (n_events > 0) and (n_events < 1e18):
-                self.stdout.debug("pdf={}, obs={}, bin={}, val={}".format(
-                    pdf.GetName(), target_obs.GetName(), i, n_events))
-                asimov_data.add(observables, n_events)
-            else:
-                raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs={target_obs.GetName()},bin={i})")
+        
+        if len(obs)==2:
+            target_obs_1 = obs[0]
+            target_obs_2 = obs[1]
+            expected_events = pdf.expectedEvents(obs)
+            for i in range(target_obs_1.numBins()):
+                target_obs_1.setBin(i)
+                binWidth_1 = target_obs_1.getBinWidth(i)
+                for j in range(target_obs_2.numBins()):
+                    target_obs_2.setBin(j)
+                    binWidth_2 = target_obs_2.getBinWidth(j)
+                    norm  = pdf.getVal(obs)*binWidth_1*binWidth_2
+                    n_events = norm*expected_events
+                    if n_events <= 0:
+                        self.stdout.warning("Detected bin with zero expected events ({})! Please check"
+                                            "your inputs. Obs = {}, bin = {}".format(n_events, target_obs.GetName(), i))
+                    elif (n_events > 0) and (n_events < 1e18):
+                        self.stdout.debug("pdf={}, obs_1={}, bin_1={}, obs_2={}, bin_2={}, val={}".format(
+                            pdf.GetName(), target_obs_1.GetName(), i, target_obs_2.GetName(), j, n_events))
+                        asimov_data.add(observables, n_events)
+                    else:
+                        raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs={target_obs.GetName()},bin={i})")
+        else:
+            target_obs = obs.first()
+            expected_events = pdf.expectedEvents(obs)
+            #print("INFO: Generating Asimov for pdf {}".format(pdf.GetName()))
+            for i in range(target_obs.numBins()):
+                target_obs.setBin(i)
+                norm  = pdf.getVal(obs)*target_obs.getBinWidth(i)
+                n_events = norm*expected_events
+                if n_events <= 0:
+                    self.stdout.warning("Detected bin with zero expected events ({})! Please check"
+                                        "your inputs. Obs = {}, bin = {}".format(n_events, target_obs.GetName(), i))
+                elif (n_events > 0) and (n_events < 1e18):
+                    self.stdout.debug("pdf={}, obs={}, bin={}, val={}".format(
+                        pdf.GetName(), target_obs.GetName(), i, n_events))
+                    asimov_data.add(observables, n_events)
+                else:
+                    raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs={target_obs.GetName()},bin={i})")
 
         if (asimov_data.sumEntries() != asimov_data.sumEntries()):
             raise RuntimeError("asimov data sum entries is nan")
@@ -975,7 +875,8 @@ class ExtendedModel(AbstractObject):
             self.stdout.debug("set glob {} to val {}".format(globs.GetName(), globs.getVal()))
         """
 
-    def generate_asimov(self, poi_name:Optional[str]=None, poi_val:Optional[float]=None, 
+    def generate_asimov(self, poi_name:Optional[str]=None,
+                        poi_val:Optional[float]=None, 
                         poi_profile:Optional[float]=None,
                         do_fit:bool=True,
                         modify_globs:bool=True,
@@ -988,7 +889,8 @@ class ExtendedModel(AbstractObject):
                         restore_states:int=0,
                         minimizer_options:Optional[Dict]=None, 
                         nll_options:Optional[Union[Dict, List]]=None,
-                        snapshot_names:Optional[Dict]=None):
+                        snapshot_names:Optional[Dict]=None,
+                        method:str="new"):
         """
             Generate Asimov dataset.
             
@@ -1054,6 +956,8 @@ class ExtendedModel(AbstractObject):
                 snapshot_names: (Optional) dict
                     A dictionary containing a map of the snapshot type and the snapshot names. The default
                     namings are stored in ExtendedModel._DEFAULT_NAMES_.
+                method: str, default = "new"
+                    Method for generating asimov dataset from main pdf.
         """
         # define simplified ws variable names
         ws = self.workspace
@@ -1120,22 +1024,22 @@ class ExtendedModel(AbstractObject):
                 
             if poi_set is not None:
                 uncond_fit = poi_profile is None
-                poi_profile = self._parse_param_setup(poi_set, poi_profile, fill_missing=True)
+                poi_profile = RooParamSetupParser.parse(poi_set, poi_profile, fill_missing=True)
                 if uncond_fit:
                     # unconditional mle
-                    self._set_parameters(poi_set, poi_profile, mode=SetValueMode.FREE)
+                    self.set_parameters(poi_profile, poi_set, mode=SetValueMode.FREE)
                 else:
                     # conditional mle
-                    self._set_parameters(poi_set, poi_profile, mode=SetValueMode.FIX)
+                    self.set_parameters(poi_profile, poi_set, mode=SetValueMode.FIX)
                     
             status = minimizer.minimize()
             self.last_fit_status = status
         else:
-            poi_profile = self._parse_param_setup(poi_set, poi_profile, fill_missing=True)
+            poi_profile = RooParamSetupParser.parse(poi_set, poi_profile, fill_missing=True)
             
         if poi_set is not None:
-            poi_val = self._parse_param_setup(poi_set, poi_val)
-            self._set_parameters(poi_set, poi_val)
+            poi_val = RooParamSetupParser.parse(poi_set, poi_val)
+            self.set_parameters(poi_val, poi_set)
             
         # restore the constant state of the pois
         for poi, const_state in poi_const_state.items():
@@ -1167,29 +1071,37 @@ class ExtendedModel(AbstractObject):
                                                       mu_cond=format_mu_str(poi_profile))
         else:
             asimov_data_name = names['asimov_no_poi']
-            
-        channel_asimov_data_name = names['channel_asimov']
-        sim_pdf = self.pdf
-        if not isinstance(sim_pdf, ROOT.RooSimultaneous):
-            asimov_data = self.generate_asimov_from_pdf(asimov_data_name, sim_pdf)
+        
+        if method == "old":
+            channel_asimov_data_name = names['channel_asimov']
+            sim_pdf = self.pdf
+            if not isinstance(sim_pdf, ROOT.RooSimultaneous):
+                asimov_data = self.generate_asimov_from_pdf(asimov_data_name, sim_pdf)
+            else:
+                asimov_data_map = {}
+                channel_cat = sim_pdf.indexCat()
+                n_cat = channel_cat.size()
+                for i in range(n_cat):
+                    channel_cat.setIndex(i)
+                    label = channel_cat.getLabel()
+                    pdf_cat = sim_pdf.getPdf(label)
+                    name = channel_asimov_data_name.format(index=i, label=label)
+                    asimov_data_map[label] = self.generate_asimov_from_pdf(name, pdf_cat, extra_args=channel_cat)
+                obs_and_weight, weight_var = self._load_obs_and_weight()
+                dataset_map = RooDataSet.get_dataset_map(asimov_data_map)
+                asimov_data = ROOT.RooDataSet(asimov_data_name, asimov_data_name, 
+                                              ROOT.RooArgSet(obs_and_weight, channel_cat),
+                                              ROOT.RooFit.Index(channel_cat),
+                                              ROOT.RooFit.Import(dataset_map),
+                                              ROOT.RooFit.WeightVar(weight_var))
+        elif method == "new":
+            weight_name = self._DEFAULT_NAMES_['weight']
+            with switch_verbosity(RooAbsPdf.stdout, self.stdout.verbosity):
+                asimov_data = RooAbsPdf.get_asimov_dataset(self.pdf, self.observables,
+                                                           weight_name=weight_name,
+                                                           dataset_name=asimov_data_name)
         else:
-            asimov_data_map = {}
-            channel_cat = sim_pdf.indexCat()
-            n_cat = channel_cat.size()
-            for i in range(n_cat):
-                channel_cat.setIndex(i)
-                label = channel_cat.getLabel()
-                pdf_cat = sim_pdf.getPdf(label)
-                name = channel_asimov_data_name.format(index=i, label=label)
-                asimov_data_map[label] = self.generate_asimov_from_pdf(name, pdf_cat, extra_args=channel_cat)
-
-            obs_and_weight, weight_var = self._load_obs_and_weight()
-            dataset_map = ExtendedModel.get_dataset_map(asimov_data_map)
-            asimov_data = ROOT.RooDataSet(asimov_data_name, asimov_data_name, 
-                                          ROOT.RooArgSet(obs_and_weight, channel_cat),
-                                          ROOT.RooFit.Index(channel_cat),
-                                          ROOT.RooFit.Import(dataset_map),
-                                          ROOT.RooFit.WeightVar(weight_var))
+            raise RuntimeError(f'unknown method: {method}')
 
         if do_import:
             if ws.data(asimov_data_name):
@@ -1384,9 +1296,8 @@ class ExtendedModel(AbstractObject):
             category_map[cat_label]['bins'] = target_obs.getBins()
         return category_map
     
-    @staticmethod
-    def get_dataset_values(dataset:ROOT.RooDataSet):
-        return RooDataSet.to_numpy(dataset)
+    def get_categories(self):
+        return list(self.get_category_map())
     
     def _get_new_binnings(self, bins:Optional[Union[Dict, int]]=None):
         category_map = self.get_category_map()
@@ -1413,7 +1324,7 @@ class ExtendedModel(AbstractObject):
     def get_dataset_distributions(self, dataset, n_bins:Optional[Union[Dict, int]]=None,
                                   sum_over_category:bool=False):
         distributions = {}
-        dataset_values = self.get_dataset_values(dataset)
+        dataset_values = RooDataSet.to_numpy(dataset)
         if 'category_index' not in dataset_values:
             raise RuntimeError("no categories defined in the dataset")
         category_map = self.get_category_map()
@@ -1598,9 +1509,6 @@ class ExtendedModel(AbstractObject):
                           sum_over_category:bool=False):
         return self.get_simul_pdf_distributions(self.pdf, self.observables, n_bins=n_bins,
                                                 sum_over_category=sum_over_category)
-    
-    def get_categories(self):
-        return list(self.get_category_map())
     
     def get_collected_distributions(self, current_distributions=True,
                                     datasets:Optional[Union[List[str],List[ROOT.RooDataSet]]]=None,
@@ -2012,9 +1920,9 @@ class ExtendedModel(AbstractObject):
     def get_systematics_variations(self, filter_name:Optional[str]=None,
                                    filter_client:Optional[str]=None, fmt:str="pandas"):
         constr_pdfs, constr_nuis, _ = self.pair_constraints()
-        syst_variations = roofit_utils. get_systematics_variations(constr_nuis, constr_pdfs,
-                                                                   filter_name=filter_name,
-                                                                   filter_client=filter_client, fmt=fmt)
+        syst_variations = roofit_utils.get_systematics_variations(constr_nuis, constr_pdfs,
+                                                                  filter_name=filter_name,
+                                                                  filter_client=filter_client, fmt=fmt)
         return syst_variations
     
     def get_gaussian_constraint_attributes(self, fmt:str="pandas"):

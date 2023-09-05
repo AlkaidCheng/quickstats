@@ -33,6 +33,10 @@ class AbstractPlot(AbstractObject):
         },        
     }
     
+    @property
+    def hep_data(self):
+        return self._hep_data
+    
     def __init__(self,
                  color_pallete:Optional[Dict]=None,
                  color_pallete_sec:Optional[Dict]=None,
@@ -66,6 +70,8 @@ class AbstractPlot(AbstractObject):
         self.set_color_cycle(color_cycle)
             
         self.annotation_list = []
+        
+        self._hep_data = {}
     
     def reset_legend_data(self):
         self.legend_data = {}
@@ -80,6 +86,9 @@ class AbstractPlot(AbstractObject):
         if color_cycle is None:
             color_cycle = self.COLOR_CYCLE
         self.cmap = get_cmap(color_cycle)
+        
+    def get_hep_data(self):
+        return combine_dict(self.hep_data)
         
     def get_colors(self):
         return get_color_cycle(self.cmap).by_key()['color']
@@ -126,8 +135,6 @@ class AbstractPlot(AbstractObject):
                     'handle': handle,
                     'label': label
                 }
-            else:
-                raise RuntimeError(f"the handle {handle} does not have an associated label")
                 
     def add_legend_decoration(self, decorator, targets:List[str]):
         for key, legend_data in self.legend_data.items():
@@ -243,11 +250,11 @@ class AbstractPlot(AbstractObject):
         if ypad is not None:
             if ypad < 0 or ypad > 1:
                 raise ValueError('"ypad" must be between 0 and 1')
-            ylim[1] = ylim[1] / (1 - ypad)
+            ylim[1] = ylim[0] + (ylim[1] - ylim[0]) / (1 - ypad)
         if ymin is not None:
             ylim[0] = ymin
         if ymax is not None:
-            ylim[1] = ymax                
+            ylim[1] = ymax
         ax.set_xlim(*xlim)
         ax.set_ylim(*ylim)
     
@@ -333,5 +340,5 @@ class AbstractPlot(AbstractObject):
                                           **error_styles, zorder=-1)
             elif error_format == ErrorDisplayFormat.ERRORBAR:
                 error_handle = ax.errorbar(**data, **error_styles)
-                
-        return handle, error_handle
+        handles = tuple([h for h in [handle, error_handle] if h is not None])
+        return handles

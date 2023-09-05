@@ -92,7 +92,9 @@ class ScoreDistributionPlot(AbstractPlot):
             elif plot_type == "errorbar":
                 n_data = len(df[column_name])
                 norm_weights = np.ones((n_data,)) / n_data
-                y, bins = np.histogram(df[column_name], nbins, weights=norm_weights)
+                y, bins = np.histogram(df[column_name], nbins,
+                                       range=(xmin, xmax),
+                                       weights=norm_weights)
                 bin_centers  = 0.5*(bins[1:] + bins[:-1])
                 from quickstats.maths.statistics import get_poisson_interval
                 yerr = get_poisson_interval(y * n_data)

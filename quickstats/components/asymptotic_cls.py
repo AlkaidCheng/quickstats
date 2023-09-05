@@ -444,9 +444,9 @@ class AsymptoticCLs(AnalysisObject):
 
     def print_summary(self):
         if (not self.limits) or (not self.approx_limits):
-            print("No limits evaluated")
+            self.stdout.warning("No limits evaluated")
             return None
-        print('')
+        self.stdout.info('', bare=True)
         self.print_failures()
         if self.do_better_bands:
             self.stdout.info('Guess for bands', bare=True)

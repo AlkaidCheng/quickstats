@@ -224,7 +224,7 @@ Double_t ResponseFunction::evaluate() const
 
     double highVar = fabs(high.getVal());
     double nominal = _nominal[i];
-    double x = (high.getVal() > 0) ? +param.getVal() : -param.getVal();
+    double x = (high.getVal() < 0) ? -param.getVal() : +param.getVal();
 
     switch (icode)
     {

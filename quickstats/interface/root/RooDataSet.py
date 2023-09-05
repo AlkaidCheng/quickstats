@@ -187,20 +187,19 @@ class RooDataSet(AbstractObject):
         import ROOT
         # use ROOT's built-in method
         if hasattr(ROOT.RooDataSet, "from_pandas"):
-            dataset = ROOT.RooDataSet.from_pandas()
+            dataset = ROOT.RooDataSet.from_pandas(df, variables,
+                                                  name=name,
+                                                  title=title,
+                                                  weight_name=weight_name)
         else:
             raise NotImplementedError
         return dataset
     
     @staticmethod
     def get_dataset_map(dataset_dict:Dict):
-        import ROOT
-        dsmap = ROOT.std.map('string, RooDataSet*')()
-        dsmap.keepalive = list()
-        for c, d in dataset_dict.items():
-            dsmap.keepalive.append(d)
-            dsmap.insert(dsmap.begin(), ROOT.std.pair("const string, RooDataSet*")(c, d))
-        return dsmap
+        from quickstats.interface.cppyy.basic_methods import get_std_object_map
+        dataset_map = get_std_object_map(dataset_dict, 'RooDataSet')
+        return dataset_map
     
     @staticmethod
     def from_category_data(data, variables, name=None, title=None, weight_name=None,

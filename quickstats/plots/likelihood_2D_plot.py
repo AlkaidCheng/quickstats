@@ -1,5 +1,6 @@
 from typing import Dict, Optional, Union, List, Sequence
 
+from functools import partial
 from itertools import repeat
 
 import numpy as np
@@ -11,17 +12,10 @@ from quickstats.utils.common_utils import combine_dict
 from quickstats.utils.string_utils import remove_neg_zero
 from quickstats.maths.interpolation import get_regular_meshgrid
 from matplotlib.lines import Line2D
-from matplotlib.patches import Polygon
+from matplotlib.patches import Polygon, Rectangle
 
 
 class Likelihood2DPlot(AbstractPlot):
-    
-    STYLES = {
-        'contour': {
-            'linestyles': 'solid',
-            'linewidths': 3            
-        }
-    }
 
     CONFIG = {
         # intervals to include in the plot
@@ -43,6 +37,15 @@ class Likelihood2DPlot(AbstractPlot):
             'linewidth': 0,
             'markersize': 15
         },
+        'contour_styles': {
+            'linestyles': 'solid',
+            'linewidths': 3            
+        },
+        'contourf_styles': {
+            'alpha': 0.5,
+            'zorder': 0            
+        },
+        'fill_contour': False,
         'legend_label': '{sigma_label}',
         'bestfit_label': 'Best fit ({x:.2f}, {y:.2f})',
         'polygon_label': "Nan NLL region",
@@ -211,27 +214,39 @@ class Likelihood2DPlot(AbstractPlot):
             import matplotlib.pyplot as plt
             self.cbar = plt.colorbar(im, ax=ax, **config['colorbar'])
             self.cbar.set_label(**config['colorbar_label'])
-            
+        fill_contour = config['fill_contour']
+        if fill_contour:
+            contour_func = ax.contourf
+            contour_styles = combine_dict(self.styles['contourf'], config['contourf_styles'])
+            if sigma_values:
+                sigma_values = [-np.inf] + sigma_values
+        else:
+            contour_func = ax.contour
+            contour_styles = combine_dict(self.styles['contour'], config['contour_styles'])
         if sigma_values:
-            if 'colors' not in self.styles['contour']:
-                cp = ax.contour(X, Y, Z, levels=sigma_values, colors=sigma_colors,
-                                **self.styles['contour'])
+            if 'colors' not in contour_styles:
+                cp = contour_func(X, Y, Z, levels=sigma_values, colors=sigma_colors,
+                                **contour_styles)
             else:
-                cp = ax.contour(X, Y, Z, levels=sigma_values, **self.styles['contour'])
+                cp = contour_func(X, Y, Z, levels=sigma_values, **contour_styles)
             if clabel_size is not None:
                 ax.clabel(cp, inline=True, fontsize=clabel_size)
-                
-        contour_styles = self._get_contour_styles(self.styles['contour'])
+        leg_contour_styles = self._get_contour_styles(contour_styles)
         labels = [config['legend_label'].format(sigma_label=sigma_label) for sigma_label in sigma_labels]
-        def line2d_kwargs(color, styles):
+        def handle_kwargs(color, styles, cls):
             kwargs = combine_dict(styles)
             if 'color' not in kwargs:
                 kwargs['color'] = color
+            if cls == Rectangle:
+                kwargs['facecolor'] = kwargs.pop('color')
             return kwargs
-        custom_handles = [Line2D([0], [0], label=label,
-                                 **line2d_kwargs(color, styles))
+        if fill_contour:
+            handle_func = partial(Rectangle, (0, 0), 1, 1)
+        else:
+            handle_func = partial(Line2D, [0], [0])
+        custom_handles = [handle_func(label=label, **handle_kwargs(color, styles, handle_func.func))
                           for color, label, styles in
-                          zip(sigma_colors, labels, contour_styles)]
+                          zip(sigma_colors, labels, leg_contour_styles)]
         self.update_legend_handles(dict(zip(labels, custom_handles)))
         self.legend_order.extend(labels)
         
@@ -244,7 +259,8 @@ class Likelihood2DPlot(AbstractPlot):
         style_key_map = {
             'linestyles': 'linestyle',
             'linewidths': 'linewidth',
-            'colors'    : 'color'
+            'colors'    : 'color',
+            'alpha'     : 'alpha'
         }
         new_styles = {new_name: styles[old_name] for old_name, new_name \
                       in style_key_map.items() if old_name in styles}
@@ -257,7 +273,7 @@ class Likelihood2DPlot(AbstractPlot):
         if not sizes:
             return repeat({})
         sizes_not_one = [size for size in sizes if size != 1]
-        if not len(np.unique(sizes_not_one)) == 1:
+        if len(np.unique(sizes_not_one)) > 1:
             raise ValueError('contour styles have inconsistent sizes')
         size = np.max(sizes)
         if size == 1:
@@ -292,7 +308,8 @@ class Likelihood2DPlot(AbstractPlot):
              zlabel: Optional[str] = "$-2\Delta ln(L)$",
              ymax:Optional[float]=None, ymin:Optional[float]=None,
              xmin:Optional[float]=None, xmax:Optional[float]=None,
-             clabel_size=None, draw_sm_line: bool = False, draw_bestfit:bool=True,
+             clabel_size=None, draw_sm_line: bool = False,
+             draw_bestfit:Union[List[str], bool]=True,
              draw_colormesh=False, draw_legend=True,
              interval_format:str="one_two_three_sigma",
              remove_nan_points_within_distance:Optional[float]=None,
@@ -317,7 +334,8 @@ class Likelihood2DPlot(AbstractPlot):
                                   interval_format=interval_format,
                                   remove_nan_points_within_distance=remove_nan_points_within_distance,
                                   shade_nan_points=shade_nan_points)
-            if draw_bestfit:
+            if ((draw_bestfit is True) or
+                (isinstance(draw_bestfit, (list, tuple)) and target in draw_bestfit)):
                 valid_data = data.query(f'{zattrib} >= 0')
                 bestfit_idx = np.argmin(valid_data[zattrib].values)
                 bestfit_x   = valid_data.iloc[bestfit_idx][xattrib]

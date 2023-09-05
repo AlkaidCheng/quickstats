@@ -1,5 +1,6 @@
 
 class TObject:
+    
     @property
     def obj(self):
         return self._obj

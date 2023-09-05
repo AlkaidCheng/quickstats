@@ -13,7 +13,7 @@ from ROOT.RooPrintable import (kName, kClassName, kValue, kArgs, kExtras, kAddre
 import quickstats
 from quickstats import semistaticmethod, Timer, AbstractObject, GeneralEnum
 from quickstats.components import ExtendedModel
-from quickstats.utils.io import Verbosity, get_colored_text, format_comparison_text
+from quickstats.core.io import get_colored_text, format_comparison_text
 from quickstats.utils.root_utils import load_macro, get_macro_dir
 from quickstats.maths.numerics import is_float, pretty_value
 from quickstats.components.basics import WSArgument

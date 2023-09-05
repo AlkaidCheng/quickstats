@@ -13,18 +13,22 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import (MultipleLocator, FormatStrFormatter,
                                AutoMinorLocator, ScalarFormatter,
                                Locator, Formatter, AutoLocator,
+                               LogFormatter, LogFormatterSciNotation,
                                MaxNLocator)
 
-from quickstats.utils.common_utils import update_nested_dict
+from quickstats.utils.common_utils import combine_dict
 from quickstats import DescriptiveEnum
 
 class ResultStatus(DescriptiveEnum):
     
-    FINAL    = (0, "Finalised results", "")
-    INT      = (1, "Internal results", "Internal")
-    WIP      = (2, "Work in progress results", "Work in Progress")
-    PRELIM   = (3, "Preliminary results", "Preliminary")
-    OPENDATA = (4, "Open data results", "Open Data")
+    FINAL     = (0, "Finalised results", "")
+    INT       = (1, "Internal results", "Internal")
+    WIP       = (2, "Work in progress results", "Work in Progress")
+    PRELIM    = (3, "Preliminary results", "Preliminary")
+    OPENDATA  = (4, "Open data results", "Open Data")
+    SIM       = (5, "Simulation results", "Simulation")
+    SIMINT    = (6, "Simulation internal results", "Simulation Internal")
+    SIMPRELIM = (7, "Simulation preliminary results", "Simulation Preliminary")
 
     def __new__(cls, value:int, description:str="", display_text:str=""):
         obj = object.__new__(cls)
@@ -34,12 +38,34 @@ class ResultStatus(DescriptiveEnum):
         return obj
         
 class NumericFormatter(ScalarFormatter):
+    """
+    Custom numeric formatter for matplotlib axis ticks.
+
+    It adjusts the formatting of tick labels for integer values with an absolute magnitude less than
+    1000 to display as integers without decimal places (e.g., 5 instead of 5.0). This enhances the
+    readability of tick labels for small integer values.
+
+    Examples
+    --------
+    >>> import matplotlib.pyplot as plt
+    >>> fig, ax = plt.subplots()
+    >>> ax.plot([1, 2, 3], [100, 200, 300])
+    >>> ax.yaxis.set_major_formatter(NumericFormatter())
+
+    """
+    
     def __call__(self, x, pos=None):
         tmp_format = self.format
         if (x.is_integer() and abs(x) < 1e3):
             self.format = re.sub(r"1\.\d+f", r"1.0f", self.format)
         result = super().__call__(x, pos)
         self.format = tmp_format
+        return result
+    
+class LogNumericFormatter(LogFormatterSciNotation):
+    def __call__(self, x, pos=None):
+        result = super().__call__(x, pos)
+        #result = result.replace('10^{1}', '10').replace('10^{0}', '1')
         return result
 
 TEMPLATE_STYLES = {
@@ -52,6 +78,10 @@ TEMPLATE_STYLES = {
         'legend_Line2D': {
             'linewidth': 3
         },
+        'legend_border': {
+            'edgecolor' : 'black',
+            'linewidth' : 1
+        },        
         'annotation':{
             'fontsize': 12
         },
@@ -63,7 +93,9 @@ TEMPLATE_STYLES = {
             'spine_width': 2,
             'labelsize': 20,
             'offsetlabelsize': 20,
-            'tick_bothsides': True
+            'tick_bothsides': True,
+            'x_axis_styles': {},
+            'y_axis_styles': {}
         },
         'cbar_axis': {
             'labelsize': 20,
@@ -114,14 +146,14 @@ TEMPLATE_STYLES = {
             "markersize": 0,
             "elinewidth": 1,
             "capsize": 2,
-            "capthick": 1,
-            "zorder": 1
+            "capthick": 1
         },
         'fill_between': {
             "alpha": 0.5
         },
         'legend':{
-            "fontsize": 20
+            "fontsize": 20,
+            "columnspacing": 0.8
         },
         'ratio_frames':{
             'height_ratios': (3, 1),
@@ -135,6 +167,14 @@ TEMPLATE_STYLES = {
         'colorbar': {
             'fraction': 0.15, 
             'shrink': 1.
+        },
+        'contour':{
+            'linestyles': 'solid',
+            'linewidths': 3            
+        },
+        'contourf':{
+            'alpha': 0.5,
+            'zorder': 0
         }
     }
 }
@@ -168,16 +208,16 @@ def handle_has_label(handle):
     return has_label
 
 def parse_styles(styles:Optional[Union[Dict, str]]=None):
-    default_styles = deepcopy(TEMPLATE_STYLES['default'])
+    default_styles = combine_dict(TEMPLATE_STYLES['default'])
     if styles is None:
         styles = default_styles
     elif isinstance(styles, str):
         template_styles = TEMPLATE_STYLES.get(styles, None)
         if template_styles is None:
             raise ValueError(f"template styles `{styles}` not found")
-        styles = update_nested_dict(default_styles, deepcopy(template_styles))
+        styles = combine_dict(default_styles, template_styles)
     else:
-        styles = update_nested_dict(default_styles, deepcopy(styles))
+        styles = combine_dict(default_styles, styles)
     return styles
 
 def parse_analysis_label_options(options:Optional[Dict]=None):
@@ -188,9 +228,9 @@ def parse_analysis_label_options(options:Optional[Dict]=None):
         template_options = ANALYSIS_OPTIONS.get(options, None)
         if template_options is None:
             raise ValueError(f"template analysis label options `{options}` not found")
-        options = update_nested_dict(default_options, deepcopy(template_options))
+        options = combine_dict(default_options, template_options)
     else:
-        options = update_nested_dict(default_options, deepcopy(options))
+        options = combine_dict(default_options, options)
     return options
 
 def ratio_frames(height_ratios:Tuple[int]=(3, 1), hspace:float=0.07,
@@ -333,20 +373,25 @@ def format_axis_ticks(ax, x_axis=True, y_axis=True, major_length:int=16, minor_l
 def set_axis_tick_styles(ax, styles=None):   
     if styles is None:
         return None
-    if ax.get_scale() == "log":
-        return None
+  
     fmt = styles['format']
     if fmt is not None:
         formatter = None
         if isinstance(fmt, str):
             if fmt == 'numeric':
-                formatter = NumericFormatter()
+                if ax.get_scale() == "log":
+                    formatter = LogNumericFormatter()
+                else:
+                    formatter = NumericFormatter()
         if isinstance(fmt, Formatter):
             formatter = fmt
         if formatter is None:
             raise ValueError(f"unsupported axis tick format {fmt}")
         ax.set_major_formatter(formatter)
         
+    if ax.get_scale() == "log":
+        return None
+    
     locator = ax.get_major_locator()
     
     if isinstance(locator, (AutoLocator, MaxNLocator)):
@@ -362,45 +407,140 @@ def set_axis_tick_styles(ax, styles=None):
                 locator_params[param] = value
         new_locator.set_params(**locator_params)
         ax.set_major_locator(new_locator)
-                
+    
+def centralize_axis(ax, which: str = 'x', ref_value: float = 0, padding: float = 0.1):
+    """
+    Centralize the axis around a reference value.
 
-def centralize_axis(ax, which='x', ref_value:float=0, padding:float=0.1):
+    Parameters
+    ----------
+    ax : matplotlib.axes._base.Axes
+        The axis to be centralized.
+    which : str, optional
+        The axis to centralize. 'x' for x-axis, 'y' for y-axis. Default is 'x'.
+    ref_value : float, optional
+        The reference value around which the axis will be centralized. Default is 0.
+    padding : float, optional
+        The padding applied around the data to create space. Default is 0.1.
+
+    Example
+    -------
+    >>> import matplotlib.pyplot as plt
+    >>> fig, ax = plt.subplots()
+    >>> ax.plot([1, 2, 3], [2, 4, 6])
+    >>> centralize_axis(ax, which='y', ref_value=3)
+    """
     if which == 'x':
         get_lim = ax.get_xlim
         set_lim = ax.set_xlim
     elif which == 'y':
         get_lim = ax.get_ylim
-        set_lim = ax.set_ylim    
+        set_lim = ax.set_ylim
+    else:
+        raise ValueError('axis to centralize must be either "x" or "y"')
+    
     limits = get_lim()
-    vmax = np.max(np.abs([ref_value - limits[0], limits[1] - ref_value]))
+    delta = max(abs(ref_value - limits[0]), abs(limits[1] - ref_value))
     pad = (limits[1] - limits[0]) * padding
-    set_lim(ref_value - vmax - pad, ref_value + vmax + pad)
+    new_limits = (ref_value - delta - pad, ref_value + delta + pad)
+    set_lim(*new_limits)    
         
-def parse_transform(obj:str):
-    if not obj:
-        transform = None
-    elif obj == 'figure':
-        transform = plt.gcf().transFigure
-    elif obj == 'axis':
-        transform = plt.gca().transAxes
-    elif obj == 'data':
-        transform = plt.gca().transData
-    return transform
+def parse_transform(target: str = None) -> transforms.Transform:
+    """
+    Parse a string into a matplotlib transform.
 
-def create_transform(transform_x:str='axis', transform_y:str='axis'):
-    transform = transforms.blended_transform_factory(parse_transform(transform_x), 
+    Parameters
+    ----------
+    target : str, optional
+        The string representation of the transformation target.
+        Possible values: 'figure', 'axis', 'data', or an empty string.
+
+    Returns
+    -------
+    transform : matplotlib.transforms.Transform or None
+        The corresponding transformation object. Returns None if the input is an empty string.
+
+    Examples
+    --------
+    >>> transform_figure = parse_transform('figure')
+    >>> transform_data = parse_transform('data')
+    >>> transform_invalid = parse_transform('invalid')  # Raises ValueError
+    """
+    if target == 'figure':
+        return plt.gcf().transFigure
+    elif target == 'axis':
+        return plt.gca().transAxes
+    elif target == 'data':
+        return plt.gca().transData
+    elif not target:
+        return None
+    else:
+        raise ValueError("Invalid transform target: '{}'".format(target))
+
+def create_transform(transform_x: str = 'axis', transform_y: str = 'axis') -> transforms.Transform:
+    """
+    Create a composite transformation from two string representations of transformations.
+
+    Parameters
+    ----------
+    transform_x : str, optional
+        The string representation of the transformation for the x-direction.
+    transform_y : str, optional
+        The string representation of the transformation for the y-direction.
+
+    Returns
+    -------
+    transform : matplotlib.transforms.Transform
+        The composite transformation object.
+
+    Examples
+    --------
+    >>> combined_transform = create_transform('axis', 'data')
+
+    """
+    transform = transforms.blended_transform_factory(parse_transform(transform_x),
                                                      parse_transform(transform_y))
     return transform
 
-def get_box_dimension(box):
+def get_artist_dimension(artist):
+    """
+    Get the dimensions of an artist's bounding box in axis coordinates.
+
+    This function calculates the dimensions (x-min, x-max, y-min, y-max) of an artist's
+    bounding box in axis coordinates based on the provided artist.
+
+    Parameters
+    ----------
+    artist : matplotlib.artist.Artist
+        The artist for which dimensions need to be calculated.
+
+    Returns
+    -------
+    xmin, xmax, ymin, ymax : float
+        The calculated dimensions of the artist's bounding box in axis coordinates.
+
+    Example
+    -------
+    >>> from matplotlib.patches import Rectangle
+    >>> rectangle = Rectangle((0.2, 0.3), 0.4, 0.4)
+    >>> xmin, xmax, ymin, ymax = get_artist_dimension(rectangle)
+
+    """
+
     axis = plt.gca()
     plt.gcf().canvas.draw()
-    bb = box.get_window_extent()
-    points = bb.transformed(axis.transAxes.inverted()).get_points().transpose()
+
+    # Get the bounding box of the artist in display coordinates
+    box = artist.get_window_extent()
+
+    # Transform the bounding box to axis coordinates
+    points = box.transformed(axis.transAxes.inverted()).get_points().transpose()
+
     xmin = np.min(points[0])
     xmax = np.max(points[0])
     ymin = np.min(points[1])
     ymax = np.max(points[1])
+
     return xmin, xmax, ymin, ymax
 
 def draw_sigma_bands(axis, ymax:float, height:float=1.0):
@@ -445,11 +585,11 @@ def draw_text(axis, x:float, y:float, s:str,
     with change_axis(axis):
         transform = create_transform(transform_x, transform_y)
         components = special_text_regex.split(s)
-        components = [component for component in components if component]
+        components = [component for component in components]
         xmax = x
         xmin = None
         for component in components:
-            if special_text_regex.match(component):
+            if component and special_text_regex.match(component):
                 for regex, fontstyles in special_text_fontstyles.items():
                     match = regex.match(component)
                     if match:
@@ -458,13 +598,39 @@ def draw_text(axis, x:float, y:float, s:str,
                         break
             else:
                 text = axis.text(xmax, y, component, transform=transform, **styles)
-            xmin_, xmax, ymin, ymax = get_box_dimension(text)
+            xmin_, xmax, ymin, ymax = get_artist_dimension(text)
             if xmin is None:
                 xmin = xmin_
     return xmin, xmax, ymin, ymax
 
 @contextmanager
 def change_axis(axis):
+    """
+    Temporarily change the current axis to the specified axis within a context.
+
+    Parameters
+    ----------
+    axis : matplotlib.axes._base.Axes
+        The axis to which the current axis will be temporarily changed.
+
+    Examples
+    --------
+    >>> import matplotlib.pyplot as plt
+    >>> from contextlib import contextmanager
+
+    >>> @contextmanager
+    ... def change_axis(axis):
+    ...     current_axis = plt.gca()
+    ...     plt.sca(axis)
+    ...     yield
+    ...     plt.sca(current_axis)
+
+    >>> fig, axes = plt.subplots(1, 2)
+    >>> with change_axis(axes[0]):
+    ...     plt.plot([1, 2, 3], [4, 5, 6])
+    ...     plt.title('First Axis')
+    
+    """
     current_axis = plt.gca()
     plt.sca(axis)
     yield
@@ -480,48 +646,48 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
     """
     Draw analysis label and additional texts on a given axis.
     
-        Parameters
-        ---------------------------------------------------------------
-        axis: matplotlib.pyplot.axis
-            Axis to be drawn on.
-        loc: (float, float), default = (0.05, 0.95)
-            The location of the analysis label and additional texts.
-        fontsize: float, default = 25
-            Font size of the analysis label and the status label.
-        status: str or ResultStatus, default = 'int'
-            Display text for the analysis status. Certain keywords can be used to convert
-            automatically to the corresponding built-in status texts
-            (see `ResultStatus`).
-        energy: (optional) str
-            Display text for the Center-of-mass energy. A prefix of "\sqrt{s} = " will be
-            automatically appended to the front of the text.
-        lumi: (optional) str
-            Display text for the luminosity. It will be displayed as is.
-        colab: (optional) str
-            Display text for the collaboration involved in the analysis. It will be
-            bolded and italised.
-        main_text: (optional) str
-            Main text to be displayed before the colab text. A new line
-            can be added by adding a double-slash, i.e. "//". Use the "\bolditalic{<text>}"
-            keyword for bold-italic styled text.            
-        extra_text: (optional) str
-            Extra text to be displayed after energy and luminosity texts. A new line
-            can be added by adding a double-slash, i.e. "//". Use the "\bolditalic{<text>}"
-            keyword for bold-italic styled text.
-        dy: float, default = 0.05
-            Vertical separation between each line of the sub-texts in the axis coordinates.
-        dy_main: float, default = 0.02
-            Vertical separation between each line of the main-texts in the axis coordinates.
-        transform_x: str, default = 'axis'
-            Coordinate transform for the x location of the analysis label.
-        transform_y: str, default = 'axis'
-            Coordinate transform for the y location of the analysis label.
-        vertical_align: str, default = 'top'
-            Vertical alignment of the analysis label.
-        horizontal_align: str, default = 'top'
-            Horizontal alignment of the analysis label.
-        text_options: (optional), dict
-            A dictionary specifying the styles for drawing texts.
+    Parameters
+    ---------------------------------------------------------------
+    axis: matplotlib.pyplot.axis
+        Axis to be drawn on.
+    loc: (float, float), default = (0.05, 0.95)
+        The location of the analysis label and additional texts.
+    fontsize: float, default = 25
+        Font size of the analysis label and the status label.
+    status: str or ResultStatus, default = 'int'
+        Display text for the analysis status. Certain keywords can be used to convert
+        automatically to the corresponding built-in status texts
+        (see `ResultStatus`).
+    energy: (optional) str
+        Display text for the Center-of-mass energy. A prefix of "\sqrt{s} = " will be
+        automatically appended to the front of the text.
+    lumi: (optional) str
+        Display text for the luminosity. It will be displayed as is.
+    colab: (optional) str
+        Display text for the collaboration involved in the analysis. It will be
+        bolded and italised.
+    main_text: (optional) str
+        Main text to be displayed before the colab text. A new line
+        can be added by adding a double-slash, i.e. "//". Use the "\bolditalic{<text>}"
+        keyword for bold-italic styled text.            
+    extra_text: (optional) str
+        Extra text to be displayed after energy and luminosity texts. A new line
+        can be added by adding a double-slash, i.e. "//". Use the "\bolditalic{<text>}"
+        keyword for bold-italic styled text.
+    dy: float, default = 0.05
+        Vertical separation between each line of the sub-texts in the axis coordinates.
+    dy_main: float, default = 0.02
+        Vertical separation between each line of the main-texts in the axis coordinates.
+    transform_x: str, default = 'axis'
+        Coordinate transform for the x location of the analysis label.
+    transform_y: str, default = 'axis'
+        Coordinate transform for the y location of the analysis label.
+    vertical_align: str, default = 'top'
+        Vertical alignment of the analysis label.
+    horizontal_align: str, default = 'top'
+        Horizontal alignment of the analysis label.
+    text_options: (optional), dict
+        A dictionary specifying the styles for drawing texts.
     """
     try:
         status_text = ResultStatus.parse(status).display_text
@@ -546,20 +712,6 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
                                       verticalalignment=vertical_align)
             ymin -= dy_main
             transform_x, transform_y = 'axis', 'axis'
-        """
-        text_colab = axis.text(x, y, colab, fontsize=fontsize, transform=transform,
-                               horizontalalignment=horizontal_align,
-                               verticalalignment=vertical_align,
-                               fontproperties={"weight":"bold", "style":"italic"})
-        xmin, xmax, ymin, _ = get_box_dimension(text_colab)
-        text_width = xmax - xmin
-        dx = text_width / 15
-        # draw status label
-        text_status = axis.text(xmax + dx, ymin, status_text, fontsize=fontsize,
-                                transform=axis.transAxes,
-                                horizontalalignment='left',
-                                verticalalignment='bottom')
-        """
         
     # draw energy and luminosity labels as well as additional texts
     elumi_text = []
@@ -581,8 +733,42 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
 
     for text in all_texts:
         _, _, ymin, _ = draw_text(axis, xmin, ymin - dy, text, **text_options)
-        
-def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=True):
+
+def is_edgy_polygon(handle):
+    """
+    Check if a legend handle represents a polygon with only edges and no fill.
+
+    Parameters
+    ----------
+    handle : matplotlib.patches.Polygon
+        The legend handle to be checked.
+
+    Returns
+    -------
+    bool
+        True if the provided legend handle represents an edgy polygon (only edges, no fill).
+        False if the provided legend handle does not meet the criteria of an edgy polygon.
+
+    Examples
+    --------
+    >>> from matplotlib.patches import Polygon
+    >>> polygon_handle = Polygon([(0, 0), (1, 1), (2, 0)], edgecolor='black', fill=False)
+    >>> is_edgy_polygon(polygon_handle)
+    True
+    """
+    if not isinstance(handle, Polygon):
+        return False
+
+    if np.sum(handle.get_edgecolor()) == 0:
+        return False
+
+    if handle.get_fill():
+        return False
+
+    return True
+    
+def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=True,
+                   line2d_styles:Optional[Dict]=None, border_styles:Optional[Dict]=None):
     new_handles = []
     for handle in handles:
         new_subhandles = []
@@ -591,12 +777,16 @@ def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=Tru
         else:
             subhandles = [handle]
         for subhandle in subhandles:
-            if (polygon_to_line) and isinstance(subhandle, Polygon):
-                subhandle = Line2D([], [], c=subhandle.get_edgecolor())
+            if ((polygon_to_line) and is_edgy_polygon(subhandle)):
+                    line2d_styles = combine_dict(line2d_styles)
+                    subhandle = Line2D([], [], color=subhandle.get_edgecolor(),
+                                       linestyle=subhandle.get_linestyle(),
+                                       **line2d_styles)
             new_subhandles.append(subhandle)
             if fill_border and isinstance(subhandle, PolyCollection):
+                border_styles = combine_dict(border_styles)
                 border_handle = Rectangle((0, 0), 1, 1, facecolor='none',
-                                          edgecolor='black', linewidth=1)
+                                          **border_styles)
                 new_subhandles.append(border_handle)
         if len(new_subhandles) == 1:
             new_subhandles = new_subhandles[0]

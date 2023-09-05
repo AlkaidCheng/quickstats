@@ -149,15 +149,15 @@ class Likelihood1DPlot(General1DPlot):
                         xycoords='axes fraction', **self.styles['annotation'])
 
     def draw(self, xattrib:str='mu', yattrib:str='qmu', xlabel:Optional[str]=None, 
-             ylabel:Optional[str]="$-2\Delta ln(L)$",
+             ylabel:Optional[str]="$-2\Delta ln(L)$", targets:Optional[List[str]]=None,
              ymin:float=0, ymax:float=7, xmin:Optional[float]=None, xmax:Optional[float]=None,
              draw_sigma_line:bool=True,
              #draw_sm_line:bool=False,
              draw_sigma_intervals:Union[str, bool]=False,
              interval_format:Union[str, List[str]]="one_two_sigma"):
-                        
+        # ylabel = "$-2\Delta ln(L)$"
         ax = super().draw(xattrib=xattrib, yattrib=yattrib,
-                          xlabel=xlabel, ylabel=ylabel,
+                          xlabel=xlabel, ylabel=ylabel, targets=targets,
                           ymin=ymin, ymax=ymax, xmin=xmin, xmax=xmax)
 
         if draw_sigma_line:

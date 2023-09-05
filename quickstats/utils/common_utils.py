@@ -136,24 +136,56 @@ class NpEncoder(json.JSONEncoder):
         return super(NpEncoder, self).default(obj)
 
     
-def update_nested_dict(d:Dict, u:Dict):
+def update_nested_dict(d: Dict, u: Dict) -> Dict:
+    """
+    Recursively updates nested dictionaries.
+
+    Parameters
+    ----------
+    d : Dict
+        The dictionary to be updated.
+    u : Dict
+        The dictionary containing updates.
+
+    Returns
+    -------
+    Dict
+        The updated dictionary.
+
+    Notes
+    -----
+    If a key exists in `u` but not in `d`, the key-value pair from `u` is added to `d`.
+    """
     for k, v in u.items():
         if isinstance(d.get(k, None), collections.Mapping) and isinstance(v, collections.Mapping):
-            d[k] = update_nested_dict(d[k], v)
+            d[k] = update_nested_dict(d.get(k, {}), v)
         else:
             d[k] = v
     return d
 
-def combine_dict(d:Dict, u:Optional[Dict]=None):
-    if d is None:
-        d_copy = {}
-    else:
-        d_copy = copy.deepcopy(d)
+def combine_dict(d: Optional[Dict] = None, u: Optional[Dict] = None) -> Dict:
+    """
+    Creates a deep copy of two dictionaries and combines their contents.
+
+    Parameters
+    ----------
+    d : Dict, optional
+        The primary dictionary. Default is None.
+    u : Dict, optional
+        The dictionary containing updates. If `None`, the function returns a 
+        deep copy of `d`. Default is None.
+
+    Returns
+    -------
+    Dict
+        The combined dictionary.
+    """
+    d_copy = copy.deepcopy(d) if d is not None else {}
     if u is None:
         return d_copy
-    else:
-        u_copy = copy.deepcopy(u)
-        return update_nested_dict(d_copy, u_copy)
+
+    u_copy = copy.deepcopy(u)
+    return update_nested_dict(d_copy, u_copy)
     
 def str_list_filter(source:List[str], patterns:List[str], inclusive:bool=True):
     if inclusive:
@@ -262,18 +294,52 @@ def itemize_dict(d:Dict, separator:str=": ", leftmargin:int=0, linebreak:int=100
         texts.append(text)
     return "\n".join(texts) + "\n"
 
-def filter_by_wildcards(targets:List, conditions:Optional[Union[str, List]]=None, exclusion:bool=False):
+def filter_by_wildcards(targets: List[str], conditions: Optional[Union[str, List[str]]] = None, exclusion: bool = False) -> List[str]:
+    """
+    Filters a list of string targets based on wildcard conditions.
+
+    This method filters a list of targets based on provided wildcard patterns.
+    It can either return targets that match the conditions or exclude them.
+
+    Parameters
+    ----------
+    targets : List[str]
+        A list of string targets to be filtered.
+    conditions : Union[str, List[str]], optional
+        Wildcard patterns used for filtering. If a string is provided,
+        it is split by commas into individual conditions.
+    exclusion : bool
+        If True, the method returns targets that do not match the 
+        conditions. If False, it returns targets that match the conditions.
+        Defaults to False.
+
+    Returns
+    -------
+    List[str]
+        A filtered list of string targets based on the provided conditions.
+
+    Examples
+    --------
+    >>> filter_by_wildcards(['apple', 'banana', 'cherry'], 'a*')
+    ['apple']
+
+    >>> filter_by_wildcards(['apple', 'banana', 'cherry'], 'a*', exclusion=True)
+    ['banana', 'cherry']
+
+    >>> filter_by_wildcards(['apple', 'banana', 'cherry'], ['a*', '*rr*'])
+    ['apple', 'cherry']
+
+    """
     if not conditions:
         return targets
-    selected = []
+
     if isinstance(conditions, str):
-        conditions = split_str(conditions, sep=',')
-    for target in targets:
-        if any([fnmatch.fnmatch(target, condition) for condition in conditions]):
-            selected.append(target)
+        conditions = conditions.split(',')
+    
     if exclusion:
-        return [target for target in targets if target not in selected]
-    return selected
+        return [target for target in targets if not any(fnmatch.fnmatch(target, condition) for condition in conditions)]
+    
+    return [target for target in targets if any(fnmatch.fnmatch(target, condition) for condition in conditions)]
 
 def set_unlimited_stacksize():
     import resource

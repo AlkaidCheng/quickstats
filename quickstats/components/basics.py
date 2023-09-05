@@ -1,3 +1,4 @@
+from typing import Optional
 from quickstats import GeneralEnum, DescriptiveEnum
 
 class WSVariables(GeneralEnum):
@@ -55,6 +56,12 @@ class WSArgument(DescriptiveEnum):
         return obj
 
 class SetValueMode(GeneralEnum):
-    UNCHANGED = 0
-    FIX       = 1
-    FREE      = 2
+    UNCHANGED = (0, None)
+    FIX       = (1, True)
+    FREE      = (2, False)
+    
+    def __new__(cls, value:int, const_state:Optional[bool]=None):
+        obj = object.__new__(cls)
+        obj._value_ = value
+        obj.const_state = const_state
+        return obj

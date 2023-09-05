@@ -91,6 +91,7 @@ class UpperLimit2DPlot(AbstractPlot):
         'constraint_options': {
             'loc': (0.05, 0.25),
             'dy': 0.06,
+            'use_signal_strength': True,
             'expected_interval_fmt': r'Expected: {xlabel}$\in [{lower_interval:.2f}, {upper_interval:.2f}]$',
             'observed_interval_fmt': r'Observed: {xlabel}$\in [{lower_interval:.2f}, {upper_interval:.2f}]$',
             'expected_length_fmt': r'Allowed range: {length:.2f}',
@@ -301,7 +302,8 @@ class UpperLimit2DPlot(AbstractPlot):
             
     def get_interval_and_length(self, x, y, scale_theory:bool=False):
         theo_x = np.linspace(np.min(x), np.max(x), self.config['theory_granularity'])
-        if scale_theory and (self.theory_func is not None):
+        use_signal_strength = self.config['constraint_options']['use_signal_strength']
+        if (not use_signal_strength) and (scale_theory and (self.theory_func is not None)):
             _, scale_y, _, _ = self.get_theory_prediction(x)
             _, theo_y, _, _ = self.get_theory_prediction(theo_x)
             intersections = get_x_intersections(x, y * scale_y, theo_x, theo_y)

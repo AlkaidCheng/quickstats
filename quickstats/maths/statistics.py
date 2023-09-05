@@ -362,7 +362,7 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
             Normalize the sum of weights to one. Weights outside the bin range will
             not be counted if ``clip_weight`` is set to false, so the sum of bin
             content could be less than one.
-        clip_weight: bool, default = True
+        clip_weight: bool, default = False
             If True, ignore data outside given range when evaluating total weight
             used in normalization.
         xerr: bool, default = True
@@ -647,3 +647,43 @@ def get_hist_comparison_data(reference_data, target_data,
     else:
         comparison_data['yerr'] = np.zeros(comparison_data['x'].shape)
     return comparison_data
+
+def get_global_pvalue_significance(x:np.ndarray, pvalue_local:Optional[np.ndarray]=None,
+                                   Z_local:Optional[np.ndarray]=None, Z_ref:float=0):
+    import ROOT
+    def pval_to_Z(pvals):
+        return np.array([ROOT.RooStats.PValueToSignificance(pval) for pval in pvals])
+    if (pvalue_local is None) and (Z_local is None):
+        raise ValueError('either pvalue_local or Z_local must be provided')
+    elif (pvalue_local is not None) and (Z_local is not None):
+        raise ValueError('can not specify both pvalue_local and Z_local')        
+    elif (pvalue_local is not None) and (Z_local is None):
+        Z_local = pval_to_Z(pvalue_local)
+        pvalue_local = np.array(pvalue_local)
+    elif (pvalue_local is None) and (Z_local is not None):
+        Z_local = np.array(Z_local)
+        pvalue_local = np.array([1 - ROOT.Math.normal_cdf(s, 1, 0) for s in Z_local])
+    sort_idx = np.argsort(x)
+    x = x[sort_idx]
+    Z_local = Z_local[sort_idx]
+    pvalue_local = pvalue_local[sort_idx]
+    asign = np.sign(Z_local - Z_ref)
+    sign_change = (np.roll(asign, 1) - asign)
+    sign_change[0] = 0
+    # number of downcrossings
+    N_up = np.sum(sign_change < 0)
+    exp_term = np.exp(-0.5*(Z_local**2 - Z_ref**2))
+    p_global = N_up * exp_term + pvalue_local
+    delta_p_global = np.sqrt(N_up) * exp_term
+    Z_global = pval_to_Z(p_global)
+    Z_global_errhi = Z_global - pval_to_Z(p_global + delta_p_global)
+    Z_global_errlo = pval_to_Z(p_global - delta_p_global) - Z_global
+    result = {
+        'N_up'           : np.full(p_global.shape, N_up),
+        'p_global'       : p_global,
+        'p_global_err'   : delta_p_global,
+        'Z_global'       : Z_global,
+        'Z_global_errhi' : Z_global_errhi,
+        'Z_global_errlo' : Z_global_errlo
+    }
+    return result

@@ -114,6 +114,10 @@ def as_c_array(data:np.ndarray):
     c_data = data.ctypes.data_as(c_type_p)
     return c_data
 
+def as_pointer(data:np.ndarray):
+    result_vec = as_vector(data)
+    return vector_to_pointer(result_vec)
+
 def as_np_array(vec:cppyy.gbl.std.vector):
     if vec.value_type == 'std::string':
         return np.array([str(v) for v in vec])

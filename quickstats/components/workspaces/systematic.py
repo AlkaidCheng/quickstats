@@ -1,5 +1,7 @@
 from typing import Optional, Union, List, Dict
 
+import numpy as np
+
 from quickstats import DescriptiveEnum
 from quickstats.maths.numerics import is_float
 
@@ -36,7 +38,7 @@ class ConstraintType(DescriptiveEnum):
 
 class Systematic:
     
-    def __init__(self):
+    def __init__(self, apply_fix:bool=False):
         self.name = ""
         self.domain = ""
         self.raw_domain = ""
@@ -47,6 +49,7 @@ class Systematic:
         self.beta = 0.
         self.errorlo = None
         self.errorhi = None
+        self.apply_fix = apply_fix
     
     def __eq__(self, other:"Systematic"):
         return (self.name == other.name) and (self.process == other.process) and (self.whereto == other.whereto)
@@ -143,12 +146,23 @@ class Systematic:
             errhi, errlo = values
             # both are numbers, need to handle the relative sign
             if is_float(errhi) and is_float(errlo):
-                if float(errhi) < 0:
-                    self.errorhi = float(errhi)
-                    self.errorlo = abs(float(errlo))
+                errlo, errhi = float(errlo), float(errhi)
+                if (errlo != 0) and (errhi == 0):
+                    errhi = 1e-8 * (-np.sign(errlo))
+                elif (errhi != 0) and (errlo == 0):
+                    errlo = 1e-8 * (-np.sign(errhi))
+                if self.apply_fix and (errlo >= 0) and (errhi <= 0):
+                    self.errorhi = -errlo
+                    self.errorlo = abs(errhi)
+                elif float(errhi) == 0:
+                    self.errorhi = errhi
+                    self.errorlo = errlo
+                elif float(errhi) < 0:
+                    self.errorhi = errhi
+                    self.errorlo = abs(errlo)
                 else:
-                    self.errorhi = float(errhi)
-                    self.errorlo = -abs(float(errlo))
+                    self.errorhi = errhi
+                    self.errorlo = -abs(errlo)                   
             else:
                 self.errorhi = errhi
                 self.errorlo = errlo

@@ -12,10 +12,10 @@ import ROOT
 
 from quickstats import semistaticmethod, AbstractObject
 from quickstats.components import ExtendedModel
-from quickstats.utils.io import Verbosity
 from quickstats.utils.xml_tools import TXMLTree
 from quickstats.utils.common_utils import remove_list_duplicates, format_delimiter_enclosed_text
 from quickstats.maths.numerics import is_float, pretty_value
+from quickstats.interface.root import RooDataSet
 
 from quickstats.components.workspaces import XMLWSBase, Sample, Systematic, AsimovHandler
 from .settings import *
@@ -267,8 +267,8 @@ class XMLWSBuilder(XMLWSBase):
         args.add(obs)
         args.add(weight_var)
         
-        dataset_map = ExtendedModel.get_dataset_map(self.datasets)
-        dataset_binned_map = ExtendedModel.get_dataset_map(self.datasets_binned)
+        dataset_map = RooDataSet.get_dataset_map(self.datasets)
+        dataset_binned_map = RooDataSet.get_dataset_map(self.datasets_binned)
         
         dataset_name = self.core_config['dataset_name']
         obs_data = ROOT.RooDataSet(dataset_name, "Combined data", args,
@@ -345,11 +345,11 @@ class XMLWSBuilder(XMLWSBase):
             self.stdout.info(f"\t\tIndex: {i}, Pdf: {pdf_i.GetName()}, Data: {data_i.GetName()}, SumEntries: {sum_entries}", bare=True)
         title_str = format_delimiter_enclosed_text("POI", "-")
         self.stdout.info(title_str, bare=True)
-        if Verbosity.INFO >= self.stdout.verbosity:
+        if self.stdout.verbosity <= "INFO":
             model.pois.Print("v")
         title_str = format_delimiter_enclosed_text("Dataset", "-")
         self.stdout.info(title_str, bare=True)
-        if Verbosity.INFO >= self.stdout.verbosity:
+        if self.stdout.verbosity <= "INFO":
             for dataset in model.workspace.allData():
                 dataset.Print()
         title_str = format_delimiter_enclosed_text("End Summary", "~")

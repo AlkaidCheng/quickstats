@@ -175,7 +175,11 @@ class ExtendedMinimizer(AbstractObject):
             dataset = self.data
         if quickstats.root_version >= (6, 26, 0):
             self._bug_fix_create_nll(dataset, nll_commands)
-            nll = self.pdf.createNLL(dataset, *nll_commands)
+            nll_command_list = ROOT.RooLinkedList()
+            for command in nll_commands:
+                nll_command_list.Add(command)
+            #nll = self.pdf.createNLL(dataset, *nll_commands)
+            nll = self.pdf.createNLL(dataset, nll_command_list)
         else:
             if len(nll_commands) <= 6:
                 nll = self.pdf.createNLL(dataset, *nll_commands)
@@ -198,6 +202,9 @@ class ExtendedMinimizer(AbstractObject):
                     raise RuntimeError("due to a bug in ROOT, nll can not have more than 6 arguments")
             else:
                 raise RuntimeError("due to a bug in ROOT, nll can not have more than 6 arguments")
+        if not nll.GetName():
+            nll_name = f"nll_{self.pdf.GetName()}_{dataset.GetName()}"
+            nll.SetName(nll_name)
         # fix memory leak
         ROOT.SetOwnership(nll, True)
         return nll

@@ -144,3 +144,18 @@ class RooRealVar:
         import ROOT
         c_vector = ROOT.RFUtils.GetRooRealVarBinWidths(obj)
         return TArrayData.vec_to_array(c_vector)
+    
+    @semistaticmethod
+    def get_binning(self, obj:"ROOT.RooRealVar"):
+        binning = obj.getBinning()
+        boundaries = binning.array()
+        num_boundaries = binning.numBoundaries()
+        from quickstats.interface.cppyy.vectorize import c_array_to_np_array
+        from quickstats.maths.statistics import bin_edge_to_bin_center, bin_edge_to_bin_width
+        bin_low_edge = c_array_to_np_array(boundaries, num_boundaries)
+        result = {
+            'bin_low_edge': bin_low_edge,
+            'bin_center': bin_edge_to_bin_center(bin_low_edge),
+            'bin_width': bin_edge_to_bin_width(bin_low_edge)
+        }
+        return result

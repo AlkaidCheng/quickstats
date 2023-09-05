@@ -3,10 +3,12 @@ import sys
 import time
 import difflib
 import logging
+import traceback
 import threading
 from enum import Enum
 from typing import Union, Optional
 from functools import total_ordering
+from contextlib import contextmanager
 
 text_color_map = {
     None: '',
@@ -210,3 +212,14 @@ class VerbosePrint:
             }
             text = self._formatter._fmt % args
         sys.stdout.write(f"{text}\n")
+        
+@contextmanager
+def switch_verbosity(target:Verbosity, verbosity:str):
+    try:
+        orig_verbosity = target.verbosity
+        target.verbosity = verbosity
+        yield
+    except Exception as e:
+        traceback.print_exc(file=sys.stdout)
+    finally:
+        target.verbosity = orig_verbosity  

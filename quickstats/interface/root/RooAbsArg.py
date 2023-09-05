@@ -9,8 +9,8 @@ class RooAbsArg:
                                  vmax:Optional[float]=None,
                                  verr:Optional[float]=None,
                                  const:Optional[bool]=None):
-        if (const is not None) and hasattr(parameter, "setConst"):
-            parameter.setConst(const)
+        if (const is not None) and hasattr(parameter, "setConstant"):
+            parameter.setConstant(const)
         # special case for RooCategory: set index instead
         if parameter.InheritsFrom("RooCategory"):
             if not ((vmin, vmax, verr) == (None, None, None)):

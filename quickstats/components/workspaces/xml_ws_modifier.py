@@ -22,6 +22,7 @@ from quickstats.utils.common_utils import format_delimiter_enclosed_text, remove
 from quickstats.maths.numerics import is_float, pretty_value
 from quickstats.components.basics import WSArgument
 from quickstats.components.workspaces import XMLWSBase, WSObjectType, AsimovHandler
+from quickstats.interface.root import RooAbsPdf
 
 class ModifierAction(GeneralEnum):
     NORMAL     = 0
@@ -897,7 +898,7 @@ class XMLWSModifier(XMLWSBase):
                         
             
             pdf_map[category_name] = ROOT.RooProdPdf(new_pdf_name, new_pdf_name, base_components)
-        c_pdf_map = ExtendedModel.get_pdf_map(pdf_map)
+        c_pdf_map = RooAbsPdf.get_pdf_map(pdf_map)
         pdf_name = old_mc.GetPdf().GetName()
         sim_pdf = ROOT.RooSimultaneous(pdf_name, f"{pdf_name}__addConstr", c_pdf_map, category)
         return sim_pdf

@@ -676,11 +676,14 @@ def get_global_pvalue_significance(x:np.ndarray, pvalue_local:Optional[np.ndarra
     p_global = N_up * exp_term + pvalue_local
     delta_p_global = np.sqrt(N_up) * exp_term
     Z_global = pval_to_Z(p_global)
-    Z_global_errhi = pval_to_Z(p_global + delta_p_global) #Z_global - pval_to_Z(p_global + delta_p_global)
-    Z_global_errlo = 0 #pval_to_Z(p_global - delta_p_global) - Z_global
+    Z_global_errhi = Z_global - pval_to_Z(p_global + delta_p_global)
+    Z_global_errlo = pval_to_Z(p_global - delta_p_global) - Z_global
     result = {
-        'N_up': np.full(p_global.shape, N_up),
-        'p_global': p_global,
-        'Z_global': Z_global
+        'N_up'           : np.full(p_global.shape, N_up),
+        'p_global'       : p_global,
+        'p_global_err'   : delta_p_global,
+        'Z_global'       : Z_global,
+        'Z_global_errhi' : Z_global_errhi,
+        'Z_global_errlo' : Z_global_errlo
     }
     return result

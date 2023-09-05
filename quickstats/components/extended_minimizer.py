@@ -202,6 +202,9 @@ class ExtendedMinimizer(AbstractObject):
                     raise RuntimeError("due to a bug in ROOT, nll can not have more than 6 arguments")
             else:
                 raise RuntimeError("due to a bug in ROOT, nll can not have more than 6 arguments")
+        if not nll.GetName():
+            nll_name = f"nll_{self.pdf.GetName()}_{dataset.GetName()}"
+            nll.SetName(nll_name)
         # fix memory leak
         ROOT.SetOwnership(nll, True)
         return nll

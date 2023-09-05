@@ -658,7 +658,7 @@ def get_global_pvalue_significance(x:np.ndarray, pvalue_local:Optional[np.ndarra
     elif (pvalue_local is not None) and (Z_local is not None):
         raise ValueError('can not specify both pvalue_local and Z_local')        
     elif (pvalue_local is not None) and (Z_local is None):
-        Z_local = pval_to_Z(pval_local)
+        Z_local = pval_to_Z(pvalue_local)
         pvalue_local = np.array(pvalue_local)
     elif (pvalue_local is None) and (Z_local is not None):
         Z_local = np.array(Z_local)

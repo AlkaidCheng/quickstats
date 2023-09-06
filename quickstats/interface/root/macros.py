@@ -196,11 +196,11 @@ ROOT_MACROS = \
     """,
     "RFUtils":
     """
-    #include <iostream>
-    #include <chrono>
-    using std::chrono::high_resolution_clock;
-    using std::chrono::duration;
-    using std::chrono::milliseconds;
+    //#include <iostream>
+    //#include <chrono>
+    //using std::chrono::high_resolution_clock;
+    //using std::chrono::duration;
+    //using std::chrono::milliseconds;
 
     namespace RFUtils{
         struct DatasetStruct {
@@ -460,15 +460,14 @@ ROOT_MACROS = \
             }
         }
         
-        RooArgSet SelectConstantArgs(RooArgSet* args, bool isConstant=true){
+        RooArgSet GetConstantParameters(RooArgSet* args, bool isConstant=true){
             RooArgSet result;
-            const size_t n_args = args->size();
-            for (size_t i = 0; i < n_args; i++)
-                if (((RooRealVar*)(*args)[i])->isConstant() == isConstant)
-                    result.add(*((*args)[i]));
+            for (auto const *arg: result)
+                if (((RooRealVar*)arg)->isConstant() == isConstant)
+                    result.add(*arg);
             return result;
         }
-        
+       
         #if ROOT_VERSION_CODE >= ROOT_VERSION(6,26,0)
         #endif
     };

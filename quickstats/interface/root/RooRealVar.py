@@ -159,3 +159,8 @@ class RooRealVar:
             'bin_width': bin_edge_to_bin_width(bin_low_edge)
         }
         return result
+    
+    @staticmethod
+    def at_boundary(obj:"ROOT.RooRealVar"):
+        import cppyy
+        return cppyy.gbl.RFUtils.ParameterAtBoundary(obj)

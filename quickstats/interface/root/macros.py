@@ -467,7 +467,21 @@ ROOT_MACROS = \
                     result.add(*arg);
             return result;
         }
-       
+        
+        bool ParameterAtBoundary(RooRealVar* param, float nsigma=1.0){
+            const double value = param->getVal();
+            return ((value - param->getMin()) < nsigma * param->getErrorLo()) ||
+                   ((param->getMax() - value) < nsigma * param->getErrorHi());
+        }
+        
+        RooArgSet GetBoundaryParameters(RooArgSet* args){
+            RooArgSet result;
+            for (auto const *arg: result)
+                if (ParameterAtBoundary((RooRealVar*)arg))
+                    result.add(*arg);
+            return result;
+        }
+        
         #if ROOT_VERSION_CODE >= ROOT_VERSION(6,26,0)
         #endif
     };

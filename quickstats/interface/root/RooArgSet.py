@@ -16,3 +16,7 @@ class RooArgSet:
     def sort(argset:"ROOT.RooArgSet"):
         argset.sort()
         return argset
+    
+    def get_parameters_at_boundary(argset:"ROOT.RooArgSet"):
+        import cppyy
+        return cppyy.gbl.RFUtils.GetBoundaryParameters(argset)

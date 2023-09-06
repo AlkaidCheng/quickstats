@@ -279,7 +279,7 @@ class RooAbsPdf(AbstractObject):
     def get_pdf_map(pdf_dict:Dict):
         import ROOT
         from quickstats.interface.cppyy.basic_methods import get_std_object_map
-        pdf_map = get_std_object_map(dataset_dict, 'RooAbsPdf')
+        pdf_map = get_std_object_map(pdf_dict, 'RooAbsPdf')
         return pdf_map
     
     @semistaticmethod

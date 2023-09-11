@@ -257,9 +257,10 @@ def ratio_frames(height_ratios:Tuple[int]=(3, 1), hspace:float=0.07,
         
     if logy:
         ax1.set_yscale('log')
-        
-    format_axis_ticks(ax1, x_axis=True, y_axis=True, x_axis_styles={"labelbottom":False},
-                      xtick_styles=styles['xtick'], ytick_styles=styles['ytick'], **styles['axis'])
+    
+    ax1_styles = combine_dict(styles['axis'], {"x_axis_styles": {"labelbottom": False}})
+    format_axis_ticks(ax1, x_axis=True, y_axis=True, xtick_styles=styles['xtick'],
+                      ytick_styles=styles['ytick'], **ax1_styles)
     format_axis_ticks(ax2, x_axis=True, y_axis=True, xtick_styles=styles['xtick'],
                       ytick_styles=styles['ytick'], **styles['axis'])
     

@@ -22,7 +22,7 @@ from quickstats import semistaticmethod, AbstractObject
 from quickstats.core.io import switch_verbosity
 from quickstats.maths.numerics import is_integer, pretty_value, get_bins_given_edges, array_issubset, get_rmin_rmax
 from quickstats.parsers import RooParamSetupParser
-from quickstats.utils.root_utils import load_macro
+from quickstats.utils.root_utils import load_macro, close_read_cache
 from quickstats.utils.common_utils import str_list_filter, combine_dict, filter_by_wildcards
 from quickstats.utils import roofit_utils
 from quickstats.utils.string_utils import split_str, remove_whitespace
@@ -200,7 +200,9 @@ class ExtendedModel(AbstractObject):
             self.stdout.info(f'Opening file "{self.filename}"')
             file = ROOT.TFile(self.filename) 
             if (not file):
-                raise RuntimeError(f"Something went wrong while loading the root file: {self.filename}")
+                raise RuntimeError(f"Something went wrong while loading the root file: {self.filename}")  
+            # remove read cache
+            close_read_cache(file)
             # load workspace
             if self.ws_name is None:
                 ws_names = [i.GetName() for i in file.GetListOfKeys() if i.GetClassName() == 'RooWorkspace']
@@ -1972,3 +1974,8 @@ class ExtendedModel(AbstractObject):
                     variables = self.get_variables(variables)
                 self.workspace.saveSnapshot(snapshot_name, variables)
             self.stdout.info(f'Saved snapshot "{snapshot_name}"')
+            
+            
+    def todo(self):
+        # remove NPs from fall back discrete pdf
+        pass

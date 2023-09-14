@@ -12,6 +12,8 @@ import ROOT
 import quickstats
 from quickstats import AbstractObject
 
+from quickstats.interface.root import RooArgSet
+
 class ExtendedMinimizer(AbstractObject):
     _SCAN_EXCLUDE_CONFIG_ = ['scan', 'minos', 'save']
     _NLL_COMMANDS_ = ['NumCPU', 'Constrain', 'CloneData', 'GlobalObservables', 
@@ -41,7 +43,8 @@ class ExtendedMinimizer(AbstractObject):
         'n_sigma': 1,
         'precision': 0.001,
         'strategy': 1,
-        'print_level': -1
+        'print_level': -1,
+        'check_boundary': 0
     }
     
     _DEFAULT_NLL_OPTION_ = {
@@ -371,6 +374,19 @@ class ExtendedMinimizer(AbstractObject):
                 self.minimizer.minos(self.minos_set)
             else:
                 self.minimizer.minos()
+        
+        # post-processing
+        if self.config['check_boundary']:
+            nll_params = self.nll.getParameters(self.data.get())
+            ROOT.RooStats.RemoveConstantParameters(nll_params)
+            nll_params = RooArgSet.select_by_class(nll_params, 'RooRealVar')
+            boundary_params = RooArgSet.get_boundary_parameters(nll_params)
+            if boundary_params:
+                self.stdout.warning('Found parameters near boundary (within 1 sigma) after fit')
+                for param in boundary_params:
+                    self.stdout.warning(f'Parameter = {param.GetName()}, Value = {param.getVal()}, '
+                                        f'RangeLo = {param.getMin()}, RangeHi = {param.getMax()}, '
+                                        f'ErrorLo = {param.getErrorLo()}, ErrorHi = {param.getErrorHi}')
         
         self.min_nll = self.nll.getVal()
         

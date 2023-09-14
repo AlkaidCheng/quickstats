@@ -462,7 +462,7 @@ ROOT_MACROS = \
         
         RooArgSet GetConstantParameters(RooArgSet* args, bool isConstant=true){
             RooArgSet result;
-            for (auto const *arg: result)
+            for (auto const *arg: *args)
                 if (((RooRealVar*)arg)->isConstant() == isConstant)
                     result.add(*arg);
             return result;
@@ -470,14 +470,22 @@ ROOT_MACROS = \
         
         bool ParameterAtBoundary(RooRealVar* param, float nsigma=1.0){
             const double value = param->getVal();
-            return ((value - param->getMin()) < nsigma * param->getErrorLo()) ||
+            return ((value - param->getMin()) < nsigma * -1. * param->getErrorLo()) ||
                    ((param->getMax() - value) < nsigma * param->getErrorHi());
         }
         
         RooArgSet GetBoundaryParameters(RooArgSet* args){
             RooArgSet result;
-            for (auto const *arg: result)
+            for (auto const *arg: *args)
                 if (ParameterAtBoundary((RooRealVar*)arg))
+                    result.add(*arg);
+            return result;
+        }
+        
+        RooArgSet SelectByClass(RooArgSet* args, const char* classname){
+            RooArgSet result;
+            for (auto const *arg: *args)
+                if (arg->InheritsFrom(classname))
                     result.add(*arg);
             return result;
         }

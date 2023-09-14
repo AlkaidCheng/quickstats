@@ -490,6 +490,16 @@ ROOT_MACROS = \
             return result;
         }
         
+        RooArgSet ExcludeByClass(RooArgSet* args, const char* classname){
+            RooArgSet result;
+            for (auto const *arg: *args)
+                if (!arg->InheritsFrom(classname))
+                    result.add(*arg);
+            return result;
+        }
+        
+        
+        
         #if ROOT_VERSION_CODE >= ROOT_VERSION(6,26,0)
         #endif
     };

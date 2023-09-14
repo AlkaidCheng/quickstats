@@ -24,3 +24,7 @@ class RooArgSet:
     def select_by_class(argset:"ROOT.RooArgSet", classname:str):
         import cppyy
         return cppyy.gbl.RFUtils.SelectByClass(argset, classname)
+    
+    def exclude_by_class(argset:"ROOT.RooArgSet", classname:str):
+        import cppyy
+        return cppyy.gbl.RFUtils.ExcludeByClass(argset, classname)

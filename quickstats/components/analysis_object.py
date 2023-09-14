@@ -5,7 +5,7 @@ from quickstats.components import ExtendedModel, ExtendedMinimizer
 from quickstats.components.basics import WSArgument
 from quickstats.utils.common_utils import get_class_that_defined_method
 from quickstats.utils.roostats_utils import set_prior_pdf
-from quickstats.interface.root import RooArgSet
+from quickstats.interface.root import RooArgSet, ModelConfig
 import ROOT
 
 class AnalysisObject(AbstractObject):
@@ -85,14 +85,30 @@ class AnalysisObject(AbstractObject):
             
         
     def sanity_check(self):
-        aux_vars = self.model.get_variables("auxiliary")
-        floating_aux_vars = [v.GetName() for v in aux_vars if not v.isConstant()]
-        if len(floating_aux_vars) > 0:
-            self.stdout.warning("The following auxiliary variables (variables that are not "
-                                "part of the POIs, observables, nuisance parameters and global "
-                                f"observables) are floating: {','.join(floating_aux_vars)}. If this is "
-                                "not intended, please make sure to fix them before fitting.", "red")            
-    
+        
+        def check_aux_vars_are_fixed():
+            aux_vars = self.model.get_variables("auxiliary")
+            floating_aux_vars = [v.GetName() for v in aux_vars if not v.isConstant()]
+            if len(floating_aux_vars) > 0:
+                self.stdout.warning("The following auxiliary variables (variables that are not "
+                                    "part of the POIs, observables, nuisance parameters and global "
+                                    f"observables) are floating: {','.join(floating_aux_vars)}. If this is "
+                                    "not intended, please make sure to fix them before fitting.", "red")
+            passed = len(floating_aux_vars) == 0
+            return passed
+        
+        def check_model_config():
+            passed = ModelConfig(verbosity=self.stdout.verbosity).sanity_check(self.model.model_config)
+            return passed
+        
+        for task_name, task in [('Auxiliary variable', check_aux_vars_are_fixed),
+                                ('Model config', check_model_config)]:
+            passed = task()
+            if passed:
+                self.stdout.info(f"{task_name} sanity check: PASSED")
+            else:
+                self.stdout.info(f"{task_name} sanity check: FAILED")
+            
     def preset_parameters(self, fix_pois:bool=True, fix_globs:bool=True, float_nuis:bool=False):
         if fix_pois:
             ROOT.RooStats.SetAllConstant(self.model.pois, True)

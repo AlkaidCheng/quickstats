@@ -4,6 +4,7 @@ from quickstats import AbstractObject
 from quickstats.components import ExtendedModel, ExtendedMinimizer
 from quickstats.components.basics import WSArgument
 from quickstats.utils.common_utils import get_class_that_defined_method
+from quickstats.utils.roostats_utils import set_prior_pdf
 from quickstats.interface.root import RooArgSet
 import ROOT
 
@@ -22,6 +23,7 @@ class AnalysisObject(AbstractObject):
                  num_cpu:int=1, offset:bool=True, optimize:int=2, eigen:bool=False, hesse:bool=False,
                  improve:int=0, fix_cache:bool=True, fix_multi:bool=True, max_calls:int=-1, 
                  max_iters:int=-1, constrain_nuis:bool=True, batch_mode:bool=False,
+                 prior_type:Optional[str]=None,
                  int_bin_precision:float=-1., preset_param:bool=False, minimizer_offset:int=1,
                  minimizer_cls=None, verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
@@ -74,7 +76,13 @@ class AnalysisObject(AbstractObject):
                 "verbosity"         : verbosity
             }
             self.setup_minimizer(**minimizer_options)
+            
+            set_prior_pdf(self.model.workspace,
+                          self.model.model_config,
+                          self.poi, prior_type)
+            
             self.sanity_check()
+            
         
     def sanity_check(self):
         aux_vars = self.model.get_variables("auxiliary")

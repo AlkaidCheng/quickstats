@@ -8,6 +8,14 @@ from cppyy.gbl.std import vector
 import ROOT
 import ROOT.RooStats as RS
 
+from quickstats import DescriptiveEnum
+
+class PriorPdfType(DescriptiveEnum):
+    NONE     = (0, "No prior")
+    FLAT     = (1, "Uniform prior")
+    UNIFORM  = (2, "Uniform prior")
+    INV_SQRT = (3, "Reciprocal of square root of POI")
+
 def get_null_distribution(htr:ROOT.RooStats.HypoTestResult)->np.ndarray:
     return np.array(htr.GetNullDistribution().GetSamplingDistribution().data())
 
@@ -214,3 +222,40 @@ def get_hypotest_data(htr):
         data['expected']['CLsError'] = np.sqrt(cl_sb_err2 + cl_b_err2 * pow(data['expected']['CLs'], 2)) / data['expected']['CLb']
 
     return data
+
+def set_prior_pdf(ws: "ROOT.RooWorkspace",
+                  mc: "ROOT.RooStats.ModelConfig",
+                  pois: "ROOT.RooArgSet",
+                  prior_type:Optional[Union[PriorPdfType, str]]="flat",
+                  prior_name:str="prior_pdf"):
+    if prior_type is None:
+        return
+    try:
+        prior_type = PriorPdfType.parse(prior_type)
+    except:
+        pass
+    if prior_type == PriorPdfType.NONE:
+        return
+    if prior_type in [PriorPdfType.UNIFORM, PriorPdfType.FLAT]:
+        prior_pdf = ROOT.RooUniform(prior_name, prior_name, pois)
+        ws.Import(prior_pdf)
+        mc.SetPriorPdf(prior_pdf)
+        return
+    
+    def set_prior_from_expr(expr:str):
+        if len(pois) != 1:
+            raise RuntimeError('number of POIs must be 1 when using the inverse square root prior')
+        poi_name = pois.first().GetName()
+        prior_expr = f"EXPR::{prior_name}(\"{expr}\",{poi_name})"
+        ws.factory(prior_expr)
+        prior_pdf = ws.pdf(prior_name)
+        mc.SetPriorPdf(prior_pdf)
+        
+    if prior_type == PriorPdfType.INV_SQRT:
+        set_prior_from_expr("1/sqrt(@0)")
+    elif isinstance(prior_type, str) and ("@0" in prior_type):
+        set_prior_from_expr(prior_type)
+    elif (prior_type and ws.pdf(prior_type)):
+        mc.SetPriorPdf(ws.pdf(prior_type))
+    else:
+        raise RuntimeError(f'unknown prior type: {prior_type}')

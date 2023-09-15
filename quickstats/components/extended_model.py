@@ -1341,15 +1341,18 @@ class ExtendedModel(AbstractObject):
             cat_label = cat_data.first
             cat_index = cat_data.second
             pdf_cat = pdf.getPdf(cat_label)
-            obs = pdf_cat.getObservables(self.observables)
-            target_obs = obs.first()
+            observables = pdf_cat.getObservables(self.observables)
             category_map[cat_label] = {}
             category_map[cat_label]['index'] = cat_index
             category_map[cat_label]['pdf'] = pdf_cat.GetName()
-            category_map[cat_label]['observable'] = target_obs.GetName()
-            bin_range = target_obs.getRange()
-            category_map[cat_label]['bin_range'] = (bin_range.first, bin_range.second)
-            category_map[cat_label]['bins'] = target_obs.getBins()
+            category_map[cat_label]['observables'] = {}
+            for observable in observables:
+                obs_name = observable.GetName()
+                bin_range = observable.getRange()
+                category_map[cat_label]['observables'][obs_name] = {
+                    'bin_range': (bin_range.first, bin_range.second),
+                    'bins': observable.getBins()
+                }
         return category_map
     
     def get_categories(self):
@@ -1359,10 +1362,13 @@ class ExtendedModel(AbstractObject):
         category_map = self.get_category_map()
         binnings = {}
         for category in category_map:
+            if len(category_map[category]['observables']) > 1:
+                raise RuntimeError('rebinning of multi-observable category is not supported')
+            orig_binnings = next(iter(category_map[category]['observables'].values()))
             binnings[category] = {}
-            bin_range = category_map[category]['bin_range']
+            bin_range = orig_binnings['bin_range']
             if bins is None:
-                _bins = category_map[category]['bins']
+                _bins = orig_binnings['bins']
             elif isinstance(bins, dict):
                 _bins = bins.get(category, None)
                 if _bins is None:
@@ -1388,7 +1394,11 @@ class ExtendedModel(AbstractObject):
         is_binned = {}
         for cat, cat_data in category_map.items():
             distributions[cat] = {}
-            observable = category_map[cat]['observable']
+            observables = category_map[cat]['observables']
+            if len(observables) > 1:
+                raise RuntimeError('found multi-observable category')
+            observable = next(iter(category_map[cat]))
+            observable_binnings = next(iter(category_map[cat].values()))
             if observable not in dataset_values:
                 raise RuntimeError(f"no data associated with the observable \"{observable}\" found in the dataset")
             distributions[cat]['observable'] = observable
@@ -1398,7 +1408,7 @@ class ExtendedModel(AbstractObject):
             ind = np.argsort(x)
             x = x[ind]
             y = dataset_values['weight'][mask][ind]
-            default_bins = category_map[cat]['bins']
+            default_bins = observable_binnings['bins']
             ghost  = False
             if np.all(y == 1.):
                 binned = False
@@ -1689,7 +1699,10 @@ class ExtendedModel(AbstractObject):
             binnings['all_cat'] = combine_dict(binnings[categories[0]])
         
         for i, category in enumerate(categories):
-            obs_name = category_map[category]['observable']
+            observables = category_map[category]['observables']
+            if len(observables) > 1:
+                raise RuntimeError('multi-observable category is not supported')
+            obs_name = next(iter(observables))
             if discriminant is None:
                 xlabel = obs_name
             else:
@@ -1861,11 +1874,22 @@ class ExtendedModel(AbstractObject):
     
     @staticmethod
     def _format_category_summary(category_name:str, category_map:Dict):
-        observable = category_map['observable']
-        bin_range  = category_map['bin_range']
-        rmin, rmax = get_rmin_rmax(bin_range)
-        bins = category_map['bins']
-        summary_str = f"{category_name} (observable = {observable}, range = [{rmin}, {rmax}], bins = {bins})"
+        all_names = []
+        all_ranges = []
+        all_bins = []
+        for obs_name in category_map['observables']:
+            all_names.append(obs_name)
+            bin_range = category_map['observables'][obs_name]['bin_range']
+            rmin, rmax = get_rmin_rmax(bin_range)
+            all_ranges.append(f'[{rmin}, {rmax}]')
+            bins = category_map['observables'][obs_name]['bins']
+            all_bins.append(f'{bins}')
+        if len(all_names) == 1:
+            summary_str = f"{category_name} (observable = {all_names[0]}, range = {all_ranges[0]}, bins = {all_bins[0]})"
+        else:
+            summary_str = (f"{category_name} (observables = {'(' + ', '.join(all_names) + ')'}, "
+                           f"ranges = {'(' + ', '.join(all_ranges) + ')'}, "
+                           f"bins = {'(' + ', '.join(all_bins) + ')'})")
         return summary_str
     
     @staticmethod

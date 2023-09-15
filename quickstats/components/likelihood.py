@@ -73,6 +73,8 @@ class Likelihood(AnalysisObject):
         else:
             combined_fit_result['significance'] = None
             combined_fit_result['pvalue'] = None
+        if (uncond_fit_result['status'] != 0) or (cond_fit_result['status'] != 0):
+            combined_fit_result['status'] = -1
         return combined_fit_result
         
     def nll_fit(self, poi_val:Optional[Union[Dict[str, float], float]]=None,

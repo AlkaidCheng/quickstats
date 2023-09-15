@@ -498,7 +498,13 @@ ROOT_MACROS = \
             return result;
         }
         
-        
+        RooArgSet SelectDependentParameters(RooArgSet* args, RooAbsArg* source){
+            RooArgSet result;
+            for (auto const *arg: *args)
+                if (source->dependsOn(*arg))
+                    result.add(*arg);
+            return result;
+        }
         
         #if ROOT_VERSION_CODE >= ROOT_VERSION(6,26,0)
         #endif

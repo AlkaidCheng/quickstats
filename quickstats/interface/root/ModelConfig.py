@@ -48,7 +48,7 @@ class ModelConfig(AbstractObject):
             if require_dependence is not None:
                 assert objects.InheritsFrom("RooArgSet")
                 assert require_dependence.InheritsFrom("RooAbsArg")
-                dependent_objects = require_dependence.getObservables(objects)
+                dependent_objects = RooArgSet.select_dependent_parameters(objects, require_dependence)
                 invalid_objects = objects.Clone()
                 invalid_objects.remove(dependent_objects)
                 if invalid_objects:

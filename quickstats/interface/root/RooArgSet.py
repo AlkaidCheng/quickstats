@@ -2,8 +2,9 @@ from typing import Dict, Union, List, Optional
 
 import numpy as np
 
+import cppyy
+
 from quickstats import semistaticmethod
-from quickstats.interface.cppyy.vectorize import as_np_array
 
 class RooArgSet:
     
@@ -18,14 +19,13 @@ class RooArgSet:
         return argset
     
     def get_boundary_parameters(argset:"ROOT.RooArgSet"):
-        import cppyy
         return cppyy.gbl.RFUtils.GetBoundaryParameters(argset)
     
     def select_by_class(argset:"ROOT.RooArgSet", classname:str):
-        import cppyy
         return cppyy.gbl.RFUtils.SelectByClass(argset, classname)
     
     def exclude_by_class(argset:"ROOT.RooArgSet", classname:str):
-        import cppyy
         return cppyy.gbl.RFUtils.ExcludeByClass(argset, classname)
-        
+    
+    def select_dependent_parameters(argset:"ROOT.RooArgSet", source:"ROOT.RooAbsArg"):
+        return cppyy.gbl.RFUtils.SelectDependentParameters(argset, source)

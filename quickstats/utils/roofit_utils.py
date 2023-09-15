@@ -42,7 +42,9 @@ def get_variable_attributes(variable:ROOT.RooAbsReal, asym_error:bool=False):
             'value': variable.getVal()
         }
     else:
-        raise ValueError("variable must be an instance of RooAbsReal")
+        attributes = {
+            'name' : variable.GetName()
+        }
     return attributes
 
 def variable_collection_to_dataframe(var_collection:Union[list, ROOT.RooArgSet],

@@ -340,8 +340,8 @@ class ExtendedModel(AbstractObject):
             category = None
             category_pdfs = None
             
-        # check channel masks
-        if pdf.InheritsFrom("RooSimultaneous"):
+        # check channel masks (for RooSimultaneousOpt)
+        if (pdf.InheritsFrom("RooSimultaneousOpt") or hasattr(pdf, 'channelMasks')):
             channel_masks = pdf.channelMasks()
             n_channel_masks = len(channel_masks)
             if (n_channel_masks > 0):

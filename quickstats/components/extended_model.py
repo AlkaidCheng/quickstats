@@ -31,6 +31,7 @@ from quickstats.interface.root import roofit_extension as rf_ext
 from quickstats.interface.root.roofit_extension import get_str_data
 from quickstats.components.basics import WSArgument, SetValueMode, ConstraintType
 from .extended_minimizer import ExtendedMinimizer
+from .discrete_nuisance import DiscreteNuisance
 
 class ExtendedModel(AbstractObject):
     
@@ -54,6 +55,20 @@ class ExtendedModel(AbstractObject):
         'range_sideband_high': 'SBHi'
     }
     
+    _DEFAULT_CONFIGS_ = {
+        'filename': None,
+        'ws_name': None,
+        'mc_name': None,
+        'data_name': None,
+        'initial_snapshots': None,
+        'do_discrete_nuisance': True,
+        'do_fix_cache': True,
+        'do_fix_multi': True,
+        'do_binned_likelihood': True,
+        'interpolation_code': -1,
+        'tag_as_measurement': None,
+    }
+    
     _DEFAULT_CONTENT_ = {
         WSArgument.PDF      : kClassName|kName|kArgs,
         WSArgument.FUNCTION : kClassName|kName|kArgs
@@ -63,23 +78,31 @@ class ExtendedModel(AbstractObject):
                  data_name:Optional[str]="combData", snapshot_name:Optional[Union[List[str], str]]=None,
                  binned_likelihood:bool=True, tag_as_measurement:Optional[str]=None,
                  fix_cache:bool=True, fix_multi:bool=True, interpolation_code:int=-1,
-                 load_extension:bool=True, minimizer_cls=None, verbosity:Optional[Union[int, str]]="INFO"):
+                 discrete_nuisance:bool=True, load_extension:bool=True, minimizer_cls=None,
+                 verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
-        self.filename = filename
-        self.ws_name = ws_name
-        self.mc_name = mc_name
-        self.data_name = data_name
-        self.initial_snapshots = snapshot_name
-        self.binned_likelihood = binned_likelihood
-        self.tag_as_measurement = tag_as_measurement
-        self.fix_cache = fix_cache
-        self.fix_multi = fix_multi
-        self.interpolation_code = interpolation_code
         self.last_fit_status = None
+        
         if minimizer_cls is None:
             self.minimizer_cls = ExtendedMinimizer
         else:
             self.minimizer_cls = minimizer_cls
+            
+        config = {
+            'filename': filename,
+            'ws_name': ws_name,
+            'mc_name': mc_name,
+            'data_name': data_name,
+            'initial_snapshots': snapshot_name,
+            'do_discrete_nuisance': discrete_nuisance,
+            'do_fix_cache': fix_cache,
+            'do_fix_multi': fix_multi,
+            'do_binned_likelihood': binned_likelihood,
+            'interpolation_code': interpolation_code,
+            'tag_as_measurement': tag_as_measurement
+        }
+        
+        self.config = combine_dict(self._DEFAULT_CONFIGS_, config)
             
         quickstats.load_corelib()
         if load_extension:
@@ -118,25 +141,14 @@ class ExtendedModel(AbstractObject):
     def observables(self):
         return self._observables
     @property
+    def discrete_nuisance(self):
+        return self._discrete_nuisance
+    @property
     def category(self):
         return self._category
     @property
     def floating_auxiliary_variables(self):
         return self._floating_auxiliary_variables
-    @property
-    def initial_snapshots(self):
-        return self._initial_snapshots
-    
-    @initial_snapshots.setter
-    def initial_snapshots(self, val):
-        if val is None:
-            self._initial_snapshots = []
-        elif isinstance(val, str):
-            self._initial_snapshots = split_str(val, sep=',', remove_empty=True)
-        elif isinstance(val, list):
-            self._initial_snapshots = val
-        else:
-            raise ValueError('"initial_snapshots" must be string or list of strings')
     
     @semistaticmethod
     def load_extension(self):
@@ -194,61 +206,68 @@ class ExtendedModel(AbstractObject):
                 self.stdout.info(f'Deactivated level 2 constant term optimization for {name}')
      
     def initialize(self):
-        if isinstance(self.filename, str):
-            if not os.path.exists(self.filename):
-                raise FileNotFoundError(f'workspace file "{self.filename}" does not exist')
-            self.stdout.info(f'Opening file "{self.filename}"')
-            file = ROOT.TFile(self.filename) 
+        filename = self.config['filename']
+        ws_name  = self.config['ws_name']
+        mc_name  = self.config['mc_name']
+        if isinstance(filename, str):
+            if not os.path.exists(filename):
+                raise FileNotFoundError(f'workspace file "{filename}" does not exist')
+            self.stdout.info(f'Opening file "{filename}"')
+            file = ROOT.TFile(filename) 
             if (not file):
-                raise RuntimeError(f"Something went wrong while loading the root file: {self.filename}")  
+                raise RuntimeError(f"Something went wrong while loading the root file: {filename}")  
             # remove read cache
             close_read_cache(file)
             # load workspace
-            if self.ws_name is None:
+            if ws_name is None:
                 ws_names = [i.GetName() for i in file.GetListOfKeys() if i.GetClassName() == 'RooWorkspace']
                 if not ws_names:
-                    raise RuntimeError(f"No workspaces found in the root file: {self.filename}")
+                    raise RuntimeError(f"No workspaces found in the root file: {filename}")
                 if len(ws_names) > 1:
                     self.stdout.warning("Found multiple workspace instances from the root file: "
                                         f"{self.filename}. Available workspaces are \"{','.join(ws_names)}\". "
                                         f"Will choose the first one by default")
-                self.ws_name = ws_names[0]
-            ws = file.Get(self.ws_name)
-        elif isinstance(self.filename, ROOT.RooWorkspace):
+                ws_name = ws_names[0]
+            ws = file.Get(ws_name)
+        elif isinstance(filename, ROOT.RooWorkspace):
             file = None
-            ws = self.filename
+            ws = filename
         if not ws:
-            raise RuntimeError(f'failed to load workspace "{self.ws_name}"')
-        self.ws_name = ws.GetName()
-        self.stdout.info(f'Loaded workspace "{self.ws_name}"')
+            raise RuntimeError(f'failed to load workspace "{ws_name}"')
+        ws_name = ws.GetName()
+        self.config['ws_name'] = ws_name
+        self.stdout.info(f'Loaded workspace "{ws_name}"')
         
         # load model config
-        if self.mc_name is None:
-            mc_names = [i.GetName() for i in ws.allGenericObjects() if 'ModelConfig' in i.ClassName()]
+        if mc_name is None:
+            mc_names = [i.GetName() for i in ws.allGenericObjects() if i.InheritsFrom('ModelConfig')]
             if not mc_names:
-                raise RuntimeError(f"no ModelConfig object found in the workspace: {self.ws_name}")
+                raise RuntimeError(f"no ModelConfig instance found in the workspace: {ws_name}")
             if len(mc_names) > 1:
-                self.stdout.warning(f"Found multiple ModelConfig instances from the workspace: {self.ws_name}. "
+                self.stdout.warning(f"Found multiple ModelConfig instances in the workspace: {ws_name}. "
                                     f"Available ModelConfigs are \"{','.join(mc_names)}\". "
                                     "Will choose the first one by default")
-            self.mc_name = mc_names[0]
-        model_config = ws.obj(self.mc_name)
+            mc_name = mc_names[0]
+        model_config = ws.obj(mc_name)
+        self.config['mc_name'] = mc_name
         if not model_config:
-            raise RuntimeError(f'failed to load model config "{self.mc_name}"')
-        self.stdout.info(f'Loaded model config "{self.mc_name}"')
+            raise RuntimeError(f'failed to load model config "{mc_name}"')
+        self.stdout.info(f'Loaded model config "{mc_name}"')
             
         # modify interpolation code
-        if self.interpolation_code != -1:
-            self.modify_interp_codes(ws, self.interpolation_code,
+        interpolation_code = self.config['interpolation_code']
+        if interpolation_code != -1:
+            self.modify_interp_codes(ws, interpolation_code,
                                      classes=[ROOT.RooStats.HistFactory.FlexibleInterpVar, ROOT.PiecewiseInterpolation])
         
         # activate binned likelihood
-        if self.binned_likelihood:
+        if self.config['do_binned_likelihood']:
             self.activate_binned_likelihood(ws)
         
         # set main measurement
-        if self.tag_as_measurement:
-            self.set_measurement(ws, condition=lambda name: name.startswith(self.tag_as_measurement))
+        tag_as_measurement = self.config['tag_as_measurement']
+        if tag_as_measurement:
+            self.set_measurement(ws, condition=lambda name: name.startswith(tag_as_measurement))
                           
         # deactivate level 2 constant term optimization
             self.deactivate_lv2_const_optimization(ws, 
@@ -261,19 +280,22 @@ class ExtendedModel(AbstractObject):
         self.stdout.info(f'Loaded model pdf "{pdf.GetName()}" from model config')
              
         # load dataset
-        if self.data_name is None:
+        data_name = self.config['data_name']
+        if data_name is None:
             data_names = [i.GetName() for i in ws.allData()]
             if not data_names:
-                raise RuntimeError(f"no datasets found in the workspace: {ws.GetName()}")
-            self.data_name = data_names[0]
-        data = ws.data(self.data_name)
+                raise RuntimeError(f"no datasets found in the workspace: {ws_name}")
+            data_name = data_names[0]
+        data = ws.data(data_name)
         # in case there is a bug in hash map
         if not data:
-            data = [i for i in ws.allData() if i.GetName() == self.data_name]
+            data = [i for i in ws.allData() if i.GetName() == data_name]
             if not data:
-                raise RuntimeError(f'failed to load dataset "{self.data_name}"')
+                raise RuntimeError(f'failed to load dataset "{data_name}"')
             data = data[0]
-        self.stdout.info(f'Loaded dataset "{data.GetName()}" from workspace')
+        data_name = data.GetName()
+        self.config['data_name'] = data_name
+        self.stdout.info(f'Loaded dataset "{data_name}" from workspace')
                 
         # load nuisance parameters
         nuisance_parameters = model_config.GetNuisanceParameters()
@@ -317,6 +339,38 @@ class ExtendedModel(AbstractObject):
         else:
             category = None
             category_pdfs = None
+            
+        # check channel masks
+        if pdf.InheritsFrom("RooSimultaneous"):
+            channel_masks = pdf.channelMasks()
+            n_channel_masks = len(channel_masks)
+            if (n_channel_masks > 0):
+                active_masks = [m for m in channel_masks if m.getVal() > 0]
+                n_active_masks = len(active_masks)
+                self.stdout.info(f'{n_active_masks} out of {n_channel_masks} channels masked')
+                if self.stdout.verbosity <= "INFO":
+                    self.stdout.info('Channel masks:')
+                    channel_masks.Print()
+                    
+        # parse initial snapshots
+        initial_snapshots = self.config['initial_snapshots']
+        if initial_snapshots is None:
+            initial_snapshots = []
+        elif isinstance(val, str):
+            initial_snapshots = split_str(val, sep=',', remove_empty=True)
+        elif isinstance(val, list):
+            pass
+        else:
+            raise ValueError('"initial_snapshots" must be string or list of strings')
+        self.config['initial_snapshots'] = initial_snapshots
+        # load snapshots
+        self.load_snapshots(initial_snapshots)
+                    
+        # discrete nuisance
+        if self.config['do_discrete_nuisance']:
+            self._discrete_nuisance = DiscreteNuisance(ws, pdf)
+        else:
+            self._discrete_nuisance = DiscreteNuisance()
 
         self._file                = file
         self._workspace           = ws
@@ -330,9 +384,6 @@ class ExtendedModel(AbstractObject):
         self._observables         = observables
         self._category            = category
         self._floating_auxiliary_variables = None
-                          
-        # Load snapshots
-        self.load_snapshots(self.initial_snapshots)
         
         RooMsgService.remove_topics()
         return None
@@ -492,6 +543,9 @@ class ExtendedModel(AbstractObject):
         if not obj:
             raise ValueError(f'Object "{name}" not found in the workspace')
         return obj
+    
+    def has_discrete_nuisance(self):
+        return self.discrete_nuisance.has_discrete_nuisance()
     
     @staticmethod
     def randomize_globs(pdf:ROOT.RooAbsPdf, globs:ROOT.RooArgSet, seed:int):
@@ -1696,6 +1750,8 @@ class ExtendedModel(AbstractObject):
             raise ValueError(f"the collection \"{variable_type}\" does not contain members of the type \"RooRealVar\"")
         if resolved_vtype == WSArgument.VARIABLE:
             variables = ROOT.RooArgSet(self.workspace.allVars())
+            if self.has_discrete_nuisance():
+                variables.add(self.discrete_nuisance.multipdf_cats)
         elif resolved_vtype == WSArgument.OBSERVABLE:
             if isinstance(self.pdf, ROOT.RooSimultaneous):
                 variables = self.observables.Clone()
@@ -1740,6 +1796,8 @@ class ExtendedModel(AbstractObject):
             if self.floating_auxiliary_variables is None:
                 self._load_floating_auxiliary_variables()
             variables.add(self.floating_auxiliary_variables)
+            if self.has_discrete_nuisance():
+                variables.add(self.discrete_nuisance.multipdf_cats)
         else:
             raise ValueError(f"unknown variable type \"{variable_type}\"")
         if sort:
@@ -1809,13 +1867,21 @@ class ExtendedModel(AbstractObject):
         bins = category_map['bins']
         summary_str = f"{category_name} (observable = {observable}, range = [{rmin}, {rmax}], bins = {bins})"
         return summary_str
+    
+    @staticmethod
+    def _format_multipdf_summary(multipdf, multipdf_cat):
+        multipdf_name = multipdf.GetName()
+        category_name = multipdf_cat.GetName()
+        num_cat = len(multipdf_cat)
+        summary_str = f"{multipdf_name} (index_cat = {category_name}, num_pdfs = {num_cat})"
+        return summary_str
         
     def print_summary(self, items:Optional[List]=None, suppress_print:bool=False, detailed:bool=True,
                       include_patterns:Optional[List]=None, exclude_patterns:Optional[List]=None,
                       save_as:Optional[str]=None):
         if items is None:
             items = ['workspace', 'dataset', 'snapshot', 'category',
-                     'poi', 'detailed_nuisance_parameter']
+                     'poi', 'detailed_nuisance_parameter', 'multipdf']
         summary_str = ""
         # workspace
         if 'workspace' in items:
@@ -1842,6 +1908,14 @@ class ExtendedModel(AbstractObject):
                 summary_str += f"Categories ({n_cat}):\n"
                 for category in category_map:
                     summary_str += "\t" + self._format_category_summary(category, category_map[category]) + "\n"
+        # multi pdfs
+        if 'multipdf' in items:
+            multipdf_cats = self.discrete_nuisance.multipdf_cats
+            multipdfs = self.discrete_nuisance.multipdfs
+            n_multipdf = len(multipdfs)
+            summary_str += f"MultiPdfs ({n_multipdf}):\n"
+            for multipdf, multipdf_cat in zip(multipdfs, multipdf_cats):
+                summary_str += "\t" + self._format_multipdf_summary(multipdf, multipdf_cat) + "\n"
         # pois, NPs
         param_strs     = []
         param_sets     = []

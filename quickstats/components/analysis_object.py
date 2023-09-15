@@ -88,13 +88,18 @@ class AnalysisObject(AbstractObject):
         
         def check_aux_vars_are_fixed():
             aux_vars = self.model.get_variables("auxiliary")
-            floating_aux_vars = [v.GetName() for v in aux_vars if not v.isConstant()]
-            if len(floating_aux_vars) > 0:
+            ROOT.RooStats.RemoveConstantParameters(aux_vars)
+            if self.model.has_discrete_nuisance():
+                disc_params = self.model.discrete_nuisance.multipdf_params
+                aux_vars = RooArgSet.get_set_difference(aux_vars, disc_params)
+            if len(aux_vars) > 0:
+                aux_var_names = [v.GetName() for v in aux_vars]
                 self.stdout.warning("The following auxiliary variables (variables that are not "
-                                    "part of the POIs, observables, nuisance parameters and global "
-                                    f"observables) are floating: {','.join(floating_aux_vars)}. If this is "
-                                    "not intended, please make sure to fix them before fitting.", "red")
-            passed = len(floating_aux_vars) == 0
+                                    "part of the POIs, observables, nuisance parameters, global "
+                                    "observables and discrete nuisance parameters) are floating: "
+                                    f"{','.join(aux_var_names)}. If this is not intended, please "
+                                    "make sure to fix them before fitting.", "red")
+            passed = len(aux_vars) == 0
             return passed
         
         def check_model_config():

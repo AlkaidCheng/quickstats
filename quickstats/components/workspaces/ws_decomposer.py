@@ -100,7 +100,6 @@ class WSDecomposer(XMLWSBase):
         with Timer() as t:
             model = ExtendedModel(infile, data_name=None, verbosity="WARNING")
             orig_cat = model.pdf.indexCat()
-            category_map = model.get_category_map()
             categories = self.parse_categories(category_expr, orig_cat)
             snapshots = self.parse_snapshots(model.workspace, snapshots_to_save)
             if not categories:

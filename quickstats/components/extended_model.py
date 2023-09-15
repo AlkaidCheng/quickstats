@@ -240,12 +240,12 @@ class ExtendedModel(AbstractObject):
         
         # load model config
         if mc_name is None:
-            mc_names = [i.GetName() for i in ws.allGenericObjects() if i.InheritsFrom('ModelConfig')]
+            mc_names = [i.GetName() for i in ws.allGenericObjects() if 'ModelConfig' in i.ClassName()]
             if not mc_names:
                 raise RuntimeError(f"no ModelConfig instance found in the workspace: {ws_name}")
             if len(mc_names) > 1:
                 self.stdout.warning(f"Found multiple ModelConfig instances in the workspace: {ws_name}. "
-                                    f"Available ModelConfigs are \"{','.join(mc_names)}\". "
+                                    f"Available ModelConfigs are \"{', '.join(mc_names)}\". "
                                     "Will choose the first one by default")
             mc_name = mc_names[0]
         model_config = ws.obj(mc_name)

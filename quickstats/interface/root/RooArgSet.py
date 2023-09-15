@@ -29,3 +29,6 @@ class RooArgSet:
     
     def select_dependent_parameters(argset:"ROOT.RooArgSet", source:"ROOT.RooAbsArg"):
         return cppyy.gbl.RFUtils.SelectDependentParameters(argset, source)
+    
+    def get_set_difference(argset1:"ROOT.RooArgSet", argset2:"ROOT.RooArgSet"):
+        return cppyy.gbl.RFUtils.GetRooArgSetDifference(argset1, argset2)

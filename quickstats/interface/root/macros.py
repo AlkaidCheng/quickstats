@@ -506,6 +506,14 @@ ROOT_MACROS = \
             return result;
         }
         
+        RooArgSet GetRooArgSetDifference(RooArgSet* args1, RooArgSet* args2){
+            RooArgSet result;
+            for (auto const *arg: *args1)
+                if (!args2->find(*arg))
+                    result.add(*arg);
+            return result;
+        }
+        
         #if ROOT_VERSION_CODE >= ROOT_VERSION(6,26,0)
         #endif
     };

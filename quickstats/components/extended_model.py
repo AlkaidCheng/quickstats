@@ -368,9 +368,9 @@ class ExtendedModel(AbstractObject):
                     
         # discrete nuisance
         if self.config['do_discrete_nuisance']:
-            self._discrete_nuisance = DiscreteNuisance(ws, pdf)
+            self._discrete_nuisance = DiscreteNuisance(ws, pdf, verbosity=self.stdout.verbosity)
         else:
-            self._discrete_nuisance = DiscreteNuisance()
+            self._discrete_nuisance = DiscreteNuisance(verbosity=self.stdout.verbosity)
 
         self._file                = file
         self._workspace           = ws

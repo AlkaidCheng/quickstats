@@ -413,16 +413,22 @@ ROOT_MACROS = \
             const size_t numEntries = dataset->numEntries();
             std::vector<double> values(numEntries);
             RooArgSet* pdfObs = pdf->getObservables(dataset->get());
-            double expected_events = 1.;
+            for (auto const& obs: *pdfObs)
+                obs->recursiveRedirectServers(*pdfObs, false, false, false);
+            RooArgSet projectedVars;
+            RooArgSet* cloneSet = nullptr;
+            const RooAbsReal *projected = pdf->createPlotProjection(*pdfObs, projectedVars, cloneSet);
+            double scale_factor = 1.;
             if (normalize)
-                expected_events = pdf->expectedEvents(*pdfObs);
+                scale_factor = pdf->expectedEvents(*pdfObs);
             for (size_t i = 0; i < numEntries; i++){
                 // faster than
                 // pdfObs->assignFast(*dataset->get(i));
                 for (auto const& x : *dataset->get(i))
                     ((RooRealVar*)(pdfObs->find(x->GetName())))->setVal(((RooRealVar*)x)->getVal());
-                values[i] = pdf->getVal(*pdfObs) * expected_events;
+                values[i] = projected->getVal() * scale_factor;
             }
+            delete cloneSet;
             return values;
         }
 

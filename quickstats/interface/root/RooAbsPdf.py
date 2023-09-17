@@ -7,6 +7,8 @@ import numpy as np
 from quickstats import semistaticmethod, AbstractObject
 from quickstats.interface.cppyy.vectorize import as_np_array, as_vector, np_type_str_maps
 from .TH1 import TH1
+from .TH2 import TH2
+from .TH3 import TH3
 from .TArrayData import TArrayData
 
 class RooAbsPdf(AbstractObject):
@@ -213,6 +215,27 @@ class RooAbsPdf(AbstractObject):
         return asimov_data
     
     @semistaticmethod
+    def _get_histo_values(self, pdf:"RooAbsPdf",
+                          obs_x:"ROOT.RooRealVar",
+                          obs_y:Optional["ROOT.RooRealVar"]=None,
+                          obs_z:Optional["ROOT.RooRealVar"]=None):
+        import ROOT
+        var_y = ROOT.RooFit.YVar(obs_y) if obs_y is not None else ROOT.RooCmdArg.none()
+        var_z = ROOT.RooFit.ZVar(obs_z) if obs_z is not None else ROOT.RooCmdArg.none()
+        rhist = pdf.createHistogram(f'{uuid.uuid4().hex}', obs_x, var_y, var_z)
+        ndim = rhist.GetDimension()
+        if ndim == 1:
+            result = TH1.GetBinContentArray(rhist).flatten()
+        elif ndim == 2:
+            result = TH2.GetBinContentArray(rhist).flatten()
+        elif ndim == 3:
+            result = TH3.GetBinContentArray(rhist).flatten()
+        else:
+            raise RuntimeError('histogram dimension must be 1, 2 or 3')
+        rhist.Delete()
+        return result
+    
+    @semistaticmethod
     def get_asimov_dataset(self, pdf:"RooAbsPdf",
                            observables:"ROOT.RooArgSet",
                            weight_name:Optional[str]="weight",
@@ -243,9 +266,14 @@ class RooAbsPdf(AbstractObject):
         np_ds = {}
         for i, obs_name in enumerate(bin_centers):
             np_ds[obs_name] = bin_center_combination[:, i]
-        ds = RooDataSet.from_numpy(np_ds, pdf_observables)
-        pdf_values = ROOT.RFUtils.GetPdfValuesAcrossObsDataset(pdf, ds, True)
-        pdf_values = as_np_array(pdf_values)
+        nobs = len(bin_centers)
+        # use histogram method for low dimensions
+        if nobs in [1, 2, 3]:
+            pdf_values = self._get_histo_values(pdf, *list(pdf_observables))
+        else:
+            ds = RooDataSet.from_numpy(np_ds, pdf_observables)
+            pdf_values = ROOT.RFUtils.GetPdfValuesAcrossObsDataset(pdf, ds, True)
+            pdf_values = as_np_array(pdf_values)
         # multiply by bin width(s)
         num_events = pdf_values * np.prod(bin_width_combination, axis=1)
         np_ds[weight_name] = num_events

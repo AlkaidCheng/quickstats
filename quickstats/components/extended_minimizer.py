@@ -13,6 +13,7 @@ import quickstats
 from quickstats import AbstractObject
 
 from quickstats.interface.root import RooArgSet
+from .discrete_nuisance import DiscreteNuisance
 
 class ExtendedMinimizer(AbstractObject):
     _SCAN_EXCLUDE_CONFIG_ = ['scan', 'minos', 'save']
@@ -44,7 +45,11 @@ class ExtendedMinimizer(AbstractObject):
         'precision': 0.001,
         'strategy': 1,
         'print_level': -1,
-        'check_boundary': 0
+        'check_boundary': 1,
+        # discrete nuisance configs
+        'freeze_disassociated_params': 1,
+        'short_combinatorics': 1,
+        
     }
     
     _DEFAULT_NLL_OPTION_ = {
@@ -60,6 +65,7 @@ class ExtendedMinimizer(AbstractObject):
     
     def __init__(self, minimizer_name:str, pdf:"ROOT.RooAbsPdf", data:"ROOT.RooAbsData",
                  minimizer_options:Optional[Dict]=None,
+                 discrete_nuisance:Optional[DiscreteNuisance]=None,
                  verbosity:Optional[Union[int, str]]="INFO",
                  **kwargs):
         super().__init__(verbosity=verbosity)
@@ -94,6 +100,7 @@ class ExtendedMinimizer(AbstractObject):
         self.nll_commands = {}
         
         self.configure_default_minimizer_options()
+        self.set_discrete_nuisance(discrete_nuisance)
         
         self.stdout.info(f'Created ExtendedMinimizer("{self.name}") instance')
         
@@ -114,7 +121,11 @@ class ExtendedMinimizer(AbstractObject):
     @pdf.setter
     def pdf(self, val):
         assert isinstance(val, ROOT.RooAbsPdf)
-        self._pdf = val 
+        self._pdf = val
+        
+    @property
+    def discrete_nuisance(self):
+        return self._discrete_nuisance
             
     @staticmethod
     def _configure_default_minimizer_options(minimizer_type='Minuit2', minimizer_algo='Migrad',
@@ -138,6 +149,15 @@ class ExtendedMinimizer(AbstractObject):
                                                   self.config['strategy'],
                                                   self.config['print_level'])
         return None
+    
+    def set_discrete_nuisance(self, discrete_nuisance:Optional[DiscreteNuisance]=None):
+        if discrete_nuisance is None:
+            self._discrete_nuisance = DiscreteNuisance()
+        else:
+            self._discrete_nuisance = discrete_nuisance
+            
+    def has_discrete_nuisance(self):
+        return self.discrete_nuisance.has_discrete_nuisance()            
     
     def set_data(self, data:"ROOT.RooAbsData"):
         self.data = data
@@ -270,11 +290,6 @@ class ExtendedMinimizer(AbstractObject):
         command_dict = {}
         for command in commands:
             command_dict[command.GetName()] = command
-        # temporary fix for ROOT version below 6.22/06
-        #nll_command_list = ROOT.RooLinkedList()
-        #for command in commands:
-        #    nll_command_list.Add(command)
-        #return nll_command_list
         return command_dict
     
     def set_nll_commands(self, nll_commands:List["ROOT.RooCmdArg"]):

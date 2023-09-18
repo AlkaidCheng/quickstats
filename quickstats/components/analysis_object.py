@@ -73,6 +73,7 @@ class AnalysisObject(AbstractObject):
                 "constrain_nuis"    : constrain_nuis,
                 "batch_mode"        : batch_mode,
                 "int_bin_precision" : int_bin_precision,
+                "discrete_nuisance" : self.model._discrete_nuisance,
                 "verbosity"         : verbosity
             }
             self.setup_minimizer(**minimizer_options)
@@ -229,7 +230,8 @@ class AnalysisObject(AbstractObject):
         
         minimizer = self.minimizer_cls("Minimizer", self.model.pdf, self.model.data,
                                        workspace=self.model.workspace,
-                                       verbosity=self.stdout.verbosity)
+                                       verbosity=self.stdout.verbosity,
+                                       discrete_nuisance=kwargs['discrete_nuisance'])
         
         nll_options = {k:v for k,v in kwargs.items() if k in ExtendedMinimizer._DEFAULT_NLL_OPTION_}
         

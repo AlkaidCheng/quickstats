@@ -47,8 +47,9 @@ class ExtendedMinimizer(AbstractObject):
         'print_level': -1,
         'check_boundary': 1,
         # discrete nuisance configs
+        'do_discrete_iteration': 1,
         'freeze_disassociated_params': 1,
-        'short_combinatorics': 1,
+        'short_combination': 1,
         
     }
     
@@ -344,13 +345,11 @@ class ExtendedMinimizer(AbstractObject):
         else:
             self.nll = nll
 
-        if self.cond_set.size() > 0:
-            attached_set = self.nll.getVariables()
-            for cond in self.cond_set:
-                buffer = attached_set.find(cond.GetName())
-                if buffer:
-                    buffer.setVal(cond.getVal())
-                    buffer.setConstant(1)
+        if self.cond_set:
+            nll_variables = self.nll.getVariables()
+            selected_variables = nll_variables.selectCommon(self.cond_set)
+            selected_variables.assignValueOnly(self.cond_set)
+            RooArgSet,set_constant_state(selected_variables, True)
                     
         self.create_minimizer()
         status = 0
@@ -414,17 +413,15 @@ class ExtendedMinimizer(AbstractObject):
             save_title = "Result of fit of p.d.f. {} to dataset {}".format(self.name, data_name)
             self.stdout.info('ExtendedMinimizer::minimize("{}") saving results as {}'.format(self.name, save_name))
             self.fit_result = self.minimizer.save(save_name, save_title)
+            
         # if the 'scan' option is used, minimizer will get deleted before this line
         elif self.minimizer is not None:
             self.fit_result = self.minimizer.save()
 
-        if self.cond_set.size() > 0:
-            attached_set = self.nll.getVariables()
-            for cond in self.cond_set:
-                buffer = attached_set.find(cond.GetName())
-                if buffer:
-                    buffer.setVal(cond.getVal())
-                    buffer.setConstant(cond.isConstant())
+        if self.cond_set:
+            nll_variables = self.nll.getVariables()
+            selected_variables = nll_variables.selectCommon(self.cond_set)
+            selected_variables.assign(self.cond_set)
 
         if not self.config['reuse_minimizer']:
             self.minimizer = None
@@ -477,6 +474,14 @@ class ExtendedMinimizer(AbstractObject):
         self.minimizer.setStrategy(self.config['strategy'])
         
         return status
+    
+    # taken from https://github.com/cms-analysis/HiggsAnalysis-CombinedLimit/blob/main/src/CascadeMinimizer.cc
+    def iterative_minimize(self):
+        pass
+        
+    # taken from https://github.com/cms-analysis/HiggsAnalysis-CombinedLimit/blob/main/src/CascadeMinimizer.cc
+    def multiple_minimize(self):
+        pass
     
     def use_limits(self, par:"ROOT.RooRealVar", val:float):
         if (val < par.getMin()):

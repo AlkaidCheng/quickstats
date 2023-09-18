@@ -16,7 +16,7 @@ from quickstats.interface.root import RooArgSet
 class DiscreteNuisance(AbstractObject):
     
     _DEFAULT_CONFIG_ = {
-        "disc_set_keyword": "discreteParams",
+        "disc_set_keyword": "discreteParams"
     }
     
     @property
@@ -112,3 +112,32 @@ class DiscreteNuisance(AbstractObject):
         
     def has_discrete_nuisance(self):
         return len(self.multipdfs) > 0
+    
+    def print_active_pdf_summary(self):
+        self.stdout.info('Summary of multipdfs and their corresponding active pdfs:')
+        for multipdf, multipdf_cat in zip(self.multipdfs, self.multipdf_cats):
+            multipdf_name = multipdf.GetName()
+            current_pdf = multipdf.getCurrentPdf()
+            current_pdf_name = current_pdf.GetName()
+            current_index = multipdf_cat.getCurrentIndex()
+            self.stdout.info(f'    {multipdf_name} -> {current_pdf_name} (index = {current_index})', bare=True)
+            
+    def freeze_discrete_params(self, freeze:bool=True):
+        multipdfs       = self.multipdfs
+        multipdf_params = ROOT.RooArgSet(self.multipdf_params)
+        self.print_active_pdf_summary()
+        # For each multiPdf, get the active pdf and remove its parameters
+        # from this list of params and then freeze the remaining ones
+        for multipdf in multipdfs:
+            current_pdf = multipdf.getCurrentPdf()
+            pdf_params = current_pdf.getParameters(0)
+            ROOT.RooStats.RemoveConstantParameters(pdf_params)
+            multipdf_params.remove(pdf_params)
+        num_params = len(multipdf_params)
+        if freeze:
+            self.stdout.info(f'Freezing {num_params} disassociated multipdf parameters.')
+        else:
+            self.stdout.info(f'Unfreezing {num_params} disassociated multipdf parameters.')
+        if self.stdout.verbosity <= "DEBUG":
+            multipdf_params.Print("V")
+        RooArgSet.set_constant_state(multipdf_params, freeze)

@@ -32,3 +32,6 @@ class RooArgSet:
     
     def get_set_difference(argset1:"ROOT.RooArgSet", argset2:"ROOT.RooArgSet"):
         return cppyy.gbl.RFUtils.GetRooArgSetDifference(argset1, argset2)
+    
+    def set_constant_state(argset:"ROOT.RooArgSet", value:bool=True):
+        argset.setAttribAll('Constant', value)

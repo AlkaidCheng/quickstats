@@ -102,6 +102,8 @@ class ExtendedMinimizer(AbstractObject):
         
         self.configure_default_minimizer_options()
         self.set_discrete_nuisance(discrete_nuisance)
+        self.set_pois_for_auto_bounds()
+        self.set_pois_for_max_bounds()
         
         self.stdout.info(f'Created ExtendedMinimizer("{self.name}") instance')
         
@@ -127,6 +129,14 @@ class ExtendedMinimizer(AbstractObject):
     @property
     def discrete_nuisance(self):
         return self._discrete_nuisance
+    
+    @property
+    def auto_bounds_pois(self):
+        return self._auto_bounds_pois
+    
+    @property
+    def max_bounds_pois(self):
+        return self._max_bounds_pois
             
     @staticmethod
     def _configure_default_minimizer_options(minimizer_type='Minuit2', minimizer_algo='Migrad',
@@ -162,6 +172,12 @@ class ExtendedMinimizer(AbstractObject):
     
     def set_data(self, data:"ROOT.RooAbsData"):
         self.data = data
+        
+    def set_pois_for_auto_bounds(self, pois:Optional["ROOT.RooArgSet"]=None):
+        self._auto_bounds_pois = pois
+    
+    def set_pois_for_max_bounds(self, pois:Optional["ROOT.RooArgSet"]=None):
+        self._max_bounds_pois = pois
         
     def _bug_fix_create_nll(self, dataset:"ROOT.RooDataSet", nll_commands:List["ROOT.RooCmdArg"]):
         # fix range bug
@@ -336,7 +352,79 @@ class ExtendedMinimizer(AbstractObject):
         
         self.fit_options = kwargs
         self.scan_options = {k:v for k,v in kwargs.items() if k not in self._SCAN_EXCLUDE_CONFIG_}
-
+        
+    def expand_poi_bounds(self, threshold:float=0.1):
+        if (not self.auto_bounds_pois) and (not self.max_bounds_pois):
+            return True
+        expanded_bounds = False
+        for bound_type, pois in [('max', self.max_bounds_pois),
+                                 ('both', self.auto_bounds_pois)]:
+            if not pois:
+                continue
+            orig_pois_at_min = ROOT.RooArgSet()
+            new_pois_at_min = ROOT.RooArgSet()
+            orig_pois_at_max = ROOT.RooArgSet()
+            new_pois_at_max = ROOT.RooArgSet()
+            if bound_type == "max":
+                RooArgSet.expand_parameters_range(pois, threshold, True, False,
+                                                  orig_pois_at_min,
+                                                  new_pois_at_min,
+                                                  orig_pois_at_max,
+                                                  new_pois_at_max)
+            elif bound_type == 'both':
+                RooArgSet.expand_parameters_range(pois, threshold, True, True,
+                                                  orig_pois_at_min,
+                                                  new_pois_at_min,
+                                                  orig_pois_at_max,
+                                                  new_pois_at_max)
+            else:
+                raise ValueError(f'unknown bound type: {bound_type}')
+            threshold_pc = threshold * 100
+            for orig_poi, new_poi in zip(orig_pois_at_min, new_pois_at_min):
+                expanded_bounds = True
+                self.stdout.info(f'Parameter {orig_poi.GetName()} has value {orig_poi.getVal()} which is within '
+                                 f'{threshold_pc}% from the low boundary {orig_poi.getMin()}. Will enlarge range '
+                                 f'to [{new_poi.getMin()}, {new_poi.getMax()}].')
+            for orig_poi, new_poi in zip(orig_pois_at_max, new_pois_at_max):
+                expanded_bounds = True
+                self.stdout.info(f'Parameter {orig_poi.GetName()} has value {orig_poi.getVal()} which is within '
+                                 f'{threshold_pc}% from the max boundary {orig_poi.getMax()}. Will enlarge range '
+                                 f'to [{new_poi.getMin()}, {new_poi.getMax()}].')
+        return expanded_bounds
+    
+    def check_param_boundary(self):
+        if not self.nll:
+            self.stdout.warning('Failed to check boundary values: nll not set')
+            return None
+        nll_params = self.nll.getParameters(self.data.get())
+        ROOT.RooStats.RemoveConstantParameters(nll_params)
+        nll_params = RooArgSet.select_by_class(nll_params, 'RooRealVar')
+        boundary_params = RooArgSet.get_boundary_parameters(nll_params)
+        if boundary_params:
+            self.stdout.warning('Found parameters near boundary (within 1 sigma) after fit')
+            for param in boundary_params:
+                self.stdout.warning(f'Parameter = {param.GetName()}, Value = {param.getVal()}, '
+                                    f'RangeLo = {param.getMin()}, RangeHi = {param.getMax()}, '
+                                    f'ErrorLo = {param.getErrorLo()}, ErrorHi = {param.getErrorHi}')
+                
+    def save_fit_result(self, named:bool=False):
+        if not self.minimizer:
+            self.stdout.warning('Failed to save fit result: minimizer not set')
+            return None
+        if named:
+            data_name = self.data.GetName()
+            save_name = f"fitresult_{self.name}_{data_name}"
+            save_title = f"Result of fit of p.d.f. {self.name} to dataset {data_name}"
+            self.stdout.info(f'ExtendedMinimizer::minimize("{self.name}") saving results as {save_name}')
+            self.fit_result = self.minimizer.save(save_name, save_title)
+        else:
+            self.fit_result = self.minimizer.save()
+            
+    def do_multiple_minimize(self):
+        if (not self.has_discrete_nuisance) or (not self.config['do_discrete_iteration']):
+            return False
+        return True
+    
     def minimize(self, nll=None, **kwargs):
 
         self.configure(**kwargs)
@@ -349,18 +437,18 @@ class ExtendedMinimizer(AbstractObject):
             nll_variables = self.nll.getVariables()
             selected_variables = nll_variables.selectCommon(self.cond_set)
             selected_variables.assignValueOnly(self.cond_set)
-            RooArgSet,set_constant_state(selected_variables, True)
+            RooArgSet.set_constant_state(selected_variables, True)
                     
         self.create_minimizer()
+        
         status = 0
-        attached_set = self.nll.getVariables()
-        perform_minimization = any(not attached.isConstant() for attached in attached_set)
-
+        nll_variables = self.nll.getVariables()
+        perform_minimization = RooArgSet.select_by_constant_state(nll_variables, False)
         if not perform_minimization:
             self.stdout.info('ExtendedMinimizer::minimize("{}") no floating parameters found'
-                         '-- skipping minimization'.format(self.name))
+                             '-- skipping minimization'.format(self.name))
         else:
-            status = self.robust_minimize()
+            status = self._run_minimize_step()
 
         # Evaluate errors with improve
         if self.config['improve']:
@@ -369,15 +457,7 @@ class ExtendedMinimizer(AbstractObject):
         # Evaluate errors with Hesse
         if self.config['hesse']:
             self.minimizer.hesse()
-        
-        # Obtain Hessian matrix either from patched Minuit or after inversion
-        # TMatrixDSym G = Minuit2::MnHesse::lastHessian();
-        last_fit = self.minimizer.lastMinuitFit()
-        if last_fit:
-            self.Hessian_matrix = last_fit.covarianceMatrix().Invert()
-        else:
-            self.Hessian_matrix = None
-        
+
         # Eigenvalue and eigenvector analysis
         if self.config['eigen']:
             self.eigen_analysis()
@@ -391,66 +471,38 @@ class ExtendedMinimizer(AbstractObject):
         
         # post-processing
         if self.config['check_boundary']:
-            nll_params = self.nll.getParameters(self.data.get())
-            ROOT.RooStats.RemoveConstantParameters(nll_params)
-            nll_params = RooArgSet.select_by_class(nll_params, 'RooRealVar')
-            boundary_params = RooArgSet.get_boundary_parameters(nll_params)
-            if boundary_params:
-                self.stdout.warning('Found parameters near boundary (within 1 sigma) after fit')
-                for param in boundary_params:
-                    self.stdout.warning(f'Parameter = {param.GetName()}, Value = {param.getVal()}, '
-                                        f'RangeLo = {param.getMin()}, RangeHi = {param.getMax()}, '
-                                        f'ErrorLo = {param.getErrorLo()}, ErrorHi = {param.getErrorHi}')
+            self.check_param_boundary()
         
         self.min_nll = self.nll.getVal()
         
         if self.config['scan']:
             self.find_sigma()
 
-        if self.config['save']:
-            data_name = self.data.GetName()
-            save_name = "fitresult_{}_{}".format(self.name, data_name)
-            save_title = "Result of fit of p.d.f. {} to dataset {}".format(self.name, data_name)
-            self.stdout.info('ExtendedMinimizer::minimize("{}") saving results as {}'.format(self.name, save_name))
-            self.fit_result = self.minimizer.save(save_name, save_title)
-            
         # if the 'scan' option is used, minimizer will get deleted before this line
-        elif self.minimizer is not None:
-            self.fit_result = self.minimizer.save()
-
+        if self.minimizer is not None:
+            self.save_fit_result(named=self.config['save'])
+            
         if self.cond_set:
             nll_variables = self.nll.getVariables()
             selected_variables = nll_variables.selectCommon(self.cond_set)
             selected_variables.assign(self.cond_set)
 
+        # dispose of minimizer
         if not self.config['reuse_minimizer']:
             self.minimizer = None
             
         self.status = status
         return status
     
-    def eigen_analysis(self):
-        if not isinstance(self.Hessian_matrix, ROOT.TMatrixDSym):
-            raise ValueError('invalid Hessian matrix')
-        n = self.Hessian_matrix.GetNrows()
+    def _run_minimize_step(self):
+        do_multiple_minimize = self.do_multiple_minimize()
+        if not do_multiple_minimize:
+            status = self.robust_minimize()
+        else:
+            status = 0
         
-        # construct reduced Hessian matrix
-        Gred = ROOT.TMatrixDSym(n)
-        for i in range(n):
-            for j in range(n):
-                norm = math.sqrt(self.Hessian_matrix(i, i)*self.Hessian_matrix(j, j))
-                Gred[i][j] = self.Hessian_matrix(i, j)/norm
-        
-        # perform eigenvalue analysis using ROOT standard tools
-        Geigen = ROOT.TMatrixDSymEigen(Gred)
-        
-        self.eigen_values = Geigen.GetEigenValues()
-        self.eigen_vectors = Geigen.GetEigenVectors()
-        
-        # simple printing of eigenvalues and eigenvectors
-        self.eigen_values.Print()
-        self.eigen_vectors.Print()
-    
+        return status
+            
     def robust_minimize(self):
 
         strategy = self.config['strategy']
@@ -459,14 +511,17 @@ class ExtendedMinimizer(AbstractObject):
         minimizer_algo = self.config['minimizer_algo']
 
         status = self.minimizer.minimize(minimizer_type, minimizer_algo)
-        while ((status != 0) and (status!=1) and (retry>0)):
-            if (strategy < 2):
+        # repeat if fit failed or poi(s) at boundary
+        expanded_pois = self.expand_poi_bounds()
+        while ((((status != 0) and (status != 1)) or expanded_pois) and (retry > 0)):
+            if (not expanded_pois) and (strategy < 2):
                 strategy += 1
             retry -= 1
             self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}. '
                               f'Retrying with strategy {strategy}')
             self.minimizer.setStrategy(strategy)
             status = self.minimizer.minimize(minimizer_type, minimizer_algo)
+            expanded_pois = self.expand_poi_bounds()
         
         if status not in [0, 1]:
             self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}')
@@ -797,3 +852,37 @@ class ExtendedMinimizer(AbstractObject):
         g_interpolated.SetMarkerStyle(20)
         
         return (g, g_interpolated)
+
+    def eigen_analysis(self):
+        if not self.minimizer:
+            self.stdout.warning('Failed to get Hessian matrix: minimizer not set')
+            return None
+        # Obtain Hessian matrix either from patched Minuit or after inversion
+        # TMatrixDSym G = Minuit2::MnHesse::lastHessian();
+        last_fit = self.minimizer.lastMinuitFit()
+        if not last_fit:
+            self.stdout.warning('Failed to get Hessian matrix: no fit performed')
+            return None
+        
+        self.Hessian_matrix = last_fit.covarianceMatrix().Invert()
+            
+        if not isinstance(self.Hessian_matrix, ROOT.TMatrixDSym):
+            raise ValueError('invalid Hessian matrix')
+        n = self.Hessian_matrix.GetNrows()
+        
+        # construct reduced Hessian matrix
+        Gred = ROOT.TMatrixDSym(n)
+        for i in range(n):
+            for j in range(n):
+                norm = math.sqrt(self.Hessian_matrix(i, i)*self.Hessian_matrix(j, j))
+                Gred[i][j] = self.Hessian_matrix(i, j)/norm
+        
+        # perform eigenvalue analysis using ROOT standard tools
+        Geigen = ROOT.TMatrixDSymEigen(Gred)
+        
+        self.eigen_values = Geigen.GetEigenValues()
+        self.eigen_vectors = Geigen.GetEigenVectors()
+        
+        # simple printing of eigenvalues and eigenvectors
+        self.eigen_values.Print()
+        self.eigen_vectors.Print()

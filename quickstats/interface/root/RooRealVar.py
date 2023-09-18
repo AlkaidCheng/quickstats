@@ -5,6 +5,8 @@ from quickstats import semistaticmethod
 from quickstats.maths.numerics import get_proper_ranges
 from quickstats.interface.root import TArrayData
 
+import cppyy
+
 class RooRealVar:
     
     @property
@@ -162,5 +164,16 @@ class RooRealVar:
     
     @staticmethod
     def at_boundary(obj:"ROOT.RooRealVar"):
-        import cppyy
         return cppyy.gbl.RFUtils.ParameterAtBoundary(obj)
+    
+    @staticmethod
+    def close_to_min(obj:"ROOT.RooRealVar", threshold:float=0.1):
+        return cppyy.gbl.RFUtils.ParameterCloseToMin(obj, threshold)
+
+    @staticmethod
+    def close_to_min(obj:"ROOT.RooRealVar", threshold:float=0.1):
+        return cppyy.gbl.RFUtils.ParameterCloseToMax(obj, threshold)
+    
+    @staticmethod
+    def close_to_boundary(obj:"ROOT.RooRealVar", threshold:float=0.1):
+        return cppyy.gbl.RFUtils.ParameterCloseToBoundary(obj, threshold)

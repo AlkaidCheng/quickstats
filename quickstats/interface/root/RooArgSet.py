@@ -35,3 +35,33 @@ class RooArgSet:
     
     def set_constant_state(argset:"ROOT.RooArgSet", value:bool=True):
         argset.setAttribAll('Constant', value)
+        
+    def select_by_constant_state(argset:"ROOT.RooArgSet", value:bool=True):
+        argset.selectByAttrib('Constant', value)
+         
+    def get_parameters_close_to_min(argset:"ROOT.RooArgSet", threshold:float=0.1):
+        return cppyy.gbl.RFUtils.GetParametersCloseToMin(argset, threshold)
+    
+    def get_parameters_close_to_max(argset:"ROOT.RooArgSet", threshold:float=0.1):
+        return cppyy.gbl.RFUtils.GetParametersCloseToMax(argset, threshold)
+    
+    def get_parameters_close_to_boundary(argset:"ROOT.RooArgSet", threshold:float=0.1):
+        return cppyy.gbl.RFUtils.GetParametersCloseToBoundary(argset, threshold)
+    
+    def expand_parameters_range(argset:"ROOT.RooArgSet", threshold:float=0.1,
+                                expand_min:bool=True, expand_max:bool=True,
+                                orig_argset_at_min:Optional["ROOT.RooArgSet"]=None,
+                                new_argset_at_min:Optional["ROOT.RooArgSet"]=None,
+                                orig_argset_at_max:Optional["ROOT.RooArgSet"]=None,
+                                new_argset_at_max:Optional["ROOT.RooArgSet"]=None,):
+        orig_argset_at_min = 0 if orig_argset_at_min is None else orig_argset_at_min
+        new_argset_at_min = 0 if new_argset_at_min is None else new_argset_at_min
+        orig_argset_at_max = 0 if orig_argset_at_max is None else orig_argset_at_max
+        new_argset_at_max = 0 if new_argset_at_max is None else new_argset_at_max
+        return cppyy.gbl.RFUtils.ExpandParametersRange(argset, threshold,
+                                                       expand_min, expand_max,
+                                                       orig_argset_at_min,
+                                                       new_argset_at_min,
+                                                       orig_argset_at_max,
+                                                       new_argset_at_max)
+        

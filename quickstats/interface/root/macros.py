@@ -474,6 +474,75 @@ ROOT_MACROS = \
             return result;
         }
         
+        bool ParameterCloseToMin(RooRealVar* param, float threshold=0.1){
+            if ((!param->hasMin()) || (!param->hasMax()))
+                return false;
+            return param->getVal() < ((1. - threshold) * param->getMin() + threshold * param->getMax());
+        }
+        
+        bool ParameterCloseToMax(RooRealVar* param, float threshold=0.1){
+            if ((!param->hasMin()) || (!param->hasMax()))
+                return false;
+            return param->getVal() > ((1. - threshold) * param->getMax() + threshold * param->getMin());
+        }
+        
+        bool ParameterCloseToBoundary(RooRealVar* param, float threshold=0.1){
+            return ParameterCloseToMin(param, threshold) || ParameterCloseToMax(param, threshold);
+        }
+        
+        RooArgSet GetParametersCloseToMin(RooArgSet* args, float threshold=0.1){
+            RooArgSet result;
+            for (auto const *arg: *args)
+                if (ParameterCloseToMin((RooRealVar*)arg), threshold)
+                    result.add(*arg);
+            return result;
+        }
+        
+        RooArgSet GetParametersCloseToMax(RooArgSet* args, float threshold=0.1){
+            RooArgSet result;
+            for (auto const *arg: *args)
+                if (ParameterCloseToMax((RooRealVar*)arg), threshold)
+                    result.add(*arg);
+            return result;
+        }
+        
+        RooArgSet GetParametersCloseToBoundary(RooArgSet* args, float threshold=0.1){
+            RooArgSet result;
+            for (auto const *arg: *args)
+                if (ParameterCloseToBoundary((RooRealVar*)arg), threshold)
+                    result.add(*arg);
+            return result;
+        }
+        
+        void ExpandParametersRange(RooArgSet* args, float threshold=0.1,
+                                   bool expand_min=true, bool expand_max=true,
+                                   RooArgSet* outOrigArgsAtMin=nullptr,
+                                   RooArgSet* outNewArgsAtMin=nullptr,
+                                   RooArgSet* outOrigArgsAtMax=nullptr,
+                                   RooArgSet* outNewArgsAtMax=nullptr){
+            for (auto *arg: *args){
+                RooRealVar* param = dynamic_cast<RooRealVar*>(arg);
+                if (!param)
+                    continue;
+                if (expand_min && ParameterCloseToMin(param, threshold)){
+                    const double val = param->getVal();
+                    if (outOrigArgsAtMin != nullptr)
+                        outOrigArgsAtMin->add(*(RooRealVar*)param->Clone());
+                    param->setMin(val - (param->getMax() - val));
+                    if (outNewArgsAtMin != nullptr)
+                        outNewArgsAtMin->add(*(RooRealVar*)param->Clone());
+                }
+                else if (expand_max && ParameterCloseToMax(param, threshold)){
+                    const double val = param->getVal();
+                    if (outOrigArgsAtMax != nullptr)
+                        outOrigArgsAtMax->add(*(RooRealVar*)param->Clone());
+                    param->setMax(val + (val - param->getMin()));
+                    if (outNewArgsAtMax != nullptr)
+                        outNewArgsAtMax->add(*(RooRealVar*)param->Clone());
+                }
+            }
+        }
+        
         bool ParameterAtBoundary(RooRealVar* param, float nsigma=1.0){
             const double value = param->getVal();
             return ((value - param->getMin()) < nsigma * -1. * param->getErrorLo()) ||

@@ -37,7 +37,7 @@ class RooArgSet:
         argset.setAttribAll('Constant', value)
         
     def select_by_constant_state(argset:"ROOT.RooArgSet", value:bool=True):
-        argset.selectByAttrib('Constant', value)
+        return argset.selectByAttrib('Constant', value)
          
     def get_parameters_close_to_min(argset:"ROOT.RooArgSet", threshold:float=0.1):
         return cppyy.gbl.RFUtils.GetParametersCloseToMin(argset, threshold)

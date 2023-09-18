@@ -445,10 +445,10 @@ class ExtendedMinimizer(AbstractObject):
         nll_variables = self.nll.getVariables()
         perform_minimization = RooArgSet.select_by_constant_state(nll_variables, False)
         if not perform_minimization:
-            self.stdout.info('ExtendedMinimizer::minimize("{}") no floating parameters found'
+            self.stdout.info('ExtendedMinimizer::minimize("{}") no floating parameters found '
                              '-- skipping minimization'.format(self.name))
         else:
-            status = self._run_minimize_step()
+            status = self.robust_minimize()
 
         # Evaluate errors with improve
         if self.config['improve']:
@@ -512,16 +512,18 @@ class ExtendedMinimizer(AbstractObject):
 
         status = self.minimizer.minimize(minimizer_type, minimizer_algo)
         # repeat if fit failed or poi(s) at boundary
-        expanded_pois = self.expand_poi_bounds()
-        while ((((status != 0) and (status != 1)) or expanded_pois) and (retry > 0)):
-            if (not expanded_pois) and (strategy < 2):
+        #expanded_pois = self.expand_poi_bounds()
+        #while ((((status != 0) and (status != 1)) or expanded_pois) and (retry > 0)):
+        while (((status != 0) and (status != 1)) and (retry > 0)):
+            #if (not expanded_pois) and (strategy < 2):
+            if (strategy < 2):
                 strategy += 1
             retry -= 1
             self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}. '
                               f'Retrying with strategy {strategy}')
             self.minimizer.setStrategy(strategy)
             status = self.minimizer.minimize(minimizer_type, minimizer_algo)
-            expanded_pois = self.expand_poi_bounds()
+            #expanded_pois = self.expand_poi_bounds()
         
         if status not in [0, 1]:
             self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}')

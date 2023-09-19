@@ -355,7 +355,7 @@ class ExtendedMinimizer(AbstractObject):
         
     def expand_poi_bounds(self, threshold:float=0.1):
         if (not self.auto_bounds_pois) and (not self.max_bounds_pois):
-            return True
+            return False
         expanded_bounds = False
         for bound_type, pois in [('max', self.max_bounds_pois),
                                  ('both', self.auto_bounds_pois)]:

@@ -214,11 +214,12 @@ class RooAbsPdf(AbstractObject):
                                       ROOT.RooFit.WeightVar(weight_var))
         return asimov_data
     
+    # has precision issue since the histograms are always of type "float"
     @semistaticmethod
-    def _get_histo_values(self, pdf:"RooAbsPdf",
-                          obs_x:"ROOT.RooRealVar",
-                          obs_y:Optional["ROOT.RooRealVar"]=None,
-                          obs_z:Optional["ROOT.RooRealVar"]=None):
+    def _get_histo_values_old(self, pdf:"ROOT.RooAbsPdf",
+                              obs_x:"ROOT.RooRealVar",
+                              obs_y:Optional["ROOT.RooRealVar"]=None,
+                              obs_z:Optional["ROOT.RooRealVar"]=None):
         import ROOT
         var_y = ROOT.RooFit.YVar(obs_y) if obs_y is not None else ROOT.RooCmdArg.none()
         var_z = ROOT.RooFit.ZVar(obs_z) if obs_z is not None else ROOT.RooCmdArg.none()
@@ -227,16 +228,36 @@ class RooAbsPdf(AbstractObject):
         if ndim == 1:
             result = TH1.GetBinContentArray(rhist).flatten()
         elif ndim == 2:
-            result = TH2.GetBinContentArray(rhist).flatten()
+            result = TH2.GetBinContentArray(rhist).flatten()          
         elif ndim == 3:
-            result = TH3.GetBinContentArray(rhist).flatten()
+            result = TH3.GetBinContentArray(rhist).flatten()         
+        else:
+            raise RuntimeError('histogram dimension must be 1, 2 or 3')
+        rhist.Delete()
+        return result
+                                    
+    @semistaticmethod
+    def _get_histo_values(self, pdf:"ROOT.RooAbsPdf", observables:"ROOT.RooRealVar"):
+        rhist = self.create_histogram(f'{uuid.uuid4().hex}', observables, 'double')
+        if pdf.canBeExtended():
+            scale_factor = pdf.expectedEvents(observables)
+        else:
+            scale_factor = 1.0
+        pdf.fillHistogram(rhist, observables, scale_factor, 0, False)
+        ndim = rhist.GetDimension()
+        if ndim == 1:
+            result = TH1.GetBinContentArray(rhist).flatten()
+        elif ndim == 2:
+            result = TH2.GetBinContentArray(rhist).flatten()          
+        elif ndim == 3:
+            result = TH3.GetBinContentArray(rhist).flatten()         
         else:
             raise RuntimeError('histogram dimension must be 1, 2 or 3')
         rhist.Delete()
         return result
     
     @semistaticmethod
-    def get_asimov_dataset(self, pdf:"RooAbsPdf",
+    def get_asimov_dataset(self, pdf:"ROOT.RooAbsPdf",
                            observables:"ROOT.RooArgSet",
                            weight_name:Optional[str]="weight",
                            dataset_name:Optional[str]="asimovData",
@@ -269,7 +290,7 @@ class RooAbsPdf(AbstractObject):
         nobs = len(bin_centers)
         # use histogram method for low dimensions
         if nobs in [1, 2, 3]:
-            pdf_values = self._get_histo_values(pdf, *list(pdf_observables))
+            pdf_values = self._get_histo_values(pdf, pdf_observables)
         else:
             ds = RooDataSet.from_numpy(np_ds, pdf_observables)
             pdf_values = ROOT.RFUtils.GetPdfValuesAcrossObsDataset(pdf, ds, True)
@@ -348,3 +369,62 @@ class RooAbsPdf(AbstractObject):
             pdf_title = pdf.GetTitle()
         new_pdf = ROOT.RooProdPdf(pdf_name, pdf_title, base_components)
         return new_pdf
+    
+    @semistaticmethod
+    def create_histogram(self, name:str, observables:"ROOT.RooArgSet", dtype:str="double"):
+        ndim = len(observables)
+        if (ndim < 1) or (ndim > 3):
+            raise ValueError('dimension not supported')
+        binnings = [observable.getBinning() for observable in observables]
+        if dtype not in ["float", "double"]:
+            raise RuntimeError('dtype must be "float" or "double"')
+        import ROOT
+        if ndim == 1:
+            cls = ROOT.TH1D if dtype == "double" else ROOT.TH1F
+            if binnings[0].isUniform():
+                histogram = cls(name, name,
+                                binnings[0].numBins(),
+                                binnings[0].lowBound(),
+                                binnings[0].highBound())
+            else:
+                histogram = cls(name, name,
+                                observables[0].numBins(),
+                                observables[0].array())
+        elif ndim == 2:
+            cls = ROOT.TH2D if dtype == "double" else ROOT.TH2F
+            if (binnings[0].isUniform() and binnings[1].isUniform()):
+                histogram = cls(name, name,
+                                binnings[0].numBins(),
+                                binnings[0].lowBound(),
+                                binnings[0].highBound(),
+                                binnings[1].numBins(),
+                                binnings[1].lowBound(),
+                                binnings[1].highBound())
+            else:
+                histogram = cls(name, name,
+                                binnings[0].numBins(),
+                                binnings[0].array(),
+                                binnings[1].numBins(),
+                                binnings[1].array())
+        else:
+            cls = ROOT.TH3D if dtype == "double" else ROOT.TH3F
+            if (binnings[0].isUniform() and binnings[1].isUniform() and binnings[2].isUniform()):
+                histogram = cls(name, name,
+                                binnings[0].numBins(),
+                                binnings[0].lowBound(),
+                                binnings[0].highBound(),
+                                binnings[1].numBins(),
+                                binnings[1].lowBound(),
+                                binnings[1].highBound(),
+                                binnings[2].numBins(),
+                                binnings[2].lowBound(),
+                                binnings[2].highBound())
+            else:
+                histogram = cls(name, name,
+                                binnings[0].numBins(),
+                                binnings[0].array(),
+                                binnings[1].numBins(),
+                                binnings[1].array(),
+                                binnings[2].numBins(),
+                                binnings[2].array())
+        return histogram        

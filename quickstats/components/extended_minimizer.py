@@ -421,7 +421,7 @@ class ExtendedMinimizer(AbstractObject):
             self.fit_result = self.minimizer.save()
             
     def do_multiple_minimize(self):
-        if (not self.has_discrete_nuisance) or (not self.config['do_discrete_iteration']):
+        if (not self.has_discrete_nuisance()) or (not self.config['do_discrete_iteration']):
             return False
         return True
     
@@ -448,7 +448,7 @@ class ExtendedMinimizer(AbstractObject):
             self.stdout.info('ExtendedMinimizer::minimize("{}") no floating parameters found '
                              '-- skipping minimization'.format(self.name))
         else:
-            status = self.robust_minimize()
+            status = self._run_minimize_step()
 
         # Evaluate errors with improve
         if self.config['improve']:
@@ -500,7 +500,6 @@ class ExtendedMinimizer(AbstractObject):
             status = self.robust_minimize()
         else:
             status = 0
-        
         return status
             
     def robust_minimize(self):
@@ -512,10 +511,9 @@ class ExtendedMinimizer(AbstractObject):
 
         status = self.minimizer.minimize(minimizer_type, minimizer_algo)
         # repeat if fit failed or poi(s) at boundary
-        #expanded_pois = self.expand_poi_bounds()
-        #while ((((status != 0) and (status != 1)) or expanded_pois) and (retry > 0)):
-        while (((status != 0) and (status != 1)) and (retry > 0)):
-            #if (not expanded_pois) and (strategy < 2):
+        expanded_pois = self.expand_poi_bounds()
+        while ((((status != 0) and (status != 1)) or expanded_pois) and (retry > 0)):
+            if (not expanded_pois) and (strategy < 2):
             if (strategy < 2):
                 strategy += 1
             retry -= 1
@@ -523,7 +521,7 @@ class ExtendedMinimizer(AbstractObject):
                               f'Retrying with strategy {strategy}')
             self.minimizer.setStrategy(strategy)
             status = self.minimizer.minimize(minimizer_type, minimizer_algo)
-            #expanded_pois = self.expand_poi_bounds()
+            expanded_pois = self.expand_poi_bounds()
         
         if status not in [0, 1]:
             self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}')

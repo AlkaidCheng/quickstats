@@ -514,7 +514,6 @@ class ExtendedMinimizer(AbstractObject):
         expanded_pois = self.expand_poi_bounds()
         while ((((status != 0) and (status != 1)) or expanded_pois) and (retry > 0)):
             if (not expanded_pois) and (strategy < 2):
-            if (strategy < 2):
                 strategy += 1
             retry -= 1
             self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}. '

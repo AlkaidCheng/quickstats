@@ -78,15 +78,11 @@ class ExtendedModel(AbstractObject):
                  data_name:Optional[str]="combData", snapshot_name:Optional[Union[List[str], str]]=None,
                  binned_likelihood:bool=True, tag_as_measurement:Optional[str]=None,
                  fix_cache:bool=True, fix_multi:bool=True, interpolation_code:int=-1,
-                 discrete_nuisance:bool=True, load_extension:bool=True, minimizer_cls=None,
+                 discrete_nuisance:bool=True, load_extension:bool=True, minimizer=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
-        super().__init__(verbosity=verbosity)
-        self.last_fit_status = None
+        super().__init__(verbosity=verbosity)        
         
-        if minimizer_cls is None:
-            self.minimizer_cls = ExtendedMinimizer
-        else:
-            self.minimizer_cls = minimizer_cls
+        self.set_minimizer(minimizer)
             
         config = {
             'filename': filename,
@@ -149,6 +145,9 @@ class ExtendedModel(AbstractObject):
     @property
     def floating_auxiliary_variables(self):
         return self._floating_auxiliary_variables
+    @property
+    def minimizer(self):
+        return self._minimizer
     
     @semistaticmethod
     def load_extension(self):
@@ -384,9 +383,14 @@ class ExtendedModel(AbstractObject):
         self._observables         = observables
         self._category            = category
         self._floating_auxiliary_variables = None
+
+        self.last_fit_status = None
         
         RooMsgService.remove_topics()
         return None
+
+    def set_minimizer(self, minimizer:Optional["ExtendedMinimizer"]=None):
+        self._minimizer = minimizer
                 
     def set_parameters(self, param_setup: Optional[Union[str, Sequence, Dict]] = None,
                        params: Optional["ROOT.RooArgSet"] = None,
@@ -1059,24 +1063,30 @@ class ExtendedModel(AbstractObject):
         if do_fit:
             if dataset is None:
                 dataset = self.data
-            minimizer = self.minimizer_cls("Minimizer", self.pdf, dataset, workspace=self.workspace)
-            if minimizer_options is None:
-                minimizer_options = combine_dict(minimizer._DEFAULT_MINIMIZER_OPTION_)
-            if nll_options is None:
-                nll_options = combine_dict(minimizer._DEFAULT_NLL_OPTION_)
-            minimizer.configure(**minimizer_options)
-            if constraint_option == 0:
-                pass
-            elif constraint_option == 1:
-                self.set_constrained_nuisance_parameters_to_nominal()
+            # create new instance of minimizer
+            if self.minimizer is None:
+                minimizer = self.minimizer_cls("Minimizer", self.pdf, dataset, workspace=self.workspace)
+                if minimizer_options is None:
+                    minimizer_options = combine_dict(minimizer._DEFAULT_MINIMIZER_OPTION_)
+                if nll_options is None:
+                    nll_options = combine_dict(minimizer._DEFAULT_NLL_OPTION_)
+                minimizer.configure(**minimizer_options)
+                if constraint_option == 0:
+                    pass
+                elif constraint_option == 1:
+                    self.set_constrained_nuisance_parameters_to_nominal()
+                else:
+                    raise ValueError(f"unsupported constraint option: {constraint_option}")
+                if isinstance(nll_options, dict):
+                    minimizer.configure_nll(**nll_options)
+                elif isinstance(nll_options, list):
+                    minimizer.set_nll_commands(nll_options)
+                else:
+                    raise ValueError(f"unsupported nll options format")
             else:
-                raise ValueError(f"unsupported constraint option: {constraint_option}")
-            if isinstance(nll_options, dict):
-                minimizer.configure_nll(**nll_options)
-            elif isinstance(nll_options, list):
-                minimizer.set_nll_commands(nll_options)
-            else:
-                raise ValueError(f"unsupported nll options format")
+                self.minimizer.set_pdf(self.pdf)
+                self.minimizer.set_data(dataset)
+                minimizer = self.minimizer
                 
             if poi_set is not None:
                 uncond_fit = poi_profile is None

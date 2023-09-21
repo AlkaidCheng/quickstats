@@ -1,5 +1,6 @@
 from typing import Optional, Callable
 import re
+import ast
 
 def split_lines(s: str, comment_string: Optional[str] = "#", remove_blank: bool = True,
                 with_line_number: bool = False, keepends: bool = False):
@@ -126,3 +127,40 @@ def remove_neg_zero(s:str):
         # outputs: "The temperature is 0.000 degrees."
     """
     return neg_zero_regex.sub(r'\1', s)
+
+
+def parse_as_dict(s:str, item_sep:str=',', key_value_sep:str='='):
+    """
+    Parse a string into a dictionary based on given item and key-value separators.
+
+    Parameters
+    ----------
+    s : str
+        The input string to be parsed into a dictionary.
+    item_sep : (optional) str, default = ','
+        The separator between items
+    key_value_sep : (optional) str, default = '='
+        The separator between keys and values
+
+    Returns
+    -------
+    dict
+        A dictionary containing the parsed key-value pairs.
+
+    Examples
+    --------
+    >>> parse_as_dict("name='John',age=25")
+    {'name': 'John', 'age': 25}
+    """
+    tokens = split_str(s, sep=item_sep, strip=True, remove_empty=True)
+    result = {}
+    for token in tokens:
+        subtokens = split_str(token, sep=key_value_sep, strip=True)
+        if len(subtokens) != 2:
+            raise ValueError(f'invalid key-value format: {token}')
+        key, value = subtokens
+        if key in result:
+            raise RuntimeError(f'multiple values specified for the key "{key}"')
+        result[key] = ast.literal_eval(value)
+    return result
+    

@@ -12,7 +12,7 @@ import collections.abc
 
 import numpy as np
 
-from .string_utils import split_str
+from .string_utils import split_str, parse_as_dict
 
 def timely_info(green_text, normal_text, adjust=40):
     print(datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'), '\033[92m[INFO]\033[0m', '\033[92m{}\033[0m'.format(green_text).rjust(40, ' '), normal_text)
@@ -387,3 +387,21 @@ def filter_dataframe_by_index_values(df, index_values:Union[Tuple[List], List],
     for values, level in zip(index_values, index_levels):
         df = df.loc[df.index.get_level_values(level).isin(values)]
     return df
+
+def parse_config_dict(expr:Optional[Union[str, Dict]]=None):
+    if expr is None:
+        return {}
+    if isinstance(expr, str):
+        return parse_as_dict(expr)
+    if isinstance(expr, dict):
+        return expr
+    raise ValueError(f'expr of type "{type(expr)}" is not convertible to a config dict')
+
+def update_config_dict(orig_dict, new_dict, allow_overlap_keys:bool=True):
+    orig_dict = parse_config_dict(orig_dict)
+    new_dict = parse_config_dict(new_dict)
+    if not allow_overlap_keys:
+        overlap_keys = list(set(orig_dict.keys()) & set(new_dict.keys()))
+        if overlap_keys:
+            raise RuntimeError(f'found overlap keys between two config dict: {", ".join(overlap_keys)}')
+    return combine_dict(orig_dict, new_dict)

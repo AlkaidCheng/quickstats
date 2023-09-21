@@ -79,9 +79,10 @@ class AsymptoticCLs(AnalysisObject):
             'batch_mode': batch_mode,
             'int_bin_precision': int_bin_precision,
             'preset_param': True,
-            'verbosity': verbosity
+            'verbosity': verbosity,
+            **kwargs
         }
-        super().__init__(**config)
+        self._inherit_init(super().__init__, **config)
         self.do_blind = do_blind
         self.CL = CL
         self.precision = precision
@@ -138,14 +139,6 @@ class AsymptoticCLs(AnalysisObject):
                     self.stdout.info('Loaded extension module "AsymptoticCLsTool"')
         except Exception as e:
             print(e)
-            
-    def set_poi(self, poi_name:Optional[str]=None):
-        if poi_name is None:
-            self.poi = self.model.pois.first()
-            self.stdout.info('POI name not given. Set to first poi "{}" by default.'.format(self.poi.GetName()))
-        else:
-            self.poi = self.model.get_poi(poi_name)
-            self.stdout.info('POI set to "{}"'.format(poi_name))
         
     def set_poi_value(self, val:float):
         if math.isnan(val):

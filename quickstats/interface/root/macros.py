@@ -588,6 +588,23 @@ ROOT_MACROS = \
                     result.add(*arg);
             return result;
         }
+
+        template<typename T>
+        int SetCategoryIndices(RooArgList* cats, std::vector<T> *indices){
+            int changedIndex = -1;
+            if (cats->size() != indices->size())
+                throw std::runtime_error("category index size mismatch");
+            for (size_t i = 0; i < indices->size(); ++i){
+                RooCategory* cat = dynamic_cast<RooCategory*>(cats->at(i));
+                if (!cat)
+                    throw std::runtime_error("encountered non-RooCategory instance");
+                if (cat->getIndex() != indices->at(i)){
+                    changedIndex = i;
+                    cat->setIndex(indices->at(i));
+                }
+            }
+            return changedIndex;
+        }        
         
         #if ROOT_VERSION_CODE >= ROOT_VERSION(6,26,0)
         #endif

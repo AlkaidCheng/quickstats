@@ -5,6 +5,7 @@ import numpy as np
 import cppyy
 
 from quickstats import semistaticmethod
+from quickstats.interface.cppyy.vectorize import as_vector
 
 class RooArgSet:
     
@@ -64,4 +65,5 @@ class RooArgSet:
                                                        new_argset_at_min,
                                                        orig_argset_at_max,
                                                        new_argset_at_max)
-        
+    def set_category_indices(argset:"ROOT.RooArgSet", indices:np.ndarray):
+        return cppyy.gbl.RFUtils.SetCategoryIndices(argset, as_vector(indices))

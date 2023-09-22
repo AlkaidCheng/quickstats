@@ -2,7 +2,11 @@ import os
 import json
 import click
 
-@click.command(name='likelihood_fit')
+from .core import cli
+
+__all__ = ['likelihood_fit', 'likelihood_scan']
+
+@cli.command(name='likelihood_fit')
 @click.option('-i', '--input_file', "filename", required=True, 
               help='Path to the input workspace file.')
 @click.option('-o', '--outname', default='fit_result.json', show_default=True,
@@ -20,10 +24,10 @@ import click
               'their initial values. Should be used together with --save_ws.')
 @click.option('--rebuild/--no-rebuild', default=True, show_default=True,
               help='Save fitted workspace by rebuilding it. Should be used together with --save_ws.')
-@click.option('--outdir', default="pulls", show_default=True,
-              help='Output directory for pulls output.')
 @click.option('--export_as_np_pulls/--skip_export_as_np_pulls', default=False, show_default=True,
               help='Export (constrained) NP results for pulls plot.')
+@click.option('--outdir', default="pulls", show_default=True,
+              help='Output directory for pulls output.')
 @click.option('-w', '--workspace', 'ws_name', default=None, show_default=True,
               help='Name of workspace. Auto-detect by default.')
 @click.option('-m', '--model_config', 'mc_name', default=None, show_default=True,
@@ -31,54 +35,50 @@ import click
 @click.option('-d', '--data', 'data_name', default='combData', show_default=True,
               help='Name of dataset.')
 @click.option('-s', '--snapshot', 'snapshot_name', default=None, show_default=True,
-              help='Name of initial snapshot')
+              help='Name of initial snapshot.')
 @click.option('-r', '--profile', 'profile_param', default="", show_default=True,
-              help='Parameters to profile')
+              help='Parameters to profile.')
 @click.option('-f', '--fix', 'fix_param', default="", show_default=True,
-              help='Parameters to fix')
+              help='Parameters to fix.')
 @click.option('--pois', default="", show_default=True,
               help='Define the set of POIs (separated by commas) set for calculating Minos errors.')
 @click.option('--constrain/--no-constrain', 'constrain_nuis', default=True, show_default=True,
-              help='Use constrained NLL (i.e. include systematics)')
-@click.option('-t', '--minimizer_type', default="Minuit2", show_default=True,
-              help='Minimizer type')
-@click.option('-a', '--minimizer_algo', default="Migrad", show_default=True,
-              help='Minimizer algorithm')
-@click.option('-c', '--num_cpu', type=int, default=1, show_default=True,
-              help='Number of CPUs to use per parameter')
-@click.option('-e', '--eps', type=float, default=1.0, show_default=True,
-              help='Convergence criterium')
-@click.option('--retry', type=int, default=0, show_default=True,
-              help='Maximum number of retries upon a failed fit')
-@click.option('--strategy', type=int, default=1, show_default=True,
-              help='Default minimization strategy')
-@click.option('--hesse/--no-hesse', default=False, show_default=True,
-              help='Evaluate errors using Hesse.')
-@click.option('--improve', type=int, default=0, show_default=True,
-              help='Execute improve after each minimization')
-@click.option('--minimizer_offset', type=int, default=1, show_default=True,
-              help='Enable minimizer offsetting')
+              help='Use constrained NLL (i.e. include systematics).')
 @click.option('--minos/--no-minos', default=False, show_default=True,
               help='Evaluate errors using Minos.')
-@click.option('--print_level', type=int, default=-1, show_default=True,
-              help='Minimizer print level')
-@click.option('--fix-cache/--no-fix-cache', default=True, show_default=True,
-              help='Fix StarMomentMorph cache')
-@click.option('--fix-multi/--no-fix-cache',  default=True, show_default=True,
-              help='Fix MultiPdf level 2')
-@click.option('--max_calls', type=int, default=-1, show_default=True,
-              help='Maximum number of function calls')
-@click.option('--max_iters', type=int, default=-1, show_default=True,
-              help='Maximum number of Minuit iterations')
+@click.option('-t', '--minimizer_type', default="Minuit2", show_default=True,
+              help='Minimizer type.')
+@click.option('-a', '--minimizer_algo', default="Migrad", show_default=True,
+              help='Minimizer algorithm.')
+@click.option('--strategy', type=int, default=1, show_default=True,
+              help='Default minimization strategy.')
+@click.option('-e', '--eps', type=float, default=1.0, show_default=True,
+              help='Minimization convergence criterium.')
+@click.option('--retry', type=int, default=1, show_default=True,
+              help='Maximum number of retries upon a failed fit.')
 @click.option('--optimize', type=int, default=2, show_default=True,
-              help='Optimize constant terms')
+              help='Optimize constant terms.')
+@click.option('--minimizer_offset', type=int, default=1, show_default=True,
+              help='Enable minimizer offsetting.')
 @click.option('--offset/--no-offset', default=True, show_default=True,
-              help='Offset likelihood')
+              help='Offset likelihood.')
+@click.option('--binned/--unbinned', 'binned_likelihood', default=True, show_default=True,
+              help='Activate binned likelihood for RooRealSumPdf.')
+@click.option('--print_level', type=int, default=-1, show_default=True,
+              help='Minimizer print level.')
+@click.option('-c', '--num_cpu', type=int, default=1, show_default=True,
+              help='Number of CPUs to use during minimization.')
 @click.option('--batch_mode/--no-batch', default=False, show_default=True,
-              help='Batch mode when evaluating likelihood')
+              help='Batch mode when evaluating likelihood.')
 @click.option('--int_bin_precision', type=float, default=-1., show_default=True,
               help='Integrate the PDF over the bins instead of using the probability '
-                   'density at the bin centre')
+                   'density at the bin center.')
+@click.option('--extra_minimizer_options', default=None, show_default=True,
+              help='Additional minimizer options to include. Format should be <config>=<value> '
+                   'separated by commas. Example: "discrete_min_tol=0.001,do_discrete_iteration=1"')
+@click.option('--cms_runtimedef', 'runtimedef_expr', default=None, show_default=True,
+              help='CMS specific runtime definitions. Format should be <config>=<value> '
+                   'separated by commas. Example: "REMOVE_CONSTANT_ZERO_POINT=1,ADDNLL_GAUSSNLL=0"')
 @click.option('-v', '--verbosity', default='INFO', show_default=True,
               type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
               help='Verbosity level.')
@@ -175,27 +175,33 @@ def likelihood_fit(**kwargs):
             analysis.save_snapshot(snapshot_name, WSArgument.MUTABLE)
             analysis.load_snapshot(analysis.kInitialSnapshotName)
         analysis.save(filename, rebuild=rebuild)
-        
-@click.command(name='np_correlation')
-@click.option('-i', '--input_file', "filename", required=True, 
+
+@cli.command(name='likelihood_scan')
+@click.option('-i', '--input_file', required=True, 
               help='Path to the input workspace file.')
-@click.option('-o', '--basename', default='NP_correlation_matrix', show_default=True,
-              help='Base name of the output.')
-@click.option('--select', default=None, show_default=True,
-              help='Select specific NPs to be stored in the final output (for json and plot only). '
-                   'Use comma to separate the selection (wild card is supported).')
-@click.option('--remove', default=None, show_default=True,
-              help='Select specific NPs to be removed in the final output (for json and plot only). '
-                   'Use comma to separate the selection (wild card is supported).')
-@click.option('--save_plot/--no_save_plot', default=True, show_default=True,
-              help='Save NP correlation matrix as a plot in pdf format')
-@click.option('--save_json/--no_save_json', default=False, show_default=True,
-              help='Save NP correlation matrix as a json file')
-@click.option('--save_root/--no_save_root', default=False, show_default=True,
-              help='Save NP correlation matrix as a 2D histogram in a root file')
-@click.option('--plot_style', default="default", show_default=True,
-              help='Plot style if save_plot is enabled. Choose between \"default\" and '
-                   f'\"viridis\". Alternatively, a path to a yaml config file can be used')
+@click.option('-p', '--param_expr', default=None,
+              help='\b\n Parameter expression, e.g.'
+                   '\b\n 1D scan: "poi_name=<poi_min>_<poi_max>_<step>"'
+                   '\b\n 2D scan: "poi_1_name=<poi_1_min>_<poi_1_max>_<step_1>,'
+                   '\b\n           poi_2_name=<poi_2_min>_<poi_2_max>_<step_2>"')
+@click.option('--filter', 'filter_expr', default=None, show_default=True,
+              help='\b\n Filter parameter points by expression.'
+                   '\b\n Example: "mass=2*,350,400,450;klambda=1.*,2.*,-1.*,-2.*"'
+                   '\b\n Refer to documentation for more information')
+@click.option('--exclude', 'exclude_expr', default=None, show_default=True,
+              help='\b\n Exclude parameter points by expression.'
+                   '\b\n Example: "mass=2*,350,400,450;klambda=1.*,2.*,-1.*,-2.*"'
+                   '\b\n Refer to documentation for more information')
+@click.option('--cache/--no-cache', default=True, show_default=True,
+              help='Cache existing result.')
+@click.option('-o', '--outname', default='{poi_names}.json', show_default=True,
+              help='Name of output file.')
+@click.option('--outdir', default='likelihood_scan', show_default=True,
+              help='Output directory.')
+@click.option('--cachedir', default='cache', show_default=True,
+              help='Cache directory relative to the output directory.')
+@click.option('--save_log/--skip_log', default=True, show_default=True,
+              help='Save log file.')
 @click.option('-w', '--workspace', 'ws_name', default=None, show_default=True,
               help='Name of workspace. Auto-detect by default.')
 @click.option('-m', '--model_config', 'mc_name', default=None, show_default=True,
@@ -203,94 +209,67 @@ def likelihood_fit(**kwargs):
 @click.option('-d', '--data', 'data_name', default='combData', show_default=True,
               help='Name of dataset.')
 @click.option('-s', '--snapshot', 'snapshot_name', default=None, show_default=True,
-              help='Name of initial snapshot')
+              help='Name of initial snapshot.')
+@click.option('--uncond_snapshot', default=None, show_default=True,
+              help='Name of snapshot with unconditional fit result.')
 @click.option('-r', '--profile', 'profile_param', default="", show_default=True,
-              help='Parameters to profile')
+              help='Parameters to profile.')
 @click.option('-f', '--fix', 'fix_param', default="", show_default=True,
-              help='Parameters to fix')
+              help='Parameters to fix.')
 @click.option('--constrain/--no-constrain', 'constrain_nuis', default=True, show_default=True,
-              help='Use constrained NLL (i.e. include systematics)')
+              help='Use constrained NLL (i.e. include systematics).')
+@click.option('--allow-nan/--not-allow-nan', default=True, show_default=True,
+              help='Allow cached nll to be nan.')
 @click.option('-t', '--minimizer_type', default="Minuit2", show_default=True,
-              help='Minimizer type')
+              help='Minimizer type.')
 @click.option('-a', '--minimizer_algo', default="Migrad", show_default=True,
-              help='Minimizer algorithm')
-@click.option('-c', '--num_cpu', type=int, default=1, show_default=True,
-              help='Number of CPUs to use per parameter')
-@click.option('-e', '--eps', type=float, default=1.0, show_default=True,
-              help='Convergence criterium')
+              help='Minimizer algorithm.')
 @click.option('--strategy', type=int, default=1, show_default=True,
-              help='Default minimization strategy')
-@click.option('--print_level', type=int, default=-1, show_default=True,
-              help='Minimizer print level')
-@click.option('--fix-cache/--no-fix-cache', default=True, show_default=True,
-              help='Fix StarMomentMorph cache')
-@click.option('--fix-multi/--no-fix-cache',  default=True, show_default=True,
-              help='Fix MultiPdf level 2')
-@click.option('--max_calls', type=int, default=-1, show_default=True,
-              help='Maximum number of function calls')
-@click.option('--max_iters', type=int, default=-1, show_default=True,
-              help='Maximum number of Minuit iterations')
+              help='Default minimization strategy.')
+@click.option('-e', '--eps', type=float, default=1.0, show_default=True,
+              help='Minimization convergence criterium.')
+@click.option('--retry', type=int, default=1, show_default=True,
+              help='Maximum number of retries upon a failed fit.')
 @click.option('--optimize', type=int, default=2, show_default=True,
-              help='Optimize constant terms')
-@click.option('--improve', type=int, default=0, show_default=True,
-              help='Execute improve after each minimization')
+              help='Optimize constant terms.')
 @click.option('--minimizer_offset', type=int, default=1, show_default=True,
-              help='Enable minimizer offsetting')
+              help='Enable minimizer offsetting.')
 @click.option('--offset/--no-offset', default=True, show_default=True,
-              help='Offset likelihood')
+              help='Offset likelihood.')
+@click.option('--binned/--unbinned', 'binned_likelihood', default=True, show_default=True,
+              help='Activate binned likelihood for RooRealSumPdf.')
+@click.option('--print_level', type=int, default=-1, show_default=True,
+              help='Minimizer print level.')
+@click.option('-c', '--num_cpu', type=int, default=1, show_default=True,
+              help='Number of CPUs to use during minimization.')
 @click.option('--batch_mode/--no-batch', default=False, show_default=True,
-              help='Batch mode when evaluating likelihood')
+              help='Batch mode when evaluating likelihood.')
 @click.option('--int_bin_precision', type=float, default=-1., show_default=True,
               help='Integrate the PDF over the bins instead of using the probability '
-                   'density at the bin centre')
+                   'density at the bin center.')
+@click.option('--extra_minimizer_options', default=None, show_default=True,
+              help='Additional minimizer options to include. Format should be <config>=<value> '
+                   'separated by commas. Example: "discrete_min_tol=0.001,do_discrete_iteration=1"')
+@click.option('--cms_runtimedef', 'runtimedef_expr', default=None, show_default=True,
+              help='CMS specific runtime definitions. Format should be <config>=<value> '
+                   'separated by commas. Example: "REMOVE_CONSTANT_ZERO_POINT=1,ADDNLL_GAUSSNLL=0"')
+@click.option('--parallel', type=int, default=-1, show_default=True,
+              help='\b\n Parallelize job across the N workers.'
+                   '\b\n Case  0: Jobs are run sequentially (for debugging).'
+                   '\b\n Case -1: Jobs are run across N_CPU workers.')
 @click.option('-v', '--verbosity', default='INFO', show_default=True,
               type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
               help='Verbosity level.')
-def np_correlation(**kwargs):
+def likelihood_scan(**kwargs):
     """
-    Evaluate post-fit NP correlation matrix
+    Evaluate a set of parmeterised likelihood values
     """
     _kwargs = {}
-    for arg_name in ["basename", "save_plot", "save_json", "save_root",
-                     "plot_style", "select", "remove"]:
+    for arg_name in ["input_file", "param_expr", "data_name", "outdir", "filter_expr", "uncond_snapshot",
+                     "exclude_expr", "outname", "cache", "cachedir", "save_log", "parallel", "verbosity",
+                     "allow_nan"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
-    _init_kwargs = {}
-    for arg_name in ["filename", "data_name", "verbosity"]:
-        _init_kwargs[arg_name] = kwargs.pop(arg_name)
-    _init_kwargs['config'] = kwargs
-    _init_kwargs['poi_name'] = []
-    from quickstats.components import AnalysisBase   
-    analysis = AnalysisBase(**_init_kwargs)
-    analysis.minimizer.configure(hesse=True)
-    analysis.nll_fit(mode=3)
-    fit_result = analysis.roofit_result
-    basename = os.path.splitext(_kwargs['basename'])[0]
-    from quickstats.utils.roofit_utils import get_correlation_matrix
-    if _kwargs['save_root']:
-        correlation_hist = get_correlation_matrix(fit_result, lib="root")
-        outname = basename + ".root"
-        correlation_hist.SaveAs(outname)
-        print(f"INFO: Saved correlation histogram to `{outname}`")
-        correlation_hist.Delete()
-    from quickstats.utils.common_utils import filter_by_wildcards
-    if _kwargs['save_json'] or _kwargs['save_plot']:
-        df = get_correlation_matrix(fit_result, lib='pandas')
-        labels = list(df.columns)
-        selected = filter_by_wildcards(labels, _kwargs['select'])
-        selected = filter_by_wildcards(selected, _kwargs['remove'], exclusion=True)
-        to_drop = list(set(labels) - set(selected))
-        df = df.drop(to_drop, axis=0).drop(to_drop, axis=1).transpose()
-        if _kwargs['save_json']:
-            data = df.to_dict()
-            outname = basename + ".json"
-            with open(outname, "w") as out:
-                json.dump(data, out, indent=2)
-            print(f"INFO: Saved correlation data to `{outname}`")
-        if _kwargs['save_plot']:
-            import matplotlib.pyplot as plt
-            from quickstats.plots import CorrelationPlot
-            plotter = CorrelationPlot(df)
-            ax = plotter.draw_style(_kwargs['plot_style'])
-            outname = basename + ".pdf"
-            plt.savefig(outname, bbox_inches="tight")
-            print(f"INFO: Saved correlation plot to `{outname}`")
+    _kwargs['config'] = kwargs
+    from quickstats.concurrent import ParameterisedLikelihood
+    runner = ParameterisedLikelihood(**_kwargs)
+    runner.run()

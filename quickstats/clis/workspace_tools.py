@@ -1,13 +1,49 @@
 import os
 import click
 
-from .core import DelimitedStr
+from .core import DelimitedStr, cli
 
-@click.command(name='build_xml_ws')
+__all__ = ['inspect_ws', 'compare_ws', 'build_xml_ws', 'modify_ws', 'combine_ws', 'decompose_ws']
+
+kItemChoices = ['workspace', 'dataset', 'snapshot', 'category', 'poi', 
+                'detailed_nuisance_parameter', 'nuisance_parameter',
+                'global_observable', 'auxiliary']
+kDefaultItems = ",".join(['workspace', 'dataset', 'snapshot', 'category',
+                 'poi', 'detailed_nuisance_parameter'])
+
+@cli.command(name='inspect_ws')
+@click.option('-i', '--input_file', required=True, help='Path to the input workspace file.')
+@click.option('-w', '--workspace', 'ws_name', default=None, help='Name of workspace. Auto-detect by default.')
+@click.option('-d', '--dataset', 'data_name', default=None, help='Name of dataset. Generally not needed.')
+@click.option('-m', '--model_config', 'mc_name', default=None, help='Name of model config. Auto-detect by default.')
+@click.option('-o', '--output_file', default=None, help='Export output to a text file. If None, no output is saved.')
+@click.option('--items', cls=DelimitedStr, type=click.Choice(kItemChoices), show_default=True,
+              default=kDefaultItems, help='Items to include in the summary (separated by commas).')
+@click.option('--include', 'include_patterns', default=None, 
+              help='Match variable names with given patterns (separated by commas).')
+@click.option('--exclude', 'exclude_patterns', default=None,
+              help='Exclude variable names with given patterns (separated by commas).')
+@click.option('--detailed/--name-only', default=True, show_default=True,
+              help='Include detailed variable properties or just the variable name in the summary.')
+def inspect_ws(input_file, ws_name=None, data_name=None, mc_name=None, output_file=None, items=None,
+               include_patterns=None, exclude_patterns=None, detailed=True):
+    '''
+        Inspect workspace attributes
+    '''
+    from quickstats.components import ExtendedModel
+    model = ExtendedModel(input_file, ws_name=ws_name, mc_name=mc_name, data_name=data_name,
+                          verbosity="WARNING")
+    from quickstats.utils.string_utils import split_str
+    #items = items.split(",") if items is not None else None
+    include_patterns = split_str(include_patterns, ',') if include_patterns is not None else None
+    exclude_patterns = split_str(exclude_patterns, ',') if exclude_patterns is not None else None
+    model.stdout.verbosity = "INFO"
+    model.print_summary(items=items, save_as=output_file, detailed=detailed,
+                        include_patterns=include_patterns, exclude_patterns=exclude_patterns)
+
+@cli.command(name='build_xml_ws')
 @click.option('-i', '--filename', 'source', required=True, 
               help='Input xml file.')
-@click.option('--binned/--unbinned', 'use_binned', default=False, show_default=True,
-              help='Fit to binned data.')
 @click.option('--data_storage_type', default="vector", show_default=True, 
               type=click.Choice(['vector', 'tree', 'composite']),
               help='Set RooAbsData StorageType. Available choices: "vector", "tree", "composite".')
@@ -15,35 +51,34 @@ from .core import DelimitedStr
               help='Base directory to which files in the xmls are referenced. '
                    'By default, the directory of the input xml file is used.')
 @click.option('-t', '--minimizer_type', default="Minuit2", show_default=True,
-              help='Minimizer type')
+              help='Minimizer type.')
 @click.option('-a', '--minimizer_algo', default="Migrad", show_default=True,
-              help='Minimizer algorithm')
-@click.option('-c', '--num_cpu', type=int, default=1, show_default=True,
-              help='Number of CPUs to use per parameter')
-@click.option('-e', '--eps', type=float, default=1.0, show_default=True,
-              help='Convergence criterium')
-@click.option('--retry', type=int, default=1, show_default=True,
-              help='Maximum number of retries upon a failed fit')
+              help='Minimizer algorithm.')
 @click.option('--strategy', type=int, default=1, show_default=True,
-              help='Default minimization strategy')
-@click.option('--print_level', type=int, default=-1, show_default=True,
-              help='Minimizer print level')
-@click.option('--fix-cache/--no-fix-cache', default=True, show_default=True,
-              help='Fix StarMomentMorph cache')
-@click.option('--fix-multi/--no-fix-cache',  default=True, show_default=True,
-              help='Fix MultiPdf level 2')
-@click.option('--max_calls', type=int, default=-1, show_default=True,
-              help='Maximum number of function calls')
-@click.option('--max_iters', type=int, default=-1, show_default=True,
-              help='Maximum number of Minuit iterations')
+              help='Default minimization strategy.')
+@click.option('-e', '--eps', type=float, default=1.0, show_default=True,
+              help='Minimization convergence criterium.')
+@click.option('--retry', type=int, default=1, show_default=True,
+              help='Maximum number of retries upon a failed fit.')
 @click.option('--optimize', type=int, default=2, show_default=True,
-              help='Optimize constant terms')
+              help='Optimize constant terms.')
+@click.option('--minimizer_offset', type=int, default=1, show_default=True,
+              help='Enable minimizer offsetting.')
 @click.option('--offset/--no-offset', default=True, show_default=True,
-              help='Offset likelihood')
+              help='Offset likelihood.')
+@click.option('-c', '--num_cpu', type=int, default=1, show_default=True,
+              help='Number of CPUs to use during minimization.')
 @click.option('--apply-fix/--do-not-apply-fix', default=False, show_default=True,
-              help='Apply a fix on the up/down uncertainty implementation')
-@click.option('-v', '--verbosity',  default="INFO", show_default=True,
-              help='Verbosity level ("DEBUG", "INFO", "WARNING", "ERROR")')
+              help='Apply a fix on the up/down uncertainty implementation.')
+@click.option('--extra_minimizer_options', default=None, show_default=True,
+              help='Additional minimizer options to include. Format should be <config>=<value> '
+                   'separated by commas. Example: "discrete_min_tol=0.001,do_discrete_iteration=1"')
+@click.option('--cms_runtimedef', 'runtimedef_expr', default=None, show_default=True,
+              help='CMS specific runtime definitions. Format should be <config>=<value> '
+                   'separated by commas. Example: "REMOVE_CONSTANT_ZERO_POINT=1,ADDNLL_GAUSSNLL=0"')
+@click.option('-v', '--verbosity', default='INFO', show_default=True,
+              type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
+              help='Verbosity level.')
 @click.option('--version', type=int,  default=2, show_default=True,
               help='Version of XMLWSBuilder to use (Choose between 1 and 2).')
 def build_xml_ws(**kwargs):
@@ -63,7 +98,7 @@ def build_xml_ws(**kwargs):
     builder = XMLWSBuilder(**_kwargs)
     builder.generate_workspace()
     
-@click.command(name='modify_ws')
+@cli.command(name='modify_ws')
 @click.option('-i', '--filename', 'source', required=True, 
               help='Input xml/json file.')
 @click.option('--input_workspace', 
@@ -72,35 +107,34 @@ def build_xml_ws(**kwargs):
               help='Override output workspace path from the xml/json file.')
 @click.option('--import-class-code/--no-import-class-code', 'import_class_code',
               default=True, show_default=True,
-              help='Import class code')
+              help='Import class code.')
 @click.option('-t', '--minimizer_type', default="Minuit2", show_default=True,
-              help='Minimizer type')
+              help='Minimizer type.')
 @click.option('-a', '--minimizer_algo', default="Migrad", show_default=True,
-              help='Minimizer algorithm')
-@click.option('-c', '--num_cpu', type=int, default=1, show_default=True,
-              help='Number of CPUs to use per parameter')
-@click.option('-e', '--eps', type=float, default=1.0, show_default=True,
-              help='Convergence criterium')
-@click.option('--retry', type=int, default=0, show_default=True,
-              help='Maximum number of retries upon a failed fit')
+              help='Minimizer algorithm.')
 @click.option('--strategy', type=int, default=1, show_default=True,
-              help='Default minimization strategy')
-@click.option('--print_level', type=int, default=-1, show_default=True,
-              help='Minimizer print level')
-@click.option('--fix-cache/--no-fix-cache', default=True, show_default=True,
-              help='Fix StarMomentMorph cache')
-@click.option('--fix-multi/--no-fix-cache',  default=True, show_default=True,
-              help='Fix MultiPdf level 2')
-@click.option('--max_calls', type=int, default=-1, show_default=True,
-              help='Maximum number of function calls')
-@click.option('--max_iters', type=int, default=-1, show_default=True,
-              help='Maximum number of Minuit iterations')
+              help='Default minimization strategy.')
+@click.option('-e', '--eps', type=float, default=1.0, show_default=True,
+              help='Minimization convergence criterium.')
+@click.option('--retry', type=int, default=1, show_default=True,
+              help='Maximum number of retries upon a failed fit.')
 @click.option('--optimize', type=int, default=2, show_default=True,
-              help='Optimize constant terms')
+              help='Optimize constant terms.')
+@click.option('--minimizer_offset', type=int, default=1, show_default=True,
+              help='Enable minimizer offsetting.')
 @click.option('--offset/--no-offset', default=True, show_default=True,
-              help='Offset likelihood')
-@click.option('-v', '--verbosity',  default="INFO", show_default=True,
-              help='verbosity level ("DEBUG", "INFO", "WARNING", "ERROR")')
+              help='Offset likelihood.')
+@click.option('-c', '--num_cpu', type=int, default=1, show_default=True,
+              help='Number of CPUs to use during minimization.')
+@click.option('--extra_minimizer_options', default=None, show_default=True,
+              help='Additional minimizer options to include. Format should be <config>=<value> '
+                   'separated by commas. Example: "discrete_min_tol=0.001,do_discrete_iteration=1"')
+@click.option('--cms_runtimedef', 'runtimedef_expr', default=None, show_default=True,
+              help='CMS specific runtime definitions. Format should be <config>=<value> '
+                   'separated by commas. Example: "REMOVE_CONSTANT_ZERO_POINT=1,ADDNLL_GAUSSNLL=0"')
+@click.option('-v', '--verbosity', default='INFO', show_default=True,
+              type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
+              help='Verbosity level.')
 def modify_ws(**kwargs):
     """
     Modify workspace from XML/json config files
@@ -128,7 +162,7 @@ kDefaultVisibility = ",".join(["workspace=0b11001", "category=0b10011", "snapsho
                                "dataset=0b11011", "pdf=0b01011", "function=0b01011" , "poi=0b01011",
                                "nuisance_parameter=0b01011", "global_observable=0b01011", "auxiliary=0b01011"])
 
-@click.command(name='compare_ws')
+@cli.command(name='compare_ws')
 @click.option('-l', '--left', required=True, 
               help='Path to the input workspace file (left of comparison).')
 @click.option('-r', '--right', required=True, 
@@ -153,8 +187,9 @@ kDefaultVisibility = ",".join(["workspace=0b11001", "category=0b10011", "snapsho
               help='Save comparison data as a json file.')
 @click.option('--save_excel_data', default=None,
               help='Save comparison data as an excel file.')
-@click.option('-v', '--verbosity',  default="INFO", show_default=True,
-              help='verbosity level ("DEBUG", "INFO", "WARNING", "ERROR")')
+@click.option('-v', '--verbosity', default='INFO', show_default=True,
+              type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
+              help='Verbosity level.')
 def compare_ws(**kwargs):
     """
     Compare two workspace files
@@ -178,7 +213,7 @@ def compare_ws(**kwargs):
         comparer.save_excel(save_excel_data)
         
         
-@click.command(name='combine_ws')
+@cli.command(name='combine_ws')
 @click.option('-i', '--filename', 'source', required=True, 
               help='Input xml file.')
 @click.option('--input_workspace', 
@@ -186,40 +221,39 @@ def compare_ws(**kwargs):
 @click.option('--output_workspace', 
               help='Override output workspace path from the xml file.')
 @click.option('--save_rename_ws/--skip_rename_ws', default=False, show_default=True,
-              help='Save a temporary workspace after the rename step')
+              help='Save a temporary workspace after the rename step.')
 @click.option('--save_combine_ws/--skip_combine_ws', default=False, show_default=True,
-              help='Save a temporary workspace after the combine step')
+              help='Save a temporary workspace after the combine step.')
 @click.option('-t', '--minimizer_type', default="Minuit2", show_default=True,
-              help='Minimizer type')
+              help='Minimizer type.')
 @click.option('-a', '--minimizer_algo', default="Migrad", show_default=True,
-              help='Minimizer algorithm')
-@click.option('-c', '--num_cpu', type=int, default=1, show_default=True,
-              help='Number of CPUs to use per parameter')
-@click.option('-e', '--eps', type=float, default=1.0, show_default=True,
-              help='Convergence criterium')
-@click.option('--retry', type=int, default=0, show_default=True,
-              help='Maximum number of retries upon a failed fit')
+              help='Minimizer algorithm.')
 @click.option('--strategy', type=int, default=1, show_default=True,
-              help='Default minimization strategy')
-@click.option('--print_level', type=int, default=-1, show_default=True,
-              help='Minimizer print level')
-@click.option('--fix-cache/--no-fix-cache', default=True, show_default=True,
-              help='Fix StarMomentMorph cache')
-@click.option('--fix-multi/--no-fix-cache',  default=True, show_default=True,
-              help='Fix MultiPdf level 2')
-@click.option('--max_calls', type=int, default=-1, show_default=True,
-              help='Maximum number of function calls')
-@click.option('--max_iters', type=int, default=-1, show_default=True,
-              help='Maximum number of Minuit iterations')
+              help='Default minimization strategy.')
+@click.option('-e', '--eps', type=float, default=1.0, show_default=True,
+              help='Minimization convergence criterium.')
+@click.option('--retry', type=int, default=1, show_default=True,
+              help='Maximum number of retries upon a failed fit.')
 @click.option('--optimize', type=int, default=2, show_default=True,
-              help='Optimize constant terms')
+              help='Optimize constant terms.')
+@click.option('--minimizer_offset', type=int, default=1, show_default=True,
+              help='Enable minimizer offsetting.')
 @click.option('--offset/--no-offset', default=True, show_default=True,
-              help='Offset likelihood')
+              help='Offset likelihood.')
+@click.option('-c', '--num_cpu', type=int, default=1, show_default=True,
+              help='Number of CPUs to use during minimization.')
 @click.option('--import-class-code/--no-import-class-code', 'import_class_code',
               default=True, show_default=True,
-              help='Import class code')
-@click.option('-v', '--verbosity',  default="INFO", show_default=True,
-              help='verbosity level ("DEBUG", "INFO", "WARNING", "ERROR")')
+              help='Import class code.')
+@click.option('--extra_minimizer_options', default=None, show_default=True,
+              help='Additional minimizer options to include. Format should be <config>=<value> '
+                   'separated by commas. Example: "discrete_min_tol=0.001,do_discrete_iteration=1"')
+@click.option('--cms_runtimedef', 'runtimedef_expr', default=None, show_default=True,
+              help='CMS specific runtime definitions. Format should be <config>=<value> '
+                   'separated by commas. Example: "REMOVE_CONSTANT_ZERO_POINT=1,ADDNLL_GAUSSNLL=0"')
+@click.option('-v', '--verbosity', default='INFO', show_default=True,
+              type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
+              help='Verbosity level.')
 def combine_ws(**kwargs):
     """
     Combine workspace from XML config files
@@ -253,31 +287,32 @@ def combine_ws(**kwargs):
                                        import_class_code=import_class_code)
     
     
-@click.command(name='decompose_ws')
+@cli.command(name='decompose_ws')
 @click.option('-i', '--infile', required=True, 
-              help='Path to the input workspace file')
+              help='Path to the input workspace file.')
 @click.option('-o', '--outfile', required=True, 
-              help='Path to the output workspace file')
+              help='Path to the output workspace file.')
 @click.option('--import-class-code/--no-import-class-code', 'import_class_code',
               default=True, show_default=True,
-              help='Import class code')
+              help='Import class code.')
 @click.option('-c', '--category_expr', default='*', show_default=True,
               help='Categories to keep in the decomposed workspace (separated by commas). '
               'Both category index and category label can be used. Category index can be '
               'a single number or a range "<min_index>-<max_index>. Wildcard is supported '
               'for category labels.')
-@click.option('-v', '--verbosity',  default="INFO", show_default=True,
-              help='verbosity level ("DEBUG", "INFO", "WARNING", "ERROR")')
 @click.option('--snapshots', 'snapshots_to_save', default=None, show_default=True,
               help='Snapshots to save (separated by commas)'
-              'By default, all existing snapshots will be saved')
+              'By default, all existing snapshots will be saved.')
 @click.option('--rebuild-nuis/--no-rebuild-nuis', default=False, show_default=True,
-              help='Whether to rebuild the nuisance parameter set')
+              help='Whether to rebuild the nuisance parameter set.')
 @click.option('--rebuild-pdf/--no-rebuild-pdf', default=False, show_default=True,
-              help='Whether to rebuild category pdfs')
+              help='Whether to rebuild category pdfs.')
+@click.option('-v', '--verbosity', default='INFO', show_default=True,
+              type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
+              help='Verbosity level.')
 def decompose_ws(**kwargs):
     """
-    Decompose workspace into subcategories.
+    Decompose workspace into subcategories
     """
     init_kwargs = {}
     for key in ['verbosity']:

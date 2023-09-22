@@ -173,7 +173,7 @@ class AsymptoticCLs(AnalysisObject):
         if self.stdout.verbosity <= "DEBUG":
             self.stdout.debug("Before Fit ----------------------------------------------")
             self.model.print_summary(items=['poi', 'nuisance_parameter', 'global_observable'])
-        self.last_fit_status = self.minimizer.minimize(nll) 
+        self.last_fit_status = self.minimizer.minimize(nll)
         self.global_status += self.last_fit_status
         self.minimizer_calls += 1
         nll_val = nll.getVal()

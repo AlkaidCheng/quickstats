@@ -542,9 +542,9 @@ class ExtendedMinimizer(AbstractObject):
 
             # actual minimization done here
             if (self.has_discrete_nuisance() and self.config['do_discrete_iteration']):
-                self.discrete_minimize(cascade=cascade)
+                status = self.discrete_minimize(cascade=cascade)
             else:
-                self.robust_minimize(cascade=cascade)
+                status = self.robust_minimize(cascade=cascade)
 
             # Evaluate errors with improve
             if self.config['improve']:

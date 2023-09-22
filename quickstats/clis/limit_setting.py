@@ -58,7 +58,7 @@ __all__ = ['cls_limit', 'limit_scan']
               help='Default minimization strategy.')
 @click.option('-e', '--eps', type=float, default=1.0, show_default=True,
               help='Minimization convergence criterium.')
-@click.option('--retry', type=int, default=1, show_default=True,
+@click.option('--retry', type=int, default=2, show_default=True,
               help='Maximum number of retries upon a failed fit.')
 @click.option('--optimize', type=int, default=2, show_default=True,
               help='Optimize constant terms.')
@@ -179,7 +179,7 @@ def cls_limit(**kwargs):
               help='Default minimization strategy.')
 @click.option('-e', '--eps', type=float, default=1.0, show_default=True,
               help='Minimization convergence criterium.')
-@click.option('--retry', type=int, default=1, show_default=True,
+@click.option('--retry', type=int, default=2, show_default=True,
               help='Maximum number of retries upon a failed fit.')
 @click.option('--optimize', type=int, default=2, show_default=True,
               help='Optimize constant terms.')

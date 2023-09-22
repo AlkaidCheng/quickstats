@@ -9,11 +9,16 @@ import math
 import numpy as np
 import ROOT
 
-import quickstats
-from quickstats import AbstractObject
+import cppyy
 
+import quickstats
+from quickstats import AbstractObject, Timer
+from quickstats.utils.string_utils import split_str
+from quickstats.utils.common_utils import combine_dict
 from quickstats.interface.root import RooArgSet
+from quickstats.interface.cppyy.vectorize import as_vector
 from .discrete_nuisance import DiscreteNuisance
+from .caching_nll_wrapper import CachingNLLWrapper
 
 class ExtendedMinimizer(AbstractObject):
     _SCAN_EXCLUDE_CONFIG_ = ['scan', 'minos', 'save']
@@ -45,12 +50,21 @@ class ExtendedMinimizer(AbstractObject):
         'precision': 0.001,
         'strategy': 1,
         'print_level': -1,
+        # extra configs
         'check_boundary': 1,
+        'prefit_hesse': 0,
+        'postfit_hesse': 0,
+        # cms dedicated configs
+        'set_zero_point': 1, # change the reference point of the NLL to be zero during minimization
         # discrete nuisance configs
+        'discrete_min_tol': 0.001,
         'do_discrete_iteration': 1,
         'freeze_disassociated_params': 1,
-        'short_combination': 1,
-        
+        'do_short_combination': 1,
+        'max_short_combination_iteration': 15,
+        'multimin_hide_constants': 1,
+        'multimin_mask_constraints': 1,
+        'multimin_mask_channels': 2
     }
     
     _DEFAULT_NLL_OPTION_ = {
@@ -59,13 +73,34 @@ class ExtendedMinimizer(AbstractObject):
         'batch_mode': False,
         'int_bin_precision': -1
     }
+
+    _DEFAULT_RUNTIMEDEF_ = {
+        "OPTIMIZE_BOUNDS": 1,
+        "ADDNLL_RECURSIVE": 1,
+        "ADDNLL_GAUSSNLL": 1,
+        "ADDNLL_HISTNLL": 1,
+        "ADDNLL_CBNLL": 1,
+        "TMCSO_AdaptivePseudoAsimov": 1,
+        "ADDNLL_ROOREALSUM_FACTOR": 1,
+        "ADDNLL_ROOREALSUM_NONORM": 1,
+        "ADDNLL_ROOREALSUM_BASICINT": 1,
+        "ADDNLL_ROOREALSUM_KEEPZEROS": 1,
+        "ADDNLL_PRODNLL": 1,
+        "ADDNLL_HFNLL": 1,
+        "ADDNLL_HISTFUNCNLL": 1,
+        "ADDNLL_ROOREALSUM_CHEAPPROD": 1
+    }    
     
     @property
     def config(self):
         return self._config
     
-    def __init__(self, minimizer_name:str, pdf:"ROOT.RooAbsPdf", data:"ROOT.RooAbsData",
+    def __init__(self, minimizer_name:str="Minimizer",
+                 pdf:Optional["ROOT.RooAbsPdf"]=None,
+                 data:Optional["ROOT.RooAbsData"]=None,
+                 poi:Optional["ROOT.RooArgSet"]=None,
                  minimizer_options:Optional[Dict]=None,
+                 runtimedef_expr:Optional[str]=None,
                  discrete_nuisance:Optional[DiscreteNuisance]=None,
                  verbosity:Optional[Union[int, str]]="INFO",
                  **kwargs):
@@ -101,9 +136,16 @@ class ExtendedMinimizer(AbstractObject):
         self.nll_commands = {}
         
         self.configure_default_minimizer_options()
+        self.set_pdf(pdf)
+        self.set_data(data)
+        self.set_poi(poi)
+
+        # CMS specific implementations
         self.set_discrete_nuisance(discrete_nuisance)
+        self.caching_nll = CachingNLLWrapper(verbosity=self.stdout.verbosity)
         self.set_pois_for_auto_bounds()
         self.set_pois_for_max_bounds()
+        self.set_runtimedef(runtimedef_expr)
         
         self.stdout.info(f'Created ExtendedMinimizer("{self.name}") instance')
         
@@ -116,6 +158,7 @@ class ExtendedMinimizer(AbstractObject):
         assert isinstance(val, ROOT.RooAbsData)
         self._data = val
         self.nll = None
+        self.minimizer = None
     
     @property
     def pdf(self):
@@ -125,10 +168,16 @@ class ExtendedMinimizer(AbstractObject):
     def pdf(self, val):
         assert isinstance(val, ROOT.RooAbsPdf)
         self._pdf = val
+        self.nll = None
+        self.minimizer = None
         
     @property
     def discrete_nuisance(self):
         return self._discrete_nuisance
+
+    @property
+    def poi(self):
+        return self._poi
     
     @property
     def auto_bounds_pois(self):
@@ -168,10 +217,42 @@ class ExtendedMinimizer(AbstractObject):
             self._discrete_nuisance = discrete_nuisance
             
     def has_discrete_nuisance(self):
-        return self.discrete_nuisance.has_discrete_nuisance()            
+        return self.discrete_nuisance.has_discrete_nuisance()
+
+    def set_runtimedef(self, expr:Optional[Union[str, Dict]]=None, ignore_if_not_applicable:bool=True):
+        if not hasattr(cppyy.gbl, 'runtimedef'):
+            if not ignore_if_not_applicable:
+                raise RuntimeError('can not set minimizer runtime defines: namespace "runtimedef" not defined')
+            return None
+        runtimedef_map = combine_dict(self._DEFAULT_RUNTIMEDEF_)
+        if expr is None:
+            pass
+        elif isinstance(expr, str):
+            tokens = split_str(expr, ',', remove_empty=True)
+            for token in tokens:
+                runtimedef = split_str(token, '=')
+                if (len(runtimedef) != 2) or (not runtimedef[1].isdigit()):
+                    raise ValueError(f'invalid token in runtimedef expression: "{token}"')
+                name, value = runtimedef[0], int(runtimedef[1])
+                runtimedef_map[name] = value
+        elif isinstance(expr, dict):
+            runtimedef_map = combine_dict(runtimedef_map, expr)
+        else:
+            raise ValueError(f'invalid runtimedef expression: "{expr}"')
+        for name, value in runtimedef_map.items():
+            cppyy.gbl.runtimedef.set(name, value)
+            self.stdout.info(f'Set runtimedef "{name}" = {value}')
+
+    def set_pdf(self, pdf:"ROOT.RooAbsPdf"):
+        self.pdf = pdf
     
     def set_data(self, data:"ROOT.RooAbsData"):
         self.data = data
+
+    def set_poi(self, pois:Optional[Union["ROOT.RooRealVar", "ROOT.RooArgSet"]]=None):
+        if pois is None:
+            pois = ROOT.RooArgSet()
+        self._poi = pois
         
     def set_pois_for_auto_bounds(self, pois:Optional["ROOT.RooArgSet"]=None):
         self._auto_bounds_pois = pois
@@ -204,6 +285,8 @@ class ExtendedMinimizer(AbstractObject):
     
     def _create_nll(self, nll_commands:List["ROOT.RooCmdArg"]=None, 
                     dataset:Optional["ROOT.RooDataSet"]=None):
+        if self.pdf is None:
+            raise RuntimeError('pdf not initialized')
         if nll_commands is None:
             nll_commands = list(self.nll_commands.values())
         #self.nll = self.pdf.createNLL(self.data, nll_command_list)
@@ -212,6 +295,8 @@ class ExtendedMinimizer(AbstractObject):
                 range_name = command.getString(0)
                 self.stdout.info(f"Using the range \"{range_name}\" for NLL calculation")
         if dataset is None:
+            if not self.data:
+                raise RuntimeError('dataset not initialized')
             dataset = self.data
         if quickstats.root_version >= (6, 26, 0):
             self._bug_fix_create_nll(dataset, nll_commands)
@@ -259,6 +344,9 @@ class ExtendedMinimizer(AbstractObject):
         if not self.nll:
             raise RuntimeError('NLL not initialized')
 
+        self.caching_nll.set_nll(self.nll)
+        self.caching_nll.set_hide_categories(True)
+
         if (self.minimizer is None) or (not self.config['reuse_minimizer']):
             self.configure_default_minimizer_options()
             self.minimizer = ROOT.RooMinimizer(self.nll)
@@ -281,6 +369,8 @@ class ExtendedMinimizer(AbstractObject):
                 
             if self.config['max_iters'] != -1:
                 self.minimizer.setMaxIterations(self.config['max_iters'])
+
+        self.caching_nll.set_hide_categories(False)
     
     def construct_nll_commands(self, constrain=None, global_observables=None, 
                                conditional_observables=None, **kwargs):
@@ -397,15 +487,17 @@ class ExtendedMinimizer(AbstractObject):
             self.stdout.warning('Failed to check boundary values: nll not set')
             return None
         nll_params = self.nll.getParameters(self.data.get())
+        nll_params.remove(self.poi)
         ROOT.RooStats.RemoveConstantParameters(nll_params)
         nll_params = RooArgSet.select_by_class(nll_params, 'RooRealVar')
         boundary_params = RooArgSet.get_boundary_parameters(nll_params)
         if boundary_params:
-            self.stdout.warning('Found parameters near boundary (within 1 sigma) after fit')
+            self.stdout.warning('Found parameters near boundary (within 1 sigma) after fit.')
             for param in boundary_params:
-                self.stdout.warning(f'Parameter = {param.GetName()}, Value = {param.getVal()}, '
+                self.stdout.warning(f'    Parameter = {param.GetName()}, Value = {param.getVal()}, '
                                     f'RangeLo = {param.getMin()}, RangeHi = {param.getMax()}, '
-                                    f'ErrorLo = {param.getErrorLo()}, ErrorHi = {param.getErrorHi}')
+                                    f'ErrorLo = {param.getErrorLo()}, ErrorHi = {param.getErrorHi()}',
+                                    bare=True)
                 
     def save_fit_result(self, named:bool=False):
         if not self.minimizer:
@@ -419,20 +511,17 @@ class ExtendedMinimizer(AbstractObject):
             self.fit_result = self.minimizer.save(save_name, save_title)
         else:
             self.fit_result = self.minimizer.save()
-            
-    def do_multiple_minimize(self):
-        if (not self.has_discrete_nuisance()) or (not self.config['do_discrete_iteration']):
-            return False
-        return True
-    
-    def minimize(self, nll=None, **kwargs):
+        
+    def minimize(self, nll=None, cascade:bool=True, **kwargs):
 
         self.configure(**kwargs)
         if nll is None:
             self.create_nll()
         else:
             self.nll = nll
-
+        self.min_nll = None
+        self.discrete_nuisance.set_freeze_flag(self.config['freeze_disassociated_params'])
+            
         if self.cond_set:
             nll_variables = self.nll.getVariables()
             selected_variables = nll_variables.selectCommon(self.cond_set)
@@ -447,45 +536,54 @@ class ExtendedMinimizer(AbstractObject):
         if not perform_minimization:
             self.stdout.info('ExtendedMinimizer::minimize("{}") no floating parameters found '
                              '-- skipping minimization'.format(self.name))
+            self.min_nll = self.nll.getVal()
         else:
-            status = self._run_minimize_step()
+            self.discrete_nuisance.freeze_discrete_params(True)
 
-        # Evaluate errors with improve
-        if self.config['improve']:
-            self.minimizer.improve()
-            
-        # Evaluate errors with Hesse
-        if self.config['hesse']:
-            self.minimizer.hesse()
-
-        # Eigenvalue and eigenvector analysis
-        if self.config['eigen']:
-            self.eigen_analysis()
-        
-        # Evaluate errors with Minos
-        if self.config['minos']:
-            if self.minos_set.size() > 0:
-                self.minimizer.minos(self.minos_set)
+            # actual minimization done here
+            if (self.has_discrete_nuisance() and self.config['do_discrete_iteration']):
+                self.discrete_minimize(cascade=cascade)
             else:
-                self.minimizer.minos()
-        
-        # post-processing
-        if self.config['check_boundary']:
-            self.check_param_boundary()
-        
-        self.min_nll = self.nll.getVal()
-        
-        if self.config['scan']:
-            self.find_sigma()
+                self.robust_minimize(cascade=cascade)
 
-        # if the 'scan' option is used, minimizer will get deleted before this line
-        if self.minimizer is not None:
-            self.save_fit_result(named=self.config['save'])
+            # Evaluate errors with improve
+            if self.config['improve']:
+                self.minimizer.improve()
+                
+            # Evaluate errors with Hesse
+            if self.config['hesse']:
+                self.minimizer.hesse()
+    
+            # Eigenvalue and eigenvector analysis
+            if self.config['eigen']:
+                self.eigen_analysis()
             
-        if self.cond_set:
-            nll_variables = self.nll.getVariables()
-            selected_variables = nll_variables.selectCommon(self.cond_set)
-            selected_variables.assign(self.cond_set)
+            # Evaluate errors with Minos
+            if self.config['minos']:
+                if self.minos_set.size() > 0:
+                    self.minimizer.minos(self.minos_set)
+                else:
+                    self.minimizer.minos()
+                    
+            self.discrete_nuisance.freeze_discrete_params(False)
+            
+            # post-processing
+            if self.config['check_boundary']:
+                self.check_param_boundary()
+        
+            self.min_nll = self.nll.getVal()
+        
+            if self.config['scan']:
+                self.find_sigma()
+
+            # if the 'scan' option is used, minimizer will get deleted before this line
+            if self.minimizer is not None:
+                self.save_fit_result(named=self.config['save'])
+                
+            if self.cond_set:
+                nll_variables = self.nll.getVariables()
+                selected_variables = nll_variables.selectCommon(self.cond_set)
+                selected_variables.assign(self.cond_set)
 
         # dispose of minimizer
         if not self.config['reuse_minimizer']:
@@ -493,33 +591,27 @@ class ExtendedMinimizer(AbstractObject):
             
         self.status = status
         return status
-    
-    def _run_minimize_step(self):
-        do_multiple_minimize = self.do_multiple_minimize()
-        if not do_multiple_minimize:
-            status = self.robust_minimize()
-        else:
-            status = 0
-        return status
-            
-    def robust_minimize(self):
 
+    def robust_minimize(self, cascade:bool=True):
+        self.stdout.debug('Begin robust minimization.')
         strategy = self.config['strategy']
         retry    = self.config['retry']
         minimizer_type = self.config['minimizer_type']
         minimizer_algo = self.config['minimizer_algo']
 
-        status = self.minimizer.minimize(minimizer_type, minimizer_algo)
+        status = self.single_minimize(minimizer_type, minimizer_algo)
         # repeat if fit failed or poi(s) at boundary
         expanded_pois = self.expand_poi_bounds()
-        while ((((status != 0) and (status != 1)) or expanded_pois) and (retry > 0)):
+        def require_cascade(fit_status:int):
+            return cascade and (fit_status not in [0, 1])
+        while ((require_cascade(status) or expanded_pois) and (retry > 0)):
             if (not expanded_pois) and (strategy < 2):
                 strategy += 1
             retry -= 1
             self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}. '
                               f'Retrying with strategy {strategy}')
             self.minimizer.setStrategy(strategy)
-            status = self.minimizer.minimize(minimizer_type, minimizer_algo)
+            status = self.single_minimize(minimizer_type, minimizer_algo)
             expanded_pois = self.expand_poi_bounds()
         
         if status not in [0, 1]:
@@ -528,15 +620,233 @@ class ExtendedMinimizer(AbstractObject):
         self.minimizer.setStrategy(self.config['strategy'])
         
         return status
-    
-    # taken from https://github.com/cms-analysis/HiggsAnalysis-CombinedLimit/blob/main/src/CascadeMinimizer.cc
-    def iterative_minimize(self):
-        pass
+
+    def single_minimize(self, minimizer_type:str, minimizer_algo:str):
+        self.stdout.debug('Begin single minimization.')
+        if self.minimizer is None:
+            self.create_minimizer()
+        self.discrete_nuisance.freeze_discrete_params(True)
+        if self.config['set_zero_point']:
+            self.caching_nll.set_nll(self.nll)
+        else:
+            self.caching_nll.set_nll()
+        self.caching_nll.set_zero_point()
+        if self.config['prefit_hesse']:
+            self.minimizer.hesse()
+            self.caching_nll.update_zero_point()
+        status = self.minimizer.minimize(minimizer_type, minimizer_algo)
+        if self.config['postfit_hesse']:
+            self.caching_nll.update_zero_point()
+            self.minimizer.hesse()
+        self.caching_nll.clear_zero_point()
+        self.discrete_nuisance.freeze_discrete_params(False)
+        return status
+
+    def discrete_minimize(self, cascade:bool=True):
+        """Minimization involving discrete nuisances
+        """
+        status = 0
+        
+        do_short_combination = self.config['do_short_combination']
+        if do_short_combination:
+            self.stdout.info('Begin discrete minimization with short combinations.')
+            with Timer() as t:
+                status = self.robust_minimize(cascade=cascade)
+                self.min_nll = self.nll.getVal()
+                prev_nll = self.min_nll
+                max_iteration = self.config['max_short_combination_iteration']
+                min_tol = self.config['discrete_min_tol']
+                for i in range(max_iteration):
+                    self.stdout.info(f'Current iteration: {i + 1}')
+                    status = self.iterative_minimize(cascade=cascade)
+                    delta_nll = abs(prev_nll - self.min_nll)
+                    self.stdout.info(f'Previous NLL = {prev_nll}, Minimum NLL = {self.min_nll}, Delta NLL = {delta_nll}')
+                    if delta_nll < min_tol:
+                        self.stdout.info(f'Delta NLL is within the required tolerence of {min_tol}.')
+                        break
+                    prev_nll = self.min_nll
+                num_iteration = i + 1
+            self.stdout.info(f'Discrete minimization finished in {num_iteration} iterations. Total time taken: {t.interval:.3f} s')
+        else:
+            self.stdout.info('Begin discrete minimization with full combinations.')
+            with Timer() as t:
+                clean_snapshot = ROOT.RooArgSet()
+                nll_params = self.nll.getParameters(0)
+                nll_params.remove(self.discrete_nuisance.multipdf_cats)
+                nll_params.snapshot(clean_snapshot)
+                min_nll = 10 + nll.getVal()
+                self.multiple_minimize(mode=0, clean_snapshot=clean_snapshot, cascade=cascade)
+                if len(self.discrete_nuisance.multipdfs) > 1:
+                    self.multiple_minimize(mode=1, clean_snapshot=clean_snapshot, cascade=cascade)
+                    self.multiple_minimize(mode=2, clean_snapshot=clean_snapshot, cascade=cascade)
+                if self.discrete_nuisance.freeze_flag:
+                    self.discrete_nuisance.freeze_discrete_params(True)
+                    status = self.robust_minimize(cascade=cascade)
+                    self.discrete_nuisance.freeze_discrete_params(False)
+            self.stdout.info(f'Discrete minimization finished. Total time taken: {t.interval:.3f} s')
+        final_combination = self.discrete_nuisance.get_current_pdf_indices()
+        self.stdout.info(f'Final index combination: {list(final_combination)}')
+        return status
         
     # taken from https://github.com/cms-analysis/HiggsAnalysis-CombinedLimit/blob/main/src/CascadeMinimizer.cc
-    def multiple_minimize(self):
-        pass
+    def iterative_minimize(self, cascade:bool=True):
+        with Timer() as t:
+            min_tol = self.config['discrete_min_tol']
+            if self.min_nll is None:
+                self.min_nll = self.nll.getVal()
+            if abs(self.min_nll - self.nll.getVal()) > min_tol:
+                self.robust_minimize(cascade=cascade)
     
+            self.discrete_nuisance.freeze_discrete_params(True)
+    
+            params_to_freeze = ROOT.RooArgSet(self.discrete_nuisance.all_params)
+            params_to_freeze.remove(self.discrete_nuisance.multipdf_params)
+            params_to_freeze.add(self.poi)
+            ROOT.RooStats.RemoveConstantParameters(params_to_freeze)
+            RooArgSet.set_constant_state(params_to_freeze, True)
+            nll_params = self.nll.getParameters(0)
+            nll_params.remove(self.discrete_nuisance.multipdf_cats)
+            ROOT.RooStats.RemoveConstantParameters(nll_params)
+            clean_snapshot = nll_params.snapshot()
+            # now cycle and fit
+            status = 0
+            # start frm simplest scan, this is the full scan if do_short_combination is off
+            self.multiple_minimize(clean_snapshot=clean_snapshot, cascade=cascade, mode=0)
+            RooArgSet.set_constant_state(params_to_freeze, False)
+            # run one last fully floating fit to maintain RooFitResult
+            status = self.robust_minimize(cascade=cascade)
+    
+            self.discrete_nuisance.freeze_discrete_params(False)
+        self.stdout.info(f'Finished iteration. Total time taken: {t.interval:.3f} s.')
+        return status
+        
+    # taken from https://github.com/cms-analysis/HiggsAnalysis-CombinedLimit/blob/main/src/CascadeMinimizer.cc
+    def multiple_minimize(self, clean_snapshot:"ROOT.RooArgSet", cascade:bool=True, mode:int=0,
+                          contributing_indices:Optional[List[np.ndarray]]=None):
+        if not self.has_discrete_nuisance():
+            raise RuntimeError('multiple minimize should only be used when discrete nuisances are available')
+        hide_constants = self.config['multimin_hide_constants']
+        mask_constraints = self.config['multimin_mask_constraints']
+        mask_channels = self.config['multimin_mask_channels']
+        mask_channels_ex = (mask_channels == 2)
+        self.caching_nll.set_nll(self.nll)
+
+        strategy_tmp = self.config['strategy']
+        self.config['strategy'] = 0
+
+        new_discrete_minimum = False
+        multipdf_cats = self.discrete_nuisance.multipdf_cats
+        num_cats = len(multipdf_cats)
+        pdf_sizes = self.discrete_nuisance.get_pdf_sizes()
+        best_indices = self.discrete_nuisance.get_current_pdf_indices()
+        self.stdout.info(f'Current index combination: {list(best_indices)}')
+
+        if (mode == 0) or (contributing_indices is None):
+            contributing_indices = self.discrete_nuisance.create_contributing_indices()
+        
+        # keep hold of best fitted parameters
+        nll_params = self.nll.getParameters(0)
+        nll_params.remove(self.discrete_nuisance.multipdf_cats)
+        nll_params_snapshot = nll_params.snapshot()
+
+        if mask_channels:
+            self.caching_nll.set_mask_non_discrete_channels(True)
+        if hide_constants:
+            self.caching_nll.set_hide_constants(True)
+            if mask_constraints:
+                self.caching_nll.set_mask_constraints(True)
+            self.minimizer = None
+
+        if (mode in [0, 1]):
+            n_combination = self.discrete_nuisance.get_n_orthogonal_combination()
+            self.stdout.info(f'Generating {n_combination} orthogonal index combinations.')
+            combinations = self.discrete_nuisance.get_orthogonal_combinations()
+        else:
+            n_combination = self.discrete_nuisance.get_n_orthogonal_combination(contributing_indices)
+            self.stdout.info(f'Generating {n_combination} index combinations.')
+            combinations = self.discrete_nuisance.get_total_combinations(contributing_indices)
+
+        # reorder combinations starting from indices closest to the best indices
+        combinations = self.discrete_nuisance.reorder_combinations(combinations, best_indices)
+        
+        # filter combinations that are not contributing
+        combinations = self.discrete_nuisance.filter_combinations(combinations, contributing_indices)
+
+        self.stdout.info(f'Total number of combinations after filtering contributing indices: {len(combinations)}')
+
+        new_discrete_minimum = False
+        # skip the best fit case if already done
+        i_start = 1 if (mode != 0) else 0
+        self.stdout.info(f'Begin fast loop minimization of {len(combinations)} index combinations.')
+        with Timer() as t:
+            fit_counter = 0
+            max_deviation = 5
+            
+            multipdf_cats = self.discrete_nuisance.multipdf_cats
+            # the overhead in this for loop should be way less than the fit time
+            for combination in combinations[i_start:]:
+                changed_index = self.discrete_nuisance.set_category_indices(combination)
+                if fit_counter > 0:
+                    nll_params.assignValueOnly(clean_snapshot)
+                if mask_channels_ex:
+                    self.discrete_nuisance.fix_non_target_cats(changed_index)
+                    self.caching_nll.set_mask_non_discrete_channels(True)
+                self.discrete_nuisance.freeze_discrete_params(True)
+                status = self.robust_minimize(cascade=cascade)
+                if mask_channels_ex:
+                    self.discrete_nuisance.float_all_cats()
+                    self.caching_nll.set_mask_non_discrete_channels(False)
+                self.discrete_nuisance.freeze_discrete_params(False)
+                fit_counter += 1
+                current_nll = self.nll.getVal()
+                delta_nll = current_nll - self.min_nll
+                self.stdout.debug(f'Index combination: {list(combination)}, NLL = {current_nll}, delta NLL = {delta_nll}')
+                # found new minimum
+                if (delta_nll < 0):
+                    self.min_nll = current_nll
+                    nll_params_snapshot.assignValueOnly(nll_params)
+                    # set the best indices again
+                    if not np.array_equal(best_indices, combination):
+                        self.stdout.info(f'Found a better minimum at {list(combination)}. '
+                                         f'New NLL = {current_nll}, delta NLL =  {delta_nll}.')
+                        new_discrete_minimum = True
+                        best_indices = combination.copy()
+                # discard pdf that gives large nll
+                if (mode == 1):
+                    if (delta_nll > max_deviation):
+                        index_diff = np.where(best_indices != combination)[0]
+                        diff_count = index_diff.shape[0]
+                        if diff_count == 1:
+                            index_diff = index_diff[0]
+                            cat = self.discrete_nuisance.multipdf_cats.at(index_diff)
+                            cat_index = cat.getIndex()
+                            if (cat_index != best_indices[index_diff]):
+                                contributing_indices[index_diff][cat_index] = 0
+                                pdf_name = self.discrete_nuisance.multipdfs.at(index_diff).GetName()
+                                self.stdout.info(f'Found pdf index that gives large nll. Discarding pdf index '
+                                                 f'{cat_index} from the multipdf "{pdf_name}"')
+            # assign best indices
+            self.discrete_nuisance.set_category_indices(best_indices)
+            nll_params.assignValueOnly(nll_params_snapshot)
+        n_combination_run = len(combinations) - i_start
+        time_per_combination = (t.interval / n_combination_run)
+        
+        self.stdout.info(f'Done {n_combination_run} combinations in {t.interval:.3f} s '
+                         f'({time_per_combination:.4f} s per combination). New discrete minimum? {new_discrete_minimum}')
+ 
+        self.config['strategy'] = strategy_tmp
+        
+        if mask_channels:
+            self.caching_nll.set_mask_non_discrete_channels(False)
+            
+        if hide_constants:
+            self.caching_nll.set_hide_constants(False)
+            if mask_constraints:
+                self.caching_nll.set_mask_constraints(False)
+            self.minimizer = None
+            
+        return new_discrete_minimum
+
     def use_limits(self, par:"ROOT.RooRealVar", val:float):
         if (val < par.getMin()):
             self.stdout.warning(f'ExtendedMinimizer::use_limits("{self.name}") {par.GetName()} = {val} '
@@ -885,3 +1195,20 @@ class ExtendedMinimizer(AbstractObject):
         # simple printing of eigenvalues and eigenvectors
         self.eigen_values.Print()
         self.eigen_vectors.Print()
+
+    def get_floating_nll_params(self):
+        if not self.nll:
+            raise RuntimeError('NLL not initialized')
+        nll_params = self.nll.getParameters(0)
+        ROOT.RooStats.RemoveConstantParameters(nll_params)
+        return nll_params
+
+    def print_floating_nll_params(self):
+        nll_params = self.get_floating_nll_params()
+        for param in nll_params:
+            if param.InheritsFrom('RooRealVar'):
+                self.stdout.info(f'{param.GetName()} {param.getVal()}')
+            elif param.InheritsFrom('RooCategory'):
+                self.stdout.info(f'{param.GetName()} {param.currentIndex()}')
+            else:
+                self.stdout.info(f'{param.GetName()}')

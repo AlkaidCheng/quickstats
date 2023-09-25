@@ -206,6 +206,9 @@ class RooAbsPdf(AbstractObject):
         if channel_cat not in pdf_observables:
             pdf_observables.add(channel_cat)
         from quickstats.interface.root import RooDataSet
+        # reset initial values of observables 
+        for obs in pdf_observables:
+            obs.setBin(0)
         c_dataset_map = RooDataSet.get_dataset_map(dataset_map)
         asimov_data = ROOT.RooDataSet(dataset_name, dataset_name, 
                                       pdf_observables,

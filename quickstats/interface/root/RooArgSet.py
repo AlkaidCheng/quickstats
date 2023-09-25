@@ -67,3 +67,6 @@ class RooArgSet:
                                                        new_argset_at_max)
     def set_category_indices(argset:"ROOT.RooArgSet", indices:np.ndarray):
         return cppyy.gbl.RFUtils.SetCategoryIndices(argset, as_vector(indices))
+
+    def save_data_as_txt(argset:"ROOT.RooArgSet", filename:str, precision:int=7):
+        return cppyy.gbl.RFUtils.SaveRooArgSetDataAsTxt(argset, filename, precision)

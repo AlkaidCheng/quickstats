@@ -196,7 +196,8 @@ ROOT_MACROS = \
     """,
     "RFUtils":
     """
-    //#include <iostream>
+    #include <iostream>
+    #include <fstream>
     //#include <chrono>
     //using std::chrono::high_resolution_clock;
     //using std::chrono::duration;
@@ -604,7 +605,24 @@ ROOT_MACROS = \
                 }
             }
             return changedIndex;
-        }        
+        }
+
+        void SaveRooArgSetDataAsTxt(const RooArgSet *args, const std::string &filename, size_t precision=8){
+            std::ofstream outfile(filename, std::ofstream::trunc);
+            for (auto arg: *args){
+                RooRealVar* v = dynamic_cast<RooRealVar*>(arg);
+                if (v)
+                    outfile << v->GetName() <<" "<<std::fixed<<std::setprecision(precision)<<v->getVal()<<" "<<v->isConstant()<<" "<<
+                    std::fixed<<std::setprecision(precision)<<v->getMin()<<" "<<
+                    std::fixed<<std::setprecision(precision)<<v->getMax()<<std::endl;
+                else{
+                    RooCategory* cat = dynamic_cast<RooCategory*>(arg);
+                    if (cat)
+                        outfile<<cat->GetName()<<" "<<cat->getCurrentIndex()<<" "<<cat->isConstant()<<std::endl;
+                }
+            }
+            outfile.close();
+        }
         
         #if ROOT_VERSION_CODE >= ROOT_VERSION(6,26,0)
         #endif

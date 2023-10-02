@@ -702,7 +702,7 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
             main_texts.extend(main_text.split("//"))
         if colab is not None:
             # add collaboration and status text
-            colab_text = r"\bolditalic{" + colab + "} " + status_text
+            colab_text = r"\bolditalic{" + colab + "}  " + status_text
             main_texts.append(colab_text)
         for text in main_texts:
             _, _, ymin, _ = draw_text(axis, xmin, ymin, text,

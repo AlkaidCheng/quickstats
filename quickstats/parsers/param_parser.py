@@ -274,14 +274,14 @@ class ParamParser:
             param_points.append(point)
         attributes = list(self.attribute_parser)
         param_points = self.sort_param_points(param_points, attributes)
-        selected_param_points = self.select_param_points(param_points, filter_expr,
+        selected_param_points = self.get_selected_points(param_points, filter_expr,
                                                          exclude_expr, dict_key="parameters")
         return selected_param_points
     
     def get_internal_param_points(self, filter_expr:Optional[str]=None,
                                   exclude_expr:Optional[str]=None):
         param_points = self.parse_param_str(self.param_str)
-        selected_param_points = self.select_param_points(param_points, filter_expr,
+        selected_param_points = self.get_selected_points(param_points, filter_expr,
                                                          exclude_expr)
         return selected_param_points
     
@@ -291,66 +291,63 @@ class ParamParser:
             return []
         expr = remove_whitespace(expr)
         match_conditions = []
-        tokens = split_str(expr, sep=';', remove_empty=True)
-        for token in tokens:
+        # components separated by ; are subject to independent conditions
+        ind_components = split_str(expr, sep=';', remove_empty=True)
+        for component in ind_components:
+            expressions = split_str(component, sep='=')
+            num_params = component.count('=')
+            param_name = None
             match_condition = {}
-            param_conditions = split_str(token, sep=',', remove_empty=True)
-            for param_condition in param_conditions:
-                subtokens = split_str(param_condition, sep='=')
-                if len(subtokens) != 2:
-                    raise RuntimeError(f"invalid parameter condition `{param_condition}` in the "
-                                       f"filter/exclude expression `{expr}`")
-                param_name, condition = subtokens
-                if "*" in condition:
-                    match_condition[param_name] = partial(MatchMode.Wildcard.match_func, y=condition)
+            for i, expression in enumerate(expressions):
+                if i == 0:
+                    param_name = expression
+                    continue
+                conditions = split_str(expression, sep=',')
+                if i < (num_params - 1):
+                    conditions, param_name_next = conditions[:-1], conditions[-1]
                 else:
-                    match_condition[param_name] = partial(MatchMode.Numerical.match_func, y=condition)
+                    param_name_next = None
+                if param_name not in match_condition:
+                    match_condition[param_name] = []
+                for condition in conditions:
+                    if "*" in condition:
+                        match_func = MatchMode.Wildcard.match_func
+                    else:
+                        match_func = MatchMode.Numerical.match_func
+                    match_condition[param_name].append(partial(match_func, y=condition))
+                param_name = param_name_next
             match_conditions.append(match_condition)
         return match_conditions
-    
-    @staticmethod
-    def select_param_point(parameters, conditions:List[Dict], default:bool=True):
-        selected = not default
-        for condition in conditions:
-            for param_name, match_func in condition.items():
-                if param_name not in parameters:
-                    continue
-                param_value = parameters[param_name]
-                if not match_func(param_value):
-                    return not default
-        return default
-    
-    @staticmethod
-    def select_param_point(parameters, conditions:List[Dict], default:bool=True):
-        for condition in conditions:
-            for param_name, match_func in condition.items():
-                # consider not matched if any of the param-specific condition not satisfied
-                if (param_name not in parameters) or (not match_func(parameters[param_name])):
-                    break
-            else:
-                return default
-        return not default
-    
-    def select_param_points(self, param_points:List,
+
+    @semistaticmethod
+    def get_selected_points(self, param_points:List,
                             filter_expr:Optional[str]=None,
                             exclude_expr:Optional[str]=None,
                             dict_key:Optional=None):
-        selected_param_points = []
         filter_conditions = self.parse_filter_expr(filter_expr)
         exclude_conditions = self.parse_filter_expr(exclude_expr)
-        for param_point in param_points:
-            if dict_key:
-                parameters = param_point[dict_key]
-            else:
-                parameters = param_point               
-            keep = True
-            if filter_conditions:
-                keep = self.select_param_point(parameters, filter_conditions, default=True)
-            if exclude_conditions:
-                keep &= not (self.select_param_point(parameters, exclude_conditions, default=False))
-            if keep:
-                selected_param_points.append(param_point)
-        return selected_param_points
+        if dict_key:
+            selected_points = [point for point in param_points \
+                               if self.is_point_selected(point[dict_key], filter_conditions)]
+            selected_points = [point for point in selected_points \
+                               if not self.is_point_selected(point[dict_key], exclude_conditions)]
+        else:
+            selected_points = [point for point in param_points \
+                               if self.is_point_selected(point, filter_conditions)]
+            selected_points = [point for point in selected_points \
+                               if not self.is_point_selected(point, exclude_conditions)]
+        return selected_points
+                    
+    @staticmethod
+    def is_point_selected(param_point, conditions):
+        for condition in conditions:
+            selected = True
+            for param_name, match_functions in condition.items():
+                param_value = param_point[param_name]
+                selected &= any(match_func(param_value) for match_func in match_functions)
+            if selected:
+                return True
+        return False
     
     def sanity_check(self, internal_param_points:Dict, external_param_points:Dict):
         if not self.allow_none:

@@ -6,6 +6,7 @@ import glob
 import fnmatch
 import itertools
 from functools import partial
+from collections import ChainMap
 
 import numpy as np
 
@@ -176,13 +177,14 @@ class ParamParser:
         if param_str is None:
             return {}
         param_points = []
-        idp_param_strs = split_str(param_str, sep=';', remove_empty=True)
+        # components separated by ; are subject to independent conditions
+        ind_components = split_str(param_str, sep=';', remove_empty=True)
         all_combinations = []
-        for idp_param_str in idp_param_strs:
+        for component in ind_components:
             param_values = {}
-            param_expr_list = split_str(idp_param_str, sep=',', remove_empty=True)
+            param_expr_list = split_str(component, sep=',', remove_empty=True, use_paranthesis=True)
             for expr in param_expr_list:
-                tokens = expr.split('=')
+                tokens = split_str(expr, sep='=')
                 # floating poi
                 if len(tokens) == 1:
                     param_name = tokens[0]
@@ -193,26 +195,31 @@ class ParamParser:
                     continue
                 if len(tokens) != 2:
                     raise ValueError('invalid expression for parameterisation')
-                param_name = tokens[0]
-                values_expr = tokens[1]
-                tokens = split_str(values_expr, sep='_')
-                # fixed value
-                if len(tokens) == 1:
-                    values = [float(tokens[0])]
-                # scan across range
-                elif len(tokens) == 3:
-                    poi_min = float(tokens[0])
-                    poi_max = float(tokens[1])
-                    poi_step = float(tokens[2])
-                    values = np.arange(poi_min, poi_max + poi_step, poi_step)
-                else:
-                    raise ValueError('invalid expression for parameterisation')
+                param_name, values_expr = tokens
                 if param_name not in param_values:
                     param_values[param_name] = np.array([])
                 if None in param_values[param_name]:
                     raise RuntimeError(f"the parameter {param_name} is being profiled and non-profiled at the same time "
                                        f"in the parameter expression: {idp_param_str}")
-                param_values[param_name] = np.concatenate([param_values[param_name], values])
+                # grouped expression
+                if values_expr.startswith('(') and values_expr.endswith(')'):
+                    values_expr_list = split_str(values_expr[1:-1], sep=',')
+                else:
+                    values_expr_list = list(values_expr)
+                for values_expr in values_expr_list:
+                    tokens = split_str(values_expr, sep='_')
+                    # fixed value
+                    if len(tokens) == 1:
+                        values = [float(tokens[0])]
+                    # scan across range
+                    elif len(tokens) == 3:
+                        poi_min = float(tokens[0])
+                        poi_max = float(tokens[1])
+                        poi_step = float(tokens[2])
+                        values = np.arange(poi_min, poi_max + poi_step, poi_step)
+                    else:
+                        raise ValueError('invalid expression for parameterisation')
+                    param_values[param_name] = np.concatenate([param_values[param_name], values])
             param_names = list(param_values.keys())
             # convert to numpy arrays
             combinations = [np.array(param_values[param_name]) for param_name in param_names]
@@ -275,7 +282,7 @@ class ParamParser:
         attributes = list(self.attribute_parser)
         param_points = self.sort_param_points(param_points, attributes)
         selected_param_points = self.get_selected_points(param_points, filter_expr,
-                                                         exclude_expr, dict_key="parameters")
+                                                         exclude_expr, dict_keys="parameters")
         return selected_param_points
     
     def get_internal_param_points(self, filter_expr:Optional[str]=None,
@@ -294,28 +301,25 @@ class ParamParser:
         # components separated by ; are subject to independent conditions
         ind_components = split_str(expr, sep=';', remove_empty=True)
         for component in ind_components:
-            expressions = split_str(component, sep='=')
-            num_params = component.count('=')
-            param_name = None
+            conditions = split_str(component, sep=',', remove_empty=True, use_paranthesis=True)
             match_condition = {}
-            for i, expression in enumerate(expressions):
-                if i == 0:
-                    param_name = expression
-                    continue
-                conditions = split_str(expression, sep=',')
-                if i < (num_params - 1):
-                    conditions, param_name_next = conditions[:-1], conditions[-1]
-                else:
-                    param_name_next = None
+            for condition in conditions:
+                tokens = split_str(condition, sep='=')
+                if len(tokens) != 2:
+                    raise ValueError(f'invalid sub-expression: {condition}')
+                param_name, values_expr = tokens
                 if param_name not in match_condition:
                     match_condition[param_name] = []
-                for condition in conditions:
-                    if "*" in condition:
+                if values_expr.startswith('(') and values_expr.endswith(')'):
+                    values_expr_list = split_str(values_expr[1:-1], sep=',')
+                else:
+                    values_expr_list = [values_expr]
+                for values_expr in values_expr_list:
+                    if "*" in values_expr:
                         match_func = MatchMode.Wildcard.match_func
                     else:
                         match_func = MatchMode.Numerical.match_func
-                    match_condition[param_name].append(partial(match_func, y=condition))
-                param_name = param_name_next
+                    match_condition[param_name].append(partial(match_func, y=values_expr))
             match_conditions.append(match_condition)
         return match_conditions
 
@@ -323,19 +327,24 @@ class ParamParser:
     def get_selected_points(self, param_points:List,
                             filter_expr:Optional[str]=None,
                             exclude_expr:Optional[str]=None,
-                            dict_key:Optional=None):
+                            dict_keys:Optional=None):
         filter_conditions = self.parse_filter_expr(filter_expr)
         exclude_conditions = self.parse_filter_expr(exclude_expr)
-        if dict_key:
-            selected_points = [point for point in param_points \
-                               if self.is_point_selected(point[dict_key], filter_conditions)]
+        def get_attrib(x):
+            if dict_keys is None:
+                return x
+            if isinstance(dict_keys, str):
+                return x[dict_keys]
+            if isinstance(dict_keys, list):
+                return dict(ChainMap(*[x[k] for k in dict_keys]))
+            raise ValueError('invalid value for "dict_keys"')
+        selected_points = param_points
+        if filter_expr is not None:
             selected_points = [point for point in selected_points \
-                               if not self.is_point_selected(point[dict_key], exclude_conditions)]
-        else:
-            selected_points = [point for point in param_points \
-                               if self.is_point_selected(point, filter_conditions)]
+                               if self.is_point_selected(get_attrib(point), filter_conditions)]
+        if exclude_expr is not None:
             selected_points = [point for point in selected_points \
-                               if not self.is_point_selected(point, exclude_conditions)]
+                               if not self.is_point_selected(get_attrib(point), exclude_conditions)]
         return selected_points
                     
     @staticmethod
@@ -359,8 +368,8 @@ class ParamParser:
     def get_param_points(self, dirname:str="",
                          filter_expr:Optional[str]=None,
                          exclude_expr:Optional[str]=None):
-        external_param_points = self.get_external_param_points(dirname, filter_expr, exclude_expr)
-        internal_param_points = self.get_internal_param_points(filter_expr, exclude_expr)
+        external_param_points = self.get_external_param_points(dirname)
+        internal_param_points = self.get_internal_param_points()
         self.sanity_check(internal_param_points, external_param_points)
         if len(internal_param_points) == 0:
             internal_param_points = [{}]
@@ -376,4 +385,6 @@ class ParamParser:
                 param_point['external_parameters'] = {**ext_params}
                 param_point['internal_parameters'] = {**int_params}
                 param_points.append(param_point)
+        param_points = self.get_selected_points(param_points, filter_expr, exclude_expr,
+                                                dict_keys=['internal_parameters', 'external_parameters'])
         return param_points

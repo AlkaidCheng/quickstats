@@ -1138,7 +1138,7 @@ class ExtendedModel(AbstractObject):
                                                       mu_cond=format_mu_str(poi_profile))
         else:
             asimov_data_name = names['asimov_no_poi']
-        
+
         if method == "old":
             channel_asimov_data_name = names['channel_asimov']
             sim_pdf = self.pdf

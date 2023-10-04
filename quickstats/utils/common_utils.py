@@ -412,7 +412,7 @@ def list_of_dict_to_dict_of_list(source:List[Dict], use_first_keys:bool=True):
     common_keys = set.intersection(*map(set, source))
     return {k: [item[k] for item in source] for k in common_keys}
 
-def dict_of_list_to_list_of_dict(source:Dict[List]):
+def dict_of_list_to_list_of_dict(source:Dict[str, List]):
     return [dict(zip(source, t)) for t in zip(*source.values())]
 
 def save_as_json(data:Dict, outname:str,

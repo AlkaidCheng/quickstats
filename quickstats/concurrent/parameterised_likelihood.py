@@ -10,11 +10,11 @@ import ROOT
 from quickstats import semistaticmethod
 from quickstats.parsers import ParamParser
 from quickstats.concurrent import ParameterisedRunner
-from quickstats.utils.common_utils import batch_makedirs
-from quickstats.maths.numerics import pretty_value
+from quickstats.utils.common_utils import batch_makedirs, save_as_json
 from quickstats.components import Likelihood
 
 class ParameterisedLikelihood(ParameterisedRunner):
+    
     def __init__(self, input_file:str, param_expr:str,
                  filter_expr:Optional[str]=None, exclude_expr:Optional[str]=None,
                  data_name:str="combData", uncond_snapshot:Optional[str]=None,
@@ -25,18 +25,16 @@ class ParameterisedLikelihood(ParameterisedRunner):
         
         super().__init__(file_expr=None, param_expr=param_expr,
                          filter_expr=filter_expr, exclude_expr=exclude_expr,
-                         parallel=parallel, timed=True, save_log=save_log,
+                         parallel=parallel, save_log=save_log,
                          cache=cache, allow_none=True, verbosity=verbosity)
-        
-        self.attributes = {
+
+        self.attributes.update({
             'input_file': input_file,
             'data_name': data_name,
             'uncond_snapshot': uncond_snapshot,
             'config': config,
-            'outdir': outdir,
-            'cachedir': cachedir,
             'outname': outname
-        }
+        })
         
         self.allow_nan = allow_nan
         
@@ -45,9 +43,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
     def _prerun_batch(self):
         self.stdout.tips("When running likelihood scan on an Asimov dataset, remember to restore the global "
                          "observables to their Asimov values by loading the appropriate snapshot.")
-        outdir = self.attributes['outdir']
-        cache_dir = self.get_cache_dir()
-        batch_makedirs([outdir, cache_dir])
+        super()._prerun_batch()
     
     @semistaticmethod
     def _prerun_instance(self, filename:str, mode:int, poi_val:Optional[Union[float, Dict[str, float]]]=None, **kwargs):
@@ -56,13 +52,6 @@ class ParameterisedLikelihood(ParameterisedRunner):
             self.stdout.info(f"Evaluating conditional NLL {param_str} for the workspace {filename}")
         elif mode == 1:
             self.stdout.info(f"Evaluating unconditional NLL for the workspace {filename}")
-    
-    @semistaticmethod
-    def _cached_return(self, outname:str):
-        with open(outname, 'r') as f:
-            result = json.load(f)
-            processed_result = self._process_result(result)
-        return processed_result
     
     def _is_valid_cache(self, cached_result):
         if (not self.allow_nan) and math.isnan(cached_result['nll']):
@@ -107,10 +96,10 @@ class ParameterisedLikelihood(ParameterisedRunner):
                 raise RuntimeError(error_msg)
             if config is None:
                 config = {}
-            verbosity = config.pop("verbosity", "INFO")
+            config.update(kwargs)
             do_minos = config.pop("do_minos", False)
             likelihood = Likelihood(filename=filename, poi_name=poi_name, data_name=data_name, 
-                                    config=config, verbosity=verbosity)
+                                    **config)
             fit_result = likelihood.nll_fit(poi_val, mode=mode, do_minos=do_minos,
                                             snapshot_name=snapshot_name)
             # save results
@@ -124,9 +113,6 @@ class ParameterisedLikelihood(ParameterisedRunner):
         except Exception as e:
             sys.stdout.write(f"{e}\n")
             return None
-        
-    def get_cache_dir(self):
-        return os.path.join(self.attributes['outdir'], self.attributes['cachedir'])
     
     def prepare_task_inputs(self):
         
@@ -171,10 +157,11 @@ class ParameterisedLikelihood(ParameterisedRunner):
             raise RuntimeError("multiple input files detected: {}".format(", ".join(filename)))
             
         param_ind_kwargs = {
-            'filename': filename[0],
-            'poi_name': self.attributes['poi_names'],
-            'data_name': self.attributes['data_name'],
-            'config': self.attributes['config']
+            'filename'  : filename[0],
+            'poi_name'  : self.attributes['poi_names'],
+            'data_name' : self.attributes['data_name'],
+            'config'    : self.attributes['config'],
+            'verbosity' : self.attributes['verbosity']
         }
         
         self.set_param_ind_kwargs(**param_ind_kwargs)
@@ -234,5 +221,4 @@ class ParameterisedLikelihood(ParameterisedRunner):
         outdir  = self.attributes['outdir']
         outname = self.attributes['outname'].format(poi_names="_".join(poi_names))
         outpath = os.path.join(outdir, outname.format(poi_name=poi_name))
-        with open(outpath, 'w') as outfile:
-            json.dump(data, outfile, indent=3)
+        save_as_json(data, outpath)

@@ -10,7 +10,7 @@ class AbstractRunner(AbstractObject):
     def config(self):
         return self._config
     
-    def __init__(self, parallel:int=-1, timed:bool=True,
+    def __init__(self, parallel:int=-1,
                  save_log:bool=True, cache:bool=True,
                  verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
@@ -18,8 +18,7 @@ class AbstractRunner(AbstractObject):
         self._config = {
             'cache': cache,
             'parallel': parallel,
-            'save_log': save_log,            
-            'timed': timed
+            'save_log': save_log
         }
 
     def _prerun_batch(self):
@@ -68,7 +67,7 @@ class AbstractRunner(AbstractObject):
                 pass
         
         logpath = self.get_instance_logpath(kwargs)
-        if logpath and self.config['save_log']:
+        if (logpath and self.config['save_log']) and (self.stdout.verbosity != 'DEBUG'):
             with standard_log(logpath) as logger:
                 result = self._run_instance(**kwargs)
         else:
@@ -84,8 +83,7 @@ class AbstractRunner(AbstractObject):
             self._prerun_batch()
             raw_result = execute_multi_tasks(self.run_instance, argument_list, parallel=parallel)
             results = self.postprocess(raw_result, auxiliary_args)        
-        if self.config['timed']:
-            self.stdout.info(f'All jobs have finished. Total time taken: {t.interval:.3f} s')
+        self.stdout.info(f'All jobs have finished. Total time taken: {t.interval:.3f} s')
         return results
     
     def run(self):

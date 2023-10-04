@@ -1,6 +1,5 @@
 import os
 import sys
-import copy
 import json
 from typing import Optional, Union, Dict, List, Any
 from itertools import repeat
@@ -8,7 +7,7 @@ from itertools import repeat
 from quickstats import semistaticmethod
 from quickstats.parsers import ParamParser
 from quickstats.concurrent import ParameterisedRunner
-from quickstats.utils.common_utils import batch_makedirs, json_load
+from quickstats.utils.common_utils import batch_makedirs, json_load, combine_dict, save_as_json
 from quickstats.components import AsymptoticCLs
 
 class ParameterisedAsymptoticCLs(ParameterisedRunner):
@@ -22,22 +21,15 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
         
         super().__init__(file_expr=file_expr, param_expr=param_expr,
                          filter_expr=filter_expr, exclude_expr=exclude_expr,
-                         parallel=parallel, timed=True, save_log=save_log,
+                         parallel=parallel, save_log=save_log,
                          cache=cache, allow_none=False, verbosity=verbosity)
         
-        self.attributes = {
+        self.attributes.update({
             'input_path': input_path,
             'config': config,
-            'outdir': outdir,
-            'cachedir': cachedir,
             'outname': outname,
             'save_summary': save_summary
-        }
-
-    def _prerun_batch(self):
-        outdir = self.attributes['outdir']
-        cache_dir = self.get_cache_dir()
-        batch_makedirs([outdir, cache_dir])
+        })
     
     @semistaticmethod
     def _prerun_instance(self, filename:str, parameters:Optional[Dict[str, Any]]=None, **kwargs):
@@ -46,13 +38,7 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
         else:
             param_str = ""
         self.stdout.info(f"Evaluating limit for the workspace {filename} {param_str}")
-    
-    @semistaticmethod
-    def _cached_return(self, outname:str):
-        with open(outname, 'r') as f:
-            limits = json_load(f)
-            return limits
-    
+
     @semistaticmethod
     def _run_instance(self, filename:str, config:Dict[str, Any],
                       parameters:Dict[str, Any],
@@ -61,6 +47,7 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
                       **kwargs):
         try:
             config['filename'] = filename
+            config.update(kwargs)
             asymptotic_cls = AsymptoticCLs(**config)
             asymptotic_cls.evaluate_limits()
             if outname is not None:
@@ -69,9 +56,6 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
         except Exception as e:
             sys.stdout.write(f"{e}\n")
             return {}
-        
-    def get_cache_dir(self):
-        return os.path.join(self.attributes['outdir'], self.attributes['cachedir'])
         
     def prepare_task_inputs(self):
         input_path = self.attributes['input_path']
@@ -82,20 +66,12 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
         
         configs = []
         base_config = self.attributes['config']
-        if base_config is None:
-            base_config = {}
         for param_point in param_points:
-            new_config = copy.deepcopy(base_config)
-            int_params = param_point['internal_parameters']
-            val_expr = ParamParser.val_encode_parameters(int_params)
-            base_fix_param = new_config.get("fix_param", None)
-            fix_param = []
-            if base_fix_param:
-                fix_param.append(base_fix_param)
-            if val_expr:
-                fix_param.append(val_expr)
-            new_config['fix_param'] = ",".join(fix_param)
-            configs.append(new_config)
+            base_fix_params = base_config.get("fix_param", None)
+            internal_params = param_point['internal_parameters']
+            fix_param_expr = self.join_param_setup(base_fix_params, internal_params)
+            config = combine_dict(base_config, {"fix_param": fix_param_expr})
+            configs.append(config)
         param_dpd_kwargs = {
             'filename': param_data['filenames'],
             'config': configs,
@@ -103,7 +79,8 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
             'parameters': param_data['parameters']
         }
         param_ind_kwargs = {
-            'save_summary': self.attributes['save_summary']
+            'save_summary' : self.attributes['save_summary'],
+            'verbosity'    : self.attributes['verbosity']
         }
         self.set_param_ind_kwargs(**param_ind_kwargs)
         self.set_param_dpd_kwargs(**param_dpd_kwargs)
@@ -138,6 +115,4 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
         
         if outname is not None:
             outpath = os.path.join(outdir, outname)
-            with open(outpath, "w") as file:
-                json.dump(final_result, file, indent=2)
-                file.truncate()
+            save_as_json(final_result, outpath)

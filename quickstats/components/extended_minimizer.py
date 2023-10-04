@@ -50,10 +50,12 @@ class ExtendedMinimizer(AbstractObject):
         'precision': 0.001,
         'strategy': 1,
         'print_level': -1,
+        'error_level': -1,
         # extra configs
         'check_boundary': 1,
         'prefit_hesse': 0,
         'postfit_hesse': 0,
+        'minuit2_storage_level': 0,
         # cms dedicated configs
         'set_zero_point': 1, # change the reference point of the NLL to be zero during minimization
         # discrete nuisance configs
@@ -190,7 +192,7 @@ class ExtendedMinimizer(AbstractObject):
     @staticmethod
     def _configure_default_minimizer_options(minimizer_type='Minuit2', minimizer_algo='Migrad',
                                              strategy=0, print_level=-1,
-                                             debug_mode=False):
+                                             minuit2_storage_level=0, debug_mode=False):
         ROOT.Math.MinimizerOptions.SetDefaultMinimizer(minimizer_type, minimizer_algo)
         ROOT.Math.MinimizerOptions.SetDefaultStrategy(strategy)
         ROOT.Math.MinimizerOptions.SetDefaultPrintLevel(print_level)
@@ -201,13 +203,17 @@ class ExtendedMinimizer(AbstractObject):
             ROOT.RooMsgService.instance().setGlobalKillBelow(ROOT.RooFit.FATAL)
         if ROOT.Math.MinimizerOptions.DefaultPrintLevel() < 0:
             ROOT.RooMsgService.instance().setGlobalKillBelow(ROOT.RooFit.FATAL)
+        if minimizer_type == 'Minuit2':
+            options = ROOT.Math.MinimizerOptions.Default('Minuit2')
+            options.SetValue('StorageLevel', minuit2_storage_level)
         return None
             
     def configure_default_minimizer_options(self):
         self._configure_default_minimizer_options(self.config['minimizer_type'],
                                                   self.config['minimizer_algo'],
                                                   self.config['strategy'],
-                                                  self.config['print_level'])
+                                                  self.config['print_level'],
+                                                  self.config['minuit2_storage_level'])
         return None
     
     def set_discrete_nuisance(self, discrete_nuisance:Optional[DiscreteNuisance]=None):
@@ -352,6 +358,8 @@ class ExtendedMinimizer(AbstractObject):
             self.minimizer = ROOT.RooMinimizer(self.nll)
             self.minimizer.setOffsetting(self.config['minimizer_offset'])
             self.minimizer.setPrintLevel(self.config['print_level'])
+            if self.config['error_level'] >= 0:
+                self.minimizer.setErrorLevel(self.config['error_level'])
             self.minimizer.optimizeConst(self.config['optimize'])
             self.minimizer.setMinimizerType(self.config['minimizer_type'])
             self.minimizer.setEvalErrorWall(self.config['do_ee_wall'])
@@ -634,7 +642,10 @@ class ExtendedMinimizer(AbstractObject):
         if self.config['prefit_hesse']:
             self.minimizer.hesse()
             self.caching_nll.update_zero_point()
+        #nll_params = self.nll.getParameters(0)
+        #RooArgSet.save_data_as_txt(nll_params, 'minimizer_prefit_result.txt', 8)
         status = self.minimizer.minimize(minimizer_type, minimizer_algo)
+        #RooArgSet.save_data_as_txt(nll_params, 'minimizer_postfit_result.txt', 8)
         if self.config['postfit_hesse']:
             self.caching_nll.update_zero_point()
             self.minimizer.hesse()
@@ -740,6 +751,7 @@ class ExtendedMinimizer(AbstractObject):
         pdf_sizes = self.discrete_nuisance.get_pdf_sizes()
         best_indices = self.discrete_nuisance.get_current_pdf_indices()
         self.stdout.info(f'Current index combination: {list(best_indices)}')
+        self.stdout.info(f'Current NLL: {self.nll.getVal()}')
 
         if (mode == 0) or (contributing_indices is None):
             contributing_indices = self.discrete_nuisance.create_contributing_indices()
@@ -781,7 +793,6 @@ class ExtendedMinimizer(AbstractObject):
         with Timer() as t:
             fit_counter = 0
             max_deviation = 5
-            
             multipdf_cats = self.discrete_nuisance.multipdf_cats
             # the overhead in this for loop should be way less than the fit time
             for combination in combinations[i_start:]:
@@ -796,6 +807,7 @@ class ExtendedMinimizer(AbstractObject):
                 if mask_channels_ex:
                     self.discrete_nuisance.float_all_cats()
                     self.caching_nll.set_mask_non_discrete_channels(False)
+                
                 self.discrete_nuisance.freeze_discrete_params(False)
                 fit_counter += 1
                 current_nll = self.nll.getVal()

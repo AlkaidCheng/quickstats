@@ -273,3 +273,117 @@ def likelihood_scan(**kwargs):
     from quickstats.concurrent import ParameterisedLikelihood
     runner = ParameterisedLikelihood(**_kwargs)
     runner.run()
+
+@cli.command(name='significance_scan')
+@click.option('-i', '--input_path', required=True, 
+              help='Path to the input workspace file or directory containing the parameterised '
+                   'input workspace files.')
+@click.option('-p', '--poi', 'poi_name', default=None,
+              help='Name of the parameter of interest (POI). If None, the first POI is used.')
+@click.option('--mu_exp', type=float, default=0., show_default=True,
+              help='Expected value of the POI under the null hypothesis.')
+@click.option('--asimov_type', type=int, default=None,
+              help='\b\n Evaluate significance on an Asimov dataset of this type. '
+                   'If not specified, the observed data is used. '
+                   '\b\n Choices of asimov types are'
+                   '\b\n 0: fit with POI fixed to 0'
+                   '\b\n 1: fit with POI fixed to 1'
+                   '\b\n 2: fit with POI free and set POI to 1 after fit'
+                   '\b\n 3: fit with POI and constrained NP fixed to 0'
+                   '\b\n 4: fit with POI fixed to 1 and constrained NP fixed to 0'
+                   '\b\n 5: fit with POI free and constrained NP fixed to 0 and set POI to 1 after fit'
+                   '\b\n -1: nominal NP with POI set to 0'
+                   '\b\n -2: nominal NP with POI set to 1')
+@click.option('--file_expr', default=r"[\w-]+", show_default=True,
+              help='\b\n File name expression describing the external parameterisation.'
+                   '\b\n Example: "<mass[F]>_kl_<klambda[P]>"'
+                   '\b\n Regular expression is supported'
+                   '\b\n Refer to documentation for more information')
+@click.option('--param_expr', default=None, show_default=True,
+              help='\b\n Parameter name expression describing the internal parameterisation.'
+                   '\b\n Example: "klambda=-10_10_0.2,k2v=(1,2,3)"'
+                   '\b\n Refer to documentation for more information')
+@click.option('--filter', 'filter_expr', default=None, show_default=True,
+              help='\b\n Filter parameter points by expression.'
+                   '\b\n Example: "mass=(2*,350,400,450);klambda=(1.*,2.*,-1.*,-2.*)"'
+                   '\b\n Refer to documentation for more information')
+@click.option('--exclude', 'exclude_expr', default=None, show_default=True,
+              help='\b\n Exclude parameter points by expression.'
+                   '\b\n Example: "mass=(2*,350,400,450);klambda=(1.*,2.*,-1.*,-2.*)"'
+                   '\b\n Refer to documentation for more information')
+@click.option('--outdir', default='significance', show_default=True,
+              help='Output directory where cached limit files and the merged limit file are saved.')
+@click.option('--cachedir', default='cache', show_default=True,
+              help='Cache directory relative to the output directory.')
+@click.option('--cache/--no-cache', default=True, show_default=True,
+              help='Cache existing result.')
+@click.option('-o', '--outname', default='{param_names}.json', show_default=True,
+              help='Name of the output significance file (all parameter points merged).')
+@click.option('--save_log/--skip_log', default=True, show_default=True,
+              help='Save log file.')
+@click.option('-w', '--workspace', 'ws_name', default=None, show_default=True,
+              help='Name of workspace. Auto-detect by default.')
+@click.option('-m', '--model_config', 'mc_name', default=None, show_default=True,
+              help='Name of model config. Auto-detect by default.')
+@click.option('-d', '--data', 'data_name', default='combData', show_default=True,
+              help='Name of dataset.')
+@click.option('-s', '--snapshot', 'snapshot_name', default=None, show_default=True,
+              help='Name of initial snapshot.')
+@click.option('-r', '--profile', 'profile_param', default="", show_default=True,
+              help='Parameters to profile.')
+@click.option('-f', '--fix', 'fix_param', default="", show_default=True,
+              help='Parameters to fix.')
+@click.option('-t', '--minimizer_type', default="Minuit2", show_default=True,
+              help='Minimizer type.')
+@click.option('-a', '--minimizer_algo', default="Migrad", show_default=True,
+              help='Minimizer algorithm.')
+@click.option('--strategy', type=int, default=1, show_default=True,
+              help='Default minimization strategy.')
+@click.option('-e', '--eps', type=float, default=1.0, show_default=True,
+              help='Minimization convergence criterium.')
+@click.option('--retry', type=int, default=1, show_default=True,
+              help='Maximum number of retries upon a failed fit.')
+@click.option('--optimize', type=int, default=2, show_default=True,
+              help='Optimize constant terms.')
+@click.option('--minimizer_offset', type=int, default=1, show_default=True,
+              help='Enable minimizer offsetting.')
+@click.option('--offset/--no-offset', default=True, show_default=True,
+              help='Offset likelihood.')
+@click.option('--binned/--unbinned', 'binned_likelihood', default=True, show_default=True,
+              help='Activate binned likelihood for RooRealSumPdf.')
+@click.option('--print_level', type=int, default=-1, show_default=True,
+              help='Minimizer print level.')
+@click.option('-c', '--num_cpu', type=int, default=1, show_default=True,
+              help='Number of CPUs to use during minimization.')
+@click.option('--batch_mode/--no-batch', default=False, show_default=True,
+              help='Batch mode when evaluating likelihood.')
+@click.option('--int_bin_precision', type=float, default=-1., show_default=True,
+              help='Integrate the PDF over the bins instead of using the probability '
+                   'density at the bin center.')
+@click.option('--extra_minimizer_options', default=None, show_default=True,
+              help='Additional minimizer options to include. Format should be <config>=<value> '
+                   'separated by commas. Example: "discrete_min_tol=0.001,do_discrete_iteration=1"')
+@click.option('--cms_runtimedef', 'runtimedef_expr', default=None, show_default=True,
+              help='CMS specific runtime definitions. Format should be <config>=<value> '
+                   'separated by commas. Example: "REMOVE_CONSTANT_ZERO_POINT=1,ADDNLL_GAUSSNLL=0"')
+@click.option('--parallel', type=int, default=-1, show_default=True,
+              help='\b\n Parallelize job across the N workers.'
+                   '\b\n Case  0: Jobs are run sequentially (for debugging).'
+                   '\b\n Case -1: Jobs are run across N_CPU workers.')
+@click.option('-v', '--verbosity', default='INFO', show_default=True,
+              type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
+              help='Verbosity level.')
+def significance_scan(**kwargs):
+    """
+    Evaluate a set of parmeterised significance values
+    """
+    _kwargs = {}
+    for arg_name in ["input_path", "poi_name", "data_name", "file_expr", "param_expr",
+                     "filter_expr", "exclude_expr", "mu_exp", "asimov_type",
+                     "snapshot_name", "outdir", "cachedir", "outname", "cache",
+                     "save_log", "parallel", "verbosity"]:
+        _kwargs[arg_name] = kwargs.pop(arg_name)
+    _kwargs['config'] = kwargs
+    from quickstats.concurrent import ParameterisedSignificance
+    runner = ParameterisedSignificance(**_kwargs)
+    runner.run()

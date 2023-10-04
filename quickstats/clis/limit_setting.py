@@ -107,15 +107,15 @@ def cls_limit(**kwargs):
                    '\b\n Refer to documentation for more information')
 @click.option('--param_expr', default=None, show_default=True,
               help='\b\n Parameter name expression describing the internal parameterisation.'
-                   '\b\n Example: "klambda=-10_10_0.2,k2v=1"'
+                   '\b\n Example: "klambda=-10_10_0.2,k2v=(1,2,3)"'
                    '\b\n Refer to documentation for more information')
 @click.option('--filter', 'filter_expr', default=None, show_default=True,
               help='\b\n Filter parameter points by expression.'
-                   '\b\n Example: "mass=2*,350,400,450;klambda=1.*,2.*,-1.*,-2.*"'
+                   '\b\n Example: "mass=(2*,350,400,450);klambda=(1.*,2.*,-1.*,-2.*)"'
                    '\b\n Refer to documentation for more information')
 @click.option('--exclude', 'exclude_expr', default=None, show_default=True,
               help='\b\n Exclude parameter points by expression.'
-                   '\b\n Example: "mass=2*,350,400,450;klambda=1.*,2.*,-1.*,-2.*"'
+                   '\b\n Example: "mass=(2*,350,400,450);klambda=(1.*,2.*,-1.*,-2.*)"'
                    '\b\n Refer to documentation for more information')
 @click.option('--outdir', default='output', show_default=True,
               help='Output directory where cached limit files and the merged limit file are saved.')

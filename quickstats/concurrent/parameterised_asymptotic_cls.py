@@ -22,6 +22,7 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
         super().__init__(file_expr=file_expr, param_expr=param_expr,
                          filter_expr=filter_expr, exclude_expr=exclude_expr,
                          parallel=parallel, save_log=save_log,
+                         outdir=outdir, cachedir=cachedir,
                          cache=cache, allow_none=False, verbosity=verbosity)
         
         self.attributes.update({

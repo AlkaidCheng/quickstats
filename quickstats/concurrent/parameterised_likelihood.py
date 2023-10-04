@@ -26,6 +26,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
         super().__init__(file_expr=None, param_expr=param_expr,
                          filter_expr=filter_expr, exclude_expr=exclude_expr,
                          parallel=parallel, save_log=save_log,
+                         outdir=outdir, cachedir=cachedir,
                          cache=cache, allow_none=True, verbosity=verbosity)
 
         self.attributes.update({

@@ -5,7 +5,7 @@ import ROOT
 from quickstats import AbstractObject
 from quickstats.components import ExtendedModel, ExtendedMinimizer
 from quickstats.components.basics import WSArgument
-from quickstats.utils.common_utils import get_class_that_defined_method, update_config_dict
+from quickstats.utils.common_utils import get_class_that_defined_method, update_config_dict, combine_dict
 from quickstats.utils.roostats_utils import set_prior_pdf
 from quickstats.interface.root import RooArgSet, ModelConfig
 
@@ -25,7 +25,8 @@ class AnalysisObject(AbstractObject):
                  batch_mode:bool=False, prior_type:Optional[str]=None, runtimedef_expr:Optional[str]=None,
                  int_bin_precision:float=-1., preset_param:bool=False, minimizer_offset:int=1,
                  extra_minimizer_options:Optional[Union[Dict, str]]=None,
-                 minimizer_cls=None, verbosity:Optional[Union[int, str]]="INFO"):
+                 minimizer_cls=None, verbosity:Optional[Union[int, str]]="INFO",
+                 **kwargs):
         super().__init__(verbosity=verbosity)
         self.model = None
         self.minimizer = None
@@ -64,6 +65,8 @@ class AnalysisObject(AbstractObject):
                 "runtimedef_expr"   : runtimedef_expr,
                 "verbosity"         : verbosity
             }
+            if kwargs:
+                minimizer_options = combine_dict(minimizer_options, kwargs)
             minimizer_options = update_config_dict(minimizer_options, extra_minimizer_options)
             self.setup_minimizer(discrete_nuisance=self.model._discrete_nuisance,
                                  **minimizer_options)
@@ -74,7 +77,6 @@ class AnalysisObject(AbstractObject):
             set_prior_pdf(self.model.workspace,
                           self.model.model_config,
                           self.poi, prior_type)
-            
             self.sanity_check()
             
         
@@ -250,9 +252,12 @@ class AnalysisObject(AbstractObject):
         self.default_minimizer_options = minimizer_options
     
     def set_data(self, data_name:str='combData'):
-        data = self.model.workspace.data(data_name)
-        if not data:
-            raise RuntimeError(f'workspace does not contain the dataset "{data_name}"')
+        if isinstance(data_name, ROOT.RooDataSet):
+            data = data_name
+        else:
+            data = self.model.workspace.data(data_name)
+            if not data:
+                raise RuntimeError(f'workspace does not contain the dataset "{data_name}"')
         self.minimizer.set_data(data)
         self.model._data = data
         

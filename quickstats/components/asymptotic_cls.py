@@ -90,20 +90,8 @@ class AsymptoticCLs(AnalysisObject):
             self.stdout.info(f"Changed mu_guess to {mu_guess} so that it is different from mu_exp")
         self.mu_guess = mu_guess
         
-        # define asimov data
-        if asimov_data_name is not None:
-            asimov_data_0 = self.model.workspace.data(asimov_data_name)
-            if not asimov_data_0:
-                raise RuntimeError(f'failed to load dataset \"{asimov_data_name}\"')
-            self.asimov_data_0 = asimov_data_0
-            glob_snap_name = self.get_conditional_snapsot_name(0, "global_observable")
-            nuis_snap_name = self.get_conditional_snapsot_name(0, "nuisance_parameter")
-            if (not self.model.workspace.loadSnapshot(glob_snap_name)) or \
-            (not self.model.workspace.loadSnapshot(nuis_snap_name)):
-                raise RuntimeError("when using user-defined background-only Asimov data, "
-                                   f"snapshots {nuis_snap_name} and {glob_snap_name} must be defined.")
-        else:
-            self.asimov_data_0 = None
+        # use custom bkg asimov data if specified
+        self.load_asimov_data_0(asimov_data_name)
         
         # define simplified names
         self.ws = self.model.workspace
@@ -130,14 +118,31 @@ class AsymptoticCLs(AnalysisObject):
                     self.stdout.info('Loaded extension module "AsymptoticCLsTool"')
         except Exception as e:
             print(e)
+
+    def load_asimov_data_0(self, asimov_data_name:Optional[str]=None):
+        if asimov_data_name is None:
+            self.asimov_data_0 = None
+            return None
+        asimov_data_0 = self.model.workspace.data(asimov_data_name)
+        if not asimov_data_0:
+            raise RuntimeError(f'failed to load dataset "{asimov_data_name}"')
+        # check that conditional global observable and nuisance parameter snapshots are defined
+        glob_snap_name = self.get_conditional_snapsot_name(0, "global_observable")
+        nuis_snap_name = self.get_conditional_snapsot_name(0, "nuisance_parameter")
+        glob_snap = self.model.workspace.getSnapshot(glob_snap_name)
+        nuis_snap = self.model.workspace.getSnapshot(nuis_snap_name)
+        if ((not glob_snap) or (not nuis_snap)):
+            raise RuntimeError("when using user-defined background-only Asimov data, "
+                               f"snapshots {nuis_snap_name} and {glob_snap_name} must be defined.")
+        self.asimov_data_0 = asimov_data_0
         
     def set_poi_value(self, val:float):
         if math.isnan(val):
             raise ValueError("cannot set poi to nan")
         if ( val > 0 ) and (self.poi.getMax() < val):
-            self.poi.setMax(2*val)
+            self.poi.setMax(2 * val)
         if ( val < 0 ) and (self.poi.getMin() > val):
-            self.poi.setMin(2*val)
+            self.poi.setMin(2 * val)
         self.poi.setVal(val)
             
     def save_nll_snapshot(self, nll, mu):
@@ -170,16 +175,10 @@ class AsymptoticCLs(AnalysisObject):
             self.load_snapshot(snapshot_name)
         else:
             raise RuntimeError(f'Failed to load snapshot for nll "{nll.GetName()}"')
-        if self.stdout.verbosity <= "DEBUG":
-            self.stdout.debug("Before Fit ----------------------------------------------")
-            self.model.print_summary(items=['poi', 'nuisance_parameter', 'global_observable'])
         self.last_fit_status = self.minimizer.minimize(nll)
-        self.global_status += self.last_fit_status
+        self.global_status   += self.last_fit_status
         self.minimizer_calls += 1
         nll_val = nll.getVal()
-        if self.stdout.verbosity <= "DEBUG":
-            self.stdout.debug("After Fit ----------------------------------------------")
-            self.model.print_summary(items=['poi', 'nuisance_parameter', 'global_observable'])          
         self.load_snapshot(self.nom_glob_name)
         return nll_val
     
@@ -189,7 +188,7 @@ class AsymptoticCLs(AnalysisObject):
     def get_qmu(self, nll:"ROOT.RooNLLVar", mu:float):
         nll_muhat = self.nll_maps[nll].get('nll_mu_hat', None)
         if nll_muhat is None:
-            raise RuntimeError('Failed to get nominal nll for "{}"'.format(nll.GetName()))
+            raise RuntimeError(f'Failed to get nominal nll for "{nll.GetName()}"')
         is_const = self.poi.isConstant()
         self.poi.setConstant(1)
         self.set_poi_value(mu)
@@ -235,10 +234,13 @@ class AsymptoticCLs(AnalysisObject):
         self.stdout.info("----------------------------------", bare=True)
         self.stdout.info(f"Getting limit for nll: {nll_name}", bare=True)
         self.poi.setConstant(0)
+        # load mu_exp asimov
         asimov_0_nll = self.summary[0]['nll']
+        
         if nll == asimov_0_nll:
             self.set_poi_value(self.mu_exp)
             self.poi.setConstant(1)
+            
         # case for observed limit
         if (nll not in self.nll_maps) or ('nll_mu_hat' not in self.nll_maps[nll]):
             nll_val = self.get_nll_val(nll)
@@ -386,9 +388,11 @@ class AsymptoticCLs(AnalysisObject):
     @staticmethod
     def get_approx_limits(median_limit:float, target_cls:float=0.05):
         limits = {}
+        # 3.84 = value of delta chi^2 (qmu) corresponding to a coverage probability 1 − alpha = 0.95 in the large data sample limit
         sigma = median_limit/math.sqrt(3.84)
         limits[0]  = median_limit
         limits[2]  = sigma*(ROOT.Math.gaussian_quantile(1 - target_cls*ROOT.Math.gaussian_cdf( 2), 1) + 2)
+        
         limits[1]  = sigma*(ROOT.Math.gaussian_quantile(1 - target_cls*ROOT.Math.gaussian_cdf( 1), 1) + 1)
         limits[-1] = sigma*(ROOT.Math.gaussian_quantile(1 - target_cls*ROOT.Math.gaussian_cdf(-1), 1) - 1)
         limits[-2] = sigma*(ROOT.Math.gaussian_quantile(1 - target_cls*ROOT.Math.gaussian_cdf(-2), 1) - 2)
@@ -415,55 +419,7 @@ class AsymptoticCLs(AnalysisObject):
         self.nll_maps[nll]['mu_hat'] = mu_hat
         self.nll_maps[nll]['nll_mu_hat'] = nll_mu_hat
         self.dataset_maps[dataset] = nll
-        
-    def print_failures(self):
-        has_failtures = any(self.summary[sigma].get('status', 0) > 0 for sigma in self.summary)
-        if has_failtures:
-            self.stdout.info('-----------------------------------------------', bare=True)
-            self.stdout.info('Unresolved fit failures detected', bare=True)
-            for sigma in self.summary:
-                label = self._SIGMA_LABEL_.get(sigma, sigma)
-                self.stdout.info("{}:".format(label).ljust(10) + str(self.summary[sigma].get('status', None)), bare=True)
-            self.stdout.info('-----------------------------------------------', bare=True)
 
-    def print_summary(self):
-        if (not self.limits) or (not self.approx_limits):
-            self.stdout.warning("No limits evaluated")
-            return None
-        self.stdout.info('', bare=True)
-        self.print_failures()
-        if self.do_better_bands:
-            self.stdout.info('Guess for bands', bare=True)
-        self.stdout.info(f'+2sigma:  {self.approx_limits[2]}', bare=True)
-        self.stdout.info(f'+1sigma:  {self.approx_limits[1]}', bare=True)
-        self.stdout.info(f'-1sigma:  {self.approx_limits[-1]}', bare=True)
-        self.stdout.info(f'-2sigma:  {self.approx_limits[-2]}', bare=True)
-        if self.do_better_bands:
-            self.stdout.info('\nCorrect bands', bare=True)
-            self.stdout.info(f'+2sigma:  {self.limits[2]}', bare=True)
-            self.stdout.info(f'+1sigma:  {self.limits[1]}', bare=True)
-            self.stdout.info(f'-1sigma:  {self.limits[-1]}', bare=True)
-            self.stdout.info(f'-2sigma:  {self.limits[-2]}', bare=True)
-        self.stdout.info('Injected: {}'.format(self.limits['inj']), bare=True)
-        self.stdout.info(f'Median:   {self.limits[0]}', bare=True)
-        self.stdout.info('Observed: {}'.format(self.limits['obs']), bare=True)
-        self.stdout.info('', bare=True)
-        
-    def save(self, filename:str='limits.json', parameters:Optional[Dict]=None, summary:bool=False):
-        with open(filename, "w") as file:
-            if parameters is None:
-                json.dump(self.limits, file, indent=2)
-            else:
-                json.dump({**parameters, **self.limits}, file, indent=2)
-            file.truncate()
-        if summary:
-            data = {k:{kk:vv for kk,vv in self.summary[k].items() if kk not in ['nll', 'dataset']} \
-                    for k,v in self.summary.items()}
-            summary_filename = os.path.splitext(filename)[0]+'_summary'+os.path.splitext(filename)[1]
-            with open(summary_filename, "w") as file:
-                json.dump(data, file, indent=2)
-                file.truncate()
-        
     def evaluate_limit_band(self, n:int, med_limit:float):
         init_target_cls = self.LimitTool.getTargetCLs()
         self.LimitTool.setTargetCLs(2*(1 - ROOT.Math.gaussian_cdf(abs(n))))
@@ -534,11 +490,14 @@ class AsymptoticCLs(AnalysisObject):
         self.save_nll_snapshot(asimov_0_nll, self.mu_exp)
         self.load_conditional_snapshot(self.mu_exp, target=WSArgument.GLOBAL_OBSERVABLE)
         self.load_conditional_snapshot(self.mu_exp, target=WSArgument.NUISANCE_PARAMETER)
+        if (self.minimizer.has_discrete_nuisance() and self.do_blind):
+            self.minimizer.minimize(asimov_0_nll)
         nll_value = asimov_0_nll.getVal()
         self.fill_mappings(asimov_0_nll, asimov_data_0, self.mu_exp, nll_value)
         
         self.LimitTool.setTargetCLs(1 - self.CL)
-        
+
+        # evaluate median expected limit
         med_limit = self.get_limit(asimov_0_nll, self.mu_guess, 0)
         approx_limits = self.get_approx_limits(med_limit, self.LimitTool.getTargetCLs())
         limits = approx_limits.copy()
@@ -617,3 +576,51 @@ class AsymptoticCLs(AnalysisObject):
         self.stdout.info(f"pmu:            {pmu}", bare=True)
         self.stdout.info(f"1-pb:           {pb}", bare=True)
         self.stdout.info(f"CLs:            {CLs}", bare=True)
+
+    def print_failures(self):
+        has_failtures = any(self.summary[sigma].get('status', 0) > 0 for sigma in self.summary)
+        if has_failtures:
+            self.stdout.info('-----------------------------------------------', bare=True)
+            self.stdout.info('Unresolved fit failures detected', bare=True)
+            for sigma in self.summary:
+                label = self._SIGMA_LABEL_.get(sigma, sigma)
+                self.stdout.info("{}:".format(label).ljust(10) + str(self.summary[sigma].get('status', None)), bare=True)
+            self.stdout.info('-----------------------------------------------', bare=True)
+
+    def print_summary(self):
+        if (not self.limits) or (not self.approx_limits):
+            self.stdout.warning("No limits evaluated")
+            return None
+        self.stdout.info('', bare=True)
+        self.print_failures()
+        if self.do_better_bands:
+            self.stdout.info('Guess for bands', bare=True)
+        self.stdout.info(f'+2sigma:  {self.approx_limits[2]}', bare=True)
+        self.stdout.info(f'+1sigma:  {self.approx_limits[1]}', bare=True)
+        self.stdout.info(f'-1sigma:  {self.approx_limits[-1]}', bare=True)
+        self.stdout.info(f'-2sigma:  {self.approx_limits[-2]}', bare=True)
+        if self.do_better_bands:
+            self.stdout.info('\nCorrect bands', bare=True)
+            self.stdout.info(f'+2sigma:  {self.limits[2]}', bare=True)
+            self.stdout.info(f'+1sigma:  {self.limits[1]}', bare=True)
+            self.stdout.info(f'-1sigma:  {self.limits[-1]}', bare=True)
+            self.stdout.info(f'-2sigma:  {self.limits[-2]}', bare=True)
+        self.stdout.info('Injected: {}'.format(self.limits['inj']), bare=True)
+        self.stdout.info(f'Median:   {self.limits[0]}', bare=True)
+        self.stdout.info('Observed: {}'.format(self.limits['obs']), bare=True)
+        self.stdout.info('', bare=True)
+        
+    def save(self, filename:str='limits.json', parameters:Optional[Dict]=None, summary:bool=False):
+        with open(filename, "w") as file:
+            if parameters is None:
+                json.dump(self.limits, file, indent=2)
+            else:
+                json.dump({**parameters, **self.limits}, file, indent=2)
+            file.truncate()
+        if summary:
+            data = {k:{kk:vv for kk,vv in self.summary[k].items() if kk not in ['nll', 'dataset']} \
+                    for k,v in self.summary.items()}
+            summary_filename = os.path.splitext(filename)[0]+'_summary'+os.path.splitext(filename)[1]
+            with open(summary_filename, "w") as file:
+                json.dump(data, file, indent=2)
+                file.truncate()

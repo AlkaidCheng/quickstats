@@ -205,9 +205,9 @@ class ParamParser:
                 if values_expr.startswith('(') and values_expr.endswith(')'):
                     values_expr_list = split_str(values_expr[1:-1], sep=',')
                 else:
-                    values_expr_list = list(values_expr)
-                for values_expr in values_expr_list:
-                    tokens = split_str(values_expr, sep='_')
+                    values_expr_list = [values_expr]
+                for expr in values_expr_list:
+                    tokens = split_str(expr, sep='_')
                     # fixed value
                     if len(tokens) == 1:
                         values = [float(tokens[0])]

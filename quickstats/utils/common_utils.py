@@ -405,3 +405,19 @@ def update_config_dict(orig_dict, new_dict, allow_overlap_keys:bool=True):
         if overlap_keys:
             raise RuntimeError(f'found overlap keys between two config dict: {", ".join(overlap_keys)}')
     return combine_dict(orig_dict, new_dict)
+
+def list_of_dict_to_dict_of_list(source:List[Dict], use_first_keys:bool=True):
+    if use_first_keys:
+        return {k: [item[k] for item in source] for k in source[0]}
+    common_keys = set.intersection(*map(set, source))
+    return {k: [item[k] for item in source] for k in common_keys}
+
+def dict_of_list_to_list_of_dict(source:Dict[List]):
+    return [dict(zip(source, t)) for t in zip(*source.values())]
+
+def save_as_json(data:Dict, outname:str,
+                 indent:int=2, truncate:bool=True):
+    with open(outname, "w") as file:
+        json.dump(data, file, indent=2)
+        if truncate:
+            file.truncate()

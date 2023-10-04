@@ -12,7 +12,7 @@ from quickstats import DescriptiveEnum
 from quickstats.maths.numerics import pretty_value
 from quickstats.components.basics import WSArgument
 from quickstats.components import AnalysisObject
-from quickstats.utils.common_utils import parse_config
+from quickstats.utils.common_utils import parse_config, combine_dict
 from quickstats.parsers import RooParamSetupParser
 
 class FitMode(DescriptiveEnum):
@@ -24,11 +24,14 @@ class FitMode(DescriptiveEnum):
 
 class Likelihood(AnalysisObject):
     
-    def __init__(self, filename:str, poi_name:Optional[Union[str, List[str]]]=None,
+    def __init__(self, filename:str,
+                 poi_name:Optional[Union[str, List[str]]]=None,
                  data_name:str='combData', 
                  config:Optional[Dict]=None,
-                 verbosity:Optional[Union[int, str]]="INFO"):
+                 verbosity:Optional[Union[int, str]]="INFO",
+                 **kwargs):
         config = parse_config(config)
+        config = combine_dict(config, kwargs)
         config['filename']  = filename
         config['poi_name']  = poi_name
         config['data_name'] = data_name

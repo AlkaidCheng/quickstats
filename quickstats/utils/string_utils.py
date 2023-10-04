@@ -1,4 +1,4 @@
-from typing import Optional, Callable
+from typing import Optional, Callable, List
 import re
 import ast
 
@@ -38,7 +38,8 @@ def split_lines(s: str, comment_string: Optional[str] = "#", remove_blank: bool 
     return lines
 
 
-def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = False, cast: Optional[Callable] = None) -> list:
+def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = False, cast: Optional[Callable] = None,
+              use_paranthesis:bool = False) -> List:
     """
     Splits a string and applies optional transformations.
 
@@ -55,18 +56,25 @@ def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = 
         the string is split at any whitespace. Defaults to None.
     strip : bool, optional
         Whether to trim leading and trailing whitespace from each substring. Defaults to True.
-    remove_empty : bool, optional
+    remove_empty : bool, default = False
         Whether to remove empty substrings from the list. Defaults to False.
     cast : Callable, optional
         An optional casting function to apply to each substring. It should be a function 
         that takes a single string argument and returns a value. Defaults to None.
+    use_paranthesis: bool, default = False
+        Whether to ignore separator within paranthesis.
 
     Returns
     -------
     list
         A list of substrings (or transformed substrings) obtained by splitting the input string.
     """
-    items = s.split(sep)
+    if use_paranthesis:
+        if sep is None:
+            raise ValueError('separator can not be None when "use_paranthesis" option is set to True')
+        items = re.split(sep + r'\s*(?![^()]*\))', s)
+    else:
+        items = s.split(sep)
     if strip:
         items = [item.strip() for item in items]
     if remove_empty:
@@ -74,6 +82,11 @@ def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = 
     if cast is not None:
         items = [cast(item) for item in items]
     return items
+
+def split_str_excl_paranthesis(s: str, sep: str = ",", strip: bool = True, remove_empty: bool = False) -> List:
+    regex = re.compile(sep + r'\s*(?![^()]*\))')
+    
+
 
 whitespace_trans = str.maketrans('', '', " \t\r\n\v")
 newline_trans = str.maketrans('', '', "\r\n")

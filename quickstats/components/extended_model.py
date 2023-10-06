@@ -352,26 +352,6 @@ class ExtendedModel(AbstractObject):
                 if self.stdout.verbosity <= "INFO":
                     self.stdout.info('Channel masks:')
                     channel_masks.Print()
-                    
-        # parse initial snapshots
-        initial_snapshots = self.config['initial_snapshots']
-        if initial_snapshots is None:
-            initial_snapshots = []
-        elif isinstance(val, str):
-            initial_snapshots = split_str(val, sep=',', remove_empty=True)
-        elif isinstance(val, list):
-            pass
-        else:
-            raise ValueError('"initial_snapshots" must be string or list of strings')
-        self.config['initial_snapshots'] = initial_snapshots
-        # load snapshots
-        self.load_snapshots(initial_snapshots)
-                    
-        # discrete nuisance
-        if self.config['do_discrete_nuisance']:
-            self._discrete_nuisance = DiscreteNuisance(ws, pdf, verbosity=self.stdout.verbosity)
-        else:
-            self._discrete_nuisance = DiscreteNuisance(verbosity=self.stdout.verbosity)
 
         self._file                = file
         self._workspace           = ws
@@ -387,6 +367,26 @@ class ExtendedModel(AbstractObject):
         self._floating_auxiliary_variables = None
 
         self.last_fit_status = None
+        
+        # parse initial snapshots
+        initial_snapshots = self.config['initial_snapshots']
+        if initial_snapshots is None:
+            initial_snapshots = []
+        elif isinstance(initial_snapshots, str):
+            initial_snapshots = split_str(initial_snapshots, sep=',', remove_empty=True)
+        elif isinstance(initial_snapshots, list):
+            initial_snapshots = list(initial_snapshots)
+        else:
+            raise ValueError('"initial_snapshots" must be string or list of strings')
+        self.config['initial_snapshots'] = initial_snapshots
+        # load snapshots
+        self.load_snapshots(initial_snapshots)
+                    
+        # discrete nuisance
+        if self.config['do_discrete_nuisance']:
+            self._discrete_nuisance = DiscreteNuisance(ws, pdf, verbosity=self.stdout.verbosity)
+        else:
+            self._discrete_nuisance = DiscreteNuisance(verbosity=self.stdout.verbosity)
         
         RooMsgService.remove_topics()
         return None

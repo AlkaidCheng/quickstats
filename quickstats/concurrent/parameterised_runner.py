@@ -1,6 +1,8 @@
 from typing import Optional, List, Dict, Union, Tuple
 import os
 
+import ROOT
+
 from quickstats import semistaticmethod
 from . import AbstractRunner
 from quickstats.parsers import ParamParser
@@ -68,6 +70,16 @@ class ParameterisedRunner(AbstractRunner):
         param_points = self.parser.get_param_points(input_path, filter_expr=self.filter_expr,
                                                     exclude_expr=self.exclude_expr)
         return param_points
+
+    def get_internal_param_points(self):
+        param_points = self.parser.get_internal_param_points(filter_expr=self.filter_expr,
+                                                             exclude_expr=self.exclude_expr)
+        return param_points
+
+    def get_external_param_points(self, input_path:str):
+        param_points = self.parser.get_external_param_points(input_path, filter_expr=self.filter_expr,
+                                                             exclude_expr=self.exclude_expr)
+        return param_points
         
     def get_serialised_param_data(self, param_points:str, outdir:str="./", outname:str="{param_str}.json"):
         filenames = []
@@ -115,9 +127,8 @@ class ParameterisedRunner(AbstractRunner):
     def run(self):
         kwarg_set, auxiliary_args = self.prepare_task_inputs()
         return self.run_batch(kwarg_set, auxiliary_args=auxiliary_args)
-    
+
     def _end_of_instance_cleanup(self):
-        import ROOT
         ROOT.gROOT.CloseFiles()
 
     @staticmethod

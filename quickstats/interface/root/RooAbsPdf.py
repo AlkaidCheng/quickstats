@@ -391,8 +391,8 @@ class RooAbsPdf(AbstractObject):
                                 binnings[0].highBound())
             else:
                 histogram = cls(name, name,
-                                observables[0].numBins(),
-                                observables[0].array())
+                                binnings[0].numBins(),
+                                binnings[0].array())
         elif ndim == 2:
             cls = ROOT.TH2D if dtype == "double" else ROOT.TH2F
             if (binnings[0].isUniform() and binnings[1].isUniform()):

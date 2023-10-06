@@ -15,7 +15,7 @@ from quickstats.components import Likelihood
 
 class ParameterisedLikelihood(ParameterisedRunner):
     
-    def __init__(self, input_file:str, param_expr:str,
+    def __init__(self, input_path:str, param_expr:str, file_expr:Optional[str]=None,
                  filter_expr:Optional[str]=None, exclude_expr:Optional[str]=None,
                  data_name:str="combData", uncond_snapshot:Optional[str]=None,
                  config:Optional[Dict]=None, outdir:str="output", cachedir:str="cache",
@@ -23,14 +23,14 @@ class ParameterisedLikelihood(ParameterisedRunner):
                  save_log:bool=True, parallel:int=-1, allow_nan:bool=True,
                  verbosity:Optional[Union[int, str]]="INFO"):
         
-        super().__init__(file_expr=None, param_expr=param_expr,
+        super().__init__(file_expr=file_expr, param_expr=param_expr,
                          filter_expr=filter_expr, exclude_expr=exclude_expr,
                          parallel=parallel, save_log=save_log,
                          outdir=outdir, cachedir=cachedir,
                          cache=cache, allow_none=True, verbosity=verbosity)
 
         self.attributes.update({
-            'input_file': input_file,
+            'input_path': input_path,
             'data_name': data_name,
             'uncond_snapshot': uncond_snapshot,
             'config': config,
@@ -121,44 +121,58 @@ class ParameterisedLikelihood(ParameterisedRunner):
         if len(poi_names) == 0:
             raise RuntimeError("no POI(s) to scan for")
             
-        input_file = self.attributes['input_file']
+        input_path = self.attributes['input_path']
         cache_dir  = self.get_cache_dir()
         outname    = "{param_str}.json"
-        param_points = self.get_param_points(input_file)
+        param_points = self.get_param_points(input_path)
+        n_param_points = len(param_points)
         param_data = self.get_serialised_param_data(param_points, outdir=cache_dir, outname=outname)
-        
+
+        filenames = param_data['filenames']
+        if not filenames:
+            raise RuntimeError(f"no input file found matching the expression: {input_path}")
+
+        external_param_points = self.get_external_param_points(input_path)
+        unique_filenames = []
+        outnames = []
+        poi_names_text = "_".join(poi_names)
+        for param_point in external_param_points:
+            unique_filenames.append(param_point['filename'])
+            parameters = {**param_point['external_parameters']}
+            param_str = ParamParser.str_encode_parameters(parameters)
+            if param_str:
+                basename = f"{param_str}_{poi_names_text}_uncond"
+            else:
+                basename = f"{poi_names_text}_uncond"
+            outnames.append(os.path.join(cache_dir, basename))
+            
+        n_unique_files = len(unique_filenames)
+            
         if self.attributes['uncond_snapshot'] is None:
             # None is for unconditional NLL
-            poi_values = [None]
+            poi_values = [None] * n_unique_files
             # 1 is for unconditional NLL, 2 is for conditional NLL
-            modes = [1] + [2]*len(param_points)
-            snapshot_names = [Likelihood.kCurrentSnapshotName] * (1 + len(param_points))
+            modes = [1] * n_unique_files + [2] * n_param_points
+            snapshot_names = [Likelihood.kCurrentSnapshotName] * (n_unique_files + n_param_points)
         else:
-            poi_values = [None]
-            modes = [4] + [2]*len(param_points)
+            poi_values = [None] * n_unique_files
+            modes = [4] * n_unique_files + [2] * n_param_points
             uncond_snapshot_name = self.attributes['uncond_snapshot']
-            snapshot_names = [uncond_snapshot_name] + [Likelihood.kCurrentSnapshotName] * len(param_points)
+            snapshot_names = ([uncond_snapshot_name] * n_unique_files + 
+                              [Likelihood.kCurrentSnapshotName] * n_param_points)
         
         for param_point in param_points:
             poi_values.append(param_point['internal_parameters'])
             
-        outname_uncond = os.path.join(cache_dir, "{}_uncond.json".format("_".join(poi_names)))
         param_dpd_kwargs = {
-            'poi_val': poi_values,
-            'mode': modes,
-            'snapshot_name': snapshot_names,
-            'outname': [outname_uncond] + param_data['outnames']
+            'filename'      : unique_filenames + filenames,
+            'poi_val'       : poi_values,
+            'mode'          : modes,
+            'snapshot_name' : snapshot_names,
+            'outname'       : outnames + param_data['outnames']
         }
         
-        filename = list(set(param_data['filenames']))
-        
-        if len(filename) == 0:
-            raise RuntimeError(f"no input file found matching the expression: {input_file}")
-        if len(filename) > 1:
-            raise RuntimeError("multiple input files detected: {}".format(", ".join(filename)))
-            
         param_ind_kwargs = {
-            'filename'  : filename[0],
             'poi_name'  : self.attributes['poi_names'],
             'data_name' : self.attributes['data_name'],
             'config'    : self.attributes['config'],

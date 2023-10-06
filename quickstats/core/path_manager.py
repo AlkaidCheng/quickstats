@@ -151,7 +151,7 @@ class PathManager:
                 if os.path.isdir(file):
                     raise ValueError(f'"{file}" is a directory')
     
-    def get_file(self, file_name:str, check_exist:bool=False):
+    def get_file(self, file_name:str, check_exist:bool=False, **parameters):
         return self.get_resolved_file(file_name, check_exist=check_exist, **parameters)
     
     def get_directories(self, directory_names:Optional[List[str]]=None, **parameters):

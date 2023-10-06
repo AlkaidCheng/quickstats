@@ -38,17 +38,19 @@ class AbstractRunner(AbstractObject):
         
     def _end_of_instance_cleanup(self):
         pass
-    
+
+    @semistaticmethod
     def get_instance_outpath(self, kwargs:Dict):
         outpath = kwargs.get("outname", None)
         return outpath
-    
+
+    @semistaticmethod
     def get_instance_logpath(self, kwargs:Dict):
         outpath = self.get_instance_outpath(kwargs)
         if outpath:
             return os.path.splitext(outpath)[0] + ".log"
         return None
-    
+
     def _is_valid_cache(self, cached_result):
         return True
         

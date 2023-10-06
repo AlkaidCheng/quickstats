@@ -126,6 +126,8 @@ class DiscreteNuisance(AbstractObject):
         return len(self.multipdfs) > 0
     
     def print_active_pdf_summary(self):
+        if not self.has_discrete_nuisance():
+            return
         self.stdout.info('Summary of multipdfs and their corresponding active pdfs:')
         for multipdf, multipdf_cat in zip(self.multipdfs, self.multipdf_cats):
             multipdf_name = multipdf.GetName()

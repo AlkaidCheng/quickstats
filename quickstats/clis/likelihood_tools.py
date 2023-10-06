@@ -177,8 +177,13 @@ def likelihood_fit(**kwargs):
         analysis.save(filename, rebuild=rebuild)
 
 @cli.command(name='likelihood_scan')
-@click.option('-i', '--input_file', required=True, 
-              help='Path to the input workspace file.')
+@click.option('-i', '--input_path', required=True, 
+              help='Input directory/path containing the workspace file(s) to process.')
+@click.option('--file_expr', default=None, show_default=True,
+              help='\b\n File name expression describing the external parameterisation.'
+                   '\b\n Example: "<mass[F]>_kl_<klambda[P]>"'
+                   '\b\n Regular expression is supported'
+                   '\b\n Refer to documentation for more information')
 @click.option('-p', '--param_expr', default=None,
               help='\b\n Parameter expression, e.g.'
                    '\b\n 1D scan: "poi_name=<poi_min>_<poi_max>_<step>"'

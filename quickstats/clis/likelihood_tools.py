@@ -270,9 +270,9 @@ def likelihood_scan(**kwargs):
     Evaluate a set of parmeterised likelihood values
     """
     _kwargs = {}
-    for arg_name in ["input_file", "param_expr", "data_name", "outdir", "filter_expr", "uncond_snapshot",
-                     "exclude_expr", "outname", "cache", "cachedir", "save_log", "parallel", "verbosity",
-                     "allow_nan"]:
+    for arg_name in ["input_path", "file_expr", "param_expr", "data_name", "outdir", "filter_expr",
+                     "uncond_snapshot", "exclude_expr", "outname", "cache", "cachedir", "save_log",
+                     "parallel", "verbosity", "allow_nan"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
     _kwargs['config'] = kwargs
     from quickstats.concurrent import ParameterisedLikelihood

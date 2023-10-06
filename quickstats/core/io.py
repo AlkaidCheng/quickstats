@@ -29,7 +29,8 @@ text_color_map = {
     'bright cyan': '\033[36;1m',
     'bright white': '\033[37;1m',    
     'darkred': '\033[91m',
-    'reset': '\033[0m'
+    'reset': '\033[0m',
+    'okgreen': '\033[92m'
 }
 
 def get_colored_text(text: str, color: str) -> str:

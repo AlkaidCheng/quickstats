@@ -110,9 +110,10 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
             final_result.append({**params, **limit})
         import pandas as pd
         final_result = pd.DataFrame(final_result).to_dict('list')
-        
+
+        poi_name   = self.attributes['config'].get('poi_name', None)
         outdir     = self.attributes['outdir']
-        outname    = self.attributes['outname']
+        outname    = self.attributes['outname'].format(poi_name=poi_name)
         
         if outname is not None:
             outpath = os.path.join(outdir, outname)

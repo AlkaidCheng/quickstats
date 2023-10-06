@@ -85,7 +85,6 @@ class ExtendedModel(AbstractObject):
         self.set_minimizer(minimizer)
             
         config = {
-            'filename': filename,
             'ws_name': ws_name,
             'mc_name': mc_name,
             'data_name': data_name,
@@ -99,6 +98,8 @@ class ExtendedModel(AbstractObject):
         }
         
         self.config = combine_dict(self._DEFAULT_CONFIGS_, config)
+        # avoid copying RooWorkspace instance
+        self.config['filename'] = filename
             
         quickstats.load_corelib()
         if load_extension:

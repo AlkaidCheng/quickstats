@@ -213,17 +213,44 @@ def get_class_that_defined_method(meth):
             return cls
     return getattr(meth, '__objclass__', None)
 
-def batch_makedirs(dirnames:Union[str, List[str], Dict[str, str]]):
+def batch_makedirs(dirnames:Union[str, List[str], Dict[str, str]]) -> None:
+    """
+    Create multiple directories in a batch. 
+
+    This function accepts a single directory name as a string, a list of directory 
+    names, or a dictionary where the values are directory names. It then creates 
+    these directories if they do not already exist.
+
+    Parameters
+    ----------
+    dirnames : Union[str, List[str], Dict[str, str]]
+        The directory name(s) to be created. 
+        - If it's a string, a single directory will be created.
+        - If it's a list, each element is treated as a directory name.
+        - If it's a dictionary, each value is treated as a directory name.
+
+    Raises
+    ------
+    ValueError
+        If `dirnames` is not a string, a list, or a dictionary.
+
+    Examples
+    --------
+    >>> batch_makedirs('new_dir')
+    >>> batch_makedirs(['new_dir1', 'new_dir2'])
+    >>> batch_makedirs({'dir1': 'new_dir1', 'dir2': 'new_dir2'})
+    """
     if isinstance(dirnames, str):
-        batch_makedirs([dirnames])
-    elif isinstance(dirnames, list):
-        for dirname in dirnames:
-            if not os.path.exists(dirname):
-                os.makedirs(dirname)
+        dirnames = [dirnames]
     elif isinstance(dirnames, dict):
-        for key in dirnames:
-            if not os.path.exists(dirnames[key]):
-                os.makedirs(dirnames[key])
+        dirnames = list(dirnames.values())
+
+    if isinstance(dirnames, list):
+        for dirname in dirnames:
+            abs_dirname = os.path.abspath(dirname)
+            os.makedirs(abs_dirname, exist_ok=True)
+    else:
+        raise ValueError('invalid format for "dirnames"')
 
 def set_scripts_path(scripts_path, undo=False):
     if (scripts_path in sys.path) and (undo==True):

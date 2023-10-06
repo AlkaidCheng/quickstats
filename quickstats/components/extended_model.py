@@ -1409,8 +1409,8 @@ class ExtendedModel(AbstractObject):
             observables = category_map[cat]['observables']
             if len(observables) > 1:
                 raise RuntimeError('found multi-observable category')
-            observable = next(iter(category_map[cat]))
-            observable_binnings = next(iter(category_map[cat].values()))
+            observable = next(iter(observables))
+            observable_binnings = next(iter(observables.values()))
             if observable not in dataset_values:
                 raise RuntimeError(f"no data associated with the observable \"{observable}\" found in the dataset")
             distributions[cat]['observable'] = observable

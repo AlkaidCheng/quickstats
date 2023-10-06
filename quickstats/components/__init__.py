@@ -1,5 +1,6 @@
 from .basics import *
 from .root_object import ROOTObject
+from .discrete_nuisance import DiscreteNuisance
 from .extended_minimizer import ExtendedMinimizer
 from .extended_model import ExtendedModel
 from .analysis_object import AnalysisObject
@@ -15,6 +16,7 @@ from .extended_rfile import ExtendedRFile
 from .nuisance_parameter_pull import NuisanceParameterPull
 from .nuisance_parameter_ranking import NuisanceParameterRanking
 from .nuisance_parameter_harmonizer import NuisanceParameterHarmonizer
+from .caching_nll_wrapper import CachingNLLWrapper
 #from .signal_modelling import SignalModelling
 
 import ROOT

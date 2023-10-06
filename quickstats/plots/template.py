@@ -257,9 +257,10 @@ def ratio_frames(height_ratios:Tuple[int]=(3, 1), hspace:float=0.07,
         
     if logy:
         ax1.set_yscale('log')
-        
-    format_axis_ticks(ax1, x_axis=True, y_axis=True, x_axis_styles={"labelbottom":False},
-                      xtick_styles=styles['xtick'], ytick_styles=styles['ytick'], **styles['axis'])
+    
+    ax1_styles = combine_dict(styles['axis'], {"x_axis_styles": {"labelbottom": False}})
+    format_axis_ticks(ax1, x_axis=True, y_axis=True, xtick_styles=styles['xtick'],
+                      ytick_styles=styles['ytick'], **ax1_styles)
     format_axis_ticks(ax2, x_axis=True, y_axis=True, xtick_styles=styles['xtick'],
                       ytick_styles=styles['ytick'], **styles['axis'])
     
@@ -701,7 +702,7 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
             main_texts.extend(main_text.split("//"))
         if colab is not None:
             # add collaboration and status text
-            colab_text = r"\bolditalic{" + colab + "} " + status_text
+            colab_text = r"\bolditalic{" + colab + "}  " + status_text
             main_texts.append(colab_text)
         for text in main_texts:
             _, _, ymin, _ = draw_text(axis, xmin, ymin, text,

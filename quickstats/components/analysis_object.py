@@ -1,11 +1,13 @@
-from typing import Optional, Union, List
+from typing import Optional, Union, List, Dict
+
+import ROOT
 
 from quickstats import AbstractObject
 from quickstats.components import ExtendedModel, ExtendedMinimizer
 from quickstats.components.basics import WSArgument
-from quickstats.utils.common_utils import get_class_that_defined_method
-from quickstats.interface.root import RooArgSet
-import ROOT
+from quickstats.utils.common_utils import get_class_that_defined_method, update_config_dict, combine_dict
+from quickstats.utils.roostats_utils import set_prior_pdf
+from quickstats.interface.root import RooArgSet, ModelConfig
 
 class AnalysisObject(AbstractObject):
     
@@ -18,12 +20,13 @@ class AnalysisObject(AbstractObject):
                  fix_param:str='', profile_param:str='', ws_name:Optional[str]=None, 
                  mc_name:Optional[str]=None, snapshot_name:Optional[Union[List[str], str]]=None,
                  minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', precision:float=0.001, 
-                 eps:float=1.0, retry:int=1, strategy:int=1, print_level:int=-1, timer:bool=False,
-                 num_cpu:int=1, offset:bool=True, optimize:int=2, eigen:bool=False, hesse:bool=False,
-                 improve:int=0, fix_cache:bool=True, fix_multi:bool=True, max_calls:int=-1, 
-                 max_iters:int=-1, constrain_nuis:bool=True, batch_mode:bool=False,
+                 eps:float=1.0, retry:int=1, strategy:int=1, print_level:int=-1,
+                 num_cpu:int=1, offset:bool=True, optimize:int=2, constrain_nuis:bool=True,
+                 batch_mode:bool=False, prior_type:Optional[str]=None, runtimedef_expr:Optional[str]=None,
                  int_bin_precision:float=-1., preset_param:bool=False, minimizer_offset:int=1,
-                 minimizer_cls=None, verbosity:Optional[Union[int, str]]="INFO"):
+                 extra_minimizer_options:Optional[Union[Dict, str]]=None,
+                 minimizer_cls=None, verbosity:Optional[Union[int, str]]="INFO",
+                 **kwargs):
         super().__init__(verbosity=verbosity)
         self.model = None
         self.minimizer = None
@@ -39,52 +42,74 @@ class AnalysisObject(AbstractObject):
                 "mc_name"           : mc_name,
                 "data_name"         : data_name,
                 "snapshot_name"     : snapshot_name,
-                "binned_likelihood" : binned_likelihood,
-                "fix_cache"         : fix_cache,
-                "fix_multi"         : fix_multi
+                "binned_likelihood" : binned_likelihood
             }
             self.setup_model(**model_options)
             self.model._load_floating_auxiliary_variables()
             self.save_snapshot(self.kInitialSnapshotName, WSArgument.MUTABLE)
-            self.set_poi(poi_name)
-            if preset_param:
-                self.preset_parameters()
-            self.setup_parameters(fix_param, profile_param, update_snapshot=True)
             minimizer_options = {
+                "constrain_nuis"    : constrain_nuis,
                 "minimizer_type"    : minimizer_type,
                 "minimizer_algo"    : minimizer_algo,
                 "precision"         : precision,
                 "eps"               : eps,
-                "retry"             : retry,
                 "strategy"          : strategy,
-                "num_cpu"           : num_cpu,
-                "offset"            : offset,
                 "minimizer_offset"  : minimizer_offset,
+                "offset"            : offset,
                 "optimize"          : optimize,
-                "eigen"             : eigen,
-                "hesse"             : hesse,
-                "improve"           : improve,
-                "max_calls"         : max_calls,
-                "max_iters"         : max_iters,
+                "retry"             : retry,
+                "num_cpu"           : num_cpu,
                 "print_level"       : print_level,
-                "timer"             : timer,
-                "constrain_nuis"    : constrain_nuis,
                 "batch_mode"        : batch_mode,
                 "int_bin_precision" : int_bin_precision,
+                "runtimedef_expr"   : runtimedef_expr,
                 "verbosity"         : verbosity
             }
-            self.setup_minimizer(**minimizer_options)
+            if kwargs:
+                minimizer_options = combine_dict(minimizer_options, kwargs)
+            minimizer_options = update_config_dict(minimizer_options, extra_minimizer_options)
+            self.setup_minimizer(discrete_nuisance=self.model._discrete_nuisance,
+                                 **minimizer_options)
+            self.set_poi(poi_name)
+            if preset_param:
+                self.preset_parameters()
+            self.setup_parameters(fix_param, profile_param, update_snapshot=True)
+            set_prior_pdf(self.model.workspace,
+                          self.model.model_config,
+                          self.poi, prior_type)
             self.sanity_check()
+            
         
     def sanity_check(self):
-        aux_vars = self.model.get_variables("auxiliary")
-        floating_aux_vars = [v.GetName() for v in aux_vars if not v.isConstant()]
-        if len(floating_aux_vars) > 0:
-            self.stdout.warning("The following auxiliary variables (variables that are not "
-                                "part of the POIs, observables, nuisance parameters and global "
-                                f"observables) are floating: {','.join(floating_aux_vars)}. If this is "
-                                "not intended, please make sure to fix them before fitting.", "red")            
-    
+        
+        def check_aux_vars_are_fixed():
+            aux_vars = self.model.get_variables("auxiliary")
+            ROOT.RooStats.RemoveConstantParameters(aux_vars)
+            if self.model.has_discrete_nuisance():
+                aux_vars = RooArgSet.get_set_difference(aux_vars, self.model.discrete_nuisance.multipdf_params)
+                aux_vars = RooArgSet.get_set_difference(aux_vars, ROOT.RooArgSet(self.model.discrete_nuisance.multipdf_cats))
+            if len(aux_vars) > 0:
+                aux_var_names = [v.GetName() for v in aux_vars]
+                self.stdout.warning("The following auxiliary variables (variables that are not "
+                                    "part of the POIs, observables, nuisance parameters, global "
+                                    "observables and discrete nuisances) are floating: "
+                                    f"{','.join(aux_var_names)}. If this is not intended, please "
+                                    "make sure to fix them before fitting.", "red")
+            passed = len(aux_vars) == 0
+            return passed
+        
+        def check_model_config():
+            passed = ModelConfig(verbosity=self.stdout.verbosity).sanity_check(self.model.model_config)
+            return passed
+        
+        for task_name, task in [('Auxiliary variable', check_aux_vars_are_fixed),
+                                ('Model config', check_model_config)]:
+            passed = task()
+            if passed:
+                self.stdout.info(f"{task_name} sanity check: PASSED")
+            else:
+                self.stdout.info(f"{task_name} sanity check: FAILED")
+            
     def preset_parameters(self, fix_pois:bool=True, fix_globs:bool=True, float_nuis:bool=False):
         if fix_pois:
             ROOT.RooStats.SetAllConstant(self.model.pois, True)
@@ -111,6 +136,10 @@ class AnalysisObject(AbstractObject):
     @property
     def get_poi(self):
         return self.model.get_poi
+
+    @property
+    def poi(self):
+        return self.minimizer._poi
     
     # black magic
     def _inherit_init(self, init_func, **kwargs):
@@ -126,23 +155,22 @@ class AnalysisObject(AbstractObject):
             that_kwargs = {k:v for k,v in kwargs.items() if k in that_parameters}
             this_kwargs = {k:v for k,v in kwargs.items() if k not in that_parameters}
             init_func(config=this_kwargs, **that_kwargs)
-        
-    def set_poi(self, poi_name:Optional[Union[str, List[str]]]=None):
-        pois = self.get_poi(poi_name)
+
+    def set_poi(self, pois:Optional[Union[str, List[str], "ROOT.RooRealVar", "ROOT.RooArgSet"]]=None):
+        if (pois is not None) and not isinstance(pois, (ROOT.RooRealVar, ROOT.RooArgSet)):
+            pois = self.get_poi(pois)
+        self.minimizer.set_poi(pois)
         if isinstance(pois, ROOT.RooRealVar):
-            poi_text = f'"{pois.GetName()}"'
-            n_poi = 1
-        elif isinstance(pois, ROOT.RooArgSet) and (len(pois) > 0):
-            poi_text = ", ".join([f'"{poi.GetName()}"' for poi in pois])
-            n_poi = len(pois)
+            poi_names = [pois.GetName()]
+        elif isinstance(pois, ROOT.RooArgSet):
+            poi_names = [poi.GetName() for poi in pois]
         else:
-            poi_text = None
-            n_poi = 0
-        if n_poi == 1:
-            self.stdout.info(f'POI set to {poi_text}')
-        elif n_poi > 1:
-            self.stdout.info(f'POIs set to {poi_text}')
-        self.poi = pois
+            poi_names = []
+        if len(poi_names) == 1:
+            self.stdout.info(f'POI set to "{poi_names[0]}"')
+        elif len(poi_names) > 1:
+            text = ", ".join([f'"{name}"' for name in poi_names])
+            self.stdout.info(f'POIs set to {text}')
         
     def setup_model(self, **kwargs):
         model = ExtendedModel(**kwargs, verbosity=self.stdout.verbosity)
@@ -196,11 +224,14 @@ class AnalysisObject(AbstractObject):
                                     f"POI used in this study. This parameter will still be floated during "
                                     f"unconditional likelihood fit / limit setting.", "red")
             
-    def setup_minimizer(self, constrain_nuis:bool=True, **kwargs):
-        
+    def setup_minimizer(self, constrain_nuis:bool=True,
+                        discrete_nuisance:Optional["DiscreteNuisance"]=None,
+                        runtimedef_expr:Optional[str]=None, **kwargs):
         minimizer = self.minimizer_cls("Minimizer", self.model.pdf, self.model.data,
                                        workspace=self.model.workspace,
-                                       verbosity=self.stdout.verbosity)
+                                       runtimedef_expr=runtimedef_expr,
+                                       verbosity=self.stdout.verbosity,
+                                       discrete_nuisance=discrete_nuisance)
         
         nll_options = {k:v for k,v in kwargs.items() if k in ExtendedMinimizer._DEFAULT_NLL_OPTION_}
         
@@ -216,13 +247,17 @@ class AnalysisObject(AbstractObject):
         minimizer.configure_nll(**nll_options)
         minimizer.configure(**minimizer_options)
         self.minimizer = minimizer
+        self.model.set_minimizer(self.minimizer)
         self.default_nll_options = nll_options
         self.default_minimizer_options = minimizer_options
     
     def set_data(self, data_name:str='combData'):
-        data = self.model.workspace.data(data_name)
-        if not data:
-            raise RuntimeError(f'workspace does not contain the dataset "{data_name}"')
+        if isinstance(data_name, ROOT.RooDataSet):
+            data = data_name
+        else:
+            data = self.model.workspace.data(data_name)
+            if not data:
+                raise RuntimeError(f'workspace does not contain the dataset "{data_name}"')
         self.minimizer.set_data(data)
         self.model._data = data
         

@@ -378,3 +378,8 @@ def get_th1d_model(bins:Union[int, Sequence]=128,
     else:
         xlow, xup = bin_range
     return ROOT.RDF.TH1DModel(name, title, bins, xlow, xup)
+
+def close_read_cache(rfile:"ROOT.TFile"):
+    read_cache = rfile.GetCacheRead()
+    if read_cache:
+        read_cache.Close()

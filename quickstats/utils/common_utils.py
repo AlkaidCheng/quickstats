@@ -12,7 +12,7 @@ import collections.abc
 
 import numpy as np
 
-from .string_utils import split_str
+from .string_utils import split_str, parse_as_dict
 
 def timely_info(green_text, normal_text, adjust=40):
     print(datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'), '\033[92m[INFO]\033[0m', '\033[92m{}\033[0m'.format(green_text).rjust(40, ' '), normal_text)
@@ -213,17 +213,44 @@ def get_class_that_defined_method(meth):
             return cls
     return getattr(meth, '__objclass__', None)
 
-def batch_makedirs(dirnames:Union[str, List[str], Dict[str, str]]):
+def batch_makedirs(dirnames:Union[str, List[str], Dict[str, str]]) -> None:
+    """
+    Create multiple directories in a batch. 
+
+    This function accepts a single directory name as a string, a list of directory 
+    names, or a dictionary where the values are directory names. It then creates 
+    these directories if they do not already exist.
+
+    Parameters
+    ----------
+    dirnames : Union[str, List[str], Dict[str, str]]
+        The directory name(s) to be created. 
+        - If it's a string, a single directory will be created.
+        - If it's a list, each element is treated as a directory name.
+        - If it's a dictionary, each value is treated as a directory name.
+
+    Raises
+    ------
+    ValueError
+        If `dirnames` is not a string, a list, or a dictionary.
+
+    Examples
+    --------
+    >>> batch_makedirs('new_dir')
+    >>> batch_makedirs(['new_dir1', 'new_dir2'])
+    >>> batch_makedirs({'dir1': 'new_dir1', 'dir2': 'new_dir2'})
+    """
     if isinstance(dirnames, str):
-        batch_makedirs([dirnames])
-    elif isinstance(dirnames, list):
-        for dirname in dirnames:
-            if not os.path.exists(dirname):
-                os.makedirs(dirname)
+        dirnames = [dirnames]
     elif isinstance(dirnames, dict):
-        for key in dirnames:
-            if not os.path.exists(dirnames[key]):
-                os.makedirs(dirnames[key])
+        dirnames = list(dirnames.values())
+
+    if isinstance(dirnames, list):
+        for dirname in dirnames:
+            abs_dirname = os.path.abspath(dirname)
+            os.makedirs(abs_dirname, exist_ok=True)
+    else:
+        raise ValueError('invalid format for "dirnames"')
 
 def set_scripts_path(scripts_path, undo=False):
     if (scripts_path in sys.path) and (undo==True):
@@ -387,3 +414,37 @@ def filter_dataframe_by_index_values(df, index_values:Union[Tuple[List], List],
     for values, level in zip(index_values, index_levels):
         df = df.loc[df.index.get_level_values(level).isin(values)]
     return df
+
+def parse_config_dict(expr:Optional[Union[str, Dict]]=None):
+    if expr is None:
+        return {}
+    if isinstance(expr, str):
+        return parse_as_dict(expr)
+    if isinstance(expr, dict):
+        return expr
+    raise ValueError(f'expr of type "{type(expr)}" is not convertible to a config dict')
+
+def update_config_dict(orig_dict, new_dict, allow_overlap_keys:bool=True):
+    orig_dict = parse_config_dict(orig_dict)
+    new_dict = parse_config_dict(new_dict)
+    if not allow_overlap_keys:
+        overlap_keys = list(set(orig_dict.keys()) & set(new_dict.keys()))
+        if overlap_keys:
+            raise RuntimeError(f'found overlap keys between two config dict: {", ".join(overlap_keys)}')
+    return combine_dict(orig_dict, new_dict)
+
+def list_of_dict_to_dict_of_list(source:List[Dict], use_first_keys:bool=True):
+    if use_first_keys:
+        return {k: [item[k] for item in source] for k in source[0]}
+    common_keys = set.intersection(*map(set, source))
+    return {k: [item[k] for item in source] for k in common_keys}
+
+def dict_of_list_to_list_of_dict(source:Dict[str, List]):
+    return [dict(zip(source, t)) for t in zip(*source.values())]
+
+def save_as_json(data:Dict, outname:str,
+                 indent:int=2, truncate:bool=True):
+    with open(outname, "w") as file:
+        json.dump(data, file, indent=2)
+        if truncate:
+            file.truncate()

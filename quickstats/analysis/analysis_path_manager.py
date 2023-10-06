@@ -58,24 +58,21 @@ class AnalysisPathManager(PathManager):
         self.study_name    = study_name
         self.raw_base_path = base_path
         self.update()
+
+    def get_base_path(self):
+        if self.study_name is None:
+            return self.base_path
+        if self.base_path is None:
+            return self.study_name
+        return os.path.join(self.base_name, self.study_name)
         
     def update(self):
-        if self.raw_base_path is None:
-            if self.study_name is None:
-                base_path = None
-            else:
-                base_path = self.study_name
-        else:
-            if self.study_name is None:
-                base_path = self.raw_base_path
-            else:
-                base_path = os.path.join(self.raw_base_path, self.study_name)
-        self.base_path = base_path
+        pass
         
     def set_study_name(self, study_name:str):
         self.study_name = study_name
         self.update()
         
     def set_base_path(self, base_path:str):
-        self.raw_base_path = base_path
+        self.base_path = base_path
         self.update()

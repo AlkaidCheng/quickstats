@@ -54,6 +54,33 @@ def get_x_intersections(x1, y1, x2, y2):
     intersections = [x2[i] - (x2[i + 1] - x2[i])/(diff[i + 1] - diff[i]) * diff[i] for i in idx]
     return intersections
 
+def get_intervals_between_curves(x1, y1, x2, y2):
+    """Get x intervals of intersection between two curves
+    """
+    interp_y1 = np.interp(x2, x1, y1) 
+
+    diff = interp_y1 - y2 
+    sign_change = np.diff(np.sign(diff))
+    # determines what index intersection points are at 
+    idx = np.argwhere(sign_change).flatten()
+    #linear interpolation to get exact intercepts: x = x1 + (x2-x1)/(y2-y1) * (y-y1)
+    #y = 0 -> x = x1 - (x2-x1)/(y2-y1) * y1
+    intersections = np.array([x2[i] - (x2[i + 1] - x2[i])/(diff[i + 1] - diff[i]) * diff[i] for i in idx])
+    # no intersection
+    if len(intersections) == 0:
+        return intersections
+    # one-sided interval
+    elif len(intersections) == 1:
+        sign = sign_change[idx[0]]
+        if sign < 0:
+            return np.array([-np.inf, intersections[0]])
+        return np.array([intersections[0], np.inf])
+    elif len(intersections == 2):
+        if (sign_change[idx[0]] + sign_change[idx[1]]) != 0:
+            raise RuntimeError('found discontinuous curves')
+        return intersections
+    raise RuntimeError('found multiple intervals')
+    
 def interpolate_2d(x:np.ndarray, y:np.ndarray, z:np.ndarray, method:str='cubic', n:int=500):
     from scipy import interpolate
     mask = ~np.isnan(z)

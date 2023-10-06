@@ -62,7 +62,8 @@ class VariableDistributionPlot(AbstractPlot):
         'error_label_format': r'{label} $\pm \sigma$',
         'show_xerr': False,
         'stacked_label': ':stacked_{index}:',
-        'box_legend_handle': False
+        'box_legend_handle': False,
+        'save_hist_data': False
     }
     
     def __init__(self, data_map:Union["pandas.DataFrame", Dict[str, "pandas.DataFrame"]],
@@ -121,6 +122,7 @@ class VariableDistributionPlot(AbstractPlot):
         self.load_data(data_map)
         self.plot_options = plot_options
         self.label_map = label_map
+        self.reset_hist_data()
         super().__init__(color_cycle=color_cycle,
                          styles=styles,
                          analysis_label_options=analysis_label_options,
@@ -287,7 +289,10 @@ class VariableDistributionPlot(AbstractPlot):
         if ylim[1] < np.max(y):
             ylim[1] = np.max(y)
         ax.set_ylim(ylim)
-        
+
+        if self.config['save_hist_data']:
+            self.hist_comparison_data.append(comparison_data)
+            
         return handle, error_handle
     
     def deduce_bin_range(self, samples:List[str], column_name:str,
@@ -393,6 +398,10 @@ class VariableDistributionPlot(AbstractPlot):
         for i, target in enumerate(plot_options):
             self.update_legend_handles({target:handle[i]})
         return bin_edges, hist_data
+
+    def reset_hist_data(self):
+        self.hist_data = {}
+        self.hist_comparison_data = []
             
     def draw(self, column_name:str, weight_name:Optional[str]=None,
              targets:Optional[List[str]]=None, 
@@ -489,6 +498,7 @@ class VariableDistributionPlot(AbstractPlot):
             bin_range = self.deduce_bin_range(relevant_samples, column_name, variable_scale=variable_scale)
             self.stdout.info(f"Using deduced bin range ({bin_range[0]:.3f}, {bin_range[1]:.3f})")
 
+        self.reset_data()
         binned_data   = {}
         target_bin_edges = {}
         
@@ -601,7 +611,10 @@ class VariableDistributionPlot(AbstractPlot):
             self.decorate_comparison_axis(ax_ratio, **comparison_options)
             ax.set(xlabel=None)
             ax.tick_params(axis="x", labelbottom=False)
-       
+
+        if save_hist_data:
+            self.hist_data = binned_data
+            
         if comparison_options is not None:
             return ax, ax_ratio
         

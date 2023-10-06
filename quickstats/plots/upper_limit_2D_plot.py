@@ -8,7 +8,7 @@ import matplotlib.lines as lines
 
 from quickstats.plots import AbstractPlot
 from quickstats.utils.common_utils import combine_dict
-from quickstats.maths.interpolation import get_x_intersections
+from quickstats.maths.interpolation import get_intervals_between_curves
 
 class UpperLimit2DPlot(AbstractPlot):
     
@@ -91,11 +91,14 @@ class UpperLimit2DPlot(AbstractPlot):
         'constraint_options': {
             'loc': (0.05, 0.25),
             'dy': 0.06,
+            'decimal_place': 2,
             'use_signal_strength': True,
-            'expected_interval_fmt': r'Expected: {xlabel}$\in [{lower_interval:.2f}, {upper_interval:.2f}]$',
-            'observed_interval_fmt': r'Observed: {xlabel}$\in [{lower_interval:.2f}, {upper_interval:.2f}]$',
-            'expected_length_fmt': r'Allowed range: {length:.2f}',
-            'observed_length_fmt': r'Allowed range: {length:.2f}'
+            'expected_interval_fmt': r'Expected: {xlabel}$\in [{lower_interval:.{decimal_place}f}'
+                                     r', {upper_interval:.{decimal_place}f}]$',
+            'observed_interval_fmt': r'Observed: {xlabel}$\in [{lower_interval:.{decimal_place}f}'
+                                     r', {upper_interval:.{decimal_place}f}]$',
+            'expected_length_fmt': r'Allowed range: {length:.{decimal_place}f}',
+            'observed_length_fmt': r'Allowed range: {length:.{decimal_place}f}'
         }
     }
     
@@ -306,13 +309,15 @@ class UpperLimit2DPlot(AbstractPlot):
         if (not use_signal_strength) and (scale_theory and (self.theory_func is not None)):
             _, scale_y, _, _ = self.get_theory_prediction(x)
             _, theo_y, _, _ = self.get_theory_prediction(theo_x)
-            intersections = get_x_intersections(x, y * scale_y, theo_x, theo_y)
+            interval = get_intervals_between_curves(x, y * scale_y, theo_x, theo_y)
         else:
-            intersections = get_x_intersections(x, y, theo_x, np.ones(theo_x.shape))
-        if len(intersections) != 2:
+            interval = get_intervals_between_curves(x, y, theo_x, np.ones(theo_x.shape))
+        if len(interval) == 0:
             return None, None
-        interval = intersections
-        length   = (intersections[1] - intersections[0])
+        if np.isfinite(interval).all():
+            length = (interval[1] - interval[0])
+        else:
+            length = None
         return interval, length
     
     def draw_constraint(self, ax, data:pd.DataFrame,
@@ -325,9 +330,10 @@ class UpperLimit2DPlot(AbstractPlot):
                         option:Optional[Dict]=None):
         if option is None:
             option = self.config['constraint_options']
+        decimal_place = option['decimal_place']
         loc = option['loc']
         dy  = option['dy']
-        txts = []
+        texts = []
         x = data.index.values
         for flag, column, key in [(draw_expected, '0', 'expected'),
                                   (draw_observed, 'obs', 'observed')]:
@@ -336,15 +342,17 @@ class UpperLimit2DPlot(AbstractPlot):
             y = data[column].values
             interval, length = self.get_interval_and_length(x, y, scale_theory=scale_theory)
             if draw_interval and (interval is not None):
-                interval_txt = option[f'{key}_interval_fmt'].format(xlabel=xlabel,
+                interval_str = option[f'{key}_interval_fmt'].format(xlabel=xlabel,
                                                                     lower_interval=interval[0],
-                                                                    upper_interval=interval[1])
-                txts.append(interval_txt)
+                                                                    upper_interval=interval[1],
+                                                                    decimal_place=decimal_place)
+                interval_str = interval_str.replace('-inf', r'N.A.').replace('inf', 'N.A.')
+                texts.append(interval_str)
             if draw_length and (length is not None):
-                length_txt = option[f'{key}_length_fmt'].format(length=length)
-                txts.append(length_txt)
-        for i, txt in enumerate(txts):
-            ax.annotate(txt, (loc[0], loc[1] - i * dy), xycoords='axes fraction',
+                interval_str = option[f'{key}_length_fmt'].format(length=length, decimal_place=decimal_place)
+                texts.append(interval_str)
+        for i, text in enumerate(texts):
+            ax.annotate(text, (loc[0], loc[1] - i * dy), xycoords='axes fraction',
                         **self.styles['annotation'])
     
     def _get_candidate_columns(self, data:pd.DataFrame):

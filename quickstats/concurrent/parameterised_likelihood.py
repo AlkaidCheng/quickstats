@@ -10,12 +10,12 @@ import ROOT
 from quickstats import semistaticmethod
 from quickstats.parsers import ParamParser
 from quickstats.concurrent import ParameterisedRunner
-from quickstats.utils.common_utils import batch_makedirs
-from quickstats.maths.numerics import pretty_value
+from quickstats.utils.common_utils import batch_makedirs, save_as_json
 from quickstats.components import Likelihood
 
 class ParameterisedLikelihood(ParameterisedRunner):
-    def __init__(self, input_file:str, param_expr:str,
+    
+    def __init__(self, input_path:str, param_expr:str, file_expr:Optional[str]=None,
                  filter_expr:Optional[str]=None, exclude_expr:Optional[str]=None,
                  data_name:str="combData", uncond_snapshot:Optional[str]=None,
                  config:Optional[Dict]=None, outdir:str="output", cachedir:str="cache",
@@ -23,20 +23,19 @@ class ParameterisedLikelihood(ParameterisedRunner):
                  save_log:bool=True, parallel:int=-1, allow_nan:bool=True,
                  verbosity:Optional[Union[int, str]]="INFO"):
         
-        super().__init__(file_expr=None, param_expr=param_expr,
+        super().__init__(file_expr=file_expr, param_expr=param_expr,
                          filter_expr=filter_expr, exclude_expr=exclude_expr,
-                         parallel=parallel, timed=True, save_log=save_log,
+                         parallel=parallel, save_log=save_log,
+                         outdir=outdir, cachedir=cachedir,
                          cache=cache, allow_none=True, verbosity=verbosity)
-        
-        self.attributes = {
-            'input_file': input_file,
+
+        self.attributes.update({
+            'input_path': input_path,
             'data_name': data_name,
             'uncond_snapshot': uncond_snapshot,
             'config': config,
-            'outdir': outdir,
-            'cachedir': cachedir,
             'outname': outname
-        }
+        })
         
         self.allow_nan = allow_nan
         
@@ -45,9 +44,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
     def _prerun_batch(self):
         self.stdout.tips("When running likelihood scan on an Asimov dataset, remember to restore the global "
                          "observables to their Asimov values by loading the appropriate snapshot.")
-        outdir = self.attributes['outdir']
-        cache_dir = self.get_cache_dir()
-        batch_makedirs([outdir, cache_dir])
+        super()._prerun_batch()
     
     @semistaticmethod
     def _prerun_instance(self, filename:str, mode:int, poi_val:Optional[Union[float, Dict[str, float]]]=None, **kwargs):
@@ -56,13 +53,6 @@ class ParameterisedLikelihood(ParameterisedRunner):
             self.stdout.info(f"Evaluating conditional NLL {param_str} for the workspace {filename}")
         elif mode == 1:
             self.stdout.info(f"Evaluating unconditional NLL for the workspace {filename}")
-    
-    @semistaticmethod
-    def _cached_return(self, outname:str):
-        with open(outname, 'r') as f:
-            result = json.load(f)
-            processed_result = self._process_result(result)
-        return processed_result
     
     def _is_valid_cache(self, cached_result):
         if (not self.allow_nan) and math.isnan(cached_result['nll']):
@@ -107,10 +97,10 @@ class ParameterisedLikelihood(ParameterisedRunner):
                 raise RuntimeError(error_msg)
             if config is None:
                 config = {}
-            verbosity = config.pop("verbosity", "INFO")
+            config.update(kwargs)
             do_minos = config.pop("do_minos", False)
             likelihood = Likelihood(filename=filename, poi_name=poi_name, data_name=data_name, 
-                                    config=config, verbosity=verbosity)
+                                    **config)
             fit_result = likelihood.nll_fit(poi_val, mode=mode, do_minos=do_minos,
                                             snapshot_name=snapshot_name)
             # save results
@@ -124,9 +114,6 @@ class ParameterisedLikelihood(ParameterisedRunner):
         except Exception as e:
             sys.stdout.write(f"{e}\n")
             return None
-        
-    def get_cache_dir(self):
-        return os.path.join(self.attributes['outdir'], self.attributes['cachedir'])
     
     def prepare_task_inputs(self):
         
@@ -134,47 +121,61 @@ class ParameterisedLikelihood(ParameterisedRunner):
         if len(poi_names) == 0:
             raise RuntimeError("no POI(s) to scan for")
             
-        input_file = self.attributes['input_file']
+        input_path = self.attributes['input_path']
         cache_dir  = self.get_cache_dir()
         outname    = "{param_str}.json"
-        param_points = self.get_param_points(input_file)
+        param_points = self.get_param_points(input_path)
+        n_param_points = len(param_points)
         param_data = self.get_serialised_param_data(param_points, outdir=cache_dir, outname=outname)
-        
+
+        filenames = param_data['filenames']
+        if not filenames:
+            raise RuntimeError(f"no input file found matching the expression: {input_path}")
+
+        external_param_points = self.get_external_param_points(input_path)
+        unique_filenames = []
+        outnames = []
+        poi_names_text = "_".join(poi_names)
+        for param_point in external_param_points:
+            unique_filenames.append(param_point['filename'])
+            param_str = ParamParser.str_encode_parameters(param_point['parameters'])
+            if param_str:
+                basename = f"{param_str}_{poi_names_text}_uncond"
+            else:
+                basename = f"{poi_names_text}_uncond"
+            outnames.append(os.path.join(cache_dir, basename))
+            
+        n_unique_files = len(unique_filenames)
+            
         if self.attributes['uncond_snapshot'] is None:
             # None is for unconditional NLL
-            poi_values = [None]
+            poi_values = [None] * n_unique_files
             # 1 is for unconditional NLL, 2 is for conditional NLL
-            modes = [1] + [2]*len(param_points)
-            snapshot_names = [Likelihood.kCurrentSnapshotName] * (1 + len(param_points))
+            modes = [1] * n_unique_files + [2] * n_param_points
+            snapshot_names = [Likelihood.kCurrentSnapshotName] * (n_unique_files + n_param_points)
         else:
-            poi_values = [None]
-            modes = [4] + [2]*len(param_points)
+            poi_values = [None] * n_unique_files
+            modes = [4] * n_unique_files + [2] * n_param_points
             uncond_snapshot_name = self.attributes['uncond_snapshot']
-            snapshot_names = [uncond_snapshot_name] + [Likelihood.kCurrentSnapshotName] * len(param_points)
+            snapshot_names = ([uncond_snapshot_name] * n_unique_files + 
+                              [Likelihood.kCurrentSnapshotName] * n_param_points)
         
         for param_point in param_points:
             poi_values.append(param_point['internal_parameters'])
             
-        outname_uncond = os.path.join(cache_dir, "{}_uncond.json".format("_".join(poi_names)))
         param_dpd_kwargs = {
-            'poi_val': poi_values,
-            'mode': modes,
-            'snapshot_name': snapshot_names,
-            'outname': [outname_uncond] + param_data['outnames']
+            'filename'      : unique_filenames + filenames,
+            'poi_val'       : poi_values,
+            'mode'          : modes,
+            'snapshot_name' : snapshot_names,
+            'outname'       : outnames + param_data['outnames']
         }
         
-        filename = list(set(param_data['filenames']))
-        
-        if len(filename) == 0:
-            raise RuntimeError(f"no input file found matching the expression: {input_file}")
-        if len(filename) > 1:
-            raise RuntimeError("multiple input files detected: {}".format(", ".join(filename)))
-            
         param_ind_kwargs = {
-            'filename': filename[0],
-            'poi_name': self.attributes['poi_names'],
-            'data_name': self.attributes['data_name'],
-            'config': self.attributes['config']
+            'poi_name'  : self.attributes['poi_names'],
+            'data_name' : self.attributes['data_name'],
+            'config'    : self.attributes['config'],
+            'verbosity' : self.attributes['verbosity']
         }
         
         self.set_param_ind_kwargs(**param_ind_kwargs)
@@ -234,5 +235,4 @@ class ParameterisedLikelihood(ParameterisedRunner):
         outdir  = self.attributes['outdir']
         outname = self.attributes['outname'].format(poi_names="_".join(poi_names))
         outpath = os.path.join(outdir, outname.format(poi_name=poi_name))
-        with open(outpath, 'w') as outfile:
-            json.dump(data, outfile, indent=3)
+        save_as_json(data, outpath)

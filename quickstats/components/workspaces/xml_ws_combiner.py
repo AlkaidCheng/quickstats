@@ -300,7 +300,7 @@ class XMLWSCombiner(XMLWSBase):
         channel_config = self.channel_config[channel]
         model = self._get_channel_model(channel_config)
         strict_mode = self.combination_config["strict"]
-        ws_filename = model.filename
+        ws_filename = model.config['filename']
         renamed_pdfs = list(channel_config["rename_map"]["pdf"])
         renamed_vars = list(channel_config["rename_map"]["var"])
         renamed_pois = list(channel_config["poi_map"].values())
@@ -317,8 +317,8 @@ class XMLWSCombiner(XMLWSBase):
                 self._exception_check(msg, strict_mode)
                 continue
             if not isinstance(pdf, ROOT.RooGaussian):
-                msg = f"constraint PDF \"{pdf_name}\" that is not an instance of RooGaussian is not supported"
-                self._exception_check(msg, strict_mode)
+                #msg = f"constraint PDF \"{pdf_name}\" that is not an instance of RooGaussian is not supported"
+                #self._exception_check(msg, strict_mode)
                 continue
             nuis = model.workspace.var(nuis_name)
             if not nuis:

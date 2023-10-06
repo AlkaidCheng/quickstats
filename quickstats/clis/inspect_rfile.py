@@ -1,8 +1,11 @@
 import click
-
 import fnmatch
+
+from .core import cli
+
+__all__ = ['inspect_rfile']
     
-@click.command(name='inspect_rfile')
+@cli.command(name='inspect_rfile')
 @click.option('-i', '--file_expr', required=True, help='File name expression '
               '(supports wild card, multiple files separated by commas).')
 @click.option('-t', '--tree_name', required=True, help='Tree name.')

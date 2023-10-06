@@ -42,7 +42,9 @@ def get_variable_attributes(variable:ROOT.RooAbsReal, asym_error:bool=False):
             'value': variable.getVal()
         }
     else:
-        raise ValueError("variable must be an instance of RooAbsReal")
+        attributes = {
+            'name' : variable.GetName()
+        }
     return attributes
 
 def variable_collection_to_dataframe(var_collection:Union[list, ROOT.RooArgSet],
@@ -81,7 +83,7 @@ def construct_categorized_pdf_dataset(pdf:"ROOT.RooAbsPdf", dataset:"ROOT.RooDat
 
 def factorize_pdf(observables:"ROOT.RooArgSet", pdf:"ROOT.RooAbsPdf", constraints:"ROOT.RooArgSet"):
     pdf_class = pdf.ClassName()   
-    if pdf_class == "RooProdPdf":
+    if pdf_class.InheritsFrom("RooProdPdf"):
         new_factors = ROOT.RooArgList()
         new_owned = ROOT.RooArgSet()
         pdf_list = pdf.pdfList()
@@ -108,7 +110,7 @@ def factorize_pdf(observables:"ROOT.RooArgSet", pdf:"ROOT.RooAbsPdf", constraint
         factorized_pdf.addOwnedComponents(new_owned)
         copy_attributes(pdf, factorized_pdf)
         return factorized_pdf
-    elif pdf_class == "RooSimultaneous":
+    elif pdf_class.InheritsFrom("RooSimultaneous"):
         cat = pdf.indexCat().Clone()
         n_bins = cat.numBins("")
         factorized_pdfs = []
@@ -142,10 +144,9 @@ def factorize_pdf(observables:"ROOT.RooArgSet", pdf:"ROOT.RooAbsPdf", constraint
     elif pdf.dependsOn(observables):
         return pdf
     else:
-        if not constraints.contains(pdf):
+        if (not constraints.contains(pdf)) and (not pdf.getAttribute('ignoreConstraint')):
             constraints.add(pdf)
         return 0
-    
     
 def rebuild_simultaneous_pdf(observables:"ROOT.RooArgSet", sim_pdf:"ROOT.RooSimultaneous"):
     assert sim_pdf.ClassName() == "RooSimultaneous"

@@ -27,12 +27,12 @@ class TH2(TObject):
         
     def get_fundamental_type(self):
         import ROOT
-        raise ROOT.TH2
+        return ROOT.TH2
         
     def init(self, h):
         self.bin_content    = self.GetBinContentArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
-        self.x_labels       = self.GetXLabelArray(h)
-        self.y_labels       = self.GetYLabelArray(h)
+        #self.x_labels       = self.GetXLabelArray(h)
+        #self.y_labels       = self.GetYLabelArray(h)
         self.x_bin_center   = self.GetXBinCenterArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
         self.y_bin_center   = self.GetYBinCenterArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
         self.x_bin_width    = self.GetXBinWidthArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
@@ -47,7 +47,8 @@ class TH2(TObject):
         n_bins_y = h.GetNbinsY()
         # account for underflow and overflow bins
         size = (n_bins_x + 2) * (n_bins_y + 2)
-        np_arr = c_array_to_np_array(arr, size=size, shape=(n_bins_x + 2, n_bins_y + 2))
+        np_arr = c_array_to_np_array(arr, size=size)
+        np_arr = np_arr.reshape((n_bins_x + 2, n_bins_y + 2), order='F')
         x_start = 1 if not underflow_bin else 0
         y_start = x_start
         x_end = -1 if not overflow_bin else n_bins_x + 2

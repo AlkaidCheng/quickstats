@@ -1,5 +1,6 @@
-from typing import Optional, Callable
+from typing import Optional, Callable, List
 import re
+import ast
 
 def split_lines(s: str, comment_string: Optional[str] = "#", remove_blank: bool = True,
                 with_line_number: bool = False, keepends: bool = False):
@@ -37,7 +38,8 @@ def split_lines(s: str, comment_string: Optional[str] = "#", remove_blank: bool 
     return lines
 
 
-def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = False, cast: Optional[Callable] = None) -> list:
+def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = False, cast: Optional[Callable] = None,
+              use_paranthesis:bool = False) -> List:
     """
     Splits a string and applies optional transformations.
 
@@ -54,18 +56,25 @@ def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = 
         the string is split at any whitespace. Defaults to None.
     strip : bool, optional
         Whether to trim leading and trailing whitespace from each substring. Defaults to True.
-    remove_empty : bool, optional
+    remove_empty : bool, default = False
         Whether to remove empty substrings from the list. Defaults to False.
     cast : Callable, optional
         An optional casting function to apply to each substring. It should be a function 
         that takes a single string argument and returns a value. Defaults to None.
+    use_paranthesis: bool, default = False
+        Whether to ignore separator within paranthesis.
 
     Returns
     -------
     list
         A list of substrings (or transformed substrings) obtained by splitting the input string.
     """
-    items = s.split(sep)
+    if use_paranthesis:
+        if sep is None:
+            raise ValueError('separator can not be None when "use_paranthesis" option is set to True')
+        items = re.split(sep + r'\s*(?![^()]*\))', s)
+    else:
+        items = s.split(sep)
     if strip:
         items = [item.strip() for item in items]
     if remove_empty:
@@ -73,6 +82,11 @@ def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = 
     if cast is not None:
         items = [cast(item) for item in items]
     return items
+
+def split_str_excl_paranthesis(s: str, sep: str = ",", strip: bool = True, remove_empty: bool = False) -> List:
+    regex = re.compile(sep + r'\s*(?![^()]*\))')
+    
+
 
 whitespace_trans = str.maketrans('', '', " \t\r\n\v")
 newline_trans = str.maketrans('', '', "\r\n")
@@ -126,3 +140,40 @@ def remove_neg_zero(s:str):
         # outputs: "The temperature is 0.000 degrees."
     """
     return neg_zero_regex.sub(r'\1', s)
+
+
+def parse_as_dict(s:str, item_sep:str=',', key_value_sep:str='='):
+    """
+    Parse a string into a dictionary based on given item and key-value separators.
+
+    Parameters
+    ----------
+    s : str
+        The input string to be parsed into a dictionary.
+    item_sep : (optional) str, default = ','
+        The separator between items
+    key_value_sep : (optional) str, default = '='
+        The separator between keys and values
+
+    Returns
+    -------
+    dict
+        A dictionary containing the parsed key-value pairs.
+
+    Examples
+    --------
+    >>> parse_as_dict("name='John',age=25")
+    {'name': 'John', 'age': 25}
+    """
+    tokens = split_str(s, sep=item_sep, strip=True, remove_empty=True)
+    result = {}
+    for token in tokens:
+        subtokens = split_str(token, sep=key_value_sep, strip=True)
+        if len(subtokens) != 2:
+            raise ValueError(f'invalid key-value format: {token}')
+        key, value = subtokens
+        if key in result:
+            raise RuntimeError(f'multiple values specified for the key "{key}"')
+        result[key] = ast.literal_eval(value)
+    return result
+    

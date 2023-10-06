@@ -197,10 +197,11 @@ ROOT_MACROS = \
     "RFUtils":
     """
     #include <iostream>
-    #include <chrono>
-    using std::chrono::high_resolution_clock;
-    using std::chrono::duration;
-    using std::chrono::milliseconds;
+    #include <fstream>
+    //#include <chrono>
+    //using std::chrono::high_resolution_clock;
+    //using std::chrono::duration;
+    //using std::chrono::milliseconds;
 
     namespace RFUtils{
         struct DatasetStruct {
@@ -413,16 +414,22 @@ ROOT_MACROS = \
             const size_t numEntries = dataset->numEntries();
             std::vector<double> values(numEntries);
             RooArgSet* pdfObs = pdf->getObservables(dataset->get());
-            double expected_events = 1.;
+            for (auto const& obs: *pdfObs)
+                obs->recursiveRedirectServers(*pdfObs, false, false, false);
+            RooArgSet projectedVars;
+            RooArgSet* cloneSet = nullptr;
+            const RooAbsReal *projected = pdf->createPlotProjection(*pdfObs, projectedVars, cloneSet);
+            double scale_factor = 1.;
             if (normalize)
-                expected_events = pdf->expectedEvents(*pdfObs);
+                scale_factor = pdf->expectedEvents(*pdfObs);
             for (size_t i = 0; i < numEntries; i++){
                 // faster than
                 // pdfObs->assignFast(*dataset->get(i));
                 for (auto const& x : *dataset->get(i))
                     ((RooRealVar*)(pdfObs->find(x->GetName())))->setVal(((RooRealVar*)x)->getVal());
-                values[i] = pdf->getVal(*pdfObs) * expected_events;
+                values[i] = projected->getVal() * scale_factor;
             }
+            delete cloneSet;
             return values;
         }
 
@@ -460,13 +467,161 @@ ROOT_MACROS = \
             }
         }
         
-        RooArgSet SelectConstantArgs(RooArgSet* args, bool isConstant=true){
+        RooArgSet GetConstantParameters(RooArgSet* args, bool isConstant=true){
             RooArgSet result;
-            const size_t n_args = args->size();
-            for (size_t i = 0; i < n_args; i++)
-                if (((RooRealVar*)(*args)[i])->isConstant() == isConstant)
-                    result.add(*((*args)[i]));
+            for (auto const *arg: *args)
+                if (((RooRealVar*)arg)->isConstant() == isConstant)
+                    result.add(*arg);
             return result;
+        }
+        
+        bool ParameterCloseToMin(RooRealVar* param, float threshold=0.1){
+            if ((!param->hasMin()) || (!param->hasMax()))
+                return false;
+            return param->getVal() < ((1. - threshold) * param->getMin() + threshold * param->getMax());
+        }
+        
+        bool ParameterCloseToMax(RooRealVar* param, float threshold=0.1){
+            if ((!param->hasMin()) || (!param->hasMax()))
+                return false;
+            return param->getVal() > ((1. - threshold) * param->getMax() + threshold * param->getMin());
+        }
+        
+        bool ParameterCloseToBoundary(RooRealVar* param, float threshold=0.1){
+            return ParameterCloseToMin(param, threshold) || ParameterCloseToMax(param, threshold);
+        }
+        
+        RooArgSet GetParametersCloseToMin(RooArgSet* args, float threshold=0.1){
+            RooArgSet result;
+            for (auto const *arg: *args)
+                if (ParameterCloseToMin((RooRealVar*)arg), threshold)
+                    result.add(*arg);
+            return result;
+        }
+        
+        RooArgSet GetParametersCloseToMax(RooArgSet* args, float threshold=0.1){
+            RooArgSet result;
+            for (auto const *arg: *args)
+                if (ParameterCloseToMax((RooRealVar*)arg), threshold)
+                    result.add(*arg);
+            return result;
+        }
+        
+        RooArgSet GetParametersCloseToBoundary(RooArgSet* args, float threshold=0.1){
+            RooArgSet result;
+            for (auto const *arg: *args)
+                if (ParameterCloseToBoundary((RooRealVar*)arg), threshold)
+                    result.add(*arg);
+            return result;
+        }
+        
+        void ExpandParametersRange(RooArgSet* args, float threshold=0.1,
+                                   bool expand_min=true, bool expand_max=true,
+                                   RooArgSet* outOrigArgsAtMin=nullptr,
+                                   RooArgSet* outNewArgsAtMin=nullptr,
+                                   RooArgSet* outOrigArgsAtMax=nullptr,
+                                   RooArgSet* outNewArgsAtMax=nullptr){
+            for (auto *arg: *args){
+                RooRealVar* param = dynamic_cast<RooRealVar*>(arg);
+                if (!param)
+                    continue;
+                if (expand_min && ParameterCloseToMin(param, threshold)){
+                    const double val = param->getVal();
+                    if (outOrigArgsAtMin != nullptr)
+                        outOrigArgsAtMin->add(*(RooRealVar*)param->Clone());
+                    param->setMin(val - (param->getMax() - val));
+                    if (outNewArgsAtMin != nullptr)
+                        outNewArgsAtMin->add(*(RooRealVar*)param->Clone());
+                }
+                else if (expand_max && ParameterCloseToMax(param, threshold)){
+                    const double val = param->getVal();
+                    if (outOrigArgsAtMax != nullptr)
+                        outOrigArgsAtMax->add(*(RooRealVar*)param->Clone());
+                    param->setMax(val + (val - param->getMin()));
+                    if (outNewArgsAtMax != nullptr)
+                        outNewArgsAtMax->add(*(RooRealVar*)param->Clone());
+                }
+            }
+        }
+        
+        bool ParameterAtBoundary(RooRealVar* param, float nsigma=1.0){
+            const double value = param->getVal();
+            return ((value - param->getMin()) < nsigma * -1. * param->getErrorLo()) ||
+                   ((param->getMax() - value) < nsigma * param->getErrorHi());
+        }
+        
+        RooArgSet GetBoundaryParameters(RooArgSet* args){
+            RooArgSet result;
+            for (auto const *arg: *args)
+                if (ParameterAtBoundary((RooRealVar*)arg))
+                    result.add(*arg);
+            return result;
+        }
+        
+        RooArgSet SelectByClass(RooArgSet* args, const char* classname){
+            RooArgSet result;
+            for (auto const *arg: *args)
+                if (arg->InheritsFrom(classname))
+                    result.add(*arg);
+            return result;
+        }
+        
+        RooArgSet ExcludeByClass(RooArgSet* args, const char* classname){
+            RooArgSet result;
+            for (auto const *arg: *args)
+                if (!arg->InheritsFrom(classname))
+                    result.add(*arg);
+            return result;
+        }
+        
+        RooArgSet SelectDependentParameters(RooArgSet* args, RooAbsArg* source){
+            RooArgSet result;
+            for (auto const *arg: *args)
+                if (source->dependsOn(*arg))
+                    result.add(*arg);
+            return result;
+        }
+        
+        RooArgSet GetRooArgSetDifference(RooArgSet* args1, RooArgSet* args2){
+            RooArgSet result;
+            for (auto const *arg: *args1)
+                if (!args2->find(*arg))
+                    result.add(*arg);
+            return result;
+        }
+
+        template<typename T>
+        int SetCategoryIndices(RooArgList* cats, std::vector<T> *indices){
+            int changedIndex = -1;
+            if (cats->size() != indices->size())
+                throw std::runtime_error("category index size mismatch");
+            for (size_t i = 0; i < indices->size(); ++i){
+                RooCategory* cat = dynamic_cast<RooCategory*>(cats->at(i));
+                if (!cat)
+                    throw std::runtime_error("encountered non-RooCategory instance");
+                if (cat->getIndex() != indices->at(i)){
+                    changedIndex = i;
+                    cat->setIndex(indices->at(i));
+                }
+            }
+            return changedIndex;
+        }
+
+        void SaveRooArgSetDataAsTxt(const RooArgSet *args, const std::string &filename, size_t precision=8){
+            std::ofstream outfile(filename, std::ofstream::trunc);
+            for (auto arg: *args){
+                RooRealVar* v = dynamic_cast<RooRealVar*>(arg);
+                if (v)
+                    outfile << v->GetName() <<" "<<std::fixed<<std::setprecision(precision)<<v->getVal()<<" "<<v->isConstant()<<" "<<
+                    std::fixed<<std::setprecision(precision)<<v->getMin()<<" "<<
+                    std::fixed<<std::setprecision(precision)<<v->getMax()<<std::endl;
+                else{
+                    RooCategory* cat = dynamic_cast<RooCategory*>(arg);
+                    if (cat)
+                        outfile<<cat->GetName()<<" "<<cat->getCurrentIndex()<<" "<<cat->isConstant()<<std::endl;
+                }
+            }
+            outfile.close();
         }
         
         #if ROOT_VERSION_CODE >= ROOT_VERSION(6,26,0)

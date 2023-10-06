@@ -1094,12 +1094,12 @@ class EventCategorization(DataLoader):
             for sample in samples:       
                 category_df = self.get_category_df(sample, category_index)
                 key = sample
-                if do_blind:
+                if self.do_blind:
                     key = self.get_blind_sample_name(sample)
                 if resampling:
                     category_df = self.get_resampled_df(category_df, random_state=resampling_random_state)
                 yields[category_name][key] = float(category_df[weight_name].sum())
-                if is_data:
+                if self.is_data_sample(sample):
                     #calculate poisson interval
                     poisson_interval = get_poisson_interval([yields[category_name][key]])
                     yields_err[category_name][key] = {"errlo": poisson_interval["lo"][0],

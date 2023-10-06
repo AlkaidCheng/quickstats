@@ -100,13 +100,17 @@ class PathManager:
         
     def set_file(self, file_name:str, file:Union[str, DynamicFilePath, Tuple[Optional[str], str]]):
         self.update_files({file_name: file})
+
+    def get_base_path(self):
+        return self.base_path
         
-    def get_directory(self, directory_name:str, check_exist:bool=False):
+    def get_directory(self, directory_name:str, check_exist:bool=False, **parameters):
         if directory_name not in self.directories:
             raise KeyError(f'unrecognized directory name "{directory_name}"')
-        if self.base_path is not None:
-            return os.path.join(self.base_path, self.directories[directory_name])
-        directory = self.directories[directory_name]
+        base_path = self.get_base_path()
+        if base_path is not None:
+            return os.path.join(base_path, self.directories[directory_name])
+        directory = self.directories[directory_name].format(**parameters)
         if check_exist:
             if not os.path.exists(directory):
                 raise FileNotFoundError(f'directory "{directory}" does not exist')
@@ -147,23 +151,23 @@ class PathManager:
                 if os.path.isdir(file):
                     raise ValueError(f'"{file}" is a directory')
     
-    def get_file(self, file_name:str, check_exist:bool=False):
-        return self.get_resolved_file(file_name, check_exist=check_exist)
+    def get_file(self, file_name:str, check_exist:bool=False, **parameters):
+        return self.get_resolved_file(file_name, check_exist=check_exist, **parameters)
     
-    def get_directories(self, directory_names:Optional[List[str]]=None):
+    def get_directories(self, directory_names:Optional[List[str]]=None, **parameters):
         directory_paths = {}
         if directory_names is None:
             directory_names = list(self.directories.keys())
         for directory_name in directory_names:
-            directory_paths[directory_name] = self.get_directory(directory_name)
+            directory_paths[directory_name] = self.get_directory(directory_name, **parameters)
         return directory_paths
     
-    def get_files(self, file_names:Optional[List[str]]=None):
+    def get_files(self, file_names:Optional[List[str]]=None, **parameters):
         file_paths = {}
         if file_names is None:
             file_names = list(self.files.keys())
         for file_name in file_names:
-            file_paths[file_name] = self.get_file(file_name)
+            file_paths[file_name] = self.get_file(file_name, **parameters)
         return file_paths
     
     def get_relpath(self, path:str):
@@ -171,39 +175,44 @@ class PathManager:
             return path
         return os.path.join(self.base_path, path)
     
-    def directory_exists(self, directory_name:str):
-        directory = self.get_directory(directory_name)
+    def directory_exists(self, directory_name:str, **parameters):
+        directory = self.get_directory(directory_name, **parameters)
         return os.path.exists(directory)
     
     def file_exists(self, file_name:str, **parameters):
         file = self.get_resolved_file(file_name, **parameters)
         return os.path.exists(file)
     
-    def check_directory(self, directory_name:str):
-        self.get_directory(directory_name, check_exist=True)
+    def check_directory(self, directory_name:str, **parameters):
+        self.get_directory(directory_name, **parameters, check_exist=True)
             
     def check_file(self, file_name:str, **parameters):
         self.get_resolved_file(file_name, check_exist=True, **parameters)
     
     def makedirs(self, include_names:Optional[List[str]]=None,
-                 exclude_names:Optional[List[str]]=None):
+                 exclude_names:Optional[List[str]]=None,
+                 **parameters):
         if include_names is None:
             include_names = list(self.directories.keys())
         if exclude_names is None:
             exclude_names = []
-        directory_names = list(set(include_names) - set(exclude_names))
-        for directory_name in directory_names:
-            if directory_name not in self.directories:
-                raise KeyError(f'unrecognized directory name "{directory_name}"')
-            dirname = self.get_directory(directory_name)
-            if not os.path.exists(dirname):
-                os.makedirs(dirname)
+        dirnames = list(set(include_names) - set(exclude_names))
+        resolved_dirnames = []
+        for dirname in dirnames:
+            if dirname not in self.directories:
+                raise KeyError(f'unrecognized directory name "{dirname}"')
+            resolved_dirname = self.get_directory(dirname, **parameters)
+            resolved_dirnames.append(resolved_dirname)
+        from quickstats.utils.common_utils import batch_makedirs
+        batch_makedirs(resolved_dirnames)
     
-    def makedir_for_files(self, file_names:Union[str, List[str]]):
+    def makedir_for_files(self, file_names:Union[str, List[str]], **parameters):
         if isinstance(file_names, str):
             file_names = [file_names]
-        files = self.get_files(file_names)
+        files = self.get_files(file_names, **parameters)
+        resolved_dirnames = []
         for file in files.values():
             dirname = os.path.dirname(file)
-            if (dirname != "") and not os.path.exists(dirname):
-                os.makedirs(dirname)
+            resolved_dirnames.append(dirname)
+        from quickstats.utils.common_utils import batch_makedirs
+        batch_makedirs(resolved_dirnames)

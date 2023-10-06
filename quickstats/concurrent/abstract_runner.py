@@ -85,7 +85,7 @@ class AbstractRunner(AbstractObject):
             self._prerun_batch()
             raw_result = execute_multi_tasks(self.run_instance, argument_list, parallel=parallel)
             results = self.postprocess(raw_result, auxiliary_args)        
-        self.stdout.info(f'All jobs have finished. Total time taken: {t.interval:.3f} s')
+        self.stdout.info(f'All jobs have finished. Total time taken: {t.interval:.3f} s.')
         return results
     
     def run(self):

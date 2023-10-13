@@ -410,7 +410,8 @@ class UpperLimit2DPlot(AbstractPlot):
         
         if draw_theory_curve and (self.theory_func is not None) and (self.curve_data is None):
             x = self.data.index.values
-            theo_x = np.linspace(np.min(x), np.max(x), self.config['theory_granularity']) 
+            xmin, xmax = np.min(x), np.max(x)
+            theo_x = np.linspace(xmin, xmax, self.config['theory_granularity'] + 1)
             theo_x, theo_y, theo_yerrlo, theo_yerrhi = self.get_theory_prediction(theo_x)
             self.add_curve(theo_x, theo_y, theo_yerrlo, theo_yerrhi,
                            label=self.labels['theory'])

@@ -44,10 +44,10 @@ class AnalysisBase(ConfigurableObject):
         self.load_plot_config(plot_config)
         
         paths = {
-            "outdir": outdir,
-            "ntuple_dir": ntuple_dir,
-            "array_dir": array_dir,
-            "model_dir": model_dir
+            "outdir"     : outdir,
+            "ntuple_dir" : ntuple_dir,
+            "array_dir"  : array_dir,
+            "model_dir"  : model_dir
         }
         for dirname, config_key in [("outdir", "outputs"),
                                     ("ntuple_dir", "ntuples"),

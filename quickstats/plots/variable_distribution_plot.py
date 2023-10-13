@@ -498,7 +498,7 @@ class VariableDistributionPlot(AbstractPlot):
             bin_range = self.deduce_bin_range(relevant_samples, column_name, variable_scale=variable_scale)
             self.stdout.info(f"Using deduced bin range ({bin_range[0]:.3f}, {bin_range[1]:.3f})")
 
-        self.reset_data()
+        self.reset_hist_data()
         binned_data   = {}
         target_bin_edges = {}
         
@@ -612,7 +612,7 @@ class VariableDistributionPlot(AbstractPlot):
             ax.set(xlabel=None)
             ax.tick_params(axis="x", labelbottom=False)
 
-        if save_hist_data:
+        if config['save_hist_data']:
             self.hist_data = binned_data
             
         if comparison_options is not None:

@@ -56,7 +56,7 @@ class AnalysisPathManager(PathManager):
         super().__init__(base_path=base_path, directories=directories, files=files)
         
         self.study_name    = study_name
-        self.raw_base_path = base_path
+        self.base_path     = base_path
         self.update()
 
     def get_base_path(self):

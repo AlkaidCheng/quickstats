@@ -12,7 +12,20 @@ import collections.abc
 
 import numpy as np
 
+try:
+    import cppyy
+except:
+    cppyy = None
+
 from .string_utils import split_str, parse_as_dict
+
+class disable_cout:    
+    def __enter__(self):
+        cppyy.gbl.std.cout.setstate(cppyy.gbl.std.ios_base.failbit)
+        return self
+
+    def __exit__(self, *args):
+        cppyy.gbl.std.cout.clear()
 
 def timely_info(green_text, normal_text, adjust=40):
     print(datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'), '\033[92m[INFO]\033[0m', '\033[92m{}\033[0m'.format(green_text).rjust(40, ' '), normal_text)

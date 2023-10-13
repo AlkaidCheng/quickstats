@@ -111,7 +111,7 @@ class Likelihood2DPlot(AbstractPlot):
         self.label_map = label_map
         self.config_map = combine_dict(config_map)
         self.highlight_data = []
-
+        self.cp = []
         super().__init__(styles=styles,
                          analysis_label_options=analysis_label_options,
                          config=config)
@@ -229,6 +229,7 @@ class Likelihood2DPlot(AbstractPlot):
                                 **contour_styles)
             else:
                 cp = contour_func(X, Y, Z, levels=sigma_values, **contour_styles)
+            self.cp.append(cp)
             if clabel_size is not None:
                 ax.clabel(cp, inline=True, fontsize=clabel_size)
         leg_contour_styles = self._get_contour_styles(contour_styles)
@@ -316,6 +317,7 @@ class Likelihood2DPlot(AbstractPlot):
              shade_nan_points:bool=False):
         
         self.reset_legend_data()
+        self.cp = []
         ax = self.draw_frame()
         
         target_configs = self.resolve_target_configs(self.config_map, targets=targets)

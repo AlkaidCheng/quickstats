@@ -302,6 +302,7 @@ class VariableDistributionPlot(AbstractPlot):
         for sample in samples:
             df = self.data_map[sample]
             x = df[column_name].values
+            x = x[np.isfinite(x)]
             if variable_scale is not None:
                 x = x * variable_scale
             if xmin is None:

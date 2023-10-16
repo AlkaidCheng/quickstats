@@ -612,7 +612,7 @@ class VariableDistributionPlot(AbstractPlot):
             ax.set(xlabel=None)
             ax.tick_params(axis="x", labelbottom=False)
 
-        if config['save_hist_data']:
+        if self.config['save_hist_data']:
             self.hist_data = binned_data
             
         if comparison_options is not None:

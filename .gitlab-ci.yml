@@ -3,7 +3,7 @@ stages:
   - run
   - diff
 
-image: rootproject/root:6.28.04-conda
+image: rootproject/root:6.26.10-conda
 
 setup_quickstats:
   stage: install

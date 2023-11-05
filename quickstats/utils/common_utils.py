@@ -170,7 +170,7 @@ def update_nested_dict(d: Dict, u: Dict) -> Dict:
     If a key exists in `u` but not in `d`, the key-value pair from `u` is added to `d`.
     """
     for k, v in u.items():
-        if isinstance(d.get(k, None), collections.Mapping) and isinstance(v, collections.Mapping):
+        if isinstance(d.get(k, None), collections.abc.Mapping) and isinstance(v, collections.abc.Mapping):
             d[k] = update_nested_dict(d.get(k, {}), v)
         else:
             d[k] = v

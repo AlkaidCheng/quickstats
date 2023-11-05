@@ -601,3 +601,27 @@ def get_sim_pdf_ndof(pdf:"ROOT.RooSimultaneous", observables:"ROOT.RooArgSet", e
             and (exclude_syst and not nuis_pdf.dependsOn(ROOT.RooArgSet(param)))):
             ndof += 1
     return ndof
+
+class switch_var_range:
+
+    def __init__(self, poi:"ROOT.RooRealVar",
+                 rmin:Optional[float]=None,
+                 rmax:Optional[float]=None):
+        self.poi = poi
+        self.orig_rmin = self.poi.getMin()
+        self.orig_rmax = self.poi.getMax()
+        self.new_rmin = rmin
+        self.new_rmax = rmax
+        
+    def __enter__(self):
+        if self.new_rmin is not None:
+            self.poi.setMin(self.new_rmin)
+        if self.new_rmax is not None:
+            self.poi.setMax(self.new_rmax)
+        return self
+
+    def __exit__(self, *args):
+        if self.new_rmin is not None:
+            self.poi.setMin(self.orig_rmin)
+        if self.new_rmax is not None:
+            self.poi.setMax(self.orig_rmax)

@@ -52,6 +52,15 @@ EXTRA_COLORS = {
     "hh:darkyellow": "#fdc536",
     "hh:darkgreen": "#125125",
     "transparent": "#ffffff00",
+    "khaki": "#deba87",
+    "celadon": "#85c2a3",
+    #"maroon": "#ab0000",
+    "tan": "#d2b48c",
+    "rust": "#b7410e",
+    "navyblue": "#b7410e",
+    "mustard": "#ffdb58",
+    "charcoal": "#606162",
+    "mauve": "#b784a7"
 }
 
 QUICKSTATS_PALETTES  = dict(

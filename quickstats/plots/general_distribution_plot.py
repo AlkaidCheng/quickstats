@@ -129,7 +129,7 @@ class GeneralDistributionPlot(AbstractPlot):
         parsed_data = {
             'x'    : x,
             'y'    : y,
-            'xerr' : error_data['xerr']
+            'xerr' : error_data['xerr'],
             'yerr' : error_data['yerr']
         }
         return parsed_data           

@@ -225,8 +225,13 @@ class UpperLimit2DPlot(AbstractPlot):
                          labels:Optional[Dict]=None,
                          sigma_band_hatch:Optional[str]=None,
                          draw_errorband:bool=True,
+                         config:Optional[Dict]=None,
                          idx:int=0):
-        
+        if config is None:
+            config = self.config
+        else:
+            config = combine_dict(self.config, config)
+            
         if color_pallete is None:
             color_pallete = self.color_pallete
             
@@ -255,12 +260,12 @@ class UpperLimit2DPlot(AbstractPlot):
                                             facecolor=color_pallete['2sigma'],
                                             label=labels['2sigma'],
                                             hatch=sigma_band_hatch,
-                                            **self.config["errorband_plot_styles"])
+                                            **config["errorband_plot_styles"])
             handle_1sigma = ax.fill_between(x, y_n1sigma, y_p1sigma, 
                                             facecolor=color_pallete['1sigma'],
                                             label=labels['1sigma'],
                                             hatch=sigma_band_hatch,
-                                            **self.config["errorband_plot_styles"])
+                                            **config["errorband_plot_styles"])
             handles_map['1sigma'] = handle_1sigma
             handles_map['2sigma'] = handle_2sigma
         
@@ -277,14 +282,14 @@ class UpperLimit2DPlot(AbstractPlot):
             y_obs = data['obs'].values * scale_factor
             handle_observed = draw_fn(x, y_obs, color=color_pallete['observed'], 
                                       label=labels['observed'], 
-                                      **self.config["observed_plot_styles"])
+                                      **config["observed_plot_styles"])
             handles_map['observed'] = handle_observed[0]
         
         if draw_expected:
             y_exp = data['0'].values  * scale_factor
             handle_expected = draw_fn(x, y_exp, color=color_pallete['expected'],
                                       label=labels['expected'],
-                                      **self.config["expected_plot_styles"])
+                                      **config["expected_plot_styles"])
             handles_map['expected'] = handle_expected[0]
 
         self.update_legend_handles(handles_map, idx=idx)
@@ -292,14 +297,16 @@ class UpperLimit2DPlot(AbstractPlot):
     def add_data(self, data:pd.DataFrame, color_pallete:Optional[Dict]=None,
                  labels:Optional[Dict]=None, draw_expected:bool=True,
                  draw_observed:bool=False,
-                 draw_errorband:bool=False):
+                 draw_errorband:bool=False,
+                 config:Optional[Dict]=None):
         config = {
             "data": self._process_data(data),
             "color_pallete": combine_dict(self.COLOR_PALLETE_EXTRA, color_pallete),
             "labels": combine_dict(self.LABELS_EXTRA, labels),
             "draw_observed": draw_observed,
             "draw_expected": draw_expected,
-            "draw_errorband": draw_errorband
+            "draw_errorband": draw_errorband,
+            "config": config
         }
         self.additional_data.append(config)
             
@@ -386,7 +393,8 @@ class UpperLimit2DPlot(AbstractPlot):
                                       labels=config["labels"],
                                       sigma_band_hatch=sigma_band_hatch,
                                       draw_errorband=config["draw_errorband"],
-                                      idx=idx + 1)
+                                      idx=idx + 1,
+                                      config=config["config"])
             if draw_hatch:
                 sigma_band_hatch = self.config['primary_hatch']
                 alpha = self.config['primary_alpha']

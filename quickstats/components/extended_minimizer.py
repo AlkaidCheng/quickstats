@@ -127,6 +127,7 @@ class ExtendedMinimizer(AbstractObject):
         self.scan_set  = ROOT.RooArgSet()         
         
         self.Hessian_matrix = None
+        self.nom_nll = None
         self.min_nll = None
         
         self.eigen_values = ROOT.TVectorD()
@@ -527,6 +528,8 @@ class ExtendedMinimizer(AbstractObject):
             self.create_nll()
         else:
             self.nll = nll
+            
+        self.nom_nll = self.nll.getVal()
         self.min_nll = None
         self.discrete_nuisance.set_freeze_flag(self.config['freeze_disassociated_params'])
             

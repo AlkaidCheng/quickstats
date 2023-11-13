@@ -12,19 +12,16 @@ import collections.abc
 
 import numpy as np
 
-try:
-    import cppyy
-except:
-    cppyy = None
-
 from .string_utils import split_str, parse_as_dict
 
 class disable_cout:    
     def __enter__(self):
+        import cppyy
         cppyy.gbl.std.cout.setstate(cppyy.gbl.std.ios_base.failbit)
         return self
 
     def __exit__(self, *args):
+        import cppyy
         cppyy.gbl.std.cout.clear()
 
 def timely_info(green_text, normal_text, adjust=40):
@@ -461,3 +458,32 @@ def save_as_json(data:Dict, outname:str,
         json.dump(data, file, indent=2)
         if truncate:
             file.truncate()
+            
+def set_scripts_path(scripts_path, undo=False):
+    if (scripts_path in sys.path) and (undo==True):
+        print('INFO: Removed {} from $PYTHONPATH'.format(scripts_path))
+        sys.path.remove(scripts_path)
+        os.environ["PYTHONPATH"].replace(scripts_path+":","")
+        
+    if (scripts_path not in sys.path) and (undo==False):
+        print('INFO: Adding {} to $PYTHONPATH'.format(scripts_path))
+        sys.path.insert(0, scripts_path)
+        os.environ["PYTHONPATH"] = scripts_path + ":" + os.environ.get("PYTHONPATH", "")
+        
+def filter_dataframe_by_column_values(df:"pd.DataFrame", attributes:Dict):
+    for attribute, value in attributes.items():
+        if (value is None):
+            continue
+        if (attribute not in df.columns) or len(df) == 0:
+            df = df.loc[[]]
+            break
+        if isinstance(value, (list, tuple)):
+            df = df[df[attribute].isin(value)]
+        elif isinstance(value, str):
+            df = df[df[attribute].str.fullmatch(value)]
+        elif isinstance(value, Callable):
+            df = df[df[attribute].apply(value)]
+        else:
+            df = df[df[attribute] == value]
+    df = df.reset_index(drop=True)
+    return df        

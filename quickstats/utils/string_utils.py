@@ -177,3 +177,25 @@ def parse_as_dict(s:str, item_sep:str=',', key_value_sep:str='='):
         result[key] = ast.literal_eval(value)
     return result
     
+    
+def make_multiline_text(text:str, max_line_length:int, break_word:bool=True):
+    if break_word:
+        n = max_line_length
+        return '\n'.join(text[i:i+n] for i in range(0, len(text), n))
+    #accumulated line length
+    acc_length = 0
+    words = text.split(" ")
+    formatted_text = ""
+    for word in words:
+        #if ACC_length + len(word) and a space is <= max_line_length 
+        if acc_length + (len(word) + 1) <= max_line_length:
+            #append the word and a space
+            formatted_text = formatted_text + word + " "
+            #length = length + length of word + length of space
+            acc_length = acc_length + len(word) + 1
+        else:
+            #append a line break, then the word and a space
+            formatted_text = formatted_text + "\n" + word + " "
+            #reset counter of length to the length of a word and a space
+            acc_length = len(word) + 1
+    return formatted_text.lstrip("\n")    

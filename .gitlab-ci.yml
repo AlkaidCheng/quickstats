@@ -1,27 +1,27 @@
+# Taken from https://hub.docker.com/r/rootproject/root
+image: rootproject/root:6.26.10-conda
+
 stages:
-  - install
   - run
   - diff
 
-image: rootproject/root:6.26.10-conda
+# Change pip's cache directory to be inside the project directory since we can
+# only cache local items.
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
 
-setup_quickstats:
-  stage: install
-  variables:
-    GIT_SUBMODULE_STRATEGY: recursive
-    GIT_SSL_NO_VERIFY: "true"
-  script:
-    - set +e
-    - export PATH=${HOME}/.local/bin/:$PATH
-    - pip install --user .
-    - python -c 'import quickstats as q; print(q.__version__)'
-    - ls ../.ci
-    - ls ../.ci/*
-    - quickstats compile
+cache:
+  paths:
+    - .cache/pip
+
+before_script:
+  - pip install virtualenv
+  - virtualenv venv
+  - source venv/bin/activate
+  - pip install .
+  - quickstats compile
 
 fit_bbyy:
-  needs:
-    - job: setup_quickstats
   stage: run
   variables:
     GIT_SUBMODULE_STRATEGY: recursive
@@ -31,16 +31,14 @@ fit_bbyy:
   script:
     - set +e
     - mkdir -p $output && cd $output
-    - quickstats cls_limit       -i ../$input -p xsec_br --unblind
-    - quickstats likelihood_fit  -i ../$input --save
-    - quickstats likelihood_scan -i ../$input --param_expr "klambda=0_1_1"
+    - quickstats cls_limit       -i $CI_PROJECT_DIR/$input -p xsec_br --unblind
+    - quickstats likelihood_fit  -i $CI_PROJECT_DIR/$input --save
+    - quickstats likelihood_scan -i $CI_PROJECT_DIR/$input --param_expr "klambda=0_1_1"
   artifacts:
     paths:
       - $output
 
 fit_bbtautau:
-  needs:
-    - job: setup_quickstats
   stage: run
   variables:
     GIT_SUBMODULE_STRATEGY: recursive
@@ -50,14 +48,15 @@ fit_bbtautau:
   script:
     - set +e
     - mkdir -p $output && cd $output
-    - quickstats cls_limit       -i ../$input -p xsec_br --unblind
-    - quickstats likelihood_fit  -i ../$input --save
-    - quickstats likelihood_scan -i ../$input --param_expr "klambda=0_1_1"
+    - quickstats cls_limit       -i $CI_PROJECT_DIR/$input -p xsec_br --unblind
+    - quickstats likelihood_fit  -i $CI_PROJECT_DIR/$input --save
+    - quickstats likelihood_scan -i $CI_PROJECT_DIR/$input --param_expr "klambda=0_1_1"
   artifacts:
     paths:
       - $output
 
 compare_bbyy:
+ before_script: []
  needs:
    - job: fit_bbyy
  stage: diff
@@ -78,6 +77,7 @@ compare_bbyy:
     - if [[ $? -ne 0 ]]; then echo "$file4 not equal"; exit 4; else echo "$file4 equal"; fi;
 
 compare_bbtautau:
+ before_script: []
  needs:
    - job: fit_bbtautau
  stage: diff
@@ -96,4 +96,3 @@ compare_bbtautau:
     - if [[ $? -ne 0 ]]; then echo "$file3 not equal"; exit 3; else echo "$file3 equal"; fi;
     - diff .ci/bbtautau/$file4 output_ci_bbtautau/likelihood_scan//$file4
     - if [[ $? -ne 0 ]]; then echo "$file4 not equal"; exit 4; else echo "$file4 equal"; fi;
-

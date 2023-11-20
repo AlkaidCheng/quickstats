@@ -15,11 +15,10 @@ cache:
     - .cache/pip
 
 before_script:
-  - pip install virtualenv
-  - virtualenv venv
-  - source venv/bin/activate
-  - pip install .
-  - quickstats compile
+  - set +e
+  - export PATH=${HOME}/.local/bin/:$PATH
+  - pip install --user .
+  - python -c 'import quickstats as q; print(q.__version__)'
 
 fit_bbyy:
   stage: run
@@ -29,7 +28,6 @@ fit_bbyy:
     input: .ci/bbyy/bbyy.root
     output: output_ci_bbyy/
   script:
-    - set +e
     - mkdir -p $output && cd $output
     - quickstats cls_limit       -i $CI_PROJECT_DIR/$input -p xsec_br --unblind
     - quickstats likelihood_fit  -i $CI_PROJECT_DIR/$input --save
@@ -46,7 +44,6 @@ fit_bbtautau:
     input: .ci/bbtautau/bbtautau.root
     output: output_ci_bbtautau/
   script:
-    - set +e
     - mkdir -p $output && cd $output
     - quickstats cls_limit       -i $CI_PROJECT_DIR/$input -p xsec_br --unblind
     - quickstats likelihood_fit  -i $CI_PROJECT_DIR/$input --save

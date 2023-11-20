@@ -1,0 +1,31 @@
+[INFO] Loaded extension module "RooTwoSidedCBShape"
+[INFO] Loaded extension module "ResponseFunction"
+[INFO] Opening file "/builds/clcheng/quickstats/.ci/bbtautau/bbtautau.root"
+[INFO] Loaded workspace "combWS"
+[INFO] Loaded model config "ModelConfig"
+[INFO] Activated binned likelihood attribute for Region_BMin0_incJet1_Y2015_DZllbbCR_T2_L2_distmLL_J2_model
+[INFO] Activated binned likelihood attribute for Region_BMin0_incJet1_distNN_J2_DSM_T2_SpcTauLH_Y2015_LTT0_L1_model
+[INFO] Activated binned likelihood attribute for Region_BMin0_incJet1_distNN_J2_DSM_T2_SpcTauLH_Y2015_LTT1_L1_model
+[INFO] Activated binned likelihood attribute for Region_BMin0_incJet1_distSMBDT_J2_Y2015_DLLOS_T2_SpcTauHH_L0_model
+[INFO] Loaded model pdf "simPdf" from model config
+[INFO] Loaded dataset "combData" from workspace
+[INFO] Loaded nuisance parameters from model config
+[INFO] Loaded global observables from model config
+[INFO] Loaded parameters of interest from model config
+[INFO] Loaded observables from model config
+[INFO] No discrete nuisances found.
+[INFO] Saved snapshot "initialSnapshot"
+[INFO] Created ExtendedMinimizer("Minimizer") instance
+[INFO] POI set to "klambda"
+[INFO] Preset POIs as constant parameters.
+[INFO] Preset global observables as constant parameters.
+[INFO] Saved snapshot "currentSnapshot"
+[INFO] Auxiliary variable sanity check: PASSED
+[INFO] Model config sanity check: PASSED
+[INFO] Loaded snapshot "currentSnapshot"
+[INFO] Saved snapshot "condFit"
+[INFO] NLL evaluation completed with
+  cond value : klambda = 0
+    cond NLL = 290961.78703
+        time = (uncond_fit) 0.000, (cond_fit) 19.676
+[INFO] Saved NLL result to likelihood_scan/cache/klambda_0p0.json

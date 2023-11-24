@@ -4,6 +4,7 @@ from cycler import cycler
 import numpy as np
 
 from quickstats import DescriptiveEnum
+from quickstats.utils.common_utils import combine_dict
 
 class ErrorDisplayFormat(DescriptiveEnum):
     ERRORBAR = (0, "Error bar", "errorbar")
@@ -86,6 +87,18 @@ def plot_color_gradients(cmap_list:List[str], size:Optional[int]=None):
     # Turn off *all* ticks & spines, not just the ones with colormaps.
     for ax in axs:
         ax.set_axis_off()
+
+
+def register_colors(colors:Dict):
+    grouped_colors = {}
+    for label, color in colors.items():
+        if isinstance(color, dict):
+            for sublabel, subcolor in color.items():
+                grouped_colors[f'{label}:{sublabel}'] = subcolor
+        else:
+            grouped_colors[label] = color
+    from matplotlib import colors
+    colors.colorConverter.colors.update(grouped_colors)
         
 def register_cmaps(listed_colors:Dict[str, List[str]]):
     """

@@ -110,14 +110,14 @@ class NTupleConversionTool(AnalysisBase):
                 
                 # Fix some columns which are just arrays of length 1
                 for col in df.columns:
-                    if df[col].dtype == 'object' and df[col].iloc[0].size == 1: df[col] = df[col].str[0]
+                    if (df[col].dtype == 'object') and (df[col].iloc[0].size == 1):
+                        df[col] = df[col].str[0]
                         
                 if downcast:
                     downcast_dataframe(df)
                 
             if apply_columns is not None:
                 for key, value in apply_columns.items():
-                    result = df.apply(lambda x: value(x), axis=1)
                     df[list(key)] = df.apply(lambda x: value(x), axis=1)
             
             df = self._postprocess(df, **kwargs, sample_name=sample_name)

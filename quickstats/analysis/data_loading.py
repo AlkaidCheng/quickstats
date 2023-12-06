@@ -1,6 +1,5 @@
 from typing import List, Dict, Union, Optional
 import os
-import copy
 from itertools import chain
 from dataclasses import dataclass
 
@@ -8,7 +7,7 @@ import pandas as pd
 import numpy as np
 
 from quickstats import (semistaticmethod, DescriptiveEnum, DataclassObject,
-                        ConfigComponent, ConfigParser, ConfigurableObject)
+                        ConfigComponent, ConfigurableObject)
 from quickstats.utils.common_utils import combine_dict
 from .analysis_base import AnalysisBase
 from .data_preprocessing import fix_negative_weights, shuffle_arrays, get_class_label_encodings
@@ -386,7 +385,7 @@ class ManualSplitAlgo(SplitAlgoBase):
             dataset_names = list(dataset_config)
         else:
             dataset_names = None
-        return None
+        return dataset_names
     
     def get_extra_variables(self):
         return self.config.get("extra_variables", [])

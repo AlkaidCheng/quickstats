@@ -18,7 +18,7 @@ class AnalysisBase(ConfigurableObject):
     def names(self) -> Dict[str, str]:
         try:
             names = self.config["names"]
-        except:
+        except Exception:
             names = {}
         return names
     
@@ -65,7 +65,7 @@ class AnalysisBase(ConfigurableObject):
             try:
                 paths[dirname] = self.config["paths"][config_key]
             # use path defined in the default config format
-            except:
+            except Exception:
                 paths[dirname] = DEFAULT_ANALYSIS_CONFIG_FORMAT["paths"][config_key].default
             
         # setup file paths used in the analysis pipeline
@@ -135,27 +135,27 @@ class AnalysisBase(ConfigurableObject):
             self.load_config(config_source)
         try:
             self.all_channels = list(self.config['channels'])
-        except:
+        except Exception:
             self.all_channels = []
         try:
             self.all_kinematic_regions = list(self.config['kinematic_regions'])
-        except:
+        except Exception:
             self.all_kinematic_regions = []
         try:
             self.all_samples = list(self.config['samples']['all'])
-        except:
+        except Exception:
             self.all_samples = []
         try:
             self.extra_samples = list(self.config['samples']['extra'])
-        except:
+        except Exception:
             self.extra_samples = []            
         try:
             self.all_variables = list(self.config['variables']['all'])
-        except:
+        except Exception:
             self.all_variables = []
         try:
             self.treename = self.config['names']['tree_name']
-        except:
+        except Exception:
             self.treename = DEFAULT_CONFIG_FORMAT["names"]["tree_name"].default
         
     def load_plot_config(self, config_source:Optional[Union[Dict, str]]=None):
@@ -226,8 +226,8 @@ class AnalysisBase(ConfigurableObject):
     def get_analysis_data_format(self):
         try:
             fmt = self.config["data_storage"]["analysis_data_arrays"]["storage_format"]
-        except:
-            fmt = DEFAULT_CONFIG_FORMAT["data_storage"]["analysis_data_arrays"]["storage_format"]
+        except Exception:
+            fmt = self.CONFIG_FORMAT["data_storage"]["analysis_data_arrays"]["storage_format"]
         return fmt
     
     def get_event_index_variable(self):

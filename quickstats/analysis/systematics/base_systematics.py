@@ -588,9 +588,9 @@ class BaseSystematics(ConfigurableObject):
 
     def _get_summary(self, prefix:str='',
                      get_df_func:Optional=None):
-        is_pass = self.sanity_check(check_dataframe=True,
-                                    check_rel_effect=True,
-                                    strict=False)
+        self.sanity_check(check_dataframe=True,
+                          check_rel_effect=True,
+                          strict=False)
         if get_df_func is None:
             get_df_func = self.get_dataframe
         summary_data = {}

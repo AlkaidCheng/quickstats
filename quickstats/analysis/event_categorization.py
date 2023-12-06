@@ -496,7 +496,6 @@ class EventCategorization(DataLoader):
             Whether to filter invalid categories.
         """
         channel = self._parse_channel(channel)
-        categories = []
         category_labels = self.get_category_labels(channel=channel,
                                                    valid_only=valid_only)
         category_names = [f"{channel}_{category_label}" for category_label in category_labels]
@@ -1077,7 +1076,6 @@ class EventCategorization(DataLoader):
             The random state used to resample the events.        
         """
         self.validate(check_df=True, check_categories=True)
-        channel = self.active_channel
         category_indices = self.get_category_indices(valid_only=False)
         samples = self.channel_config['test_samples']
         weight_name = self.names["total_weight"]
@@ -1138,7 +1136,6 @@ class EventCategorization(DataLoader):
         else:
             cut_maps = boundary_tree.get_cut_maps()
             class_labels = self.get_class_labels()
-            category_column_names = [self.get_category_column_name(class_label) for class_label in class_labels]
             for category_index, cut_expr in cut_maps.items():
                 masks = df.query(cut_expr).index
                 columns, indices = self.pair_category_columns(category_index)

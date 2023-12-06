@@ -700,12 +700,12 @@ class EventCategorization(DataLoader):
     
     def set_boundary_scan_dataset_options(self, datasets:Optional[str]=None,
                                           adaptive:bool=True):
-        self.config["categorization"]["boundary_scan"]["datasets"] = boundary_scan
+        self.config["categorization"]["boundary_scan"]["datasets"] = datasets
         self.config["categorization"]["boundary_scan"]["adaptive_dataset"] = adaptive
         
     def set_evaluation_dataset_options(self, datasets:Optional[str]=None,
                                        adaptive:bool=True):
-        self.config["categorization"]["evaluation"]["datasets"] = boundary_scan
+        self.config["categorization"]["evaluation"]["datasets"] = datasets
         self.config["categorization"]["evaluation"]["adaptive_dataset"] = adaptive
     
     def load_channel_df(self, samples:Optional[List]=None, apply_score:bool=True,
@@ -1020,12 +1020,12 @@ class EventCategorization(DataLoader):
         if num_class == 2:
             for idx in valid_category_indices:
                 if len(idx) != 1:
-                    raise RuntimError(f'invalid category index {idx} from boundary tree: '
-                                      f'expect index of size 1 for binary classification')
+                    raise RuntimeError(f'invalid category index {idx} from boundary tree: '
+                                       f'expect index of size 1 for binary classification')
             for idx in exclude_categories:
                 if not isinstance(idx, int) and (len(idx) != 1):
-                    raise RuntimError(f'invalid category index {idx} from exclude categories: '
-                                      f'expect index of size 1 for binary classification')
+                    raise RuntimeError(f'invalid category index {idx} from exclude categories: '
+                                       f'expect index of size 1 for binary classification')
             valid_category_indices = [idx[0] for idx in valid_category_indices]
             exclude_categories = [idx[0] if not isinstance(idx, int) else idx for idx in exclude_categories]
         for category_index, category_data in category_metadata.items():
@@ -1370,7 +1370,7 @@ class EventCategorization(DataLoader):
         if fmt == "csv":
             df.to_csv(savepath, mode="w", index=False)
         elif fmt == "h5":
-            df.to_hdf(outpath, key="categorized_data", mode="w",
+            df.to_hdf(savepath, key="categorized_data", mode="w",
                       index=False, complevel=None)
         
     def save_dataframe_as_histogram(self, df:pd.DataFrame, savepath:str):

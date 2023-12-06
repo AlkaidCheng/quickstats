@@ -1,12 +1,11 @@
 from typing import Optional, Union, List, Dict
-import os
 import json
 import itertools
 
 import numpy as np
 import pandas as pd
 
-from quickstats import AbstractObject, DescriptiveEnum, ConfigurableObject, semistaticmethod
+from quickstats import DescriptiveEnum, ConfigurableObject, semistaticmethod
 from quickstats.utils.common_utils import filter_dataframe_by_index_values
 from quickstats.analysis.config_format_templates import DEFAULT_SYSTEMATIC_EVAL_CONFIG
 
@@ -131,7 +130,6 @@ class BaseSystematics(ConfigurableObject):
     
     def get_input_df(self, **kwargs):
         filename = self.INPUT_PATH_FMT.format(array_dir=self.array_dir, **kwargs)
-        indices = self.config['index']
         variation = kwargs['variation']
         if variation is None:
             key = f"{kwargs['syst_name']}"

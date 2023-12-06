@@ -131,6 +131,11 @@ TEMPLATE_STYLES = {
             'loc' : 'top',
             'labelpad': 10
         },
+        'title':{
+            'fontsize': 20,
+            'loc': 'center',
+            'pad': 10
+        },
         'text':{
             'fontsize': 20,
         },

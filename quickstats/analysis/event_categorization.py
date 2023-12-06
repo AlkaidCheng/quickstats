@@ -147,9 +147,9 @@ class EventCategorization(DataLoader):
         if check_model and ((self.models is None) or (self.models.get(self.active_channel, None) is None)):
             raise RuntimeError(f'model for the channel "{self.active_channel}" not set')
         if check_df and (not self.channel_df):
-            raise RuntimeError(f"channel dataframes not initialized")
+            raise RuntimeError("channel dataframes not initialized")
         if check_boundaries and (self.active_channel not in self.boundary_trees):
-            raise RuntimeError(f"channel score boundaries not defined")
+            raise RuntimeError("channel score boundaries not defined")
         if check_categories:
             class_labels = self.get_class_labels()
             columns = [self.get_category_column_name(class_label) for class_label in class_labels]
@@ -1109,7 +1109,7 @@ class EventCategorization(DataLoader):
         """
         Update category yields for the test samples in the current channel after category labels are applied.
         """        
-        self.stdout.info(f"Evaluating sample yields")
+        self.stdout.info("Evaluating sample yields")
         yields, yields_err = self.get_category_yields()
         channel = self.active_channel
         self.category_yields[channel]     = yields

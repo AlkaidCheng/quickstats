@@ -585,7 +585,6 @@ class NTupleProcessTool(ConfigurableObject):
         import pandas as pd
         samples = self.get_validated_samples(samples, merged=True)
         
-        sample_spec   = self.sample_config['samples']
         cutflow_dir   = self.path_manager.get_directory("cutflow")
         
         cutflow_report = {}

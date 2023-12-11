@@ -1,8 +1,9 @@
+import json
 from typing import List, Dict, Optional, Union
 
 from quickstats import AbstractObject, semistaticmethod
 
-from quickstats.maths.numerics import to_rounded_float, str_encode_value
+from quickstats.maths.numerics import to_rounded_float
 from quickstats.utils.common_utils import in_notebook
 
 class SamplePolyParamTool(AbstractObject):
@@ -160,7 +161,8 @@ class SamplePolyParamTool(AbstractObject):
             param_data['sample'].append(basis_sample_map[basis])
             for parameter, value in basis_value_map[basis].items():
                 param_data[parameter].append(to_rounded_float(value))
-            basis_symbol = basis_symbols[basis]
+            #??
+            #basis_symbol = basis_symbols[basis]
             param_data['expression'].append(str(coefficient_map_delatexed[basis]))
         return param_data
         
@@ -174,5 +176,5 @@ class SamplePolyParamTool(AbstractObject):
             raise ValueError(f"unsupported method: {method}")
         if saveas is not None:
             with open(saveas, 'w') as file:
-                json.dump(result, saveas, indent=2)
+                json.dump(result, file, indent=2)
         return result

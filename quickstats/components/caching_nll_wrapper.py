@@ -3,15 +3,12 @@
 # Author: Alkaid Cheng
 # Email: chi.lung.cheng@cern.ch
 ##################################################################################################
-from typing import List, Optional, Union, Dict, Set, Tuple, Sequence
-
-import numpy as np
+from typing import Optional, Union
 
 import ROOT
 import cppyy
 
 from quickstats import semistaticmethod, AbstractObject
-from quickstats.utils.common_utils import combine_dict
 from quickstats.interface.cppyy import cpp_define
 
 class CachingNLLWrapper(AbstractObject):

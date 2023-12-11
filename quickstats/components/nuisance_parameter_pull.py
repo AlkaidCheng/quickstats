@@ -132,7 +132,7 @@ class NuisanceParameterPull(AbstractObject):
     
         nuip = model.workspace.var(nuis_name)
         if not nuip:
-            raise ValueError('Nuisance parameter "{}" does not exist'.format(parameter))
+            raise ValueError(f'Nuisance parameter "{nuis_name}" does not exist')
         nuip_name = nuip.GetName()
         nuip.setConstant(0)
         stdout.info('Computing error for parameter "{}" at {}'.format(nuip.GetName(), nuip.getVal()))
@@ -298,10 +298,10 @@ class NuisanceParameterPull(AbstractObject):
         model = ExtendedModel(filename, ws_name, mc_name, data_name=data_name, verbosity="WARNING")
         # include constrained NPs only
         if constrained_only:
-            nuis_list = [np.GetName() for np in model.get_variables("constrained_nuisance_parameter")]
+            nuis_list = [nuis.GetName() for nuis in model.get_variables("constrained_nuisance_parameter")]
         # include all NPs
         else:
-            nuis_list = [np.GetName() for np in model.get_variables("nuisance_parameter")]
+            nuis_list = [nuis.GetName() for nuis in model.get_variables("nuisance_parameter")]
         if filter_expr:
             nuis_to_include = []
             include_patterns = string_utils.split_str(filter_expr, sep=',', remove_empty=True)

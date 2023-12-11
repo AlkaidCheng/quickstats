@@ -1,6 +1,5 @@
 from typing import List, Dict, Union, Optional
 import os
-import copy
 from itertools import chain
 from dataclasses import dataclass
 
@@ -8,7 +7,7 @@ import pandas as pd
 import numpy as np
 
 from quickstats import (semistaticmethod, DescriptiveEnum, DataclassObject,
-                        ConfigComponent, ConfigParser, ConfigurableObject)
+                        ConfigComponent, ConfigurableObject)
 from quickstats.utils.common_utils import combine_dict
 from .analysis_base import AnalysisBase
 from .data_preprocessing import fix_negative_weights, shuffle_arrays, get_class_label_encodings
@@ -386,7 +385,7 @@ class ManualSplitAlgo(SplitAlgoBase):
             dataset_names = list(dataset_config)
         else:
             dataset_names = None
-        return None
+        return dataset_names
     
     def get_extra_variables(self):
         return self.config.get("extra_variables", [])
@@ -396,7 +395,8 @@ class ManualSplitAlgo(SplitAlgoBase):
         self.stdout.info("Data will be split using a user-defined function.")
         
         split_func = self.config["split_func"]
-        extra_variables = self.config.get("extra_variables", [])
+        #???
+        #extra_variables = self.config.get("extra_variables", [])
         analysis_dataset = self.combine_analysis_datasets(list(analysis_datasets.values()))
         splitted_dataset = {}
         for sample, sample_dataset in analysis_dataset.items():
@@ -484,7 +484,7 @@ class DataLoader(AnalysisBase):
             try:
                 split_method = self.config["training"]["datasets"]["split_method"]
                 split_options = self.config["training"]["datasets"]["split_options"]
-            except:
+            except Exception:
                 split_method = self.DEFAULT_DATASET_SPLIT_SETUP["method"]
                 split_options = self.DEFAULT_DATASET_SPLIT_SETUP["options"]
             split_method = DatasetSplitMethod.parse(split_method)
@@ -614,7 +614,7 @@ class DataLoader(AnalysisBase):
             additional_columns = set()
             try:
                 spec = self.config["training"]["datasets"]["specification"]
-            except:
+            except Exception:
                 spec = {}            
             for dataset_name in list(set(dataset_names)):
                 if dataset_name not in spec:

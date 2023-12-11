@@ -78,14 +78,14 @@ def calculate_chi2(data_obs, data_exp, error_obs=None, threshold:float=3, epsilo
                 nll_sat -= nll_sat_last
                 obs_aggregate = np.sum(data_obs[bin_last:])
                 exp_aggregate = np.sum(data_exp[bin_last:])
-                nll += -1 * self.calculate_nll(obs_aggregate, exp_aggregate)
+                nll += -1 * calculate_nll(obs_aggregate, exp_aggregate)
                 # saturated
-                nll_sat += -1 * self.calculate_nll(obs_aggregate, obs_aggregate)
+                nll_sat += -1 * calculate_nll(obs_aggregate, obs_aggregate)
                 if nbin_nll == 0:
                     nbin_nll += 1
         else:
-            nll_last = -1 * self.calculate_nll(obs_aggregate, exp_aggregate)
-            nll_sat_last = -1 * self.calculate_nll(obs_aggregate, obs_aggregate)
+            nll_last = -1 * calculate_nll(obs_aggregate, exp_aggregate)
+            nll_sat_last = -1 * calculate_nll(obs_aggregate, obs_aggregate)
             nll += nll_last
             nll_sat += nll_sat_last
             bin_last = i
@@ -210,7 +210,7 @@ def get_clipped_data(x:np.ndarray,
                      bin_range:Optional[Sequence]=None,
                      clip_lower:bool=True,
                      clip_upper:bool=True):
-    if (bin_range is None) or ((clip_lower == False) and (clip_upper == False)):
+    if (bin_range is None) or ((clip_lower is False) and (clip_upper is False)):
         return np.array(x)
     xmin = bin_range[0] if clip_lower else None
     xmax = bin_range[1] if clip_upper else None

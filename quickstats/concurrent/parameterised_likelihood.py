@@ -193,7 +193,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
         for result, poi_values in zip(raw_result, points):
             if result is None:
                 if poi_values is None:
-                    raise RuntimeError(f'NLL evaluation failed for the unconditional fit. '
+                    raise RuntimeError('NLL evaluation failed for the unconditional fit. '
                                        'Please check the log file for more details.')
                 else:
                     param_str = ParamParser.val_encode_parameters(poi_values)

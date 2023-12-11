@@ -1,7 +1,7 @@
-from quickstats.interface.root.TObject import TObject
+import quickstats
 
 from quickstats.interface.root.macros import load_macros, load_macro
-
+from quickstats.interface.root.TObject import TObject
 from quickstats.interface.root.TArrayData import TArrayData
 from quickstats.interface.root.TH1 import TH1
 from quickstats.interface.root.TH2 import TH2
@@ -19,5 +19,4 @@ from quickstats.interface.root.ModelConfig import ModelConfig
 
 load_macros()
 
-import quickstats
 quickstats.load_corelib()

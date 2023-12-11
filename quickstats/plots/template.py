@@ -131,6 +131,11 @@ TEMPLATE_STYLES = {
             'loc' : 'top',
             'labelpad': 10
         },
+        'title':{
+            'fontsize': 20,
+            'loc': 'center',
+            'pad': 10
+        },
         'text':{
             'fontsize': 20,
         },
@@ -203,7 +208,7 @@ def handle_has_label(handle):
     try:
         label = handle.get_label()
         has_label = (label and not label.startswith('_'))
-    except:
+    except Exception:
         has_label = False
     return has_label
 
@@ -221,7 +226,7 @@ def parse_styles(styles:Optional[Union[Dict, str]]=None):
     return styles
 
 def parse_analysis_label_options(options:Optional[Dict]=None):
-    default_options = deepcopy(ANALYSIS_OPTIONS['default'])
+    options = combine_dict(ANALYSIS_OPTIONS['default'], options)
     if options is None:
         options = default_styles
     elif isinstance(options, str):
@@ -399,7 +404,7 @@ def set_axis_tick_styles(ax, styles=None):
         new_locator = AXIS_LOCATOR_MAPS.get(styles['locator'].lower(), type(locator))()
         try:
             available_params = list(new_locator.default_params)
-        except:
+        except Exception:
             available_params = ['steps', 'prune', 'integer']
         locator_params = {}
         for param in available_params:
@@ -692,7 +697,7 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
     """
     try:
         status_text = ResultStatus.parse(status).display_text
-    except:
+    except Exception:
         status_text = status
     
     with change_axis(axis):

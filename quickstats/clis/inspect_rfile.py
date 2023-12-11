@@ -1,5 +1,4 @@
 import click
-import fnmatch
 
 from .core import cli
 

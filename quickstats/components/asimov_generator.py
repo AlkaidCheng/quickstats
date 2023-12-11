@@ -1,7 +1,7 @@
 from typing import Optional, Dict, List, Union
 import copy
 
-from quickstats import GeneralEnum, DescriptiveEnum
+from quickstats import DescriptiveEnum
 from quickstats.components import AnalysisObject
 from quickstats.utils.common_utils import parse_config
 from quickstats.components.basics import WSArgument

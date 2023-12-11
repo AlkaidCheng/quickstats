@@ -1,5 +1,4 @@
-from typing import Optional, Union, Dict, List
-import os
+from typing import Optional, List
 
 import numpy as np
 import pandas as pd
@@ -43,7 +42,7 @@ class GaussianShapeSystematics(BaseSystematics):
             IQR_sys_val, IQR_sys_err = get_interquartile_data(h_cumul_sys.bin_content,
                                                               h_cumul_sys.bin_error,
                                                               h_cumul_sys.bin_center)
-        except:
+        except Exception:
             return None
         result = {
             'position_nom_val': nom_val,
@@ -132,7 +131,7 @@ class GaussianShapeSystematics(BaseSystematics):
         assert toy_weights_nom.shape[0] == n_toys
         toy_weights_sys = self.get_sys_toy_weights(df_nom, df_sys, n_toys, toy_weights_nom)
         weight_col = self.config['weight']
-        toy_weight_col = f"weight_toy"
+        toy_weight_col = "weight_toy"
         shape_estimator = self.get_shape_estimator()
         kwargs = {
             "observable" : self.config['observable'],

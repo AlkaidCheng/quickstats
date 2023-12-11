@@ -1,4 +1,4 @@
-from typing import Optional, Union, Dict, List, Tuple
+from typing import Optional, Union, Dict, List, Tuple, Callable
 import os
 import sys
 import copy
@@ -13,6 +13,16 @@ import collections.abc
 import numpy as np
 
 from .string_utils import split_str, parse_as_dict
+
+class disable_cout:    
+    def __enter__(self):
+        import cppyy
+        cppyy.gbl.std.cout.setstate(cppyy.gbl.std.ios_base.failbit)
+        return self
+
+    def __exit__(self, *args):
+        import cppyy
+        cppyy.gbl.std.cout.clear()
 
 def timely_info(green_text, normal_text, adjust=40):
     print(datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'), '\033[92m[INFO]\033[0m', '\033[92m{}\033[0m'.format(green_text).rjust(40, ' '), normal_text)
@@ -77,7 +87,7 @@ def redirect_stdout_test(func):
 def json_load(fp, *args, **kwargs):
     try:
         data = json.load(fp, *args, **kwargs)
-    except:
+    except Exception:
         raise RuntimeError(f"broken json input: {fp}")
     return data
 
@@ -157,7 +167,7 @@ def update_nested_dict(d: Dict, u: Dict) -> Dict:
     If a key exists in `u` but not in `d`, the key-value pair from `u` is added to `d`.
     """
     for k, v in u.items():
-        if isinstance(d.get(k, None), collections.Mapping) and isinstance(v, collections.Mapping):
+        if isinstance(d.get(k, None), collections.abc.Mapping) and isinstance(v, collections.abc.Mapping):
             d[k] = update_nested_dict(d.get(k, {}), v)
         else:
             d[k] = v
@@ -253,11 +263,11 @@ def batch_makedirs(dirnames:Union[str, List[str], Dict[str, str]]) -> None:
         raise ValueError('invalid format for "dirnames"')
 
 def set_scripts_path(scripts_path, undo=False):
-    if (scripts_path in sys.path) and (undo==True):
+    if (scripts_path in sys.path) and undo:
         sys.path.remove(scripts_path)
         os.environ["PYTHONPATH"].replace(scripts_path+":","")
         
-    if (scripts_path not in sys.path) and (undo==False):
+    if (scripts_path not in sys.path) and (not undo):
         sys.path.insert(0, scripts_path)
         os.environ["PYTHONPATH"] = scripts_path + ":" + os.environ.get("PYTHONPATH", "")
         
@@ -448,3 +458,21 @@ def save_as_json(data:Dict, outname:str,
         json.dump(data, file, indent=2)
         if truncate:
             file.truncate()
+        
+def filter_dataframe_by_column_values(df:"pd.DataFrame", attributes:Dict):
+    for attribute, value in attributes.items():
+        if (value is None):
+            continue
+        if (attribute not in df.columns) or len(df) == 0:
+            df = df.loc[[]]
+            break
+        if isinstance(value, (list, tuple)):
+            df = df[df[attribute].isin(value)]
+        elif isinstance(value, str):
+            df = df[df[attribute].str.fullmatch(value)]
+        elif isinstance(value, Callable):
+            df = df[df[attribute].apply(value)]
+        else:
+            df = df[df[attribute] == value]
+    df = df.reset_index(drop=True)
+    return df        

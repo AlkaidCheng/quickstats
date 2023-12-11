@@ -140,7 +140,7 @@ class RooProcessor(AbstractObject):
             else:
                 raise RuntimeError("unknown return code")
         else:
-            self.stdout.debug(f'All node executed')
+            self.stdout.debug('All node executed')
             
     def sanity_check(self):
         if not self.action_tree:
@@ -155,12 +155,12 @@ class RooProcessor(AbstractObject):
         self.sanity_check()
         all_files = self._get_all_files(filenames)
         if len(all_files) == 0:
-            self.stdout.info(f'No files to be processed. Skipped.')
+            self.stdout.info('No files to be processed. Skipped.')
             return None
         elif len(all_files) == 1:
             self.stdout.info(f'Processing file "{all_files[0]}".')
         else:
-            self.stdout.info(f"Professing files")
+            self.stdout.info("Professing files")
             for f in all_files:
                 self.stdout.info(f'\t"{f}"', bare=True)  
         with Timer() as t:

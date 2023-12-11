@@ -145,7 +145,7 @@ class PathManager:
         if check_exist:
             for file in files:
                 if not os.path.exists(file):
-                    raise FileNotFoundError(f'file "{fullname}" does not exist')
+                    raise FileNotFoundError(f'file "{file}" does not exist')
         if file_only:
             for file in files:
                 if os.path.isdir(file):

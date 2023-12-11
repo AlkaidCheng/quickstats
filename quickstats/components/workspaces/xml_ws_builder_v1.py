@@ -988,7 +988,7 @@ class XMLWSBuilder(XMLWSBase):
         elif ("[" in expr):
             object_type = "variable"
             object_name = expr.split("[")[0]
-        elif (":" in expr) and not ("::" in expr):
+        elif (":" in expr) and ("::" not in expr):
             raise RuntimeError(f"syntax error for the expression `{expr}`: missing colon pair")
         else:
             object_type = "defined"

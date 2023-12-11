@@ -222,8 +222,8 @@ def plot_pulls(**kwargs):
 @click.option('--save_root/--no_save_root', default=False, show_default=True,
               help='Save NP correlation matrix as a 2D histogram in a root file')
 @click.option('--plot_style', default="default", show_default=True,
-              help='Plot style if save_plot is enabled. Choose between \"default\" and '
-                   f'\"viridis\". Alternatively, a path to a yaml config file can be used')
+              help='Plot style if save_plot is enabled. Choose between "default" and '
+                   '"viridis". Alternatively, a path to a yaml config file can be used')
 @click.option('-w', '--workspace', 'ws_name', default=None, show_default=True,
               help='Name of workspace. Auto-detect by default.')
 @click.option('-m', '--model_config', 'mc_name', default=None, show_default=True,
@@ -314,7 +314,7 @@ def np_correlation(**kwargs):
             import matplotlib.pyplot as plt
             from quickstats.plots import CorrelationPlot
             plotter = CorrelationPlot(df)
-            ax = plotter.draw_style(_kwargs['plot_style'])
+            plotter.draw_style(_kwargs['plot_style'])
             outname = basename + ".pdf"
             plt.savefig(outname, bbox_inches="tight")
             print(f"INFO: Saved correlation plot to `{outname}`")

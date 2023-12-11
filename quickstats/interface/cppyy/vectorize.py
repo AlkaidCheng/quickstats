@@ -131,7 +131,7 @@ def pointer_to_vector(data:"cppyy.LowLevelView", size:int):
 
 def c_array_to_np_array(arr:"cppyy.LowLevelView", size:int, shape=None, copy:bool=True):
     if not hasattr(arr, 'typecode'):
-        raise RuntimeError(f"input must be an instance of cppyy.LowLevelView")
+        raise RuntimeError("input must be an instance of cppyy.LowLevelView")
     np_type = typecode_to_np_type_maps.get(arr.typecode, None)
     if not np_type:
         raise RuntimeError(f"unsupported typecode \"{arr.typecode}\"")

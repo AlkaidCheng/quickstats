@@ -121,15 +121,15 @@ class GeneralDistributionPlot(AbstractPlot):
             if err_values is None:
                 continue
             if isinstance(err_values, tuple):
-                valid_shape = (error_values[0].shape == data_shape) and (error_values[1].shape == data_shape)
+                valid_shape = (err_values[0].shape == data_shape) and (err_values[1].shape == data_shape)
             else:
-                valid_shape = error_values.shape == data_shape
+                valid_shape = err_values.shape == data_shape
             if not valid_shape:
                 raise RuntimeError('inconsistent shape between data and error values')
         parsed_data = {
             'x'    : x,
             'y'    : y,
-            'xerr' : error_data['xerr']
+            'xerr' : error_data['xerr'],
             'yerr' : error_data['yerr']
         }
         return parsed_data           
@@ -158,19 +158,6 @@ class GeneralDistributionPlot(AbstractPlot):
                                      f'"{label}lo"/"{label}hi" attributes')
                 error_data[label] = np.array(err)
         return error_data
-    
-    @semistaticmethod
-    def select_data(self, data:Dict[str, np.ndarray], key:str,
-                    value_ranges:np.ndarray):
-        if err is None:
-            return None
-        elif isinstance(err, tuple):
-            new_err = []
-            for err_i in err:
-                new_err.append(err_i[mask])
-            return tuple(new_err)
-        else:
-            return err[mask]
 
     def draw_single_data(self, ax, data, label:str, label_blind:Optional[str]=None,
                          blind_range:Optional[List[float]]=None,

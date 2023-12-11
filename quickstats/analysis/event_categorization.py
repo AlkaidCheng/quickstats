@@ -1,18 +1,14 @@
 from typing import Optional, Union, List, Dict, Tuple
 import os
-import math
 import json
-from itertools import combinations, combinations_with_replacement
 
 import numpy as np
 import pandas as pd
 
-from quickstats import semistaticmethod, DescriptiveEnum, Timer
-from quickstats.maths.numerics import str_encode_value
+from quickstats import DescriptiveEnum, Timer
 from quickstats.maths.statistics import (get_poisson_interval, get_counting_significance,
                                          get_combined_counting_significance)
 from quickstats.utils.common_utils import is_valid_file, combine_dict
-from quickstats.parsers import ParamParser
 from .data_loading import DataLoader
 from .multi_class_boundary_tree import MultiClassBoundaryTree
 from .data_preprocessing import get_class_label_encodings
@@ -151,9 +147,9 @@ class EventCategorization(DataLoader):
         if check_model and ((self.models is None) or (self.models.get(self.active_channel, None) is None)):
             raise RuntimeError(f'model for the channel "{self.active_channel}" not set')
         if check_df and (not self.channel_df):
-            raise RuntimeError(f"channel dataframes not initialized")
+            raise RuntimeError("channel dataframes not initialized")
         if check_boundaries and (self.active_channel not in self.boundary_trees):
-            raise RuntimeError(f"channel score boundaries not defined")
+            raise RuntimeError("channel score boundaries not defined")
         if check_categories:
             class_labels = self.get_class_labels()
             columns = [self.get_category_column_name(class_label) for class_label in class_labels]
@@ -500,7 +496,6 @@ class EventCategorization(DataLoader):
             Whether to filter invalid categories.
         """
         channel = self._parse_channel(channel)
-        categories = []
         category_labels = self.get_category_labels(channel=channel,
                                                    valid_only=valid_only)
         category_names = [f"{channel}_{category_label}" for category_label in category_labels]
@@ -705,12 +700,12 @@ class EventCategorization(DataLoader):
     
     def set_boundary_scan_dataset_options(self, datasets:Optional[str]=None,
                                           adaptive:bool=True):
-        self.config["categorization"]["boundary_scan"]["datasets"] = boundary_scan
+        self.config["categorization"]["boundary_scan"]["datasets"] = datasets
         self.config["categorization"]["boundary_scan"]["adaptive_dataset"] = adaptive
         
     def set_evaluation_dataset_options(self, datasets:Optional[str]=None,
                                        adaptive:bool=True):
-        self.config["categorization"]["evaluation"]["datasets"] = boundary_scan
+        self.config["categorization"]["evaluation"]["datasets"] = datasets
         self.config["categorization"]["evaluation"]["adaptive_dataset"] = adaptive
     
     def load_channel_df(self, samples:Optional[List]=None, apply_score:bool=True,
@@ -1025,12 +1020,12 @@ class EventCategorization(DataLoader):
         if num_class == 2:
             for idx in valid_category_indices:
                 if len(idx) != 1:
-                    raise RuntimError(f'invalid category index {idx} from boundary tree: '
-                                      f'expect index of size 1 for binary classification')
+                    raise RuntimeError(f'invalid category index {idx} from boundary tree: '
+                                       f'expect index of size 1 for binary classification')
             for idx in exclude_categories:
                 if not isinstance(idx, int) and (len(idx) != 1):
-                    raise RuntimError(f'invalid category index {idx} from exclude categories: '
-                                      f'expect index of size 1 for binary classification')
+                    raise RuntimeError(f'invalid category index {idx} from exclude categories: '
+                                       f'expect index of size 1 for binary classification')
             valid_category_indices = [idx[0] for idx in valid_category_indices]
             exclude_categories = [idx[0] if not isinstance(idx, int) else idx for idx in exclude_categories]
         for category_index, category_data in category_metadata.items():
@@ -1081,7 +1076,6 @@ class EventCategorization(DataLoader):
             The random state used to resample the events.        
         """
         self.validate(check_df=True, check_categories=True)
-        channel = self.active_channel
         category_indices = self.get_category_indices(valid_only=False)
         samples = self.channel_config['test_samples']
         weight_name = self.names["total_weight"]
@@ -1113,7 +1107,7 @@ class EventCategorization(DataLoader):
         """
         Update category yields for the test samples in the current channel after category labels are applied.
         """        
-        self.stdout.info(f"Evaluating sample yields")
+        self.stdout.info("Evaluating sample yields")
         yields, yields_err = self.get_category_yields()
         channel = self.active_channel
         self.category_yields[channel]     = yields
@@ -1142,7 +1136,6 @@ class EventCategorization(DataLoader):
         else:
             cut_maps = boundary_tree.get_cut_maps()
             class_labels = self.get_class_labels()
-            category_column_names = [self.get_category_column_name(class_label) for class_label in class_labels]
             for category_index, cut_expr in cut_maps.items():
                 masks = df.query(cut_expr).index
                 columns, indices = self.pair_category_columns(category_index)
@@ -1377,7 +1370,7 @@ class EventCategorization(DataLoader):
         if fmt == "csv":
             df.to_csv(savepath, mode="w", index=False)
         elif fmt == "h5":
-            df.to_hdf(outpath, key="categorized_data", mode="w",
+            df.to_hdf(savepath, key="categorized_data", mode="w",
                       index=False, complevel=None)
         
     def save_dataframe_as_histogram(self, df:pd.DataFrame, savepath:str):

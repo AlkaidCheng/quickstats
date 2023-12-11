@@ -60,7 +60,7 @@ class StatPlotConfig:
         if not hasattr(ax, self.axis_method):
             raise RuntimeError(f"matplotlib.axes.Axes has no method named {self.axis_method}")
         if not self.quantities:
-            raise RuntimeError(f"stat data not initialized")
+            raise RuntimeError("stat data not initialized")
         method = getattr(ax, self.axis_method)
         resolved_options = {}
         for name in self.options:

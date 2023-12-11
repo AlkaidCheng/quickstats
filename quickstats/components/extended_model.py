@@ -4,12 +4,8 @@
 # Email: chi.lung.cheng@cern.ch
 ##################################################################################################
 import os
-import sys
-import copy
 import math
-import uuid
-import fnmatch
-from typing import List, Optional, Union, Dict, Set, Tuple, Sequence
+from typing import List, Optional, Union, Dict, Tuple, Sequence
 
 import numpy as np
 
@@ -20,12 +16,12 @@ from ROOT.RooPrintable import (kName, kClassName, kValue, kArgs, kExtras, kAddre
 import quickstats
 from quickstats import semistaticmethod, AbstractObject
 from quickstats.core.io import switch_verbosity
-from quickstats.maths.numerics import is_integer, pretty_value, get_bins_given_edges, array_issubset, get_rmin_rmax
+from quickstats.maths.numerics import pretty_value, get_bins_given_edges, array_issubset, get_rmin_rmax
 from quickstats.parsers import RooParamSetupParser
 from quickstats.utils.root_utils import load_macro, close_read_cache
 from quickstats.utils.common_utils import str_list_filter, combine_dict, filter_by_wildcards
 from quickstats.utils import roofit_utils
-from quickstats.utils.string_utils import split_str, remove_whitespace
+from quickstats.utils.string_utils import split_str
 from quickstats.interface.root import TH1, RooDataSet, RooArgSet, RooMsgService, RooAbsPdf, RooAbsArg
 from quickstats.interface.root import roofit_extension as rf_ext
 from quickstats.interface.root.roofit_extension import get_str_data
@@ -176,7 +172,7 @@ class ExtendedModel(AbstractObject):
             try:
                 # A pdf is binned if it has attribute "BinnedLikelihood" and it is a RooRealSumPdf (or derived class).
                 flag = component.IsA().InheritsFrom(ROOT.RooRealSumPdf.Class())
-            except:
+            except Exception:
                 flag = (component.ClassName() == "RooRealSumPdf")
             if (flag):
                 component.setAttribute('BinnedLikelihood')
@@ -189,7 +185,7 @@ class ExtendedModel(AbstractObject):
             name = component.GetName()
             try:
                 flag = (component.IsA() == ROOT.RooAddPdf.Class())
-            except:
+            except Exception:
                 flag = (component.ClassName() == "RooAddPdf")
             if flag and condition(name):
                 component.setAttribute('MAIN_MEASUREMENT')
@@ -890,14 +886,16 @@ class ExtendedModel(AbstractObject):
                     norm  = pdf.getVal(obs)*binWidth_1*binWidth_2
                     n_events = norm*expected_events
                     if n_events <= 0:
-                        self.stdout.warning("Detected bin with zero expected events ({})! Please check"
-                                            "your inputs. Obs = {}, bin = {}".format(n_events, target_obs.GetName(), i))
+                        self.stdout.warning(f"Detected bin with zero expected events ({n_events})!"
+                                            "Please check your inputs. "
+                                            f"Obs = [{target_obs_1.GetName()},{target_obs_2.GetName()}],"
+                                            f"bin=[{i}, {j}]")
                     elif (n_events > 0) and (n_events < 1e18):
                         self.stdout.debug("pdf={}, obs_1={}, bin_1={}, obs_2={}, bin_2={}, val={}".format(
                             pdf.GetName(), target_obs_1.GetName(), i, target_obs_2.GetName(), j, n_events))
                         asimov_data.add(observables, n_events)
                     else:
-                        raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs={target_obs.GetName()},bin={i})")
+                        raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs=[{target_obs_1.GetName()},{target_obs_2.GetName()}],bin=[{i}, {j}])")
         else:
             target_obs = obs.first()
             expected_events = pdf.expectedEvents(obs)
@@ -1084,7 +1082,7 @@ class ExtendedModel(AbstractObject):
                 elif isinstance(nll_options, list):
                     minimizer.set_nll_commands(nll_options)
                 else:
-                    raise ValueError(f"unsupported nll options format")
+                    raise ValueError("unsupported nll options format")
             else:
                 self.minimizer.set_pdf(self.pdf)
                 self.minimizer.set_data(dataset)
@@ -1412,7 +1410,7 @@ class ExtendedModel(AbstractObject):
             observable = next(iter(observables))
             observable_binnings = next(iter(observables.values()))
             if observable not in dataset_values:
-                raise RuntimeError(f"no data associated with the observable \"{observable}\" found in the dataset")
+                raise RuntimeError(f'no data associated with the observable "{observable}" found in the dataset')
             distributions[cat]['observable'] = observable
             cat_index = cat_data['index']
             mask = (dataset_values['category_index'] == cat_index)
@@ -1452,7 +1450,7 @@ class ExtendedModel(AbstractObject):
                         x = x[idx]
                         y = y[idx]
                     else:
-                        raise RuntimeError(f"detected dataset with invalid binning")
+                        raise RuntimeError("detected dataset with invalid binning")
             bins = binnings[cat]['bins']
             if binned:
                 if  (bins != default_bins):
@@ -1708,7 +1706,6 @@ class ExtendedModel(AbstractObject):
         
         if sum_over_category:
             category_map['all_cat'] = ''
-            binnings['all_cat'] = combine_dict(binnings[categories[0]])
         
         for i, category in enumerate(categories):
             observables = category_map[category]['observables']
@@ -1751,13 +1748,13 @@ class ExtendedModel(AbstractObject):
             blind_range = all_blind_range.get(obs_name, None)
             plotter = PdfDistributionPlot(collected_distributions[category],
                                           figure_index=i, **kwargs)
-            ax = plotter.draw(xlabel=xlabel, ylabel=ylabel,
-                              logx=logx, logy=logy,
-                              blind_range=blind_range,
-                              show_error=show_error,
-                              targets=target_distributions,
-                              comparison_options=comparison_options,
-                              **draw_options)
+            plotter.draw(xlabel=xlabel, ylabel=ylabel,
+                         logx=logx, logy=logy,
+                         blind_range=blind_range,
+                         show_error=show_error,
+                         targets=target_distributions,
+                         comparison_options=comparison_options,
+                         **draw_options)
             if pdf is not None:
                 pdf.savefig(bbox_inches="tight")
         if pdf is not None:
@@ -1921,7 +1918,7 @@ class ExtendedModel(AbstractObject):
         summary_str = ""
         # workspace
         if 'workspace' in items:
-            summary_str += f"Workspace:\n"
+            summary_str += "Workspace:\n"
             summary_str += f"\t{self.workspace.GetName()}\n"
         # datasets
         if 'dataset' in items:

@@ -31,7 +31,5 @@ style.core.USER_LIBRARY_PATHS.append(quickstats.stylesheet_path)
 style.core.reload_library()
 style.use("quick_default")
 
-colors.EXTRA_COLORS = EXTRA_COLORS
-colors.colorConverter.colors.update(EXTRA_COLORS)
-
+register_colors(EXTRA_COLORS)
 register_cmaps(QUICKSTATS_PALETTES)

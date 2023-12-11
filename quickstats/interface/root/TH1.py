@@ -144,7 +144,7 @@ class TH1(TObject):
                                    f"number of bins ({n_bins}) with the "
                                    f"variable `{varname}` ({var_n_bins})")
             else:
-                ratio = n_bins // obs_n_bins
+                ratio = n_bins // var_n_bins
                 h.Rebin(ratio)
                 return ratio
         return 1

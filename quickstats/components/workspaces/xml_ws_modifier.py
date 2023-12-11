@@ -788,7 +788,7 @@ class XMLWSModifier(XMLWSBase):
         model = ExtendedModel(ext_rfile, data_name=None, verbosity="WARNING")
         pdf = model.workspace.pdf(pdf_name)
         if not pdf:
-            raise RuntimeError(f"pdf {pdf_names} not found in the workspace loaded from {ext_rfile}")
+            raise RuntimeError(f"pdf {pdf_name} not found in the workspace loaded from {ext_rfile}")
         self.import_object(ws, pdf)
     
     def get_actual_rename_map(self, rename_map:Dict, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace):
@@ -903,8 +903,8 @@ class XMLWSModifier(XMLWSBase):
         sim_pdf = ROOT.RooSimultaneous(pdf_name, f"{pdf_name}__addConstr", c_pdf_map, category)
         return sim_pdf
     
-    @staticmethod
-    def _get_relevant_variable(var_name:str, ws:ROOT.RooWorkspace, pdf:ROOT.RooAbsPdf, warn:bool=False):
+    @semistaticmethod
+    def _get_relevant_variable(self, var_name:str, ws:ROOT.RooWorkspace, pdf:ROOT.RooAbsPdf, warn:bool=False):
         var = ws.var(var_name)
         if not var:
             if warn:
@@ -946,7 +946,6 @@ class XMLWSModifier(XMLWSBase):
                                                                nominal, sigma_var_low, sigma_var_high, code)
         self.import_object(ws, function)
         self.stdout.info(f"Implemented FlexibleInterpVar \"{response_name}\"")
-        self.stdout.info(str(py_V), bare=True)
 
     
     def implement_multi_var_gaussian(self, ws:ROOT.RooWorkspace, expr:str):
@@ -966,7 +965,7 @@ class XMLWSModifier(XMLWSBase):
         correlation_list = groups['correlationList'].split(",")
         
         n_poi = len(obs_list)
-        if not all(len(l) == n_poi for l in [obs_list, mean_list, uncert_list]):
+        if not all(len(item_list) == n_poi for item_list in [obs_list, mean_list, uncert_list]):
             raise RuntimeError(f"number of items in each argument group of a RooMultiVarGaussian "
                                f"definition must be equal: {expr}")
         if len(correlation_list) != (n_poi * (n_poi - 1) // 2):
@@ -997,7 +996,7 @@ class XMLWSModifier(XMLWSBase):
                     py_V[i, j] = v
                     py_V[j, i] = v
                     index += 1
-        function = RooMultiVarGaussian(function_name, function_name, obs_arglist, mean_arglist, V)
+        function = ROOT.RooMultiVarGaussian(function_name, function_name, obs_arglist, mean_arglist, V)
         self.import_object(ws, function)
         self.stdout.info(f"Implemented RooMultiVarGaussian \"{function_name}\" with correlation matrix")
         self.stdout.info(str(py_V), bare=True)

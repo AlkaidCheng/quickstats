@@ -9,7 +9,7 @@ from typing import Optional, Union, List, Dict
 
 try:
     from tabulate import tabulate
-except:
+except Exception:
     tabulate = None
     
 import numpy as np
@@ -519,7 +519,7 @@ class XMLWSCombiner(XMLWSBase):
             summary_text += title
             channel_summary_text = self.get_channel_summary(channel, indent=indent)
             summary_text += channel_summary_text
-        title = format_delimiter_enclosed_text(f"POI map", delimiter="-", indent_str="")
+        title = format_delimiter_enclosed_text("POI map", delimiter="-", indent_str="")
         summary_text += title
         poi_table = self.get_poi_table()
         summary_text += poi_table
@@ -599,7 +599,7 @@ class XMLWSCombiner(XMLWSBase):
                 constr_pdf = client_iter.Next()
                 if (not constr_pdf) or (not isinstance(constr_pdf, ROOT.RooAbsPdf)):
                     raise RuntimeError(f'failed to find the constraint pdf for the global observable "{glob_name}"')
-                constraint_pdfs.add(constr_pdf)
+                constr_pdfs.add(constr_pdf)
                 if client_iter.Next():
                     raise RuntimeError(f'global observable "{glob_name}" in channel "{channel}" '
                                        'has more than one constraint PDF')
@@ -672,15 +672,15 @@ class XMLWSCombiner(XMLWSBase):
         self.argsets.update(argset_map)
     
     def rename(self, save_rename_ws:bool=True) -> None:
-        title = format_delimiter_enclosed_text(f"Rename PDFs, functions and variables",
+        title = format_delimiter_enclosed_text("Rename PDFs, functions and variables",
                                                delimiter="-", indent_str="")
         self.stdout.info(title, bare=True)
         self.reset_tmp_ws()
         for channel in self.channel_config:
             self.rename_channel(channel)
         if save_rename_ws:
-            self.tmp_ws.defineSet(self.KEYWORDS['comb_nuis_name'], self.tmp_nuis, True);
-            self.tmp_ws.defineSet(self.KEYWORDS['comb_glob_name'], self.tmp_glob, True);
+            self.tmp_ws.defineSet(self.KEYWORDS['comb_nuis_name'], self.tmp_nuis, True)
+            self.tmp_ws.defineSet(self.KEYWORDS['comb_glob_name'], self.tmp_glob, True)
             filename = self._get_tmp_ws_path()
             self.stdout.info(f'Saving temporary workspace to "{filename}"')
             self.tmp_ws.writeToFile(filename, True)
@@ -725,7 +725,7 @@ class XMLWSCombiner(XMLWSBase):
             self.comb_obs.add(observables_i.snapshot(), True)
             
     def combine(self, load_rename_ws:bool=True, save_combine_ws:bool=True) -> None:
-        title = format_delimiter_enclosed_text(f"Create Combined Pdf and Dataset",
+        title = format_delimiter_enclosed_text("Create Combined Pdf and Dataset",
                                                delimiter="-", indent_str="")
         self.stdout.info(title, bare=True)
         if load_rename_ws:
@@ -857,14 +857,14 @@ class XMLWSCombiner(XMLWSBase):
         if import_class_code:
             self.import_class_code(self.comb_ws)
         
-        title = format_delimiter_enclosed_text(f"Generate Asimov Dataset",
+        title = format_delimiter_enclosed_text("Generate Asimov Dataset",
                                                delimiter="-", indent_str="")
         self.stdout.info(title, bare=True)
         
         # generate asimov dataset
         self.generate_asimov()
             
-        title = format_delimiter_enclosed_text(f"Workspace Summary",
+        title = format_delimiter_enclosed_text("Workspace Summary",
                                                delimiter="-", indent_str="")
         self.stdout.info(title, bare=True)
         

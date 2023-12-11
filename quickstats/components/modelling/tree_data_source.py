@@ -1,8 +1,8 @@
-from typing import Optional, Union, List, Dict, Callable
+from typing import Optional, Union, List
 
 import ROOT
 
-from quickstats import AbstractObject, DescriptiveEnum, PathManager
+from quickstats import PathManager
 from quickstats.interface.root import RooRealVar
 
 from .component_source import ComponentSource

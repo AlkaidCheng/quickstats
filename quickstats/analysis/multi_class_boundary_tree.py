@@ -1,6 +1,5 @@
-from typing import Union, Optional, List, Tuple, Dict
-import copy
 import json
+from typing import Union, Optional, List, Tuple, Dict
 
 from quickstats import semistaticmethod
 

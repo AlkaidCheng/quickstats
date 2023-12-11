@@ -1,17 +1,14 @@
 from typing import List, Optional, Union, Dict, Callable, Tuple
 from itertools import repeat
 import os
-import sys
 import copy
 import json
-import time
 import uuid
 
 import numpy as np
 
 import ROOT
 
-import quickstats
 from quickstats import semistaticmethod, Timer
 from quickstats.components import ROOTObject
 from quickstats.components.modelling import TreeDataSource, PdfFitTool

@@ -124,7 +124,7 @@ class RooDataSet(AbstractObject):
             
         if split_category:
             if category is None:
-                raise RuntimeError(f'cannot split dataset by category: no category '
+                raise RuntimeError('cannot split dataset by category: no category '
                                    'defined in the dataset')
             cat_obs_info_list = self.pair_category_and_observable(dataset)
             cat_data = {}
@@ -461,7 +461,7 @@ class RooDataSet(AbstractObject):
             weight = bin_content * weight_scale
             # if the weight is negligible, consider it as zero
             if (weight < min_bin_value):
-                continue;
+                continue
             if weight_var:
                 weight_var.setVal(weight)
                 dataset.add(ROOT.RooArgSet(x, weight_var), weight)
@@ -541,7 +541,7 @@ class RooDataSet(AbstractObject):
             columns = list(data.keys())
             try:
                 obs_col = [i for i in columns if i != 'weight'][0]
-            except:
+            except Exception:
                 raise RuntimeError('unable to deduce observable column from data')
             obs_values = data[obs_col]
             weight_values = data['weight']
@@ -840,7 +840,7 @@ class RooDataSet(AbstractObject):
             raise FileNotFoundError(f'file does not exist: {filename}')
         try:
             data = np.loadtxt(filename)
-        except:
+        except Exception:
             raise RuntimeError(f'failed to read data from text file: {filename}')
         import ROOT
         if weight_var is None:
@@ -970,8 +970,8 @@ class RooDataSet(AbstractObject):
                         raise ValueError(f'no event seed defined for the category: {category}')
                     cat_event_seed = np.array(event_seed[category])
                     if cat_event_seed.shape != obs_values.shape:
-                        raise ValueError(f'number of event seeds in a category must match '
-                                         f'the number of events in the category dataset')
+                        raise ValueError('number of event seeds in a category must match '
+                                         'the number of events in the category dataset')
                     cat_event_seed = cat_event_seed + i
                     pois_weights = random_poisson_elementwise_seed(cat_event_seed, 1).flatten()
                 else:

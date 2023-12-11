@@ -122,7 +122,7 @@ class VerbosePrint:
         if isinstance(val, str):
             try:
                 v = getattr(Verbosity, val.upper())
-            except:
+            except Exception:
                 raise ValueError(f"invalid verbosity level: {val}")
             self._verbosity = v
         else:
@@ -220,7 +220,7 @@ def switch_verbosity(target:Verbosity, verbosity:str):
         orig_verbosity = target.verbosity
         target.verbosity = verbosity
         yield
-    except Exception as e:
+    except Exception:
         traceback.print_exc(file=sys.stdout)
     finally:
         target.verbosity = orig_verbosity  

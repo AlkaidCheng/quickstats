@@ -2,16 +2,13 @@
 # Author: Alkaid Cheng
 # Email: chi.lung.cheng@cern.ch
 ##################################################################################################
-import os
-import sys
-from typing import List, Optional, Union, Dict, Set, Sequence, Tuple
+from typing import List, Optional, Union, Dict, Sequence
 
 import numpy as np
 
 import ROOT
 
-import quickstats
-from quickstats import semistaticmethod, AbstractObject
+from quickstats import AbstractObject
 from quickstats.interface.root import TH1
 from quickstats.utils.root_utils import list_root_files, get_th1d_model
 from quickstats.utils.string_utils import remove_whitespace
@@ -135,7 +132,7 @@ class ExtendedRFile(AbstractObject):
             if weight is None:
                 name = column
             else:
-                name = f'{columns} * {weight}'
+                name = f'{column} * {weight}'
         if title is None:
             title = name
         th1d_model = get_th1d_model(bins=bins, bin_range=bin_range, name=name, title=title)

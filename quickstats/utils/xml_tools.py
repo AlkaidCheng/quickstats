@@ -1,5 +1,4 @@
 import json
-from collections import OrderedDict
 import xml.etree.ElementTree as ET
 from string import Formatter
 
@@ -216,11 +215,11 @@ class TXMLTree(ET.ElementTree):
         return root.add_comment(text)
         
     def set_root(self, element):
-        if not isinstance(source, ET.Element):
+        if not isinstance(element, ET.Element):
             raise TypeError('root node must be ElementTree.Element, not %s' % (
                 element.__class__.__name__,))
-        if not isinstance(source, TXMLElement):
-            self._root = TXMLElement.from_element(source)
+        if not isinstance(element, TXMLElement):
+            self._root = TXMLElement.from_element(element)
         else:
             self._root = element
         
@@ -305,7 +304,7 @@ class TXMLTree(ET.ElementTree):
     def load_as_dict(filename:str):
         try:
             xml_dict = TXMLTree(file=filename).to_dict()
-        except:
+        except Exception:
             raise RuntimeError(f'failed to load xml document "{filename}"')
         return xml_dict
     
@@ -345,7 +344,7 @@ def _serialize_xml(write, elem, qnames, namespaces,
         tag = qnames[tag]
         if tag is None:
             if text:
-                write(_escape_cdata(text))
+                write(ET._escape_cdata(text))
             for e in elem:
                 _serialize_xml(write, e, qnames, None,
                                short_empty_elements=short_empty_elements)
@@ -360,7 +359,7 @@ def _serialize_xml(write, elem, qnames, namespaces,
                             k = ":" + k
                         write(" xmlns%s=\"%s\"" % (
                             k,
-                            _escape_attrib(v)
+                            ET._escape_attrib(v)
                             ))
                 for k, v in items:
                     if isinstance(k, ET.QName):

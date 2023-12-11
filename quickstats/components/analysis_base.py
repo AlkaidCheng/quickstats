@@ -1,6 +1,6 @@
 from typing import Optional, Union, List, Dict
 
-from quickstats.components import AnalysisObject, Likelihood, AsimovGenerator
+from quickstats.components import Likelihood, AsimovGenerator
 from quickstats.utils.common_utils import combine_dict
 
 class AnalysisBase(Likelihood, AsimovGenerator):

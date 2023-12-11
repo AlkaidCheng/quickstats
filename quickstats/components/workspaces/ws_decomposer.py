@@ -124,7 +124,7 @@ class WSDecomposer(XMLWSBase):
                 #self.stdout.info(f'\tCategory Name: {category}')
                 new_cat.defineType(category)
                 obs_cat   = pdf_cat.getObservables(model.data)
-                param_cat = pdf_cat.getParameters(obs_cat);
+                param_cat = pdf_cat.getParameters(obs_cat)
                 pois_cat  = param_cat.selectCommon(model.pois)
                 globs_cat = param_cat.selectCommon(model.global_observables)
                 if rebuild_nuis:

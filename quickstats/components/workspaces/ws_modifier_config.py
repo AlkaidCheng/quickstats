@@ -16,7 +16,6 @@ class WSModifierConfig(ConfigParser):
             'type': str
         },
         'output_file': {
-            'required': False,
             'description': 'Path to the location of training scripts ' +\
                            ' (or the directory containing the training scripts)',
             'required': True,
@@ -56,14 +55,14 @@ class WSModifierConfig(ConfigParser):
     
     @classmethod
     def read_json(cls, filename:str):
-        self.validate_file(filename)
+        cls.validate_file(filename)
     
     @classmethod
     def read_xml(cls, filename:str):
-        self.validate_file(filename)
+        cls.validate_file(filename)
     
     def to_json(self, path:str):
         pass
     
     def to_xml(self, path:str):
-        pas
+        pass

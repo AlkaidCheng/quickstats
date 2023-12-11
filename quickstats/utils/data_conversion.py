@@ -123,7 +123,7 @@ def uproot_get_standard_columns(uproot_tree):
 def get_rdf_column_type(rdf, column_name:str):
     try:
         column_type = rdf.GetColumnType(column_name)
-    except:
+    except Exception:
         column_type = ""
     return column_type
 
@@ -272,7 +272,7 @@ def rdf2numpy(rdf, columns:Union[Dict[str, str], List[str]]=None,
                     rename_columns[new_column_name] = column_name
                 try:
                     rdf = rdf.Define(new_column_name, f"RVec2Vec({column_name})")
-                except:
+                except Exception:
                     tmp_column_name = f"var_{uuid.uuid4().hex}"
                     rdf = rdf.Alias(tmp_column_name, column_name)
                     rdf = rdf.Define(new_column_name, f"RVec2Vec({tmp_column_name})")

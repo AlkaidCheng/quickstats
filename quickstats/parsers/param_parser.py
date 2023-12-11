@@ -192,7 +192,7 @@ class ParamParser:
                     param_name = tokens[0]
                     if param_name in param_values:
                         raise RuntimeError(f"profiled parameter {param_name} appeared more than once in the parameter "
-                                           f"expression: {idp_param_str}")
+                                           f"expression: {param_str}")
                     param_values[param_name] = [None]
                     continue
                 if len(tokens) != 2:
@@ -202,7 +202,7 @@ class ParamParser:
                     param_values[param_name] = np.array([])
                 if None in param_values[param_name]:
                     raise RuntimeError(f"the parameter {param_name} is being profiled and non-profiled at the same time "
-                                       f"in the parameter expression: {idp_param_str}")
+                                       f"in the parameter expression: {param_str}")
                 # grouped expression
                 if values_expr.startswith('(') and values_expr.endswith(')'):
                     values_expr_list = split_str(values_expr[1:-1], sep=',')

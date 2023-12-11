@@ -1,5 +1,3 @@
-import os
-import json
 import click
 
 __all__ = ['compile_macros', 'add_macro', 'remove_macro', 'cli']
@@ -30,7 +28,7 @@ class DelimitedStr(click.Option):
     def type_cast_value(self, ctx, value):
         try:
             return [i.strip() for i in value.split(",")]
-        except:
+        except Exception:
             raise click.BadParameter(value)
 
 

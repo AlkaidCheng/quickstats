@@ -3,13 +3,11 @@
 # Author: Alkaid Cheng
 # Email: chi.lung.cheng@cern.ch
 ##################################################################################################
-from typing import List, Optional, Union, Dict, Set, Tuple, Sequence
+from typing import List, Optional, Union, Dict
 
 import numpy as np
 
 import ROOT
-
-import cppyy
 
 from quickstats import semistaticmethod, AbstractObject
 from quickstats.utils.common_utils import combine_dict

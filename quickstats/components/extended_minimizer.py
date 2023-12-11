@@ -338,6 +338,7 @@ class ExtendedMinimizer(AbstractObject):
             nll.SetName(nll_name)
         # fix memory leak
         ROOT.SetOwnership(nll, True)
+        ROOT.SetOwnership(dataset, True)
         return nll
             
     def create_nll(self, nll_commands:List["ROOT.RooCmdArg"]=None, 
@@ -519,6 +520,7 @@ class ExtendedMinimizer(AbstractObject):
             self.fit_result = self.minimizer.save(save_name, save_title)
         else:
             self.fit_result = self.minimizer.save()
+        ROOT.SetOwnership(self.fit_result, True)
         
     def minimize(self, nll=None, cascade:bool=True, **kwargs):
 

@@ -1,5 +1,7 @@
 from typing import Optional, Union, List, Dict
 
+import numpy as np
+
 from quickstats import AbstractObject
 
 class RootFindingAlgorithm(AbstractObject):
@@ -25,7 +27,7 @@ class RootFindingAlgorithm(AbstractObject):
         self.status = None
         self.rel_accuracy = rel_accuracy
         self.abs_accuracy = abs_accuracy
-        self.precision = tol_fraction
+        self.precision = precision
         self.expansion_rate = expansion_rate
 
     def update(self, kwargs:Dict):
@@ -39,7 +41,7 @@ class RootFindingAlgorithm(AbstractObject):
     def convergence_criteria(self, kwargs:Dict):
         dnll_ref, eps = kwargs['dnll_ref'], kwargs['eps']
         criteria = np.abs(dnll_ref) < self.precision * eps
-        return critieria
+        return criteria
 
     def on_loop_begin(self, kwargs:Dict):
         vmin, vmax = kwargs['vmin'], kwargs['vmax']
@@ -91,12 +93,12 @@ class RootFindingAlgorithm(AbstractObject):
         from quickstats.utils.roofit_utils import switch_var_range
         with switch_var_range(self.poi, vmin, vmax):
             kwargs = {
-                "step"      : 0
+                "step"      : 0,
                 "nll_0"     : nll_0,
                 "nll_ref"   : nll_ref,
                 "vmin"      : self.poi.getMin(),
                 "vmax"      : self.poi.getMax(),
-                "eps"       : self.minimizer.config["eps"]
+                "eps"       : self.minimizer.config["eps"],
                 "converged" : False,
                 "status"    : None
             }
@@ -115,6 +117,7 @@ class RootFindingAlgorithm(AbstractObject):
         return kwargs
 
     def print_iteration_summary(self, attributes:List, kwargs:Dict):
+        pass
         #self.stdout.info(f'Iteration {i}: \n'
         #                 f'\t{self.poi.GetName()} = {mu_guess}\n'
         #                 f'\tNLL_0     = {nll_0}\n'

@@ -35,18 +35,14 @@ EXTRA_COLORS = {
         "purple": "#d3a9ea",
         "green": "#9bc57f",
         "pink": "#f0a1ca",
-        "turquoise": "#5fcbaa"
+        "turquoise": "#5fcbaa",
+        "green": "#00ff26",
+        "yellow": "#fbff1f",
+        "red": "#a30013"
     },
     "atlas": {
         "onesigma": "#00ff26",
         "twosigma": "#fbff1f"
-    },
-    "series": {
-    "green": "#00ff26",
-    "yellow": "#fbff1f",
-    "blue": "#00a1e0",
-    "red": "#a30013",
-    "purple": "#5100c2"
     },
     "hdbs": {
         "starcommandblue": "#047cbc",

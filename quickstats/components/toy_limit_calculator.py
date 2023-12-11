@@ -256,7 +256,7 @@ class ToyLimitCalculator(AbstractObject):
         start, end = scan_min, scan_max
         
         if self.do_coarse_scan:
-            coarse_result = self.run_coarse_scan(scan_min, scan_max, mode=mode)
+            coarse_result = self.run_coarse_scan(scan_min, scan_max)
             start = coarse_result.minus_2 / 10**(1/3)
             end   = coarse_result.plus_2 / 10**(1/3)
             if (not math.isfinite(start)) or (not math.isfinite(end)):

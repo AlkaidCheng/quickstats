@@ -1,9 +1,6 @@
 from typing import Optional, Dict, List, Union
-import os
-import copy
 import math
 import time
-import json
 
 import numpy as np
 import ROOT
@@ -233,7 +230,7 @@ class Likelihood(AnalysisObject):
             self.stdout.info("cond value : ".rjust(15) + f"{mu_str}", bare=True)
             # also add the best-fit value for profiled POIs
             for name, value in poi_val.items():
-                if value == None:
+                if value is None:
                     muhat[name] = self.model.workspace.var(name).getVal()
             self.stdout.info("cond NLL = ".rjust(15)+f"{nll_cond:.5f}", bare=True)
             fit_result['cond_fit'] = {

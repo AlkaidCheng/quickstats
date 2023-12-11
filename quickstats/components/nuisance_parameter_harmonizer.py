@@ -2,7 +2,6 @@ import os
 import re
 import json
 import glob
-import datetime
 import difflib
 
 from quickstats.utils.common_utils import timely_info
@@ -20,7 +19,7 @@ class NuisanceParameterHarmonizer(object):
         if val is None:
             self._ref_list = {}
         elif isinstance(val, list):
-            self._ref_list = config
+            self._ref_list = val
         elif isinstance(val, str):
             self._ref_list = json.load(open(val, 'r'))
         else:
@@ -82,7 +81,7 @@ class NuisanceParameterHarmonizer(object):
     def display_mappings(mappings, reference, level=0):
         for k, v in mappings.items():
             description = reference[k].get('description', k)
-            if reference[k].get('display', None) == False:
+            if not reference[k].get('display', None):
                 continue
             print('{indent}{description}:'.format(indent='\t'*level, description=description))
             if 'source' in reference[k]:

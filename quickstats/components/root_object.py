@@ -50,14 +50,14 @@ class ROOTObject(AbstractObject):
                 try:
                     roofit_topic = getattr(ROOT.RooFit, topic)
                     stream.removeTopic(roofit_topic)
-                except:
+                except Exception:
                     self.stdout.warning(f'Failed to remove RooFit message topic "{topic}".')
         if "GlobalKillBelow" in self._roofit_config:
             try:
                 kill_level = self._roofit_config["GlobalKillBelow"]
                 roofit_kill_level = getattr(ROOT.RooFit, kill_level)
                 ROOT.RooMsgService.instance().setGlobalKillBelow(roofit_kill_level)
-            except:
+            except Exception:
                 self.stdout.warning(f'Failed to set RooFit global kill below "{kill_level}"')
                 
     def configure_root(self):

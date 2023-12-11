@@ -374,7 +374,7 @@ class ConfigParser(AbstractObject):
             elif node_label:
                 self.stdout.critical(f'Config node "{node_label}" does not exist.')
             else:
-                self.stdout.critical(f'Config format is empty.')                
+                self.stdout.critical('Config format is empty.')                
         return text
     
     def explain(self, node_label:Optional[str]="",

@@ -3,7 +3,6 @@ from typing import Optional, Union, Dict, List, Sequence
 import pandas as pd
 import numpy as np
 
-from matplotlib import colors
 from matplotlib.ticker import MaxNLocator
 from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon
@@ -155,8 +154,8 @@ class VariableDistributionPlot(AbstractPlot):
             elif isinstance(self.data_map, dict):
                 targets = list(self.data_map.keys())
         final_plot_options = {}
-        colors = self.get_colors()
-        n_colors, color_i = len(colors), 0
+        plot_colors = self.get_colors()
+        n_colors, color_i = len(plot_colors), 0
         if plot_options is None:
             plot_options = {}
         if self.label_map is not None:
@@ -185,7 +184,7 @@ class VariableDistributionPlot(AbstractPlot):
                 if color_i == n_colors:
                     self.stdout.warning("Number of targets is more than the number of colors "
                                         "available in the color map. The colors will be repeated.")
-                options['styles']['color'] = colors[color_i % n_colors]
+                options['styles']['color'] = plot_colors[color_i % n_colors]
                 color_i += 1
             if 'label' not in options['styles']:
                 label = label_map.get(target, target)
@@ -218,8 +217,8 @@ class VariableDistributionPlot(AbstractPlot):
             plot_options = {}
         comparison_options = combine_dict(comparison_options)
         comparison_options['mode'] = HistComparisonMode.parse(comparison_options['mode'])
-        colors = self.get_colors()
-        n_colors, color_i = len(colors), 0
+        plot_colors = self.get_colors()
+        n_colors, color_i = len(plot_colors), 0
         if 'plot_format' in comparison_options:
             plot_format = PlotFormat.parse(comparison_options.pop('plot_format'))
         else:
@@ -250,7 +249,7 @@ class VariableDistributionPlot(AbstractPlot):
                 if target in plot_options:
                     component['styles']['color'] = plot_options[target]['styles']['color']
                 else:
-                    component['styles']['color'] = colors[color_i % n_colors]
+                    component['styles']['color'] = plot_colors[color_i % n_colors]
                     color_i += 1
             if 'color' not in component['error_styles']:
                 if target in plot_options:

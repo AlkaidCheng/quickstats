@@ -64,7 +64,7 @@ class AbstractRunner(AbstractObject):
                 self.stdout.info(f"Cached output from {outpath}")
                 if self._is_valid_cache(cached_result):
                     return cached_result
-            except:
+            except Exception:
                 self.stdout.info(f'Broken output: {outpath}. Retrying')
                 pass
         

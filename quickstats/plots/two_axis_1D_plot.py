@@ -4,6 +4,7 @@ import numpy as np
 
 from quickstats.plots import AbstractPlot, General1DPlot
 from quickstats.utils.common_utils import combine_dict
+from .templates import handle_has_label
 
 class TwoAxis1DPlot(General1DPlot):
     

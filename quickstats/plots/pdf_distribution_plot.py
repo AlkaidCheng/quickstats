@@ -163,7 +163,7 @@ class PdfDistributionPlot(AbstractPlot):
                 else:
                     handle = ax.plot(pdata['x'], pdata['y'], **combined_options)
                     handle = handle[0]
-            elif plot_tye == "hist":
+            elif plot_type == "hist":
                 pass
         else:
             if plot_type == "errorbar":

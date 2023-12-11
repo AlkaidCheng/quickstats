@@ -156,7 +156,7 @@ class AnalysisBase(ConfigurableObject):
         try:
             self.treename = self.config['names']['tree_name']
         except Exception:
-            self.treename = DEFAULT_CONFIG_FORMAT["names"]["tree_name"].default
+            self.treename = self.DEFAULT_CONFIG_FORMAT["names"]["tree_name"].default
         
     def load_plot_config(self, config_source:Optional[Union[Dict, str]]=None):
         if isinstance(config_source, str):

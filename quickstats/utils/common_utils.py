@@ -1,4 +1,4 @@
-from typing import Optional, Union, Dict, List, Tuple
+from typing import Optional, Union, Dict, List, Tuple, Callable
 import os
 import sys
 import copy
@@ -87,7 +87,7 @@ def redirect_stdout_test(func):
 def json_load(fp, *args, **kwargs):
     try:
         data = json.load(fp, *args, **kwargs)
-    except:
+    except Exception:
         raise RuntimeError(f"broken json input: {fp}")
     return data
 
@@ -263,11 +263,11 @@ def batch_makedirs(dirnames:Union[str, List[str], Dict[str, str]]) -> None:
         raise ValueError('invalid format for "dirnames"')
 
 def set_scripts_path(scripts_path, undo=False):
-    if (scripts_path in sys.path) and (undo==True):
+    if (scripts_path in sys.path) and undo:
         sys.path.remove(scripts_path)
         os.environ["PYTHONPATH"].replace(scripts_path+":","")
         
-    if (scripts_path not in sys.path) and (undo==False):
+    if (scripts_path not in sys.path) and (not undo):
         sys.path.insert(0, scripts_path)
         os.environ["PYTHONPATH"] = scripts_path + ":" + os.environ.get("PYTHONPATH", "")
         
@@ -458,17 +458,6 @@ def save_as_json(data:Dict, outname:str,
         json.dump(data, file, indent=2)
         if truncate:
             file.truncate()
-            
-def set_scripts_path(scripts_path, undo=False):
-    if (scripts_path in sys.path) and (undo==True):
-        print('INFO: Removed {} from $PYTHONPATH'.format(scripts_path))
-        sys.path.remove(scripts_path)
-        os.environ["PYTHONPATH"].replace(scripts_path+":","")
-        
-    if (scripts_path not in sys.path) and (undo==False):
-        print('INFO: Adding {} to $PYTHONPATH'.format(scripts_path))
-        sys.path.insert(0, scripts_path)
-        os.environ["PYTHONPATH"] = scripts_path + ":" + os.environ.get("PYTHONPATH", "")
         
 def filter_dataframe_by_column_values(df:"pd.DataFrame", attributes:Dict):
     for attribute, value in attributes.items():

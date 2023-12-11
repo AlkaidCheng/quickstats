@@ -5,11 +5,12 @@ import uuid
 import numpy as np
 
 from quickstats import semistaticmethod, AbstractObject
-from quickstats.interface.cppyy.vectorize import as_np_array, as_vector, np_type_str_maps
+from quickstats.interface.cppyy.vectorize import as_vector, np_type_str_maps
 from .TH1 import TH1
 from .TH2 import TH2
 from .TH3 import TH3
 from .TArrayData import TArrayData
+from .RooRealVar import RooRealVar
 
 class RooAbsPdf(AbstractObject):
     
@@ -30,9 +31,9 @@ class RooAbsPdf(AbstractObject):
                 raise RuntimeError(f"category pdf must be a RooProdPdf instance (`{cat_pdf_class}` received)")
             target_pdf = [i for i in cat_pdf.pdfList() if i.ClassName() == "RooRealSumPdf" and i != cat_pdf]
             if not target_pdf:
-                raise RuntimeError(f"category pdf does not contain a RooRealSumPdf component")
+                raise RuntimeError("category pdf does not contain a RooRealSumPdf component")
             if len(target_pdf) > 1:
-                raise RuntimeError(f"expect only one RooRealSumPdf component from category pdf but {len(target_pdf)} found")
+                raise RuntimeError("expect only one RooRealSumPdf component from category pdf but {len(target_pdf)} found")
             target_pdf = target_pdf[0]
             if poi is None:
                 result[cat_name] = [i for i in pdf.getComponents()]
@@ -41,7 +42,7 @@ class RooAbsPdf(AbstractObject):
         return result
     
     @semistaticmethod
-    def get_values(self, pdf:"RooAbsPdf",
+    def get_values(self, pdf:"ROOT.RooAbsPdf",
                    observables:"ROOT.RooArgSet",
                    bin_centers:np.ndarray):
         import ROOT
@@ -55,7 +56,7 @@ class RooAbsPdf(AbstractObject):
         return values
     
     @semistaticmethod
-    def get_histogram(self, pdf:"RooAbsPdf",
+    def get_histogram(self, pdf:"ROOT.RooAbsPdf",
                       observables:"ROOT.RooArgSet",
                       histname:str='hist',
                       histtitle:Optional[str]=None,
@@ -75,7 +76,7 @@ class RooAbsPdf(AbstractObject):
         return roohist
     
     @semistaticmethod
-    def get_distribution(self, pdf:"RooAbsPdf",
+    def get_distribution(self, pdf:"ROOT.RooAbsPdf",
                          observables:"ROOT.RooArgSet", 
                          nbins:Optional[int]=None,
                          bin_range:Optional[Tuple[float]]=None,
@@ -115,7 +116,7 @@ class RooAbsPdf(AbstractObject):
         return result
     
     @semistaticmethod
-    def get_expected_events_over_range(self, pdf:"RooAbsPdf",
+    def get_expected_events_over_range(self, pdf:"ROOT.RooAbsPdf",
                                        observables:"ROOT.RooArgSet",
                                        range_lo:float,
                                        range_li:float,
@@ -127,7 +128,7 @@ class RooAbsPdf(AbstractObject):
         return expected_events
     
     @semistaticmethod
-    def get_expected_events_and_error_band_over_range(self, pdf:"RooAbsPdf",
+    def get_expected_events_and_error_band_over_range(self, pdf:"ROOT.RooAbsPdf",
                                                       observables:"ROOT.RooArgSet",
                                                       range_lo:float,
                                                       range_hi:float,
@@ -178,7 +179,7 @@ class RooAbsPdf(AbstractObject):
         return result
     
     @semistaticmethod
-    def get_asimov_dataset_sim_pdf(self, pdf:"RooSimultaneous",
+    def get_asimov_dataset_sim_pdf(self, pdf:"ROOT.RooSimultaneous",
                                    observables:"ROOT.RooArgSet",
                                    weight_name:Optional[str]="weight",
                                    dataset_name:Optional[str]="asimovData",
@@ -329,13 +330,12 @@ class RooAbsPdf(AbstractObject):
     
     @staticmethod
     def get_pdf_map(pdf_dict:Dict):
-        import ROOT
         from quickstats.interface.cppyy.basic_methods import get_std_object_map
         pdf_map = get_std_object_map(pdf_dict, 'RooAbsPdf')
         return pdf_map
     
     @semistaticmethod
-    def build_simultaneous_pdf(self, pdfs:Union["RooAbsPdf", List["RooAbsPdf"]],
+    def build_simultaneous_pdf(self, pdfs:Union["ROOT.RooAbsPdf", List["ROOT.RooAbsPdf"]],
                                pdf_name:str="simPdf",
                                cat_name:str="indexCat"):
         import ROOT

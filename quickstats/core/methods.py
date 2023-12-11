@@ -60,7 +60,7 @@ def get_root_version():
     try:
         root_config_cmd = ROOTChecker.get_root_config_cmd()
         root_version = ROOTChecker.get_installed_root_version(root_config_cmd)
-    except:
+    except Exception:
         root_version = ROOTVersion((0, 0, 0))
     return root_version
 
@@ -100,7 +100,7 @@ def add_macro(path:str, name:Optional[str]=None, copy_files:bool=True,
                 shutil.copytree(path, dest_path)
                 quickstats.stdout.info(f'INFO: Overwritten contents for the macro "{name}" from {path} to {dest_path}.')
             else:
-                quickstats.stdout.info(f'INFO: Overwrite cancelled.')
+                quickstats.stdout.info('INFO: Overwrite cancelled.')
         else:
             shutil.copytree(path, dest_path)
             quickstats.stdout.info(f'INFO: Copied contents for the macro "{name}" from {path} to {dest_path}.')
@@ -132,7 +132,7 @@ def remove_macro(name:str, remove_files:bool=True, force:bool=False):
             quickstats.stdout.info(f'INFO: Files for the macro "{name}" has been removed from {extension_path}.')
             shutil.rmtree(extension_path)
         else:
-            quickstats.stdout.info(f'INFO: Macro files removal cancelled.')
+            quickstats.stdout.info('INFO: Macro files removal cancelled.')
 
 def load_corelib():
     if not quickstats.corelib_loaded:

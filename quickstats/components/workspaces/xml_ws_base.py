@@ -84,7 +84,7 @@ class XMLWSBase(AbstractObject):
                 self.stdout.info(f'Loaded extension module "{extension}"')
             try:
                 cls = get_macro_TClass(extension)
-            except:
+            except Exception:
                 continue
             self.custom_classes[extension] = cls
     
@@ -145,7 +145,7 @@ class XMLWSBase(AbstractObject):
         elif ("[" in expr):
             object_type = WSObjectType.VARIABLE
             object_name = expr.split("[")[0]
-        elif (":" in expr) and not ("::" in expr):
+        elif (":" in expr) and ("::" not in expr):
             raise RuntimeError(f"syntax error for the expression `{expr}`: missing colon pair")
         else:
             object_type = WSObjectType.DEFINED

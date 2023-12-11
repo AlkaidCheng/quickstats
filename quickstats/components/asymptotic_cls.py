@@ -10,7 +10,6 @@ import ROOT
 from quickstats import semistaticmethod, cls_method_timer
 from quickstats.components import AnalysisObject
 from quickstats.utils.root_utils import load_macro
-from quickstats.utils import common_utils
 from quickstats.maths.numerics import pretty_value
 from quickstats.components.basics import WSArgument
 

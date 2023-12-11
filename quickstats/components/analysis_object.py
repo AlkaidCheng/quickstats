@@ -3,9 +3,9 @@ from typing import Optional, Union, List, Dict
 import ROOT
 
 from quickstats import AbstractObject
-from quickstats.components import ExtendedModel, ExtendedMinimizer
+from quickstats.components import ExtendedModel, ExtendedMinimizer, DiscreteNuisance
 from quickstats.components.basics import WSArgument
-from quickstats.utils.common_utils import get_class_that_defined_method, update_config_dict, combine_dict
+from quickstats.utils.common_utils import update_config_dict, combine_dict
 from quickstats.utils.roostats_utils import set_prior_pdf
 from quickstats.interface.root import RooArgSet, ModelConfig
 
@@ -216,7 +216,8 @@ class AnalysisObject(AbstractObject):
                 self.stdout.warning(f"Attemping to profile the parameter \"{param_name}\" which is a "
                                     f"POI defined in the workspace but not a POI used in this study. This "
                                     f"parameter will still be fixed during likelihood fit / limit setting. "
-                                    f"Please designate the parameter as a POI in this study if intended.", "red")
+                                    f"Please designate the parameter as a POI in this study if intended.",
+                                    "red")
         for fixed_param in fixed_parameters:
             if ana_pois.contains(fixed_param):
                 param_name = fixed_param.GetName()

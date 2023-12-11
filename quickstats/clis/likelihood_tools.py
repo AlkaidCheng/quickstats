@@ -86,6 +86,7 @@ def likelihood_fit(**kwargs):
     """
     Perform likelihood fit on a workspace
     """
+    from quickstats import stdout
     do_minos = kwargs.pop("minos")
     rebuild = kwargs.pop("rebuild")
     from quickstats.utils.string_utils import split_str
@@ -103,12 +104,12 @@ def likelihood_fit(**kwargs):
     if _kwargs['save_log']:
         from quickstats.concurrent.logging import standard_log
         log_path = os.path.splitext(_kwargs["outname"])[0] + ".log"
-        with standard_log(log_path) as logger:
+        with standard_log(log_path):
             analysis = AnalysisBase(**_init_kwargs)
             if _kwargs['export_as_np_pulls']:
                 analysis.minimizer.configure(hesse=True)
             fit_result = analysis.nll_fit(mode=3, do_minos=do_minos)
-        print(f"INFO: Saved fit log to `{log_path}`")
+        stdout.info(f"Saved fit log to `{log_path}`")
     else:
         analysis = AnalysisBase(**_init_kwargs)
         fit_result = analysis.nll_fit(mode=3, do_minos=do_minos)
@@ -139,18 +140,15 @@ def likelihood_fit(**kwargs):
             df[key]['combined']['error_postfit'] = df[key]['postfit']['error']
         output[key] = df[key]['combined'].to_dict("list")
         if _kwargs['display']:
-            print("{}:".format(key.title()))
-            print(df[key]['combined'])
-            print()
+            stdout.info(f"{key.title()}:\n{df[key]['combined']}\n\n")
     if _kwargs['save_result']:
-        import json
         with open(_kwargs["outname"], "w") as f:
             json.dump(output, f, indent=2)
-        print(f"INFO: Saved fit result to `{_kwargs['outname']}`")
+        stdout.info(f"Saved fit result to `{_kwargs['outname']}`")
     if _kwargs['export_as_np_pulls']:
         outdir = _kwargs['outdir']
         if not os.path.exists(outdir):
-            os.makedirs(outdir)
+            os.makedirs(outdir, exist_ok=True)
         nuis_df = df[key]['combined'].drop(['min', 'max', 'is_constant', 'error_prefit'], axis=1)
         nuis_df = nuis_df.rename(columns={"value_prefit":"nuis_nom", "name":"nuisance", 
                                           "value_postfit":"nuis_hat", "error_postfit":"nuis_hi"})
@@ -160,7 +158,6 @@ def likelihood_fit(**kwargs):
         constrained_np = [i.GetName() for i in analysis.model.get_constrained_nuisance_parameters()]
         nuis_df = nuis_df.loc[constrained_np].reset_index()
         nuis_data = nuis_df.to_dict('index')
-        import json
         for i in nuis_data:
             data = nuis_data[i]
             np_name = data['nuisance']

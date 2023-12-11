@@ -4,6 +4,7 @@ ClassImp(AsymptoticCLsTool)
     
 double AsymptoticCLsTool::getSigma(const double &mu, const double &mu_hat, const double &qmu)
 {
+    // Eq. 62
     double sigma;
     if (mu * direction_ < mu_hat)
         sigma = fabs(mu - mu_hat)/sqrt(qmu);
@@ -27,19 +28,18 @@ double AsymptoticCLsTool::findCrossing(const double &sigma_obs, const double &si
     
     while (fabs(mu_guess - mu_pre) > direction_ * mu_guess * precision_)
     {
-        double sigma_obs_extrap = sigma_obs;
-        double eps = 0;
-
         mu_pre = mu_guess;
 
         double qmu95 = getQmu95(sigma, mu_guess);
         double qmu;
         if (muhat < 0 && doTilde_)
-            qmu = (1. / (sigma_obs_extrap * sigma_obs_extrap)) * (mu_guess * mu_guess - 2 * mu_guess * muhat);
+            qmu = (1. / (sigma_obs * sigma_obs)) * (mu_guess * mu_guess - 2 * mu_guess * muhat);
         else
-            qmu = (1. / (sigma_obs_extrap * sigma_obs_extrap)) * ((mu_guess - muhat) * (mu_guess - muhat));
-
-        double dqmu_dmu = 2 * (mu_guess - muhat) / (sigma_obs_extrap * sigma_obs_extrap) - 2 * qmu * eps;
+            qmu = (1. / (sigma_obs * sigma_obs)) * ((mu_guess - muhat) * (mu_guess - muhat));
+        
+        //double eps = 0;
+        //double dqmu_dmu = 2 * (mu_guess - muhat) / (sigma_obs * sigma_obs) - 2 * qmu * eps;
+        double dqmu_dmu = 2 * (mu_guess - muhat) / (sigma_obs * sigma_obs);
 
         double corr = damping_factor * (qmu - qmu95) / dqmu_dmu;
         for (std::map<double, double>::iterator itr = guess_to_corr.begin(); itr != guess_to_corr.end(); itr++)
@@ -59,11 +59,11 @@ double AsymptoticCLsTool::findCrossing(const double &sigma_obs, const double &si
         guess_to_corr[mu_guess] = corr;
 
         mu_guess = mu_guess - corr;
+        std::cout<<"AsymptoticCLsTool: sigma_obs = "<<sigma_obs<<" sigma = "<<sigma<<" mu_guess = "<<mu_guess<<" qmu95 = "<<qmu95<<" qmu = "<<qmu<<" dqmu_dmu = "<<dqmu_dmu<<" damping = "<< damping_factor<<" corr = "<<corr<<std::endl;
         nrItr++;
         if (nrItr > 100)
         {
-            std::cout << "Infinite loop detected in findCrossing. Please intervene." << std::endl;
-            return 0;
+            throw std::runtime_error( "Infinite loop detected in findCrossing." );
         }
     }
     
@@ -72,18 +72,20 @@ double AsymptoticCLsTool::findCrossing(const double &sigma_obs, const double &si
 
 double AsymptoticCLsTool::calcPb(const double &qmu, const double &sigma, const double &mu)
 {
+    // Eq. 65
     double pb;
 
     if (qmu < mu * mu / (sigma * sigma) || !doTilde_)
-        pb = 1 - ROOT::Math::gaussian_cdf(fabs(mu / sigma) - sqrt(qmu));
+        pb = 1 - ROOT::Math::gaussian_cdf(fabs((mu - muExp_) / sigma) - sqrt(qmu));
     else
-        pb = 1 - ROOT::Math::gaussian_cdf((mu * mu / (sigma * sigma) - qmu) / (2 * fabs(mu / sigma)));
+        pb = 1 - ROOT::Math::gaussian_cdf(((mu * mu - 2 * mu * muExp_)/ (sigma * sigma) - qmu) / (2 * fabs(mu / sigma)));
     //std::cout<<"INFO: pb:"<<pb<<std::endl;
     return pb;
 }
 
 double AsymptoticCLsTool::calcPmu(const double &qmu, const double &sigma, const double &mu)
 {
+    // Eq. 66
     double pmu;
 
     if (qmu < mu * mu / (sigma * sigma) || !doTilde_)
@@ -96,6 +98,7 @@ double AsymptoticCLsTool::calcPmu(const double &qmu, const double &sigma, const 
 
 double AsymptoticCLsTool::calcCLs(const double &qmu_tilde, const double &sigma, const double &mu)
 {
+    // Page 19
     double pmu = calcPmu(qmu_tilde, sigma, mu);
     double pb = calcPb(qmu_tilde, sigma, mu);
     if (pb == 1) 

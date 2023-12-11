@@ -1,8 +1,6 @@
-from typing import Optional, Union, List, Dict
-import os
+from typing import Optional, List
 
 import numpy as np
-import pandas as pd
 
 from quickstats import semistaticmethod
 from quickstats.maths.statistics import get_sumw2

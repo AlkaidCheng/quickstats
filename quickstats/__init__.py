@@ -1,7 +1,9 @@
-from ._version import __version__
-
 import os
 import pathlib
+
+from quickstats.core import *
+from ._version import __version__
+
 """
 import ROOT
 ROOT.gROOT.SetBatch(True) 
@@ -22,8 +24,6 @@ resource_path = os.path.join(module_path, 'resources')
 MAX_WORKERS = 8
 
 corelib_loaded = False
-
-from quickstats.core import *
 
 stdout = AbstractObject.stdout
 

@@ -19,11 +19,11 @@ class RooProcAsNumpy(RooProcHybridAction):
         return cls(**kwargs)
     
     def _execute(self, rdf:"ROOT.RDataFrame", processor:"quickstats.RooProcessor", **params):
-        filename = kwargs['filename']
+        filename = params['filename']
         if processor.cache and is_valid_file(filename):
             processor.stdout.info(f"INFO: Cached output `{filename}`.")
             return rdf, processor
-        columns = kwargs.get('columns', None)
+        columns = params.get('columns', None)
         if columns is None:
             data = rdf.AsNumpy()
         else:

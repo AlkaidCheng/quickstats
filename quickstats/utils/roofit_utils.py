@@ -3,6 +3,8 @@ import re
 import uuid
 import fnmatch
 
+import numpy as np
+
 import ROOT
 
 from .string_utils import remove_whitespace, split_str
@@ -60,18 +62,19 @@ def variable_collection_to_dataframe(var_collection:Union[list, ROOT.RooArgSet],
 def construct_categorized_pdf_dataset(pdf:"ROOT.RooAbsPdf", dataset:"ROOT.RooDataSet", 
                                       workspace:"ROOT.RooWorkspace", label:str,
                                       category_name:str="adhocCat"):
+    from quickstats.interface.cppyy.basic_methods import get_std_object_map
     # make sure pdf is not already a simultaneous pdf
     assert pdf.ClassName() != "RooSimultaneous"
     cat = ROOT.RooCategory(category_name, category_name)
     cat.defineType(label)
     pdf_dict = {label: pdf}
-    pdf_map = ExtendedModel.get_object_map(pdf_dict, "RooAbsPdf")
+    pdf_map = get_std_object_map(pdf_dict, "RooAbsPdf")
     dataset_dict = {label: dataset}
-    dataset_map = ExtendedModel.get_object_map(data_dict, "RooDataSet")
+    dataset_map = get_std_object_map(dataset_dict, "RooDataSet")
     sim_pdf = ROOT.RooSimultaneous(pdf.GetName(), pdf.GetName(), pdf_map, cat)
     obs_and_weight = dataset.get()
     weight_var = workspace.var("weightVar")
-    if not weitht_var:
+    if not weight_var:
         raise RuntimeError("workspace does not contain the variable `weightVar`")
     obs_and_weight.add(weight_var)
     indexed_dataset = ROOT.RooDataSet(dataset.GetName(), dataset.GetName(), obs_and_weight, 
@@ -338,7 +341,7 @@ def recover_formula(formula:str):
     variables = variables_regex.findall(formula)
     if len(variables) != 1:
         raise RuntimeError("invalid RooFit factory expression")
-    variable_regex = re.compile(f"([a-zA-Z]\w*)")
+    variable_regex = re.compile("([a-zA-Z]\w*)")
     variables = variable_regex.findall(variables[0])
     recovered_formula = expression
     for i, variable in enumerate(variables):

@@ -706,7 +706,7 @@ class WSComparer(AbstractObject):
         self.data = {}
 
     def set_targets(self, ws_path_1:str, ws_path_2:str):
-        self.stdout.info(f"Initializing targets...")
+        self.stdout.info("Initializing targets...")
         with Timer() as t:
             self.model_1 = ExtendedModel(ws_path_1, data_name=None, verbosity="WARNING")
         self.stdout.info(f'Loaded workspace (left) from "{ws_path_1}". Time taken: {t.interval:.3f}s.')
@@ -920,7 +920,7 @@ class WSComparer(AbstractObject):
     def _process_dataset_data(self):
         item = WSItem.DATASET
         item_name = item.name.lower()
-        self.stdout.info(f'Processing dataset definitions...')
+        self.stdout.info('Processing dataset definitions...')
         if item_name not in self.data:
             self.stdout.warning("Dataset data not loaded. Skipping.")
             return None

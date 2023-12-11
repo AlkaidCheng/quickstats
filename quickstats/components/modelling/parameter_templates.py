@@ -1,6 +1,3 @@
-from typing import Optional, Dict, List
-import uuid
-
 import ROOT
 
 from .tree_data_source import TreeDataSource
@@ -13,7 +10,7 @@ def template_Gaussian(reference_data:TreeDataSource):
     hist_pos_max         = hist.GetBinCenter(hist_bin_pos_max)
     hist_pos_FWHM_low    = hist.GetBinCenter(hist.FindFirstBinAbove(0.5 * hist_max))
     hist_pos_FWHM_high   = hist.GetBinCenter(hist.FindLastBinAbove(0.5 * hist_max))
-    hist_sigma_effective = (hist_pos_FWHM_high - hist_pos_FWHM_low) / 2.355;
+    hist_sigma_effective = (hist_pos_FWHM_high - hist_pos_FWHM_low) / 2.355
     # free memory
     hist.Delete()
     parameters = {
@@ -30,7 +27,7 @@ def template_DSCB(reference_data:TreeDataSource):
     hist_pos_max         = hist.GetBinCenter(hist_bin_pos_max)
     hist_pos_FWHM_low    = hist.GetBinCenter(hist.FindFirstBinAbove(0.5 * hist_max))
     hist_pos_FWHM_high   = hist.GetBinCenter(hist.FindLastBinAbove(0.5 * hist_max))
-    hist_sigma_effective = (hist_pos_FWHM_high - hist_pos_FWHM_low) / 2.355;
+    hist_sigma_effective = (hist_pos_FWHM_high - hist_pos_FWHM_low) / 2.355
     # free memory
     hist.Delete()
     parameters = {
@@ -51,7 +48,7 @@ def template_Bukin(reference_data:TreeDataSource):
     hist_pos_max         = hist.GetBinCenter(hist_bin_pos_max)
     hist_pos_FWHM_low    = hist.GetBinCenter(hist.FindFirstBinAbove(0.5 * hist_max))
     hist_pos_FWHM_high   = hist.GetBinCenter(hist.FindLastBinAbove(0.5 * hist_max))
-    hist_sigma_effective = (hist_pos_FWHM_high - hist_pos_FWHM_low) / 2.355;    
+    hist_sigma_effective = (hist_pos_FWHM_high - hist_pos_FWHM_low) / 2.355
     parameters = {
         "Xp"  : ROOT.RooRealVar("Bukin_Xp", "peak position", hist_pos_max, hist_pos_FWHM_low, hist_pos_FWHM_high),
         "sigp": ROOT.RooRealVar("Bukin_sigp", "peak width as FWHM divided by 2*sqrt(2*log(2))=2.35",

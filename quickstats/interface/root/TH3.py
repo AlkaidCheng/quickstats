@@ -91,37 +91,37 @@ class TH3(TObject):
         return TArrayData.vec_to_array(c_vector)
 
     @staticmethod
-    def GetXBinCenterArray(h:"ROOT.TH2", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
-        return TH2.GetAxisBinCenterArray(h.GetXaxis(), dtype, underflow_bin, overflow_bin)
+    def GetXBinCenterArray(h:"ROOT.TH3", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
+        return TH3.GetAxisBinCenterArray(h.GetXaxis(), dtype, underflow_bin, overflow_bin)
     
     @staticmethod
-    def GetYBinCenterArray(h:"ROOT.TH2", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
-        return TH2.GetAxisBinCenterArray(h.GetYaxis(), dtype, underflow_bin, overflow_bin)
+    def GetYBinCenterArray(h:"ROOT.TH3", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
+        return TH3.GetAxisBinCenterArray(h.GetYaxis(), dtype, underflow_bin, overflow_bin)
     
     @staticmethod
-    def GetZBinCenterArray(h:"ROOT.TH2", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
-        return TH2.GetAxisBinCenterArray(h.GetZaxis(), dtype, underflow_bin, overflow_bin)
+    def GetZBinCenterArray(h:"ROOT.TH3", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
+        return TH3.GetAxisBinCenterArray(h.GetZaxis(), dtype, underflow_bin, overflow_bin)
     
     @staticmethod
-    def GetXBinWidthArray(h:"ROOT.TH2", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
-        return TH2.GetAxisBinWidthArray(h.GetXaxis(), dtype, underflow_bin, overflow_bin)
+    def GetXBinWidthArray(h:"ROOT.TH3", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
+        return TH3.GetAxisBinWidthArray(h.GetXaxis(), dtype, underflow_bin, overflow_bin)
     
     @staticmethod
-    def GetYBinWidthArray(h:"ROOT.TH2", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
-        return TH2.GetAxisBinWidthArray(h.GetYaxis(), dtype, underflow_bin, overflow_bin)
+    def GetYBinWidthArray(h:"ROOT.TH3", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
+        return TH3.GetAxisBinWidthArray(h.GetYaxis(), dtype, underflow_bin, overflow_bin)
     
     @staticmethod
-    def GetZBinWidthArray(h:"ROOT.TH2", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
-        return TH2.GetAxisBinWidthArray(h.GetZaxis(), dtype, underflow_bin, overflow_bin)
+    def GetZBinWidthArray(h:"ROOT.TH3", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
+        return TH3.GetAxisBinWidthArray(h.GetZaxis(), dtype, underflow_bin, overflow_bin)
 
     @staticmethod
-    def GetXBinLowEdgeArray(h:"ROOT.TH2", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        return TH2.GetAxisBinLowEdgeArray(h.GetXaxis(), dtype, underflow_bin, overflow_bin)
+    def GetXBinLowEdgeArray(h:"ROOT.TH3", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
+        return TH3.GetAxisBinLowEdgeArray(h.GetXaxis(), dtype, underflow_bin, overflow_bin)
     
     @staticmethod
-    def GetYBinLowEdgeArray(h:"ROOT.TH2", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        return TH2.GetAxisBinLowEdgeArray(h.GetYaxis(), dtype, underflow_bin, overflow_bin)
+    def GetYBinLowEdgeArray(h:"ROOT.TH3", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
+        return TH3.GetAxisBinLowEdgeArray(h.GetYaxis(), dtype, underflow_bin, overflow_bin)
     
     @staticmethod
-    def GetZBinLowEdgeArray(h:"ROOT.TH2", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        return TH2.GetAxisBinLowEdgeArray(h.GetZaxis(), dtype, underflow_bin, overflow_bin)
+    def GetZBinLowEdgeArray(h:"ROOT.TH3", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
+        return TH3.GetAxisBinLowEdgeArray(h.GetZaxis(), dtype, underflow_bin, overflow_bin)

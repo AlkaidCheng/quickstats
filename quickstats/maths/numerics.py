@@ -64,7 +64,7 @@ def df_array_swap(df, col1:str, col2:str, indices=None):
         
 def reorder_arrays(*arrays, descending:bool=True):
     if descending:
-        if not (arrays[0].dtype.type in [np.string_, np.str_]):
+        if (arrays[0].dtype.type not in [np.string_, np.str_]):
             indices = np.argsort(-arrays[0])
         else:
             indices = np.argsort(arrays[0])[::-1]
@@ -132,7 +132,7 @@ def get_proper_ranges(ranges:Union[List[float], List[List[float]]],
                       no_overlap:bool=True):
     try:
         ranges = np.array(ranges)
-    except:
+    except Exception:
         ranges = None
         
     if (ranges is None) or ranges.dtype == np.dtype('O'):
@@ -165,7 +165,7 @@ def get_proper_ranges(ranges:Union[List[float], List[List[float]]],
 def get_rmin_rmax(range:Tuple[float], require_finite:bool=True):
     try:
         rmin, rmax = range
-    except:
+    except Exception:
         raise RuntimeError('range must be convertible to a 2-tuple of the form (rmin, rmax)')
     if rmin > rmax:
         raise ValueError('max range must be larger than min range')

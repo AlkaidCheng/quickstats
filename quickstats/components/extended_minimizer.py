@@ -16,7 +16,6 @@ from quickstats import AbstractObject, Timer
 from quickstats.utils.string_utils import split_str
 from quickstats.utils.common_utils import combine_dict
 from quickstats.interface.root import RooArgSet
-from quickstats.interface.cppyy.vectorize import as_vector
 from .discrete_nuisance import DiscreteNuisance
 from .caching_nll_wrapper import CachingNLLWrapper
 
@@ -688,7 +687,8 @@ class ExtendedMinimizer(AbstractObject):
                 nll_params = self.nll.getParameters(0)
                 nll_params.remove(self.discrete_nuisance.multipdf_cats)
                 nll_params.snapshot(clean_snapshot)
-                min_nll = 10 + nll.getVal()
+                #??
+                #min_nll = 10 + nll.getVal()
                 self.multiple_minimize(mode=0, clean_snapshot=clean_snapshot, cascade=cascade)
                 if len(self.discrete_nuisance.multipdfs) > 1:
                     self.multiple_minimize(mode=1, clean_snapshot=clean_snapshot, cascade=cascade)
@@ -1027,7 +1027,7 @@ class ExtendedMinimizer(AbstractObject):
         ROOT.RooStats.RemoveConstantParameters(variables)
         
         # unconditional fit
-        buffer_scan_options = deepcopy(scan_options)
+        buffer_scan_options = self.scan_options.copy()
         
         buffer_scan_options['reuse_nll'] = 1
         
@@ -1038,15 +1038,15 @@ class ExtendedMinimizer(AbstractObject):
         
         ## these lines should be improved
         buffer_scan_options.pop('reuse_nll')
-        scan_options.clear()
-        scan_options.update(buffer_scan_options)
+        self.scan_options.clear()
+        self.scan_options.update(buffer_scan_options)
         
         # perform the scan
         delta_x = (hi - lo)/n_bins
         for i in range(n_bins):
             variables.__assign__(snapshot)
             var.setVal(lo + i * delta_x)
-            val.setConstant(1)
+            var.setConstant(1)
             
             buffer_scan_options['reuse_nll'] = 1
             
@@ -1055,8 +1055,8 @@ class ExtendedMinimizer(AbstractObject):
             
             ## these lines should be improved
             buffer_scan_options.pop('reuse_nll')
-            scan_options.clear()
-            scan_options.update(buffer_scan_options)
+            self.scan_options.clear()
+            self.scan_options.update(buffer_scan_options)
             
             var.setConstant(0)
         variables.__assign__(snapshot)
@@ -1121,7 +1121,7 @@ class ExtendedMinimizer(AbstractObject):
             tmpY = g.Eval(tmpX, 0)
             x_interpolated_coarse.append(tmpX)
             y_interpolated_coarse.append(tmpY)
-            tempX += stepsize_coarse
+            tmpX += stepsize_coarse
             
         x_interpolated_coarse = np.array(x_interpolated_coarse, dtype=float)
         y_interpolated_coarse = np.array(y_interpolated_coarse, dtype=float)
@@ -1141,7 +1141,7 @@ class ExtendedMinimizer(AbstractObject):
                 tmpY = g.Eval(tmpX, 0, "S")
             x_interpolated.append(tmpX)
             y_interpolated.append(tmpY)
-            tempX += stepsize
+            tmpX += stepsize
             
         x_interpolated = np.array(x_interpolated, dtype=float)
         y_interpolated = np.array(y_interpolated, dtype=float)

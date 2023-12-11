@@ -13,13 +13,15 @@ class AsymptoticCLsTool {
 private:
     double targetCLs_;
     double precision_;
+    double muExp_;
     bool doTilde_;
     int direction_;
     
     ClassDef(AsymptoticCLsTool, 1)
 public:
-    AsymptoticCLsTool(const double &targetCLs, const double &precision = 0.005, const bool &doTilde = true) :
-        targetCLs_(targetCLs), precision_(precision), doTilde_(doTilde), direction_(1) {}
+    AsymptoticCLsTool(const double &targetCLs, const double &precision = 0.005, const bool &doTilde = true,
+                      const double &muExp=0.) :
+        targetCLs_(targetCLs), precision_(precision), doTilde_(doTilde), direction_(1), muExp_(muExp) {}
     
     double calcCLs(const double &qmu_tilde, const double &sigma, const double &mu);
     double calcDerCLs(const double &qmu, const double &sigma, const double &mu);

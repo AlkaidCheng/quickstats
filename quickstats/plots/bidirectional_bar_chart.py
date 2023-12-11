@@ -256,10 +256,10 @@ class BidirectionalBarChart(AbstractPlot):
                                   loc=leg_config['loc'], frameon=False,
                                   fontsize=leg_config['fontsize'])
         if len(target_labels) == 2:
-            primary_styles = {k:v for k,v in self.config[f'primary_up'].items() \
+            primary_styles = {k:v for k,v in self.config['primary_up'].items() \
                               if 'color' not in k and 'fill' not in k}
             primary_styles['color'] = 'k'
-            secondary_styles = {k:v for k,v in self.config[f'secondary_up'].items() \
+            secondary_styles = {k:v for k,v in self.config['secondary_up'].items() \
                               if 'color' not in k and 'fill' not in k}
             secondary_styles['color'] = 'k'
             target_handles = [lines.Line2D([0], [0], **primary_styles),

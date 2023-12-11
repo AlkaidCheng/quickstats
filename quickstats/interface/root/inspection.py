@@ -132,5 +132,6 @@ class ROOTChecker:
     
     @staticmethod
     def has_feature(feature:str, root_config:str='root-config'):
+        root_config_cmd = ROOTChecker.get_root_config_cmd()
         has_feature = get_subprocess_output([root_config_cmd, '--has-{0}'.format(feature)])
         return has_feature == 'yes'

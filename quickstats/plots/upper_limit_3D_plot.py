@@ -134,7 +134,7 @@ class UpperLimit3DPlot(AbstractPlot):
                 return (paths[out].vertices, paths[inn].vertices)
             else:
                 return (np.concatenate([i.vertices for i in paths]),)
-        except:
+        except Exception:
             return (np.concatenate([i.vertices for i in paths]),)
 
     def plot_bands(self, ax, cp, labels, cp_obs=None):

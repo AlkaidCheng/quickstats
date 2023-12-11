@@ -117,7 +117,7 @@ def merge_toy_results(results:List[Union[RS.HypoTestInverterResult,
     for result in hypotest_results:
         try:
             mu = float(result.GetName().split('_')[-1])
-        except:
+        except Exception:
             raise RuntimeError("failed to extract mu value from HypoTestResult name "
                                "(expect <poi_name>_<mu_value>)")
         if mu not in temp_results:
@@ -232,7 +232,7 @@ def set_prior_pdf(ws: "ROOT.RooWorkspace",
         return
     try:
         prior_type = PriorPdfType.parse(prior_type)
-    except:
+    except Exception:
         pass
     if prior_type == PriorPdfType.NONE:
         return

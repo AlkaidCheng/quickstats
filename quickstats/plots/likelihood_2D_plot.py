@@ -146,8 +146,8 @@ class Likelihood2DPlot(AbstractPlot):
                               label=self.config['polygon_label'])
             ax.add_patch(polygon)
             if 'shade' not in self.legend_data:
-                self.update_legend_handles({f'shade': polygon})
-                self.legend_order.append(f'shade')
+                self.update_legend_handles({'shade': polygon})
+                self.legend_order.append('shade')
 
     def draw_single_data(self, ax, data: pd.DataFrame,
                          xattrib: str, yattrib: str,
@@ -357,7 +357,7 @@ class Likelihood2DPlot(AbstractPlot):
             sm_x, sm_y = self.config['sm_values']
             transform = create_transform(transform_x="data", transform_y="axis")
             ax.vlines(sm_x, ymin=0, ymax=1, zorder=0, transform=transform,
-                      **sm_line_styles)
+                      **self.config['sm_line_styles'])
             transform = create_transform(transform_x="axis", transform_y="data")
             ax.hlines(sm_y, xmin=0, xmax=1, zorder=0, transform=transform,
                       **self.config['sm_line_styles'])

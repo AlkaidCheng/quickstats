@@ -171,7 +171,7 @@ class RooRealVar:
         return cppyy.gbl.RFUtils.ParameterCloseToMin(obj, threshold)
 
     @staticmethod
-    def close_to_min(obj:"ROOT.RooRealVar", threshold:float=0.1):
+    def close_to_max(obj:"ROOT.RooRealVar", threshold:float=0.1):
         return cppyy.gbl.RFUtils.ParameterCloseToMax(obj, threshold)
     
     @staticmethod

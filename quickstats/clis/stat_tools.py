@@ -1,5 +1,3 @@
-import os
-import json
 import click
 
 from .core import cli
@@ -65,7 +63,7 @@ def generate_standard_asimov(**kwargs):
     asimov_types = kwargs.pop('asimov_types')
     try:
         asimov_types = split_str(asimov_types, sep=",", cast=int)
-    except:
+    except Exception:
         asimov_types = split_str(asimov_types, sep=",")
     fix_param = kwargs.pop('fix_param')
     profile_param = kwargs.pop('profile_param')

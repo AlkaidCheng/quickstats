@@ -201,7 +201,7 @@ class BaseSystematics(ConfigurableObject):
                 selection = category_selection[category]
                 cat_df_nom[category] = df_nom.query(selection).set_index(self.config['index']).sort_index()
             if n_toys is not None:
-                self.stdout.info(f'Evaluating bootstrap weights for the nominal sample')
+                self.stdout.info('Evaluating bootstrap weights for the nominal sample')
                 for category in categories:
                     toy_weights_nom[category] = self.get_nom_toy_weights(cat_df_nom[category], n_toys)
             for syst_theme in syst_themes:
@@ -436,7 +436,7 @@ class BaseSystematics(ConfigurableObject):
                 continue
             index_components[index] = list(grouped[index].keys())
         if not index_components:
-            raise RunError('nothing to merge')
+            raise RuntimeError('nothing to merge')
         merge_indices = list(index_components.keys())
         n_index = len(merge_indices)
         combinations = list(itertools.product(*index_components.values()))

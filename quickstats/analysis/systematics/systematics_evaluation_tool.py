@@ -1,6 +1,5 @@
 from typing import List, Union ,Optional, Dict
 import os
-import re
 import json
 from functools import partial
 
@@ -86,6 +85,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
         self._eval_config = self.SampleConfigCls(config_source).config
 
     def setup_root_env(self):
+        import ROOT
         ROOT.TH1.SetDefaultSumw2(1)
         if not self.stdout.verbosity < 'INFO':
             ROOT.RooMsgService.instance().setGlobalKillBelow(ROOT.RooFit.INFO)
@@ -99,7 +99,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
         self.norm_syst_tool = NormalizationSystematics()
     
     def setup_shape_syst_tool(self):
-        self.shape_syst_module = ShapeSystematics()
+        self.shape_syst_module = GaussianShapeSystematics()
 
     def get_validated_syst_themes(self, syst_themes:Optional[List[str]]=None):
         if syst_themes is None:
@@ -128,11 +128,11 @@ class SystematicsEvaluationTool(ConfigurableObject):
                                    syst_themes:Optional[List[str]]=None):
         input_paths = self.get_selected_paths(samples=samples, syst_themes=syst_themes)
         executor = self.norm_syst_module.get_systematics_from_root_file
-        for process in tree_paths:
+        for process in input_paths:
             categories = self.get_categories(process)
-            for syst_theme in tree_paths[process]:
+            for syst_theme in input_paths[process]:
                 syst_list = self.systematics_by_theme[syst_theme]
-                filename = tree_paths[process][syst_theme]
+                filename = input_paths[process][syst_theme]
                 executor(filename, categories, syst_list, process, append=True)
                 
     def create_bootstrap_trees(self, cache:Optional[bool]=None):

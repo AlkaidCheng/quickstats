@@ -108,7 +108,7 @@ class PValueToys():
                             print(f'INFO: Cached batch toy results from "{path}"')
                             results += result
                             cached_indices.append(i)
-                        except:
+                        except Exception:
                             pass
 
             batches       = np.delete(batches, cached_indices)

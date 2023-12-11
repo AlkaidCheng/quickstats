@@ -638,7 +638,7 @@ class XMLWSBuilder(XMLWSBase):
         poi_names = self.get_poi_names()
         correlated_terms.extend(poi_names)
         # correlate nuisance parameters
-        nuis_names = [np.GetName() for np in nuis]
+        nuis_names = [nuis_.GetName() for nuis_ in nuis]
         correlated_terms.extend(nuis_names)
         # correlate observable
         observable_name = cat_config['observable']['name']
@@ -761,7 +761,7 @@ class XMLWSBuilder(XMLWSBase):
         elif ("[" in expr):
             object_type = "variable"
             object_name = expr.split("[")[0]
-        elif (":" in expr) and not ("::" in expr):
+        elif (":" in expr) and ("::" not in expr):
             raise RuntimeError(f"syntax error for the expression `{expr}`: missing colon pair")
         else:
             object_type = "defined"

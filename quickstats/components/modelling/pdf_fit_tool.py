@@ -1,4 +1,4 @@
-from typing import List, Optional, Union, Dict, Callable, Tuple
+from typing import List, Optional, Dict
 
 import ROOT
 
@@ -95,10 +95,10 @@ class PdfFitTool(AbstractObject):
         data_name  = self.data.GetName()
         obs_name   = observable.GetName()
         
-        self.stdout.info(f"Begin model fitting...")
-        self.stdout.info(f"      Model : ".rjust(20) + f"{model_name}", bare=True)
-        self.stdout.info(f"    Dataset : ".rjust(20) + f"{data_name}", bare=True)
-        self.stdout.info(f" Observable : ".rjust(20) + f"{obs_name}", bare=True)
+        self.stdout.info("Begin model fitting...")
+        self.stdout.info("      Model : ".rjust(20) + f"{model_name}", bare=True)
+        self.stdout.info("    Dataset : ".rjust(20) + f"{data_name}", bare=True)
+        self.stdout.info(" Observable : ".rjust(20) + f"{obs_name}", bare=True)
         
         fit_args = [ROOT.RooFit.Range("fitRange"), ROOT.RooFit.PrintLevel(print_level),
                     ROOT.RooFit.Minos(minos), ROOT.RooFit.Hesse(hesse),

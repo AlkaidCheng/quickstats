@@ -666,6 +666,48 @@ class XMLWSModifier(XMLWSBase):
     def rename_variables(self, old_mc:ROOT.RooStats.ModelConfig, new_ws:ROOT.RooWorkspace, rename_map:Dict):
         old_var_expr = ",".join(list(rename_map.keys()))
         new_var_expr = ",".join(list(rename_map.values()))
+        
+        # In case the variable exist in RooFormulaVar
+        tmp_ws = ROOT.RooWorkspace("tmp", "tmp")
+        tested_vars = []
+        # Any smarter way to do this without temparory?
+        getattr(tmp_ws, "import")(old_mc.GetPdf(),
+                                  ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr),
+                                  ROOT.RooFit.RecycleConflictNodes())
+        iter = tmp_ws.componentIterator()
+        obj = iter.Next()
+        while obj:
+            if isinstance(obj, ROOT.RooFormulaVar):
+                formula = obj.expression()
+                formula_bak = formula
+                actual_vars = obj.dependents()
+                for old_name, new_name in rename_map.items():
+                    formula = formula.replace(old_name, new_name)
+
+                # Sometimes the input variables will be a function of other variables
+                for actual_var in actual_vars:
+                    if actual_var in tested_vars: continue
+                    tested_vars.append(actual_var)
+                    if isinstance(actual_var, ROOT.RooAddition):
+                        component_list = actual_var.getComponents()
+                        add_iter = component_list.createIterator()
+                        add_component = add_iter.Next()
+                        while add_component:
+                            if isinstance(add_component, ROOT.RooFormulaVar):
+                                add_formula = add_component.expression()
+                                add_actual_vars = add_component.dependents()
+                                for old_name, new_name in rename_map.items():
+                                    add_formula = add_formula.replace(old_name, new_name)
+                                add_new_formula_var = ROOT.RooFormulaVar(add_component.GetName(), add_component.GetTitle(), add_formula, add_actual_vars)
+                                getattr(new_ws, "import")(add_new_formula_var, ROOT.RooFit.RecycleConflictNodes())
+                            add_component = add_iter.Next()
+                
+                # Update the formula only if there is any change
+                if formula!=formula_bak:
+                    new_formula_var = ROOT.RooFormulaVar(obj.GetName(), obj.GetTitle(), formula, actual_vars)
+                    getattr(new_ws, "import")(new_formula_var, ROOT.RooFit.RecycleConflictNodes())
+            obj = iter.Next()
+
         getattr(new_ws, "import")(old_mc.GetPdf(),
                                   ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr),
                                   ROOT.RooFit.RecycleConflictNodes())

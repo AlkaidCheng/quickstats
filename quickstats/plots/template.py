@@ -233,9 +233,9 @@ def parse_analysis_label_options(options:Optional[Dict]=None):
         template_options = ANALYSIS_OPTIONS.get(options, None)
         if template_options is None:
             raise ValueError(f"template analysis label options `{options}` not found")
-        options = combine_dict(default_options, template_options)
+        options = combine_dict(options, template_options)
     else:
-        options = combine_dict(default_options, options)
+        options = combine_dict(options)
     return options
 
 def ratio_frames(height_ratios:Tuple[int]=(3, 1), hspace:float=0.07,

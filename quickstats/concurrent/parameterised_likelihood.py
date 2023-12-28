@@ -233,6 +233,6 @@ class ParameterisedLikelihood(ParameterisedRunner):
             poi_name = poi_names[0]
             data['mu'] = [v for v in data[poi_name]]
         outdir  = self.attributes['outdir']
-        outname = self.attributes['outname'].format(poi_names="_".join(poi_names))
+        outname = self.attributes['outname'].format(param_names="_".join(poi_names))
         outpath = os.path.join(outdir, outname.format(poi_name=poi_name))
         save_as_json(data, outpath)

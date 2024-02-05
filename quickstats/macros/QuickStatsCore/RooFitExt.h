@@ -15,7 +15,6 @@
 #include "RooProdPdf.h"
 #include "RooProduct.h"
 #include "RooDataSet.h"
-#include "RooFormula.h"
 #include "RooFormulaVar.h"
 #include "RooPrintable.h"
 #include "RooListProxy.h"
@@ -64,7 +63,6 @@ namespace RooFitExt{
                            const std::vector<std::string>constrPdfClsList=kConstrPdfClsList,
                            int recursion_count=0, const int& recursion_limit=50,
                            const bool &stripDisconnected=false);
-    std::string getReconstructedFormulaStr(const RooFormula &formula);
     std::string getFunctionStrRepr(RooFormulaVar &formula_var);
     std::string getFunctionStrRepr(RooProduct &product_func);
     std::string getCorrectPrintArgs(RooHistFunc& arg);

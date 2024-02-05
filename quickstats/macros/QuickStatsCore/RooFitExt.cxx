@@ -91,9 +91,15 @@ namespace RooFitExt{
         }
     }
     
-    std::string getReconstructedFormulaStr(const RooFormula &formula) {
-        std::string formula_str = formula.formulaString();
-        const RooArgSet dependents = formula.actualDependents();
+    std::string formatFunctionStr(const std::string class_name, const std::string name, 
+                                  const std::string formula_str){
+        std::string ret = class_name + "::" + name + "[ " + formula_str + " ]";
+        return ret;
+    }
+    std::string getFunctionStrRepr(RooFormulaVar &formula_var){
+        // 
+        std::string formula_str = formula_var.expression();
+        const RooArgSet dependents = formula_var.dependents();
         for (unsigned int i = 0; i < dependents.size(); ++i) {
             const auto& var = dependents[i];
             std::stringstream regexStr;
@@ -102,16 +108,6 @@ namespace RooFitExt{
             std::string replacement = var->GetName();
             formula_str = std::regex_replace(formula_str, regex, replacement);
         }
-      return formula_str;
-    }
-    std::string formatFunctionStr(const std::string class_name, const std::string name, 
-                                  const std::string formula_str){
-        std::string ret = class_name + "::" + name + "[ " + formula_str + " ]";
-        return ret;
-    }
-    std::string getFunctionStrRepr(RooFormulaVar &formula_var){
-        // 
-        const std::string formula_str = getReconstructedFormulaStr(formula_var.formula());
         std::string ret = formatFunctionStr(formula_var.ClassName(), formula_var.GetName(), formula_str );
         return ret;
     }
@@ -131,8 +127,8 @@ namespace RooFitExt{
     
     std::string getCorrectPrintArgs(RooFormulaVar& arg){
         std::string dependent_str = "";
-        std::string formula_str = arg.formula().formulaString();
-        const RooArgSet dependents = arg.formula().actualDependents();
+        std::string formula_str = arg.expression();
+        const RooArgSet dependents = arg.dependents();
         unsigned int n_dependent = dependents.size();
         for (unsigned int i = 0; i < n_dependent; ++i) {
             const auto& var = dependents[i];

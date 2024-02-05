@@ -270,6 +270,48 @@ class XMLWSModifier(XMLWSBase):
         if len(self.actions['rename']['model_config']) > 1:
             raise RuntimeError("model config is renamed more than once")
     
+    def correcct_formula(self,ws_orig, ws_tmp, rename_map):
+        old_var_expr = ",".join(list(rename_map.keys()))
+        new_var_expr = ",".join(list(rename_map.values()))
+        tested_vars = []
+        iter = ws_orig.componentIterator()
+        obj = iter.Next()
+        while obj:
+            if isinstance(obj, ROOT.RooFormulaVar):
+                formula = obj.expression()
+                formula_bak = formula
+                actual_vars = obj.dependents()
+                for ivar,var in enumerate(actual_vars):
+                    formula = formula.replace(var.GetName(), f'@{ivar}')
+                    formula = formula.replace(f'x[{ivar}]', f'@{ivar}')
+
+                # Sometimes the input variables will be a function of other variables
+                for actual_var in actual_vars:
+                    if actual_var in tested_vars: continue
+                    tested_vars.append(actual_var)
+                    if isinstance(actual_var, ROOT.RooAddition):
+                        component_list = actual_var.getComponents()
+                        add_iter = component_list.createIterator()
+                        add_component = add_iter.Next()
+                        while add_component:
+                            if isinstance(add_component, ROOT.RooFormulaVar):
+                                add_formula = add_component.expression()
+                                add_formula_bak = add_formula
+                                add_actual_vars = add_component.dependents()
+                                for add_ivar,add_var in enumerate(add_actual_vars):
+                                    add_formula = add_formula.replace(add_var.GetName(), f'@{add_ivar}')
+                                    add_formula = add_formula.replace(f'x[{add_ivar}]', f'@{add_ivar}')
+                                if add_formula!=add_formula_bak:
+                                    add_new_formula_var = ROOT.RooFormulaVar(add_component.GetName(), add_component.GetTitle(), add_formula, add_actual_vars)
+                                    getattr(ws_tmp, "import")(add_new_formula_var, ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr), ROOT.RooFit.RecycleConflictNodes())
+                            add_component = add_iter.Next()
+                
+                # Update the formula only if there is any change
+                if formula!=formula_bak:
+                    new_formula_var = ROOT.RooFormulaVar(obj.GetName(), obj.GetTitle(), formula, actual_vars)
+                    getattr(ws_tmp, "import")(new_formula_var, ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr), ROOT.RooFit.RecycleConflictNodes())
+            obj = iter.Next()
+    
     def create_modified_workspace(self, infile:Optional[str]=None, outfile:Optional[str]=None,
                                   import_class_code:bool=True, recreate:bool=True):
         with Timer() as t:
@@ -316,6 +358,10 @@ class XMLWSModifier(XMLWSBase):
             self.stdout.info(title_str, bare=True)
             rename_map = self.get_rename_map(ws_orig, ws_tmp)
             actual_rename_map = self.get_actual_rename_map(rename_map, ws_orig, ws_tmp)
+
+            # In case the variable exist in RooFormulaVar
+            self.correcct_formula(ws_orig, ws_tmp, rename_map)
+
             self.rename_variables(mc_orig, ws_tmp, rename_map)
             if not rename_map:
                 self.stdout.info("No variables are renamed.")
@@ -611,7 +657,7 @@ class XMLWSModifier(XMLWSBase):
                 self.stdout.warning(f"The nuisance parameter {nuis_name} no longer exists in "
                                     "the new workspace. It will be removed from the new ModelConfig.")
                 continue
-            if nuis.isConstant():
+            if nuis.isConstant() and nuis not in pois:
                 self.stdout.warning(f"The nuisace parameter {nuis_name} is initialized as a constant. "
                                     "It will be floated in the new workspace.")
                 nuis.setConstant(False)

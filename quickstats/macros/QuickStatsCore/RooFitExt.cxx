@@ -149,8 +149,13 @@ namespace RooFitExt{
     
     std::string getCorrectPrintArgs(RooFormulaVar& arg){
         std::string dependent_str = "";
-        std::string formula_str = arg.expression();
-        const RooArgSet dependents = arg.dependents();
+        #if ROOT_VERSION_CODE < ROOT_VERSION(6,29,02)
+            std::string formula_str = arg.formula().formulaString();
+            const RooArgSet dependents = arg.formula().actualDependents();
+        #else
+            std::string formula_str = arg.expression();
+            const RooArgSet dependents = arg.dependents();
+        #endif
         unsigned int n_dependent = dependents.size();
         for (unsigned int i = 0; i < n_dependent; ++i) {
             const auto& var = dependents[i];

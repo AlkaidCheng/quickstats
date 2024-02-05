@@ -270,6 +270,21 @@ class XMLWSModifier(XMLWSBase):
         if len(self.actions['rename']['model_config']) > 1:
             raise RuntimeError("model config is renamed more than once")
     
+    def correct_formula_once(self,formulaVar):
+        print(quickstats.root_version)
+        if (quickstats.root_version < (6, 26, 0)):
+            formula = formulaVar.formula().formulaString()
+            actual_vars = formulaVar.formula().actualDependents()
+        else:
+            formula = formulaVar.expression()
+            actual_vars = formulaVar.dependents()
+        formula_bak = formula
+        for ivar,var in enumerate(actual_vars):
+            formula = formula.replace(var.GetName(), f'@{ivar}')
+            formula = formula.replace(f'x[{ivar}]', f'@{ivar}')
+        update_formula = (formula!=formula_bak)
+        return formula, update_formula, actual_vars
+    
     def correct_formula(self,ws_orig, ws_tmp, rename_map):
         old_var_expr = ",".join(list(rename_map.keys()))
         new_var_expr = ",".join(list(rename_map.values()))
@@ -278,13 +293,7 @@ class XMLWSModifier(XMLWSBase):
         obj = iter.Next()
         while obj:
             if isinstance(obj, ROOT.RooFormulaVar):
-                formula = obj.expression()
-                formula_bak = formula
-                actual_vars = obj.dependents()
-                for ivar,var in enumerate(actual_vars):
-                    formula = formula.replace(var.GetName(), f'@{ivar}')
-                    formula = formula.replace(f'x[{ivar}]', f'@{ivar}')
-
+                formula, update_formula, actual_vars = self.correct_formula_once(obj)
                 # Sometimes the input variables will be a function of other variables
                 for actual_var in actual_vars:
                     if actual_var in tested_vars: continue
@@ -295,19 +304,14 @@ class XMLWSModifier(XMLWSBase):
                         add_component = add_iter.Next()
                         while add_component:
                             if isinstance(add_component, ROOT.RooFormulaVar):
-                                add_formula = add_component.expression()
-                                add_formula_bak = add_formula
-                                add_actual_vars = add_component.dependents()
-                                for add_ivar,add_var in enumerate(add_actual_vars):
-                                    add_formula = add_formula.replace(add_var.GetName(), f'@{add_ivar}')
-                                    add_formula = add_formula.replace(f'x[{add_ivar}]', f'@{add_ivar}')
-                                if add_formula!=add_formula_bak:
+                                add_formula, add_update_formula, add_actual_vars = self.correct_formula_once(add_component)
+                                if add_update_formula:
                                     add_new_formula_var = ROOT.RooFormulaVar(add_component.GetName(), add_component.GetTitle(), add_formula, add_actual_vars)
                                     getattr(ws_tmp, "import")(add_new_formula_var, ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr), ROOT.RooFit.RecycleConflictNodes())
                             add_component = add_iter.Next()
                 
                 # Update the formula only if there is any change
-                if formula!=formula_bak:
+                if update_formula:
                     new_formula_var = ROOT.RooFormulaVar(obj.GetName(), obj.GetTitle(), formula, actual_vars)
                     getattr(ws_tmp, "import")(new_formula_var, ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr), ROOT.RooFit.RecycleConflictNodes())
             obj = iter.Next()

@@ -96,43 +96,26 @@ namespace RooFitExt{
         std::string ret = class_name + "::" + name + "[ " + formula_str + " ]";
         return ret;
     }
-    #if ROOT_VERSION_CODE < ROOT_VERSION(6,29,02)
-        std::string getReconstructedFormulaStr(const RooFormula &formula) {
-            std::string formula_str = formula.formulaString();
-            const RooArgSet dependents = formula.actualDependents();
-            for (unsigned int i = 0; i < dependents.size(); ++i) {
-                const auto& var = dependents[i];
-                std::stringstream regexStr;
-                regexStr << "x\\[" << i << "\\]|@" << i;
-                std::regex regex(regexStr.str());
-                std::string replacement = var->GetName();
-                formula_str = std::regex_replace(formula_str, regex, replacement);
-            }
-        return formula_str;
-        }
-        std::string getFunctionStrRepr(RooFormulaVar &formula_var){
-            // 
-            const std::string formula_str = getReconstructedFormulaStr(formula_var.formula());
-            std::string ret = formatFunctionStr(formula_var.ClassName(), formula_var.GetName(), formula_str );
-            return ret;
-        }
-    #else
-        std::string getFunctionStrRepr(RooFormulaVar &formula_var){
-            // 
+    std::string getFunctionStrRepr(RooFormulaVar &formula_var){
+        // 
+        #if ROOT_VERSION_CODE < ROOT_VERSION(6,26,00)
+            std::string formula_str = formula_var.formula().formulaString();
+            const RooArgSet dependents = formula_var.formula().actualDependents();
+        #else
             std::string formula_str = formula_var.expression();
             const RooArgSet dependents = formula_var.dependents();
-            for (unsigned int i = 0; i < dependents.size(); ++i) {
-                const auto& var = dependents[i];
-                std::stringstream regexStr;
-                regexStr << "x\\[" << i << "\\]|@" << i;
-                std::regex regex(regexStr.str());
-                std::string replacement = var->GetName();
-                formula_str = std::regex_replace(formula_str, regex, replacement);
-            }
-            std::string ret = formatFunctionStr(formula_var.ClassName(), formula_var.GetName(), formula_str );
-            return ret;
+        #endif
+        for (unsigned int i = 0; i < dependents.size(); ++i) {
+            const auto& var = dependents[i];
+            std::stringstream regexStr;
+            regexStr << "x\\[" << i << "\\]|@" << i;
+            std::regex regex(regexStr.str());
+            std::string replacement = var->GetName();
+            formula_str = std::regex_replace(formula_str, regex, replacement);
         }
-    #endif
+        std::string ret = formatFunctionStr(formula_var.ClassName(), formula_var.GetName(), formula_str );
+        return ret;
+    }
     std::string getFunctionStrRepr(RooProduct &product_func){
         const RooArgList components = product_func.components();
         std::string formula_str = "";
@@ -149,7 +132,7 @@ namespace RooFitExt{
     
     std::string getCorrectPrintArgs(RooFormulaVar& arg){
         std::string dependent_str = "";
-        #if ROOT_VERSION_CODE < ROOT_VERSION(6,29,02)
+        #if ROOT_VERSION_CODE < ROOT_VERSION(6,26,00)
             std::string formula_str = arg.formula().formulaString();
             const RooArgSet dependents = arg.formula().actualDependents();
         #else

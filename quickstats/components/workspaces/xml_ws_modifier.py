@@ -270,7 +270,7 @@ class XMLWSModifier(XMLWSBase):
         if len(self.actions['rename']['model_config']) > 1:
             raise RuntimeError("model config is renamed more than once")
     
-    def correcct_formula(self,ws_orig, ws_tmp, rename_map):
+    def correct_formula(self,ws_orig, ws_tmp, rename_map):
         old_var_expr = ",".join(list(rename_map.keys()))
         new_var_expr = ",".join(list(rename_map.values()))
         tested_vars = []
@@ -360,7 +360,7 @@ class XMLWSModifier(XMLWSBase):
             actual_rename_map = self.get_actual_rename_map(rename_map, ws_orig, ws_tmp)
 
             # In case the variable exist in RooFormulaVar
-            self.correcct_formula(ws_orig, ws_tmp, rename_map)
+            self.correct_formula(ws_orig, ws_tmp, rename_map)
 
             self.rename_variables(mc_orig, ws_tmp, rename_map)
             if not rename_map:

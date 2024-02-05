@@ -78,14 +78,14 @@ def calculate_chi2(data_obs, data_exp, error_obs=None, threshold:float=3, epsilo
                 nll_sat -= nll_sat_last
                 obs_aggregate = np.sum(data_obs[bin_last:])
                 exp_aggregate = np.sum(data_exp[bin_last:])
-                nll += -1 * calculate_nll(obs_aggregate, exp_aggregate)
+                nll += -1 * self.calculate_nll(obs_aggregate, exp_aggregate)
                 # saturated
-                nll_sat += -1 * calculate_nll(obs_aggregate, obs_aggregate)
+                nll_sat += -1 * self.calculate_nll(obs_aggregate, obs_aggregate)
                 if nbin_nll == 0:
                     nbin_nll += 1
         else:
-            nll_last = -1 * calculate_nll(obs_aggregate, exp_aggregate)
-            nll_sat_last = -1 * calculate_nll(obs_aggregate, obs_aggregate)
+            nll_last = -1 * self.calculate_nll(obs_aggregate, exp_aggregate)
+            nll_sat_last = -1 * self.calculate_nll(obs_aggregate, obs_aggregate)
             nll += nll_last
             nll_sat += nll_sat_last
             bin_last = i
@@ -210,11 +210,85 @@ def get_clipped_data(x:np.ndarray,
                      bin_range:Optional[Sequence]=None,
                      clip_lower:bool=True,
                      clip_upper:bool=True):
-    if (bin_range is None) or ((clip_lower is False) and (clip_upper is False)):
+    if (bin_range is None) or ((clip_lower == False) and (clip_upper == False)):
         return np.array(x)
     xmin = bin_range[0] if clip_lower else None
     xmax = bin_range[1] if clip_upper else None
     return np.clip(x, xmin, xmax)
+
+def get_histogram_range(range=None,
+                        D:int=1):
+    # normalize the range argument
+    if range is None:
+        range = (None,) * D
+    elif len(range) != D:
+        raise ValueError('range argument must have one entry per dimension')
+    return range
+
+def get_histogram_bins(sample,
+                       bins=10,
+                       bin_range=None,
+                       D:int=1):
+    try:
+        # Sample is an ND-array.
+        N, D = sample.shape
+    except (AttributeError, ValueError):
+        # Sample is a sequence of 1D arrays.
+        sample = np.atleast_2d(sample).T
+        N, D = sample.shape
+    
+    nbin = np.empty(D, np.intp)
+    edges = D*[None]
+    dedges = D*[None]
+
+    try:
+        M = len(bins)
+        if M != D:
+            if (D == 2):
+                xedges = yedges = np.asarray(bins)
+                bins = [xedges, yedges]
+            else:
+                raise ValueError(
+                    'The dimension of bins must be equal to the dimension of the '
+                    'sample x.')
+    except TypeError:
+        # bins is an integer
+        bins = D*[bins]
+
+    bin_range = get_histogram_range(bin_range, D=D)
+
+    import operator
+    from numpy.lib.histograms import  _get_outer_edges
+    
+    # Create edge arrays
+    for i in range(D):
+        if np.ndim(bins[i]) == 0:
+            if bins[i] < 1:
+                raise ValueError(
+                    f'`bins[{i}]` must be positive, when an integer')
+            smin, smax = _get_outer_edges(sample[:,i], bin_range[i])
+            try:
+                n = operator.index(bins[i])
+    
+            except TypeError as e:
+                raise TypeError(
+                    f"`bins[{i}]` must be an integer, when a scalar"
+                ) from e
+    
+            edges[i] = np.linspace(smin, smax, n + 1)
+        elif np.ndim(bins[i]) == 1:
+            edges[i] = np.asarray(bins[i])
+            if np.any(edges[i][:-1] > edges[i][1:]):
+                raise ValueError(
+                    f'`bins[{i}]` must be monotonically increasing, when an array')
+        else:
+            raise ValueError(
+                f'`bins[{i}]` must be a scalar or 1d array')
+    
+        nbin[i] = len(edges[i]) + 1  # includes an outlier on each end
+        dedges[i] = np.diff(edges[i])
+    return edges
+
 
 def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
               bins:Union[int, Sequence]=10,
@@ -322,6 +396,147 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
         bin_content /= norm_factor
     
     return bin_content, bin_edges, bin_errors
+
+
+def histogram2d(x:np.ndarray, y:np.ndarray, 
+                weights:Optional[np.ndarray]=None,
+                bins:Union[int, Sequence]=10,
+                bin_range:Optional[Sequence]=None,
+                underflow:bool=False,
+                overflow:bool=False,
+                divide_bin_width:bool=False,
+                normalize:bool=True,
+                clip_weight:bool=False,
+                evaluate_error:bool=False,
+                error_option:Union[BinErrorOption, str]="auto"):
+    """
+        Compute the 2d histogram of a 2d data array.
+        
+        Arguments:
+        -------------------------------------------------------------------------------
+        x: ndarray
+            Input data array for the x coordinates of the points to be histogrammed.
+        y: ndarray
+            Input data array for the y coordinates of the points to be histogrammed.
+        weights: (optional) ndarray
+            Array of weights with same shape as input data. If not given, the
+            input data is assumed to have unit weights.
+        bins: (optional) int or sequence of scalars, default = 10
+            (same as numpy.histogram2d) The bin specification :
+
+            If int, the number of bins for the two dimensions (nx=ny=bins).
+            
+            If array_like, the bin edges for the two dimensions (x_edges=y_edges=bins).
+            
+            If [int, int], the number of bins in each dimension (nx, ny = bins).
+            
+            If [array, array], the bin edges in each dimension (x_edges, y_edges = bins).
+            
+            A combination [int, array] or [array, int], where int is the number of bins and array is the bin edges.
+       bin_range: (optional) sequence of the form (float, float)
+           (same as numpy.histogram2d) The leftmost and rightmost edges of the bins along each dimension (if not specified explicitly in the bins parameters): [[xmin, xmax], [ymin, ymax]]. All values outside of this range will be considered outliers and not tallied in the histogram.
+       underflow: bool, default = False
+           Include undeflow data in the first bin.
+       overflow: bool, default = False
+           Include overflow data in the last bin.
+       divide_bin_width: bool, default = False
+           Divide each bin by the bin width.           
+       normalize: bool, default = True
+           Normalize the sum of weights to one. Weights outside the bin range will
+           not be counted if ``clip_weight`` is set to false, so the sum of bin
+           content could be less than one.
+       clip_weight: bool, default = False
+           Ignore data outside given range when evaluating total weight
+           used in normalization.
+       evaluate_error: bool, default = True
+           Evaluate the error of the bin contents using the given error option.
+       error_option: BinErrorOption or str, default = "auto"
+           How to evaluate bin errors. If "sumw2", symmetric errors from the Wald
+           approximation is used (square root of sum of squares of weights). If
+           "poisson", asymmetric errors from Poisson interval at one sigma is
+           used. If "auto", it will use sumw2 error if data has unit weights,
+           else Poisson error will be used.
+           
+       Returns
+       -------------------------------------------------------------------------------
+       bin_content: np.ndarray, shape(nx, ny)
+           The bi-dimensional histogram of samples x and y. Values in x are histogrammed along the first dimension and values in y are histogrammed along the second dimension.
+       x_edges: np.ndarray, shape(nx+1,)
+           The bin edges along the first dimension.
+       y_edges: np.ndarray, shape(ny+1,)
+           The bin edges along the first dimension.
+       bin_errors: np.ndarray, shape(nx, ny)
+           The bin errors of the histogram.
+    """
+    
+    if len(x) != len(y):
+        raise ValueError('x and y must have the same length.')
+        
+    bin_range = get_histogram_range(bin_range, D=2)
+    x = get_clipped_data(x, bin_range=bin_range[0], clip_lower=underflow,
+                         clip_upper=overflow)
+    y = get_clipped_data(y, bin_range=bin_range[1], clip_lower=underflow,
+                         clip_upper=overflow)
+    N = len(x)
+    if weights is None:
+        weights = np.ones((N,))
+    else:
+        # fix overflow bugs
+        weights = np.array(weights, dtype=float)
+        
+    if normalize:
+        if clip_weight:
+            mask = None
+            if (bin_range[0] is not None):
+                first_edge, last_edge = bin_range[0]
+                mask = (x >= first_edge) & (x <= last_edge)
+            if (bin_range[1] is not None):
+                first_edge, last_edge = bin_range[1]
+                mask &= ((y >= first_edge) & (y <= last_edge))
+            norm_factor = weights[mask].sum()
+        else:
+            norm_factor = weights.sum()
+    else:
+        norm_factor = 1
+        
+    bin_content, x_edges, y_edges = np.histogram2d(x, y,
+                                                   bins=bins,
+                                                   range=bin_range,
+                                                   weights=weights)
+    
+    if divide_bin_width:
+        x_bin_width = bin_edge_to_bin_width(x_edges)
+        y_bin_width = bin_edge_to_bin_width(y_edges)
+        bin_content /= (x_bin_width * y_bin_width)
+    
+    if evaluate_error:
+        error_option = BinErrorOption.parse(error_option)
+        if error_option == BinErrorOption.AUTO:
+            unit_weight = np.allclose(weights, np.ones(weights.shape))
+            error_option = BinErrorOption.POISSON if unit_weight else BinErrorOption.SUMW2
+        if error_option == BinErrorOption.POISSON:
+            from pdb import set_trace
+            set_trace()
+            pois_interval = get_poisson_interval(bin_content.flatten())
+            bin_errors =  (pois_interval["lo"].reshape(bin_content.shape),
+                           pois_interval["hi"].reshape(bin_content.shape))
+        elif error_option == BinErrorOption.SUMW2:
+            bin_content_weight2, _, _ = np.histogram2d(x, y, bins=bins,
+                                                       range=bin_range,
+                                                       weights=weights**2)
+            bin_errors = np.sqrt(bin_content_weight2)
+        if norm_factor != 1:
+            if isinstance(bin_errors, tuple):
+                bin_errors = (bin_errors[0] / norm_factor, bin_errors[1] / norm_factor)
+            else:
+                bin_errors /= norm_factor
+    else:
+        bin_errors = None
+        
+    if norm_factor != 1:
+        bin_content /= norm_factor
+    
+    return bin_content, x_edges, y_edges, bin_errors
         
 def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
                   bins:Union[int, Sequence]=10,

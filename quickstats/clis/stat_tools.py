@@ -2,7 +2,7 @@ import click
 
 from .core import cli
 
-__all__ = ['generate_standard_asimov', 'toy_significance', 'toy_limit']
+__all__ = ['generate_standard_asimov', 'generate_asimov', 'toy_significance', 'toy_limit']
 
 @cli.command(name='generate_standard_asimov')
 @click.option('-i', '--input_file', 'filename', required=True, 
@@ -89,6 +89,115 @@ def generate_standard_asimov(**kwargs):
                                        asimov_names=asimov_names,
                                        asimov_snapshots=asimov_snapshots)
     generator.save(outname, rebuild=rebuild)
+    
+    
+@cli.command(name='generate_asimov')
+@click.option('-i', '--input_file', 'filename', required=True, 
+              help='Path to the input workspace file.')
+@click.option('-o', '--output_file', 'outname', required=True, 
+              help='Name of the output workspace containing the '
+                   'generated asimov dataset.')
+@click.option('-d', '--data', 'data_name', default='combData', show_default=True,
+              help='Name of the dataset used in NP profiling.')
+@click.option('-p', '--poi', 'poi_name', required=True, 
+              help='Name of the parameter of interest (POI). Multiple POIs are separated by commas.')
+@click.option('--poi-val', default=None, show_default=True,
+              help='\b\n Generate asimov data with POI(s) set at the specified value(s). '
+                   '\b\n Multiple values are separated by commas and an empty value is '
+                   '\b\n equivalent to None. If None, POI(s) will be kept at the post-fit '
+                   '\b\n value(s) if a fitting is performed or the pre-fit value if no '
+                   '\b\n fitting is performed.')
+@click.option('--poi-profile', default=None, show_default=True,
+              help='\b\n Perform nuisance parameter profiling with POI(s) set at the specified value(s). '
+                   '\b\n Multiple values are separated by commas and an empty value is '
+                   '\b\n equivalent to None. This option is only effective if do_fit is set to True. '
+                   '\b\n If None, POI(s) is set floating (i.e. unconditional maximum likelihood estimate).')
+@click.option('--do-fit/--no-fit', default=True, show_default=True,
+              help='Perform nuisance parameter profiling with a fit to the given dataset.')
+@click.option('--modify-globs/--no-modify-globs', 'modify_globs', default=True, show_default=True,
+              help='\b\n Match the values of nuisance parameters and the corresponding global '
+                   '\b\n observables when generating the asimov data. This is important for '
+                   '\b\n making sure the asimov data has the (conditional) minimal NLL.')
+@click.option('--constraint-option', type=int, default=0, show_default=True,
+              help='\b\n Customize the target of nuisance paramaters involved in the profiling. '
+                   '\b\n Case 0: All nuisance parameters are allowed to float; '
+                   '\b\n Case 1: Constrained nuisance parameters are fixed to 0. '
+                   '\b\n         Unconstrained nuisrance parameters are allowed to float.')
+@click.option('--restore-states', type=int, default=0, show_default=True,
+              help='\b\n Restore variable states at the end of asimov data generation. '
+                   '\b\n Case 0: All variable states will be restored; '
+                   '\b\n Case 1: Only global observable states will be restored.')
+@click.option('-e', '--eps', type=float, default=1.0, show_default=True,
+              help='Minimization convergence criterium.')
+@click.option('--strategy', type=int, default=1, show_default=True,
+              help='Default minimization strategy.')
+@click.option('-f', '--fix', 'fix_param', default="", show_default=True,
+              help='Parameters to fix.')
+@click.option('-r', '--profile', 'profile_param', default="", show_default=True,
+              help='Parameters to profile.')
+@click.option('-s', '--snapshot', 'snapshot_name', default=None, show_default=True,
+              help='Name of initial snapshot.')
+@click.option('--rebuild/--do-not-rebuild', default=False, show_default=True,
+              help='Rebuild the workspace.')
+@click.option('--asimov-name', default='asimovData', show_default=True,
+              help='Name of the generated asimov dataset.')
+@click.option('--asimov-snapshot', default=None, show_default=True,
+              help='Names of the generated asimov snapshot.')
+@click.option('--extra-minimizer-options', default=None, show_default=True,
+              help='\b\n Additional minimizer options to include. Format should be <config>=<value> '
+                   '\b\n separated by commas. Example: "discrete_min_tol=0.001,do_discrete_iteration=1"')
+@click.option('--cms-runtimedef', 'runtimedef_expr', default=None, show_default=True,
+              help='CMS specific runtime definitions. Format should be <config>=<value> '
+                   'separated by commas. Example: "REMOVE_CONSTANT_ZERO_POINT=1,ADDNLL_GAUSSNLL=0"')
+@click.option('-v', '--verbosity', default='INFO', show_default=True,
+              type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
+              help='Verbosity level.')
+def generate_asimov(**kwargs):
+    """
+    Generate customized Asimov dataset
+    """
+    from quickstats.components import AnalysisBase      
+    from quickstats.utils.string_utils import split_str
+    init_kwargs = {}
+    for key in ['filename', 'poi_name', 'data_name',
+                'fix_param', 'profile_param',
+                'snapshot_name', 'eps', 'strategy',
+                'extra_minimizer_options',
+                'runtimedef_expr', 'verbosity']:
+        init_kwargs[key] = kwargs.pop(key)
+    if isinstance(init_kwargs['poi_name'], str):
+        poi_name = split_str(init_kwargs['poi_name'], sep=',', strip=True)
+        init_kwargs['poi_name'] = poi_name
+    analysis = AnalysisBase(**init_kwargs)
+    asimov_options = {}
+    for key in ['poi_val', 'poi_profile', 'do_fit',
+                'modify_globs', 'constraint_option',
+                'restore_states', 'asimov_name',
+                'asimov_snapshot']:
+        asimov_options[key] = kwargs.pop(key)
+    if isinstance(asimov_options['poi_val'], str):
+        poi_val = split_str(asimov_options['poi_val'], sep=',', strip=True, empty_value=None, cast=float)
+        if len(poi_val) == 1:
+            asimov_options['poi_val'] = poi_val[0]
+        else:
+            asimov_options['poi_val'] = poi_val
+    if isinstance(asimov_options['poi_profile'], str):
+        poi_profile = split_str(asimov_options['poi_profile'], sep=',', strip=True, empty_value=None, cast=float)
+        if len(poi_val) == 1:
+            asimov_options['poi_profile'] = poi_profile[0]
+        else:
+            asimov_options['poi_profile'] = poi_profile
+    pois = analysis.poi
+    try:
+        npoi = len(pois)
+        poi_names = [poi.GetName() for poi in pois]
+    except Exception:
+        poi_names = pois.GetName()
+    asimov_options['poi_name'] = poi_names
+    analysis.model.generate_asimov(**asimov_options)
+    rebuild = kwargs.pop('rebuild')
+    outname = kwargs.pop('outname')
+    analysis.save(outname, rebuild=rebuild)
 
 @cli.command(name='toy_significance')
 @click.option('-i', '--input_file', 'filename', required=True, 

@@ -39,7 +39,7 @@ def split_lines(s: str, comment_string: Optional[str] = "#", remove_blank: bool 
 
 
 def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = False, cast: Optional[Callable] = None,
-              use_paranthesis:bool = False) -> List:
+              use_paranthesis:bool = False, empty_value:Optional[str]='') -> List:
     """
     Splits a string and applies optional transformations.
 
@@ -63,6 +63,8 @@ def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = 
         that takes a single string argument and returns a value. Defaults to None.
     use_paranthesis: bool, default = False
         Whether to ignore separator within paranthesis.
+    empty_value: str, optional, default = ''
+        Replace empty token with this value.
 
     Returns
     -------
@@ -79,8 +81,10 @@ def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = 
         items = [item.strip() for item in items]
     if remove_empty:
         items = [item for item in items if item]
-    if cast is not None:
-        items = [cast(item) for item in items]
+    if cast is None:
+        cast = lambda x: x
+    items = [cast(item) if item else empty_value for item in items]
+
     return items
 
 def split_str_excl_paranthesis(s: str, sep: str = ",", strip: bool = True, remove_empty: bool = False) -> List:

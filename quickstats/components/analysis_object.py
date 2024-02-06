@@ -141,6 +141,10 @@ class AnalysisObject(AbstractObject):
     def poi(self):
         return self.minimizer._poi
     
+    @property
+    def generate_asimov(self):
+        return self.model.generate_asimov
+    
     # black magic
     def _inherit_init(self, init_func, **kwargs):
         import inspect

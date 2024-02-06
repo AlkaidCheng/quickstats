@@ -98,7 +98,7 @@ class AsimovGenerator(AnalysisObject):
     def __init__(self, filename:str, poi_name:str=None,
                  data_name:str='combData', 
                  config:Optional[Union[Dict, str]]=None,
-                 verbosity:Optional[Union[int, str]]="INFO",**kwargs):
+                 verbosity:Optional[Union[int, str]]="INFO", **kwargs):
         config = parse_config(config)
         config['filename']  = filename
         config['poi_name']  = poi_name

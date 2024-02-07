@@ -271,7 +271,6 @@ class XMLWSModifier(XMLWSBase):
             raise RuntimeError("model config is renamed more than once")
     
     def correct_formula_once(self,formulaVar):
-        print(quickstats.root_version)
         if (quickstats.root_version < (6, 26, 0)):
             formula = formulaVar.formula().formulaString()
             actual_vars = formulaVar.formula().actualDependents()

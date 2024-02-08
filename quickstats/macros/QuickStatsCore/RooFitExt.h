@@ -79,5 +79,22 @@ namespace RooFitExt{
                                 const bool& correction=true);
 };
 
+namespace RooFormulaVarExt{
+  #if ROOT_VERSION_CODE < ROOT_VERSION(6,26,00)
+    inline std::string getFormulaStr(RooFormulaVar& arg){
+      return arg.formula().formulaString();
+    }
+    inline const RooArgSet getDependents(RooFormulaVar& arg){
+      return arg.formula().actualDependents();
+    }
+  #else
+    inline std::string getFormulaStr(RooFormulaVar& arg){
+      return arg.expression();
+    }
+    inline const RooArgSet getDependents(RooFormulaVar& arg){
+      return arg.dependents();
+    }
+  #endif
+}
         
 #endif        

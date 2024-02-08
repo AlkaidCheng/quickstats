@@ -98,13 +98,8 @@ namespace RooFitExt{
     }
     std::string getFunctionStrRepr(RooFormulaVar &formula_var){
         // 
-        #if ROOT_VERSION_CODE < ROOT_VERSION(6,26,00)
-            std::string formula_str = formula_var.formula().formulaString();
-            const RooArgSet dependents = formula_var.formula().actualDependents();
-        #else
-            std::string formula_str = formula_var.expression();
-            const RooArgSet dependents = formula_var.dependents();
-        #endif
+        std::string formula_str = RooFormulaVarExt::getFormulaStr(formula_var);
+        const RooArgSet dependents = RooFormulaVarExt::getDependents(formula_var);
         for (unsigned int i = 0; i < dependents.size(); ++i) {
             const auto& var = dependents[i];
             std::stringstream regexStr;
@@ -132,13 +127,8 @@ namespace RooFitExt{
     
     std::string getCorrectPrintArgs(RooFormulaVar& arg){
         std::string dependent_str = "";
-        #if ROOT_VERSION_CODE < ROOT_VERSION(6,26,00)
-            std::string formula_str = arg.formula().formulaString();
-            const RooArgSet dependents = arg.formula().actualDependents();
-        #else
-            std::string formula_str = arg.expression();
-            const RooArgSet dependents = arg.dependents();
-        #endif
+        std::string formula_str = RooFormulaVarExt::getFormulaStr(arg);
+        const RooArgSet dependents = RooFormulaVarExt::getDependents(arg);
         unsigned int n_dependent = dependents.size();
         for (unsigned int i = 0; i < n_dependent; ++i) {
             const auto& var = dependents[i];

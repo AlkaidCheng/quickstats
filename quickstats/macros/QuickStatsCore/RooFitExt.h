@@ -21,9 +21,6 @@
 #include "RooHistFunc.h"
 #include "RooStats/HistFactory/FlexibleInterpVar.h"
 #include "RVersion.h"
-#if ROOT_VERSION_CODE < ROOT_VERSION(6,29,02)
-  #include "RooFormula.h"
-#endif
 
 namespace RooFitExt{
     
@@ -67,9 +64,6 @@ namespace RooFitExt{
                            const std::vector<std::string>constrPdfClsList=kConstrPdfClsList,
                            int recursion_count=0, const int& recursion_limit=50,
                            const bool &stripDisconnected=false);
-    #if ROOT_VERSION_CODE < ROOT_VERSION(6,29,02)
-      std::string getReconstructedFormulaStr(const RooFormula &formula);
-    #endif
     std::string getFunctionStrRepr(RooFormulaVar &formula_var);
     std::string getFunctionStrRepr(RooProduct &product_func);
     std::string getCorrectPrintArgs(RooHistFunc& arg);
@@ -85,5 +79,22 @@ namespace RooFitExt{
                                 const bool& correction=true);
 };
 
+namespace RooFormulaVarExt{
+  #if ROOT_VERSION_CODE < ROOT_VERSION(6,26,00)
+    inline std::string getFormulaStr(RooFormulaVar& arg){
+      return arg.formula().formulaString();
+    }
+    inline const RooArgSet getDependents(RooFormulaVar& arg){
+      return arg.formula().actualDependents();
+    }
+  #else
+    inline std::string getFormulaStr(RooFormulaVar& arg){
+      return arg.expression();
+    }
+    inline const RooArgSet getDependents(RooFormulaVar& arg){
+      return arg.dependents();
+    }
+  #endif
+}
         
 #endif        

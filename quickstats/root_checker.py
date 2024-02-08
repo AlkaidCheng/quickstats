@@ -27,9 +27,9 @@ class ROOTVersion(namedtuple('_ROOTVersionBase',
         if isinstance(version, tuple):
             return super(ROOTVersion, cls).__new__(cls, *version)
 
-        # parse the string version X.YY/ZZ
+        # parse the string version X.YY/ZZ or X.YY.ZZ
         match = re.match(
-            r"(?P<major>[\d]+)\.(?P<minor>[\d]+)/(?P<micro>[\d]+)", version)
+            r"(?P<major>[\d]+)\.(?P<minor>[\d]+)[./](?P<micro>[\d]+)", version)
         if not match:
             raise ValueError(
                 "'{0}' is not a valid ROOT version string".format(version))

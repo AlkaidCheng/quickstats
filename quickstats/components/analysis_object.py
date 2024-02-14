@@ -71,6 +71,7 @@ class AnalysisObject(AbstractObject):
             self.setup_minimizer(discrete_nuisance=self.model._discrete_nuisance,
                                  **minimizer_options)
             self.set_poi(poi_name)
+            
             if preset_param:
                 self.preset_parameters()
             self.setup_parameters(fix_param, profile_param, update_snapshot=True)
@@ -160,16 +161,13 @@ class AnalysisObject(AbstractObject):
             this_kwargs = {k:v for k,v in kwargs.items() if k not in that_parameters}
             init_func(config=this_kwargs, **that_kwargs)
 
-    def set_poi(self, pois:Optional[Union[str, List[str], "ROOT.RooRealVar", "ROOT.RooArgSet"]]=None):
-        if (pois is not None) and not isinstance(pois, (ROOT.RooRealVar, ROOT.RooArgSet)):
-            pois = self.get_poi(pois)
+    def set_poi(self, expr:Optional[Union[str, List[str], "ROOT.RooRealVar", "ROOT.RooArgSet"]]=None):
+        pois = self.get_poi(expr)
         self.minimizer.set_poi(pois)
         if isinstance(pois, ROOT.RooRealVar):
             poi_names = [pois.GetName()]
-        elif isinstance(pois, ROOT.RooArgSet):
-            poi_names = [poi.GetName() for poi in pois]
         else:
-            poi_names = []
+            poi_names = [poi.GetName() for poi in pois]
         if len(poi_names) == 1:
             self.stdout.info(f'POI set to "{poi_names[0]}"')
         elif len(poi_names) > 1:

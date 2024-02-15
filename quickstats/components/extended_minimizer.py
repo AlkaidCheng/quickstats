@@ -669,6 +669,8 @@ class ExtendedMinimizer(AbstractObject):
                 status = self.robust_minimize(cascade=cascade)
                 self.min_nll = self.nll.getVal()
                 prev_nll = self.min_nll
+            self.stdout.info(f'First overall minimization finished in {t.interval:.3f} s.')
+            with Timer() as t:
                 max_iteration = self.config['max_short_combination_iteration']
                 min_tol = self.config['discrete_min_tol']
                 for i in range(max_iteration):
@@ -681,7 +683,7 @@ class ExtendedMinimizer(AbstractObject):
                         break
                     prev_nll = self.min_nll
                 num_iteration = i + 1
-            self.stdout.info(f'Discrete minimization finished in {num_iteration} iterations. Total time taken: {t.interval:.3f} s')
+            self.stdout.info(f'Discrete minimization finished in {num_iteration} iterations. Iterations time taken: {t.interval:.3f} s')
         else:
             self.stdout.info('Begin discrete minimization with full combinations.')
             with Timer() as t:
@@ -712,6 +714,9 @@ class ExtendedMinimizer(AbstractObject):
                 self.min_nll = self.nll.getVal()
             if abs(self.min_nll - self.nll.getVal()) > min_tol:
                 self.robust_minimize(cascade=cascade)
+            nll_params_all = self.nll.getParameters(0)
+            all_snapshot = nll_params_all.snapshot()
+            pre_min_nll = self.min_nll
     
             self.discrete_nuisance.freeze_discrete_params(True)
     
@@ -727,10 +732,14 @@ class ExtendedMinimizer(AbstractObject):
             # now cycle and fit
             status = 0
             # start frm simplest scan, this is the full scan if do_short_combination is off
-            self.multiple_minimize(clean_snapshot=clean_snapshot, cascade=cascade, mode=0)
+            new_pdfIndex = self.multiple_minimize(clean_snapshot=clean_snapshot, cascade=cascade, mode=0)
             RooArgSet.set_constant_state(params_to_freeze, False)
-            # run one last fully floating fit to maintain RooFitResult
-            status = self.robust_minimize(cascade=cascade)
+            if new_pdfIndex:
+                # run one last fully floating fit to maintain RooFitResult
+                status = self.robust_minimize(cascade=cascade)
+            else:
+                nll_params_all.assign(all_snapshot)
+                self.min_nll = pre_min_nll
     
             self.discrete_nuisance.freeze_discrete_params(False)
         self.stdout.info(f'Finished iteration. Total time taken: {t.interval:.3f} s.')

@@ -277,6 +277,7 @@ class AsymptoticCLs(AnalysisObject):
         self.stdout.info(f"pmu:            {pmu}", bare=True)
         self.stdout.info(f"1-pb:           {pb}", bare=True)
         self.stdout.info(f"CLs:            {CLs}", bare=True)
+        self.stdout.info(f"NLL value:      {nll.getVal()}", bare=True)
 
         n_damping = 1
         guess_to_corr = {}
@@ -354,6 +355,7 @@ class AsymptoticCLs(AnalysisObject):
             self.stdout.info(f"Precision:      {self.direction*mu_guess*self.precision}", bare=True)
             self.stdout.info(f"Correction:     {-corr}", bare=True)
             self.stdout.info(f"New guess:      {mu_guess}", bare=True)
+            self.stdout.info(f"NLL value:      {nll.getVal()}", bare=True)
             
             n_iter += 1
             if (n_iter > 25):

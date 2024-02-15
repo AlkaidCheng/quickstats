@@ -7,6 +7,13 @@ from quickstats.plots.template import create_transform, handle_has_label
 from quickstats.utils.common_utils import combine_dict
 
 class General1DPlot(AbstractPlot):
+
+    CONFIG = {
+        'errorband_plot_styles': {
+             'alpha': 1,
+             'hatch': '/'
+        }
+    }
     
     def __init__(self, data_map:Union[pd.DataFrame, Dict[str, pd.DataFrame]],
                  label_map:Optional[Dict]=None,
@@ -46,6 +53,8 @@ class General1DPlot(AbstractPlot):
         
     def draw_single_data(self, ax, data:pd.DataFrame,
                          xattrib:str, yattrib:str,
+                         yerrloattrib:Optional[str]=None,
+                         yerrhiattrib:Optional[str]=None,
                          stat_configs:Optional[List[StatPlotConfig]]=None,
                          styles:Optional[Dict]=None,
                          label:Optional[str]=None):
@@ -55,6 +64,14 @@ class General1DPlot(AbstractPlot):
         x = x[indices]
         y = y[indices]
         draw_styles = combine_dict(self.styles['plot'], styles)
+        
+        if (yerrloattrib is not None) and (yerrhiattrib is not None):
+            yerrlo = data[yerrloattrib][indices]
+            yerrhi = data[yerrhiattrib][indices]
+            handle_fill = ax.fill_between(x, yerrlo, yerrhi,
+                                          #label=...,
+                                          **self.config["errorband_plot_styles"])
+        
         handle = ax.plot(x, y, **draw_styles, label=label)
         if stat_configs is not None:
             stat_handles = []
@@ -66,7 +83,10 @@ class General1DPlot(AbstractPlot):
             stat_handles = None
         return handle[0], stat_handles
     
-    def draw(self, xattrib:str, yattrib:str, targets:Optional[List[str]]=None,
+    def draw(self, xattrib:str, yattrib:str,
+             yerrloattrib:Optional[str]=None,
+             yerrhiattrib:Optional[str]=None,
+             targets:Optional[List[str]]=None,
              xlabel:Optional[str]=None, ylabel:Optional[str]=None,
              ymin:Optional[float]=None, ymax:Optional[float]=None,
              xmin:Optional[float]=None, xmax:Optional[float]=None,
@@ -82,7 +102,11 @@ class General1DPlot(AbstractPlot):
                 stat_configs = self.stat_configs[None]
             else:
                 stat_configs = None
-            handle, stat_handles = self.draw_single_data(ax, self.data_map, xattrib=xattrib, yattrib=yattrib,
+            handle, stat_handles = self.draw_single_data(ax, self.data_map,
+                                                         xattrib=xattrib,
+                                                         yattrib=yattrib,
+                                                         yerrloattrib=yerrloattrib,
+                                                         yerrhiattrib=yerrhiattrib,
                                                          stat_configs=stat_configs,
                                                          styles=self.styles_map)
         elif isinstance(self.data_map, dict):
@@ -113,6 +137,8 @@ class General1DPlot(AbstractPlot):
                 handle, stat_handles = self.draw_single_data(ax, data, 
                                                              xattrib=xattrib,
                                                              yattrib=yattrib,
+                                                             yerrloattrib=yerrloattrib,
+                                                             yerrhiattrib=yerrhiattrib,
                                                              stat_configs=stat_configs,
                                                              styles=styles,
                                                              label=label)

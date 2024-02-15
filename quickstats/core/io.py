@@ -137,6 +137,9 @@ class VerbosePrint:
         self.set_timefmt(datefmt, msecfmt)
         self._name = name
         
+    def silent(self, text:str='', color=None, bare:bool=False):
+        pass
+        
     def tips(self, text:str='', color=None, bare:bool=False):
         self.__call__(text, Verbosity.TIPS, color=color, bare=bare)
         

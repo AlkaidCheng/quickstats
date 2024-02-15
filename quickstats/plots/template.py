@@ -131,6 +131,10 @@ TEMPLATE_STYLES = {
             'loc' : 'top',
             'labelpad': 10
         },
+        'cbarlabel': {
+            'fontsize': 22,
+            'labelpad': 10
+        },
         'title':{
             'fontsize': 20,
             'loc': 'center',
@@ -208,7 +212,7 @@ def handle_has_label(handle):
     try:
         label = handle.get_label()
         has_label = (label and not label.startswith('_'))
-    except Exception:
+    except:
         has_label = False
     return has_label
 
@@ -226,16 +230,16 @@ def parse_styles(styles:Optional[Union[Dict, str]]=None):
     return styles
 
 def parse_analysis_label_options(options:Optional[Dict]=None):
-    options = combine_dict(ANALYSIS_OPTIONS['default'], options)
+    default_options = deepcopy(ANALYSIS_OPTIONS['default'])
     if options is None:
         options = default_styles
     elif isinstance(options, str):
         template_options = ANALYSIS_OPTIONS.get(options, None)
         if template_options is None:
             raise ValueError(f"template analysis label options `{options}` not found")
-        options = combine_dict(options, template_options)
+        options = combine_dict(default_options, template_options)
     else:
-        options = combine_dict(options)
+        options = combine_dict(default_options, options)
     return options
 
 def ratio_frames(height_ratios:Tuple[int]=(3, 1), hspace:float=0.07,
@@ -404,7 +408,7 @@ def set_axis_tick_styles(ax, styles=None):
         new_locator = AXIS_LOCATOR_MAPS.get(styles['locator'].lower(), type(locator))()
         try:
             available_params = list(new_locator.default_params)
-        except Exception:
+        except:
             available_params = ['steps', 'prune', 'integer']
         locator_params = {}
         for param in available_params:
@@ -697,7 +701,7 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
     """
     try:
         status_text = ResultStatus.parse(status).display_text
-    except Exception:
+    except:
         status_text = status
     
     with change_axis(axis):

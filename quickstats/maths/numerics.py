@@ -181,3 +181,12 @@ def get_batch_slice_indices(totalsize:int, batchsize:int):
 def safe_div(dividend, divisor, usenan:bool=False):
     out = np.full(dividend.shape, np.nan) if usenan else np.zeros_like(dividend)
     return np.divide(dividend, divisor, out=out, where=divisor!=0)
+
+# taken from https://stackoverflow.com/questions/11144513/
+def cartesian_product(*arrays):
+    la = len(arrays)
+    dtype = np.result_type(*arrays)
+    arr = np.empty([len(a) for a in arrays] + [la], dtype=dtype)
+    for i, a in enumerate(np.ix_(*arrays)):
+        arr[...,i] = a
+    return arr.reshape(-1, la)

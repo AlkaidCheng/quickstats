@@ -196,7 +196,8 @@ class AbstractPlot(AbstractObject):
     
     def draw_axis_labels(self, ax, xlabel:Optional[str]=None, ylabel:Optional[str]=None,
                          xlabellinebreak:Optional[int]=None, ylabellinebreak:Optional[int]=None,
-                         combined_styles:Optional[Dict]=None):
+                         combined_styles:Optional[Dict]=None,
+                         title:Optional[str]=None):
         if combined_styles is None:
             combined_styles = self.styles
         if xlabel is not None:
@@ -207,18 +208,29 @@ class AbstractPlot(AbstractObject):
             if (ylabellinebreak is not None) and (ylabel.count("$") < 2):
                 ylabel = insert_periodic_substr(ylabel, ylabellinebreak)            
             ax.set_ylabel(ylabel, **combined_styles['ylabel'])
+        if title is not None:
+            ax.set_title(title, **self.styles['title'])
+
+    def draw_cbar_label(self, cbar, cbarlabel:Optional[str]=None,
+                        combined_styles:Optional[Dict]=None):
+        if combined_styles is None:
+            combined_styles = self.styles
+        if cbarlabel is not None:
+            cbar.set_label(cbarlabel, **combined_styles['cbarlabel'])
             
     def draw_axis_components(self, ax, xlabel:Optional[str]=None, ylabel:Optional[str]=None,
                              ylim:Optional[Tuple[float]]=None, xlim:Optional[Tuple[float]]=None,
                              xticks:Optional[List]=None, yticks:Optional[List]=None,
                              xticklabels:Optional[List]=None, yticklabels:Optional[List]=None,
-                             combined_styles:Optional[Dict]=None):
+                             combined_styles:Optional[Dict]=None,
+                             title:Optional[str]=None):
         if combined_styles is None:
             combined_styles = self.styles
         self.draw_axis_labels(ax, xlabel, ylabel,
                               xlabellinebreak=self.config["xlabellinebreak"],
                               ylabellinebreak=self.config["ylabellinebreak"],
-                              combined_styles=combined_styles)
+                              combined_styles=combined_styles,
+                              title=title)
         
         format_axis_ticks(ax, **combined_styles['axis'],
                           xtick_styles=combined_styles['xtick'],

@@ -782,24 +782,35 @@ class ExtendedModel(AbstractObject):
             self.stdout.info(f"The following ranges are removed from the observable \"{obs_name}\":")
             self.stdout.info(f"\t{range_name_SBLo}, {range_name_Blind}, {range_name_SBHi}", bare=True)
 
-    def get_poi(self, poi_name:Optional[Union[str, List[str]]]=None, strict:bool=False):
+    def get_poi(self, expr:Optional[Union[str, List[str], "ROOT.RooRealVar", "ROOT.RooArgSet"]]=None,
+                strict:bool=False):
         """Get POI variable(s) by name
         
         Parameters
-            poi_name: (optional) str, list of str
-                Name of POI to retrieve. A list of names can be given to retrieve multiple POIs.
+            expr: (optional) str, list of str, RooRealVar or RooArgSet
+                Expression for the POI(s).
+                If str, it is the name of the POI in the workspace. Multiple POIs
+                can be specified with a list of strs.
+                If RooRealVar or RooArgSet, their corresponding name(s) will be parsed instead.
                 If None, the first POI defined in the model config will be returned.
             strict: bool
                 require the variable to be defined in the POI list, throw error otherwise
         """
-        if poi_name is None:
+        if expr is None:
             poi = self.pois.first()
             self.stdout.info(f'POI name not specified. The first POI "{poi.GetName()}" is used by default.')
             return poi
-        if isinstance(poi_name, str):
-            poi_names = [poi_name]
+        single_poi = False
+        if isinstance(expr, str):
+            poi_names = [expr]
+            single_poi = True
+        elif isinstance(expr, ROOT.RooRealVar):
+            poi_names = [expr.GetName()]
+            single_poi = True
+        elif isinstance(expr, ROOT.RooArgSet):
+            poi_names = [arg.GetName() for arg in expr]
         else:
-            poi_names = list(poi_name)
+            poi_names = list(expr)
         pois = ROOT.RooArgSet()
         for name in poi_names:
             poi = self.workspace.var(name)
@@ -808,7 +819,7 @@ class ExtendedModel(AbstractObject):
             if strict and (poi not in self.pois):
                 raise RuntimeError(f'workspace variable "{name}" is not part of the POIs')
             pois.add(poi)
-        if isinstance(poi_name, str):
+        if single_poi:
             return pois.first()
         return pois
     

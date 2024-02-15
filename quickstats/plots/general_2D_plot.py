@@ -40,7 +40,8 @@ class General2DPlot(AbstractPlot):
     
     CONFIG = {
         'interpolate_method': 'cubic',
-        'num_grid_points': 500
+        'num_grid_points': 500,
+        'rasterize_colormesh': False
     }    
     
     def __init__(self, data:pd.DataFrame,
@@ -56,6 +57,7 @@ class General2DPlot(AbstractPlot):
     
     def draw(self, xattrib:str, yattrib:str, zattrib:str,
              xlabel:Optional[str]=None, ylabel:Optional[str]=None,
+             zlabel:Optional[str]=None, title:Optional[str]=None,
              ymin:Optional[float]=None, ymax:Optional[float]=None,
              xmin:Optional[float]=None, xmax:Optional[float]=None,
              zmin:Optional[float]=None, zmax:Optional[float]=None,
@@ -82,9 +84,11 @@ class General2DPlot(AbstractPlot):
             pcm = ax.pcolormesh(X, Y, Z, norm=norm, **pcm_styles)
             import matplotlib.pyplot as plt
             cbar = plt.colorbar(pcm, ax=ax, **self.styles['colorbar'])
+            self.draw_cbar_label(cbar, cbarlabel=zlabel)
             format_axis_ticks(cbar.ax, **self.styles['cbar_axis'])
-            #self.cbar.set_label(**config['colorbar_label'])
-        
+            self.cbar = cbar
+            self.pcm = pcm
+            
         if draw_contour:
             handle = ax.contour(X, Y, Z, levels=contour_levels, **self.styles['contour'])
              
@@ -95,7 +99,8 @@ class General2DPlot(AbstractPlot):
             handle = ax.scatter(x, y, **self.styles['scatter'])
             ax.legend(**self.styles['legend'])
              
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
+                                  title=title)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
         
         return ax

@@ -80,7 +80,7 @@ class DiscreteNuisance(AbstractObject):
         valid_disc_params = ROOT.RooArgSet()
         for cat in dpd_disc_cats:
             clients = ROOT.RooArgSet(*cat.clients())
-            candidate_pdfs = clients .selectCommon(dpd_disc_pdfs)
+            candidate_pdfs = clients.selectCommon(dpd_disc_pdfs)
             if len(candidate_pdfs) == 1:
                 valid_disc_cats.add(cat)
                 valid_disc_pdfs.add(candidate_pdfs)
@@ -147,8 +147,12 @@ class DiscreteNuisance(AbstractObject):
         for multipdf in multipdfs:
             current_pdf = multipdf.getCurrentPdf()
             pdf_params = current_pdf.getParameters(0)
-            ROOT.RooStats.RemoveConstantParameters(pdf_params)
-            multipdf_params.remove(pdf_params)
+        for multipdf, multipdf_cat in zip(self.multipdfs, self.multipdf_cats):
+            if not multipdf_cat.isConstant():
+                current_pdf = multipdf.getCurrentPdf()
+                pdf_params = current_pdf.getParameters(0)
+                ROOT.RooStats.RemoveConstantParameters(pdf_params)
+                multipdf_params.remove(pdf_params)
         num_params = len(multipdf_params)
         if freeze:
             self.stdout.debug(f'Freezing {num_params} disassociated multipdf parameters.')

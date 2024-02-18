@@ -148,6 +148,10 @@ class ExtendedMinimizer(AbstractObject):
         self.set_pois_for_auto_bounds()
         self.set_pois_for_max_bounds()
         self.set_runtimedef(runtimedef_expr)
+
+        self.applyDiscrete = 0 # 0: no discrete, 1: CMS discrete, 2: RooFit discrete
+        if self.pdf.ClassName() == "RooSimultaneousOpt" and self.has_discrete_nuisance(): self.applyDiscrete = 1
+        elif self.has_discrete_nuisance(): self.applyDiscrete = 2
         
         self.stdout.info(f'Created ExtendedMinimizer("{self.name}") instance')
         
@@ -522,15 +526,27 @@ class ExtendedMinimizer(AbstractObject):
             self.fit_result = self.minimizer.save()
         ROOT.SetOwnership(self.fit_result, True)
         
+    def get_nll_val(self):
+        if self.applyDiscrete==2:
+            correction = 0
+            for mp in self.discrete_nuisance.multipdfs:
+                correction += mp.getCorrection()
+            return self.nll.getVal() + correction
+        else:
+            return self.nll.getVal()
+        
     def minimize(self, nll=None, cascade:bool=True, **kwargs):
 
         self.configure(**kwargs)
+        if self.applyDiscrete == 2:
+            self.config["optimize"] = 0
+            self.stdout.info(f'Set optimize to 0 when using discrete nuisance minimization mode for RooFit PDF.')
         if nll is None:
             self.create_nll()
         else:
             self.nll = nll
             
-        self.nom_nll = self.nll.getVal()
+        self.nom_nll = self.get_nll_val()
         self.min_nll = None
         self.discrete_nuisance.set_freeze_flag(self.config['freeze_disassociated_params'])
             
@@ -548,7 +564,7 @@ class ExtendedMinimizer(AbstractObject):
         if not perform_minimization:
             self.stdout.info('ExtendedMinimizer::minimize("{}") no floating parameters found '
                              '-- skipping minimization'.format(self.name))
-            self.min_nll = self.nll.getVal()
+            self.min_nll = self.get_nll_val()
         else:
             self.discrete_nuisance.freeze_discrete_params(True)
 
@@ -583,7 +599,7 @@ class ExtendedMinimizer(AbstractObject):
             if self.config['check_boundary']:
                 self.check_param_boundary()
         
-            self.min_nll = self.nll.getVal()
+            self.min_nll = self.get_nll_val()
         
             if self.config['scan']:
                 self.find_sigma()
@@ -667,7 +683,7 @@ class ExtendedMinimizer(AbstractObject):
             self.stdout.info('Begin discrete minimization with short combinations.')
             with Timer() as t:
                 status = self.robust_minimize(cascade=cascade)
-                self.min_nll = self.nll.getVal()
+                self.min_nll = self.get_nll_val()
                 prev_nll = self.min_nll
             self.stdout.info(f'First overall minimization finished in {t.interval:.3f} s.')
             with Timer() as t:
@@ -711,8 +727,8 @@ class ExtendedMinimizer(AbstractObject):
         with Timer() as t:
             min_tol = self.config['discrete_min_tol']
             if self.min_nll is None:
-                self.min_nll = self.nll.getVal()
-            if abs(self.min_nll - self.nll.getVal()) > min_tol:
+                self.min_nll = self.get_nll_val()
+            if abs(self.min_nll - self.get_nll_val()) > min_tol:
                 self.robust_minimize(cascade=cascade)
             nll_params_all = self.nll.getParameters(0)
             all_snapshot = nll_params_all.snapshot()
@@ -765,7 +781,7 @@ class ExtendedMinimizer(AbstractObject):
         pdf_sizes = self.discrete_nuisance.get_pdf_sizes()
         best_indices = self.discrete_nuisance.get_current_pdf_indices()
         self.stdout.info(f'Current index combination: {list(best_indices)}')
-        self.stdout.info(f'Current NLL: {self.nll.getVal()}')
+        self.stdout.info(f'Current NLL: {self.get_nll_val()}')
 
         if (mode == 0) or (contributing_indices is None):
             contributing_indices = self.discrete_nuisance.create_contributing_indices()
@@ -824,7 +840,7 @@ class ExtendedMinimizer(AbstractObject):
                 
                 self.discrete_nuisance.freeze_discrete_params(False)
                 fit_counter += 1
-                current_nll = self.nll.getVal()
+                current_nll = self.get_nll_val()
                 delta_nll = current_nll - self.min_nll
                 self.stdout.debug(f'Index combination: {list(combination)}, NLL = {current_nll}, delta NLL = {delta_nll}')
                 # found new minimum

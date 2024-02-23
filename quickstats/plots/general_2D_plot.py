@@ -12,7 +12,8 @@ class General2DPlot(AbstractPlot):
     STYLES = {
         'pcolormesh': {
             'cmap': 'GnBu',
-            'shading': 'auto'
+            'shading': 'auto',
+            'rasterized': True
         },
         'colorbar': {
             'pad': 0.02,
@@ -40,8 +41,7 @@ class General2DPlot(AbstractPlot):
     
     CONFIG = {
         'interpolate_method': 'cubic',
-        'num_grid_points': 500,
-        'rasterize_colormesh': False
+        'num_grid_points': 500
     }    
     
     def __init__(self, data:pd.DataFrame,

@@ -565,7 +565,7 @@ class XMLWSCombiner(XMLWSBase):
                     else:
                         self.stdout.warning(f"Global observable {globName} does not have constraint PDF")
             else:
-                if isinstance(pdf_temp, ROOT.RooSimultaneousOpt):
+                if pdf_temp.ClassName() == "RooSimultaneousOpt":
                     modifyCMSOptPDF = True
                     pdfs.remove(pdf_temp)
                     discreteParameters = workspace.genobj("discreteParams")
@@ -692,13 +692,13 @@ class XMLWSCombiner(XMLWSBase):
         
         # rename key objects
         if self.useCMSOptPDF:
-            if isinstance(pdf_temp, ROOT.RooSimultaneousOpt):
+            if pdf_temp.ClassName() == "RooSimultaneousOpt":
                 pdf = pdf_temp
             else:
                 pdf = ROOT.RooSimultaneousOpt(pdf_temp)
                 pdf.addExtraConstraints(constrpdfList)
         else:
-            if isinstance(pdf_temp, ROOT.RooSimultaneousOpt):
+            if pdf_temp.ClassName() == "RooSimultaneousOpt":
                 constrpdf = ROOT.RooProdPdf("constrpdf","constrpdf",constrpdfList)
                 pdf_temp = model.model_config.GetPdf()
                 cat_temp = pdf_temp.indexCat()

@@ -17,6 +17,8 @@ __all__ = ['cls_limit', 'limit_scan']
               help='Name of output limit file.')
 @click.option('--mu_exp', type=float, default=0, show_default=True,
               help='(DO NOT USE) Expected signal strengh value to be used for Asimov generation.')
+@click.option('--mu_inj', type=float, default=0, show_default=True,
+              help='Signal injection value to be used for Asimov generation.')
 @click.option('--blind/--unblind', 'do_blind', default=True, show_default=True,
               help='Blind/unblind analysis.')
 @click.option('--CL', 'CL', type=float, default=0.95, show_default=True,
@@ -131,7 +133,7 @@ def cls_limit(**kwargs):
 @click.option('-p', '--poi', 'poi_name', default=None,
               help='Name of the parameter of interest (POI). If None, the first POI is used.')
 @click.option('--mu_exp', type=float, default=0, show_default=True,
-              help='(DO NOT USE) Expected signal strengh value to be used for Asimov generation')
+              help='(DO NOT USE) Expected signal strengh value to be used for Asimov generation.')
 @click.option('-d', '--data', 'data_name', default='combData', show_default=True,
               help='Name of dataset.')
 @click.option('--asimov_data_name', 'asimov_data_name', default=None,

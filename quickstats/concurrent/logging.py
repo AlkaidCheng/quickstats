@@ -8,12 +8,11 @@ def standard_log(log_path:Optional[str]=None):
     import ROOT
     try:
         if log_path is not None:
-            sys.stdout = open(log_path, 'w', buffering=1)
+            sys.stdout = open(log_path, 'w')
             ROOT.gSystem.RedirectOutput(log_path)
         yield sys.stdout
     except Exception as e:
         traceback.print_exc(file=sys.stdout)
-        sys.stdout.flush()
     finally:
         # recover stdout
         if log_path is not None:

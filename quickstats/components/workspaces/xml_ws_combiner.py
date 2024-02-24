@@ -50,20 +50,19 @@ class XMLWSCombiner(XMLWSBase):
                  minimizer_config:Optional[Dict]=None,
                  unlimited_stack=True,
                  verbosity:Optional[Union[int, str]]="INFO",
-                 useCMSOptPDF=False) -> None:
+                 useCMSOptPDF=True) -> None:
         super().__init__(source=source, basedir=basedir,
                          unlimited_stack=unlimited_stack,
                          verbosity=verbosity)
         self.minimizer_config = minimizer_config
         self.load_extension()
-        self.useCMSOptPDF = useCMSOptPDF and hasattr(ROOT, "RooSimultaneousOpt")
+        self.useCMSOptPDF = False
         with Timer() as t:
             self.initialize(source=source)
+        self.useCMSOptPDF = useCMSOptPDF and hasattr(ROOT, "RooSimultaneousOpt")
         self.init_time = t.interval
         
     def initialize(self, source:Union[str, Dict]) -> None:
-        if self.useCMSOptPDF:
-            self.stdout.info("Using CMS optimized PDF")
         self.combination_config = {}
         self.channel_config     = {}
         self.asimov_actions     = []
@@ -194,6 +193,7 @@ class XMLWSCombiner(XMLWSBase):
         pdf_name = self.KEYWORDS['comb_pdf_name']
         self.comb_cat = ROOT.RooCategory(cat_name, cat_name)
         if self.useCMSOptPDF:
+            self.stdout.info("Using CMS optimized PDF")
             self.comb_pdf = ROOT.RooSimultaneousOpt(pdf_name, pdf_name, self.comb_cat)
         else:
             self.comb_pdf = ROOT.RooSimultaneous(pdf_name, pdf_name, self.comb_cat)
@@ -367,6 +367,7 @@ class XMLWSCombiner(XMLWSBase):
         channel_config['workspace_name'] = model.workspace.GetName()
         channel_config['model_config_name'] = model.model_config.GetName()
         channel_config['data_name'] = model.data.GetName()
+        if model.model_config.GetPdf().ClassName() == "RooSimultaneousOpt": self.findCMSOptPDF = True
         
         argset_list = channel_config["argset_list"]
         for argset in argset_list:
@@ -1013,8 +1014,10 @@ class XMLWSCombiner(XMLWSBase):
             # override path to the combined workspace
             if outfile is not None:
                 self.combination_config['output_file'] = outfile
+            self.findCMSOptPDF = False
             for channel in self.channel_config:
                 self.validate_channel_input(channel)
+            if not self.findCMSOptPDF: self.useCMSOptPDF = False
             self.print_input_summary()
             self.rename(save_rename_ws=save_rename_ws)
             self.combine(load_rename_ws=save_rename_ws, save_combine_ws=save_combine_ws)

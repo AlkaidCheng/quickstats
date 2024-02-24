@@ -26,7 +26,7 @@ class AsymptoticCLs(AnalysisObject):
     }
     
     def __init__(self, filename:str, poi_name:str=None, data_name:str='combData',
-                 asimov_data_name:Optional[str]=None, mu_exp:float=0, mu_guess:float=1, mu_inj:float=0,
+                 asimov_data_name:Optional[str]=None, mu_exp:float=0, mu_guess:float=1, mu_inj:Optional[float]=None,
                  CL:float=0.95, precision:float=0.005, adjust_fit_range:bool=True,
                  do_tilde:bool=True, do_better_bands:bool=True, predictive_fit:bool=False,
                  better_negative_bands:bool=False, do_blind:bool=True,
@@ -505,7 +505,7 @@ class AsymptoticCLs(AnalysisObject):
         limits = approx_limits.copy()
         
         # injection test
-        if self.mu_inj != 0:
+        if self.mu_inj is not None:
             self.stdout.info(f"Injecting signal with mu = {pretty_value(self.mu_inj)} into Asimov dataset")
             self.load_conditional_snapshot(self.mu_exp, target=WSArgument.GLOBAL_OBSERVABLE)
             self.load_conditional_snapshot(self.mu_exp, target=WSArgument.NUISANCE_PARAMETER)
@@ -516,9 +516,9 @@ class AsymptoticCLs(AnalysisObject):
             asimov_inj_nll = self.create_nll(asimov_data_inj)
             self.nll_maps[asimov_inj_nll] = {"dataset": asimov_data_inj, "snapshot": self.nll_maps[asimov_0_nll]['snapshot']}
             self.set_poi_value(self.mu_exp)
-            limits['inj'] = self.get_limit(asimov_inj_nll, med_limit, 'inj')
+            inj_limit = self.get_limit(asimov_inj_nll, med_limit, 'inj')
         else:
-            limits['inj'] = 0
+            inj_limit = 0
         
         sigma = med_limit/math.sqrt(3.84)
         poi_range_tmp = self.poi.getRange()
@@ -544,6 +544,7 @@ class AsymptoticCLs(AnalysisObject):
             self.poi.setRange(poi_range_tmp[0], poi_range_tmp[1])
         obs_limit = 0 if self.do_blind else self.get_limit(obs_nll, med_limit, 'obs')
         limits['obs'] = obs_limit
+        limits['inj'] = inj_limit
         
         self.limits = limits
         self.approx_limits = approx_limits

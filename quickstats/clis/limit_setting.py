@@ -17,7 +17,7 @@ __all__ = ['cls_limit', 'limit_scan']
               help='Name of output limit file.')
 @click.option('--mu_exp', type=float, default=0, show_default=True,
               help='(DO NOT USE) Expected signal strengh value to be used for Asimov generation.')
-@click.option('--mu_inj', type=float, default=0, show_default=True,
+@click.option('--mu_inj', type=float, default=None, show_default=True,
               help='Signal injection value to be used for Asimov generation.')
 @click.option('--blind/--unblind', 'do_blind', default=True, show_default=True,
               help='Blind/unblind analysis.')

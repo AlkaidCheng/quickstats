@@ -586,8 +586,9 @@ class ExtendedModel(AbstractObject):
     def unfold_constraints(self, constr_cls:Optional[List[str]]=None,
                            recursion_limit:int=50, strip_disconnected:bool=False):
         constraints = self.get_all_constraints()
+        nuisance_parameters_tmp = self.nuisance_parameters.Clone()
         unfolded_constraints = rf_ext.unfold_constraints(constraints, self.observables,
-                                                         self.nuisance_parameters,
+                                                         nuisance_parameters_tmp,
                                                          constraint_cls=constr_cls,
                                                          recursion_limit=recursion_limit,
                                                          strip_disconnected=strip_disconnected)

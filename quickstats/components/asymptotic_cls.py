@@ -26,7 +26,7 @@ class AsymptoticCLs(AnalysisObject):
     }
     
     def __init__(self, filename:str, poi_name:str=None, data_name:str='combData',
-                 asimov_data_name:Optional[str]=None, mu_exp:float=0, mu_guess:float=1,
+                 asimov_data_name:Optional[str]=None, mu_exp:float=0, mu_guess:float=1, mu_inj:Optional[float]=None,
                  CL:float=0.95, precision:float=0.005, adjust_fit_range:bool=True,
                  do_tilde:bool=True, do_better_bands:bool=True, predictive_fit:bool=False,
                  better_negative_bands:bool=False, do_blind:bool=True,
@@ -88,6 +88,7 @@ class AsymptoticCLs(AnalysisObject):
             mu_guess = mu_guess + 0.1
             self.stdout.info(f"Changed mu_guess to {mu_guess} so that it is different from mu_exp")
         self.mu_guess = mu_guess
+        self.mu_inj = mu_inj
         
         # use custom bkg asimov data if specified
         self.load_asimov_data_0(asimov_data_name)
@@ -277,6 +278,7 @@ class AsymptoticCLs(AnalysisObject):
         self.stdout.info(f"pmu:            {pmu}", bare=True)
         self.stdout.info(f"1-pb:           {pb}", bare=True)
         self.stdout.info(f"CLs:            {CLs}", bare=True)
+        self.stdout.info(f"NLL value:      {nll.getVal()}", bare=True)
 
         n_damping = 1
         guess_to_corr = {}
@@ -354,6 +356,7 @@ class AsymptoticCLs(AnalysisObject):
             self.stdout.info(f"Precision:      {self.direction*mu_guess*self.precision}", bare=True)
             self.stdout.info(f"Correction:     {-corr}", bare=True)
             self.stdout.info(f"New guess:      {mu_guess}", bare=True)
+            self.stdout.info(f"NLL value:      {nll.getVal()}", bare=True)
             
             n_iter += 1
             if (n_iter > 25):
@@ -501,6 +504,24 @@ class AsymptoticCLs(AnalysisObject):
         approx_limits = self.get_approx_limits(med_limit, self.LimitTool.getTargetCLs())
         limits = approx_limits.copy()
         
+        # injection test
+        if self.mu_inj is not None:
+            self.stdout.info(f"Injecting signal with mu = {pretty_value(self.mu_inj)} into Asimov dataset")
+            self.load_conditional_snapshot(self.mu_exp, target=WSArgument.GLOBAL_OBSERVABLE)
+            self.load_conditional_snapshot(self.mu_exp, target=WSArgument.NUISANCE_PARAMETER)
+            asimov_data_inj = self.model.generate_asimov(self.poi.GetName(),
+                                                         poi_val=self.mu_inj,
+                                                         do_fit=False,
+                                                         modify_globs=False)
+            asimov_inj_nll = self.create_nll(asimov_data_inj)
+            self.nll_maps[asimov_inj_nll] = {"dataset": asimov_data_inj, "snapshot": self.nll_maps[asimov_0_nll]['snapshot']}
+            self.set_poi_value(self.mu_exp)
+            inj_limit = self.get_limit(asimov_inj_nll, med_limit, 'inj')
+            self.load_conditional_snapshot(self.mu_exp, target=WSArgument.GLOBAL_OBSERVABLE)
+            self.load_conditional_snapshot(self.mu_exp, target=WSArgument.NUISANCE_PARAMETER)
+        else:
+            inj_limit = 0
+        
         sigma = med_limit/math.sqrt(3.84)
         poi_range_tmp = self.poi.getRange()
         # restrict poi range for computing sigma bands
@@ -525,9 +546,7 @@ class AsymptoticCLs(AnalysisObject):
             self.poi.setRange(poi_range_tmp[0], poi_range_tmp[1])
         obs_limit = 0 if self.do_blind else self.get_limit(obs_nll, med_limit, 'obs')
         limits['obs'] = obs_limit
-        
-        # injection test not supported yet
-        limits['inj'] = 0
+        limits['inj'] = inj_limit
         
         self.limits = limits
         self.approx_limits = approx_limits

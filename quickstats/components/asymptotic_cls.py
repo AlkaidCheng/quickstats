@@ -517,6 +517,8 @@ class AsymptoticCLs(AnalysisObject):
             self.nll_maps[asimov_inj_nll] = {"dataset": asimov_data_inj, "snapshot": self.nll_maps[asimov_0_nll]['snapshot']}
             self.set_poi_value(self.mu_exp)
             inj_limit = self.get_limit(asimov_inj_nll, med_limit, 'inj')
+            self.load_conditional_snapshot(self.mu_exp, target=WSArgument.GLOBAL_OBSERVABLE)
+            self.load_conditional_snapshot(self.mu_exp, target=WSArgument.NUISANCE_PARAMETER)
         else:
             inj_limit = 0
         

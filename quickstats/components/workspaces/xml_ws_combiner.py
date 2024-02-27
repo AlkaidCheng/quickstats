@@ -183,7 +183,6 @@ class XMLWSCombiner(XMLWSBase):
             obs_set = workspace.set(obs_set_name)
             if not obs_set:
                 raise RuntimeError(f'failed to load observable set "{obs_set_name}"')
-            obs_set.Print()
             self.comb_obs = obs_set
             
     def reset_comb_ws(self):

@@ -183,6 +183,7 @@ class XMLWSCombiner(XMLWSBase):
             obs_set = workspace.set(obs_set_name)
             if not obs_set:
                 raise RuntimeError(f'failed to load observable set "{obs_set_name}"')
+            obs_set.Print()
             self.comb_obs = obs_set
             
     def reset_comb_ws(self):
@@ -546,6 +547,9 @@ class XMLWSCombiner(XMLWSBase):
         model = self._get_channel_model(channel_config)
         workspace = model.workspace
         variables = workspace.allVars()
+        allCompConst = workspace.components()
+        for comp in allCompConst:
+            if comp.InheritsFrom("RooConstVar"): variables.add(comp)
         pdfs = workspace.allPdfs()
         functions = workspace.allFunctions()
         pdf_temp = model.pdf
@@ -600,6 +604,13 @@ class XMLWSCombiner(XMLWSBase):
         else:
             raise RuntimeError(f"PDF for channel {channel} is not a RooSimultaneous/RooSimultaneousOpt")
 
+        # define observables
+        if self.useCMSOptPDF or modifyCMSOptPDF:
+            observables = pdf_temp.getObservables(model.data)
+        else:
+            observables = ROOT.RooArgSet(model.observables)
+        observables.remove(pdf_temp.indexCat())
+        
         ignore_list = []
         # let global observables fixed, and nuisances parameters float
         ROOT.RooStats.SetAllConstant(model.nuisance_parameters, False)
@@ -641,7 +652,7 @@ class XMLWSCombiner(XMLWSBase):
                 self.stdout.debug(f'Found redundant renaming of the poi "{channel_poi_name}". Skipped.')
                 continue
             poi.SetName(comb_poi_name)
-            self.stdout.debug(f'Renamed poi from "{channel_poi_name}" to "{comb_poi_name}"')
+            self.stdout.debug(f'Renamed poi from "{channel_poi_name}" to "{comb_poi_name}"')            
         if simplified_import:
             self.stdout.info(f'Simplified import requested for the channel "{channel}". '
                              'Only unspecified constraint PDFs, nuisance parameters, '
@@ -676,11 +687,7 @@ class XMLWSCombiner(XMLWSBase):
             self._append_channel_suffix_to_args(channel, pois,
                                                 "POI", ignore_list)
         else:
-            # remove observables
-            if self.useCMSOptPDF or modifyCMSOptPDF:
-                observables = pdf_temp.getObservables(model.data)
-            else:
-                observables = ROOT.RooArgSet(model.observables)
+            variables.remove(pdf_temp.indexCat())
             variables.remove(observables)
             
             # add channel suffix to functions
@@ -721,6 +728,9 @@ class XMLWSCombiner(XMLWSBase):
         cat = pdf.indexCat()
         old_cat_name = cat.GetName()
         new_cat_name = f"{self.KEYWORDS['comb_cat_name']}_{channel}"
+        for o in observables:
+            old_cat_name += f",{o.GetName()}"
+            new_cat_name += f",{o.GetName()}_{channel}"
         pdf.SetName(f"{self.KEYWORDS['comb_pdf_name']}_{channel}")
         data.SetName(f"{self.KEYWORDS['comb_data_name']}_{channel}")
         if modifyCMSOptPDF:

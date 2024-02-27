@@ -651,7 +651,7 @@ class XMLWSCombiner(XMLWSBase):
                 self.stdout.debug(f'Found redundant renaming of the poi "{channel_poi_name}". Skipped.')
                 continue
             poi.SetName(comb_poi_name)
-            self.stdout.debug(f'Renamed poi from "{channel_poi_name}" to "{comb_poi_name}"')            
+            self.stdout.debug(f'Renamed poi from "{channel_poi_name}" to "{comb_poi_name}"')
         if simplified_import:
             self.stdout.info(f'Simplified import requested for the channel "{channel}". '
                              'Only unspecified constraint PDFs, nuisance parameters, '

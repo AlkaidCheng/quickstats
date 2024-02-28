@@ -367,7 +367,7 @@ class XMLWSCombiner(XMLWSBase):
         channel_config['workspace_name'] = model.workspace.GetName()
         channel_config['model_config_name'] = model.model_config.GetName()
         channel_config['data_name'] = model.data.GetName()
-        if model.model_config.GetPdf().ClassName() == "RooSimultaneousOpt": self.findCMSOptPDF = True
+        if model.model_config.GetPdf().ClassName() == "RooSimultaneousOpt": self.find_cms_opt_pdf = True
         
         argset_list = channel_config["argset_list"]
         for argset in argset_list:
@@ -1022,10 +1022,10 @@ class XMLWSCombiner(XMLWSBase):
             # override path to the combined workspace
             if outfile is not None:
                 self.combination_config['output_file'] = outfile
-            self.findCMSOptPDF = False
+            self.find_cms_opt_pdf = False
             for channel in self.channel_config:
                 self.validate_channel_input(channel)
-            if not self.findCMSOptPDF: self.use_cms_opt_pdf = False
+            if not self.find_cms_opt_pdf: self.use_cms_opt_pdf = False
             self.print_input_summary()
             self.rename(save_rename_ws=save_rename_ws)
             self.combine(load_rename_ws=save_rename_ws, save_combine_ws=save_combine_ws)

@@ -149,9 +149,9 @@ class ExtendedMinimizer(AbstractObject):
         self.set_pois_for_max_bounds()
         self.set_runtimedef(runtimedef_expr)
 
-        self.applyDiscrete = 0 # 0: no discrete, 1: CMS discrete, 2: RooFit discrete
-        if self.pdf.ClassName() == "RooSimultaneousOpt" and self.has_discrete_nuisance(): self.applyDiscrete = 1
-        elif self.has_discrete_nuisance(): self.applyDiscrete = 2
+        self.apply_discrete = 0 # 0: no discrete, 1: CMS discrete, 2: RooFit discrete
+        if self.pdf.ClassName() == "RooSimultaneousOpt" and self.has_discrete_nuisance(): self.apply_discrete = 1
+        elif self.has_discrete_nuisance(): self.apply_discrete = 2
         
         self.stdout.info(f'Created ExtendedMinimizer("{self.name}") instance')
         
@@ -527,7 +527,7 @@ class ExtendedMinimizer(AbstractObject):
         ROOT.SetOwnership(self.fit_result, True)
         
     def get_nll_val(self):
-        if self.applyDiscrete==2:
+        if self.apply_discrete==2:
             correction = 0
             for mp in self.discrete_nuisance.multipdfs:
                 correction += mp.getCorrection()
@@ -538,7 +538,7 @@ class ExtendedMinimizer(AbstractObject):
     def minimize(self, nll=None, cascade:bool=True, **kwargs):
 
         self.configure(**kwargs)
-        if self.applyDiscrete == 2:
+        if self.apply_discrete == 2:
             self.config["optimize"] = 0
             self.stdout.info(f'Set optimize to 0 when using discrete nuisance minimization mode for RooFit PDF.')
         if nll is None:

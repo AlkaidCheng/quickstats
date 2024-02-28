@@ -556,7 +556,7 @@ class XMLWSCombiner(XMLWSBase):
 
         if isinstance(pdf_temp, ROOT.RooSimultaneous):
             if self.use_cms_opt_pdf: # first convert customized PDF to standard PDF
-                modifyCMSOptPDF = False
+                modify_cms_opt_pdf = False
                 pdfs.remove(pdf_temp)
                 discreteParameters = workspace.genobj("discreteParams")
                 constrpdfList = ROOT.RooArgSet()
@@ -571,7 +571,7 @@ class XMLWSCombiner(XMLWSBase):
                         self.stdout.warning(f"Global observable {globName} does not have constraint PDF")
             else:
                 if pdf_temp.ClassName() == "RooSimultaneousOpt":
-                    modifyCMSOptPDF = True
+                    modify_cms_opt_pdf = True
                     pdfs.remove(pdf_temp)
                     discreteParameters = workspace.genobj("discreteParams")
                     constrpdfList_ = [] # encourter memory issue if using ROOT.RooArgSet()
@@ -598,7 +598,7 @@ class XMLWSCombiner(XMLWSBase):
                             self.stdout.warning(f"Global observable {globName} does not have constraint PDF")
                     constrpdfList = ROOT.RooArgSet(constrpdfList_)
                 else:
-                    modifyCMSOptPDF = False
+                    modify_cms_opt_pdf = False
                     discreteParameters = None
                     constrpdfList = None
         else:
@@ -731,7 +731,7 @@ class XMLWSCombiner(XMLWSBase):
         new_name = ",".join([new_cat_name] + new_obs_names)
         pdf.SetName(f"{self.KEYWORDS['comb_pdf_name']}_{channel}")
         data.SetName(f"{self.KEYWORDS['comb_data_name']}_{channel}")
-        if modifyCMSOptPDF:
+        if modify_cms_opt_pdf:
             self.import_object(self.tmp_ws, pdf,
                             ROOT.RooFit.RenameVariable(old_name, new_name),
                             silent=False)
@@ -742,7 +742,7 @@ class XMLWSCombiner(XMLWSBase):
         self.import_object(self.tmp_ws, data,
                            ROOT.RooFit.RenameVariable(old_name, new_name),
                            silent=False)
-        if self.use_cms_opt_pdf or modifyCMSOptPDF:
+        if self.use_cms_opt_pdf or modify_cms_opt_pdf:
             self.import_object(self.tmp_ws, constrpdfList, ROOT.RooFit.RecycleConflictNodes())
             self.tmp_ws.defineSet("CONSTRAINTPDF", constrpdfList, True)
             if discreteParameters is not None:

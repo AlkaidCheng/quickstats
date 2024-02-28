@@ -546,6 +546,10 @@ class XMLWSCombiner(XMLWSBase):
         model = self._get_channel_model(channel_config)
         workspace = model.workspace
         variables = workspace.allVars()
+        allCompConst = workspace.components()
+        for comp in allCompConst:
+            if comp.InheritsFrom("RooConstVar"):
+                variables.add(comp)
         pdfs = workspace.allPdfs()
         functions = workspace.allFunctions()
         pdf_temp = model.pdf
@@ -600,6 +604,10 @@ class XMLWSCombiner(XMLWSBase):
         else:
             raise RuntimeError(f"PDF for channel {channel} is not a RooSimultaneous/RooSimultaneousOpt")
 
+        # define observables
+        observables = ROOT.RooArgSet(model.observables)
+        observables.remove(pdf_temp.indexCat())
+        
         ignore_list = []
         # let global observables fixed, and nuisances parameters float
         ROOT.RooStats.SetAllConstant(model.nuisance_parameters, False)
@@ -676,11 +684,7 @@ class XMLWSCombiner(XMLWSBase):
             self._append_channel_suffix_to_args(channel, pois,
                                                 "POI", ignore_list)
         else:
-            # remove observables
-            if self.useCMSOptPDF or modifyCMSOptPDF:
-                observables = pdf_temp.getObservables(model.data)
-            else:
-                observables = ROOT.RooArgSet(model.observables)
+            variables.remove(pdf_temp.indexCat())
             variables.remove(observables)
             
             # add channel suffix to functions
@@ -721,18 +725,22 @@ class XMLWSCombiner(XMLWSBase):
         cat = pdf.indexCat()
         old_cat_name = cat.GetName()
         new_cat_name = f"{self.KEYWORDS['comb_cat_name']}_{channel}"
+        old_obs_names = [obs.GetName() for obs in observables]
+        new_obs_names = [f"{obs_name}_{channel}" for obs_name in old_obs_names]
+        old_name = ",".join([old_cat_name] + old_obs_names)
+        new_name = ",".join([new_cat_name] + new_obs_names)
         pdf.SetName(f"{self.KEYWORDS['comb_pdf_name']}_{channel}")
         data.SetName(f"{self.KEYWORDS['comb_data_name']}_{channel}")
         if modifyCMSOptPDF:
             self.import_object(self.tmp_ws, pdf,
-                            ROOT.RooFit.RenameVariable(old_cat_name, new_cat_name),
+                            ROOT.RooFit.RenameVariable(old_name, new_name),
                             silent=False)
         else:
             self.import_object(self.tmp_ws, pdf,
-                            ROOT.RooFit.RenameVariable(old_cat_name, new_cat_name),
+                            ROOT.RooFit.RenameVariable(old_name, new_name),
                             ROOT.RooFit.RecycleConflictNodes(), silent=True)
         self.import_object(self.tmp_ws, data,
-                           ROOT.RooFit.RenameVariable(old_cat_name, new_cat_name),
+                           ROOT.RooFit.RenameVariable(old_name, new_name),
                            silent=False)
         if self.useCMSOptPDF or modifyCMSOptPDF:
             self.import_object(self.tmp_ws, constrpdfList, ROOT.RooFit.RecycleConflictNodes())

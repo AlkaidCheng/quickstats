@@ -575,29 +575,18 @@ class XMLWSCombiner(XMLWSBase):
                     modify_cms_opt_pdf = True
                     pdfs.remove(pdf_temp)
                     discreteParameters = workspace.genobj("discreteParams")
-                    constrpdfList_ = [] # encourter memory issue if using ROOT.RooArgSet()
+                    constrpdfList = ROOT.RooArgSet()
                     for arg in model.model_config.GetGlobalObservables():
                         globName = arg.GetName()
                         constrs = arg.clients()
                         if constrs.size() == 1:
                             constr = constrs[0]
-                            if isinstance(constr, ROOT.SimpleGaussianConstraint):
-                                pdfs.remove(constr)
-                                constr_new = ROOT.RooGaussian(constr)
-                                constrpdfList_.append(constr_new)
-                                pdfs.add(constr_new)
-                            elif isinstance(constr, ROOT.SimplePoissonConstraint):
-                                pdfs.remove(constr)
-                                constr_new = ROOT.RooPoisson(constr)
-                                constrpdfList_.append(constr_new)
-                                pdfs.add(constr_new)
-                            else:
-                                constrpdfList_.append(constr)
+                            if constr.ClassName() == "SimpleGaussianConstraint" or constr.ClassName() == "SimplePoissonConstraint":
+                                constrpdfList.add(constr)
                         elif constrs.size() > 1:
                             raise RuntimeError(f"Global observable {globName} has more than one constraint PDF")
                         else:
                             self.stdout.warning(f"Global observable {globName} does not have constraint PDF")
-                    constrpdfList = ROOT.RooArgSet(constrpdfList_)
                 else:
                     modify_cms_opt_pdf = False
                     discreteParameters = None
@@ -705,19 +694,17 @@ class XMLWSCombiner(XMLWSBase):
                 pdf.addExtraConstraints(constrpdfList)
         else:
             if pdf_temp.ClassName() == "RooSimultaneousOpt":
-                constrpdf = ROOT.RooProdPdf("constrpdf","constrpdf",constrpdfList)
-                pdf_temp = model.model_config.GetPdf()
-                cat_temp = pdf_temp.indexCat()
-                pdfs_dict = {} # difining ROOT.RooSimultaneous here and addPdf later will cause memory issue
-                for ncat in cat_temp:
-                    cat_pdf_temp = pdf_temp.getPdf(ncat.first)
-                    cat_pdf_new = ROOT.RooProdPdf(f"{cat_pdf_temp.GetName()}_withconstrpdf",
-                                                f"{cat_pdf_temp.GetTitle()}_withconstrpdf",
-                                                ROOT.RooArgList(cat_pdf_temp, constrpdf))
-                    pdfs_dict[ncat.first] = cat_pdf_new
-                pdf = ROOT.RooSimultaneous(pdf_temp.GetName(), pdf_temp.GetTitle(), cat_temp)
-                for category, cat_pdf in pdfs_dict.items():
-                    pdf.addPdf(cat_pdf, category)
+                constrpdf = ROOT.RooProdPdf(f"constrpdf_{channel}",f"constrpdf_{channel}",constrpdfList)
+                cat_old = pdf_temp.indexCat()
+                pdfs_dict = [] # otherwise could cause memory issue, any better way?
+                pdf = ROOT.RooSimultaneous(pdf_temp.GetName(), pdf_temp.GetTitle(), cat_old)
+                for ncat in cat_old:
+                    cat_pdf_old = pdf_temp.getPdf(ncat.first)
+                    cat_pdf_new = ROOT.RooProdPdf(f"{cat_pdf_old.GetName()}_withconstrpdf",
+                                                f"{cat_pdf_old.GetTitle()}_withconstrpdf",
+                                                ROOT.RooArgList(cat_pdf_old, constrpdf))
+                    pdfs_dict.append(cat_pdf_new)
+                    pdf.addPdf(cat_pdf_new, ncat.first)
             else:
                 pdf = pdf_temp
         data = model.data

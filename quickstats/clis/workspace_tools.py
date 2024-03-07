@@ -250,7 +250,7 @@ def compare_ws(**kwargs):
 @click.option('--cms_runtimedef', 'runtimedef_expr', default=None, show_default=True,
               help='CMS specific runtime definitions. Format should be <config>=<value> '
                    'separated by commas. Example: "REMOVE_CONSTANT_ZERO_POINT=1,ADDNLL_GAUSSNLL=0"')
-@click.option('--useCMSOptPDF/--no-useCMSOptPDF', 'useCMSOptPDF', default=True, show_default=True,
+@click.option('--use-cms-opt-pdf/--no-use-cms-opt-pdf', 'use_cms_opt_pdf', default=True, show_default=True,
               help='Use CMS Optimal PDF to make combined workspace.')
 @click.option('-v', '--verbosity', default='INFO', show_default=True,
               type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
@@ -276,7 +276,7 @@ def combine_ws(**kwargs):
     save_rename_ws = kwargs.pop("save_rename_ws")
     save_combine_ws = kwargs.pop("save_combine_ws")
     _kwargs = {}
-    for arg_name in ["source", "verbosity", "useCMSOptPDF"]:
+    for arg_name in ["source", "verbosity", "use_cms_opt_pdf"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
     _kwargs['minimizer_config'] = kwargs
     from quickstats.components.workspaces import XMLWSCombiner

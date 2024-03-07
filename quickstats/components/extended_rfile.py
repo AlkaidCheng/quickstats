@@ -9,7 +9,7 @@ import numpy as np
 import ROOT
 
 from quickstats import AbstractObject
-from quickstats.interface.root import TH1
+from quickstats.interface.root import TH1, TFile
 from quickstats.utils.root_utils import list_root_files, get_th1d_model
 from quickstats.utils.string_utils import remove_whitespace
 
@@ -61,7 +61,7 @@ class ExtendedRFile(AbstractObject):
         
         # initialize from ROOT file
         if isinstance(source, (str, list)):
-            filenames = list_root_files(source)
+            filenames = TFile.list_files(source)
             self.filenames = filenames
             if tree_name is not None:
                 self.set_tree(tree_name)

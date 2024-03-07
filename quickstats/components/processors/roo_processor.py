@@ -85,29 +85,6 @@ class RooProcessor(AbstractObject):
         close_all_root_files()
         self.rdf_frames = {}
         self.rdf = None
-        
-    def _get_all_files(self, filenames:Union[List[str], str]):
-        all_files = []
-        if isinstance(filenames, str):
-            filenames = [filenames]
-        if not isinstance(filenames, list):
-            raise ValueError("filename must be either string or list of strings")
-        for filename in filenames:
-            if os.path.isdir(filename):
-                all_files += glob.glob(os.path.join(filename, "*.root"))
-            else:
-                all_files += glob.glob(filename)
-        if not all_files:
-            raise FileNotFoundError(f'file "{filename}" does not exist')
-        PathManager.check_files(all_files)
-        valid_files = []
-        for file in all_files:
-            rf = ROOT.TFile(file)
-            if TFile.is_corrupt(rf):
-                self.stdout.warning(f'Found empty/corrupted file "{file}". Skipped.')
-            else:
-                valid_files.append(file)
-        return valid_files
     
     def run_action(self, action:RooProcBaseAction):
         if not self.rdf:
@@ -153,7 +130,7 @@ class RooProcessor(AbstractObject):
     
     def run(self, filenames:Union[List[str], str]):
         self.sanity_check()
-        all_files = self._get_all_files(filenames)
+        all_files = TFile.list_files(filenames)
         if len(all_files) == 0:
             self.stdout.info('No files to be processed. Skipped.')
             return None

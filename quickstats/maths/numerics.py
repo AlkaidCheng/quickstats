@@ -1,5 +1,18 @@
 from typing import Union, Any, List, Dict, Optional, Tuple
 from fractions import Fraction
+import decimal
+
+ctx = decimal.Context()
+ctx.prec = 20
+
+# taken from https://stackoverflow.com/questions/38847690
+def float_to_str(f):
+    """
+    Convert the given float to a string,
+    without resorting to scientific notation
+    """
+    d1 = ctx.create_decimal(repr(f))
+    return format(d1, 'f')
 
 import numpy as np
 
@@ -90,15 +103,15 @@ def approx_n_digit(val:float, default=5):
         return 0
 
 def str_encode_value(val:float, n_digit=None, formatted=True):
-    # account for the case where val is negative zero
-    if round(float(val), 8) == 0:
-        val = 0.
     if n_digit is not None:
         val_str = '{{:.{}f}}'.format(n_digit).format(val)
         #if val_str == '-{{:.{}f}}'.format(n_digit).format(0):
         #    val_str = '{{:.{}f}}'.format(n_digit).format(0)
     else:
-        val_str = str(float(val))
+        val_str = float_to_str(val)
+    # edge case of negative zero
+    if val_str == '-0.0':
+        val_str = '0p0'
     
     if formatted:
         val_str = val_str.replace('.', 'p').replace('-', 'n')

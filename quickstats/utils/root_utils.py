@@ -8,7 +8,6 @@ import numpy as np
 import ROOT
 import quickstats
 
-
 root_type_str_maps = {
     'Char_t'    : 'char',
     'Bool_t'    : 'bool',
@@ -336,28 +335,9 @@ def merge_root_files(source_files:Union[str, List[str]], target_file:str, treena
         else:
             ROOT.EnableImplicitMT()
             
-def list_root_files(filenames:Union[List[str], str], strict:bool=False):
-    all_files = []
-    if isinstance(filenames, str):
-        filenames = [filenames]
-    if not isinstance(filenames, list):
-        raise ValueError("filename must be either string or list of strings")
-    for filename in filenames:
-        if os.path.isdir(filename):
-            all_files += glob.glob(os.path.join(filename, "*.root"))
-        else:
-            all_files += glob.glob(filename)
-    if not all_files:
-        raise FileNotFoundError(f'file "{filename}" does not exist')
-    valid_files = []
+def list_root_files(paths:Union[List[str], str], strict_format:Optional[str]=None):
     from quickstats.interface.root import TFile
-    for file in all_files:
-        rf = ROOT.TFile(file)
-        if not TFile.is_corrupt(rf):
-            valid_files.append(file)
-        elif strict:
-            raise RuntimeError(f'Found empty/corrupted file "{file}"')
-    return valid_files
+    return TFile.list_files(paths, strict_format=strict_format)
 
 def get_th1d_model(bins:Union[int, Sequence]=128,
                    bin_range:Optional[Sequence]=None,

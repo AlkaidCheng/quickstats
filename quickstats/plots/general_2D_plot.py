@@ -1,4 +1,4 @@
-from typing import Dict, Optional, Union, List, Tuple
+from typing import Dict, Optional, Union, List, Tuple, Callable
 import pandas as pd
 import numpy as np
 
@@ -64,13 +64,16 @@ class General2DPlot(AbstractPlot):
              logx:bool=False, logy:bool=False, norm:Optional=None,
              draw_colormesh:bool=True, draw_contour:bool=False,
              draw_scatter:bool=False, draw_clabel:bool=True,
-             contour_levels:Optional[Union[float, List[float]]]=None, ax=None):
+             contour_levels:Optional[Union[float, List[float]]]=None,
+             transform:Optional[Callable]=None, ax=None):
         
         if ax is None:
             ax = self.draw_frame(logx=logx, logy=logy)
         
         data = self.data
         x, y, z = data[xattrib], data[yattrib], data[zattrib]
+        if transform:
+            z = transform(z)        
         interp_method = self.config['interpolate_method']
         n = self.config['num_grid_points']
         if draw_colormesh or draw_contour:

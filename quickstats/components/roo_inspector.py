@@ -6,36 +6,24 @@ import fnmatch
 
 import ROOT
 
-from quickstats import AbstractObject
+from quickstats import AbstractObject, Timer
+from quickstats.interface.root import TChain
 from quickstats.utils.common_utils import str_list_filter
 
 class RooInspector(AbstractObject):
-    def __init__(self, tree_name:str, file_expr:Union[str, List[str]], 
+    def __init__(self, treename:str,
+                 file_expr:Union[str, List[str]], 
                  filter_expr:Optional[str]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
-        self.tree_name = tree_name
-        self.filenames = self._parse_file_expr(file_expr)
-        self.initialise(filter_expr=filter_expr)
-        
-    def _parse_file_expr(self, file_expr:Union[str, List[str]])->List[str]:
-        filenames = []
-        if isinstance(file_expr, str):
-            return self._parse_file_expr([file_expr])
-        else:
-            for expr in file_expr:
-                if os.path.isdir(expr):
-                    file_expr = os.path.join(expr, "*.root")
-                filenames_i = glob.glob(expr)
-                if not filenames_i:
-                    self.stdout.warning(f"No root files found matching the expression {expr}")
-                filenames.extend(filenames_i)
-        if not filenames:
-            raise RuntimeError("no root files found from the given file expression")
-        return filenames
+        self.initialize(treename=treename, file_expr=file_expr,
+                        filter_expr=filter_expr)
     
-    def initialise(self, filter_expr:Optional[str]=None):
-        self.rdf = ROOT.RDataFrame(self.tree_name, self.filenames)
+    def initialize(self, treename:str,
+                   file_expr:Union[str, List[str]],
+                   filter_expr:Optional[str]=None):
+        self.chain = TChain(treename, file_expr)
+        self.rdf = ROOT.RDataFrame(self.chain.get())
         if filter_expr is not None:
             self.rdf = self.rdf.Filter(filter_expr)
         
@@ -62,16 +50,15 @@ class RooInspector(AbstractObject):
     def print_summary(self, suppress_print:bool=False,
                       include_patterns:Optional[List]=None, exclude_patterns:Optional[List]=None,
                       save_as:Optional[str]=None):
-        summary_str = ""
-        nentries = self.get_entries()
-        summary_str += f"Number of Events: {nentries}\n"
         column_names = self.get_column_names()
         if include_patterns is not None:
             column_names = str_list_filter(column_names, include_patterns, inclusive=True)
         if exclude_patterns is not None:
             column_names = str_list_filter(column_names, exclude_patterns, inclusive=False)
         column_types = self.get_column_types(column_names)
+        nentries = self.get_entries()
         n_columns = len(column_types)
+        summary_str = f"Number of Events: {nentries:,}\n"
         summary_str += f"Columns of Interest ({n_columns}):\n"
         for cname, ctype in column_types.items():
             ctype_str = "(" + ctype + ")"

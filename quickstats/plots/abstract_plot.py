@@ -8,7 +8,8 @@ from quickstats import AbstractObject, semistaticmethod
 from quickstats.plots import get_color_cycle, get_cmap
 from quickstats.plots.color_schemes import QUICKSTATS_PALETTES
 from quickstats.plots.template import (single_frame, parse_styles, format_axis_ticks,
-                                       parse_analysis_label_options, centralize_axis)
+                                       parse_analysis_label_options, centralize_axis,
+                                       create_transform)
 from quickstats.utils.common_utils import combine_dict, insert_periodic_substr
 from quickstats.maths.statistics import bin_center_to_bin_edge, get_hist_comparison_data
 from quickstats.maths.statistics import HistComparisonMode
@@ -210,6 +211,12 @@ class AbstractPlot(AbstractObject):
             ax.set_ylabel(ylabel, **combined_styles['ylabel'])
         if title is not None:
             ax.set_title(title, **self.styles['title'])
+
+    def draw_text(self, ax, text:str, x, y, transform_x:str="axis", transform_y:str="axis", **kwargs):
+        transform = create_transform(transform_x=transform_x,
+                                     transform_y=transform_y)
+        styles = combine_dict(self.styles['text'], kwargs)
+        ax.text(x, y, text, transform=transform, **styles)
 
     def draw_cbar_label(self, cbar, cbarlabel:Optional[str]=None,
                         combined_styles:Optional[Dict]=None):

@@ -1130,9 +1130,9 @@ class EventCategorization(DataLoader):
         if num_class == 2:
             boundaries = boundary_tree.get_boundaries()
             score_column_name = self.get_score_column_name()
-            cattegory_column_name = self.get_category_column_name()
+            category_column_name = self.get_category_column_name()
             categories = 1000 * channel_index + np.digitize(df[score_column_name], boundaries)
-            df[cattegory_column_name] = categories
+            df[category_column_name] = categories
         else:
             cut_maps = boundary_tree.get_cut_maps()
             class_labels = self.get_class_labels()

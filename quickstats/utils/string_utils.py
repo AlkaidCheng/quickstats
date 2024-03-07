@@ -209,11 +209,17 @@ def make_multiline_text(text:str, max_line_length:int, break_word:bool=True):
     return formatted_text.lstrip("\n")
 
 def get_field_names(format_str:str):
+    """
+    Extracting field names from format string
+    """
     formatter = string.Formatter()
     field_names = [field_name for _, field_name, _, _ in formatter.parse(format_str) if field_name]
     return field_names
 
 def parse_format_str_with_regex(str_list, format_str, regex_map, mode:str="search"):
+    """
+    Extract format string field attributes from regex patterns
+    """
     if isinstance(str_list, str):
         return parse_format_str_with_regex([str_list], format_str, regex_map)
     if mode not in ["search", "match", "fullmatch"]:

@@ -1,6 +1,10 @@
 from typing import Optional, Callable, List
 import re
 import ast
+import uuid
+import string
+
+import numpy as np
 
 def split_lines(s: str, comment_string: Optional[str] = "#", remove_blank: bool = True,
                 with_line_number: bool = False, keepends: bool = False):
@@ -202,4 +206,10 @@ def make_multiline_text(text:str, max_line_length:int, break_word:bool=True):
             formatted_text = formatted_text + "\n" + word + " "
             #reset counter of length to the length of a word and a space
             acc_length = len(word) + 1
-    return formatted_text.lstrip("\n")    
+    return formatted_text.lstrip("\n")
+
+def get_field_names(format_str:str):
+    formatter = string.Formatter()
+    field_names = [field_name for _, field_name, _, _ in formatter.parse(format_str) if field_name]
+    return field_names
+

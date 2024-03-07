@@ -33,7 +33,7 @@ class NuisanceParameterRanking(AnalysisBase):
         
     def preset_parameters(self):
         super().preset_parameters(fix_pois=False)
-        self.model.set_parameters_with_expression('<poi>=___0.15', mode='fix')
+        self.model.set_parameters('<poi>=___0.15', mode='fix')
         
     def sanity_check(self):
         if isinstance(self.poi, ROOT.RooArgSet) and len(self.poi) > 1:

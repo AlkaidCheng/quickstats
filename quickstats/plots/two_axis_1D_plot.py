@@ -4,7 +4,7 @@ import numpy as np
 
 from quickstats.plots import AbstractPlot, General1DPlot
 from quickstats.utils.common_utils import combine_dict
-from .template import handle_has_label
+from quickstats.plots.template import handle_has_label
 
 class TwoAxis1DPlot(General1DPlot):
     
@@ -15,6 +15,8 @@ class TwoAxis1DPlot(General1DPlot):
     def draw(self, xattrib:str, yattrib:str,
              targets_first:List[str],
              targets_second:List[str],
+             yerrloattrib:Optional[str]=None,
+             yerrhiattrib:Optional[str]=None,
              xlabel:Optional[str]=None,
              ylabel_first:Optional[str]=None,
              ylabel_second:Optional[str]=None,
@@ -59,6 +61,8 @@ class TwoAxis1DPlot(General1DPlot):
                     handle, stat_handles = self.draw_single_data(ax, data, 
                                                                  xattrib=xattrib,
                                                                  yattrib=yattrib,
+                                                                 yerrloattrib=yerrloattrib,
+                                                                 yerrhiattrib=yerrhiattrib,
                                                                  stat_configs=stat_configs,
                                                                  styles=styles,
                                                                  label=label)

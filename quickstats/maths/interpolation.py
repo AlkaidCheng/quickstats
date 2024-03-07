@@ -58,6 +58,9 @@ def get_x_intersections(x1, y1, x2, y2):
 
 def get_roots(x:np.ndarray, y:np.ndarray, y_ref:float=0,
               delta:Optional[float]=None):
+    """
+    Root finding algorithm of a curve from 2D data points
+    """
     x, y = np.asarray(x), np.asarray(y)
     sort_idx = np.argsort(x)
     x, y = x[sort_idx], y[sort_idx]

@@ -25,6 +25,7 @@ from quickstats.utils.common_utils import format_delimiter_enclosed_text
 from quickstats.maths.numerics import is_float, pretty_value
 from quickstats.components.workspaces import XMLWSBase, WSObjectType, BracketType
 from quickstats.interface.root import RooDataSet
+from quickstats.components.discrete_nuisance import DiscreteNuisance
 
 class XMLWSCombiner(XMLWSBase):
     
@@ -50,7 +51,8 @@ class XMLWSCombiner(XMLWSBase):
                  minimizer_config:Optional[Dict]=None,
                  unlimited_stack=True,
                  verbosity:Optional[Union[int, str]]="INFO",
-                 use_cms_opt_pdf=True) -> None:
+                 use_cms_opt_pdf=True,
+                 group_constraint_size:int=200) -> None:
         super().__init__(source=source, basedir=basedir,
                          unlimited_stack=unlimited_stack,
                          verbosity=verbosity)
@@ -61,6 +63,8 @@ class XMLWSCombiner(XMLWSBase):
             self.initialize(source=source)
         self.use_cms_opt_pdf = use_cms_opt_pdf and hasattr(ROOT, "RooSimultaneousOpt")
         self.init_time = t.interval
+        self.disc_set_keyword = DiscreteNuisance().config['disc_set_keyword']
+        self.group_constraint_size = group_constraint_size
         
     def initialize(self, source:Union[str, Dict]) -> None:
         self.combination_config = {}
@@ -559,7 +563,7 @@ class XMLWSCombiner(XMLWSBase):
             if self.use_cms_opt_pdf: # first convert customized PDF to standard PDF
                 modify_cms_opt_pdf = False
                 pdfs.remove(pdf_temp)
-                discreteParameters = workspace.genobj("discreteParams")
+                discrete_parameters = workspace.genobj(self.disc_set_keyword)
                 constrpdf_lists = [ROOT.RooArgSet()]
                 for arg in model.model_config.GetGlobalObservables():
                     globName = arg.GetName()
@@ -575,7 +579,7 @@ class XMLWSCombiner(XMLWSBase):
                 if pdf_temp.ClassName() == "RooSimultaneousOpt":
                     modify_cms_opt_pdf = True
                     pdfs.remove(pdf_temp)
-                    discreteParameters = workspace.genobj("discreteParams")
+                    discrete_parameters = workspace.genobj(self.disc_set_keyword)
                     constrpdf_lists = []
                     constrpdf_list_all = ROOT.RooArgSet()
                     nconstr = 0
@@ -584,8 +588,9 @@ class XMLWSCombiner(XMLWSBase):
                         constrs = arg.clients()
                         if constrs.size() == 1:
                             constr = constrs[0]
-                            # if constr.ClassName() != "SimpleGaussianConstraint" and constr.ClassName() != "SimplePoissonConstraint": continue # to be studied when there is real data
-                            if nconstr % 200 == 0:
+                            # to be studied when there is real data
+                            # if constr.ClassName() != "SimpleGaussianConstraint" and constr.ClassName() != "SimplePoissonConstraint": continue
+                            if nconstr % self.group_constraint_size == 0:
                                 constrpdf_lists.append(ROOT.RooArgSet())
                             nconstr += 1
                             constrpdf_lists[-1].add(constr)
@@ -596,7 +601,7 @@ class XMLWSCombiner(XMLWSBase):
                             self.stdout.warning(f"Global observable {globName} does not have constraint PDF")
                 else:
                     modify_cms_opt_pdf = False
-                    discreteParameters = None
+                    discrete_parameters = None
                     constrpdf_lists = []
                     constrpdf_list_all = None
         else:
@@ -742,13 +747,10 @@ class XMLWSCombiner(XMLWSBase):
                            silent=False)
         if self.use_cms_opt_pdf or modify_cms_opt_pdf:
             self.import_object(self.tmp_ws, constrpdf_list_all, ROOT.RooFit.RecycleConflictNodes())
-            self.tmp_ws.defineSet(f"CONSTRAINTPDF", constrpdf_list_all, True)
-            if discreteParameters is not None:
-                self.stdout.info(f"Add discreteParams from channel {channel}")
-                discreteParameters_C = self.tmp_ws.allCats()
-                for cat in discreteParameters_C:
-                    if "pdfindex" in cat.GetName():
-                        self.discreteParams.add(cat)
+            self.tmp_ws.defineSet("CONSTRAINTPDF", constrpdf_list_all, True)
+            if discrete_parameters is not None:
+                self.stdout.info(f"Add discrete_params from channel {channel}")
+                self.discrete_params.add(discrete_parameters)
         self.update_channel_argset(channel, workspace, self.tmp_ws)
         self.tmp_nuis.add(model.nuisance_parameters.snapshot(), True)
         self.tmp_glob.add(model.global_observables.snapshot(), True)
@@ -781,14 +783,14 @@ class XMLWSCombiner(XMLWSBase):
                                                delimiter="-", indent_str="")
         self.stdout.info(title, bare=True)
         self.reset_tmp_ws()
-        self.discreteParams = ROOT.RooArgSet("discreteParams")
+        self.discrete_params = ROOT.RooArgSet(self.disc_set_keyword)
         for channel in self.channel_config:
             self.rename_channel(channel)
         if save_rename_ws:
             self.tmp_ws.defineSet(self.KEYWORDS['comb_nuis_name'], self.tmp_nuis, True)
             self.tmp_ws.defineSet(self.KEYWORDS['comb_glob_name'], self.tmp_glob, True)
-            if self.discreteParams.getSize() > 0:
-                self.tmp_ws.Import(self.discreteParams, "discreteParams")
+            if self.discrete_params.getSize() > 0:
+                self.tmp_ws.Import(self.discrete_params, self.disc_set_keyword)
             filename = self._get_tmp_ws_path()
             self.stdout.info(f'Saving temporary workspace to "{filename}"')
             self.tmp_ws.writeToFile(filename, True)
@@ -838,9 +840,9 @@ class XMLWSCombiner(XMLWSBase):
         self.stdout.info(title, bare=True)
         if load_rename_ws:
             self.load_cache_ws("rename")
-            discreteParameters = self.tmp_ws.genobj("discreteParams")
+            discrete_parameters = self.tmp_ws.genobj(self.disc_set_keyword)
         else:
-            discreteParameters = self.discreteParams
+            discrete_parameters = self.discrete_params
         
         self.reset_comb_ws()
         constrpdf_list_all = self.tmp_ws.set("CONSTRAINTPDF")
@@ -855,13 +857,11 @@ class XMLWSCombiner(XMLWSBase):
         self.comb_ws.Import(self.comb_pdf)
         if constrpdf_list_all:
             self.comb_ws.Import(constrpdf_list_all, ROOT.RooFit.RecycleConflictNodes())
-        if discreteParameters.getSize() > 0:
-            self.stdout.info(f'Add discreteParams from combined PDF')
-            comb_discreteParams = ROOT.RooArgSet("discreteParams")
-            for cat in self.comb_ws.allCats():
-                if "pdfindex" in cat.GetName():
-                    comb_discreteParams.add(cat)
-            self.comb_ws.Import(comb_discreteParams, "discreteParams")
+        if discrete_parameters.getSize() > 0:
+            self.stdout.info(f'Add discrete params from combined PDF')
+            comb_discrete_params = ROOT.RooArgSet(self.disc_set_keyword)
+            comb_discrete_params.add(discrete_parameters)
+            self.comb_ws.Import(comb_discrete_params, self.disc_set_keyword)
 
         self.stdout.info(f'Generating combined dataset "{data_name}"')
         self.comb_obs.add(self.comb_cat)

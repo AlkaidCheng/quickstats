@@ -213,3 +213,51 @@ def get_field_names(format_str:str):
     field_names = [field_name for _, field_name, _, _ in formatter.parse(format_str) if field_name]
     return field_names
 
+def parse_format_str_with_regex(str_list, format_str, regex_map, mode:str="search"):
+    if isinstance(str_list, str):
+        return parse_format_str_with_regex([str_list], format_str, regex_map)
+    if mode not in ["search", "match", "fullmatch"]:
+        raise ValueError('mode must be one of "search", "match" or "fullmatch"')
+    field_names = get_field_names(format_str)
+    unique_fields, counts = np.unique(field_names, return_counts=True)
+    field_groupkeys = {}
+    duplicate_groupkey_maps = {}
+    format_pattern = str(format_str)
+    for i, field in enumerate(unique_fields):
+        if field not in regex_map:
+            raise ValueError(f'missing regex pattern for the field: "{field}"')
+        pattern = regex_map[field]
+        groupkeys = list(re.compile(pattern).groupindex.keys())
+        field_groupkeys[field] = groupkeys
+        count = counts[i]
+        for j in range(count):
+            pattern_ = pattern
+            if j > 0:
+                suffix = uuid.uuid4().hex
+                for groupkey in groupkeys:
+                    if groupkey not in duplicate_groupkey_maps:
+                        duplicate_groupkey_maps[groupkey] = []
+                    new_groupkey = f"{groupkey}_{suffix}"
+                    duplicate_groupkey_maps[groupkey].append(new_groupkey)
+                    pattern_ = pattern_.replace(f"(?P<{groupkey}>", f"(?P<{new_groupkey}>")
+            format_pattern = format_pattern.replace(f"{{{field}}}", pattern_, 1)
+    regex = re.compile(format_pattern)
+    method = getattr(regex, mode)
+    results = []
+    for str_ in str_list:
+        match = method(str_)
+        if not match:
+            continue
+        groupdict = match.groupdict()
+        valid_match = True
+        for key, altkeys in duplicate_groupkey_maps.items():
+            if not all(groupdict[key] == groupdict[altkey] for altkey in altkeys):
+                valid_match = False
+                break
+            for altkey in altkeys:
+                groupdict.pop(altkey)
+        if not valid_match:
+            continue
+        result = (str_, groupdict)
+        results.append(result)
+    return results

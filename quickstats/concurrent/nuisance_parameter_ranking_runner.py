@@ -21,10 +21,10 @@ class NuisanceParameterRankingRunner(AbstractRunner):
                  poi_name:Optional[str]=None, data_name:str="combData",
                  config:Optional[Dict]=None, cache:bool=True,
                  outdir:str="pulls", outname:str="{nuis_name}.json",
-                 save_log:bool=True, timed:bool=True,
-                 parallel:int=-1, verbosity:Optional[Union[int, str]]="INFO"):
+                 save_log:bool=True, parallel:int=-1,
+                 verbosity:Optional[Union[int, str]]="INFO"):
         
-        super().__init__(parallel=parallel, timed=timed, save_log=save_log,
+        super().__init__(parallel=parallel, save_log=save_log,
                          cache=cache, verbosity=verbosity)
         
         self.attributes = {

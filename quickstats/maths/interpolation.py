@@ -1,3 +1,5 @@
+from typing import Optional
+
 import numpy as np
 
 def get_intervals(x:np.ndarray, y:np.ndarray, level:float, delta:float=0.0001):
@@ -53,6 +55,26 @@ def get_x_intersections(x1, y1, x2, y2):
     #y = 0 -> x = x1 - (x2-x1)/(y2-y1) * y1
     intersections = [x2[i] - (x2[i + 1] - x2[i])/(diff[i + 1] - diff[i]) * diff[i] for i in idx]
     return intersections
+
+def get_roots(x:np.ndarray, y:np.ndarray, y_ref:float=0,
+              delta:Optional[float]=None):
+    x, y = np.asarray(x), np.asarray(y)
+    sort_idx = np.argsort(x)
+    x, y = x[sort_idx], y[sort_idx]
+    if delta is None:
+        x_interp, y_interp = x, y
+    else:
+        x_interp = np.arange(np.min(x), np.max(x), delta)
+        y_interp = np.interp(x_interp, x, y)
+    # remove points that are nan
+    mask = np.argwhere(~np.isnan(y_interp))
+    x_interp, y_interp = x_interp[mask], y_interp[mask]
+    rel_sign = np.sign(y_interp - y_ref)
+    sign_change  = (np.roll(rel_sign, 1) - rel_sign) != 0
+    # first point can not have a sign change
+    sign_change[0][0] = False
+    roots = x_interp[sign_change]
+    return roots
 
 def get_intervals_between_curves(x1, y1, x2, y2):
     """Get x intervals of intersection between two curves

@@ -133,7 +133,7 @@ TEMPLATE_STYLES = {
         },
         'cbarlabel': {
             'fontsize': 22,
-            'labelpad': 10
+            'labelpad': 0
         },
         'title':{
             'fontsize': 20,

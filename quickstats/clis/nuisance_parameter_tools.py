@@ -224,6 +224,8 @@ def plot_pulls(**kwargs):
 @click.option('--plot_style', default="default", show_default=True,
               help='Plot style if save_plot is enabled. Choose between "default" and '
                    '"viridis". Alternatively, a path to a yaml config file can be used')
+@click.option('--threshold', type=float, default=0., show_default=True,
+              help='Threshold for NP correlation matrix, below which the correlation is ignored when plotting.')
 @click.option('-w', '--workspace', 'ws_name', default=None, show_default=True,
               help='Name of workspace. Auto-detect by default.')
 @click.option('-m', '--model_config', 'mc_name', default=None, show_default=True,
@@ -276,7 +278,7 @@ def np_correlation(**kwargs):
     """
     _kwargs = {}
     for arg_name in ["basename", "save_plot", "save_json", "save_root",
-                     "plot_style", "select", "remove"]:
+                     "plot_style", "select", "remove", "threshold"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
     _init_kwargs = {}
     for arg_name in ["filename", "data_name", "verbosity"]:
@@ -313,6 +315,10 @@ def np_correlation(**kwargs):
         if _kwargs['save_plot']:
             import matplotlib.pyplot as plt
             from quickstats.plots import CorrelationPlot
+            if _kwargs['threshold'] > 0:
+                cols_count = (df.abs() >= _kwargs['threshold']).sum(axis=0)
+                cols_to_keep = cols_count[cols_count > 1].index # the diagonal element is always 1
+                df = df.loc[cols_to_keep, cols_to_keep]
             plotter = CorrelationPlot(df)
             plotter.draw_style(_kwargs['plot_style'])
             outname = basename + ".pdf"

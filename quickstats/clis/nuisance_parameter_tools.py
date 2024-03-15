@@ -225,7 +225,8 @@ def plot_pulls(**kwargs):
               help='Plot style if save_plot is enabled. Choose between "default" and '
                    '"viridis". Alternatively, a path to a yaml config file can be used')
 @click.option('--threshold', type=float, default=0., show_default=True,
-              help='Threshold for NP correlation matrix, below which the correlation is ignored when plotting.')
+              help='Require at least one correlation (except itself) to be larger than this threshold'
+                    ' value, otherwise not shown in plot.')
 @click.option('-w', '--workspace', 'ws_name', default=None, show_default=True,
               help='Name of workspace. Auto-detect by default.')
 @click.option('-m', '--model_config', 'mc_name', default=None, show_default=True,

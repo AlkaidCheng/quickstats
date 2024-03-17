@@ -8,7 +8,7 @@ from .string_utils import split_str
 def resolve_paths(paths:Union[str, List[str]],
                   sep:str=","):
     if isinstance(paths, str):
-        paths = split_str(paths, strip=True, remove_empty=True)
+        paths = split_str(paths, sep=sep, strip=True, remove_empty=True)
         return resolve_paths(paths, sep=sep)
     resolved_paths = []
     for path in paths:

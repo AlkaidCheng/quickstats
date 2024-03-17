@@ -1,5 +1,6 @@
 from typing import Optional, Union, Dict, List, Tuple, Callable, Sequence
 from cycler import cycler
+from itertools import cycle
 
 import numpy as np
 import matplotlib
@@ -9,7 +10,7 @@ from quickstats.plots import get_color_cycle, get_cmap
 from quickstats.plots.color_schemes import QUICKSTATS_PALETTES
 from quickstats.plots.template import (single_frame, parse_styles, format_axis_ticks,
                                        parse_analysis_label_options, centralize_axis,
-                                       create_transform)
+                                       create_transform, draw_multiline_text)
 from quickstats.utils.common_utils import combine_dict, insert_periodic_substr
 from quickstats.maths.statistics import bin_center_to_bin_edge, get_hist_comparison_data
 from quickstats.maths.statistics import HistComparisonMode
@@ -87,6 +88,7 @@ class AbstractPlot(AbstractObject):
         if color_cycle is None:
             color_cycle = self.COLOR_CYCLE
         self.cmap = get_cmap(color_cycle)
+        self.color_cycle = cycle(self.cmap.colors)
         
     def get_hep_data(self):
         return combine_dict(self.hep_data)
@@ -212,11 +214,16 @@ class AbstractPlot(AbstractObject):
         if title is not None:
             ax.set_title(title, **self.styles['title'])
 
-    def draw_text(self, ax, text:str, x, y, transform_x:str="axis", transform_y:str="axis", **kwargs):
-        transform = create_transform(transform_x=transform_x,
-                                     transform_y=transform_y)
+    def draw_text(self, ax, text:str, x, y,
+                  dy:float=0.05,
+                  transform_x:str="axis",
+                  transform_y:str="axis",
+                  **kwargs):
         styles = combine_dict(self.styles['text'], kwargs)
-        ax.text(x, y, text, transform=transform, **styles)
+        draw_multiline_text(ax, x, y, text, dy=dy,
+                            transform_x=transform_x,
+                            transform_y=transform_y,
+                            **styles)
 
     def draw_cbar_label(self, cbar, cbarlabel:Optional[str]=None,
                         combined_styles:Optional[Dict]=None):

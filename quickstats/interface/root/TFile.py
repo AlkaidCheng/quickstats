@@ -44,7 +44,7 @@ class TFile(TObject):
             if os.path.isdir(path):
                 filenames.extend(glob.glob(os.path.join(path, "*")))
             else:
-                filenames.appentd(path)
+                filenames.append(path)
         if strict_format:
             filenames = [filename for filename in filenames if self._is_valid_filename(filename)]
         if not filenames:

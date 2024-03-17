@@ -32,6 +32,8 @@ class TwoAxis1DPlot(General1DPlot):
         
         ax1 = self.draw_frame(logx=logx, logy=logy_first)
         ax2 = ax1.twinx()
+        if logy_second:
+            ax2.set_yscale('log')
         
         legend_order = []
         if isinstance(self.data_map, dict):

@@ -29,7 +29,7 @@ from matplotlib import style, colors
 
 style.core.USER_LIBRARY_PATHS.append(quickstats.stylesheet_path)
 style.core.reload_library()
-style.use("quick_default")
+style.use("hep")
 
 register_colors(EXTRA_COLORS)
 register_cmaps(QUICKSTATS_PALETTES)

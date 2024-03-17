@@ -48,6 +48,8 @@ class TwoAxis1DPlot(General1DPlot):
                 for target in targets:
                     data = self.data_map[target]
                     styles = styles_map.get(target, None)
+                    if styles is None:
+                        styles = {}
                     label = label_map.get(target, "")
                     if draw_stats:
                         if target in self.stat_configs:
@@ -58,6 +60,8 @@ class TwoAxis1DPlot(General1DPlot):
                             stat_configs = None
                     else:
                         stat_configs = None
+                    if ('color' not in styles):
+                        styles['color'] = next(self.color_cycle)
                     handle, stat_handles = self.draw_single_data(ax, data, 
                                                                  xattrib=xattrib,
                                                                  yattrib=yattrib,

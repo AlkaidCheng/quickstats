@@ -6,6 +6,7 @@ import glob
 import numpy as np
 
 from quickstats import semistaticmethod
+from quickstats.utils.path_utils import resolve_paths
 from .TObject import TObject
 
 class TFile(TObject):
@@ -37,15 +38,13 @@ class TFile(TObject):
     @semistaticmethod
     def list_files(self, paths:Union[List[str], str],
                    strict_format:Optional[bool]=True):
-        if isinstance(paths, str):
-            return self.list_files([paths])
+        paths = resolve_paths(paths)
         filenames = []
         for path in paths:
             if os.path.isdir(path):
                 filenames.extend(glob.glob(os.path.join(path, "*")))
             else:
-                filenames.extend(glob.glob(path))
-        filenames = [filename for filename in filenames if os.path.isfile(filename)]
+                filenames.appentd(path)
         if strict_format:
             filenames = [filename for filename in filenames if self._is_valid_filename(filename)]
         if not filenames:

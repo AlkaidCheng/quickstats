@@ -26,10 +26,8 @@ from .bidirectional_bar_chart import BidirectionalBarChart
 from matplotlib import style, colors
 
 # Reference from https://github.com/beojan/atlas-mpl
-
-style.core.USER_LIBRARY_PATHS.append(quickstats.stylesheet_path)
-style.core.reload_library()
-style.use("hep")
+reload_styles()
+use_style('hep')
 
 register_colors(EXTRA_COLORS)
 register_cmaps(QUICKSTATS_PALETTES)

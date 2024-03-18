@@ -65,6 +65,8 @@ def inspect_ws(input_file, ws_name=None, data_name=None, mc_name=None, output_fi
               help='Enable minimizer offsetting.')
 @click.option('--offset/--no-offset', default=True, show_default=True,
               help='Offset likelihood.')
+@click.option('--use-binned/--use-unbinned', default=False, show_default=True,
+              help='Whether to convert unbinned dataset to binned dataset.')
 @click.option('-c', '--num_cpu', type=int, default=1, show_default=True,
               help='Number of CPUs to use during minimization.')
 @click.option('--apply-fix/--do-not-apply-fix', default=False, show_default=True,

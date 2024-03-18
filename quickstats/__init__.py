@@ -16,8 +16,8 @@ os.environ['CPPYY_API_PATH'] = "none"
 
 module_path = pathlib.Path(__file__).parent.absolute()
 macro_path = os.path.join(module_path, 'macros')
-stylesheet_path = os.path.join(module_path, 'stylesheets')
 resource_path = os.path.join(module_path, 'resources')
+stylesheet_path = os.path.join(resource_path, 'mpl_stylesheets')
 
 # ROOT.gInterpreter.AddIncludePath(os.path.join(macro_path, "macros"))
 

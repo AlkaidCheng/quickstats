@@ -3,6 +3,7 @@ from cycler import cycler
 
 import numpy as np
 
+import quickstats
 from quickstats import DescriptiveEnum
 from quickstats.utils.common_utils import combine_dict
 
@@ -144,4 +145,12 @@ def get_color_cycle(source:Optional[Union[List, str, "ListedColorMap"]]="default
         colors = source.colors
         return get_color_cycle(colors)
     return (cycler(color=source))
-    
+
+def reload_styles():
+    from matplotlib import style
+    style.core.USER_LIBRARY_PATHS.append(quickstats.stylesheet_path)
+    style.core.reload_library()
+
+def use_style(name:str='quick_default'):
+    from matplotlib import style
+    style.use(name)

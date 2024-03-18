@@ -8,11 +8,17 @@ from quickstats.utils.common_utils import combine_dict
 
 class General1DPlot(AbstractPlot):
 
-    CONFIG = {
-        'errorband_plot_styles': {
-             'alpha': 1,
-             'hatch': '/'
+    STYLES = {
+        'fill_between': {
+             'alpha': 0.3,
+             'hatch': None,
+             'linewidth': 1.0,
+             'edgecolor': 'k'
         }
+    }
+    
+    CONFIG = {
+        'errorband_legend': True
     }
     
     def __init__(self, data_map:Union[pd.DataFrame, Dict[str, pd.DataFrame]],
@@ -58,21 +64,24 @@ class General1DPlot(AbstractPlot):
                          stat_configs:Optional[List[StatPlotConfig]]=None,
                          styles:Optional[Dict]=None,
                          label:Optional[str]=None):
-        x = data[xattrib].values
-        y = data[yattrib].values
+        data = data.reset_index()
+        x, y = data[xattrib].values, data[yattrib].values
         indices = np.argsort(x)
-        x = x[indices]
-        y = y[indices]
+        x, y = x[indices], y[indices]
         draw_styles = combine_dict(self.styles['plot'], styles)
-        
+        fill_styles = combine_dict(self.styles['fill_between'])
+        if ('color' in draw_styles) and ('color' not in fill_styles):
+            fill_styles['color'] = draw_styles['color']
+            
         if (yerrloattrib is not None) and (yerrhiattrib is not None):
             yerrlo = data[yerrloattrib][indices]
             yerrhi = data[yerrhiattrib][indices]
             handle_fill = ax.fill_between(x, yerrlo, yerrhi,
-                                          #label=...,
-                                          **self.config["errorband_plot_styles"])
+                                          **fill_styles)
+        else:
+            handle_fill = None
         
-        handle = ax.plot(x, y, **draw_styles, label=label)
+        handle_plot = ax.plot(x, y, **draw_styles, label=label)
         if stat_configs is not None:
             stat_handles = []
             for stat_config in stat_configs:
@@ -81,7 +90,11 @@ class General1DPlot(AbstractPlot):
                 stat_handles.append(stat_handle)
         else:
             stat_handles = None
-        return handle[0], stat_handles
+        if self.config['errorband_legend'] and (handle_fill is not None):
+            handles = (handle_plot[0], handle_fill)
+        else:
+            handles = handle_plot[0]
+        return handles, stat_handles
     
     def draw(self, xattrib:str, yattrib:str,
              yerrloattrib:Optional[str]=None,

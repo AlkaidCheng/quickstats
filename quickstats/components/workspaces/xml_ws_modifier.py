@@ -269,6 +269,62 @@ class XMLWSModifier(XMLWSBase):
             raise RuntimeError("workspace is renamed more than once")
         if len(self.actions['rename']['model_config']) > 1:
             raise RuntimeError("model config is renamed more than once")
+        renamed_variables = self._get_shallow_renamed_variables()
+        param_components = []
+        redefine_actions = []
+        for expr in self.actions['redefine']:
+            obj_name, obj_type = self._get_object_name_and_type_from_expr(expr)
+            if obj_type == WSObjectType.CONSTRAINT:
+                raise RuntimeError(f'can not redefine with a constraint expression: {expr} ; '
+                                   'please use the "constraint" action instead')
+            elif obj_type == WSObjectType.DEFINED:
+                raise RuntimeError(f'vacuous redefine expression: {expr}')
+            elif obj_type not in [WSObjectType.FUNCTION, WSObjectType.VARIABLE]:
+                raise RuntimeError(f'unexpected object type in redefine expression: {expr} ; '
+                                   'expression should either define a variable or a function')
+            if obj_name in renamed_variables:
+                new_variable = self.actions['rename']['variable'][obj_name]
+                if obj_type == WSObjectType.FUNCTION:
+                    raise RuntimeError('can not redefine function that will be renamed later '
+                                       f'(causing a dangling function): {expr} ; '
+                                       'Please use define instead.')
+                assert obj_type == WSObjectType.VARIABLE
+                result = re.search(r"\[(.+)\]", expr)
+                if not result:
+                    raise RuntimeError(f"invalid variable expression {expr}")
+                self.stdout.warning('Trying to redefine a variable that will be renamed later: '
+                                    f'{expr}. It will be reinterpreted as setting the attributes '
+                                    f'of the renamed variable ({new_variable}) instead.')
+                tokens = result.group(1).split(",")
+                param_component = f'{new_variable}={"_".join(tokens)}'
+                param_components.append(param_component)
+                continue
+            redefine_actions.append(expr)
+        self.actions['redefine'] = redefine_actions
+        if param_components:
+            set_param_expr = ",".join(param_components)
+            if self.config['set_parameters'] is None:
+                self.config['set_parameters'] = set_param_expr
+            else:
+                self.config['set_parameters'] = f"{self.config['set_parameters']},{set_param_expr}"
+        redefined_variables = self._get_redefined_variables()
+        redefined_variables, counts = np.unique(redefined_variables, return_counts=True)
+        duplicated_redefine_vars = redefined_variables[counts > 1]
+        if len(duplicated_redefine_vars) > 0:
+            raise RuntimeError("the following variables are redefined multiple times: " + \
+                             ", ".join(duplicated_redefine_vars))
+    
+    def _get_shallow_renamed_variables(self):
+        if 'variable' not in self.actions['rename']:
+            return []
+        return list(self.actions['rename']['variable'])
+                    
+    def _get_redefined_variables(self):
+        redefined_variables = []
+        for expr in self.actions['redefine']:
+            varname, _ = self._get_object_name_and_type_from_expr(expr)
+            redefined_variables.append(varname)
+        return redefined_variables
     
     def correct_formula_once(self,formulaVar):
         formula = ROOT.RooFormulaVarExt.getFormulaStr(formulaVar)
@@ -379,7 +435,6 @@ class XMLWSModifier(XMLWSBase):
 
             # post processing pdfs, functions and variables
             self.post_process_workspace(ws_final)
-
             mc_final = self.create_model_config(mc_orig, ws_final, actual_rename_map)
 
             self.rename_objects(ws_final, mc_final)
@@ -839,7 +894,7 @@ class XMLWSModifier(XMLWSBase):
     def get_actual_rename_map(self, rename_map:Dict, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace):
         actual_rename_map = {}
         for old_name, new_name in rename_map.items():
-            # if the object with the new name isalready defined, it's not a renaming
+            # if the object with the new name is already defined, it's not a renaming
             if (old_ws.arg(new_name)) or (new_ws.arg(new_name)):
                 continue
             actual_rename_map[old_name] = new_name

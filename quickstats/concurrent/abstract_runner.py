@@ -78,19 +78,35 @@ class AbstractRunner(AbstractObject):
         self._end_of_instance_cleanup()
         
         return result
+
+    def get_cached_output(self, kwargs:Dict[str, Any]):
+        self._prerun_instance(**kwargs)
+        outpath = self.get_instance_outpath(kwargs)
         
-    def run_batch(self, argument_list, auxiliary_args:Optional[Dict]=None):
+        if outpath and os.path.exists(outpath) and is_valid_file(outpath):
+            try:
+                cached_result = self._cached_return(outpath)
+                if self._is_valid_cache(cached_result):
+                    return cached_result
+            except Exception:
+                self.stdout.info(f'Broken output: {outpath}. Ignored.')
+        return None
+    
+    def run_batch(self, argument_list, auxiliary_args:Optional[Dict]=None, cache_only:bool=False):
         parallel = self.config['parallel']
         with Timer() as t:
             self._prerun_batch()
-            raw_result = execute_multi_tasks(self.run_instance, argument_list, parallel=parallel)
-            results = self.postprocess(raw_result, auxiliary_args)        
+            if cache_only:
+                raw_result = execute_multi_tasks(self.get_cached_output, argument_list, parallel=parallel)
+            else:
+                raw_result = execute_multi_tasks(self.run_instance, argument_list, parallel=parallel)
+            results = self.postprocess(raw_result, auxiliary_args)
         self.stdout.info(f'All jobs have finished. Total time taken: {t.interval:.3f} s.')
         return results
     
-    def run(self):
+    def run(self, cache_only:bool=False):
         argument_list, auxiliary_args = self.prepare_task_inputs()
-        return self.run_batch(argument_list, auxiliary_args=auxiliary_args)
+        return self.run_batch(argument_list, auxiliary_args=auxiliary_args, cache_only=cache_only)
     
     def prepare_task_inputs(self):
         raise NotImplementedError

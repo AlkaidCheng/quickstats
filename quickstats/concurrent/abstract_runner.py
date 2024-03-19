@@ -98,6 +98,7 @@ class AbstractRunner(AbstractObject):
             self._prerun_batch()
             if cache_only:
                 raw_result = execute_multi_tasks(self.get_cached_output, argument_list, parallel=parallel)
+                raw_result = [result for result in raw_result if result is not None]
             else:
                 raw_result = execute_multi_tasks(self.run_instance, argument_list, parallel=parallel)
             results = self.postprocess(raw_result, auxiliary_args)

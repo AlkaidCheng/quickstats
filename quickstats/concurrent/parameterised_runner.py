@@ -125,9 +125,9 @@ class ParameterisedRunner(AbstractRunner):
     def prepare_task_inputs(self)->Tuple[List, Dict]:
         raise NotImplementedError
     
-    def run(self):
+    def run(self, cache_only:bool=False):
         kwarg_set, auxiliary_args = self.prepare_task_inputs()
-        return self.run_batch(kwarg_set, auxiliary_args=auxiliary_args)
+        return self.run_batch(kwarg_set, auxiliary_args=auxiliary_args, cache_only=cache_only)
 
     def _end_of_instance_cleanup(self):
         ROOT.gROOT.CloseFiles()

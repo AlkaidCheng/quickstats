@@ -139,8 +139,6 @@ class UpperLimit1DPlot(AbstractPlot):
                 observed_handle = (handle_1, handle_2)
                 if add_text:
                     ax.text(text_pos['observed'], i + 0.5, f"{{:.{sig_fig}f}}".format(observed_limit),
-                            horizontalalignment='center',
-                            verticalalignment='center',
                             transform=transform,
                             **self.styles['text'])
             else:
@@ -150,8 +148,6 @@ class UpperLimit1DPlot(AbstractPlot):
                 stat_limit = df['stat']
                 if add_text:
                     ax.text(text_pos['stat'], i + 0.5, f"({{:.{sig_fig}f}})".format(stat_limit),
-                            horizontalalignment='center',
-                            verticalalignment='center',
                             transform=transform,
                             **self.styles['text'])
             # draw expected
@@ -160,8 +156,6 @@ class UpperLimit1DPlot(AbstractPlot):
                                         zorder=1.1, label=self.labels['expected'])
             if add_text:
                 ax.text(text_pos['expected'], i + 0.5, f"{{:.{sig_fig}f}}".format(expected_limit),
-                        horizontalalignment='center',
-                        verticalalignment='center',
                         transform=transform,
                         **self.styles['text'])
             # draw third
@@ -171,8 +165,6 @@ class UpperLimit1DPlot(AbstractPlot):
                                          zorder=1.1, label=self.labels['third'])
                 if add_text:
                     ax.text(text_pos['third'], i + 0.5, f"{{:.{sig_fig}f}}".format(third_limit),
-                            horizontalalignment='center',
-                            verticalalignment='center',
                             transform=transform,
                             **self.styles['text'])
             else:
@@ -216,25 +208,17 @@ class UpperLimit1DPlot(AbstractPlot):
         if add_text:
             if draw_observed:
                 ax.text(text_pos['observed'], n_category + 0.3, 'Obs.',
-                        horizontalalignment='center',
-                        verticalalignment='center',
                         transform=transform,
                         **self.styles['text'])
             if draw_stat:
                 ax.text(text_pos['stat'], n_category + 0.3, '(Stat.)',
-                        horizontalalignment='center',
-                        verticalalignment='center',
                         transform=transform,
                         **self.styles['text'])
             if draw_third_column:
                 ax.text(text_pos['third'], n_category + 0.3, draw_third_column,
-                        horizontalalignment='center',
-                        verticalalignment='center',
                         transform=transform,
                         **self.styles['text'])
             ax.text(text_pos['expected'], n_category + 0.3, 'Exp.',
-                    horizontalalignment='center',
-                    verticalalignment='center',
                     transform=transform,
                     **self.styles['text'])
         if self.curve_data is not None:

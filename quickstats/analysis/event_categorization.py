@@ -655,13 +655,13 @@ class EventCategorization(DataLoader):
     def initialize_df(self, df:pd.DataFrame, sample:str,
                       apply_score:bool=True,
                       event_indices:Optional[np.ndarray]=None):
-        
+        df = df.copy()
         # evaluate observable if not already exists
         self.apply_observable(df)
         
         # apply blinding
         if self.is_data_sample(sample) and self.do_blind:
-            df = self.get_blind_df(df.copy())
+            df = self.get_blind_df(df)
         
         use_custom_events = event_indices is not None
         weight_name = self.names["weight"]
@@ -692,7 +692,8 @@ class EventCategorization(DataLoader):
         # evaluate MVA score
         if apply_score:
             self.apply_score(df)
-
+        return df
+        
     def get_samples_to_load(self, channel:Optional[str]=None):
         channel = self._parse_channel(channel)
         channel_config = self.channel_configs[channel]
@@ -730,9 +731,9 @@ class EventCategorization(DataLoader):
                 sample_event_indices = event_indices.get(sample, None)
             else:
                 sample_event_indices = None
-            self.initialize_df(sample_df, sample=sample,
-                               apply_score=apply_score,
-                               event_indices=sample_event_indices)
+            sample_df = self.initialize_df(sample_df, sample=sample,
+                                           apply_score=apply_score,
+                                           event_indices=sample_event_indices)
             channel_df[sample] = sample_df
         self.channel_df = channel_df
     

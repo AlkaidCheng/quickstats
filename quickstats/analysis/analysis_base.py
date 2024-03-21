@@ -237,7 +237,9 @@ class AnalysisBase(ConfigurableObject):
         return index_variable
     
     def get_blind_sample_name(self, sample:str):
-        return f"{sample}_blind"
+        if self.is_data_sample(sample):
+            return f"{sample}_blind"
+        return sample
     
     def is_data_sample(self, sample:str):
         """Check whether a given sample is the observed data. Analysis specific, should be overridden.

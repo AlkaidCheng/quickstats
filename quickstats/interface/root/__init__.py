@@ -17,6 +17,7 @@ from .RooAbsPdf import RooAbsPdf
 from .RooArgSet import RooArgSet
 from .RooMsgService import RooMsgService
 from .ModelConfig import ModelConfig
+from .RDataFrame import RDataFrame, RDataFrameBackend
 
 load_macros()
 

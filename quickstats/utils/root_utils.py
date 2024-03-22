@@ -363,3 +363,15 @@ def close_read_cache(rfile:"ROOT.TFile"):
     read_cache = rfile.GetCacheRead()
     if read_cache:
         read_cache.Close()
+        
+def set_cachedir(cachedir:str="", forcecache:bool=True):
+    if not cachedir:
+        cachedir = ""
+        forcecache = False
+    ROOT.TFile.SetCacheFileDir(cachedir, True, forcecache)
+    
+def get_cachedir():
+    cachedir = ROOT.TFile.GetCacheFileDir()
+    if (not cachedir) or (cachedir == "/"):
+        return None
+    return cachedir

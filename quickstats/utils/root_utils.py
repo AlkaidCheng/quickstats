@@ -48,10 +48,6 @@ def is_corrupt(f:Union[ROOT.TFile, str]):
         return True
     return False
 
-def release_tfiles():
-    for f in ROOT.gROOT.GetListOfFiles():
-        f.Close()
-
 def compile_macro(name:str, opt:str="kfOc"):
     macros_dir = os.path.join(quickstats.macro_path, name)
     macros_path = os.path.join(macros_dir, name + '.cxx')
@@ -363,3 +359,15 @@ def close_read_cache(rfile:"ROOT.TFile"):
     read_cache = rfile.GetCacheRead()
     if read_cache:
         read_cache.Close()
+        
+def set_cachedir(cachedir:str="", forcecache:bool=True):
+    if not cachedir:
+        cachedir = ""
+        forcecache = False
+    ROOT.TFile.SetCacheFileDir(cachedir, True, forcecache)
+    
+def get_cachedir():
+    cachedir = ROOT.TFile.GetCacheFileDir()
+    if (not cachedir) or (cachedir == "/"):
+        return None
+    return cachedir

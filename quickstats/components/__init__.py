@@ -17,6 +17,7 @@ from .nuisance_parameter_pull import NuisanceParameterPull
 from .nuisance_parameter_ranking import NuisanceParameterRanking
 from .nuisance_parameter_harmonizer import NuisanceParameterHarmonizer
 from .caching_nll_wrapper import CachingNLLWrapper
+from .processors import RooProcessor
 #from .signal_modelling import SignalModelling
 
 import ROOT

@@ -40,16 +40,6 @@ class ExtendedRFile(AbstractObject):
     @property
     def canvas(self):
         return self._canvas
-    
-    @staticmethod
-    def is_corrupt(f:ROOT.TFile):
-        if f.IsZombie():
-            return True
-        if f.TestBit(ROOT.TFile.kRecovered):
-            return True
-        if f.GetNkeys() == 0:
-            return True
-        return False
         
     def initialize(self, source:Union[str, Dict[str, np.ndarray]], tree_name:Optional[str]=None):
         

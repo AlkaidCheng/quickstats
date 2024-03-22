@@ -3,6 +3,7 @@ import os
 import glob
 import json
 import shutil
+import importlib
 
 import quickstats
 
@@ -151,4 +152,7 @@ def load_processor_methods():
     from quickstats.components.processors.builtin_methods import BUILTIN_METHODS
     from quickstats.utils.root_utils import declare_expression
     for name, definition in BUILTIN_METHODS.items():
-        declare_expression(definition, name)    
+        declare_expression(definition, name)
+        
+def module_exist(name:str):
+    return importlib.util.find_spec(name) is not None

@@ -7,6 +7,7 @@ import numpy as np
 
 from quickstats import semistaticmethod
 from quickstats.utils.path_utils import resolve_paths
+from quickstats.utils.root_utils import get_cachedir, set_cachedir, is_corrupt
 from .TObject import TObject
 
 class TFile(TObject):
@@ -21,25 +22,45 @@ class TFile(TObject):
         self.obj = self._open(source)
         
     @staticmethod
-    def is_corrupt(f:"ROOT.TFile"):
-        if f.IsZombie():
-            return True
-        if f.GetNkeys() == 0:
-            return True
-        import ROOT
-        if f.TestBit(ROOT.TFile.kRecovered):
-            return True
-        return False
+    def is_corrupt(f:Union["ROOT.TFile", str]):
+        return is_corrupt(f)
 
     @semistaticmethod
     def _is_valid_filename(self, filename:str):
         return self.FILE_PATTERN.match(filename) is not None
+    
+    @semistaticmethod
+    def _requires_protocol(self, filename:str):
+        return "://" in filename
+    
+    @semistaticmethod
+    def _resolve_cached_remote_paths(self, paths:List[str]):
+        import ROOT
+        cachedir = get_cachedir()
+        if cachedir is None:
+            return list(paths)
+        resolved_paths = []
+        for path in paths:
+            url = ROOT.TUrl(path)
+            # skip local file
+            if url.GetProtocol() == "file":
+                resolved_paths.append(path)
+                continue
+            filename = url.GetFile().lstrip("/")
+            cache_path = os.path.join(cachedir, filename)
+            if os.path.exists(cache_path):
+                resolved_paths.append(cache_path)
+            else:
+                resolved_paths.append(path)
+        return resolved_paths    
 
     @semistaticmethod
     def list_files(self, paths:Union[List[str], str],
-                   strict_format:Optional[bool]=True):
+                   strict_format:Optional[bool]=True,
+                   resolve_cache:bool=False):
         paths = resolve_paths(paths)
         filenames = []
+        # expand directories if necessary
         for path in paths:
             if os.path.isdir(path):
                 filenames.extend(glob.glob(os.path.join(path, "*")))
@@ -49,9 +70,13 @@ class TFile(TObject):
             filenames = [filename for filename in filenames if self._is_valid_filename(filename)]
         if not filenames:
             return []
+        if resolve_cache:
+            filenames = self._resolve_cached_remote_paths(filenames)        
         import ROOT
         invalid_filenames = []
         for filename in filenames:
+            if self._requires_protocol(filename):
+                continue
             try:
                 rfile = ROOT.TFile(filename)
                 if self.is_corrupt(rfile):
@@ -103,6 +128,26 @@ class TFile(TObject):
                 raise RuntimeError(f'In TFile.Get: Tree "{name}" does not exist')
             return None
         return tree
+
+    @semistaticmethod
+    def fetch_remote_file(self, name:str,
+                          cachedir:str="/tmp",
+                          forcecache:bool=False):
+        if not self._requires_protocol(name):
+            self.stdout.warning(f"Not a remote file: {name}. Skipping.")
+            return None
+        import ROOT
+        set_cachedir(cachedir, forcecache=True)
+        ROOT.TFile.Open(name)
+        set_cachedir(cachedir, forcecache=False)
+        
+    @semistaticmethod
+    def fetch_remote_files(self, names:List[str],
+                           cachedir:str="/tmp",
+                           forcecache:bool=False):
+        for name in names:
+            self.fetch_remote_file(name, cachedir=cachedir,
+                                   forcecache=forcecache)
 
     def close(self):
         self.obj.Close()

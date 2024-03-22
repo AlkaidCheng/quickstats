@@ -12,6 +12,9 @@ def resolve_paths(paths:Union[str, List[str]],
         return resolve_paths(paths, sep=sep)
     resolved_paths = []
     for path in paths:
-        resolved_paths.extend(glob.glob(path))
+        if "*" in path:
+            resolved_paths.extend(glob.glob(path))
+        else:
+            resolved_paths.append(path)
     return resolved_paths
 

@@ -1,10 +1,20 @@
 from typing import List, Optional
 import re
 
-from quickstats import semistaticmethod, TVirtualNode, TVirtualTree
+from quickstats import semistaticmethod, TVirtualNode, TVirtualTree, stdout
 from quickstats.utils.string_utils import split_lines, split_str
+from quickstats.interface.root import RDataFrameBackend
 
 from .actions import RooProcBaseAction, RooProcNestedAction, get_action
+
+def _get_action(name:str, rdf_backend:Optional[str]=None):
+    if name.lower() == "alias":
+        backend = RDataFrameBackend.parse(rdf_backend)
+        if backend in [RDataFrameBackend.DASK, RDataFrameBackend.SPARK]:
+            stdout.warning(f'{backend.name.title()} backend does not support the '
+                           f'"{name.title()}" action. The "Define" action will be used instead.')
+            name = "DEFINE"
+    return get_action(name)
 
 class ActionNode(TVirtualNode):
     
@@ -15,8 +25,8 @@ class ActionNode(TVirtualNode):
                          parent=parent, **data)
         self.action = None
         
-    def construct_action(self):
-        action_cls = get_action(self.name)
+    def construct_action(self, rdf_backend:Optional[str]=None):
+        action_cls = _get_action(self.name, rdf_backend=rdf_backend)
         if action_cls is None:
             raise RuntimeError(f'unknown action "{self.name}"')        
         main_text  = self.get_data("main_text")
@@ -28,11 +38,11 @@ class ActionTree(TVirtualTree):
     
     NodeClass = ActionNode
     
-    def construct_actions(self):
+    def construct_actions(self, rdf_backend:Optional[str]=None):
         self.reset()
         node = self.get_next()
         while node is not None:
-            node.construct_action()
+            node.construct_action(rdf_backend=rdf_backend)
             node = self.get_next()
         self.reset()
     

@@ -57,8 +57,17 @@ class RooProcessor(AbstractObject):
         self.set_cachedir(cachedir, forcecache=True)
             
     def load_buildin_functions(self):
+        # bug of redefining module from ROOT
+        try:
+            import ROOT
+            Internal = ROOT.Internal
+        except:
+            Internal = None
         for name, definition in BUILTIN_METHODS.items():
             declare_expression(definition, name)
+        if Internal is not None:
+            if Internal != ROOT.Internal:
+                ROOT.Internal = Internal
     
     def load_config(self, config_path:Optional[str]=None,
                     config_text:Optional[str]=None):
@@ -68,7 +77,7 @@ class RooProcessor(AbstractObject):
             action_tree = RooConfigParser.parse_text(config_text)
         else:
             raise RuntimeError('missing config input')
-        action_tree.construct_actions()
+        action_tree.construct_actions(rdf_backend=self.backend)
         if not action_tree.root_node.has_child:
             raise RuntimeError("no actions found in the process card")
         first_action = action_tree.root_node.first_child.action
@@ -143,7 +152,7 @@ class RooProcessor(AbstractObject):
                         filenames:Union[List[str], str],
                         treename:Optional[str]=None):
         if treename is None:
-            treename = self.treename
+            treename = self.default_treename
         if treename is None:
             raise RuntimeError("treename is undefined")
         filenames = TFile.list_files(filenames, resolve_cache=True)

@@ -70,6 +70,12 @@ class RDataFrame(TObject):
             files.extend(sample_spec['files'])
             trees.extend(sample_spec['trees'])
         return files, trees
+    
+    @semistaticmethod
+    def _requires_unsafe_tchain(self, files):
+        from quickstats.utils.root_utils import get_cachedir
+        return  (any(TFile._requires_protocol(file) for file in files) and \
+                 (get_cachedir() is not None))
 
     @semistaticmethod
     def get_chain_from_spec(self, spec:Dict, multithread_safe:bool=True):
@@ -79,9 +85,7 @@ class RDataFrame(TObject):
         # this is just to fix a bug where RDataFrame custom TChain
         # does not support remote file caching
         # https://github.com/root-project/root/issues/15028
-        if ((not multithread_safe) and \
-            any(TFile._requires_protocol(file) for file in files) and \
-            (get_cachedir() is not None)):
+        if ((not multithread_safe) and self._requires_unsafe_tchain(files)):
             chain = ROOT.TChain()
         else:
             try:
@@ -90,7 +94,9 @@ class RDataFrame(TObject):
                 chain = ROOT.TChain("", "", ROOT.TChain.kWithoutGlobalRegistration)
                 chain.ResetBit(ROOT.TObject.kMustCleanup)
         for (file, tree) in zip(files, trees):
-            chain.Add(f"{file}?#{tree}")
+            chain.AddFile(file, ROOT.TTree.kMaxEntries, tree)
+        # NB: Might leak memory!
+        ROOT.SetOwnership(chain, False)
         return chain
 
     @semistaticmethod
@@ -119,14 +125,14 @@ class RDataFrame(TObject):
         for sample, sample_spec in spec['samples'].items():
             treenames = sample_spec['trees']
             filenames = sample_spec['files']
-            if 'metadata' not in sample_spec:
-                metadata = ROOT.RDF.Experimental.RMetadata()
+            if 'metadata' in sample_spec:
+                metadata = ROOT.RDF.Experimental.RMetaData()
                 for key, value in sample_spec['metadata'].items():
                     metadata.Add(key, value)
                 sample = ROOT.RDF.Experimental.RSample(sample, treenames, filenames, metadata)
             else:
                 sample = ROOT.RDF.Experimental.RSample(sample, treenames, filenames)
-            ds_spec.addSample(sample)
+            ds_spec.AddSample(sample)
         if "range" in spec['samples']:
             global_range = spec['samples']['range']
             ds_spec.WithGlobalRange(tuple(global_range))
@@ -160,11 +166,26 @@ class RDataFrame(TObject):
         """
         spec = self.create_spec(filenames,
                                 default_treename=treename)
-        chain = self.get_chain_from_spec(spec, multithread_safe=multithread_safe)
+        files, trees = self._get_spec_files_and_trees(spec)
+        backend = self._parse_backend(backend)
+        if ((backend == RDataFrameBackend.DEFAULT) and \
+            (not self._requires_unsafe_tchain(files)) and \
+            quickstats.root_version >= (6, 28, 0)):
+            dataset_spec = self.get_dataset_spec(spec)
+            return self.from_dataset_spec(dataset_spec, backend=backend,
+                                          backend_options=backend_options)
         kernel = self._get_kernel(backend)
+        # do not require TChain
+        if len(set(trees)) == 1:
+            args = (trees[0], files)
+        else:
+            chain = self.get_chain_from_spec(spec, multithread_safe=multithread_safe)
+            args = (chain,)
         if columns is not None:
-            return kernel(chain, columns)       
-        return kernel(chain)
+            args += (columns,)
+        if backend_options is None:
+            backend_options = {}
+        return kernel(*args, **backend_options)
 
     @semistaticmethod
     def from_dataset_spec(self, dataset_spec, backend:str=None,

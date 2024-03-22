@@ -22,6 +22,8 @@ class General2DPlot(AbstractPlot):
             'linestyles': 'solid',
             'linewidths': 3
         },
+        'contourf': {
+        },
         'scatter': {
             'c': 'hh:darkpink',
             'marker': 'o',
@@ -63,7 +65,8 @@ class General2DPlot(AbstractPlot):
              zmin:Optional[float]=None, zmax:Optional[float]=None,
              logx:bool=False, logy:bool=False, norm:Optional=None,
              draw_colormesh:bool=True, draw_contour:bool=False,
-             draw_scatter:bool=False, draw_clabel:bool=True,
+             draw_contour:bool=False, draw_scatter:bool=False,
+             draw_clabel:bool=True,
              contour_levels:Optional[Union[float, List[float]]]=None,
              transform:Optional[Callable]=None, ax=None):
         
@@ -96,8 +99,9 @@ class General2DPlot(AbstractPlot):
             handle = ax.contour(X, Y, Z, levels=contour_levels, **self.styles['contour'])
              
             if draw_clabel:
-                ax.clabel(handle, **self.styles['clabel'])             
-        
+                ax.clabel(handle, **self.styles['clabel'])
+        if draw_contourf:
+            handle = ax.contourf(X, Y, Z, levels=contour_levels, **self.styles['contourf'])
         if draw_scatter:
             handle = ax.scatter(x, y, **self.styles['scatter'])
             ax.legend(**self.styles['legend'])

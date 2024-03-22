@@ -594,8 +594,6 @@ class XMLWSBuilder(XMLWSBase):
                 datahist.Fill(x_val, weight)
         n_event = dataset.sumEntries()
         n_event_binned = datahist.Integral()
-        from pdb import set_trace
-        set_trace()
         if abs(n_event - n_event_binned) > self.EPSILON:
             raise RuntimeError(f"Binned ({n_event_binned}) and unbinned ({n_event}) "
                                f"datasets have different number of entries in "

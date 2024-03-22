@@ -25,6 +25,8 @@ from .rooproc_as_numpy import RooProcAsNumpy
 from .rooproc_if_defined import RooProcIfDefined
 from .rooproc_if_not_defined import RooProcIfNotDefined
 from .rooproc_load_macro import RooProcLoadMacro
+from .rooproc_as_parquet import RooProcAsParquet
+from .rooproc_as_hdf import RooProcAsHDF
 from .auxiliary import *
 
 ACTION_MAP = {
@@ -49,7 +51,9 @@ ACTION_MAP = {
     "AS_NUMPY": RooProcAsNumpy,
     "IFDEF": RooProcIfDefined,
     "IFNDEF": RooProcIfNotDefined,
-    "LOAD_MACRO": RooProcLoadMacro
+    "LOAD_MACRO": RooProcLoadMacro,
+    "AS_PARQUET": RooProcAsParquet,
+    "AS_HDF": RooProcAsHDF
 }
 
 def get_action(action_name:str):

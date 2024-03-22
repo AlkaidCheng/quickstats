@@ -48,10 +48,6 @@ def is_corrupt(f:Union[ROOT.TFile, str]):
         return True
     return False
 
-def release_tfiles():
-    for f in ROOT.gROOT.GetListOfFiles():
-        f.Close()
-
 def compile_macro(name:str, opt:str="kfOc"):
     macros_dir = os.path.join(quickstats.macro_path, name)
     macros_path = os.path.join(macros_dir, name + '.cxx')

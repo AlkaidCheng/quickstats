@@ -7,7 +7,7 @@ import numpy as np
 
 from quickstats import semistaticmethod
 from quickstats.utils.path_utils import resolve_paths
-from quickstats.utils.root_utils import get_cachedir, set_cachedir
+from quickstats.utils.root_utils import get_cachedir, set_cachedir, is_corrupt
 from .TObject import TObject
 
 class TFile(TObject):
@@ -22,15 +22,8 @@ class TFile(TObject):
         self.obj = self._open(source)
         
     @staticmethod
-    def is_corrupt(f:"ROOT.TFile"):
-        if f.IsZombie():
-            return True
-        if f.GetNkeys() == 0:
-            return True
-        import ROOT
-        if f.TestBit(ROOT.TFile.kRecovered):
-            return True
-        return False
+    def is_corrupt(f:Union["ROOT.TFile", str]):
+        return is_corrupt(f)
 
     @semistaticmethod
     def _is_valid_filename(self, filename:str):

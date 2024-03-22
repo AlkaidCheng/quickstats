@@ -10,13 +10,15 @@ from .actions import *
 from .roo_config_parser import RooConfigParser
 
 from quickstats import Timer, AbstractObject, PathManager
-from quickstats.interface.root import TFile
-from quickstats.utils.root_utils import declare_expression, close_all_root_files
+from quickstats.interface.root import TFile, RDataFrame, RDataFrameBackend
+from quickstats.utils.root_utils import declare_expression, close_all_root_files, set_cachedir
 
 class RooProcessor(AbstractObject):
     def __init__(self, config_path:Optional[str]=None,
                  config_text:Optional[str]=None,
                  flags:Optional[List[str]]=None,
+                 backend:Optional[str]=None,
+                 backend_options:Optional[Dict]=None,
                  multithread:bool=True,
                  cache:bool=False,
                  use_template:bool=False,
@@ -32,8 +34,11 @@ class RooProcessor(AbstractObject):
         self.rdf = None
         self.global_variables = {}
         self.external_variables = {}
-        self.treename = None
+        self.default_treename = None
         self.use_template = use_template
+        self.multithread = multithread
+        self.backend = RDataFrameBackend.parse(backend)
+        self.backend_options = backend_options
         
         self.load_buildin_functions()
         
@@ -47,6 +52,9 @@ class RooProcessor(AbstractObject):
             
     def set_cache(self, cache:bool=True):
         self.cache = cache
+        
+    def set_remote_cachedir(self, cachedir:Optional[str]=None):
+        self.set_cachedir(cachedir, forcecache=True)
             
     def load_buildin_functions(self):
         for name, definition in BUILTIN_METHODS.items():
@@ -64,9 +72,10 @@ class RooProcessor(AbstractObject):
         if not action_tree.root_node.has_child:
             raise RuntimeError("no actions found in the process card")
         first_action = action_tree.root_node.first_child.action
-        if not isinstance(first_action, RooProcTreeName):
-            raise RuntimeError("tree name must be specified at the beginning of the process card")
-        self.treename = first_action._params['treename']
+        if isinstance(first_action, RooProcTreeName):
+            self.default_treename = first_action._params['treename']
+        else:
+            self.default_treename = None
         self.action_tree = action_tree
         
     def set_global_variables(self, **kwargs):
@@ -81,10 +90,14 @@ class RooProcessor(AbstractObject):
     def set_flags(self, flags:List[str]):
         self.flags = list(flags)        
         
-    def cleanup(self):
+    def cleanup(self, deepclean:bool=True):
         close_all_root_files()
-        self.rdf_frames = {}
-        self.rdf = None
+        if deepclean:
+            self.rdf_frames = {}
+            self.rdf = None
+            
+    def shallow_cleanup(self):
+        self.cleanup(deepclean=False)
     
     def run_action(self, action:RooProcBaseAction):
         if not self.rdf:
@@ -125,25 +138,48 @@ class RooProcessor(AbstractObject):
         if not self.action_tree.root_node.has_child:
             self.stdout.warning("No actions to be performed.")
             return None
-        if self.treename is None:
-            raise RuntimeError("tree name is undefined")
-    
-    def run(self, filenames:Union[List[str], str]):
-        self.sanity_check()
-        all_files = TFile.list_files(filenames)
-        if len(all_files) == 0:
+
+    def load_rdataframe(self,
+                        filenames:Union[List[str], str],
+                        treename:Optional[str]=None):
+        if treename is None:
+            treename = self.treename
+        if treename is None:
+            raise RuntimeError("treename is undefined")
+        filenames = TFile.list_files(filenames, resolve_cache=True)
+        if not filenames:
             self.stdout.info('No files to be processed. Skipped.')
             return None
-        elif len(all_files) == 1:
-            self.stdout.info(f'Processing file "{all_files[0]}".')
+        if len(filenames) == 1:
+            self.stdout.info(f'Processing file "{filenames[0]}".')
         else:
             self.stdout.info("Professing files")
-            for f in all_files:
-                self.stdout.info(f'\t"{f}"', bare=True)  
+            for filename in filenames:
+                self.stdout.info(f'  "{filename}"', bare=True)
+        rdf = RDataFrame.from_files(filenames, treename=treename,
+                                    backend=self.backend,
+                                    backend_options=self.backend_options,
+                                    multithread_safe=self.multithread)
+        self.rdf = rdf
+        return self
+    
+    def run(self, filenames:Optional[Union[List[str], str]]=None):
+        self.sanity_check()
         with Timer() as t:
-            self.rdf = ROOT.RDataFrame(self.treename, all_files)
+            if filenames is not None:
+                self.load_rdataframe(filenames)
             self.action_tree.reset()
             self.run_all_actions()
-            self.cleanup()
-            
+            self.shallow_cleanup()
         self.stdout.info(f"Task finished. Total time taken: {t.interval:.3f} s.")
+        return self
+        
+    def awkward_array(self, frame:Optional[str]=None,
+                       columns:Optional[List[str]]=None):
+        if frame is None:
+            rdf = self.rdf
+        else:
+            rdf = self.rdf_frames.get(frame, None)
+        if rdf is None:
+            raise RuntimeError('RDataFrame instance not initialized')
+        return RDataFrame._awkward_array(rdf, columns=columns)

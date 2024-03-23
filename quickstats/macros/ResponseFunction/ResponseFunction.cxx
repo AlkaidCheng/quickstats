@@ -215,7 +215,7 @@ Double_t ResponseFunction::evaluate() const
   RooAbsReal *param;
   int i = 0;
 
-  for (size_t i=0; i < _paramList.getSize(); i++) {
+  for (int i=0; i < _paramList.getSize(); i++) {
     const auto& param = static_cast<RooAbsReal&>(_paramList[i]);
     const auto& low = static_cast<RooAbsReal&>(_lowList[i]);
     const auto& high = static_cast<RooAbsReal&>(_highList[i]);
@@ -281,7 +281,7 @@ void ResponseFunction::printMultiline(std::ostream &os, Int_t contents,
 
 void ResponseFunction::printResponseFunctions(std::ostream &os) const
 {
-  for (size_t i = 0; i < _paramList.getSize(); i++)
+  for (int i = 0; i < _paramList.getSize(); i++)
   {
     const auto& param = static_cast<RooAbsReal&>(_paramList[i]);
     const auto& low = static_cast<RooAbsReal&>(_lowList[i]);

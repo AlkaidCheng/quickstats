@@ -65,7 +65,7 @@ class General2DPlot(AbstractPlot):
              zmin:Optional[float]=None, zmax:Optional[float]=None,
              logx:bool=False, logy:bool=False, norm:Optional=None,
              draw_colormesh:bool=True, draw_contour:bool=False,
-             draw_contour:bool=False, draw_scatter:bool=False,
+             draw_contourf:bool=False, draw_scatter:bool=False,
              draw_clabel:bool=True,
              contour_levels:Optional[Union[float, List[float]]]=None,
              transform:Optional[Callable]=None, ax=None):

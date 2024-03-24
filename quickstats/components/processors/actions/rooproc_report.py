@@ -24,7 +24,7 @@ class RooProcReport(RooProcHybridAction):
         display = params['display']
         filename = params['filename']
         if processor.cache and is_valid_file(filename):
-            processor.stdout.info(f"INFO: Cached output `{filename}`.")
+            processor.stdout.info(f'Cached output "{filename}".')
             return rdf, processor        
         cut_report = rdf.Report()
         result = []
@@ -43,6 +43,6 @@ class RooProcReport(RooProcHybridAction):
             processor.stdout.info(f'Cutflow Table\n{df}')
         if filename is not None:
             self.makedirs(filename)
-            processor.stdout.info(f'INFO: Writing cutflow report to "{filename}".')
+            processor.stdout.info(f'Writing cutflow report to "{filename}".')
             df.to_csv(filename, index=False)
         return rdf, processor

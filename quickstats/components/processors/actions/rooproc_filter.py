@@ -2,8 +2,12 @@ from typing import Optional
 import re
 
 from .rooproc_rdf_action import RooProcRDFAction
+from .auxiliary import register_action
 
+@register_action
 class RooProcFilter(RooProcRDFAction):
+    
+    NAME = "FILTER"
     
     def __init__(self, expression:str, name:Optional[str]=None):
         super().__init__(expression=expression,

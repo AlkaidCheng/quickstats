@@ -1,6 +1,10 @@
 from .rooproc_define import RooProcDefine
+from .auxiliary import register_action
 
+@register_action
 class RooProcSafeDefine(RooProcDefine):
+    
+    NAME = "SAFEDEFINE"
         
     def _execute(self, rdf:"ROOT.RDataFrame", **params):
         name = params['name']

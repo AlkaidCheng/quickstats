@@ -3,10 +3,15 @@ from typing import Optional
 import pandas as pd
 
 from .rooproc_hybrid_action import RooProcHybridAction
+from .auxiliary import register_action
 
 from quickstats.utils.common_utils import is_valid_file
 
+@register_action
 class RooProcReport(RooProcHybridAction):
+    
+    NAME = "REPORT"
+    
     def __init__(self, display:bool=False, filename:Optional[str]=None):
         super().__init__(display=display,
                          filename=filename)

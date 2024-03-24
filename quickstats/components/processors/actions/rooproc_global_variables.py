@@ -2,8 +2,12 @@ from typing import Optional, List, Dict
 import re
 
 from .rooproc_helper_action import RooProcHelperAction
+from .auxiliary import register_action
 
+@register_action
 class RooProcGlobalVariables(RooProcHelperAction):
+    
+    NAME = "GLOBAL"
     
     def __init__(self, **kwargs):
         super().__init__(**kwargs)

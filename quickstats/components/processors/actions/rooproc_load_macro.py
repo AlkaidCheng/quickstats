@@ -1,8 +1,13 @@
 from typing import Optional
 
 from .rooproc_helper_action import RooProcHelperAction
+from .auxiliary import register_action
 
+@register_action
 class RooProcLoadMacro(RooProcHelperAction):
+    
+    NAME = "LOAD_MACRO"
+    
     def __init__(self, name:str):
         super().__init__(name=name)
 

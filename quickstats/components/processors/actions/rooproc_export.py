@@ -3,10 +3,15 @@ import os
 import json
 
 from .rooproc_helper_action import RooProcHelperAction
+from .auxiliary import register_action
 
 from quickstats.utils.common_utils import is_valid_file
 
+@register_action
 class RooProcExport(RooProcHelperAction):
+    
+    NAME = "EXPORT"
+    
     def __init__(self, filename:str):
         super().__init__(filename=filename)
         

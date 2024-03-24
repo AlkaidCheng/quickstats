@@ -154,6 +154,9 @@ class RooProcessor(AbstractObject):
             self.stdout.warning("No actions to be performed.")
             return None
 
+    def list_files(self, filenames:List[str], resolve_cache:bool=True):
+        return TFile.list_files(filenames, resolve_cache=True)
+
     def load_rdataframe(self,
                         filenames:Union[List[str], str],
                         treename:Optional[str]=None):
@@ -161,7 +164,7 @@ class RooProcessor(AbstractObject):
             treename = self.default_treename
         if treename is None:
             raise RuntimeError("treename is undefined")
-        filenames = TFile.list_files(filenames, resolve_cache=True)
+        filenames = self.list_files(filenames, resolve_cache=True)
         if not filenames:
             self.stdout.info('No files to be processed. Skipped.')
             return None

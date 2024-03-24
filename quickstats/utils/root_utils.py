@@ -243,9 +243,17 @@ def create_declaration(expression:str, name:Optional[str]=None):
     guarded_declaration += f"\n{expression}\n\n#endif\n"
     return guarded_declaration
 
-def declare_expression(expression:str, name:Optional[str]=None):
+def declare_expression(expression:str, name:Optional[str]=None,
+                       distributed:bool=False):
     declaration = create_declaration(expression, name)
     status = ROOT.gInterpreter.Declare(declaration)
+    if distributed:
+        def wrapper():
+            ROOT.gInterpreter.Declare(declaration)
+        try:
+            ROOT.RDF.Experimental.Distributed.initialize(wrapper)
+        except:
+            quickstats.stdout.warning("Failed to initialize distributed code declarations. Ignored.")
     return status
 
 def get_tree_names(f:ROOT.TFile):

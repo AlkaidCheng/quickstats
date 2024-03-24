@@ -2,8 +2,13 @@ from typing import Optional, List, Dict
 import os
 import re
 
+from quickstats.utils.py_utils import get_required_args
+
 class RooProcBaseAction(object):
-        
+    
+    NAME = None
+    PARAM_FORMATS = {}
+
     def __init__(self, **params):
         self._params = params
         self.executed = False
@@ -12,6 +17,10 @@ class RooProcBaseAction(object):
     @staticmethod
     def allow_multiline():
         return False
+
+    @staticmethod
+    def has_global_var(text:str):
+        return re.search(r"\${(\w+)}", text) is not None
     
     def get_formatted_parameters(self, global_vars:Optional[Dict]=None):
         if global_vars is None:
@@ -40,6 +49,10 @@ class RooProcBaseAction(object):
             if is_list:
                 v = v.split("__SEPARATOR__")
             formatted_parameters[k] = v
+        for key, value in formatted_parameters.items():
+            if key in self.PARAM_FORMATS:
+                formatter = self.PARAM_FORMATS[key]
+                formatted_parameters[key] = formatter(value)
         return formatted_parameters
     
     def makedirs(self, filename:str):
@@ -69,8 +82,22 @@ class RooProcBaseAction(object):
         attributes = re.findall(r"(\w+)=([^,]+)", text)
         for attribute in attributes:
             kwargs[attribute[0]] = attribute[1]
+        for key, value in kwargs.items():
+            if (not cls.has_global_var(value)) and (key in cls.PARAM_FORMATS):
+                formatter = cls.PARAM_FORMATS[key]
+                kwargs[key] = formatter(value)
         return kwargs
     
     @classmethod
     def parse(cls, main_text:str, block_text:Optional[str]=None):
-        raise NotImplementedError
+        return cls()
+        
+    @classmethod
+    def _try_create(cls, **kwargs):
+        try:
+            return cls(**kwargs)
+        except Exception:
+            argnames = get_required_args(cls)
+            missing_argnames = list(set(argnames) - set(kwargs))
+            raise ValueError(f'missing keyword argument(s) for the action "{cls.NAME}": '
+                             f'{", ".join(missing_argnames)}')

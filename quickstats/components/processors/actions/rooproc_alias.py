@@ -2,8 +2,12 @@ from typing import Optional
 import re
 
 from .rooproc_rdf_action import RooProcRDFAction
+from .auxiliary import register_action
 
+@register_action
 class RooProcAlias(RooProcRDFAction):
+    
+    NAME = "ALIAS"
     
     def __init__(self, alias:str, column_name:str):
         super().__init__(alias=alias, column_name=column_name)

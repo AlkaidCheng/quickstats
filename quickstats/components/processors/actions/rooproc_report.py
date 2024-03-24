@@ -3,10 +3,15 @@ from typing import Optional
 import pandas as pd
 
 from .rooproc_hybrid_action import RooProcHybridAction
+from .auxiliary import register_action
 
 from quickstats.utils.common_utils import is_valid_file
 
+@register_action
 class RooProcReport(RooProcHybridAction):
+    
+    NAME = "REPORT"
+    
     def __init__(self, display:bool=False, filename:Optional[str]=None):
         super().__init__(display=display,
                          filename=filename)
@@ -19,7 +24,7 @@ class RooProcReport(RooProcHybridAction):
         display = params['display']
         filename = params['filename']
         if processor.cache and is_valid_file(filename):
-            processor.stdout.info(f"INFO: Cached output `{filename}`.")
+            processor.stdout.info(f'Cached output "{filename}".')
             return rdf, processor        
         cut_report = rdf.Report()
         result = []
@@ -38,6 +43,6 @@ class RooProcReport(RooProcHybridAction):
             processor.stdout.info(f'Cutflow Table\n{df}')
         if filename is not None:
             self.makedirs(filename)
-            processor.stdout.info(f'INFO: Writing cutflow report to "{filename}".')
+            processor.stdout.info(f'Writing cutflow report to "{filename}".')
             df.to_csv(filename, index=False)
         return rdf, processor

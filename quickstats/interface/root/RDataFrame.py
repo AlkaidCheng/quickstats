@@ -19,9 +19,15 @@ class RDataFrame(TObject):
     def rdf(self):
         return self.obj
     
-    def __init__(self, rdf=None, **kwargs):
-        super().__init__(**kwargs)
-        self.obj = rdf
+    def __init__(self, *args, verbosity:Optional[Union[int, str]]="INFO", **kwargs):
+        super().__init__(verbosity=verbosity, **kwargs)
+        import ROOT
+        if not args:
+            self.obj = None
+        elif (len(args) == 1) and isinstance(args[0], ROOT.RDataFrame):
+            self.obj = args[0]
+        else:
+            self.obj = ROOT.RDataFrame(*args)
        
     @semistaticmethod
     def create_spec(self, source:Union[Dict, List[str], str],
@@ -139,18 +145,18 @@ class RDataFrame(TObject):
         return ds_spec
 
     @semistaticmethod
-    def _awkward_array(self, rdf, columns:Optional[List[str]]=None):
+    def _awkward_array(self, rdf, columns:Optional[List[str]]=None, **kwargs):
         if columns is None:
             columns = list(rdf.GetColumnNames())
         import awkward as ak
-        array = ak.from_rdataframe(rdf, columns)
+        array = ak.from_rdataframe(rdf, columns=columns, **kwargs)
         return array
 
-    def awkward_array(self, columns:Optional[List[str]]=None):
+    def awkward_array(self, columns:Optional[List[str]]=None, **kwargs):
         rdf = self.rdf
         if rdf is None:
             RuntimeError('RDataFrame instance not initialized')
-        return self._awkward_array(rdf, columns=columns)
+        return self._awkward_array(rdf, columns=columns, **kwargs)
 
     @semistaticmethod
     def from_files(self, filenames:Union[List[str], str],

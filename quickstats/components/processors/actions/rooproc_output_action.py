@@ -4,6 +4,7 @@ import fnmatch
 import numpy as np
 
 from .rooproc_hybrid_action import RooProcHybridAction
+from .formatter import ListFormatter
 from quickstats.interface.root import RDataFrameBackend
 
 from quickstats.utils.common_utils import is_valid_file
@@ -11,8 +12,12 @@ from quickstats.utils.data_conversion import root_datatypes, get_rdf_column_type
 
 class RooProcOutputAction(RooProcHybridAction):
 
+    PARAM_FORMATS = {
+        'columns': ListFormatter
+    }
+    
     def __init__(self, filename:str, 
-                 columns:Optional[List[str]]=None,
+                 columns:Optional[List[str]],
                  **kwargs):
         super().__init__(filename=filename,
                          columns=columns,
@@ -21,12 +26,10 @@ class RooProcOutputAction(RooProcHybridAction):
     @classmethod
     def parse(cls, main_text:str, block_text:Optional[str]=None):
         kwargs = cls.parse_as_kwargs(main_text)
-        return cls(**kwargs)
+        return cls._try_create(**kwargs)
     
     def get_valid_columns(self, rdf, processor, columns:Optional[List[str]]=None,
                           mode:ConversionMode=ConversionMode.REMOVE_NON_STANDARD_TYPE):
-        if processor.backend != RDataFrameBackend.DEFAULT:
-            return columns
         all_columns = list([str(col) for col in rdf.GetColumnNames()])
         if columns is None:
             columns = all_columns
@@ -38,7 +41,7 @@ class RooProcOutputAction(RooProcHybridAction):
                     if not matched_columns:
                         processor.stdout.warning(f'No columns matching the expression "{column}". '
                                                  'It will be excluded from the output')
-                    columns.extend(matched_columns)
+                    columns_.extend(matched_columns)
                 elif column not in all_columns:
                     processor.stdout.warning(f'Column "{column}" does not exist. '
                                              'It will be excluded from the output')
@@ -56,7 +59,7 @@ class RooProcOutputAction(RooProcHybridAction):
             removed_columns = np.setdiff1d(columns, new_columns)
             if len(removed_columns) > 0:
                 col_str = ", ".join(removed_columns)
-                processor.stdout.warning("The following columns will be excluded from the output as they have "
+                processor.stdout.warning("The following column(s) will be excluded from the output as they have "
                                          f"data types incompatible with the output format: {col_str}")
             columns = new_columns
         return columns

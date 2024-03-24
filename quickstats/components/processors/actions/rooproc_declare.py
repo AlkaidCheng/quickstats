@@ -1,10 +1,14 @@
 from typing import Optional
 
 from .rooproc_helper_action import RooProcHelperAction
+from .auxiliary import register_action
 
 from quickstats.utils.root_utils import declare_expression
 
+@register_action
 class RooProcDeclare(RooProcHelperAction):
+    
+    NAME = "DECLARE"
     
     def __init__(self, expression:str, name:Optional[str]=None):
         super().__init__(expression=expression,

@@ -7,14 +7,19 @@ import ROOT
 
 from .builtin_methods import BUILTIN_METHODS
 from .actions import *
-from .roo_config_parser import RooConfigParser
+from .roo_process_config import RooProcessConfig
 
 from quickstats import Timer, AbstractObject, PathManager
 from quickstats.interface.root import TFile, RDataFrame, RDataFrameBackend
 from quickstats.utils.root_utils import declare_expression, close_all_root_files, set_cachedir
 
 class RooProcessor(AbstractObject):
-    def __init__(self, config_path:Optional[str]=None,
+
+    @property
+    def distributed(self):
+        return self.backend != RDataFrameBackend.DEFAULT
+        
+    def __init__(self, config_source:Optional[Union[RooProcessConfig, str]]=None,
                  config_text:Optional[str]=None,
                  flags:Optional[List[str]]=None,
                  backend:Optional[str]=None,
@@ -37,7 +42,10 @@ class RooProcessor(AbstractObject):
         self.default_treename = None
         self.use_template = use_template
         self.multithread = multithread
-        self.backend = RDataFrameBackend.parse(backend)
+        if backend is None:
+            self.backend = RDataFrameBackend.DEFAULT
+        else:
+            self.backend = RDataFrameBackend.parse(backend)
         self.backend_options = backend_options
         
         self.load_buildin_functions()
@@ -45,10 +53,8 @@ class RooProcessor(AbstractObject):
         if multithread:
             ROOT.EnableImplicitMT()
         
-        if config_path is not None:
-            self.load_config(config_path=config_path)
-        elif config_text is not None:
-            self.load_config(config_text=config_text)
+        if config_source is not None:
+            self.load_config(config_source)
             
     def set_cache(self, cache:bool=True):
         self.cache = cache
@@ -63,20 +69,20 @@ class RooProcessor(AbstractObject):
             Internal = ROOT.Internal
         except:
             Internal = None
+        distributed = self.distributed
         for name, definition in BUILTIN_METHODS.items():
-            declare_expression(definition, name)
+            declare_expression(definition, name, distributed=distributed)
         if Internal is not None:
             if Internal != ROOT.Internal:
                 ROOT.Internal = Internal
     
-    def load_config(self, config_path:Optional[str]=None,
-                    config_text:Optional[str]=None):
-        if config_path is not None:
-            action_tree = RooConfigParser.parse_file(config_path)
-        elif config_text is not None:
-            action_tree = RooConfigParser.parse_text(config_text)
+    def load_config(self, config_source:Union[RooProcessConfig, str]):
+        if isinstance(config_source, RooProcessConfig):
+            config = config_source
         else:
-            raise RuntimeError('missing config input')
+            config = RooProcessConfig.open(config_source)
+        self.config = config
+        action_tree = config.get_action_tree()
         action_tree.construct_actions(rdf_backend=self.backend)
         if not action_tree.root_node.has_child:
             raise RuntimeError("no actions found in the process card")

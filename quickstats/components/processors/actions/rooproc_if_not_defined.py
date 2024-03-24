@@ -1,9 +1,12 @@
 from typing import List
 
 from .rooproc_nested_action import RooProcBaseAction, RooProcNestedAction
-from .auxiliary import RooProcReturnCode
+from .auxiliary import RooProcReturnCode, register_action
 
+@register_action
 class RooProcIfNotDefined(RooProcNestedAction):
+    
+    NAME = "IFNDEF"
     
     def __init__(self, flag:str):
         super().__init__(flag=flag)

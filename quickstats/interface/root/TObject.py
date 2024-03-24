@@ -10,7 +10,7 @@ class TObject(AbstractObject):
         self.obj = None
         self.initialize(**kwargs)
         
-    def initialize(**kwargs):
+    def initialize(self, **kwargs):
         pass
 
     def get(self):

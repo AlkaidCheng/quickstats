@@ -60,12 +60,15 @@ class NTupleProcessTool(ConfigurableObject):
     def attribute_df(self):
         return self._attribute_df
     
-    def __init__(self, sample_config:Union[Dict, str], outdir:str='output',
-                 processor_config:Optional[str]=None,
-                 processor_flags:Optional[List[str]]=None,
+    def __init__(self, sample_config:Union[Dict, str],
+                 outdir:str='output',
+                 process_config:Optional[Union["RooProcessConfig", str]]=None,
+                 process_flags:Optional[List[str]]=None,
                  cache:bool=True,
                  use_template:bool=False,
                  multithread:bool=True,
+                 backend:Optional[str]=None,
+                 backend_options:Optional[Dict]=None,
                  disable_config_message:bool=False,
                  verbosity:Optional[Union[int, str]]="INFO",
                  **kwargs):
@@ -73,23 +76,23 @@ class NTupleProcessTool(ConfigurableObject):
         super().__init__(disable_config_message=disable_config_message,
                          verbosity=verbosity)
         self.outdir = outdir
-        self.path_manager = AnalysisPathManager(outdir)
+        self.path_manager = AnalysisPathManager(base_path=outdir)
         self.path_manager.set_directory("ntuple", "ntuples")
         self.path_manager.set_directory("cutflow", "cutflow")
         
         self.load_sample_config(sample_config)
         
         self.processor = None        
-        if processor_config is not None:
-            self.load_processor_config(processor_config,
-                                       cache=cache,
-                                       use_template=use_template,
-                                       multithread=multithread)
+        if process_config is not None:
+            self.load_process_config(process_config,
+                                     cache=cache,
+                                     use_template=use_template,
+                                     multithread=multithread)
             
-        if processor_flags is not None:
-            self.processor_flags = list(processor_flags)
+        if process_flags is not None:
+            self.process_flags = list(process_flags)
         else:
-            self.processor_flags = []
+            self.process_flags = []
         
         self.cutflow_report = None
         
@@ -115,8 +118,8 @@ class NTupleProcessTool(ConfigurableObject):
             sample_list.extend(list(self.sample_config['systematic_samples'][syst_theme]))
         self._syst_theme_list.append('Nominal')
         import pandas as pd
-        self._sample_list = list(pd.unique(sample_list))
-        merge_sample_map = combine_dict(self.sample_config['merge_samples'])
+        self._sample_list = pd.unique(np.array(sample_list))
+        merge_sample_map = combine_dict(self.sample_config.get('merge_samples', {}))
         if not merge_sample_map:
             merge_sample_map = {sample: [sample] for sample in self.sample_list}
         else:
@@ -132,7 +135,7 @@ class NTupleProcessTool(ConfigurableObject):
         syst_name_list = []
         for syst_names in self.sample_config['systematics'].values():
             syst_name_list.extend(syst_names)
-        self._syst_name_list = pd.unique(syst_name_list)
+        self._syst_name_list = pd.unique(np.array(syst_name_list))
     
     def get_sample_df(self):
         sample_data = []
@@ -183,17 +186,22 @@ class NTupleProcessTool(ConfigurableObject):
         attribute_df = pd.DataFrame(attribute_data).set_index(index_list)
         return attribute_df
     
-    def load_processor_config(self, config_path:str,
-                              cache:bool=True,
-                              multithread:bool=True,
-                              use_template:bool=False):
-        from quickstats.components.processors import RooProcessor
-        self.processor = RooProcessor(config_path,
+    def load_process_config(self, config_source:Union["RooProcessConfig", str],
+                            cache:bool=True,
+                            multithread:bool=True,
+                            use_template:bool=False,
+                            backend:Optional[str]=None,
+                            backend_options:Optional[Dict]=None):
+        from quickstats.components import RooProcessor
+        self.processor = RooProcessor(config_source,
                                       cache=cache,
                                       use_template=use_template,
                                       multithread=multithread,
+                                      backend=backend,
+                                      backend_options=backend_options,
                                       verbosity=self.stdout.verbosity)
-        self.path_manager.set_file("processor_config", os.path.abspath(config_path))
+        if isinstance(config_source, str):
+            self.path_manager.set_file("process_config", os.path.abspath(config_source))
         
     def get_validated_syst_themes(self, syst_themes:Optional[List[str]]=None):
         if syst_themes is None:
@@ -354,7 +362,7 @@ class NTupleProcessTool(ConfigurableObject):
                              samples:Optional[List[str]]=None,
                              sample_types:Optional[List[str]]=None):
         if self.processor is None:
-            raise RuntimeError("processor not initialized (probably missing a processor config)")
+            raise RuntimeError("processor not initialized (probably missing a process config)")
         paths = self.get_selected_paths(syst_themes=syst_themes,
                                         samples=samples,
                                         sample_types=sample_types)
@@ -362,7 +370,7 @@ class NTupleProcessTool(ConfigurableObject):
         syst_names = self.get_validated_syst_names(syst_names)
         for syst_theme in paths:
             for sample in paths[syst_theme]:
-                self.processor.set_flags(self.processor_flags)
+                self.processor.set_flags(self.process_flags)
                 for sample_type in paths[syst_theme][sample]:
                     sample_paths = paths[syst_theme][sample][sample_type]
                     sample_config = {
@@ -383,10 +391,14 @@ class NTupleProcessTool(ConfigurableObject):
                         self.processor.run(expended_paths)
                         self.processor.clear_global_variables()
 
-    def process_samples(self, samples:Optional[List[str]]=None,
-                        sample_types:Optional[List[str]]=None):
+    def process_samples(self, samples:Optional[Union[List[str], str]]=None,
+                        sample_types:Optional[Union[List[str], str]]=None):
+        if isinstance(samples, str):
+            samples = [samples]
+        if isinstance(sample_types, str):
+            sample_types = [sample_types]
         if self.processor is None:
-            raise RuntimeError("processor not initialized (probably missing a processor config)")
+            raise RuntimeError("processor not initialized (probably missing a process config)")
         paths = self.get_selected_paths(syst_themes=['Nominal'],
                                         samples=samples,
                                         sample_types=sample_types)
@@ -395,7 +407,7 @@ class NTupleProcessTool(ConfigurableObject):
         paths = paths['Nominal']
         outdir = self.path_manager.base_path
         for sample in paths:
-            self.processor.set_flags(self.processor_flags)
+            self.processor.set_flags(self.process_flags)
             for sample_type in paths[sample]:
                 sample_paths = paths[sample][sample_type]
                 sample_config = {

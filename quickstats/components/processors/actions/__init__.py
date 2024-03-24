@@ -1,3 +1,4 @@
+from .auxiliary import *
 from .rooproc_base_action import RooProcBaseAction
 from .rooproc_rdf_action import RooProcRDFAction
 from .rooproc_helper_action import RooProcHelperAction
@@ -27,34 +28,4 @@ from .rooproc_if_not_defined import RooProcIfNotDefined
 from .rooproc_load_macro import RooProcLoadMacro
 from .rooproc_as_parquet import RooProcAsParquet
 from .rooproc_as_hdf import RooProcAsHDF
-from .auxiliary import *
-
-ACTION_MAP = {
-    "TREENAME": RooProcTreeName,
-    "DECLARE": RooProcDeclare,
-    "GLOBAL": RooProcGlobalVariables,
-    "ALIAS": RooProcAlias,
-    "SAFEALIAS": RooProcSafeAlias,
-    "DEFINE": RooProcDefine,
-    "SAFEDEFINE": RooProcSafeDefine,    
-    "REDEFINE": RooProcRedefine,
-    "FILTER": RooProcFilter,
-    "GETSUM": RooProcSum,
-    "GETMAX": RooProcMax,
-    "GETMIN": RooProcMin,
-    "GETMEAN": RooProcMean,
-    "SAVE": RooProcSave,
-    "REPORT": RooProcReport,    
-    "EXPORT": RooProcExport,
-    "SAVE_FRAME": RooProcSaveFrame,
-    "LOAD_FRAME": RooProcLoadFrame,
-    "AS_NUMPY": RooProcAsNumpy,
-    "IFDEF": RooProcIfDefined,
-    "IFNDEF": RooProcIfNotDefined,
-    "LOAD_MACRO": RooProcLoadMacro,
-    "AS_PARQUET": RooProcAsParquet,
-    "AS_HDF": RooProcAsHDF
-}
-
-def get_action(action_name:str):
-    return ACTION_MAP.get(action_name, None)
+from .rooproc_progressbar import RooProcProgressBar

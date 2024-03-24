@@ -23,6 +23,9 @@ class TVirtualNode:
             raise RuntimeError(f'missing data attribute "{key}"')
         return self.data[key]
     
+    def try_get_data(self, key:str, default=None):
+        return self.data.get(key, default)   
+    
     @property
     def has_child(self):
         return self.get_number_of_children() > 0
@@ -92,3 +95,24 @@ class TVirtualTree:
                     break
         self.current_node = node
         return node
+    
+    def _add_level_offset(self, node, offset:int):
+        node.level += offset
+        for child in node.children:
+            self._add_level_offset(child, offset)
+            
+    def merge(self, tree):
+        if not tree.root_node.has_child:
+            return None
+        other_children = tree.root_node.children
+        for child in other_children:
+            child.parent = self.current_node
+            self._add_level_offset(child, self.current_node.level)
+        if not self.current_node.has_child:
+            self.current_node.child = other_children
+            return None
+        self_children = self.current_node.children
+        # connect the childrens
+        self_children[-1].next_sibling = other_children[0]
+        other_children[0].prev_sibling = self_children[-1]
+        self_children.extend(other_children)

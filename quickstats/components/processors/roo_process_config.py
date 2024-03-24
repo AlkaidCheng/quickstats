@@ -1,4 +1,5 @@
 from typing import List, Optional
+import os
 import re
 
 from quickstats import semistaticmethod, TVirtualNode, TVirtualTree, stdout
@@ -25,10 +26,22 @@ class ActionNode(TVirtualNode):
                          parent=parent, **data)
         self.action = None
         
+    def get_context(self):
+        source = self.try_get_data("source", None)
+        line_number = self.try_get_data("start_line_number", None)
+        if source and line_number:
+            context = f" (Line {line_number}, Source {source})"
+        else:
+            context = ""
+        return context
+        
     def construct_action(self, rdf_backend:Optional[str]=None):
         action_cls = _get_action(self.name, rdf_backend=rdf_backend)
         if action_cls is None:
-            raise RuntimeError(f'unknown action "{self.name}"')        
+            context = self.get_context()
+            raise RuntimeError(f'Unknown action "{self.name}"{context}. '
+                               f'Make sure to use start and end tags <Action> </Action> '
+                               'to enclose a multiline block.')
         main_text  = self.get_data("main_text")
         block_text = self.get_data("block_text")
         action = action_cls.parse(main_text=main_text, block_text=block_text)
@@ -42,11 +55,16 @@ class ActionTree(TVirtualTree):
         self.reset()
         node = self.get_next()
         while node is not None:
-            node.construct_action(rdf_backend=rdf_backend)
+            try:
+                node.construct_action(rdf_backend=rdf_backend)
+            except Exception as e:
+                context = node.get_context()
+                raise RuntimeError("failed to construct action for the instruction "
+                                   f"{node.name}{context}. Error message: {e}") from e
             node = self.get_next()
         self.reset()
-    
-class RooConfigLine:
+
+class RooConfigLine(object):
     
     def __init__(self, text:str, line_number:int):
         self.text = text
@@ -71,13 +89,39 @@ class RooConfigLine:
             return result.group(1)
         return result
     
-class RooConfigParser(object):
+class RooProcessConfig(object):
     
-    def __init__(self):
-        pass
+    def __init__(self, content:Optional[str]=None, file:Optional[str]=None):
+        self.initialize(content=content, file=file)
+
+    @classmethod
+    def open(cls, filename:str):
+        return cls(file=filename)
+
+    def initialize(self, content:Optional[str]=None, file:Optional[str]=None):
+        if (content is not None) and (file is not None):
+            raise ValueError('either "content" or "file" should be specified')
+        if file is not None:
+            with open(file, "r") as f:
+                content = f.read()
+            source = file
+        else:
+            source = "text"
+        self.content = content
+        self.source = source
+
+    @staticmethod
+    def _get_iterlines(text:str):
+        numbered_lines = split_lines(text, comment_string="#", remove_blank=True, with_line_number=True)
+        clines = [RooConfigLine(line, line_number) for line, line_number in numbered_lines]
+        clines_iter = iter(clines)
+        return clines_iter
+
+    def get_iterlines(self):
+        return self._get_iterlines(self.content)
 
     @semistaticmethod
-    def _get_action_tree(self, clines_iter, action_tree:Optional[ActionTree]=None):
+    def _get_action_tree(self, clines_iter, action_tree:Optional[ActionTree]=None, source:Optional[str]=None):
         if action_tree is None:
             action_tree = ActionTree()
         cline = next(clines_iter, None)
@@ -107,7 +151,8 @@ class RooConfigParser(object):
                                                start_line_number=cline.line_number,
                                                end_line_number=-1,
                                                block_text=block_text,
-                                               main_text="")
+                                               main_text="",
+                                               source=source)
             action_tree.current_node = child_node
         elif cline.end_tag:
             current_node = action_tree.current_node
@@ -117,7 +162,9 @@ class RooConfigParser(object):
             if current_node.name != cline.end_tag:
                 raise RuntimeError(f'Line {cline.line_number}: close tag '
                                    f'"{cline.text}" does not match the start tag '
-                                   f'"{current_node.data["raw_text"]}" (Line {current_node.data["start_line_number"]})')
+                                   f'"{current_node.data["raw_text"]}" '
+                                   f'(Line {current_node.data["start_line_number"]}, '
+                                   f'Source {current_node.data["source"]})')
             current_node.data["end_line_number"] = cline.line_number
             action_tree.current_node = current_node.parent
         else:
@@ -137,25 +184,22 @@ class RooConfigParser(object):
                     main_text = " ".join(tokens[1:])
                 else:
                     main_text = None
-                child_node = action_tree.add_child(action_name,
-                                                   raw_text=cline.text,
-                                                   start_line_number=cline.line_number,
-                                                   end_line_number=cline.line_number,
-                                                   main_text=main_text,
-                                                   block_text=None)
-        return self._get_action_tree(clines_iter, action_tree)
-        
-    @semistaticmethod
-    def parse_file(self, path:str):
-        with open(path, "r") as f:
-            text = f.read()
-        return self.parse_text(text)        
-
-    @semistaticmethod
-    def parse_text(self, text:str):
-        numbered_lines = split_lines(text, comment_string="#", remove_blank=True, with_line_number=True)
-        clines = [RooConfigLine(line, line_number) for line, line_number in numbered_lines]
-        clines_iter = iter(clines)
-        action_tree = self._get_action_tree(clines_iter)
+                if action_name.lower() != "include":
+                    child_node = action_tree.add_child(action_name,
+                                                       raw_text=cline.text,
+                                                       start_line_number=cline.line_number,
+                                                       end_line_number=cline.line_number,
+                                                       main_text=main_text,
+                                                       block_text=None,
+                                                       source=source)
+                else:
+                    basedir = os.path.dirname(source)
+                    path = os.path.join(basedir, main_text.strip())
+                    subtree = RooProcessConfig.open(path).get_action_tree()
+                    action_tree.merge(subtree)
+        return self._get_action_tree(clines_iter, action_tree, source=source)
+       
+    def get_action_tree(self):
+        iterlines = self.get_iterlines()
+        action_tree = self._get_action_tree(iterlines, source=self.source)
         return action_tree
-    

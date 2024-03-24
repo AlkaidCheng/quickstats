@@ -338,21 +338,6 @@ class NTupleProcessTool(ConfigurableObject):
         sample_name = sample_config["sample"]
         basename = self.DEFAULT_MERGED_CUTFLOW_OUTNAME.format(sample_name=sample_name)
         return os.path.join(outdir, basename)    
-    
-    @semistaticmethod
-    def get_expanded_paths(self, paths:Union[str, List[str]]):
-        all_paths = []
-        if isinstance(paths, str):
-            paths = [paths]
-        for path in paths:
-            if os.path.isdir(path):
-                subpaths = glob.glob(os.path.join(path, "*.root"))
-            else:
-                subpaths = glob.glob(path)
-            if len(subpaths) == 0:
-                raise RuntimeError(f"no matching samples found for {path}")
-            all_paths.extend(subpaths)
-        return all_paths
                     
     def prerun_process(self, sample_config:Dict):
         pass
@@ -378,7 +363,6 @@ class NTupleProcessTool(ConfigurableObject):
                         "path": sample_paths,
                         "type": sample_type
                     }
-                    expended_paths = self.get_expanded_paths(sample_paths)
                     syst_names_by_theme = self.get_syst_names_from_theme(syst_theme)
                     syst_names_by_theme = np.intersect1d(syst_names_by_theme, syst_names)
                     for syst_name in syst_names_by_theme:
@@ -388,7 +372,7 @@ class NTupleProcessTool(ConfigurableObject):
                         self.processor.global_variables['syst_name'] = syst_name
                         self.processor.global_variables['outdir'] = outdir
                         self.prerun_process(sample_config)
-                        self.processor.run(expended_paths)
+                        self.processor.run(sample_paths)
                         self.processor.clear_global_variables()
 
     def process_samples(self, samples:Optional[Union[List[str], str]]=None,
@@ -415,12 +399,11 @@ class NTupleProcessTool(ConfigurableObject):
                     "path": sample_paths,
                     "type": sample_type
                 }
-                expended_paths = self.get_expanded_paths(sample_paths)
                 self.processor.global_variables['sample'] = sample
                 self.processor.global_variables['sample_type'] = sample_type
                 self.processor.global_variables['outdir'] = outdir
                 self.prerun_process(sample_config)
-                self.processor.run(expended_paths)
+                self.processor.run(sample_paths)
                 self.processor.clear_global_variables()
                 
     def merge_outputs(self, source_path_func:Callable,

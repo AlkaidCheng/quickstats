@@ -121,8 +121,13 @@ def uproot_get_standard_columns(uproot_tree):
     return np.array(columns)[np.where(np.isin(column_types, uproot_datatypes))]
 
 def get_rdf_column_type(rdf, column_name:str):
+    if hasattr(rdf, "GetColumnType"):
+        GetColumnType = rdf.GetColumnType
+    # case distributed dataframe
+    else:
+        GetColumnType = rdf._headnode._localdf.GetColumnType
     try:
-        column_type = rdf.GetColumnType(column_name)
+        column_type = GetColumnType(column_name)
     except Exception:
         column_type = ""
     return column_type

@@ -74,13 +74,23 @@ class TFile(TObject):
             filenames = self._resolve_cached_remote_paths(filenames)        
         import ROOT
         invalid_filenames = []
+        valid_filenames = []
         for filename in filenames:
             if self._requires_protocol(filename):
-                continue
+                url = ROOT.TUrl(path)
+                local_filename = url.GetFile()
+                # file already accessible, no transfer protocol needed
+                if os.path.exists(local_filename):
+                    filename = local_filename
+                else:
+                    valid_filenames.append(filename)
+                    continue
             try:
                 rfile = ROOT.TFile(filename)
                 if self.is_corrupt(rfile):
                     invalid_filenames.append(filename)
+                else:
+                    valid_filenames.append(filename)
             except:
                 invalid_filenames.append(filename)
         if invalid_filenames:

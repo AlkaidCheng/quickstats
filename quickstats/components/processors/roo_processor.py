@@ -12,6 +12,7 @@ from .roo_process_config import RooProcessConfig
 from quickstats import Timer, AbstractObject, PathManager
 from quickstats.interface.root import TFile, RDataFrame, RDataFrameBackend
 from quickstats.utils.root_utils import declare_expression, close_all_root_files, set_cachedir
+from quickstats.utils.path_utils import is_remote_path
 
 class RooProcessor(AbstractObject):
 
@@ -52,6 +53,8 @@ class RooProcessor(AbstractObject):
         
         if multithread:
             ROOT.EnableImplicitMT()
+        elif ROOT.IsImplicitMTEnabled():
+            ROOT.DisableImplicitMT()
         
         if config_source is not None:
             self.load_config(config_source)
@@ -168,6 +171,14 @@ class RooProcessor(AbstractObject):
         if not filenames:
             self.stdout.info('No files to be processed. Skipped.')
             return None
+        has_remote_file = any(is_remote_path(filename) for filename in filenames)
+        if has_remote_file and self.multithread:
+            self.stdout.warning("Multithreading does not work with remote files right now. "
+                                "Disabling for now.")
+            self.multithread = False
+            if ROOT.IsImplicitMTEnabled():
+                ROOT.DisableImplicitMT()
+            
         if len(filenames) == 1:
             self.stdout.info(f'Processing file "{filenames[0]}".')
         else:

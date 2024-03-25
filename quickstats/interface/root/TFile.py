@@ -45,6 +45,7 @@ class TFile(TObject):
     @semistaticmethod
     def _get_cache_path(self, path:str, cachedir:str="/tmp"):
         host, filename = split_url(path)
+        filename = filename.lstrip('/.~')
         cache_path = os.path.join(cachedir, filename)
         return cache_path
     
@@ -193,13 +194,14 @@ class TFile(TObject):
         files_to_fetch = [filename for filename in filenames if is_remote_path(filename)]
         if cached_files:
             self.stdout.info(f'Cached remote file(s):\n' + '\n'.join(cached_files))
-        if files_to_fetch:
-            self.stdout.info(f'Fetching remote file(s):\n' + '\n'.join(files_to_fetch))
         from quickstats.interface.xrootd.utils import copy_files
         src, dst = [], []
         for file in files_to_fetch:
             src.append(file)
             dst.append(self._get_cache_path(file))
+        if src:
+            self.stdout.info(f'Fetching remote file(s):\n' + '\n'.join(src))
+            self.stdout.info(f'Destination(s):\n' + '\n'.join(dst))
         copy_files(src, dst, force=not cache, **kwargs)
 
     def close(self):

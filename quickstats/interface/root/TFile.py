@@ -172,17 +172,21 @@ class TFile(TObject):
         return tree
 
     @semistaticmethod
-    def fetch_remote_file(self, path:str,
+    def fetch_remote_files(self, paths:Union[str, List[str]],
                           cache:bool=True,
                           cachedir:str="/tmp",
                           **kwargs):
-        if not is_remote_path(path):
-            self.stdout.warning(f"Not a remote file: {path}. Skipped.")
-            return None
-        if local_file_exist(path):
-            self.stdout.warning(f"Remote file {path} can be accessed locally. Skipped.")
-            return None
-        filenames = self.list_files(path, resolve_cache=cache,
+        paths = [paths]
+        remote_paths = []
+        for path in paths:
+            if not is_remote_path(path):
+                self.stdout.warning(f"Not a remote file: {path}. Skipped.")
+                continue
+            if local_file_exist(path):
+                self.stdout.warning(f"Remote file {path} can be accessed locally. Skipped.")
+                continue
+            remote_paths.append(path)
+        filenames = self.list_files(remote_paths, resolve_cache=cache,
                                     expand_remote_files=True)
         cached_files = [filename for filename in filenames if not is_remote_path(filename)]
         files_to_fetch = [filename for filename in filenames if is_remote_path(filename)]
@@ -194,18 +198,8 @@ class TFile(TObject):
         src, dst = [], []
         for file in files_to_fetch:
             src.append(file)
-            dst.append(self._get_cache_path(src))
+            dst.append(self._get_cache_path(file))
         copy_files(src, dst, force=not cache, **kwargs)
-        
-    @semistaticmethod
-    def fetch_remote_files(self, paths:List[str],
-                           cache:bool=True,
-                           cachedir:str="/tmp",
-                           **kwargs):
-        for path in paths:
-            self.fetch_remote_file(path, cache=cache,
-                                   cachedir=cachedir,
-                                   **kwargs)
 
     def close(self):
         self.obj.Close()

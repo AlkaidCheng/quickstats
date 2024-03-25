@@ -11,7 +11,7 @@ from quickstats.utils.path_utils import (resolve_paths, is_remote_path, remote_g
                                          local_file_exist, split_url)
 from quickstats.utils.root_utils import is_corrupt
 from quickstats.utils.common_utils import in_notebook
-from quickstats.interface.xrootx import get_cachedir
+from quickstats.interface.xrootd import get_cachedir
 from .TObject import TObject
 
 class TFile(TObject):

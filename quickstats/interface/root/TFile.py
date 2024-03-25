@@ -6,8 +6,11 @@ import glob
 import numpy as np
 
 from quickstats import semistaticmethod
-from quickstats.utils.path_utils import resolve_paths
+from quickstats.utils.path_utils import (resolve_paths, is_remote_path, remote_glob,
+                                         remote_isdir, remote_dirlist, dirlist,
+                                         local_file_exist, split_url)
 from quickstats.utils.root_utils import get_cachedir, set_cachedir, is_corrupt
+from quickstats.utils.common_utils import in_notebook
 from .TObject import TObject
 
 class TFile(TObject):
@@ -32,9 +35,25 @@ class TFile(TObject):
     @semistaticmethod
     def _requires_protocol(self, filename:str):
         return "://" in filename
+
+    @semistaticmethod
+    def _filter_valid_filenames(self, filenames:List[str]):
+        filenames = [filename for filename in filenames if self._is_valid_filename(filename)]
+        return filenames
+
+    @semistaticmethod
+    def _get_cache_path(self, path:str):
+        import ROOT
+        cachedir = get_cachedir()
+        url = ROOT.TUrl(path)
+        filename = url.GetFile().lstrip("/")
+        cache_path = os.path.join(cachedir, filename)
+        return cache_path
     
     @semistaticmethod
-    def _resolve_cached_remote_paths(self, paths:List[str]):
+    def _resolve_cached_remote_paths(self, paths:List[str],
+                                     strict_format:Optional[bool]=True,
+                                     cached_only:bool=False):
         import ROOT
         cachedir = get_cachedir()
         if cachedir is None:
@@ -49,42 +68,57 @@ class TFile(TObject):
             filename = url.GetFile().lstrip("/")
             cache_path = os.path.join(cachedir, filename)
             if os.path.exists(cache_path):
-                resolved_paths.append(cache_path)
-            else:
+                if os.path.isdir(cache_path):
+                    cache_paths = dirlist(cache_path)
+                    if strict_format:
+                        cache_paths = self._filter_valid_filenames(cache_paths)
+                    if not cache_paths:
+                        if not cached_only:
+                            resolved_paths.append(path)
+                        continue
+                    resolved_paths.extend(cache_paths)
+                else:
+                    resolved_paths.append(cache_path)
+            elif not cached_only:
                 resolved_paths.append(path)
-        return resolved_paths    
+        return resolved_paths
 
     @semistaticmethod
     def list_files(self, paths:Union[List[str], str],
                    strict_format:Optional[bool]=True,
-                   resolve_cache:bool=False):
+                   resolve_cache:bool=False,
+                   expand_remote_files:bool=True):
         paths = resolve_paths(paths)
         filenames = []
         # expand directories if necessary
         for path in paths:
+            if is_remote_path(path):
+                if local_file_exist(path):
+                    host, path = split_url(path)
+                else:
+                    if expand_remote_files and remote_isdir(path):
+                        filenames.extend(remote_dirlist(path))
+                    else:
+                        filenames.append(path)
+                    continue
             if os.path.isdir(path):
-                filenames.extend(glob.glob(os.path.join(path, "*")))
+                filenames.extend(dirlist(path))
             else:
                 filenames.append(path)
         if strict_format:
-            filenames = [filename for filename in filenames if self._is_valid_filename(filename)]
+            filenames = self._filter_valid_filenames(filenames)
         if not filenames:
             return []
         if resolve_cache:
-            filenames = self._resolve_cached_remote_paths(filenames)        
+            filenames = self._resolve_cached_remote_paths(filenames)
         import ROOT
         invalid_filenames = []
         valid_filenames = []
         for filename in filenames:
-            if self._requires_protocol(filename):
-                url = ROOT.TUrl(path)
-                local_filename = url.GetFile()
-                # file already accessible, no transfer protocol needed
-                if os.path.exists(local_filename):
-                    filename = local_filename
-                else:
-                    valid_filenames.append(filename)
-                    continue
+            if is_remote_path(filename):
+                # delay the check of remote root file to when they are open
+                valid_filenames.append(filename)
+                continue
             try:
                 rfile = ROOT.TFile(filename)
                 if self.is_corrupt(rfile):
@@ -140,24 +174,38 @@ class TFile(TObject):
         return tree
 
     @semistaticmethod
-    def fetch_remote_file(self, name:str,
-                          cachedir:str="/tmp",
-                          forcecache:bool=False):
-        if not self._requires_protocol(name):
-            self.stdout.warning(f"Not a remote file: {name}. Skipping.")
+    def fetch_remote_file(self, path:str,
+                          cache:bool=True,
+                          cachedir:str="/tmp"):
+        if not is_remote_path(path):
+            self.stdout.warning(f"Not a remote file: {path}. Skipped.")
             return None
-        import ROOT
+        if local_file_exist(path):
+            self.stdout.warning(f"Remote file {path} can be accessed locally. Skipped.")
+            return None
         set_cachedir(cachedir, forcecache=True)
-        ROOT.TFile.Open(name)
+        filenames = self.list_files(path, resolve_cache=cache,
+                                    expand_remote_files=True)
+        cached_files = [filename for filename in filenames if not is_remote_path(filename)]
+        files_to_fetch = [filename for filename in filenames if is_remote_path(filename)]
+        if cached_files:
+            self.stdout.info(f'Cached remote file(s):\n' + '\n'.join(cached_files))
+        if files_to_fetch:
+            self.stdout.info(f'Fetching remote file(s):\n' + '\n'.join(files_to_fetch))
+        import ROOT
+        progressbar = not in_notebook()
+        for src in files_to_fetch:
+            dst = self._get_cache_path(src)
+            ROOT.TFile.Cp(src, dst, progressbar)
         set_cachedir(cachedir, forcecache=False)
         
     @semistaticmethod
-    def fetch_remote_files(self, names:List[str],
-                           cachedir:str="/tmp",
-                           forcecache:bool=False):
-        for name in names:
-            self.fetch_remote_file(name, cachedir=cachedir,
-                                   forcecache=forcecache)
+    def fetch_remote_files(self, paths:List[str],
+                           cache:bool=True,
+                           cachedir:str="/tmp"):
+        for path in paths:
+            self.fetch_remote_file(path, cache=cache,
+                                   cachedir=cachedir)
 
     def close(self):
         self.obj.Close()

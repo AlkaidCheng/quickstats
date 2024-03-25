@@ -208,7 +208,7 @@ class RooProcessor(AbstractObject):
                 if ROOT.IsImplicitMTEnabled():
                     ROOT.DisableImplicitMT()
             else:
-                remote_files = [is_remote_path(filename) for filename in filenames]
+                remote_files = [filename for filename in filenames if is_remote_path(filename)]
                 self._fetch_remote_files(remote_files)
                 filenames = self.list_files(filenames, resolve_cache=True)
             

@@ -176,7 +176,8 @@ class TFile(TObject):
                           cache:bool=True,
                           cachedir:str="/tmp",
                           **kwargs):
-        paths = [paths]
+        if isinstance(paths, str):
+            paths = [paths]
         remote_paths = []
         for path in paths:
             if not is_remote_path(path):

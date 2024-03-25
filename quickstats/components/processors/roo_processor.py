@@ -200,18 +200,12 @@ class RooProcessor(AbstractObject):
             return None
             
         has_remote_file = any(is_remote_path(filename) for filename in filenames)
-        if has_remote_file and self.multithread:
-            if not self.remote_file_options['localize']:
-                self.stdout.warning("Multithreading does not work with remote files right now. "
-                                    "Disabling for now.")
-                self.multithread = False
-                if ROOT.IsImplicitMTEnabled():
-                    ROOT.DisableImplicitMT()
-            else:
-                remote_files = [filename for filename in filenames if is_remote_path(filename)]
-                self._fetch_remote_files(remote_files)
-                filenames = self.list_files(filenames, resolve_cache=True)
-            
+        # copy remote files to local storage
+        if has_remote_file and self.remote_file_options['localize']:
+            remote_files = [filename for filename in filenames if is_remote_path(filename)]
+            self._fetch_remote_files(remote_files)
+            filenames = self.list_files(filenames, resolve_cache=True)
+
         if len(filenames) == 1:
             self.stdout.info(f'Processing file "{filenames[0]}".')
         else:

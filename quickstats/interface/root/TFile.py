@@ -9,8 +9,9 @@ from quickstats import semistaticmethod
 from quickstats.utils.path_utils import (resolve_paths, is_remote_path, remote_glob,
                                          remote_isdir, remote_dirlist, dirlist,
                                          local_file_exist, split_url)
-from quickstats.utils.root_utils import get_cachedir, set_cachedir, is_corrupt
+from quickstats.utils.root_utils import is_corrupt
 from quickstats.utils.common_utils import in_notebook
+from quickstats.interface.xrootx import get_cachedir
 from .TObject import TObject
 
 class TFile(TObject):
@@ -42,11 +43,8 @@ class TFile(TObject):
         return filenames
 
     @semistaticmethod
-    def _get_cache_path(self, path:str):
-        import ROOT
-        cachedir = get_cachedir()
-        url = ROOT.TUrl(path)
-        filename = url.GetFile().lstrip("/")
+    def _get_cache_path(self, path:str, cachedir:str="/tmp"):
+        host, filename = split_url(path)
         cache_path = os.path.join(cachedir, filename)
         return cache_path
     
@@ -176,14 +174,14 @@ class TFile(TObject):
     @semistaticmethod
     def fetch_remote_file(self, path:str,
                           cache:bool=True,
-                          cachedir:str="/tmp"):
+                          cachedir:str="/tmp",
+                          **kwargs):
         if not is_remote_path(path):
             self.stdout.warning(f"Not a remote file: {path}. Skipped.")
             return None
         if local_file_exist(path):
             self.stdout.warning(f"Remote file {path} can be accessed locally. Skipped.")
             return None
-        set_cachedir(cachedir, forcecache=True)
         filenames = self.list_files(path, resolve_cache=cache,
                                     expand_remote_files=True)
         cached_files = [filename for filename in filenames if not is_remote_path(filename)]
@@ -192,20 +190,22 @@ class TFile(TObject):
             self.stdout.info(f'Cached remote file(s):\n' + '\n'.join(cached_files))
         if files_to_fetch:
             self.stdout.info(f'Fetching remote file(s):\n' + '\n'.join(files_to_fetch))
-        import ROOT
-        progressbar = not in_notebook()
-        for src in files_to_fetch:
-            dst = self._get_cache_path(src)
-            ROOT.TFile.Cp(src, dst, progressbar)
-        set_cachedir(cachedir, forcecache=False)
+        from quickstats.interface.xrootd.utils import copy_files
+        src, dst = [], []
+        for file in files_to_fetch:
+            src.append(file)
+            dst.append(self._get_cache_path(src))
+        copy_files(src, dst, force=not cache, **kwargs)
         
     @semistaticmethod
     def fetch_remote_files(self, paths:List[str],
                            cache:bool=True,
-                           cachedir:str="/tmp"):
+                           cachedir:str="/tmp",
+                           **kwargs):
         for path in paths:
             self.fetch_remote_file(path, cache=cache,
-                                   cachedir=cachedir)
+                                   cachedir=cachedir,
+                                   **kwargs)
 
     def close(self):
         self.obj.Close()

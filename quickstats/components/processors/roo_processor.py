@@ -171,6 +171,10 @@ class RooProcessor(AbstractObject):
             self.stdout.warning("No actions to be performed.")
             return None
 
+    @staticmethod
+    def _has_remote_files(filenames:List[str]):
+        return any(is_remote_path(filename) for filename in filenames)
+
     def list_files(self, filenames:List[str], resolve_cache:bool=True):
         cachedir = self.remote_file_options['cachedir']
         with switch_cachedir(cachedir):
@@ -203,7 +207,7 @@ class RooProcessor(AbstractObject):
             self.stdout.info('No files to be processed. Skipped.')
             return None
             
-        has_remote_file = any(is_remote_path(filename) for filename in filenames)
+        has_remote_file = self._has_remote_files(filenames)
         # copy remote files to local storage
         if has_remote_file and self.remote_file_options['localize']:
             remote_files = [filename for filename in filenames if is_remote_path(filename)]

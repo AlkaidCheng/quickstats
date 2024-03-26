@@ -14,6 +14,7 @@ from quickstats.interface.root import TFile, RDataFrame, RDataFrameBackend
 from quickstats.interface.xrootd import get_cachedir, set_cachedir, switch_cachedir
 from quickstats.utils.root_utils import declare_expression, close_all_root_files
 from quickstats.utils.path_utils import is_remote_path
+from quickstats.utils.common_utils import get_cpu_count
 
 class RooProcessor(AbstractObject):
 
@@ -54,11 +55,14 @@ class RooProcessor(AbstractObject):
         
         self.load_buildin_functions()
         
-        if multithread:
+        if multithread:            
             if multithread > 1:
                 ROOT.EnableImplicitMT(multithread)
+                num_thread = multithread
             else:
                 ROOT.EnableImplicitMT()
+                num_thread = get_cpu_count()
+            self.stdout.info(f'Enabled multithreading with {num_thread} threads.')
         elif ROOT.IsImplicitMTEnabled():
             ROOT.DisableImplicitMT()
         

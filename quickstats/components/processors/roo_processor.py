@@ -11,7 +11,9 @@ from .roo_process_config import RooProcessConfig
 
 from quickstats import Timer, AbstractObject, PathManager
 from quickstats.interface.root import TFile, RDataFrame, RDataFrameBackend
-from quickstats.utils.root_utils import declare_expression, close_all_root_files, set_cachedir
+from quickstats.interface.xrootd import get_cachedir, set_cachedir, switch_cachedir
+from quickstats.utils.root_utils import declare_expression, close_all_root_files
+from quickstats.utils.path_utils import is_remote_path
 
 class RooProcessor(AbstractObject):
 
@@ -47,11 +49,15 @@ class RooProcessor(AbstractObject):
         else:
             self.backend = RDataFrameBackend.parse(backend)
         self.backend_options = backend_options
+        self.set_remote_file_options(localize=False,
+                                     cachedir=get_cachedir())
         
         self.load_buildin_functions()
         
         if multithread:
             ROOT.EnableImplicitMT()
+        elif ROOT.IsImplicitMTEnabled():
+            ROOT.DisableImplicitMT()
         
         if config_source is not None:
             self.load_config(config_source)
@@ -59,8 +65,16 @@ class RooProcessor(AbstractObject):
     def set_cache(self, cache:bool=True):
         self.cache = cache
         
-    def set_remote_cachedir(self, cachedir:Optional[str]=None):
-        self.set_cachedir(cachedir, forcecache=True)
+    def set_remote_file_options(self, localize:bool=False,
+                                cache:bool=True, cachedir:Optional[str]="/tmp",
+                                copy_options:Optional[Dict]=None):
+        remote_file_options = {
+            'localize': localize,
+            'cache': cache,
+            'cachedir': cachedir,
+            'copy_options': copy_options
+        }
+        self.remote_file_options = remote_file_options
             
     def load_buildin_functions(self):
         # bug of redefining module from ROOT
@@ -155,25 +169,50 @@ class RooProcessor(AbstractObject):
             return None
 
     def list_files(self, filenames:List[str], resolve_cache:bool=True):
-        return TFile.list_files(filenames, resolve_cache=True)
+        cachedir = self.remote_file_options['cachedir']
+        with switch_cachedir(cachedir):
+            files = TFile.list_files(filenames, resolve_cache=resolve_cache)
+        return files
 
+    def _fetch_remote_files(self, filenames:List[str]):
+        opts = self.remote_file_options
+        copy_options = opts.get('copy_options', None)
+        if copy_options is None:
+            copy_options = {}
+        TFile.fetch_remote_files(filenames, cache=opts['cache'],
+                                 cachedir=opts['cachedir'],
+                                 **copy_options)
+        
     def load_rdataframe(self,
                         filenames:Union[List[str], str],
                         treename:Optional[str]=None):
+        
         if treename is None:
             treename = self.default_treename
+            
         if treename is None:
             raise RuntimeError("treename is undefined")
+            
         filenames = self.list_files(filenames, resolve_cache=True)
+        
         if not filenames:
             self.stdout.info('No files to be processed. Skipped.')
             return None
+            
+        has_remote_file = any(is_remote_path(filename) for filename in filenames)
+        # copy remote files to local storage
+        if has_remote_file and self.remote_file_options['localize']:
+            remote_files = [filename for filename in filenames if is_remote_path(filename)]
+            self._fetch_remote_files(remote_files)
+            filenames = self.list_files(filenames, resolve_cache=True)
+
         if len(filenames) == 1:
             self.stdout.info(f'Processing file "{filenames[0]}".')
         else:
             self.stdout.info("Professing files")
             for filename in filenames:
                 self.stdout.info(f'  "{filename}"', bare=True)
+                
         rdf = RDataFrame.from_files(filenames, treename=treename,
                                     backend=self.backend,
                                     backend_options=self.backend_options,

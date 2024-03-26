@@ -497,6 +497,8 @@ class NTupleProcessTool(ConfigurableObject):
             data = json.load(file)
         cutflow_names = df['name'].values
         yield_values = [data.pop(name, None) for name in cutflow_names]
+        if (None in yield_values) and not (len(set(yield_values)) == 1):
+            self.stdout.warning(f"Missing some cutflow entries from the yield file {filename}")
         if not data:
             return df, yield_values
         extra_cutflow = {}
@@ -583,11 +585,11 @@ class NTupleProcessTool(ConfigurableObject):
         cutflow_dir   = self.path_manager.get_directory("cutflow")
         
         cutflow_report = {}
-        for sample in self.merged_sample_list:
+        for sample in self.merge_sample_map:
             if sample not in samples:
                 continue
             sample_config = {
-                "name": sample
+                "sample": sample
             }
             cutflow_file = self.get_merged_cutflow_outpath(sample_config, cutflow_dir)
             if not os.path.exists(cutflow_file):

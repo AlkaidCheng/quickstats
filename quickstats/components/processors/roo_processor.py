@@ -14,6 +14,7 @@ from quickstats.interface.root import TFile, RDataFrame, RDataFrameBackend
 from quickstats.interface.xrootd import get_cachedir, set_cachedir, switch_cachedir
 from quickstats.utils.root_utils import declare_expression, close_all_root_files
 from quickstats.utils.path_utils import is_remote_path
+from quickstats.utils.common_utils import get_cpu_count
 
 class RooProcessor(AbstractObject):
 
@@ -26,7 +27,7 @@ class RooProcessor(AbstractObject):
                  flags:Optional[List[str]]=None,
                  backend:Optional[str]=None,
                  backend_options:Optional[Dict]=None,
-                 multithread:bool=True,
+                 multithread:int=True,
                  cache:bool=False,
                  use_template:bool=False,
                  verbosity:Optional[Union[int, str]]="INFO"):
@@ -54,8 +55,14 @@ class RooProcessor(AbstractObject):
         
         self.load_buildin_functions()
         
-        if multithread:
-            ROOT.EnableImplicitMT()
+        if multithread:            
+            if multithread > 1:
+                ROOT.EnableImplicitMT(multithread)
+                num_thread = multithread
+            else:
+                ROOT.EnableImplicitMT()
+                num_thread = get_cpu_count()
+            self.stdout.info(f'Enabled multithreading with {num_thread} threads.')
         elif ROOT.IsImplicitMTEnabled():
             ROOT.DisableImplicitMT()
         
@@ -168,10 +175,15 @@ class RooProcessor(AbstractObject):
             self.stdout.warning("No actions to be performed.")
             return None
 
+    @staticmethod
+    def _has_remote_files(filenames:List[str]):
+        return any(is_remote_path(filename) for filename in filenames)
+
     def list_files(self, filenames:List[str], resolve_cache:bool=True):
         cachedir = self.remote_file_options['cachedir']
         with switch_cachedir(cachedir):
-            files = TFile.list_files(filenames, resolve_cache=resolve_cache)
+            files = TFile.list_files(filenames, resolve_cache=resolve_cache,
+                                     raise_on_error=False)
         return files
 
     def _fetch_remote_files(self, filenames:List[str]):
@@ -199,7 +211,7 @@ class RooProcessor(AbstractObject):
             self.stdout.info('No files to be processed. Skipped.')
             return None
             
-        has_remote_file = any(is_remote_path(filename) for filename in filenames)
+        has_remote_file = self._has_remote_files(filenames)
         # copy remote files to local storage
         if has_remote_file and self.remote_file_options['localize']:
             remote_files = [filename for filename in filenames if is_remote_path(filename)]

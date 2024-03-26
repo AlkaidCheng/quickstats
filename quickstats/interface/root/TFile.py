@@ -81,20 +81,26 @@ class TFile(TObject):
             elif not cached_only:
                 resolved_paths.append(path)
         return resolved_paths
-
+                
     @semistaticmethod
     def list_files(self, paths:Union[List[str], str],
                    strict_format:Optional[bool]=True,
                    resolve_cache:bool=False,
-                   expand_remote_files:bool=True):
+                   expand_remote_files:bool=True,
+                   raise_on_error:bool=True):
+        remote_flag = True
         paths = resolve_paths(paths)
         filenames = []
+        
         # expand directories if necessary
         for path in paths:
             if is_remote_path(path):
                 if local_file_exist(path):
                     host, path = split_url(path)
                 else:
+                    if remote_flag:
+                        self.stdout.info("Resolving remote files. Network traffic overhead might be expected.")
+                        remote_flag = False
                     if expand_remote_files and remote_isdir(path):
                         filenames.extend(remote_dirlist(path))
                     else:
@@ -128,8 +134,13 @@ class TFile(TObject):
                 invalid_filenames.append(filename)
         if invalid_filenames:
             fmt_str = "\n".join(invalid_filenames)
-            raise RuntimeError(f'Found empty/currupted file(s):\n{fmt_str}')
-        return filenames
+            if raise_on_error:
+                raise RuntimeError(f'Found empty/currupted file(s):\n{fmt_str}')
+            else:
+                self.stdout.warning(f'Found empty/currupted file(s):\n{fmt_str}')
+        if not remote_flag:
+            self.stdout.info("Finished resolving remote files.")
+        return valid_filenames
     
     @staticmethod
     def _open(source:Union[str, "ROOT.TFile"]):

@@ -88,6 +88,8 @@ QUICKSTATS_PALETTES  = dict(
     ibm=["#648fff", "#785ef0", "#dc267f", "#fe6100", "#ffb000"],
     butterflycore=["#f4cccc", "#ffe599", "#b6d7a8", "#9fc5e8", "#9C98DB", "#D6BFAB", "#876659"],
     simple_contrast=["#ED553B", "#20639B", "#3CAEA3", "#F6D55C", "#BF51A0", "#735245"],
+    vibrant_contrast=["#dc493a", "#06b8a6", "#4392f0", "#451ea6", "#f57600", "#34a853",
+                      "#e6308a", "#686f6c", "#d08b02", "#d1d600"],
     checker=["#068EAC", "#DE5B7D", "#4A9451", "#F97623", "#FAE215", "#BF51A0",
              "#84E4D0", "#B32A32", "#ADE85B", "#FFA41A", "#505BB6", "#596D3D",
              "#2C388E", "#5B3F7B", "#8D89C2", "#6586B3", "#CCA18D", "#735245"],
@@ -95,5 +97,5 @@ QUICKSTATS_PALETTES  = dict(
                 "hdbs:outrageousorange", "hdbs:maroonX11", "hdbs:mintcream"],
     atlas_hh=["hh:darkpink", "hh:medturquoise", "hh:darkyellow",
               "hh:darkgreen", "hh:darkblue", "hh:lightturquoise", "hh:offwhite"],
-    qualitative=["#FF1F5B", "#00CD6C", "#009ADE", "#AF58BA", "#FF6C1E", "F28522"]
+    qualitative=["#FF1F5B", "#00CD6C", "#009ADE", "#AF58BA", "#FF6C1E", "#F28522"]
 )

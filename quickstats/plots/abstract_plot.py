@@ -276,7 +276,12 @@ class AbstractPlot(AbstractObject):
         if ypad is not None:
             if ypad < 0 or ypad > 1:
                 raise ValueError('"ypad" must be between 0 and 1')
-            ylim[1] = ylim[0] + (ylim[1] - ylim[0]) / (1 - ypad)
+            if ax.get_yaxis().get_scale() == "log":
+                if ylim[0] <= 0:
+                    raise ValueError("ymin must be positive in a logscale plot")
+                ylim[1] = (ylim[1] ** (1 + ypad)) / (ylim[0] ** ypad)
+            else:
+                ylim[1] = ylim[0] + (ylim[1] - ylim[0]) / (1 - ypad)
         if ymin is not None:
             ylim[0] = ymin
         if ymax is not None:

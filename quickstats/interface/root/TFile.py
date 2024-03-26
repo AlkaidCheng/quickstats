@@ -138,6 +138,8 @@ class TFile(TObject):
                 raise RuntimeError(f'Found empty/currupted file(s):\n{fmt_str}')
             else:
                 self.stdout.warning(f'Found empty/currupted file(s):\n{fmt_str}')
+        if not remote_flag:
+            self.stdout.info("Finished resolving remote files.")
         return valid_filenames
     
     @staticmethod

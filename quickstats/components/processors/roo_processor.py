@@ -26,7 +26,7 @@ class RooProcessor(AbstractObject):
                  flags:Optional[List[str]]=None,
                  backend:Optional[str]=None,
                  backend_options:Optional[Dict]=None,
-                 multithread:bool=True,
+                 multithread:int=True,
                  cache:bool=False,
                  use_template:bool=False,
                  verbosity:Optional[Union[int, str]]="INFO"):
@@ -55,7 +55,10 @@ class RooProcessor(AbstractObject):
         self.load_buildin_functions()
         
         if multithread:
-            ROOT.EnableImplicitMT()
+            if multithread > 1:
+                ROOT.EnableImplicitMT(multithread)
+            else:
+                ROOT.EnableImplicitMT()
         elif ROOT.IsImplicitMTEnabled():
             ROOT.DisableImplicitMT()
         
@@ -171,7 +174,8 @@ class RooProcessor(AbstractObject):
     def list_files(self, filenames:List[str], resolve_cache:bool=True):
         cachedir = self.remote_file_options['cachedir']
         with switch_cachedir(cachedir):
-            files = TFile.list_files(filenames, resolve_cache=resolve_cache)
+            files = TFile.list_files(filenames, resolve_cache=resolve_cache,
+                                     raise_on_error=False)
         return files
 
     def _fetch_remote_files(self, filenames:List[str]):

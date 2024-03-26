@@ -81,9 +81,6 @@ class TFile(TObject):
             elif not cached_only:
                 resolved_paths.append(path)
         return resolved_paths
-
-            has_remote_files = self._has_remote_files(filenames)
-            if has_remote_files:
                 
     @semistaticmethod
     def list_files(self, paths:Union[List[str], str],

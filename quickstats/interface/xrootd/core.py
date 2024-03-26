@@ -16,7 +16,5 @@ def switch_cachedir(dirname:str):
         tmp_cachedir = get_cachedir()
         set_cachedir(dirname)
         yield None
-    except Exception as e:
-        pass
     finally:
         set_cachedir(tmp_cachedir)

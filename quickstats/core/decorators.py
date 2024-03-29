@@ -103,12 +103,12 @@ def cls_method_timer(func):
 
     return wrapper
 
-class Timer:    
+class timer:    
     """
     Context manager class for measuring the execution time of a code block.
 
     Example:
-        with Timer() as t:
+        with timer() as t:
             # Perform some time-consuming task here
             time.sleep(2)
 
@@ -120,7 +120,7 @@ class Timer:
         Records the start time when entering the context.
 
         Returns:
-            Timer: The Timer instance itself.
+            timer: The timer instance itself.
         """
         self.start = time.time()
         return self

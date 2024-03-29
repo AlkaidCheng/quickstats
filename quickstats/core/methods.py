@@ -7,6 +7,14 @@ import importlib
 
 import quickstats
 
+__all__ = ["compile_macros", "get_all_macros",
+           "set_verbosity", "get_root_version",
+           "get_workspace_extensions",
+           "get_workspace_extension_config",
+           "add_macro", "remove_macro",
+           "load_corelib", "load_extensions",
+           "load_processor_methods", "module_exist"]
+
 def compile_macros(macros:Optional[Union[str, List[str]]]=None):
     """
     Compile ROOT macros

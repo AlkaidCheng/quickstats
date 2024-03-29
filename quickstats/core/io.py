@@ -10,8 +10,6 @@ from typing import Union, Optional
 from functools import total_ordering
 from contextlib import contextmanager
 
-__all__ = ["Verbosity", "VerbosePrint"]
-
 text_color_map = {
     None: '',
     'black': '\033[30m',

@@ -2,6 +2,8 @@ from typing import Optional, List
 
 from .decorators import semistaticmethod
 
+__all__ = ["TVirtualNode", "TVirtualTree"]
+
 class TVirtualNode:
     
     def __init__(self, name:Optional[str]=None, level:Optional[int]=0,

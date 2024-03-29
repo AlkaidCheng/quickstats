@@ -5,7 +5,7 @@ import json
 import numpy as np
 import pandas as pd
 
-from quickstats import DescriptiveEnum, Timer
+from quickstats import DescriptiveEnum
 from quickstats.maths.statistics import (get_poisson_interval, get_counting_significance,
                                          get_combined_counting_significance)
 from quickstats.utils.common_utils import is_valid_file, combine_dict

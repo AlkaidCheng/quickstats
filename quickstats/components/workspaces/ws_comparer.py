@@ -11,7 +11,7 @@ from ROOT.RooPrintable import (kName, kClassName, kValue, kArgs, kExtras, kAddre
                                kTitle, kCollectionHeader, kSingleLine)
 
 import quickstats
-from quickstats import semistaticmethod, Timer, AbstractObject, GeneralEnum
+from quickstats import semistaticmethod, timer, AbstractObject, GeneralEnum
 from quickstats.components import ExtendedModel
 from quickstats.core.io import get_colored_text, format_comparison_text
 from quickstats.utils.root_utils import load_macro, get_macro_dir
@@ -707,10 +707,10 @@ class WSComparer(AbstractObject):
 
     def set_targets(self, ws_path_1:str, ws_path_2:str):
         self.stdout.info("Initializing targets...")
-        with Timer() as t:
+        with timer() as t:
             self.model_1 = ExtendedModel(ws_path_1, data_name=None, verbosity="WARNING")
         self.stdout.info(f'Loaded workspace (left) from "{ws_path_1}". Time taken: {t.interval:.3f}s.')
-        with Timer() as t:
+        with timer() as t:
             self.model_2 = ExtendedModel(ws_path_2, data_name=None, verbosity="WARNING")
         self.stdout.info(f'Loaded workspace (right) from "{ws_path_2}". Time taken: {t.interval:.3f}s.')
         
@@ -756,7 +756,7 @@ class WSComparer(AbstractObject):
         
         self.clear_data()
         self.stdout.info("Loading workspace information...")
-        with Timer() as t:
+        with timer() as t:
             for item in items:
                 item_name = item.name.lower()
                 self.data[item_name] = self.get_item_data(item)
@@ -924,7 +924,7 @@ class WSComparer(AbstractObject):
         if item_name not in self.data:
             self.stdout.warning("Dataset data not loaded. Skipping.")
             return None
-        with Timer() as t:
+        with timer() as t:
             data = self.data[item_name]
             common_dataset_names = data.get_df("common")['name'].values
             dataset_names_1 = data.get_df("left_only")['name'].values
@@ -964,7 +964,7 @@ class WSComparer(AbstractObject):
             items_to_request.append(WSItem.FUNCTION)
         
         if len(items_to_request) > 0:
-            with Timer() as t:
+            with timer() as t:
                 for item in items_to_request:
                     self.stdout.info(f'Added "{item.title}" to the requested data pool needed for '
                                      'inferring renamed and redefined variables.')
@@ -1023,7 +1023,7 @@ class WSComparer(AbstractObject):
                 
         if len(relevant_items) > 0:
             self.stdout.info("Processing renamed and remapped variables...")
-            with Timer() as t:
+            with timer() as t:
                 map_stat_left, map_stat_right = self._get_combined_mapping_statistics()
                 mappings = self._get_mappings(map_stat_left, map_stat_right)
                 for item_str in relevant_items:

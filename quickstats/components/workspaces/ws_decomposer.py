@@ -13,7 +13,7 @@ import numpy as np
 import ROOT
 
 import quickstats
-from quickstats import semistaticmethod, AbstractObject, Timer
+from quickstats import AbstractObject, semistaticmethod, timer
 from quickstats.maths.numerics import is_integer
 from quickstats.utils.string_utils import split_str
 from quickstats.utils.common_utils import remove_list_duplicates
@@ -97,7 +97,7 @@ class WSDecomposer(XMLWSBase):
                                     rebuild_nuis:bool=False,
                                     rebuild_pdf:bool=False,
                                     import_class_code:bool=True):
-        with Timer() as t:
+        with timer() as t:
             model = ExtendedModel(infile, data_name=None, verbosity="WARNING")
             orig_cat = model.pdf.indexCat()
             categories = self.parse_categories(category_expr, orig_cat)

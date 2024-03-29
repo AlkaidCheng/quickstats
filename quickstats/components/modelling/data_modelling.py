@@ -9,7 +9,7 @@ import numpy as np
 
 import ROOT
 
-from quickstats import semistaticmethod, Timer
+from quickstats import semistaticmethod, timer
 from quickstats.components import ROOTObject
 from quickstats.components.modelling import TreeDataSource, PdfFitTool
 from quickstats.utils.common_utils import combine_dict, execute_multi_tasks, in_notebook
@@ -198,7 +198,7 @@ class DataModelling(ROOTObject):
              save_param_as:Optional[str]=None, save_plot_as:Optional[str]=None,
              save_data_as:Optional[str]=None):
         
-        with Timer() as t:
+        with timer() as t:
             canvas = ROOT.TCanvas(uuid.uuid4().hex)
             observable_config = {
                 'name'        : fit_options['observable'],

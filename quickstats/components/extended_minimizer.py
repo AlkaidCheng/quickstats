@@ -12,7 +12,7 @@ import ROOT
 import cppyy
 
 import quickstats
-from quickstats import AbstractObject, Timer
+from quickstats import AbstractObject, timer
 from quickstats.utils.string_utils import split_str
 from quickstats.utils.common_utils import combine_dict
 from quickstats.interface.root import RooArgSet
@@ -680,12 +680,12 @@ class ExtendedMinimizer(AbstractObject):
         do_short_combination = self.config['do_short_combination']
         if do_short_combination:
             self.stdout.info('Begin discrete minimization with short combinations.')
-            with Timer() as t:
+            with timer() as t:
                 status = self.robust_minimize(cascade=cascade)
                 self.min_nll = self.get_nll_val()
                 prev_nll = self.min_nll
             self.stdout.info(f'First overall minimization finished in {t.interval:.3f} s.')
-            with Timer() as t:
+            with timer() as t:
                 max_iteration = self.config['max_short_combination_iteration']
                 min_tol = self.config['discrete_min_tol']
                 for i in range(max_iteration):
@@ -701,7 +701,7 @@ class ExtendedMinimizer(AbstractObject):
             self.stdout.info(f'Discrete minimization finished in {num_iteration} iterations. Iterations time taken: {t.interval:.3f} s')
         else:
             self.stdout.info('Begin discrete minimization with full combinations.')
-            with Timer() as t:
+            with timer() as t:
                 clean_snapshot = ROOT.RooArgSet()
                 nll_params = self.nll.getParameters(0)
                 nll_params.remove(self.discrete_nuisance.multipdf_cats)
@@ -723,7 +723,7 @@ class ExtendedMinimizer(AbstractObject):
         
     # taken from https://github.com/cms-analysis/HiggsAnalysis-CombinedLimit/blob/main/src/CascadeMinimizer.cc
     def iterative_minimize(self, cascade:bool=True):
-        with Timer() as t:
+        with timer() as t:
             min_tol = self.config['discrete_min_tol']
             if self.min_nll is None:
                 self.min_nll = self.get_nll_val()
@@ -819,7 +819,7 @@ class ExtendedMinimizer(AbstractObject):
         # skip the best fit case if already done
         i_start = 1 if (mode != 0) else 0
         self.stdout.info(f'Begin fast loop minimization of {len(combinations)} index combinations.')
-        with Timer() as t:
+        with timer() as t:
             fit_counter = 0
             max_deviation = 5
             multipdf_cats = self.discrete_nuisance.multipdf_cats

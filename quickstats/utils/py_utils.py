@@ -1,3 +1,5 @@
+import gc
+import sys
 import inspect
 
 def get_required_args(obj):
@@ -13,3 +15,9 @@ def get_required_args(obj):
         required_args = required_args[1:]
 
     return required_args
+
+def get_reference_count(obj):
+    return sys.getrefcount(obj)
+
+def get_referrers(obj):
+    return gc.get_referrers(obj)

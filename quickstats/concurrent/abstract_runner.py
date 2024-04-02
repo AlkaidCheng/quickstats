@@ -1,6 +1,6 @@
 import os
 from typing import Optional, Union, Dict, List, Any
-from quickstats import semistaticmethod, AbstractObject, Timer
+from quickstats import semistaticmethod, AbstractObject, timer
 from quickstats.concurrent.logging import standard_log
 from quickstats.utils.common_utils import execute_multi_tasks, is_valid_file
 
@@ -94,7 +94,7 @@ class AbstractRunner(AbstractObject):
     
     def run_batch(self, argument_list, auxiliary_args:Optional[Dict]=None, cache_only:bool=False):
         parallel = self.config['parallel']
-        with Timer() as t:
+        with timer() as t:
             self._prerun_batch()
             if cache_only:
                 raw_result = execute_multi_tasks(self.get_cached_output, argument_list, parallel=parallel)

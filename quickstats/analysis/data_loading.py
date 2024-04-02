@@ -10,7 +10,7 @@ from quickstats import (semistaticmethod, DescriptiveEnum,
                         ConfigComponent, ConfigurableObject,
                         ConfigScheme, ConfigUnit)
 from quickstats.utils.common_utils import combine_dict
-from .config_format_templates import AnalysisConfig, AnalysisTrainingConfig
+from .config_templates import AnalysisConfig, AnalysisTrainingConfig
 from .analysis_base import AnalysisBase
 from .data_preprocessing import fix_negative_weights, shuffle_arrays, get_class_label_encodings
 

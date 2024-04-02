@@ -10,7 +10,7 @@ from quickstats import semistaticmethod, ConfigurableObject, ConfigUnit
 from quickstats.utils.common_utils import (combine_dict, reindex_dataframe,
                                            filter_dataframe_by_index_values)
 from .analysis_path_manager import AnalysisPathManager
-from .config_format_templates import SampleConfig
+from .config_templates import SampleConfig
 
 class NTupleProcessTool(ConfigurableObject):
     """ Tool for processing root ntuples

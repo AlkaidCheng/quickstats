@@ -6,7 +6,7 @@ import json
 from quickstats import ConfigurableObject, ConfigComponent, ConfigUnit
 
 from .analysis_path_manager import AnalysisPathManager
-from .config_format_templates import AnalysisConfig
+from .config_templates import AnalysisConfig
 
 class AnalysisBase(ConfigurableObject):
     

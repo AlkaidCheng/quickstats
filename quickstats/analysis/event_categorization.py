@@ -12,7 +12,7 @@ from quickstats.utils.common_utils import is_valid_file, combine_dict
 from .data_loading import DataLoader
 from .multi_class_boundary_tree import MultiClassBoundaryTree
 from .data_preprocessing import get_class_label_encodings
-from .config_format_templates import AnalysisConfig
+from .config_templates import AnalysisConfig
 
 class CategorizationOutputMode(DescriptiveEnum):
     MINIMAL  = (0, "Save only outputs needed for statistical evaluation")

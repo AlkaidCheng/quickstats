@@ -1,529 +1,777 @@
-from typing import Dict, List, Optional, Union, Tuple, Any, Callable
-import os
-import re
-import sys
+import _thread
+from collections.abc import Mapping
 import copy
 import fnmatch
+import functools
+import inspect
+import json
+from keyword import iskeyword 
+import os
+from typing import Optional, Any, Callable, List, TypeVar, Union, Dict
+import types
+import yaml
 
-from .enums import GeneralEnum
 from .abstract_object import AbstractObject
+from .decorators import semistaticmethod
+from .metaclasses import MergeAnnotationsMeta
+from .type_validation import get_type_validator, get_type_hint_str
+from quickstats.utils.string_utils import format_dict_to_string
 
-from dataclasses import MISSING, _MISSING_TYPE
+
+__all__ = ['as_dict', 'ConfigComponent', 'ConfigScheme', 'ConfigFile', 'ConfigurableObject', 'ConfigUnit']
 
 
-class BasicConfigTypes(GeneralEnum):
-    NONE        = (0, lambda x: x is None)
-    ANY         = (1, lambda x: True)
-    STR         = (2, lambda x: isinstance(x, str))
-    FLOAT       = (3, lambda x: isinstance(x, (int, float)))
-    BOOL        = (4, lambda x: isinstance(x, bool))
-    INT         = (5, lambda x: isinstance(x, int))
-    LIST        = (6, lambda x: isinstance(x, list))
-    DICT        = (7, lambda x: isinstance(x, dict))
-    
-    def __new__(cls, value:int, validate_method:Callable):
-        obj = object.__new__(cls)
-        obj._value_ = value
-        obj.validate = validate_method
+class MISSING_TYPE:
+    pass
+
+MISSING = MISSING_TYPE()
+
+# The name of an attribute on the class where we store the ConfigScheme
+# objects.  Also used to check if a class is a ConfigurableObject class.
+_CONFIGOBJECTS = '__config_objects__'
+
+# The name of an attribute on the class where we store the ConfigComponent
+# objects.  Also used to check if a class is a ConfigScheme class.
+_CONFIGCOMPONENTS = '__config_components__'
+
+# taken from stl dataclasses.py
+_ATOMIC_TYPES = frozenset({
+    # Common JSON Serializable types
+    types.NoneType,
+    bool,
+    int,
+    float,
+    str,
+    # Other common types
+    complex,
+    bytes,
+    # Other types that are also unaffected by deepcopy
+    types.EllipsisType,
+    types.NotImplementedType,
+    types.CodeType,
+    types.BuiltinFunctionType,
+    types.FunctionType,
+    type,
+    range,
+    property,
+})
+
+T = TypeVar('T')
+
+def _make_copy(obj: T) -> T:
+    if type(obj) in _ATOMIC_TYPES:
         return obj
+    elif isinstance(obj, tuple) and hasattr(obj, '_fields'):
+        return type(obj)(*[_make_copy(v) for v in obj])
+    elif isinstance(obj, (list, tuple, set)):
+        return type(obj)(_make_copy(v) for v in obj)
+    elif isinstance(obj, dict):
+        if hasattr(type(obj), 'default_factory'):
+            # obj is a defaultdict, which has a different constructor from
+            # dict as it requires the default_factory as its first arg.
+            result = type(obj)(getattr(obj, 'default_factory'))
+            for k, v in obj.items():
+                result[_make_copy(k)] = _make_copy(v)
+            return result
+        return type(obj)((_make_copy(k),
+                          _make_copy(v))
+                         for k, v in obj.items())
+    raise ValueError(f'copying of object with type {type(obj)} is not allowed')
 
-class CompositeConfigTypes(object):
-    
-    def __init__(self, signature:str):
-        nest_level = signature.count("[")
-        if nest_level == 0:
-            # interpret as basic type
-            config_type = BasicConfigTypes.parse(signature)
-            self.name = config_type.name
-            self.validate = config_type.validate
+def update_nested_dict(d: Dict, u: Dict) -> Dict:
+    for k, v in u.items():
+        if isinstance(d.get(k, None), Mapping) and isinstance(v, Mapping):
+            d[k] = update_nested_dict(d.get(k, {}), v)
         else:
-            if signature.count("]") != nest_level:
-                raise ValueError(f'Incomplete bracket in the type signature "{signature}"')
-            type_strings = signature.strip("]").split("[")
-            config_types = []
-            for type_string in type_strings:
-                try:
-                    config_type = BasicConfigTypes.parse(type_string)
-                except Exception as e:
-                    raise ValueError(f'Failed to parse the type signature "{signature}". An error '
-                                     f'was received when parsing the component "{type_string}": {e}')
-                config_types.append(config_type)
-            if len(config_types) != (nest_level + 1):
-                raise ValueError(f'Found spurious brackets in the type signature "{signature}"')
-            if not all(config_type in [BasicConfigTypes.LIST, BasicConfigTypes.DICT] \
-                       for config_type in config_types[:-1]):
-                raise ValueError(f'Invalid nested type signature "{signature}": only dictionary or list nestings are allowed')
-            validate = None
-            for config_type in config_types[::-1]:
-                validate = self._create_nested_lambda(config_type, validate)
-            self.name = signature
-            self.validate = validate
+            d[k] = v
+    return d
+
+def _get_extended_object(old_obj: Any, new_obj: Any):
+    if type(old_obj) in _ATOMIC_TYPES:
+        return new_obj
+    elif isinstance(old_obj, tuple) and hasattr(old_obj, '_fields'):
+        if isinstance(new_obj, tuple) and hasattr(new_obj, '_fields'):
+            return _make_copy(old_obj)._replace(**_make_copy(new_obj)._asdict())
+        elif isinstance(new_obj, dict):
+            return _make_copy(old_obj)._replace(**_make_copy(new_obj))
+        else:
+            raise ValueError(f'can not extend namedtuple with object of type {type(new_obj)}')
+    elif isinstance(old_obj, (list, tuple)):
+        if isinstance(new_obj, (list, tuple)):
+            return _make_copy(old_obj) + _make_copy(type(old_obj)(v for v in new_obj))
+        else:
+            return _make_copy(old_obj) + type(old_obj)([_make_copy(new_obj)])
+    elif isinstance(old_obj, dict):
+        if isinstance(new_obj, dict):
+            old_obj, new_obj = _make_copy(old_obj), _make_copy(new_obj)
+            return update_nested_dict(old_obj, new_obj)
+        else:
+            raise ValueError(f'can not extend dict with object of type {type(new_obj)}')
+    elif isinstance(old_obj, set):
+        if isinstance(new_obj, set):
+            return _make_copy(old_obj).union(_make_copy(new_obj))
+        else:
+            return _make_copy(old_obj).union(type(old_obj)([_make_copy(new_obj)]))
+    raise ValueError(f'extending of object with type {type(old_obj)} is not allowed')
+
+# Copied from "recursive_repr" function in reprlib module
+# Probably not useful before but anyway
+def _recursive_repr(user_function):
+    # Decorator to make a repr function return "..." for a recursive
+    # call.
+    repr_running = set()
+
+    @functools.wraps(user_function)
+    def wrapper(self):
+        key = id(self), _thread.get_ident()
+        if key in repr_running:
+            return '...'
+        repr_running.add(key)
+        try:
+            result = user_function(self)
+        finally:
+            repr_running.discard(key)
+        return result
+    return wrapper
+
+def _is_configscheme_class(obj):
+    return inspect.isclass(obj) and issubclass(obj, ConfigScheme)
+
+def _is_configcomponent_class(obj):
+    return inspect.isclass(obj) and issubclass(obj, ConfigComponent)
+
+def is_config_scheme(obj):
+    """Returns True if obj is a config scheme or an instance of a
+    config scheme."""
+    cls = obj if isinstance(obj, type) else type(obj)
+    return hasattr(cls, _CONFIGCOMPONENTS)
+
+def _get_annotations(obj, cls:Optional=None):
+    if not hasattr(obj, '__annotations__'):
+        return {}
+    annotations = getattr(obj, '__annotations__')
+    if cls is None:
+        return annotations
+    return {key: annotation for key, annotation in annotations.items()
+            if isinstance(annotation, cls)}
+
+def _get_config_component_annotations(obj):
+    return _get_annotations(obj, ConfigComponent)
+
+def _get_config_unit_annotations(obj):
+    return _get_annotations(obj, ConfigUnit)
+
+# copied from dataclasses.py
+def as_dict(obj):
+    if not isinstance(obj, ConfigScheme):
+        raise TypeError("asdict() should be called on ConfigScheme instances")
+    return _asdict_inner(obj)
+
+# copied from dataclasses.py
+def _asdict_inner(obj):
+    if type(obj) in _ATOMIC_TYPES:
+        return obj
+    elif isinstance(obj, ConfigScheme):
+        return {
+            _asdict_inner(key): _asdict_inner(getattr(obj, key))
+            for key in obj.components() if key in obj.__dict__
+        }
+    elif isinstance(obj, tuple) and hasattr(obj, '_fields'):
+        # obj is a namedtuple.
+        return type(obj)(*[_asdict_inner(v) for v in obj])
+    elif isinstance(obj, (list, tuple)):
+        return type(obj)(_asdict_inner(v) for v in obj)
+    elif isinstance(obj, dict):
+        if hasattr(type(obj), 'default_factory'):
+            # obj is a defaultdict, which has a different constructor from
+            # dict as it requires the default_factory as its first arg.
+            result = type(obj)(getattr(obj, 'default_factory'))
+            for k, v in obj.items():
+                result[_asdict_inner(k)] = _asdict_inner(v)
+            return result
+        return type(obj)((_asdict_inner(k),
+                          _asdict_inner(v))
+                         for k, v in obj.items())
+    else:
+        return copy.deepcopy(obj)
+
+def is_mutable(obj):
+    return obj.__class__.__hash__ is None
+
+def _match_components(name:str, components:Dict[str, "ConfigComponent"]):
+    matched_components = [component for component in components.values()
+                          if component.pattern is not None and
+                          fnmatch.fnmatch(name, component.pattern)]
+    return matched_components
+
+def is_valid_variable_name(name:str):
+    return name.isidentifier() and not iskeyword(name)
+
+class ConfigComponent:
+    def __init__(self, dtype: Union[type, str], required: bool = False,
+                 default: Optional[Any] = MISSING,
+                 default_factory: Optional[Callable] = MISSING,
+                 description: Optional[str] = None,
+                 constraints: Optional[List['BaseConstraint']] = None,
+                 name: Optional[str] = None,
+                 pattern: Optional[str] = None):
+        """
+        Args:
+            dtype: The data type for the configuration component.
+            required: Whether the configuration component is required.
+            default: The default value for the component, if not set to MISSING.
+            default_factory: A callable that returns the default value, if not set to MISSING.
+            description: A human-readable description of the component.
+            constraints: A list of constraints that the component's value must satisfy.
+            name: Name of the component.
+            pattern: Name pattern for component with undetermined name.
+        """
+        
+        if default is not MISSING and default_factory is not MISSING:
+            raise ValueError('Cannot specify both default and default_factory.')
             
-    def _create_nested_lambda(self, config_type, lambda_func):
-        if lambda_func is None:
-            return config_type.validate
-        if config_type == BasicConfigTypes.LIST:
-            return lambda x : isinstance(x, list) and all(lambda_func(y) for y in x)
-        elif config_type == BasicConfigTypes.DICT:
-            return lambda x : isinstance(x, dict) and all(lambda_func(y) for y in x.values())
-        return None
+        self.name = name
+        self.pattern = pattern
+        self._dtype = dtype
+        self._validator = get_type_validator(dtype)
+        self.required = required
+        self.default = default
+        self.default_factory = default_factory
+        self.description = description
+        self.constraints = constraints or []
 
-class ConfigComponent(object):
+    def __repr__(self) -> str:
+        return self.get_explain_text()
+
+    def __copy__(self):
+        new_obj = self.__class__(
+            dtype=self._dtype,
+            required=self.required,
+            default=self._default,
+            default_factory=self._default_factory, 
+            description=self.description,
+            constraints=copy.copy(self.constraints),
+            name=self.name,
+            pattern=self.pattern,
+        )
+        return new_obj
+
+    def __eq__(self, other):
+        if not isinstance(other, ConfigComponent):
+            return False
+        return self.__dict__ == other.__dict__
     
     @property
-    def name(self):
-        return self._name
-    
-    @name.setter
-    def name(self, value):
-        assert isinstance(value, str)
-        self._name = value
-    
+    def dtype(self) -> Union[type, str]:
+        return self._dtype
+
     @property
-    def dtypes(self):
-        return self._dtypes
-    
-    @dtypes.setter
-    def dtypes(self, value):
-        if isinstance(value, (tuple, list)):
-            self._dtypes = [CompositeConfigTypes(v) for v in value]
-        else:
-            self._dtypes = [CompositeConfigTypes(value)]
-    
+    def validator(self) -> Callable:
+        return self._validator
+
     @property
-    def required(self):
-        return self._required
-    
-    @required.setter
-    def required(self, value):
-        assert isinstance(value, bool) 
-        self._required = value
-        
-    @property
-    def required_strict(self):
-        return self._required_strict
-    
-    @required_strict.setter
-    def required_strict(self, value):
-        assert isinstance(value, bool) 
-        self._required_strict = value        
-        
-    @property
-    def default(self):
+    def default(self) -> Any:
         return self._default
     
     @default.setter
     def default(self, value):
-        if value == MISSING:
-            self._default = MISSING
-        else:
-            self.type_check(value)
-            self._default = value
+        if value is not MISSING:
+            if is_mutable(value):
+                raise ValueError(f'mutable default {type(value)}is not allowed: use default_factory instead')
+            self._validator(value)
+        self._default = value
             
     @property
-    def default_factory(self):
+    def default_factory(self) -> Optional[Callable]:
         return self._default_factory
     
     @default_factory.setter
-    def default_factory(self, value):
-        if value == MISSING:
-            self._default_factory = MISSING
-        else:
-            self.type_check(value())
-            self._default_factory = value            
-    
-    @property
-    def description(self):
-        return self._description
-    
-    @description.setter
-    def description(self, value):
-        assert isinstance(value, (str, type(None)))
-        self._description = value
-    
-    @property
-    def example(self):
-        return self._example
-    
-    @example.setter
-    def example(self, value):
-        assert isinstance(value, (str, type(None)))
-        self._example = value    
-    
-    @property
-    def choice(self):
-        return self._choice
-    
-    @choice.setter
-    def choice(self, value):
-        if value is None:
-            self._choice = None
-        else:
-            assert isinstance(value, (tuple, list))
-            for v in value:
-                self.type_check(v)
-            self._choice = value
-        
-    @property    
-    def deprecated(self):
-        return self._deprecated
-    
-    @deprecated.setter
-    def deprecated(self, value):
-        assert isinstance(value, bool)
-        self._deprecated = value
-        
-    @property
-    def deprecation_message(self):
-        return self._deprecation_message   
-    
-    @deprecation_message.setter
-    def deprecation_message(self, value):
-        assert isinstance(value, (str, type(None)))
-        self._deprecation_message = value
-    
-    def __init__(self, dtypes:Union[str, Tuple[str], List[str]]="ANY",
-                 name:str="",
-                 required:bool=False,
-                 default:Optional[Any]=MISSING,
-                 default_factory:Optional[Callable]=MISSING,
-                 description:Optional[str]=None,
-                 example:Optional[str]=None,
-                 choice:Optional[List[Any]]=None,
-                 deprecated:bool=False,
-                 deprecation_message:Optional[str]=None):
-        self.name = name
-        self.dtypes = dtypes
-        self.required = required
-        self.required_strict = False
-        self.choice = choice
-        self.default = default
-        self.default_factory = default_factory
-        if ((not isinstance(self.default, _MISSING_TYPE)) and
-            (not isinstance(self.default_factory, _MISSING_TYPE))):
-            raise ValueError('cannot specify both default and default_factory')
-        self.description = description
-        self.example = example
-        self.deprecated = deprecated
-        self.deprecation_message = deprecation_message      
-        
-    def type_check(self, value):
-        passed = any(dtype.validate(value) for dtype in self.dtypes)
-        if not passed:
-            raise RuntimeError(f'Type check failed for the config component "{self.name}". '
-                               f'Allowed types: {", ".join([dtype.name for dtype in self.dtypes])}')
-            
-    def has_default(self):
-        return ((not isinstance(self.default, _MISSING_TYPE)) or 
-                (not isinstance(self.default_factory, _MISSING_TYPE)))
-    
-    def get_default(self):
-        if not isinstance(self.default, _MISSING_TYPE):
-            return self.default
-        if not isinstance(self.default_factory, _MISSING_TYPE):
+    def default_factory(self, factory: Callable):
+        if factory is not MISSING:
+            self._validator(factory())
+        elif _is_configscheme_class(self.dtype):
+            factory = self.dtype
+        self._default_factory = factory
+
+    def get_default(self) -> Any:
+        if self.default is not MISSING:
+            # NB: probably not necessary to make a copy
+            return _make_copy(self.default)
+        if self.default_factory is not MISSING:
             return self.default_factory()
-        raise RuntimeError('default value not set')
+        return MISSING
 
-    def validate(self, value=MISSING):
-        if isinstance(value, _MISSING_TYPE):
-            # throw error if missing value but no default value available
-            if self.required or (self.required_strict and (not self.has_default())):
-                raise RuntimeError(f'Missing value for the config component "{self.name}":\n'
-                                   f'{self.get_explain_text()}')
-            return self.get_default()
-        self.type_check(value)
-        if (self.choice is not None) and (value not in self.choice):
-            raise RuntimeError(f'Invalid value for the config component "{self.name}". '
-                               f'Supported values: {self.choice}')
-        return value
-    
-    def get_explain_text(self, leftmargin:int=0, linebreak:int=100):
-        components = {
-            "dtype"       : "|".join([dtype.name for dtype in self.dtypes]),
-            "required"    : str(self.required),
-        }
-        if self.has_default():
-            components["default"] = str(self.get_default())
-        components["description"] = self.description
-        if self.example is not None:
-            components["example"] = self.example
-        if self.deprecated:
-            components["deprecation"] = self.deprecation_message
-        if self.choice is not None:
-            components["choice"] = ", ".join([f"{i}" for i in self.choice])
+    def type_check(self, value: Any) -> bool:
+        return self._validator(value)
+
+    def constraint_check(self, value: Any) -> bool:
+        return all(constraint(value) for constraint in self.constraints)
+
+    def validate(self, value: Any) -> None:
+        name_str = f' "{self.name}"' if self.name else ""
+        
+        if value is MISSING and self.required:
+            raise ValueError(f'Missing value for the required config component{name_str}.')
+        
+        if not self.type_check(value):
+            type_hint_str = get_type_hint_str(self._dtype)
+            raise ValueError(f'Type check failed for the config component{name_str}. Allowed type: {type_hint_str}')
+        
+        if not self.constraint_check(value):
+            constr_str = ', '.join(repr(constr) for constr in self.constraints)
+            raise ValueError(f'Constraint check failed for the config component{name_str}. Required constraints: {constr_str}')
             
-        from quickstats.utils.common_utils import itemize_dict
-        text = itemize_dict(components, leftmargin=leftmargin, linebreak=linebreak)
-        return text
+    def has_default(self) -> bool:
+        return self._default is not MISSING or self._default_factory is not MISSING
+    
+    def get_explain_text(self, indent_level: int = 0, indent_size: int = 4, line_break: int = 100,
+                         with_default:bool=True, with_description:bool=True) -> str:
+        """Generates and returns help text for the configuration component."""
+        if _is_configscheme_class(self.dtype):
+            return self.dtype.get_explain_text(indent_level=indent_level,
+                                               indent_size=indent_size,
+                                               line_break=line_break)
+        components = {
+            "Type": get_type_hint_str(self.dtype),
+            "Required": str(self.required)
+        }
+        if with_default:
+            components['Default'] = str(self.get_default()) if self.has_default() else "No default"
+        if with_description:
+            components['Description'] = self.description or "No description provided"
+        indent = " " * indent_level * indent_size
+        if self.pattern is not None:
+            name = self.pattern
+        else:
+            name = self.name or "UnnamedComponent"
+        left_margin = indent_level * indent_size + 2
+        attributes_text = format_dict_to_string(components, left_margin=left_margin, line_break=line_break)
+        # TODO: display level?
+        return f"{indent}{name}\n{attributes_text}"
 
-    def explain(self, linebreak:int=100):
-        sys.stdout.write(self.get_explain_text(linebreak=linebreak))
-    
-class ConfigParser(AbstractObject):
-    
+    def explain(self, line_break: int = 100,
+             with_default:bool=True,
+             with_description:bool=True) -> None:
+        print(self.get_explain_text(line_break=line_break,
+                                    with_default=with_default,
+                                    with_description=with_description))
+
+    def copy(self):
+        return self.__copy__()
+
+class MergeConfigAnnotationsMeta(MergeAnnotationsMeta):
+    def __new__(cls, name, bases, dct):
+        def update_names(annotations):
+            for name, annotation in annotations.items():
+                if isinstance(annotation, ConfigComponent):
+                    if annotation.name is None:
+                        annotation.name = name
+        for base in bases:
+            if hasattr(base, '__annotations__'):
+                update_names(base.__annotations__)
+        annotations = dct.get('__annotations__', {})
+        update_names(annotations)
+        dct['__annotations__'] = annotations
+        dct[_CONFIGCOMPONENTS] = None
+        return super().__new__(cls, name, bases, dct)
+
+class ConfigScheme(metaclass=MergeConfigAnnotationsMeta):
+
     @property
-    def config_format(self):
-        return self._config_format
+    def name(self):
+        return self._name
+
+    @name.setter
+    def name(self, value:Optional[str]=None):
+        if value is None:
+            self._name = self.__class__.__name__
+        else:
+            self._name = value
+
+    def __init__(self, name:Optional[str]=None,
+                 required_components:Optional[List[str]]=None):
+        self.name = name
+        self._create_components(required_components=required_components)
+        self.reset_values()
+
+    def __repr__(self) -> str:
+        class_name = self.__class__.__name__
+        fields = []
+        components = self.get_components()
+        if not components:
+            return "Empty Configuration"
+        for key, component in components.items():
+            if component.pattern is not None:
+                continue
+            if key not in self.__dict__:
+                continue
+            value = getattr(self, key)
+            if isinstance(value, MISSING_TYPE):
+                value = 'MISSING'
+            elif isinstance(value, str):
+                value = f'"{value}"'
+            fields.append(f"{key}={value}")
+        return f"{class_name}({', '.join(fields)})"
+
+    def __contains__(self, item:str) -> bool:
+        return self.has_component(item)
+
+    def __getitem__(self, key:str):
+        return self.get_value(key)
     
-    @config_format.setter
-    def config_format(self, value):
-        if not isinstance(value, dict):
-            raise ValueError("config format must be a dictionary")
-        copied_value = copy.deepcopy(value)
-        component_map = self.parse_config_format(copied_value)
-        self._config_format = copied_value
-        self._component_map = component_map
+    def __setitem__(self, key:str, value: Any):
+        raise RuntimeError('can not set config value: use set_value instead')
+
+    def __iter__(self):
+        components = self.get_components(remove_dummy=True)
+        return iter(components)
         
-    @property
-    def component_map(self):
-        return self._component_map        
-        
-    def __init__(self, config_format:Dict,
-                 required_components:Optional[List[str]]=None,
-                 optional_components:Optional[List[str]]=None,
-                 disable_message:bool=False,
-                 verbosity:Optional[Union[int, str]]="INFO"):
-        self.config_format = config_format
-        self.set_components_requirement(required_components, optional_components)
-        self.disable_message = disable_message
-        
-    def set_components_requirement(self, required_components:Optional[List[str]]=None,
-                                   optional_components:Optional[List[str]]=None):
-        
-        # require everything by default
+    def _create_components(self, required_components:Optional[List[str]]=None) -> None:
+        # create config components based on the class annotations
+        annotations = _get_config_component_annotations(type(self))
         if required_components is None:
-            required_components = ["*"]
-        if optional_components is None:
-            optional_components = []            
-        for label, component in self.component_map.items():
-            component.required_strict = False
-            for required_component in required_components:
-                if fnmatch.fnmatch(label, required_component):
-                    component.required_strict = True
-                    break
-            for optional_component in optional_components:
-                if fnmatch.fnmatch(label, required_component):
-                    component.required_strict = False
-                    break
-                    
-    def get_required_components(self):
-        components = [component for component in self.component_map.values() if component.required_strict]
-        return components                
-    
-    def get_config_component(self, component_label:str):
-        if component_label in self.component_map:
-            return self.component_map[component_label]
-        for label, component in self.component_map.items():
-            label = label.replace("?:", "*").replace("?", "*")
-            if fnmatch.fnmatch(component_label, label):
-                return component
-        return None
-        
-    def get_explain_text(self, node_label:Optional[str]="",
-                         required_only:bool=False,
-                         indent:str="    ", bullet:str="=>",
-                         linebreak:int=100):
-        if required_only:
-            required_labels = set()
-            for component in self.get_required_components():
-                tokens = component.name.split(":")
-                required_labels |= set([":".join(tokens[:i+1]) for i in range(len(tokens))])
-            required_labels = list(required_labels)
-        else:
-            required_labels = None
-        def traverse_node(config_node:Dict, level:int=0,
-                          current_text:str="", config_label:str="",
-                          write:bool=False, filter_labels:Optional[List[str]]=None):
-            margin = indent * level
-            indent_text = margin + bullet
-            for key, value in config_node.items():
-                if isinstance(value, ConfigComponent):
-                    if (filter_labels is not None) and (value.name not in filter_labels):
-                        continue
-                    current_text += write * (indent_text + key + "\n")
-                    current_text += write * (value.get_explain_text(leftmargin=len(indent_text.expandtabs()),
-                                                                    linebreak=linebreak))
-                elif isinstance(value, dict):
-                    new_config_label = self._get_config_label(key, config_label)
-                    new_write = write
-                    if (not write):
-                        match_label = new_config_label.replace("?:", "*").replace("?", "*")                        
-                        if fnmatch.fnmatch(node_label, match_label):
-                            new_write = True
-                    if (filter_labels is not None) and (new_config_label not in filter_labels):
-                        continue                            
-                    current_text += new_write * (indent_text + key + "\n")
-                    current_text = traverse_node(value, level + int(new_write),
-                                                 current_text, new_config_label,
-                                                 new_write, filter_labels)
-                else:
-                    raise RuntimeError("invalid config node")
-            return current_text
-        
-        if self.get_config_component(node_label) is not None:
-            component = self.get_config_component(node_label)
-            text = bullet + node_label + "\n"
-            text += component.get_explain_text(linebreak=linebreak)
-        else:
-            text = traverse_node(self.config_format, write=node_label=="",
-                                 filter_labels=required_labels)
-        if not text:
-            if required_only:
-                self.stdout.critical('No required components matches the requested scope. '
-                                     'Try using "required_only=False" instead.')
-            elif node_label:
-                self.stdout.critical(f'Config node "{node_label}" does not exist.')
-            else:
-                self.stdout.critical('Config format is empty.')                
-        return text
-    
-    def explain(self, node_label:Optional[str]="",
-                required_only:bool=False,
-                indent:str="    ",
-                bullet:str="=>",
-                linebreak:int=100):
-        sys.stdout.write(self.get_explain_text(node_label=node_label,
-                                               required_only=required_only,
-                                               indent=indent,
-                                               bullet=bullet,
-                                               linebreak=linebreak))
-        
-    def parse_config_format(self, config_format, label:str="",
-                            component_map:Optional[Dict]=None):
-        if component_map is None:
-            component_map = {}
-        if isinstance(config_format, ConfigComponent):
-            config_format.name = label
-            if label in component_map:
-                raise RuntimeError(f"duplicated config component: {label}")
-            component_map[label] = config_format                
-        elif isinstance(config_format, dict):
-            for key, value in config_format.items():
-                new_label = self._get_config_label(key, label)
-                if not isinstance(key, str):
-                    raise ValueError(f'found non-string key in the config component "{new_label}"')
-                self.parse_config_format(value, new_label, component_map)
-        else:
-            raise ValueError(f'found unsupported format in the config component "{label}"')
-        return component_map
-    
-    def parse_config(self, config:Union[Dict, str]):
-        if isinstance(config, str):
-            extension = os.path.splitext(config)[-1]
-            if not self.disable_message:
-                self.stdout.info(f'Reading configuration file "{config}".')
-            if extension == ".json":
-                import json
-                with open(config, "r") as file:
-                    config = json.load(file)
-            elif extension == ".yaml":
-                import yaml
-                with open(config, "r") as file:
-                    config = yaml.safe_load(file)
-            else:
-                raise RuntimeError(f'Unsupported config format "{extension.strip(".")}. '
-                                   'Allowed formats are: json, yaml')
-        if not isinstance(config, dict):
-            raise ValueError("config must be a dictionary or path to a json/yaml file")
-        resolved_config = copy.deepcopy(config)
-        self.validate_and_resolve(resolved_config, self.config_format)
-        return resolved_config
-    
-    def _get_config_label(self, key:str, prefix:str=""):
-        return f"{prefix}:{key}" if prefix else key
-        
-    def validate_and_resolve(self, config, formatter, prefix:str="",
-                             extra_configs:Optional[List]=None):
-        if extra_configs is None:
-            extra_configs = []       
-        if not isinstance(config, dict):
-            return None
-        if not isinstance(formatter, dict):
-            raise RuntimeError("invalid config formatter")
-        config_keys = list(config.keys())
-        formatter_keys = list(formatter.keys())
-        # optional layer
-        if (formatter_keys == ["?"]) and isinstance(formatter["?"], dict):
-            if (("*" not in formatter["?"]) and set(config_keys).issubset(set(formatter["?"].keys()))) or \
-               (("*" in formatter["?"]) and set(formatter["?"].keys()).issubset(set(config_keys))):
-                return self.validate_and_resolve(config, formatter["?"], prefix, extra_configs)
-            else:
-                formatter_keys = ["*" if k == "?" else k for k in formatter_keys]
-        extra_keys = list(set(config_keys) - set(formatter_keys))
-        if "*" not in formatter_keys:
-            extra_configs += [self._get_config_label(key, prefix) for key in extra_keys]
-        for key in formatter_keys:
-            config_label = self._get_config_label(key, prefix)
-            if (key == "*") and (key not in formatter):
-                component = formatter["?"]
-            else:
-                component = formatter[key]
-            if isinstance(component, ConfigComponent):
-                if key in config:
-                    config[key] = component.validate(config[key])
-                elif key == "*":
-                    for config_key in extra_keys:
-                        config[config_key] = component.validate(config[config_key])
-                else:
-                    # only fill default if component is strictly required
-                    if component.required_strict:
-                        config[key] = component.validate(MISSING)
-                        if not self.disable_message:
-                            self.stdout.info(f'Auto-filled missing config component "{config_label}" with '
-                                             f'default value "{config[key]}".')
-            else:
-                if key == "*":
-                    config_keys = extra_keys
-                else:
-                    if key not in config:
-                        config[key] = {}
-                    config_keys = [key]
-                for config_key in config_keys:
-                    self.validate_and_resolve(config[config_key], component,
-                                              config_label, extra_configs)
-        return extra_configs
+            required_components = list(annotations)
+        components = {}
+        for name, component in annotations.items():
+            # TODO: extend to wild cards and multi-level
+            if name not in required_components:
+                continue
+            components[name] = component.copy()
+        setattr(self, _CONFIGCOMPONENTS, components)
 
-class ConfigurableObject(AbstractObject):
-    
-    CONFIG_FORMAT = {
-    }
-    
-    REQUIRED_CONFIG_COMPONENTS = []
-    
-    OPTIONAL_CONFIG_COMPONENTS = []
-    
-    def __init__(self, config_source:Optional[Union[Dict, str]]=None,
-                 disable_config_message:bool=False,
-                 verbosity:Optional[Union[int, str]]="INFO",
-                 **kwargs) -> None:
-        
-        super().__init__(verbosity=verbosity)
-        
-        config_parser = ConfigParser(config_format=self.CONFIG_FORMAT,
-                                     required_components=self.REQUIRED_CONFIG_COMPONENTS,
-                                     optional_components=self.OPTIONAL_CONFIG_COMPONENTS,
-                                     disable_message=disable_config_message)
-        self.config_parser = config_parser
-        if config_source is not None:
-            self.load_config(config_source)
+    def reset_values(self) -> None:
+        # set all config fields with default values
+        components = self.get_components()
+        for name, component in components.items():
+            self.reset_value(name)
+
+    def reset_value(self, name:str) -> None:
+        # set config field with default value
+        component = self.get_component(name)
+        if component is None:
+            return None
+        default = component.get_default()
+        if isinstance(default, ConfigScheme):
+            default.name = name
+        setattr(self, name, default)
+            
+    @semistaticmethod
+    def get_explain_text(self, components:Optional[List[str]]=None,
+                         indent_level: int = 0, indent_size: int = 4, line_break: int = 100,
+                         with_default:bool=True, with_description:bool=True) -> str:
+        if inspect.isclass(self):
+            title = self.__name__
+            all_components = _get_config_component_annotations(self)
         else:
-            self.config = None
+            title = self.name
+            all_components = self.get_components()
+        explain_text = " " * indent_level * indent_size + title + '\n'
+        for key, component in all_components.items():
+            if (components is not None) and (key not in components):
+                continue
+            explain_text += component.get_explain_text(indent_level=indent_level+1,
+                                                       indent_size=indent_size,
+                                                       line_break=line_break,
+                                                       with_default=with_default,
+                                                       with_description=with_description)
+        return explain_text
+
+    @semistaticmethod
+    def explain(self, components:Optional[List[str]]=None,
+                line_break: int = 100,
+                with_default:bool=True,
+                with_description:bool=True) -> None:
+        print(self.get_explain_text(components=components,
+                                    line_break=line_break,
+                                    with_default=with_default,
+                                    with_description=with_description))
+
+    def validate(self):
+        components = self.get_components()
+        for name, component in components.items():
+            if not hasattr(self, name):
+                raise RuntimeError(f'config component "{name}" not initialized')
+            value = getattr(self, key)
+            if isinstance(value, ConfigScheme):
+                value.validate()
+                continue
+            component.validate(value)
+
+    def get_components(self, remove_dummy:bool=False):
+        components = getattr(self, _CONFIGCOMPONENTS, {})
+        if remove_dummy:
+            components = {name: component for name, component in components.items()
+                          if component.pattern is None}
+        return components
+
+    def add_component(self, name:str, component:ConfigComponent, overwrite:bool=False):
+        if not is_valid_variable_name(name):
+            raise ValueError(f'invalid variable name (contains invalid characters / reserved keyword): {name}')
+        if has_component(name) and (not overwrite):
+            raise ValueError(f'config component "{name}" already exist')
+        component = component.copy()
+        if component.name is None:
+            component.name = name
+        self.__annotaions__[name] = component
+        self.reset_value(name)
+
+    def has_component(self, name:str):
+        return name in self.get_components()
+
+    def get_component(self, name:str, strict:bool=True):
+        if not self.has_component(name):
+            if strict:
+                raise RuntimeError(f'config component "{name}" does not exist')
+            return None
+        return self.get_components()[name]
+
+    def set_value(self, name:str, value: Any) -> None:
+        component = self.get_component(name)
+        value = _make_copy(value)
+        component.validate(value)
+        setattr(self, name, value)
+
+    def extend_value(self, name:str, value:Any) -> None:
+        component = self.get_component(name)
+        current_value = getattr(self, name)
+        ext_value = _get_extended_object(current_value, value)
+        component.validate(ext_value)
+        setattr(self, name, ext_value)
+
+    def get_value(self, name:str) -> Any:
+        if not self.has_component(name):
+            raise ValueError(f'config component "{name}" does not exist')
+        return getattr(self, name)
+        
+    @classmethod
+    def create(cls, source:Dict, strict:bool=False) -> "ConfigScheme":
+        instance = cls()
+        instance.load(source, strict=strict)
+        return instnace
+
+    def parse_dict(self, source:Dict, strict:bool=False) -> None:
+        if not isinstance(source, dict):
+            raise ValueError('input must be a dictionary')
+        components = self.get_components()
+        for key, value in source.items():
+            if key.startswith('+'):
+                method = self.extend_value
+                key = key[1:]
+            else:
+                method = self.set_value
+            if key not in components:
+                matched_components = _match_components(key, components)
+                if (not matched_components):
+                    if strict:
+                        raise ValueError(f'unexpected config component "{key}"')
+                    continue
+                elif len(matched_components) > 1:
+                    patterns = [component.pattern for component in matched_components]
+                    raise RuntimeError(f'the key {key} matched patterns of multiple config '
+                                       f'components: {", ".join(patterns)}')
+                # add the component as a new entry
+                component = matched_components[0].copy()
+                component.description = None
+                self.add_component(key, component)
+            else:
+                component = components[key]
+            if _is_configscheme_class(component.dtype):
+                subconfig = self.get_value(key)
+                subconfig.parse_dict(value, strict=strict)
+                continue
+            method(key, value)
+
+    def parse_file(self, filename:str, strict:bool=False):
+        source = ConfigFile.read(filename)
+        self.parse_dict(source, strict=strict)
+
+    def load(self, source:Union[str, Dict], strict:bool=False):
+        if isinstance(source, str):
+            self.load_file(source, strict=strict)
+        elif isinstance(source, dict):
+            self.load_dict(source, strict=strict)
+        else:
+            raise ValueError(f'input with type {type(source)} is not allowed')
+
+    def merge(self, other:"ConfigScheme", overwrite:bool=True, extend:bool=True) -> None:
+        if not isinstance(source, ConfigScheme):
+            raise ValueError('only merge with another ConfigSchemeinstance is allowed')
+        self_components = self.get_components()
+        other_components = other.get_components()
+        for name, other_component in other_components:
+            if name not in self_components:
+                if not extend:
+                    continue
+                self.add_component(name, component)
+            else:
+                this_component = self_components[name]
+                if this_component != other_component:
+                    raise ValueError(f'can not merge config component "{name}" with '
+                                     f'different definitions')
+            if _is_configscheme_class(other_component.dtype):
+                this_value = self.get_value(name)
+                other_value = other.get_value(name)
+                this_value.merge(other_value,
+                                 overwrite=overwrite)
+                continue
+            if overwrite:
+                other_value = other.get_value(name)
+                self.set_value(name, other_value)
+
+    def as_dict(self) -> Dict:
+        return as_dict(self)
+
+class ConfigUnit:
+
+    @property
+    def scheme(self):
+        return self._scheme
+
+    @scheme.setter
+    def scheme(self, value:type):
+        if not _is_configscheme_class(value):
+            raise ValueError(f'not a subclass of ConfigScheme: {value}')
+        self._scheme = value
+        
+    def __init__(self, scheme: type,
+                 required_components:Optional[List[str]]=None):
+        self.scheme = scheme
+        self.required_components = required_components
+
+class ConfigurableObjectMeta(MergeAnnotationsMeta):
+    def __new__(cls, name, bases, dct):
+        annotations = dct.get('__annotations__', {})
+        for key, annotation in annotations.items():
+            if isinstance(annotation, ConfigUnit):
+                if key in dct:
+                    raise ValueError(f'config property "{key}" already set')
+                def config_getter(self, key=key):
+                    return getattr(self, _CONFIGOBJECTS)[key]
+                def config_setter(self, value):
+                    raise RuntimeError('can not set config object')
+                config_prop = property(config_getter, config_setter)
+                dct[key] = config_prop
+        dct[_CONFIGOBJECTS] = {}
+        return super().__new__(cls, name, bases, dct)
+
+class ConfigurableObject(AbstractObject, metaclass=ConfigurableObjectMeta):
+    
+    def __init__(self, verbosity:str="INFO"):
+        super().__init__(verbosity=verbosity)
+        self._create_configs()
+
+    def _create_configs(self):
+        # create config objects based on the class annotations
+        config_units = _get_config_unit_annotations(type(self))
+        configs = {}
+        for name, config_unit in config_units.items():
+            config_scheme = config_unit.scheme
+            required_components = config_unit.required_components
+            config = config_scheme(name=name,
+                                   required_components=required_components)
+            configs[name] = config
+        setattr(self, _CONFIGOBJECTS, configs)
+
+    def _get_configs(self):
+        return getattr(self, _CONFIGOBJECTS)
+
+    def reset_config(self, names:Optional[str | List[str]]=None):
+        configs = self._get_configs()
+        if names is None:
+            names = list(configs)
+        if isinstance(names, str):
+            names = [names]
+        for name in names:
+            if name not in configs:
+                raise ValueError(f'undefined config object: {name}')
+            configs[name].reset_values()
+
+    @semistaticmethod
+    def get_explain_text(self, names:Optional[str | List[str]]=None,
+                         line_break: int = 100,
+                         with_default:bool=True,
+                         with_description:bool=True) -> str:
+        if inspect.isclass(self):
+            configs = {}
+            required_components = {}
+            for name, annotation in _get_config_unit_annotations(self).items():
+                configs[name] = annotation.scheme
+                required_components[name] = annotation.required_components
+        else:
+            configs = self._get_configs()
+            required_components = {}
+        if not configs:
+            return "Empty Configuration"
+        if names is None:
+            names = list(configs)
+        elif isinstance(names, str):
+            names = [names]
+        explain_text = ""
+        for name in names:
+            if name not in configs:
+                raise ValueError(f'config object not found: {name}')
+            config = configs[name]
+            components = required_components.get(name, None)
+            explain_text += config.get_explain_text(components=components,
+                                                    line_break=line_break,
+                                                    with_default=with_default,
+                                                    with_description=with_description)
+        return explain_text
         
     @semistaticmethod
-    def explain_config(self, node_label:Optional[str]="",
-                       required_only:bool=True,
-                       indent:str="    ", bullet:str="=>",
-                       linebreak:int=100) -> None:
-        # call from class
-        if not isinstance(self, ConfigurableObject):
-            config_parser = ConfigParser(config_format=self.CONFIG_FORMAT,
-                                         required_components=self.REQUIRED_CONFIG_COMPONENTS,
-                                         optional_components=self.OPTIONAL_CONFIG_COMPONENTS)
-            config_parser.explain(node_label, required_only=required_only,
-                                  indent=indent, bullet=bullet, linebreak=linebreak)
-        else:
-            self.config_parser.explain(node_label, required_only=required_only,
-                                       indent=indent, bullet=bullet, linebreak=linebreak)
+    def explain_config(self, names:Optional[str | List[str]]=None,
+                       line_break: int = 100,
+                       with_default:bool=True,
+                       with_description:bool=True):
         
-    def load_config(self, config_source:Optional[Union[Dict, str]]) -> None:
-        self.config = self.config_parser.parse_config(config_source)
+        print(self.get_explain_text(names,
+                                    line_break=line_break,
+                                    with_default=with_default,
+                                    with_description=with_description))
+
+class ConfigFile:
+
+    JSON_EXT = ('.json',)
+
+    YAML_EXT = ('.yaml', '.yml')
+
+    INCLUDE_SYNTAX = "@include"
+    
+    @staticmethod
+    def read(filename:str):
+        dirname = os.path.dirname(filename)
+        _, file_extension = os.path.splitext(filename)
+        try:
+            with open(filename, 'r') as file:
+                if file_extension.lower() in ConfigFile.JSON_EXT:
+                    return ConfigFile.parse_dict(json.load(file), dirname)
+                elif file_extension.lower() in ConfigFile.YAML_EXT:
+                    return ConfigFile.parse_dict(yaml.safe_load(file), dirname)
+                else:
+                    raise ValueError(f'Unsupported file extension: {file_extension}')
+        except Exception as e:
+            raise IOError(f'Error reading file {filename}: {e}')
+
+    @staticmethod
+    def parse_dict(source: Dict, dirname: Optional[str] = None):
+        if not isinstance(source, dict):
+            raise ValueError('source must be a dictionary')
+        if dirname is None:
+            dirname = os.getcwd()
+        result = {}
+        for key, value in source.items():
+            if key == ConfigFile.INCLUDE_SYNTAX and isinstance(value, str):
+                includes = value if isinstance(value, list) else [value]
+                for include_path in includes:
+                    path = os.path.join(dirname, include_path)
+                    included_content = ConfigFile.read(path)
+                    result.update(included_content)
+            elif isinstance(value, dict):
+                result[key] = ConfigFile.parse_dict(value, os.path.join(dirname, os.path.dirname(key)))
+            elif isinstance(value, list):
+                result[key] = [ConfigFile.parse_dict(item, dirname) if isinstance(item, dict) else item for item in value]
+            else:
+                result[key] = value
+        return result
+
+# NestedConfigComponents

@@ -8,6 +8,7 @@ from quickstats import semistaticmethod, ConfigUnit
 from quickstats.utils.common_utils import execute_multi_tasks
 from quickstats.utils.data_conversion import downcast_dataframe
 from quickstats.analysis import AnalysisBase
+from .config_format_templates import AnalysisConfig
 
 class NTupleConversionTool(AnalysisBase):
 

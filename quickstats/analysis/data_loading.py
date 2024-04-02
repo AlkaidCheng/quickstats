@@ -1,4 +1,4 @@
-from typing import List, Dict, Union, Optional
+from typing import List, Dict, Union, Optional, Any
 import os
 from itertools import chain
 from dataclasses import dataclass
@@ -14,23 +14,13 @@ from .config_format_templates import AnalysisConfig, AnalysisTrainingConfig
 from .analysis_base import AnalysisBase
 from .data_preprocessing import fix_negative_weights, shuffle_arrays, get_class_label_encodings
 
-@dataclass
-class SampleTransformation(DataclassObject):
-    normalize_weight: bool = False
-
-@dataclass
-class DatasetTransformation(DataclassObject):
-    scale_weight_by_mean: bool = False
-    negative_weight_mode: int = 0
-    random_state: int = None 
-
 class DataTransformer(ConfigurableObject):
 
     config : ConfigUnit(AnalysisTrainingConfig,
                         ["sample_transformation",
                          "dataset_transformation"])
     
-    def __init__(self, sample_weight_scales:Optional[Dict]=None
+    def __init__(self, sample_weight_scales:Optional[Dict]=None,
                  **kwargs):
         super().__init__(**kwargs)
         self.set_sample_weight_scales(sample_weight_scales)
@@ -256,7 +246,7 @@ class CustomSplitDatasetConfig(ConfigScheme):
                                  description="dataset(s) that should be used as the validation dataset; "
                                              "if none, no validation dataset will be loaded")
     
-    test : ConfigComponent(Optional[List[str]]=None, default=None,
+    test : ConfigComponent(Optional[List[str]], default=None,
                            description="dataset(s) that should be used as the test dataset; "
                                        "if none, no test dataset will be loaded")
     
@@ -400,8 +390,8 @@ class ManualSplitConfig(ConfigScheme):
                                  description="A callable with signature (x, y, weight, **kwargs) -> "
                                              "{<dataset_name>: (x, y, weight)}")
     
-    extra_variables : ConfigComponent(List[str], default_facory=list,
-                                       description="extra variables needed for the manual split method")
+    extra_variables : ConfigComponent(List[str], default_factory=list,
+                                      description="extra variables needed for the manual split method")
     
 class ManualSplitAlgo(SplitAlgoBase):
     

@@ -10,8 +10,9 @@ from quickstats.utils.data_conversion import downcast_dataframe
 from quickstats.analysis import AnalysisBase
 
 class NTupleConversionTool(AnalysisBase):
-    
-    REQUIRED_CONFIG_COMPONENTS = ["paths:*"]
+
+    config : ConfigUnit(AnalysisConfig,
+                        ["paths"])
     
     DEFAULT_COLUMNS = {}
     

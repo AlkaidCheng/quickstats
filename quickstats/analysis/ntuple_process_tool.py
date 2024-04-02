@@ -6,19 +6,17 @@ import math
 
 import numpy as np
 
-from quickstats import ConfigurableObject, semistaticmethod
+from quickstats import semistaticmethod, ConfigurableObject, ConfigUnit
 from quickstats.utils.common_utils import (combine_dict, reindex_dataframe,
                                            filter_dataframe_by_index_values)
 from .analysis_path_manager import AnalysisPathManager
-from .config_format_templates import DEFAULT_SAMPLE_CONFIG_FORMAT
+from .config_format_templates import SampleConfig
 
 class NTupleProcessTool(ConfigurableObject):
     """ Tool for processing root ntuples
     """
-    
-    CONFIG_FORMAT = DEFAULT_SAMPLE_CONFIG_FORMAT
-    
-    REQUIRED_CONFIG_COMPONENTS = ["sample_dir", "sample_subdir", "samples", "merge_samples"]
+
+    config : ConfigUnit(SampleConfig)
     
     DEFAULT_SAMPLE_OUTNAME             = "{sample_name}_{sample_type}.root"
     DEFAULT_SYST_SAMPLE_OUTNAME        = "{sample_name}_{syst_name}_{syst_var}_{sample_type}.root"
@@ -69,12 +67,11 @@ class NTupleProcessTool(ConfigurableObject):
                  multithread:bool=True,
                  backend:Optional[str]=None,
                  backend_options:Optional[Dict]=None,
-                 disable_config_message:bool=False,
                  verbosity:Optional[Union[int, str]]="INFO",
                  **kwargs):
         
-        super().__init__(disable_config_message=disable_config_message,
-                         verbosity=verbosity)
+        super().__init__(verbosity=verbosity)
+        
         self.outdir = outdir
         self.path_manager = AnalysisPathManager(base_path=outdir)
         self.path_manager.set_directory("ntuple", "ntuples")
@@ -102,12 +99,7 @@ class NTupleProcessTool(ConfigurableObject):
                 raise FileNotFoundError(f'config file "{config_source}" does not exist')
             config_path = os.path.abspath(config_source)
             self.path_manager.set_file("sample_config", config_path)
-        self.load_config(config_source)
-        
-        if 'systematic_samples' not in self.config:
-            self.config['systematic_samples'] = {}
-        if 'systematics' not in self.config:
-            self.config['systematics'] = {}
+        self.config.load(config_source)
             
         if 'Nominal' in self.sample_config['systematic_samples']:
             raise ValueError('Nominal samples should be placed in the "samples" key '

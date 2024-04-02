@@ -36,18 +36,6 @@ class semistaticmethod(object):
     @property
     def __func__(self):
         return self.f
-
-def require_package(pkg_names:str):
-    def check_package(func):
-        def wrapper(*args, **kwargs):
-            missing_pkgs = [name for name in pkg_names if importlib.util.find_spec(name) is None]
-            if missing_pkgs:
-                func_name = func.__name__
-                raise RuntimeError(f'missing modules required by the function {func_name}: {", ".join(missing_pkgs)}')
-            result = function(*args, **kwargs)
-            return result
-        return wrapper
-    return check_package
         
 def cls_method_timer(func):
     """

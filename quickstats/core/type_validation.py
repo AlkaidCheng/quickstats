@@ -154,7 +154,7 @@ def check_type(obj, type_hint):
     return get_validator(type_hint)(obj)
 
 @cache
-def type_hint_to_string(type_hint) -> str:
+def get_type_hint_str(type_hint) -> str:
     """Converts a type hint to its string representation.
 
     Args:
@@ -169,11 +169,11 @@ def type_hint_to_string(type_hint) -> str:
         if origin in {Union, types.UnionType}:
             # Process Union types, specifically checking for Optional by detecting NoneType
             non_none_args = [arg for arg in args if arg is not type(None)]
-            args_str = " | ".join(hint_to_string(arg) for arg in non_none_args)
+            args_str = " | ".join(get_type_hint_str(arg) for arg in non_none_args)
             return f"Optional[{args_str}]" if type(None) in args else args_str
         else:
             # Process other generic types like List, Dict
-            args_str = ", ".join(hint_to_string(arg) for arg in args)
+            args_str = ", ".join(get_type_hint_str(arg) for arg in args)
             return f"{origin.__name__}[{args_str}]"
     elif hasattr(type_hint, '__name__'):
         return type_hint.__name__

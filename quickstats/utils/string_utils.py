@@ -1,4 +1,4 @@
-from typing import Optional, Callable, List
+from typing import Optional, Callable, List, Dict
 import re
 import ast
 import uuid
@@ -267,3 +267,84 @@ def parse_format_str_with_regex(str_list, format_str, regex_map, mode:str="searc
         result = (str_, groupdict)
         results.append(result)
     return results
+
+
+def insert_breaks_preserving_words(text: str, max_width: int, indent: str) -> str:
+    """
+    Inserts line breaks into a string to ensure it fits within a specified width without breaking words.
+    Subsequent lines are indented with the given indent string.
+
+    Args:
+        text: The original string to process.
+        max_width: The maximum width of each line, in characters.
+        indent: The string used to indent lines after the first line.
+
+    Returns:
+        The modified string with line breaks and indentation inserted.
+    """
+    words = text.split()
+    if not words:
+        return ""
+
+    current_line = words[0]
+    formatted_lines = []
+
+    for word in words[1:]:
+        # Check if adding the next word would exceed the max width
+        if len(current_line) + len(word) + 1 <= max_width:
+            current_line += " " + word
+        else:
+            formatted_lines.append(current_line)
+            current_line = indent + word
+            max_width = len(indent) + max_width  # Adjust max_width for indentation
+    formatted_lines.append(current_line)  # Add the last line
+
+    return "\n".join(formatted_lines)
+
+def format_dict_to_string(dictionary: Dict[str, str], separator: str = " : ",
+                          left_margin: int = 0, line_break: int = 100) -> str:
+    """
+    Formats a dictionary into a neatly aligned string representation, with each key-value pair on a new line. 
+
+    Args:
+        dictionary: The dictionary to format. Keys should be strings, and values are expected to be strings that 
+                    can contain multiple words.
+        separator: The string used to separate keys from their values. Defaults to ": ".
+        left_margin: The number of spaces to prepend to each line for indentation. Defaults to 0.
+        line_break: The maximum allowed width of each line, in characters, before wrapping the text to a new line. 
+                    Defaults to 100.
+
+    Returns:
+        A string representation of the dictionary. Each key-value pair is on its own line, with lines broken such 
+        that words are not split across lines, respecting the specified `line_break` width.
+
+    Example:
+        >>> example_dict = {"Key1": "This is a short value.", "Key2": "This is a much longer value that will be wrapped according to the specified line break width."}
+        >>> print(format_dict_to_string(example_dict, left_margin=4, line_break=80))
+         Key1: This is a short value.
+         Key2: This is a much longer value that will be wrapped according to the
+               specified line break width.
+
+    Note:
+        The function removes existing newlines in values to prevent unexpected line breaks and treats the entire 
+        value as a single paragraph that needs to be wrapped according to `line_break`.
+    """
+    if not dictionary:
+        return ""
+
+    max_key_length = max(len(key) for key in dictionary)
+    indent_size = left_margin + max_key_length + len(separator)
+    effective_text_width = line_break - indent_size
+
+    if effective_text_width <= 0:
+        raise ValueError("Line break width must be greater than the size of indentation and separator.")
+
+    formatted_lines = []
+    indent_string = " " * indent_size
+    for key, value in dictionary.items():
+        cleaned_value = value.replace("\n", " ")
+        wrapped_value = insert_breaks_preserving_words(cleaned_value, effective_text_width, indent_string)
+        line = f"{' ' * left_margin}{key:{max_key_length}}{separator}{wrapped_value}"
+        formatted_lines.append(line)
+
+    return "\n".join(formatted_lines) + "\n"

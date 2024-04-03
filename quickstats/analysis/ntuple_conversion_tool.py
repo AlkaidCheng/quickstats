@@ -13,7 +13,9 @@ from .config_templates import AnalysisConfig
 class NTupleConversionTool(AnalysisBase):
 
     config : ConfigUnit(AnalysisConfig,
-                        ["paths"])
+                        ["paths",
+                         "names",
+                         "data_storage"])
     
     DEFAULT_COLUMNS = {}
     
@@ -33,7 +35,6 @@ class NTupleConversionTool(AnalysisBase):
         super().__init__(analysis_config=analysis_config,
                          ntuple_dir=ntuple_dir,
                          array_dir=array_dir,
-                         disable_config_message=True,
                          verbosity=verbosity,
                          **kwargs)
         self.stdout.info(f'Initialized ntuple directory as "{self.get_directory("ntuple")}".')
@@ -83,7 +84,6 @@ class NTupleConversionTool(AnalysisBase):
         self.stdout.info(f'Processing file "{filename}"')
 
         #NTupleProcessTool.remove_csv(sample, outdir)
-        
         if library == "quickstats":
             # does not support chunksize
             from quickstats.utils.data_conversion import root2dataframe
@@ -100,7 +100,6 @@ class NTupleConversionTool(AnalysisBase):
                                             chunksize=chunksize)
         else:
             raise RuntimeError(f"invalid library: {library}")
-                               
         for i, df in enumerate(df_iter):
             
             if len(df) == 0: 
@@ -135,7 +134,6 @@ class NTupleConversionTool(AnalysisBase):
             else:
                 self._save(df, outpath=outpath, fmt=fmt, 
                            mode='a', complevel=complevel)
-                
             self._finalize(df, **kwargs, sample_name=sample_name, outdir=outdir,
                            fmt=fmt, complevel=complevel, iteration=i)
             

@@ -43,7 +43,8 @@ class EventCategorization(DataLoader):
                          "variables", "training",
                          "channels", "names",
                          "observables", "categorization",
-                         "benchmark"])
+                         "benchmark", "observable",
+                         "data_storage"])
     
     def __init__(self, study_name:str, target_channels:List[str],
                  analysis_config:Optional[Union[Dict, str]]=None,

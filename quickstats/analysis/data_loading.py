@@ -94,6 +94,10 @@ class DataTransformer(ConfigurableObject):
             self.sample_weight_scales = combine_dict(sample_weight_scales)
 
 class SplitAlgoBase(ConfigurableObject):
+
+    def __init__(self, source:Dict, **kwargs):
+        super().__init__(**kwargs)
+        self.config.load(source)
     
     def get_analysis_dataset_names(self) -> List[str]:
         # use the full dataset by default
@@ -448,7 +452,8 @@ class DataLoader(AnalysisBase):
                         ["paths", "samples",
                          "kinematic_regions",
                          "variables", "training",
-                         "channels", "names"])
+                         "channels", "names",
+                         "data_storage"])
     
     DEFAULT_DATASET_SPLIT_SETUP = {
         "method": "kfold",
@@ -494,8 +499,6 @@ class DataLoader(AnalysisBase):
 
     def set_data_transformer(self, data_transformer:Optional[DataTransformer]=None):
         if data_transformer is None:
-            sample_transformation  = train_config.get("sample_transformation", {})
-            dataset_transformation = train_config.get("dataset_transformation", {})
             data_transformer = DataTransformer()
             data_transformer.config.merge(self.config["training"])
         self.data_transformer = data_transformer
@@ -504,8 +507,7 @@ class DataLoader(AnalysisBase):
         if split_algo is None:
             split_method = self.config["training"]["datasets"]["split_method"]
             split_options = self.config["training"]["datasets"]["split_options"]
-            split_method = DatasetSplitMethod()
-            split_method.config.load(split_options)
+            split_method = DatasetSplitMethod.parse(split_method)
             split_algo = split_method.split_algo(split_options,
                                                  verbosity=self.stdout.verbosity)
         self.split_algo = split_algo

@@ -55,7 +55,7 @@ class AnalysisSamplesConfig(ConfigScheme):
     extra : ConfigComponent(List[str], default_factory=list,
                             description="list of additional analysis samples that exist only "
                                         "in the form of data arrays (i.e. not ntuples)")
-    dummy : ConfigComponent(str, pattern="*",
+    dummy : ConfigComponent(List[str], pattern="*",
                             description="list of analysis samples belonging to a group with the given name")
 
 class AnalysisVariablesConfig(ConfigScheme):
@@ -82,9 +82,9 @@ class AnalysisObservableConfig(ConfigScheme):
                            description="name of discriminant variable")
     eval_expr : ConfigComponent(Optional[str], default=None,
                                 description="expression to evaluate to the discriminant from existing input variables")
-    bin_range : ConfigComponent(List[float], required=True,
+    bin_range : ConfigComponent(List[float|int], required=True,
                                 description="bin range")
-    blind_range : ConfigComponent(Optional[List[float]], default=None,
+    blind_range : ConfigComponent(Optional[List[float|int]], default=None,
                                   description="blind range")
     n_bins : ConfigComponent(int, required=True,
                              description="number of bins")
@@ -98,7 +98,7 @@ class AnalysisTrainingDatasetSpecItemConfig(ConfigScheme):
                                 description="list of variables that should be loaded on top of the "
                                 "training variables to perform the dataset selection")
     
-    effective_weight : ConfigComponent(float, default=1.,
+    effective_weight : ConfigComponent(float|int, default=1.,
                                        description="effective weight of the dataset with respect "
                                                    "to the inclusive data")
     
@@ -166,7 +166,7 @@ class AnalysisCategorizationBoundaryScanConfig(ConfigScheme):
     
     adaptive_dataset : ConfigComponent(bool, default=True,
                                        description="use full dataset for samples not used in training and "
-                                                   "the specified dataset for samples used in training")
+                                                   "the restricted dataset for samples used in training")
 
 class AnalysisCategorizationEvaluationConfig(ConfigScheme):
 
@@ -201,7 +201,7 @@ class AnalysisCategorizationConfig(ConfigScheme):
     save_variables : ConfigComponent(List[str], default_factory=list,
                                      description="additional variables to save in the categorized outputs")
 
-class AnalysisChannelItemCountingSignificanceItemConfig(ConfigScheme):
+class AnalysisChannelItemCountingSignificanceConfig(ConfigScheme):
     
     signal : ConfigComponent(List[str], default_factory=list,
                              description='the samples designated as signals when evaluating the counting '
@@ -225,14 +225,10 @@ class AnalysisChannelItemCountingSignificanceItemConfig(ConfigScheme):
                                    '(n_boundaries + 1) categories for the given channel  if all '
                                    'categories are kept')
     
-    min_yield : ConfigComponent(Dict[str, float], default_factory=dict,
+    min_yield : ConfigComponent(Dict[str, float|int], default_factory=dict,
                                 description='Minimum yield of specific samples required in all score regions; '
                                 'example: "channel": {"LowPtRegion": {"counting_significance": '
                                 '{"min_yield": {"yy": 2}}}}')
-
-class AnalysisChannelItemCountingSignificanceConfig(ConfigScheme):
-
-    dummy : ConfigComponent(AnalysisChannelItemCountingSignificanceItemConfig, pattern = "*")
 
 class AnalysisChannelItemConfig(ConfigScheme):
 
@@ -270,7 +266,7 @@ class AnalysisChannelItemConfig(ConfigScheme):
                                       'example: "channel": {"LowPtRegion": {"hyperparameters": '
                                       '{"learning_rate": 0.01, "batchsize": 100}}}')
     
-    SF : ConfigComponent(Dict[str, float], default_factory=dict,
+    SF : ConfigComponent(Dict[str, float|int], default_factory=dict,
                          description='a dictionary that maps the scale factor applied to the weight '
                          'of a sample used in the training; example: "channel": {"LowPtRegion": {"SF": '
                          '{"ggF": 100, "VBF": 50}}}')
@@ -343,7 +339,7 @@ class SystematicEvalConfig(ConfigScheme):
     prune_significative : ConfigComponent(bool, default=True,
                                           description="Whether to prune non-significative systematics")
     
-    prune_threshold : ConfigComponent(float, default=0,
+    prune_threshold : ConfigComponent(float|int, default=0,
                                       description="Magnitude of systematic below which should be pruned")
     
     n_toys : ConfigComponent(int, default=100,

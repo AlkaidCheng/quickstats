@@ -3,16 +3,14 @@ import os
 import copy
 import json
 
-from quickstats import ConfigurableObject, ConfigComponent
+from quickstats import ConfigurableObject, ConfigComponent, ConfigUnit
 
 from .analysis_path_manager import AnalysisPathManager
-from .config_format_templates import DEFAULT_ANALYSIS_CONFIG_FORMAT
+from .config_templates import AnalysisConfig
 
 class AnalysisBase(ConfigurableObject):
     
-    CONFIG_FORMAT = DEFAULT_ANALYSIS_CONFIG_FORMAT
-    
-    REQUIRED_CONFIG_COMPONENTS = []
+    config : ConfigUnit(AnalysisConfig)
     
     @property
     def names(self) -> Dict[str, str]:
@@ -29,11 +27,9 @@ class AnalysisBase(ConfigurableObject):
                  array_dir:Optional[str]=None,
                  model_dir:Optional[str]=None,
                  path_manager:Optional[AnalysisPathManager]=None,
-                 disable_config_message:bool=False,
                  verbosity:Optional[Union[int, str]]="INFO"):
         
-        super().__init__(disable_config_message=disable_config_message,
-                         verbosity=verbosity)
+        super().__init__(verbosity=verbosity)
         
         if path_manager is None:
             self.path_manager = AnalysisPathManager()
@@ -62,11 +58,7 @@ class AnalysisBase(ConfigurableObject):
             elif (dirname.replace("_dir", "") in self.path_manager.directories):
                 continue
             # use path defined in config file
-            try:
-                paths[dirname] = self.config["paths"][config_key]
-            # use path defined in the default config format
-            except Exception:
-                paths[dirname] = DEFAULT_ANALYSIS_CONFIG_FORMAT["paths"][config_key].default
+            paths[dirname] = self.config["paths"][config_key]
             
         # setup file paths used in the analysis pipeline
         self.update_paths(**paths)
@@ -129,10 +121,8 @@ class AnalysisBase(ConfigurableObject):
                 raise FileNotFoundError(f'config file "{config_source}" does not exist')
             config_path = os.path.abspath(config_source)
             self.path_manager.set_file("analysis_config", config_path)
-        if config_source is None:
-            self.load_config({})
-        else:
-            self.load_config(config_source)
+        if config_source is not None:
+            self.config.load(config_source)
         try:
             self.all_channels = list(self.config['channels'])
         except Exception:
@@ -153,10 +143,7 @@ class AnalysisBase(ConfigurableObject):
             self.all_variables = list(self.config['variables']['all'])
         except Exception:
             self.all_variables = []
-        try:
-            self.treename = self.config['names']['tree_name']
-        except Exception:
-            self.treename = self.DEFAULT_CONFIG_FORMAT["names"]["tree_name"].default
+        self.treename = self.config['names']['tree_name']
         
     def load_plot_config(self, config_source:Optional[Union[Dict, str]]=None):
         if isinstance(config_source, str):
@@ -224,11 +211,7 @@ class AnalysisBase(ConfigurableObject):
         return resolved_class_labels
     
     def get_analysis_data_format(self):
-        try:
-            fmt = self.config["data_storage"]["analysis_data_arrays"]["storage_format"]
-        except Exception:
-            fmt = self.CONFIG_FORMAT["data_storage"]["analysis_data_arrays"]["storage_format"]
-        return fmt
+        return self.config["data_storage"]["analysis_data_arrays"]["storage_format"]
     
     def get_event_index_variable(self):
         if "event_number" not in self.names:

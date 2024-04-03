@@ -6,7 +6,7 @@ import uuid
 
 import numpy as np
 
-from quickstats import DescriptiveEnum
+from quickstats import DescriptiveEnum, module_exist
 
 root_datatypes = ["bool", "Bool_t", "Byte_t", "char", "char*", "Char_t", 
                   "double", "Double32_t", "Double_t", "float",
@@ -210,15 +210,27 @@ def iterate_uproot(files:List[str], columns:Optional[Union[str, List[str], Dict]
         if (library == 'pandas') and (downcast):
             return make_iter_result(results, downcast=True)
         return make_iter_result(results, downcast=False)
+
+def get_columns(filename:str, treename:str):
+    if module_exist('uproot'):
+        try:
+            import uproot
+            return list(uproot.open(filename)[treename].keys())
+        except:
+            pass
+    return None
     
 def rdf2numpy(rdf, columns:Union[Dict[str, str], List[str]]=None,
               cut:Optional[str]=None, convert_vectors:bool=True,
-              mode:Union[str, int, ConversionMode]=1):
+              mode:Union[str, int, ConversionMode]=1,
+              all_columns:Optional[List[str]]=None):
+    if all_columns is None:
+        all_columns = [str(name) for name in rdf.GetColumnNames()]
     if cut is not None:
         rdf = rdf.Filter(cut)     
     rename_columns = {}
     if columns is None:
-        column_names = [str(name) for name in rdf.GetColumnNames()]
+        column_names = list(all_columns)
         columns = {}
         for name in column_names:
             if "." in name:
@@ -236,14 +248,15 @@ def rdf2numpy(rdf, columns:Union[Dict[str, str], List[str]]=None,
             if column_name == definition:
                 save_columns.append(column_name)
                 continue
-            if rdf.HasColumn(column_name):
+            if column_name in all_columns:
                 new_column_name = f"var_{uuid.uuid4().hex}"
                 rename_columns[new_column_name] = column_name
                 column_name = new_column_name
-            if rdf.HasColumn(definition):
+            if definition in all_columns:
                 rdf = rdf.Alias(column_name, definition)
             else:
                 rdf = rdf.Define(column_name, definition)
+            all_columns.append(column_name)
             save_columns.append(column_name)
     else:
         save_columns = list(columns)
@@ -282,12 +295,17 @@ def rdf2numpy(rdf, columns:Union[Dict[str, str], List[str]]=None,
                     rdf = rdf.Alias(tmp_column_name, column_name)
                     rdf = rdf.Define(new_column_name, f"RVec2Vec({tmp_column_name})")
                 vector_columns.append(new_column_name)
-
     available_columns = [str(name) for name in rdf.GetColumnNames()]
     missing_columns = np.setdiff1d(save_columns, available_columns)
     if len(missing_columns) > 0:
         raise RuntimeError(f'missing column(s): {", ".join(missing_columns)}')
-    result = rdf.AsNumpy(save_columns)
+    result = None
+    #if module_exist('awkward'):
+    #    import awkward as ak
+    #    if hasattr(ak, 'from_rdataframe'):
+    #        result = ak.to_numpy(ak.from_rdataframe(rdf, columns=save_columns))
+    if result is None:
+        result = rdf.AsNumpy(save_columns)
     for vector_column in vector_columns:
         # not the most efficient way, but easiest
         numpy_array = np.array([np.array(v.data()) for v in result[vector_column]], dtype=object)
@@ -321,9 +339,11 @@ def root2numpy(filename:Union[str, List[str]], treename:str,
         with RMultithreadEnv(multithread):
             import ROOT
             rdf = ROOT.RDataFrame(treename, filename)
+            all_columns = get_columns(filename, treename=treename)
             return rdf2numpy(rdf, columns=columns, cut=cut,
                              convert_vectors=convert_vectors,
-                             mode=mode)
+                             mode=mode,
+                             all_columns=all_columns)
     elif library.lower() == "uproot":
         import uproot
         if not isinstance(filename, list):

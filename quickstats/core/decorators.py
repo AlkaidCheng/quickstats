@@ -36,18 +36,6 @@ class semistaticmethod(object):
     @property
     def __func__(self):
         return self.f
-
-def require_package(pkg_names:str):
-    def check_package(func):
-        def wrapper(*args, **kwargs):
-            missing_pkgs = [name for name in pkg_names if importlib.util.find_spec(name) is None]
-            if missing_pkgs:
-                func_name = func.__name__
-                raise RuntimeError(f'missing modules required by the function {func_name}: {", ".join(missing_pkgs)}')
-            result = function(*args, **kwargs)
-            return result
-        return wrapper
-    return check_package
         
 def cls_method_timer(func):
     """
@@ -103,12 +91,12 @@ def cls_method_timer(func):
 
     return wrapper
 
-class Timer:    
+class timer:    
     """
     Context manager class for measuring the execution time of a code block.
 
     Example:
-        with Timer() as t:
+        with timer() as t:
             # Perform some time-consuming task here
             time.sleep(2)
 
@@ -120,7 +108,7 @@ class Timer:
         Records the start time when entering the context.
 
         Returns:
-            Timer: The Timer instance itself.
+            timer: The timer instance itself.
         """
         self.start = time.time()
         return self

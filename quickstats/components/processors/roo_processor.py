@@ -9,7 +9,7 @@ from .builtin_methods import BUILTIN_METHODS
 from .actions import *
 from .roo_process_config import RooProcessConfig
 
-from quickstats import Timer, AbstractObject, PathManager
+from quickstats import timer, AbstractObject, PathManager
 from quickstats.interface.root import TFile, RDataFrame, RDataFrameBackend
 from quickstats.interface.xrootd import get_cachedir, set_cachedir, switch_cachedir
 from quickstats.utils.root_utils import declare_expression, close_all_root_files
@@ -234,7 +234,7 @@ class RooProcessor(AbstractObject):
     
     def run(self, filenames:Optional[Union[List[str], str]]=None):
         self.sanity_check()
-        with Timer() as t:
+        with timer() as t:
             if filenames is not None:
                 self.load_rdataframe(filenames)
             self.action_tree.reset()

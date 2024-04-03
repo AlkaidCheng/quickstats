@@ -6,7 +6,7 @@ import fnmatch
 
 import ROOT
 
-from quickstats import AbstractObject, Timer
+from quickstats import AbstractObject
 from quickstats.interface.root import TChain
 from quickstats.utils.common_utils import str_list_filter
 

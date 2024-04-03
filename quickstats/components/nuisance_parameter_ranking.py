@@ -10,7 +10,7 @@ from typing import List, Optional, Union, Dict
 import numpy as np
 
 import quickstats
-from quickstats import semistaticmethod, Timer
+from quickstats import semistaticmethod, timer
 from . import AnalysisBase
 from quickstats.utils import root_utils, common_utils, string_utils
 from quickstats.utils.common_utils import combine_dict
@@ -64,7 +64,7 @@ class NuisanceParameterRanking(AnalysisBase):
         self.stdout.info("Begin minimization")
 
         # evaluate postfit variation
-        with Timer() as t:
+        with timer() as t:
             status = self.minimizer.minimize(scan=1, scan_set=scan_set)
         time_uncond_fit = t.interval
         self.stdout.info(f'Minimization finished. Total time taken: {time_uncond_fit:.3f}s.')
@@ -78,7 +78,7 @@ class NuisanceParameterRanking(AnalysisBase):
             poi_hat  = None
         
         # evaluate prefit variation
-        with Timer() as t:
+        with timer() as t:
             all_constraints = self.model.get_all_constraints()
             prefit_variation, _, nuis_nom = self.model.inspect_constrained_nuisance_parameter(nuis, all_constraints)
         time_prefit_variation = t.interval
@@ -133,7 +133,7 @@ class NuisanceParameterRanking(AnalysisBase):
         if not isinstance(snapshot_names, list):
             snapshot_names = list(snapshot_names)
         status = -1
-        with Timer() as t:
+        with timer() as t:
             for snapshot_name in snapshot_names:
                 if snapshot_name is not None:
                     self.load_snapshot(snapshot_name)

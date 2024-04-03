@@ -1,4 +1,4 @@
-from typing import List, Dict, Union, Optional
+from typing import List, Dict, Union, Optional, Any
 import os
 from itertools import chain
 from dataclasses import dataclass
@@ -6,31 +6,26 @@ from dataclasses import dataclass
 import pandas as pd
 import numpy as np
 
-from quickstats import (semistaticmethod, DescriptiveEnum, DataclassObject,
-                        ConfigComponent, ConfigurableObject)
+from quickstats import (semistaticmethod, DescriptiveEnum,
+                        ConfigComponent, ConfigurableObject,
+                        ConfigScheme, ConfigUnit)
 from quickstats.utils.common_utils import combine_dict
+from .config_templates import AnalysisConfig, AnalysisTrainingConfig
 from .analysis_base import AnalysisBase
 from .data_preprocessing import fix_negative_weights, shuffle_arrays, get_class_label_encodings
 
-@dataclass
-class SampleTransformation(DataclassObject):
-    normalize_weight: bool = False
+class DataTransformer(ConfigurableObject):
 
-@dataclass
-class DatasetTransformation(DataclassObject):
-    scale_weight_by_mean: bool = False
-    negative_weight_mode: int = 0
-    random_state: int = None 
-
-class DataTransformer(object):
+    config : ConfigUnit(AnalysisTrainingConfig,
+                        ["sample_transformation",
+                         "dataset_transformation"])
     
     def __init__(self, sample_weight_scales:Optional[Dict]=None,
-                 sample_transformation:Optional[Dict]=None,
-                 dataset_transformation:Optional[Dict]=None,
                  **kwargs):
+        super().__init__(**kwargs)
         self.set_sample_weight_scales(sample_weight_scales)
-        self.sample_transformation  = SampleTransformation.from_dict(sample_transformation)
-        self.dataset_transformation = DatasetTransformation.from_dict(dataset_transformation)
+        self.sample_transformation  = self.config.sample_transformation
+        self.dataset_transformation = self.config.dataset_transformation
         
     def set_random_state(self, random_state:Optional[int]=-1):
         self.dataset_transformation.random_state = random_state
@@ -99,6 +94,11 @@ class DataTransformer(object):
             self.sample_weight_scales = combine_dict(sample_weight_scales)
 
 class SplitAlgoBase(ConfigurableObject):
+
+    def __init__(self, source:Dict, **kwargs):
+        super().__init__(**kwargs)
+        self.config.load(source)
+    
     def get_analysis_dataset_names(self) -> List[str]:
         # use the full dataset by default
         return None
@@ -147,27 +147,32 @@ class SplitAlgoBase(ConfigurableObject):
             dataset_split[f"index_{dataset_type}"] = sample_index
         return dataset_split
 
+class KFoldSplitConfig(ConfigScheme):
+    
+    datasets : ConfigComponent(Optional[List[str]], default=None,
+                               description="dataset(s) that should be used in kfold splitting; if none, the "
+                                           "full dataset will be used")
+    
+    index_variable : ConfigComponent(Optional[str], default=None,
+                                     description="the variable used for indexing (to keep track of "
+                                                 "train/val events in each fold); if none, "
+                                                 "no indices will be saved")
+    
+    n_splits : ConfigComponent(int, required=True,
+                               description="number of splits (= number of folds); one of the split "
+                                           "will be used for validation and the rest for training "
+                                           "with each fold rotating the splits")
+    
+    random_state : ConfigComponent(Optional[int], default=-1,
+                                   description="random state for shuffling data in each fold; "
+                                               "if negative, no shuffling will be made; "
+                                               "if None, the global random state instance from "
+                                               "numpy.random will be used (so every shuffle "
+                                               "will give a different result)")
+    
 class KFoldSplitAlgo(SplitAlgoBase):
     
-    CONFIG_FORMAT = {
-        "datasets": ConfigComponent(dtypes=["LIST[STR]", "NONE"], default=None,
-                                    description="dataset(s) that should be used in kfold splitting; if none, the "
-                                                "full dataset will be used"),
-        "index_variable": ConfigComponent(dtypes=["STR", "NONE"], default=None,
-                                          description="the variable used for indexing (to keep track of "
-                                                      "train/val events in each fold); if none, "
-                                                      "no indices will be saved"),
-        "n_splits": ConfigComponent(dtypes="INT", required=True,
-                                    description="number of splits (= number of folds); one of the split "
-                                                "will be used for validation and the rest for training "
-                                                "with each fold rotating the splits"),
-        "random_state": ConfigComponent(dtypes=["INT", "NONE"], default=-1,
-                                        description="random state for shuffling data in each fold; "
-                                                    "if negative, no shuffling will be made; "
-                                                    "if None, the global random state instance from "
-                                                    "numpy.random will be used (so every shuffle "
-                                                    "will give a different result)")
-    }
+    config : ConfigUnit(KFoldSplitConfig)
     
     def get_analysis_dataset_names(self) -> List[str]:
         dataset_config = self.config.get("datasets", None)
@@ -235,22 +240,28 @@ class KFoldSplitAlgo(SplitAlgoBase):
                 
                 result_i.update(self.get_dataset_split(data_transformer, dataset_type, dataset_i, var_index))
             yield result_i
+
+class CustomSplitDatasetConfig(ConfigScheme):
+
+    train : ConfigComponent(List[str], required=True,
+                            description="dataset(s) that should be used as the train dataset")
+    
+    validation : ConfigComponent(Optional[List[str]], default=None,
+                                 description="dataset(s) that should be used as the validation dataset; "
+                                             "if none, no validation dataset will be loaded")
+    
+    test : ConfigComponent(Optional[List[str]], default=None,
+                           description="dataset(s) that should be used as the test dataset; "
+                                       "if none, no test dataset will be loaded")
+    
+class CustomSplitConfig(ConfigScheme):
+
+    datasets : ConfigComponent(CustomSplitDatasetConfig)
     
 class CustomSplitAlgo(SplitAlgoBase):
-    
-    CONFIG_FORMAT = {
-        "datasets": {
-            "train": ConfigComponent(dtypes="LIST[STR]", required=True,
-                                     description="dataset(s) that should be used as the train dataset"),
-            "validation": ConfigComponent(dtypes=["LIST[STR]", "NONE"], default=None,
-                                          description="dataset(s) that should be used as the validation dataset; "
-                                                      "if none, no validation dataset will be loaded"),
-            "test": ConfigComponent(dtypes=["LIST[STR]", "NONE"], default=None,
-                                    description="dataset(s) that should be used as the test dataset; "
-                                                "if none, no test dataset will be loaded")
-        }
-    }
-    
+
+    config : ConfigUnit(CustomSplitConfig)
+
     def get_train_val_test_map(self):
         datasets_config = self.config["datasets"]
         dataset_map = {}
@@ -278,30 +289,37 @@ class CustomSplitAlgo(SplitAlgoBase):
             combined_dataset = self.combine_analysis_datasets(selected_datasets)
             result.update(self.get_dataset_split(data_transformer, dataset_type, combined_dataset))
         return result
+
+class IndexSplitSubConfig(ConfigScheme):
+
+    train : ConfigComponent(Dict, required=True, default_factory=dict,
+                            description="a dictionary containing that maps the sample to the corresponding "
+                                        "selection indices for the train dataset in the form "
+                                        "{<sample_name>: <array of index values>}")
     
+    validation : ConfigComponent(Optional[Dict], default=None,
+                                 description="a dictionary containing that maps the sample to the corresponding "
+                                             "selection indices for the validation dataset in the form "
+                                             "{<sample_name>: <array of index values>}; if none, no validation "
+                                             "dataset will be loaded")
+    
+    test : ConfigComponent(Optional[Dict], default=None,
+                           description="a dictionary containing that maps the sample to the corresponding "
+                                       "selection indices for the test dataset in the form "
+                                       "{<sample_name>: <array of index values>}; if none, no test "
+                                       "dataset will be loaded")    
+    
+class IndexSplitConfig(ConfigScheme):
+
+    indices : ConfigComponent(IndexSplitSubConfig)
+
+    index_variable : ConfigComponent(str, required=True,
+                                     description="the variable used for indexing")
+
 class IndexSplitAlgo(SplitAlgoBase):
     
-    CONFIG_FORMAT = {
-        "indices":{
-            "train": ConfigComponent(dtypes="DICT", required=True,
-                                     description="a dictionary containing that maps the sample to the corresponding "
-                                                 "selection indices for the train dataset in the form "
-                                                 "{<sample_name>: <array of index values>}"),
-            "validation": ConfigComponent(dtypes=["DICT", "NONE"], default=None,
-                                          description="a dictionary containing that maps the sample to the corresponding "
-                                                      "selection indices for the validation dataset in the form "
-                                                      "{<sample_name>: <array of index values>}; if none, no validation "
-                                                      "dataset will be loaded"),
-            "test": ConfigComponent(dtypes=["DICT", "NONE"], default=None,
-                                    description="a dictionary containing that maps the sample to the corresponding "
-                                                "selection indices for the test dataset in the form "
-                                                "{<sample_name>: <array of index values>}; if none, no test "
-                                                "dataset will be loaded"),
-        },
-        "index_variable": ConfigComponent(dtypes="STR", required=True,
-                                          description="the variable used for indexing")
-    }
-
+    config : ConfigUnit(IndexSplitConfig)
+    
     def get_extra_variables(self):
         index_variable = self.config["index_variable"]
         return [index_variable]
@@ -365,19 +383,23 @@ class IndexSplitAlgo(SplitAlgoBase):
                     dataset_i[sample]["weight"] = df_selected[["weight"]]
             result.update(self.get_dataset_split(data_transformer, dataset_type, dataset_i, unique_indices))
         return result
+
+class ManualSplitConfig(ConfigScheme):
+    
+    datasets : ConfigComponent(Optional[List[str]], default=None,
+                               description="dataset(s) that should be used in the manual splitting; if none, the "
+                                           "full dataset will be used")
+    
+    split_func : ConfigComponent(Any, required=True,
+                                 description="A callable with signature (x, y, weight, **kwargs) -> "
+                                             "{<dataset_name>: (x, y, weight)}")
+    
+    extra_variables : ConfigComponent(List[str], default_factory=list,
+                                      description="extra variables needed for the manual split method")
     
 class ManualSplitAlgo(SplitAlgoBase):
     
-    CONFIG_FORMAT = {
-        "datasets": ConfigComponent(dtypes=["LIST[STR]", "NONE"], default=None,
-                                    description="dataset(s) that should be used in the manual splitting; if none, the "
-                                                "full dataset will be used"),
-        "split_func": ConfigComponent(dtypes="ANY", required=True,
-                                      description="A callable with signature (x, y, weight, **kwargs) -> "
-                                                  "{<dataset_name>: (x, y, weight)}"),
-        "extra_variables": ConfigComponent(dtypes="LIST[STR]", default=[],
-                                           description="extra variables needed for the manual split method")     
-    }
+    config = ConfigUnit(ManualSplitConfig)
     
     def get_analysis_dataset_names(self) -> List[str]:
         dataset_config = self.config.get("datasets", None)
@@ -425,10 +447,13 @@ class DatasetSplitMethod(DescriptiveEnum):
         return obj
     
 class DataLoader(AnalysisBase):
-    
-    REQUIRED_CONFIG_COMPONENTS = ["paths:arrays", "samples:*", "kinematic_regions:*",
-                                  "variables:*", "training:*", "channels:*",
-                                  "names:weight", "names:event_number"]
+
+    config : ConfigUnit(AnalysisConfig,
+                        ["paths", "samples",
+                         "kinematic_regions",
+                         "variables", "training",
+                         "channels", "names",
+                         "data_storage"])
     
     DEFAULT_DATASET_SPLIT_SETUP = {
         "method": "kfold",
@@ -445,11 +470,13 @@ class DataLoader(AnalysisBase):
                  model_dir:Optional[str]=None,
                  verbosity:Optional[Union[int, str]]="INFO",
                  **kwargs):
+        
         super().__init__(analysis_config=analysis_config,
                          array_dir=array_dir,
                          model_dir=model_dir,
                          verbosity=verbosity,
                          **kwargs)
+        
         self.set_data_transformer()
         self.set_split_algo()
         self.data_format = self.get_analysis_data_format()
@@ -472,21 +499,14 @@ class DataLoader(AnalysisBase):
 
     def set_data_transformer(self, data_transformer:Optional[DataTransformer]=None):
         if data_transformer is None:
-            train_config = self.config["training"]
-            sample_transformation  = train_config.get("sample_transformation", {})
-            dataset_transformation = train_config.get("dataset_transformation", {})
-            data_transformer = DataTransformer(sample_transformation=sample_transformation,
-                                               dataset_transformation=dataset_transformation)
+            data_transformer = DataTransformer()
+            data_transformer.config.merge(self.config["training"])
         self.data_transformer = data_transformer
         
     def set_split_algo(self, split_algo:Optional[SplitAlgoBase]=None):
         if split_algo is None:
-            try:
-                split_method = self.config["training"]["datasets"]["split_method"]
-                split_options = self.config["training"]["datasets"]["split_options"]
-            except Exception:
-                split_method = self.DEFAULT_DATASET_SPLIT_SETUP["method"]
-                split_options = self.DEFAULT_DATASET_SPLIT_SETUP["options"]
+            split_method = self.config["training"]["datasets"]["split_method"]
+            split_options = self.config["training"]["datasets"]["split_options"]
             split_method = DatasetSplitMethod.parse(split_method)
             split_algo = split_method.split_algo(split_options,
                                                  verbosity=self.stdout.verbosity)

@@ -5,13 +5,14 @@ import json
 import numpy as np
 import pandas as pd
 
-from quickstats import DescriptiveEnum, Timer
+from quickstats import DescriptiveEnum, ConfigUnit
 from quickstats.maths.statistics import (get_poisson_interval, get_counting_significance,
                                          get_combined_counting_significance)
 from quickstats.utils.common_utils import is_valid_file, combine_dict
 from .data_loading import DataLoader
 from .multi_class_boundary_tree import MultiClassBoundaryTree
 from .data_preprocessing import get_class_label_encodings
+from .config_templates import AnalysisConfig
 
 class CategorizationOutputMode(DescriptiveEnum):
     MINIMAL  = (0, "Save only outputs needed for statistical evaluation")
@@ -35,12 +36,15 @@ class CategorizationOutputFormat(DescriptiveEnum):
         return obj
 
 class EventCategorization(DataLoader):
-    
-    REQUIRED_CONFIG_COMPONENTS = ["paths:arrays", "paths:model", "paths:output",
-                                  "samples:*", "kinematic_regions:*",
-                                  "variables:*", "training:*", "channels:*",
-                                  "observables:*", "categorization:*",
-                                  "benchmark:*", "names:weight", "names:event_number"]
+
+    config : ConfigUnit(AnalysisConfig,
+                        ["paths", "samples",
+                         "kinematic_regions",
+                         "variables", "training",
+                         "channels", "names",
+                         "observables", "categorization",
+                         "benchmark", "observable",
+                         "data_storage"])
     
     def __init__(self, study_name:str, target_channels:List[str],
                  analysis_config:Optional[Union[Dict, str]]=None,

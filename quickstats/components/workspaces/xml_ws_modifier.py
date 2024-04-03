@@ -15,7 +15,7 @@ import numpy as np
 import ROOT
 
 import quickstats
-from quickstats import semistaticmethod, Timer, AbstractObject, GeneralEnum
+from quickstats import semistaticmethod, timer, AbstractObject, GeneralEnum
 from quickstats.components import ExtendedModel
 from quickstats.utils.xml_tools import TXMLTree
 from quickstats.utils.common_utils import format_delimiter_enclosed_text, remove_list_duplicates
@@ -369,7 +369,7 @@ class XMLWSModifier(XMLWSBase):
     
     def create_modified_workspace(self, infile:Optional[str]=None, outfile:Optional[str]=None,
                                   import_class_code:bool=True, recreate:bool=True):
-        with Timer() as t:
+        with timer() as t:
             self.sanity_check()
             # override path to the input workspace
             if infile is None:

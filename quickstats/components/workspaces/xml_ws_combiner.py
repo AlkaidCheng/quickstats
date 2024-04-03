@@ -17,7 +17,7 @@ import numpy as np
 import ROOT
 
 import quickstats
-from quickstats import semistaticmethod, AbstractObject, GeneralEnum, Timer
+from quickstats import semistaticmethod, AbstractObject, GeneralEnum, timer
 from quickstats.components import ExtendedModel
 from quickstats.utils.xml_tools import TXMLTree
 from quickstats.utils.root_utils import load_macro, get_macro_dir, is_corrupt
@@ -57,7 +57,7 @@ class XMLWSCombiner(XMLWSBase):
         self.minimizer_config = minimizer_config
         self.load_extension()
         self.use_cms_opt_pdf = False
-        with Timer() as t:
+        with timer() as t:
             self.initialize(source=source)
         self.use_cms_opt_pdf = use_cms_opt_pdf and hasattr(ROOT, "RooSimultaneousOpt")
         self.init_time = t.interval
@@ -1011,7 +1011,7 @@ class XMLWSCombiner(XMLWSBase):
                                   save_combine_ws:bool=False,
                                   save_final_ws:bool=True,
                                   import_class_code:bool=True) -> None:
-        with Timer() as t:
+        with timer() as t:
             # override path to the input channel workspaces
             if infiles is not None:
                 for channel in self.channel_config:

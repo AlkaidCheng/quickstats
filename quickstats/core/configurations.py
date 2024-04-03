@@ -76,6 +76,8 @@ def _make_copy(obj: T) -> T:
         return type(obj)((_make_copy(k),
                           _make_copy(v))
                          for k, v in obj.items())
+    elif obj == MISSING:
+        return obj
     raise ValueError(f'copying of object with type {type(obj)} is not allowed')
 
 def update_nested_dict(d: Dict, u: Dict) -> Dict:
@@ -174,7 +176,7 @@ def _asdict_inner(obj):
     elif isinstance(obj, ConfigScheme):
         return {
             _asdict_inner(key): _asdict_inner(getattr(obj, key))
-            for key in obj.components() if key in obj.__dict__
+            for key in obj.get_components(remove_dummy=True)
         }
     elif isinstance(obj, tuple) and hasattr(obj, '_fields'):
         # obj is a namedtuple.
@@ -192,8 +194,7 @@ def _asdict_inner(obj):
         return type(obj)((_asdict_inner(k),
                           _asdict_inner(v))
                          for k, v in obj.items())
-    else:
-        return copy.deepcopy(obj)
+    return _make_copy(obj)
 
 def is_mutable(obj):
     return obj.__class__.__hash__ is None
@@ -308,10 +309,16 @@ class ConfigComponent:
         return all(constraint(value) for constraint in self.constraints)
 
     def validate(self, value: Any) -> None:
-        name_str = f' "{self.name}"' if self.name else ""
+        undetermined = self.pattern is not None
+        if undetermined:
+            name_str = f' "{self.pattern}"'
+        else:
+            name_str = f' "{self.name}"' if self.name else ""
         
-        if value is MISSING and self.required:
-            raise ValueError(f'Missing value for the required config component{name_str}.')
+        if value is MISSING:
+            if self.required:
+                raise ValueError(f'Missing value for the required config component{name_str}.')
+            return None
         
         if not self.type_check(value):
             type_hint_str = get_type_hint_str(self._dtype)
@@ -327,10 +334,16 @@ class ConfigComponent:
     def get_explain_text(self, indent_level: int = 0, indent_size: int = 4, line_break: int = 100,
                          with_default:bool=True, with_description:bool=True) -> str:
         """Generates and returns help text for the configuration component."""
+        indent = " " * indent_level * indent_size
+        if self.pattern is not None:
+            name = self.pattern
+        else:
+            name = self.name or "UnnamedComponent"
         if _is_configscheme_class(self.dtype):
-            return self.dtype.get_explain_text(indent_level=indent_level,
-                                               indent_size=indent_size,
-                                               line_break=line_break)
+            scheme_text =  self.dtype.get_explain_text(indent_level=indent_level,
+                                                       indent_size=indent_size,
+                                                       line_break=line_break)
+            return f"{indent}{name}\n{scheme_text}"
         components = {
             "Type": get_type_hint_str(self.dtype),
             "Required": str(self.required)
@@ -339,19 +352,14 @@ class ConfigComponent:
             components['Default'] = str(self.get_default()) if self.has_default() else "No default"
         if with_description:
             components['Description'] = self.description or "No description provided"
-        indent = " " * indent_level * indent_size
-        if self.pattern is not None:
-            name = self.pattern
-        else:
-            name = self.name or "UnnamedComponent"
         left_margin = indent_level * indent_size + 2
         attributes_text = format_dict_to_string(components, left_margin=left_margin, line_break=line_break)
         # TODO: display level?
         return f"{indent}{name}\n{attributes_text}"
 
     def explain(self, line_break: int = 100,
-             with_default:bool=True,
-             with_description:bool=True) -> None:
+                with_default:bool=True,
+                with_description:bool=True) -> None:
         print(self.get_explain_text(line_break=line_break,
                                     with_default=with_default,
                                     with_description=with_description))
@@ -375,7 +383,7 @@ class MergeConfigAnnotationsMeta(MergeAnnotationsMeta):
         dct[_CONFIGCOMPONENTS] = None
         return super().__new__(cls, name, bases, dct)
 
-class ConfigScheme(metaclass=MergeConfigAnnotationsMeta):
+class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
 
     @property
     def name(self):
@@ -389,7 +397,9 @@ class ConfigScheme(metaclass=MergeConfigAnnotationsMeta):
             self._name = value
 
     def __init__(self, name:Optional[str]=None,
-                 required_components:Optional[List[str]]=None):
+                 required_components:Optional[List[str]]=None,
+                 verbosity:str="INFO"):
+        super().__init__(verbosity=verbosity)
         self.name = name
         self._create_components(required_components=required_components)
         self.reset_values()
@@ -420,7 +430,7 @@ class ConfigScheme(metaclass=MergeConfigAnnotationsMeta):
         return self.get_value(key)
     
     def __setitem__(self, key:str, value: Any):
-        raise RuntimeError('can not set config value: use set_value instead')
+        pass
 
     def __iter__(self):
         components = self.get_components(remove_dummy=True)
@@ -465,7 +475,11 @@ class ConfigScheme(metaclass=MergeConfigAnnotationsMeta):
         else:
             title = self.name
             all_components = self.get_components()
-        explain_text = " " * indent_level * indent_size + title + '\n'
+        # top level
+        if indent_level == 0:
+            explain_text = title + '\n'
+        else:
+            explain_text = ""
         for key, component in all_components.items():
             if (components is not None) and (key not in components):
                 continue
@@ -487,11 +501,13 @@ class ConfigScheme(metaclass=MergeConfigAnnotationsMeta):
                                     with_description=with_description))
 
     def validate(self):
-        components = self.get_components()
+        components = self.get_components(remove_dummy=True)
         for name, component in components.items():
             if not hasattr(self, name):
                 raise RuntimeError(f'config component "{name}" not initialized')
-            value = getattr(self, key)
+            value = getattr(self, name)
+            if (value is MISSING) and (component.required):
+                raise ValueError(f'missing required config component: {name}')
             if isinstance(value, ConfigScheme):
                 value.validate()
                 continue
@@ -507,12 +523,12 @@ class ConfigScheme(metaclass=MergeConfigAnnotationsMeta):
     def add_component(self, name:str, component:ConfigComponent, overwrite:bool=False):
         if not is_valid_variable_name(name):
             raise ValueError(f'invalid variable name (contains invalid characters / reserved keyword): {name}')
-        if has_component(name) and (not overwrite):
+        if self.has_component(name) and (not overwrite):
             raise ValueError(f'config component "{name}" already exist')
         component = component.copy()
         if component.name is None:
             component.name = name
-        self.__annotaions__[name] = component
+        getattr(self, _CONFIGCOMPONENTS)[name] = component
         self.reset_value(name)
 
     def has_component(self, name:str):
@@ -538,10 +554,19 @@ class ConfigScheme(metaclass=MergeConfigAnnotationsMeta):
         component.validate(ext_value)
         setattr(self, name, ext_value)
 
-    def get_value(self, name:str) -> Any:
+    def get_value(self, name:str, default:Any=MISSING) -> Any:
         if not self.has_component(name):
+            if default is not MISSING:
+                return default
             raise ValueError(f'config component "{name}" does not exist')
         return getattr(self, name)
+
+    def get(self, name:str, default:Any=MISSING) -> Any:
+        return self.get_value(name, default=default)
+
+    def keys(self):
+        components = self.get_components(remove_dummy=True)
+        return components.keys()
         
     @classmethod
     def create(cls, source:Dict, strict:bool=False) -> "ConfigScheme":
@@ -572,6 +597,7 @@ class ConfigScheme(metaclass=MergeConfigAnnotationsMeta):
                 # add the component as a new entry
                 component = matched_components[0].copy()
                 component.description = None
+                component.pattern = None
                 self.add_component(key, component)
             else:
                 component = components[key]
@@ -587,22 +613,23 @@ class ConfigScheme(metaclass=MergeConfigAnnotationsMeta):
 
     def load(self, source:Union[str, Dict], strict:bool=False):
         if isinstance(source, str):
-            self.load_file(source, strict=strict)
+            self.parse_file(source, strict=strict)
         elif isinstance(source, dict):
-            self.load_dict(source, strict=strict)
+            self.parse_dict(source, strict=strict)
         else:
             raise ValueError(f'input with type {type(source)} is not allowed')
+        self.validate()
 
-    def merge(self, other:"ConfigScheme", overwrite:bool=True, extend:bool=True) -> None:
-        if not isinstance(source, ConfigScheme):
+    def merge(self, other:"ConfigScheme", overwrite:bool=True, extend:bool=False) -> None:
+        if not isinstance(other, ConfigScheme):
             raise ValueError('only merge with another ConfigSchemeinstance is allowed')
         self_components = self.get_components()
         other_components = other.get_components()
-        for name, other_component in other_components:
+        for name, other_component in other_components.items():
             if name not in self_components:
                 if not extend:
                     continue
-                self.add_component(name, component)
+                self.add_component(name, other_component)
             else:
                 this_component = self_components[name]
                 if this_component != other_component:
@@ -668,7 +695,8 @@ class ConfigurableObject(AbstractObject, metaclass=ConfigurableObjectMeta):
             config_scheme = config_unit.scheme
             required_components = config_unit.required_components
             config = config_scheme(name=name,
-                                   required_components=required_components)
+                                   required_components=required_components,
+                                   verbosity=self.stdout.verbosity)
             configs[name] = config
         setattr(self, _CONFIGOBJECTS, configs)
 
@@ -735,7 +763,7 @@ class ConfigFile:
 
     YAML_EXT = ('.yaml', '.yml')
 
-    INCLUDE_SYNTAX = "@include"
+    INCLUDE_SYNTAX = "+include"
     
     @staticmethod
     def read(filename:str):
@@ -744,11 +772,14 @@ class ConfigFile:
         try:
             with open(filename, 'r') as file:
                 if file_extension.lower() in ConfigFile.JSON_EXT:
-                    return ConfigFile.parse_dict(json.load(file), dirname)
+                    content = json.load(file)
                 elif file_extension.lower() in ConfigFile.YAML_EXT:
-                    return ConfigFile.parse_dict(yaml.safe_load(file), dirname)
+                    content = yaml.safe_load(file)
                 else:
                     raise ValueError(f'Unsupported file extension: {file_extension}')
+                if isinstance(content, dict):
+                    content = ConfigFile.parse_dict(content, dirname)
+                return content
         except Exception as e:
             raise IOError(f'Error reading file {filename}: {e}')
 
@@ -760,12 +791,15 @@ class ConfigFile:
             dirname = os.getcwd()
         result = {}
         for key, value in source.items():
-            if key == ConfigFile.INCLUDE_SYNTAX and isinstance(value, str):
+            if key.startswith(ConfigFile.INCLUDE_SYNTAX) and isinstance(value, str):
                 includes = value if isinstance(value, list) else [value]
                 for include_path in includes:
                     path = os.path.join(dirname, include_path)
                     included_content = ConfigFile.read(path)
-                    result.update(included_content)
+                    if isinstance(included_content, dict):
+                        result.update(included_content)
+                    else:
+                        return included_content
             elif isinstance(value, dict):
                 result[key] = ConfigFile.parse_dict(value, os.path.join(dirname, os.path.dirname(key)))
             elif isinstance(value, list):

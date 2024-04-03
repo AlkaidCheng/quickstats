@@ -28,15 +28,17 @@ class MergeAnnotationsMeta(type):
             if hasattr(base, '__annotations__'):
                 for key, value in base.__annotations__.items():
                     if key in all_annotations and all_annotations[key] != value:
-                        raise TypeError(f"Overlapping annotation for '{key}' with different types detected.")
+                        continue
+                        #raise TypeError(f"Overlapping annotation for '{key}' with different types detected.")
                     all_annotations[key] = value
-
+        combined_annotations = {}
         # Merge collected annotations with the current class annotations
         annotations = dct.get('__annotations__', {})
         for key, value in all_annotations.items():
             #if key in annotations and annotations[key] != value:
             #    raise TypeError(f"Overlapping annotation for '{key}' with different types detected.")
             if key not in annotations:
-                annotations[key] = value
-        dct['__annotations__'] = annotations
+                combined_annotations[key] = value
+        combined_annotations.update(annotations)
+        dct['__annotations__'] = combined_annotations
         return super().__new__(cls, name, bases, dct)

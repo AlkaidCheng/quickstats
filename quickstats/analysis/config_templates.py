@@ -13,7 +13,7 @@ class SampleConfig(ConfigScheme):
                                                 "type are the mc campaigns and data year for mc and data samples "
                                                 "respectively")
 
-    samples : ConfigComponent(Dict[str, Dict[str, str | List[str]]], default_factory=dict,
+    samples : ConfigComponent(Dict[str, Dict[str, Union[str , List[str]]]], default_factory=dict,
                               description="A map from the sample name to the sample path in the form "
                                            "{<sample_type>: <path> or <list_of_paths>}; "
                                            "if path is given by an absolute path, the absolute path is used, "
@@ -27,7 +27,7 @@ class SampleConfig(ConfigScheme):
                                  description="A map to the list systematic names in the form "
                                              "<syst_theme>: [<syst_name>]")
 
-    systematic_samples: ConfigComponent(Dict[str, Dict[str, Dict[str, str | List[str]]]], default_factory=dict,
+    systematic_samples: ConfigComponent(Dict[str, Dict[str, Dict[str, Union[str , List[str]]]]], default_factory=dict,
                                         description="A map to the systematic sample path in the form "
                                                     "<syst_theme>: {<sample_name>: {<sample_type>: <path> or <list_or_paths>}}}; "
                                                     "if path is given by an absolute path, the absolute path is used, "
@@ -82,9 +82,9 @@ class AnalysisObservableConfig(ConfigScheme):
                            description="name of discriminant variable")
     eval_expr : ConfigComponent(Optional[str], default=None,
                                 description="expression to evaluate to the discriminant from existing input variables")
-    bin_range : ConfigComponent(List[float|int], required=True,
+    bin_range : ConfigComponent(List[Union[float, int]], required=True,
                                 description="bin range")
-    blind_range : ConfigComponent(Optional[List[float|int]], default=None,
+    blind_range : ConfigComponent(Optional[List[Union[float, int]]], default=None,
                                   description="blind range")
     n_bins : ConfigComponent(int, required=True,
                              description="number of bins")
@@ -98,7 +98,7 @@ class AnalysisTrainingDatasetSpecItemConfig(ConfigScheme):
                                 description="list of variables that should be loaded on top of the "
                                 "training variables to perform the dataset selection")
     
-    effective_weight : ConfigComponent(float|int, default=1.,
+    effective_weight : ConfigComponent(Union[float, int], default=1.,
                                        description="effective weight of the dataset with respect "
                                                    "to the inclusive data")
     
@@ -225,7 +225,7 @@ class AnalysisChannelItemCountingSignificanceConfig(ConfigScheme):
                                    '(n_boundaries + 1) categories for the given channel  if all '
                                    'categories are kept')
     
-    min_yield : ConfigComponent(Dict[str, float|int], default_factory=dict,
+    min_yield : ConfigComponent(Dict[str, Union[float, int]], default_factory=dict,
                                 description='Minimum yield of specific samples required in all score regions; '
                                 'example: "channel": {"LowPtRegion": {"counting_significance": '
                                 '{"min_yield": {"yy": 2}}}}')
@@ -266,7 +266,7 @@ class AnalysisChannelItemConfig(ConfigScheme):
                                       'example: "channel": {"LowPtRegion": {"hyperparameters": '
                                       '{"learning_rate": 0.01, "batchsize": 100}}}')
     
-    SF : ConfigComponent(Dict[str, float|int], default_factory=dict,
+    SF : ConfigComponent(Dict[str, Union[float, int]], default_factory=dict,
                          description='a dictionary that maps the scale factor applied to the weight '
                          'of a sample used in the training; example: "channel": {"LowPtRegion": {"SF": '
                          '{"ggF": 100, "VBF": 50}}}')
@@ -320,7 +320,7 @@ class SystematicEvalConfig(ConfigScheme):
     weight : ConfigComponent(Optional[str], default=None,
                              description="Branch name of the event weight in the root file")
     
-    index : ConfigComponent(str | List[str], required=True,
+    index : ConfigComponent(Union[str , List[str]], required=True,
                             description="Branch name(s) used to index an event in the root file "
                                         "(e.g. event number, run number)")
     
@@ -339,7 +339,7 @@ class SystematicEvalConfig(ConfigScheme):
     prune_significative : ConfigComponent(bool, default=True,
                                           description="Whether to prune non-significative systematics")
     
-    prune_threshold : ConfigComponent(float|int, default=0,
+    prune_threshold : ConfigComponent(Union[float, int], default=0,
                                       description="Magnitude of systematic below which should be pruned")
     
     n_toys : ConfigComponent(int, default=100,

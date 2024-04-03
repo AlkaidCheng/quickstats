@@ -3,6 +3,13 @@ from functools import cache
 import types
 from typing import Any, Callable, Dict, List, Tuple, Union, get_args, get_origin
 
+# types.UnionType requires python 3.10+
+try:
+    from types import UnionType
+    union_like_types = {Union, UnionType}
+except ImportError:
+    union_like_types = {Union}
+
 class ValidatorFactory:
     """
     A factory class for creating validators that check if objects match specified type hints.
@@ -100,7 +107,7 @@ class ValidatorFactory:
             return ValidatorFactory.create_sequence_validator(args)
         elif origin == dict:
             return ValidatorFactory.create_dict_validator(args)
-        elif origin in {Union, types.UnionType}:
+        elif origin in union_like_types:
             return ValidatorFactory.create_union_validator(args)
         elif origin == tuple:
             return ValidatorFactory.create_tuple_validator(args)
@@ -166,7 +173,7 @@ def get_type_hint_str(type_hint) -> str:
     origin = get_origin(type_hint)
     if origin:
         args = get_args(type_hint)
-        if origin in {Union, types.UnionType}:
+        if origin in union_like_types:
             # Process Union types, specifically checking for Optional by detecting NoneType
             non_none_args = [arg for arg in args if arg is not type(None)]
             args_str = " | ".join(get_type_hint_str(arg) for arg in non_none_args)

@@ -37,7 +37,7 @@ _CONFIGCOMPONENTS = '__config_components__'
 # taken from stl dataclasses.py
 _ATOMIC_TYPES = frozenset({
     # Common JSON Serializable types
-    types.NoneType,
+    type(None), #types.NoneType
     bool,
     int,
     float,
@@ -46,11 +46,11 @@ _ATOMIC_TYPES = frozenset({
     complex,
     bytes,
     # Other types that are also unaffected by deepcopy
-    types.EllipsisType,
-    types.NotImplementedType,
-    types.CodeType,
-    types.BuiltinFunctionType,
-    types.FunctionType,
+    type(...),  # types.EllipsisType
+    type(NotImplemented), # types.NotImplementedType
+    #types.CodeType,
+    #types.BuiltinFunctionType,
+    #types.FunctionType,
     type,
     range,
     property,
@@ -703,7 +703,7 @@ class ConfigurableObject(AbstractObject, metaclass=ConfigurableObjectMeta):
     def _get_configs(self):
         return getattr(self, _CONFIGOBJECTS)
 
-    def reset_config(self, names:Optional[str | List[str]]=None):
+    def reset_config(self, names:Optional[Union[str , List[str]]]=None):
         configs = self._get_configs()
         if names is None:
             names = list(configs)
@@ -715,7 +715,7 @@ class ConfigurableObject(AbstractObject, metaclass=ConfigurableObjectMeta):
             configs[name].reset_values()
 
     @semistaticmethod
-    def get_explain_text(self, names:Optional[str | List[str]]=None,
+    def get_explain_text(self, names:Optional[Union[str , List[str]]]=None,
                          line_break: int = 100,
                          with_default:bool=True,
                          with_description:bool=True) -> str:
@@ -747,7 +747,7 @@ class ConfigurableObject(AbstractObject, metaclass=ConfigurableObjectMeta):
         return explain_text
         
     @semistaticmethod
-    def explain_config(self, names:Optional[str | List[str]]=None,
+    def explain_config(self, names:Optional[Union[str, List[str]]]=None,
                        line_break: int = 100,
                        with_default:bool=True,
                        with_description:bool=True):

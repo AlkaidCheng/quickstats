@@ -265,6 +265,9 @@ class TXMLTree(ET.ElementTree):
             encoding = "us-ascii"
         enc_lower = encoding.lower()
         with ET._get_writer(file_or_filename, enc_lower) as write:
+            # python updates changed behavior
+            if isinstance(write, tuple):
+                write = write[0]
             if (xml_declaration or
                     (xml_declaration is None and
                      enc_lower not in ("utf-8", "us-ascii", "unicode"))):
@@ -274,7 +277,7 @@ class TXMLTree(ET.ElementTree):
                     import locale
                     declared_encoding = locale.getpreferredencoding()
                 write("<?xml version='1.0' encoding='%s'?>\n" % (
-                    declared_encoding,))
+                      declared_encoding,))
             else:
                 qnames, namespaces = ET._namespaces(self._root, default_namespace)
                 _serialize_xml(write, self._root, qnames, namespaces,

@@ -5,6 +5,7 @@ import copy
 import fnmatch
 import time
 import json
+import yaml
 import inspect
 import datetime
 import functools
@@ -475,4 +476,14 @@ def filter_dataframe_by_column_values(df:"pd.DataFrame", attributes:Dict):
         else:
             df = df[df[attribute] == value]
     df = df.reset_index(drop=True)
-    return df        
+    return df      
+
+class IndentDumper(yaml.Dumper):
+    def increase_indent(self, flow=False, indentless=False):
+        return super(IndentDumper, self).increase_indent(flow, False)
+
+def save_yaml(obj, filename:str, indent:int=2):
+    with open(filename, 'w') as f:
+        yaml.dump(obj, f, Dumper=IndentDumper,
+                  default_flow_style=False,
+                  sort_keys=False, indent=indent)

@@ -7,6 +7,7 @@ import numpy as np
 
 import ROOT
 import quickstats
+from .common_utils import get_cpu_count
 
 root_type_str_maps = {
     'Char_t'    : 'char',
@@ -39,7 +40,7 @@ def templated_rdf_snapshot(rdf:ROOT.RDataFrame, columns:List[str]=None):
 
 def is_corrupt(f:Union[ROOT.TFile, str]):
     if isinstance(f, str):
-        f = ROOT.TFile(f)
+        f = ROOT.TFile.Open(f)
     if f.IsZombie():
         return True
     if f.TestBit(ROOT.TFile.kRecovered):
@@ -379,3 +380,16 @@ def get_cachedir():
     if (not cachedir) or (cachedir == "/"):
         return None
     return cachedir
+
+def set_multithread(num_threads:Union[int, bool]=None):
+    if num_threads:
+        if num_threads > 1:
+            ROOT.EnableImplicitMT(num_threads)
+        else:
+            ROOT.EnableImplicitMT()
+            num_threads = get_cpu_count()
+    else:
+        num_threads = None
+        if ROOT.IsImplicitMTEnabled():
+            ROOT.DisableImplicitMT()
+    return num_threads

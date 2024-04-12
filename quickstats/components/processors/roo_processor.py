@@ -12,7 +12,7 @@ from .roo_process_config import RooProcessConfig
 from quickstats import timer, AbstractObject, PathManager
 from quickstats.interface.root import TFile, RDataFrame, RDataFrameBackend
 from quickstats.interface.xrootd import get_cachedir, set_cachedir, switch_cachedir
-from quickstats.utils.root_utils import declare_expression, close_all_root_files
+from quickstats.utils.root_utils import declare_expression, close_all_root_files, set_multithread
 from quickstats.utils.path_utils import is_remote_path
 from quickstats.utils.common_utils import get_cpu_count
 
@@ -44,7 +44,6 @@ class RooProcessor(AbstractObject):
         self.external_variables = {}
         self.default_treename = None
         self.use_template = use_template
-        self.multithread = multithread
         if backend is None:
             self.backend = RDataFrameBackend.DEFAULT
         else:
@@ -54,20 +53,21 @@ class RooProcessor(AbstractObject):
                                      cachedir=get_cachedir())
         
         self.load_buildin_functions()
-        
-        if multithread:            
-            if multithread > 1:
-                ROOT.EnableImplicitMT(multithread)
-                num_thread = multithread
-            else:
-                ROOT.EnableImplicitMT()
-                num_thread = get_cpu_count()
-            self.stdout.info(f'Enabled multithreading with {num_thread} threads.')
-        elif ROOT.IsImplicitMTEnabled():
-            ROOT.DisableImplicitMT()
+
+        self.set_multithread(multithread)
         
         if config_source is not None:
             self.load_config(config_source)
+
+    def set_multithread(self, num_threads:Optional[int]=None):
+        if num_threads is None:
+            num_threads = self.multithread
+        num_threads = set_multithread(num_threads)
+        if num_threads is None:
+            self.stdout.info("Disabled multithreading.")
+        else:
+            self.stdout.info(f"Enabled multithreading with {num_threads} threads.")
+        self.multithread = num_threads
             
     def set_cache(self, cache:bool=True):
         self.cache = cache

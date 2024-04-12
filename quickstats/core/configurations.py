@@ -18,7 +18,7 @@ from .type_validation import get_type_validator, get_type_hint_str
 from quickstats.utils.string_utils import format_dict_to_string
 
 
-__all__ = ['as_dict', 'ConfigComponent', 'ConfigScheme', 'ConfigFile', 'ConfigurableObject', 'ConfigUnit']
+__all__ = ['ConfigComponent', 'ConfigScheme', 'ConfigFile', 'ConfigurableObject', 'ConfigUnit']
 
 
 class MISSING_TYPE:

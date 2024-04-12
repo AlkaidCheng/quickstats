@@ -3,6 +3,8 @@ from functools import partial
 import time
 import importlib
 
+__all__ = ["semistaticmethod", "cls_method_timer", "timer"]
+
 class semistaticmethod(object):
     """
     Descriptor to allow a staticmethod inside a class to use 'self' when called from an instance.
@@ -110,7 +112,8 @@ class timer:
         Returns:
             timer: The timer instance itself.
         """
-        self.start = time.time()
+        self.start_real = time.time()
+        self.start_cpu = time.process_time()
         return self
 
     def __exit__(self, *args):
@@ -123,5 +126,8 @@ class timer:
         Returns:
             None
         """
-        self.end = time.time()
-        self.interval = self.end - self.start
+        self.end_cpu = time.process_time()
+        self.end_real = time.time()
+        self.interval = self.end_real - self.start_real
+        self.real_time_elapsed = self.interval
+        self.cpu_time_elapsed = self.end_cpu - self.start_cpu

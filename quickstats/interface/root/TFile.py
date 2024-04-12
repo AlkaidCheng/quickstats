@@ -29,6 +29,28 @@ class TFile(TObject):
     def is_corrupt(f:Union["ROOT.TFile", str]):
         return is_corrupt(f)
 
+    @staticmethod
+    def _deduce_treename(source:Union["ROOT.TFile", str]):
+        import ROOT
+        if isinstance(source, str):
+            source = ROOT.TFile.Open(source)
+        keys = [key.GetName() for key in source.GetListOfKeys()]
+        objs = [source.Get(key) for key in keys]
+        trees = [obj for obj in objs if isinstance(obj, ROOT.TTree)]
+        if not trees:
+            raise RuntimeError('no tree found in the root file')
+        elif len(trees) == 1:
+            return trees[0].GetName()
+        event_trees = [tree for tree in trees if tree.GetEntriesFast() > 1]
+        event_treenames = [tree.GetName() for tree in event_trees]
+        if not event_trees:
+            raise RuntimeError('no tree found with entries > 1')
+        elif len(event_trees) > 1:
+            raise RuntimeError('found multiple trees with entries > 1 : {names}'.format(
+                names=", ".join(event_treenames)))
+        return event_treenames[0]
+                               
+
     @semistaticmethod
     def _is_valid_filename(self, filename:str):
         return self.FILE_PATTERN.match(filename) is not None

@@ -198,25 +198,24 @@ class RooProcessor(AbstractObject):
     def load_rdataframe(self,
                         filenames:Union[List[str], str],
                         treename:Optional[str]=None):
-        
-        if treename is None:
-            treename = self.default_treename
-            
-        if treename is None:
-            raise RuntimeError("treename is undefined")
             
         filenames = self.list_files(filenames, resolve_cache=True)
-        
         if not filenames:
-            self.stdout.info('No files to be processed. Skipped.')
+            self.stdout.info('No files to be processed. Skipping.')
             return None
-            
+
         has_remote_file = self._has_remote_files(filenames)
         # copy remote files to local storage
         if has_remote_file and self.remote_file_options['localize']:
             remote_files = [filename for filename in filenames if is_remote_path(filename)]
             self._fetch_remote_files(remote_files)
             filenames = self.list_files(filenames, resolve_cache=True)
+
+        if treename is None:
+            treename = self.default_treename
+        if treename is None:
+            treename = TFile._deduce_treename(filenames[0])
+            self.stdout.info(f"Using deduced treename: {treename}")
 
         if len(filenames) == 1:
             self.stdout.info(f'Processing file "{filenames[0]}".')

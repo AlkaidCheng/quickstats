@@ -7,6 +7,7 @@ import numpy as np
 
 import ROOT
 
+from quickstats import root_version
 from .string_utils import remove_whitespace, split_str
 
 def copy_attributes(source:"ROOT.RooAbsArg", target:"ROOT.RooAbsArg"):
@@ -384,17 +385,26 @@ def get_gaus_response_variations(nuis:ROOT.RooRealVar, client:ROOT.RooAddition):
     value = round(magnitude * beta, 8)
     return {"nominal": nominal, "low": value, "high": value, "type": "gaus"}
 
-def get_logn_response_variations(nuis:ROOT.RooRealVar, client:ROOT.RooFormulaVar):
+def _get_formula_str(formula_var:"ROOT.RooFormulaVar"):
+    if root_version > (6, 26, 0):
+        return formula_var.expression()
+    return formula_var.formula().formulaString()
+
+def _get_formula_dependents(formula_var:"ROOT.RooFormulaVar"):
+    if root_version > (6, 26, 0):
+        return formula_var.dependents()
+    return formula_var.formula().actualDependents()
+
+def get_logn_response_variations(nuis:"ROOT.RooRealVar", client:"ROOT.RooFormulaVar"):
     result = {"nominal": None, "low": None, "high": None, "type": None}
     if not isinstance(client, ROOT.RooFormulaVar):
         raise ValueError("lognormal response function must be an instance of RooFormulaVar")    
     nuis_name = nuis.GetName()
-    formula = client.formula()
-    formula_str = formula.formulaString()
+    formula_str = _get_formula_str(client)
     formula_str = remove_whitespace(formula_str)
     if not formula_str.startswith("exp("):
         return result
-    dependents = formula.actualDependents()
+    dependents = _get_formula_dependents(client)
     if dependents.size() != 2:
         return result
     beta_term, nuis_term, resp_term = None, None, None
@@ -406,10 +416,10 @@ def get_logn_response_variations(nuis:ROOT.RooRealVar, client:ROOT.RooFormulaVar
     if any(term is None for term in [beta_term, nuis_term, resp_term]):
         return result
     beta = beta_term.getVal()
-    resp_formula_str = resp_term.formula().formulaString()
+    resp_formula_str = _get_formula_str(resp_term)
     resp_formula_str = remove_whitespace(resp_formula_str)
     if resp_formula_str == "log(1+x[0]/x[1])":
-        resp_dependents = resp_term.formula().actualDependents()
+        resp_dependents = _get_formula_dependents(resp_term)
         magnitude = resp_dependents[0].getVal()
         value = round(magnitude * beta, 8)
         nominal = resp_dependents[1].getVal()

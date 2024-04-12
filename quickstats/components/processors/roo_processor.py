@@ -251,3 +251,14 @@ class RooProcessor(AbstractObject):
         if rdf is None:
             raise RuntimeError('RDataFrame instance not initialized')
         return RDataFrame._awkward_array(rdf, columns=columns)
+
+    def display(self, columns:Union[str, List[str]]="",
+                n_rows:int=5, n_max_collection_elements:int=10,
+                lazy:bool=False):
+        if not self.rdf:
+            raise RuntimeError("RDataFrame instance not initialized")
+        result = self.rdf.Display(columns, n_rows, n_max_collection_elements)
+        if not lazy:
+            result.Print()
+            return None
+        return result

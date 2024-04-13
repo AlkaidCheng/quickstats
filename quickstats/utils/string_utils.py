@@ -90,12 +90,7 @@ def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = 
     items = [cast(item) if item else empty_value for item in items]
 
     return items
-
-def split_str_excl_paranthesis(s: str, sep: str = ",", strip: bool = True, remove_empty: bool = False) -> List:
-    regex = re.compile(sep + r'\s*(?![^()]*\))')
     
-
-
 whitespace_trans = str.maketrans('', '', " \t\r\n\v")
 newline_trans = str.maketrans('', '', "\r\n")
 

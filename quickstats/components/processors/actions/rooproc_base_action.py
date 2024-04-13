@@ -20,6 +20,8 @@ class RooProcBaseAction(object):
 
     @staticmethod
     def has_global_var(text:str):
+        if not isinstance(text, str):
+            text = str(text)
         return re.search(r"\${(\w+)}", text) is not None
     
     def get_formatted_parameters(self, global_vars:Optional[Dict]=None):
@@ -101,3 +103,9 @@ class RooProcBaseAction(object):
             missing_argnames = list(set(argnames) - set(kwargs))
             raise ValueError(f'missing keyword argument(s) for the action "{cls.NAME}": '
                              f'{", ".join(missing_argnames)}')
+
+    def get_referenced_columns(self, global_vars:Optional[Dict]=None):
+        return []
+
+    def get_defined_columns(self, global_vars:Optional[Dict]=None):
+        return []

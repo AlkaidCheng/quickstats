@@ -6,6 +6,8 @@ import string
 
 import numpy as np
 
+from .common_utils import remove_duplicates
+
 def split_lines(s: str, comment_string: Optional[str] = "#", remove_blank: bool = True,
                 with_line_number: bool = False, keepends: bool = False):
     """
@@ -369,3 +371,23 @@ def str_to_bool(s:str) -> bool:
         return False
     else:
         raise ValueError(f"Invalid literal for boolean: '{s}'")
+
+def extract_variable_names(expression:str)->List[str]:
+    """
+    Extracts variable names from a C++ expression.
+
+    Parameters:
+    expression (str): A string containing a C++ expression.
+
+    Returns:
+    list: A list of unique variable names found in the expression.
+    """
+    # Matche potential variable names which are not directly followed by a '(' which would indicate a 
+    # function call. Use negative lookaheads and positive lookbehinds to refine the match.
+    pattern = r'\b[a-zA-Z_]\w*\b(?!\()'
+
+    matches = re.findall(pattern, expression)
+    
+    unique_matches = remove_duplicates(matches)
+    
+    return unique_matches

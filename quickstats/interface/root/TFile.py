@@ -11,6 +11,7 @@ from quickstats.utils.path_utils import (resolve_paths, is_remote_path, remote_g
                                          local_file_exist, split_url)
 from quickstats.utils.root_utils import is_corrupt
 from quickstats.utils.common_utils import in_notebook
+from quickstats.utils.sys_utils import bytes_to_readable
 from quickstats.interface.xrootd import get_cachedir
 from .TObject import TObject
 
@@ -29,8 +30,19 @@ class TFile(TObject):
     def is_corrupt(f:Union["ROOT.TFile", str]):
         return is_corrupt(f)
 
-    @staticmethod
-    def _deduce_treename(source:Union["ROOT.TFile", str]):
+    @semistaticmethod
+    def _get_all_treenames(self, source:Union["ROOT.TFile", str]):
+        import ROOT
+        if isinstance(source, str):
+            source = ROOT.TFile.Open(source)
+        keys = [key.GetName() for key in source.GetListOfKeys()]
+        objs = [source.Get(key) for key in keys]
+        trees = [obj for obj in objs if isinstance(obj, ROOT.TTree)]
+        treenames = [tree.GetName() for tree in trees]
+        return treenames
+
+    @semistaticmethod
+    def _get_main_treename(self, source:Union["ROOT.TFile", str]):
         import ROOT
         if isinstance(source, str):
             source = ROOT.TFile.Open(source)
@@ -41,14 +53,14 @@ class TFile(TObject):
             raise RuntimeError('no tree found in the root file')
         elif len(trees) == 1:
             return trees[0].GetName()
-        event_trees = [tree for tree in trees if tree.GetEntriesFast() > 1]
-        event_treenames = [tree.GetName() for tree in event_trees]
-        if not event_trees:
+        main_trees = [tree for tree in trees if tree.GetEntriesFast() > 1]
+        main_treenames = [tree.GetName() for tree in main_trees]
+        if not main_trees:
             raise RuntimeError('no tree found with entries > 1')
-        elif len(event_trees) > 1:
+        elif len(main_trees) > 1:
             raise RuntimeError('found multiple trees with entries > 1 : {names}'.format(
-                names=", ".join(event_treenames)))
-        return event_treenames[0]
+                names=", ".join(main_treenames)))
+        return main_treenames[0]
                                
 
     @semistaticmethod
@@ -205,6 +217,34 @@ class TFile(TObject):
             return None
         return tree
 
+    def get_tree_compression_summary(self, treename:Optional[str]=None):
+        file = self.obj
+        if treename is None:
+            treename = self._deduce_treename(file)
+        tree = file.Get(treename)
+        total_bytes = tree.GetTotBytes()
+        zip_bytes = tree.GetZipBytes()
+        summary = {
+            'total_bytes': total_bytes,
+            'total_bytes_s': bytes_to_readable(total_bytes),
+            'zip_bytes': zip_bytes,
+            'zip_bytes_s': bytes_to_readable(zip_bytes),
+            'comp_factor': total_bytes / zip_bytes
+        }
+        return summary
+
+    def get_compression_summary(self, treenames:Optional[List[str]]=None):
+        file = self.obj
+        comp_setting = file.GetCompressionSettings()
+        summary = {}
+        summary["comp_setting"] = comp_setting
+        summary["trees"] = {}
+        if treenames is None:
+            treenames = self._get_all_treenames(file)
+        for treename in treenames:
+            summary["trees"][treename] = self.get_tree_compression_summary(treename)
+        return summary
+        
     @semistaticmethod
     def fetch_remote_files(self, paths:Union[str, List[str]],
                           cache:bool=True,
@@ -236,6 +276,9 @@ class TFile(TObject):
             self.stdout.info(f'Fetching remote file(s):\n' + '\n'.join(src))
             self.stdout.info(f'Destination(s):\n' + '\n'.join(dst))
         copy_files(src, dst, force=not cache, **kwargs)
+
+    def get(self, key:str):
+        return self.obj.Get(key)
 
     def close(self):
         self.obj.Close()

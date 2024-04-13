@@ -10,7 +10,7 @@ import ROOT
 from quickstats import semistaticmethod
 from quickstats.parsers import ParamParser
 from quickstats.concurrent import ParameterisedRunner
-from quickstats.utils.common_utils import batch_makedirs, save_as_json
+from quickstats.utils.common_utils import batch_makedirs, save_json
 from quickstats.components import Likelihood
 
 class ParameterisedLikelihood(ParameterisedRunner):
@@ -235,4 +235,4 @@ class ParameterisedLikelihood(ParameterisedRunner):
         outdir  = self.attributes['outdir']
         outname = self.attributes['outname'].format(poi_names="_".join(poi_names))
         outpath = os.path.join(outdir, outname.format(poi_name=poi_name))
-        save_as_json(data, outpath)
+        save_json(data, outpath)

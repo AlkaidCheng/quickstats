@@ -7,7 +7,7 @@ from itertools import repeat
 from quickstats import semistaticmethod
 from quickstats.parsers import ParamParser
 from quickstats.concurrent import ParameterisedRunner
-from quickstats.utils.common_utils import batch_makedirs, json_load, combine_dict, save_as_json
+from quickstats.utils.common_utils import batch_makedirs, json_load, combine_dict, save_json
 from quickstats.components import AsymptoticCLs
 
 class ParameterisedAsymptoticCLs(ParameterisedRunner):
@@ -117,4 +117,4 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
         
         if outname is not None:
             outpath = os.path.join(outdir, outname)
-            save_as_json(final_result, outpath)
+            save_json(final_result, outpath)

@@ -393,3 +393,31 @@ def set_multithread(num_threads:Union[int, bool]=None):
         if ROOT.IsImplicitMTEnabled():
             ROOT.DisableImplicitMT()
     return num_threads
+
+def get_tree_perf_stats(tree):
+    # https://eguiraud.web.cern.ch/eguiraud/decks/root_io_perf_tooling/#/6
+    ps = ROOT.TTreePerfStats("ioperf", tree)
+    for i in range(tree.GetEntriesFast()):
+        tree.GetEntry(i)
+    ps.Print() # or ps.GetXXX(), or ps.Draw()
+
+def print_tree_clusters(tree):
+    tree.Print("clusters")
+
+def set_task_per_worker_hint(m:int):
+    ROOT.TTreeProcessorMT.SetTasksPerWorkerHint(m)
+
+def get_task_per_worker_hint():
+    return ROOT.TTreeProcessorMT.GetTasksPerWorkerHint()
+
+def get_opt_flag():
+    return ROOT.gSystem.GetFlagsOpt()
+
+def get_misc_summary():
+    summary = {
+        'opt_flag': get_opt_flag(),
+        'multithread': ROOT.IsImplicitMTEnabled(),
+        'task_per_worker_hint': get_task_per_worker_hint(),
+        'cachedir': get_cachedir()
+    }
+    return summary

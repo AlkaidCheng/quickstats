@@ -343,3 +343,29 @@ def format_dict_to_string(dictionary: Dict[str, str], separator: str = " : ",
         formatted_lines.append(line)
 
     return "\n".join(formatted_lines) + "\n"
+
+
+def str_to_bool(s:str) -> bool:
+    """
+    Convert a string into a boolean value.
+    
+    Parameters:
+    s (str): The string to convert.
+
+    Returns:
+    bool: The boolean value of the string.
+
+    Raises:
+    ValueError: If the string does not represent a boolean value.
+    """
+    s = s.strip().lower()
+
+    true_values = {'true', '1'}
+    false_values = {'false', '0'}
+
+    if s in true_values:
+        return True
+    elif s in false_values:
+        return False
+    else:
+        raise ValueError(f"Invalid literal for boolean: '{s}'")

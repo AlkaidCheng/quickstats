@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Optional, Dict
 import re
 
 from .rooproc_hybrid_action import RooProcHybridAction

@@ -156,7 +156,7 @@ class UpperLimit1DPlot(AbstractPlot):
                                         zorder=1.1, label=self.labels['expected'])
             if add_text:
                 ax.text(text_pos['expected'], i + 0.5, f"{{:.{sig_fig}f}}".format(expected_limit),
-                        transform=transform, **text_styles
+                        transform=transform, **text_styles)
             # draw third
             if draw_third_column:
                 third_limit = df['third']
@@ -222,6 +222,5 @@ class UpperLimit1DPlot(AbstractPlot):
         # border for the legend
         border_leg = patches.Rectangle( (0, 0), 1, 1, facecolor='none', edgecolor='black', linewidth=1)
         self.add_legend_decoration(border_leg, targets=["one_sigma", "two_sigma", "curve"])
-        handles, labels = self.get_legend_handles_labels()
-        ax.legend(handles, labels, **self.styles['legend'])
+        self.draw_legend(ax)
         return ax

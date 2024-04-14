@@ -458,6 +458,6 @@ class UpperLimit2DPlot(AbstractPlot):
 
         indices = sorted(self.legend_data_ext.keys())
         handles, labels = self.get_legend_handles_labels(idx=indices)
-        ax.legend(handles, labels, **self.styles['legend'])
+        self.draw_legend(ax, handles, labels)
 
         return ax

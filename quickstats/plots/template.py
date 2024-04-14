@@ -8,14 +8,16 @@ import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.transforms as transforms
 from matplotlib.patches import Rectangle, Polygon
-from matplotlib.collections import PolyCollection
+from matplotlib.collections import (PolyCollection, LineCollection, PathCollection)
 from matplotlib.lines import Line2D
 from matplotlib.ticker import (MultipleLocator, FormatStrFormatter,
                                AutoMinorLocator, ScalarFormatter,
                                Locator, Formatter, AutoLocator,
                                LogFormatter, LogFormatterSciNotation,
                                MaxNLocator)
-
+from matplotlib.legend_handler import (HandlerLine2D,
+                                       HandlerLineCollection,
+                                       HandlerPathCollection)
 from quickstats.utils.common_utils import combine_dict
 from quickstats import DescriptiveEnum
 
@@ -67,6 +69,26 @@ class LogNumericFormatter(LogFormatterSciNotation):
         result = super().__call__(x, pos)
         #result = result.replace('10^{1}', '10').replace('10^{0}', '1')
         return result
+        
+class CustomHandlerLineCollection(HandlerLineCollection):
+    def create_artists(self, legend, orig_handle, xdescent, ydescent, width, height, fontsize, trans):
+        artists = super().create_artists(legend, orig_handle, xdescent, ydescent, width, height, fontsize, trans)
+        # Adjust line height to center in legend
+        for artist in artists:
+            artist.set_ydata([height / 2.0, height / 2.0])
+        return artists
+
+class CustomHandlerPathCollection(HandlerPathCollection):
+    def create_artists(self, legend, orig_handle, xdescent, ydescent, width, height, fontsize, trans):
+        artists = super().create_artists(legend, orig_handle, xdescent, ydescent, width, height, fontsize, trans)
+        # Modify the path collection offsets to center the markers in the legend
+        for artist in artists:
+            offsets = np.array([[width / 2.0, height / 2.0]])
+            artist.set_offsets(offsets)
+        return artists
+
+CUSTOM_HANDLER_MAP = {LineCollection: CustomHandlerLineCollection(),
+                      PathCollection: CustomHandlerPathCollection()}
 
 TEMPLATE_STYLES = {
     'default': {

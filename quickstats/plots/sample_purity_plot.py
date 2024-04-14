@@ -120,10 +120,13 @@ class SamplePurityPlot(AbstractPlot):
                         continue
                     ax.text(x, y, to_string(c, precision), ha='center', va='center',
                             color=text_color)
-        legend_styles = combine_dict(self.styles['legend'])
-        if ('ncol' in legend_styles) and (legend_styles['ncol'] == 'auto'):
-            legend_styles['ncol'] = len(categories)
-        ax.legend(**legend_styles)
+        if (('ncol' in self.styles['legend']) and
+            (self.styles['legend']['ncol'] == 'auto')):
+            legend_styles = {"ncol": len(categories)}
+        else:
+            legend_styles = {}
+        
+        self.draw_legend(ax, **legend_styles)
         
         return ax
     

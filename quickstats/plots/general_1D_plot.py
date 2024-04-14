@@ -167,8 +167,7 @@ class General1DPlot(AbstractPlot):
             raise ValueError("invalid data format")
             
         self.legend_order = legend_order
-        handles, labels = self.get_legend_handles_labels()
-        ax.legend(handles, labels, **self.styles['legend'])
+        self.draw_legend(ax)
         
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)

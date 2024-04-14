@@ -264,7 +264,7 @@ class BidirectionalBarChart(AbstractPlot):
             secondary_styles['color'] = 'k'
             target_handles = [lines.Line2D([0], [0], **primary_styles),
                               lines.Line2D([0], [0], **secondary_styles)]
-            ax.legend(target_handles, target_labels, **self.styles['legend'])
+            self.draw_legend(ax, handles=target_handles, labels=target_labels)
             ax.add_artist(legend_updown)
         """
         # legend for targets

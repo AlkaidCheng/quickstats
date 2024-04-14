@@ -100,11 +100,12 @@ class General2DPlot(AbstractPlot):
              
             if draw_clabel:
                 ax.clabel(handle, **self.styles['clabel'])
+                
         if draw_contourf:
             handle = ax.contourf(X, Y, Z, levels=contour_levels, **self.styles['contourf'])
+            
         if draw_scatter:
             handle = ax.scatter(x, y, **self.styles['scatter'])
-            ax.legend(**self.styles['legend'])
              
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
                                   title=title)

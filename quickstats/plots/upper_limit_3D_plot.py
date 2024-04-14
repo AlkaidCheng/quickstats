@@ -291,7 +291,7 @@ class UpperLimit3DPlot(AbstractPlot):
             handles_sec, labels_sec = self.get_legend_handles_labels(sec=True)
             handles = handles + handles_sec
             labels  = labels + labels_sec
-        ax.legend(handles, labels, **self.styles['legend'])
+        self.draw_legend(ax, handles, labels)
 
         return ax
 

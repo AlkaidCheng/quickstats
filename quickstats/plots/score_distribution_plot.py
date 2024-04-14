@@ -117,7 +117,7 @@ class ScoreDistributionPlot(AbstractPlot):
         handles, labels = ax.get_legend_handles_labels()
         new_handles = [Line2D([], [], c=h.get_edgecolor(), linestyle=h.get_linestyle(),
                               **self.styles['legend_Line2D']) if isinstance(h, Polygon) else h for h in handles]
-        ax.legend(handles=new_handles, labels=labels, **self.styles['legend'])
+        self.draw_legend(ax, handles=new_handles, labels=labels)
         if boundaries is not None:
             for boundary in boundaries:
                 ax.axvline(x=boundary, **self.config["boundary_style"])
@@ -157,7 +157,7 @@ def score_distribution_plot(dfs:Dict[str, pd.DataFrame], hist_options:Dict[str, 
     handles, labels = ax.get_legend_handles_labels()
     new_handles = [Line2D([], [], c=h.get_edgecolor(), linestyle=h.get_linestyle(), **styles['legend_Line2D'])
                    if isinstance(h, Polygon) else h for h in handles]
-    ax.legend(handles=new_handles, labels=labels, **styles['legend'])
+    self.draw_legend(ax, new_handles, labels)
     if boundaries is not None:
         for boundary in boundaries:
             ax.axvline(x=boundary, ymin=0, ymax=0.5, linestyle='--', color='k')

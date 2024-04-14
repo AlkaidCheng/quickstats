@@ -594,7 +594,7 @@ class VariableDistributionPlot(AbstractPlot):
             if not box_legend_handle:
                 handles = remake_handles(handles, polygon_to_line=True,
                                          line2d_styles=self.styles['legend_Line2D'])
-            ax.legend(handles=handles, labels=labels, **self.styles['legend'])
+            self.draw_legend(ax, handles=handles, labels=labels)
         
         if comparison_options is not None:
             components = comparison_options.pop('components')

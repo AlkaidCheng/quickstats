@@ -10,7 +10,8 @@ from quickstats.plots import get_color_cycle, get_cmap
 from quickstats.plots.color_schemes import QUICKSTATS_PALETTES
 from quickstats.plots.template import (single_frame, parse_styles, format_axis_ticks,
                                        parse_analysis_label_options, centralize_axis,
-                                       create_transform, draw_multiline_text)
+                                       create_transform, draw_multiline_text,
+                                       CUSTOM_HANDLER_MAP)
 from quickstats.utils.common_utils import combine_dict, insert_periodic_substr
 from quickstats.maths.statistics import bin_center_to_bin_edge, get_hist_comparison_data
 from quickstats.maths.statistics import HistComparisonMode
@@ -389,3 +390,15 @@ class AbstractPlot(AbstractObject):
                 error_handle = ax.errorbar(**data, **error_styles)
         handles = tuple([h for h in [handle, error_handle] if h is not None])
         return handles
+
+    def draw_legend(self, ax, handles=None, labels=None,
+                    handler_map=None, **kwargs):
+        if (handles is None) and labels is None:
+            handles, labels = self.get_legend_handles_labels()
+        if handler_map is not None:
+            handler_map = {**CUSTOM_HANDLER_MAP, **handler_map}
+        else:
+            handler_map = CUSTOM_HANDLER_MAP
+        styles = {**self.styles['legend'], **kwargs}
+        styles['handler_map'] = handler_map
+        ax.legend(handles, labels, **styles)

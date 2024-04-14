@@ -127,6 +127,10 @@ class UpperLimit1DPlot(AbstractPlot):
         if draw_third_column:
             text_pos = {'observed': 0.725, 'expected': 0.825, 'third': 0.925}
 
+        bak_verticalalignment = self.styles['text']['verticalalignment']
+        bak_horizontalalignment = self.styles['text']['horizontalalignment']
+        self.styles['text']['verticalalignment'] = 'center'
+        self.styles['text']['horizontalalignment'] = 'center'
         for i, category in enumerate(self.category_df):
             df = self.category_df[category]
             # draw observed
@@ -221,6 +225,8 @@ class UpperLimit1DPlot(AbstractPlot):
             ax.text(text_pos['expected'], n_category + 0.3, 'Exp.',
                     transform=transform,
                     **self.styles['text'])
+        self.styles['text']['verticalalignment'] = bak_verticalalignment
+        self.styles['text']['horizontalalignment'] = bak_horizontalalignment
         if self.curve_data is not None:
             self.draw_curve(ax, self.curve_data)
         if xlabel is not None:

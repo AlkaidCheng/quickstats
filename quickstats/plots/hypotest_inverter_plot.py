@@ -22,7 +22,7 @@ class HypoTestInverterPlot(AbstractPlot):
     
     COLOR_PALLETE = {
         '2sigma': '#FDC536',
-        '1sigma': '#4AD9D9',F
+        '1sigma': '#4AD9D9',
         'CLs': 'r',
         'CLb': 'k',
         'CLsplusb': 'b'

@@ -9,12 +9,26 @@ from .builtin_methods import BUILTIN_METHODS
 from .actions import *
 from .roo_process_config import RooProcessConfig
 
-from quickstats import timer, AbstractObject, PathManager
+from quickstats import timer, AbstractObject, PathManager, GeneralEnum
 from quickstats.interface.root import TFile, RDataFrame, RDataFrameBackend
 from quickstats.interface.xrootd import get_cachedir, set_cachedir, switch_cachedir
 from quickstats.utils.root_utils import declare_expression, close_all_root_files, set_multithread
 from quickstats.utils.path_utils import is_remote_path
 from quickstats.utils.common_utils import get_cpu_count
+
+class RDFVerbosity(GeneralEnum):
+    UNSET   = (0, 'kUnset')
+    FATAL   = (1, 'kFatal')
+    ERROR   = (2, 'kError')
+    WARNING = (3, 'kWarning')
+    INFO    = (4, 'kInfo')
+    DEBUG   = (5, 'kDebug')
+
+    def __new__(cls, value:int, key:str):
+        obj = object.__new__(cls)
+        obj._value_ = value
+        obj.key = key
+        return obj
 
 class RooProcessor(AbstractObject):
 
@@ -44,6 +58,7 @@ class RooProcessor(AbstractObject):
         self.external_variables = {}
         self.default_treename = None
         self.use_template = use_template
+        self.rdf_verbosity = None
         if backend is None:
             self.backend = RDataFrameBackend.DEFAULT
         else:
@@ -156,7 +171,9 @@ class RooProcessor(AbstractObject):
             raise RuntimeError("action tree not initialized")
         node = self.action_tree.get_next(consider_child=consider_child)
         if node is not None:
-            self.stdout.debug(f'Executing node "{node.name}" defined at line {node.data["start_line_number"]}')
+            source = node.try_get_data("source", None)
+            self.stdout.debug(f'Executing node "{node.name}" defined at line {node.data["start_line_number"]}'
+                             f' (source {source})')
             action = node.action
             return_code = self.run_action(action)
             if return_code == RooProcReturnCode.NORMAL:
@@ -195,7 +212,7 @@ class RooProcessor(AbstractObject):
                                  cachedir=opts['cachedir'],
                                  **copy_options)
         
-    def load_rdataframe(self,
+    def load_rdf(self,
                         filenames:Union[List[str], str],
                         treename:Optional[str]=None):
             
@@ -214,7 +231,7 @@ class RooProcessor(AbstractObject):
         if treename is None:
             treename = self.default_treename
         if treename is None:
-            treename = TFile._deduce_treename(filenames[0])
+            treename = TFile._get_main_treename(filenames[0])
             self.stdout.info(f"Using deduced treename: {treename}")
 
         if len(filenames) == 1:
@@ -235,30 +252,48 @@ class RooProcessor(AbstractObject):
         self.sanity_check()
         with timer() as t:
             if filenames is not None:
-                self.load_rdataframe(filenames)
+                self.load_rdf(filenames)
             self.action_tree.reset()
             self.run_all_actions()
             self.shallow_cleanup()
         self.stdout.info(f"Task finished. Total time taken: {t.interval:.3f} s.")
         return self
-        
-    def awkward_array(self, frame:Optional[str]=None,
-                       columns:Optional[List[str]]=None):
-        if frame is None:
-            rdf = self.rdf
-        else:
-            rdf = self.rdf_frames.get(frame, None)
+
+    def get_rdf(self, frame:Optional[str]=None):
+        rdf = self.rdf if frame is None else self.rdf_frames.get(frame, None)
         if rdf is None:
             raise RuntimeError('RDataFrame instance not initialized')
+        return rdf
+        
+    def awkward_array(self, frame:Optional[str]=None,
+                      columns:Optional[List[str]]=None):
+        rdf = self.get_rdf(frame)
         return RDataFrame._awkward_array(rdf, columns=columns)
 
-    def display(self, columns:Union[str, List[str]]="",
+    def display(self, frame:Optional[str]=None,
+                columns:Union[str, List[str]]="",
                 n_rows:int=5, n_max_collection_elements:int=10,
                 lazy:bool=False):
-        if not self.rdf:
-            raise RuntimeError("RDataFrame instance not initialized")
+        rdf = self.get_rdf(frame)
         result = self.rdf.Display(columns, n_rows, n_max_collection_elements)
         if not lazy:
             result.Print()
             return None
         return result
+
+    def save_graph(self, frame:Optional[str]=None,
+                   filename:Optional[str]=None):
+        rdf = self.get_rdf(frame)
+        if filename:
+            ROOT.RDF.SaveGraph(rdf, filename)
+        else:
+            ROOT.RDF.SaveGraph(rdf)
+
+    def set_rdf_verbosity(self, verbosity:str='INFO'):
+        if isinstance(verbosity, str):
+            verbosity = RDFVerbosity.parse(verbosity)
+            loglevel = getattr(ROOT.Experimental.ELogLevel, verbosity.key)
+        else:
+            loglevel = verbosity
+        verb = ROOT.Experimental.RLogScopedVerbosity(ROOT.Detail.RDF.RDFLogChannel(), loglevel)
+        self.rdf_verbosity = verb

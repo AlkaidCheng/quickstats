@@ -393,7 +393,7 @@ class AbstractPlot(AbstractObject):
 
     def draw_legend(self, ax, handles=None, labels=None,
                     handler_map=None, **kwargs):
-        if (handles is None) and labels is None:
+        if (handles is None) and (labels is None):
             handles, labels = self.get_legend_handles_labels()
         if handler_map is not None:
             handler_map = {**CUSTOM_HANDLER_MAP, **handler_map}

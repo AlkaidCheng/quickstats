@@ -6,8 +6,6 @@ import string
 
 import numpy as np
 
-from .common_utils import remove_duplicates
-
 def split_lines(s: str, comment_string: Optional[str] = "#", remove_blank: bool = True,
                 with_line_number: bool = False, keepends: bool = False):
     """
@@ -387,7 +385,8 @@ def extract_variable_names(expression:str)->List[str]:
     pattern = r'\b[a-zA-Z_]\w*\b(?!\()'
 
     matches = re.findall(pattern, expression)
-    
+
+    from .common_utils import remove_duplicates
     unique_matches = remove_duplicates(matches)
     
     return unique_matches

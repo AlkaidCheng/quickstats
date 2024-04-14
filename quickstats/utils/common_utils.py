@@ -13,8 +13,6 @@ import collections.abc
 
 import numpy as np
 
-from .string_utils import split_str, parse_as_dict
-
 class disable_cout:    
     def __enter__(self):
         import cppyy
@@ -427,6 +425,7 @@ def filter_dataframe_by_index_values(df, index_values:Union[Tuple[List], List],
     return df
 
 def parse_config_dict(expr:Optional[Union[str, Dict]]=None):
+    from .string_utils import parse_as_dict
     if expr is None:
         return {}
     if isinstance(expr, str):

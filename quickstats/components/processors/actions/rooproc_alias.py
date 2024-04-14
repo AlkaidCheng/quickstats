@@ -1,7 +1,7 @@
 from typing import Optional, Dict
 import re
 
-from .rooproc_rdf_action import RooProcHybridAction
+from .rooproc_hybrid_action import RooProcHybridAction
 from .auxiliary import register_action
 
 @register_action

@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Optional, Dict
 import re
 
 from .rooproc_rdf_action import RooProcRDFAction
@@ -27,3 +27,11 @@ class RooProcDefine(RooProcRDFAction):
         expression = params['expression']
         rdf_next = rdf.Define(name, expression)
         return rdf_next
+
+    def get_referenced_columns(self, global_vars:Optional[Dict]=None):
+        return []
+
+    def get_defined_columns(self, global_vars:Optional[Dict]=None):
+        params = self.get_formatted_parameters(global_vars)
+        column = params['name']
+        return [column]

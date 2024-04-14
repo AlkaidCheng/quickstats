@@ -17,8 +17,8 @@ class RooProcFilter(RooProcRDFAction):
     def parse(cls, main_text:str, block_text:Optional[str]=None):
         name_literals = re.findall(r"@{([^{}]+)}", main_text)
         if len(name_literals) == 0:
-            name = None
-            expression = main_text.strip()
+            name = main_text.strip()
+            expression = name
         elif len(name_literals) == 1:
             name = name_literals[0]
             expression = main_text.replace("@{" + name + "}", "").strip()

@@ -4,6 +4,7 @@ import pandas as pd
 
 from .rooproc_hybrid_action import RooProcHybridAction
 from .auxiliary import register_action
+from .formatter import BoolFormatter
 
 from quickstats.utils.common_utils import is_valid_file
 
@@ -11,6 +12,10 @@ from quickstats.utils.common_utils import is_valid_file
 class RooProcReport(RooProcHybridAction):
     
     NAME = "REPORT"
+
+    PARAM_FORMATS = {
+        'display': BoolFormatter
+    }    
     
     def __init__(self, display:bool=False, filename:Optional[str]=None):
         super().__init__(display=display,

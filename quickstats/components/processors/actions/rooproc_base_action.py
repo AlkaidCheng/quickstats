@@ -37,6 +37,9 @@ class RooProcBaseAction(object):
             if isinstance(v, list):
                 v = '__SEPARATOR__'.join(v)
                 is_list = True
+            elif not isinstance(v, str):
+                formatted_parameters[k] = v
+                continue
             v_literals = re.findall(r"\${(\w+)}", v)
             all_literals = set(k_literals).union(set(v_literals))
             for literal in all_literals:
@@ -52,6 +55,8 @@ class RooProcBaseAction(object):
                 v = v.split("__SEPARATOR__")
             formatted_parameters[k] = v
         for key, value in formatted_parameters.items():
+            if not isinstance(value, str):
+                continue
             if key in self.PARAM_FORMATS:
                 formatter = self.PARAM_FORMATS[key]
                 formatted_parameters[key] = formatter(value)

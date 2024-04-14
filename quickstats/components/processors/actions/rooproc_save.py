@@ -3,6 +3,7 @@ import fnmatch
 
 from .rooproc_hybrid_action import RooProcHybridAction
 from .auxiliary import register_action
+from .formatter import ListFormatter
 
 from quickstats.utils.common_utils import is_valid_file, filter_by_wildcards
 
@@ -10,6 +11,11 @@ from quickstats.utils.common_utils import is_valid_file, filter_by_wildcards
 class RooProcSave(RooProcHybridAction):
     
     NAME = "SAVE"
+
+    PARAM_FORMATS = {
+        'columns': ListFormatter,
+        'exclude': ListFormatter
+    }  
     
     def __init__(self, treename:str, filename:str, 
                  columns:Optional[List[str]]=None,

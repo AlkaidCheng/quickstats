@@ -1,6 +1,7 @@
 from typing import Optional, Dict
 import re
 
+from quickstats.utils.string_utils import extract_variable_names
 from .rooproc_rdf_action import RooProcRDFAction
 from .auxiliary import register_action
 
@@ -29,9 +30,12 @@ class RooProcDefine(RooProcRDFAction):
         return rdf_next
 
     def get_referenced_columns(self, global_vars:Optional[Dict]=None):
-        return []
+        params = self.get_formatted_parameters(global_vars)
+        expr = params['expression']
+        referenced_columns = extract_variable_names(expr)
+        return referenced_columns
 
     def get_defined_columns(self, global_vars:Optional[Dict]=None):
         params = self.get_formatted_parameters(global_vars)
-        column = params['name']
-        return [column]
+        defined_columns = [params['name']]
+        return defined_columns

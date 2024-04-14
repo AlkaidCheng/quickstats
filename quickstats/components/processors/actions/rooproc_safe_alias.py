@@ -5,7 +5,7 @@ from .rooproc_alias import RooProcAlias
 from .auxiliary import register_action
 
 @register_action
-class RooProcSafeAlias(RooProcHybridAction):
+class RooProcSafeAlias(RooProcAlias):
     
     NAME = "SAFEALIAS"
     

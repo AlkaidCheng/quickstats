@@ -321,6 +321,7 @@ class AbstractPlot(AbstractObject):
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         
     def draw_binned_data(self, ax, data,
+                         remove_zero_entries:bool=False,
                          draw_data:bool=True,
                          draw_error:bool=True,
                          bin_edges:Optional[np.ndarray]=None,
@@ -332,12 +333,27 @@ class AbstractPlot(AbstractObject):
             styles = {}
         if error_styles is None:
             error_styles = {}
-        plot_format = PlotFormat.parse(plot_format)
+        plot_format  = PlotFormat.parse(plot_format)
         error_format = ErrorDisplayFormat.parse(error_format)
         handle, error_handle = None, None
         
         x, y = data['x'], data['y']
         xerr, yerr = data.get('xerr', 0), data.get('yerr', 0)
+        if remove_zero_entries:
+            mask = y > 0
+            x, y = x[mask], y[mask]
+            if isinstance(xerr, tuple):
+                if isinstance(xerr[0], Sequence):
+                    xerr = (np.array(xerr[0])[mask],
+                            np.array(xerr[1])[mask])
+            elif isinstance(xerr, Sequence):
+                xerr = np.array(xerr)[mask]
+            if isinstance(yerr, tuple):
+                if isinstance(yerr[0], Sequence):
+                    yerr = (np.array(yerr[0])[mask],
+                            np.array(yerr[1])[mask])
+            elif isinstance(yerr, Sequence):
+                yerr = np.array(yerr)[mask]
         
         if draw_data:
             styles = combine_dict(self.styles['errorbar'], styles)
@@ -345,7 +361,7 @@ class AbstractPlot(AbstractObject):
                 if (not draw_error) or (error_format != ErrorDisplayFormat.ERRORBAR):
                     handle = ax.errorbar(x, y, **styles)
                 else:
-                    handle = ax.errorbar(**data, **styles)
+                    handle = ax.errorbar(x, y, xerr=xerr, yerr=yerr, **styles)
             else:
                 raise RuntimeError(f'unsupported plot format: {plot_format.name}')
                 

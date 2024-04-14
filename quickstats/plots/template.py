@@ -665,7 +665,7 @@ def change_axis(axis):
 def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='int',
                         energy:Optional[str]=None, lumi:Optional[str]=None,
                         colab:Optional[str]='ATLAS', main_text:Optional[str]=None,
-                        extra_text:Optional[str]=None, dy:float=0.05, dy_main:float=0.02,
+                        extra_text:Optional[str]=None, dy:float=0.02, dy_main:float=0.01,
                         transform_x:str='axis', transform_y:str='axis',
                         vertical_align:str='top', horizontal_align:str='left',
                         text_options:Optional[Dict]=None):

@@ -162,5 +162,9 @@ def load_processor_methods():
     for name, definition in BUILTIN_METHODS.items():
         declare_expression(definition, name)
         
-def module_exist(name:str):
+def module_exist(name: str) -> bool:
     return importlib.util.find_spec(name) is not None
+
+def _require_module(name: str):
+    if not module_exist(name):
+        raise ImportError(f"The module '{name}' is required but not found. Please install it to proceed.")

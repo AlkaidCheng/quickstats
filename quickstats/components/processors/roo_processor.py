@@ -203,12 +203,12 @@ class RooProcessor(AbstractObject):
                                      raise_on_error=False)
         return files
 
-    def _fetch_remote_files(self, filenames:List[str]):
+    def _copy_remote_files(self, filenames:List[str]):
         opts = self.remote_file_options
         copy_options = opts.get('copy_options', None)
         if copy_options is None:
             copy_options = {}
-        TFile.fetch_remote_files(filenames, cache=opts['cache'],
+        TFile.copy_remote_files(filenames, cache=opts['cache'],
                                  cachedir=opts['cachedir'],
                                  **copy_options)
         
@@ -225,7 +225,7 @@ class RooProcessor(AbstractObject):
         # copy remote files to local storage
         if has_remote_file and self.remote_file_options['localize']:
             remote_files = [filename for filename in filenames if is_remote_path(filename)]
-            self._fetch_remote_files(remote_files)
+            self._copy_remote_files(remote_files)
             filenames = self.list_files(filenames, resolve_cache=True)
 
         if treename is None:

@@ -246,10 +246,11 @@ class TFile(TObject):
         return summary
         
     @semistaticmethod
-    def fetch_remote_files(self, paths:Union[str, List[str]],
-                          cache:bool=True,
-                          cachedir:str="/tmp",
-                          **kwargs):
+    def copy_remote_files(self, paths:Union[str, List[str]],
+                           cache:bool=True,
+                           cachedir:str="/tmp",
+                           parallel:bool=False,
+                           **kwargs):
         if isinstance(paths, str):
             paths = [paths]
         remote_paths = []
@@ -272,10 +273,17 @@ class TFile(TObject):
         for file in files_to_fetch:
             src.append(file)
             dst.append(self._get_cache_path(file))
-        if src:
+        if not src:
+            return None
+        if parallel:
             self.stdout.info(f'Fetching remote file(s):\n' + '\n'.join(src))
             self.stdout.info(f'Destination(s):\n' + '\n'.join(dst))
-        copy_files(src, dst, force=not cache, **kwargs)
+            copy_files(src, dst, force=not cache, **kwargs)
+            return None
+        for src_i, dst_i in zip(src, dst):
+            self.stdout.info(f'Fetching remote file:\n{src_i}')
+            self.stdout.info(f'Destination:\n{dst_i}')
+            copy_files([src_i], [dst_i], force=not cache, **kwargs)
 
     def get(self, key:str):
         return self.obj.Get(key)

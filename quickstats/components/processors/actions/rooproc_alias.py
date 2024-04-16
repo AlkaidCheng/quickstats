@@ -31,11 +31,11 @@ class RooProcAlias(RooProcHybridAction):
         return rdf_next, processor
 
     def get_referenced_columns(self, global_vars:Optional[Dict]=None):
-        params = self.get_formatted_parameters(global_vars)
+        params = self.get_formatted_parameters(global_vars, strict=False)
         column = params['column_name']
         return [column]
 
     def get_defined_columns(self, global_vars:Optional[Dict]=None):
-        params = self.get_formatted_parameters(global_vars)
+        params = self.get_formatted_parameters(global_vars, strict=False)
         column = params['alias']
         return [column]

@@ -30,12 +30,18 @@ class RooProcDefine(RooProcRDFAction):
         return rdf_next
 
     def get_referenced_columns(self, global_vars:Optional[Dict]=None):
-        params = self.get_formatted_parameters(global_vars)
+        params = self.get_formatted_parameters(global_vars, strict=False)
         expr = params['expression']
+        # need to remove global variables from the variable search
+        literals = self._get_literals(expr)
+        for literal in literals:
+            expr = expr.replace("${" + literal + "}", "1")
+        literals = ["${" + literal + "}" for literal in literals]
         referenced_columns = extract_variable_names(expr)
+        referenced_columns.extend(literals)
         return referenced_columns
 
     def get_defined_columns(self, global_vars:Optional[Dict]=None):
-        params = self.get_formatted_parameters(global_vars)
+        params = self.get_formatted_parameters(global_vars, strict=False)
         defined_columns = [params['name']]
         return defined_columns

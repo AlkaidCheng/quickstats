@@ -27,6 +27,6 @@ class RooProcStat(RooProcHybridAction):
         return rdf, processor
 
     def get_referenced_columns(self, global_vars:Optional[Dict]=None):
-        params = self.get_formatted_parameters(global_vars)
+        params = self.get_formatted_parameters(global_vars, strict=False)
         referenced_columns = [params['column_name']]
         return referenced_columns

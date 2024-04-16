@@ -1,4 +1,4 @@
-from typing import Optional, List
+from typing import Optional, List, Dict
 import fnmatch
 
 import numpy as np
@@ -42,7 +42,7 @@ class RooProcOutputAction(RooProcHybridAction):
         
         if columns is None:
             columns = list(all_columns)
-         if exclude is None:
+        if exclude is None:
             exclude = []
 
         save_columns = filter_by_wildcards(all_columns, columns)
@@ -62,3 +62,13 @@ class RooProcOutputAction(RooProcHybridAction):
                                          f"data types incompatible with the output format: {col_str}")
             save_columns = new_columns
         return save_columns
+
+    def get_referenced_columns(self, global_vars:Optional[Dict]=None):
+        params = self.get_formatted_parameters(global_vars, strict=False)
+        columns = params.get("columns", None)
+        if columns is None:
+            columns = ["*"]
+        exclude = params.get("exclude", None)
+        if exclude is not None:
+            self.stdout.warning("Column exclusion will not be applied when inferring referenced columns")
+        return columns

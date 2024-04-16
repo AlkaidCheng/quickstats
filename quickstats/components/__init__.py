@@ -1,3 +1,6 @@
+import quickstats
+quickstats.core.methods._require_module("ROOT", quickstats.core.methods.is_root_installed)
+
 from .basics import *
 from .root_object import ROOTObject
 from .discrete_nuisance import DiscreteNuisance

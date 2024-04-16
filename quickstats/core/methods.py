@@ -1,4 +1,4 @@
-from typing import List, Union, Optional, Dict
+from typing import List, Union, Optional, Dict, Callable
 import os
 import glob
 import json
@@ -72,6 +72,9 @@ def get_root_version():
     except Exception:
         root_version = ROOTVersion((0, 0, 0))
     return root_version
+
+def is_root_installed(name:str=None):
+    return get_root_version() > (0, 0, 0)
 
 def get_workspace_extensions():
     extension_config = get_workspace_extension_config()
@@ -165,6 +168,8 @@ def load_processor_methods():
 def module_exist(name: str) -> bool:
     return importlib.util.find_spec(name) is not None
 
-def _require_module(name: str):
-    if not module_exist(name):
+def _require_module(name: str, fn:Optional[Callable]=None):
+    if fn is None:
+        fn = module_exist
+    if not fn(name):
         raise ImportError(f"The module '{name}' is required but not found. Please install it to proceed.")

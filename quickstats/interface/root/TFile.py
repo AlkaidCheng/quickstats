@@ -131,7 +131,7 @@ class TFile(TObject):
                 if local_file_exist(path):
                     host, path = split_url(path)
                 elif remote_file_exist(path):
-                    if expand_remote_files and and remote_isdir(path):
+                    if expand_remote_files and remote_isdir(path):
                         filenames.extend(remote_listdir(path))
                     else:
                         filenames.append(path)

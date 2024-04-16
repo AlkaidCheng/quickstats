@@ -1,12 +1,13 @@
-from typing import List, Optional
+from typing import List, Optional, Dict
 import os
 import re
 
 from quickstats import semistaticmethod, TVirtualNode, TVirtualTree, stdout
 from quickstats.utils.string_utils import split_lines, split_str
+from quickstats.utils.common_utils import combine_dict, remove_duplicates
 from quickstats.interface.root import RDataFrameBackend
 
-from .actions import RooProcBaseAction, RooProcNestedAction, get_action
+from .actions import RooProcBaseAction, RooProcNestedAction, get_action, RooProcGlobalVariables
 
 def _get_action(name:str, rdf_backend:Optional[str]=None):
     if name.lower() == "alias":
@@ -65,7 +66,7 @@ class ActionNode(TVirtualNode):
         main_text  = self.get_data("main_text")
         block_text = self.get_data("block_text")
         action = action_cls.parse(main_text=main_text, block_text=block_text)
-        self.action = action        
+        self.action = action
         
 class ActionTree(TVirtualTree):
     
@@ -83,6 +84,53 @@ class ActionTree(TVirtualTree):
                                    f"{node.name}{context}. Error message: {e}") from e
             node = self.get_next()
         self.reset()
+
+    def _get_columns(self, col_func, global_vars:Optional[Dict]=None,
+                     exclude_global:bool=True):
+        # make a copy
+        global_vars = combine_dict(global_vars)
+        current_node = self.current_node
+        self.reset()
+        node = self.get_next()
+        columns = set()
+        while node is not None:
+            action = node.action
+            if action is None:
+                raise RuntimeError(f'Action not set for the node: {node}')            
+            if isinstance(action, RooProcGlobalVariables):
+                params = action.get_formatted_parameters(global_vars)
+                global_vars.update(params)
+            columns |= set(col_func(node, global_vars))
+            if 'phi' in columns:
+                from pdb import set_trace
+                set_trace()
+            node = self.get_next()
+        self.current_node = current_node
+        columns = list(columns)
+        if exclude_global:
+            columns = [col for col in columns \
+                       if not RooProcBaseAction.has_global_var(col)]
+        return columns
+        
+    def get_referenced_columns(self, global_vars:Optional[Dict]=None,
+                               exclude_defined:bool=True,
+                               exclude_global:bool=True):
+        col_func = lambda node, glob_vars_: node.action.get_referenced_columns(glob_vars_)
+        referenced_columns = self._get_columns(col_func, global_vars,
+                                               exclude_global=exclude_global)
+        if exclude_defined:
+            defined_columns = self.get_defined_columns(global_vars=global_vars,
+                                                       exclude_global=False)
+            referenced_columns = [col for col in referenced_columns \
+                                  if col not in defined_columns]
+        return referenced_columns
+
+    def get_defined_columns(self, global_vars:Optional[Dict]=None,
+                            exclude_global:bool=True):
+        col_func = lambda node, glob_vars_: node.action.get_defined_columns(glob_vars_)
+        return self._get_columns(col_func, global_vars,
+                                 exclude_global=exclude_global)
+       
 
 class RooConfigLine(object):
     

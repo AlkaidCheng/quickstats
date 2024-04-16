@@ -126,6 +126,9 @@ class TFile(TObject):
         paths = resolve_paths(paths)
         filenames = []
         
+        if resolve_cache:
+            paths = self._resolve_cached_remote_paths(paths)
+            
         # expand directories if necessary
         for path in paths:
             if is_remote_path(path):

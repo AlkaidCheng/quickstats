@@ -7,12 +7,11 @@ import numpy as np
 
 from quickstats import semistaticmethod
 from quickstats.utils.path_utils import (resolve_paths, is_remote_path, remote_glob,
-                                         remote_isdir, remote_dirlist, dirlist,
+                                         remote_isdir, remote_listdir, listdir,
                                          local_file_exist, split_url)
 from quickstats.utils.root_utils import is_corrupt
 from quickstats.utils.common_utils import in_notebook
 from quickstats.utils.sys_utils import bytes_to_readable
-from quickstats.interface.xrootd import get_cachedir
 from .TObject import TObject
 
 class TFile(TObject):
@@ -88,6 +87,7 @@ class TFile(TObject):
                                      strict_format:Optional[bool]=True,
                                      cached_only:bool=False):
         import ROOT
+        from quickstats.interface.xrootd import get_cachedir
         cachedir = get_cachedir()
         if cachedir is None:
             return list(paths)
@@ -102,7 +102,7 @@ class TFile(TObject):
             cache_path = os.path.join(cachedir, filename)
             if os.path.exists(cache_path):
                 if os.path.isdir(cache_path):
-                    cache_paths = dirlist(cache_path)
+                    cache_paths = listdir(cache_path)
                     if strict_format:
                         cache_paths = self._filter_valid_filenames(cache_paths)
                     if not cache_paths:
@@ -122,7 +122,6 @@ class TFile(TObject):
                    resolve_cache:bool=False,
                    expand_remote_files:bool=True,
                    raise_on_error:bool=True):
-        remote_flag = True
         paths = resolve_paths(paths)
         filenames = []
         
@@ -132,16 +131,13 @@ class TFile(TObject):
                 if local_file_exist(path):
                     host, path = split_url(path)
                 else:
-                    if remote_flag:
-                        self.stdout.info("Resolving remote files. Network traffic overhead might be expected.")
-                        remote_flag = False
                     if expand_remote_files and remote_isdir(path):
-                        filenames.extend(remote_dirlist(path))
+                        filenames.extend(remote_listdir(path))
                     else:
                         filenames.append(path)
                     continue
             if os.path.isdir(path):
-                filenames.extend(dirlist(path))
+                filenames.extend(listdir(path))
             else:
                 filenames.append(path)
         if strict_format:
@@ -172,8 +168,6 @@ class TFile(TObject):
                 raise RuntimeError(f'Found empty/currupted file(s):\n{fmt_str}')
             else:
                 self.stdout.warning(f'Found empty/currupted file(s):\n{fmt_str}')
-        if not remote_flag:
-            self.stdout.info("Finished resolving remote files.")
         return valid_filenames
     
     @staticmethod
@@ -247,10 +241,10 @@ class TFile(TObject):
         
     @semistaticmethod
     def copy_remote_files(self, paths:Union[str, List[str]],
-                           cache:bool=True,
-                           cachedir:str="/tmp",
-                           parallel:bool=False,
-                           **kwargs):
+                          cache:bool=True,
+                          cachedir:str="/tmp",
+                          parallel:bool=False,
+                          **kwargs):
         if isinstance(paths, str):
             paths = [paths]
         remote_paths = []
@@ -262,28 +256,27 @@ class TFile(TObject):
                 self.stdout.warning(f"Remote file {path} can be accessed locally. Skipped.")
                 continue
             remote_paths.append(path)
-        filenames = self.list_files(remote_paths, resolve_cache=cache,
-                                    expand_remote_files=True)
+        from quickstats.interface.xrootd import switch_cachedir
+        with switch_cachedir(cachedir):
+            filenames = self.list_files(remote_paths, resolve_cache=cache,
+                                        expand_remote_files=True)
         cached_files = [filename for filename in filenames if not is_remote_path(filename)]
         files_to_fetch = [filename for filename in filenames if is_remote_path(filename)]
         if cached_files:
             self.stdout.info(f'Cached remote file(s):\n' + '\n'.join(cached_files))
-        from quickstats.interface.xrootd.utils import copy_files
         src, dst = [], []
         for file in files_to_fetch:
             src.append(file)
-            dst.append(self._get_cache_path(file))
+            dst.append(self._get_cache_path(file, cachedir=cachedir))
         if not src:
             return None
+        from quickstats.interface.xrootd import XRDHelper
+        helper = XRDHelper(verbosity=self.stdout.verbosity)
         if parallel:
-            self.stdout.info(f'Fetching remote file(s):\n' + '\n'.join(src))
-            self.stdout.info(f'Destination(s):\n' + '\n'.join(dst))
-            copy_files(src, dst, force=not cache, **kwargs)
+            helper.copy_files(src, dst, force=not cache, **kwargs)
             return None
         for src_i, dst_i in zip(src, dst):
-            self.stdout.info(f'Fetching remote file:\n{src_i}')
-            self.stdout.info(f'Destination:\n{dst_i}')
-            copy_files([src_i], [dst_i], force=not cache, **kwargs)
+            helper.copy_files([src_i], [dst_i], force=not cache, **kwargs)
 
     def get(self, key:str):
         return self.obj.Get(key)

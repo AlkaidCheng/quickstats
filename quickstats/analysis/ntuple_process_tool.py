@@ -646,3 +646,26 @@ class NTupleProcessTool(ConfigurableObject):
             fig.suptitle(f"Sample: {sample}", fontsize=20, y=0.98)
             
             plt.show()
+
+    def copy_remote_samples(self, samples:Optional[Union[List[str], str]]=None,
+                            sample_types:Optional[Union[List[str], str]]=None,
+                            cache:bool=True,
+                            cachedir:str='/tmp',
+                            parallel:bool=False):
+        if isinstance(samples, str):
+            samples = [samples]
+        if isinstance(sample_types, str):
+            sample_types = [sample_types]
+        paths = self.get_selected_paths(syst_themes=['Nominal'],
+                                        samples=samples,
+                                        sample_types=sample_types)
+        if not paths:
+            self.stdout.warning('No inputs matching the given conditions. Skipped.')
+        paths = paths['Nominal']
+        filenames = []
+        for sample in paths:
+            for sample_type in paths[sample]:
+                filenames.extend(paths[sample][sample_type])
+        from quickstats.interface.root import TFile
+        TFile.copy_remote_files(filenames, cache=cache,
+                                cachedir=cachedir, parallel=parallel)

@@ -370,6 +370,21 @@ def str_to_bool(s:str) -> bool:
     else:
         raise ValueError(f"Invalid literal for boolean: '{s}'")
 
+def remove_cpp_type_casts(expression: str) -> str:
+    """
+    Removes type casts from a C++ expression based on general structure.
+
+    Parameters:
+    expression (str): A string containing a C++ expression.
+
+    Returns:
+    str: The expression with type casts removed.
+    """
+    # Matches a parenthetical that seems like a type (any word potentially followed by pointer/reference symbols),
+    # ensuring it's not preceded by an identifier character and is followed by a valid variable name.
+    type_cast_pattern = r'(?<![\w_])\(\s*[a-zA-Z_]\w*\s*[\*&]*\s*\)\s*(?=[a-zA-Z_]\w*|[+-]?\s*\d|\.)'
+    return re.sub(type_cast_pattern, '', expression)
+
 def extract_variable_names(expression:str)->List[str]:
     """
     Extracts variable names from a C++ expression.
@@ -380,13 +395,16 @@ def extract_variable_names(expression:str)->List[str]:
     Returns:
     list: A list of unique variable names found in the expression.
     """
-    # Matche potential variable names which are not directly followed by a '(' which would indicate a 
+
+    expression = remove_cpp_type_casts(expression)
+
+    # Match potential variable names which are not directly followed by a '(' which would indicate a 
     # function call. Use negative lookaheads and positive lookbehinds to refine the match.
-    pattern = r'\b[a-zA-Z_]\w*\b(?!\()'
+    pattern = r'\b[a-zA-Z_]\w*(?:\.\w+)*\b(?!\s*\()'
 
     matches = re.findall(pattern, expression)
 
-    from .common_utils import remove_duplicates
+    from quickstats.utils.common_utils import remove_duplicates
     unique_matches = remove_duplicates(matches)
     
     return unique_matches

@@ -130,16 +130,19 @@ class TFile(TObject):
             if is_remote_path(path):
                 if local_file_exist(path):
                     host, path = split_url(path)
-                else:
-                    if expand_remote_files and remote_isdir(path):
+                elif remote_file_exist(path):
+                    if expand_remote_files and and remote_isdir(path):
                         filenames.extend(remote_listdir(path))
                     else:
                         filenames.append(path)
-                    continue
-            if os.path.isdir(path):
+                else:
+                    self.stdout.warning(f'Remote file "{path}" does not exist')
+            elif os.path.isdir(path):
                 filenames.extend(listdir(path))
-            else:
+            elif os.path.exists(path):
                 filenames.append(path)
+            else:
+                self.stdout.warning(f'Local file "{path}" does not exist')
         if strict_format:
             filenames = self._filter_valid_filenames(filenames)
         if not filenames:
@@ -147,8 +150,7 @@ class TFile(TObject):
         if resolve_cache:
             filenames = self._resolve_cached_remote_paths(filenames)
         import ROOT
-        invalid_filenames = []
-        valid_filenames = []
+        invalid_filenames, valid_filenames = [], []
         for filename in filenames:
             if is_remote_path(filename):
                 # delay the check of remote root file to when they are open

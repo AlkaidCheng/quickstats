@@ -28,40 +28,23 @@ def is_remote_path(path:str):
 def is_xrootd_path(path:str):
     return "root://" in path
 
+def remote_file_exist(path:str, timeout:int=0):
+    from quickstats.interface.xrootd.path import exists
+    return exists(path, timeout=timeout)
+
 def remote_glob(path:str):
-    # can only glob xrootd path
-    if not is_xrootd_path(path):
-        return path
-    import XRootD.client.glob_funcs as glob
-    return glob.glob(path)
+    from quickstats.interface.xrootd.path import glob as remote_glob
+    return remote_glob(path)
 
-def get_filesystem(host:str):
-    if host in FILESYSTEM_TO:
-        return FILESYSTEM_TO[host]
-    from XRootD.client import FileSystem
-    FILESYSTEM_TO[host] = FileSystem(host)
-    return get_filesystem(host)
+def remote_isdir(dirname:str, timeout:int=0): 
+    from quickstats.interface.xrootd.path import isdir
+    return isdir(dirname, timeout=timeout)
 
-def remote_isdir(dirname:str, timeout:int=0):
-    # can only list xrootd dir
-    if not is_xrootd_path(dirname):
-        return None
-    from XRootD.client import FileSystem
-    host, path = split_url(dirname)
-    query = get_filesystem(host)
-    if not query:
-        raise RuntimeError("Cannot prepare xrootd query")
-    status, dirlist = query.dirlist(path, timeout=timeout)
-    return not status.error
-    #return len(remote_glob(os.path.join(dirname, "*"))) > 0
-
-def remote_dirlist(dirname:str):
-    # can only list xrootd dir
-    if not is_xrootd_path(dirname):
-        return []
+def remote_listdir(dirname:str):
+    from quickstats.interface.xrootd.path import glob as remote_glob
     return remote_glob(os.path.join(dirname, "*"))
 
-def dirlist(dirname:str):
+def listdir(dirname:str):
     return glob.glob(os.path.join(dirname, "*"))
 
 def local_file_exist(path:str):
@@ -71,18 +54,6 @@ def local_file_exist(path:str):
         host, path = split_url(path)
         return local_file_exist(path)
     return False
-
-def remote_file_exist(path:str, timeout:int=0):
-    # can not stat non-xrootd file for now
-    if not is_xrootd_path(path):
-        return None
-    from XRootD.client import FileSystem
-    host, path = split_url(path)
-    query = get_filesystem(host)
-    if not query:
-        raise RuntimeError("Cannot prepare xrootd query")
-    status, _ = query.stat(path, timeout=timeout)
-    return not status.error
     
 def resolve_paths(paths:Union[str, List[str]],
                   sep:str=","):
@@ -93,7 +64,8 @@ def resolve_paths(paths:Union[str, List[str]],
     for path in paths:
         if "*" in path:
             if is_remote_path(path):
-                glob_paths = remote_glob(path)
+                from quickstats.interface.xrootd.path import glob
+                glob_paths = glob(path)
             else:
                 glob_paths = glob.glob(path)
             resolved_paths.extend(glob_paths)

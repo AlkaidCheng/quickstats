@@ -16,7 +16,7 @@ root_datatypes = ["bool", "Bool_t", "Byte_t", "char", "char*", "Char_t",
                   "UInt_t", "ULong64_t", "ULong_t",
                   "unsigned", "unsigned char", "unsigned int",
                   "unsigned long", "unsigned long long",
-                  "unsigned short", "UShort_t"]
+                  "unsigned short", "UShort_t", "ROOT::VecOps::RVec<Char_t>"]
 
 uproot_datatypes = ["bool", "double", "float", "int", "int8_t", "int64_t", "char*", "int32_t", "uint64_t", "uint32_t"]
 

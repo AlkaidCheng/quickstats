@@ -59,6 +59,7 @@ class RooProcessor(AbstractObject):
         self.default_treename = None
         self.use_template = use_template
         self.rdf_verbosity = None
+        self.result_metadata = None
         if backend is None:
             self.backend = RDataFrameBackend.DEFAULT
         else:
@@ -66,7 +67,7 @@ class RooProcessor(AbstractObject):
         self.backend_options = backend_options
         self.set_remote_file_options(localize=False,
                                      cachedir=get_cachedir())
-        
+        self.set_profile_options()
         self.load_buildin_functions()
 
         self.set_multithread(multithread)
@@ -97,6 +98,12 @@ class RooProcessor(AbstractObject):
             'copy_options': copy_options
         }
         self.remote_file_options = remote_file_options
+
+    def set_profile_options(self, throughput:bool=False):
+        profile_options = {
+            "throughput": throughput
+        }
+        self.profile_options = profile_options
             
     def load_buildin_functions(self):
         # bug of redefining module from ROOT
@@ -203,6 +210,18 @@ class RooProcessor(AbstractObject):
                                      raise_on_error=False)
         return files
 
+    def resolve_filenames(self, filenames:Union[List[str], str]):
+        filenames = self.list_files(filenames, resolve_cache=True)
+        if not filenames:
+            return []
+        has_remote_file = self._has_remote_files(filenames)
+        # copy remote files to local storage
+        if has_remote_file and self.remote_file_options['localize']:
+            remote_files = [filename for filename in filenames if is_remote_path(filename)]
+            self._copy_remote_files(remote_files)
+            filenames = self.list_files(filenames, resolve_cache=True)
+        return filenames
+
     def _copy_remote_files(self, filenames:List[str]):
         opts = self.remote_file_options
         copy_options = opts.get('copy_options', None)
@@ -213,20 +232,14 @@ class RooProcessor(AbstractObject):
                                  **copy_options)
         
     def load_rdf(self,
-                        filenames:Union[List[str], str],
-                        treename:Optional[str]=None):
+                 filenames:Union[List[str], str],
+                 treename:Optional[str]=None):
             
-        filenames = self.list_files(filenames, resolve_cache=True)
+        filenames = self.resolve_filenames(filenames)
         if not filenames:
             self.stdout.info('No files to be processed. Skipping.')
             return None
-
-        has_remote_file = self._has_remote_files(filenames)
-        # copy remote files to local storage
-        if has_remote_file and self.remote_file_options['localize']:
-            remote_files = [filename for filename in filenames if is_remote_path(filename)]
-            self._copy_remote_files(remote_files)
-            filenames = self.list_files(filenames, resolve_cache=True)
+        self._filenames = filenames
 
         if treename is None:
             treename = self.default_treename
@@ -257,6 +270,12 @@ class RooProcessor(AbstractObject):
             self.run_all_actions()
             self.shallow_cleanup()
         self.stdout.info(f"Task finished. Total time taken: {t.interval:.3f} s.")
+        result_metadata = {
+            "files": list(self._filenames),
+            "real_time": t.real_time_elapsed,
+            "cpu_time": t.cpu_time_elapsed
+        }
+        self.result_metadata = result_metadata
         return self
 
     def get_rdf(self, frame:Optional[str]=None):
@@ -264,6 +283,10 @@ class RooProcessor(AbstractObject):
         if rdf is None:
             raise RuntimeError('RDataFrame instance not initialized')
         return rdf
+
+    def get_referenced_columns(self):
+        action_tree = self.action_tree
+        return action_tree.get_referenced_columns(self.global_variables)
         
     def awkward_array(self, frame:Optional[str]=None,
                       columns:Optional[List[str]]=None):

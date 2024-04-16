@@ -92,6 +92,7 @@ class NTupleProcessTool(ConfigurableObject):
             self.process_flags = []
         
         self.cutflow_report = None
+        self.process_metadata = {}
         
     def load_sample_config(self, config_source:Union[Dict, str]):
         if isinstance(config_source, str):
@@ -396,7 +397,16 @@ class NTupleProcessTool(ConfigurableObject):
                 self.processor.global_variables['outdir'] = outdir
                 self.prerun_process(sample_config)
                 self.processor.run(sample_paths)
+                self.set_process_metadata(sample, sample_type,
+                                          self.processor.result_metadata.copy())
                 self.processor.clear_global_variables()
+
+    def set_process_metadata(self, sample:str,
+                             sample_type:str,
+                             metadata:Dict):
+        if sample not in self.process_metadata:
+            self.process_metadata[sample] = {}
+        self.process_metadata[sample][sample_type] = metadata
                 
     def merge_outputs(self, source_path_func:Callable,
                       target_path_func:Callable,

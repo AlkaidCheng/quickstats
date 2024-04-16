@@ -8,7 +8,8 @@ import numpy as np
 from quickstats import semistaticmethod
 from quickstats.utils.path_utils import (resolve_paths, is_remote_path, remote_glob,
                                          remote_isdir, remote_listdir, listdir,
-                                         local_file_exist, split_url)
+                                         local_file_exist, split_url,
+                                         remote_file_exist)
 from quickstats.utils.root_utils import is_corrupt
 from quickstats.utils.common_utils import in_notebook
 from quickstats.utils.sys_utils import bytes_to_readable

@@ -17,6 +17,9 @@ def _get_action(name:str, rdf_backend:Optional[str]=None):
             name = "DEFINE"
     return get_action(name)
 
+def _format_multiline_string(s:str):
+    return (s.split('\n')[0] + '...') if '\n' in s else s
+
 class ActionNode(TVirtualNode):
     
     def __init__(self, name:Optional[str]=None, level:Optional[int]=0,
@@ -25,6 +28,23 @@ class ActionNode(TVirtualNode):
         super().__init__(name=name, level=level,
                          parent=parent, **data)
         self.action = None
+
+    def __repr__(self):
+        class_name = self.__class__.__name__
+        attributes = {}
+        attributes['name'] = self.name
+        for key in ['main_text', 'block_text']:
+            value = self.data.get(key, None)
+            if not value:
+                continue
+            attributes[key] = _format_multiline_string(value)
+        attributes['level'] = self.level
+        attributes['source'] =  self.data.get('source', '')
+        attributes['start_line_number'] =  self.data.get('start_line_number', '')
+        attributes['end_line_number'] =  self.data.get('end_line_number', '')
+        attributes['children'] = '[...]' if self.children else '[]'
+        attribute_str = ", ".join([f"{k}={v}" for k, v in attributes.items()])
+        return (f"{class_name}({attribute_str})")
         
     def get_context(self):
         source = self.try_get_data("source", None)

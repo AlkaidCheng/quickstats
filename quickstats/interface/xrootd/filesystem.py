@@ -60,13 +60,12 @@ class FileSystem(AbstractObject):
     def sanity_check(self):
         if "root://" in self.url:
             from quickstats.interface.kerberos import list_service_principals
-            service_principals = list_service_principals()
-            if not any("CERN.CH@CERN.CH" in principal for principal in service_principals):
+            sercice_principals = list_service_principals()
+            if not any("CERN.CH@CERN.CH" in principal for principal in sercice_principals):
                 self.stdout.warning("No kerberos ticket found for CERN.CH. "
-                                    "XRootD might not work properly. ")
-                if service_principals:
-                    self.stdout.warning("Available kerberos service principals:")
-                    self.stdout.warning("\n".join(service_principals), bare=True)
+                                    "XRootD might not work properly. "
+                                    "Available kerberos service principals:")
+                self.stdout.warning("\n".join(sercice_principals), bare=True)
             else:
                 self.stdout.info("Found valid kerberos ticket for CERN.CH.")
 
@@ -82,23 +81,27 @@ class FileSystem(AbstractObject):
     def stat(self, path:str, timeout=0, **kwargs):
         return self._run_query('stat', path, timeout=timeout, **kwargs)
 
-    def exists(self, path:str, timeout=0):
+    def size(self, path:str, timeout=0, **kwargs):
         status, result = self.stat(path, timeout=timeout, suppress_error=True)
         if status.error:
-            return False
-        return True
+            return None
+        return result.size
+    
+    def exists(self, path:str, timeout=0):
+        status, result = self.stat(path, timeout=timeout, suppress_error=True)
+        return not status.error
 
     def isdir(self, path:str, timeout=0, **kwargs):
         status, result = self.stat(path, timeout=timeout, suppress_error=True)
-        return (result.flags & StatInfoFlags.IS_DIR) != 0
+        return (not status.error) and (result.flags & StatInfoFlags.IS_DIR) != 0
 
     def isreadable(self, path:str, timeout=0, **kwargs):
         status, result = self.stat(path, timeout=timeout, suppress_error=True)
-        return (result.flags & StatInfoFlags.IS_READABLE) != 0
+        return (not status.error) and (result.flags & StatInfoFlags.IS_READABLE) != 0
 
     def iswritable(self, path:str, timeout=0, **kwargs):
         status, result = self.stat(path, timeout=timeout, suppress_error=True)
-        return (result.flags & StatInfoFlags.IS_WRITABLE) != 0
+        return (not status.error) and (result.flags & StatInfoFlags.IS_WRITABLE) != 0
 
     def glob(self, path:str, nourl:bool=True, **kwargs):
         url = self.url

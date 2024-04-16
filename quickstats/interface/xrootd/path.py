@@ -30,3 +30,6 @@ def exists(path:str, **kwargs):
 
 def glob(path:str, nourl:bool=False, **kwargs):
     return _call_path_method('glob', path, nourl=nourl, **kwargs)
+
+def stat(path:str, **kwargs):
+    return _call_path_method('stat', path, **kwargs)

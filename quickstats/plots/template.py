@@ -188,7 +188,7 @@ TEMPLATE_STYLES = {
             "fontsize": 20,
             "columnspacing": 0.8
         },
-        'ratio_frames':{
+        'ratio_frame':{
             'height_ratios': (3, 1),
             'hspace': 0.07            
         },
@@ -266,44 +266,43 @@ def parse_analysis_label_options(options:Optional[Dict]=None):
         options = combine_dict(default_options, options)
     return options
 
-def ratio_frames(height_ratios:Tuple[int]=(3, 1), hspace:float=0.07,
-                 logx:bool=False, logy:bool=False, 
-                 styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Union[Dict, str]]=None,
-                 prop_cycle:Optional[List[str]]=None,
-                 figure_index:Optional[int]=None):
+def ratio_frame(logx:bool=False, logy:bool=False, 
+                styles:Optional[Union[Dict, str]]=None,
+                analysis_label_options:Optional[Union[Dict, str]]=None,
+                prop_cycle:Optional[List[str]]=None,
+                figure_index:Optional[int]=None):
     if figure_index is None:
         plt.clf()
     else:
         plt.figure(figure_index)
     styles = parse_styles(styles)
     gridspec_kw = {
-        "height_ratios": height_ratios,
-        "hspace": hspace
+        "height_ratios": styles['ratio_frame']['height_ratios'],
+        "hspace": styles['ratio_frame']['hspace']
     }
-    fig, (ax1, ax2) = plt.subplots(nrows=2, ncols=1, gridspec_kw=gridspec_kw,
-                                   sharex=True, **styles['figure'])
+    fig, (ax_main, ax_ratio) = plt.subplots(nrows=2, ncols=1, gridspec_kw=gridspec_kw,
+                                            sharex=True, **styles['figure'])
     
     if logx:
-        ax1.set_xscale('log')
-        ax2.set_xscale('log')
+        ax_main.set_xscale('log')
+        ax_ratio.set_xscale('log')
         
     if logy:
-        ax1.set_yscale('log')
+        ax_main.set_yscale('log')
     
-    ax1_styles = combine_dict(styles['axis'], {"x_axis_styles": {"labelbottom": False}})
-    format_axis_ticks(ax1, x_axis=True, y_axis=True, xtick_styles=styles['xtick'],
-                      ytick_styles=styles['ytick'], **ax1_styles)
-    format_axis_ticks(ax2, x_axis=True, y_axis=True, xtick_styles=styles['xtick'],
+    ax_main_styles = combine_dict(styles['axis'], {"x_axis_styles": {"labelbottom": False}})
+    format_axis_ticks(ax_main, x_axis=True, y_axis=True, xtick_styles=styles['xtick'],
+                      ytick_styles=styles['ytick'], **ax_main_styles)
+    format_axis_ticks(ax_ratio, x_axis=True, y_axis=True, xtick_styles=styles['xtick'],
                       ytick_styles=styles['ytick'], **styles['axis'])
     
     if analysis_label_options is not None:
         draw_analysis_label(ax1, text_options=styles['text'], **analysis_label_options)
         
     if prop_cycle is not None:
-        ax1.set_prop_cycle(prop_cycle)
+        ax_main.set_prop_cycle(prop_cycle)
     
-    return ax1, ax2
+    return ax_main, ax_ratio
 
 def single_frame(logx:bool=False, logy:bool=False, 
                  styles:Optional[Union[Dict, str]]=None,

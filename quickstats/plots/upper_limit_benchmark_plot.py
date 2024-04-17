@@ -7,7 +7,7 @@ from matplotlib.patches import Polygon
 import numpy as np
 import pandas as pd
 
-from quickstats.plots.template import single_frame, ratio_frames, create_transform, remake_handles
+from quickstats.plots.template import create_transform, remake_handles
 from quickstats.plots import AbstractPlot
 from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.statistics import HistComparisonMode
@@ -463,10 +463,9 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             xticklabels = list(xticklabels)
 
         if comparison_options is not None:
-            ax, ax_ratio = self.draw_frame(ratio_frames, logy=logy,
-                                           **self.styles["ratio_frames"])
+            ax, ax_ratio = self.draw_frame(ratio=True, logy=logy)
         else:
-            ax = self.draw_frame(logy=logy)
+            ax = self.draw_frame(ratio=False, logy=logy)
             
         eps = self.config['sigma_width'] / 2
         xmargin = self.config['xmargin']

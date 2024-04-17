@@ -8,7 +8,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon
 
 from quickstats.plots import AbstractPlot, get_color_cycle
-from quickstats.plots.template import ratio_frames, centralize_axis, remake_handles
+from quickstats.plots.template import centralize_axis, remake_handles
 from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.numerics import safe_div
 from quickstats.maths.statistics import (HistComparisonMode,
@@ -91,27 +91,39 @@ class VariableDistributionPlot(AbstractPlot):
                     "error_styles": <options in mpl.bar>,
                     "plot_format": "hist" or "errorbar",
                     "show_error": True or False,
-                    "stack_index": <stack index>
+                    "stack_index": <stack index>,
+                    "hide": <list of callables / 2-tuples>
                   }
                 }
-                where "styles" should match the options available in mpl.hist if
-                `plot_format` = "hist" or mpl.errorbar if `plot_format` = "errorbar"
                 
-                (optional) "weight_scale" is used to scale the weights of the given
-                group of samples by the given factor
+                "styles" should match the options available in mpl.hist if
+                `plot_format` = "hist" or mpl.errorbar if `plot_format` = "errorbar"
                 
                 "error_styles" should match the options available in mpl.errorbar if
                 `error_format` = "errorbar", mpl.bar if `error_format` = "shade" or
                 mpl.fill_between if `error_format` = "fill"
+
+                (optional) "weight_scale" is used to scale the weights of the given
+                group of samples by the given factor
                 
                 (optional) "show_error" is used to specify whether to show the errorbar/
                 errorbands for this particular target.
                 
-                (optional) "stack_index" is be used when multiple stacked plots are made;
+                (optional) "stack_index" is used when multiple stacked plots are made;
                 sample groups with the same stack index will be stacked; this option
                 is only used when `plot_format` = "hist" and the draw method is called
                 with the `stack` option set to True; by default a stack index of 0 will
                 be assigned
+
+                (optional) "hide" is used to hide portion of the data points in the plot;
+                it should be a list of instructions specifying how to hide the data;
+                if an instruction is a 2-tuple, it specifies the (start, end) range of 
+                data that should be hidden;
+                if an instruction is a callable, it is a function that takes as input the
+                value of the variable, and outputs a boolean value indicating whether the
+                data point should be hidden;
+
+                Note: If "samples" is not given, it will default to [<sample_group>]
                 
                 Note: If both `plot_format` and `error_format` are errorbar, "styles"
                 will be used instead of "error_styles" for the error styles.
@@ -144,9 +156,11 @@ class VariableDistributionPlot(AbstractPlot):
     
     def resolve_plot_options(self, plot_options:Optional[Dict]=None,
                              targets:Optional[List[str]]=None):
+        if plot_options is None:
+            plot_options = self.plot_options
         if self.is_single_data():
             if targets is not None:
-                raise ValueError('no targets should be specified if only a single set of input data is given')
+                raise ValueError('no targets should be specified if only one set of input data is given')
             targets = [None]
         elif targets is None:
             if plot_options is not None:
@@ -164,10 +178,12 @@ class VariableDistributionPlot(AbstractPlot):
             label_map = {}
         for target in targets:
             options = combine_dict(plot_options.get(target, {}))
+            # use global plot format if not specified
             if 'plot_format' not in options:
                 options['plot_format'] = PlotFormat.parse(self.config['plot_format'])
             else:
                 options['plot_format'] = PlotFormat.parse(options['plot_format'])
+            # use global error format if not specified
             if 'error_format' not in options:
                 if options['plot_format'] == PlotFormat.ERRORBAR:
                     options['error_format'] = ErrorDisplayFormat.ERRORBAR
@@ -183,11 +199,12 @@ class VariableDistributionPlot(AbstractPlot):
             if 'color' not in options['styles']:
                 if color_i == n_colors:
                     self.stdout.warning("Number of targets is more than the number of colors "
-                                        "available in the color map. The colors will be repeated.")
+                                        "available in the color map. The colors will be recycled.")
                 options['styles']['color'] = plot_colors[color_i % n_colors]
                 color_i += 1
             if 'label' not in options['styles']:
                 label = label_map.get(target, target)
+                # handle case of single data (no label needed)
                 if label is None:
                     label = 'None'
                 options['styles']['label'] = label
@@ -197,6 +214,7 @@ class VariableDistributionPlot(AbstractPlot):
                 options['error_styles'] = combine_dict(self.get_styles(options['error_format'].mpl_method))
             else:
                 options['error_styles'] = combine_dict(self.get_styles(options['error_format'].mpl_method), options['error_styles'])
+            # reuse color of the plot for the error by default
             if 'color' not in options['error_styles']:
                 options['error_styles']['color'] = options['styles']['color']
             if 'label' not in options['error_styles']:
@@ -206,6 +224,8 @@ class VariableDistributionPlot(AbstractPlot):
                 options['stack_index'] = 0
             if 'weight_scale' not in options:
                 options['weight_scale'] = None
+            if 'hide' not in options:
+                options['hide'] = None
             final_plot_options[target] = options
         return final_plot_options
     
@@ -476,7 +496,7 @@ class VariableDistributionPlot(AbstractPlot):
             legend_order: (optional) list of str
                 Order of legend labels. The same order as targets will be used by default.
         """
-        plot_options = self.resolve_plot_options(self.plot_options, targets=targets)
+        plot_options = self.resolve_plot_options(targets=targets)
         comparison_options = self.resolve_comparison_options(comparison_options,
                                                              plot_options)
         if legend_order is not None:
@@ -487,10 +507,9 @@ class VariableDistributionPlot(AbstractPlot):
             self.legend_order.extend([f"{target}_error" for target in self.legend_order])
                 
         if comparison_options is not None:
-            ax, ax_ratio = self.draw_frame(ratio_frames, logy=logy,
-                                           **self.styles["ratio_frames"])
+            ax, ax_ratio = self.draw_frame(ratio=True, logy=logy)
         else:
-            ax = self.draw_frame(logy=logy)
+            ax = self.draw_frame(ratio=False, logy=logy)
             
         if (bin_range is None) and isinstance(bins, (int, float)):
             relevant_samples = [sample for options in plot_options.values() \

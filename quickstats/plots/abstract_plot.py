@@ -8,7 +8,8 @@ import matplotlib
 from quickstats import AbstractObject, semistaticmethod
 from quickstats.plots import get_color_cycle, get_cmap
 from quickstats.plots.color_schemes import QUICKSTATS_PALETTES
-from quickstats.plots.template import (single_frame, parse_styles, format_axis_ticks,
+from quickstats.plots.template import (single_frame, ratio_frame,
+                                       parse_styles, format_axis_ticks,
                                        parse_analysis_label_options, centralize_axis,
                                        create_transform, draw_multiline_text,
                                        CUSTOM_HANDLER_MAP)
@@ -181,8 +182,10 @@ class AbstractPlot(AbstractObject):
                         labels.append(label)
         return handles, labels
     
-    def draw_frame(self, frame_method:Callable=None, **kwargs):
-        if frame_method is None:
+    def draw_frame(self, ratio:bool=False, **kwargs):
+        if ratio:
+            frame_method = ratio_frame
+        else:
             frame_method = single_frame
         ax = frame_method(styles=self.styles,
                           prop_cycle=get_color_cycle(self.cmap),

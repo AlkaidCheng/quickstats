@@ -171,14 +171,16 @@ class TestStatisticDistributionPlot(AbstractPlot):
         if asymptotic_handles is not None:
             primary_handles += asymptotic_handles
         primary_labels = [labels[handles.index(h)] for h in primary_handles]
-        primary_leg = ax.legend(primary_handles, primary_labels, 
-                                loc=leg_loc, ncol=2, **self.styles['legend'])
+        primary_leg = self.draw_legend(ax, handles=primary_handles,
+                                       labels=primary_labels,
+                                       loc=leg_loc, ncol=2)
         ax.add_artist(primary_leg)
         
         if secondary_handles is not None:
             secondary_labels = [labels[handles.index(h)] for h in secondary_handles]
-            primary_leg = ax.legend(secondary_handles, secondary_labels, 
-                                    loc=leg_loc, ncol=2, **self.styles['legend'])
+            primary_leg = self.draw_legend(ax, handles=secondary_handles,
+                                           labels=secondary_labels, 
+                                           loc=leg_loc, ncol=2)
             ax.add_artist(primary_leg)
         
         

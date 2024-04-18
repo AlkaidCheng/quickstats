@@ -363,8 +363,7 @@ class Likelihood2DPlot(AbstractPlot):
                       **self.config['sm_line_styles'])
 
         if draw_legend:
-            handles, labels = self.get_legend_handles_labels()
-            ax.legend(handles, labels, **self.styles['legend'])
+            self.draw_legend(ax)
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)

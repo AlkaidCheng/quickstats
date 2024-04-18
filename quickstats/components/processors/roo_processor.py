@@ -9,12 +9,26 @@ from .builtin_methods import BUILTIN_METHODS
 from .actions import *
 from .roo_process_config import RooProcessConfig
 
-from quickstats import timer, AbstractObject, PathManager
+from quickstats import timer, AbstractObject, PathManager, GeneralEnum
 from quickstats.interface.root import TFile, RDataFrame, RDataFrameBackend
 from quickstats.interface.xrootd import get_cachedir, set_cachedir, switch_cachedir
-from quickstats.utils.root_utils import declare_expression, close_all_root_files
+from quickstats.utils.root_utils import declare_expression, close_all_root_files, set_multithread
 from quickstats.utils.path_utils import is_remote_path
 from quickstats.utils.common_utils import get_cpu_count
+
+class RDFVerbosity(GeneralEnum):
+    UNSET   = (0, 'kUnset')
+    FATAL   = (1, 'kFatal')
+    ERROR   = (2, 'kError')
+    WARNING = (3, 'kWarning')
+    INFO    = (4, 'kInfo')
+    DEBUG   = (5, 'kDebug')
+
+    def __new__(cls, value:int, key:str):
+        obj = object.__new__(cls)
+        obj._value_ = value
+        obj.key = key
+        return obj
 
 class RooProcessor(AbstractObject):
 
@@ -44,7 +58,8 @@ class RooProcessor(AbstractObject):
         self.external_variables = {}
         self.default_treename = None
         self.use_template = use_template
-        self.multithread = multithread
+        self.rdf_verbosity = None
+        self.result_metadata = None
         if backend is None:
             self.backend = RDataFrameBackend.DEFAULT
         else:
@@ -52,22 +67,23 @@ class RooProcessor(AbstractObject):
         self.backend_options = backend_options
         self.set_remote_file_options(localize=False,
                                      cachedir=get_cachedir())
-        
+        self.set_profile_options()
         self.load_buildin_functions()
-        
-        if multithread:            
-            if multithread > 1:
-                ROOT.EnableImplicitMT(multithread)
-                num_thread = multithread
-            else:
-                ROOT.EnableImplicitMT()
-                num_thread = get_cpu_count()
-            self.stdout.info(f'Enabled multithreading with {num_thread} threads.')
-        elif ROOT.IsImplicitMTEnabled():
-            ROOT.DisableImplicitMT()
+
+        self.set_multithread(multithread)
         
         if config_source is not None:
             self.load_config(config_source)
+
+    def set_multithread(self, num_threads:Optional[int]=None):
+        if num_threads is None:
+            num_threads = self.multithread
+        num_threads = set_multithread(num_threads)
+        if num_threads is None:
+            self.stdout.info("Disabled multithreading.")
+        else:
+            self.stdout.info(f"Enabled multithreading with {num_threads} threads.")
+        self.multithread = num_threads
             
     def set_cache(self, cache:bool=True):
         self.cache = cache
@@ -82,6 +98,12 @@ class RooProcessor(AbstractObject):
             'copy_options': copy_options
         }
         self.remote_file_options = remote_file_options
+
+    def set_profile_options(self, throughput:bool=False):
+        profile_options = {
+            "throughput": throughput
+        }
+        self.profile_options = profile_options
             
     def load_buildin_functions(self):
         # bug of redefining module from ROOT
@@ -156,7 +178,9 @@ class RooProcessor(AbstractObject):
             raise RuntimeError("action tree not initialized")
         node = self.action_tree.get_next(consider_child=consider_child)
         if node is not None:
-            self.stdout.debug(f'Executing node "{node.name}" defined at line {node.data["start_line_number"]}')
+            source = node.try_get_data("source", None)
+            self.stdout.debug(f'Executing node "{node.name}" defined at line {node.data["start_line_number"]}'
+                             f' (source {source})')
             action = node.action
             return_code = self.run_action(action)
             if return_code == RooProcReturnCode.NORMAL:
@@ -186,37 +210,42 @@ class RooProcessor(AbstractObject):
                                      raise_on_error=False)
         return files
 
-    def _fetch_remote_files(self, filenames:List[str]):
-        opts = self.remote_file_options
-        copy_options = opts.get('copy_options', None)
-        if copy_options is None:
-            copy_options = {}
-        TFile.fetch_remote_files(filenames, cache=opts['cache'],
-                                 cachedir=opts['cachedir'],
-                                 **copy_options)
-        
-    def load_rdataframe(self,
-                        filenames:Union[List[str], str],
-                        treename:Optional[str]=None):
-        
-        if treename is None:
-            treename = self.default_treename
-            
-        if treename is None:
-            raise RuntimeError("treename is undefined")
-            
+    def resolve_filenames(self, filenames:Union[List[str], str]):
         filenames = self.list_files(filenames, resolve_cache=True)
-        
         if not filenames:
-            self.stdout.info('No files to be processed. Skipped.')
-            return None
-            
+            return []
         has_remote_file = self._has_remote_files(filenames)
         # copy remote files to local storage
         if has_remote_file and self.remote_file_options['localize']:
             remote_files = [filename for filename in filenames if is_remote_path(filename)]
-            self._fetch_remote_files(remote_files)
+            self._copy_remote_files(remote_files)
             filenames = self.list_files(filenames, resolve_cache=True)
+        return filenames
+
+    def _copy_remote_files(self, filenames:List[str]):
+        opts = self.remote_file_options
+        copy_options = opts.get('copy_options', None)
+        if copy_options is None:
+            copy_options = {}
+        TFile.copy_remote_files(filenames, cache=opts['cache'],
+                                 cachedir=opts['cachedir'],
+                                 **copy_options)
+        
+    def load_rdf(self,
+                 filenames:Union[List[str], str],
+                 treename:Optional[str]=None):
+            
+        filenames = self.resolve_filenames(filenames)
+        if not filenames:
+            self.stdout.info('No files to be processed. Skipping.')
+            return None
+        self._filenames = filenames
+
+        if treename is None:
+            treename = self.default_treename
+        if treename is None:
+            treename = TFile._get_main_treename(filenames[0])
+            self.stdout.info(f"Using deduced treename: {treename}")
 
         if len(filenames) == 1:
             self.stdout.info(f'Processing file "{filenames[0]}".')
@@ -236,19 +265,58 @@ class RooProcessor(AbstractObject):
         self.sanity_check()
         with timer() as t:
             if filenames is not None:
-                self.load_rdataframe(filenames)
+                self.load_rdf(filenames)
             self.action_tree.reset()
             self.run_all_actions()
             self.shallow_cleanup()
         self.stdout.info(f"Task finished. Total time taken: {t.interval:.3f} s.")
+        result_metadata = {
+            "files": list(self._filenames),
+            "real_time": t.real_time_elapsed,
+            "cpu_time": t.cpu_time_elapsed
+        }
+        self.result_metadata = result_metadata
         return self
-        
-    def awkward_array(self, frame:Optional[str]=None,
-                       columns:Optional[List[str]]=None):
-        if frame is None:
-            rdf = self.rdf
-        else:
-            rdf = self.rdf_frames.get(frame, None)
+
+    def get_rdf(self, frame:Optional[str]=None):
+        rdf = self.rdf if frame is None else self.rdf_frames.get(frame, None)
         if rdf is None:
             raise RuntimeError('RDataFrame instance not initialized')
+        return rdf
+
+    def get_referenced_columns(self):
+        action_tree = self.action_tree
+        return action_tree.get_referenced_columns(self.global_variables)
+        
+    def awkward_array(self, frame:Optional[str]=None,
+                      columns:Optional[List[str]]=None):
+        rdf = self.get_rdf(frame)
         return RDataFrame._awkward_array(rdf, columns=columns)
+
+    def display(self, frame:Optional[str]=None,
+                columns:Union[str, List[str]]="",
+                n_rows:int=5, n_max_collection_elements:int=10,
+                lazy:bool=False):
+        rdf = self.get_rdf(frame)
+        result = self.rdf.Display(columns, n_rows, n_max_collection_elements)
+        if not lazy:
+            result.Print()
+            return None
+        return result
+
+    def save_graph(self, frame:Optional[str]=None,
+                   filename:Optional[str]=None):
+        rdf = self.get_rdf(frame)
+        if filename:
+            ROOT.RDF.SaveGraph(rdf, filename)
+        else:
+            ROOT.RDF.SaveGraph(rdf)
+
+    def set_rdf_verbosity(self, verbosity:str='INFO'):
+        if isinstance(verbosity, str):
+            verbosity = RDFVerbosity.parse(verbosity)
+            loglevel = getattr(ROOT.Experimental.ELogLevel, verbosity.key)
+        else:
+            loglevel = verbosity
+        verb = ROOT.Experimental.RLogScopedVerbosity(ROOT.Detail.RDF.RDFLogChannel(), loglevel)
+        self.rdf_verbosity = verb

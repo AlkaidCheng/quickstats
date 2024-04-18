@@ -1,5 +1,7 @@
 import quickstats
 
+quickstats.core.methods._require_module("ROOT", quickstats.core.methods.is_root_installed)
+
 from .macros import load_macros, load_macro
 from .TObject import TObject
 from .TArrayData import TArrayData

@@ -7,7 +7,6 @@ from .auxiliary import register_action
 
 from quickstats import module_exist
 from quickstats.utils.common_utils import is_valid_file
-from quickstats.utils.data_conversion import ConversionMode
 from quickstats.interface.root import RDataFrameBackend
 
 @register_action
@@ -16,7 +15,8 @@ class RooProcAsHDF(RooProcOutputAction):
     NAME = "AS_HDF"
     
     def __init__(self, filename:str, key:str,
-                 columns:Optional[List[str]]):
+                 columns:Optional[List[str]],
+                 exclude:Optional[List[str]]=None):
         super().__init__(filename=filename,
                          columns=columns,
                          key=key)
@@ -31,8 +31,10 @@ class RooProcAsHDF(RooProcOutputAction):
         import awkward as ak
         import pandas as pd
         columns = params.get('columns', None)
-        columns = self.get_valid_columns(rdf, processor, columns=columns,
-                                         mode=ConversionMode.REMOVE_NON_STANDARD_TYPE)
+        exclude = params.get('exclude', None)
+        save_columns = self.get_save_columns(rdf, processor, columns=columns,
+                                             exclude=exclude,
+                                             mode="REMOVE_NON_STANDARD_TYPE")
         array = None
         if module_exist('awkward'):
             try:
@@ -40,14 +42,14 @@ class RooProcAsHDF(RooProcOutputAction):
                 # NB: RDF Dask/Spark does not support GetColumnType yet
                 if processor.backend in [RDataFrameBackend.DASK, RDataFrameBackend.SPARK]:
                     rdf.GetColumnType = rdf._headnode._localdf.GetColumnType
-                array = ak.from_rdataframe(rdf, columns=columns)
+                array = ak.from_rdataframe(rdf, columns=save_columns)
                 array = ak.to_numpy(array)
             except:
                 array = None
                 processor.stdout.warning("Failed to convert output to numpy arrays with awkward backend. "
                                          "Falling back to use ROOT instead")
         if array is None:
-            array = rdf.AsNumpy(columns)
+            array = rdf.AsNumpy(save_columns)
         df = pd.DataFrame(array)
         self.makedirs(filename)
         df.to_hdf(filename, key=key)

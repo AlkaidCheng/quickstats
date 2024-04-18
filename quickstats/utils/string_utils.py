@@ -90,12 +90,7 @@ def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = 
     items = [cast(item) if item else empty_value for item in items]
 
     return items
-
-def split_str_excl_paranthesis(s: str, sep: str = ",", strip: bool = True, remove_empty: bool = False) -> List:
-    regex = re.compile(sep + r'\s*(?![^()]*\))')
     
-
-
 whitespace_trans = str.maketrans('', '', " \t\r\n\v")
 newline_trans = str.maketrans('', '', "\r\n")
 
@@ -348,3 +343,68 @@ def format_dict_to_string(dictionary: Dict[str, str], separator: str = " : ",
         formatted_lines.append(line)
 
     return "\n".join(formatted_lines) + "\n"
+
+
+def str_to_bool(s:str) -> bool:
+    """
+    Convert a string into a boolean value.
+    
+    Parameters:
+    s (str): The string to convert.
+
+    Returns:
+    bool: The boolean value of the string.
+
+    Raises:
+    ValueError: If the string does not represent a boolean value.
+    """
+    s = s.strip().lower()
+
+    true_values = {'true', '1'}
+    false_values = {'false', '0'}
+
+    if s in true_values:
+        return True
+    elif s in false_values:
+        return False
+    else:
+        raise ValueError(f"Invalid literal for boolean: '{s}'")
+
+def remove_cpp_type_casts(expression: str) -> str:
+    """
+    Removes type casts from a C++ expression based on general structure.
+
+    Parameters:
+    expression (str): A string containing a C++ expression.
+
+    Returns:
+    str: The expression with type casts removed.
+    """
+    # Matches a parenthetical that seems like a type (any word potentially followed by pointer/reference symbols),
+    # ensuring it's not preceded by an identifier character and is followed by a valid variable name.
+    type_cast_pattern = r'(?<![\w_])\(\s*[a-zA-Z_]\w*\s*[\*&]*\s*\)\s*(?=[a-zA-Z_]\w*|[+-]?\s*\d|\.)'
+    return re.sub(type_cast_pattern, '', expression)
+
+def extract_variable_names(expression:str)->List[str]:
+    """
+    Extracts variable names from a C++ expression.
+
+    Parameters:
+    expression (str): A string containing a C++ expression.
+
+    Returns:
+    list: A list of unique variable names found in the expression.
+    """
+
+    expression = remove_cpp_type_casts(expression)
+
+    # Match potential variable names which are not directly followed by a '(' which would indicate a 
+    # function call. Use negative lookaheads and positive lookbehinds to refine the match.
+    pattern = r'\b[a-zA-Z_]\w*(?:\.\w+)*\b(?!\s*\()'
+
+    matches = re.findall(pattern, expression)
+
+    from quickstats.utils.common_utils import remove_duplicates
+    unique_matches = remove_duplicates(matches)
+    
+    return unique_matches

@@ -7,6 +7,7 @@ import numpy as np
 
 import ROOT
 import quickstats
+from .common_utils import get_cpu_count
 
 root_type_str_maps = {
     'Char_t'    : 'char',
@@ -39,7 +40,7 @@ def templated_rdf_snapshot(rdf:ROOT.RDataFrame, columns:List[str]=None):
 
 def is_corrupt(f:Union[ROOT.TFile, str]):
     if isinstance(f, str):
-        f = ROOT.TFile(f)
+        f = ROOT.TFile.Open(f)
     if f.IsZombie():
         return True
     if f.TestBit(ROOT.TFile.kRecovered):
@@ -379,3 +380,44 @@ def get_cachedir():
     if (not cachedir) or (cachedir == "/"):
         return None
     return cachedir
+
+def set_multithread(num_threads:Union[int, bool]=None):
+    if num_threads:
+        if num_threads > 1:
+            ROOT.EnableImplicitMT(num_threads)
+        else:
+            ROOT.EnableImplicitMT()
+            num_threads = get_cpu_count()
+    else:
+        num_threads = None
+        if ROOT.IsImplicitMTEnabled():
+            ROOT.DisableImplicitMT()
+    return num_threads
+
+def get_tree_perf_stats(tree):
+    # https://eguiraud.web.cern.ch/eguiraud/decks/root_io_perf_tooling/#/6
+    ps = ROOT.TTreePerfStats("ioperf", tree)
+    for i in range(tree.GetEntriesFast()):
+        tree.GetEntry(i)
+    ps.Print() # or ps.GetXXX(), or ps.Draw()
+
+def print_tree_clusters(tree):
+    tree.Print("clusters")
+
+def set_task_per_worker_hint(m:int):
+    ROOT.TTreeProcessorMT.SetTasksPerWorkerHint(m)
+
+def get_task_per_worker_hint():
+    return ROOT.TTreeProcessorMT.GetTasksPerWorkerHint()
+
+def get_opt_flag():
+    return ROOT.gSystem.GetFlagsOpt()
+
+def get_misc_summary():
+    summary = {
+        'opt_flag': get_opt_flag(),
+        'multithread': ROOT.IsImplicitMTEnabled(),
+        'task_per_worker_hint': get_task_per_worker_hint(),
+        'cachedir': get_cachedir()
+    }
+    return summary

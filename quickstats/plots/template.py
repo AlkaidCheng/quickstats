@@ -8,14 +8,16 @@ import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.transforms as transforms
 from matplotlib.patches import Rectangle, Polygon
-from matplotlib.collections import PolyCollection
+from matplotlib.collections import (PolyCollection, LineCollection, PathCollection)
 from matplotlib.lines import Line2D
 from matplotlib.ticker import (MultipleLocator, FormatStrFormatter,
                                AutoMinorLocator, ScalarFormatter,
                                Locator, Formatter, AutoLocator,
                                LogFormatter, LogFormatterSciNotation,
                                MaxNLocator)
-
+from matplotlib.legend_handler import (HandlerLine2D,
+                                       HandlerLineCollection,
+                                       HandlerPathCollection)
 from quickstats.utils.common_utils import combine_dict
 from quickstats import DescriptiveEnum
 
@@ -67,6 +69,26 @@ class LogNumericFormatter(LogFormatterSciNotation):
         result = super().__call__(x, pos)
         #result = result.replace('10^{1}', '10').replace('10^{0}', '1')
         return result
+        
+class CustomHandlerLineCollection(HandlerLineCollection):
+    def create_artists(self, legend, orig_handle, xdescent, ydescent, width, height, fontsize, trans):
+        artists = super().create_artists(legend, orig_handle, xdescent, ydescent, width, height, fontsize, trans)
+        # Adjust line height to center in legend
+        for artist in artists:
+            artist.set_ydata([height / 2.0, height / 2.0])
+        return artists
+
+class CustomHandlerPathCollection(HandlerPathCollection):
+    def create_artists(self, legend, orig_handle, xdescent, ydescent, width, height, fontsize, trans):
+        artists = super().create_artists(legend, orig_handle, xdescent, ydescent, width, height, fontsize, trans)
+        # Modify the path collection offsets to center the markers in the legend
+        for artist in artists:
+            offsets = np.array([[width / 2.0, height / 2.0]])
+            artist.set_offsets(offsets)
+        return artists
+
+CUSTOM_HANDLER_MAP = {LineCollection: CustomHandlerLineCollection(),
+                      PathCollection: CustomHandlerPathCollection()}
 
 TEMPLATE_STYLES = {
     'default': {
@@ -166,7 +188,7 @@ TEMPLATE_STYLES = {
             "fontsize": 20,
             "columnspacing": 0.8
         },
-        'ratio_frames':{
+        'ratio_frame':{
             'height_ratios': (3, 1),
             'hspace': 0.07            
         },
@@ -244,44 +266,43 @@ def parse_analysis_label_options(options:Optional[Dict]=None):
         options = combine_dict(default_options, options)
     return options
 
-def ratio_frames(height_ratios:Tuple[int]=(3, 1), hspace:float=0.07,
-                 logx:bool=False, logy:bool=False, 
-                 styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Union[Dict, str]]=None,
-                 prop_cycle:Optional[List[str]]=None,
-                 figure_index:Optional[int]=None):
+def ratio_frame(logx:bool=False, logy:bool=False, 
+                styles:Optional[Union[Dict, str]]=None,
+                analysis_label_options:Optional[Union[Dict, str]]=None,
+                prop_cycle:Optional[List[str]]=None,
+                figure_index:Optional[int]=None):
     if figure_index is None:
         plt.clf()
     else:
         plt.figure(figure_index)
     styles = parse_styles(styles)
     gridspec_kw = {
-        "height_ratios": height_ratios,
-        "hspace": hspace
+        "height_ratios": styles['ratio_frame']['height_ratios'],
+        "hspace": styles['ratio_frame']['hspace']
     }
-    fig, (ax1, ax2) = plt.subplots(nrows=2, ncols=1, gridspec_kw=gridspec_kw,
-                                   sharex=True, **styles['figure'])
+    fig, (ax_main, ax_ratio) = plt.subplots(nrows=2, ncols=1, gridspec_kw=gridspec_kw,
+                                            sharex=True, **styles['figure'])
     
     if logx:
-        ax1.set_xscale('log')
-        ax2.set_xscale('log')
+        ax_main.set_xscale('log')
+        ax_ratio.set_xscale('log')
         
     if logy:
-        ax1.set_yscale('log')
+        ax_main.set_yscale('log')
     
-    ax1_styles = combine_dict(styles['axis'], {"x_axis_styles": {"labelbottom": False}})
-    format_axis_ticks(ax1, x_axis=True, y_axis=True, xtick_styles=styles['xtick'],
-                      ytick_styles=styles['ytick'], **ax1_styles)
-    format_axis_ticks(ax2, x_axis=True, y_axis=True, xtick_styles=styles['xtick'],
+    ax_main_styles = combine_dict(styles['axis'], {"x_axis_styles": {"labelbottom": False}})
+    format_axis_ticks(ax_main, x_axis=True, y_axis=True, xtick_styles=styles['xtick'],
+                      ytick_styles=styles['ytick'], **ax_main_styles)
+    format_axis_ticks(ax_ratio, x_axis=True, y_axis=True, xtick_styles=styles['xtick'],
                       ytick_styles=styles['ytick'], **styles['axis'])
     
     if analysis_label_options is not None:
         draw_analysis_label(ax1, text_options=styles['text'], **analysis_label_options)
         
     if prop_cycle is not None:
-        ax1.set_prop_cycle(prop_cycle)
+        ax_main.set_prop_cycle(prop_cycle)
     
-    return ax1, ax2
+    return ax_main, ax_ratio
 
 def single_frame(logx:bool=False, logy:bool=False, 
                  styles:Optional[Union[Dict, str]]=None,
@@ -665,7 +686,7 @@ def change_axis(axis):
 def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='int',
                         energy:Optional[str]=None, lumi:Optional[str]=None,
                         colab:Optional[str]='ATLAS', main_text:Optional[str]=None,
-                        extra_text:Optional[str]=None, dy:float=0.05, dy_main:float=0.02,
+                        extra_text:Optional[str]=None, dy:float=0.02, dy_main:float=0.01,
                         transform_x:str='axis', transform_y:str='axis',
                         vertical_align:str='top', horizontal_align:str='left',
                         text_options:Optional[Dict]=None):

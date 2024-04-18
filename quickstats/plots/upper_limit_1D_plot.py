@@ -126,11 +126,9 @@ class UpperLimit1DPlot(AbstractPlot):
             text_pos = {'expected': 0.925}
         if draw_third_column:
             text_pos = {'observed': 0.725, 'expected': 0.825, 'third': 0.925}
-
-        bak_verticalalignment = self.styles['text']['verticalalignment']
-        bak_horizontalalignment = self.styles['text']['horizontalalignment']
-        self.styles['text']['verticalalignment'] = 'center'
-        self.styles['text']['horizontalalignment'] = 'center'
+        text_styles = self.styles['text'].copy()
+        text_styles['verticalalignment']   = 'center'
+        text_styles['horizontalalignment'] = 'center'
         for i, category in enumerate(self.category_df):
             df = self.category_df[category]
             # draw observed
@@ -143,8 +141,7 @@ class UpperLimit1DPlot(AbstractPlot):
                 observed_handle = (handle_1, handle_2)
                 if add_text:
                     ax.text(text_pos['observed'], i + 0.5, f"{{:.{sig_fig}f}}".format(observed_limit),
-                            transform=transform,
-                            **self.styles['text'])
+                            transform=transform, **text_styles)
             else:
                 observed_handle = None
             # draw stat
@@ -152,16 +149,14 @@ class UpperLimit1DPlot(AbstractPlot):
                 stat_limit = df['stat']
                 if add_text:
                     ax.text(text_pos['stat'], i + 0.5, f"({{:.{sig_fig}f}})".format(stat_limit),
-                            transform=transform,
-                            **self.styles['text'])
+                            transform=transform, **text_styles)
             # draw expected
             expected_limit = df['0']
             expected_handle = ax.vlines(expected_limit, i, i + 1, colors=self.color_pallete['expected'], linestyles='dotted',
                                         zorder=1.1, label=self.labels['expected'])
             if add_text:
                 ax.text(text_pos['expected'], i + 0.5, f"{{:.{sig_fig}f}}".format(expected_limit),
-                        transform=transform,
-                        **self.styles['text'])
+                        transform=transform, **text_styles)
             # draw third
             if draw_third_column:
                 third_limit = df['third']
@@ -169,8 +164,7 @@ class UpperLimit1DPlot(AbstractPlot):
                                          zorder=1.1, label=self.labels['third'])
                 if add_text:
                     ax.text(text_pos['third'], i + 0.5, f"{{:.{sig_fig}f}}".format(third_limit),
-                            transform=transform,
-                            **self.styles['text'])
+                            transform=transform, **text_styles)
             else:
                 third_handle = None
             # draw error band
@@ -212,21 +206,15 @@ class UpperLimit1DPlot(AbstractPlot):
         if add_text:
             if draw_observed:
                 ax.text(text_pos['observed'], n_category + 0.3, 'Obs.',
-                        transform=transform,
-                        **self.styles['text'])
+                        transform=transform, **text_styles)
             if draw_stat:
                 ax.text(text_pos['stat'], n_category + 0.3, '(Stat.)',
-                        transform=transform,
-                        **self.styles['text'])
+                        transform=transform, **text_styles)
             if draw_third_column:
                 ax.text(text_pos['third'], n_category + 0.3, draw_third_column,
-                        transform=transform,
-                        **self.styles['text'])
+                        transform=transform, **text_styles)
             ax.text(text_pos['expected'], n_category + 0.3, 'Exp.',
-                    transform=transform,
-                    **self.styles['text'])
-        self.styles['text']['verticalalignment'] = bak_verticalalignment
-        self.styles['text']['horizontalalignment'] = bak_horizontalalignment
+                    transform=transform, **text_styles)
         if self.curve_data is not None:
             self.draw_curve(ax, self.curve_data)
         if xlabel is not None:
@@ -234,6 +222,5 @@ class UpperLimit1DPlot(AbstractPlot):
         # border for the legend
         border_leg = patches.Rectangle( (0, 0), 1, 1, facecolor='none', edgecolor='black', linewidth=1)
         self.add_legend_decoration(border_leg, targets=["one_sigma", "two_sigma", "curve"])
-        handles, labels = self.get_legend_handles_labels()
-        ax.legend(handles, labels, **self.styles['legend'])
+        self.draw_legend(ax)
         return ax

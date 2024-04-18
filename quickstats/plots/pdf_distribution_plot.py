@@ -7,7 +7,7 @@ import numpy as np
 from quickstats.plots.color_schemes import QUICKSTATS_PALETTES
 
 from quickstats.plots import AbstractPlot
-from quickstats.plots.template import suggest_markersize, ratio_frames, centralize_axis, create_transform
+from quickstats.plots.template import suggest_markersize, centralize_axis, create_transform
 from quickstats.utils.common_utils import combine_dict
 from quickstats import GeneralEnum
 
@@ -37,7 +37,7 @@ class PdfDistributionPlot(AbstractPlot):
         "legend": {
             "borderpad": 1
         },
-        "ratio_frames": {
+        "ratio_frame": {
             "height_ratios": (4, 1)
         }
     }
@@ -409,10 +409,9 @@ class PdfDistributionPlot(AbstractPlot):
              ypad:Optional[float]=None):
         
         if comparison_options is not None:
-            ax, ax_ratio = self.draw_frame(ratio_frames, logx=logx, logy=logy,
-                                           **self.styles["ratio_frames"])
+            ax, ax_ratio = self.draw_frame(ratio=True, logx=logx, logy=logy)
         else:
-            ax = self.draw_frame(logx=logx, logy=logy)
+            ax = self.draw_frame(ratio=False, logx=logx, logy=logy)
         
         if targets is None:
             targets = list(self.collective_data)
@@ -457,8 +456,7 @@ class PdfDistributionPlot(AbstractPlot):
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)  
-        handles, labels = self.get_legend_handles_labels()
-        ax.legend(handles, labels, **self.styles['legend'])
+        self.draw_legend(ax)
         
         if comparison_options is not None:
             if not isinstance(comparison_options, list):

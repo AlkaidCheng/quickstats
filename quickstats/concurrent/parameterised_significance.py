@@ -6,7 +6,7 @@ from typing import Optional, Union, Dict, List, Any
 from quickstats import semistaticmethod
 from quickstats.parsers import ParamParser
 from quickstats.concurrent import ParameterisedRunner
-from quickstats.utils.common_utils import batch_makedirs, list_of_dict_to_dict_of_list, save_as_json, combine_dict
+from quickstats.utils.common_utils import batch_makedirs, list_of_dict_to_dict_of_list, save_json, combine_dict
 from quickstats.maths.numerics import pretty_value
 from quickstats.components import AnalysisBase, AsimovType, AsimovGenerator
 
@@ -84,9 +84,11 @@ class ParameterisedSignificance(ParameterisedRunner):
                 asimov_snapshot = AsimovGenerator.ASIMOV_SETTINGS[asimov_type]['asimov_snapshot']
                 analysis.set_data(asimov_data)
                 result = analysis.nll_fit(poi_val=mu_exp, mode='hybrid',
-                                          snapshot_name=asimov_snapshot, do_minos=config['minos'] if "minos" in config else False)
+                                          snapshot_name=asimov_snapshot,
+                                          do_minos=config.get('minos', None))
             else:
-                result = analysis.nll_fit(poi_val=mu_exp, mode='hybrid', do_minos=config['minos'] if "minos" in config else False)
+                result = analysis.nll_fit(poi_val=mu_exp, mode='hybrid',
+                                          do_minos=config.get('minos', None))
             if outname:
                 with open(outname, 'w') as outfile:
                     json.dump(result, outfile, indent=2)
@@ -164,4 +166,4 @@ class ParameterisedSignificance(ParameterisedRunner):
         outdir  = self.attributes['outdir']
         outname = self.attributes['outname'].format(param_names="_".join(param_names))
         outpath = os.path.join(outdir, outname)
-        save_as_json(data, outpath)
+        save_json(data, outpath)

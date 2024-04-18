@@ -150,5 +150,5 @@ class HypoTestInverterPlot(AbstractPlot):
             handles[2].set_linewidth(1.0)
             handles = handles[3:] + [handles[0], handles[1], (handles[2], border_leg)]
             labels = labels[3:] + [labels[0], labels[1], labels[2]]
-        ax.legend(handles, labels, loc='upper right', frameon=False, **self.styles['legend'])
+        self.draw_legend(ax, handles, labels, loc=loc, frameon=frameon)
         return ax

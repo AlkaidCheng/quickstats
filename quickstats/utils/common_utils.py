@@ -1,4 +1,4 @@
-from typing import Optional, Union, Dict, List, Tuple, Callable
+from typing import Optional, Union, Dict, List, Tuple, Callable, Any
 import os
 import sys
 import copy
@@ -12,8 +12,6 @@ import functools
 import collections.abc
 
 import numpy as np
-
-from .string_utils import split_str, parse_as_dict
 
 class disable_cout:    
     def __enter__(self):
@@ -427,6 +425,7 @@ def filter_dataframe_by_index_values(df, index_values:Union[Tuple[List], List],
     return df
 
 def parse_config_dict(expr:Optional[Union[str, Dict]]=None):
+    from .string_utils import parse_as_dict
     if expr is None:
         return {}
     if isinstance(expr, str):
@@ -453,10 +452,29 @@ def list_of_dict_to_dict_of_list(source:List[Dict], use_first_keys:bool=True):
 def dict_of_list_to_list_of_dict(source:Dict[str, List]):
     return [dict(zip(source, t)) for t in zip(*source.values())]
 
-def save_as_json(data:Dict, outname:str,
+def save_json(data: Dict, outname: str, indent: int = 2, truncate: bool = False) -> None:
+    """
+    Serializes a dictionary to a JSON file.
+
+    Parameters:
+    data (Dict): The dictionary object to serialize to JSON.
+    outname (str): The file path where the JSON output will be saved.
+    indent (int): The number of spaces to use for indentation in the JSON file. Default is 2.
+    truncate (bool): If True, the file will be truncated at the end of the JSON data. Default is False.
+                     Typically not needed unless dealing with file updates where the new data might
+                     be shorter than the old data.
+    """
+    with open(outname, "w") as file:
+        json.dump(data, file, indent=indent)
+        # truncate the file if the flag is True; this might be useful in case the new JSON data is shorter
+        # than any existing data in the file to prevent old data from remaining at the end of the file.
+        if truncate:
+            file.truncate()
+
+def save_json(data:Dict, outname:str,
                  indent:int=2, truncate:bool=True):
     with open(outname, "w") as file:
-        json.dump(data, file, indent=2)
+        json.dump(data, file, indent=indent)
         if truncate:
             file.truncate()
         
@@ -476,14 +494,39 @@ def filter_dataframe_by_column_values(df:"pd.DataFrame", attributes:Dict):
         else:
             df = df[df[attribute] == value]
     df = df.reset_index(drop=True)
-    return df      
+    return df
 
 class IndentDumper(yaml.Dumper):
-    def increase_indent(self, flow=False, indentless=False):
-        return super(IndentDumper, self).increase_indent(flow, False)
+    """
+    A custom YAML Dumper that allows for increased indentation control.
+    """
 
-def save_yaml(obj, filename:str, indent:int=2):
+    def increase_indent(self, flow: bool = False, indentless: bool = False) -> None:
+        super().increase_indent(flow, False)
+
+def save_yaml(obj: Any, filename: str, indent: int = 2) -> None:
+    """
+    Saves a Python object to a YAML file with custom indentation.
+
+    Parameters:
+    obj (Any): The Python object to serialize and save to YAML.
+    filename (str): The path to the file where the YAML output should be written.
+    indent (int): The number of spaces to use for indentation. Default is 2.
+    """
     with open(filename, 'w') as f:
         yaml.dump(obj, f, Dumper=IndentDumper,
                   default_flow_style=False,
                   sort_keys=False, indent=indent)
+
+def remove_duplicates(lst):
+    """
+    Removes duplicates from a list while preserving the original order of elements.
+
+    Parameters:
+    lst (list): The list from which duplicates are to be removed.
+
+    Returns:
+    list: A new list containing the unique elements of the original list in the order they first appeared.
+    """
+    seen = set()
+    return [x for x in lst if not (x in seen or seen.add(x))]

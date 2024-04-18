@@ -50,24 +50,19 @@ class Likelihood(AnalysisObject):
         poi_val = cond_fit_result['mu']
         if (qmu >= 0):
             ndof = len(poi_val)
-            if ndof == 1:
-                # ndof = 1 case
-                poi_name = list(poi_val)[0]
-                x0 = poi_val[poi_name]
-                if x0 == 0:
-                    sign = np.sign(uncond_fit_result['muhat'][poi_name])
-                    significance = sign * math.sqrt(qmu)
+            poi_name = list(poi_val)[0]
+            mu = poi_val[poi_name]
+            mu_hat = uncond_fit_result['muhat'][poi_name]
+            # one-sided p-value
+            if mu == 0:
+                if (ndof == 1) and (mu_hat < 0):
+                    pvalue = ROOT.Math.normal_cdf_c(-math.sqrt(qmu))
                 else:
-                    significance = math.sqrt(qmu)
-                pvalue = 1 - ROOT.Math.normal_cdf(significance, 1, x0)
+                    pvalue = ROOT.Math.chisquared_cdf_c(qmu, ndof) / 2
+            # two-sided p-value
             else:
-                x0 = list(set(poi_val.values()))
-                if len(x0) > 1:
-                    pvalue = None
-                    significance = None
-                else:
-                    pvalue = ROOT.Math.chisquared_cdf_c(qmu, ndof, x0[0])
-                    significance = ROOT.RooStats.PValueToSignificance(pvalue)
+                pvalue = ROOT.Math.chisquared_cdf_c(qmu, ndof)
+            significance = ROOT.RooStats.PValueToSignificance(pvalue)
             combined_fit_result['significance'] = significance
             combined_fit_result['pvalue'] = pvalue
         else:

@@ -92,6 +92,7 @@ class NTupleProcessTool(ConfigurableObject):
             self.process_flags = []
         
         self.cutflow_report = None
+        self.process_metadata = {}
         
     def load_sample_config(self, config_source:Union[Dict, str]):
         if isinstance(config_source, str):
@@ -396,7 +397,16 @@ class NTupleProcessTool(ConfigurableObject):
                 self.processor.global_variables['outdir'] = outdir
                 self.prerun_process(sample_config)
                 self.processor.run(sample_paths)
+                self.set_process_metadata(sample, sample_type,
+                                          self.processor.result_metadata.copy())
                 self.processor.clear_global_variables()
+
+    def set_process_metadata(self, sample:str,
+                             sample_type:str,
+                             metadata:Dict):
+        if sample not in self.process_metadata:
+            self.process_metadata[sample] = {}
+        self.process_metadata[sample][sample_type] = metadata
                 
     def merge_outputs(self, source_path_func:Callable,
                       target_path_func:Callable,
@@ -646,3 +656,26 @@ class NTupleProcessTool(ConfigurableObject):
             fig.suptitle(f"Sample: {sample}", fontsize=20, y=0.98)
             
             plt.show()
+
+    def copy_remote_samples(self, samples:Optional[Union[List[str], str]]=None,
+                            sample_types:Optional[Union[List[str], str]]=None,
+                            cache:bool=True,
+                            cachedir:str='/tmp',
+                            parallel:bool=False):
+        if isinstance(samples, str):
+            samples = [samples]
+        if isinstance(sample_types, str):
+            sample_types = [sample_types]
+        paths = self.get_selected_paths(syst_themes=['Nominal'],
+                                        samples=samples,
+                                        sample_types=sample_types)
+        if not paths:
+            self.stdout.warning('No inputs matching the given conditions. Skipped.')
+        paths = paths['Nominal']
+        filenames = []
+        for sample in paths:
+            for sample_type in paths[sample]:
+                filenames.extend(paths[sample][sample_type])
+        from quickstats.interface.root import TFile
+        TFile.copy_remote_files(filenames, cache=cache,
+                                cachedir=cachedir, parallel=parallel)

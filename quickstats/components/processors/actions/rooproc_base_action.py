@@ -4,6 +4,8 @@ import re
 
 from quickstats.utils.py_utils import get_required_args
 
+LITERAL_REGEX = re.compile(r"\${(\w+)}")
+
 class RooProcBaseAction(object):
     
     NAME = None
@@ -20,9 +22,15 @@ class RooProcBaseAction(object):
 
     @staticmethod
     def has_global_var(text:str):
-        return re.search(r"\${(\w+)}", text) is not None
+        if not isinstance(text, str):
+            text = str(text)
+        return LITERAL_REGEX.search(text) is not None
+
+    @staticmethod
+    def _get_literals(s:str):
+        return LITERAL_REGEX.findall(s)
     
-    def get_formatted_parameters(self, global_vars:Optional[Dict]=None):
+    def get_formatted_parameters(self, global_vars:Optional[Dict]=None, strict:bool=True):
         if global_vars is None:
             global_vars = {}
         formatted_parameters = {}
@@ -30,26 +38,35 @@ class RooProcBaseAction(object):
             if v is None:
                 formatted_parameters[k] = None
                 continue
-            k_literals = re.findall(r"\${(\w+)}", k)
+            k_literals = self._get_literals(k)
             is_list = False
             if isinstance(v, list):
                 v = '__SEPARATOR__'.join(v)
                 is_list = True
-            v_literals = re.findall(r"\${(\w+)}", v)
+            elif not isinstance(v, str):
+                formatted_parameters[k] = v
+                continue
+            v_literals = self._get_literals(v)
             all_literals = set(k_literals).union(set(v_literals))
             for literal in all_literals:
-                if literal not in global_vars:
+                if strict and (literal not in global_vars):
                     raise RuntimeError(f"the global variable `{literal}` is undefined")
             for literal in k_literals:
+                if literal not in global_vars:
+                    continue
                 substitute = global_vars[literal]
                 k = k.replace("${" + literal + "}", str(substitute))
             for literal in v_literals:
+                if literal not in global_vars:
+                    continue                
                 substitute = global_vars[literal]
                 v = v.replace("${" + literal + "}", str(substitute))
             if is_list:
                 v = v.split("__SEPARATOR__")
             formatted_parameters[k] = v
         for key, value in formatted_parameters.items():
+            if not isinstance(value, str):
+                continue
             if key in self.PARAM_FORMATS:
                 formatter = self.PARAM_FORMATS[key]
                 formatted_parameters[key] = formatter(value)
@@ -101,3 +118,9 @@ class RooProcBaseAction(object):
             missing_argnames = list(set(argnames) - set(kwargs))
             raise ValueError(f'missing keyword argument(s) for the action "{cls.NAME}": '
                              f'{", ".join(missing_argnames)}')
+
+    def get_referenced_columns(self, global_vars:Optional[Dict]=None):
+        return []
+
+    def get_defined_columns(self, global_vars:Optional[Dict]=None):
+        return []

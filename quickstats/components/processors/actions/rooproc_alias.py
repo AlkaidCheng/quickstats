@@ -1,11 +1,11 @@
-from typing import Optional
+from typing import Optional, Dict
 import re
 
-from .rooproc_rdf_action import RooProcRDFAction
+from .rooproc_hybrid_action import RooProcHybridAction
 from .auxiliary import register_action
 
 @register_action
-class RooProcAlias(RooProcRDFAction):
+class RooProcAlias(RooProcHybridAction):
     
     NAME = "ALIAS"
     
@@ -22,10 +22,20 @@ class RooProcAlias(RooProcRDFAction):
             raise RuntimeError(f"invalid expression {main_text}")
         alias = result.group(1)
         column_name = result.group(2)
-        return cls(alias=alias, column_name=column_name)        
-        
-    def _execute(self, rdf:"ROOT.RDataFrame", **params):
+        return cls(alias=alias, column_name=column_name)
+
+    def _execute(self, rdf:"ROOT.RDataFrame", processor:"quickstats.RooProcessor", **params):
         alias = params['alias']
         column_name = params['column_name']
         rdf_next = rdf.Alias(alias, column_name)
-        return rdf_next
+        return rdf_next, processor
+
+    def get_referenced_columns(self, global_vars:Optional[Dict]=None):
+        params = self.get_formatted_parameters(global_vars, strict=False)
+        column = params['column_name']
+        return [column]
+
+    def get_defined_columns(self, global_vars:Optional[Dict]=None):
+        params = self.get_formatted_parameters(global_vars, strict=False)
+        column = params['alias']
+        return [column]

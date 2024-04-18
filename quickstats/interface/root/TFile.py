@@ -7,11 +7,12 @@ import numpy as np
 
 from quickstats import semistaticmethod
 from quickstats.utils.path_utils import (resolve_paths, is_remote_path, remote_glob,
-                                         remote_isdir, remote_dirlist, dirlist,
-                                         local_file_exist, split_url)
+                                         remote_isdir, remote_listdir, listdir,
+                                         local_file_exist, split_url,
+                                         remote_file_exist)
 from quickstats.utils.root_utils import is_corrupt
 from quickstats.utils.common_utils import in_notebook
-from quickstats.interface.xrootd import get_cachedir
+from quickstats.utils.sys_utils import bytes_to_readable
 from .TObject import TObject
 
 class TFile(TObject):
@@ -28,6 +29,39 @@ class TFile(TObject):
     @staticmethod
     def is_corrupt(f:Union["ROOT.TFile", str]):
         return is_corrupt(f)
+
+    @semistaticmethod
+    def _get_all_treenames(self, source:Union["ROOT.TFile", str]):
+        import ROOT
+        if isinstance(source, str):
+            source = ROOT.TFile.Open(source)
+        keys = [key.GetName() for key in source.GetListOfKeys()]
+        objs = [source.Get(key) for key in keys]
+        trees = [obj for obj in objs if isinstance(obj, ROOT.TTree)]
+        treenames = [tree.GetName() for tree in trees]
+        return treenames
+
+    @semistaticmethod
+    def _get_main_treename(self, source:Union["ROOT.TFile", str]):
+        import ROOT
+        if isinstance(source, str):
+            source = ROOT.TFile.Open(source)
+        keys = [key.GetName() for key in source.GetListOfKeys()]
+        objs = [source.Get(key) for key in keys]
+        trees = [obj for obj in objs if isinstance(obj, ROOT.TTree)]
+        if not trees:
+            raise RuntimeError('no tree found in the root file')
+        elif len(trees) == 1:
+            return trees[0].GetName()
+        main_trees = [tree for tree in trees if tree.GetEntriesFast() > 1]
+        main_treenames = [tree.GetName() for tree in main_trees]
+        if not main_trees:
+            raise RuntimeError('no tree found with entries > 1')
+        elif len(main_trees) > 1:
+            raise RuntimeError('found multiple trees with entries > 1 : {names}'.format(
+                names=", ".join(main_treenames)))
+        return main_treenames[0]
+                               
 
     @semistaticmethod
     def _is_valid_filename(self, filename:str):
@@ -54,6 +88,7 @@ class TFile(TObject):
                                      strict_format:Optional[bool]=True,
                                      cached_only:bool=False):
         import ROOT
+        from quickstats.interface.xrootd import get_cachedir
         cachedir = get_cachedir()
         if cachedir is None:
             return list(paths)
@@ -68,7 +103,7 @@ class TFile(TObject):
             cache_path = os.path.join(cachedir, filename)
             if os.path.exists(cache_path):
                 if os.path.isdir(cache_path):
-                    cache_paths = dirlist(cache_path)
+                    cache_paths = listdir(cache_path)
                     if strict_format:
                         cache_paths = self._filter_valid_filenames(cache_paths)
                     if not cache_paths:
@@ -88,28 +123,30 @@ class TFile(TObject):
                    resolve_cache:bool=False,
                    expand_remote_files:bool=True,
                    raise_on_error:bool=True):
-        remote_flag = True
         paths = resolve_paths(paths)
         filenames = []
         
+        if resolve_cache:
+            paths = self._resolve_cached_remote_paths(paths)
+            
         # expand directories if necessary
         for path in paths:
             if is_remote_path(path):
                 if local_file_exist(path):
                     host, path = split_url(path)
-                else:
-                    if remote_flag:
-                        self.stdout.info("Resolving remote files. Network traffic overhead might be expected.")
-                        remote_flag = False
+                elif remote_file_exist(path):
                     if expand_remote_files and remote_isdir(path):
-                        filenames.extend(remote_dirlist(path))
+                        filenames.extend(remote_listdir(path))
                     else:
                         filenames.append(path)
-                    continue
-            if os.path.isdir(path):
-                filenames.extend(dirlist(path))
-            else:
+                else:
+                    self.stdout.warning(f'Remote file "{path}" does not exist')
+            elif os.path.isdir(path):
+                filenames.extend(listdir(path))
+            elif os.path.exists(path):
                 filenames.append(path)
+            else:
+                self.stdout.warning(f'Local file "{path}" does not exist')
         if strict_format:
             filenames = self._filter_valid_filenames(filenames)
         if not filenames:
@@ -117,8 +154,7 @@ class TFile(TObject):
         if resolve_cache:
             filenames = self._resolve_cached_remote_paths(filenames)
         import ROOT
-        invalid_filenames = []
-        valid_filenames = []
+        invalid_filenames, valid_filenames = [], []
         for filename in filenames:
             if is_remote_path(filename):
                 # delay the check of remote root file to when they are open
@@ -138,8 +174,6 @@ class TFile(TObject):
                 raise RuntimeError(f'Found empty/currupted file(s):\n{fmt_str}')
             else:
                 self.stdout.warning(f'Found empty/currupted file(s):\n{fmt_str}')
-        if not remote_flag:
-            self.stdout.info("Finished resolving remote files.")
         return valid_filenames
     
     @staticmethod
@@ -183,10 +217,39 @@ class TFile(TObject):
             return None
         return tree
 
+    def get_tree_compression_summary(self, treename:Optional[str]=None):
+        file = self.obj
+        if treename is None:
+            treename = self._deduce_treename(file)
+        tree = file.Get(treename)
+        total_bytes = tree.GetTotBytes()
+        zip_bytes = tree.GetZipBytes()
+        summary = {
+            'total_bytes': total_bytes,
+            'total_bytes_s': bytes_to_readable(total_bytes),
+            'zip_bytes': zip_bytes,
+            'zip_bytes_s': bytes_to_readable(zip_bytes),
+            'comp_factor': total_bytes / zip_bytes
+        }
+        return summary
+
+    def get_compression_summary(self, treenames:Optional[List[str]]=None):
+        file = self.obj
+        comp_setting = file.GetCompressionSettings()
+        summary = {}
+        summary["comp_setting"] = comp_setting
+        summary["trees"] = {}
+        if treenames is None:
+            treenames = self._get_all_treenames(file)
+        for treename in treenames:
+            summary["trees"][treename] = self.get_tree_compression_summary(treename)
+        return summary
+        
     @semistaticmethod
-    def fetch_remote_files(self, paths:Union[str, List[str]],
+    def copy_remote_files(self, paths:Union[str, List[str]],
                           cache:bool=True,
                           cachedir:str="/tmp",
+                          parallel:bool=False,
                           **kwargs):
         if isinstance(paths, str):
             paths = [paths]
@@ -199,21 +262,30 @@ class TFile(TObject):
                 self.stdout.warning(f"Remote file {path} can be accessed locally. Skipped.")
                 continue
             remote_paths.append(path)
-        filenames = self.list_files(remote_paths, resolve_cache=cache,
-                                    expand_remote_files=True)
+        from quickstats.interface.xrootd import switch_cachedir
+        with switch_cachedir(cachedir):
+            filenames = self.list_files(remote_paths, resolve_cache=cache,
+                                        expand_remote_files=True)
         cached_files = [filename for filename in filenames if not is_remote_path(filename)]
         files_to_fetch = [filename for filename in filenames if is_remote_path(filename)]
         if cached_files:
             self.stdout.info(f'Cached remote file(s):\n' + '\n'.join(cached_files))
-        from quickstats.interface.xrootd.utils import copy_files
         src, dst = [], []
         for file in files_to_fetch:
             src.append(file)
-            dst.append(self._get_cache_path(file))
-        if src:
-            self.stdout.info(f'Fetching remote file(s):\n' + '\n'.join(src))
-            self.stdout.info(f'Destination(s):\n' + '\n'.join(dst))
-        copy_files(src, dst, force=not cache, **kwargs)
+            dst.append(self._get_cache_path(file, cachedir=cachedir))
+        if not src:
+            return None
+        from quickstats.interface.xrootd import XRDHelper
+        helper = XRDHelper(verbosity=self.stdout.verbosity)
+        if parallel:
+            helper.copy_files(src, dst, force=not cache, **kwargs)
+            return None
+        for src_i, dst_i in zip(src, dst):
+            helper.copy_files([src_i], [dst_i], force=not cache, **kwargs)
+
+    def get(self, key:str):
+        return self.obj.Get(key)
 
     def close(self):
         self.obj.Close()

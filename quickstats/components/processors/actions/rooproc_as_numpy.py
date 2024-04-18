@@ -22,8 +22,10 @@ class RooProcAsNumpy(RooProcOutputAction):
             return rdf, processor
         processor.stdout.info(f'Writing output to "{filename}".')
         columns = params.get('columns', None)
-        columns = self.get_valid_columns(rdf, processor, columns=columns,
-                                         mode=ConversionMode.REMOVE_NON_STANDARD_TYPE)
+        exclude = params.get('exclude', None)
+        save_columns = self.get_save_columns(rdf, processor, columns=columns,
+                                             exclude=exclude,
+                                             mode="REMOVE_NON_STANDARD_TYPE")
         array = None
         if module_exist('awkward'):
             try:
@@ -31,14 +33,14 @@ class RooProcAsNumpy(RooProcOutputAction):
                 # NB: RDF Dask/Spark does not support GetColumnType yet
                 if processor.backend in [RDataFrameBackend.DASK, RDataFrameBackend.SPARK]:
                     rdf.GetColumnType = rdf._headnode._localdf.GetColumnType
-                array = ak.from_rdataframe(rdf, columns=columns)
+                array = ak.from_rdataframe(rdf, columns=save_columns)
                 array = ak.to_numpy(array)
             except:
                 array = None
                 processor.stdout.warning("Failed to convert output to numpy arrays with awkward backend. "
                                          "Falling back to use ROOT instead")
         if array is None:
-            array = rdf.AsNumpy(columns)
+            array = rdf.AsNumpy(save_columns)
         self.makedirs(filename)
         np.save(filename, array)
         return rdf, processor

@@ -72,8 +72,3 @@ def resolve_paths(paths:Union[str, List[str]],
         else:
             resolved_paths.append(path)
     return resolved_paths
-
-def get_nbytes(paths:Union[str, List[str]]):
-    if isinstance(paths, str):
-        return get_nbytes([paths])
-    

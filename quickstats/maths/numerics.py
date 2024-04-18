@@ -1,4 +1,4 @@
-from typing import Union, Any, List, Dict, Optional, Tuple
+from typing import Union, Any, List, Dict, Optional, Tuple, Callable
 from fractions import Fraction
 import decimal
 
@@ -203,3 +203,54 @@ def cartesian_product(*arrays):
     for i, a in enumerate(np.ix_(*arrays)):
         arr[...,i] = a
     return arr.reshape(-1, la)
+
+def get_mask(x, conditions:List[Union[Tuple[float, float], Callable]]=None):
+    mask = np.full(x.shape, False)
+    for condition in conditions:
+        if isinstance(condition, (tuple, list)):
+            xmin, xmax = condition
+            mask |= ((x > xmin) & (x < xmax))
+        else:
+            mask |= np.array(list(map(condition, x)))
+    return mask
+
+def get_subsequences(arr, mask, min_length=1):
+    """
+    Finds and returns continuous subsequences of an array where the mask is True.
+    
+    Parameters:
+    - arr (np.array): The array from which to extract subsequences.
+    - mask (np.array): A boolean array where True indicates the elements of `arr` to consider for forming subsequences.
+    - min_length (int): The minimum length of the subsequence to be returned. Default is 2.
+    
+    Returns:
+    - list of np.array: A list containing the subsequences from `arr` that meet the criteria of continuous True values in `mask` and are at least `min_length` elements long.
+    
+    Example:
+    >>> arr = np.array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    >>> mask = np.array([False, True, True, False, False, True, True, True, False, True])
+    >>> get_subsequences(arr, mask, min_length=3)
+    [array([6, 7, 8])]
+    """
+    
+    # Ensure mask is a boolean array
+    mask = np.asarray(mask, dtype=bool)
+    
+    # Calculate changes in the mask
+    changes = np.diff(mask.astype(int))
+    # Identify where sequences start (False to True transition)
+    start_indices = np.where(changes == 1)[0] + 1
+    # Identify where sequences end (True to False transition)
+    end_indices = np.where(changes == -1)[0] + 1
+    
+    # Handle case where mask starts with True
+    if mask[0]:
+        start_indices = np.insert(start_indices, 0, 0)
+    # Handle case where mask ends with True
+    if mask[-1]:
+        end_indices = np.append(end_indices, len(mask))
+    
+    # Gather and return sequences that meet the minimum length requirement
+    sequences = [arr[start:end] for start, end in zip(start_indices, end_indices) if end - start >= min_length]
+    
+    return sequences

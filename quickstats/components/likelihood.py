@@ -54,7 +54,7 @@ class Likelihood(AnalysisObject):
             mu = poi_val[poi_name]
             mu_hat = uncond_fit_result['muhat'][poi_name]
             # one-sided p-value
-            if x0 == 0:
+            if mu == 0:
                 if (ndof == 1) and (mu_hat < 0):
                     pvalue = ROOT.Math.normal_cdf_c(-math.sqrt(qmu))
                 else:
@@ -62,7 +62,6 @@ class Likelihood(AnalysisObject):
             # two-sided p-value
             else:
                 pvalue = ROOT.Math.chisquared_cdf_c(qmu, ndof)
-                
             significance = ROOT.RooStats.PValueToSignificance(pvalue)
             combined_fit_result['significance'] = significance
             combined_fit_result['pvalue'] = pvalue

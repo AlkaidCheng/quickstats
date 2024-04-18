@@ -1,4 +1,4 @@
-from typing import Union, Optional, List, Dict, Tuple, Sequence
+from typing import Union, Optional, List, Dict, Tuple, Sequence, Callable
 
 import math
 import numpy as np
@@ -515,8 +515,6 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
             unit_weight = np.allclose(weights, np.ones(weights.shape))
             error_option = BinErrorOption.POISSON if unit_weight else BinErrorOption.SUMW2
         if error_option == BinErrorOption.POISSON:
-            from pdb import set_trace
-            set_trace()
             pois_interval = get_poisson_interval(bin_content.flatten())
             bin_errors =  (pois_interval["lo"].reshape(bin_content.shape),
                            pois_interval["hi"].reshape(bin_content.shape))
@@ -621,6 +619,7 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
     }
     return hist_data
 
+
 def get_stacked_hist_data(x:List[np.ndarray],
                           weights:List[Optional[np.ndarray]]=None,
                           bins:Union[int, Sequence]=10,
@@ -654,12 +653,7 @@ def get_stacked_hist_data(x:List[np.ndarray],
                                   error_option=error_option)
         return hist_data
     else:
-        stacked_hist_data = {
-            "x": [],
-            "y": [],
-            "xerr": [],
-            "yerr": []
-        }
+        hist_data_list = []
         if weights is None:
             weights = len(x) * None
         for x_i, weights_i in zip(x, weights):
@@ -672,18 +666,29 @@ def get_stacked_hist_data(x:List[np.ndarray],
                                       clip_weight=clip_weight,
                                       xerr=xerr, yerr=yerr,
                                       error_option=error_option)
-            stacked_hist_data['x'].append(hist_data['x'])
-            stacked_hist_data['y'].append(hist_data['y'])
-            stacked_hist_data['xerr'].append(hist_data['xerr'])
-            stacked_hist_data['yerr'].append(hist_data['yerr'])
+            hist_data_list.append(hist_data)
         if normalize:
-            norm_factor = np.sum(stacked_hist_data['y'])
-            stacked_hist_data['y'] = [y / norm_factor for y in stacked_hist_data['y']]
+            norm_factor = np.sum([data['y'] for data in hist_data_list])
+            for data in hist_data_list:
+                data['y'] = data['y'] / norm_factor
+                if isinstance(data['yerr'], tuple):
+                    data['yerr'] = (data['yerr'][0] / norm_factor,
+                                    data['yerr'][1] / norm_factor)
+                elif data['yerr'] is not None:
+                    data['yerr'] = data['yerr'] / norm_factor
         if divide_bin_width:
             bin_edges = np.histogram_bin_edges([bin_range[0], bin_range[1]],
                                                bins=bins, range=bin_range)
             bin_widths = bin_edge_to_bin_width(bin_edges)
-            stacked_hist_data['y'] = [y / bin_widths for y in stacked_hist_data['y']]
+            for data in hist_data_list:
+                data['y'] = data['y'] / bin_widths
+                if isinstance(data['yerr'], tuple):
+                    data['yerr'] = (data['yerr'][0] / bin_widths,
+                                    data['yerr'][1] / bin_widths)
+                elif data['yerr'] is not None:
+                    data['yerr'] = data['yerr'] / bin_widths
+        from quickstats.utils.common_utils import list_of_dict_to_dict_of_list
+        stacked_hist_data = list_of_dict_to_dict_of_list(hist_data_list)
         return stacked_hist_data
 
 def get_sumw2(weights:np.ndarray):
@@ -730,6 +735,17 @@ def get_bin_centers_from_range(xlow:float, xhigh:float, nbins:int, bin_precision
     high_bin_center = xhigh - bin_width /2
     bins = np.around(np.linspace(low_bin_center, high_bin_center, nbins), bin_precision)
     return bins
+
+def select_binned_data(mask, x, y, xerr=None, yerr=None):
+    x, y = x[mask], y[mask]
+    def select_err(err, mask_):
+        if (err is None) or (not isinstance(err, (list, tuple, np.ndarray))):
+            return err
+        if isinstance(err, tuple):
+            return (select_err(err[0], mask_), select_err(err[1], mask_))
+        return err[mask_]
+    xerr, yerr = select_err(xerr, mask), select_err(yerr, mask)
+    return x, y, xerr, yerr    
 
 def pvalue_to_significance(pvalue:float):
     import ROOT

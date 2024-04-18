@@ -14,8 +14,9 @@ from quickstats.plots.template import (single_frame, ratio_frame,
                                        create_transform, draw_multiline_text,
                                        CUSTOM_HANDLER_MAP)
 from quickstats.utils.common_utils import combine_dict, insert_periodic_substr
-from quickstats.maths.statistics import bin_center_to_bin_edge, get_hist_comparison_data
+from quickstats.maths.statistics import bin_center_to_bin_edge, get_hist_comparison_data, select_binned_data
 from quickstats.maths.statistics import HistComparisonMode
+from quickstats.maths.numerics import get_mask, get_subsequences
 from .core import PlotFormat, ErrorDisplayFormat
 
 class AbstractPlot(AbstractObject):
@@ -114,6 +115,8 @@ class AbstractPlot(AbstractObject):
             return self.resolve_handle_label(handle[0])
         elif isinstance(handle, tuple):
             _, label = self.resolve_handle_label(handle[0])
+            handle = tuple([h[0] if (isinstance(h, list) and len(h) == 1) \
+                            else h for h in handle])
         elif hasattr(handle, 'get_label'):
             label = handle.get_label()
         else:
@@ -323,16 +326,165 @@ class AbstractPlot(AbstractObject):
             elif mode == HistComparisonMode.DIFFERENCE:
                 ylabel = "Difference"
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
+
+
+        if plot_format == PlotFormat.HIST:
+            # draw data
+            hist_y, _, handle = ax.hist(hist_data['x'], bins, range=bin_range,
+                                        weights=hist_data['y'], **styles)
+            assert np.allclose(hist_data['y'], hist_y)
+            # draw error only
+            handles = self.draw_binned_data(ax, hist_data,
+                                            bin_edges=bin_edges,
+                                            draw_data=False,
+                                            draw_error=target_show_error,
+                                            error_format=error_format,
+                                            error_styles=error_styles)
+            if not isinstance(handle, list):
+                handle = [handle]
+            handles = tuple(list(handles) + handle)
+        elif plot_format == PlotFormat.ERRORBAR:
+            handles = self.draw_binned_data(ax, hist_data,
+                                            bin_edges=bin_edges,
+                                            styles=styles,
+                                            draw_error=target_show_error,
+                                            error_format=error_format,
+                                            error_styles=error_styles)
+
+    def _draw_hist_from_binned_data(self, ax, x, y,
+                                    xerr=None, yerr=None,
+                                    bin_edges:Optional[np.ndarray]=None,
+                                    hide:Optional[Union[Tuple[float, float], Callable]]=None,
+                                    styles:Optional[Dict]=None):
+        styles = combine_dict(self.styles['hist'], styles)
+        # assume uniform binning
+        if bin_edges is None:
+            bin_center = np.array(x)
+            bin_edges = bin_center_to_bin_edge(bin_center)
+        bins, range = bin_edges, (bin_edges[0], bin_edges[1])
+        if hide is not None:
+            mask = get_mask(x, [hide])
+            y[mask] = 0.
+        hist_y, _, handle = ax.hist(x, bins, range=range,
+                                    weights=y, **styles)
+        assert np.allclose(y, hist_y)
+        return handle
+
+    def _draw_stacked_hist_from_binned_data(self, ax, x_list, y_list,
+                                            bin_edges:Optional[np.ndarray]=None,
+                                            hide_list:Optional[List[Union[Tuple[float, float], Callable]]]=None,
+                                            styles:Optional[Dict]=None):
+        styles = combine_dict(self.styles['hist'], styles)
+        if bin_edges is None:
+            bin_edges_list = []
+            for x in x_list:
+                bin_center = np.array(x)
+                bin_edges = bin_center_to_bin_edge(bin_center)
+                bin_edges_list.append(bin_edges)
+        
+            if not all(np.array_equal(bin_edges, bin_edges_list[0]) \
+                       for bin_edges in bin_edges_list):
+                raise RuntimeError('subhistograms in a stacked histogram have different binnings')
+            bin_edges = bin_edges_list[0]
+        bins, range = bin_edges, (bin_edges[0], bin_edges[1])
+        if hide_list is not None:
+            assert len(hide_list) == len(x_list)
+            for i, hide in enumerate(hide_list):
+                if hide is None:
+                    continue
+                mask = get_mask(x_list[i], [hide])
+                y_list[i][mask] = 0.
+        hist_y, _, handles = ax.hist(x_list, bins, range=range,
+                                     weights=y_list, stacked=True,
+                                     **styles)
+        #assert ...
+        return hist_y, handles
+        
+    def _draw_errorbar(self, ax, x, y,
+                       xerr=None, yerr=None,
+                       hide:Optional[Union[Tuple[float, float], Callable]]=None,
+                       styles:Optional[Dict]=None):
+        styles = combine_dict(self.styles['errorbar'], styles)
+        if hide is not None:
+            mask = ~get_mask(x, [hide])
+            x, y, xerr, yerr = select_binned_data(mask, x, y, xerr, yerr)            
+        handle = ax.errorbar(x, y, xerr=xerr, yerr=yerr, **styles)
+        return handle
+
+    def _draw_fill_from_binned_data(self, ax, x, y,
+                                    xerr=None, yerr=None,
+                                    bin_edges:Optional[np.ndarray]=None,
+                                    hide:Optional[Union[Tuple[float, float], Callable]]=None,
+                                    styles:Optional[Dict]=None):
+        styles = combine_dict(self.styles['fill_between'], styles)
+        # assume uniform binning
+        if bin_edges is None:
+            bin_center = np.array(x)
+            bin_edges = bin_center_to_bin_edge(bin_center)
+        if yerr is None:
+            yerr = 0.
+        indices = np.arange(len(x))
+        if hide is not None:
+            mask = ~get_mask(x, [hide])
+            sections_indices = get_subsequences(indices, mask, min_length=2)
+        else:
+            sections_indices = [indices]
+        handles = []
+        for section_indices in sections_indices:
+            mask = np.full(x.shape, False)
+            mask[section_indices] = True
+            x_i, y_i, xerr_i, yerr_i = select_binned_data(mask, x, y, xerr, yerr)
+            # extend to edge
+            x_i[0] = bin_edges[section_indices[0]]
+            x_i[-1] = bin_edges[section_indices[-1] + 1]
+            if isinstance(yerr_i, tuple):
+                yerrlo = y_i - yerr_i[0]
+                yerrhi = y_i + yerr_i[1]
+            else:
+                yerrlo = y_i - yerr_i
+                yerrhi = y_i + yerr_i
+            handle = ax.fill_between(x_i, yerrlo, yerrhi, **styles)
+            handles.append(handle)
+        return handles[0]
+
+    def _draw_shade_from_binned_data(self, ax, x, y,
+                                     xerr=None, yerr=None,
+                                     bin_edges:Optional[np.ndarray]=None,
+                                     hide:Optional[Union[Tuple[float, float], Callable]]=None,
+                                     styles:Optional[Dict]=None):
+        styles = combine_dict(styles)
+        # assume uniform binning
+        if bin_edges is None:
+            bin_center = np.array(x)
+            bin_edges = bin_center_to_bin_edge(bin_center)
+        bin_widths = np.diff(bin_edges)
+        if yerr is None:
+            yerr = 0.
+        if hide is not None:
+            mask = ~get_mask(x, [hide])
+            x, y, xerr, yerr = select_binned_data(mask, x, y, xerr, yerr)
+            bin_widths = bin_widths[mask]
+        if isinstance(yerr, tuple):
+            height = yerr[0] + yerr[1]
+            bottom = y - yerr[0]
+        else:
+            height = 2 * yerr
+            bottom = y - yerr
+        handle = ax.bar(x=x, height=height, bottom=bottom,
+                        width=bin_widths, **styles)
+        return handle
         
     def draw_binned_data(self, ax, data,
-                         remove_zero_entries:bool=False,
                          draw_data:bool=True,
                          draw_error:bool=True,
                          bin_edges:Optional[np.ndarray]=None,
                          plot_format:Union[PlotFormat, str]='errorbar',
                          error_format:Union[ErrorDisplayFormat, str]='errorbar',
                          styles:Optional[Dict]=None,
+                         hide:Optional[Union[Tuple[float, float], Callable]]=None,
                          error_styles:Optional[Dict]=None):
+        if (not draw_data) and (not draw_error):
+            raise ValueError('can not draw nothing')
         if styles is None:
             styles = {}
         if error_styles is None:
@@ -343,56 +495,118 @@ class AbstractPlot(AbstractObject):
         
         x, y = data['x'], data['y']
         xerr, yerr = data.get('xerr', 0), data.get('yerr', 0)
-        if remove_zero_entries:
-            mask = y > 0
-            x, y = x[mask], y[mask]
-            if isinstance(xerr, tuple):
-                if isinstance(xerr[0], Sequence):
-                    xerr = (np.array(xerr[0])[mask],
-                            np.array(xerr[1])[mask])
-            elif isinstance(xerr, Sequence):
-                xerr = np.array(xerr)[mask]
-            if isinstance(yerr, tuple):
-                if isinstance(yerr[0], Sequence):
-                    yerr = (np.array(yerr[0])[mask],
-                            np.array(yerr[1])[mask])
-            elif isinstance(yerr, Sequence):
-                yerr = np.array(yerr)[mask]
         
         if draw_data:
-            styles = combine_dict(self.styles['errorbar'], styles)
-            if plot_format == PlotFormat.ERRORBAR:
+            if plot_format == PlotFormat.HIST:
+                handle = self._draw_hist_from_binned_data(ax, x, y,
+                                                          bin_edges=bin_edges,
+                                                          hide=hide,
+                                                          styles=styles)
+            elif plot_format == PlotFormat.ERRORBAR:
                 if (not draw_error) or (error_format != ErrorDisplayFormat.ERRORBAR):
-                    handle = ax.errorbar(x, y, **styles)
+                    handle = self._draw_errorbar(ax, x, y,
+                                                 hide=hide,
+                                                 styles=styles)
                 else:
-                    handle = ax.errorbar(x, y, xerr=xerr, yerr=yerr, **styles)
+                    handle = self._draw_errorbar(ax, x, y,
+                                                 xerr=xerr, yerr=yerr,
+                                                 hide=hide,
+                                                 styles=styles)
             else:
                 raise RuntimeError(f'unsupported plot format: {plot_format.name}')
                 
         if draw_error:
             if error_format == ErrorDisplayFormat.FILL:
-                if isinstance(yerr, tuple):
-                    error_handle = ax.fill_between(x, y - yerr[0], y + yerr[1],
-                                                   **error_styles, zorder=-1)
-                else:
-                    error_handle = ax.fill_between(x, y - yerr, y + yerr,
-                                                   **error_styles, zorder=-1)
+                error_handle = self._draw_fill_from_binned_data(ax, x, y, yerr=yerr,
+                                                                hide=hide,
+                                                                styles={**error_styles,
+                                                                        "zorder": -1})
             elif error_format == ErrorDisplayFormat.SHADE:
-                if bin_edges is None:
-                    bin_edges = bin_center_to_bin_edge(x)
-                bin_widths = np.diff(bin_edges)
-                if isinstance(yerr, tuple):
-                    error_handle = ax.bar(x=x, height=yerr[0] + yerr[1],
-                                          bottom=y - yerr[0], width=bin_widths,
-                                          **error_styles, zorder=-1)
-                else:
-                    error_handle = ax.bar(x=x, height=2*yerr,
-                                          bottom=y - yerr, width=bin_widths,
-                                          **error_styles, zorder=-1)
-            elif error_format == ErrorDisplayFormat.ERRORBAR:
-                error_handle = ax.errorbar(**data, **error_styles)
+                error_handle = self._draw_shade_from_binned_data(ax, x, y, yerr=yerr,
+                                                                 bin_edges=bin_edges,
+                                                                 hide=hide,
+                                                                 styles={**error_styles,
+                                                                        "zorder": -1})
+            elif ((error_format == ErrorDisplayFormat.ERRORBAR) and
+                 ((not draw_data) or (plot_format !=PlotFormat.ERRORBAR))):
+                error_handle = self._draw_errorbar(ax, x, y,
+                                                   xerr=xerr, yerr=yerr,
+                                                   hide=hide,
+                                                   styles={**error_styles,
+                                                           "marker": 'none'})
+        if isinstance(handle, list):
+            handle = handle[0]
         handles = tuple([h for h in [handle, error_handle] if h is not None])
         return handles
+
+    def draw_stacked_binned_data(self, ax, data,
+                                 draw_data:bool=True,
+                                 draw_error:bool=True,
+                                 bin_edges:Optional[np.ndarray]=None,
+                                 plot_format:Union[PlotFormat, str]='errorbar',
+                                 error_format_list:Union[ErrorDisplayFormat, str]='errorbar',
+                                 styles:Optional[Dict]=None,
+                                 hide_list:Optional[Union[Tuple[float, float], Callable]]=None,
+                                 error_styles_list:Optional[Dict]=None):
+        if (not draw_data) and (not draw_error):
+            raise ValueError('can not draw nothing')
+        n_component = len(data['x'])
+        if styles is None:
+            styles = {}
+        if error_styles_list is None:
+            error_styles_list = [{}] * n_component
+        plot_format  = PlotFormat.parse(plot_format)
+        error_format_list = [ErrorDisplayFormat.parse(fmt) for fmt in error_format_list]
+        handles, error_handles = None, None
+        
+        x_list, y_list = data['x'], data['y']
+        xerr_list, yerr_list = data.get('xerr', None), data.get('yerr', None)
+        if draw_data:
+            if plot_format == PlotFormat.HIST:
+                plot_func = self._draw_stacked_hist_from_binned_data
+                hist_y, handles = plot_func(ax, x_list, y_list,
+                                            bin_edges=bin_edges,
+                                            hide_list=hide_list,
+                                            styles=styles)
+            else:
+                raise RuntimeError(f'unsupported format for stacked plot: {plot_format.name}')
+        if draw_error:
+            error_handles = []
+            def get_component(obj, index):
+                if obj is not None:
+                    return obj[index]
+                return None
+            for i in range(n_component):
+                error_format = error_format_list[i]
+                x, y = x_list[i], hist_y[i]
+                xerr = get_component(xerr_list, i)
+                yerr = get_component(yerr_list, i)
+                hide = get_component(hide_list, i)
+                error_styles = get_component(error_styles_list, i)
+                if error_format == ErrorDisplayFormat.FILL:
+                    error_handle = self._draw_fill_from_binned_data(ax, x, y, yerr=yerr,
+                                                                    hide=hide,
+                                                                    styles={**error_styles,
+                                                                            "zorder": -1})
+                elif error_format == ErrorDisplayFormat.SHADE:
+                    error_handle = self._draw_shade_from_binned_data(ax, x, y, yerr=yerr,
+                                                                     bin_edges=bin_edges,
+                                                                     hide=hide,
+                                                                     styles={**error_styles,
+                                                                            "zorder": -1})
+                elif error_format == ErrorDisplayFormat.ERRORBAR:
+                    error_handle = self._draw_errorbar(ax, x, y,
+                                                       xerr=xerr, yerr=yerr,
+                                                       hide=hide,
+                                                       styles={**error_styles,
+                                                               "marker": 'none'})
+                error_handles.append(error_handle)
+        if error_handles is None:
+            return handles
+        if handles is None:
+            return error_handles
+        handles = [(handle, error_handle) for handle, error_handle in zip(handles, error_handles)]
+        return handles    
 
     def draw_legend(self, ax, handles=None, labels=None,
                     handler_map=None, **kwargs):

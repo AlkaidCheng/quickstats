@@ -43,16 +43,17 @@ class TH2(TObject):
     @staticmethod
     def GetBinContentArray(h, dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
         arr = h.GetArray()
-        n_bins_x = h.GetNbinsX()
-        n_bins_y = h.GetNbinsY()
         # account for underflow and overflow bins
-        size = (n_bins_x + 2) * (n_bins_y + 2)
+        n_bins_x = h.GetNbinsX() + 2
+        n_bins_y = h.GetNbinsY() + 2
+        size = n_bins_x * n_bins_y
         np_arr = c_array_to_np_array(arr, size=size)
-        np_arr = np_arr.reshape((n_bins_x + 2, n_bins_y + 2), order='F')
+        # NB: order used to be 'F' (fortran array ordering, or column-major ordering)
+        np_arr = np_arr.reshape((n_bins_x, n_bins_y), order='C')
         x_start = 1 if not underflow_bin else 0
         y_start = x_start
-        x_end = -1 if not overflow_bin else n_bins_x + 2
-        y_end = -1 if not overflow_bin else n_bins_y + 2
+        x_end = -1 if not overflow_bin else n_bins_x
+        y_end = -1 if not overflow_bin else n_bins_y
         np_arr = np_arr[x_start:x_end, y_start:y_end]
         return np_arr
     

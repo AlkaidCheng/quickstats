@@ -115,7 +115,7 @@ class TH2(TObject):
         if not np.array_equal(xlabels, ylabels):
             raise RuntimeError("invalid correlation histogram: labels along x-axis and y-axis do not match")
         if (data.shape[0] != len(xlabels)) or (data.shape[1] != len(ylabels)):
-            raise RuntimeError("invaiid correlation histogram: size of matrix does not match number of labels")
+            raise RuntimeError("invalid correlation histogram: size of matrix does not match number of labels")
         _data = {}
         for i, label in enumerate(xlabels):
             _data[label] = data[:, i]

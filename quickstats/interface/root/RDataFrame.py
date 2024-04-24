@@ -2,6 +2,8 @@ import json
 from typing import Optional, Union, List, Dict
 from tempfile import NamedTemporaryFile
 
+import numpy as np
+
 import quickstats
 from quickstats import semistaticmethod, DescriptiveEnum
 from .TObject import TObject
@@ -206,3 +208,41 @@ class RDataFrame(TObject):
             backend_options = {}
         kernel = self._get_kernel(backend)
         return kernel(dataset_spec, **backend_options)
+
+    @staticmethod
+    def _resolve_columns(rdf,
+                         columns:Optional[List[str]]=None,
+                         exclude:Optional[List[str]]=None,
+                         mode:str="ALL"):
+        from quickstats.utils.common_utils import filter_by_wildcards, remove_duplicates
+        from quickstats.utils.data_conversion import (root_datatypes, get_rdf_column_type,
+                                                      ConversionMode, reduce_vector_types)
+        all_columns = list([str(col) for col in rdf.GetColumnNames()])
+        
+        if columns is None:
+            columns = list(all_columns)
+        if exclude is None:
+            exclude = []
+        
+        selected_columns = filter_by_wildcards(all_columns, columns)
+        selected_columns = filter_by_wildcards(selected_columns, exclude, exclusion=True)
+        selected_columns = remove_duplicates(selected_columns)
+    
+        mode = ConversionMode.parse(mode)
+        if mode in [ConversionMode.REMOVE_NON_STANDARD_TYPE,
+                    ConversionMode.REMOVE_NON_ARRAY_TYPE]:
+            column_types = np.array([get_rdf_column_type(rdf, col) for col in selected_columns])
+            if mode == ConversionMode.REMOVE_NON_ARRAY_TYPE:
+                column_types = reduce_vector_types(column_types)
+            new_columns = list(np.array(selected_columns)[np.where(np.isin(column_types, root_datatypes))])
+            removed_columns = np.setdiff1d(selected_columns, new_columns)
+            selected_columns = new_columns
+        else:
+            removed_columns = []
+        return selected_columns, removed_columns
+
+    def resolve_columns(self,
+                        columns:Optional[List[str]]=None,
+                        exclude:Optional[List[str]]=None,
+                        mode:str="ALL"):
+        return self._resolve_columns(self.rdf, columns=columns, exclude=exclude, mode=mode)

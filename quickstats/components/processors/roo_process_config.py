@@ -123,6 +123,7 @@ class ActionTree(TVirtualTree):
                                                        exclude_global=False)
             referenced_columns = [col for col in referenced_columns \
                                   if col not in defined_columns]
+        referenced_columns = sorted(referenced_columns)
         return referenced_columns
 
     def get_defined_columns(self, global_vars:Optional[Dict]=None,

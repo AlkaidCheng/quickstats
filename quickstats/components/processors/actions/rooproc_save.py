@@ -28,10 +28,10 @@ class RooProcSave(RooProcOutputAction):
             return rdf, processor
         columns = params.get('columns', None)
         exclude = params.get('exclude', None)
-        save_columns = self.get_save_columns(rdf, processor,
-                                             columns=columns,
-                                             exclude=exclude,
-                                             mode="ALL")
+        save_columns = self.resolve_columns(rdf, processor,
+                                            columns=columns,
+                                            exclude=exclude,
+                                            mode="ALL")
         processor.stdout.info(f'Writing output to "{filename}".')
         self.makedirs(filename)
         if processor.use_template:

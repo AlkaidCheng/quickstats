@@ -22,9 +22,9 @@ class RooProcAsParquet(RooProcOutputAction):
         processor.stdout.info(f'Writing output to "{filename}".')
         columns = params.get('columns', None)
         exclude = params.get('exclude', None)
-        save_columns = self.get_save_columns(rdf, processor, columns=columns,
-                                             exclude=exclude,
-                                             mode="REMOVE_NON_STANDARD_TYPE")
+        save_columns = self.resolve_columns(rdf, processor, columns=columns,
+                                            exclude=exclude,
+                                            mode="REMOVE_NON_STANDARD_TYPE")
         import awkward as ak
         try:
             # NB: RDF Dask/Spark does not support GetColumnType yet

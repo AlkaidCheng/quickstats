@@ -65,6 +65,8 @@ class NTupleProcessTool(ConfigurableObject):
                  cache:bool=True,
                  use_template:bool=False,
                  multithread:bool=True,
+                 data_service:Optional[str]=None,
+                 data_service_options:Optional[Dict]=None,                 
                  backend:Optional[str]=None,
                  backend_options:Optional[Dict]=None,
                  verbosity:Optional[Union[int, str]]="INFO",
@@ -84,7 +86,12 @@ class NTupleProcessTool(ConfigurableObject):
             self.load_process_config(process_config,
                                      cache=cache,
                                      use_template=use_template,
-                                     multithread=multithread)
+                                     multithread=multithread,
+                                     data_service=data_service,
+                                     data_service_options=data_service_options,
+                                     backend=backend,
+                                     backend_options=backend_options,
+                                     **kwargs)
             
         if process_flags is not None:
             self.process_flags = list(process_flags)
@@ -179,20 +186,11 @@ class NTupleProcessTool(ConfigurableObject):
         attribute_df = pd.DataFrame(attribute_data).set_index(index_list)
         return attribute_df
     
-    def load_process_config(self, config_source:Union["RooProcessConfig", str],
-                            cache:bool=True,
-                            multithread:bool=True,
-                            use_template:bool=False,
-                            backend:Optional[str]=None,
-                            backend_options:Optional[Dict]=None):
+    def load_process_config(self, config_source:Union["RooProcessConfig", str], **kwargs):
         from quickstats.components import RooProcessor
         self.processor = RooProcessor(config_source,
-                                      cache=cache,
-                                      use_template=use_template,
-                                      multithread=multithread,
-                                      backend=backend,
-                                      backend_options=backend_options,
-                                      verbosity=self.stdout.verbosity)
+                                      verbosity=self.stdout.verbosity,
+                                      **kwargs)
         if isinstance(config_source, str):
             self.path_manager.set_file("process_config", os.path.abspath(config_source))
         

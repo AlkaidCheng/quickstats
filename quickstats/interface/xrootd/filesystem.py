@@ -14,8 +14,8 @@ FILESYSTEMS = {}
 
 __all__ = ["FileSystem", "get_filesystem"]
 
-def split_url(url):
-    parsed_uri = urlparse(url)
+def split_uri(uri):
+    parsed_uri = urlparse(uri)
     domain = '{uri.scheme}://{uri.netloc}/'.format(uri=parsed_uri)
     path = parsed_uri.path
     if path.startswith("//"):

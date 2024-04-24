@@ -1,47 +1,80 @@
-from typing import Optional
-from functools import partial
+from typing import Optional, Union, List, Dict
+from inspect import getsource
+import os
 
-import httpx
-from servicex.configuration import Configuration
+from tinydb import TinyDB
+from servicex import ServiceXSpec, General, Sample
+from servicex.minio_adapter import MinioAdapter
 
-read_bak = Configuration.read
-AsyncClient_bak = httpx.AsyncClient
+from .config import servicex_config
 
-__all__ = ["set_cache_path", "set_async_client_timeout"]
+__all__ = ["get_template_query_str", "get_template_spec", "get_hash_path", "clear_cache", "fix_cache"]
 
-def set_cache_path(cache_path:Optional[str]=None):
-    def overwrite_read(cls, config_path: Optional[str] = None):
-        if config_path:
-            yaml_config = Configuration._add_from_path(Path(config_path), walk_up_tree=False)
-        else:
-            yaml_config = Configuration._add_from_path(walk_up_tree=True)
+def run_query(input_filename=None):
+    import awkward as ak
+    import uproot
+    import fnmatch
+    f = uproot.open({input_filename: None})
+    treenames = [key for key in f.keys() if (f[key].classname == 'TTree') and (f[key].num_entries > 1)]
+    if not treenames:
+        raise RuntimeError('no tree found in the root file')
+    elif len(treenames) > 1:
+        raise RuntimeError(f'found multiple trees with entries > 1 : {", ".join(treenames)}')
+    treename = treenames[0]
+    tree = uproot.open({input_filename: treename})
+    all_columns = [col.split("/")[-1] for col in tree.keys()]
+    referenced_columns = _REFERENCE_COLUMNS_
+    required_columns = []
+    for column in all_columns:
+        if any(fnmatch.fnmatch(column, ref_column) for ref_column in referenced_columns):
+            required_columns.append(column)
+    return tree.arrays(required_columns)
+    
+def get_template_query_str(columns:List[str]=None):
+    if columns is None:
+        columns = ["*"]
+    columns = sorted(columns)
+    query_str = getsource(run_query).replace("_REFERENCE_COLUMNS_", str(columns))
+    return query_str
 
-        if yaml_config:
-            yaml_config['cache_path'] = cache_path
-            return Configuration(**yaml_config)
-        else:
-            path_extra = f"in {config_path}" if config_path else ""
-            raise NameError(
-                "Can't find .servicex or servicex.yaml config file " + path_extra
-            )
-    if cache_path is None:
-        Configuration.read = read_bak
-    else:
-        Configuration.read = classmethod(overwrite_read)
+def get_template_spec(files:Dict[str, List[str]],
+                      columns:Optional[List[str]]=None,
+                      server:str="servicex-uc-af",
+                      delivery:str="LocalCache",
+                      ignore_local_cache:bool=False):
+    general = General(ServiceX=server,
+                      Codegen="python",
+                      OutputFormat="root-file",
+                      Delivery=delivery)
+    query_str = get_template_query_str(columns)
+    sample_kwargs = {
+        "Function": query_str,
+        "IgnoreLocalCache": ignore_local_cache
+    }
+    samples = []
+    for name, sample_files in files.items():
+        sample = Sample(Name=name,
+                        XRootDFiles=sample_files,
+                        **sample_kwargs)
+        samples.append(sample)
+    spec = ServiceXSpec(General=general,
+                        Sample=samples)
+    return spec
 
-def set_async_client_timeout(timeout:Optional[float]=None,
-                             connect:Optional[float]=None,
-                             read:Optional[float]=None,
-                             write:Optional[float]=None,
-                             pool:Optional[float]=None,):
-    timeout_spec = {}
-    if connect is not None:
-        timeout_spec['connect'] = connect
-    if read is not None:
-        timeout_spec['read'] = read
-    if write is not None:
-        timeout_spec['write'] = write
-    if pool is not None:
-        timeout_spec['pool'] = pool        
-    timeout = httpx.Timeout(timeout, **timeout_spec)
-    httpx.AsyncClient = partial(AsyncClient_bak, timeout=timeout)
+def get_hash_path(path:str):
+    return MinioAdapter.hash_path(path)
+
+def clear_cache():
+    cache_db_path = servicex_config.get_cache_db_path()
+    if cache_db_path is None:
+        return None
+    db = TinyDB(db_path)
+    db.truncate()
+    db.close()
+
+def fix_cache():
+    cache_db_path = servicex_config.get_cache_db_path()
+    if cache_db_path is None:
+        return None
+    from quickstats.interface.tinydb.methods import remove_non_unique_field_values
+    remove_non_unique_field_values(cache_db_path)

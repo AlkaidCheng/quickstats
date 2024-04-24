@@ -1,6 +1,7 @@
 from typing import Union, Any, List, Dict, Optional, Tuple, Callable
 from fractions import Fraction
 import decimal
+import math
 
 ctx = decimal.Context()
 ctx.prec = 20
@@ -187,9 +188,15 @@ def get_rmin_rmax(range:Tuple[float], require_finite:bool=True):
     return rmin, rmax
 
 def get_batch_slice_indices(totalsize:int, batchsize:int):
-    assert (totalsize > 0) and (batchsize > 0)
+    if not ((totalsize > 0) and (batchsize > 0)):
+        raise ValueError("Batch size and total size must be greater than zero")
     for i in range(0, totalsize, batchsize):
         yield (i, min(i + batchsize, totalsize))
+        
+def get_nbatch(totalsize:int, batchsize:int):
+    if not ((totalsize > 0) and (batchsize > 0)):
+        raise ValueError("Batch size and total size must be greater than zero")
+    return math.ceil(totalsize / batchsize)
         
 def safe_div(dividend, divisor, usenan:bool=False):
     out = np.full(dividend.shape, np.nan) if usenan else np.zeros_like(dividend)

@@ -108,6 +108,7 @@ def likelihood_fit(**kwargs):
         fit_result = analysis.nll_fit(mode=3, do_minos=do_minos)
     if log_path:
         stdout.info(f'Saved fit log as "{log_path}"')
+    analysis.stdout.verbosity = "SILENT"
     output = {}
     output['fit_result'] = fit_result
     df = {'pois':{}, 'nuisance_parameters':{}}
@@ -171,6 +172,7 @@ def likelihood_fit(**kwargs):
             analysis.save_snapshot(snapshot_name, WSArgument.MUTABLE)
             analysis.load_snapshot(analysis.kInitialSnapshotName)
         analysis.save(ws_path, rebuild=rebuild)
+        stdout.info(f'Saved fitted workspace as "{ws_path}"')
 
 @cli.command(name='likelihood_scan')
 @click.option('-i', '--input_path', required=True, 

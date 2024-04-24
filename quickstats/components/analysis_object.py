@@ -176,6 +176,7 @@ class AnalysisObject(AbstractObject):
         
     def setup_model(self, **kwargs):
         model = ExtendedModel(**kwargs, verbosity=self.stdout.verbosity)
+        model.stdout = self.stdout
         self.model = model
     
     def setup_parameters(self, fix_param:str='', profile_param:str='', update_snapshot:bool=True):
@@ -249,6 +250,7 @@ class AnalysisObject(AbstractObject):
         minimizer_options = {k:v for k,v in kwargs.items() if k in ExtendedMinimizer._DEFAULT_MINIMIZER_OPTION_}
         minimizer.configure_nll(**nll_options)
         minimizer.configure(**minimizer_options)
+        minimizer.stdout = self.stdout
         self.minimizer = minimizer
         self.model.set_minimizer(self.minimizer)
         self.default_nll_options = nll_options

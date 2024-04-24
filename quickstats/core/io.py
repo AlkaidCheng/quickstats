@@ -159,7 +159,7 @@ class VerbosePrint:
         self.__call__(text, Verbosity.DEBUG, color=color, bare=bare)
 
     def write(self, text:str='', color=None):
-        self.__call__(text, verbosity.IGNORE, color=color, bare=True)
+        self.__call__(text, verbosity.SILENT, color=color, bare=True)
         
     def set_format(self, fmt:Optional[str]=None):
         if fmt is None:

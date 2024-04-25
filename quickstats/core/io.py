@@ -71,14 +71,14 @@ getProcesses = True
 
 @total_ordering
 class Verbosity(Enum):
-    IGNORE = (100, 'IGNORE')
+    SILENT = (100, 'SILENT')
     CRITICAL = (50, 'CRITICAL')
     ERROR = (40, 'ERROR')
     TIPS = (35, 'TIPS')
     WARNING = (30, 'WARNING')
     INFO = (20, 'INFO')
     DEBUG = (10, 'DEBUG')
-    NOTSET = (0, 'NOTSET')
+    IGNORE = (0, 'IGNORE')
     
     def __new__(cls, value:int, levelname:str=""):
         obj = object.__new__(cls)
@@ -159,7 +159,7 @@ class VerbosePrint:
         self.__call__(text, Verbosity.DEBUG, color=color, bare=bare)
 
     def write(self, text:str='', color=None):
-        self.__call__(text, verbosity.IGNORE, color=color, bare=True)
+        self.__call__(text, verbosity.SILENT, color=color, bare=True)
         
     def set_format(self, fmt:Optional[str]=None):
         if fmt is None:

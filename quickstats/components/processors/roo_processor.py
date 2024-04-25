@@ -9,12 +9,13 @@ from .builtin_methods import BUILTIN_METHODS
 from .actions import *
 from .roo_process_config import RooProcessConfig
 
-from quickstats import timer, AbstractObject, PathManager, GeneralEnum
+from quickstats import timer, AbstractObject, PathManager, GeneralEnum, module_exist
 from quickstats.interface.root import TFile, RDataFrame, RDataFrameBackend
 from quickstats.interface.xrootd import get_cachedir, set_cachedir, switch_cachedir
 from quickstats.utils.root_utils import declare_expression, close_all_root_files, set_multithread
 from quickstats.utils.path_utils import is_remote_path
-from quickstats.utils.common_utils import get_cpu_count
+from quickstats.utils.common_utils import get_cpu_count, combine_dict
+from quickstats.daq import DEFAULT_CACHE_DIR, XRootDSource, ServiceXSource
 
 class RDFVerbosity(GeneralEnum):
     UNSET   = (0, 'kUnset')
@@ -30,6 +31,38 @@ class RDFVerbosity(GeneralEnum):
         obj.key = key
         return obj
 
+class DataDeliveryService(GeneralEnum):
+    XROOTD   = (0, "XRootD")
+    SERVICEX = (1, "ServiceX")
+    
+    def __new__(cls, value:int, key:str):
+        obj = object.__new__(cls)
+        obj._value_ = value
+        obj.key = key
+        return obj
+
+DEFAULT_DATA_DELIVERY_OPTIONS = {
+    DataDeliveryService.XROOTD: {
+        "cachedir": DEFAULT_CACHE_DIR,
+        "local_cache": False,
+        "localize": False
+    },
+    DataDeliveryService.SERVICEX: {
+        "cachedir": DEFAULT_CACHE_DIR,
+        "local_cache": True,
+        "deliver_options": {
+            "batchsize" : None,
+            "retry" : 5,
+            "ignore_failure": True
+        }
+    }    
+}
+
+DATASOURCE_MAP = {
+    DataDeliveryService.XROOTD: XRootDSource,
+    DataDeliveryService.SERVICEX: ServiceXSource
+}
+
 class RooProcessor(AbstractObject):
 
     @property
@@ -37,12 +70,13 @@ class RooProcessor(AbstractObject):
         return self.backend != RDataFrameBackend.DEFAULT
         
     def __init__(self, config_source:Optional[Union[RooProcessConfig, str]]=None,
-                 config_text:Optional[str]=None,
                  flags:Optional[List[str]]=None,
-                 backend:Optional[str]=None,
-                 backend_options:Optional[Dict]=None,
                  multithread:int=True,
                  cache:bool=False,
+                 backend:Optional[Union[str, RDataFrameBackend]]=None,
+                 backend_options:Optional[Dict]=None,
+                 data_service:Optional[Union[str, DataDeliveryService]]=None,
+                 data_service_options:Optional[Dict]=None,
                  use_template:bool=False,
                  verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
@@ -60,20 +94,38 @@ class RooProcessor(AbstractObject):
         self.use_template = use_template
         self.rdf_verbosity = None
         self.result_metadata = None
-        if backend is None:
-            self.backend = RDataFrameBackend.DEFAULT
-        else:
-            self.backend = RDataFrameBackend.parse(backend)
-        self.backend_options = backend_options
-        self.set_remote_file_options(localize=False,
-                                     cachedir=get_cachedir())
         self.set_profile_options()
+        self.set_backend(backend, backend_options)
+        self.set_data_service(data_service, data_service_options)
         self.load_buildin_functions()
 
         self.set_multithread(multithread)
         
         if config_source is not None:
             self.load_config(config_source)
+
+    def set_backend(self, backend:Optional[Union[str, RDataFrameBackend]]=None,
+                    options:Optional[Dict]=None):
+        if backend is None:
+            self.backend = RDataFrameBackend.DEFAULT
+        else:
+            self.backend = RDataFrameBackend.parse(backend)
+        # TODO: add default options
+        self.backend_options = combine_dict(options)
+
+    def set_data_service(self, service:Optional[Union[str, DataDeliveryService]]=None,
+                         options:Optional[Dict]=None):
+        # auto-detect by default
+        if service is None:
+            if module_exist("servicex"):
+                service = "servicex"
+            else:
+                service = "xrootd"            
+        service = DataDeliveryService.parse(service)
+        self.stdout.info(f"Using data delivery service: {service.key}")
+        self.data_service = service
+        default_options = DEFAULT_DATA_DELIVERY_OPTIONS[service]
+        self.data_service_options = combine_dict(default_options, options)    
 
     def set_multithread(self, num_threads:Optional[int]=None):
         if num_threads is None:
@@ -87,17 +139,6 @@ class RooProcessor(AbstractObject):
             
     def set_cache(self, cache:bool=True):
         self.cache = cache
-        
-    def set_remote_file_options(self, localize:bool=False,
-                                cache:bool=True, cachedir:Optional[str]="/tmp",
-                                copy_options:Optional[Dict]=None):
-        remote_file_options = {
-            'localize': localize,
-            'cache': cache,
-            'cachedir': cachedir,
-            'copy_options': copy_options
-        }
-        self.remote_file_options = remote_file_options
 
     def set_profile_options(self, throughput:bool=False):
         profile_options = {
@@ -198,44 +239,26 @@ class RooProcessor(AbstractObject):
         if not self.action_tree.root_node.has_child:
             self.stdout.warning("No actions to be performed.")
             return None
-
-    @staticmethod
-    def _has_remote_files(filenames:List[str]):
-        return any(is_remote_path(filename) for filename in filenames)
-
-    def list_files(self, filenames:List[str], resolve_cache:bool=True):
-        cachedir = self.remote_file_options['cachedir']
-        with switch_cachedir(cachedir):
-            files = TFile.list_files(filenames, resolve_cache=resolve_cache,
-                                     raise_on_error=False)
-        return files
-
-    def resolve_filenames(self, filenames:Union[List[str], str]):
-        filenames = self.list_files(filenames, resolve_cache=True)
-        if not filenames:
-            return []
-        has_remote_file = self._has_remote_files(filenames)
-        # copy remote files to local storage
-        if has_remote_file and self.remote_file_options['localize']:
-            remote_files = [filename for filename in filenames if is_remote_path(filename)]
-            self._copy_remote_files(remote_files)
-            filenames = self.list_files(filenames, resolve_cache=True)
+            
+    def get_source_files(self, filenames:Union[List[str], str]):
+        data_source_cls = DATASOURCE_MAP[self.data_service]
+        data_service_options = self.data_service_options.copy()
+        if self.data_service == DataDeliveryService.SERVICEX:
+            data_service_options["columns"] = self.get_referenced_columns()
+        deliver_options = data_service_options.pop("deliver_options", {})
+        data_source = data_source_cls(**data_service_options)
+        data_source.add_files(filenames)
+        filenames = data_source.deliver(**deliver_options)
+        if self.data_service == DataDeliveryService.SERVICEX:
+            # TO FIX
+            self.default_treename = "servicex"
         return filenames
-
-    def _copy_remote_files(self, filenames:List[str]):
-        opts = self.remote_file_options
-        copy_options = opts.get('copy_options', None)
-        if copy_options is None:
-            copy_options = {}
-        TFile.copy_remote_files(filenames, cache=opts['cache'],
-                                 cachedir=opts['cachedir'],
-                                 **copy_options)
         
     def load_rdf(self,
                  filenames:Union[List[str], str],
                  treename:Optional[str]=None):
             
-        filenames = self.resolve_filenames(filenames)
+        filenames = self.get_source_files(filenames)
         if not filenames:
             self.stdout.info('No files to be processed. Skipping.')
             return None
@@ -287,11 +310,23 @@ class RooProcessor(AbstractObject):
     def get_referenced_columns(self):
         action_tree = self.action_tree
         return action_tree.get_referenced_columns(self.global_variables)
+
+    def resolve_columns(self, frame:Optional[str]=None,
+                        columns:Optional[List[str]]=None,
+                        exclude:Optional[List[str]]=None,
+                        mode:str="ALL"):
+        rdf = self.get_rdf(frame)
+        selected_columns, _ = RDataFrame._resolve_columns(rdf=rdf,
+                                                          columns=columns,
+                                                          exclude=exclude,
+                                                          mode=mode)
+        return selected_columns
         
     def awkward_array(self, frame:Optional[str]=None,
                       columns:Optional[List[str]]=None):
         rdf = self.get_rdf(frame)
-        return RDataFrame._awkward_array(rdf, columns=columns)
+        selected_columns = self.resolve_columns(frame, columns=columns)
+        return RDataFrame._awkward_array(rdf, columns=selected_columns)
 
     def display(self, frame:Optional[str]=None,
                 columns:Union[str, List[str]]="",

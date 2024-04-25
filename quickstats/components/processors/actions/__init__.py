@@ -29,3 +29,4 @@ from .rooproc_load_macro import RooProcLoadMacro
 from .rooproc_as_parquet import RooProcAsParquet
 from .rooproc_as_hdf import RooProcAsHDF
 from .rooproc_progressbar import RooProcProgressBar
+from .rooproc_cache import RooProcCache

@@ -8,8 +8,8 @@ import numpy as np
 from quickstats import semistaticmethod
 from quickstats.utils.path_utils import (resolve_paths, is_remote_path, remote_glob,
                                          remote_isdir, remote_listdir, listdir,
-                                         local_file_exist, split_url,
-                                         remote_file_exist)
+                                         local_path_exists, split_uri,
+                                         remote_path_exists)
 from quickstats.utils.root_utils import is_corrupt
 from quickstats.utils.common_utils import in_notebook
 from quickstats.utils.sys_utils import bytes_to_readable
@@ -78,7 +78,7 @@ class TFile(TObject):
 
     @semistaticmethod
     def _get_cache_path(self, path:str, cachedir:str="/tmp"):
-        host, filename = split_url(path)
+        host, filename = split_uri(path)
         filename = filename.lstrip('/.~')
         cache_path = os.path.join(cachedir, filename)
         return cache_path
@@ -132,9 +132,9 @@ class TFile(TObject):
         # expand directories if necessary
         for path in paths:
             if is_remote_path(path):
-                if local_file_exist(path):
-                    host, path = split_url(path)
-                elif remote_file_exist(path):
+                if local_path_exists(path):
+                    host, path = split_uri(path)
+                elif remote_path_exists(path):
                     if expand_remote_files and remote_isdir(path):
                         filenames.extend(remote_listdir(path))
                     else:
@@ -258,8 +258,8 @@ class TFile(TObject):
             if not is_remote_path(path):
                 self.stdout.warning(f"Not a remote file: {path}. Skipped.")
                 continue
-            if local_file_exist(path):
-                self.stdout.warning(f"Remote file {path} can be accessed locally. Skipped.")
+            if local_path_exists(path):
+                self.stdout.warning(f"Remote path {path} can be accessed locally. Skipped.")
                 continue
             remote_paths.append(path)
         from quickstats.interface.xrootd import switch_cachedir

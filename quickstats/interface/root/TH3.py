@@ -61,15 +61,15 @@ class TH3(TObject):
         return np_arr
     
     @staticmethod
-    def GetXLabelArray(h:"ROOT.TH2"):
+    def GetXLabelArray(h:"ROOT.TH3"):
         return np.array(h.GetXaxis().GetLabels(), dtype=str)
     
     @staticmethod
-    def GetYLabelArray(h:"ROOT.TH2"):
+    def GetYLabelArray(h:"ROOT.TH3"):
         return np.array(h.GetYaxis().GetLabels(), dtype=str)
     
     @staticmethod
-    def GetZLabelArray(h:"ROOT.TH2"):
+    def GetZLabelArray(h:"ROOT.TH3"):
         return np.array(h.GetYaxis().GetLabels(), dtype=str)
     
     @staticmethod

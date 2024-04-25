@@ -10,6 +10,7 @@ import inspect
 import datetime
 import functools
 import collections.abc
+from collections import Counter
 
 import numpy as np
 
@@ -530,3 +531,18 @@ def remove_duplicates(lst):
     """
     seen = set()
     return [x for x in lst if not (x in seen or seen.add(x))]
+    
+def list_diff(list1: List, list2: List) -> List:
+    """
+    Computes the multiset difference between two lists, considering the frequency of elements.
+    
+    Args:
+        list1 (List[int]): The primary list from which elements will be subtracted.
+        list2 (List[int]): The secondary list whose elements are subtracted from the first.
+    
+    Returns:
+        List[int]: A list containing elements from list1 with the counts reduced by the elements in list2.
+    """
+    # Calculate the difference using Counter, which accounts for element frequencies
+    difference_counter = Counter(list1) - Counter(list2)
+    return list(difference_counter.elements())

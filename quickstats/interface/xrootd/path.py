@@ -1,7 +1,7 @@
-from .filesystem import split_url, get_filesystem
+from .filesystem import split_uri, get_filesystem
 
 def _call_path_method(method:str, path:str, **kwargs):
-    domain, path = split_url(path)
+    domain, path = split_uri(path)
     filesystem = get_filesystem(domain)
     if not hasattr(filesystem, method):
         raise ValueError(f'not implemented method: {method}')

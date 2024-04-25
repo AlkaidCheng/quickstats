@@ -9,25 +9,21 @@ __all__ = ['likelihood_fit', 'likelihood_scan']
 @cli.command(name='likelihood_fit')
 @click.option('-i', '--input_file', "filename", required=True, 
               help='Path to the input workspace file.')
-@click.option('-o', '--outname', default='fit_result.json', show_default=True,
-              help='Name of output file.')
 @click.option('--display/--no-display', default=True, show_default=True,
               help='Display fit result.')
-@click.option('--save/--no-save', "save_result", default=False, show_default=True,
-              help='Save fit result.')
-@click.option('--save_log/--skip_log', default=False, show_default=True,
-              help='Save log file.')
-@click.option('--save_ws', default=None, show_default=True,
-              help='Save fitted workspace to a given path.')
-@click.option('--save_snapshot', default=None, show_default=True,
+@click.option('--save-result', default=None, show_default=True,
+              help='Save fit result as a json file to the given path.')
+@click.option('--save-log', default=None, show_default=True,
+              help='Save log as a text file to the given path.')
+@click.option('--save-ws', default=None, show_default=True,
+              help='Save fitted workspace to the given path.')
+@click.option('--save-snapshot', default=None, show_default=True,
               help='Save fitted values of all variables as a snapshot and restore all variables to '
               'their initial values. Should be used together with --save_ws.')
+@click.option('--save-pulls', default=None, show_default=True,
+              help='Export (constrained) NP results for pulls to the given directory.')
 @click.option('--rebuild/--no-rebuild', default=True, show_default=True,
               help='Save fitted workspace by rebuilding it. Should be used together with --save_ws.')
-@click.option('--export_as_np_pulls/--skip_export_as_np_pulls', default=False, show_default=True,
-              help='Export (constrained) NP results for pulls plot.')
-@click.option('--outdir', default="pulls", show_default=True,
-              help='Output directory for pulls output.')
 @click.option('-w', '--workspace', 'ws_name', default=None, show_default=True,
               help='Name of workspace. Auto-detect by default.')
 @click.option('-m', '--model_config', 'mc_name', default=None, show_default=True,
@@ -40,12 +36,10 @@ __all__ = ['likelihood_fit', 'likelihood_scan']
               help='Parameters to profile.')
 @click.option('-f', '--fix', 'fix_param', default="", show_default=True,
               help='Parameters to fix.')
-@click.option('--pois', default="", show_default=True,
-              help='Define the set of POIs (separated by commas) set for calculating Minos errors.')
 @click.option('--constrain/--no-constrain', 'constrain_nuis', default=True, show_default=True,
               help='Use constrained NLL (i.e. include systematics).')
-@click.option('--minos/--no-minos', default=False, show_default=True,
-              help='Evaluate errors using Minos.')
+@click.option('--minos', default="", show_default=True,
+              help='Set of POIs (separated by commas) for evaluating errors with Minos.')
 @click.option('-t', '--minimizer_type', default="Minuit2", show_default=True,
               help='Minimizer type.')
 @click.option('-a', '--minimizer_algo', default="Migrad", show_default=True,
@@ -86,33 +80,35 @@ def likelihood_fit(**kwargs):
     """
     Perform likelihood fit on a workspace
     """
+    
     from quickstats import stdout
-    do_minos = kwargs.pop("minos")
-    rebuild = kwargs.pop("rebuild")
     from quickstats.utils.string_utils import split_str
-    pois = split_str(kwargs.pop("pois"), sep=',', remove_empty=True)
+    from quickstats.components import AnalysisBase
+    from quickstats.concurrent.logging import standard_log
+    
+    rebuild = kwargs.pop("rebuild")
+    minos_pois = kwargs.pop("minos")
+    minos_pois = split_str(minos_pois, sep=',', remove_empty=True)
+    do_minos = len(minos_pois) > 0
+    do_pulls = kwargs['save_pulls'] is not None
     _kwargs = {}
-    for arg_name in ["outname", "save_log", "display", "save_result",
-                     "export_as_np_pulls", "outdir", "save_ws", "save_snapshot"]:
+    for arg_name in ["display", "save_result", "save_log",
+                     "save_pulls", "save_ws", "save_snapshot"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
     _init_kwargs = {}
     for arg_name in ["filename", "data_name", "verbosity"]:
         _init_kwargs[arg_name] = kwargs.pop(arg_name)
     _init_kwargs['config'] = kwargs
-    _init_kwargs['poi_name'] = pois
-    from quickstats.components import AnalysisBase
-    if _kwargs['save_log']:
-        from quickstats.concurrent.logging import standard_log
-        log_path = os.path.splitext(_kwargs["outname"])[0] + ".log"
-        with standard_log(log_path):
-            analysis = AnalysisBase(**_init_kwargs)
-            if _kwargs['export_as_np_pulls']:
-                analysis.minimizer.configure(hesse=True)
-            fit_result = analysis.nll_fit(mode=3, do_minos=do_minos)
-        stdout.info(f"Saved fit log to `{log_path}`")
-    else:
+    _init_kwargs['poi_name'] = minos_pois
+    log_path = _kwargs['save_log']
+    with standard_log(log_path):
         analysis = AnalysisBase(**_init_kwargs)
+        if do_pulls:
+            analysis.minimizer.configure(hesse=True)
         fit_result = analysis.nll_fit(mode=3, do_minos=do_minos)
+    if log_path:
+        stdout.info(f'Saved fit log as "{log_path}"')
+    analysis.stdout.verbosity = "SILENT"
     output = {}
     output['fit_result'] = fit_result
     df = {'pois':{}, 'nuisance_parameters':{}}
@@ -141,14 +137,16 @@ def likelihood_fit(**kwargs):
         output[key] = df[key]['combined'].to_dict("list")
         if _kwargs['display']:
             stdout.info(f"{key.title()}:\n{df[key]['combined']}\n\n")
-    if _kwargs['save_result']:
-        with open(_kwargs["outname"], "w") as f:
+    # save fit result
+    result_path = _kwargs['save_result']
+    if result_path:
+        with open(result_path, "w") as f:
             json.dump(output, f, indent=2)
-        stdout.info(f"Saved fit result to `{_kwargs['outname']}`")
-    if _kwargs['export_as_np_pulls']:
-        outdir = _kwargs['outdir']
-        if not os.path.exists(outdir):
-            os.makedirs(outdir, exist_ok=True)
+        stdout.info(f'Saved fit result as "{result_path}"')
+    # save pulls
+    pulls_dir = _kwargs['save_pulls']
+    if pulls_dir:
+        os.makedirs(pulls_dir, exist_ok=True)
         nuis_df = df[key]['combined'].drop(['min', 'max', 'is_constant', 'error_prefit'], axis=1)
         nuis_df = nuis_df.rename(columns={"value_prefit":"nuis_nom", "name":"nuisance", 
                                           "value_postfit":"nuis_hat", "error_postfit":"nuis_hi"})
@@ -161,17 +159,20 @@ def likelihood_fit(**kwargs):
         for i in nuis_data:
             data = nuis_data[i]
             np_name = data['nuisance']
-            outpath = os.path.join(outdir, f"{np_name}.json")
+            outpath = os.path.join(pulls_dir, f"{np_name}.json")
             with open(outpath, "w") as outfile:
                 json.dump({"nuis": data}, outfile, indent=2)
-    if _kwargs["save_ws"] is not None:
-        filename = _kwargs["save_ws"]
-        if _kwargs["save_snapshot"] is not None:
-            snapshot_name = _kwargs["save_snapshot"]
+        stdout.info(f'Saved pull results to "{pulls_dir}"')
+    # save fitted workspace (and snapshot)
+    ws_path = _kwargs["save_ws"]
+    if ws_path:
+        snapshot_name = _kwargs["save_snapshot"]
+        if snapshot_name:
             from quickstats.components.basics import WSArgument
             analysis.save_snapshot(snapshot_name, WSArgument.MUTABLE)
             analysis.load_snapshot(analysis.kInitialSnapshotName)
-        analysis.save(filename, rebuild=rebuild)
+        analysis.save(ws_path, rebuild=rebuild)
+        stdout.info(f'Saved fitted workspace as "{ws_path}"')
 
 @cli.command(name='likelihood_scan')
 @click.option('-i', '--input_path', required=True, 

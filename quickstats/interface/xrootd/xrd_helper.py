@@ -24,7 +24,7 @@ class XRDHelper(AbstractObject):
                 copy_process.add_job(src_i, dst_i, force=force, **kwargs)
             copy_process.prepare()
             copy_process.run()
-        self.stdout.info(f"Copy finished. Total time taken: {t.interval}.")
+        self.stdout.info(f"Copy finished. Total time taken: {t.interval:.3f}s.")
 
     @semistaticmethod
     def copy_file_cli(self, src:str, dst:str, recursive:bool=False,
@@ -58,4 +58,4 @@ class XRDHelper(AbstractObject):
                 self.copy_file_cli(src_i, dst_i, recursive=recursive,
                                    force=force, allow_http=allow_http,
                                    pbar=pbar, retry=retry, silent=silent)
-        self.stdout.info(f"Copy finished. Total time taken: {t.interval}.")
+        self.stdout.info(f"Copy finished. Total time taken: {t.interval:.3f}s.")

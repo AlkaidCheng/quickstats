@@ -30,7 +30,7 @@ fit_bbyy:
   script:
     - mkdir -p $output && cd $output
     - quickstats cls_limit       -i $CI_PROJECT_DIR/$input -p xsec_br --unblind
-    - quickstats likelihood_fit  -i $CI_PROJECT_DIR/$input --save
+    - quickstats likelihood_fit  -i $CI_PROJECT_DIR/$input --save-result fit_result.json
     - quickstats likelihood_scan -i $CI_PROJECT_DIR/$input --param_expr "klambda=0_1_1"
   artifacts:
     paths:
@@ -46,7 +46,7 @@ fit_bbtautau:
   script:
     - mkdir -p $output && cd $output
     - quickstats cls_limit       -i $CI_PROJECT_DIR/$input -p xsec_br --unblind
-    - quickstats likelihood_fit  -i $CI_PROJECT_DIR/$input --save
+    - quickstats likelihood_fit  -i $CI_PROJECT_DIR/$input --save-result fit_result.json
     - quickstats likelihood_scan -i $CI_PROJECT_DIR/$input --param_expr "klambda=0_1_1"
   artifacts:
     paths:

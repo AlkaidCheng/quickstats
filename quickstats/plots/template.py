@@ -266,10 +266,12 @@ def parse_analysis_label_options(options:Optional[Dict]=None):
         options = combine_dict(default_options, options)
     return options
 
-def ratio_frame(logx:bool=False, logy:bool=False, 
+def ratio_frame(logx:bool=False, logy:bool=False,
+                logy_lower:Optional[bool]=False,
                 styles:Optional[Union[Dict, str]]=None,
                 analysis_label_options:Optional[Union[Dict, str]]=None,
                 prop_cycle:Optional[List[str]]=None,
+                prop_cycle_lower:Optional[List[str]]=None,
                 figure_index:Optional[int]=None):
     if figure_index is None:
         plt.clf()
@@ -286,9 +288,15 @@ def ratio_frame(logx:bool=False, logy:bool=False,
     if logx:
         ax_main.set_xscale('log')
         ax_ratio.set_xscale('log')
+
+    if logy_lower is None:
+        logy_lower = logy
         
     if logy:
         ax_main.set_yscale('log')
+
+    if logy_lower:
+        ax_ratio.set_yscale('log')
     
     ax_main_styles = combine_dict(styles['axis'], {"x_axis_styles": {"labelbottom": False}})
     format_axis_ticks(ax_main, x_axis=True, y_axis=True, xtick_styles=styles['xtick'],
@@ -297,10 +305,16 @@ def ratio_frame(logx:bool=False, logy:bool=False,
                       ytick_styles=styles['ytick'], **styles['axis'])
     
     if analysis_label_options is not None:
-        draw_analysis_label(ax1, text_options=styles['text'], **analysis_label_options)
+        draw_analysis_label(ax_main, text_options=styles['text'], **analysis_label_options)
         
     if prop_cycle is not None:
         ax_main.set_prop_cycle(prop_cycle)
+
+    if prop_cycle_lower is None:
+        prop_cycle_lower = prop_cycle
+
+    if prop_cycle_lower is not None:
+        ax_ratio.set_prop_cycle(prop_cycle_lower)
     
     return ax_main, ax_ratio
 
@@ -357,7 +371,7 @@ def format_axis_ticks(ax, x_axis=True, y_axis=True, major_length:int=16, minor_l
             ax.xaxis.set_minor_locator(AutoMinorLocator())
         styles = {"labelsize":labelsize}
         styles['labeltop'] = label_bothsides
-        styles['labelbottom'] = True
+        #styles['labelbottom'] = True
         styles['top'] = tick_bothsides
         styles['bottom'] = True
         styles['direction'] = direction
@@ -371,7 +385,7 @@ def format_axis_ticks(ax, x_axis=True, y_axis=True, major_length:int=16, minor_l
         if (ax.get_yaxis().get_scale() != 'log'):
             ax.yaxis.set_minor_locator(AutoMinorLocator())    
         styles = {"labelsize":labelsize}
-        styles['labelleft'] = True
+        #styles['labelleft'] = True
         styles['labelright'] = label_bothsides
         styles['left'] = True
         styles['right'] = tick_bothsides
@@ -392,16 +406,18 @@ def format_axis_ticks(ax, x_axis=True, y_axis=True, major_length:int=16, minor_l
     # take care of offset labels
     if offsetlabelsize is None:
         offsetlabelsize = labelsize
-    # update the offset text
-    if plt.gca().__class__.__name__ != "AxesSubplot":
-        plt.tight_layout()
-        
-    if ax.xaxis.get_offset_text().get_text():
+
+    xaxis_offset_text = ax.xaxis.get_offset_text().get_text()
+    if xaxis_offset_text:
         ax.xaxis.get_offset_text().set_fontsize(offsetlabelsize)
         ax.xaxis.labelpad = ax.xaxis.labelpad + ax.xaxis.get_offset_text().get_fontsize()
-    if ax.yaxis.get_offset_text().get_text():
+    yaxis_offset_text = ax.yaxis.get_offset_text().get_text()
+    if yaxis_offset_text:
         ax.yaxis.get_offset_text().set_fontsize(offsetlabelsize)
         ax.yaxis.labelpad = ax.yaxis.labelpad + ax.yaxis.get_offset_text().get_fontsize()
+
+    if (xaxis_offset_text or yaxis_offset_text) and (plt.gca().__class__.__name__ != "AxesSubplot"):
+        plt.tight_layout()
 
 def set_axis_tick_styles(ax, styles=None):   
     if styles is None:

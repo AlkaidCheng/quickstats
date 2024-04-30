@@ -483,6 +483,12 @@ class VariableDistributionPlot(AbstractPlot):
             self.update_legend_handles({target: handles[i]})
         self.hist_data[stack_target] = hist_data
         self.hist_bin_edges[stack_target] = bin_edges
+
+        targets = list(components)
+        from quickstats.utils.common_utils import dict_of_list_to_list_of_dict
+        hist_data_list = dict_of_list_to_list_of_dict(stacked_data)
+        for target, hist_data_i in zip(targets, hist_data_list):
+            self.hist_data[target] = hist_data_i
         #self.update_legend_handles({stack_target: handles})
 
     def draw_single_target(self, ax, target:str, samples:List[str],
@@ -682,10 +688,10 @@ class VariableDistributionPlot(AbstractPlot):
             for component in components:
                 reference = component.pop('reference')
                 target    = component.pop('target')
-                bin_edges = target_bin_edges[target]
+                bin_edges = self.target_bin_edges[target]
                 self.draw_comparison_data(ax_ratio,
-                                          binned_data[reference],
-                                          binned_data[target],
+                                          self.hist_data[reference],
+                                          self.hist_data[target],
                                           bin_edges=bin_edges,
                                           **component)
             comparison_options['xlabel'] = ax.get_xlabel()

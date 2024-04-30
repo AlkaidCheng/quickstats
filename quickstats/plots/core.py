@@ -154,3 +154,21 @@ def reload_styles():
 def use_style(name:str='quick_default'):
     from matplotlib import style
     style.use(name)
+
+def hex_to_rgba(hex_color:str, alpha:float=1.0):
+    # Ensure the hex_color starts with '#' and is the correct length
+    if hex_color.startswith('#') and len(hex_color) == 7:
+        # Convert hex to RGB
+        r = int(hex_color[1:3], 16) / 255.0
+        g = int(hex_color[3:5], 16) / 255.0
+        b = int(hex_color[5:7], 16) / 255.0
+        # Combine RGB with Alpha
+        return (r, g, b, alpha)
+    else:
+        raise ValueError("Hex color should start with '#' and be 7 characters long")
+
+def color_to_rgba(color_scheme, alpha:float=1.0):
+    import matplotlib.colors as mcolors
+    rgba = list(mcolors.to_rgba(color_scheme))
+    rgba[-1] = alpha
+    return tuple(rgba)

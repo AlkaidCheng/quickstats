@@ -107,10 +107,10 @@ class PathManager:
     def get_directory(self, directory_name:str, check_exist:bool=False, **parameters):
         if directory_name not in self.directories:
             raise KeyError(f'unrecognized directory name "{directory_name}"')
+        directory = self.directories[directory_name].format(**parameters)
         base_path = self.get_base_path()
         if base_path is not None:
-            return os.path.join(base_path, self.directories[directory_name])
-        directory = self.directories[directory_name].format(**parameters)
+            directory = os.path.join(base_path, directory)
         if check_exist:
             if not os.path.exists(directory):
                 raise FileNotFoundError(f'directory "{directory}" does not exist')

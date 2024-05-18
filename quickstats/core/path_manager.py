@@ -86,7 +86,7 @@ class PathManager:
     def get_resolved_path(self, path:PathType, subdirectory:Optional[str]=None, **parameters):
         if not isinstance(path, DynamicFilePath):
             path = self._parse_path(path)
-        basename = file.resolve_basename(**parameters)
+        basename = path.resolve_basename(**parameters)
         if subdirectory is not None:
             basename = os.path.join(subdirectory, basename)
         if path.dirname is not None:
@@ -104,7 +104,7 @@ class PathManager:
                 raise FileNotFoundError(f'directory "{resolved_directory}" does not exist')
         return resolved_directory
     
-    def get_resolved_file(self, filename:str, check_exist:bool=False,
+    def get_file(self, filename:str, check_exist:bool=False,
                           subdirectory:Optional[str]=None, **parameters):
         if filename not in self.files:
             raise KeyError(f'unrecognized file name "{filename}"')
@@ -125,17 +125,14 @@ class PathManager:
                 if os.path.isdir(file):
                     raise ValueError(f'"{file}" is a directory')
     
-    def get_file(self, file_name:str, check_exist:bool=False, **parameters):
-        return self.get_resolved_file(file_name, check_exist=check_exist, **parameters)
-    
     def get_directories(self, dirnames:Optional[List[str]]=None,
                         check_exist:bool=False, **parameters):
         directories = {}
         if dirnames is None:
             dirnames = list(self.directories.keys())
         for dirname in dirnames:
-            dirnames[dirname] = self.get_directory(dirname, check_exist=check_exist, *parameters)
-        return dirnames
+            directories[dirname] = self.get_directory(dirname, check_exist=check_exist, **parameters)
+        return directories
     
     def get_files(self, filenames:Optional[List[str]]=None,
                   check_exist:bool=False, **parameters):
@@ -156,14 +153,14 @@ class PathManager:
         return os.path.exists(directory)
     
     def file_exists(self, filename:str, **parameters):
-        file = self.get_resolved_file(filename, **parameters)
+        file = self.get_file(filename, **parameters)
         return os.path.exists(file)
     
     def check_directory(self, dirname:str, **parameters):
         self.get_directory(dirname, check_exist=True, **parameters)
             
     def check_file(self, filename:str, **parameters):
-        self.get_resolved_file(filename, check_exist=True, **parameters)
+        self.get_file(filename, check_exist=True, **parameters)
     
     def makedirs(self, include_names:Optional[List[str]]=None,
                  exclude_names:Optional[List[str]]=None,

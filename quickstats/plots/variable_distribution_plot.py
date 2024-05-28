@@ -436,6 +436,7 @@ class VariableDistributionPlot(AbstractPlot):
                             variable_scale:Optional[float]=None,
                             weight_name:Optional[str]=None,
                             show_error:bool=False,
+                            combine_error:bool=False,
                             hide_list:Optional[List[Union[Tuple[float, float], Callable]]]=None):
         stacked_data = {
             'x' : [],
@@ -475,10 +476,19 @@ class VariableDistributionPlot(AbstractPlot):
                                                 bin_edges=bin_edges,
                                                 plot_format=plot_format,
                                                 error_format_list=error_format_list,
-                                                draw_error=show_error,
+                                                draw_error=show_error and (not combine_error),
                                                 hide_list=hide_list,
                                                 styles=styles,
                                                 error_styles_list=error_styles_list)
+        if show_error and combine_error:
+            combined_err_handle = self.draw_binned_data(ax, hist_data,
+                                                        bin_edges=bin_edges,
+                                                        draw_data=False,
+                                                        draw_error=True,
+                                                        error_format=...,
+                                                        hide=...,
+                                                        styles=styles,
+                                                        error_styles=...)
         for i, target in enumerate(components):
             self.update_legend_handles({target: handles[i]})
         self.hist_data[stack_target] = hist_data

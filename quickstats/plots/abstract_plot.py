@@ -339,7 +339,7 @@ class AbstractPlot(AbstractObject):
             bin_edges = bin_center_to_bin_edge(bin_center)
         bins, range = bin_edges, (bin_edges[0], bin_edges[1])
         if hide is not None:
-            mask = get_mask(x, [hide])
+            mask = get_mask(x, y, [hide])
             y[mask] = 0.
         hist_y, _, handle = ax.hist(x, bins, range=range,
                                     weights=y, **styles)
@@ -368,7 +368,7 @@ class AbstractPlot(AbstractObject):
             for i, hide in enumerate(hide_list):
                 if hide is None:
                     continue
-                mask = get_mask(x_list[i], [hide])
+                mask = get_mask(x_list[i], y_list[i], [hide])
                 y_list[i][mask] = 0.
         hist_y, _, handles = ax.hist(x_list, bins, range=range,
                                      weights=y_list, stacked=True,
@@ -401,7 +401,7 @@ class AbstractPlot(AbstractObject):
             yerr = 0.
         indices = np.arange(len(x))
         if hide is not None:
-            mask = ~get_mask(x, [hide])
+            mask = ~get_mask(x, y, [hide])
             sections_indices = get_subsequences(indices, mask, min_length=2)
         else:
             sections_indices = [indices]
@@ -437,7 +437,7 @@ class AbstractPlot(AbstractObject):
         if yerr is None:
             yerr = 0.
         if hide is not None:
-            mask = ~get_mask(x, [hide])
+            mask = ~get_mask(x, y, [hide])
             x, y, xerr, yerr = select_binned_data(mask, x, y, xerr, yerr)
             bin_widths = bin_widths[mask]
         if isinstance(yerr, tuple):

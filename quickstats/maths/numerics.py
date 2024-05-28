@@ -211,14 +211,19 @@ def cartesian_product(*arrays):
         arr[...,i] = a
     return arr.reshape(-1, la)
 
-def get_mask(x, conditions:List[Union[Tuple[float, float], Callable]]=None):
-    mask = np.full(x.shape, False)
+def get_mask(*x, conditions:List[Union[Tuple[float, float], Callable]]=None):
+    assert len(x) > 0
+    mask = np.full(x[0].shape, False)
     for condition in conditions:
-        if isinstance(condition, (tuple, list)):
+        if isinstance(condition, tuple):
             xmin, xmax = condition
-            mask |= ((x > xmin) & (x < xmax))
+            mask |= ((x[0] > xmin) & (x[0] < xmax))
+        elif isinstance(condition, list):
+            for i, condition_i in enumerate(condition):
+                xmin, xmax = condition_i
+                mask |= ((x[i] > xmin) & (x[i] < xmax))
         else:
-            mask |= np.array(list(map(condition, x)))
+            mask |= np.array(list(map(condition, *x)))
     return mask
 
 def get_subsequences(arr, mask, min_length=1):
@@ -261,3 +266,37 @@ def get_subsequences(arr, mask, min_length=1):
     sequences = [arr[start:end] for start, end in zip(start_indices, end_indices) if end - start >= min_length]
     
     return sequences
+
+
+def get_max_sizes_from_fraction(size1: int, size2: int, fraction: float) -> Tuple[int, int]:
+    """
+    Calculate the maximum size from each sample such that their total size 
+    is distributed according to the given fraction.
+
+    Args:
+        size1 (int): Size of the first sample.
+        size2 (int): Size of the second sample.
+        fraction (float): Desired fraction of the total size to be assigned to size1.
+
+    Returns:
+        Tuple[int, int]: Maximum sizes from each sample that maintain the desired fraction.
+    """
+
+    if size1 <= 0 or size2 <= 0:
+        raise ValueError("sizes must be positive integers.")
+    if not (0 <= fraction <= 1):
+        raise ValueError("fraction must be a number between 0 and 1.")
+
+    total_size = size1 + size2
+    
+    max_size1 = int(total_size * fraction)
+    max_size2 = total_size - max_size1
+    
+    if max_size1 > size1:
+        max_size1 = size1
+        max_size2 = int(size1 * (1 - fraction) / fraction)
+    elif max_size2 > size2:
+        max_size2 = size2
+        max_size1 = int(size2 * fraction / (1 - fraction))
+    
+    return max_size1, max_size2

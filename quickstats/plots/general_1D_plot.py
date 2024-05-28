@@ -3,6 +3,7 @@ import pandas as pd
 import numpy as np
 
 from quickstats.plots import AbstractPlot, StatPlotConfig
+from quickstats.plots.core import color_to_rgba
 from quickstats.plots.template import create_transform, handle_has_label
 from quickstats.utils.common_utils import combine_dict
 
@@ -12,8 +13,7 @@ class General1DPlot(AbstractPlot):
         'fill_between': {
              'alpha': 0.3,
              'hatch': None,
-             'linewidth': 1.0,
-             'edgecolor': 'k'
+             'linewidth': 1.0
         }
     }
     
@@ -70,8 +70,6 @@ class General1DPlot(AbstractPlot):
         x, y = x[indices], y[indices]
         draw_styles = combine_dict(self.styles['plot'], styles)
         fill_styles = combine_dict(self.styles['fill_between'])
-        if ('color' in draw_styles) and ('color' not in fill_styles):
-            fill_styles['color'] = draw_styles['color']
             
         if (yerrloattrib is not None) and (yerrhiattrib is not None):
             yerrlo = data[yerrloattrib][indices]
@@ -82,6 +80,14 @@ class General1DPlot(AbstractPlot):
             handle_fill = None
         
         handle_plot = ax.plot(x, y, **draw_styles, label=label)
+        if isinstance(handle_plot, list) and (len(handle_plot) == 1):
+            handle_plot = handle_plot[0]
+
+        if handle_fill and ('color' not in fill_styles):
+            plot_color = handle_plot.get_color()
+            fill_color = color_to_rgba(plot_color)
+            handle_fill.set_color(fill_color)
+        
         if stat_configs is not None:
             stat_handles = []
             for stat_config in stat_configs:
@@ -90,10 +96,11 @@ class General1DPlot(AbstractPlot):
                 stat_handles.append(stat_handle)
         else:
             stat_handles = None
+
         if self.config['errorband_legend'] and (handle_fill is not None):
-            handles = (handle_plot[0], handle_fill)
+            handles = (handle_plot, handle_fill)
         else:
-            handles = handle_plot[0]
+            handles = handle_plot
         return handles, stat_handles
     
     def draw(self, xattrib:str, yattrib:str,

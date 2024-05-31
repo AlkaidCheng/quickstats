@@ -7,20 +7,28 @@ from quickstats.utils.common_utils import combine_dict
 class AnalysisPathManager(PathManager):
     
     DEFAULT_DIRECTORIES = {
-        "categorized_array"     : "categorized_arrays",
-        "categorized_minitree"  : "categorized_minitrees",
-        "categorized_histogram" : "categorized_histograms",
-        "yield"                 : "yields",
-        "summary"               : "summary",
-        "plot"                  : "plots",
-        "xml"                   : "xmls",
-        "workspace"             : "xmls/workspace",
-        "xml_config"            : "xmls/config",
-        "xml_data"              : "xmls/config/data",
-        "xml_model"             : "xmls/config/models",
-        "xml_category"          : "xmls/config/categories",
-        "limit"                 : "limits",
-        "likelihood"            : "likelihoods"
+        "ntuple"                : "ntuples",
+        "array"                 : "arrays",
+        "output"                : "outputs",
+        "study"                 : ("output", "base_study"),
+        "ml_model"              : ("study", "models"),
+        "categorized_array"     : ("study", "categorized_arrays"),
+        "categorized_minitree"  : ("study", "categorized_minitrees"),
+        "categorized_histogram" : ("study", "categorized_histograms"),
+        "yield"                 : ("study", "yields"),
+        "signal_model"          : ("study", "signal_modelling"),
+        "summary"               : ("study", "summary"),
+        "plot"                  : ("study", "plots"),
+        "workspace"             : ("study", "workspaces"),
+        "xml"                   : ("study", "xmls"),
+        "xml_config"            : ("xml", "config"),
+        "xml_data"              : ("xml", "data"),
+        "xml_model"             : ("xml", "models"),
+        "xml_category"          : ("xml", "categories"),
+        "xml_systematics"       : ("xml", "systematics"),
+        "stat_result"           : ("output", "stat_results"),
+        "limit"                 : ("stat_result", "limits"),
+        "likelihood"            : ("stat_result", "likelihoods")
     }
     
     DEFAULT_FILES = {
@@ -30,10 +38,8 @@ class AnalysisPathManager(PathManager):
         "categorized_array_sample"                 : ("categorized_array", "{sample}_{category}.{fmt}"),
         "categorized_minitree_sample"              : ("categorized_minitree", "{sample}_{category}.root"),
         "categorized_histogram_sample"             : ("categorized_histogram", "{sample}_{category}.root"),
-        "category_summary"                         : ("summary", "category_summary_{channel}.json"),
-        "boundary_data"                            : ("summary", "boundary_tree_{channel}.json"),
         "score_distribution_plot"                  : ("plot", "score_distribution_{channel}.pdf"),
-        "variable_distribution_plot"               : ("plot", "distribution_{variable}_{category}.pdf"),   
+        "variable_distribution_plot"               : ("plot", "distribution_{variable}_{category}.pdf"),
         "merged_yield_data"                        : ("yield", "yields.json"),
         "merged_yield_err_data"                    : ("yield", "yields_err.json"),
         "yield_data"                               : ("yield", "yields_{category}.json"),
@@ -42,35 +48,21 @@ class AnalysisPathManager(PathManager):
         "signal_modelling_data"                    : ("signal_model", "model_parameters.json"),
         "signal_modelling_summary"                 : ("signal_model", "model_summary_{category}.json"),
         "input_xml"                                : ("xml_config", "input.xml"),
-        "limit_summary"                            : ("summary", "limit_summary.json"),
-        "likelihood_summary"                       : ("summary", "likelihood_summary.json"),
+        "category_summary"                         : ("summary", "category_summary_{channel}.json"),
+        "boundary_data"                            : ("summary", "boundary_tree_{channel}.json"),
         "benchmark_significance"                   : ("summary", "benchmark_significance.json")
     }
-    
-    def __init__(self, study_name:Optional[str]=None, base_path:Optional[str]=None,
+
+    @property
+    def study_name(self):
+        return self.directories['output'].basename
+        
+    def __init__(self, study_name : str = "base_study",
+                 base_path:str = None,
                  directories:Optional[Dict[str, str]]=None,
                  files:Optional[Dict[str, Union[str, Tuple[Optional[str], str]]]]=None):
-
         super().__init__(base_path=base_path, directories=directories, files=files)
-        
-        self.study_name    = study_name
-        self.base_path     = base_path
-        self.update()
+        self.set_study_name(study_name)
 
-    def get_base_path(self):
-        if self.study_name is None:
-            return self.base_path
-        if self.base_path is None:
-            return self.study_name
-        return os.path.join(self.base_path, self.study_name)
-        
-    def update(self):
-        pass
-        
-    def set_study_name(self, study_name:str):
-        self.study_name = study_name
-        self.update()
-        
-    def set_base_path(self, base_path:str):
-        self.base_path = base_path
-        self.update()
+    def set_study_name(self, name: str = "base_study"):
+        self.directories['output'].basename = name

@@ -104,7 +104,7 @@ class EventCategorization(DataLoader):
         
     def set_active_channel(self, channel:str) -> None:
         if channel not in self.target_channels:
-            raise ValueError(f"{channel} is not a target channel of this study")
+            raise ValueError(f"{channel} is not a target channel of this study.")
         self.reset_channel_information()
         self.active_channel = channel
         self.channel_config = self.channel_configs[channel]
@@ -123,7 +123,7 @@ class EventCategorization(DataLoader):
         for channel in self.target_channels:
             model = models.get(channel, None)
             if model is None:
-                raise ValueError(f"missing model for the channel: {channel}")
+                raise ValueError(f"Missing model for the channel: {channel}")
             channel_models[channel] = model
         self.models = channel_models
         
@@ -147,9 +147,9 @@ class EventCategorization(DataLoader):
             Check whether boundaries for all channels are defined
         """
         if self.active_channel is None:
-            raise RuntimeError("active channel not set")
+            raise RuntimeError("Active channel not set.")
         if check_model and ((self.models is None) or (self.models.get(self.active_channel, None) is None)):
-            raise RuntimeError(f'model for the channel "{self.active_channel}" not set')
+            raise RuntimeError(f'Model for the channel "{self.active_channel}" not set')
         if check_df and (not self.channel_df):
             raise RuntimeError("channel dataframes not initialized")
         if check_boundaries and (self.active_channel not in self.boundary_trees):
@@ -165,7 +165,7 @@ class EventCategorization(DataLoader):
             involved_channels = set([self.get_category_channel(category_name) for category_name in category_names])
             missing_channels = set(self.target_channels) - involved_channels
             if len(missing_channels) > 0:
-                raise RuntimeError(f'missing boundary information for the channel(s): {", ".join(missing_channels)}')
+                raise RuntimeError(f'Missing boundary information for the channel(s): {", ".join(missing_channels)}')
     
     def resolve_train_samples(self, channel:str) -> List[str]:
         channel_config  = self.config['channels'][channel]
@@ -924,7 +924,7 @@ class EventCategorization(DataLoader):
         """
         channel = self._parse_channel(channel)
         if filename is None:
-            filename = self.get_file("boundary_data", channel=channel)
+            filename = self.path_manager.get_file("boundary_data", channel=channel)
         if not os.path.exists(filename):
             raise FileNotFoundError(f'boundary output "{filename}" does not exist')
         self.stdout.info(f'Cached boundary output for the channel {channel} from "{filename}"')
@@ -955,8 +955,8 @@ class EventCategorization(DataLoader):
             if (channel in self.boundary_trees) and (self.boundary_trees[channel]):
                 return None
             # cache from boundary file
-            elif self._has_file("boundary_data", channel=channel):
-                filename = self.get_file("boundary_data", channel=channel)
+            elif self.path_manager.file_exists("boundary_data", channel=channel):
+                filename = self.path_manager.get_file("boundary_data", channel=channel)
                 self.load_boundaries(filename)
                 return None
             
@@ -1025,12 +1025,12 @@ class EventCategorization(DataLoader):
         if num_class == 2:
             for idx in valid_category_indices:
                 if len(idx) != 1:
-                    raise RuntimeError(f'invalid category index {idx} from boundary tree: '
-                                       f'expect index of size 1 for binary classification')
+                    raise RuntimeError(f'Invalid category index {idx} from boundary tree: '
+                                       f'expect index of size 1 for binary classification.')
             for idx in exclude_categories:
                 if not isinstance(idx, int) and (len(idx) != 1):
-                    raise RuntimeError(f'invalid category index {idx} from exclude categories: '
-                                       f'expect index of size 1 for binary classification')
+                    raise RuntimeError(f'Invalid category index {idx} from exclude categories: '
+                                       f'expect index of size 1 for binary classification.')
             valid_category_indices = [idx[0] for idx in valid_category_indices]
             exclude_categories = [idx[0] if not isinstance(idx, int) else idx for idx in exclude_categories]
         for category_index, category_data in category_metadata.items():
@@ -1361,7 +1361,7 @@ class EventCategorization(DataLoader):
     
     def save_dataframe_as_array(self, df:pd.DataFrame, savepath:str, fmt:Optional[str]=None):
         """
-        Save dataframe in array (csv/ht) format.
+        Save dataframe in array (csv/h5) format.
 
         Parameters
         ----------
@@ -1438,14 +1438,14 @@ class EventCategorization(DataLoader):
         """
         channel = self._parse_channel(channel)
         # save category summary
-        savepath = self.get_file("category_summary", channel=channel)
+        savepath = self.path_manager.get_file("category_summary", channel=channel)
         if channel not in self.summary:
             raise RuntimeError(f'category summary for the chanenl "{channel}" not initialized')
         with open(savepath, "w") as outfile:
             json.dump(self.summary[channel], outfile, indent=2)
         self.stdout.info(f'Saved category summary to {savepath}')
         # save boundary data
-        savepath = self.get_file("boundary_data", channel=channel)
+        savepath = self.path_manager.get_file("boundary_data", channel=channel)
         boundary_tree = self.get_boundary_tree(channel=channel)
         with open(savepath, "w") as outfile:
             json.dump(boundary_tree.tree, outfile, indent=2)
@@ -1479,12 +1479,12 @@ class EventCategorization(DataLoader):
             yields     = self.category_yields[channel]
             yields_err = self.category_yields_err[channel]
         for category, category_yields in yields.items():
-            savepath = self.get_file("yield_data", category=category)
+            savepath = self.path_manager.get_file("yield_data", category=category)
             with open(savepath, "w") as outfile:
                 json.dump(category_yields, outfile, indent=2)
             self.stdout.info(f'Saved yield information to {savepath}')
         for category, category_yields_err in yields_err.items():
-            savepath = self.get_file("yield_err_data", category=category)
+            savepath = self.path_manager.get_file("yield_err_data", category=category)
             with open(savepath, "w") as outfile:
                 json.dump(category_yields_err, outfile, indent=2)
             self.stdout.info(f'Saved yield uncertainty information to {savepath}')
@@ -1618,8 +1618,8 @@ class EventCategorization(DataLoader):
                 for output_format in CategorizationOutputFormat:
                     if sample not in sample_outputs[output_format]:
                         continue
-                    savepath = self.get_file(output_format.filename, sample=sample,
-                                             category=category_name, fmt=fmt)
+                    savepath = self.path_manager.get_file(output_format.filename, sample=sample,
+                                                          category=category_name, fmt=fmt)
                     if cache and os.path.exists(savepath):
                         self.stdout.info(f'Cached {output_format.short_name} output from {savepath}')
                         continue
@@ -1676,12 +1676,12 @@ class EventCategorization(DataLoader):
         yield_info = self.get_yield_files_and_description()
         for yield_file, description in yield_info.items():
             merged_yield_file = f"merged_{yield_file}"
-            savepath = self.get_file(merged_yield_file)
+            savepath = self.path_manager.get_file(merged_yield_file)
             if cache and os.path.exists(savepath):
                 self.stdout.info(f"Cached combined {description} from {savepath}")
             yield_data = {}
             for category_name in category_names:
-                filepath = self.get_file(yield_file, validate=True, category=category_name)
+                filepath = self.path_manager.get_file(yield_file, validate=True, category=category_name)
                 with open(filepath, "r") as file:
                     yield_data[category_name] = json.load(file)
             with open(savepath, "w") as outfile:
@@ -1690,7 +1690,7 @@ class EventCategorization(DataLoader):
                 
     def save_combined_benchmark_significance(self, cache:bool=True):
         self.validate(check_channels=True)
-        benchmark_savepath = self.get_file("benchmark_significance")
+        benchmark_savepath = self.path_manager.get_file("benchmark_significance")
         if (is_valid_file(benchmark_savepath)) and cache:
             self.stdout.info(f"Cached benchmark significance data from {benchmark_savepath}")
             if not self.benchmark_significance:
@@ -1735,8 +1735,8 @@ class EventCategorization(DataLoader):
         dfs = {}
         fmt = self.get_analysis_data_format()
         for sample in resolved_samples:
-            sample_path = self.get_file("categorized_array_sample", sample=sample,
-                                        category=category, fmt=fmt)
+            sample_path = self.path_manager.get_file("categorized_array_sample", sample=sample,
+                                                     category=category, fmt=fmt)
             if not os.path.exists(sample_path):
                 raise FileNotFoundError(f'missing categorized array file for the sample "{sample}" '
                                         f'({sample_path})')

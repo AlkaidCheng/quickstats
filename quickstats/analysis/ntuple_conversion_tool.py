@@ -37,8 +37,8 @@ class NTupleConversionTool(AnalysisBase):
                          array_dir=array_dir,
                          verbosity=verbosity,
                          **kwargs)
-        self.stdout.info(f'Initialized ntuple directory as "{self.get_directory("ntuple")}".')
-        self.stdout.info(f'Initialized array directory as "{self.get_directory("array")}".')
+        self.stdout.info(f'Initialized ntuple directory as "{self.path_manager.get_directory("ntuple")}".')
+        self.stdout.info(f'Initialized array directory as "{self.path_manager.get_directory("array")}".')
         self.stdout.info(f'Initialized ntuple treename as "{self.treename}".')
         
     @semistaticmethod
@@ -192,8 +192,8 @@ class NTupleConversionTool(AnalysisBase):
                 parallel = 0
                 sys.stdout.write("Disabling multi-processing when using ROOT backend\n")            
         
-        ntuple_dir = self.get_directory("ntuple")
-        array_dir = self.get_directory("array")
+        ntuple_dir = self.path_manager.get_directory("ntuple")
+        array_dir = self.path_manager.get_directory("array")
         
         for kinematic_region in kinematic_regions:
             if kinematic_region:

@@ -1,7 +1,6 @@
 from typing import List, Dict, Union, Optional, Any
 import os
 from itertools import chain
-from dataclasses import dataclass
 
 import pandas as pd
 import numpy as np
@@ -10,6 +9,7 @@ from quickstats import (semistaticmethod, DescriptiveEnum,
                         ConfigComponent, ConfigurableObject,
                         ConfigScheme, ConfigUnit)
 from quickstats.utils.common_utils import combine_dict
+
 from .config_templates import AnalysisConfig, AnalysisTrainingConfig
 from .analysis_base import AnalysisBase
 from .data_preprocessing import fix_negative_weights, shuffle_arrays, get_class_label_encodings
@@ -467,13 +467,11 @@ class DataLoader(AnalysisBase):
     
     def __init__(self, analysis_config:Union[Dict, str],
                  array_dir:Optional[str]=None,
-                 model_dir:Optional[str]=None,
                  verbosity:Optional[Union[int, str]]="INFO",
                  **kwargs):
         
         super().__init__(analysis_config=analysis_config,
                          array_dir=array_dir,
-                         model_dir=model_dir,
                          verbosity=verbosity,
                          **kwargs)
         
@@ -575,23 +573,23 @@ class DataLoader(AnalysisBase):
                       selection:Optional[str]=None,
                       kinematic_region:Optional[str]=None)->pd.DataFrame:
         if kinematic_region is not None:
-            sample_path = self.get_file("train_sample",
-                                        subdirectory=kinematic_region,
-                                        sample=sample,
-                                        fmt=self.data_format)
+            sample_path = self.path_manager.get_file("train_sample",
+                                                     subdirectory=kinematic_region,
+                                                     sample=sample,
+                                                     fmt=self.data_format)
         else:
-            sample_path = self.get_file("train_sample",
-                                        sample=sample,
-                                        fmt=self.data_format)
+            sample_path = self.path_manager.get_file("train_sample",
+                                                     sample=sample,
+                                                     fmt=self.data_format)
         self.stdout.info(f'Loading inputs for the sample "{sample}" from "{sample_path}"')
         df = self._read_data_from_file(sample_path, key=key, columns=columns, selection=selection)
         if self.lumi_weight_scale is not None:
             if self.weight_variable is None:
-                raise RuntimeError("cannot apply luminosity weight scale: weight variable not set")
+                raise RuntimeError("Cannot apply luminosity weight scale: weight variable not set")
             df[self.weight_variable] = df[self.weight_variable] * self.lumi_weight_scale
         if self.sample_weight_scales is not None:
             if self.weight_variable is None:
-                raise RuntimeError("cannot apply sample weight scale: weight variable not set")
+                raise RuntimeError("Cannot apply sample weight scale: weight variable not set")
             sample_weight_scale = self.sample_weight_scales.get(sample, None)
             if sample_weight_scale is not None:
                 df[self.weight_variable] = df[self.weight_variable] * sample_weight_scale
@@ -638,11 +636,9 @@ class DataLoader(AnalysisBase):
                 spec = {}            
             for dataset_name in list(set(dataset_names)):
                 if dataset_name not in spec:
-                    raise RuntimeError(f'missing specification for the dataset "{dataset_name}" in '
-                                       'analysis config')
+                    raise RuntimeError(f'Missing specification for the dataset "{dataset_name}" in analysis config')
                 if 'selection' not in spec[dataset_name]:
-                    raise RuntimeError(f'missing definition for selection of the dataset "{dataset_name}" '
-                                       'in analysis config')
+                    raise RuntimeError(f'Missing definition for selection of the dataset "{dataset_name}" in analysis config')
                 dataset_selections[dataset_name] = spec[dataset_name]['selection']
                 if ('variables' in spec[dataset_name]) and (spec[dataset_name]['variables'] is not None):
                     additional_columns |= set(spec[dataset_name]['variables'])
@@ -698,7 +694,7 @@ class DataLoader(AnalysisBase):
         extra_variables = split_algo.get_extra_variables()
         for variable in extra_variables:
             if variable in train_variables:
-                raise RuntimeError(f'the additional variable "{variable}" used in dataset splitting is '
+                raise RuntimeError(f'The additional variable "{variable}" used in dataset splitting is '
                                     'already part of the train variables, please double check your input')
         dataset_names = split_algo.get_analysis_dataset_names()
         kwargs["train_variables"] = list(train_variables)
@@ -718,7 +714,7 @@ class DataLoader(AnalysisBase):
             resolved_samples = self.resolve_samples(samples)
             for sample in resolved_samples:
                 if sample in class_label_map:
-                    raise RuntimeError(f'multiple class label found for the sample "{sample}"')
+                    raise RuntimeError(f'Multiple class labels found for the sample "{sample}".')
                 class_label_map[sample] = encodings[label]
         return class_label_map                                  
     
@@ -726,7 +722,7 @@ class DataLoader(AnalysisBase):
                                custom_indices:Optional[Dict[str, Dict[str, np.ndarray]]]=None,
                                index_variable:Optional[str]=None):
         if channel not in self.all_channels:
-            raise ValueError(f"unknown channel: {channel}")
+            raise ValueError(f"Unknown channel: {channel}")
             
         channel_config  = self.config["channels"][channel]
         training_config = self.config["training"]
@@ -794,7 +790,7 @@ class DataLoader(AnalysisBase):
             self.stdout.info("*******************************************************************************", bare=True)
             self.stdout.info("Scale Factors: ".rjust(20) + str(scale_factors))
             self.stdout.info("*******************************************************************************", bare=True)
-            self.stdout.info("")
+            self.stdout.info("", bare=True)
             
             
 def index_modularity_split(index_variable:str, modulo:int,

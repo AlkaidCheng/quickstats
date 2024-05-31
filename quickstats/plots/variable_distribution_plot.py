@@ -688,7 +688,7 @@ class VariableDistributionPlot(AbstractPlot):
             for component in components:
                 reference = component.pop('reference')
                 target    = component.pop('target')
-                bin_edges = self.target_bin_edges[target]
+                bin_edges = self.hist_bin_edges[target]
                 self.draw_comparison_data(ax_ratio,
                                           self.hist_data[reference],
                                           self.hist_data[target],

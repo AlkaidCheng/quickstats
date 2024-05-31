@@ -50,9 +50,7 @@ class AnalysisPathManager(PathManager):
     def __init__(self, study_name:Optional[str]=None, base_path:Optional[str]=None,
                  directories:Optional[Dict[str, str]]=None,
                  files:Optional[Dict[str, Union[str, Tuple[Optional[str], str]]]]=None):
-        
-        directories = combine_dict(self.DEFAULT_DIRECTORIES, directories)
-        files       = combine_dict(self.DEFAULT_FILES, files)
+
         super().__init__(base_path=base_path, directories=directories, files=files)
         
         self.study_name    = study_name

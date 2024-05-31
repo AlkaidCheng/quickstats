@@ -94,14 +94,13 @@ class AnalysisBase(ConfigurableObject):
         
     def get_study_name(self):
         return self.path_manager.study_name
-    
-    def get_directory(self, directory_name:str):
-        return self.path_manager.get_directory(directory_name)
+
+    # TODO: remove these methods
+    def get_directory(self, directory_name:str, validate:bool=False, **parameters):
+        return self.path_manager.get_directory(directory_name, check_exist=validate, **parameters)
     
     def get_file(self, file_name:str, validate:bool=False, **parameters):
-        if validate:
-            self._check_file(file_name, **parameters)
-        return self.path_manager.get_resolved_file(file_name, **parameters)
+        return self.path_manager.get_file(file_name, check_exist=validate, **parameters)
     
     def _has_directory(self, directory_name:str):
         return self.path_manager.directory_exists(directory_name)

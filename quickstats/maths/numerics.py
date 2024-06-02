@@ -187,15 +187,84 @@ def get_rmin_rmax(range:Tuple[float], require_finite:bool=True):
         raise ValueError(f'supplied range of [{rmin}, {rmax}] is not finite')
     return rmin, rmax
 
-def get_batch_slice_indices(totalsize:int, batchsize:int):
+def get_batch_slice_indices(totalsize: int, batchsize: int, drop_remainder: bool = False):
+    """
+    Generates start and end indices for batch slicing.
+
+    Parameters
+    ----------
+    totalsize : int
+        Total size of the data.
+    batchsize : int
+        Size of each batch.
+    drop_remainder : bool, optional
+        Whether to drop the last batch if it is smaller than the batch size.
+
+    Yields
+    ------
+    tuple of int
+        Start and end indices for each batch.
+    """
     if not ((totalsize > 0) and (batchsize > 0)):
-        raise ValueError("Batch size and total size must be greater than zero")
+        raise ValueError("Total size and batch size must be greater than zero")
     for i in range(0, totalsize, batchsize):
+        end = min(i + batchsize, totalsize)
+        if drop_remainder and (end - i) < batchsize:
+            break
         yield (i, min(i + batchsize, totalsize))
+
+def get_split_sizes(totalsize:int, nsplits: int):
+    split_sizes = np.full(nsplits, totalsize // nsplits, dtype=int)
+    split_sizes[: totalsize % nsplits] += 1
+    return split_sizes
+
+def get_split_slice_indices(totalsize: int, nsplits: int):
+    """
+    Generates start and end indices for splitting.
+
+    Parameters
+    ----------
+    totalsize : int
+        Total size of the data.
+    nsplits : int
+        Number of splits.
+
+    Yields
+    ------
+    tuple of int
+        Start and end indices for each split.
+    """
+    if not ((totalsize > 0) and (nsplits > 0)):
+        raise ValueError("Total size and number of partitions must be greater than zero")
+    split_sizes = get_split_sizes(totalsize, nsplits)
+    
+    start_idx = 0
+    for size in split_sizes:
+        end_idx = start_idx + size
+        yield (start_idx, end_idx)
+        start_idx = end_idx
         
-def get_nbatch(totalsize:int, batchsize:int):
-    if not ((totalsize > 0) and (batchsize > 0)):
-        raise ValueError("Batch size and total size must be greater than zero")
+def get_nbatch(totalsize: int, batchsize: int) -> int:
+    """
+    Calculate the number of batches needed to cover the total size with the given batch size.
+
+    Parameters
+    ----------
+    totalsize : int
+        Total size of the data.
+    batchsize : int
+        Size of each batch.
+
+    Returns
+    -------
+    int
+        The number of batches required to cover the total size.
+    """
+    if totalsize <= 0:
+        raise ValueError("Total size must be greater than zero.")
+    if batchsize <= 0:
+        raise ValueError("Batch size must be greater than zero.")
+    
     return math.ceil(totalsize / batchsize)
         
 def safe_div(dividend, divisor, usenan:bool=False):
@@ -208,7 +277,7 @@ def cartesian_product(*arrays):
     dtype = np.result_type(*arrays)
     arr = np.empty([len(a) for a in arrays] + [la], dtype=dtype)
     for i, a in enumerate(np.ix_(*arrays)):
-        arr[...,i] = a
+        arr[..., i] = a
     return arr.reshape(-1, la)
 
 def get_mask(*x, conditions:List[Union[Tuple[float, float], Callable]]=None):

@@ -1,20 +1,24 @@
 from typing import Optional, List, Dict, Union
 import os
+import copy
 import glob
 import json
 import time
+
+import numpy as np
 import ROOT
 
 from .builtin_methods import BUILTIN_METHODS
 from .actions import *
 from .roo_process_config import RooProcessConfig
 
-from quickstats import timer, AbstractObject, GeneralEnum, module_exist
+from quickstats import timer, AbstractObject, GeneralEnum, module_exist, semistaticmethod
 from quickstats.interface.root import TFile, RDataFrame, RDataFrameBackend
 from quickstats.interface.xrootd import get_cachedir, set_cachedir, switch_cachedir
 from quickstats.utils.root_utils import declare_expression, close_all_root_files, set_multithread
 from quickstats.utils.path_utils import is_remote_path
 from quickstats.utils.common_utils import get_cpu_count, combine_dict
+from quickstats.utils.string_utils import split_str
 from quickstats.daq import DEFAULT_CACHE_DIR, XRootDSource, ServiceXSource
 
 class RDFVerbosity(GeneralEnum):
@@ -86,6 +90,7 @@ class RooProcessor(AbstractObject):
             self.flags = list(flags)
         else:
             self.flags = []
+        self._file_chains = {}
         self.rdf_frames = {}
         self.rdf = None
         self.global_variables = {}
@@ -253,31 +258,65 @@ class RooProcessor(AbstractObject):
             # TO FIX
             self.default_treename = "servicex"
         return filenames
+
+    @staticmethod
+    def _resolve_filechains(filenames:Union[List[str], str]):
+        if isinstance(filenames, str):
+            filenames = [filenames]
+        filechains = {}
+        for filename in filenames:
+            filenames_chain = split_str(filename, sep=';', strip=True)
+            for i, filename_chain in enumerate(filenames_chain):
+                filechains.setdefault(i, [])
+                filechains[i].append(filename_chain)
+        return filechains
+
+    def get_source_filechains(self, filechains:Dict[str, List[str]]):
+        source_filechains = {}
+        nchains = len(filechains)
+        for chain_index, filenames in filechains.items():
+            source_filenames = self.get_source_files(filenames)
+            source_filechains[chain_index] = source_filenames
+            if (not source_filenames):
+                # not matching files
+                if chain_index == 0:
+                    return source_filechains
+                raise RuntimeError(f'No friend files matching the expressions: {filenames}')
+            if (nchains > 1) and (len(source_filenames) > 1):
+                raise RuntimeError('Multiple input files with friends is not supported')
+        return source_filechains
         
     def load_rdf(self,
                  filenames:Union[List[str], str],
                  treename:Optional[str]=None):
-            
-        filenames = self.get_source_files(filenames)
-        if not filenames:
+        filechains = self._resolve_filechains(filenames)
+        filechains = self.get_source_filechains(filechains)
+        if not filechains[0]:
             self.stdout.info('No files to be processed. Skipping.')
             return None
-        self._filenames = filenames
-
+        
         if treename is None:
             treename = self.default_treename
         if treename is None:
-            treename = TFile._get_main_treename(filenames[0])
+            treename = TFile._get_main_treename(filechains[0][0])
             self.stdout.info(f"Using deduced treename: {treename}")
 
-        if len(filenames) == 1:
+        if len(filechains) == 1:
+            filenames = filechains[0]
+        else:
+            filenames = list(zip(*filechains.values()))
+
+        self._filenames = filenames
+        if (len(filechains) == 1) and (len(filenames) == 1):
             self.stdout.info(f'Processing file "{filenames[0]}".')
         else:
-            self.stdout.info("Professing files")
+            def get_filename_repr(filename:str):
+                return "(" + ", ".join(filename) + ")" if isinstance(filename, tuple) else f'"{filename}"'
+            self.stdout.info("Processing files")
             for filename in filenames:
-                self.stdout.info(f'  "{filename}"', bare=True)
+                self.stdout.info(f"  {get_filename_repr(filename)}", bare=True)
                 
-        rdf = RDataFrame.from_files(filenames, treename=treename,
+        rdf = RDataFrame.from_files(*filechains.values(), treename=treename,
                                     backend=self.backend,
                                     backend_options=self.backend_options,
                                     multithread_safe=self.multithread)
@@ -294,7 +333,7 @@ class RooProcessor(AbstractObject):
             self.shallow_cleanup()
         self.stdout.info(f"Task finished. Total time taken: {t.interval:.3f} s.")
         result_metadata = {
-            "files": list(self._filenames),
+            "files": copy.deepcopy(self._filenames),
             "real_time": t.real_time_elapsed,
             "cpu_time": t.cpu_time_elapsed
         }

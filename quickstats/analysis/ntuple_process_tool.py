@@ -9,6 +9,7 @@ import numpy as np
 from quickstats import semistaticmethod, ConfigurableObject, ConfigUnit
 from quickstats.utils.common_utils import (combine_dict, reindex_dataframe,
                                            filter_dataframe_by_index_values)
+from quickstats.utils.string_utils import split_str
 from .analysis_path_manager import AnalysisPathManager
 from .config_templates import SampleConfig
 
@@ -248,11 +249,14 @@ class NTupleProcessTool(ConfigurableObject):
         df = self.sample_df
         selected_df = filter_dataframe_by_index_values(df, (syst_themes, samples, sample_types),
                                                        ('syst_theme', 'sample', 'sample_type'))
+
+
         if fullpath:
             sample_dir = self.sample_config['sample_dir']
             for sample_type in self.sample_type_list:
                 sample_subdir = self.sample_config['sample_subdir'].get(sample_type, '')
-                path_lambda = lambda x: os.path.join(sample_dir, sample_subdir, x)
+                # # need to also consider friends
+                path_lambda = lambda x: ";".join([os.path.join(sample_dir, sample_subdir, path) for path in split_str(x, sep=";")])
                 mask = selected_df.index.get_level_values('sample_type') == sample_type
                 selected_df.loc[mask, ['filepath']] = selected_df.loc[mask, 'filepath'].apply(path_lambda)
         # reindex to the order given in the arguments
@@ -379,6 +383,7 @@ class NTupleProcessTool(ConfigurableObject):
                                         sample_types=sample_types)
         if not paths:
             self.stdout.warning('No inputs matching the given conditions. Skipped processing.')
+            return None
         paths = paths['Nominal']
         outdir = self.path_manager.base_path
         for sample in paths:

@@ -548,7 +548,7 @@ class DataLoader(AnalysisBase):
                              columns:Optional[List[str]]=None,
                              selection:Optional[str]=None) -> pd.DataFrame:
         """
-            Load array data from a file (csv or h5).
+            Load array data from a file (csv, h5 or parquet).
             
             Arguments:
                 filename: string
@@ -557,13 +557,17 @@ class DataLoader(AnalysisBase):
                     Selection applied to the input data (via pandas.DataFrame.query)
         """        
         extension = os.path.splitext(filename)[-1]
-        if extension not in [".csv", ".h5"]:
+        if extension not in [".csv", ".h5", ".hdf", ".parquet"]:
             raise RuntimeError(f'unsupported data format "{extension.strip(".")}"; allowed '
-                               'formats are: csv, h5')
+                               'formats are: csv, h5, hdf, parquet')
         if extension == ".csv":
             df = pd.read_csv(filename, usecols=columns)
-        else:
+        elif extension in ['.h5', '.hdf']:
             df = pd.read_hdf(filename, key=key, columns=columns)
+        elif extension == '.parquet':
+            df = pd.read_parquet(filename, columns=columns)
+        else:
+            raise ValueError(f'invalid file extension: {extension}')
         if selection not in [None, "1", 1]:
             df = df.query(selection).reset_index(drop=True)
         return df

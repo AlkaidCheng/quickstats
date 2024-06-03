@@ -161,7 +161,7 @@ class RDataFrame(TObject):
         return self._awkward_array(rdf, columns=columns, **kwargs)
 
     @semistaticmethod
-    def from_files(self, filenames:Union[List[str], str],
+    def from_files(self, *filenames_chain,
                    treename:Optional[str]=None,
                    columns:Optional[List[str]]=None,
                    backend:str=None,
@@ -172,23 +172,41 @@ class RDataFrame(TObject):
 
         It considers the generic case of files with different treenames. 
         """
-        spec = self.create_spec(filenames,
-                                default_treename=treename)
-        files, trees = self._get_spec_files_and_trees(spec)
+        if not filenames_chain:
+            raise ValueError('No files specified')
         backend = self._parse_backend(backend)
-        if ((backend == RDataFrameBackend.DEFAULT) and \
-            (not self._requires_unsafe_tchain(files)) and \
-            quickstats.root_version >= (6, 28, 0)):
-            dataset_spec = self.get_dataset_spec(spec)
-            return self.from_dataset_spec(dataset_spec, backend=backend,
-                                          backend_options=backend_options)
+        has_friends = len(filenames_chain) > 1
+        specs = []
+        for filenames in filenames_chain:
+            spec = self.create_spec(filenames, default_treename=treename)
+            specs.append(spec)
+        
+        files, trees = self._get_spec_files_and_trees(spec)
+
+        if (not has_friends) and (backend == RDataFrameBackend.DEFAULT) and \
+            (quickstats.root_version >= (6, 28, 0)):
+            spec = specs[0]
+            files, trees = self._get_spec_files_and_trees(spec)
+            if (not self._requires_unsafe_tchain(files)):
+                dataset_spec = self.get_dataset_spec(spec)
+                return self.from_dataset_spec(dataset_spec, backend=backend,
+                                              backend_options=backend_options)
         kernel = self._get_kernel(backend)
-        # do not require TChain
-        if len(set(trees)) == 1:
-            args = (trees[0], files)
+        if not has_friends:
+            # do not require TChain
+            if len(set(trees)) == 1:
+                args = (trees[0], files)
+            else:
+                chain = self.get_chain_from_spec(spec, multithread_safe=multithread_safe)
+                args = (chain,)
         else:
-            chain = self.get_chain_from_spec(spec, multithread_safe=multithread_safe)
-            args = (chain,)
+            main_chain = None
+            for spec in specs:
+                chain = self.get_chain_from_spec(spec, multithread_safe=multithread_safe)
+                if main_chain is None:
+                    main_chain = chain
+                main_chain.AddFriend(chain)
+            args = (main_chain,)
         if columns is not None:
             args += (columns,)
         if backend_options is None:

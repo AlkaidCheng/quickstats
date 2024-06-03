@@ -16,14 +16,15 @@ class RooProcAsHDF(RooProcOutputAction):
     
     def __init__(self, filename:str, key:str,
                  columns:Optional[List[str]],
-                 exclude:Optional[List[str]]=None):
+                 exclude:Optional[List[str]]=None,
+                 **kwargs):
         super().__init__(filename=filename,
                          columns=columns,
-                         key=key)
+                         key=key,
+                         **kwargs)
 
     def _execute(self, rdf:"ROOT.RDataFrame", processor:"quickstats.RooProcessor", **params):
         filename = params['filename']
-        key = params['key']
         if processor.cache and is_valid_file(filename):
             processor.stdout.info(f'Cached output from "{filename}".')
             return rdf, processor
@@ -53,5 +54,6 @@ class RooProcAsHDF(RooProcOutputAction):
         #    array = rdf.AsNumpy(save_columns)
         df = pd.DataFrame(array)
         self.makedirs(filename)
-        df.to_hdf(filename, key=key)
+        kwargs = {k:v for k, v in params.items() if k not in ['filename', 'columns', 'exclude']}
+        df.to_hdf(filename, **kwargs)
         return rdf, processor

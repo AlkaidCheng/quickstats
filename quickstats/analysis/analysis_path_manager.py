@@ -55,7 +55,7 @@ class AnalysisPathManager(PathManager):
 
     @property
     def study_name(self):
-        return self.directories['output'].basename
+        return self.directories['study'].basename
         
     def __init__(self, study_name : str = "base_study",
                  base_path:str = None,
@@ -65,4 +65,4 @@ class AnalysisPathManager(PathManager):
         self.set_study_name(study_name)
 
     def set_study_name(self, name: str = "base_study"):
-        self.directories['output'].basename = name
+        self.directories['study'].basename = name

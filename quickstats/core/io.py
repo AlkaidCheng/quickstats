@@ -221,7 +221,7 @@ class VerbosePrint:
         sys.stdout.write(f"{text}\n")
         
 @contextmanager
-def switch_verbosity(target:Verbosity, verbosity:str):
+def switch_verbosity(target:VerbosePrint, verbosity:str):
     try:
         orig_verbosity = target.verbosity
         target.verbosity = verbosity

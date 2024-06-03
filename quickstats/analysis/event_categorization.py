@@ -5,7 +5,7 @@ import json
 import numpy as np
 import pandas as pd
 
-from quickstats import DescriptiveEnum, ConfigUnit
+from quickstats import DescriptiveEnum, ConfigUnit, timer
 from quickstats.maths.statistics import (get_poisson_interval, get_counting_significance,
                                          get_combined_counting_significance)
 from quickstats.utils.common_utils import is_valid_file, combine_dict
@@ -867,7 +867,7 @@ class EventCategorization(DataLoader):
         if (n_bins != len(signal_hists)) or (n_bins != len(background_hists)):
             raise RuntimeError("number of bins requested must match the number of bins in the class score "
                                "histograms")
-        with Timer() as t:
+        with timer() as t:
             boundary_indices  = self.get_boundary_indices(n_bins, n_boundaries)
             n_combinations = len(boundary_indices)
             self.stdout.info(f"Total number of boundary combinations: {n_combinations}")

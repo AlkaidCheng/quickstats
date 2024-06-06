@@ -430,7 +430,7 @@ class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
         return self.get_value(key)
     
     def __setitem__(self, key:str, value: Any):
-        pass
+        self.set_value(key, value)
 
     def __iter__(self):
         components = self.get_components(remove_dummy=True)

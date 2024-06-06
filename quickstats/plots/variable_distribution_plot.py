@@ -412,8 +412,11 @@ class VariableDistributionPlot(AbstractPlot):
                         column_name:str,
                         variable_scale:Optional[float]=None,
                         weight_scale:Optional[float]=None,
-                        weight_name:Optional[str]=None):
+                        weight_name:Optional[str]=None,
+                        selection:Optional[str]=None):
         df = pd.concat([self.data_map[sample] for sample in samples], ignore_index=True)
+        if selection is not None:
+            df = df.query(selection)
         x = df[column_name].values
         if variable_scale is not None:
             x = x * variable_scale
@@ -436,6 +439,7 @@ class VariableDistributionPlot(AbstractPlot):
                             variable_scale:Optional[float]=None,
                             weight_name:Optional[str]=None,
                             show_error:bool=False,
+                            selection:Optional[str]=None,
                             hide_list:Optional[List[Union[Tuple[float, float], Callable]]]=None):
         stacked_data = {
             'x' : [],
@@ -445,7 +449,7 @@ class VariableDistributionPlot(AbstractPlot):
         for target, options in components.items():
             samples = options['samples']
             weight_scale = options['weight_scale']
-            x, y = self.get_sample_data(samples, column_name,
+            x, y = self.get_sample_data(samples, column_name, selection=selection,
                                         variable_scale=variable_scale,
                                         weight_scale=weight_scale,
                                         weight_name=weight_name)
@@ -501,8 +505,9 @@ class VariableDistributionPlot(AbstractPlot):
                            weight_name:Optional[str]=None,
                            weight_scale:Optional[float]=None,
                            show_error:bool=False,
+                           selection:Optional[str]=None,
                            hide:Optional[Union[Tuple[float, float], Callable]]=None):
-        x, weights = self.get_sample_data(samples, column_name,
+        x, weights = self.get_sample_data(samples, column_name, selection=selection,
                                           variable_scale=variable_scale,
                                           weight_scale=weight_scale,
                                           weight_name=weight_name)
@@ -528,7 +533,8 @@ class VariableDistributionPlot(AbstractPlot):
         self.update_legend_handles({target: handles})
             
     def draw(self, column_name:str, weight_name:Optional[str]=None,
-             targets:Optional[List[str]]=None, 
+             targets:Optional[List[str]]=None,
+             selection:Optional[str]=None,
              xlabel:str="", ylabel:str="Fraction of Events / {bin_width:.2f}{unit}",
              unit:Optional[str]=None, bins:Union[int, Sequence]=25,
              bin_range:Optional[Sequence]=None, clip_weight:bool=True,
@@ -550,6 +556,8 @@ class VariableDistributionPlot(AbstractPlot):
             targets: (optional) list of str
                 List of target inputs to be included in the plot. All inputs are
                 included by default.
+            selection: str, optional
+                Filter the data with the given selection (a boolean expression).
             xlabel: string, default = "Score"
                 Label of x-axis.
             ylabel: string, default = "Fraction of Events / {bin_width}"
@@ -643,7 +651,8 @@ class VariableDistributionPlot(AbstractPlot):
         data_options = {
             'column_name': column_name,
             'weight_name': weight_name,
-            'variable_scale': variable_scale
+            'variable_scale': variable_scale,
+            'selection': selection
         }
         
         for stack_target, options in stacked_plot_options.items():

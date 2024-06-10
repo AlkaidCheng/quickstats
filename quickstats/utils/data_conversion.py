@@ -6,6 +6,7 @@ import uuid
 
 import numpy as np
 
+import quickstats
 from quickstats import DescriptiveEnum, module_exist
 
 root_datatypes = ["bool", "Bool_t", "Byte_t", "char", "char*", "Char_t", 
@@ -71,7 +72,10 @@ def array2root(array_data:Dict[str, np.ndarray], filename:str, treename:str,
                 snapshot_templates.append(template_type)
             snapshot_templates = tuple(snapshot_templates)
             import ROOT
-            df = ROOT.RDF.MakeNumpyDataFrame(array_data)
+            if quickstats.root_version >= (6, 28, 0):
+                df = ROOT.RDF.FromNumpy(array_data)
+            else:
+                df = ROOT.RDF.MakeNumpyDataFrame(array_data)
             df.Snapshot.__getitem__(snapshot_templates)(treename, filename, columns)
     elif library == "uproot":
         import uproot

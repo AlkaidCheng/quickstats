@@ -212,7 +212,6 @@ class DataModelling(ROOTObject):
             dataset_name = f"dataset_{observable_config['name']}"
             dataset = data_source.create_dataset(dataset_name)
             observable = dataset.get().first()
-            
             # create model pdf
             model_name = f"model_{model_class.Class_Name()}"
             model_parameters = param_templates(data_source)

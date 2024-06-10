@@ -59,6 +59,11 @@ class AnalysisSamplesConfig(ConfigScheme):
     dummy : ConfigComponent(List[str], pattern="*",
                             description="List of analysis samples belonging to a group with the given name.")
 
+class AnalysisCorrSamplesConfig(ConfigScheme):
+    
+    dummy : ConfigComponent(List[str], pattern="*", default_factory=dict,
+                            description="List of analysis samples that are statistically correlated.")
+
 class AnalysisVariablesConfig(ConfigScheme):
     
     all : ConfigComponent(List[str], default_factory=list,
@@ -247,6 +252,10 @@ class AnalysisChannelItemConfig(ConfigScheme):
     train_samples : ConfigComponent(List[str], default_factory=list,
                                     description='Training samples used for the given channel (group label is allowed); '
                                     'example: "channel": {"LowPtRegion": {"train_samples": ["signal", "yj", "yy"]}}')
+
+    indirect_train_samples : ConfigComponent(List[str], default_factory=list,
+                                             description='Samples that are indirectly used in the training for '
+                                             'the given channel (group label is allowed)')
     
     test_samples : ConfigComponent(List[str], default_factory=list,
                                    description='Test samples used for the given channel (group label is allowed); '
@@ -291,6 +300,8 @@ class AnalysisConfig(ConfigScheme):
     paths : ConfigComponent(AnalysisPathConfig)
 
     samples : ConfigComponent(AnalysisSamplesConfig)
+
+    correlated_samples : ConfigComponent(AnalysisCorrSamplesConfig)
     
     kinematic_regions : ConfigComponent(Optional[List[str]], default=None,
                                         description="Kinematic regions of the analysis; if defined, input "

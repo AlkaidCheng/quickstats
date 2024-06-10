@@ -38,7 +38,8 @@ class Likelihood1DPlot(General1DPlot):
             'sigma_text': r'{sigma_label}: {xlabel}$\in {intervals}$',
             'dy': 0.05,
             'decimal_place': 2
-        }
+        },
+        'errorband_legend': True
     }
     
     coverage_proba_data = {

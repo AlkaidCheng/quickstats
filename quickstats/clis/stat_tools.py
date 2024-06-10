@@ -35,15 +35,16 @@ __all__ = ['generate_standard_asimov', 'generate_asimov', 'toy_significance', 't
               help='Names of the output asimov snapshots (separated by commas). If not specified, '
                    'a default name for the corresponding asimov type will be given.')
 @click.option('-t', '--asimov_types', default="0,1,2", show_default=True,
-              help='\b\n Types of asimov dataset to generate separated by commas.'
-                   '\b\n 0: fit with POI fixed to 0'
-                   '\b\n 1: fit with POI fixed to 1'
-                   '\b\n 2: fit with POI free and set POI to 1 after fit'
-                   '\b\n 3: fit with POI and constrained NP fixed to 0'
-                   '\b\n 4: fit with POI fixed to 1 and constrained NP fixed to 0'
-                   '\b\n 5: fit with POI free and constrained NP fixed to 0 and set POI to 1 after fit'
-                   '\b\n -1: nominal NP with POI set to 0'
-                   '\b\n -2: nominal NP with POI set to 1')
+              help='\b\n Types of asimov dataset to generate separated by commas.  '
+                   '\b\n 0: fit with POI fixed to 0                                '
+                   '\b\n 1: fit with POI fixed to 1                                '
+                   '\b\n 2: fit with POI free and set POI to 1 after fit           '
+                   '\b\n 3: fit with POI and constrained NP fixed to 0             '
+                   '\b\n 4: fit with POI fixed to 1 and constrained NP fixed to 0  '
+                   '\b\n 5: fit with POI free and constrained NP fixed to 0 and    '
+                   '\b\n    set POI to 1 after fit                                 '
+                   '\b\n -1: nominal NP with POI set to 0                          '
+                   '\b\n -2: nominal NP with POI set to 1                          ')
 @click.option('--extra_minimizer_options', default=None, show_default=True,
               help='Additional minimizer options to include. Format should be <config>=<value> '
                    'separated by commas. Example: "discrete_min_tol=0.001,do_discrete_iteration=1"')

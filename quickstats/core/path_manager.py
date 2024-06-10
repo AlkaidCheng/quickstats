@@ -551,7 +551,6 @@ class PathManager:
             filenames = [filenames]
         
         files = self.get_files(filenames, **parameters)
-        resolved_dirnames = {os.path.dirname(file) for file in files.values()}
-        
+        resolved_dirnames = [os.path.dirname(file) for file in files.values()]
         from quickstats.utils.common_utils import batch_makedirs
         batch_makedirs(resolved_dirnames)

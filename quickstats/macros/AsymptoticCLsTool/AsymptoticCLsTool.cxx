@@ -59,7 +59,7 @@ double AsymptoticCLsTool::findCrossing(const double &sigma_obs, const double &si
         guess_to_corr[mu_guess] = corr;
 
         mu_guess = mu_guess - corr;
-        std::cout<<"AsymptoticCLsTool: sigma_obs = "<<sigma_obs<<" sigma = "<<sigma<<" mu_guess = "<<mu_guess<<" qmu95 = "<<qmu95<<" qmu = "<<qmu<<" dqmu_dmu = "<<dqmu_dmu<<" damping = "<< damping_factor<<" corr = "<<corr<<std::endl;
+        //std::cout<<"AsymptoticCLsTool: sigma_obs = "<<sigma_obs<<" sigma = "<<sigma<<" mu_guess = "<<mu_guess<<" qmu95 = "<<qmu95<<" qmu = "<<qmu<<" dqmu_dmu = "<<dqmu_dmu<<" damping = "<< damping_factor<<" corr = "<<corr<<std::endl;
         nrItr++;
         if (nrItr > 100)
         {

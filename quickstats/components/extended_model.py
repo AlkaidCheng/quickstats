@@ -17,11 +17,12 @@ import quickstats
 from quickstats import semistaticmethod, AbstractObject
 from quickstats.core.io import switch_verbosity
 from quickstats.maths.numerics import pretty_value, get_bins_given_edges, array_issubset, get_rmin_rmax
+from quickstats.maths.statistics import bin_center_to_bin_edge
 from quickstats.parsers import RooParamSetupParser
 from quickstats.utils.root_utils import load_macro, close_read_cache
-from quickstats.utils.common_utils import str_list_filter, combine_dict, filter_by_wildcards
+from quickstats.utils.common_utils import str_list_filter, combine_dict, filter_by_wildcards, in_notebook
 from quickstats.utils import roofit_utils
-from quickstats.utils.string_utils import split_str
+from quickstats.utils.string_utils import split_str, get_field_names
 from quickstats.interface.root import TH1, RooDataSet, RooArgSet, RooMsgService, RooAbsPdf, RooAbsArg
 from quickstats.interface.root import roofit_extension as rf_ext
 from quickstats.interface.root.roofit_extension import get_str_data
@@ -1405,287 +1406,198 @@ class ExtendedModel(AbstractObject):
             binnings[category]['bin_width'] = bin_width
         return binnings
     
-    def get_dataset_distributions(self, dataset, n_bins:Optional[Union[Dict, int]]=None,
-                                  sum_over_category:bool=False):
-        distributions = {}
-        dataset_values = RooDataSet.to_numpy(dataset)
-        if 'category_index' not in dataset_values:
-            raise RuntimeError("no categories defined in the dataset")
-        category_map = self.get_category_map()
-        binnings = self._get_new_binnings(n_bins)
-        is_binned = {}
-        for cat, cat_data in category_map.items():
-            distributions[cat] = {}
-            observables = category_map[cat]['observables']
-            if len(observables) > 1:
-                raise RuntimeError('found multi-observable category')
-            observable = next(iter(observables))
-            observable_binnings = next(iter(observables.values()))
-            if observable not in dataset_values:
-                raise RuntimeError(f'no data associated with the observable "{observable}" found in the dataset')
-            distributions[cat]['observable'] = observable
-            cat_index = cat_data['index']
-            mask = (dataset_values['category_index'] == cat_index)
-            x = dataset_values[observable][mask]
-            ind = np.argsort(x)
-            x = x[ind]
-            y = dataset_values['weight'][mask][ind]
-            default_bins = observable_binnings['bins']
-            ghost  = False
-            if np.all(y == 1.):
-                binned = False
-            else:
-                # check if the event with non-unity weight are from the ghost
-                y_with_ghost_removed = y[y > 1e-8]
-                if (np.all(y_with_ghost_removed == 1.)) or \
-                   (len(np.unique(y_with_ghost_removed)) == 1):
-                    binned = False
-                    ghost  = True
-                elif len(x) == default_bins:
-                    binned = True
-                else:
-                    # check for blinded histogram
-                    nbins     = binnings[cat]['bins']
-                    bin_range = binnings[cat]['bin_range']
-                    correct_bins = get_bins_given_edges(bin_range[0], bin_range[1], nbins)
-                    correct_bins = np.around(correct_bins, 8)
-                    dataset_bins = np.around(x, 8)
-                    issubset = array_issubset(correct_bins, dataset_bins)
-                    if issubset:
-                        binned = True
-                        missing_bins   = np.setdiff1d(correct_bins, dataset_bins)
-                        # fill missing bins with zero values
-                        missing_values = np.zeros(missing_bins.shape[0])
-                        x = np.concatenate([x, missing_bins])
-                        y = np.concatenate([y, missing_values])
-                        idx = np.argsort(x)
-                        x = x[idx]
-                        y = y[idx]
-                    else:
-                        raise RuntimeError("detected dataset with invalid binning")
-            bins = binnings[cat]['bins']
-            if binned:
-                if  (bins != default_bins):
-                    # rebinning
-                    from quickstats.maths.statistics import bin_center_to_bin_edge
-                    bin_edges = bin_center_to_bin_edge(x)
-                    from quickstats.interface.root import TH1
-                    pyh = TH1.from_numpy_histogram(y, bin_edges=bin_edges)
-                    pyh.rebin(bins)
-                    self.stdout.warning(f"Rebinned dataset ({dataset.GetName()}, cat = {cat}) from "
-                                        f"nbins = {default_bins} to nbins = {bins}")
-                    x = pyh.bin_center
-                    y = pyh.bin_content
-                distributions[cat]['x'] = x
-                distributions[cat]['y'] = y
-                is_binned[cat] = True
-            else:
-                bin_range = binnings[cat]['bin_range']
-                if not ghost:
-                    hist, bin_edges = np.histogram(x, bins=bins, range=(bin_range[0], bin_range[1]))
-                    bin_centers = (bin_edges[1:] + bin_edges[:-1])/2
-                    distributions[cat]['x'] = bin_centers
-                    distributions[cat]['y'] = hist
-                else:
-                    ghost_idx = y < 1e-8
-                    hist, bin_edges = np.histogram(x[~ghost_idx], bins=bins, range=(bin_range[0], bin_range[1]))
-                    hist_g, _ = np.histogram(x[ghost_idx], bins=bins, range=(bin_range[0], bin_range[1]), weights=y[ghost_idx])
-                    bin_centers = (bin_edges[1:] + bin_edges[:-1])/2
-                    distributions[cat]['x'] = bin_centers
-                    distributions[cat]['y'] = hist + hist_g
-                is_binned[cat] = False
-        if sum_over_category:
-            distributions = self._merged_category_distributions(distributions)
-        for cat in distributions:
-            if is_binned[cat]:
-                continue
-            from quickstats.interface.root import TH1
-            bin_errors = TH1.GetPoissonError(distributions[cat]['y'])
-            distributions[cat]['yerrlo'] = bin_errors['lo']
-            distributions[cat]['yerrhi'] = bin_errors['hi']
-        return distributions
-    
-    def _merged_category_distributions(self, distributions):
-        categories = list(distributions)
-        if len(categories) == 1:
-            distributions['all_cat'] = distributions.pop(categories[0])
-        else:
-            binning_first_cat = distributions[categories[0]]['x']
-            if not all(np.allclose(binning_first_cat, distributions[categories[j]]['x']) 
-                       for j in range(1, len(categories))):
-                raise ValueError('can not sum over categories with different binnings')
-            distributions['all_cat'] = distributions.pop(categories[0])
-            for category in categories[1:]:
-                distributions['all_cat']['y'] += distributions[category]['y']
-                distributions.pop(category)
-            distributions['all_cat']['observable'] = ''
-        return distributions
-
     def get_category_pdf_distribution(self, category:str,
                                       nbins:Optional[int]=None,
                                       bin_range:Optional[Tuple[float]]=None,
                                       weight_scale:Optional[float]=None):
         pdf_cat = self.pdf.getPdf(category)
-        result = RooAbsPdf.get_distribution(pdf_cat, self.observables,
-                                            nbins=nbins, bin_range=bin_range,
-                                            weight_scale=weight_scale)
-        return result
-    
-    def get_merged_pdf_distribution(self, categories:Optional[List[str]]=None,
-                                    nbins:Optional[int]=None,
-                                    bin_range:Optional[Tuple[float]]=None,
-                                    weight_scales:Optional[Union[float, Dict[str, float]]]=None):
+        distribution = RooAbsPdf.get_distribution(pdf_cat, self.observables,
+                                                  nbins=nbins, bin_range=bin_range,
+                                                  weight_scale=weight_scale)
+        #obs = pdf_cat.getObservables(self.observables).first()
+        #result['observable'] = obs.GetName()
+        return distribution
+
+    def get_category_pdf_distributions(self, categories:Optional[List[str]]=None,
+                                       nbins:Optional[Union[Dict[str, int], int]]=None,
+                                       bin_range:Optional[Union[Dict[str, Tuple[float]], Tuple[float]]]=None,
+                                       weight_scales:Optional[Union[float, Dict[str, float]]]=None,
+                                       merge:bool=False):
         if categories is None:
             categories = list(self.get_category_map())
         if weight_scales is None:
             weight_scales = {}
         if not isinstance(weight_scales, dict):
             weight_scales = {category: weight_scales for category in categories}
-        x = None
-        y = None
+        if not isinstance(nbins, dict):
+            nbins = {category: nbins for category in categories}
+        if not isinstance(bin_range, dict):
+            bin_range = {category: bin_range for category in categories}            
+        distributions = {}
         for category in categories:
             weight_scale = weight_scales.get(category, None)
-            distribution = self.get_category_pdf_distribution(category=category,
-                                                              nbins=nbins,
-                                                              bin_range=bin_range,
-                                                              weight_scale=weight_scale)
-            if x is None:
-                x = distribution['x']
-                y = distribution['y']
-            elif not np.array_equal(x, distribution['x']):
-                raise RuntimeError('can not merge categories with different binnings')
-            else:
-                y += distribution['y']
-        result = {
-            'x': x,
-            'y': y
-        }
-        return result
-    
-    def get_simul_pdf_distributions(self, pdf, observables,
-                                    n_bins:Optional[Union[Dict, int]]=None,
-                                    sum_over_category:bool=False):
-        if not isinstance(pdf, ROOT.RooSimultaneous):
-            raise ValueError("input pdf is not a simultaneous pdf")
-        distributions = {}
-        channel_cat = pdf.indexCat()
-        n_cat = channel_cat.size()
-        binnings = self._get_new_binnings(n_bins)
-        for i in range(n_cat):
-            channel_cat.setIndex(i)
-            label = channel_cat.getLabel()
-            pdf_cat = pdf.getPdf(label)
-            obs = pdf_cat.getObservables(observables)
-            target_obs = obs.first()
-            obs_name = target_obs.GetName()
-            distributions[label] = {'x':[], 'y':[], 'observable': obs_name}
-            if n_bins is None:
-                n_bins = target_obs.numBins()
-            bins = binnings[label]['bins']
-            bin_width = binnings[label]['bin_width']
-            h = pdf_cat.createHistogram(target_obs.GetName(), bins)
-            py_h = TH1(h)
-            distributions[label]['x'] = py_h.bin_center
-            distributions[label]['y'] = py_h.bin_content * bin_width
-            # free memory to avoid memory leak
-            h.Delete()
-        if sum_over_category:
-            distributions = self._merged_category_distributions(distributions)
+            nbins_cat = nbins.get(category, None)
+            bin_range_cat = bin_range.get(category, None)            
+            distributions[category] = self.get_category_pdf_distribution(category=category,
+                                                                         nbins=nbins_cat,
+                                                                         bin_range=bin_range_cat,
+                                                                         weight_scale=weight_scale)
+        if merge:
+            return RooDataSet._get_merged_distribution(distributions)
+        return distributions
+
+    def _parse_dataset(self, dataset:Optional[Union[str, "ROOT.RooDataSet"]]=None):
+        if dataset is None:
+            dataset = self.data
+        elif isinstance(dataset, str):
+            dataset_name = dataset
+            dataset = self.workspace.data(dataset_name)
+            if not dataset:
+                raise ValueError(f'Workspace does not contain the dataset "{dataset_name}"')
+        if not isinstance(dataset, ROOT.RooDataSet):
+            raise ValueError(f"invalid dataset format: {dataset}")
+        return dataset
+
+    def get_category_dataset_distribution(self, category:str,
+                                          dataset:Optional[Union[str, "ROOT.RooDataSet"]]=None,
+                                          remove_ghost:bool=True,
+                                          nbins:Optional[int]=None,
+                                          bin_range:Optional[Tuple[float]]=None,
+                                          weight_scale:Optional[float]=None):
+        distributions = self.get_category_dataset_distributions([category],
+                                                                dataset=dataset,
+                                                                remove_ghost=remove_ghost,
+                                                                nbins=nbins,
+                                                                bin_range=bin_range,
+                                                                weight_scales=weight_scale)
+        return distributions[category]
+
+    def get_category_dataset_distributions(self, categories:Optional[List[str]]=None,
+                                           dataset:Optional[Union[str, "ROOT.RooDataSet"]]=None,
+                                           remove_ghost:bool=True,
+                                           nbins:Optional[Union[Dict[str, int], int]]=None,
+                                           bin_range:Optional[Union[Dict[str, Tuple[float]], Tuple[float]]]=None,
+                                           weight_scales:Optional[Union[float, Dict[str, float]]]=None,
+                                           merge:bool=False):
+        if categories is None:
+            categories = list(self.get_category_map())
+        dataset = self._parse_dataset(dataset)
+        rds = RooDataSet(dataset)
+        distributions = rds.get_category_distributions(categories=categories,
+                                                       nbins=nbins,
+                                                       bin_range=bin_range,
+                                                       include_error=True,
+                                                       weight_scales=weight_scales,
+                                                       remove_ghost=remove_ghost,
+                                                       merge=merge)
         return distributions
     
-    def get_distributions(self, n_bins:Optional[Union[Dict, int]]=None,
-                          sum_over_category:bool=False):
-        return self.get_simul_pdf_distributions(self.pdf, self.observables, n_bins=n_bins,
-                                                sum_over_category=sum_over_category)
-    
-    def get_collected_distributions(self, current_distributions=True,
+    def get_collected_distributions(self, categories:Optional[List[str]]=None,
+                                    current_distribution=True,
                                     datasets:Optional[Union[List[str],List[ROOT.RooDataSet]]]=None,
                                     snapshots:Optional[List[str]]=None,
-                                    n_bins:Optional[Union[Dict, int]]=None,
-                                    n_pdf_bins:Optional[Union[Dict, int]]=None,
-                                    sum_over_category:bool=False):
-        collected_distributions = {}
+                                    nbins:Optional[Union[Dict[str, int], int]]=None,
+                                    n_pdf_bins:Optional[Union[Dict[str, int], int]]=None,
+                                    bin_range:Optional[Union[Dict[str, Tuple[float]], Tuple[float]]]=None,
+                                    remove_ghost:bool=True,
+                                    merge:bool=False):
+        if categories is None:
+            categories = list(self.get_category_map())
+
+        if merge:
+            collected_distributions = {"merged": {}}
+        else:
+            collected_distributions = {category: {} for category in categories}
                 
-        if datasets is not None:
-            for dataset in datasets:
-                if isinstance(dataset, str):
-                    dataset_name = dataset
-                    dataset = self.workspace.data(dataset)
-                    if not dataset:
-                        raise ValueError(f"dataset \"{dataset_name}\" does not exist")
-                dataset_name = dataset.GetName()
-                distributions = self.get_dataset_distributions(dataset, n_bins=n_bins,
-                                                               sum_over_category=sum_over_category)
-                for category in distributions:
-                    if category not in collected_distributions:
-                        collected_distributions[category] = {}
-                    collected_distributions[category][dataset_name] = distributions[category]
-
-        if current_distributions:
-            if n_pdf_bins is not None:
-                distributions = self.get_distributions(n_bins=n_pdf_bins,
-                                                       sum_over_category=sum_over_category)
-                distributions_binned = self.get_distributions(n_bins=n_bins,
-                                                              sum_over_category=sum_over_category)
-            else:
-                distributions = self.get_distributions(n_bins=n_bins,
-                                                       sum_over_category=sum_over_category)
-                distributions_binned = None
+        if datasets is None:
+            datasets = []
+            
+        for dataset in datasets:
+            dataset = self._parse_dataset(dataset)
+            dataset_name = dataset.GetName()
+            distributions = self.get_category_dataset_distributions(categories,
+                                                                    dataset=dataset,
+                                                                    remove_ghost=remove_ghost,
+                                                                    nbins=nbins,
+                                                                    bin_range=bin_range,
+                                                                    merge=merge)
+            if merge:
+                distributions = {"merged": distributions}
             for category in distributions:
-                if category not in collected_distributions:
-                    collected_distributions[category] = {}
-                collected_distributions[category]['Current'] = distributions[category]
-                if distributions_binned is not None:
-                    collected_distributions[category]['Current_binned'] = distributions_binned[category]
+                collected_distributions[category][dataset_name] = distributions[category]
 
-        if snapshots is not None:
-            self.workspace.saveSnapshot("tmp", self.workspace.allVars())
+        if snapshots is None:
+            snapshots = []
+
+        if "tmp" in snapshots:
+            raise ValueError('The "tmp" snapshot is reserved. Please use another name.')
+
+        self.workspace.saveSnapshot("tmp", self.workspace.allVars())
+        if current_distribution:
+            snapshots = ["tmp"] + snapshots
+            
+        for snapshot in snapshots:
             try:
                 for snapshot in snapshots:
                     exist = self.workspace.loadSnapshot(snapshot)
                     if not exist:
-                        raise RuntimeError("snapshot \"{}\" not found in workspace".format(snapshot))
-                    if n_pdf_bins is not None:
-                        distributions = self.get_distributions(n_bins=n_pdf_bins,
-                                                               sum_over_category=sum_over_category)
-                        distributions_binned = self.get_distributions(n_bins=n_bins,
-                                                                      sum_over_category=sum_over_category)
+                        raise RuntimeError(f'Snapshot "{snapshot}" not found in workspace')
+                        
+                    distributions_main = self.get_category_pdf_distributions(categories,
+                                                                             nbins=n_pdf_bins,
+                                                                             bin_range=bin_range,
+                                                                             merge=merge)
+                    if merge:
+                        distributions_main = {"merged": distributions_main}
+                    if nbins == n_pdf_bins:
+                        distributions_alt = distributions_main
                     else:
-                        distributions = self.get_distributions(n_bins=n_bins,
-                                                               sum_over_category=sum_over_category)
-                        distributions_binned = None
-                    for category in distributions:
-                        if category not in collected_distributions:
-                            collected_distributions[category] = {}
-                        collected_distributions[category][snapshot] = distributions[category]
-                        if distributions_binned is not None:
-                            collected_distributions[category][f'{snapshot}_binned'] = distributions_binned[category]
+                        distributions_alt = self.get_category_pdf_distributions(categories,
+                                                                                nbins=nbins,
+                                                                                bin_range=bin_range,
+                                                                                merge=merge)
+                        if merge:
+                            distributions_alt = {"merged": distributions_alt}
+                    key = "current" if snapshot == "tmp" else snapshot
+                    for category, distribution in distributions_main.items():
+                        collected_distributions[category][key] = distribution
+                    for category, distribution in distributions_alt.items():
+                        collected_distributions[category][f"{key}_binned"] = distribution
             finally:
                 self.workspace.loadSnapshot("tmp")
+
         return collected_distributions
             
-    def plot_distributions(self, categories:Optional[List[str]]=None, current_distributions=True, 
-                           datasets:Optional[Union[List[str],List[ROOT.RooDataSet]]]=None,
-                           snapshots:Optional[Union[List[str], List[ROOT.RooArgSet]]]=None,
-                           sum_over_category:bool=False,
-                           n_bins:Optional[Union[Dict, int]]=None, n_pdf_bins:Optional[Union[Dict, int]]=None,
-                           discriminant:Optional[str]=None, unit:Optional[str]=None, blind:bool=False,
+    def plot_distributions(self, categories:Optional[List[str]]=None,
+                           current_distribution=True,
+                           datasets:Optional[List[Union[str, ROOT.RooDataSet]]]=None,
+                           snapshots:Optional[List[str]]=None,
+                           nbins:Optional[Union[Dict[str, int], int]]=None,
+                           n_pdf_bins:Optional[Union[Dict[str, int], int]]=None,
+                           bin_range:Optional[Union[Dict[str, Tuple[float]], Tuple[float]]]=None,
+                           merge:bool=False,
+                           discriminant:Optional[str]=None,
+                           unit:Optional[str]=None, blind:bool=False,
                            show_error:bool=True, comparison_options:Optional[Dict]=None,
+                           category_label_map:Optional[Dict]=None,
+                           init_options:Optional[Dict]=None,
                            draw_options:Optional[Dict]=None,
                            logx:bool=False, logy:bool=False,
                            save_as:Optional[str]=None, **kwargs):
+        import pandas as pd
+        import matplotlib.pyplot as plt
         from quickstats.plots import PdfDistributionPlot
+
         category_map = self.get_category_map()
-        if categories is None:
-            categories = list(category_map)
-        for category in categories:
-            if category not in category_map:
-                raise ValueError("category \"{}\" not found in workspace".format(category))
-        collected_distributions = self.get_collected_distributions(current_distributions,
-                                                                   datasets, snapshots=snapshots,
-                                                                   n_bins=n_bins,
+        
+        collected_distributions = self.get_collected_distributions(categories=categories,
+                                                                   current_distribution=current_distribution,
+                                                                   datasets=datasets,
+                                                                   snapshots=snapshots,
+                                                                   nbins=nbins,
                                                                    n_pdf_bins=n_pdf_bins,
-                                                                   sum_over_category=sum_over_category)
+                                                                   bin_range=bin_range,
+                                                                   merge=merge)
         if save_as is not None:
             from matplotlib.backends.backend_pdf import PdfPages
             pdf = PdfPages(save_as)
@@ -1694,79 +1606,85 @@ class ExtendedModel(AbstractObject):
             
         if draw_options is None:
             draw_options = {}
+
+        if init_options is None:
+            init_options = {}
+
+        if category_label_map is None:
+            category_label_map = {}
             
         if blind:
-            all_blind_range = self.get_blind_range()
+            blind_ranges = self.get_blind_range()
+            if merge:
+                blind_ranges[None] = list(blind_ranges.values())[0]
         else:
-            all_blind_range = {}
-            
-        dataset_names = []    
-        if datasets is not None:
-            for dataset in datasets:
-                if isinstance(dataset, ROOT.RooDataSet):
-                    dataset_names.append(dataset.GetName())
-                else:
-                    dataset_names.append(dataset)
-        target_distributions = []
-        if current_distributions:
-            target_distributions.append('Current')
-        if datasets:
-            target_distributions.extend(datasets)
-        if snapshots:
-            target_distributions.extend(snapshots)
+            blind_ranges = {}
         
-        
-        if sum_over_category:
-            category_map['all_cat'] = ''
-        
-        for i, category in enumerate(categories):
-            observables = category_map[category]['observables']
-            if len(observables) > 1:
-                raise RuntimeError('multi-observable category is not supported')
-            obs_name = next(iter(observables))
-            if discriminant is None:
-                xlabel = obs_name
+        for i, (category, distributions) in enumerate(collected_distributions.items()):
+            if not distributions:
+                continue
+                
+            # merged category
+            if category not in category_map:
+                obs_name = None
             else:
-                #xlabel = f"{discriminant}_{category}"
-                xlabel = f"{discriminant} (category {category})"
-            binnings  = self._get_new_binnings(n_bins)
-            bin_width = pretty_value(binnings[category]['bin_width'])
+                observables = category_map[category]['observables']
+                if len(observables) > 1:
+                    raise RuntimeError('multi-observable category is not supported')
+                obs_name = next(iter(observables))
+            if discriminant is None:
+                xlabel = obs_name or 'Observable'
+            else:
+                if 'category' in get_field_names(discriminant):
+                    cat_label = category_label_map.get(category, category)
+                    xlabel = discriminant.format(category=cat_label)
+                else:
+                    xlabel = discriminant
+            # need to fix scaling for distributions with different bin widths
+            all_bin_centers = [distribution['x'] for distribution in distributions.values()]
+            all_bin_diffs = [np.diff(bin_centers) for bin_centers in all_bin_centers]
+            all_bin_widths = []
+            for bin_diffs in all_bin_diffs:
+                if len(np.unique(bin_diffs)) != 1:
+                    raise RuntimeError('Plotting with non-uniform bin width is not supported')
+                all_bin_widths.append(bin_diffs[0])
+            unique_bin_widths = np.sort(np.unique(all_bin_widths))
+            assert len(unique_bin_widths) <= 2
+            if len(unique_bin_widths) == 1:
+                bin_width = unique_bin_widths[0]
+            else:
+                bin_width = unique_bin_widths[1]
+                ratio = unique_bin_widths[1] / unique_bin_widths[0]
+                for i, key in enumerate(distributions):
+                    if all_bin_widths[i] == unique_bin_widths[0]:
+                        # should only affect pdf distributions, so no yerr here
+                        distributions[key]['y'] *= ratio
+
+            bin_width = pretty_value(bin_width)
             ylabel    = f"Events / {bin_width}"
             if unit is not None:
                 xlabel = f"{xlabel} [{unit}]"
                 ylabel = f"{ylabel} {unit}"
-                
-            if isinstance(n_pdf_bins, dict):
-                _n_pdf_bins = n_pdf_bins.get(category, None)
-            else:
-                _n_pdf_bins = n_pdf_bins
-                
-            if _n_pdf_bins is not None:
-                binning_map = {}
-                for key in collected_distributions[category]:
-                    data = collected_distributions[category][key]
-                    binning_map[key] = data["x"].shape[0]
-                data_binnings = list(set(binning_map.values()) - set([_n_pdf_bins]))
-                if len(data_binnings) == 0:
-                    pass
-                elif len(data_binnings) == 1:
-                    data_binnings = data_binnings[0]
-                    for key in binning_map:
-                        data = collected_distributions[category][key]
-                        data['y'] *= binning_map[key] / data_binnings
-                else:
-                    raise RuntimeError("found mixed binnings in the target distributions")
 
-            blind_range = all_blind_range.get(obs_name, None)
-            plotter = PdfDistributionPlot(collected_distributions[category],
-                                          figure_index=i, **kwargs)
+            blind_range = blind_ranges.get(obs_name, None)
+            plotter = PdfDistributionPlot(distributions,
+                                          figure_index=i, **init_options)
+            if plotter.analysis_label_options is not None:
+                options = plotter.analysis_label_options
+                if ('extra_text' in options) and \
+                ('category' in get_field_names(options['extra_text'])):
+                    cat_label = category_label_map.get(category, category)
+                    options['extra_text'] = options['extra_text'].format(category=cat_label)
+            targets = [key for key in distributions if not key.endswith('_binned')]
             plotter.draw(xlabel=xlabel, ylabel=ylabel,
                          logx=logx, logy=logy,
                          blind_range=blind_range,
                          show_error=show_error,
-                         targets=target_distributions,
+                         targets=targets,
                          comparison_options=comparison_options,
                          **draw_options)
+            if in_notebook():
+                plt.show()
             if pdf is not None:
                 pdf.savefig(bbox_inches="tight")
         if pdf is not None:

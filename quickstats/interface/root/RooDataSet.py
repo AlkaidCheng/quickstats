@@ -668,11 +668,13 @@ class RooDataSet(AbstractObject):
                                nbins:Optional[int]=None,
                                bin_range:Optional[Tuple[float]]=None,
                                weight_scale:Optional[float]=None,
-                               include_error:bool=True):
+                               include_error:bool=True,
+                               remove_ghost:bool=False):
         distribution = self.get_category_distribution(category, nbins=nbins,
                                                       bin_range=bin_range,
                                                       weight_scale=weight_scale,
-                                                      include_error=False)
+                                                      include_error=False,
+                                                      remove_ghost=remove_ghost)
         if include_error:
             bin_error, _ = self.get_weight_error(distribution['y'], error_option='sumw2')
         else:
@@ -690,7 +692,8 @@ class RooDataSet(AbstractObject):
     def get_category_distribution(self, category:str, nbins:Optional[int]=None,
                                   bin_range:Optional[Tuple[float]]=None,
                                   weight_scale:Optional[float]=None,
-                                  include_error:bool=True):
+                                  include_error:bool=True,
+                                  remove_ghost:bool=False):
         data = self.get_category_data(category, sort=True)
         observable_name = self.category_map[category]['observable']
         weight_name = self.weight.name
@@ -725,7 +728,7 @@ class RooDataSet(AbstractObject):
                                 f"from nbins = {default_nbins} to nbins = {nbins}")
         if not binned_dataset:
             non_ghost_mask = (y > self.ghost_threshold)
-            if non_ghost_mask.all():
+            if (not remove_ghost) or non_ghost_mask.all():
                 x_non_ghost = x
                 y_non_ghost = y
             else:
@@ -739,6 +742,8 @@ class RooDataSet(AbstractObject):
             y = hist
 
         if include_error:
+            # it will not be accurate for already binned dataset since the sumw2
+            # information is not stored in RooDataset
             yerrlo, yerrhi = self.get_weight_error(y, self.error_option)
         else:
             yerrlo, yerrhi = None, None
@@ -759,31 +764,16 @@ class RooDataSet(AbstractObject):
     
     def create_binned_dataset(self, binnings:Optional[Union[Dict[str, int], int]]=None) -> "RooDataSet":
         raise NotImplementedError
-    
-    def get_merged_distribution(self, categories:Optional[List[str]]=None,
-                                nbins:Optional[int]=None,
-                                bin_range:Optional[Tuple[float]]=None,
-                                include_error:bool=True,
-                                weight_scales:Optional[Union[float, Dict[str, float]]]=None):
-        if categories is None:
-            categories = list(self.category_map)
-        if weight_scales is None:
-            weight_scales = {}
-        if not isinstance(weight_scales, dict):
-            weight_scales = {category: weight_scales for category in categories}
+
+    @staticmethod
+    def _get_merged_distribution(distributions:Dict[str, Dict[str, np.ndarray]]) -> Dict[str, np.ndarray]:
         x, y, yerrlo, yerrhi = None, None, None, None
-        for category in categories:
-            weight_scale = weight_scales.get(category, None)
-            distribution = self.get_category_distribution(category=category,
-                                                          nbins=nbins,
-                                                          bin_range=bin_range,
-                                                          weight_scale=weight_scale,
-                                                          include_error=include_error)
+        for category, distribution in distributions.items():
             if x is None:
                 x = distribution['x']
                 y = distribution['y']
             elif not np.array_equal(x, distribution['x']):
-                raise RuntimeError('can not merge categories with different binnings')
+                raise RuntimeError('can not merge category distributions with different binnings')
             else:
                 y += distribution['y']
             if ('yerrlo' in distribution) and ('yerrhi' in distribution):
@@ -798,9 +788,47 @@ class RooDataSet(AbstractObject):
             'y': y
         }
         if (yerrlo is not None) and (yerrhi is not None):
-            result["yerrlo"] = np.sqrt(yerrlo)
-            result["yerrhi"] = np.sqrt(yerrhi)
+            # check if distribution is unbinned
+            if all(y_i.is_integer() for y_i in y) and (not np.array_equal(yerrlo, yerrhi)):
+                yerrlo, yerrhi = RooDataSet.get_weight_error(y, "poisson")
+            else:
+                yerrlo, yerrhi = RooDataSet.get_weight_error(y, "sumw2")
+            result["yerrlo"] = yerrlo
+            result["yerrhi"] = yerrhi
         return result
+
+    def get_category_distributions(self, categories:Optional[List[str]]=None,
+                                   nbins:Optional[Union[Dict[str, int], int]]=None,
+                                   bin_range:Optional[Union[Dict[str, Tuple[float]], Tuple[float]]]=None,
+                                   include_error:bool=True,
+                                   weight_scales:Optional[Union[float, Dict[str, float]]]=None,
+                                   remove_ghost:bool=False,
+                                   merge:bool=False) -> Dict[str, np.ndarray]:
+        if categories is None:
+            categories = list(self.category_map)
+        if weight_scales is None:
+            weight_scales = {}
+        if not isinstance(weight_scales, dict):
+            weight_scales = {category: weight_scales for category in categories}
+        if not isinstance(nbins, dict):
+            nbins = {category: nbins for category in categories}
+        if not isinstance(bin_range, dict):
+            bin_range = {category: bin_range for category in categories}
+        distributions = {}
+        for category in categories:
+            weight_scale = weight_scales.get(category, None)
+            nbins_cat = nbins.get(category, None)
+            bin_range_cat = bin_range.get(category, None)
+            distribution = self.get_category_distribution(category=category,
+                                                          nbins=nbins_cat,
+                                                          bin_range=bin_range_cat,
+                                                          weight_scale=weight_scale,
+                                                          include_error=include_error,
+                                                          remove_ghost=remove_ghost)
+            distributions[category] = distribution
+        if merge:
+            return self._get_merged_distribution(distributions)
+        return distributions
     
     @semistaticmethod
     def get_weight_error(self, weight:np.ndarray, error_option:str='sumw2'):

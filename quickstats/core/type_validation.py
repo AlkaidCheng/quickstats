@@ -158,7 +158,7 @@ def check_type(obj, type_hint):
         >>> check_type({'key': 'value'}, Dict[str, int])
         False
     """
-    return get_validator(type_hint)(obj)
+    return get_type_validator(type_hint)(obj)
 
 @cache
 def get_type_hint_str(type_hint) -> str:

@@ -635,6 +635,7 @@ class AsymptoticCLs(AnalysisObject):
             else:
                 json.dump({**parameters, **self.limits}, file, indent=2)
             file.truncate()
+            self.stdout.info(f'Saved limit output as "{filename}"')
         if summary:
             data = {k:{kk:vv for kk,vv in self.summary[k].items() if kk not in ['nll', 'dataset']} \
                     for k,v in self.summary.items()}
@@ -642,3 +643,4 @@ class AsymptoticCLs(AnalysisObject):
             with open(summary_filename, "w") as file:
                 json.dump(data, file, indent=2)
                 file.truncate()
+                self.stdout.info(f'Saved limit summary as "{summary_filename}"')

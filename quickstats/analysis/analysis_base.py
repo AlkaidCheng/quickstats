@@ -128,7 +128,7 @@ class AnalysisBase(ConfigurableObject):
             elif (sample_key in self.all_samples) or (sample_key in self.extra_samples):
                 resolved_samples.append(sample_key)
             else:
-                raise RuntimeError(f'Unknown sample "{sample_key}"')
+                raise RuntimeError(f'Unknown sample "{sample_key}". Please make sure it is defined in the list of all samples.')
         resolved_samples = remove_duplicates(resolved_samples)
         return resolved_samples
 

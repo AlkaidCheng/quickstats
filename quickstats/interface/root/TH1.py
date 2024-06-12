@@ -156,7 +156,7 @@ class TH1(TObject):
         target_bin_edges = TH1.GetBinLowEdgeArray(target)
         idx_first = np.where(np.abs(source_bin_edges - target_bin_edges[0]) < tol)[0]
         idx_last = np.where(np.abs(source_bin_edges - target_bin_edges[-1]) < tol)[0]
-        if (((not idx_first) or (not idx_last)) or 
+        if (((not len(idx_first)) or (not len(idx_last))) or 
             (not np.allclose(source_bin_edges[idx_first[0]:idx_last[0]+1], target_bin_edges, atol=tol))):
             raise RuntimeError("binnings of the target histogram is not a subset of the "
                                "binnings of the source histogram")

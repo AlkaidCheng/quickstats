@@ -16,6 +16,12 @@ from .colors import (
     get_color_cycle
 )
 
+__all__ = ["ErrorDisplayFormat", "PlotFormat",
+           "set_attrib", "reload_styles", "set_styles",
+           "register_colors", "register_cmaps",
+           "plot_color_gradients", "get_cmap",
+           "get_rgba", "get_cmap_rgba", "get_color_cycle"]
+
 class ErrorDisplayFormat(DescriptiveEnum):
     ERRORBAR = (0, "Error bar", "errorbar")
     FILL     = (1, "Fill interpolated error range across bins", "fill_between")

@@ -4,7 +4,7 @@ import numpy as np
 from quickstats.plots import get_color_cycle, get_cmap
 
 from quickstats.plots import AbstractPlot, StatPlotConfig
-from quickstats.plots.core import color_to_rgba
+from quickstats.plots.core import get_rgba
 from quickstats.plots.template import create_transform, handle_has_label
 from quickstats.utils.common_utils import combine_dict
 
@@ -83,7 +83,7 @@ class TwoPanel1DPlot(AbstractPlot):
 
         if handle_fill and ('color' not in fill_styles):
             plot_color = handle_plot.get_color()
-            fill_color = color_to_rgba(plot_color)
+            fill_color = get_rgba(plot_color)
             handle_fill.set_color(fill_color)
 
         if self.config['errorband_legend'] and (handle_fill is not None):

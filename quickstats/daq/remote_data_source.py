@@ -105,21 +105,21 @@ class RemoteDataSource(AbstractObject):
                 local_paths.extend(glob.glob(path))
             else:
                 local_paths.append(path)
-                
+
         if check_local_exists:
             valid_paths = list(filter(os.path.exists, local_paths))
             missing_paths = list_diff(local_paths, valid_paths)
             if missing_paths:
                 self.stdout.warning("Local path does not exist:\n" + "\n".join(missing_paths))
             local_paths = valid_paths
-                    
+  
         if check_remote_exists:
             valid_paths = list(filter(remote_path_exists, remote_paths))
             missing_paths = list_diff(remote_paths, valid_paths)
             if missing_paths:
                 self.stdout.warning("Remote path does not exist:\n" + "\n".join(missing_paths))
             remote_paths = valid_paths
-                    
+      
         if expand_local_dir:
             expanded_local_paths = []
             for path in local_paths:
@@ -128,7 +128,7 @@ class RemoteDataSource(AbstractObject):
                 else:
                     expanded_local_paths.append(path)
             local_paths = expanded_local_paths
-            
+
         if expand_remote_dir:
             expanded_remote_paths = []
             for path in remote_paths:
@@ -149,7 +149,7 @@ class RemoteDataSource(AbstractObject):
             if invalid_paths:
                 self.stdout.warning("Invalid naming of root files:\n" + "\n".join(invalid_paths))
 
-        if strict_format:
+        if strict_format and local_paths:
             from quickstats.utils.root_utils import is_corrupt
             # only check local files
             corrupted_files = list(filter(is_corrupt, local_paths))

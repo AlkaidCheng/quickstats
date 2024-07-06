@@ -3,7 +3,7 @@ import os
 
 import numpy as np
 
-from quickstats import semistaticmethod, AbstractObject
+from quickstats import semistaticmethod, AbstractObject, root_version
 from quickstats.interface.cppyy.vectorize import as_np_array
 from quickstats.maths.statistics import (dataset_is_binned, fill_missing_bins,
                                          rebin_dataset, bin_edge_to_bin_center)
@@ -153,9 +153,11 @@ class RooDataSet(AbstractObject):
         # use ROOT's built-in method
         if hasattr(ROOT.RooDataSet, "from_numpy"):
             # make arrays c-contiguous
-            for key, arr in data.items():
-                if not arr.flags.c_contiguous:
-                    data[key] = np.ascontiguousarray(arr)
+            if not root_version > (6, 28, 0):
+                tmp = {}
+                for key, arr in data.items():
+                    tmp[key] = np.ascontiguousarray(arr)
+                data = tmp
             dataset = ROOT.RooDataSet.from_numpy(data, variables,
                                                  name=name,
                                                  title=title,

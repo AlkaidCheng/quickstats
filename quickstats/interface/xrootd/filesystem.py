@@ -40,14 +40,15 @@ class FileSystem(AbstractObject):
     def _run_query(self, method:str, *args, **kwargs):
         suppress_error = kwargs.pop("suppress_error", False)
         if not hasattr(self.filesystem, method):
-            raise ValueError(f'XRootD FileSystem does not contain the method "{method}"')
+            raise ValueError(f'XRootD FileSystem does not contain the method "{method}".')
         if not self.triggered:
             self.stdout.info(f'Initializing XRootD query to the server {self.url}. '
                              f'Network traffic overhead might be expected.')
         with timer() as t:
             status, result = getattr(self.filesystem, method)(*args, **kwargs)
+        # print the time taken for the first time
         if not self.triggered:
-            self.stdout.info(f"Query completed in {t.interval:.2f}s")
+            self.stdout.info(f"Query completed in {t.interval:.2f}s.")
             self.triggered = True
         if not suppress_error:
             self._process_status(status, method)
@@ -60,12 +61,13 @@ class FileSystem(AbstractObject):
     def sanity_check(self):
         if "root://" in self.url:
             from quickstats.interface.kerberos import list_service_principals
-            sercice_principals = list_service_principals()
-            if not any("CERN.CH@CERN.CH" in principal for principal in sercice_principals):
+            service_principals = list_service_principals()
+            if not any("CERN.CH@CERN.CH" in principal for principal in service_principals):
                 self.stdout.warning("No kerberos ticket found for CERN.CH. "
-                                    "XRootD might not work properly. "
-                                    "Available kerberos service principals:")
-                self.stdout.warning("\n".join(sercice_principals), bare=True)
+                                    "XRootD might not work properly.")
+                if service_principals:
+                    self.stdout.warning("Available kerberos service principals:\n" +
+                                        "\n".join(sercice_principals))
             else:
                 self.stdout.info("Found valid kerberos ticket for CERN.CH.")
 

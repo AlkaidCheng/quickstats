@@ -232,6 +232,11 @@ def close_all_root_files():
     opened_files = ROOT.gROOT.GetListOfFiles()
     for f in opened_files:
         f.Close()
+
+def delete_object(name:str):
+    obj = ROOT.gROOT.FindObject(name) 
+    if obj:
+        obj.Delete()
         
 def create_declaration(expression:str, name:Optional[str]=None):
     if name is None:

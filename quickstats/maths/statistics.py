@@ -5,6 +5,7 @@ import numpy as np
 
 from .numerics import array_issubset, safe_div
 from quickstats import DescriptiveEnum
+from quickstats.core.typing import ArrayLike
 
 class BinErrorOption(DescriptiveEnum):
     AUTO    = (0, "Determine bin error method from data weights")
@@ -185,8 +186,21 @@ def get_combined_counting_significance(s:np.ndarray, b:np.ndarray,
         Z_combined = np.sqrt(np.sum(Z2))
     return Z_combined
 
-def bin_edge_to_bin_center(bin_edge:np.ndarray):
-    return 0.5 * (bin_edge[1:] + bin_edge[:-1])
+def bin_edge_to_bin_center(bin_edges: np.ndarray) -> np.ndarray:
+    """
+    Calculate bin centers from bin edges.
+
+    Parameters
+    ----------
+    bin_edges : ArrayLike
+        The edges of the bins.
+
+    Returns
+    -------
+    np.ndarray
+        The centers of the bins.
+    """
+    return (bin_edges[:-1] + bin_edges[1:]) / 2
 
 def bin_center_to_bin_edge(bin_center:np.ndarray):
     bin_widths = np.round(np.diff(bin_center), 8)
@@ -736,15 +750,17 @@ def get_bin_centers_from_range(xlow:float, xhigh:float, nbins:int, bin_precision
     bins = np.around(np.linspace(low_bin_center, high_bin_center, nbins), bin_precision)
     return bins
 
-def select_binned_data(mask, x, y, xerr=None, yerr=None):
-    x, y = x[mask], y[mask]
-    def select_err(err, mask_):
+def select_binned_data(mask:np.ndarray, x:np.ndarray, y:np.ndarray,
+                       xerr:Optional[ArrayLike]=None,
+                       yerr:Optional[ArrayLike]=None):
+    x, y = np.asarray(x)[mask], np.asarray(y)[mask]
+    def select_err(err):
         if (err is None) or (not isinstance(err, (list, tuple, np.ndarray))):
             return err
-        if isinstance(err, tuple):
-            return (select_err(err[0], mask_), select_err(err[1], mask_))
-        return err[mask_]
-    xerr, yerr = select_err(xerr, mask), select_err(yerr, mask)
+        if np.ndim(err, 2) and (np.shape(err)[0] == 2):
+            return (select_err(err[0]), select_err(err[1]))
+        return err[mask]
+    xerr, yerr = select_err(xerr), select_err(yerr)
     return x, y, xerr, yerr    
 
 def pvalue_to_significance(pvalue:float):
@@ -922,3 +938,43 @@ def get_global_pvalue_significance(x:np.ndarray, pvalue_local:Optional[np.ndarra
         'Z_global_errlo' : Z_global_errlo
     }
     return result
+
+HistoMaskType = Union[ArrayLike, Callable]
+def get_histogram_mask(x:np.ndarray,
+                       condition:HistoMaskType,
+                       y:Optional[np.ndarray]=None) -> np.ndarray:
+    if (y is not None) and (len(x) != len(y)):
+        raise ValueError('x and y values must have the same size')
+    mask = np.full(x.shape[:1], False)
+    if callable(condition):
+        if y is None:
+            mask |= np.array(list(map(condition, x)))
+        else:
+            mask |= np.array(list(map(condition, x, y)))
+    elif isinstance(condition, ArrayLike):
+        if len(codnition) == 2:
+            xmin, xmax = condition
+            mask |= ((x > xmin) & (x < xmax))
+        elif len(condition) == 4:
+            xmin, xmax, ymin, ymax = condition
+            mask |= (x > xmin) & (x < xmax) & (y > ymin) & (y < ymax)
+        else:
+            raise ValueError("Range based mask condition must be in the form "
+                             "(xmin, xmax) or (xmin, xmax, ymin, ymax)")
+    else:
+        raise TypeError(f'Invalid mask condition: {condition}')
+    return mask
+
+def upcast_error(size:int, values:Union[float, ArrayLike, None]=None) -> Union[np.ndarray, None]:
+    if values is None:
+        return None
+    values = np.asarray(values)
+    if values.ndim == 0:
+        return np.full((2, size), values)
+    elif (values.ndim == 1) and (values.shape == (size,)):
+        return np.tile(values, (2, 1))
+    elif (values.ndim == 2) and (values.shape == (2, size)):
+        return values
+    else:
+        raise ValueError(f'"values" (shape: {values.shape}) must be a scalar or a 1D or (2, n) '
+                         f'array-like whose shape matches ({size},)')

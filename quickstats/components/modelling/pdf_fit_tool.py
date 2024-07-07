@@ -1,26 +1,27 @@
-from typing import List, Optional, Dict
+from typing import List, Optional, Dict, Any
 
 import ROOT
 
 from quickstats import AbstractObject, semistaticmethod
+from quickstats.core.typing import ArrayLike
 
 class PdfFitTool(AbstractObject):
     
     def __init__(self, pdf:"ROOT.RooAbsPdf", data:"ROOT.RooAbsData",
                  verbosity:str="INFO"):
         super().__init__(verbosity=verbosity)
-        
-        self.pdf        = pdf
-        self.data       = data
+        self.pdf = pdf
+        self.data = data
+        self.result = None
         
     @staticmethod
-    def is_fit_success(fit_result:"ROOT.RooFitResult"):
+    def is_fit_success(fit_result:"ROOT.RooFitResult") -> bool:
         status   = fit_result.status()
         cov_qual = fit_result.covQual()
         return (status == 0) and (cov_qual in [-1, 3])
     
     @staticmethod
-    def _set_pdf_param_values(pdf:ROOT.RooAbsPdf, observable:ROOT.RooRealVar, param_values:Dict):
+    def _set_pdf_param_values(pdf:ROOT.RooAbsPdf, observable:ROOT.RooRealVar, param_values:Dict) -> None:
         params = pdf.getParameters(observable)
         for param in params:
             param_name = param.GetName()
@@ -31,7 +32,7 @@ class PdfFitTool(AbstractObject):
             
     @semistaticmethod
     def _get_fit_stats(self, model:"ROOT.RooAbsPdf", data:"ROOT.RooAbsData",
-                       n_bins:Optional[int]=None, n_float_params:int=0):
+                       n_bins:Optional[int]=None, n_float_params:int=0) -> Dict[str, Any]:
         observable = self.get_observable(data)
         if n_bins is None:
             n_bins = observable.numBins()
@@ -53,20 +54,21 @@ class PdfFitTool(AbstractObject):
         }
         return fit_stats
     
-    def get_fit_stats(self, n_bins:Optional[int]=None, n_float_params:int=0):
+    def get_fit_stats(self, n_bins:Optional[int]=None, n_float_params:int=0) -> Dict[str, Any]:
         """
         Parameters
-            n_bins: (optional) int
-                Number of bins used for chi2 calculation. If not specified, the number of bins of the 
-                observable is used.
-            n_float_params: int, default = 0
-                Number of floating parameters in the fit. This decreases the number of degrees of freedom
-                used in chi2 calculation.
+        ----------
+        n_bins: int, optional
+            Number of bins used for chi2 calculation. If not specified, the number of bins of the 
+            observable is used.
+        n_float_params: int, default = 0
+            Number of floating parameters in the fit. This decreases the number of degrees of freedom
+            used in chi2 calculation.
         """
         return self._get_fit_stats(self.pdf, self.data, n_bins=n_bins, n_float_params=n_float_params)
     
     @semistaticmethod
-    def print_fit_stats(self, fit_stats:Dict):
+    def print_fit_stats(self, fit_stats: Dict) -> None:
         self.stdout.info(f"chi^2/ndf = {fit_stats['chi2/ndf']}, "
                          f"Number of Floating Parameters + Normalization = {fit_stats['n_float_params'] + 1}, "
                          f"Number of bins = {fit_stats['n_bins']}, "
@@ -75,7 +77,7 @@ class PdfFitTool(AbstractObject):
                          f"p_value = {fit_stats['pvalue']}")
     
     @staticmethod
-    def get_observable(data:"ROOT.RooAbsData"):
+    def get_observable(data: "ROOT.RooAbsData") -> "ROOT.RooRealVar":
         parameters = data.get()
         if len(parameters) > 1:
             raise RuntimeError("only single-observable fit is allowed")
@@ -83,12 +85,16 @@ class PdfFitTool(AbstractObject):
         return observable
         
     def mle_fit(self, minos:bool=False, hesse:bool=True, sumw2:bool=True, asymptotic:bool=False,
-                strategy:int=1, min_fit:int=2, max_fit:int=3, range_expand_rate:Optional[int]=None,
-                print_level:int=-1):
+                fit_range:Optional[ArrayLike]=None, strategy:int=1, min_fit:int=2, max_fit:int=3,
+                range_expand_rate:Optional[int]=None, print_level:int=-1):
         
         observable = self.get_observable(self.data)
-        vmin = observable.getMin()
-        vmax = observable.getMax()
+        tmp_range = (observable.getMin(), observable.getMax())
+        if fit_range is not None:
+            vmin, vmax = fit_range
+        else:
+            vmin = observable.getMin()
+            vmax = observable.getMax()
         observable.setRange("fitRange", vmin, vmax)
         
         model_name = self.pdf.GetName()
@@ -127,4 +133,14 @@ class PdfFitTool(AbstractObject):
                     self.stdout.info(f"Fit failed to converge, refitting with "
                                      f"expanded fit range [{new_vmin}, {new_vmax}]")
                     observable.setRange("fitRange", new_vmin, new_vmax)
-        return fit_result
+        n_float_params = fit_result.floatParsFinal().getSize()
+        fit_stats = fit_tool.get_fit_stats(n_float_params=n_float_params)
+        self.print_fit_stats(fit_stats)
+        result = {
+            'fit_result': fit_result,
+            'fit_stats': fit_stats
+        }
+        self.result = result
+        # restore original observable range
+        observable.setRange(tmp_range[0], tmp_range[1])
+        return result

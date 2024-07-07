@@ -7,6 +7,7 @@ class TObject(AbstractObject):
     def __init__(self,
                  verbosity:Optional[Union[int, str]]="INFO",
                  **kwargs):
+        super().__init__(verbosity=verbosity)
         self.obj = None
         self.initialize(**kwargs)
         

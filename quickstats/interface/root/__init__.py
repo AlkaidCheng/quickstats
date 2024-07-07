@@ -9,6 +9,7 @@ from .TH1 import TH1
 from .TH2 import TH2
 from .TF1 import TF1
 from .TFile import TFile
+from .TTree import TTree
 from .TChain import TChain
 from .RooAbsArg import RooAbsArg
 from .RooRealVar import RooRealVar

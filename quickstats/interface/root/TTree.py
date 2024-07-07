@@ -46,6 +46,12 @@ class TTree(TObject):
             rdf = rdf.Filter(selection)
         arrays = rdf.AsNumpy(columns)
 
+        # try to resolve unspecified range
+        if (observable.getMin() == (-np.inf)) and (observable.getMax() == np.inf):
+            observable.setMin(np.min(arrays[columns[0]]))
+            observable.setMax(np.max(arrays[columns[0]]))
+            observable.setVal(arrays[columns[0]][0])
+            
         dataset = RooDataSet.from_numpy(arrays, variables,
                                         name=name,
                                         title=title,

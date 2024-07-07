@@ -1,4 +1,5 @@
-from typing import Optional, Tuple, List, Dict, Union, Sequence
+from typing import Optional, Tuple, List, Dict, Union
+from quickstats.core.typing import ArrayLike
 import uuid
 import array
 import numpy as np
@@ -46,8 +47,8 @@ class TH1(TObject):
     
     @classmethod
     def from_numpy_data(cls, x:np.ndarray, weights:Optional[np.ndarray]=None,
-                        bins:Union[int, Sequence]=10,
-                        bin_range:Optional[Sequence]=None,
+                        bins:ArrayLike=10,
+                        bin_range:ArrayLike=None,
                         normalize:bool=True,
                         **kwargs):
         bin_content, bin_edges, bin_error = histogram(x, weights=weights,
@@ -88,14 +89,18 @@ class TH1(TObject):
             raise ValueError("must provide either bin low edge or bin center values")
         if bin_center is not None:
             bin_low_edge = bin_center_to_bin_edge(bin_center)
+        bin_low_edge = np.array(bin_low_edge)
         nbins = len(bin_low_edge) - 1
-        if title is None:
-            title = name
+        title = title or name
         dtype = bin_content.dtype
         if np_type_str_maps[dtype] == "float":
             h_func = ROOT.TH1F
-        else:
+        elif np_type_str_maps[dtype] == "float":
             h_func = ROOT.TH1D
+        else:
+            bin_low_edge = bin_low_edge.astype('double')
+            h_func = ROOT.TH1D
+            
         h = h_func(name, title, nbins, as_c_array(bin_low_edge))
         if bin_error is None:
             bin_error = np.zeros((nbins,))
@@ -286,3 +291,23 @@ class TH1(TObject):
         return self.from_numpy_histogram(bin_content=bin_content,
                                          bin_edges=self.bin_low_edge,
                                          bin_error=bin_error)
+
+    @staticmethod
+    def create_model(bins: ArrayLike=10,
+                     bin_range: ArrayLike=None,
+                     name: str='histo1d',
+                     title: Optional[str]=None):
+        import ROOT
+        title = title or name
+        # specify bin edges directly
+        if np.ndim(bins) == 1:
+            bins = np.array(bins)
+            if np_type_str_maps[bins.dtype] not in ['float', 'double']:
+                bins = bins.astype('double')
+            model = ROOT.RDF.TH1DModel(name, title, len(bins) - 1,  as_c_array(bins))
+        elif bin_range is None:
+            model = ROOT.RDF.TH1DModel(name, title, bins, 0, 0)
+        else:
+            xlow, xhigh = bin_range
+            model = ROOT.RDF.TH1DModel(name, title, bins, xlow, xhigh)
+        return model

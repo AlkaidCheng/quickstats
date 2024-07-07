@@ -1,93 +1,105 @@
-from typing import Optional, Union, List
+from typing import Optional, Union, List, Dict
 
-import ROOT
+from quickstats.concepts import Binning
+from .data_source import DataSource
 
-from quickstats import PathManager
-from quickstats.interface.root import RooRealVar
-
-from .component_source import ComponentSource
-
-class TreeDataSource(ComponentSource):
+class TreeDataSource(DataSource):
     """
-    Handling Tree data from a ROOT file in the form of a RooDataSet.
+    TTree representation of a one-dimensional data input
     """
-    
-    _REQUIRE_CONFIG_ = {
-        "ROOT"  : False,
-        "RooFit": True
-    }    
 
-    def __init__(self, tree_name:str,
-                 input_paths:Optional[Union[PathManager, str, List[str]]],
-                 observable:Optional[Union[RooRealVar, ROOT.RooRealVar, dict, str]]=None,
-                 weight_name:Optional[str]=None,
+    def __init__(self, tree: Union["ROOT.TTree", "ROOT.TChain"],
+                 observable_name: str,
+                 weight_name: Optional[str]=None,
+                 binning: Optional[Binning]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
-        super().__init__(input_paths=input_paths,
-                         observable=observable,
+        """
+        Parameters
+        -----------
+        tree : ROOT.TTree or ROOT.TChain
+            Input TTree.
+        observable_name : str
+            Name of the observable for creating datasets. It must be
+            a branch found in the tree.
+        weight_name : str, optional
+            Name of the weight for creating datasets. If specified,
+            it must be a branch found in the tree.
+        binning : Binning, optional
+            Default binning specification for creating histograms.
+        verbosity : Union[int, Verbosity, str], optional
+            The verbosity level. Default is "INFO".
+        """
+        self.set_data(tree)
+        super().__init__(binning=binning,
+                         observable_name=observable_name,
+                         weight_name=weight_name,
                          verbosity=verbosity)
-        self.weight_name  = weight_name
-        self.tree_name    = tree_name
-        
-    def get_tree(self, **file_kwargs):
-        if self.tree_name is None:
-            raise RuntimeError("tree name not set")
-        chain = ROOT.TChain(self.tree_name)
-        input_paths = self.get_resolved_input_paths(**file_kwargs)
-        for path in input_paths:
-            chain.Add(path)
-        return chain
-        
-    def create_dataset_from_tree(self, name:str, tree:Union[ROOT.TTree, ROOT.TChain]):
-        """
-        """
-        variables = ROOT.RooArgSet()
-        if self.observable is None:
-            raise RuntimeError("observable not set")
-        observable = self.observable.new()
-        variables.add(observable)
-        if self.weight_name is not None:
-            weight_var = ROOT.RooRealVar(self.weight_name, self.weight_name, 1)
-            variables.add(weight_var)
-            dataset = ROOT.RooDataSet(name, name, variables,
-                                      ROOT.RooFit.Import(tree),
-                                      ROOT.RooFit.WeightVar(weight_var))
+        self._validate()
+
+    @classmethod
+    def from_files(cls, filenames:Union[str, List[str], Dict[str, str]],
+                   observable_name: str,
+                   default_treename: str=None,
+                   weight_name: Optional[str]=None,
+                   binning: Optional[Binning]=None,
+                   verbosity:Optional[Union[int, str]]="INFO"):
+        from quickstats.interface.root import TChain
+        specs = TChain(filenames, default_treename=default_treename)
+        tree = TChain._from_specs(specs)
+        return cls(tree, observable_name=observable_name, weight_name=weight_name,
+                   binning=binning, verbosity=verbosity)
+
+    def set_data(self, tree:Union["ROOT.TTree", "ROOT.TChain"]):
+        import ROOT
+        from quickstats.interface.root import TChain, TTree
+        if isinstance(tree, ROOT.TChain):
+            self.data = TChain(tree)
+        elif isinstance(tree, ROOT.TTree):
+            self.data = TTree(tree)
         else:
-            dataset = ROOT.RooDataSet(name, name, variables,
-                                      ROOT.RooFit.Import(tree))
+            raise TypeError('`tree` must be an instance of ROOT.TTree.')
+
+    def set_binning(self, binning: Optional[Binning]=None):
+        if binning is None:
+            bins = 10
+            bin_range = (0, 0)
+            self.stdout.info(f'Default binning set to uniform from inferred range with {bins} bins.')
+            binning = Binning(bins=bins, bin_range=bin_range)
+        super().set_binning(binning)
+
+    def _validate(self):
+        columns = self.data.get_column_names()
+        if self.observable_name not in columns:
+            raise ValueError(f'Input tree does not contain a branch named "{self.observable_name}".')
+        if (self.weight_name is not None) and (self.weight_name not in columns):
+            raise ValueError(f'Input tree does not contain a branch named "{self.weight_name}".')
+
+    def to_dataset(self):
+        observable = self.get_observable()
+        dataset = self.data.get_dataset(observable=observable, weight=self.weight_name)
         return dataset
-    
-    def create_dataset(self, name:str, **file_kwargs):
-        """
-        """
-        tree = self.get_tree(**file_kwargs)
-        dataset = self.create_dataset_from_tree(name, tree)
-        return dataset
-    
-    def create_histogram(self, name:Optional[str]=None, n_bins:Optional[int]=None,
-                         bin_range:Optional[List[float]]=None, **file_kwargs):
-        tree = self.get_tree(**file_kwargs)
-        if name is None:
-            import uuid
-            h_name = uuid.uuid4().hex
-        else:
-            h_name = name
-        obs = self.observable.new()
-        obs_name = obs.GetName()
-        if n_bins is None:
-            n_bins = obs.numBins()
-        if bin_range is None:
-            vmin, vmax = obs.getMin(), obs.getMax()
-        else:
-            vmin, vmax = bin_range[0], bin_range[1]
-        if (vmin == -1e30) and (vmax == 1e30):
-            self.stdout.warning("Observable range is unbounded (-1e30, 1e30). "
-                                "The resulting histogram could be buggy.")
-        hist = ROOT.TH1D(h_name, h_name, n_bins, vmin, vmax)
-        canvas = ROOT.TCanvas(uuid.uuid4().hex)
+
+    def to_histogram(self, name:Optional[str]=None,
+                     title:Optional[str]=None,
+                     binning: Optional[Binning]=None):
+        from quickstats.utils.root_utils import delete_object
+        binning = binning or self.default_binning
+        name = name or self.get_default_histogram_name()
+        title = title or name
+        delete_object(name)
+        histogram = self.data.get_histo1d(observable=self.observable_name,
+                                          weight=self.weight_name,
+                                          bins=binning.nbins,
+                                          bin_range=binning.bin_range,
+                                          name=name,
+                                          title=title)
+        return histogram
+
+    def to_arrays(self):
+        import ROOT
+        rdf = ROOT.RDataFrame(self.data.obj)
+        columns = [self.observable_name]
         if self.weight_name is not None:
-            tree.Draw(f"{obs_name} >> {h_name}", self.weight_name)
-        else:
-            tree.Draw(f"{obs_name} >> {h_name}")
-        del canvas
-        hist.SetDirectory(0)
-        return hist
+            columns.append(self.weight_name)
+        arrays = rdf.AsNumpy(columns)
+        return arrays

@@ -1,4 +1,4 @@
-from typing import Optional, Union
+from typing import Optional, Union, Tuple
 
 import numpy as np
 
@@ -104,3 +104,27 @@ class Binning:
             The number of bins.
         """
         return len(self.bin_edges) - 1
+
+    @property
+    def bin_range(self) -> Tuple[float, float]:
+        """
+        Returns the bin range.
+
+        Returns
+        -------
+        (float, float)
+            The bin range.
+        """
+        return (self.bin_edges[0], self.bin_edges[-1])
+
+    def is_uniform(self) -> bool:
+        """
+        Check if binning is uniform.
+
+        Returns
+        -------
+        bool
+            True if binning is uniform.
+        """
+        delta_widths = np.diff(self.bin_widths)
+        return np.allclose(np.zeros(delta_widths.shape), delta_widths)

@@ -425,11 +425,11 @@ class RooDataSet(AbstractObject):
             observable = observables[obs_name]
             data_i = data[cat_name]
             cat_variable.setIndex(i)
-            n_bins = observable.getBins()
-            n_bins_data = len(data_i)
-            if n_bins_data != n_bins:
-                raise RuntimeError(f"the observable has `{n_bins}` bins but data has `{n_bins_data}`")
-            for j in range(n_bins_data):
+            nbins = observable.getBins()
+            nbins_data = len(data_i)
+            if nbins_data != nbins:
+                raise RuntimeError(f"the observable has `{nbins}` bins but data has `{nbins_data}`")
+            for j in range(nbins_data):
                 observable.setBin(j)
                 dataset.add(variables, data_i[j])
         return dataset
@@ -449,8 +449,8 @@ class RooDataSet(AbstractObject):
         # blinding will be taken care of
         xmin = x.getMin()
         xmax = x.getMax()
-        n_bins = hist.GetNbinsX()
-        for i in range(1, n_bins + 1):
+        nbins = hist.GetNbinsX()
+        for i in range(1, nbins + 1):
             bin_center = hist.GetBinCenter(i)
             # skip bins that are out of range
             if skip_out_of_range and ((bin_center > xmax) or (bin_center < xmin)):
@@ -484,11 +484,11 @@ class RooDataSet(AbstractObject):
                blind_range:Optional[List[float]]=None,
                weight_scale:float=1):
         x, weight_var = RooDataSet.get_x_and_weight(dataset)
-        n_bins = x.getBins()
+        nbins = x.getBins()
         x_min = x.getMin()
         x_max = x.getMax()
         import ROOT
-        hist = ROOT.TH1D(name, name, n_bins, x_min, x_max)
+        hist = ROOT.TH1D(name, name, nbins, x_min, x_max)
         hist.Sumw2()
         for i in range(dataset.numEntries()):
             dataset.get(i)
@@ -507,12 +507,12 @@ class RooDataSet(AbstractObject):
                           ghost_weight:float=GHOST_WEIGHT):
         x, weight_var = RooDataSet.get_x_and_weight(dataset)
         xmin, xmax = x.getMin(), x.getMax()
-        n_bins = x.getBins()
-        bin_width = (xmax - xmin) / n_bins
+        nbins = x.getBins()
+        bin_width = (xmax - xmin) / nbins
         data = RooDataSet.to_numpy(dataset)
         x_data = data[x.GetName()]
         weight_data = data["weight"]
-        hist, bin_edges = np.histogram(x_data, bins=n_bins, range=(xmin, xmax), weights=weight_data)
+        hist, bin_edges = np.histogram(x_data, bins=nbins, range=(xmin, xmax), weights=weight_data)
         from quickstats.maths.statistics import bin_edge_to_bin_center
         bin_centers = bin_edge_to_bin_center(bin_edges)
         # to be optimized
@@ -703,7 +703,7 @@ class RooDataSet(AbstractObject):
         observable = [obs for obs in self.observables if obs.name == observable_name]
         assert len(observable) == 1
         observable = observable[0]
-        default_nbins = observable.n_bins
+        default_nbins = observable.nbins
         if nbins is None:
             nbins = default_nbins
         if bin_range is None:

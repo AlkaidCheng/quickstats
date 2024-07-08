@@ -39,14 +39,14 @@ def calculate_chi2(data_obs, data_exp, error_obs=None, threshold:float=3, epsilo
     chi2, chi2_last, obs_aggregate, exp_aggregate, error2_aggregate = 0., 0., 0., 0., 0.
     nbin_chi2 = 0
     bin_last = 1
-    n_bins = len(data_obs)
-    for i in range(n_bins):
+    nbins = len(data_obs)
+    for i in range(nbins):
         obs_aggregate += data_obs[i]
         exp_aggregate += data_exp[i]
         error2_aggregate += error_obs[i] ** 2
         if (obs_aggregate / np.sqrt(error2_aggregate) < threshold) or \
            (abs(obs_aggregate) < epsilon):
-            if i != (n_bins - 1):
+            if i != (nbins - 1):
                 continue
             else:
                 chi2 -= chi2_last
@@ -67,12 +67,12 @@ def calculate_chi2(data_obs, data_exp, error_obs=None, threshold:float=3, epsilo
     obs_aggregate, exp_aggregate = 0., 0.
     nbin_nll = 0
     bin_last = 0
-    for i in range(n_bins):
+    for i in range(nbins):
         obs_aggregate += data_obs[i]
         exp_aggregate += data_exp[i]
         error2_aggregate += error_obs[i] ** 2
         if (obs_aggregate < 2):
-            if i != (n_bins - 1):
+            if i != (nbins - 1):
                 continue
             else:
                 nll -= nll_last

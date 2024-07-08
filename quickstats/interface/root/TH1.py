@@ -124,32 +124,32 @@ class TH1(TObject):
         vmin, vmax = variable.getMin(), variable.getMax()
         bin_low  = TH1.find_bin_by_edge(h, vmin, tol=tol)
         bin_high = TH1.find_bin_by_edge(h, vmax, tol=tol)
-        n_bins   = bin_high - bin_low
-        return bin_low, bin_high, n_bins
+        nbins   = bin_high - bin_low
+        return bin_low, bin_high, nbins
     
     
     @staticmethod
     def rebin_to_variable(h:"ROOT.TH1", variable:"ROOT.RooRealVar", tol:float=1e-6):
-        bin_low, bin_high, n_bins = TH1.find_binnings_relative_to_variable(h, variable, tol=tol)
-        var_n_bins = variable.getBins()
-        if n_bins != var_n_bins:
+        bin_low, bin_high, nbins = TH1.find_binnings_relative_to_variable(h, variable, tol=tol)
+        var_nbins = variable.getBins()
+        if nbins != var_nbins:
             histname = h.GetName()
             varname = variable.GetName()
-            if n_bins == 0:
+            if nbins == 0:
                 raise RuntimeError(f"Input histogram `{histname}` has 0 bins in the "
                                    f"range defined by the variable `{varname}`."
                                    f"Please check compatibility between your "
                                    f"variable and the histogram range")
-            if (n_bins < var_n_bins):
+            if (nbins < var_nbins):
                 raise RuntimeError(f"input histogram `{histname}` has fewer bins "
-                                   f"({n_bins}) than the variable `{varname}` "
-                                   f"({var_n_bins})")
-            if (n_bins > var_n_bins) and (n_bins % var_n_bins != 0):
+                                   f"({nbins}) than the variable `{varname}` "
+                                   f"({var_nbins})")
+            if (nbins > var_nbins) and (nbins % var_nbins != 0):
                 raise RuntimeError(f"input histogram `{histname}` has inconsistent "
-                                   f"number of bins ({n_bins}) with the "
-                                   f"variable `{varname}` ({var_n_bins})")
+                                   f"number of bins ({nbins}) with the "
+                                   f"variable `{varname}` ({var_nbins})")
             else:
-                ratio = n_bins // var_n_bins
+                ratio = nbins // var_nbins
                 h.Rebin(ratio)
                 return ratio
         return 1
@@ -166,8 +166,8 @@ class TH1(TObject):
             raise RuntimeError("binnings of the target histogram is not a subset of the "
                                "binnings of the source histogram")
         idx_first, idx_last = int(idx_first[0]), int(idx_last[0])
-        n_bins = target.GetNbinsX()
-        for i in range(1, n_bins + 1):
+        nbins = target.GetNbinsX()
+        for i in range(1, nbins + 1):
             bin_index = idx_first + i
             bin_content = source.GetBinContent(bin_index) * weight_scale
             bin_error = source.GetBinError(bin_index) * weight_scale
@@ -177,8 +177,8 @@ class TH1(TObject):
     @staticmethod
     def apply_blind_range(h:"ROOT.TH1", blind_range:List[float]):
         assert len(blind_range) == 2
-        n_bins = h.GetNbinsX()
-        for i in range(1, n_bins + 1):
+        nbins = h.GetNbinsX()
+        for i in range(1, nbins + 1):
             bin_center = h.GetBinCenter(i)
             if (bin_center > blind_range[0]) and (bin_center < blind_range[1]):
                 h.SetBinContent(i, 0)
@@ -256,8 +256,8 @@ class TH1(TObject):
     def add_ghost_weights(h:"ROOT.TH1",
                           blind_range:Optional[List[float]]=None,
                           ghost_weight:float=1e-9):
-        n_bins = h.GetNbinsX()
-        for i in range(1, n_bins + 1):
+        nbins = h.GetNbinsX()
+        for i in range(1, nbins + 1):
             if h.GetBinContent(i) != 0:
                 continue
             bin_center = h.GetBinCenter(i)

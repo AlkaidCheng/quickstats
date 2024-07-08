@@ -19,13 +19,13 @@ class GaussianShapeSystematics(BaseSystematics):
         return self.config['shape_syst_eval_options'].get('n_toys', 100)
     
     def get_systematics_data_with_mean_IQR_estimator(self, df_nom, df_sys,
-                                                     xmin:float, xmax:float, n_bins:int,
+                                                     xmin:float, xmax:float, nbins:int,
                                                      observable:str, weight:str):
         x_nom, weight_nom = df_nom[observable].values, df_nom[weight].values
         x_sys, weight_sys = df_sys[observable].values, df_sys[weight].values
-        h_nom = TH1.from_numpy_data(x=x_nom, bins=n_bins, bin_range=(xmin, xmax),
+        h_nom = TH1.from_numpy_data(x=x_nom, bins=nbins, bin_range=(xmin, xmax),
                                     normalize=True, weights=weight_nom)
-        h_sys = TH1.from_numpy_data(x=x_sys, bins=n_bins, bin_range=(xmin, xmax),
+        h_sys = TH1.from_numpy_data(x=x_sys, bins=nbins, bin_range=(xmin, xmax),
                                     normalize=True, weights=weight_sys)
         nom_val, nom_err = h_nom.GetMean(), h_nom.GetMeanError()
         sys_val, sys_err = h_sys.GetMean(), h_sys.GetMeanError()

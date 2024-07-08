@@ -262,8 +262,7 @@ def parse_format_str_with_regex(str_list, format_str, regex_map, mode:str="searc
         result = (str_, groupdict)
         results.append(result)
     return results
-
-
+    
 def insert_breaks_preserving_words(text: str, max_width: int, indent: str) -> str:
     """
     Inserts line breaks into a string to ensure it fits within a specified width without breaking words.

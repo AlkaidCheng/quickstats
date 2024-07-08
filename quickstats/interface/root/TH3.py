@@ -44,19 +44,19 @@ class TH3(TObject):
     @staticmethod
     def GetBinContentArray(h, dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
         arr = h.GetArray()
-        n_bins_x = h.GetNbinsX()
-        n_bins_y = h.GetNbinsY()
-        n_bins_z = h.GetNbinsZ()
+        nbins_x = h.GetNbinsX()
+        nbins_y = h.GetNbinsY()
+        nbins_z = h.GetNbinsZ()
         # account for underflow and overflow bins
-        size = (n_bins_x + 2) * (n_bins_y + 2) * (n_bins_z + 2)
+        size = (nbins_x + 2) * (nbins_y + 2) * (nbins_z + 2)
         np_arr = c_array_to_np_array(arr, size=size)
-        np_arr = np_arr.reshape((n_bins_x + 2, n_bins_y + 2, n_bins_z + 2), order='F')
+        np_arr = np_arr.reshape((nbins_x + 2, nbins_y + 2, nbins_z + 2), order='F')
         x_start = 1 if not underflow_bin else 0
         y_start = x_start
         z_start = x_start
-        x_end = -1 if not overflow_bin else n_bins_x + 2
-        y_end = -1 if not overflow_bin else n_bins_y + 2
-        z_end = -1 if not overflow_bin else n_bins_z + 2
+        x_end = -1 if not overflow_bin else nbins_x + 2
+        y_end = -1 if not overflow_bin else nbins_y + 2
+        z_end = -1 if not overflow_bin else nbins_z + 2
         np_arr = np_arr[x_start:x_end, y_start:y_end, z_start:z_end]
         return np_arr
     

@@ -901,8 +901,8 @@ class EventCategorization(DataLoader):
         score_column_name = self.get_score_column_name(class_label)
         channel_metadata = self.channel_metadata[channel]
         scan_config = channel_metadata["classes"][class_label]["counting_significance"]
-        n_bins = scan_config["n_bins"]
-        bins = np.arange(0, 1, 1 / n_bins)
+        nbins = scan_config["n_bins"]
+        bins = np.arange(0, 1, 1 / nbins)
         signal_samples     = self.resolve_samples(scan_config["signal"])
         background_samples = self.resolve_samples(scan_config["background"])
         all_samples = self.resolve_samples(self.channel_config["test_samples"])
@@ -916,10 +916,10 @@ class EventCategorization(DataLoader):
             cat_weight_name = self.names["cat_weight"]
             bin_values  = group[cat_weight_name].sum().values
             bin_indices = group[cat_weight_name].sum().index.values - 1
-            all_hists[sample] = np.zeros(n_bins)
+            all_hists[sample] = np.zeros(nbins)
             all_hists[sample][bin_indices] = bin_values
-        signal_hists = np.zeros(n_bins)
-        background_hists = np.zeros(n_bins)
+        signal_hists = np.zeros(nbins)
+        background_hists = np.zeros(nbins)
         for sample in all_hists:
             if sample in signal_samples:
                 signal_hists += all_hists[sample]
@@ -932,7 +932,7 @@ class EventCategorization(DataLoader):
         }
         return hists
     
-    def scan_class_bounds(self, class_score_hist, n_bins:int, n_boundaries:int,
+    def scan_class_bounds(self, class_score_hist, nbins:int, n_boundaries:int,
                           minimum_yields:Optional[Dict]=None,
                           filter_regions:Optional[List[int]]=None) -> Dict:
         """
@@ -942,7 +942,7 @@ class EventCategorization(DataLoader):
         ----------
         class_score_hist: dictionary
             A dictionary containing the histogram values for various type of samples.
-        n_bins:
+        nbins:
             Number of bins used for constructing the score histogram.
         n_boundaries:
             Number of score boundaries to use.
@@ -954,11 +954,11 @@ class EventCategorization(DataLoader):
         all_hists = class_score_hist['all']
         signal_hists = class_score_hist['signal']
         background_hists = class_score_hist['background']
-        if (n_bins != len(signal_hists)) or (n_bins != len(background_hists)):
+        if (nbins != len(signal_hists)) or (nbins != len(background_hists)):
             raise RuntimeError("number of bins requested must match the number of bins in the class score "
                                "histograms")
         with timer() as t:
-            boundary_indices  = self.get_boundary_indices(n_bins, n_boundaries)
+            boundary_indices  = self.get_boundary_indices(nbins, n_boundaries)
             n_combinations = len(boundary_indices)
             self.stdout.info(f"Total number of boundary combinations: {n_combinations}")
             signal_yields     = self.get_region_yields(signal_hists, boundary_indices, filter_regions=filter_regions)
@@ -981,7 +981,7 @@ class EventCategorization(DataLoader):
                 return None
             combined_significances = get_combined_counting_significance(signal_yields[valid_boundaries],
                                                                         background_yields[valid_boundaries])
-            bins = np.arange(0, 1, 1 / n_bins)
+            bins = np.arange(0, 1, 1 / nbins)
             max_boundary_idx = np.argmax(combined_significances)
             max_significance = combined_significances[max_boundary_idx]
             min_boundary_idx = np.argmin(combined_significances)
@@ -1481,12 +1481,11 @@ class EventCategorization(DataLoader):
         """
         from quickstats.components import ExtendedRFile
         kwargs = {
-            "name"   : self.config["observable"]["name"],
-            "n_bins" : self.config["observable"]["n_bins"],
-            "xmin"   : self.config["observable"]["bin_range"][0],
-            "xmax"   : self.config["observable"]["bin_range"][1],
-            "column" : self.config["observable"]["name"],
-            "weight" : self.names["total_weight"]
+            "name"      : self.config["observable"]["name"],
+            "bins"      : self.config["observable"]["n_bins"],
+            "bin_range" : self.config["observable"]["bin_range"],
+            "column"    : self.config["observable"]["name"],
+            "weight"    : self.names["total_weight"]
         }
         rf = ExtendedRFile(df[[kwargs["column"], kwargs["weight"]]])
         hist = rf.get_Histo1D(**kwargs)
@@ -1839,8 +1838,8 @@ class EventCategorization(DataLoader):
         return dfs
 
     @staticmethod
-    def get_boundary_indices(n_bins:int, n_cut:int=2):
-        n = n_bins
+    def get_boundary_indices(nbins:int, n_cut:int=2):
+        n = nbins
         k = n_cut
         a = np.ones((k, n-k+1), dtype="int32")
         a[0] = np.arange(n-k+1)

@@ -116,11 +116,11 @@ def factorize_pdf(observables:"ROOT.RooArgSet", pdf:"ROOT.RooAbsPdf", constraint
         return factorized_pdf
     elif pdf_class.InheritsFrom("RooSimultaneous"):
         cat = pdf.indexCat().Clone()
-        n_bins = cat.numBins("")
+        nbins = cat.numBins("")
         factorized_pdfs = []
         new_owned = ROOT.RooArgSet()
         need_new = False
-        for i in range(n_bins):
+        for i in range(nbins):
             cat.setBin(i)
             pdf_i = pdf.getPdf(cat.getLabel())
             new_pdf = factorize_pdf(observables, pdf_i, constraints)
@@ -135,7 +135,7 @@ def factorize_pdf(observables:"ROOT.RooArgSet", pdf:"ROOT.RooAbsPdf", constraint
         factorized_pdf = pdf
         if need_new:
             factorized_pdf = ROOT.RooSimultaneous("{}_obsOnly".format(pdf.GetName()), "", pdf.indexCat())
-            for i in range(n_bins):
+            for i in range(nbins):
                 cat.setBin(i)
                 new_pdf = factorized_pdfs[i]
                 if new_pdf:
@@ -156,10 +156,10 @@ def rebuild_simultaneous_pdf(observables:"ROOT.RooArgSet", sim_pdf:"ROOT.RooSimu
     assert sim_pdf.ClassName() == "RooSimultaneous"
     constraints = ROOT.RooArgList()
     cat = sim_pdf.indexCat().Clone()
-    n_bins = cat.numBins("")
+    nbins = cat.numBins("")
     factorized_pdfs = []
     new_owned = ROOT.RooArgSet()
-    for i in range(n_bins):
+    for i in range(nbins):
         cat.setBin(i)
         pdf_i = sim_pdf.getPdf(cat.getLabel())
         if pdf_i == 0:
@@ -174,7 +174,7 @@ def rebuild_simultaneous_pdf(observables:"ROOT.RooArgSet", sim_pdf:"ROOT.RooSimu
             # this can be removed after version 6.28
             ROOT.SetOwnership(new_pdf, False)
     rebuilt_pdf = ROOT.RooSimultaneous("{}_reloaded".format(sim_pdf.GetName()), "", sim_pdf.indexCat())
-    for i in range(n_bins):
+    for i in range(nbins):
         cat.setBin(i)
         new_pdf = factorized_pdfs[i]
         if new_pdf:
@@ -207,8 +207,8 @@ def print_pdf_structure(pdf:"ROOT.RooAbsPdf", level:int=0, show_address=False, m
     class_name = pdf.ClassName()
     if class_name == "RooSimultaneous":
         cat = pdf.indexCat().Clone()
-        n_bins = cat.numBins("")
-        for i in range(n_bins):
+        nbins = cat.numBins("")
+        for i in range(nbins):
             cat.setBin(i)
             pdf_i = pdf.getPdf(cat.getLabel())
             print_pdf_structure(pdf_i, level+1, show_address=show_address, max_level=max_level)
@@ -256,8 +256,8 @@ def export_hist_data(data:ROOT.RooDataSet,
                      observable:Optional[ROOT.RooRealVar]=None,
                      bin_range:Optional[List]=None,
                      bin_error:bool=True,
-                     n_bins_data:Optional[int]=None,
-                     n_bins_pdf:Optional[int]=1000):
+                     nbins_data:Optional[int]=None,
+                     nbins_pdf:Optional[int]=1000):
 
     if observable is None:
         if data.get().size() > 1:
@@ -268,14 +268,14 @@ def export_hist_data(data:ROOT.RooDataSet,
         bin_range = observable.getRange()
         bin_range = [bin_range.first, bin_range.second]
 
-    if n_bins_data is None:
-        n_bins_data = observable.getBins()
+    if nbins_data is None:
+        nbins_data = observable.getBins()
         
-    if n_bins_pdf is None:
-        n_bins_pdf = n_bins_data        
+    if nbins_pdf is None:
+        nbins_pdf = nbins_data        
         
-    binning_data = ROOT.RooFit.Binning(n_bins_data, bin_range[0], bin_range[1])
-    binning_pdf  = ROOT.RooFit.Binning(n_bins_pdf, bin_range[0], bin_range[1])
+    binning_data = ROOT.RooFit.Binning(nbins_data, bin_range[0], bin_range[1])
+    binning_pdf  = ROOT.RooFit.Binning(nbins_pdf, bin_range[0], bin_range[1])
 
     from quickstats.interface.root import RooAbsData
     h_data = RooAbsData.create_histogram(data, uuid.uuid4().hex, observable, binning_data)
@@ -313,7 +313,7 @@ def export_hist_data(data:ROOT.RooDataSet,
             
         hist_data['pdf'] = {
             'x': h_pdf.bin_center,
-            'y': h_pdf.bin_content * norm_data / norm_pdf1 * (n_bins_pdf / n_bins_data)
+            'y': h_pdf.bin_content * norm_data / norm_pdf1 * (nbins_pdf / nbins_data)
         }
         hist_data['pdf_data_binning'] = {
             'x': h_pdf_data_binning.bin_center,

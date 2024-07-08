@@ -504,7 +504,7 @@ class XMLWSBuilder(XMLWSBase):
         data_config = cat_config['dataset']
         obs_min = obs.getMin()
         obs_max = obs.getMax()
-        n_bins = obs.getBins()
+        nbins = obs.getBins()
         do_blind = self.core_config['do_blind']
         if do_blind:
             blind_range = cat_config['dataset']['blind_range']
@@ -519,7 +519,7 @@ class XMLWSBuilder(XMLWSBase):
         
         dataset = ROOT.RooDataSet(data_name, data_name, obs_plus_weight,
                                   ROOT.RooFit.WeightVar(weight_var))
-        datahist = ROOT.TH1D(category_name, category_name, n_bins, obs_min, obs_max)
+        datahist = ROOT.TH1D(category_name, category_name, nbins, obs_min, obs_max)
         datahist.Sumw2()
         
         is_counting = cat_config['category_type'] == DATA_SOURCE_COUNTING

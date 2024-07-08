@@ -1043,7 +1043,7 @@ class ExtendedMinimizer(AbstractObject):
         
         return err
     
-    def create_profile(self, var:"ROOT.RooRealVar", lo:float, hi:float, n_bins:int):
+    def create_profile(self, var:"ROOT.RooRealVar", lo:float, hi:float, nbins:int):
         map_poi2nll = {}
         
         ROOT.Math.MinimizerOptions.SetDefaultPrintLevel(-1)
@@ -1068,8 +1068,8 @@ class ExtendedMinimizer(AbstractObject):
         self.scan_options.update(buffer_scan_options)
         
         # perform the scan
-        delta_x = (hi - lo)/n_bins
-        for i in range(n_bins):
+        delta_x = (hi - lo) / nbins
+        for i in range(nbins):
             variables.__assign__(snapshot)
             var.setVal(lo + i * delta_x)
             var.setConstant(1)
@@ -1091,7 +1091,7 @@ class ExtendedMinimizer(AbstractObject):
     
     def prepare_profile(self, map_poi2nll:Dict):
         x, y = [], []
-        n_bins = len(map_poi2nll) - 1
+        nbins = len(map_poi2nll) - 1
         
         xlo = float('inf') 
         xhi = float('-inf') 
@@ -1141,7 +1141,7 @@ class ExtendedMinimizer(AbstractObject):
         # Make smooth interpolated graph for every folder in poi range, find minimum nll
         x_interpolated_coarse, y_interpolated_coarse = [], []
         
-        stepsize_coarse = abs(xhi - xlo) / n_bins
+        stepsize_coarse = abs(xhi - xlo) / nbins
         tmpX = xlo
         while (tmpX <= xhi):
             tmpY = g.Eval(tmpX, 0)
@@ -1158,7 +1158,7 @@ class ExtendedMinimizer(AbstractObject):
         
         x_interpolated, y_interpolated = [], []
         two_step_interpolation = False
-        stepsize = abs(xhi - xlo) / (10*n_bins)
+        stepsize = abs(xhi - xlo) / (10 * nbins)
         while (tmpX <= xhi):
             tmpY = 0.0
             if two_step_interpolation:

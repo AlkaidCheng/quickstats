@@ -32,7 +32,7 @@ class RooRealVar:
             self.name   = None
             self.title  = None
             self.value  = None
-            self.n_bins = None
+            self.nbins = None
             self.unit   = None
             self.range  = None
             self.named_ranges = None
@@ -46,7 +46,7 @@ class RooRealVar:
             self.value = obj.get("value", None)
             self.range = obj.get("range", None)
             self.named_ranges = obj.get("named_ranges", None)
-            self.n_bins = obj.get("n_bins", None)
+            self.nbins = obj.get("nbins", None)
             self.unit = obj.get("unit", None)
         elif isinstance(obj, RooRealVar):
             self.__dict__ = copy.deepcopy(obj.__dict__)
@@ -57,7 +57,7 @@ class RooRealVar:
             self.name   = str(obj.GetName())
             self.title  = str(obj.getTitle())
             self.value  = obj.getVal()
-            self.n_bins = obj.getBins()
+            self.nbins = obj.getBins()
             self.unit   = obj.getUnit()
             _range = obj.getRange()
             self.range = [_range[0], _range[1]]
@@ -92,7 +92,7 @@ class RooRealVar:
                value:Optional[float]=None,
                range:Optional[List[float]]=None,
                named_ranges:Optional[Dict[str, List[float]]]=None,
-               n_bins:Optional[int]=None, unit:Optional[str]=None):
+               nbins:Optional[int]=None, unit:Optional[str]=None):
         instance = cls()
         kwargs = {
                     "name" : name,
@@ -100,7 +100,7 @@ class RooRealVar:
                    "value" : value,
                    "range" : range,
             "named_ranges" : named_ranges,
-                  "n_bins" : n_bins,
+                  "nbins"  : nbins,
                     "unit" : unit
         }
         instance.parse(kwargs)
@@ -133,8 +133,8 @@ class RooRealVar:
             for name, _range in self.named_ranges.items():
                 variable.setRange(name, _range[0], _range[1])            
         
-        if self.n_bins is not None:
-            variable.setBins(self.n_bins)
+        if self.nbins is not None:
+            variable.setBins(self.nbins)
             
         if self.unit is not None:
             variable.setUnit(self.unit)

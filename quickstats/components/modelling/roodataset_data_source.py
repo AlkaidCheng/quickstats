@@ -1,4 +1,5 @@
 from typing import Optional, Union, List, Dict
+
 import numpy as np
 
 from quickstats.concepts import Binning
@@ -45,12 +46,17 @@ class RooDataSetDataSource(DataSource):
         else:
             weight_name = None
         self.set_names(observable_name, weight_name)
+        if self.default_binning is not None:
+            bin_low, bin_high = self.default_binning.bin_range
+            nbins = self.default_binning.nbins
+            observable.setBins(nbins)
         self.data = dataset
 
-    def to_dataset(self) -> "rOOT.RooDataSet":
+    def as_dataset(self, name:Optional[str]=None,
+                   title:Optional[str]=None) -> "ROOT.RooDataSet":
         return self.data
 
-    def to_histogram(self, name:Optional[str]=None,
+    def as_histogram(self, name:Optional[str]=None,
                      title:Optional[str]=None,
                      binning: Optional[Binning]=None) -> "ROOT.TH1":
         import ROOT
@@ -66,5 +72,5 @@ class RooDataSetDataSource(DataSource):
                                               rbinning)
         return histogram
 
-    def to_arrays(self) -> np.ndarray:
+    def as_arrays(self) -> np.ndarray:
         return self.data.to_numpy()

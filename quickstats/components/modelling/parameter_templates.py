@@ -4,8 +4,8 @@ import ROOT
 
 from .data_source import DataSource
 
-def template_Gaussian(data_source: DataSource) -> Dict[strm ROOT.RooRealVar]:
-    hist : "ROOT.TH1" = data_source.create_histogram()
+def template_Gaussian(data_source: DataSource) -> Dict[str, ROOT.RooRealVar]:
+    hist : "ROOT.TH1" = data_source.as_histogram()
     # evaluate shape properties
     hist_max             = hist.GetMaximum()
     hist_bin_pos_max     = hist.GetMaximumBin()
@@ -21,8 +21,8 @@ def template_Gaussian(data_source: DataSource) -> Dict[strm ROOT.RooRealVar]:
     }
     return parameters
 
-def template_DSCB(data_source: DataSource) -> Dict[strm ROOT.RooRealVar]:
-    hist : "ROOT.TH1" = data_source.create_histogram()
+def template_DSCB(data_source: DataSource) -> Dict[str, ROOT.RooRealVar]:
+    hist : "ROOT.TH1" = data_source.as_histogram()
     # evaluate shape properties
     hist_max             = hist.GetMaximum()
     hist_bin_pos_max     = hist.GetMaximumBin()
@@ -42,8 +42,8 @@ def template_DSCB(data_source: DataSource) -> Dict[strm ROOT.RooRealVar]:
     }
     return parameters
 
-def template_Bukin(data_source: DataSource) -> Dict[strm ROOT.RooRealVar]:
-    hist : "ROOT.TH1" = data_source.create_histogram()
+def template_Bukin(data_source: DataSource) -> Dict[str, ROOT.RooRealVar]:
+    hist : "ROOT.TH1" = data_source.as_histogram()
     # evaluate shape properties
     hist_max             = hist.GetMaximum()
     hist_bin_pos_max     = hist.GetMaximumBin()
@@ -61,7 +61,7 @@ def template_Bukin(data_source: DataSource) -> Dict[strm ROOT.RooRealVar]:
     }
     return parameters
 
-def template_ExpGaussExp(data_source: Optional[DataSource]=None) -> Dict[strm ROOT.RooRealVar]:
+def template_ExpGaussExp(data_source: Optional[DataSource]=None) -> Dict[str, ROOT.RooRealVar]:
     parameters = {
         "EGE_mean"  : ROOT.RooRealVar("EGE_mean", "mean of EGE", 125., 123., 127.),
         "EGE_sigma" : ROOT.RooRealVar("EGE_sigma", "sigma of EGE", 2.5, 0.5, 8.0),
@@ -70,7 +70,7 @@ def template_ExpGaussExp(data_source: Optional[DataSource]=None) -> Dict[strm RO
     }
     return parameters
 
-def template_Exp(data_source: Optional[DataSource]=None) -> Dict[strm ROOT.RooRealVar]:
+def template_Exp(data_source: Optional[DataSource]=None) -> Dict[str, ROOT.RooRealVar]:
     parameters = {
         "Exp_c": ROOT.RooRealVar("Exp_c", "Exp_c", 1, -10, 10)
     }
@@ -92,5 +92,5 @@ template_maps = {
 
 def get_param_templates(model:str):
     if model not in template_maps:
-        raise RuntimeError(f'No default parameter templates found for the model "{model}".)
+        raise RuntimeError(f'No default parameter templates found for the model "{model}".')
     return template_maps[model]

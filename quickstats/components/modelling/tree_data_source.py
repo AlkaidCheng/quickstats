@@ -1,5 +1,7 @@
 from typing import Optional, Union, List, Dict
 
+import numpy as np
+
 from quickstats.concepts import Binning
 from .data_source import DataSource
 
@@ -34,7 +36,6 @@ class TreeDataSource(DataSource):
                          observable_name=observable_name,
                          weight_name=weight_name,
                          verbosity=verbosity)
-        self._validate()
 
     @classmethod
     def from_files(cls, filenames:Union[str, List[str], Dict[str, str]],
@@ -49,7 +50,7 @@ class TreeDataSource(DataSource):
         return cls(tree, observable_name=observable_name, weight_name=weight_name,
                    binning=binning, verbosity=verbosity)
 
-    def set_data(self, tree:Union["ROOT.TTree", "ROOT.TChain"]):
+    def set_data(self, tree:Union["ROOT.TTree", "ROOT.TChain"]) -> None:
         import ROOT
         from quickstats.interface.root import TChain, TTree
         if isinstance(tree, ROOT.TChain):
@@ -59,7 +60,7 @@ class TreeDataSource(DataSource):
         else:
             raise TypeError('`tree` must be an instance of ROOT.TTree.')
 
-    def set_binning(self, binning: Optional[Binning]=None):
+    def set_binning(self, binning: Optional[Binning]=None) -> None:
         if binning is None:
             bins = 10
             bin_range = (0, 0)
@@ -67,21 +68,27 @@ class TreeDataSource(DataSource):
             binning = Binning(bins=bins, bin_range=bin_range)
         super().set_binning(binning)
 
-    def _validate(self):
+    def set_names(self, observable_name: str,
+                  weight_name: Optional[str]=None) -> None:
         columns = self.data.get_column_names()
-        if self.observable_name not in columns:
-            raise ValueError(f'Input tree does not contain a branch named "{self.observable_name}".')
-        if (self.weight_name is not None) and (self.weight_name not in columns):
-            raise ValueError(f'Input tree does not contain a branch named "{self.weight_name}".')
+        if observable_name not in columns:
+            raise ValueError(f'Input tree does not contain a branch named "{observable_name}".')
+        if (weight_name is not None) and (weight_name not in columns):
+            raise ValueError(f'Input tree does not contain a branch named "{weight_name}".')
+        super().set_names(observable_name, weight_name)
 
-    def to_dataset(self):
+    def as_dataset(self, name:Optional[str]=None,
+                   title:Optional[str]=None) -> "ROOT.RooDataSet":
+        name = name or self.get_default_dataset_name()
+        title = title or name
         observable = self.get_observable()
-        dataset = self.data.get_dataset(observable=observable, weight=self.weight_name)
+        dataset = self.data.get_dataset(observable=observable, weight=self.weight_name,
+                                        name=name, title=title)
         return dataset
 
-    def to_histogram(self, name:Optional[str]=None,
+    def as_histogram(self, name:Optional[str]=None,
                      title:Optional[str]=None,
-                     binning: Optional[Binning]=None):
+                     binning: Optional[Binning]=None) -> "ROOT.TH1":
         from quickstats.utils.root_utils import delete_object
         binning = binning or self.default_binning
         name = name or self.get_default_histogram_name()
@@ -95,7 +102,7 @@ class TreeDataSource(DataSource):
                                           title=title)
         return histogram
 
-    def to_arrays(self):
+    def as_arrays(self) -> Dict[str, np.ndarray]:
         import ROOT
         rdf = ROOT.RDataFrame(self.data.obj)
         columns = [self.observable_name]

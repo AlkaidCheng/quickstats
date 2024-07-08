@@ -1,4 +1,4 @@
-from typing import Optional, Union
+from typing import Optional, Union, Dict
 
 import numpy as np
 
@@ -39,6 +39,8 @@ class ArrayDataSource(DataSource):
                          verbosity=verbosity)
 
     def set_data(self, data: np.ndarray, weights: Optional[np.ndarray]=None) -> None:
+        if not isinstance(data, np.ndarray):
+            raise TypeError('`data` must be an instance of np.ndarray.')
         data = np.array(data)
         if weights is None:
             weights = np.ones(data.shape)
@@ -56,20 +58,24 @@ class ArrayDataSource(DataSource):
             binning = Binning(bins=bins, bin_range=bin_range)
         super().set_binning(binning)
 
-    def to_dataset(self) -> "ROOT.RooDataDet":
+    def as_dataset(self, name:Optional[str]=None,
+                   title:Optional[str]=None) -> "ROOT.RooDataSet":
         import ROOT
         from quickstats.interface.root import RooRealVar, RooDataSet
-        arrays = self.to_arrays()
+        arrays = self.as_arrays()
         variables = ROOT.RooArgSet()
-        observable = self.get_obervable()
+        observable = self.get_observable()
         variables.add(observable)
         weight_var = RooRealVar.create(self.weight_name, value=1).new()
         variables.add(weight_var)
+        name = name or self.get_default_dataset_name()
+        title = title or name        
         dataset = RooDataSet.from_numpy(arrays, variables,
-                                        weight_name=self.weight_name)
+                                        weight_name=self.weight_name,
+                                        name=name, title=title)
         return dataset
         
-    def to_histogram(self, name:Optional[str]=None,
+    def as_histogram(self, name:Optional[str]=None,
                      title:Optional[str]=None,
                      binning: Optional[Binning]=None) -> "ROOT.TH1":
         from quickstats.interface.root import TH1
@@ -85,7 +91,7 @@ class ArrayDataSource(DataSource):
         histogram = py_hist.to_ROOT(name=name, title=title)
         return histogram
 
-    def to_arrays(self):
+    def as_arrays(self) -> Dict[str, np.ndarray]:
         arrays = {
             self.observable_name: self.data,
             self.weight_name: self.weights

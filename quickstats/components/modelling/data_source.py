@@ -52,20 +52,24 @@ class DataSource(AbstractObject):
         if (bin_range[0] == 0) and (bin_range[1] == 0):
             observable = RooRealVar.create(self.observable_name,
                                            value=0,
-                                           n_bins=nbins).new()
+                                           nbins=nbins).new()
         else:
             observable = RooRealVar.create(self.observable_name,
                                            range=bin_range,
-                                           n_bins=nbins).new()
+                                           nbins=nbins).new()
         return observable
 
     def get_default_histogram_name(self) -> str:
         return f'hist_{self.observable_name}'
 
-    def to_dataset(self) -> "ROOT.RooDataSet":
+    def get_default_dataset_name(self) -> str:
+        return f'dataset_{self.observable_name}'
+
+    def as_dataset(self, name:Optional[str]=None,
+                   title:Optional[str]=None) -> "ROOT.RooDataSet":
         raise NotImplementedError
 
-    def to_histogram(self, name:Optional[str]=None,
+    def as_histogram(self, name:Optional[str]=None,
                      title:Optional[str]=None,
                      binning: Optional[Binning]=None) -> "ROOT.TH1":
         raise NotImplementedError
@@ -74,11 +78,11 @@ class DataSource(AbstractObject):
     def context_histogram(self, name:Optional[str]=None,
                           title:Optional[str]=None,
                           binning: Optional[Binning]=None) -> "ROOT.TH1":
-        histogram = self.to_histogram(name=name, title=title, binning=binning)
+        histogram = self.as_histogram(name=name, title=title, binning=binning)
         try:
             yield histogram
         finally:
             histogram.Delete()
             
-    def to_arrays(self) -> Dict[str, np.ndarray]:
+    def as_arrays(self) -> Dict[str, np.ndarray]:
         raise NotImplementedError

@@ -1,8 +1,6 @@
 from typing import List, Optional, Dict, Any
 
-import ROOT
-
-from quickstats import AbstractObject, semistaticmethod
+from quickstats import AbstractObject, semistaticmethod, cached_import
 from quickstats.core.typing import ArrayLike
 
 class PdfFitTool(AbstractObject):
@@ -21,7 +19,7 @@ class PdfFitTool(AbstractObject):
         return (status == 0) and (cov_qual in [-1, 3])
     
     @staticmethod
-    def _set_pdf_param_values(pdf:ROOT.RooAbsPdf, observable:ROOT.RooRealVar, param_values:Dict) -> None:
+    def _set_pdf_param_values(pdf:"ROOT.RooAbsPdf", observable:"ROOT.RooRealVar", param_values:Dict) -> None:
         params = pdf.getParameters(observable)
         for param in params:
             param_name = param.GetName()
@@ -33,6 +31,7 @@ class PdfFitTool(AbstractObject):
     @semistaticmethod
     def _get_fit_stats(self, model:"ROOT.RooAbsPdf", data:"ROOT.RooAbsData",
                        nbins:Optional[int]=None, n_float_params:int=0) -> Dict[str, Any]:
+        ROOT = cached_import("ROOT")
         observable = self.get_observable(data)
         if nbins is None:
             nbins = observable.numBins()
@@ -89,7 +88,7 @@ class PdfFitTool(AbstractObject):
     def mle_fit(self, minos:bool=False, hesse:bool=True, sumw2:bool=True, asymptotic:bool=False,
                 fit_range:Optional[ArrayLike]=None, strategy:int=1, min_fit:int=2, max_fit:int=3,
                 range_expand_rate:Optional[int]=None, print_level:int=-1, nbins:Optional[int]=None):
-        
+        ROOT = cached_import("ROOT")
         observable = self.get_observable(self.data)
         tmp_range = (observable.getMin(), observable.getMax())
         if fit_range is not None:

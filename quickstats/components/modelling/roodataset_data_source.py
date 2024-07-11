@@ -2,6 +2,7 @@ from typing import Optional, Union, List, Dict
 
 import numpy as np
 
+from quickstats import cached_import
 from quickstats.concepts import Binning
 from .data_source import DataSource
 
@@ -30,7 +31,7 @@ class RooDataSetDataSource(DataSource):
         return self.data.get().first()
 
     def set_data(self, dataset: "ROOT.RooDatSet") -> None:
-        import ROOT
+        ROOT = cached_import("ROOT")
         if not isinstance(dataset, ROOT.RooDataSet):
             raise TypeErrror(f'`dataset` must be an instance of ROOT.RooDataSet.')
         observable = dataset.get().first()
@@ -59,7 +60,7 @@ class RooDataSetDataSource(DataSource):
     def as_histogram(self, name:Optional[str]=None,
                      title:Optional[str]=None,
                      binning: Optional[Binning]=None) -> "ROOT.TH1":
-        import ROOT
+        ROOT = cached_import("ROOT")
         binning = binning or self.default_binning
         name = name or self.get_default_histogram_name()
         title = title or name

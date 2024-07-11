@@ -7,9 +7,7 @@ import uuid
 
 import numpy as np
 
-import ROOT
-
-from quickstats import semistaticmethod, timer
+from quickstats import semistaticmethod, timer, cached_import
 from quickstats.concepts import Binning
 from quickstats.components import ROOTObject
 from quickstats.components.modelling import PdfFitTool
@@ -175,7 +173,7 @@ class DataModelling(ROOTObject):
         """
         if isinstance(source, Callable):
             return source
-            
+        ROOT = cached_import("ROOT")
         pdf_name = self._PDF_MAP_.get(source, source)
         if hasattr(ROOT, pdf_name):
             return getattr(ROOT, pdf_name)
@@ -214,8 +212,9 @@ class DataModelling(ROOTObject):
         binning = Binning(bins=nbins, bin_range=bin_range)
         return binning
 
-    def create_data_source(self, data: Union[np.ndarray, ROOT.RooDataSet, ROOT.TTree, DataSource],
+    def create_data_source(self, data: Union[np.ndarray, "ROOT.RooDataSet", "ROOT.TTree", "DataSource"],
                            weights: Optional[np.ndarray]=None):
+        ROOT = cached_import("ROOT")
         binning = self.get_default_binning()
         if isinstance(data, DataSource):
             if data.default_binning is None:
@@ -260,7 +259,7 @@ class DataModelling(ROOTObject):
         model_pdf = self.model_class(model_name, model_name, *parameters)
         return model_pdf
         
-    def fit(self, data: Union[np.ndarray, ROOT.RooDataSet, ROOT.TTree, DataSource],
+    def fit(self, data: Union[np.ndarray, "ROOT.RooDataSet", "ROOT.TTree", DataSource],
             weights: Optional[np.ndarray]=None):
         with timer() as t:
             data_source = self.create_data_source(data, weights=weights)
@@ -342,7 +341,7 @@ class DataModelling(ROOTObject):
             summary_text += "\n"
         return summary_text
 
-    def create_plot(self, data: Union[np.ndarray, ROOT.RooDataSet, ROOT.TTree, DataSource],
+    def create_plot(self, data: Union[np.ndarray, "ROOT.RooDataSet", "ROOT.TTree", DataSource],
                     weights: Optional[np.ndarray]=None,
                     saveas:Optional[str]=None):
         if not self.result:

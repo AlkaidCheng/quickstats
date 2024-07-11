@@ -62,11 +62,25 @@ def compile_macro(name:str, opt:str="kfOc"):
     #status = ROOT.gROOT.LoadMacro('{}++'.format(macros_path))
     return status
 
-def load_macro(name:str):
-    ROOT = cached_import("ROOT")
+def load_library(name:str):
     import cppyy
     if name in dir(cppyy.gbl):
         return None
+    macros_dir = os.path.join(quickstats.macro_path, name)
+    macros_path = os.path.join(macros_dir, name + '_cxx')
+    if os.path.exists(macros_path + '.so'):
+        try:
+            cppyy.load_library(macros_path)
+            return None
+        except RuntimeError:
+            return load_macro(name)
+    return load_macro(name)
+        
+def load_macro(name:str):
+    import cppyy
+    if name in dir(cppyy.gbl):
+        return None
+    ROOT = cached_import("ROOT")
     auto_load = ROOT.gInterpreter.AutoLoad(name)
     # already loaded by quickstats / third-party
     if auto_load == 1:

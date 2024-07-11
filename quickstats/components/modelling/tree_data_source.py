@@ -2,6 +2,7 @@ from typing import Optional, Union, List, Dict
 
 import numpy as np
 
+from quickstats import cached_import
 from quickstats.concepts import Binning
 from .data_source import DataSource
 
@@ -51,7 +52,7 @@ class TreeDataSource(DataSource):
                    binning=binning, verbosity=verbosity)
 
     def set_data(self, tree:Union["ROOT.TTree", "ROOT.TChain"]) -> None:
-        import ROOT
+        ROOT = cached_import("ROOT")
         from quickstats.interface.root import TChain, TTree
         if isinstance(tree, ROOT.TChain):
             self.data = TChain(tree)
@@ -103,7 +104,7 @@ class TreeDataSource(DataSource):
         return histogram
 
     def as_arrays(self) -> Dict[str, np.ndarray]:
-        import ROOT
+        ROOT = cached_import("ROOT")
         rdf = ROOT.RDataFrame(self.data.obj)
         columns = [self.observable_name]
         if self.weight_name is not None:

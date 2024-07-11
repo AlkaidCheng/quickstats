@@ -188,16 +188,16 @@ def remove_macro(name:str, remove_files:bool=True, force:bool=False):
 
 def load_corelib():
     if not quickstats.corelib_loaded:
-        from quickstats.utils.root_utils import load_macro
-        load_macro("QuickStatsCore")
+        from quickstats.utils.root_utils import load_library
+        load_library("QuickStatsCore")
         quickstats.corelib_loaded = True
         
 def load_extensions():
     extensions = get_workspace_extensions()
     extensions.extend(["QuickStatsCore", "AsymptoticCLsTool"])
-    from quickstats.utils.root_utils import load_macro
+    from quickstats.utils.root_utils import load_library
     for extension in extensions:
-        load_macro(extension)
+        load_library(extension)
         
 def load_processor_methods():
     from quickstats.components.processors.builtin_methods import BUILTIN_METHODS

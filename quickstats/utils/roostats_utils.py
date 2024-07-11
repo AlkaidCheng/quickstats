@@ -5,10 +5,7 @@ import ctypes
 import cppyy
 from cppyy.gbl.std import vector
 
-import ROOT
-import ROOT.RooStats as RS
-
-from quickstats import DescriptiveEnum
+from quickstats import DescriptiveEnum, cached_import
 
 class PriorPdfType(DescriptiveEnum):
     NONE     = (0, "No prior")
@@ -16,22 +13,23 @@ class PriorPdfType(DescriptiveEnum):
     UNIFORM  = (2, "Uniform prior")
     INV_SQRT = (3, "Reciprocal of square root of POI")
 
-def get_null_distribution(htr:ROOT.RooStats.HypoTestResult)->np.ndarray:
+def get_null_distribution(htr:"ROOT.RooStats.HypoTestResult")->np.ndarray:
     return np.array(htr.GetNullDistribution().GetSamplingDistribution().data())
 
-def get_alt_distribution(htr:ROOT.RooStats.HypoTestResult)->np.ndarray:
+def get_alt_distribution(htr:"ROOT.RooStats.HypoTestResult")->np.ndarray:
     return np.array(htr.GetAltDistribution().GetSamplingDistribution().data())
 
-def get_merged_null_distribution(htr_list:List[ROOT.RooStats.HypoTestResult])->np.ndarray:
+def get_merged_null_distribution(htr_list:List["ROOT.RooStats.HypoTestResult"])->np.ndarray:
     return np.sort(np.concatenate(tuple([get_null_distribution(htr) for htr in htr_list])))
 
-def get_merged_alt_distribution(htr_list:List[ROOT.RooStats.HypoTestResult])->np.ndarray:
+def get_merged_alt_distribution(htr_list:List["ROOT.RooStats.HypoTestResult"])->np.ndarray:
     return np.sort(np.concatenate(tuple([get_alt_distribution(htr) for htr in htr_list])))
 
-def process_hypotest_results(htr_list:List[RS.HypoTestResult],
+def process_hypotest_results(htr_list:List["ROOT.RooStats.HypoTestResult"],
                              remove_unconverged_toys:bool=True, 
                              use_qmu:bool=False,
                              do_invert:bool=True):
+    ROOT = cached_import("ROOT")
     if not isinstance(htr_list, list):
         htr_list = [htr_list]
     teststat_list = [htr.GetTestStatisticData() for htr in htr_list]
@@ -53,8 +51,8 @@ def process_hypotest_results(htr_list:List[RS.HypoTestResult],
         teststat  *= 2
     null_dist_vec = vector['double'](null_dist)
     alt_dist_vec  = vector['double'](alt_dist)
-    null_sampling_dist = RS.SamplingDistribution("null_dist", "", null_dist_vec)
-    alt_sampling_dist  = RS.SamplingDistribution("alt_dist", "", alt_dist_vec)
+    null_sampling_dist = ROOT.RooStats.SamplingDistribution("null_dist", "", null_dist_vec)
+    alt_sampling_dist  = ROOT.RooStats.SamplingDistribution("alt_dist", "", alt_dist_vec)
     new_htr = htr_list[0].Clone()
     new_htr.SetNullDistribution(null_sampling_dist)
     new_htr.SetAltDistribution(alt_sampling_dist)
@@ -63,15 +61,18 @@ def process_hypotest_results(htr_list:List[RS.HypoTestResult],
         new_htr.SetBackgroundAsAlt()
     return new_htr
 
-def merge_toy_results(results:List[Union[RS.HypoTestInverterResult,
-                      RS.HypoTestResult]],
-                      poi:Optional[ROOT.RooRealVar]=None,
-                      interpolation_method:int=RS.HypoTestInverterResult.kLinear,
+def merge_toy_results(results:List[Union["ROOT.RooStats.HypoTestInverterResult",
+                      "ROOT.RooStats.HypoTestResult"]],
+                      poi:Optional["ROOT.RooRealVar"]=None,
+                      interpolation_method:Optional[int]=None,
                       remove_mu_with_failed_teststat:bool=True,
                       remove_unconverged_toys:bool=True, 
                       use_qmu:bool=True,
                       do_invert:bool=True,
                       silent:bool=False):
+    ROOT = cached_import("ROOT")
+    if interpolation_method is None:
+        interpolation_method = ROOT.RooStats.HypoTestInverterResult.kLinear
     hypotest_inverter_results = [r for r in results if r.ClassName() == 'RooStats::HypoTestInverterResult']
     hypotest_results          = [r for r in results if r.ClassName() == 'RooStats::HypoTestResult']
 
@@ -89,14 +90,14 @@ def merge_toy_results(results:List[Union[RS.HypoTestInverterResult,
             print("WARNING: POI information not given. New POI variable will be constructed "
                   " using name inferred from toy result (\"{}\"={}[{}, {}]).".format(
                       poi_name, poi.getVal(), poi.getRange()[0], poi.getRange()[1]))
-    merged_result = RS.HypoTestInverterResult("merged_result", poi, 0.95)
+    merged_result = ROOT.RooStats.HypoTestInverterResult("merged_result", poi, 0.95)
     merged_result.SetConfidenceLevel(0.95)
     merged_result.UseCLs()
     merged_result.SetInterpolationOption(interpolation_method)
     if not silent:
-        if interpolation_method == RS.HypoTestInverterResult.kLinear:
+        if interpolation_method == ROOT.RooStats.HypoTestInverterResult.kLinear:
             interpolation_str = "Linear"
-        elif interpolation_method == RS.HypoTestInverterResult.kSpline:
+        elif interpolation_method == ROOT.RooStats.HypoTestInverterResult.kSpline:
             interpolation_str = "Spline"        
         print("INFO: Constructing HypoTestInverterResult with the following settings")
         print("                  CL: 0.95")
@@ -137,6 +138,7 @@ def merge_toy_results(results:List[Union[RS.HypoTestInverterResult,
     return merged_result
 
 def get_array_quantiles_deprecated(array):
+    ROOT = cached_import("ROOT")
     import cppyy.ll
     q = cppyy.ll.array_new['double'](7)
     p = cppyy.ll.array_new['double'](7)
@@ -159,6 +161,7 @@ def get_array_quantiles_deprecated(array):
     return quantiles
 
 def get_array_quantiles(array):
+    ROOT = cached_import("ROOT")
     q = [ROOT.Math.normal_cdf(-2), ROOT.Math.normal_cdf(-1), 0.5, ROOT.Math.normal_cdf(1), ROOT.Math.normal_cdf(2)]
     quantiles = np.quantile(array, q)
     quantiles_dict = {
@@ -172,6 +175,7 @@ def get_array_quantiles(array):
 
 
 def get_hypotest_data(htr):
+    ROOT = cached_import("ROOT")
     data = {}
     data['null'] = {
         'dist': htr.GetNullDistribution()
@@ -228,6 +232,7 @@ def set_prior_pdf(ws: "ROOT.RooWorkspace",
                   pois: "ROOT.RooArgSet",
                   prior_type:Optional[Union[PriorPdfType, str]]="flat",
                   prior_name:str="prior_pdf"):
+    ROOT = cached_import("ROOT")
     if prior_type is None:
         return
     try:

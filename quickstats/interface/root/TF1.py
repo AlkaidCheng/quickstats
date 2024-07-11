@@ -3,6 +3,7 @@ import uuid
 import array
 import numpy as np
 
+from quickstats import cached_import
 from quickstats.interface.root import TObject, TArrayData
 from quickstats.interface.root import load_macro
 from quickstats.interface.cppyy.vectorize import as_np_array, vector_to_pointer
@@ -14,7 +15,7 @@ class TF1(TObject):
         
     def GenerateRandomArray(self, size:int, xmin:Optional[float]=None, xmax:Optional[float]=None,
                             fmt:str="pointer"):
-        import ROOT
+        ROOT = cached_import("ROOT")
         if (xmin is None) and (xmax is None):
             rand_arr = ROOT.TF1Utils.GetRandomArray(self.f, size)
         else:

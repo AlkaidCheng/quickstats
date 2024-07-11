@@ -5,9 +5,7 @@ import json
 
 import numpy as np
 
-import ROOT
-
-from quickstats import semistaticmethod, cls_method_timer
+from quickstats import semistaticmethod, cls_method_timer, cached_import
 from quickstats.components import AnalysisObject
 from quickstats.utils.root_utils import load_macro
 from quickstats.maths.numerics import pretty_value
@@ -44,7 +42,7 @@ class AsymptoticCLs(AnalysisObject):
             do_tilde: bound mu at zero if true and do the \tilde{q}_{mu} asymptotics
             use_predictive_fit: experimental, extrapolate best fit nuisance parameters based on previous fit results
         """
-
+        ROOT = cached_import("ROOT")
         config = {
             'filename': filename,
             'data_name': data_name,
@@ -111,6 +109,7 @@ class AsymptoticCLs(AnalysisObject):
 
     @semistaticmethod
     def load_extension(self):
+        ROOT = cached_import("ROOT")
         try:
             if not hasattr(ROOT, 'AsymptoticCLsTool'):
                 result = load_macro('AsymptoticCLsTool')
@@ -389,6 +388,7 @@ class AsymptoticCLs(AnalysisObject):
     
     @staticmethod
     def get_approx_limits(median_limit:float, target_cls:float=0.05):
+        ROOT = cached_import("ROOT")
         limits = {}
         # 3.84 = value of delta chi^2 (qmu) corresponding to a coverage probability 1 − alpha = 0.95 in the large data sample limit
         sigma = median_limit/math.sqrt(3.84)
@@ -423,6 +423,7 @@ class AsymptoticCLs(AnalysisObject):
         self.dataset_maps[dataset] = nll
 
     def evaluate_limit_band(self, n:int, med_limit:float):
+        ROOT = cached_import("ROOT")
         init_target_cls = self.LimitTool.getTargetCLs()
         self.LimitTool.setTargetCLs(2*(1 - ROOT.Math.gaussian_cdf(abs(n))))
         if n < 0:

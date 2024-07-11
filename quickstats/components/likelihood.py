@@ -3,9 +3,8 @@ import math
 import time
 
 import numpy as np
-import ROOT
 
-from quickstats import DescriptiveEnum
+from quickstats import DescriptiveEnum, cached_import
 from quickstats.maths.numerics import pretty_value
 from quickstats.components.basics import WSArgument
 from quickstats.components import AnalysisObject
@@ -40,6 +39,7 @@ class Likelihood(AnalysisObject):
     
     @staticmethod
     def get_combined_fit_result(uncond_fit_result:Dict, cond_fit_result:Dict):
+        ROOT = cached_import("ROOT")
         combined_fit_result = {}
         nll_uncond = uncond_fit_result['nll']
         nll_cond = cond_fit_result['nll']
@@ -103,6 +103,7 @@ class Likelihood(AnalysisObject):
         do_minos: bool, default = False
             Evalate minos error for all parameters of interest.
         """
+        ROOT = cached_import("ROOT")
         mode = FitMode.parse(mode)
         if not isinstance(self.poi, ROOT.RooArgSet):
             pois = ROOT.RooArgSet(self.poi)

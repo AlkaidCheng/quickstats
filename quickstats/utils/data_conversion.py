@@ -7,7 +7,7 @@ import uuid
 import numpy as np
 
 import quickstats
-from quickstats import DescriptiveEnum, module_exist
+from quickstats import DescriptiveEnum, module_exist, cached_import
 
 root_datatypes = ["bool", "Bool_t", "Byte_t", "char", "char*", "Char_t", 
                   "double", "Double32_t", "Double_t", "float",
@@ -71,7 +71,7 @@ def array2root(array_data:Dict[str, np.ndarray], filename:str, treename:str,
                     array_data[column] = array_data[column].astype("int32")
                 snapshot_templates.append(template_type)
             snapshot_templates = tuple(snapshot_templates)
-            import ROOT
+            ROOT = cached_import("ROOT")
             if quickstats.root_version >= (6, 28, 0):
                 df = ROOT.RDF.FromNumpy(array_data)
             else:
@@ -341,7 +341,7 @@ def root2numpy(filename:Union[str, List[str]], treename:str,
     if library.lower() == "root":
         from quickstats.interface.root.helper import RMultithreadEnv
         with RMultithreadEnv(multithread):
-            import ROOT
+            ROOT = cached_import("ROOT")
             rdf = ROOT.RDataFrame(treename, filename)
             all_columns = get_columns(filename, treename=treename)
             return rdf2numpy(rdf, columns=columns, cut=cut,

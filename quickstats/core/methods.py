@@ -49,6 +49,9 @@ def cached_import(module_name: str) -> Any:
         except Exception as e:
             quicsktats.stdout.error(f"An unexpected error occurred while importing module '{module_name}': {e}")
             raise
+    elif module_name == "ROOT":
+        ROOT = module_registry[module_name]
+        ROOT.gROOT.SetBatch(True)
     return module_registry[module_name]
 
 def compile_macros(macros:Optional[Union[str, List[str]]]=None):

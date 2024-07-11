@@ -5,9 +5,8 @@ import fnmatch
 
 import numpy as np
 
-import ROOT
-
-from quickstats import root_version
+import quickstats
+from quickstats import root_version, cached_import
 from .string_utils import remove_whitespace, split_str
 
 def copy_attributes(source:"ROOT.RooAbsArg", target:"ROOT.RooAbsArg"):
@@ -18,7 +17,8 @@ def copy_attributes(source:"ROOT.RooAbsArg", target:"ROOT.RooAbsArg"):
     for attrib in source.stringAttributes():
         target.setStringAttribute(attrib.first, attrib.second)
         
-def get_variable_attributes(variable:ROOT.RooAbsReal, asym_error:bool=False):
+def get_variable_attributes(variable:"ROOT.RooAbsReal", asym_error:bool=False):
+    ROOT = cached_import("ROOT")
     if isinstance(variable, ROOT.RooRealVar):
         if asym_error:
             attributes = {
@@ -50,7 +50,7 @@ def get_variable_attributes(variable:ROOT.RooAbsReal, asym_error:bool=False):
         }
     return attributes
 
-def variable_collection_to_dataframe(var_collection:Union[list, ROOT.RooArgSet],
+def variable_collection_to_dataframe(var_collection:Union[list, "ROOT.RooArgSet"],
                                      asym_error:bool=False):
     import pandas as pd
     data = []
@@ -63,6 +63,7 @@ def variable_collection_to_dataframe(var_collection:Union[list, ROOT.RooArgSet],
 def construct_categorized_pdf_dataset(pdf:"ROOT.RooAbsPdf", dataset:"ROOT.RooDataSet", 
                                       workspace:"ROOT.RooWorkspace", label:str,
                                       category_name:str="adhocCat"):
+    ROOT = cached_import("ROOT")
     from quickstats.interface.cppyy.basic_methods import get_std_object_map
     # make sure pdf is not already a simultaneous pdf
     assert pdf.ClassName() != "RooSimultaneous"
@@ -86,6 +87,7 @@ def construct_categorized_pdf_dataset(pdf:"ROOT.RooAbsPdf", dataset:"ROOT.RooDat
 
 
 def factorize_pdf(observables:"ROOT.RooArgSet", pdf:"ROOT.RooAbsPdf", constraints:"ROOT.RooArgSet"):
+    ROOT = cached_import("ROOT")
     pdf_class = pdf.ClassName()   
     if pdf_class.InheritsFrom("RooProdPdf"):
         new_factors = ROOT.RooArgList()
@@ -153,6 +155,7 @@ def factorize_pdf(observables:"ROOT.RooArgSet", pdf:"ROOT.RooAbsPdf", constraint
         return 0
     
 def rebuild_simultaneous_pdf(observables:"ROOT.RooArgSet", sim_pdf:"ROOT.RooSimultaneous"):
+    ROOT = cached_import("ROOT")
     assert sim_pdf.ClassName() == "RooSimultaneous"
     constraints = ROOT.RooArgList()
     cat = sim_pdf.indexCat().Clone()
@@ -235,7 +238,8 @@ def get_correlation_matrix(roofit_result, lib:str="pandas"):
     else:
         raise ValueError(f"unsupported library: {lib} (available options: \"root\", \"pandas\")")
         
-def get_relevant_components(target, reference:Set[ROOT.RooArgSet]):
+def get_relevant_components(target, reference:Set["ROOT.RooArgSet"]):
+    ROOT = cached_import("ROOT")
     result = ROOT.RooArgSet()
     if target in reference:
         result.add(target)
@@ -251,14 +255,14 @@ def get_relevant_components(target, reference:Set[ROOT.RooArgSet]):
             result.add(relevant_components)
     return result
 
-def export_hist_data(data:ROOT.RooDataSet,
-                     pdf:Optional[ROOT.RooAbsPdf]=None,
-                     observable:Optional[ROOT.RooRealVar]=None,
+def export_hist_data(data:"ROOT.RooDataSet",
+                     pdf:Optional["ROOT.RooAbsPdf"]=None,
+                     observable:Optional["ROOT.RooRealVar"]=None,
                      bin_range:Optional[List]=None,
                      bin_error:bool=True,
                      nbins_data:Optional[int]=None,
                      nbins_pdf:Optional[int]=1000):
-
+    ROOT = cached_import("ROOT")
     if observable is None:
         if data.get().size() > 1:
             raise RuntimeError("only single-observable is allowed")
@@ -361,7 +365,8 @@ def get_nuis_beta_terms(nuis_name:str, components):
             beta_term = component
     return nuis_term, beta_term
 
-def get_gaus_response_variations(nuis:ROOT.RooRealVar, client:ROOT.RooAddition):
+def get_gaus_response_variations(nuis:"ROOT.RooRealVar", client:"ROOT.RooAddition"):
+    ROOT = cached_import("ROOT")
     result = {"nominal": None, "low": None, "high": None, "type": None}
     if not isinstance(client, ROOT.RooAddition):
         raise ValueError("gaussian response function must be an instance of RooAddition")
@@ -385,17 +390,18 @@ def get_gaus_response_variations(nuis:ROOT.RooRealVar, client:ROOT.RooAddition):
     value = round(magnitude * beta, 8)
     return {"nominal": nominal, "low": value, "high": value, "type": "gaus"}
 
-def _get_formula_str(formula_var:"ROOT.RooFormulaVar"):
+def _get_formula_str(formula_var: "ROOT.RooFormulaVar"):
     if root_version > (6, 26, 0):
         return formula_var.expression()
     return formula_var.formula().formulaString()
 
-def _get_formula_dependents(formula_var:"ROOT.RooFormulaVar"):
+def _get_formula_dependents(formula_var: "ROOT.RooFormulaVar"):
     if root_version > (6, 26, 0):
         return formula_var.dependents()
     return formula_var.formula().actualDependents()
 
-def get_logn_response_variations(nuis:"ROOT.RooRealVar", client:"ROOT.RooFormulaVar"):
+def get_logn_response_variations(nuis: "ROOT.RooRealVar", client: "ROOT.RooFormulaVar"):
+    ROOT = cached_import("ROOT")
     result = {"nominal": None, "low": None, "high": None, "type": None}
     if not isinstance(client, ROOT.RooFormulaVar):
         raise ValueError("lognormal response function must be an instance of RooFormulaVar")    
@@ -426,7 +432,8 @@ def get_logn_response_variations(nuis:"ROOT.RooRealVar", client:"ROOT.RooFormula
         return {"nominal": nominal, "low": value, "high": value, "type": "logn"}
     return result
 
-def get_asym_response_variations(nuis:ROOT.RooRealVar, client):
+def get_asym_response_variations(nuis: "ROOT.RooRealVar", client):
+    ROOT = cached_import("ROOT")
     if not isinstance(client, ROOT.RooStats.HistFactory.FlexibleInterpVar):
         raise ValueError("asymmetric response function must be an instance of RooFormulaVar") 
     low = client.low()
@@ -437,7 +444,7 @@ def get_asym_response_variations(nuis:ROOT.RooRealVar, client):
                            f'intance "{client.GetName()}"')
     return {"nominal": nominal, "low": round(low[0], 8), "high": round(high[0], 8), "type": "asym"}
 
-def get_ProcessNormalization_response_variations(nuis:ROOT.RooRealVar, client):
+def get_ProcessNormalization_response_variations(nuis: "ROOT.RooRealVar", client):
     if client.ClassName() != "ProcessNormalization":
         raise ValueError("response function must be an instance of ProcessNormalization")
     nuis_name = nuis.GetName()
@@ -453,7 +460,7 @@ def get_ProcessNormalization_response_variations(nuis:ROOT.RooRealVar, client):
         raise RuntimeError(f'invalid kappa values for the systematic "{nuis_name}" from '
                            f'the ProcessNormalization client "{client.GetName()}"')
 
-def get_response_function_variations(nuis:ROOT.RooRealVar, client):
+def get_response_function_variations(nuis: "ROOT.RooRealVar", client):
     result = {}
     param_names = [param.GetName() for param in client.parameters()]
     nuis_idx = param_names.index(nuis.GetName())
@@ -477,7 +484,8 @@ def get_response_function_variations(nuis:ROOT.RooRealVar, client):
         result['type'] = 'unknown'
     return result
     
-def get_systematic_variations_from_client(nuis:ROOT.RooRealVar, client):
+def get_systematic_variations_from_client(nuis: "ROOT.RooRealVar", client):
+    ROOT = cached_import("ROOT")
     result = {"client": None, "nominal": None, "low": None, "high": None, "type": None}
     class_name = client.ClassName()
     nuis_name = nuis.GetName()
@@ -502,7 +510,7 @@ def get_systematic_variations_from_client(nuis:ROOT.RooRealVar, client):
         result = get_response_function_variations(nuis, client)
     return result
 
-def get_systematic_variations_from_clients(nuis:ROOT.RooRealVar, constr_pdf:ROOT.RooAbsPdf):
+def get_systematic_variations_from_clients(nuis: "ROOT.RooRealVar", constr_pdf: "ROOT.RooAbsPdf"):
     constr_pdf_name = constr_pdf.GetName()
     clients = [c for c in nuis.clients() if c.GetName() != constr_pdf_name]
     result = {}
@@ -513,7 +521,7 @@ def get_systematic_variations_from_clients(nuis:ROOT.RooRealVar, constr_pdf:ROOT
             result[client_name] = client_result
     return result
 
-def get_systematics_variations(nuis_set:Union[List, ROOT.RooArgSet], constr_set:Union[List, ROOT.RooArgSet],
+def get_systematics_variations(nuis_set:Union[List, "ROOT.RooArgSet"], constr_set:Union[List, "ROOT.RooArgSet"],
                                filter_name:Optional[str]=None,
                                filter_client:Optional[str]=None,
                                fmt:str="pandas"):
@@ -539,7 +547,7 @@ def get_systematics_variations(nuis_set:Union[List, ROOT.RooArgSet], constr_set:
         return df
     raise ValueError(f'invalid output format "{fmt}" (choose between "dict" or "pandas")')
     
-def decompose_nll(nll:"ROOT.RooRealSum", global_observables:"ROOT.RooArgSet", fmt:str="pandas"):
+def decompose_nll(nll: "ROOT.RooRealSum", global_observables: "ROOT.RooArgSet", fmt :str="pandas"):
     nll_main_components = [component for component in nll.list()]
     data_terms = [component for component in nll_main_components if component.ClassName() == "RooNLLVar"]
     assert len(data_terms) > 0
@@ -568,8 +576,7 @@ def decompose_nll(nll:"ROOT.RooRealSum", global_observables:"ROOT.RooArgSet", fm
         return pd.DataFrame(result)
     raise ValueError(f'invalid output format "{fmt}" (choose between "dict" or "pandas")')
     
-def get_pdf_attributes(pdfs:"ROOT.RooArgSet", attributes, pdf_class=None, fmt:str="pandas"):
-    import quickstats
+def get_pdf_attributes(pdfs: "ROOT.RooArgSet", attributes, pdf_class=None, fmt:str="pandas"):
     if not (quickstats.root_version >= (6, 26, 0)):
         raise RuntimeError("this method requires ROOT version > 6.26.0")
     results = []
@@ -602,7 +609,7 @@ def get_poisson_pdf_attributes(pdfs:"ROOT.RooArgSet", fmt:str="pandas"):
     
     
 def get_sim_pdf_ndof(pdf:"ROOT.RooSimultaneous", observables:"ROOT.RooArgSet", exclude_syst:bool=True):
-    import ROOT
+    ROOT = cached_import("ROOT")
     if not isinstance(pdf, ROOT.RooSimultaneous):
         raise RuntimeError('not a simultaneous pdf')
     params = pdf.getVariables()

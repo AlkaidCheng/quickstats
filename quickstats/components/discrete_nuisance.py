@@ -7,8 +7,6 @@ from typing import List, Optional, Union, Dict
 
 import numpy as np
 
-import ROOT
-
 from quickstats import semistaticmethod, AbstractObject
 from quickstats.utils.common_utils import combine_dict
 from quickstats.interface.root import RooArgSet
@@ -50,6 +48,7 @@ class DiscreteNuisance(AbstractObject):
     @semistaticmethod
     def extract_discrete_variables(self, ws:"ROOT.RooWorkspace", pdf:"ROOT.RooAbsPdf",
                                    keyword:Optional[str]=None):
+        ROOT = cached_import("ROOT")
         all_cats = ws.allCats().Clone()
         if pdf.InheritsFrom("RooSimultaneous"):
             index_cat = pdf.indexCat()
@@ -97,6 +96,7 @@ class DiscreteNuisance(AbstractObject):
         return valid_disc_cats, valid_disc_pdfs, valid_disc_params
     
     def initialize(self, ws:"ROOT.RooWorkspace", pdf:"ROOT.RooAbsPdf"):
+        ROOT = cached_import("ROOT")
         if (ws is None) and (pdf is None):
             self._multipdf_cats = ROOT.RooArgList()
             self._multipdfs = ROOT.RooArgList()
@@ -138,6 +138,7 @@ class DiscreteNuisance(AbstractObject):
         self._freeze_flag = flag
     
     def freeze_discrete_params(self, freeze:bool=True):
+        ROOT = cached_import("ROOT")
         if (not self.has_discrete_nuisance()) or (not self.freeze_flag):
             return None
         multipdfs       = self.multipdfs

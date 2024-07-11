@@ -4,7 +4,7 @@ import uuid
 
 import numpy as np
 
-from quickstats import semistaticmethod, AbstractObject
+from quickstats import semistaticmethod, AbstractObject, cached_import
 from quickstats.interface.cppyy.vectorize import as_vector, np_type_str_maps
 from .TH1 import TH1
 from .TH2 import TH2
@@ -45,7 +45,7 @@ class RooAbsPdf(AbstractObject):
     def get_values(self, pdf:"ROOT.RooAbsPdf",
                    observables:"ROOT.RooArgSet",
                    bin_centers:np.ndarray):
-        import ROOT
+        ROOT = cached_import("ROOT")
         vec_bin_centers = as_vector(bin_centers)
         type_str = np_type_str_maps.get(bin_centers.dtype, None)
         if type_str is None:
@@ -121,7 +121,7 @@ class RooAbsPdf(AbstractObject):
                                        range_lo:float,
                                        range_li:float,
                                        normalize:bool=False):
-        import ROOT
+        ROOT = cached_import("ROOT")
         expected_events = ROOT.RFUtils.GetPdfExpectedEventsOverRange(pdf, observables,
                                                                      range_lo, range_li,
                                                                      normalize)
@@ -138,7 +138,7 @@ class RooAbsPdf(AbstractObject):
                                                       Z:int=1,
                                                       n_samples:Optional[int]=None,
                                                       seed:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         central_curve = ROOT.RooCurve()
         nominal_yield = self.get_expected_events_over_range(pdf, observables, range_lo, range_hi)
         central_curve.addPoint(0, nominal_yield)
@@ -184,7 +184,7 @@ class RooAbsPdf(AbstractObject):
                                    weight_name:Optional[str]="weight",
                                    dataset_name:Optional[str]="asimovData",
                                    remove_non_positive_bins=True):
-        import ROOT
+        ROOT = cached_import("ROOT")
         assert pdf.InheritsFrom("RooSimultaneous")
         pdf_observables = pdf.getObservables(observables)
         dataset_map = {}
@@ -224,7 +224,7 @@ class RooAbsPdf(AbstractObject):
                               obs_x:"ROOT.RooRealVar",
                               obs_y:Optional["ROOT.RooRealVar"]=None,
                               obs_z:Optional["ROOT.RooRealVar"]=None):
-        import ROOT
+        ROOT = cached_import("ROOT")
         var_y = ROOT.RooFit.YVar(obs_y) if obs_y is not None else ROOT.RooCmdArg.none()
         var_z = ROOT.RooFit.ZVar(obs_z) if obs_z is not None else ROOT.RooCmdArg.none()
         rhist = pdf.createHistogram(f'{uuid.uuid4().hex}', obs_x, var_y, var_z)
@@ -270,7 +270,7 @@ class RooAbsPdf(AbstractObject):
             return self.get_asimov_dataset_sim_pdf(pdf, observables,
                                                    weight_name=weight_name,
                                                    dataset_name=dataset_name)
-        import ROOT
+        ROOT = cached_import("ROOT")
         from quickstats.interface.root import RooRealVar
         from quickstats.interface.root import RooDataSet
         from quickstats.interface.cppyy.vectorize import as_np_array
@@ -338,7 +338,7 @@ class RooAbsPdf(AbstractObject):
     def build_simultaneous_pdf(self, pdfs:Union["ROOT.RooAbsPdf", List["ROOT.RooAbsPdf"]],
                                pdf_name:str="simPdf",
                                cat_name:str="indexCat"):
-        import ROOT
+        ROOT = cached_import("ROOT")
         category = ROOT.RooCategory(cat_name, cat_name)
         sim_pdf = ROOT.RooSimultaneous(pdf_name, pdf_name, category)
         if not isinstance(pdfs, list):
@@ -355,13 +355,14 @@ class RooAbsPdf(AbstractObject):
                                        data:"ROOT.RooDataSet",
                                        pdf_name:Optional[str]=None,
                                        pdf_title:Optional[str]=None):
+        ROOT = cached_import("ROOT")
         assert pdf.ClassName() == "RooProdPdf"
         pdf_parameters = pdf.getParameters(data)
         data_parameters = data.get()
         constraints = pdf.getAllConstraints(data_parameters, pdf_parameters, True)
         disconnected_constraints = pdf.getAllConstraints(data_parameters, pdf_parameters, False)
         disconnected_constraints.remove(constraints)
-        import ROOT
+        
         base_components = ROOT.RooArgSet()
         ROOT.RFUtils.GetProdPdfBaseComponents(pdf, base_components)
         # remove disconnected pdfs
@@ -375,13 +376,13 @@ class RooAbsPdf(AbstractObject):
     
     @semistaticmethod
     def create_histogram(self, name:str, observables:"ROOT.RooArgSet", dtype:str="double"):
+        ROOT = cached_import("ROOT")
         ndim = len(observables)
         if (ndim < 1) or (ndim > 3):
             raise ValueError('dimension not supported')
         binnings = [observable.getBinning() for observable in observables]
         if dtype not in ["float", "double"]:
             raise RuntimeError('dtype must be "float" or "double"')
-        import ROOT
         if ndim == 1:
             cls = ROOT.TH1D if dtype == "double" else ROOT.TH1F
             if binnings[0].isUniform():

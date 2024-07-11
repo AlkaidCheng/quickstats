@@ -5,8 +5,8 @@ import time
 
 import numpy as np
 
-import ROOT
 import quickstats
+from quickstats import cached_import
 from .common_utils import get_cpu_count
 
 root_type_str_maps = {
@@ -30,7 +30,7 @@ def rtype2ctype(rtypes:List[str]):
         ctypes.append(ctype)
     return ctypes
 
-def templated_rdf_snapshot(rdf:ROOT.RDataFrame, columns:List[str]=None):
+def templated_rdf_snapshot(rdf:"ROOT.RDataFrame", columns:List[str]=None):
     if columns is None:
         columns = [str(i) for i in rdf.GetColumnNames()]
     rtypes = [rdf.GetColumnType(c) for c in columns]
@@ -38,7 +38,8 @@ def templated_rdf_snapshot(rdf:ROOT.RDataFrame, columns:List[str]=None):
     snapshot = rdf.Snapshot.__getitem__(ctypes)
     return snapshot
 
-def is_corrupt(f:Union[ROOT.TFile, str]):
+def is_corrupt(f:Union["ROOT.TFile", str]):
+    ROOT = cached_import("ROOT")
     if isinstance(f, str):
         f = ROOT.TFile.Open(f)
     if f.IsZombie():
@@ -50,6 +51,7 @@ def is_corrupt(f:Union[ROOT.TFile, str]):
     return False
 
 def compile_macro(name:str, opt:str="kfOc"):
+    ROOT = cached_import("ROOT")
     macros_dir = os.path.join(quickstats.macro_path, name)
     macros_path = os.path.join(macros_dir, name + '.cxx')
     print('INFO: Compiling macro "{}"...'.format(name))
@@ -61,6 +63,7 @@ def compile_macro(name:str, opt:str="kfOc"):
     return status
 
 def load_macro(name:str):
+    ROOT = cached_import("ROOT")
     import cppyy
     if name in dir(cppyy.gbl):
         return None
@@ -86,6 +89,7 @@ def get_macro_dir(name:str):
     return os.path.join(quickstats.macro_path, name)
 
 def get_macro_TClass(name:str):
+    ROOT = cached_import("ROOT")
     if not getattr(ROOT, name):
         raise RuntimeError(f"class {name} is not loaded into ROOT yet")    
     cls = ROOT.TClass.GetClass(name)
@@ -101,6 +105,7 @@ def get_macro_TClass(name:str):
     return cls
 
 def print_resource_used(start):
+    ROOT = cached_import("ROOT")
     proc_info = ROOT.ProcInfo_t()
     flag = ROOT.gSystem.GetProcInfo(proc_info)
     if flag < 0:
@@ -124,6 +129,7 @@ def get_data_size(data):
         return 1
     
 def root_to_dict(filename:str, simplify:bool=True):
+    ROOT = cached_import("ROOT")
     f = ROOT.TFile(filename)
     if is_corrupt(f):
         raise RuntimeError(f"corrupted ROOT file: {filename}")
@@ -193,6 +199,7 @@ def get_leaf_type_str(data):
     return type_str
 
 def fill_branch(tree, values_dict):
+    ROOT = cached_import("ROOT")
     buffer = {}
     leaf_types = {}
     data_sizes = list(set([get_data_size(v) for k,v in values_dict.items()]))
@@ -229,11 +236,17 @@ def fill_branch(tree, values_dict):
             tree.Fill()
             
 def close_all_root_files():
+    ROOT = cached_import("ROOT")
+    ROOT.gROOT.CloseFiles()
+
+def close_all_root_files2():
+    ROOT = cached_import("ROOT")
     opened_files = ROOT.gROOT.GetListOfFiles()
     for f in opened_files:
         f.Close()
 
 def delete_object(name:str):
+    ROOT = cached_import("ROOT")
     obj = ROOT.gROOT.FindObject(name) 
     if obj:
         obj.Delete()
@@ -251,6 +264,7 @@ def create_declaration(expression:str, name:Optional[str]=None):
 
 def declare_expression(expression:str, name:Optional[str]=None,
                        distributed:bool=False):
+    ROOT = cached_import("ROOT")
     declaration = create_declaration(expression, name)
     status = ROOT.gInterpreter.Declare(declaration)
     if distributed:
@@ -262,7 +276,8 @@ def declare_expression(expression:str, name:Optional[str]=None,
             quickstats.stdout.warning("Failed to initialize distributed code declarations. Ignored.")
     return status
 
-def get_tree_names(f:ROOT.TFile):
+def get_tree_names(f:"ROOT.TFile"):
+    ROOT = cached_import("ROOT")
     tree_names = []
     for i in f.GetListOfKeys():
         obj = f.Get(i.GetName())
@@ -273,6 +288,7 @@ def get_tree_names(f:ROOT.TFile):
 def merge_root_files(source_files:Union[str, List[str]], target_file:str, treename:str=None,
                      multithread:bool=True, keep_order:bool=False, use_template:bool=True,
                      ignore_missing_columns:bool=True, verbosity:str="INFO"):
+    ROOT = cached_import("ROOT")
     from quickstats import VerbosePrint
     stdout = VerbosePrint(verbosity)
     
@@ -349,44 +365,27 @@ def list_root_files(paths:Union[List[str], str], strict_format:Optional[str]=Non
     from quickstats.interface.root import TFile
     return TFile.list_files(paths, strict_format=strict_format)
 
-def get_th1d_model(bins:Union[int, Sequence]=128,
-                   bin_range:Optional[Sequence]=None,
-                   name:str='h',
-                   title:Optional[str]=None):
-    if title is None:
-        title = name
-    if isinstance(bins, Sequence):
-        if bin_range is not None:
-            raise ValueError('can not specify bin_range when bins is a sequence')
-        bins = np.array(bins)
-        nbinsx = len(bins)
-        from quickstats.interface.cppyy.vectorize import as_pointer
-        xbins = as_pointer(np.array(bins, dtype='float'))
-        return ROOT.RDF.TH1DModel(name, title, nbinsx, xbins)
-    if bin_range is None:
-        xlow, xup = 0., 0.
-    else:
-        xlow, xup = bin_range
-    return ROOT.RDF.TH1DModel(name, title, bins, xlow, xup)
-
 def close_read_cache(rfile:"ROOT.TFile"):
     read_cache = rfile.GetCacheRead()
     if read_cache:
         read_cache.Close()
         
 def set_cachedir(cachedir:str="", forcecache:bool=True):
+    ROOT = cached_import("ROOT")
     if not cachedir:
         cachedir = ""
         forcecache = False
     ROOT.TFile.SetCacheFileDir(cachedir, True, forcecache)
     
 def get_cachedir():
+    ROOT = cached_import("ROOT")
     cachedir = ROOT.TFile.GetCacheFileDir()
     if (not cachedir) or (cachedir == "/"):
         return None
     return cachedir
 
 def set_multithread(num_threads:Union[int, bool]=None):
+    ROOT = cached_import("ROOT")
     if num_threads:
         if num_threads > 1:
             ROOT.EnableImplicitMT(num_threads)
@@ -400,6 +399,7 @@ def set_multithread(num_threads:Union[int, bool]=None):
     return num_threads
 
 def get_tree_perf_stats(tree):
+    ROOT = cached_import("ROOT")
     # https://eguiraud.web.cern.ch/eguiraud/decks/root_io_perf_tooling/#/6
     ps = ROOT.TTreePerfStats("ioperf", tree)
     for i in range(tree.GetEntriesFast()):
@@ -410,15 +410,19 @@ def print_tree_clusters(tree):
     tree.Print("clusters")
 
 def set_task_per_worker_hint(m:int):
+    ROOT = cached_import("ROOT")
     ROOT.TTreeProcessorMT.SetTasksPerWorkerHint(m)
 
 def get_task_per_worker_hint():
+    ROOT = cached_import("ROOT")
     return ROOT.TTreeProcessorMT.GetTasksPerWorkerHint()
 
 def get_opt_flag():
+    ROOT = cached_import("ROOT")
     return ROOT.gSystem.GetFlagsOpt()
 
 def get_misc_summary():
+    ROOT = cached_import("ROOT")
     summary = {
         'opt_flag': get_opt_flag(),
         'multithread': ROOT.IsImplicitMTEnabled(),

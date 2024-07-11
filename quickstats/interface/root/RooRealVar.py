@@ -1,7 +1,7 @@
 from typing import Dict, Union, List, Optional
 import copy
 
-from quickstats import semistaticmethod
+from quickstats import semistaticmethod, cached_import
 from quickstats.maths.numerics import get_proper_ranges
 from quickstats.interface.root import TArrayData
 
@@ -111,7 +111,7 @@ class RooRealVar:
         if self.name is None:
             raise RuntimeError("object not initialized")
             
-        import ROOT
+        ROOT = cached_import("ROOT")
         
         if self.title is not None:
             title = self.title
@@ -143,7 +143,7 @@ class RooRealVar:
 
     @semistaticmethod
     def get_bin_widths(self, obj:"ROOT.RooRealVar"):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.RFUtils.GetRooRealVarBinWidths(obj)
         return TArrayData.vec_to_array(c_vector)
     

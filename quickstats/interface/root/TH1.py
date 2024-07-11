@@ -4,6 +4,7 @@ import uuid
 import array
 import numpy as np
 
+from quickstats import cached_import
 from quickstats.maths.statistics import (get_hist_mean, get_hist_mean_error,
                                          get_hist_std, get_cumul_hist, histogram,
                                          bin_edge_to_bin_center,
@@ -23,7 +24,7 @@ class TH1(TObject):
         self.init(h)
         
     def get_fundamental_type(self):
-        import ROOT
+        ROOT = cached_import("ROOT")
         return ROOT.TH1
     
     def sanity_check(self):
@@ -83,7 +84,7 @@ class TH1(TObject):
     @staticmethod
     def _to_ROOT(name:str, bin_content, bin_width=None, bin_center=None, bin_low_edge=None,
                  bin_error=None, title:str=None):
-        import ROOT
+        ROOT = cached_import("ROOT")
         if ((bin_low_edge is None) and (bin_center is None)) or \
            ((bin_low_edge is not None) and (bin_center is not None)):
             raise ValueError("must provide either bin low edge or bin center values")
@@ -116,7 +117,7 @@ class TH1(TObject):
     
     @staticmethod
     def find_bin_by_edge(h:"ROOT.TH1", low_edge:float, tol:float=1e-6):
-        import ROOT
+        ROOT = cached_import("ROOT")
         return ROOT.TH1Utils.FindBinIndexByBinEdge(h, low_edge, tol)
     
     @staticmethod
@@ -198,49 +199,49 @@ class TH1(TObject):
     
     @staticmethod
     def GetBinContentArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinContentArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)        
         
     @staticmethod
     def GetBinErrorArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinErrorArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
                      
     @staticmethod
     def GetBinErrorUpArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinErrorUpArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
 
     @staticmethod
     def GetBinErrorLowArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinErrorLowArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)                     
 
     @staticmethod
     def GetBinCenterArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinCenterArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
     
     @staticmethod
     def GetBinWidthArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinWidthArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
 
     @staticmethod
     def GetBinLowEdgeArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinLowEdgeArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
     
     @staticmethod
     def GetPoissonError(data:np.ndarray, n_sigma:float=1):
-        import ROOT
+        ROOT = cached_import("ROOT")
         data = np.array(data)
         c_data = as_vector(data)
         c_result  = ROOT.THistUtils.GetPoissonError(c_data, n_sigma)
@@ -297,7 +298,7 @@ class TH1(TObject):
                      bin_range: ArrayLike=None,
                      name: str='histo1d',
                      title: Optional[str]=None):
-        import ROOT
+        ROOT = cached_import("ROOT")
         title = title or name
         # specify bin edges directly
         if np.ndim(bins) == 1:
@@ -306,7 +307,7 @@ class TH1(TObject):
                 bins = bins.astype('double')
             model = ROOT.RDF.TH1DModel(name, title, len(bins) - 1,  as_c_array(bins))
         elif bin_range is None:
-            model = ROOT.RDF.TH1DModel(name, title, bins, 0, 0)
+            model = ROOT.RDF.TH1DModel(name, title, bins, 0., 0.)
         else:
             xlow, xhigh = bin_range
             model = ROOT.RDF.TH1DModel(name, title, bins, xlow, xhigh)

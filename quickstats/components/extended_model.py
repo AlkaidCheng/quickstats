@@ -9,12 +9,8 @@ from typing import List, Optional, Union, Dict, Tuple, Sequence
 
 import numpy as np
 
-import ROOT
-from ROOT.RooPrintable import (kName, kClassName, kValue, kArgs, kExtras, kAddress,
-                               kTitle, kCollectionHeader, kSingleLine)
-
 import quickstats
-from quickstats import semistaticmethod, AbstractObject
+from quickstats import semistaticmethod, AbstractObject, cached_import
 from quickstats.core.io import switch_verbosity
 from quickstats.maths.numerics import pretty_value, get_bins_given_edges, array_issubset, get_rmin_rmax
 from quickstats.maths.statistics import bin_center_to_bin_edge
@@ -64,11 +60,6 @@ class ExtendedModel(AbstractObject):
         'do_binned_likelihood': True,
         'interpolation_code': -1,
         'tag_as_measurement': None,
-    }
-    
-    _DEFAULT_CONTENT_ = {
-        WSArgument.PDF      : kClassName|kName|kArgs,
-        WSArgument.FUNCTION : kClassName|kName|kArgs
     }
     
     def __init__(self, filename:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None,
@@ -149,6 +140,7 @@ class ExtendedModel(AbstractObject):
     
     @semistaticmethod
     def load_extension(self):
+        ROOT = cached_import("ROOT")
         extensions = quickstats.get_workspace_extensions()
         for extension in extensions:
             result = load_macro(extension)
@@ -157,6 +149,7 @@ class ExtendedModel(AbstractObject):
         
     @semistaticmethod
     def modify_interp_codes(self, ws, interp_code, classes=None):
+        ROOT = cached_import("ROOT")
         if classes is None:
             classes = [ROOT.RooStats.HistFactory.FlexibleInterpVar, ROOT.PiecewiseInterpolation]
         for component in ws.components():
@@ -169,6 +162,7 @@ class ExtendedModel(AbstractObject):
 
     @semistaticmethod
     def activate_binned_likelihood(self, ws):
+        ROOT = cached_import("ROOT")
         for component in ws.components():
             try:
                 # A pdf is binned if it has attribute "BinnedLikelihood" and it is a RooRealSumPdf (or derived class).
@@ -182,6 +176,7 @@ class ExtendedModel(AbstractObject):
                           
     @semistaticmethod
     def set_measurement(self, ws, condition):
+        ROOT = cached_import("ROOT")
         for component in ws.components():
             name = component.GetName()
             try:
@@ -195,6 +190,7 @@ class ExtendedModel(AbstractObject):
     
     @semistaticmethod
     def deactivate_lv2_const_optimization(self, ws, condition):
+        ROOT = cached_import("ROOT")
         self.stdout.info('Deactivating level 2 constant term optimization for specified pdfs')
         for component in ws.components():
             name = component.GetName()
@@ -203,6 +199,7 @@ class ExtendedModel(AbstractObject):
                 self.stdout.info(f'Deactivated level 2 constant term optimization for {name}')
      
     def initialize(self):
+        ROOT = cached_import("ROOT")
         filename = self.config['filename']
         ws_name  = self.config['ws_name']
         mc_name  = self.config['mc_name']
@@ -412,6 +409,7 @@ class ExtendedModel(AbstractObject):
         list
             List of modified parameters.
         """
+        ROOT = cached_import("ROOT")
         if params is None:
             params = self.workspace.allVars()
         elif isinstance(params, ROOT.RooRealVar):
@@ -480,7 +478,7 @@ class ExtendedModel(AbstractObject):
         -------
         None
         """
-        
+        ROOT = cached_import("ROOT")
         mode = SetValueMode.parse(mode)
         name = param.GetName()
         
@@ -551,9 +549,10 @@ class ExtendedModel(AbstractObject):
         return self.discrete_nuisance.has_discrete_nuisance()
     
     @staticmethod
-    def randomize_globs(pdf:ROOT.RooAbsPdf, globs:ROOT.RooArgSet, seed:int):
+    def randomize_globs(pdf:"ROOT.RooAbsPdf", globs:"ROOT.RooArgSet", seed:int):
         """Randomize values of global observables (for generating pseudo-experiments)
         """
+        ROOT = cached_import("ROOT")
         # set random seed for reproducible result
         if seed >= 0:
             ROOT.RooRandom.randomGenerator().SetSeed(seed)
@@ -562,6 +561,7 @@ class ExtendedModel(AbstractObject):
         pdf_vars.assignValueOnly(pseudo_globs.get(0))
         
     def get_all_constraints(self, pdf:Optional["ROOT.RooAbsPdf"]=None, cache:bool=True):
+        ROOT = cached_import("ROOT")
         if pdf is None:
             pdf = self.pdf
         all_constraints = ROOT.RooArgSet()
@@ -597,6 +597,7 @@ class ExtendedModel(AbstractObject):
     
     def pair_constraints(self, fmt:str="list", to_str=False, sort:bool=True, base_component:bool=False,
                          constraint_type:Optional[ConstraintType]=None):
+        ROOT = cached_import("ROOT")
         constraint_pdfs = self.unfold_constraints()
         if constraint_type is not None:
             constraint_type = ConstraintType.parse(constraint_type)
@@ -641,6 +642,7 @@ class ExtendedModel(AbstractObject):
             constrained_nuis.setAttribAll('Constant', True)
 
     def inspect_constrained_nuisance_parameter(self, nuis, constraints):
+        ROOT = cached_import("ROOT")
         nuis_name = nuis.GetName()
         self.stdout.info('INFO: On nuisance parameter {}'.format(nuis_name))
         nuip_nom = 0.0
@@ -798,6 +800,7 @@ class ExtendedModel(AbstractObject):
             strict: bool
                 require the variable to be defined in the POI list, throw error otherwise
         """
+        ROOT = cached_import("ROOT")
         if expr is None:
             poi = self.pois.first()
             self.stdout.info(f'POI name not specified. The first POI "{poi.GetName()}" is used by default.')
@@ -827,6 +830,7 @@ class ExtendedModel(AbstractObject):
     
     def _load_obs_and_weight(self, obs_and_weight:Optional[Union["ROOT.RooArgSet",str]]=None, 
                              weight_var:Optional[Union["ROOT.RooRealVar",str]]=None):
+        ROOT = cached_import("ROOT")
         # get the weight variable
         if weight_var is None:
             weight_name = self._DEFAULT_NAMES_['weight']
@@ -863,6 +867,7 @@ class ExtendedModel(AbstractObject):
                                  obs_and_weight:Optional[Union["ROOT.RooArgSet",str]]=None, 
                                  weight_var:Optional[Union["ROOT.RooRealVar",str]]=None,
                                  extra_args=None):
+        ROOT = cached_import("ROOT")
         
         pdf = pdf if pdf is not None else self.pdf
         if isinstance(pdf, ROOT.RooSimultaneous):
@@ -1032,6 +1037,7 @@ class ExtendedModel(AbstractObject):
                 method: str, default = "new"
                     Method for generating asimov dataset from main pdf.
         """
+        ROOT = cached_import("ROOT")
         # define simplified ws variable names
         ws = self.workspace
         all_globs = self.global_observables
@@ -1230,6 +1236,7 @@ class ExtendedModel(AbstractObject):
     def generate_toys(self, n_toys:int=1, seed:Union[int, List[int]]=0, 
                       binned:bool=True, randomize_globs:bool=True,
                       do_import:bool=True, name="toyData_{index}_seed_{seed}"):
+        
         if n_toys > 1:
             if seed == 0:
                 seeds = [0] * n_toys
@@ -1320,6 +1327,7 @@ class ExtendedModel(AbstractObject):
     
     @semistaticmethod
     def load_ws(self, filename:str, ws_name:Optional[str]=None, mc_name:Optional[str]=None):
+        ROOT = cached_import("ROOT")
         if not os.path.exists(filename):
             raise FileNotFoundError(f'workspace file {filename} does not exist')
         file = ROOT.TFile(filename)
@@ -1353,6 +1361,7 @@ class ExtendedModel(AbstractObject):
         return file, ws, mc
     
     def get_category_map(self, pdf=None):
+        ROOT = cached_import("ROOT")
         if pdf is None:
             pdf = self.pdf
         if not isinstance(pdf, ROOT.RooSimultaneous):
@@ -1447,6 +1456,7 @@ class ExtendedModel(AbstractObject):
         return distributions
 
     def _parse_dataset(self, dataset:Optional[Union[str, "ROOT.RooDataSet"]]=None):
+        ROOT = cached_import("ROOT")
         if dataset is None:
             dataset = self.data
         elif isinstance(dataset, str):
@@ -1494,7 +1504,7 @@ class ExtendedModel(AbstractObject):
     
     def get_collected_distributions(self, categories:Optional[List[str]]=None,
                                     current_distribution=True,
-                                    datasets:Optional[Union[List[str],List[ROOT.RooDataSet]]]=None,
+                                    datasets:Optional[Union[List[str], List["ROOT.RooDataSet"]]]=None,
                                     snapshots:Optional[List[str]]=None,
                                     nbins:Optional[Union[Dict[str, int], int]]=None,
                                     n_pdf_bins:Optional[Union[Dict[str, int], int]]=None,
@@ -1570,7 +1580,7 @@ class ExtendedModel(AbstractObject):
             
     def plot_distributions(self, categories:Optional[List[str]]=None,
                            current_distribution=True,
-                           datasets:Optional[List[Union[str, ROOT.RooDataSet]]]=None,
+                           datasets:Optional[List[Union[str, "ROOT.RooDataSet"]]]=None,
                            snapshots:Optional[List[str]]=None,
                            nbins:Optional[Union[Dict[str, int], int]]=None,
                            n_pdf_bins:Optional[Union[Dict[str, int], int]]=None,
@@ -1697,6 +1707,7 @@ class ExtendedModel(AbstractObject):
         self._floating_auxiliary_variables = floating_aux_vars
     
     def get_variables(self, variable_type:Union[str, WSArgument], sort:bool=True):
+        ROOT = cached_import("ROOT")
         resolved_vtype = WSArgument.parse(variable_type)
         if not resolved_vtype.is_variable:
             raise ValueError(f"the collection \"{variable_type}\" does not contain members of the type \"RooRealVar\"")
@@ -1755,12 +1766,23 @@ class ExtendedModel(AbstractObject):
         if sort:
             return RooArgSet.sort(variables)
         return variables
+
+    def get_default_printable_content(self):
+        ROOT = cached_import("ROOT")
+        from ROOT.RooPrintable import (kName, kClassName, kValue, kArgs, kExtras, kAddress,
+                                       kTitle, kCollectionHeader, kSingleLine)
+        default_content = {
+            WSArgument.PDF      : kClassName|kName|kArgs,
+            WSArgument.FUNCTION : kClassName|kName|kArgs
+        }
+        return default_content
     
-    def as_dataframe(self, attribute:Union[str, WSArgument, ROOT.RooArgSet],
+    def as_dataframe(self, attribute:Union[str, WSArgument, "ROOT.RooArgSet"],
                      asym_error:bool=False, content:Optional[int]=None):
         """
         View workspace attribute in the form of a dataframe
         """
+        ROOT = cached_import("ROOT")
         if isinstance(attribute, ROOT.RooArgSet):
             collection = attribute
         else:
@@ -1777,13 +1799,14 @@ class ExtendedModel(AbstractObject):
                                                         'globs': 'global observables'})
                 return df
             elif resolved_attribute in [WSArgument.PDF, WSArgument.FUNCTION]:
+                default_content = self.get_default_printable_content()
                 if resolved_attribute == WSArgument.PDF:
                     if content is None:
-                        content = self._DEFAULT_CONTENT_[WSArgument.PDF]
+                        content = default_content[WSArgument.PDF]
                     collection = self.workspace.allPdfs()
                 elif resolved_attribute == WSArgument.FUNCTION:
                     if content is None:
-                        content = self._DEFAULT_CONTENT_[WSArgument.FUNCTION]
+                        content = default_content[WSArgument.FUNCTION]
                     collection = self.workspace.allFunctions()
                 else:
                     raise RuntimeError("unexpected error")
@@ -1842,6 +1865,7 @@ class ExtendedModel(AbstractObject):
     def print_summary(self, items:Optional[List]=None, suppress_print:bool=False, detailed:bool=True,
                       include_patterns:Optional[List]=None, exclude_patterns:Optional[List]=None,
                       save_as:Optional[str]=None):
+        ROOT = cached_import("ROOT")
         if items is None:
             items = ['workspace', 'dataset', 'snapshot', 'category',
                      'poi', 'detailed_nuisance_parameter', 'multipdf']
@@ -1930,7 +1954,8 @@ class ExtendedModel(AbstractObject):
             with open(save_as, "w") as f:
                 f.write(summary_str)
 
-    def compare_snapshots(self, ss1:Union[str, ROOT.RooArgSet], ss2:Union[str, ROOT.RooArgSet]):
+    def compare_snapshots(self, ss1:Union[str, "ROOT.RooArgSet"], ss2:Union[str, "ROOT.RooArgSet"]):
+        ROOT = cached_import("ROOT")
         snapshots = {}
         for label, ss in [("left", ss1), ("right", ss2)]:
             if isinstance(ss, str):
@@ -2002,7 +2027,7 @@ class ExtendedModel(AbstractObject):
                 self.stdout.info(f'Loaded snapshot "{snapshot_name}"')
                 
     def save_snapshot(self, snapshot_name:Optional[str]=None, 
-                      variables:Optional[Union[ROOT.RooArgSet, str, WSArgument]]=None):
+                      variables:Optional[Union["ROOT.RooArgSet", str, WSArgument]]=None):
         if snapshot_name is not None:
             if variables is None:
                 self.workspace.saveSnapshot(snapshot_name, self.workspace.allVars())
@@ -2011,8 +2036,3 @@ class ExtendedModel(AbstractObject):
                     variables = self.get_variables(variables)
                 self.workspace.saveSnapshot(snapshot_name, variables)
             self.stdout.info(f'Saved snapshot "{snapshot_name}"')
-            
-            
-    def todo(self):
-        # remove NPs from fall back discrete pdf
-        pass

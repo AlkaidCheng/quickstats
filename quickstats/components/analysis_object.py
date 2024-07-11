@@ -1,8 +1,6 @@
 from typing import Optional, Union, List, Dict
 
-import ROOT
-
-from quickstats import AbstractObject
+from quickstats import AbstractObject, cached_import
 from quickstats.components import ExtendedModel, ExtendedMinimizer, DiscreteNuisance
 from quickstats.components.basics import WSArgument
 from quickstats.utils.common_utils import update_config_dict, combine_dict
@@ -82,7 +80,7 @@ class AnalysisObject(AbstractObject):
             
         
     def sanity_check(self):
-        
+        ROOT = cached_import("ROOT")
         def check_aux_vars_are_fixed():
             aux_vars = self.model.get_variables("auxiliary")
             ROOT.RooStats.RemoveConstantParameters(aux_vars)
@@ -112,6 +110,7 @@ class AnalysisObject(AbstractObject):
                 self.stdout.info(f"{task_name} sanity check: FAILED")
             
     def preset_parameters(self, fix_pois:bool=True, fix_globs:bool=True, float_nuis:bool=False):
+        ROOT = cached_import("ROOT")
         if fix_pois:
             ROOT.RooStats.SetAllConstant(self.model.pois, True)
             self.stdout.info("Preset POIs as constant parameters.")
@@ -162,6 +161,7 @@ class AnalysisObject(AbstractObject):
             init_func(config=this_kwargs, **that_kwargs)
 
     def set_poi(self, expr:Optional[Union[str, List[str], "ROOT.RooRealVar", "ROOT.RooArgSet"]]=None):
+        ROOT = cached_import("ROOT")
         pois = self.get_poi(expr)
         self.minimizer.set_poi(pois)
         if isinstance(pois, ROOT.RooRealVar):
@@ -205,6 +205,7 @@ class AnalysisObject(AbstractObject):
         self.model._floating_auxiliary_variables.remove(fixed_parameters)
         
     def _check_poi_setup(self, fixed_parameters:List, profiled_parameters:List):
+        ROOT = cached_import("ROOT")
         # pois defined in workspace
         ws_pois  = self.model.pois
         # pois defined in this analysis
@@ -257,6 +258,7 @@ class AnalysisObject(AbstractObject):
         self.default_minimizer_options = minimizer_options
     
     def set_data(self, data_name:str='combData'):
+        ROOT = cached_import("ROOT")
         if isinstance(data_name, ROOT.RooDataSet):
             data = data_name
         else:
@@ -290,7 +292,7 @@ class AnalysisObject(AbstractObject):
         return self.model.get_variables(variable_type, sort=sort)
     
     def save_snapshot(self, snapshot_name:Optional[str]=None, 
-                      variables:Optional[Union[ROOT.RooArgSet, str, WSArgument]]=None):
+                      variables:Optional[Union["ROOT.RooArgSet", str, WSArgument]]=None):
         self.model.save_snapshot(snapshot_name, variables=variables)
         
     def load_snapshot(self, snapshot_name:Optional[str]=None):

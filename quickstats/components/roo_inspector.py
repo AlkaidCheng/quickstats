@@ -4,9 +4,7 @@ import glob
 import json
 import fnmatch
 
-import ROOT
-
-from quickstats import AbstractObject
+from quickstats import AbstractObject, cached_import
 from quickstats.interface.root import TChain
 from quickstats.utils.common_utils import str_list_filter
 
@@ -22,6 +20,7 @@ class RooInspector(AbstractObject):
     def initialize(self, treename:str,
                    file_expr:Union[str, List[str]],
                    filter_expr:Optional[str]=None):
+        ROOT = cached_import("ROOT")
         self.chain = TChain(treename, file_expr)
         self.rdf = ROOT.RDataFrame(self.chain.get())
         if filter_expr is not None:

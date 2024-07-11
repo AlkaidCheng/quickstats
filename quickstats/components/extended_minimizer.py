@@ -7,12 +7,11 @@ from typing import Union, Optional, List, Dict
 import math
 
 import numpy as np
-import ROOT
 
 import cppyy
 
 import quickstats
-from quickstats import AbstractObject, timer
+from quickstats import AbstractObject, timer, cached_import
 from quickstats.utils.string_utils import split_str
 from quickstats.utils.common_utils import combine_dict
 from quickstats.interface.root import RooArgSet
@@ -110,6 +109,7 @@ class ExtendedMinimizer(AbstractObject):
             Minimizr Options:
                 precision: precision for the find sigma algorithm
         """
+        ROOT = cached_import("ROOT")
         self.name = minimizer_name
         self.pdf = pdf
         self.data = data
@@ -161,6 +161,7 @@ class ExtendedMinimizer(AbstractObject):
     
     @data.setter
     def data(self, val):
+        ROOT = cached_import("ROOT")
         assert isinstance(val, ROOT.RooAbsData)
         self._data = val
         self.nll = None
@@ -172,6 +173,7 @@ class ExtendedMinimizer(AbstractObject):
 
     @pdf.setter
     def pdf(self, val):
+        ROOT = cached_import("ROOT")
         assert isinstance(val, ROOT.RooAbsPdf)
         self._pdf = val
         self.nll = None
@@ -197,6 +199,7 @@ class ExtendedMinimizer(AbstractObject):
     def _configure_default_minimizer_options(minimizer_type='Minuit2', minimizer_algo='Migrad',
                                              strategy=0, print_level=-1,
                                              minuit2_storage_level=0, debug_mode=False):
+        ROOT = cached_import("ROOT")
         ROOT.Math.MinimizerOptions.SetDefaultMinimizer(minimizer_type, minimizer_algo)
         ROOT.Math.MinimizerOptions.SetDefaultStrategy(strategy)
         ROOT.Math.MinimizerOptions.SetDefaultPrintLevel(print_level)
@@ -261,6 +264,7 @@ class ExtendedMinimizer(AbstractObject):
 
     def set_poi(self, pois:Optional[Union["ROOT.RooRealVar", "ROOT.RooArgSet"]]=None):
         if pois is None:
+            ROOT = cached_import("ROOT")
             pois = ROOT.RooArgSet()
         self._poi = pois
         
@@ -271,6 +275,7 @@ class ExtendedMinimizer(AbstractObject):
         self._max_bounds_pois = pois
         
     def _bug_fix_create_nll(self, dataset:"ROOT.RooDataSet", nll_commands:List["ROOT.RooCmdArg"]):
+        ROOT = cached_import("ROOT")
         # fix range bug
         use_named_range = any([i.GetName() == "RangeWithName" for i in nll_commands])
         use_split_range = any([i.GetName() == "SplitRange" for i in nll_commands])
@@ -295,6 +300,7 @@ class ExtendedMinimizer(AbstractObject):
     
     def _create_nll(self, nll_commands:List["ROOT.RooCmdArg"]=None, 
                     dataset:Optional["ROOT.RooDataSet"]=None):
+        ROOT = cached_import("ROOT")
         if self.pdf is None:
             raise RuntimeError('pdf not initialized')
         if nll_commands is None:
@@ -350,7 +356,7 @@ class ExtendedMinimizer(AbstractObject):
             self.nll = self._create_nll(nll_commands, dataset)
         
     def create_minimizer(self):
-        
+        ROOT = cached_import("ROOT")
         if not self.nll:
             raise RuntimeError('NLL not initialized')
 
@@ -386,6 +392,7 @@ class ExtendedMinimizer(AbstractObject):
     
     def construct_nll_commands(self, constrain=None, global_observables=None, 
                                conditional_observables=None, **kwargs):
+        ROOT = cached_import("ROOT")
         commands = []
         if 'num_cpu' in kwargs:
             commands.append(ROOT.RooFit.NumCPU(kwargs['num_cpu'], 3))
@@ -456,6 +463,7 @@ class ExtendedMinimizer(AbstractObject):
         self.scan_options = {k:v for k,v in kwargs.items() if k not in self._SCAN_EXCLUDE_CONFIG_}
         
     def expand_poi_bounds(self, threshold:float=0.1):
+        ROOT = cached_import("ROOT")
         if (not self.auto_bounds_pois) and (not self.max_bounds_pois):
             return False
         expanded_bounds = False
@@ -495,6 +503,7 @@ class ExtendedMinimizer(AbstractObject):
         return expanded_bounds
     
     def check_param_boundary(self):
+        ROOT = cached_import("ROOT")
         if not self.nll:
             self.stdout.warning('Failed to check boundary values: nll not set')
             return None
@@ -512,6 +521,7 @@ class ExtendedMinimizer(AbstractObject):
                                     bare=True)
                 
     def save_fit_result(self, named:bool=False):
+        ROOT = cached_import("ROOT")
         if not self.minimizer:
             self.stdout.warning('Failed to save fit result: minimizer not set')
             return None
@@ -675,6 +685,7 @@ class ExtendedMinimizer(AbstractObject):
     def discrete_minimize(self, cascade:bool=True):
         """Minimization involving discrete nuisances
         """
+        ROOT = cached_import("ROOT")
         status = 0
         
         do_short_combination = self.config['do_short_combination']
@@ -723,6 +734,7 @@ class ExtendedMinimizer(AbstractObject):
         
     # taken from https://github.com/cms-analysis/HiggsAnalysis-CombinedLimit/blob/main/src/CascadeMinimizer.cc
     def iterative_minimize(self, cascade:bool=True):
+        ROOT = cached_import("ROOT")
         with timer() as t:
             min_tol = self.config['discrete_min_tol']
             if self.min_nll is None:
@@ -901,6 +913,7 @@ class ExtendedMinimizer(AbstractObject):
             return val
     
     def find_sigma(self):
+        ROOT = cached_import("ROOT")
         if self.scan_set.getSize() == 0:
             attached_set = self.nll.getVariables()
             ROOT.RooStats.RemoveConstantParameters(attached_set)
@@ -947,6 +960,7 @@ class ExtendedMinimizer(AbstractObject):
             precision: fit precision
             fit_tol: fit tolerance
         '''
+        ROOT = cached_import("ROOT")
         max_iter = 25
 
         param_name = par.GetName()
@@ -1044,6 +1058,7 @@ class ExtendedMinimizer(AbstractObject):
         return err
     
     def create_profile(self, var:"ROOT.RooRealVar", lo:float, hi:float, nbins:int):
+        ROOT = cached_import("ROOT")
         map_poi2nll = {}
         
         ROOT.Math.MinimizerOptions.SetDefaultPrintLevel(-1)
@@ -1090,6 +1105,7 @@ class ExtendedMinimizer(AbstractObject):
         return graphs
     
     def prepare_profile(self, map_poi2nll:Dict):
+        ROOT = cached_import("ROOT")
         x, y = [], []
         nbins = len(map_poi2nll) - 1
         
@@ -1204,6 +1220,7 @@ class ExtendedMinimizer(AbstractObject):
         return (g, g_interpolated)
 
     def eigen_analysis(self):
+        ROOT = cached_import("ROOT")
         if not self.minimizer:
             self.stdout.warning('Failed to get Hessian matrix: minimizer not set')
             return None
@@ -1238,6 +1255,7 @@ class ExtendedMinimizer(AbstractObject):
         self.eigen_vectors.Print()
 
     def get_floating_nll_params(self):
+        ROOT = cached_import("ROOT")
         if not self.nll:
             raise RuntimeError('NLL not initialized')
         nll_params = self.nll.getParameters(0)

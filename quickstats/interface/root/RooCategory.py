@@ -3,7 +3,7 @@ import copy
 
 import numpy as np
 
-from quickstats import semistaticmethod
+from quickstats import semistaticmethod, cached_import
 
 class RooCategory:
     
@@ -25,7 +25,7 @@ class RooCategory:
                 self.category_labels[category_data.second] = category_data.first
 
     def new(self):
-        import ROOT
+        ROOT = cached_import("ROOT")
         category = ROOT.RooCategory(self.name, self.title)
         for category_label in self.category_labels:
             category.defineType(category_label)

@@ -13,11 +13,9 @@ from typing import List, Optional, Union
 
 import numpy as np
 
-from quickstats import AbstractObject, cls_method_timer, VerbosePrint
+from quickstats import AbstractObject, cls_method_timer, VerbosePrint, cached_import
 from quickstats.components import ExtendedModel, ExtendedMinimizer
 from quickstats.utils import root_utils, common_utils, string_utils
-
-import ROOT
 
 class NuisanceParameterPull(AbstractObject):
     @property
@@ -87,6 +85,7 @@ class NuisanceParameterPull(AbstractObject):
                    max_iters:int=-1, batch_mode:bool=False, int_bin_precision:float=-1.,
                    outdir:str='pulls', cache=True, logfile_path=None,
                    minimizer_cls=None, verbosity:str="INFO", **kwargs):
+        ROOT = cached_import("ROOT")
         stdout = VerbosePrint(verbosity)
         stdout.warning("The NuisanceParameterPull class is deprecated. "
                        "Please switch to the NuisanceParameterRanking class instead")

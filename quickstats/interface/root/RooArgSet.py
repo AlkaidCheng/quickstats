@@ -4,14 +4,14 @@ import numpy as np
 
 import cppyy
 
-from quickstats import semistaticmethod
+from quickstats import semistaticmethod, cached_import
 from quickstats.interface.cppyy.vectorize import as_vector
 
 class RooArgSet:
     
     @staticmethod
     def from_list(args:List["ROOT.RooAbsArg"]):
-        import ROOT
+        ROOT = cached_import("ROOT")
         return ROOT.RooArgSet(*args)
     
     @staticmethod

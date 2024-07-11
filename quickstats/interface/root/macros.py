@@ -1,6 +1,7 @@
 from typing import List, Optional
 
-from quickstats.utils.root_utils import declare_expression
+from quickstats.interface.cppyy.core import cpp_define
+#from quickstats.utils.root_utils import declare_expression
 
 ROOT_MACROS = \
 {
@@ -635,7 +636,7 @@ def load_macro(macro_name:str):
     if expression is None:
         raise ValueError(f"`{macro_name}` is not a built-in quickstats macro."
                          " Available macros are: {}".format(",".join(list(ROOT_MACROS))))
-    declare_expression(expression, macro_name)
+    cpp_define(expression, macro_name)
 
 def load_macros(macro_names:Optional[List[str]]=None):
     if macro_names is None:

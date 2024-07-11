@@ -3,12 +3,12 @@ from typing import Optional, Dict, List, Union
 import numpy as np
 
 from quickstats.interface.cppyy.vectorize import list2vec, as_np_array
-from quickstats import stdout
+from quickstats import stdout, cached_import
 
 def unfold_constraints(constraint_pdfs:"ROOT.RooArgSet", observables:"ROOT.RooArgSet",
                        nuisance_parameters:"ROOT.RooArgSet", constraint_cls:Optional[List[str]]=None,
                        recursion_limit:int=50, strip_disconnected:bool=False):
-    import ROOT
+    ROOT = cached_import("ROOT")
     result = ROOT.RooArgSet()
     if constraint_cls is None:
         constraint_cls = ROOT.RooFitExt.kConstrPdfClsList
@@ -24,7 +24,7 @@ def convert_argsets(*argsets, fmt:str="argset", to_str:bool=False):
     if to_str and (fmt == "argset"):
         raise ValueError("argset format does not support to_str")
     if fmt == "argset":
-        import ROOT
+        ROOT = cached_import("ROOT")
         return [ROOT.RooArgSet(argset) for argset in argsets]
     elif fmt in ["list", "dict"]:
         results = []
@@ -53,7 +53,7 @@ def convert_argsets(*argsets, fmt:str="argset", to_str:bool=False):
         
 def pair_constraints(constraint_pdfs:"ROOT.RooArgSet", nuisance_parameters:"ROOT.RooArgSet",
                      global_observables:"ROOT.RooArgSet", fmt:str="list", to_str:bool=False, sort:bool=False):
-    import ROOT
+    ROOT = cached_import("ROOT")
     if sort:
         ROOT.RooArgSet.sort(constraint_pdfs)
     paired_constraints = ROOT.RooFitExt.pairConstraints(constraint_pdfs, nuisance_parameters, global_observables)
@@ -68,7 +68,7 @@ def pair_constraints(constraint_pdfs:"ROOT.RooArgSet", nuisance_parameters:"ROOT
 def pair_constraints_base_component(constraint_pdfs:"ROOT.RooArgSet", nuisance_parameters:"ROOT.RooArgSet",
                                     global_observables:"ROOT.RooArgSet", fmt:str="list", to_str:bool=False,
                                     sort:bool=False):
-    import ROOT
+    ROOT = cached_import("ROOT")
     if sort:
         ROOT.RooArgSet.sort(constraint_pdfs)
     paired_pdfs      = ROOT.RooArgSet("pdf")
@@ -118,7 +118,7 @@ def get_str_data(components:"ROOT.RooArgSet", fill_classes:bool=False,
                  fill_definitions:bool=True, content:int=-1,
                  style:int=-1, indent:str="", fmt:str="dict",
                  correction:bool=True):
-    import ROOT
+    ROOT = cached_import("ROOT")
     str_data = ROOT.RooFitExt.getStrData(components, fill_classes, fill_definitions,
                                          content, style, indent, correction)
     result = {

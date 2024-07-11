@@ -1,7 +1,7 @@
 from typing import Optional, Union, List, Dict
 import numpy as np
 
-from quickstats import semistaticmethod
+from quickstats import semistaticmethod, cached_import
 from quickstats.core.typing import ArrayLike
 from .TObject import TObject
 from .TTree import TTree
@@ -17,7 +17,7 @@ class TChain(TTree):
         
     @staticmethod
     def _from_specs(specs:Dict[str, str]):
-        import ROOT
+        ROOT = cached_import("ROOT")
         chain = ROOT.TChain()
         for filename, treename in specs.items():
             chain.AddFile(filename, ROOT.TTree.kMaxEntries, treename)
@@ -49,7 +49,7 @@ class TChain(TTree):
         
     def initialize(self, source: Optional[Union[str, List[str], Dict[str, str]]] = None,
                    default_treename: str = None):
-        import ROOT
+        ROOT = cached_import("ROOT")
         if isinstance(source, ROOT.TTree):
             self.obj = source
         else:
@@ -58,6 +58,7 @@ class TChain(TTree):
         self.default_treename = default_treename
 
     def add(self, source: Union[str, List[str], Dict[str, str]]):
+        ROOT = cached_import("ROOT")
         specs = self._get_specs(specs)
         chain = self.obj
         for filename, treename in specs.items():

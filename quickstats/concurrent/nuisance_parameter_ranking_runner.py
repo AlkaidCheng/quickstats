@@ -8,8 +8,7 @@ from itertools import repeat
 
 import pandas as pd
 
-import ROOT
-from quickstats import semistaticmethod
+from quickstats import semistaticmethod, cached_import
 from quickstats.concurrent import AbstractRunner
 from quickstats.utils.common_utils import combine_dict, batch_makedirs, str_list_filter
 from quickstats.utils.string_utils import split_str
@@ -23,9 +22,9 @@ class NuisanceParameterRankingRunner(AbstractRunner):
                  outdir:str="pulls", outname:str="{nuis_name}.json",
                  save_log:bool=True, parallel:int=-1,
                  verbosity:Optional[Union[int, str]]="INFO"):
-        
         super().__init__(parallel=parallel, save_log=save_log,
                          cache=cache, verbosity=verbosity)
+        cached_import("ROOT")
         
         self.attributes = {
             'filename': filename,

@@ -1,7 +1,7 @@
 from typing import Optional, Union, List, Dict
 import numpy as np
 
-from quickstats import semistaticmethod
+from quickstats import semistaticmethod, cached_import
 from quickstats.core.typing import ArrayLike
 from .TObject import TObject
 from .RooDataSet import RooDataSet
@@ -13,7 +13,7 @@ class TTree(TObject):
         super().__init__(tree=tree, **kwargs)
         
     def initialize(self, tree: "ROOT.TTree"):
-        import ROOT
+        ROOT = cached_import("ROOT")
         if not isinstance(source, ROOT.TTree):
             raise TypeError(f'`tree` must be an instance of ROOT.Tree')
         self.obj = tree
@@ -25,7 +25,7 @@ class TTree(TObject):
 
     def get_dataset(self, observable:Union[str, "ROOT.RooRealVar"], weight:Optional[str]=None,
                     selection:Optional[str]=None, name:Optional[str]=None, title:Optional[str]=None):
-        import ROOT
+        ROOT = cached_import("ROOT")
         variables = ROOT.RooArgSet()
         if isinstance(observable, ROOT.RooRealVar):
             variables.add(observable)
@@ -64,7 +64,7 @@ class TTree(TObject):
                     selection:Optional[str]=None,
                     name:Optional[str]=None,
                     title:Optional[str]=None):
-        import ROOT
+        ROOT = cached_import("ROOT")
         rdf = ROOT.RDataFrame(self.obj)
         if selection is not None:
             rdf = rdf.Filter(selection)
@@ -84,7 +84,7 @@ class TTree(TObject):
     # taken from https://root.cern/doc/master/classTChain.html#a98aec49da3a78d4298b7c40d5c1d79bb
     @semistaticmethod
     def parse_tree_filename(self, name:str):
-        import ROOT
+        ROOT = cached_import("ROOT")
         url = ROOT.TUrl(name, True)
         if url.GetProtocol() != "file":
             filename = url.GetUrl()

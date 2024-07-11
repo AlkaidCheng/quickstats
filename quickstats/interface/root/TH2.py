@@ -1,7 +1,7 @@
 import array
 import numpy as np
 
-from quickstats import semistaticmethod
+from quickstats import semistaticmethod, cached_import
 from quickstats.interface.root import TObject, TArrayData
 from quickstats.interface.cppyy.vectorize import c_array_to_np_array
 
@@ -14,7 +14,7 @@ class TH2(TObject):
     }
     
     def __init__(self, h:"ROOT.TH2", underflow_bin:bool=False, overflow_bin:bool=False):
-        import ROOT
+        ROOT = cached_import("ROOT")
         dtype_map = {
             ROOT.TH2I: "int",
             ROOT.TH2F: "float",
@@ -26,7 +26,7 @@ class TH2(TObject):
         self.init(h)
         
     def get_fundamental_type(self):
-        import ROOT
+        ROOT = cached_import("ROOT")
         return ROOT.TH2
         
     def init(self, h):
@@ -67,19 +67,19 @@ class TH2(TObject):
     
     @staticmethod
     def GetAxisBinCenterArray(ax:"ROOT.TAxis", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TAxisUtils.GetBinCenterArray[dtype](ax, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
     
     @staticmethod
     def GetAxisBinWidthArray(ax:"ROOT.TAxis", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TAxisUtils.GetBinWidthArray[dtype](ax, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
 
     @staticmethod
     def GetAxisBinLowEdgeArray(ax:"ROOT.TAxis", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TAxisUtils.GetBinLowEdgeArray[dtype](ax, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
 

@@ -65,7 +65,7 @@ class RooDataSet(AbstractObject):
             data = dataset.to_numpy(copy=copy)
         # just copy the implementation from ROOT
         else:
-            import ROOT
+            ROOT = cached_import("ROOT")
 
             data = {}
 
@@ -149,7 +149,7 @@ class RooDataSet(AbstractObject):
     
     @staticmethod
     def from_numpy(data, variables, name=None, title=None, weight_name=None):
-        import ROOT
+        ROOT = cached_import("ROOT")
         # use ROOT's built-in method
         if hasattr(ROOT.RooDataSet, "from_numpy"):
             # make arrays c-contiguous
@@ -190,7 +190,7 @@ class RooDataSet(AbstractObject):
     
     @staticmethod
     def from_pandas(df, variables, name=None, title=None, weight_name=None):
-        import ROOT
+        ROOT = cached_import("ROOT")
         # use ROOT's built-in method
         if hasattr(ROOT.RooDataSet, "from_pandas"):
             dataset = ROOT.RooDataSet.from_pandas(df, variables,
@@ -210,7 +210,7 @@ class RooDataSet(AbstractObject):
     @staticmethod
     def from_category_data(data, variables, name=None, title=None, weight_name=None,
                            add_ghost:bool=False, ghost_weight:float=GHOST_WEIGHT):
-        import ROOT
+        ROOT = cached_import("ROOT")
         
         if name is None:
             name = "dataset"
@@ -274,7 +274,7 @@ class RooDataSet(AbstractObject):
     @staticmethod
     def from_RooDataHist(source:"ROOT.RooDataHist", pdf:"ROOT.RooAbsPdf",
                          name:Optional[str]=None):
-        import ROOT
+        ROOT = cached_import("ROOT")
         if name is None:
             name = source.GetName()
         parameters = source.get()
@@ -342,7 +342,7 @@ class RooDataSet(AbstractObject):
         """
         Extract the observables from the dataset.
         """
-        import ROOT
+        ROOT = cached_import("ROOT")
         observables = ROOT.RFUtils.GetDatasetObservables(dataset)
         if fmt == "list":
             return [obs for obs in observables]
@@ -356,7 +356,7 @@ class RooDataSet(AbstractObject):
         """
         Extract the category variable from the dataset.
         """
-        import ROOT
+        ROOT = cached_import("ROOT")
         category = ROOT.RFUtils.GetDatasetCategory(dataset)
         if not category:
             return None
@@ -398,7 +398,7 @@ class RooDataSet(AbstractObject):
                                        variables:"ROOT.RooArgSet",
                                        weight_name:str="weightVar",
                                        name:str=None, title:str=None):
-        import ROOT
+        ROOT = cached_import("ROOT")
         if name is None:
             name = ""
         if title is None:
@@ -440,7 +440,7 @@ class RooDataSet(AbstractObject):
                       blind_range:Optional[List[float]]=None,
                       min_bin_value:float=0,
                       weight_scale:float=1):
-        import ROOT
+        ROOT = cached_import("ROOT")
         parameters = dataset.get()
         if parameters.size() > 1:
             raise RuntimeError("multiple observables are not allowed")
@@ -483,11 +483,11 @@ class RooDataSet(AbstractObject):
     def to_TH1(dataset:"ROOT.RooDataSet", name:str,
                blind_range:Optional[List[float]]=None,
                weight_scale:float=1):
+        ROOT = cached_import("ROOT")
         x, weight_var = RooDataSet.get_x_and_weight(dataset)
         nbins = x.getBins()
         x_min = x.getMin()
         x_max = x.getMax()
-        import ROOT
         hist = ROOT.TH1D(name, name, nbins, x_min, x_max)
         hist.Sumw2()
         for i in range(dataset.numEntries()):
@@ -505,6 +505,7 @@ class RooDataSet(AbstractObject):
     def add_ghost_weights(dataset:"ROOT.RooDataSet",
                           blind_range:Optional[List[float]]=None,
                           ghost_weight:float=GHOST_WEIGHT):
+        ROOT = cached_import("ROOT")
         x, weight_var = RooDataSet.get_x_and_weight(dataset)
         xmin, xmax = x.getMin(), x.getMax()
         nbins = x.getBins()
@@ -516,7 +517,6 @@ class RooDataSet(AbstractObject):
         from quickstats.maths.statistics import bin_edge_to_bin_center
         bin_centers = bin_edge_to_bin_center(bin_edges)
         # to be optimized
-        import ROOT
         for bin_val, bin_center in zip(hist, bin_centers):
             if (bin_val != 0):
                 continue
@@ -845,7 +845,7 @@ class RooDataSet(AbstractObject):
             raise RuntimeError(f'unknown error option: {self.error_option}')
     
     def new(self) -> "ROOT.RooDataSet":
-        import ROOT
+        ROOT = cached_import("ROOT")
         variables = ROOT.RooArgSet()
         for observable in self.observables:
             variables.add(observable.new())
@@ -866,13 +866,13 @@ class RooDataSet(AbstractObject):
     def get_dataset_from_txt_file(filename:str, observable:"ROOT.RooRealVar",
                                   weight_var:Optional["ROOT.RooRealVar"]=None,
                                   dataset_name:str="dataset"):
+        ROOT = cached_import("ROOT")
         if not os.path.exists(filename):
             raise FileNotFoundError(f'file does not exist: {filename}')
         try:
             data = np.loadtxt(filename)
         except Exception:
             raise RuntimeError(f'failed to read data from text file: {filename}')
-        import ROOT
         if weight_var is None:
             weight_var = ROOT.RooRealVar("weight", "weight", 1)
         dataset = ROOT.RooDataSet(dataset_name, dataset_name,
@@ -898,7 +898,7 @@ class RooDataSet(AbstractObject):
                                     weight_branchname:Optional[str]=None,
                                     cut:str="",
                                     dataset_name:str="dataset"):
-        import ROOT
+        ROOT = cached_import("ROOT")
         chain = ROOT.TChain(treename)
         if isinstance(filenames, str):
             filenames = filenames.split(",")
@@ -971,7 +971,7 @@ class RooDataSet(AbstractObject):
                              name_fmt:str="{name}_toy_{index}",
                              title_fmt:str="{title}_toy_{index}"):
         from quickstats.maths.statistics_jitted import random_poisson_elementwise_seed
-        import ROOT
+        ROOT = cached_import("ROOT")
         cat_data = {}
         weight_name = self.weight.name
         for category in self.category_map:

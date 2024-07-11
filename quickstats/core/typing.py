@@ -7,4 +7,9 @@ __all__ = ["Numeric", "Scalar", "ArrayLike"]
 
 Numeric = Union[int, float]
 
-Scalar = Union[int, float, np.number]
+Scalar = Union[int, float]
+
+class NOT_SET_TYPE:
+    pass
+
+NOT_SET = NOT_SET_TYPE()

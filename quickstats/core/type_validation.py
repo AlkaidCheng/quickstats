@@ -10,6 +10,13 @@ try:
 except ImportError:
     union_like_types = {Union}
 
+try:
+    from typing import Literal
+    has_literal = True
+except ImportError:
+    Literal = None
+    has_literal = False
+
 class ValidatorFactory:
     """
     A factory class for creating validators that check if objects match specified type hints.
@@ -55,7 +62,7 @@ class ValidatorFactory:
     @staticmethod
     @cache
     def create_sequence_validator(type_arg, container_type=(list, tuple)):
-        item_validator = ValidatorFactory.get_validator(type_arg[0]) if type_arg else lambda x: True
+        item_valid7ator = ValidatorFactory.get_validator(type_arg[0]) if type_arg else lambda x: True
         
         def validate(source):
             return isinstance(source, container_type) and all(item_validator(item) for item in source)
@@ -90,6 +97,16 @@ class ValidatorFactory:
 
     @staticmethod
     @cache
+    def create_literal_validator(type_args):
+        literal_values = set(type_args)
+        
+        def validate(source):
+            return source in literal_values
+        
+        return validate    
+
+    @staticmethod
+    @cache
     def get_validator(type_hint) -> Callable:
         """
         Retrieves a validator function for a given type hint.
@@ -113,6 +130,8 @@ class ValidatorFactory:
             return ValidatorFactory.create_tuple_validator(args)
         elif type_hint == Any:
             return lambda _: True
+        elif has_literal and (origin == Literal):
+            return ValidatorFactory.create_literal_validator(args)
         else:
             return lambda source: isinstance(source, type_hint)
 
@@ -173,7 +192,9 @@ def get_type_hint_str(type_hint) -> str:
     origin = get_origin(type_hint)
     if origin:
         args = get_args(type_hint)
-        if origin in union_like_types:
+        if not args:
+            return origin.__name__
+        elif origin in union_like_types:
             # Process Union types, specifically checking for Optional by detecting NoneType
             non_none_args = [arg for arg in args if arg is not type(None)]
             args_str = " | ".join(get_type_hint_str(arg) for arg in non_none_args)

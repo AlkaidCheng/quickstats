@@ -1,4 +1,4 @@
-from typing import List, Union, Optional, Dict, Callable
+from typing import List, Union, Optional, Dict, Callable, Any
 import os
 import glob
 import json
@@ -13,7 +13,43 @@ __all__ = ["compile_macros", "get_all_macros",
            "get_workspace_extension_config",
            "add_macro", "remove_macro",
            "load_corelib", "load_extensions",
-           "load_processor_methods", "module_exist"]
+           "load_processor_methods", "module_exist",
+           "cached_import"]
+
+module_registry: Dict[str, Any] = {}
+
+def cached_import(module_name: str) -> Any:
+    """
+    Import a module by its name as a string and cache the result.
+    
+    If the module is already in the cache, it returns the cached module.
+    If the module is not in the cache, it imports the module, stores it in the cache, and then returns it.
+    
+    Args:
+        module_name (str): The name of the module to import.
+        
+    Returns:
+        Any: The imported module.
+        
+    Raises:
+        ModuleNotFoundError: If the module does not exist.
+        ImportError: If there is an issue with the import.
+        Exception: For any other unexpected errors.
+    """
+    if module_name not in module_registry:
+        try:
+            module = importlib.import_module(module_name)
+            module_registry[module_name] = module
+        except ModuleNotFoundError:
+            quicsktats.stdout.error(f"Module '{module_name}' not found.")
+            raise
+        except ImportError as e:
+            quicsktats.stdout.error(f"Import error: {e}")
+            raise
+        except Exception as e:
+            quicsktats.stdout.error(f"An unexpected error occurred while importing module '{module_name}': {e}")
+            raise
+    return module_registry[module_name]
 
 def compile_macros(macros:Optional[Union[str, List[str]]]=None):
     """

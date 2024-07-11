@@ -1,9 +1,9 @@
 from typing import Any, Optional, Union, List, Dict
-from enum import Enum, StrEnum
+from enum import Enum
 
 __all__ = ["GeneralEnum", "DescriptiveEnum", "CaseInsensitiveStrEnum"]
 
-class CaseInsensitiveStrEnum(StrEnum):
+class CaseInsensitiveStrEnum(str, Enum):
     @classmethod
     def _missing_(cls, value):
         value = value.lower()

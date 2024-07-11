@@ -4,6 +4,7 @@ import glob
 import json
 import shutil
 import importlib
+import importlib.util
 
 import quickstats
 

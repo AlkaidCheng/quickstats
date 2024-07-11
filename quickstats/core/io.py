@@ -10,7 +10,7 @@ from typing import Union, Optional
 from functools import total_ordering
 from contextlib import contextmanager
 
-__all__ = ['Verbosity', 'VerbosePrint']
+__all__ = ['Verbosity', 'VerbosePrint', 'set_default_log_format']
 
 text_color_map = {
     None: '',
@@ -381,3 +381,8 @@ def switch_verbosity(target: VerbosePrint, verbosity: Union[int, str]):
         traceback.print_exc(file=sys.stdout)
     finally:
         target.verbosity = orig_verbosity
+
+def set_default_log_format(fmt:str='basic'):
+    if fmt in VerbosePrint.FORMATS:
+        fmt = VerbosePrint.FORMATS[fmt]
+    VerbosePrint.DEFAULT_FORMAT = fmt

@@ -3,7 +3,7 @@ import os
 
 import numpy as np
 
-from quickstats import semistaticmethod, AbstractObject, root_version
+from quickstats import semistaticmethod, AbstractObject, root_version, cached_import
 from quickstats.interface.cppyy.vectorize import as_np_array
 from quickstats.maths.statistics import (dataset_is_binned, fill_missing_bins,
                                          rebin_dataset, bin_edge_to_bin_center)

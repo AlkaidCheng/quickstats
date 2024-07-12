@@ -62,7 +62,7 @@ class ValidatorFactory:
     @staticmethod
     @cache
     def create_sequence_validator(type_arg, container_type=(list, tuple)):
-        item_valid7ator = ValidatorFactory.get_validator(type_arg[0]) if type_arg else lambda x: True
+        item_validator = ValidatorFactory.get_validator(type_arg[0]) if type_arg else lambda x: True
         
         def validate(source):
             return isinstance(source, container_type) and all(item_validator(item) for item in source)

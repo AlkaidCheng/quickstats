@@ -104,7 +104,7 @@ def get_all_macros(required_only:bool=False):
 def set_verbosity(verbosity:Union[str, int]="INFO"):
     quickstats.stdout.verbosity = verbosity
     
-def get_root_version():
+def get_root_version() -> "quickstats.ROOTVersion":
     from quickstats.root_checker import ROOTChecker, ROOTVersion
     try:
         root_config_cmd = ROOTChecker.get_root_config_cmd()
@@ -209,6 +209,8 @@ def module_exist(name: str) -> bool:
     return importlib.util.find_spec(name) is not None
 
 def get_module_version(name:str) -> "quickstats.concepts.Version":
+    if name == 'ROOT':
+        return get_root_version()
     if not module_exist(name):
         raise RuntimeError(f'Module not installed: {name}')
     module = cached_import(name)
@@ -218,6 +220,8 @@ def get_module_version(name:str) -> "quickstats.concepts.Version":
     return Version(module.__version__)
 
 def _require_module(name: str, fn:Optional[Callable]=None):
+    if name == 'ROOT':
+        return is_root_installed()
     if fn is None:
         fn = module_exist
     if not fn(name):

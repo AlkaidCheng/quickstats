@@ -1,4 +1,4 @@
-from typing import List, Union, Optional, Dict, Callable, Any
+from typing import List, Union, Optional, Dict, Callable, Any, Tuple
 import os
 import glob
 import json
@@ -15,7 +15,7 @@ __all__ = ["compile_macros", "get_all_macros",
            "add_macro", "remove_macro",
            "load_corelib", "load_extensions",
            "load_processor_methods", "module_exist",
-           "cached_import"]
+           "cached_import", "get_module_version"]
 
 module_registry: Dict[str, Any] = {}
 
@@ -208,8 +208,25 @@ def load_processor_methods():
 def module_exist(name: str) -> bool:
     return importlib.util.find_spec(name) is not None
 
+def get_module_version(name:str) -> "quickstats.concepts.Version":
+    if not module_exist(name):
+        raise RuntimeError(f'Module not installed: {name}')
+    module = cached_import(name)
+    if not hasattr(module, '__version__'):
+        raise RuntimeError(f'Failed to retrieve version information for the module: {name}')
+    from quickstats.concepts import Version
+    return Version(module.__version__)
+
 def _require_module(name: str, fn:Optional[Callable]=None):
     if fn is None:
         fn = module_exist
     if not fn(name):
         raise ImportError(f"The module '{name}' is required but not found. Please install it to proceed.")
+
+def _require_module_version(name:str, version:Tuple, fn:Optional[Callable]=None):
+    _require_module(name, fn=fn)
+    module_version = get_module_version(name)
+    if not (module_version >= version):
+        from quickstats.concepts import Version
+        raise RuntimeError(f'The module "{name}" is required to have a minimum version of {Version(version)} '
+                           f'but got {module_version}')

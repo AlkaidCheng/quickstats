@@ -548,3 +548,54 @@ def list_diff(list1: List, list2: List) -> List:
     # Calculate the difference using Counter, which accounts for element frequencies
     difference_counter = Counter(list1) - Counter(list2)
     return list(difference_counter.elements())
+
+
+def load_json_or_yaml_file(filepath):
+    """
+    Load a JSON or YAML file based on the filename extension or content.
+
+    Parameters
+    ----------
+    filepath : str
+        Path to the file to be loaded.
+
+    Returns
+    -------
+    dict
+        Parsed data from the file.
+
+    Examples
+    --------
+    >>> data = load_json_or_yaml_file('path/to/your/file.json')
+    >>> data = load_json_or_yaml_file('path/to/your/file.yaml')
+    """
+    def is_json(content):
+        try:
+            json.loads(content)
+            return True
+        except ValueError:
+            return False
+
+    def is_yaml(content):
+        try:
+            yaml.safe_load(content)
+            return True
+        except yaml.YAMLError:
+            return False
+
+    with open(filepath, 'r') as file:
+        content = file.read()
+
+        # Determine file format by extension
+        if filepath.endswith('.json'):
+            return json.loads(content)
+        elif filepath.endswith('.yaml') or filepath.endswith('.yml'):
+            return yaml.safe_load(content)
+        else:
+            # Determine file format by content
+            if is_json(content):
+                return json.loads(content)
+            elif is_yaml(content):
+                return yaml.safe_load(content)
+            else:
+                raise ValueError("File format not recognized or content is invalid.")

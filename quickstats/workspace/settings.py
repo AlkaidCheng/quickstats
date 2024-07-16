@@ -98,9 +98,11 @@ class ModelType(CaseInsensitiveStrEnum):
     USERDEF_MODEL = "userdef"
     EXTERNAL_MODEL = "external"
     HISTOGRAM_MODEL = "histogram"
+    COUNTING_MODEL = "counting"
 USERDEF_MODEL = ModelType.USERDEF_MODEL
 EXTERNAL_MODEL = ModelType.EXTERNAL_MODEL
 HISTOGRAM_MODEL = ModelType.HISTOGRAM_MODEL
+COUNTING_MODEL = ModelType.COUNTING_MODEL
 
 #blinding
 RANGE_NAME_SB_LO = "SBLo"

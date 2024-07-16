@@ -28,7 +28,7 @@ class Category(BaseElement):
     name : str = Field(alias='Name', description=DESCRIPTIONS['name'])
     type : AnalysisType = Field(default=AnalysisType.Shape, alias='Type',
                                 description=DESCRIPTIONS['type'])
-    data : datatypes = Field(alias='Data', description=DESCRIPTIONS['data'])
+    data : datatypes = Field(alias='Data', description=DESCRIPTIONS['data'], discriminator='type')
     lumi : Scalar = Field(default=1., alias='Lumi', description=DESCRIPTIONS['lumi'])
     samples : List[Sample] = Field(default_factory=list, alias='Samples',
                                    description=DESCRIPTIONS['samples'])

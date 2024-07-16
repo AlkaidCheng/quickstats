@@ -1,5 +1,6 @@
 from typing import List, Union, Optional, Dict, Callable, Any, Tuple
 import os
+import sys
 import glob
 import json
 import shutil
@@ -209,18 +210,22 @@ def module_exist(name: str) -> bool:
     return importlib.util.find_spec(name) is not None
 
 def get_module_version(name:str) -> "quickstats.concepts.Version":
-    if name == 'ROOT':
+    from quickstats.concepts import Version
+    if name == 'python':
+        return Version(sys.version.split()[0])
+    elif name == 'ROOT':
         return get_root_version()
     if not module_exist(name):
         raise RuntimeError(f'Module not installed: {name}')
     module = cached_import(name)
     if not hasattr(module, '__version__'):
         raise RuntimeError(f'Failed to retrieve version information for the module: {name}')
-    from quickstats.concepts import Version
     return Version(module.__version__)
 
 def _require_module(name: str, fn:Optional[Callable]=None):
-    if name == 'ROOT':
+    if name == 'python':
+        return True
+    elif name == 'ROOT':
         return is_root_installed()
     if fn is None:
         fn = module_exist

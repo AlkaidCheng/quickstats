@@ -23,11 +23,6 @@ from quickstats.components.workspaces import (XMLWSBase, Sample, Systematic, Sys
 
 from .settings import *
 
-class DataStorageType(DescriptiveEnum):
-    Tree      = (0, "Store data as a tree")
-    Vector    = (1, "Store data as a vector")
-    Composite = (2, "Store data as a mixture of tree and vector")
-
 class SampleFactorType(DescriptiveEnum):
     NormFactor  = (0, "Normalization factor")
     ShapeFactor = (1, "Shape factor")
@@ -81,7 +76,7 @@ class XMLWSBuilder(XMLWSBase):
                                        
     @semistaticmethod
     def set_data_storage_type(self, data_storage_type:Union[str, DataStorageType]="vector") -> None:
-        data_storage_type = DataStorageType.parse(data_storage_type)
+        data_storage_type = DataStorageType(data_storage_type)
         self.stdout.info(f'Set data storage type to "{data_storage_type.name}"')
         if data_storage_type == DataStorageType.Tree:
             ROOT.RooAbsData.setDefaultStorageType(ROOT.RooAbsData.StorageType.Tree)
@@ -194,7 +189,7 @@ class XMLWSBuilder(XMLWSBase):
                 if is_gen_asimov:
                     asimov_name = asimov_def['Name']
                     self.stdout.info(f"\t{asimov_name}", bare=True)
-        self.stdout.info("="*74)
+        self.stdout.info("="*74, bare=True)
 
     def print_final_summary(self) -> None:
         ws_name = self.comb_ws.GetName()

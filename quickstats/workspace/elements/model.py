@@ -48,6 +48,8 @@ EXT_ACTION_DESCRIPTIONS = {
     }
 }
 
+class CountingModel(BaseElement):
+    type : Literal[ModelType.COUNTING_MODEL] = Field(alias='Type', description=MODEL_DESCRIPTIONS['type'])
 
 class UserDefinedModel(BaseElement):
     type : Literal[ModelType.USERDEF_MODEL] = Field(alias='Type', description=MODEL_DESCRIPTIONS['type'])

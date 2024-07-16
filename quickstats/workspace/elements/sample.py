@@ -6,7 +6,7 @@ from quickstats.core.typing import Scalar
 from quickstats.workspace.settings import SELF_SYST_DOMAIN_KEYWORD
 from .base_element import BaseElement
 from .sample_factor import NormFactor, ShapeFactor
-from .model import UserDefinedModel, HistogramModel, ExternalModel
+from .model import UserDefinedModel, HistogramModel, ExternalModel, CountingModel
 from .systematic import Systematic
 
 DESCRIPTIONS = {
@@ -25,9 +25,10 @@ DESCRIPTIONS = {
     'shape_factors': 'List of shape factors. A shape factor is a variable or function that will not be automatically multiplied to the yield. Instead the user needs to define in the config where to put it.'
 }
 
+modeltypes = Union[CountingModel, UserDefinedModel, HistogramModel, ExternalModel]
 class Sample(BaseElement):
     name: str = Field(alias='Name', description=DESCRIPTIONS['name'])
-    model: Optional[Union[str, UserDefinedModel, HistogramModel, ExternalModel]] = Field(default=None, alias='Model', description=DESCRIPTIONS['model'])
+    model: modeltypes = Field(alias='Model', description=DESCRIPTIONS['model'], discriminator='type')
     import_syst: str = Field(default='', alias='ImportSyst', description=DESCRIPTIONS['import_syst'])
     multiply_lumi: Optional[bool] = Field(default=None, alias='MultiplyLumi', description=DESCRIPTIONS['multiply_lumi'])
     shared_pdf: Optional[str] = Field(default=None, alias='SharedPdf', description=DESCRIPTIONS['shared_pdf'])
@@ -39,3 +40,4 @@ class Sample(BaseElement):
     branching_ratio: Scalar = Field(default=1., alias='BR', deprecated=True, description=DESCRIPTIONS['branching_ratio'])
     acceptance: Scalar = Field(default=1., alias='Acceptance', deprecated=True, description=DESCRIPTIONS['acceptance'])
     correction: Scalar = Field(default=1., alias='Correction', deprecated=True, description=DESCRIPTIONS['correction'])
+

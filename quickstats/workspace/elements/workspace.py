@@ -27,8 +27,8 @@ DESCRIPTIONS = {
 }
 
 class Workspace(BaseElement):
-    categories : List[Union[Category, str]] = Field(default_factory=list, alias='Categories',
-                                                    description=DESCRIPTIONS['categories'])
+    categories : List[Category] = Field(default_factory=list, alias='Categories',
+                                        description=DESCRIPTIONS['categories'])
     pois : List[str] = Field(default_factory=list, alias='POIs',
                              description=DESCRIPTIONS['pois'])
     workspace_name : str = Field(default='combWS', alias='WorkspaceName',

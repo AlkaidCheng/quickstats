@@ -3,7 +3,7 @@ import re
 
 class Version:
     """
-    A class to represent a software version.
+    A class to represent a package version.
 
     Parameters
     ----------

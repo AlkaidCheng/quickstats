@@ -1,9 +1,17 @@
 import unittest
 
-from quickstats.tests import test_binning
+from quickstats.tests import (
+    test_binning,
+    test_version,
+    test_workspace_config,
+    test_flexible_dumper
+)
 
 test_registry = {
-    "binning": test_binning
+    "binning": test_binning,
+    "version": test_binning,
+    "workspace_config": test_workspace_config,
+    'flexible_dumper': test_flexible_dumper
 }
 
 class DetailedTestResult(unittest.TextTestResult):

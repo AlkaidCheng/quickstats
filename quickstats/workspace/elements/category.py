@@ -17,7 +17,7 @@ DESCRIPTIONS = {
     'name': 'Name of category (channel).',
     'type': 'Type of category: "shape" or "counting"',
     'data': 'Dataset definition.',
-    'lumi': 'Luminosity. ',
+    'lumi': 'Luminosity.',
     'samples': 'List of sample definitions. If the entry is a string, it is recognized as a json/yaml file from which the sample definition is imported.',
     'systematics': 'List of systematics definitions. If the entry is a string, it is recognized as a json/yaml file from which the systematic definition is imported.',
     'correlate': 'List of correlated terms.',

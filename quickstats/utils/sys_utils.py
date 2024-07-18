@@ -1,25 +1,31 @@
 import os
 import sys
 import shlex
-
 from typing import Optional
 
-def add_python_path(path:str):
+def add_python_path(path: str):
     """
     Add a path to the Python search path and the PYTHONPATH environment variable if not already present.
-    
-    Parameters:
-    - path (str): Path to add.
+
+    Parameters
+    ----------
+    path : str
+        Path to add.
     """
     if path not in sys.path:
         sys.path.insert(0, path)
     PYTHONPATH = os.environ.get("PYTHONPATH", "")
     if path not in PYTHONPATH.split(":"):
-        os.enviro['PYTHONPATH'] = f"{path}:{PYTHONPATH}"
+        os.environ['PYTHONPATH'] = f"{path}:{PYTHONPATH}"
 
-def remove_python_path(path:str):
+def remove_python_path(path: str):
     """
     Remove a path from the Python search path and the PYTHONPATH environment variable if present.
+
+    Parameters
+    ----------
+    path : str
+        Path to remove.
     """
     if path in sys.path:
         sys.path.remove(path)
@@ -28,13 +34,16 @@ def remove_python_path(path:str):
         PYTHONPATHS.remove(path)
         os.environ["PYTHONPATH"] = ":".join(PYTHONPATHS)
 
-def set_argv(cmd: str, expandvars:bool=True):
+def set_argv(cmd: str, expandvars: bool = True):
     """
     Modifies sys.argv based on a given command line string.
 
-    Parameters:
-    - cmd (str): The command line string to parse into sys.argv.
-    - expandvars (bool, optional): Whether to expand environment variables in cmd. Defaults to False.
+    Parameters
+    ----------
+    cmd : str
+        The command line string to parse into sys.argv.
+    expandvars : bool, optional
+        Whether to expand environment variables in cmd. Default is True.
     """
     if expandvars:
         cmd = os.path.expandvars(cmd)
@@ -43,18 +52,24 @@ def set_argv(cmd: str, expandvars:bool=True):
     parsed_args = shlex.split(cmd)
     sys.argv = parsed_args
 
-def bytes_to_readable(size_in_bytes, digits=2):
+def bytes_to_readable(size_in_bytes: int, digits: int = 2) -> str:
     """
     Convert the number of bytes to a human-readable string format.
 
-    Parameters:
-    size_in_bytes (int): The size in bytes that you want to convert.
-    digits (int, optional): The number of decimal places to format the output. Default is 2.
+    Parameters
+    ----------
+    size_in_bytes : int
+        The size in bytes that you want to convert.
+    digits : int, optional
+        The number of decimal places to format the output. Default is 2.
 
-    Returns:
-    str: A string representing the human-readable format of the size.
+    Returns
+    -------
+    str
+        A string representing the human-readable format of the size.
 
-    Examples:
+    Examples
+    --------
     >>> bytes_to_readable(123456789)
     '117.74 MB'
 

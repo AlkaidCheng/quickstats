@@ -3,7 +3,6 @@ import re
 import ast
 import uuid
 import string
-from functools import reduce
 
 import numpy as np
 

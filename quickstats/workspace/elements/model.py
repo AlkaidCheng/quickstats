@@ -3,7 +3,16 @@ from typing import List, Optional, Union, Literal
 from pydantic import BaseModel, Field
 
 from quickstats.core.typing import Scalar
-from quickstats.workspace.settings import ModelType, ExternalModelActionType
+from quickstats.workspace.settings import (
+    COUNTING_MODEL,
+    USERDEF_MODEL,
+    HISTOGRAM_MODEL,
+    EXTERNAL_MODEL,
+    EXT_MODEL_ACTION_ITEM,
+    EXT_MODEL_ACTION_FIX,
+    EXT_MODEL_ACTION_RENAME,
+    EXT_MODEL_ACTION_EXTSYST
+)
 
 from .base_element import BaseElement
 
@@ -49,43 +58,43 @@ EXT_ACTION_DESCRIPTIONS = {
 }
 
 class CountingModel(BaseElement):
-    type : Literal[ModelType.COUNTING_MODEL] = Field(alias='Type', description=MODEL_DESCRIPTIONS['type'])
+    type : Literal[COUNTING_MODEL] = Field(alias='Type', description=MODEL_DESCRIPTIONS['type'])
 
 class UserDefinedModel(BaseElement):
-    type : Literal[ModelType.USERDEF_MODEL] = Field(alias='Type', description=MODEL_DESCRIPTIONS['type'])
+    type : Literal[USERDEF_MODEL] = Field(alias='Type', description=MODEL_DESCRIPTIONS['type'])
     modelitem : str = Field(alias='ModelItem', description=MODEL_DESCRIPTIONS['userdefined']['modelitem'])
     items : List[str] = Field(alias='Items', default_factory=list, description=MODEL_DESCRIPTIONS['userdefined']['items'])
     cache_binning : int = Field(alias='CacheBinning', default=-1, deprecated=True,
                                 description=MODEL_DESCRIPTIONS['userdefined']['cache_binning'])
 
 class HistogramModel(BaseElement):
-    type : Literal[ModelType.HISTOGRAM_MODEL] = Field(alias='Type', description=MODEL_DESCRIPTIONS['type'])
+    type : Literal[HISTOGRAM_MODEL] = Field(alias='Type', description=MODEL_DESCRIPTIONS['type'])
     filename : str = Field(alias='FileName', description=MODEL_DESCRIPTIONS['histogram']['filename'])
     histname : str = Field(alias='HistName', description=MODEL_DESCRIPTIONS['histogram']['histname'])
     rebin : int = Field(default=-1, alias='Rebin', description=MODEL_DESCRIPTIONS['histogram']['rebin'])
 
 class ItemExtModelAction(BaseElement):
-    type : Literal[ExternalModelActionType.Item] = Field(alias='Type', description=EXT_ACTION_DESCRIPTIONS['type'])
+    type : Literal[EXT_MODEL_ACTION_ITEM] = Field(alias='Type', description=EXT_ACTION_DESCRIPTIONS['type'])
     name : str = Field(alias='Name', description=EXT_ACTION_DESCRIPTIONS['item']['name'])
     
 class FixExtModelAction(BaseElement):
-    type : Literal[ExternalModelActionType.Fix] = Field(alias='Type', description=EXT_ACTION_DESCRIPTIONS['type'])
+    type : Literal[EXT_MODEL_ACTION_FIX] = Field(alias='Type', description=EXT_ACTION_DESCRIPTIONS['type'])
     name : str = Field(alias='Name', description=EXT_ACTION_DESCRIPTIONS['fix']['name'])
     value : Optional[Scalar] = Field(default=None, alias='Value', description=EXT_ACTION_DESCRIPTIONS['fix']['value'])
 
 class RenameExtModelAction(BaseElement):
-    type : Literal[ExternalModelActionType.Rename] = Field(alias='Type', description=EXT_ACTION_DESCRIPTIONS['type'])
+    type : Literal[EXT_MODEL_ACTION_RENAME] = Field(alias='Type', description=EXT_ACTION_DESCRIPTIONS['type'])
     old_name : str = Field(alias='OldName', description=EXT_ACTION_DESCRIPTIONS['rename']['old_name'])
     new_name : str = Field(alias='NewName', description=EXT_ACTION_DESCRIPTIONS['rename']['new_name'])
 
 class ExtSystExtModelAction(BaseElement):
-    type : Literal[ExternalModelActionType.ExtSyst] = Field(alias='Type', description=EXT_ACTION_DESCRIPTIONS['type'])
+    type : Literal[EXT_MODEL_ACTION_EXTSYST] = Field(alias='Type', description=EXT_ACTION_DESCRIPTIONS['type'])
     nuis_name : str = Field(alias='NuisName', description=EXT_ACTION_DESCRIPTIONS['ext_syst']['nuis_name'])
     glob_name : Optional[str] = Field(default=None, alias='GlobName', description=EXT_ACTION_DESCRIPTIONS['ext_syst']['glob_name'])
     constr_name : Optional[str] = Field(default=None, alias='ConstrName', description=EXT_ACTION_DESCRIPTIONS['ext_syst']['constr_name'])
     
 class ExternalModel(BaseElement):
-    type : Literal[ModelType.EXTERNAL_MODEL] = Field(alias='Type', description=MODEL_DESCRIPTIONS['type'])
+    type : Literal[EXTERNAL_MODEL] = Field(alias='Type', description=MODEL_DESCRIPTIONS['type'])
     filename : str = Field(alias='FileName', description=MODEL_DESCRIPTIONS['external']['filename'])
     workspace : Optional[str] = Field(default=None, alias='WSName', deprecated=True, description=MODEL_DESCRIPTIONS['external']['workspace'])
     model : str = Field(alias='ModelName', description=MODEL_DESCRIPTIONS['external']['model'])

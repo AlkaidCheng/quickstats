@@ -1,6 +1,6 @@
 from .base_element import BaseElement
 from .asimov_action import AsimovAction
-from .model import UserDefinedModel, HistogramModel, ExternalModel
+from .model import UserDefinedModel, HistogramModel, ExternalModel, CountingModel
 from .data import CountingData, ASCIIData, HistogramData, NTupleData
 from .sample_factor import NormFactor, ShapeFactor
 from .sample import Sample

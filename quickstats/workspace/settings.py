@@ -29,17 +29,17 @@ class DataSourceType(CaseInsensitiveStrEnum):
     DATA_SOURCE_ASCII = "ascii"
     DATA_SOURCE_HISTOGRAM = "histogram"
     DATA_SOURCE_NTUPLE = "root"
-DATA_SOURCE_COUNTING = DataSourceType.DATA_SOURCE_COUNTING
-DATA_SOURCE_ASCII = DataSourceType.DATA_SOURCE_ASCII
-DATA_SOURCE_HISTOGRAM = DataSourceType.DATA_SOURCE_HISTOGRAM
-DATA_SOURCE_NTUPLE = DataSourceType.DATA_SOURCE_NTUPLE
+DATA_SOURCE_COUNTING = DataSourceType.DATA_SOURCE_COUNTING.value
+DATA_SOURCE_ASCII = DataSourceType.DATA_SOURCE_ASCII.value
+DATA_SOURCE_HISTOGRAM = DataSourceType.DATA_SOURCE_HISTOGRAM.value
+DATA_SOURCE_NTUPLE = DataSourceType.DATA_SOURCE_NTUPLE.value
 
 # pdfs
 class PDFType(CaseInsensitiveStrEnum):
     PDF_USERDEF = "userdef"
     PDF_EXTERNAL = "external"
-PDF_USERDEF = PDFType.PDF_USERDEF
-PDF_EXTERNAL = PDFType.PDF_EXTERNAL
+PDF_USERDEF = PDFType.PDF_USERDEF.value
+PDF_EXTERNAL = PDFType.PDF_EXTERNAL.value
 
 # constraints
 class ConstrType(CaseInsensitiveStrEnum):
@@ -47,10 +47,10 @@ class ConstrType(CaseInsensitiveStrEnum):
     CONSTR_LOGN = "logn"
     CONSTR_ASYM = "asym"
     CONSTR_DFD = "dfd"
-CONSTR_GAUSSIAN = ConstrType.CONSTR_GAUSSIAN
-CONSTR_LOGN = ConstrType.CONSTR_LOGN
-CONSTR_ASYM = ConstrType.CONSTR_ASYM
-CONSTR_DFD = ConstrType.CONSTR_DFD
+CONSTR_GAUSSIAN = ConstrType.CONSTR_GAUSSIAN.value
+CONSTR_LOGN = ConstrType.CONSTR_LOGN.value
+CONSTR_ASYM = ConstrType.CONSTR_ASYM.value
+CONSTR_DFD = ConstrType.CONSTR_DFD.value
 
 class DataStorageType(CaseInsensitiveStrEnum):
     Tree      = 'tree'
@@ -62,6 +62,10 @@ class ExternalModelActionType(CaseInsensitiveStrEnum):
     Fix = 'fix'
     Rename = 'rename'
     ExtSyst = 'extsyst'
+EXT_MODEL_ACTION_ITEM = ExternalModelActionType.Item.value
+EXT_MODEL_ACTION_FIX = ExternalModelActionType.Fix.value
+EXT_MODEL_ACTION_RENAME = ExternalModelActionType.Rename.value
+EXT_MODEL_ACTION_EXTSYST = ExternalModelActionType.ExtSyst.value
 
 class SampleFactorType(DescriptiveEnum):
     NormFactor  = (0, "Normalization factor")
@@ -99,10 +103,10 @@ class ModelType(CaseInsensitiveStrEnum):
     EXTERNAL_MODEL = "external"
     HISTOGRAM_MODEL = "histogram"
     COUNTING_MODEL = "counting"
-USERDEF_MODEL = ModelType.USERDEF_MODEL
-EXTERNAL_MODEL = ModelType.EXTERNAL_MODEL
-HISTOGRAM_MODEL = ModelType.HISTOGRAM_MODEL
-COUNTING_MODEL = ModelType.COUNTING_MODEL
+USERDEF_MODEL = ModelType.USERDEF_MODEL.value
+EXTERNAL_MODEL = ModelType.EXTERNAL_MODEL.value
+HISTOGRAM_MODEL = ModelType.HISTOGRAM_MODEL.value
+COUNTING_MODEL = ModelType.COUNTING_MODEL.value
 
 #blinding
 RANGE_NAME_SB_LO = "SBLo"

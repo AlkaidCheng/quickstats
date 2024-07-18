@@ -56,6 +56,17 @@ class Workspace(BaseElement):
     class_impl_import_dir : Optional[str] = Field(default=None, alias='ClassImplImportDir',
                                                   description=DESCRIPTIONS['class_impl_import_dir'])
 
+    _translated : bool = False
+    _compiled : bool = False
+
+    @property
+    def translated(self) -> bool:
+        return self._translated
+
+    @property
+    def compiled(self) -> bool:
+        return self._compiled    
+
     @field_validator('categories', mode='before')
     @classmethod
     def validate_field_imports(cls, v: List[Union[Category, str]], info: ValidationInfo) -> List[Category]:
@@ -68,4 +79,18 @@ class Workspace(BaseElement):
             if category.name in category_names:
                 raise RuntimeError(f'Duplicated category name: {category.name}')
             category_names.append(category.name)
+            if category.lumi is None:
+                category.lumi = 1 if self.scale_lumi > 0 else -1
+            has_lumi = (category.lumi is not None) and (category.lumi > 0)
+            for sample in category.samples:
+                sample._has_category_lumi = has_lumi
         return self
+
+    def translate(self) -> "Workspace":
+        workspace = self.model_copy(deep=False)
+        workspace.categories = [category.translate() for category in workspace.categories]
+        workspace._translated = True
+        return workspace
+
+    def compile(self) -> "Workspace":
+        pass

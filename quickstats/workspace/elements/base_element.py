@@ -13,4 +13,4 @@ class BaseElement(BaseModel):
     _dumper = FlexibleDumper(max_depth=2, max_iteration=3, max_line=100, max_len=100)
     
     def __repr__(self) -> str:
-        return self._dumper.dump(self.dict())
+        return self._dumper.dump(self.model_dump())

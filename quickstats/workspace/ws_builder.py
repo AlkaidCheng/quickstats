@@ -29,10 +29,11 @@ class WSBuilder(AbstractObject):
         super().__init__(verbosity=verbosity)
         self.path_manager = PathManager()
         self.set_basedir(basedir)
-        self.load(config)
+        self.read_config(config)
 
     @classmethod
     def read_xml(cls, filename:str, basedir:Optional[str]=None, **kwargs):
+        verbosity = kwargs.get('verbosity', 'INFO')
         reader = XMLWSReader(verbosity=verbosity)
         config = reader.read_xml_file(filename, basedir=basedir)
         return cls(config, basedir=basedir, **kwargs)
@@ -42,7 +43,23 @@ class WSBuilder(AbstractObject):
             basedir = os.getcwd()
         self.path_manager.set_base_path(basedir)   
 
-    def load(self, config:Optional[Dict[str, Any]]=None):
-        if config is None:
-            config = {}
-        self.config = Workspace(**config)
+    def read_config(self, config:Optional[Dict[str, Any]]=None):
+        config = config or {}
+        self.config = Workspace.parse_obj(config)
+
+    @property
+    def pois(self):
+        return self.config.pois
+
+    @property
+    def asimov_actions(self):
+        return self.config.asimov_actions
+
+    def _build_dataset(self):
+        pass
+
+    def build(self, saveas:Optional[str]=None):
+        config = self.config.translate()
+        
+        pass
+

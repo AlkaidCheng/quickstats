@@ -19,7 +19,13 @@ from quickstats.workspace.settings import (
 )
 from quickstats.workspace.elements import Workspace
 
-from .translation import fetch_xml_node, get_xml_node_attrib, translate_xml_node_attrib
+from .translation import (
+    fetch_xml_node,
+    get_xml_node_attrib,
+    translate_special_keywords,
+    translate_xml_node_attrib,
+    extract_observable_name
+)
 
 class XMLWSReader(AbstractObject):
 
@@ -184,7 +190,8 @@ class XMLWSReader(AbstractObject):
 
     def read_category_import_node(self, node: Dict[str, Any], category_config: Dict[str, Any]) -> None:
         category = category_config['name']
-        filename = translate_xml_node_attrib(node, "FileName", category=category)
+        observable = extract_observable_name(category_config['data']['observable'])
+        filename = translate_xml_node_attrib(node, "FileName", category=category, observable=observable)
         filename = self.get_relpath(filename)
         if not os.path.exists(filename):
             raise FileNotFoundError(f'Import failed: XML file "{filename}" not found.')
@@ -200,8 +207,7 @@ class XMLWSReader(AbstractObject):
     def read_sample_node(self, node: Dict[str, Any], category_config: Dict[str, Any]) -> None:
         category = category_config['name']
         sample_config = {
-            # may miss observable keyword but unlikely
-            'name': translate_xml_node_attrib(node, "Name", category=category),
+            'name': get_xml_node_attrib(node, "Name"),
             'model': None,
             'import_syst': get_xml_node_attrib(node, "ImportSyst", required=False, default=SELF_SYST_DOMAIN_KEYWORD),
             'shared_pdf': get_xml_node_attrib(node, "SharePdf", required=False, default=None, dtype="float"),
@@ -209,15 +215,23 @@ class XMLWSReader(AbstractObject):
             'norm_factors': [],
             'shape_factors': [],
             'systematics': [],
-            'xsection': get_xml_node_attrib(node, "XSection", required=False, default=1., dtype="float"),
-            'selection_eff': get_xml_node_attrib(node, "SelectionEff", required=False, default=1., dtype="float"),
-            'branching_ratio': get_xml_node_attrib(node, "BR", required=False, default=1., dtype="float"),
-            'acceptance': get_xml_node_attrib(node, "Acceptance", required=False, default=1., dtype="float"),
-            'correction': get_xml_node_attrib(node, "Correction", required=False, default=1., dtype="float")
+            'norm': get_xml_node_attrib(node, "Norm", required=False, default=None, dtype="float"),
+            'xsection': get_xml_node_attrib(node, "XSection", required=False, default=None, dtype="float"),
+            'selection_eff': get_xml_node_attrib(node, "SelectionEff", required=False, default=None, dtype="float"),
+            'branching_ratio': get_xml_node_attrib(node, "BR", required=False, default=None, dtype="float"),
+            'acceptance': get_xml_node_attrib(node, "Acceptance", required=False, default=None, dtype="float"),
+            'correction': get_xml_node_attrib(node, "Correction", required=False, default=None, dtype="float")
         }
-
+        sample_config['import_syst'] = split_str(sample_config['import_syst'], sep=',', remove_empty=True)
         is_counting = category_config['type'] == DATA_SOURCE_COUNTING
-        model_filename = translate_xml_node_attrib(node, "InputFile", required=not is_counting, default=None, category=category, process=sample_config['name'])
+        resolvers = {
+            'category': category,
+            'observable': extract_observable_name(category_config['data']['observable'])
+        }
+        # only translate it here when parsing the input filename to avoid altering the original expression
+        resolvers['process'] = translate_special_keywords(sample_config['name'], **resolvers)
+        model_filename = translate_xml_node_attrib(node, "InputFile", required=not is_counting,
+                                                   default=None, **resolvers)
         if model_filename:
             model_filename = self.get_relpath(model_filename)
             if not os.path.exists(model_filename):
@@ -227,20 +241,23 @@ class XMLWSReader(AbstractObject):
             self.read_model_node(model_node, sample_config)
         
         subnodes = node['children']
-        self.read_sample_subnodes(subnodes, sample_config, category=category)
+        self.read_sample_subnodes(subnodes, sample_config, **resolvers)
         category_config['samples'].append(sample_config)
 
-    def read_sample_subnodes(self, subnodes: List[Dict[str, Any]], sample_config: Dict[str, Any], category: str) -> None:
+    def read_sample_subnodes(self, subnodes: List[Dict[str, Any]], sample_config: Dict[str, Any],
+                             **resolvers) -> None:
         for subnode in subnodes:
             tag = subnode['tag']
             if tag == "Systematic":
-                self.read_systematic_node(subnode, sample_config)
+                method = self.read_systematic_node
             elif SampleFactorType.has_member(tag):
-                self.read_sample_factor_node(subnode, sample_config)
+                method = self.read_sample_factor_node
             elif tag in ["ImportItems", "IncludeSysts"]:
-                self.read_sample_import_node(subnode, sample_config, category=category)
+                method = self.read_sample_import_node
             else:
                 raise RuntimeError(f"Unknown sample item: {tag}")
+            method(subnode, sample_config, **resolvers)
+
 
     def read_model_node(self, node: Dict[str, Any], sample_config: Dict[str, Any]) -> None:
         model_type = get_xml_node_attrib(node, "Type").lower()
@@ -255,7 +272,7 @@ class XMLWSReader(AbstractObject):
 
     def read_userdef_model_node(self, node: Dict[str, Any], sample_config: Dict[str, Any]) -> None:
         model_config = {
-            'type': USERDEF_MODEL.value,
+            'type': USERDEF_MODEL,
             'modelitem': None,
             'items': [],
             'cache_binning': get_xml_node_attrib(node, "CacheBinning", required=False, default=-1, dtype="int")
@@ -280,7 +297,7 @@ class XMLWSReader(AbstractObject):
 
     def read_external_model_node(self, node: Dict[str, Any], sample_config: Dict[str, Any]) -> None:
         model_config = {
-            'type': EXTERNAL_MODEL.value,
+            'type': EXTERNAL_MODEL,
             'filename': get_xml_node_attrib(node, "Input"),
             'workspace': get_xml_node_attrib(node, "WSName", required=False, default=None),
             'model': get_xml_node_attrib(node, "ModelName"),
@@ -313,14 +330,14 @@ class XMLWSReader(AbstractObject):
         
     def read_histogram_model_node(self, node: Dict[str, Any], sample_config: Dict[str, Any]) -> None:
         model_config = {
-            'type': HISTOGRAM_MODEL.value,
+            'type': HISTOGRAM_MODEL,
             'filename': get_xml_node_attrib(node, "Input"),
             'histname': get_xml_node_attrib(node, "ModelName"),
             'rebin': get_xml_node_attrib(node, "Rebin", required=False, default=-1, dtype="int")
         }
         sample_config['model'] = model_config
 
-    def read_systematic_node(self, node: Dict[str, Any], parent_config: Dict[str, Any]) -> None:
+    def read_systematic_node(self, node: Dict[str, Any], parent_config: Dict[str, Any], **resolvers) -> None:
         syst_config = {
             'name': get_xml_node_attrib(node, "Name"),
             'constr': get_xml_node_attrib(node, "Constr"),
@@ -336,7 +353,7 @@ class XMLWSReader(AbstractObject):
         
         parent_config['systematics'].append(syst_config)
 
-    def read_sample_factor_node(self, node: Dict[str, Any], sample_config: Dict[str, Any]) -> None:
+    def read_sample_factor_node(self, node: Dict[str, Any], sample_config: Dict[str, Any], **resolvers) -> None:
         factor_type = SampleFactorType.parse(node["tag"])
         sample_factor_config = {
             'name': get_xml_node_attrib(node, "Name"),
@@ -348,8 +365,8 @@ class XMLWSReader(AbstractObject):
         elif factor_type == SampleFactorType.ShapeFactor:
             sample_config['shape_factors'].append(sample_factor_config)
 
-    def read_sample_import_node(self, node: Dict[str, Any], sample_config: Dict[str, Any], category: str) -> None:
-        filename = translate_xml_node_attrib(node, "FileName", category=category, process=sample_config['name'])
+    def read_sample_import_node(self, node: Dict[str, Any], sample_config: Dict[str, Any], **resolvers) -> None:
+        filename = get_translated_xml_node_attrib(node, "FileName", **resolvers)
         filename = self.get_relpath(filename)
         if not os.path.exists(filename):
             raise FileNotFoundError(f'Sample import XML file "{filename}" not found')

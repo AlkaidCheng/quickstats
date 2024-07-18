@@ -287,17 +287,18 @@ class XMLWSBuilder(XMLWSBase):
         category_type = self._get_node_attrib(cat_xml, 'Type').lower()
     
         # define luminosity
-        if self.core_config['scale_lumi'] > 0:
+        scale_lumi = self.core_config['scale_lumi']
+        if scale_lumi > 0:
             lumi_default = 1
         else:
             lumi_default = -1
         luminosity = self._get_node_attrib(cat_xml, "Lumi", required=False,
                                            default=lumi_default, dtype="float")
         if luminosity > 0:
-            if self.core_config['scale_lumi'] > 0:
-                lumi_expr = f"{LUMI_NAME}[{luminosity}]"
+            if scale_lumi > 0:
+                lumi_expr = f"{LUMI_NAME}[{luminosity * scale_lumi}]"
             else:
-                lumi_expr = f"{LUMI_NAME}[1]"
+                lumi_expr = f"{LUMI_NAME}[{luminosity}]"
             self.import_expression(ws_factory, lumi_expr)
         
         self.cat_config[category] = {

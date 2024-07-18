@@ -3,6 +3,7 @@ import re
 import ast
 import uuid
 import string
+from functools import reduce
 
 import numpy as np
 
@@ -181,88 +182,48 @@ def parse_as_dict(s:str, item_sep:str=',', key_value_sep:str='='):
     return result
     
     
-def make_multiline_text(text:str, max_line_length:int, break_word:bool=True):
+def make_multiline_text(text: str, max_line_length: int, break_word: bool = True) -> str:
+    """
+    Formats a given text into multiple lines with a specified maximum line length.
+
+    Parameters
+    ----------
+    text : str
+        The input text to be formatted.
+    max_line_length : int
+        The maximum length of each line.
+    break_word : bool, optional
+        Whether to break words if they exceed the maximum line length. Default is True.
+
+    Returns
+    -------
+    str
+        The formatted text with lines of specified maximum length.
+    """
     if break_word:
         n = max_line_length
-        return '\n'.join(text[i:i+n] for i in range(0, len(text), n))
-    #accumulated line length
+        return '\n'.join(text[i:i + n] for i in range(0, len(text), n))
+    
+    # Accumulated line length
     acc_length = 0
     words = text.split(" ")
     formatted_text = ""
+    
     for word in words:
-        #if ACC_length + len(word) and a space is <= max_line_length 
+        # If accumulated length plus length of word and a space is less than or equal to max line length
         if acc_length + (len(word) + 1) <= max_line_length:
-            #append the word and a space
-            formatted_text = formatted_text + word + " "
-            #length = length + length of word + length of space
-            acc_length = acc_length + len(word) + 1
+            # Append the word and a space
+            formatted_text += word + " "
+            # Update accumulated length
+            acc_length += len(word) + 1
         else:
-            #append a line break, then the word and a space
-            formatted_text = formatted_text + "\n" + word + " "
-            #reset counter of length to the length of a word and a space
+            # Append a line break, then the word and a space
+            formatted_text += "\n" + word + " "
+            # Reset counter of length to the length of the word and a space
             acc_length = len(word) + 1
+    
     return formatted_text.lstrip("\n")
 
-def get_field_names(format_str:str):
-    """
-    Extracting field names from format string
-    """
-    formatter = string.Formatter()
-    field_names = [field_name for _, field_name, _, _ in formatter.parse(format_str) if field_name]
-    return field_names
-
-def parse_format_str_with_regex(str_list, format_str, regex_map, mode:str="search"):
-    """
-    Extract format string field attributes from regex patterns
-    """
-    if isinstance(str_list, str):
-        return parse_format_str_with_regex([str_list], format_str, regex_map)
-    if mode not in ["search", "match", "fullmatch"]:
-        raise ValueError('mode must be one of "search", "match" or "fullmatch"')
-    field_names = get_field_names(format_str)
-    unique_fields, counts = np.unique(field_names, return_counts=True)
-    field_groupkeys = {}
-    duplicate_groupkey_maps = {}
-    format_pattern = str(format_str)
-    for i, field in enumerate(unique_fields):
-        if field not in regex_map:
-            raise ValueError(f'missing regex pattern for the field: "{field}"')
-        pattern = regex_map[field]
-        groupkeys = list(re.compile(pattern).groupindex.keys())
-        field_groupkeys[field] = groupkeys
-        count = counts[i]
-        for j in range(count):
-            pattern_ = pattern
-            if j > 0:
-                suffix = uuid.uuid4().hex
-                for groupkey in groupkeys:
-                    if groupkey not in duplicate_groupkey_maps:
-                        duplicate_groupkey_maps[groupkey] = []
-                    new_groupkey = f"{groupkey}_{suffix}"
-                    duplicate_groupkey_maps[groupkey].append(new_groupkey)
-                    pattern_ = pattern_.replace(f"(?P<{groupkey}>", f"(?P<{new_groupkey}>")
-            format_pattern = format_pattern.replace(f"{{{field}}}", pattern_, 1)
-    regex = re.compile(format_pattern)
-    method = getattr(regex, mode)
-    results = []
-    for str_ in str_list:
-        match = method(str_)
-        if not match:
-            continue
-        groupdict = match.groupdict()
-        valid_match = True
-        for key, altkeys in duplicate_groupkey_maps.items():
-            if not all(groupdict[key] == groupdict[altkey] for altkey in altkeys):
-                valid_match = False
-                break
-            for altkey in altkeys:
-                groupdict.pop(altkey)
-        if not valid_match:
-            continue
-        result = (str_, groupdict)
-        results.append(result)
-    return results
-    
 def insert_breaks_preserving_words(text: str, max_width: int, indent: str) -> str:
     """
     Inserts line breaks into a string to ensure it fits within a specified width without breaking words.
@@ -294,6 +255,110 @@ def insert_breaks_preserving_words(text: str, max_width: int, indent: str) -> st
     formatted_lines.append(current_line)  # Add the last line
 
     return "\n".join(formatted_lines)
+
+def get_field_names(format_str: str) -> List[str]:
+    """
+    Extracts field names from a format string.
+
+    Parameters
+    ----------
+    format_str : str
+        The format string containing fields to extract.
+
+    Returns
+    -------
+    list
+        A list of field names found in the format string.
+    """
+    formatter = string.Formatter()
+    field_names = [field_name for _, field_name, _, _ in formatter.parse(format_str) if field_name]
+    return field_names
+
+def parse_format_str_with_regex(str_list, format_str, regex_map, mode: str = "search"):
+    """
+    Extracts format string field attributes from regex patterns.
+
+    Parameters
+    ----------
+    str_list : list or str
+        A list of strings or a single string to be parsed.
+    format_str : str
+        The format string containing fields to extract.
+    regex_map : dict
+        A dictionary mapping field names to their corresponding regex patterns.
+    mode : str, optional
+        The regex matching mode. It must be one of "search", "match", or "fullmatch". Default is "search".
+
+    Returns
+    -------
+    list
+        A list of tuples where each tuple contains a string and a dictionary of extracted field values.
+
+    Raises
+    ------
+    ValueError
+        If the mode is not one of "search", "match", or "fullmatch".
+        If a field in the format string does not have a corresponding regex pattern in the regex_map.
+    """
+    if isinstance(str_list, str):
+        return parse_format_str_with_regex([str_list], format_str, regex_map)
+    
+    if mode not in ["search", "match", "fullmatch"]:
+        raise ValueError('mode must be one of "search", "match", or "fullmatch"')
+    
+    field_names = get_field_names(format_str)
+    unique_fields, counts = np.unique(field_names, return_counts=True)
+    field_groupkeys = {}
+    duplicate_groupkey_maps = {}
+    format_pattern = str(format_str)
+    
+    for i, field in enumerate(unique_fields):
+        if field not in regex_map:
+            raise ValueError(f'missing regex pattern for the field: "{field}"')
+        
+        pattern = regex_map[field]
+        groupkeys = list(re.compile(pattern).groupindex.keys())
+        field_groupkeys[field] = groupkeys
+        count = counts[i]
+        
+        for j in range(count):
+            pattern_ = pattern
+            if j > 0:
+                suffix = uuid.uuid4().hex
+                for groupkey in groupkeys:
+                    if groupkey not in duplicate_groupkey_maps:
+                        duplicate_groupkey_maps[groupkey] = []
+                    new_groupkey = f"{groupkey}_{suffix}"
+                    duplicate_groupkey_maps[groupkey].append(new_groupkey)
+                    pattern_ = pattern_.replace(f"(?P<{groupkey}>", f"(?P<{new_groupkey}>")
+            format_pattern = format_pattern.replace(f"{{{field}}}", pattern_, 1)
+    
+    regex = re.compile(format_pattern)
+    method = getattr(regex, mode)
+    results = []
+    
+    for str_ in str_list:
+        match = method(str_)
+        if not match:
+            continue
+        
+        groupdict = match.groupdict()
+        valid_match = True
+        
+        for key, altkeys in duplicate_groupkey_maps.items():
+            if not all(groupdict[key] == groupdict[altkey] for altkey in altkeys):
+                valid_match = False
+                break
+            for altkey in altkeys:
+                groupdict.pop(altkey)
+        
+        if not valid_match:
+            continue
+        
+        result = (str_, groupdict)
+        results.append(result)
+    
+    return results
 
 def format_dict_to_string(dictionary: Dict[str, str], separator: str = " : ",
                           left_margin: int = 0, line_break: int = 100) -> str:
@@ -344,40 +409,40 @@ def format_dict_to_string(dictionary: Dict[str, str], separator: str = " : ",
     return "\n".join(formatted_lines) + "\n"
 
 
-def str_to_bool(s:str) -> bool:
+def str_to_bool(s: str) -> bool:
     """
     Convert a string into a boolean value.
-    
-    Parameters:
-    s (str): The string to convert.
 
-    Returns:
-    bool: The boolean value of the string.
+    Parameters
+    ----------
+    s : str
+        The string to convert.
 
-    Raises:
-    ValueError: If the string does not represent a boolean value.
+    Returns
+    -------
+    bool
+        The boolean value of the string.
     """
     s = s.strip().lower()
-
-    true_values = {'true', '1'}
-    false_values = {'false', '0'}
-
-    if s in true_values:
+    if s in {'true', '1'}:
         return True
-    elif s in false_values:
+    elif s in {'false', '0'}:
         return False
-    else:
-        raise ValueError(f"Invalid literal for boolean: '{s}'")
+    raise ValueError(f"Invalid literal for boolean: '{s}'")
 
 def remove_cpp_type_casts(expression: str) -> str:
     """
-    Removes type casts from a C++ expression based on general structure.
+    Removes type casts from a C/C++ expression based on general structure.
 
-    Parameters:
-    expression (str): A string containing a C++ expression.
+    Parameters
+    ----------
+    expression : str
+        A string containing a C/C++ expression.
 
-    Returns:
-    str: The expression with type casts removed.
+    Returns
+    -------
+    str
+        The expression with type casts removed.
     """
     # Matches a parenthetical that seems like a type (any word potentially followed by pointer/reference symbols),
     # ensuring it's not preceded by an identifier character and is followed by a valid variable name.
@@ -386,10 +451,10 @@ def remove_cpp_type_casts(expression: str) -> str:
 
 def extract_variable_names(expression:str)->List[str]:
     """
-    Extracts variable names from a C++ expression.
+    Extracts variable names from a C/C++ expression.
 
     Parameters:
-    expression (str): A string containing a C++ expression.
+    expression (str): A string containing a C/C++ expression.
 
     Returns:
     list: A list of unique variable names found in the expression.
@@ -407,3 +472,23 @@ def extract_variable_names(expression:str)->List[str]:
     unique_matches = remove_duplicates(matches)
     
     return unique_matches
+
+def replace_with_mapping(s: str, mapping: Dict[str, str]) -> str:
+    """
+    Replaces substrings in the input string based on a given mapping.
+
+    Parameters
+    ----------
+    s : str
+        The input string in which substrings will be replaced.
+    mapping : Dict[str, str]
+        A dictionary where the keys are substrings to be replaced and the values are the substrings to replace them with.
+
+    Returns
+    -------
+    str
+        The modified string with replacements made based on the mapping.
+    """
+    for old, new in mapping.items():
+        s = s.replace(old, new)
+    return s

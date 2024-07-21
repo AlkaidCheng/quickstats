@@ -830,15 +830,12 @@ class XMLWSBuilder(XMLWSBase):
         if not os.path.exists(filepath):
             raise FileNotFoundError(f"input data file `{filepath}` not found")
         f = ROOT.TFile(filepath)
-        category_name = self.active_category
-        data_config = self.cat_config[category_name]['dataset']
-        histname = data_config['histname']
         histogram = f.Get(histname)
         if not isinstance(histogram, ROOT.TH1):
             raise RuntimeError(f"no TH1 named `{histanme}` found in data file `{filepath}`")
         if check_only:
             return None
-        histogram.SetDirectory(0)        
+        histogram.SetDirectory(0)
         return histogram
     
     def data_file_sanity_check(self):

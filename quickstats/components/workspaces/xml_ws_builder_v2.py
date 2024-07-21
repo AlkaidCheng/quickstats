@@ -1156,7 +1156,7 @@ class XMLWSBuilder(XMLWSBase):
         self.stdout.debug("Getting model")
         sample.update_model_name()
         if ws.pdf(sample.model_name):
-            if is_shared_pdf:
+            if sample.share_pdf_group:
                 # use shared pdf
                 self.stdout.debug(f"PDF {sample.model_name} has been created in the workpace.")
                 return None

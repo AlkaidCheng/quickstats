@@ -1143,7 +1143,6 @@ class XMLWSBuilder(XMLWSBase):
                 self.stdout.debug(f"Creating DFD constraint term for NP {np_name}")
                 constr_expr = (f"EXPR::{constr_name}('1/((1+exp(@2*(@0-@3-@1)))*(1+exp(-1*@2*(@0-@3+@1))))', "
                                f"{np_name}, DFD_e[1], DFD_w[500], {glob_name}[0,-5,5])")
-                self.import_expression(ws, constr_expr, True)
             else:
                 self.stdout.debug(f"Creating RooGaussian constraint term for NP {np_name}")
                 constr_expr = f"RooGaussian::{constr_name}({np_name},{glob_name}[0,-5,5],1)"
@@ -1373,7 +1372,7 @@ class XMLWSBuilder(XMLWSBase):
             if (not var.isConstant()):
                 if var.getMin() == var.getMax():
                     var_name = var.GetName()
-                    self.stdout.info(f"Fixing {var_name} to constant as it has same upper and loer boundary")
+                    self.stdout.info(f"Fixing {var_name} to constant as it has same upper and lower boundary")
                     var.setConstant(True)
                 else:
                     float_set.add(var)

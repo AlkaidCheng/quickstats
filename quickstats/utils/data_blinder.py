@@ -5,11 +5,12 @@ import numpy as np
 from quickstats import cached_import
 from quickstats.core.typing import ArrayLike
 
-BlindConditionType = Union[ArrayLike, Callable]
+ArrayBlindConditionType = Union[ArrayLike, Callable]
+DataBlindConditionType = Union[ArrayBlindConditionType, Dict[str, ArrayBlindConditionType]]
 
 class ArrayBlinder:
 
-    def __init__(self, condition: BlindConditionType):
+    def __init__(self, condition: ArrayBlindConditionType):
         self._condition = self.parse_condition(condition)
 
     @property
@@ -17,7 +18,7 @@ class ArrayBlinder:
         return self._condition
         
     @staticmethod
-    def parse_condition(condition: BlindConditionType):
+    def parse_condition(condition: ArrayBlindConditionType):
         if not callable(condition):
             try:
                 range_min, range_max = condition
@@ -39,7 +40,7 @@ class ArrayBlinder:
 
 class DataBlinder:
 
-    def __init__(self, condition: Union[BlindConditionType, Dict[str, BlindConditionType]],
+    def __init__(self, condition: DataBlindConditionType,
                  axis: int = 0):
         self._condition = self.parse_condition(condition)
         self._axis = axis
@@ -57,7 +58,7 @@ class DataBlinder:
         return self._axis
         
     @staticmethod
-    def parse_condition(condition: Union[BlindConditionType, Dict[str, BlindConditionType]]):
+    def parse_condition(condition: DataBlindConditionType):
         if isinstance(condition, dict):
             return {key : ArrayBlinder.parse_condition(value) for key, value in condition.items()}
         return ArrayBlinder.parse_condition(condition)

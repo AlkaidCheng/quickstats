@@ -23,8 +23,15 @@ class TTree(TObject):
             return self.obj.GetEntries(selection)
         return self.obj.GetEntries()
 
-    def get_dataset(self, observable:Union[str, "ROOT.RooRealVar"], weight:Optional[str]=None,
-                    selection:Optional[str]=None, name:Optional[str]=None, title:Optional[str]=None):
+    def get_dataset(self, observable:Union[str, "ROOT.RooRealVar"], weight: Optional[str] = None,
+                    observable_branchname: Optional[str] = None, weight_branchname: Optional[str] = None,
+                    selection:Optional[str]=None, apply_ghost: bool = False, blind_range: Optional[ArrayLike] = None,
+                    name:Optional[str]=None, title:Optional[str]=None):
+        if (weight is None) and (weight_branchname is not None):
+            raise ValueError('`weight` can not be None when `weight_branch` is not None. Please '
+                             'set `weight` to the branch name of the weight variable if the weight '
+                             'name in the dataset is the same as the branch name.')
+
         ROOT = cached_import("ROOT")
         variables = ROOT.RooArgSet()
         if isinstance(observable, ROOT.RooRealVar):
@@ -34,17 +41,32 @@ class TTree(TObject):
             variables.add(observable)
         else:
             raise ValueError('`observable` must be either a str or a RooRealVar object')
+        observable_branchname = observable_branchname or observable.GetName()
+        weight_branchname = weight_branchname or weight
 
-        columns = [variables.first().GetName()]
-        if (weight is not None):
+        columns = [observable_branchname]
+        if weight_branchname is not None:
+            columns.append(weight_branchname)
+            
+        if weight is not None:
             weight_var = ROOT.RooRealVar(weight, weight, 1)
-            variables.add(weight_var)
-            columns.append(weight)
+        else:
+            weight_var = RooDataSet.get_default_weight_var()
+            weight = weight_var.GetName()
+        variables.add(weight_var)
 
         rdf = ROOT.RDataFrame(self.obj)
-        if selection is not None:
+        if selection:
             rdf = rdf.Filter(selection)
+
         arrays = rdf.AsNumpy(columns)
+        # handles renaming
+        if observable_branchname and (observable.GetName() != observable_branchname):
+            arrays[observable.GetName()] = arrays.pop(observable_branchname)
+        if weight_branchname and (weight != weight_branchname):
+            arrays[weight] = arrays.pop(weight_branchname)
+        if weight not in arrays:
+            arrays[weight] = np.ones(arrays[observable.GetName()].shape[0])
 
         # try to resolve unspecified range
         if (observable.getMin() == (-np.inf)) and (observable.getMax() == np.inf):
@@ -53,6 +75,8 @@ class TTree(TObject):
             observable.setVal(arrays[columns[0]][0])
             
         dataset = RooDataSet.from_numpy(arrays, variables,
+                                        apply_ghost=apply_ghost,
+                                        blind_range=blind_range,
                                         name=name,
                                         title=title,
                                         weight_name=weight)

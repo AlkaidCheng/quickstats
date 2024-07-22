@@ -1,4 +1,4 @@
-from typing import Optional, Dict, List, Union
+from typing import Optional, Dict, List, Union, Tuple
 
 import numpy as np
 
@@ -138,3 +138,44 @@ def get_str_data(components:"ROOT.RooArgSet", fill_classes:bool=False,
         return pd.DataFrame(result)
     else:
         raise ValueError(f"format '{fmt}' not supported")
+
+
+def deduce_category_index_map(data: Dict[str, np.ndarray],
+                              category_name: str,
+                              observable_names: List[str]):
+    if category_name not in data:
+        raise ValueError(f'Data does not contain the category key "{category_name}".')
+    for observable_name in observable_names:
+        if observable_name not in data:
+            raise ValueError(f'Data does not contain the observable key "{observable_name}".')
+    category_indices = np.unique(data[category_name])
+    if len(category_indices) != len(observable_names):
+        raise RuntimeError('Number of category indices does not match the number of observables.')
+    result = {}
+    for index in category_indices:
+        mask = data[category_name] == index
+        obs_with_changing_values = []
+        for observable_name in observable_names:
+            values = data[observable_name][mask]
+            if len(np.unique(values)) > 1:
+                obs_with_changing_values.append(observable_name)
+        if len(obs_with_changing_values) != 1:
+            raise RuntimeError(f'Unable to deduce observable for the category index: {index}')
+        category_observable = obs_with_changing_values[0]
+        result[category_observable] = index
+    return result
+
+def isolate_category_observables(argset: "ROOT.RooArgSet") -> Tuple[Optional["ROOT.RooCategory"], List["ROOT.RooRealVar"]]:
+    category = None
+    observables = []
+    for arg in argset:
+        class_name = arg.ClassName()
+        if class_name == "RooCategory":
+            if category is not None:
+                raise RuntimeError('Found multiple RooCategory instances.')
+            category = arg
+        elif class_name == "RooRealVar":
+            observables.append(arg)
+        else:
+            raise RuntimeError(f'Found argument with invalid type: {arg.GetName()}({class_name}).')
+    return category, observables

@@ -1,7 +1,10 @@
 from typing import Dict, Union, List, Optional
 import copy
 
+import numpy as np
+
 from quickstats import semistaticmethod, cached_import
+from quickstats.concepts import Binning
 from quickstats.maths.numerics import get_proper_ranges
 from quickstats.interface.root import TArrayData
 
@@ -142,24 +145,28 @@ class RooRealVar:
         return variable
 
     @semistaticmethod
-    def get_bin_widths(self, obj:"ROOT.RooRealVar"):
+    def get_bin_widths(self, obj:"ROOT.RooRealVar") -> np.ndarray:
         ROOT = cached_import("ROOT")
         c_vector = ROOT.RFUtils.GetRooRealVarBinWidths(obj)
         return TArrayData.vec_to_array(c_vector)
     
     @semistaticmethod
-    def get_binning(self, obj:"ROOT.RooRealVar"):
+    def get_binning(self, obj:"ROOT.RooRealVar") -> Binning:
         binning = obj.getBinning()
         boundaries = binning.array()
         num_boundaries = binning.numBoundaries()
         from quickstats.interface.cppyy.vectorize import c_array_to_np_array
         from quickstats.maths.statistics import bin_edge_to_bin_center, bin_edge_to_bin_width
         bin_low_edge = c_array_to_np_array(boundaries, num_boundaries)
-        result = {
-            'bin_low_edge': bin_low_edge,
-            'bin_center': bin_edge_to_bin_center(bin_low_edge),
-            'bin_width': bin_edge_to_bin_width(bin_low_edge)
-        }
+        binning = Binning(bins=bin_low_edge)
+        return binning
+
+    @semistaticmethod
+    def get_default_value(self, obj:"ROOT.RooRealVar") -> float:
+        temp = obj.getVal()
+        obj.setBin(obj.getBins() - 1)
+        result = obj.getVal()
+        obj.setVal(temp)
         return result
     
     @staticmethod

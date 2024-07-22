@@ -46,7 +46,7 @@ class TreeDataSource(DataSource):
                    binning: Optional[Binning]=None,
                    verbosity:Optional[Union[int, str]]="INFO"):
         from quickstats.interface.root import TChain
-        specs = TChain(filenames, default_treename=default_treename)
+        specs = TChain._get_specs(filenames, default_treename=default_treename)
         tree = TChain._from_specs(specs)
         return cls(tree, observable_name=observable_name, weight_name=weight_name,
                    binning=binning, verbosity=verbosity)

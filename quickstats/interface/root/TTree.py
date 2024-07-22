@@ -3,6 +3,7 @@ import numpy as np
 
 from quickstats import semistaticmethod, cached_import
 from quickstats.core.typing import ArrayLike
+from quickstats.utils.data_blinder import ArrayBlindConditionType
 from .TObject import TObject
 from .RooDataSet import RooDataSet
 from .TH1 import TH1
@@ -23,63 +24,62 @@ class TTree(TObject):
             return self.obj.GetEntries(selection)
         return self.obj.GetEntries()
 
-    def get_dataset(self, observable:Union[str, "ROOT.RooRealVar"], weight: Optional[str] = None,
-                    observable_branchname: Optional[str] = None, weight_branchname: Optional[str] = None,
-                    selection:Optional[str]=None, apply_ghost: bool = False, blind_range: Optional[ArrayLike] = None,
-                    name:Optional[str]=None, title:Optional[str]=None):
-        if (weight is None) and (weight_branchname is not None):
-            raise ValueError('`weight` can not be None when `weight_branch` is not None. Please '
-                             'set `weight` to the branch name of the weight variable if the weight '
+    def get_dataset(self, observable: Union[str, "ROOT.RooRealVar"],
+                    observable_branchname: Optional[str] = None,
+                    weight_branchname: Optional[str] = None,
+                    selection: Optional[str] = None,
+                    weight_name: Optional[str] = None,
+                    apply_ghost: bool = False,
+                    blind_condition: Optional[ArrayBlindConditionType] = None,
+                    name:Optional[str]=None,
+                    title:Optional[str]=None):
+        if (weight_name is None) and (weight_branchname is not None):
+            raise ValueError('`weight_name` can not be None when `weight_branch` is not None. Please '
+                             'set `weight_name` to the branch name of the weight variable if the weight '
                              'name in the dataset is the same as the branch name.')
-
         ROOT = cached_import("ROOT")
-        variables = ROOT.RooArgSet()
-        if isinstance(observable, ROOT.RooRealVar):
-            variables.add(observable)
-        elif isinstance(observable, str):
+        if isinstance(observable, str):
             observable = ROOT.RooRealVar(observable, observable, 0)
-            variables.add(observable)
-        else:
+        elif not isinstance(observable, ROOT.RooRealVar):
             raise ValueError('`observable` must be either a str or a RooRealVar object')
         observable_branchname = observable_branchname or observable.GetName()
-        weight_branchname = weight_branchname or weight
+        weight_branchname = weight_branchname or weight_name
 
         columns = [observable_branchname]
         if weight_branchname is not None:
             columns.append(weight_branchname)
-            
-        if weight is not None:
-            weight_var = ROOT.RooRealVar(weight, weight, 1)
-        else:
-            weight_var = RooDataSet.get_default_weight_var()
-            weight = weight_var.GetName()
-        variables.add(weight_var)
 
         rdf = ROOT.RDataFrame(self.obj)
         if selection:
             rdf = rdf.Filter(selection)
-
         arrays = rdf.AsNumpy(columns)
+        
         # handles renaming
-        if observable_branchname and (observable.GetName() != observable_branchname):
-            arrays[observable.GetName()] = arrays.pop(observable_branchname)
-        if weight_branchname and (weight != weight_branchname):
-            arrays[weight] = arrays.pop(weight_branchname)
-        if weight not in arrays:
-            arrays[weight] = np.ones(arrays[observable.GetName()].shape[0])
+        observable_name = observable.GetName()
+        if observable_branchname and (observable_name != observable_branchname):
+            arrays[observable_name] = arrays.pop(observable_branchname)
+        if weight_branchname and (weight_name != weight_branchname):
+            arrays[weight_name] = arrays.pop(weight_branchname)
+            
+        # set all weights to one by default
+        if not weight_name:
+            weight_name = RooDataSet.DEFAULT_WEIGHT_NAME
+            assert weight_name != observable_name
+            arrays[weight_name] = np.ones(arrays[observable_name].shape[0])
 
         # try to resolve unspecified range
-        if (observable.getMin() == (-np.inf)) and (observable.getMax() == np.inf):
-            observable.setMin(np.min(arrays[columns[0]]))
-            observable.setMax(np.max(arrays[columns[0]]))
-            observable.setVal(arrays[columns[0]][0])
+        if (observable.getMin() == -np.inf) and (observable.getMax() == np.inf):
+            observable.setVal(arrays[observable_name][0])
+            observable.setMin(np.min(arrays[observable_name]))
+            observable.setMax(np.max(arrays[observable_name]))
             
+        variables = ROOT.RooArgSet(observable)
         dataset = RooDataSet.from_numpy(arrays, variables,
+                                        weight_name=weight_name,
                                         apply_ghost=apply_ghost,
-                                        blind_range=blind_range,
+                                        blind_condition=blind_condition,
                                         name=name,
-                                        title=title,
-                                        weight_name=weight)
+                                        title=title)
         return dataset
 
     def get_histo1d(self, observable:str, weight:Optional[str]=None,

@@ -558,22 +558,23 @@ class XMLWSBuilder(XMLWSBase):
             if filetype == DATA_SOURCE_ASCII:
                 filepath = self.path_manager.get_relpath(filename)
                 dataset_name = f"{OBS_DATASET_NAME}_tmp"
+                weight_name = weight_var.GetName()
                 dataset_tmp = RooDataSet.from_txt(filepath, observable=obs,
-                                                  weight_var=weight_var,
+                                                  weight_name=weight_name,
                                                   name=dataset_name)
             else:
                 filepaths = [self.path_manager.get_relpath(filename) for filename in filename.split(',')]
                 kwargs = {
-                    'filenames'         : filepaths,
-                    'observable'        : obs,
-                    'treename'          : data_config['treename'],
-                    'branchname'        : data_config['varname'],
-                    'weight_branchname' : data_config['weightname'],
-                    'cut'               : data_config['cut'],
-                    'weight_var'        : weight_var,
-                    'dataset_name'      : f"{OBS_DATASET_NAME}_tmp"
+                    'filenames'             : filepaths,
+                    'observable'            : obs,
+                    'treename'              : data_config['treename'],
+                    'observable_branchname' : data_config['varname'],
+                    'weight_branchname'     : data_config['weightname'],
+                    'selection'             : data_config['cut'],
+                    'weight_name'           : weight_var.GetName(),
+                    'name'                  : f"{OBS_DATASET_NAME}_tmp"
                 }
-                dataset_tmp = RooDataSet.get_dataset_from_root_files(**kwargs)
+                dataset_tmp = RooDataSet.from_ntuples(**kwargs)
             xdata_tmp = dataset_tmp.get().first()          
             for i in range(dataset_tmp.numEntries()):
                 dataset_tmp.get(i)

@@ -4,6 +4,9 @@ import numpy as np
 from quickstats.interface.root import RooDataSet
 
 class TestRooDataSet(unittest.TestCase):
+
+    def load_dummy_dataset(self):
+        pass
     
     def test_from_numpy(self):
         import ROOT
@@ -43,7 +46,27 @@ class TestRooDataSet(unittest.TestCase):
         import ROOT
         observable = ROOT.RooRealVar("myy", "myy", 1)
         observable.setRange(120, 130)
-        dataset = RooDataSet.get_counting_dataset(23, observable=observable)
+        dataset = RooDataSet.from_counting(23, observable=observable)
+
+    def test_txt_dataset(self):
+        import ROOT
+        filename = "dummy_file_name.txt"
+        observable = ROOT.RooRealVar("myy", "myy", 125)
+        observable.setRange(105, 160)
+        observable.setBins(220)
+        dataset = RooDataSet.from_txt(filename, observable, apply_ghost=True, blind_condition=lambda x: x > 110)
+
+    def test_ntuple_dataset(self):
+        import ROOT
+        filename = "dummy_file_name.root"
+        observable = ROOT.RooRealVar("myy", "myy", 125)
+        observable.setRange(105, 160)
+        observable.setBins(220)
+        dataset = RooDataSet.from_ntuples(filename, observable, observable_branchname='myy', blind_condition=lambda x : x > 120)
+
+    def test_bin_dataset(self):
+        dataset = self.load_dummy_dataset()
+        binned_dataset = RooDataSet.bin_dataset(model.data)
 
 if __name__ == '__main__':
     unittest.main()

@@ -181,9 +181,9 @@ def parse_as_dict(s:str, item_sep:str=',', key_value_sep:str='='):
     return result
     
     
-def make_multiline_text(text: str, max_line_length: int, break_word: bool = True) -> str:
+def make_multiline_text(text: str, max_line_length: int, break_word: bool = True, indent: str = '') -> str:
     """
-    Formats a given text into multiple lines with a specified maximum line length.
+    Formats a given text into multiple lines with a specified maximum line length and optional indentation.
 
     Parameters
     ----------
@@ -193,20 +193,27 @@ def make_multiline_text(text: str, max_line_length: int, break_word: bool = True
         The maximum length of each line.
     break_word : bool, optional
         Whether to break words if they exceed the maximum line length. Default is True.
+    indent : str, default = ''
+        The string used to indent lines after the first line.
 
     Returns
     -------
     str
-        The formatted text with lines of specified maximum length.
+        The formatted text with lines of specified maximum length and indentation.
     """
     if break_word:
         n = max_line_length
-        return '\n'.join(text[i:i + n] for i in range(0, len(text), n))
+        lines = [text[i:i + n] for i in range(0, len(text), n)]
+        if indent > 0:
+            lines = [lines[0]] + [(" " * indent) + line for line in lines[1:]]
+        return '\n'.join(lines)
     
     # Accumulated line length
-    acc_length = 0
+    indent_length = len(indent)
+    acc_length = indent_length
     words = text.split(" ")
     formatted_text = ""
+    first_line = True
     
     for word in words:
         # If accumulated length plus length of word and a space is less than or equal to max line length
@@ -217,9 +224,9 @@ def make_multiline_text(text: str, max_line_length: int, break_word: bool = True
             acc_length += len(word) + 1
         else:
             # Append a line break, then the word and a space
-            formatted_text += "\n" + word + " "
+            formatted_text += "\n" + indent + word + " "
             # Reset counter of length to the length of the word and a space
-            acc_length = len(word) + 1
+            acc_length = len(word) + indent_length + 1
     
     return formatted_text.lstrip("\n")
 
@@ -400,9 +407,9 @@ def format_dict_to_string(dictionary: Dict[str, str], separator: str = " : ",
     formatted_lines = []
     indent_string = " " * indent_size
     for key, value in dictionary.items():
-        cleaned_value = value.replace("\n", " ")
-        wrapped_value = insert_breaks_preserving_words(cleaned_value, effective_text_width, indent_string)
-        line = f"{' ' * left_margin}{key:{max_key_length}}{separator}{wrapped_value}"
+        cleaned_value = str(value).replace("\n", " ")
+        wrapped_value = make_multiline_text(cleaned_value, line_break, False, indent_string)
+        line = f"{' ' * left_margin}{str(key):{max_key_length}}{separator}{wrapped_value}"
         formatted_lines.append(line)
 
     return "\n".join(formatted_lines) + "\n"

@@ -4,6 +4,46 @@ class FlexibleDumper:
     """
     A flexible dumper that creates a text representation of a python object.
     """
+
+    @property
+    def item_indent(self) -> str:
+        return self._item_indent
+
+    @property
+    def list_indent(self) -> str:
+        return self._list_indent
+
+    @property
+    def separator(self) -> str:
+        return self._separator
+
+    @property
+    def skip_str(self) -> str:
+        return self._skip_str
+
+    @property
+    def indent_sequence_on_key(self) -> bool:
+        return self._indent_sequence_on_key
+
+    @property
+    def max_depth(self) -> int:
+        return self._max_depth
+
+    @property
+    def max_iteration(self) -> int:
+        return self._max_iteration
+
+    @property
+    def max_item(self) -> int:
+        return self._max_item
+
+    @property
+    def max_line(self) -> int:
+        return self._max_line
+
+    @property
+    def max_len(self) -> int:
+        return self._max_len
     
     def __init__(self, item_indent: str = '  ', list_indent: str = '- ',
                  separator: str = ': ', skip_str: str = '...',
@@ -12,17 +52,23 @@ class FlexibleDumper:
         if len(item_indent) != len(list_indent):
             raise ValueError('Length of `item_indent` must equal that of `list_indent`.')
         
-        self.item_indent = item_indent
-        self.list_indent = list_indent
-        self.separator = separator
-        self.skip_str = skip_str
-        self.indent_sequence_on_key = indent_sequence_on_key
-        self.max_depth = max_depth
-        self.max_iteration = max_iteration
-        self.max_item = max_item
-        self.max_line = max_line
-        self.max_len = max_len
+        self._item_indent = item_indent
+        self._list_indent = list_indent
+        self._separator = separator
+        self._skip_str = skip_str
+        self._indent_sequence_on_key = indent_sequence_on_key
+        self._max_depth = max_depth
+        self._max_iteration = max_iteration
+        self._max_item = max_item
+        self._max_line = max_line
+        self._max_len = max_len
         self.reset()
+
+    def configure(self, **kwargs):
+        for key, value in kwargs.items():
+            if not hasattr(self, f'_{key}'):
+                raise KeyError(f'Invalid property: {key}')
+            setattr(self, f'_{key}', value)        
         
     def reset(self):
         """Reset the state of the dumper."""

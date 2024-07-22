@@ -281,9 +281,9 @@ class RooAbsPdf(AbstractObject):
         for obs in pdf_observables:
             obs_name = obs.GetName()
             obs_binning = RooRealVar.get_binning(obs)
-            bin_centers[obs_name] = obs_binning['bin_center']
-            bin_widths[obs_name] = obs_binning['bin_width']
-            bin_indices[obs_name] = list(range(obs.numBins()))
+            bin_centers[obs_name] = obs_binning.bin_centers
+            bin_widths[obs_name] = obs_binning.bin_widths
+            bin_indices[obs_name] = np.arange(obs.numBins())
         self.stdout.debug(f'Generating asimov dataset for the pdf {pdf.GetName()} (observables = {list(bin_centers)}) ')
         bin_center_combination = np.array(list(itertools.product(*bin_centers.values())), dtype=float)
         bin_width_combination = np.array(list(itertools.product(*bin_widths.values())))

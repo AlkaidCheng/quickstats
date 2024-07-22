@@ -60,8 +60,7 @@ class TFile(TObject):
         elif len(main_trees) > 1:
             raise RuntimeError('found multiple trees with entries > 1 : {names}'.format(
                 names=", ".join(main_treenames)))
-        return main_treenames[0]
-                               
+        return main_treenames[0]           
 
     @semistaticmethod
     def _is_valid_filename(self, filename:str):

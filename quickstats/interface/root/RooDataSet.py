@@ -35,7 +35,7 @@ class RooDataSet(AbstractObject):
                  remove_ghost:bool=False,
                  ghost_threshold:Optional[float]=None,
                  ghost_weight:Optional[float]=None,
-                 verbosity:Optional[Union[int, str]]=None):
+                 verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
         if ghost_threshold is None:
             self.ghost_threshold = self.GHOST_THRESHOLD
@@ -202,6 +202,7 @@ class RooDataSet(AbstractObject):
                 
             # make a copy
             data = {key: np.array(value) for key, value in data.items()}
+
             if apply_ghost:
                 if weight_name is None:
                     weight_name = RooDataSet.DEFAULT_WEIGHT_NAME
@@ -231,7 +232,7 @@ class RooDataSet(AbstractObject):
                             default_value = default_value_map[other_observable_name]
                             values = np.full(len(bin_centers), default_value)
                             data[other_observable_name] = np.concatenate([data[other_observable_name], values])
-                        
+                            
             if blind_condition is not None:
                 blinder = DataBlinder(blind_condition)
                 obs_data = {observable_name: data[observable_name] for observable_name in observable_names}
@@ -292,7 +293,7 @@ class RooDataSet(AbstractObject):
         return dataset
     
     @staticmethod
-    def get_dataset_map(dataset_dict: Dict):
+    def get_dataset_map(dataset_dict: Dict[str, "ROOT.RooDataSet"]):
         from quickstats.interface.cppyy.basic_methods import get_std_object_map
         dataset_map = get_std_object_map(dataset_dict, 'RooDataSet')
         return dataset_map
@@ -473,7 +474,7 @@ class RooDataSet(AbstractObject):
                 if len(np.unique(obs_values)) > 1:
                     obs_with_changing_values.append(observable)
             if len(obs_with_changing_values) != 1:
-                raise RuntimeError(f'unable to deduce observable for the category: {cat_label}')
+                raise RuntimeError(f'Failed to deduce observable for the category: {cat_label}')
             paired_data = {
                 'observable': obs_with_changing_values[0],
                 'category_index': cat_index,
@@ -659,8 +660,7 @@ class RooDataSet(AbstractObject):
     def dataset_equal(self, ds1:"ROOT.RooDataSet", ds2:"ROOT.RooDataSet", rtol=1e-8):
         result = self.compare_category_data(ds1, ds2)
         return (len(result['modified']) == 0) and (len(result['unique_left']) == 0) and (len(result['unique_right']) == 0)
-    
-    
+        
     def set_observable_variables(self, observables):
         _observables = []
         from .RooRealVar import RooRealVar
@@ -1160,7 +1160,9 @@ class RooDataSet(AbstractObject):
     @semistaticmethod
     def scale_dataset(self, dataset: "ROOT.RooDataSet",
                       scale_factor: float = 1.0,
-                      ignore_ghost: bool = True) -> "ROOT.RooDataSet":
+                      ignore_ghost: bool = True,
+                      name: Optional[str] = None,
+                      title: Optional[str] = None) -> "ROOT.RooDataSet":
         variables = dataset.get()
         weight_var = dataset.weightVar()
         data = self.to_numpy(dataset)
@@ -1175,6 +1177,8 @@ class RooDataSet(AbstractObject):
             data[weight_name][mask] *= scale_factor
         else:
             data[weight_name] *= scale_factor
+        name = name or dataset.GetName()
+        title = title or dataset.GetTitle()
         scaled_dataset = self.from_numpy(data,
                                          variables=variables,
                                          weight_name=weight_name,
@@ -1183,7 +1187,9 @@ class RooDataSet(AbstractObject):
         return scaled_dataset
 
     @semistaticmethod
-    def bin_dataset(self, dataset: "ROOT.RooDataSet"):
+    def bin_dataset(self, dataset: "ROOT.RooDataSet",
+                    name: Optional[str] = None,
+                    title: Optional[str] = None):
         variables = dataset.get()
         category = self.get_dataset_category(dataset)
         observables = self.get_dataset_observables(dataset)
@@ -1235,7 +1241,7 @@ class RooDataSet(AbstractObject):
         else:
             if len(observables) != 1:
                 raise RuntimeError(f'Dataset with multiple observables but no category is not supported.')
-            observable_name = observables[0]
+            observable_name = observables[0].GetName()
             observable_data = data[observable_name]
             observable_binning = binning_map[observable_name]
             weight_data = data[weight_name]
@@ -1244,10 +1250,12 @@ class RooDataSet(AbstractObject):
             binned_data[observable_name] = observable_binning.bin_centers
             binned_data[weight_name] = hist
             assert np.allclose(bin_edges, observable_binning.bin_edges)
+        name = name or dataset.GetName()
+        title = title or dataset.GetTitle()
         binned_dataset = self.from_numpy(binned_data, variables,
                                          weight_name=weight_name,
-                                         name=dataset.GetName(),
-                                         title=dataset.GetTitle())
+                                         name=name,
+                                         title=title)
         return binned_dataset            
     
     def filter_categories(self, categories:List[str]):
@@ -1280,7 +1288,53 @@ class RooDataSet(AbstractObject):
             index_map[old_index] = new_index
             self.category_map[category]['category_index'] = new_index
         self.data[cat_column] = np.vectorize(index_map.get)(self.data[cat_column])
-        
+
+    @semistaticmethod
+    def split_dataset(self, dataset: "ROOT.RooDataSet") -> List["ROOT.RooDataSet"]:
+        ROOT = cached_import('ROOT')
+        variables = dataset.get()
+        category = self.get_dataset_category(dataset)
+        observables = self.get_dataset_observables(dataset)
+        data = self.to_numpy(dataset)
+        weight_var = dataset.weightVar()
+        if weight_var:
+            weight_name = weight_var.GetName()
+        else:
+            weight_name = None
+        result = []
+        if category is None:
+            variables = ROOT.RooArgSet(*observables)
+            dataset_i = self.from_numpy(data,
+                                        variables=variables,
+                                        weight_name=weight_name,
+                                        name=dataset.GetName(),
+                                        title=dataset.GetTitle())
+            result.append(dataset_i)
+        else:
+            category_name = category.GetName()
+            observable_names = [observable.GetName() for observable in observables]
+            category_data = data[category_name]
+            category_index_map = deduce_category_index_map(data, category_name, observable_names)
+            for observable in observables:
+                split_data = {}
+                observable_name = observable.GetName()
+                category_index = category_index_map[observable_name]
+                category_mask = category_data == category_index
+                split_data[observable_name] = data[observable_name][category_mask]
+                if weight_name is not None:
+                    split_data[weight_name] = data[weight_name][category_mask]
+                variables = ROOT.RooArgSet(observable)
+                category.setIndex(category_index)
+                category_label = category.getLabel()
+                name = f'{dataset.GetName()}_{category_label}'
+                title = f'{dataset.GetTitle()}_{category_label}'
+                dataset_i = self.from_numpy(split_data,
+                                            variables=variables,
+                                            weight_name=weight_name,
+                                            name=name,
+                                            title=title)
+                result.append(dataset_i)
+        return result        
             
     def generate_toy_dataset(self, n_toys:int=1,
                              seed:Optional[int]=None,

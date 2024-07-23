@@ -1861,6 +1861,17 @@ class ExtendedModel(AbstractObject):
         num_cat = len(multipdf_cat)
         summary_str = f"{multipdf_name} (index_cat = {category_name}, num_pdfs = {num_cat})"
         return summary_str
+
+    @staticmethod
+    def _format_variable_summary(variables: "ROOT.RooArgSet", indent: str = '') -> str:
+        data = [roofit_utils.get_variable_attributes(variable) for variable in variables]
+        data = sorted(data, key=lambda d: d['name'])
+        summary_str = ''
+        for d in data:
+            name, value, vmin, vmax = d['name'], d['value'], d['min'], d['max']
+            const_str = "C" if d['is_constant'] else "F"
+            summary_str += f"{indent}{name} = {value} [{vmin}, {vmax}] {const_str}\n"
+        return summary_str
         
     def print_summary(self, items:Optional[List]=None, suppress_print:bool=False, detailed:bool=True,
                       include_patterns:Optional[List]=None, exclude_patterns:Optional[List]=None,

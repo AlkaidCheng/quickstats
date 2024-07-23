@@ -13,7 +13,9 @@ from quickstats.workspace.settings import (
     EXT_MODEL_ACTION_RENAME,
     EXT_MODEL_ACTION_EXTSYST
 )
-
+from quickstats.workspace.translation import (
+    get_object_name_type
+)
 from .base_element import BaseElement
 
 MODEL_DESCRIPTIONS = {
@@ -57,21 +59,69 @@ EXT_ACTION_DESCRIPTIONS = {
     }
 }
 
-class CountingModel(BaseElement):
+class BaseModel(BaseElement):
+
+    @property
+    def model_name(self) -> str:
+        sample = self.get_sample()
+        return sample.model_name
+
+    @property
+    def observable_name(self) -> str:
+        category = self.get_category()
+        return category.observable_name
+
+    def get_sample(self) -> "Sample":
+        if self.parent is None:
+            raise RuntimeError('Model is not attached to a sample.')
+        return self.parent
+
+    def get_category(self) -> "Category":
+        sample = self.get_sample()
+        return sample.get_category()
+
+class CountingModel(BaseModel):
     type : Literal[COUNTING_MODEL] = Field(alias='Type', description=MODEL_DESCRIPTIONS['type'])
 
-class UserDefinedModel(BaseElement):
+    @property
+    def pdf_expr(self) -> str:
+        return f"RooUniform::{self.model_name}({self.observable_name})"
+    
+    def compile(self) -> "Self":
+        if not self.attached:
+            raise RuntimeError('Counting model not attached to a sample.')
+        return super().compile()
+
+class UserDefinedModel(BaseModel):
     type : Literal[USERDEF_MODEL] = Field(alias='Type', description=MODEL_DESCRIPTIONS['type'])
     modelitem : str = Field(alias='ModelItem', description=MODEL_DESCRIPTIONS['userdefined']['modelitem'])
     items : List[str] = Field(alias='Items', default_factory=list, description=MODEL_DESCRIPTIONS['userdefined']['items'])
     cache_binning : int = Field(alias='CacheBinning', default=-1, deprecated=True,
                                 description=MODEL_DESCRIPTIONS['userdefined']['cache_binning'])
 
-class HistogramModel(BaseElement):
+    @property
+    def pdf_expr(self) -> str:
+        name_start = self.modelitem.find("::") + 2
+        name_end = self.modelitem.find("(")
+        return self.modelitem[:name_start] + self.model_name + self.modelitem[name_end:]
+        
+    def compile(self) -> "Self":
+        if not self.attached:
+            model_name, _ = get_object_name_type(self.modelitem)
+            raise RuntimeError(f'User-defined model "{model_name}" not attached to a sample.')
+        return super().compile()
+
+class HistogramModel(BaseModel):
     type : Literal[HISTOGRAM_MODEL] = Field(alias='Type', description=MODEL_DESCRIPTIONS['type'])
     filename : str = Field(alias='FileName', description=MODEL_DESCRIPTIONS['histogram']['filename'])
     histname : str = Field(alias='HistName', description=MODEL_DESCRIPTIONS['histogram']['histname'])
     rebin : int = Field(default=-1, alias='Rebin', description=MODEL_DESCRIPTIONS['histogram']['rebin'])
+
+    def compile(self) -> "Self":
+        if not self.attached:
+            raise RuntimeError(f'Histogram model (filename = "{self.filename}", '
+                               f'histname = "{self.histname}") not attached to a sample.')
+        return super().compile()
 
 class ItemExtModelAction(BaseElement):
     type : Literal[EXT_MODEL_ACTION_ITEM] = Field(alias='Type', description=EXT_ACTION_DESCRIPTIONS['type'])
@@ -93,11 +143,17 @@ class ExtSystExtModelAction(BaseElement):
     glob_name : Optional[str] = Field(default=None, alias='GlobName', description=EXT_ACTION_DESCRIPTIONS['ext_syst']['glob_name'])
     constr_name : Optional[str] = Field(default=None, alias='ConstrName', description=EXT_ACTION_DESCRIPTIONS['ext_syst']['constr_name'])
     
-class ExternalModel(BaseElement):
+class ExternalModel(BaseModel):
     type : Literal[EXTERNAL_MODEL] = Field(alias='Type', description=MODEL_DESCRIPTIONS['type'])
     filename : str = Field(alias='FileName', description=MODEL_DESCRIPTIONS['external']['filename'])
-    workspace : Optional[str] = Field(default=None, alias='WSName', deprecated=True, description=MODEL_DESCRIPTIONS['external']['workspace'])
-    model : str = Field(alias='ModelName', description=MODEL_DESCRIPTIONS['external']['model'])
-    observable : str = Field(alias='ObservableName', description=MODEL_DESCRIPTIONS['external']['observable'])    
+    workspace_name : Optional[str] = Field(default=None, alias='WSName', deprecated=True, description=MODEL_DESCRIPTIONS['external']['workspace'])
+    ext_model_name : str = Field(alias='ModelName', description=MODEL_DESCRIPTIONS['external']['model'])
+    ext_observable_name : str = Field(alias='ObservableName', description=MODEL_DESCRIPTIONS['external']['observable'])    
     actions : List[Union[ItemExtModelAction, FixExtModelAction, RenameExtModelAction,
     ExtSystExtModelAction]] = Field(default_factory=list, alias='Actions', description=MODEL_DESCRIPTIONS['external']['actions'])
+
+    def compile(self) -> "Self":
+        if not self.attached:
+            raise RuntimeError(f'External model (filename = "{self.filename}", '
+                               f'modelname = "{self.model}") not attached to a sample.')
+        return super().compile()

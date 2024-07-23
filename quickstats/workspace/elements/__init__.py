@@ -7,3 +7,4 @@ from .sample import Sample
 from .category import Category
 from .workspace import Workspace
 from .systematic import Systematic
+from .systematic_domain import SystematicDomain

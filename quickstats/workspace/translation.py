@@ -1,4 +1,4 @@
-from typing import Optional, Union, Dict, List, Any
+from typing import Optional, Union, Dict, List, Any, Tuple
 import re
 
 from quickstats import GeneralEnum
@@ -14,7 +14,9 @@ from .settings import (
     COMMON_SYST_DOMAIN_KEYWORD,
     COMMON_SYST_DOMAIN_NAME,
     PROCESS_KEYWORD,
-    LT_OP, LE_OP, GT_OP, GE_OP, AND_OP, OR_OP
+    LT_OP, LE_OP, GT_OP, GE_OP, AND_OP, OR_OP,
+    GLOBALOBS_PREFIX,
+    CONSTRTERM_PREFIX
 )
 
 class WSObjectType(GeneralEnum):
@@ -134,8 +136,62 @@ def translate_xml_node_attrib(node:Dict, attrib_names:Union[str, List[str]],
     expr = get_xml_node_attrib(node, attrib_names, required=required, default=default, dtype='str')
     return translate_special_keywords(expr, category=category, process=process, observable=observable)
 
-def extract_observable_name(expr:str):
+def extract_observable_name(expr: str) -> str:
     varnames = re.findall(varname_pattern, expr)
     if len(varnames) != 1:
         raise ValueError(f'Failed to extract variable name from the expression: {expr}')
     return varnames[0]
+
+def decompose_function_expr(expr: str) -> List[str]:
+    """Extract dependency terms of a functional expression in RooFit
+    """
+    start = expr.find("(")
+    end = expr.rfind(")")
+    if (start < 0) or (end < 0):
+        raise RuntimeError(f'Invalid function expression: {expr}')
+    tokens = expr[start + 1 : end].split(",")
+    if ("expr::" in expr) or ("EXPR::" in expr):
+        tokens = tokens[1:]
+    return tokens
+    
+def get_object_name_type(expr: str) -> Tuple[str, str]:
+    """Extract the object name and type of the object defined by an expression in RooFit
+    """
+    if ("::" in expr) and ("(" in expr):
+        object_type = "function"
+        object_name = expr.split("::")[1].split("(")[0]
+    elif ("[" in expr):
+        object_type = "variable"
+        object_name = expr.split("[")[0]
+    elif (":" in expr) and ("::" not in expr):
+        raise RuntimeError(f'Syntax error for the expression "{expr}": missing colon pair')
+    else:
+        object_type = "defined"
+        object_name = expr
+    # sanity check for the object name
+    if not len(re.findall(varname_pattern, object_name)) == 1:
+        raise RuntimeError(f'Invalid variable name: {object_name}')
+    return object_name, object_type
+
+def item_has_dependent(expr: str, reference_list: List[str]) -> bool:
+    """Check if a RooFit expression depends on objects from a reference list
+    """
+    _, item_type = get_object_name_type(expr)
+    if item_type in ['variable', 'defined']:
+        return False
+    item_list = decompose_function_expr(expr)
+    for target_name in item_list:
+        for reference_expr in reference_list:
+            reference_name, _ = get_object_name_type(reference_expr)
+            if target_name == reference_name:
+                return True
+    return False
+
+def get_glob_name(nuis_name: str) -> str:
+    return f"{GLOBALOBS_PREFIX}{nuis_name}"
+
+def get_constr_name(nuis_name: str) -> str:
+    return f"{CONSTRTERM_PREFIX}{nuis_name}"
+
+def get_nuis_name_from_constr_name(constr_name: str) -> str:
+    return constr_name.replace(CONSTRTERM_PREFIX, "")

@@ -24,14 +24,16 @@ from .translation import (
     get_xml_node_attrib,
     translate_special_keywords,
     translate_xml_node_attrib,
-    extract_observable_name
+    get_object_name_type
 )
 
 class XMLWSReader(AbstractObject):
 
-    def __init__(self, verbosity: Optional[Union[int, str]] = "INFO"):
+    def __init__(self, apply_fix: bool=False,
+                 verbosity: Optional[Union[int, str]] = "INFO"):
         super().__init__(verbosity=verbosity)
         self.path_manager = PathManager()
+        self.apply_fix = apply_fix
 
     def set_basedir(self, basedir: Optional[str] = None):
         self.path_manager.set_base_path(basedir)
@@ -54,7 +56,9 @@ class XMLWSReader(AbstractObject):
             'blind': get_xml_node_attrib(root_node, 'Blind', required=False, default=False, dtype="bool"),
             'scale_lumi': get_xml_node_attrib(root_node, 'ScaleLumi', required=False, default=-1., dtype="float"),
             'integrator': get_xml_node_attrib(root_node, 'Integrator', required=False, default=""),
-            'generate_hist_data': get_xml_node_attrib(root_node, 'GenHistData', required=False, default=False, dtype="bool")
+            'generate_binned_data': get_xml_node_attrib(root_node, 'GenBinnedData', required=False, default=True, dtype="bool"),
+            'generate_hist_data': get_xml_node_attrib(root_node, 'GenHistData', required=False, default=False, dtype="bool"),
+            'binned_fit': get_xml_node_attrib(root_node, 'BinnedFit', required=False, default=False, dtype="bool"),
         }
 
         class_decl_import_dir = get_xml_node_attrib(root_node, 'ClassDeclImportDir', required=False, default=None)
@@ -89,7 +93,9 @@ class XMLWSReader(AbstractObject):
             'snapshot_nuis': get_xml_node_attrib(node, 'SnapshotNuis', required=False, default=None),
             'snapshot_glob': get_xml_node_attrib(node, 'SnapshotGlob', required=False, default=None),
             'snapshot_poi': get_xml_node_attrib(node, 'SnapshotPOI', required=False, default=None),
-            'snapshot_all': get_xml_node_attrib(node, 'SnapshotAll', required=False, default=None)
+            'snapshot_all': get_xml_node_attrib(node, 'SnapshotAll', required=False, default=None),
+            'data': get_xml_node_attrib(node, 'Data', required=False, default=None),
+            'algorithm': get_xml_node_attrib(node, 'Algorithm', required=False, default='roostats')
         }
         root_config['asimov_actions'].append(asimov_action_config)
     
@@ -190,7 +196,7 @@ class XMLWSReader(AbstractObject):
 
     def read_category_import_node(self, node: Dict[str, Any], category_config: Dict[str, Any]) -> None:
         category = category_config['name']
-        observable = extract_observable_name(category_config['data']['observable'])
+        observable, _ = get_object_name_type(category_config['data']['observable'])
         filename = translate_xml_node_attrib(node, "FileName", category=category, observable=observable)
         filename = self.get_relpath(filename)
         if not os.path.exists(filename):
@@ -226,7 +232,7 @@ class XMLWSReader(AbstractObject):
         is_counting = category_config['type'] == DATA_SOURCE_COUNTING
         resolvers = {
             'category': category,
-            'observable': extract_observable_name(category_config['data']['observable'])
+            'observable': get_object_name_type(category_config['data']['observable'])[0]
         }
         # only translate it here when parsing the input filename to avoid altering the original expression
         resolvers['process'] = translate_special_keywords(sample_config['name'], **resolvers)
@@ -344,8 +350,8 @@ class XMLWSReader(AbstractObject):
             'magnitude': get_xml_node_attrib(node, "Mag", dtype="str_list"),
             'whereto': get_xml_node_attrib(node, "WhereTo"),
             'central_value': get_xml_node_attrib(node, "CentralValue", dtype="float"),
-            # translation delayed
-            'process': get_xml_node_attrib(node, "Process", required=False, default=None)
+            'process': get_xml_node_attrib(node, "Process", required=False, default=None),
+            'apply_fix': self.apply_fix
         }
 
         if len(syst_config['magnitude']) == 1:

@@ -1,6 +1,6 @@
 from typing import List, Union, Optional
 
-from pydantic import Field, computed_field
+from pydantic import Field, computed_field, model_validator
 
 from quickstats.core.typing import Scalar
 from quickstats.utils.common_utils import remove_list_duplicates
@@ -30,7 +30,7 @@ DESCRIPTIONS = {
     'name': 'Name of the sample / physics process.',
     'model': 'Pdf (or histogram) definition that models the sample shape. If the input is a string, it is recognized as a json/yaml file from which the model definition is imported. Optional in case of counting experiment.',
     'import_syst': 'Group(s) of common systematic uncertainties to be multiplied to the yield. Multiple systematic groups can be specified, with their names separated by commas. If not specified, no common yield uncertainties will be applied to current process automatically.',
-    'shared_pdf': 'All the physics processes with the same "SharedPdf" name will share a common pdf. If not specified, current physics process will have a unique instead of shared pdf. Please note shape uncertainties on the pdf will be shared together with the pdf',
+    'shared_pdf': 'All the physics processes with the same "SharedPdf" name will share a common pdf. If not specified, current physics process will have a unique instead of shared pdf. Please note shape uncertainties on the pdf will be shared together with the pdf.',
     'systematics': 'List of systematic definitions.',
     'norm': 'Constant factor multiplied to the sample yield. Interpreted as the sample normalization.',
     'xsection': 'Constant factor multiplied to the sample yield. Interpreted as the sample cross-section.',
@@ -63,6 +63,7 @@ class Sample(BaseElement):
     acceptance: Optional[Scalar] = Field(default=None, alias='Acceptance', description=DESCRIPTIONS['acceptance'])
     correction: Optional[Scalar] = Field(default=None, alias='Correction', description=DESCRIPTIONS['correction'])
 
+    _attached : bool = False
     _has_category_lumi : bool = False
 
     @property
@@ -111,3 +112,41 @@ class Sample(BaseElement):
             norm_factors.append(f"{CORRECTION_PREFIX}_{self.name}[{self.correction}]")            
         norm_factors.extend([factor.name for factor in self.norm_factors])
         return norm_factors
+
+    @property
+    def resolved_shape_factors(self):
+        shape_factors = []    
+        shape_factors.extend([factor.name for factor in self.shape_factors])
+        return shape_factors
+
+    def update(self):
+        self._inc_count('sample_update')
+        super().update()
+        for systematic in self.systematics:
+            systematic._raw_domain = self.name
+            systematic._parent = self
+        for factor in self.norm_factors:
+            factor._parent = self
+        for factor in self.shape_factors:
+            factor._parent = self
+        self.model._parent = self
+
+    def compile(self) -> 'Self':
+        if not self.attached:
+            raise RuntimeError(f'Sample "{self.name}" is not attached to a category.')
+        for systematic in self.systematics:
+            self._compile_field(systematic)
+        for factor in self.norm_factors:
+            self._compile_field(factor)
+        for factor in self.shape_factors:
+            self._compile_field(factor)    
+        self._compile_field(self.model)
+        return super().compile()
+
+    def get_category(self) -> "Category":
+        if self.parent is None:
+            raise RuntimeError('Sample is not attached to a category.')
+        return self.parent
+
+    def get_norm_factor_expr(self, norm_names: List[str]) -> str:
+        return f'prod::{self.norm_name}({",".join(norm_names)})'

@@ -22,6 +22,8 @@ OR_OP = ":or:"
 class AnalysisType(CaseInsensitiveStrEnum):
     Shape = 'shape'
     Counting = 'counting'
+SHAPE_ANALYSIS = AnalysisType.Shape.value
+COUNTING_ANALYSIS = AnalysisType.Counting.value
 
 # data sources
 class DataSourceType(CaseInsensitiveStrEnum):
@@ -85,6 +87,7 @@ UNCERT_LO_PREFIX = "uncertLo__"
 UNCERT_SYM_PREFIX = "uncertSymm__"
 SUM_PDF_NAME = "_modelSB"
 FINAL_PDF_NAME = "_model"
+CATEGORY_STORE_NAME = "channellist"
 OBS_DATASET_NAME = "obsdata"
 LUMI_NAME = "_luminosity"
 NORM_PREFIX = "_norm"
@@ -132,3 +135,36 @@ MATCH_GLOB_ASIMOV_ACTION = "matchglob"
 SAVE_SNAPSHOT_ASIMOV_ACTION = "savesnapshot"
 
 OTHER = "other"
+
+class SystematicType(DescriptiveEnum):
+    Norm  = (0, "Normalization sysetmatic", NORM_SYST_KEYWORD)
+    Shape = (1, "Shape systematic", SHAPE_SYST_KEYWORD)
+    Other = (2, "Unclassified systematic type", OTHER)
+    
+    def __new__(cls, value:int, description:str, keyword:str):
+        obj = object.__new__(cls)
+        obj._value_ = value
+        obj.description = description
+        obj.keyword = keyword
+        return obj
+
+class ConstraintType(DescriptiveEnum):
+    LogN  = (0, "Lognormal constraint", CONSTR_LOGN, 1)
+    Asym  = (1, "Asymmetric constraint", CONSTR_ASYM, 4)
+    Gaus  = (2, "Gaussian constraint", CONSTR_GAUSSIAN, 0)
+    DFD   = (3, "Double Fermi-Dirac", CONSTR_DFD, 0)
+    Other = (4, "Unclassified constraint type", OTHER, -1)
+    
+    def __new__(cls, value:int, description:str, keyword:str, interp_code:int):
+        obj = object.__new__(cls)
+        obj._value_ = value
+        obj.description = description
+        obj.keyword = keyword
+        obj.interp_code = interp_code
+        return obj
+
+class AsimovAlgorithmType(CaseInsensitiveStrEnum):
+    ROOSTATS = "roostats"
+    QUICKSTATS = "quickstats"
+ASIMOV_ALGO_ROOSTATS = AsimovAlgorithmType.ROOSTATS.value
+ASIMOV_ALGO_QUICKSTATS = AsimovAlgorithmType.QUICKSTATS.value

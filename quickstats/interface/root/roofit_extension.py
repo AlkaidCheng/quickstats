@@ -153,6 +153,7 @@ def deduce_category_index_map(data: Dict[str, np.ndarray],
         raise RuntimeError('Number of category indices does not match the number of observables.')
     result = {}
     for index in category_indices:
+        # NB: index here could be int32
         mask = data[category_name] == index
         obs_with_changing_values = []
         for observable_name in observable_names:
@@ -162,7 +163,7 @@ def deduce_category_index_map(data: Dict[str, np.ndarray],
         if len(obs_with_changing_values) != 1:
             raise RuntimeError(f'Unable to deduce observable for the category index: {index}')
         category_observable = obs_with_changing_values[0]
-        result[category_observable] = index
+        result[category_observable] = int(index)
     return result
 
 def isolate_category_observables(argset: "ROOT.RooArgSet") -> Tuple[Optional["ROOT.RooCategory"], List["ROOT.RooRealVar"]]:

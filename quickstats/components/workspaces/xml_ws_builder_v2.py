@@ -1473,7 +1473,6 @@ class XMLWSBuilder(XMLWSBase):
         
         dataset_map = RooDataSet.get_dataset_map(self.datasets)
         dataset_binned_map = RooDataSet.get_dataset_map(self.datasets_binned)
-        
         dataset_name = self.core_config['dataset_name']
         obs_data = ROOT.RooDataSet(dataset_name, "Combined data", args,
                                    ROOT.RooFit.Index(channel_list),
@@ -1485,6 +1484,7 @@ class XMLWSBuilder(XMLWSBase):
                                           ROOT.RooFit.Import(dataset_binned_map),
                                           ROOT.RooFit.WeightVar(weight_var))
         self.import_object(self.comb_ws, obs_data, silent=False)
+
         if (obs_data_binned.numEntries() < obs_data.numEntries()):
             self.import_object(self.comb_ws, obs_data_binned, silent=False)
         else:

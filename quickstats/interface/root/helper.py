@@ -36,3 +36,12 @@ def redirect_print_stream(streamer):
 def get_default_stream():
     ROOT = cached_import("ROOT")
     return ROOT.RooPrintable.defaultPrintStream()
+
+def get_default_print_content(obj: "ROOT.RooPrintable", indent: str = '') -> str:
+    cppyy = cached_import('cppyy')
+    s = cppyy.gbl.std.stringstream()
+    default_content = obj.defaultPrintContents('')
+    default_style = obj.defaultPrintStyle('')
+    style_option = cppyy.gbl.RooPrintable.StyleOption(default_style)
+    obj.printStream(s, default_content, style_option, indent)
+    return s.str()

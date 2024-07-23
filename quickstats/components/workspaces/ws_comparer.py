@@ -17,6 +17,7 @@ from quickstats.core.io import get_colored_text, format_comparison_text
 from quickstats.utils.root_utils import load_macro, get_macro_dir
 from quickstats.maths.numerics import is_float, pretty_value
 from quickstats.components.basics import WSArgument
+from quickstats.interface.root import RooDataSet
 from quickstats.interface.root.roofit_extension import get_str_data
 
 kUnique        = 0b000001
@@ -887,12 +888,12 @@ class WSComparer(AbstractObject):
     def _get_dataset_dist(self, name_1:Optional[str]=None, name_2:Optional[str]=None):
         if name_1 is not None:
             dataset_1 = self.model_1.workspace.data(name_1)
-            dist_1 = self.model_1.get_dataset_distributions(dataset_1)
+            dist_1 = RooDataSet(dataset_1).get_category_distributions()
         else:
             dist_1 = None
         if name_2 is not None:
             dataset_2 = self.model_2.workspace.data(name_2)
-            dist_2 = self.model_2.get_dataset_distributions(dataset_2)
+            dist_2 = RooDataSet(dataset_2).get_category_distributions()
         else:
             dist_2 = None
         return dist_1, dist_2

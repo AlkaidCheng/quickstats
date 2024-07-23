@@ -15,6 +15,7 @@ from .RooAbsArg import RooAbsArg
 from .RooRealVar import RooRealVar
 from .RooAbsData import RooAbsData
 from .RooDataSet import RooDataSet
+from .RooDataHist import RooDataHist
 from .RooCategory import RooCategory
 from .RooAbsPdf import RooAbsPdf
 from .RooArgSet import RooArgSet

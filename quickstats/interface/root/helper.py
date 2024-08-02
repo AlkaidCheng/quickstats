@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+
 from quickstats import cached_import
 
 def set_multithread(multithread:bool):
@@ -45,3 +47,13 @@ def get_default_print_content(obj: "ROOT.RooPrintable", indent: str = '') -> str
     style_option = cppyy.gbl.RooPrintable.StyleOption(default_style)
     obj.printStream(s, default_content, style_option, indent)
     return s.str()
+
+@contextmanager
+def switch_error_ignore_level(level: int = 6000):
+    ROOT = cached_import("ROOT")
+    temp = ROOT.gErrorIgnoreLevel
+    try:
+        ROOT.gErrorIgnoreLevel = level
+        yield
+    finally:
+        ROOT.gErrorIgnoreLevel = temp

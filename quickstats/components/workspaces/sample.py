@@ -4,7 +4,10 @@ import ROOT
 
 from quickstats.utils.common_utils import remove_list_duplicates
 
-from .settings import SELF_SYST_DOMAIN_KEYWORD, PDF_PREFIX
+from .settings import (
+    SELF_SYST_DOMAIN_KEYWORD,
+    PDF_PREFIX
+)
 
 class Sample:
     

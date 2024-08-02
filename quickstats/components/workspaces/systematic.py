@@ -19,7 +19,7 @@ class SystematicType(DescriptiveEnum):
         obj._value_ = value
         obj.description = description
         obj.keyword = keyword
-        return obj    
+        return obj
     
 class ConstraintType(DescriptiveEnum):
     LogN  = (0, "Lognormal constraint", CONSTR_LOGN, 1)
@@ -167,12 +167,12 @@ class Systematic:
                 self.errorhi = errhi
                 self.errorlo = errlo
             if self.get_constr_type() != ConstraintType.Asym:
-                self.stdout.warn(f"The systematic {self.name} under domain {self.domain} "
-                                 f"will be implemented as an asymmetric uncertainty for now. Please "
-                                 f"double-check your config file and use the keyword "
-                                 f"{CONSTR_ASYM} for constraint "
-                                 f"term type instead of {self.constr_term} if you intend to implement "
-                                 f"asymmetric uncertainties.")
+                self.stdout.warning(f"The systematic {self.name} under domain {self.domain} "
+                                    f"will be implemented as an asymmetric uncertainty for now. Please "
+                                    f"double-check your config file and use the keyword "
+                                    f"{CONSTR_ASYM} for constraint "
+                                    f"term type instead of {self.constr_term} if you intend to implement "
+                                    f"asymmetric uncertainties.")
     
     def get_tag_name(self):
         tag_name = f"{self.whereto}_{self.name}"

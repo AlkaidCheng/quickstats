@@ -1,5 +1,5 @@
 import quickstats
-quickstats.core.methods._require_module("ROOT", quickstats.core.methods.is_root_installed)
+quickstats.core.methods._require_module_version("ROOT", (6, 26, 0))
 
 from .basics import *
 from .root_object import ROOTObject
@@ -22,6 +22,3 @@ from .nuisance_parameter_harmonizer import NuisanceParameterHarmonizer
 from .caching_nll_wrapper import CachingNLLWrapper
 from .processors import RooProcessor, RooProcessConfig
 #from .signal_modelling import SignalModelling
-
-import ROOT
-ROOT.gROOT.SetBatch(True)

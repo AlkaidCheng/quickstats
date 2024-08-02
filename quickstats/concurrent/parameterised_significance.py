@@ -3,7 +3,7 @@ import sys
 import json
 from typing import Optional, Union, Dict, List, Any
 
-from quickstats import semistaticmethod
+from quickstats import semistaticmethod, cached_import
 from quickstats.parsers import ParamParser
 from quickstats.concurrent import ParameterisedRunner
 from quickstats.utils.common_utils import batch_makedirs, list_of_dict_to_dict_of_list, save_json, combine_dict
@@ -27,7 +27,6 @@ class ParameterisedSignificance(ParameterisedRunner):
                  outname:str="{param_names}.json", cache:bool=True,
                  save_log:bool=True, parallel:int=-1,
                  verbosity:Optional[Union[int, str]]="INFO"):
-        
         super().__init__(file_expr=file_expr,
                          param_expr=param_expr,
                          filter_expr=filter_expr,
@@ -35,6 +34,7 @@ class ParameterisedSignificance(ParameterisedRunner):
                          outdir=outdir, cachedir=cachedir,
                          parallel=parallel, save_log=save_log,
                          cache=cache, verbosity=verbosity)
+        ROOT = cached_import("ROOT")
         
         self.attributes.update({
             'input_path': input_path,

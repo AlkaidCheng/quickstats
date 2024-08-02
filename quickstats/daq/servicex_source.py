@@ -18,7 +18,8 @@ class ServiceXSource(RemoteDataSource):
         "remove_duplicates" : False,
         "abspath" : True,
         "strict_naming" : False,
-        "strict_format" : False,
+        "strict_format" : True,
+        "strict_format_remote" : True,
         "raise_on_error" : False
     }
 

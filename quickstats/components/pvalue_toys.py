@@ -7,10 +7,9 @@ from itertools import repeat
 import numpy as np
 
 import quickstats
+from quickstats import cached_import
 from quickstats.components import Likelihood
 from quickstats.utils.common_utils import parse_config, execute_multi_tasks, NpEncoder
-
-import ROOT
 
 class PValueToys():
     
@@ -26,6 +25,7 @@ class PValueToys():
         self.fit_options['verbosity'] = verbosity
         
     def get_properties(self, nll_mufix:float, nll_muhat:float):
+        ROOT = cached_import("ROOT")
         q_mu = 2*(nll_mufix - nll_muhat)
         ndof = 1
         #p_value = ROOT.Math.chisquared_cdf_c(q_mu, ndof)

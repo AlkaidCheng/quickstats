@@ -6,11 +6,9 @@ from typing import List, Optional, Union, Dict, Sequence
 
 import numpy as np
 
-import ROOT
-
-from quickstats import AbstractObject
+from quickstats import AbstractObject, cached_import
 from quickstats.interface.root import TH1, TFile
-from quickstats.utils.root_utils import list_root_files, get_th1d_model
+from quickstats.utils.root_utils import list_root_files
 from quickstats.utils.string_utils import remove_whitespace
 
 class ExtendedRFile(AbstractObject):
@@ -42,6 +40,7 @@ class ExtendedRFile(AbstractObject):
         return self._canvas
         
     def initialize(self, source:Union[str, Dict[str, np.ndarray]], tree_name:Optional[str]=None):
+        ROOT = cached_import("ROOT")
         
         self._rdf_map = {}
         self._rdf     = None
@@ -70,6 +69,7 @@ class ExtendedRFile(AbstractObject):
         
     def create_canvas(self):
         if not self.canvas:
+            ROOT = cached_import("ROOT")
             self._canvas = ROOT.TCanvas()
     
     def canvas_draw(self):
@@ -77,6 +77,7 @@ class ExtendedRFile(AbstractObject):
         self.canvas.Draw()
     
     def add_tree(self, tree_name:str):
+        ROOT = cached_import("ROOT")
         if tree_name in self._rdf_map:
             self.stdout.info("Tree already added to the rdf collection.")
             return None
@@ -125,7 +126,7 @@ class ExtendedRFile(AbstractObject):
                 name = f'{column} * {weight}'
         if title is None:
             title = name
-        th1d_model = get_th1d_model(bins=bins, bin_range=bin_range, name=name, title=title)
+        th1d_model = TH1.create_model(bins=bins, bin_range=bin_range, name=name, title=title)
         if weight is None:
             r_th1_ptr = self.rdf.Histo1D(th1d_model, column_)
         else:
@@ -143,13 +144,15 @@ class ExtendedRFile(AbstractObject):
             return py_th1
         return r_th1
     
-    def append(self, robject:ROOT.TObject):
+    def append(self, robject:"ROOT.TObject"):
+        ROOT = cached_import("ROOT")
         if not isinstance(robject, ROOT.TObject):
             raise RuntimeError("only TObject can be added to TFile")
         self.stdout.info(f"Added object \"{robject.GetName()}\" to internal components")
         self._components.append(robject)
     
-    def add_cache(self, robject:ROOT.TObject):
+    def add_cache(self, robject:"ROOT.TObject"):
+        ROOT = cached_import("ROOT")
         self.stdout.info(f"Added object \"{robject.GetName()}\" to cache")
         self._cache.append(robject)
         
@@ -157,6 +160,7 @@ class ExtendedRFile(AbstractObject):
         self._cache = []
     
     def save_components(self, filename:str, mode:str="RECREATE", components:Optional[List]=None):
+        ROOT = cached_import("ROOT")
         if components is None:
             components = self.components
         f = ROOT.TFile(filename, mode)

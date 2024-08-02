@@ -5,7 +5,7 @@ from tempfile import NamedTemporaryFile
 import numpy as np
 
 import quickstats
-from quickstats import semistaticmethod, DescriptiveEnum
+from quickstats import semistaticmethod, DescriptiveEnum, cached_import
 from .TObject import TObject
 from .TChain import TChain
 from .TFile import TFile
@@ -23,7 +23,7 @@ class RDataFrame(TObject):
     
     def __init__(self, *args, verbosity:Optional[Union[int, str]]="INFO", **kwargs):
         super().__init__(verbosity=verbosity, **kwargs)
-        import ROOT
+        ROOT = cached_import("ROOT")
         if not args:
             self.obj = None
         elif (len(args) == 1) and isinstance(args[0], ROOT.RDataFrame):
@@ -87,7 +87,7 @@ class RDataFrame(TObject):
 
     @semistaticmethod
     def get_chain_from_spec(self, spec:Dict, multithread_safe:bool=True):
-        import ROOT
+        ROOT = cached_import("ROOT")
         files, trees = self._get_spec_files_and_trees(spec)
         from quickstats.utils.root_utils import get_cachedir
         # this is just to fix a bug where RDataFrame custom TChain
@@ -117,7 +117,7 @@ class RDataFrame(TObject):
     
     @semistaticmethod
     def _get_kernel(self, backend:Optional[str]=None):
-        import ROOT
+        ROOT = cached_import("ROOT")
         backend = self._parse_backend(backend)
         if backend == RDataFrameBackend.DEFAULT:
             return ROOT.RDataFrame
@@ -128,7 +128,7 @@ class RDataFrame(TObject):
         
     @semistaticmethod
     def get_dataset_spec(self, spec:Dict):
-        import ROOT
+        ROOT = cached_import("ROOT")
         ds_spec = ROOT.RDF.Experimental.RDatasetSpec()
         for sample, sample_spec in spec['samples'].items():
             treenames = sample_spec['trees']

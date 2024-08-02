@@ -2,12 +2,11 @@ from typing import Optional, List, Dict, Union, Tuple
 import os
 import json
 
-import ROOT
-
-from quickstats import semistaticmethod
+from quickstats import semistaticmethod, cached_import
 from . import AbstractRunner
 from quickstats.parsers import ParamParser
 from quickstats.utils.common_utils import combine_dict, batch_makedirs
+from quickstats.utils.root_utils import close_all_root_files
 
 class ParameterisedRunner(AbstractRunner):
     
@@ -30,7 +29,7 @@ class ParameterisedRunner(AbstractRunner):
         
         super().__init__(parallel=parallel, save_log=save_log,
                          cache=cache, verbosity=verbosity)
-
+        cached_import("ROOT")
         self.attributes = {
             'outdir'   : outdir,
             'cachedir' : cachedir,
@@ -130,7 +129,7 @@ class ParameterisedRunner(AbstractRunner):
         return self.run_batch(kwarg_set, auxiliary_args=auxiliary_args, cache_only=cache_only)
 
     def _end_of_instance_cleanup(self):
-        ROOT.gROOT.CloseFiles()
+        close_all_root_files()
 
     @staticmethod
     def join_param_setup(base_setup:Optional[str]=None, new_setup:Optional[str]=None):

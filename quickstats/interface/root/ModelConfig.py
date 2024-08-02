@@ -5,6 +5,7 @@ import numpy as np
 
 from quickstats import semistaticmethod, AbstractObject
 from quickstats import GeneralEnum
+from quickstats.interface.cppyy import is_null_ptr
 from .RooArgSet import RooArgSet
 
 class ObjectType(GeneralEnum):
@@ -28,12 +29,15 @@ class ModelConfig(AbstractObject):
     def sanity_check(self, mc:"ROOT.RooStats.ModelConfig"):
         pass_check = True
         def check_objects(objects, object_type:ObjectType,
-                          require_exist:bool=True,
+                          require_nonempty:bool=True,
                           require_class:Optional[str]=None,
                           require_dependence:Optional["ROOT.RooAbsArg"]=None,
                           dep_object_type:ObjectType=ObjectType.PDF):
-            if require_exist and (not objects):
+            if is_null_ptr(objects):
                 self.stdout.error(f'{object_type.plural_str} not defined in model config')
+                return False
+            if require_nonempty and (not objects):
+                self.stdout.error(f'{object_type.plural_str} is empty')
                 return False
             if require_class is not None:
                 assert objects.InheritsFrom("RooArgSet")
@@ -64,6 +68,7 @@ class ModelConfig(AbstractObject):
         pass_check &= check_objects(pdf, ObjectType.PDF)
         # skip subsequent checks if pdf does not exist
         if not pdf:
+            self.stdout.error(f'PDF not defined in model config.')
             return False
         # check observables
         pass_check &= check_objects(mc.GetObservables(), ObjectType.OBS)
@@ -72,10 +77,12 @@ class ModelConfig(AbstractObject):
                                    require_class="RooRealVar", require_dependence=pdf)
         # check nuisance parameters
         pass_check &= check_objects(mc.GetNuisanceParameters(), ObjectType.NUIS,
-                                   require_class="RooRealVar", require_dependence=pdf)
-        # check nuisance parameters
-        pass_check &= check_objects(mc.GetNuisanceParameters(), ObjectType.GLOBS,
-                                   require_class="RooRealVar", require_dependence=pdf)
+                                    require_nonempty=False, require_class="RooRealVar",
+                                    require_dependence=pdf)
+        # check global observables
+        pass_check &= check_objects(mc.GetGlobalObservables(), ObjectType.GLOBS,
+                                    require_nonempty=False, require_class="RooRealVar",
+                                    require_dependence=pdf)
        
         # check factorize pdf (needed?)
         

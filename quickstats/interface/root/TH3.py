@@ -1,7 +1,7 @@
 import array
 import numpy as np
 
-from quickstats import semistaticmethod
+from quickstats import semistaticmethod, cached_import
 from quickstats.interface.root import TObject, TArrayData
 from quickstats.interface.cppyy.vectorize import c_array_to_np_array
 
@@ -14,7 +14,7 @@ class TH3(TObject):
     }
     
     def __init__(self, h:"ROOT.TH3", underflow_bin:bool=False, overflow_bin:bool=False):
-        import ROOT
+        ROOT = cached_import("ROOT")
         dtype_map = {
             ROOT.TH3I: "int",
             ROOT.TH3F: "float",
@@ -26,7 +26,7 @@ class TH3(TObject):
         self.init(h)
         
     def get_fundamental_type(self):
-        import ROOT
+        ROOT = cached_import("ROOT")
         return ROOT.TH3
         
     def init(self, h):
@@ -44,19 +44,19 @@ class TH3(TObject):
     @staticmethod
     def GetBinContentArray(h, dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
         arr = h.GetArray()
-        n_bins_x = h.GetNbinsX()
-        n_bins_y = h.GetNbinsY()
-        n_bins_z = h.GetNbinsZ()
+        nbins_x = h.GetNbinsX()
+        nbins_y = h.GetNbinsY()
+        nbins_z = h.GetNbinsZ()
         # account for underflow and overflow bins
-        size = (n_bins_x + 2) * (n_bins_y + 2) * (n_bins_z + 2)
+        size = (nbins_x + 2) * (nbins_y + 2) * (nbins_z + 2)
         np_arr = c_array_to_np_array(arr, size=size)
-        np_arr = np_arr.reshape((n_bins_x + 2, n_bins_y + 2, n_bins_z + 2), order='F')
+        np_arr = np_arr.reshape((nbins_x + 2, nbins_y + 2, nbins_z + 2), order='F')
         x_start = 1 if not underflow_bin else 0
         y_start = x_start
         z_start = x_start
-        x_end = -1 if not overflow_bin else n_bins_x + 2
-        y_end = -1 if not overflow_bin else n_bins_y + 2
-        z_end = -1 if not overflow_bin else n_bins_z + 2
+        x_end = -1 if not overflow_bin else nbins_x + 2
+        y_end = -1 if not overflow_bin else nbins_y + 2
+        z_end = -1 if not overflow_bin else nbins_z + 2
         np_arr = np_arr[x_start:x_end, y_start:y_end, z_start:z_end]
         return np_arr
     
@@ -74,19 +74,19 @@ class TH3(TObject):
     
     @staticmethod
     def GetAxisBinCenterArray(ax:"ROOT.TAxis", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TAxisUtils.GetBinCenterArray[dtype](ax, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
     
     @staticmethod
     def GetAxisBinWidthArray(ax:"ROOT.TAxis", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TAxisUtils.GetBinWidthArray[dtype](ax, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
 
     @staticmethod
     def GetAxisBinLowEdgeArray(ax:"ROOT.TAxis", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TAxisUtils.GetBinLowEdgeArray[dtype](ax, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
 

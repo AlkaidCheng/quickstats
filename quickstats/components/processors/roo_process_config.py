@@ -101,9 +101,6 @@ class ActionTree(TVirtualTree):
                 params = action.get_formatted_parameters(global_vars)
                 global_vars.update(params)
             columns |= set(col_func(node, global_vars))
-            if 'phi' in columns:
-                from pdb import set_trace
-                set_trace()
             node = self.get_next()
         self.current_node = current_node
         columns = list(columns)

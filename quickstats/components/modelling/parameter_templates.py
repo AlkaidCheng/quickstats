@@ -1,9 +1,12 @@
-import ROOT
+from typing import Dict, Optional
 
-from .tree_data_source import TreeDataSource
+from quickstats import cached_import
 
-def template_Gaussian(reference_data:TreeDataSource):
-    hist = reference_data.create_histogram()
+from .data_source import DataSource
+
+def template_Gaussian(data_source: DataSource) -> Dict[str, "ROOT.RooRealVar"]:
+    ROOT = cached_import("ROOT")
+    hist : "ROOT.TH1" = data_source.as_histogram()
     # evaluate shape properties
     hist_max             = hist.GetMaximum()
     hist_bin_pos_max     = hist.GetMaximumBin()
@@ -19,8 +22,9 @@ def template_Gaussian(reference_data:TreeDataSource):
     }
     return parameters
 
-def template_DSCB(reference_data:TreeDataSource):
-    hist = reference_data.create_histogram()
+def template_DSCB(data_source: DataSource) -> Dict[str, "ROOT.RooRealVar"]:
+    ROOT = cached_import("ROOT")
+    hist : "ROOT.TH1" = data_source.as_histogram()
     # evaluate shape properties
     hist_max             = hist.GetMaximum()
     hist_bin_pos_max     = hist.GetMaximumBin()
@@ -40,8 +44,9 @@ def template_DSCB(reference_data:TreeDataSource):
     }
     return parameters
 
-def template_Bukin(reference_data:TreeDataSource):
-    hist = reference_data.create_histogram()
+def template_Bukin(data_source: DataSource) -> Dict[str, "ROOT.RooRealVar"]:
+    ROOT = cached_import("ROOT")
+    hist : "ROOT.TH1" = data_source.as_histogram()
     # evaluate shape properties
     hist_max             = hist.GetMaximum()
     hist_bin_pos_max     = hist.GetMaximumBin()
@@ -59,16 +64,18 @@ def template_Bukin(reference_data:TreeDataSource):
     }
     return parameters
 
-def template_ExpGaussExp(reference_data:TreeDataSource):
+def template_ExpGaussExp(data_source: Optional[DataSource]=None) -> Dict[str, "ROOT.RooRealVar"]:
+    ROOT = cached_import("ROOT")
     parameters = {
-        "EGE_mean"  : ROOT.RooRealVar("EGE_mean", "mean of EGE", 124.5, 123., 126.),
+        "EGE_mean"  : ROOT.RooRealVar("EGE_mean", "mean of EGE", 125., 123., 127.),
         "EGE_sigma" : ROOT.RooRealVar("EGE_sigma", "sigma of EGE", 2.5, 0.5, 8.0),
         "EGE_kLo"   : ROOT.RooRealVar("EGE_kLo", "kLow of EGE", 2.5, 0.01, 10.0),
         "EGE_kHi"   : ROOT.RooRealVar("EGE_kHi", "kHigh of EGE", 2.4, 0.01, 10.0)
     }
     return parameters
 
-def template_Exp(reference_data:TreeDataSource):
+def template_Exp(data_source: Optional[DataSource]=None) -> Dict[str, "ROOT.RooRealVar"]:
+    ROOT = cached_import("ROOT")
     parameters = {
         "Exp_c": ROOT.RooRealVar("Exp_c", "Exp_c", 1, -10, 10)
     }
@@ -90,5 +97,5 @@ template_maps = {
 
 def get_param_templates(model:str):
     if model not in template_maps:
-        raise RuntimeError(f"no default parameter templates found for the model \"{model}\"")
+        raise RuntimeError(f'No default parameter templates found for the model "{model}".')
     return template_maps[model]

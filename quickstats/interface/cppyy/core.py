@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Optional, Any
 import cppyy
 
 def cpp_define(expression:str, name:Optional[str]=None):
@@ -12,3 +12,10 @@ def cpp_define(expression:str, name:Optional[str]=None):
     guarded_definition += f"\n{expression}\n\n#endif\n"
     status = cppyy.cppdef(guarded_definition)
     return status
+
+def addressof(obj: Any):
+    return cppyy.ll.addressof(obj)
+
+def is_null_ptr(obj: Any):
+    return addressof(obj) == 0
+    

@@ -1,14 +1,14 @@
-from typing import Optional, Dict, List, Union
+from typing import Optional, Dict, List, Union, Tuple
 
 import numpy as np
 
 from quickstats.interface.cppyy.vectorize import list2vec, as_np_array
-from quickstats import stdout
+from quickstats import stdout, cached_import
 
 def unfold_constraints(constraint_pdfs:"ROOT.RooArgSet", observables:"ROOT.RooArgSet",
                        nuisance_parameters:"ROOT.RooArgSet", constraint_cls:Optional[List[str]]=None,
                        recursion_limit:int=50, strip_disconnected:bool=False):
-    import ROOT
+    ROOT = cached_import("ROOT")
     result = ROOT.RooArgSet()
     if constraint_cls is None:
         constraint_cls = ROOT.RooFitExt.kConstrPdfClsList
@@ -24,7 +24,7 @@ def convert_argsets(*argsets, fmt:str="argset", to_str:bool=False):
     if to_str and (fmt == "argset"):
         raise ValueError("argset format does not support to_str")
     if fmt == "argset":
-        import ROOT
+        ROOT = cached_import("ROOT")
         return [ROOT.RooArgSet(argset) for argset in argsets]
     elif fmt in ["list", "dict"]:
         results = []
@@ -53,7 +53,7 @@ def convert_argsets(*argsets, fmt:str="argset", to_str:bool=False):
         
 def pair_constraints(constraint_pdfs:"ROOT.RooArgSet", nuisance_parameters:"ROOT.RooArgSet",
                      global_observables:"ROOT.RooArgSet", fmt:str="list", to_str:bool=False, sort:bool=False):
-    import ROOT
+    ROOT = cached_import("ROOT")
     if sort:
         ROOT.RooArgSet.sort(constraint_pdfs)
     paired_constraints = ROOT.RooFitExt.pairConstraints(constraint_pdfs, nuisance_parameters, global_observables)
@@ -68,7 +68,7 @@ def pair_constraints(constraint_pdfs:"ROOT.RooArgSet", nuisance_parameters:"ROOT
 def pair_constraints_base_component(constraint_pdfs:"ROOT.RooArgSet", nuisance_parameters:"ROOT.RooArgSet",
                                     global_observables:"ROOT.RooArgSet", fmt:str="list", to_str:bool=False,
                                     sort:bool=False):
-    import ROOT
+    ROOT = cached_import("ROOT")
     if sort:
         ROOT.RooArgSet.sort(constraint_pdfs)
     paired_pdfs      = ROOT.RooArgSet("pdf")
@@ -118,7 +118,7 @@ def get_str_data(components:"ROOT.RooArgSet", fill_classes:bool=False,
                  fill_definitions:bool=True, content:int=-1,
                  style:int=-1, indent:str="", fmt:str="dict",
                  correction:bool=True):
-    import ROOT
+    ROOT = cached_import("ROOT")
     str_data = ROOT.RooFitExt.getStrData(components, fill_classes, fill_definitions,
                                          content, style, indent, correction)
     result = {
@@ -138,3 +138,45 @@ def get_str_data(components:"ROOT.RooArgSet", fill_classes:bool=False,
         return pd.DataFrame(result)
     else:
         raise ValueError(f"format '{fmt}' not supported")
+
+
+def deduce_category_index_map(data: Dict[str, np.ndarray],
+                              category_name: str,
+                              observable_names: List[str]):
+    if category_name not in data:
+        raise ValueError(f'Data does not contain the category key "{category_name}".')
+    for observable_name in observable_names:
+        if observable_name not in data:
+            raise ValueError(f'Data does not contain the observable key "{observable_name}".')
+    category_indices = np.unique(data[category_name])
+    if len(category_indices) != len(observable_names):
+        raise RuntimeError('Number of category indices does not match the number of observables.')
+    result = {}
+    for index in category_indices:
+        # NB: index here could be int32
+        mask = data[category_name] == index
+        obs_with_changing_values = []
+        for observable_name in observable_names:
+            values = data[observable_name][mask]
+            if len(np.unique(values)) > 1:
+                obs_with_changing_values.append(observable_name)
+        if len(obs_with_changing_values) != 1:
+            raise RuntimeError(f'Unable to deduce observable for the category index: {index}')
+        category_observable = obs_with_changing_values[0]
+        result[category_observable] = int(index)
+    return result
+
+def isolate_category_observables(argset: "ROOT.RooArgSet") -> Tuple[Optional["ROOT.RooCategory"], List["ROOT.RooRealVar"]]:
+    category = None
+    observables = []
+    for arg in argset:
+        class_name = arg.ClassName()
+        if class_name == "RooCategory":
+            if category is not None:
+                raise RuntimeError('Found multiple RooCategory instances.')
+            category = arg
+        elif class_name == "RooRealVar":
+            observables.append(arg)
+        else:
+            raise RuntimeError(f'Found argument with invalid type: {arg.GetName()}({class_name}).')
+    return category, observables

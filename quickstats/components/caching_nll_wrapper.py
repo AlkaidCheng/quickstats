@@ -5,7 +5,6 @@
 ##################################################################################################
 from typing import Optional, Union
 
-import ROOT
 import cppyy
 
 from quickstats import semistaticmethod, AbstractObject

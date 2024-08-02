@@ -5,14 +5,12 @@ import math
 import json
 from itertools import repeat
 
-from quickstats import semistaticmethod, AbstractObject
+from quickstats import semistaticmethod, AbstractObject, cached_import
 from quickstats.components import ExtendedModel
 from quickstats.maths.numerics import str_encode_value
 from quickstats.utils.common_utils import execute_multi_tasks
 from quickstats.utils.root_utils import load_macro
 from quickstats.utils.roostats_utils import process_hypotest_results, merge_toy_results
-
-import ROOT
 
 class ToyLimitCalculator(AbstractObject):
     
@@ -37,6 +35,7 @@ class ToyLimitCalculator(AbstractObject):
                  hypotest_options:Optional[Dict]=None,
                  mode:str='toy'):
         super().__init__(verbosity=verbosity)
+        ROOT = cached_import("ROOT")
         self.model_base = ExtendedModel(filename,
                                         data_name=data_name,
                                         snapshot_name=snapshot_name,
@@ -127,6 +126,7 @@ class ToyLimitCalculator(AbstractObject):
         self.reset_results()      
         
     def reset_results(self):
+        ROOT = cached_import("ROOT")
         result = ROOT.RooStats.HypoTestInverterResult("result", self.poi, 0.95)
         result.SetConfidenceLevel(0.95)
         result.UseCLs()
@@ -179,6 +179,7 @@ class ToyLimitCalculator(AbstractObject):
             self._check_test_statistics(mu)
     
     def _check_test_statistics(self, mu:float):
+        ROOT = cached_import("ROOT")
         mu_0  = self.poi.getVal()
         self.poi.setVal(mu)
         test_statistic = self.plr.EvaluateProfileLikelihood(0, 
@@ -190,15 +191,15 @@ class ToyLimitCalculator(AbstractObject):
         self.poi.setVal(mu_0)
         return True        
                 
-    def append(self, result: Union[ROOT.RooStats.HypoTestInverterResult,
-                                   ROOT.RooStats.HypoTestResult]):
+    def append(self, result: Union["ROOT.RooStats.HypoTestInverterResult",
+                                   "ROOT.RooStats.HypoTestResult"]):
         processed_result = merge_toy_results([result], self.poi,
                                              **self.hypotest_options,
                                              silent=True)
         self.result.Add(processed_result)
         
     def run_coarse_scan(self, scan_min:float, scan_max:float):
-        
+        ROOT = cached_import("ROOT")
         scale      = 10**(1/3)
         steps      = (math.log(scan_max / scan_min) / math.log(scale)) + 1
         steps_ceil = math.ceil(steps)
@@ -215,13 +216,13 @@ class ToyLimitCalculator(AbstractObject):
         
         self.stdout.info("Checking for problematic CLs values...")
         
-        snapshot_0 = self.freq_calculator.GetNullModel().GetSnapshot()
+        snapshot_0 = self.calculator.GetNullModel().GetSnapshot()
 
         for i in range(steps_ceil):
             start = math.exp(math.log(scan_min) + i * math.log(scan_max / scan_min) / (steps - 1))
             self.poi.setVal(start)
-            self.freq_calculator.GetNullModel().SetSnapshot(self.poi)
-            result = self.freq_calculator.GetHypoTest()
+            self.calculator.GetNullModel().SetSnapshot(self.poi)
+            result = self.calculator.GetHypoTest()
             cls = result.CLs()
             if (math.isfinite(cls) and cls >= 0.):
                 break
@@ -230,8 +231,8 @@ class ToyLimitCalculator(AbstractObject):
         for i in range(steps_ceil):
             end = math.exp(math.log(scan_min) + (steps - 1 - i) * math.log(scan_max / scan_min) / (steps - 1))
             self.poi.setVal(end)
-            self.freq_calculator.GetNullModel().SetSnapshot(self.poi)
-            result = self.freq_calculator.GetHypoTest()
+            self.calculator.GetNullModel().SetSnapshot(self.poi)
+            result = self.calculator.GetHypoTest()
             cls = result.CLs()
             if (math.isfinite(cls) and cls >= 0.):
                 break
@@ -239,7 +240,7 @@ class ToyLimitCalculator(AbstractObject):
             raise RuntimeError("No acceptable points found in coarse scan")
         steps      = math.log(end / start) / math.log(scale) + 1
         steps_ceil = math.ceil(steps)
-        self.freq_calculator.GetNullModel().SetSnapshot(snapshot_0)
+        self.calculator.GetNullModel().SetSnapshot(snapshot_0)
         self.stdout.info(f"Recalculated scan running {steps_ceil} logarithmic points from {start} to {end}")
         
         self.stdout.info("Running fixed scan")
@@ -251,7 +252,7 @@ class ToyLimitCalculator(AbstractObject):
 
     def run_scans(self, scan_min:float, scan_max:float, steps:Optional[int]=None, 
                   use_log:bool=False, append:bool=True):
-            
+        ROOT = cached_import("ROOT")
         time_start = time.time()
         start, end = scan_min, scan_max
         
@@ -322,6 +323,7 @@ class ToyLimitCalculator(AbstractObject):
         return result
     
     def get_teststat(self, poi_val:float):
+        ROOT = cached_import("ROOT")
         poi_val_0 = self.poi.getVal()
         self.poi.setVal(poi_val)
         teststat = self.toy_mc.EvaluateTestStatistic(self.model_base.data, 
@@ -340,6 +342,7 @@ class ToyLimitCalculator(AbstractObject):
         self.write_to_root(self.result, filename)
             
     def write_to_root(self, result, filename):
+        ROOT = cached_import("ROOT")
         f = ROOT.TFile(filename, "RECREATE")
         f.cd()
         result.Write()

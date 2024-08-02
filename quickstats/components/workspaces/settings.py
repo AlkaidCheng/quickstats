@@ -1,3 +1,5 @@
+from quickstats import CaseInsensitiveStrEnum
+
 # keywords
 SELF_SYST_DOMAIN_KEYWORD = ":self:"
 COMMON_SYST_DOMAIN_KEYWORD = ":common:"
@@ -16,21 +18,50 @@ GE_OP = ":ge:"
 AND_OP = ":and:"
 OR_OP = ":or:"
 
+class AnalysisType(CaseInsensitiveStrEnum):
+    Shape = 'shape'
+    Counting = 'counting'
+
 # data sources
-DATA_SOURCE_COUNTING = "counting"
-DATA_SOURCE_ASCII = "ascii"
-DATA_SOURCE_HISTOGRAM = "histogram"
+class DataSourceType(CaseInsensitiveStrEnum):
+    DATA_SOURCE_COUNTING = "counting"
+    DATA_SOURCE_ASCII = "ascii"
+    DATA_SOURCE_HISTOGRAM = "histogram"
+    DATA_SOURCE_NTUPLE = "ntuple"
+DATA_SOURCE_COUNTING = DataSourceType.DATA_SOURCE_COUNTING
+DATA_SOURCE_ASCII = DataSourceType.DATA_SOURCE_ASCII
+DATA_SOURCE_HISTOGRAM = DataSourceType.DATA_SOURCE_HISTOGRAM
+DATA_SOURCE_NTUPLE = DataSourceType.DATA_SOURCE_NTUPLE
 
 # pdfs
-PDF_USERDEF = "userdef"
-PDF_EXTERNAL = "external"
+class PDFType(CaseInsensitiveStrEnum):
+    PDF_USERDEF = "userdef"
+    PDF_EXTERNAL = "external"
+PDF_USERDEF = PDFType.PDF_USERDEF
+PDF_EXTERNAL = PDFType.PDF_EXTERNAL
 
 # constraints
-CONSTR_GAUSSIAN = "gaus"
-CONSTR_LOGN = "logn"
-CONSTR_ASYM = "asym"
-CONSTR_DFD = "dfd"
+class ConstrType(CaseInsensitiveStrEnum):
+    CONSTR_GAUSSIAN = "gaus"
+    CONSTR_LOGN = "logn"
+    CONSTR_ASYM = "asym"
+    CONSTR_DFD = "dfd"
+CONSTR_GAUSSIAN = ConstrType.CONSTR_GAUSSIAN
+CONSTR_LOGN = ConstrType.CONSTR_LOGN
+CONSTR_ASYM = ConstrType.CONSTR_ASYM
+CONSTR_DFD = ConstrType.CONSTR_DFD
 
+class DataStorageType(CaseInsensitiveStrEnum):
+    Tree      = 'tree'
+    Vector    = 'vector'
+    Composite = 'composite'
+
+class ExternalModelActionType(CaseInsensitiveStrEnum):
+    Item = 'item'
+    Fix = 'fix'
+    Rename = 'rename'
+    ExtSyst = 'extsyst'
+    
 # naming
 RESPONSE_PREFIX = "expected__"
 CONSTRTERM_PREFIX = "constr__"
@@ -58,9 +89,13 @@ COMMON_SYST_DOMAIN_NAME = "_allproc_"
 COMBINED_PDF_NAME = "CombinedPdf"
 
 #model sources
-USERDEF_MODEL = "userdef"
-EXTERNAL_MODEL = "external"
-HISTOGRAM_MODEL = "histogram"
+class ModelType(CaseInsensitiveStrEnum):
+    USERDEF_MODEL = "userdef"
+    EXTERNAL_MODEL = "external"
+    HISTOGRAM_MODEL = "histogram"
+USERDEF_MODEL = ModelType.USERDEF_MODEL
+EXTERNAL_MODEL = ModelType.EXTERNAL_MODEL
+HISTOGRAM_MODEL = ModelType.HISTOGRAM_MODEL
 
 #blinding
 RANGE_NAME_SB_LO = "SBLo"

@@ -1,6 +1,7 @@
 from typing import Optional
 import re
 
+from quickstats import cached_import
 from quickstats.utils.common_utils import in_notebook
 from .rooproc_hybrid_action import RooProcHybridAction
 from .auxiliary import register_action
@@ -11,7 +12,7 @@ class RooProcProgressBar(RooProcHybridAction):
     NAME = "PROGRESSBAR"
         
     def _execute(self, rdf:"ROOT.RDataFrame", processor, **params):
-        import ROOT
+        ROOT = cached_import("ROOT")
         if not isinstance(rdf, ROOT.RDataFrame):
             rdf_next = ROOT.RDF.AsRNode(rdf)
         else:

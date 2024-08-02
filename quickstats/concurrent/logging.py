@@ -3,9 +3,11 @@ import traceback
 from typing import Optional, Dict, List
 from contextlib import contextmanager
 
+from quickstats import cached_import
+
 @contextmanager
 def standard_log(log_path:Optional[str]=None):
-    import ROOT
+    ROOT = cached_import("ROOT")
     try:
         if log_path is not None:
             sys.stdout = open(log_path, 'w')

@@ -24,8 +24,6 @@ from .sample_purity_plot import SamplePurityPlot
 from .bidirectional_bar_chart import BidirectionalBarChart
 from .two_panel_1D_plot import TwoPanel1DPlot
 
-from matplotlib import style, colors
-
 # Reference from https://github.com/beojan/atlas-mpl
 reload_styles()
 use_style('hep')

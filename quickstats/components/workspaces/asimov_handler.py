@@ -90,14 +90,14 @@ class AsimovHandler(AnalysisBase):
             'snapshot_glob': attributes.get("SnapshotGlob", ""),
             'snapshot_nuis': attributes.get("SnapshotNuis", ""),
             'snapshot_poi': attributes.get("SnapshotPOI", ""),
-            'data': attributes.get("Data", ""),
+            'data': attributes.get("Data", None),
             'algorithm': attributes.get("Algorithm", "roostats")
         }
         return result
     
-    def profile_to_data(self, data_name:str=""):
+    def profile_to_data(self, data_name:Optional[str]=None):
         tmp_data = self.model.data
-        switch_data = (data_name != "") and (data_name != self.model.data.GetName())
+        switch_data = data_name and (data_name != self.model.data.GetName())
         if switch_data:
             new_data = self.model.workspace.data(data_name)
             if not new_data:
@@ -121,13 +121,16 @@ class AsimovHandler(AnalysisBase):
         self.minimizer.nll_commands.pop("RangeWithName", None)
         self.minimizer.nll_commands.pop("SplitRange", None)
     
-    def generate_single_asimov(self, attributes:Dict):
+    def generate_single_asimov(self, attributes:Dict, translate: bool = True):
         orig_snapshot = self.core_variables.snapshot()
-        config = self.translate_xml_attributes(attributes)
+        if translate:
+            config = self.translate_xml_attributes(attributes)
+        else:
+            config = attributes
         asimov_name = config['name']
         title_str = format_delimiter_enclosed_text(f"Operation {asimov_name}", "+",
                                                    indent_str=self.title_indent_str)
-        self.stdout.info(title_str)
+        self.stdout.info(title_str, bare=True)
         setup_str = config['setup'].strip()
         if setup_str:
             setup_kwargs = self.parse_setup(setup_str)
@@ -164,7 +167,7 @@ class AsimovHandler(AnalysisBase):
                         self.model.workspace.var(varname).setConstant(False)
             elif action == GEN_ASIMOV_ACTION:
                 self.stdout.info(f"Generating Asimov dataset `{asimov_name}`")
-                algorithm = config['algorithm']
+                algorithm = config['algorithm'].lower()
                 if algorithm == "roostats":
                     generator = ROOT.RooStats.AsymptoticCalculator.GenerateAsimovData
                     asimov_data = generator(self.model.pdf, self.model.observables)

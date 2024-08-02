@@ -10,12 +10,10 @@ from typing import List, Optional, Union, Dict
 import numpy as np
 
 import quickstats
-from quickstats import semistaticmethod, timer
+from quickstats import semistaticmethod, timer, cached_import
 from . import AnalysisBase
 from quickstats.utils import root_utils, common_utils, string_utils
 from quickstats.utils.common_utils import combine_dict
-
-import ROOT
 
 class NuisanceParameterRanking(AnalysisBase):
     
@@ -36,11 +34,12 @@ class NuisanceParameterRanking(AnalysisBase):
         self.model.set_parameters('<poi>=___0.15', mode='fix')
         
     def sanity_check(self):
+        ROOT = cached_import("ROOT")
         if isinstance(self.poi, ROOT.RooArgSet) and len(self.poi) > 1:
             raise RuntimeError('Only single poi is allowed when evaluating pulls/ranking')
     
     def evaluate_pulls(self, nuis_name:str):
-        
+        ROOT = cached_import("ROOT")
         self.sanity_check()
         
         self.save_snapshot(self.kTempSnapshotName)
@@ -151,6 +150,7 @@ class NuisanceParameterRanking(AnalysisBase):
         return results
     
     def evaluate_impact(self, pulls_data:Dict, prefit_impact:bool=True, postfit_impact:bool=True):
+        ROOT = cached_import("ROOT")
         has_poi = isinstance(self.poi, ROOT.RooRealVar)
         if (not has_poi) or (pulls_data['poi']['name'] is None):
             self.stdout.warning('POI not set. No impact will be evaluated.')
@@ -242,6 +242,7 @@ class NuisanceParameterRanking(AnalysisBase):
         return merged_data
             
     def save_as_root(self, data:Dict, outname:str, treename:str='result'):
+        ROOT = cached_import("ROOT")
         root_data = {}
         for k, v in data.items():
             buffer = {f'{k}_{kk}': vv for kk, vv in v.items()}

@@ -1,8 +1,10 @@
-from typing import Optional, Tuple, List, Dict, Union, Sequence
+from typing import Optional, Tuple, List, Dict, Union
+from quickstats.core.typing import ArrayLike
 import uuid
 import array
 import numpy as np
 
+from quickstats import cached_import
 from quickstats.maths.statistics import (get_hist_mean, get_hist_mean_error,
                                          get_hist_std, get_cumul_hist, histogram,
                                          bin_edge_to_bin_center,
@@ -22,7 +24,7 @@ class TH1(TObject):
         self.init(h)
         
     def get_fundamental_type(self):
-        import ROOT
+        ROOT = cached_import("ROOT")
         return ROOT.TH1
     
     def sanity_check(self):
@@ -46,8 +48,8 @@ class TH1(TObject):
     
     @classmethod
     def from_numpy_data(cls, x:np.ndarray, weights:Optional[np.ndarray]=None,
-                        bins:Union[int, Sequence]=10,
-                        bin_range:Optional[Sequence]=None,
+                        bins:ArrayLike=10,
+                        bin_range:ArrayLike=None,
                         normalize:bool=True,
                         **kwargs):
         bin_content, bin_edges, bin_error = histogram(x, weights=weights,
@@ -82,20 +84,24 @@ class TH1(TObject):
     @staticmethod
     def _to_ROOT(name:str, bin_content, bin_width=None, bin_center=None, bin_low_edge=None,
                  bin_error=None, title:str=None):
-        import ROOT
+        ROOT = cached_import("ROOT")
         if ((bin_low_edge is None) and (bin_center is None)) or \
            ((bin_low_edge is not None) and (bin_center is not None)):
             raise ValueError("must provide either bin low edge or bin center values")
         if bin_center is not None:
             bin_low_edge = bin_center_to_bin_edge(bin_center)
+        bin_low_edge = np.array(bin_low_edge)
         nbins = len(bin_low_edge) - 1
-        if title is None:
-            title = name
+        title = title or name
         dtype = bin_content.dtype
         if np_type_str_maps[dtype] == "float":
             h_func = ROOT.TH1F
-        else:
+        elif np_type_str_maps[dtype] == "float":
             h_func = ROOT.TH1D
+        else:
+            bin_low_edge = bin_low_edge.astype('double')
+            h_func = ROOT.TH1D
+            
         h = h_func(name, title, nbins, as_c_array(bin_low_edge))
         if bin_error is None:
             bin_error = np.zeros((nbins,))
@@ -111,7 +117,7 @@ class TH1(TObject):
     
     @staticmethod
     def find_bin_by_edge(h:"ROOT.TH1", low_edge:float, tol:float=1e-6):
-        import ROOT
+        ROOT = cached_import("ROOT")
         return ROOT.TH1Utils.FindBinIndexByBinEdge(h, low_edge, tol)
     
     @staticmethod
@@ -119,32 +125,32 @@ class TH1(TObject):
         vmin, vmax = variable.getMin(), variable.getMax()
         bin_low  = TH1.find_bin_by_edge(h, vmin, tol=tol)
         bin_high = TH1.find_bin_by_edge(h, vmax, tol=tol)
-        n_bins   = bin_high - bin_low
-        return bin_low, bin_high, n_bins
+        nbins   = bin_high - bin_low
+        return bin_low, bin_high, nbins
     
     
     @staticmethod
     def rebin_to_variable(h:"ROOT.TH1", variable:"ROOT.RooRealVar", tol:float=1e-6):
-        bin_low, bin_high, n_bins = TH1.find_binnings_relative_to_variable(h, variable, tol=tol)
-        var_n_bins = variable.getBins()
-        if n_bins != var_n_bins:
+        bin_low, bin_high, nbins = TH1.find_binnings_relative_to_variable(h, variable, tol=tol)
+        var_nbins = variable.getBins()
+        if nbins != var_nbins:
             histname = h.GetName()
             varname = variable.GetName()
-            if n_bins == 0:
+            if nbins == 0:
                 raise RuntimeError(f"Input histogram `{histname}` has 0 bins in the "
                                    f"range defined by the variable `{varname}`."
                                    f"Please check compatibility between your "
                                    f"variable and the histogram range")
-            if (n_bins < var_n_bins):
+            if (nbins < var_nbins):
                 raise RuntimeError(f"input histogram `{histname}` has fewer bins "
-                                   f"({n_bins}) than the variable `{varname}` "
-                                   f"({var_n_bins})")
-            if (n_bins > var_n_bins) and (n_bins % var_n_bins != 0):
+                                   f"({nbins}) than the variable `{varname}` "
+                                   f"({var_nbins})")
+            if (nbins > var_nbins) and (nbins % var_nbins != 0):
                 raise RuntimeError(f"input histogram `{histname}` has inconsistent "
-                                   f"number of bins ({n_bins}) with the "
-                                   f"variable `{varname}` ({var_n_bins})")
+                                   f"number of bins ({nbins}) with the "
+                                   f"variable `{varname}` ({var_nbins})")
             else:
-                ratio = n_bins // var_n_bins
+                ratio = nbins // var_nbins
                 h.Rebin(ratio)
                 return ratio
         return 1
@@ -156,13 +162,13 @@ class TH1(TObject):
         target_bin_edges = TH1.GetBinLowEdgeArray(target)
         idx_first = np.where(np.abs(source_bin_edges - target_bin_edges[0]) < tol)[0]
         idx_last = np.where(np.abs(source_bin_edges - target_bin_edges[-1]) < tol)[0]
-        if (((not idx_first) or (not idx_last)) or 
+        if (((not len(idx_first)) or (not len(idx_last))) or 
             (not np.allclose(source_bin_edges[idx_first[0]:idx_last[0]+1], target_bin_edges, atol=tol))):
             raise RuntimeError("binnings of the target histogram is not a subset of the "
                                "binnings of the source histogram")
         idx_first, idx_last = int(idx_first[0]), int(idx_last[0])
-        n_bins = target.GetNbinsX()
-        for i in range(1, n_bins + 1):
+        nbins = target.GetNbinsX()
+        for i in range(1, nbins + 1):
             bin_index = idx_first + i
             bin_content = source.GetBinContent(bin_index) * weight_scale
             bin_error = source.GetBinError(bin_index) * weight_scale
@@ -172,8 +178,8 @@ class TH1(TObject):
     @staticmethod
     def apply_blind_range(h:"ROOT.TH1", blind_range:List[float]):
         assert len(blind_range) == 2
-        n_bins = h.GetNbinsX()
-        for i in range(1, n_bins + 1):
+        nbins = h.GetNbinsX()
+        for i in range(1, nbins + 1):
             bin_center = h.GetBinCenter(i)
             if (bin_center > blind_range[0]) and (bin_center < blind_range[1]):
                 h.SetBinContent(i, 0)
@@ -193,49 +199,49 @@ class TH1(TObject):
     
     @staticmethod
     def GetBinContentArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinContentArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)        
         
     @staticmethod
     def GetBinErrorArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinErrorArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
                      
     @staticmethod
     def GetBinErrorUpArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinErrorUpArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
 
     @staticmethod
     def GetBinErrorLowArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinErrorLowArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)                     
 
     @staticmethod
     def GetBinCenterArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinCenterArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
     
     @staticmethod
     def GetBinWidthArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinWidthArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
 
     @staticmethod
     def GetBinLowEdgeArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinLowEdgeArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
     
     @staticmethod
     def GetPoissonError(data:np.ndarray, n_sigma:float=1):
-        import ROOT
+        ROOT = cached_import("ROOT")
         data = np.array(data)
         c_data = as_vector(data)
         c_result  = ROOT.THistUtils.GetPoissonError(c_data, n_sigma)
@@ -251,8 +257,8 @@ class TH1(TObject):
     def add_ghost_weights(h:"ROOT.TH1",
                           blind_range:Optional[List[float]]=None,
                           ghost_weight:float=1e-9):
-        n_bins = h.GetNbinsX()
-        for i in range(1, n_bins + 1):
+        nbins = h.GetNbinsX()
+        for i in range(1, nbins + 1):
             if h.GetBinContent(i) != 0:
                 continue
             bin_center = h.GetBinCenter(i)
@@ -286,3 +292,23 @@ class TH1(TObject):
         return self.from_numpy_histogram(bin_content=bin_content,
                                          bin_edges=self.bin_low_edge,
                                          bin_error=bin_error)
+
+    @staticmethod
+    def create_model(bins: ArrayLike=10,
+                     bin_range: ArrayLike=None,
+                     name: str='histo1d',
+                     title: Optional[str]=None):
+        ROOT = cached_import("ROOT")
+        title = title or name
+        # specify bin edges directly
+        if np.ndim(bins) == 1:
+            bins = np.array(bins)
+            if np_type_str_maps[bins.dtype] not in ['float', 'double']:
+                bins = bins.astype('double')
+            model = ROOT.RDF.TH1DModel(name, title, len(bins) - 1,  as_c_array(bins))
+        elif bin_range is None:
+            model = ROOT.RDF.TH1DModel(name, title, bins, 0., 0.)
+        else:
+            xlow, xhigh = bin_range
+            model = ROOT.RDF.TH1DModel(name, title, bins, xlow, xhigh)
+        return model

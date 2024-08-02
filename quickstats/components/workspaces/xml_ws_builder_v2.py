@@ -23,11 +23,6 @@ from quickstats.components.workspaces import (XMLWSBase, Sample, Systematic, Sys
 
 from .settings import *
 
-class DataStorageType(DescriptiveEnum):
-    Tree      = (0, "Store data as a tree")
-    Vector    = (1, "Store data as a vector")
-    Composite = (2, "Store data as a mixture of tree and vector")
-
 class SampleFactorType(DescriptiveEnum):
     NormFactor  = (0, "Normalization factor")
     ShapeFactor = (1, "Shape factor")
@@ -81,7 +76,7 @@ class XMLWSBuilder(XMLWSBase):
                                        
     @semistaticmethod
     def set_data_storage_type(self, data_storage_type:Union[str, DataStorageType]="vector") -> None:
-        data_storage_type = DataStorageType.parse(data_storage_type)
+        data_storage_type = DataStorageType(data_storage_type)
         self.stdout.info(f'Set data storage type to "{data_storage_type.name}"')
         if data_storage_type == DataStorageType.Tree:
             ROOT.RooAbsData.setDefaultStorageType(ROOT.RooAbsData.StorageType.Tree)
@@ -194,7 +189,7 @@ class XMLWSBuilder(XMLWSBase):
                 if is_gen_asimov:
                     asimov_name = asimov_def['Name']
                     self.stdout.info(f"\t{asimov_name}", bare=True)
-        self.stdout.info("="*74)
+        self.stdout.info("="*74, bare=True)
 
     def print_final_summary(self) -> None:
         ws_name = self.comb_ws.GetName()
@@ -292,17 +287,18 @@ class XMLWSBuilder(XMLWSBase):
         category_type = self._get_node_attrib(cat_xml, 'Type').lower()
     
         # define luminosity
-        if self.core_config['scale_lumi'] > 0:
+        scale_lumi = self.core_config['scale_lumi']
+        if scale_lumi > 0:
             lumi_default = 1
         else:
             lumi_default = -1
         luminosity = self._get_node_attrib(cat_xml, "Lumi", required=False,
                                            default=lumi_default, dtype="float")
         if luminosity > 0:
-            if self.core_config['scale_lumi'] > 0:
-                lumi_expr = f"{LUMI_NAME}[{luminosity}]"
+            if scale_lumi > 0:
+                lumi_expr = f"{LUMI_NAME}[{luminosity * scale_lumi}]"
             else:
-                lumi_expr = f"{LUMI_NAME}[1]"
+                lumi_expr = f"{LUMI_NAME}[{luminosity}]"
             self.import_expression(ws_factory, lumi_expr)
         
         self.cat_config[category] = {
@@ -504,7 +500,7 @@ class XMLWSBuilder(XMLWSBase):
         data_config = cat_config['dataset']
         obs_min = obs.getMin()
         obs_max = obs.getMax()
-        n_bins = obs.getBins()
+        nbins = obs.getBins()
         do_blind = self.core_config['do_blind']
         if do_blind:
             blind_range = cat_config['dataset']['blind_range']
@@ -519,7 +515,7 @@ class XMLWSBuilder(XMLWSBase):
         
         dataset = ROOT.RooDataSet(data_name, data_name, obs_plus_weight,
                                   ROOT.RooFit.WeightVar(weight_var))
-        datahist = ROOT.TH1D(category_name, category_name, n_bins, obs_min, obs_max)
+        datahist = ROOT.TH1D(category_name, category_name, nbins, obs_min, obs_max)
         datahist.Sumw2()
         
         is_counting = cat_config['category_type'] == DATA_SOURCE_COUNTING
@@ -562,21 +558,23 @@ class XMLWSBuilder(XMLWSBase):
             if filetype == DATA_SOURCE_ASCII:
                 filepath = self.path_manager.get_relpath(filename)
                 dataset_name = f"{OBS_DATASET_NAME}_tmp"
-                dataset_tmp = RooDataSet.get_dataset_from_txt_file(filepath, obs,
-                                                                   weight_var, dataset_name)
+                weight_name = weight_var.GetName()
+                dataset_tmp = RooDataSet.from_txt(filepath, observable=obs,
+                                                  weight_name=weight_name,
+                                                  name=dataset_name)
             else:
                 filepaths = [self.path_manager.get_relpath(filename) for filename in filename.split(',')]
                 kwargs = {
-                    'filenames'         : filepaths,
-                    'observable'        : obs,
-                    'treename'          : data_config['treename'],
-                    'branchname'        : data_config['varname'],
-                    'weight_branchname' : data_config['weightname'],
-                    'cut'               : data_config['cut'],
-                    'weight_var'        : weight_var,
-                    'dataset_name'      : f"{OBS_DATASET_NAME}_tmp"
+                    'filenames'             : filepaths,
+                    'observable'            : obs,
+                    'treename'              : data_config['treename'],
+                    'observable_branchname' : data_config['varname'],
+                    'weight_branchname'     : data_config['weightname'],
+                    'selection'             : data_config['cut'],
+                    'weight_name'           : weight_var.GetName(),
+                    'name'                  : f"{OBS_DATASET_NAME}_tmp"
                 }
-                dataset_tmp = RooDataSet.get_dataset_from_root_files(**kwargs)
+                dataset_tmp = RooDataSet.from_ntuples(**kwargs)
             xdata_tmp = dataset_tmp.get().first()          
             for i in range(dataset_tmp.numEntries()):
                 dataset_tmp.get(i)
@@ -834,15 +832,12 @@ class XMLWSBuilder(XMLWSBase):
         if not os.path.exists(filepath):
             raise FileNotFoundError(f"input data file `{filepath}` not found")
         f = ROOT.TFile(filepath)
-        category_name = self.active_category
-        data_config = self.cat_config[category_name]['dataset']
-        histname = data_config['histname']
         histogram = f.Get(histname)
         if not isinstance(histogram, ROOT.TH1):
             raise RuntimeError(f"no TH1 named `{histanme}` found in data file `{filepath}`")
         if check_only:
             return None
-        histogram.SetDirectory(0)        
+        histogram.SetDirectory(0)
         return histogram
     
     def data_file_sanity_check(self):
@@ -1147,7 +1142,6 @@ class XMLWSBuilder(XMLWSBase):
                 self.stdout.debug(f"Creating DFD constraint term for NP {np_name}")
                 constr_expr = (f"EXPR::{constr_name}('1/((1+exp(@2*(@0-@3-@1)))*(1+exp(-1*@2*(@0-@3+@1))))', "
                                f"{np_name}, DFD_e[1], DFD_w[500], {glob_name}[0,-5,5])")
-                self.import_expression(ws, constr_expr, True)
             else:
                 self.stdout.debug(f"Creating RooGaussian constraint term for NP {np_name}")
                 constr_expr = f"RooGaussian::{constr_name}({np_name},{glob_name}[0,-5,5],1)"
@@ -1161,7 +1155,7 @@ class XMLWSBuilder(XMLWSBase):
         self.stdout.debug("Getting model")
         sample.update_model_name()
         if ws.pdf(sample.model_name):
-            if is_shared_pdf:
+            if sample.share_pdf_group:
                 # use shared pdf
                 self.stdout.debug(f"PDF {sample.model_name} has been created in the workpace.")
                 return None
@@ -1377,7 +1371,7 @@ class XMLWSBuilder(XMLWSBase):
             if (not var.isConstant()):
                 if var.getMin() == var.getMax():
                     var_name = var.GetName()
-                    self.stdout.info(f"Fixing {var_name} to constant as it has same upper and loer boundary")
+                    self.stdout.info(f"Fixing {var_name} to constant as it has same upper and lower boundary")
                     var.setConstant(True)
                 else:
                     float_set.add(var)
@@ -1479,7 +1473,6 @@ class XMLWSBuilder(XMLWSBase):
         
         dataset_map = RooDataSet.get_dataset_map(self.datasets)
         dataset_binned_map = RooDataSet.get_dataset_map(self.datasets_binned)
-        
         dataset_name = self.core_config['dataset_name']
         obs_data = ROOT.RooDataSet(dataset_name, "Combined data", args,
                                    ROOT.RooFit.Index(channel_list),
@@ -1491,6 +1484,7 @@ class XMLWSBuilder(XMLWSBase):
                                           ROOT.RooFit.Import(dataset_binned_map),
                                           ROOT.RooFit.WeightVar(weight_var))
         self.import_object(self.comb_ws, obs_data, silent=False)
+
         if (obs_data_binned.numEntries() < obs_data.numEntries()):
             self.import_object(self.comb_ws, obs_data_binned, silent=False)
         else:

@@ -1,7 +1,16 @@
 from typing import Any, Optional, Union, List, Dict
 from enum import Enum
 
-__all__ = ["GeneralEnum", "DescriptiveEnum"]
+__all__ = ["GeneralEnum", "DescriptiveEnum", "CaseInsensitiveStrEnum"]
+
+class CaseInsensitiveStrEnum(str, Enum):
+    @classmethod
+    def _missing_(cls, value):
+        value = value.lower()
+        for member in cls:
+            if member.lower() == value:
+                return member
+        return None
 
 class GeneralEnum(Enum):
     """
@@ -34,9 +43,13 @@ class GeneralEnum(Enum):
     
     __aliases__ = {
     }
+
+    @classmethod
+    def _missing_(cls, value: Any):
+        return cls.parse(value)
     
     @classmethod
-    def on_parse_exception(cls, expr:str):
+    def on_parse_exception(cls, expr: str):
         """
         Raises a runtime error for invalid options in the parse() method.
 
@@ -47,17 +60,18 @@ class GeneralEnum(Enum):
             RuntimeError: If the expression is not a valid enum member or alias, providing the list of 
                           allowed options.
         """
-        options = cls.get_members()
-        raise RuntimeError(f"invalid option \"{expr}\" for the enum class \"{cls.__name__}\" "
-                           f"(allowed options: {', '.join(options)})")
+        classname = cls.__name__
+        option_text = ", ".join(cls.get_members())
+        raise RuntimeError(f'Invalid option "{expr}" for the enum class "{classname}" '
+                           f'(allowed options: {option_text}).')
         
     @classmethod
-    def parse(cls, expr: Optional[Union[int, str, "GeneralEnum"]] = None) -> Optional["GeneralEnum"]:
+    def parse(cls, value: Optional[Union[int, str, "GeneralEnum"]] = None) -> Optional["GeneralEnum"]:
         """
         Parses a given expression into the corresponding enum member or its alias.
 
         Args:
-            expr (Optional[Union[int, str, GeneralEnum]], optional): The expression to parse into an enum member. 
+            value (Optional[Union[int, str, GeneralEnum]], optional): The expression to parse into an enum member. 
                         This can be an integer representing the enum value, a string representing the enum member
                         name (case-insensitive), or an existing `GeneralEnum` instance. Defaults to None.
 
@@ -68,30 +82,31 @@ class GeneralEnum(Enum):
         Raises:
             RuntimeError: If the expression is not valid or does not match any enum member or alias.
         """
-        if expr is None:
+        if isinstance(value, str):
+            expr = value.strip().lower()
+            members_map = cls.get_members_map()
+            if expr in members_map:
+                return members_map[expr]
+            aliases_map = cls.get_aliases_map()
+            if expr in aliases_map:
+                return cls.parse(aliases_map[expr])
+            cls.on_parse_exception(value)
+        if value is None:
             return None
-        if isinstance(expr, cls):
-            return expr
-        if isinstance(expr, int):
-            return cls(expr)
-        if not isinstance(expr, str):
-            raise RuntimeError(f'invalid expression: {expr}')
-        _expr = expr.strip().lower()
-        members_map = cls.get_members_map()
-        if _expr in members_map:
-            return members_map[_expr]
-        aliases_map = cls.get_aliases_map()
-        if _expr in aliases_map:
-            return cls.parse(aliases_map[_expr])
-        cls.on_parse_exception(expr)
+        if isinstance(value, cls):
+            return value
+        values_map = cls.get_values_map()
+        if value in values_map:
+            return values_map[value]
+        cls.on_parse_exception(value)
             
     @classmethod
     def get_members(cls) -> List[str]:
         """
-        Returns a list of all enum members in lowercase.
+        Returns a list of member names in lowercase.
 
         Returns:
-            list[str]: A list of enum member names in lowercase.
+            list[str]: A list of member names in lowercase.
         """
         return [i.lower() for i in cls.__members__]
     
@@ -104,6 +119,16 @@ class GeneralEnum(Enum):
             dict[str, GeneralEnum]: A dictionary mapping lowercase member names to enum members.
         """
         return {k.lower(): v for k, v in cls.__members__.items()}
+
+    @classmethod
+    def get_values_map(cls) -> Dict[str, "GeneralEnum"]:
+        """
+        Returns a dictionary mapping enum values to enum member.
+
+        Returns:
+            dict[str, GeneralEnum]: A dictionary mapping enum values to enum member.
+        """
+        return {v.value: v for k, v in cls.__members__.items()}
     
     @classmethod
     def get_aliases_map(cls) -> Dict[str, "GeneralEnum"]:
@@ -192,7 +217,8 @@ class DescriptiveEnum(GeneralEnum):
             RuntimeError: If the expression is not a valid enum member or alias, providing the list of 
                           allowed options along with their descriptions.
         """
-        enum_descriptions = "".join([f"    {key.lower()} - {val.description}\n" \
+        classname = cls.__name__
+        enum_descriptions = "".join([f'    {key.lower()} - {val.description}\n' \
                                      for key, val in cls.__members__.items()])
-        raise RuntimeError(f"invalid option \"{expr}\" for the enum class \"{cls.__name__}\"\n"
-                           f"  Allowed options:\n{enum_descriptions}")
+        raise RuntimeError(f'Invalid option "{expr}" for the enum class "{classname}"\n'
+                           f'  Allowed options:\n{enum_descriptions}')

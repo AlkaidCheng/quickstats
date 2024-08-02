@@ -2,7 +2,7 @@ from typing import Optional, List, Dict
 import os
 import re
 
-from quickstats.utils.py_utils import get_required_args
+from quickstats.utils.py_utils import get_argnames
 
 LITERAL_REGEX = re.compile(r"\${(\w+)}")
 
@@ -114,7 +114,7 @@ class RooProcBaseAction(object):
         try:
             return cls(**kwargs)
         except Exception:
-            argnames = get_required_args(cls)
+            argnames = get_argnames(cls, required_only=True)
             missing_argnames = list(set(argnames) - set(kwargs))
             raise ValueError(f'missing keyword argument(s) for the action "{cls.NAME}": '
                              f'{", ".join(missing_argnames)}')

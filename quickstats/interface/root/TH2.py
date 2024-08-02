@@ -1,7 +1,7 @@
 import array
 import numpy as np
 
-from quickstats import semistaticmethod
+from quickstats import semistaticmethod, cached_import
 from quickstats.interface.root import TObject, TArrayData
 from quickstats.interface.cppyy.vectorize import c_array_to_np_array
 
@@ -14,7 +14,7 @@ class TH2(TObject):
     }
     
     def __init__(self, h:"ROOT.TH2", underflow_bin:bool=False, overflow_bin:bool=False):
-        import ROOT
+        ROOT = cached_import("ROOT")
         dtype_map = {
             ROOT.TH2I: "int",
             ROOT.TH2F: "float",
@@ -26,7 +26,7 @@ class TH2(TObject):
         self.init(h)
         
     def get_fundamental_type(self):
-        import ROOT
+        ROOT = cached_import("ROOT")
         return ROOT.TH2
         
     def init(self, h):
@@ -44,16 +44,16 @@ class TH2(TObject):
     def GetBinContentArray(h, dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
         arr = h.GetArray()
         # account for underflow and overflow bins
-        n_bins_x = h.GetNbinsX() + 2
-        n_bins_y = h.GetNbinsY() + 2
-        size = n_bins_x * n_bins_y
+        nbins_x = h.GetNbinsX() + 2
+        nbins_y = h.GetNbinsY() + 2
+        size = nbins_x * nbins_y
         np_arr = c_array_to_np_array(arr, size=size)
         # NB: order used to be 'F' (fortran array ordering, or column-major ordering)
-        np_arr = np_arr.reshape((n_bins_x, n_bins_y), order='C')
+        np_arr = np_arr.reshape((nbins_x, nbins_y), order='C')
         x_start = 1 if not underflow_bin else 0
         y_start = x_start
-        x_end = -1 if not overflow_bin else n_bins_x
-        y_end = -1 if not overflow_bin else n_bins_y
+        x_end = -1 if not overflow_bin else nbins_x
+        y_end = -1 if not overflow_bin else nbins_y
         np_arr = np_arr[x_start:x_end, y_start:y_end]
         return np_arr
     
@@ -67,19 +67,19 @@ class TH2(TObject):
     
     @staticmethod
     def GetAxisBinCenterArray(ax:"ROOT.TAxis", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TAxisUtils.GetBinCenterArray[dtype](ax, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
     
     @staticmethod
     def GetAxisBinWidthArray(ax:"ROOT.TAxis", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TAxisUtils.GetBinWidthArray[dtype](ax, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
 
     @staticmethod
     def GetAxisBinLowEdgeArray(ax:"ROOT.TAxis", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
-        import ROOT
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.TAxisUtils.GetBinLowEdgeArray[dtype](ax, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
 

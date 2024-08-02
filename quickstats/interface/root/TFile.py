@@ -5,7 +5,7 @@ import glob
 
 import numpy as np
 
-from quickstats import semistaticmethod
+from quickstats import semistaticmethod, cached_import
 from quickstats.utils.path_utils import (resolve_paths, is_remote_path, remote_glob,
                                          remote_isdir, remote_listdir, listdir,
                                          local_path_exists, split_uri,
@@ -32,7 +32,7 @@ class TFile(TObject):
 
     @semistaticmethod
     def _get_all_treenames(self, source:Union["ROOT.TFile", str]):
-        import ROOT
+        ROOT = cached_import("ROOT")
         if isinstance(source, str):
             source = ROOT.TFile.Open(source)
         keys = [key.GetName() for key in source.GetListOfKeys()]
@@ -43,25 +43,24 @@ class TFile(TObject):
 
     @semistaticmethod
     def _get_main_treename(self, source:Union["ROOT.TFile", str]):
-        import ROOT
+        ROOT = cached_import("ROOT")
         if isinstance(source, str):
             source = ROOT.TFile.Open(source)
         keys = [key.GetName() for key in source.GetListOfKeys()]
         objs = [source.Get(key) for key in keys]
         trees = [obj for obj in objs if isinstance(obj, ROOT.TTree)]
         if not trees:
-            raise RuntimeError('no tree found in the root file')
+            raise RuntimeError('No tree found in the root file')
         elif len(trees) == 1:
             return trees[0].GetName()
         main_trees = [tree for tree in trees if tree.GetEntriesFast() > 1]
         main_treenames = [tree.GetName() for tree in main_trees]
         if not main_trees:
-            raise RuntimeError('no tree found with entries > 1')
+            raise RuntimeError('No tree found with entries > 1')
         elif len(main_trees) > 1:
-            raise RuntimeError('found multiple trees with entries > 1 : {names}'.format(
+            raise RuntimeError('Found multiple trees with entries > 1 : {names}'.format(
                 names=", ".join(main_treenames)))
-        return main_treenames[0]
-                               
+        return main_treenames[0]           
 
     @semistaticmethod
     def _is_valid_filename(self, filename:str):
@@ -87,7 +86,7 @@ class TFile(TObject):
     def _resolve_cached_remote_paths(self, paths:List[str],
                                      strict_format:Optional[bool]=True,
                                      cached_only:bool=False):
-        import ROOT
+        ROOT = cached_import("ROOT")
         from quickstats.interface.xrootd import get_cachedir
         cachedir = get_cachedir()
         if cachedir is None:
@@ -153,7 +152,7 @@ class TFile(TObject):
             return []
         if resolve_cache:
             filenames = self._resolve_cached_remote_paths(filenames)
-        import ROOT
+        ROOT = cached_import("ROOT")
         invalid_filenames, valid_filenames = [], []
         for filename in filenames:
             if is_remote_path(filename):
@@ -180,7 +179,7 @@ class TFile(TObject):
     def _open(source:Union[str, "ROOT.TFile"]):
         # source is path to a root file
         if isinstance(source, str):
-            import ROOT
+            ROOT = cached_import("ROOT")
             source = ROOT.TFile(source)
             
         if TFile.is_corrupt(source):

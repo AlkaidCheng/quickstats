@@ -1,7 +1,7 @@
 from typing import Optional, Dict, List, Union
 import copy
 
-from quickstats import DescriptiveEnum
+from quickstats import DescriptiveEnum, cached_import
 from quickstats.components import AnalysisObject
 from quickstats.utils.common_utils import parse_config
 from quickstats.components.basics import WSArgument
@@ -131,7 +131,7 @@ class AsimovGenerator(AnalysisObject):
         if poi_scale is None:
             poi_scale = 1.0
             
-        import ROOT
+        ROOT = cached_import("ROOT")
         if isinstance(self.poi, ROOT.RooArgSet):
             poi_name = [poi.GetName() for poi in self.poi]
         else:

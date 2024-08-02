@@ -1,8 +1,6 @@
 from typing import Optional, Union, List, Dict
 
-import ROOT
-
-from quickstats import semistaticmethod, AbstractObject
+from quickstats import semistaticmethod, AbstractObject, cached_import
 from quickstats.utils.common_utils import combine_dict
 from quickstats.utils.root_utils import load_macro
 
@@ -40,6 +38,7 @@ class ROOTObject(AbstractObject):
         self._initialize()
     
     def configure_roofit(self):
+        ROOT = cached_import("ROOT")
         if "MinimizerPrintLevel" in  self._roofit_config:
             ROOT.Math.MinimizerOptions.SetDefaultPrintLevel(self._roofit_config["MinimizerPrintLevel"])
         if "RemoveMessage" in self._roofit_config:
@@ -61,6 +60,7 @@ class ROOTObject(AbstractObject):
                 self.stdout.warning(f'Failed to set RooFit global kill below "{kill_level}"')
                 
     def configure_root(self):
+        ROOT = cached_import("ROOT") 
         set_batch = self._root_config.get("SetBatch", None)
         if set_batch is not None:
             ROOT.gROOT.SetBatch(set_batch)
@@ -76,6 +76,7 @@ class ROOTObject(AbstractObject):
             
     @semistaticmethod
     def load_extension(self, name:str):
+        ROOT = cached_import("ROOT")
         result = load_macro(name)
         if (result is not None) and hasattr(ROOT, name):
             self.stdout.info(f'Loaded extension module "{name}"')            

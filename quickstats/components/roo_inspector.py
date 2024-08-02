@@ -4,25 +4,25 @@ import glob
 import json
 import fnmatch
 
-import ROOT
-
-from quickstats import AbstractObject
+from quickstats import AbstractObject, cached_import
 from quickstats.interface.root import TChain
 from quickstats.utils.common_utils import str_list_filter
 
 class RooInspector(AbstractObject):
-    def __init__(self, treename:str,
-                 file_expr:Union[str, List[str]], 
+    def __init__(self, source:Union[str, List[str]],
+                 treename: Optional[str]=None,
                  filter_expr:Optional[str]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
-        self.initialize(treename=treename, file_expr=file_expr,
+        self.initialize(source=source,
+                        treename=treename,
                         filter_expr=filter_expr)
     
-    def initialize(self, treename:str,
-                   file_expr:Union[str, List[str]],
+    def initialize(self, source: Union[str, List[str]],
+                   treename: Optional[str]=None,
                    filter_expr:Optional[str]=None):
-        self.chain = TChain(treename, file_expr)
+        ROOT = cached_import("ROOT")
+        self.chain = TChain(source, default_treename=treename)
         self.rdf = ROOT.RDataFrame(self.chain.get())
         if filter_expr is not None:
             self.rdf = self.rdf.Filter(filter_expr)

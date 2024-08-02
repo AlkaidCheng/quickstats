@@ -1,6 +1,7 @@
 from typing import List, Optional
 
-from quickstats.utils.root_utils import declare_expression
+from quickstats.interface.cppyy.core import cpp_define
+#from quickstats.utils.root_utils import declare_expression
 
 ROOT_MACROS = \
 {
@@ -105,11 +106,11 @@ ROOT_MACROS = \
             const T first_edge = h->GetBinLowEdge(1);
             if ((bin_edge < first_edge) && abs(bin_edge - first_edge) > epsilon)
                 return 0;
-            auto n_bins = h->GetNbinsX();
-            const T last_edge = h->GetBinLowEdge(n_bins);
+            auto nbins = h->GetNbinsX();
+            const T last_edge = h->GetBinLowEdge(nbins);
             if ((bin_edge > last_edge) && abs(bin_edge - last_edge) > epsilon)
-                return n_bins + 1;
-            for (size_t i = 1; i < n_bins + 1; i++){
+                return nbins + 1;
+            for (size_t i = 1; i < nbins + 1; i++){
                 const T edge_i = h->GetBinLowEdge(i);
                 if (abs(bin_edge - edge_i) < epsilon)
                     return i;
@@ -281,9 +282,9 @@ ROOT_MACROS = \
         }
         
         std::vector<double> GetRooRealVarBinWidths(const RooRealVar* var){
-            const size_t n_bins = var->numBins();
-            std::vector<double> result(n_bins, 0);
-            for (size_t i = 0; i < n_bins; i++)
+            const size_t nbins = var->numBins();
+            std::vector<double> result(nbins, 0);
+            for (size_t i = 0; i < nbins; i++)
                 result[i] = var->getBinWidth(i);
             return result;
         }
@@ -294,9 +295,9 @@ ROOT_MACROS = \
                                          const std::vector<T> &bin_centers){
             const auto pdf_obs = pdf->getObservables(*vars);
             const auto target_obs = pdf_obs->first();
-            const size_t n_bins = bin_centers.size();
-            std::vector<double> result(n_bins, 0);
-            for (size_t i = 0; i < n_bins; i++){
+            const size_t nbins = bin_centers.size();
+            std::vector<double> result(nbins, 0);
+            for (size_t i = 0; i < nbins; i++){
                 ((RooRealVar*)target_obs)->setVal(bin_centers[i]);
                 result[i] = pdf->getVal(pdf_obs);
             }
@@ -635,7 +636,7 @@ def load_macro(macro_name:str):
     if expression is None:
         raise ValueError(f"`{macro_name}` is not a built-in quickstats macro."
                          " Available macros are: {}".format(",".join(list(ROOT_MACROS))))
-    declare_expression(expression, macro_name)
+    cpp_define(expression, macro_name)
 
 def load_macros(macro_names:Optional[List[str]]=None):
     if macro_names is None:

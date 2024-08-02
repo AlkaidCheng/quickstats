@@ -1,7 +1,10 @@
 from typing import Dict, Union, List, Optional
 import copy
 
-from quickstats import semistaticmethod
+import numpy as np
+
+from quickstats import semistaticmethod, cached_import
+from quickstats.concepts import Binning
 from quickstats.maths.numerics import get_proper_ranges
 from quickstats.interface.root import TArrayData
 
@@ -32,7 +35,7 @@ class RooRealVar:
             self.name   = None
             self.title  = None
             self.value  = None
-            self.n_bins = None
+            self.nbins = None
             self.unit   = None
             self.range  = None
             self.named_ranges = None
@@ -46,7 +49,7 @@ class RooRealVar:
             self.value = obj.get("value", None)
             self.range = obj.get("range", None)
             self.named_ranges = obj.get("named_ranges", None)
-            self.n_bins = obj.get("n_bins", None)
+            self.nbins = obj.get("nbins", None)
             self.unit = obj.get("unit", None)
         elif isinstance(obj, RooRealVar):
             self.__dict__ = copy.deepcopy(obj.__dict__)
@@ -57,7 +60,7 @@ class RooRealVar:
             self.name   = str(obj.GetName())
             self.title  = str(obj.getTitle())
             self.value  = obj.getVal()
-            self.n_bins = obj.getBins()
+            self.nbins = obj.getBins()
             self.unit   = obj.getUnit()
             _range = obj.getRange()
             self.range = [_range[0], _range[1]]
@@ -92,7 +95,7 @@ class RooRealVar:
                value:Optional[float]=None,
                range:Optional[List[float]]=None,
                named_ranges:Optional[Dict[str, List[float]]]=None,
-               n_bins:Optional[int]=None, unit:Optional[str]=None):
+               nbins:Optional[int]=None, unit:Optional[str]=None):
         instance = cls()
         kwargs = {
                     "name" : name,
@@ -100,7 +103,7 @@ class RooRealVar:
                    "value" : value,
                    "range" : range,
             "named_ranges" : named_ranges,
-                  "n_bins" : n_bins,
+                  "nbins"  : nbins,
                     "unit" : unit
         }
         instance.parse(kwargs)
@@ -111,7 +114,7 @@ class RooRealVar:
         if self.name is None:
             raise RuntimeError("object not initialized")
             
-        import ROOT
+        ROOT = cached_import("ROOT")
         
         if self.title is not None:
             title = self.title
@@ -133,8 +136,8 @@ class RooRealVar:
             for name, _range in self.named_ranges.items():
                 variable.setRange(name, _range[0], _range[1])            
         
-        if self.n_bins is not None:
-            variable.setBins(self.n_bins)
+        if self.nbins is not None:
+            variable.setBins(self.nbins)
             
         if self.unit is not None:
             variable.setUnit(self.unit)
@@ -142,24 +145,28 @@ class RooRealVar:
         return variable
 
     @semistaticmethod
-    def get_bin_widths(self, obj:"ROOT.RooRealVar"):
-        import ROOT
+    def get_bin_widths(self, obj:"ROOT.RooRealVar") -> np.ndarray:
+        ROOT = cached_import("ROOT")
         c_vector = ROOT.RFUtils.GetRooRealVarBinWidths(obj)
         return TArrayData.vec_to_array(c_vector)
     
     @semistaticmethod
-    def get_binning(self, obj:"ROOT.RooRealVar"):
+    def get_binning(self, obj:"ROOT.RooRealVar") -> Binning:
         binning = obj.getBinning()
         boundaries = binning.array()
         num_boundaries = binning.numBoundaries()
         from quickstats.interface.cppyy.vectorize import c_array_to_np_array
         from quickstats.maths.statistics import bin_edge_to_bin_center, bin_edge_to_bin_width
         bin_low_edge = c_array_to_np_array(boundaries, num_boundaries)
-        result = {
-            'bin_low_edge': bin_low_edge,
-            'bin_center': bin_edge_to_bin_center(bin_low_edge),
-            'bin_width': bin_edge_to_bin_width(bin_low_edge)
-        }
+        binning = Binning(bins=bin_low_edge)
+        return binning
+
+    @semistaticmethod
+    def get_default_value(self, obj:"ROOT.RooRealVar") -> float:
+        temp = obj.getVal()
+        obj.setBin(obj.getBins() - 1)
+        result = obj.getVal()
+        obj.setVal(temp)
         return result
     
     @staticmethod

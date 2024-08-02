@@ -16,7 +16,7 @@ class AnalysisBase(Likelihood, AsimovGenerator):
                          verbosity=verbosity)
         
     def plot_fit_summary(self, uncond_fit:bool=True, cond_fit:bool=True,
-                         categories:Optional[List[str]]=None, n_bins:int=None,
+                         categories:Optional[List[str]]=None, nbins:int=None,
                          discriminant:Optional[str]=None, unit:Optional[str]=None,
                          save_as:Optional[str]=None, label_map:Optional[str]=None,
                          comparison_plot:bool=True,
@@ -41,7 +41,7 @@ class AnalysisBase(Likelihood, AsimovGenerator):
             "datasets": [data_name],
             "snapshots": snapshots,
             "blind": self.use_blind_range,
-            "n_bins": n_bins,
+            "n_bins": nbins,
             "save_as": save_as,
             "label_map": label_map,
             "discriminant": discriminant,

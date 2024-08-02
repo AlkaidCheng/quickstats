@@ -6,13 +6,12 @@ import json
 import time
 
 import numpy as np
-import ROOT
 
 from .builtin_methods import BUILTIN_METHODS
 from .actions import *
 from .roo_process_config import RooProcessConfig
 
-from quickstats import timer, AbstractObject, GeneralEnum, module_exist, semistaticmethod
+from quickstats import timer, AbstractObject, GeneralEnum, module_exist, semistaticmethod, cached_import
 from quickstats.interface.root import TFile, RDataFrame, RDataFrameBackend
 from quickstats.interface.xrootd import get_cachedir, set_cachedir, switch_cachedir
 from quickstats.utils.root_utils import declare_expression, close_all_root_files, set_multithread
@@ -154,7 +153,7 @@ class RooProcessor(AbstractObject):
     def load_buildin_functions(self):
         # bug of redefining module from ROOT
         try:
-            import ROOT
+            ROOT = cached_import("ROOT")
             Internal = ROOT.Internal
         except:
             Internal = None
@@ -380,6 +379,7 @@ class RooProcessor(AbstractObject):
 
     def save_graph(self, frame:Optional[str]=None,
                    filename:Optional[str]=None):
+        ROOT = cached_import("ROOT")
         rdf = self.get_rdf(frame)
         if filename:
             ROOT.RDF.SaveGraph(rdf, filename)
@@ -387,6 +387,7 @@ class RooProcessor(AbstractObject):
             ROOT.RDF.SaveGraph(rdf)
 
     def set_rdf_verbosity(self, verbosity:str='INFO'):
+        ROOT = cached_import("ROOT")
         if isinstance(verbosity, str):
             verbosity = RDFVerbosity.parse(verbosity)
             loglevel = getattr(ROOT.Experimental.ELogLevel, verbosity.key)

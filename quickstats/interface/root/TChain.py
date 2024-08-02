@@ -1,83 +1,65 @@
 from typing import Optional, Union, List, Dict
 import numpy as np
 
-from quickstats import semistaticmethod
+from quickstats import semistaticmethod, cached_import
+from quickstats.core.typing import ArrayLike
 from .TObject import TObject
+from .TTree import TTree
 from .TFile import TFile
+from .RooDataSet import RooDataSet
+from .TH1 import TH1
 
-class TChain(TObject):
+class TChain(TTree):
     
-    def __init__(self, treename:str,
-                 source:Optional[Union[str, List[str]]],
-                 **kwargs):
-        super().__init__(treename=treename, source=source, **kwargs)
+    def __init__(self, source: Optional[Union[str, List[str], Dict[str, str], "ROOT.TTree"]] = None,
+                 default_treename: str=None, **kwargs):
+        TObject.__init__(self, source=source, default_treename=default_treename, **kwargs)
         
-    def initialize(self, treename:str,
-                   source:Optional[Union[str, List[str]]]):
-        import ROOT
-        obj = ROOT.TChain(treename)
-        filenames = TFile.list_files(source)
-        for filename in filenames:
-            obj.AddFile(filename)
-        self.obj = obj
+    @staticmethod
+    def _from_specs(specs:Dict[str, str]):
+        ROOT = cached_import("ROOT")
+        chain = ROOT.TChain()
+        for filename, treename in specs.items():
+            chain.AddFile(filename, ROOT.TTree.kMaxEntries, treename)
+        return chain
 
-    def get_entries(self, sel:Optional[str]=None):
-        if sel:
-            return self.obj.GetEntries(sel)
-        return self.obj.GetEntries()
-    
-    # taken from https://root.cern/doc/master/classTChain.html#a98aec49da3a78d4298b7c40d5c1d79bb
-    @semistaticmethod
-    def parse_tree_filename(self, name:str):
-        import ROOT
-        url = ROOT.TUrl(name, True)
-        if url.GetProtocol() != "file":
-            filename = url.GetUrl()
+    @staticmethod
+    def _get_specs(source: Optional[Union[str, List[str], Dict[str, str]]] = None,
+                   default_treename: str = None):
+        if source is None:
+            return {}
+        def get_filename_treename(name:str):
+            attributes = TChain.parse_tree_filename(name)
+            filename = attributes['filename']
+            treename = attributes['treename'] or default_treename or TFile._get_main_treename(filename)
+            return filename, treename
+                
+        specs = {}
+        if isinstance(source, str):
+            source = [source]
+        if isinstance(source, list):
+            for name in source:
+                filename, treename = get_filename_treename(name)
+                specs[filename] = treename
+        elif isinstance(source, dict):
+            specs = source.copy()
         else:
-            filename = url.GetFileAndOptions()
-        query = None
-        treename = None
-        suffix = None
-        fn = url.GetFile()
-        # extract query
-        options = url.GetOptions()
-        if options and (len(options) > 0):
-            query = f"?{options}"
-        # extract treename
-        anchor = url.GetAnchor()
-        if anchor and (anchor[0] != '\0'):
-            # support "?#tree_name" and "?query#tree_name"
-            if (query or ("?#" in name)):
-                if '=' in anchor:
-                    query += '#'
-                    query += anchor
-                else:
-                    treename = anchor
-            else:
-                # the anchor is part of the file name
-                fn = url.GetFileAndOptions()
-        suffix = url.GetFileAndOptions()
-        # get options from suffix by removing the file name
-        index = suffix.index(fn)
-        if index != -1:
-            suffix = suffix[:index] + suffix[index + len(fn):]
-        # remove the options suffix from the original file name
-        index = filename.index(suffix)
-        if index != -1:
-            filename = filename[:index] + filename[index + len(suffix):]
+            raise TypeError(f'unsupported source type: {type(source)}')
+        return specs
         
-        # special case: [...]file.root/treename
-        index = filename.rfind(".root")
-        if index != -1:
-            slash_index = filename.rfind('/')
-            if (slash_index != -1) and (slash_index >= (index + len(".root"))):
-                treename = filename[slash_index + 1:]
-                filename = filename[:slash_index]
-                suffix = f"/{treename}" + suffix
-        results = {
-            "filename": filename,
-            "treename": treename,
-            "query": query,
-            "suffix": suffix
-        }
-        return results
+    def initialize(self, source: Optional[Union[str, List[str], Dict[str, str]]] = None,
+                   default_treename: str = None):
+        ROOT = cached_import("ROOT")
+        if isinstance(source, ROOT.TTree):
+            self.obj = source
+        else:
+            specs = self._get_specs(source=source, default_treename=default_treename)
+            self.obj = self._from_specs(specs)
+        self.default_treename = default_treename
+
+    def add(self, source: Union[str, List[str], Dict[str, str]]):
+        ROOT = cached_import("ROOT")
+        specs = self._get_specs(specs)
+        chain = self.obj
+        for filename, treename in specs.items():
+            chain.AddFile(filename, ROOT.TTree.kMaxEntries, treename)

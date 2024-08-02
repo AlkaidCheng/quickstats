@@ -6,8 +6,7 @@ import math
 from typing import Optional, Union, Dict, List, Any
 from itertools import repeat
 
-import ROOT
-from quickstats import semistaticmethod
+from quickstats import semistaticmethod, cached_import
 from quickstats.parsers import ParamParser
 from quickstats.concurrent import ParameterisedRunner
 from quickstats.utils.common_utils import batch_makedirs, save_json
@@ -28,7 +27,8 @@ class ParameterisedLikelihood(ParameterisedRunner):
                          parallel=parallel, save_log=save_log,
                          outdir=outdir, cachedir=cachedir,
                          cache=cache, allow_none=True, verbosity=verbosity)
-
+        cached_import("ROOT")
+        
         self.attributes.update({
             'input_path': input_path,
             'data_name': data_name,

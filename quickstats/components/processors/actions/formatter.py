@@ -5,6 +5,8 @@ from quickstats.utils.string_utils import split_str, str_to_bool
 ListRegex = re.compile(r"\[([^\[\]]+)\]")
 
 def ListFormatter(text:str):
+    if not isinstance(text, str):
+        return text
     match = ListRegex.match(text)
     if not match:
         return [text]

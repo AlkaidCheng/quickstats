@@ -97,7 +97,7 @@ class GeneralEnum(Enum):
             return value
         values_map = cls.get_values_map()
         if value in values_map:
-            return value
+            return values_map[value]
         cls.on_parse_exception(value)
             
     @classmethod

@@ -515,8 +515,8 @@ class PdfDistributionPlot(AbstractPlot):
                          observable:Optional["ROOT.RooRealVar"]=None,
                          bin_range:Optional[List]=None,
                          bin_error:bool=True,
-                         n_bins_data:Optional[int]=None,
-                         n_bins_pdf:Optional[int]=1000,
+                         nbins_data:Optional[int]=None,
+                         nbins_pdf:Optional[int]=1000,
                          blind_range:Optional[List[float]]=None,
                          **kwargs):
         from quickstats.utils.roofit_utils import export_hist_data
@@ -524,8 +524,8 @@ class PdfDistributionPlot(AbstractPlot):
                                      observable=observable,
                                      bin_range=bin_range,
                                      bin_error=bin_error,
-                                     n_bins_data=n_bins_data,
-                                     n_bins_pdf=n_bins_pdf)
+                                     nbins_data=nbins_data,
+                                     nbins_pdf=nbins_pdf)
         plotter = cls(hist_data, **kwargs)
         return plotter
     

@@ -3,7 +3,7 @@ import os
 import re
 import glob
 import tempfile
-from itertools import filterfalse
+from itertools import filterfalse, compress
 from pathlib import Path
 
 from quickstats import AbstractObject
@@ -79,6 +79,7 @@ class RemoteDataSource(AbstractObject):
                       abspath:bool=True,
                       strict_naming:bool=True,
                       strict_format:bool=True,
+                      strict_format_remote:bool=False,
                       raise_on_error:bool=True,
                       split_local_remote:bool=False):
         paths = [paths] if isinstance(paths, str) else paths
@@ -160,6 +161,21 @@ class RemoteDataSource(AbstractObject):
                 else:
                     self.stdout.error(msg)
                 local_paths = list_diff(local_paths, corrupted_files)
+                
+        if strict_format_remote and remote_paths:
+            from quickstats.interface.root.helper import switch_error_ignore_level
+            from quickstats.utils.common_utils import execute_multi_tasks
+            from quickstats.utils.root_utils import is_corrupt
+            with switch_error_ignore_level():
+                results = execute_multi_tasks(is_corrupt, remote_paths, parallel=-1)
+                corrupted_files = list(compress(remote_paths, results))
+            if corrupted_files:
+                msg = 'Found empty/currupted file(s):\n' + '\n'.join(corrupted_files)
+                if raise_on_error:
+                    raise RuntimeError(msg)
+                else:
+                    self.stdout.error(msg)
+                remote_paths = list_diff(remote_paths, corrupted_files)
 
         if abspath:
             local_paths = [os.path.abspath(path) for path in local_paths]

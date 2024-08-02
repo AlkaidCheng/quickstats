@@ -41,7 +41,9 @@ def templated_rdf_snapshot(rdf:"ROOT.RDataFrame", columns:List[str]=None):
 def is_corrupt(f:Union["ROOT.TFile", str]):
     ROOT = cached_import("ROOT")
     if isinstance(f, str):
+        ROOT.RooMsgService.instance().setSilentMode(True)
         f = ROOT.TFile.Open(f)
+        ROOT.RooMsgService.instance().setSilentMode(False)
     if f.IsZombie():
         return True
     if f.TestBit(ROOT.TFile.kRecovered):

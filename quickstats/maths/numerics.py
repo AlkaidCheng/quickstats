@@ -3,6 +3,8 @@ from fractions import Fraction
 import decimal
 import math
 
+import numpy as np
+
 ctx = decimal.Context()
 ctx.prec = 20
 
@@ -280,21 +282,6 @@ def cartesian_product(*arrays):
         arr[..., i] = a
     return arr.reshape(-1, la)
 
-def get_mask(*x, conditions:List[Union[Tuple[float, float], Callable]]=None):
-    assert len(x) > 0
-    mask = np.full(x[0].shape, False)
-    for condition in conditions:
-        if isinstance(condition, tuple):
-            xmin, xmax = condition
-            mask |= ((x[0] > xmin) & (x[0] < xmax))
-        elif isinstance(condition, list):
-            for i, condition_i in enumerate(condition):
-                xmin, xmax = condition_i
-                mask |= ((x[i] > xmin) & (x[i] < xmax))
-        else:
-            mask |= np.array(list(map(condition, *x)))
-    return mask
-
 def get_subsequences(arr, mask, min_length=1):
     """
     Finds and returns continuous subsequences of an array where the mask is True.
@@ -369,3 +356,6 @@ def get_max_sizes_from_fraction(size1: int, size2: int, fraction: float) -> Tupl
         max_size1 = int(size2 * fraction / (1 - fraction))
     
     return max_size1, max_size2
+
+def sliced_sum(data: np.ndarray, slices: np.ndarray) -> np.ndarray:
+    return np.add.reduceat(np.pad(data, (0, 1)), slices.flatten())[::2]

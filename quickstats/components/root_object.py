@@ -76,6 +76,7 @@ class ROOTObject(AbstractObject):
             
     @semistaticmethod
     def load_extension(self, name:str):
+        ROOT = cached_import("ROOT")
         result = load_macro(name)
         if (result is not None) and hasattr(ROOT, name):
             self.stdout.info(f'Loaded extension module "{name}"')            

@@ -1,6 +1,6 @@
 from typing import List, Union, Optional
 
-from pydantic import Field, computed_field, model_validator
+from pydantic import Field, computed_field, field_validator, ValidationInfo
 
 from quickstats.core.typing import Scalar
 from quickstats.utils.common_utils import remove_list_duplicates
@@ -118,6 +118,19 @@ class Sample(BaseElement):
         shape_factors = []    
         shape_factors.extend([factor.name for factor in self.shape_factors])
         return shape_factors
+
+    @field_validator('norm_factors', 'shape_factors', mode='before')
+    @classmethod
+    def validate_sample_factors(cls, v, info: ValidationInfo) -> List:
+        if isinstance(v, list):
+            validated = []
+            for v_i in v:
+                if isinstance(v_i, str):
+                    validated.append({'name': v_i, 'correlate': False})
+                else:
+                    validated.append(v_i)
+            return validated
+        return v
 
     def update(self):
         self._inc_count('sample_update')

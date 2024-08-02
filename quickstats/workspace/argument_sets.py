@@ -76,6 +76,7 @@ class CoreArgSets:
 
     @classmethod
     def from_workspace(cls, ws: "ROOT.RooWorkspace") -> "Self":
+        from quickstats.interface.cppyy import is_null_ptr
         argsets = cls()
         obs_set = ws.set(OBS_SET)
         if not obs_set:
@@ -86,11 +87,11 @@ class CoreArgSets:
             raise RuntimeError(f'POI set "{POI_SET}" not defined '
                                f'in workspace "{ws.GetName()}".')
         nuis_set = ws.set(NUIS_SET)
-        if not nuis_set:
+        if (not nuis_set) and is_null_ptr(nuis_set):
             raise RuntimeError(f'NP set "{NUIS_SET}" not defined '
                                f'in workspace "{ws.GetName()}".')
         glob_set = ws.set(GLOB_SET)
-        if not glob_set:
+        if (not glob_set) and is_null_ptr(glob_set):
             raise RuntimeError(f'Global observable set "{GLOB_SET}" '
                                f'not defined in workspace "{ws.GetName()}".')
         argsets.obs_set = obs_set

@@ -815,7 +815,7 @@ class WSBuilder(WSBase):
     def _build_category_binned_dataset(self, category: Category,
                                        ws: "ROOT.RooWorkspace",
                                        dataset: "ROOT.RooDataSet") -> "ROOT.RooDataSet":    
-        self.stdout.debug(f'({category.name}) Generating binning dataset.')
+        self.stdout.debug(f'({category.name}) Generating binned dataset.')
         workspace = category.get_workspace()
         observable = self._get_category_observable(category, ws)
         # consider that blinded analysis the number of bins will reduce
@@ -1031,7 +1031,6 @@ class WSBuilder(WSBase):
                     raise RuntimeError(f'Model pdf "{category.final_pdf_name}" for the category '
                                        f'"{category.name}" is not defined')
                 combined_pdf.addPdf(category_pdf, category.name)
-    
                 category_argsets = CoreArgSets.from_workspace(category_ws)
                 combined_argsets.merge(category_argsets)
                 

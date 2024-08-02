@@ -50,15 +50,15 @@ class TFile(TObject):
         objs = [source.Get(key) for key in keys]
         trees = [obj for obj in objs if isinstance(obj, ROOT.TTree)]
         if not trees:
-            raise RuntimeError('no tree found in the root file')
+            raise RuntimeError('No tree found in the root file')
         elif len(trees) == 1:
             return trees[0].GetName()
         main_trees = [tree for tree in trees if tree.GetEntriesFast() > 1]
         main_treenames = [tree.GetName() for tree in main_trees]
         if not main_trees:
-            raise RuntimeError('no tree found with entries > 1')
+            raise RuntimeError('No tree found with entries > 1')
         elif len(main_trees) > 1:
-            raise RuntimeError('found multiple trees with entries > 1 : {names}'.format(
+            raise RuntimeError('Found multiple trees with entries > 1 : {names}'.format(
                 names=", ".join(main_treenames)))
         return main_treenames[0]           
 

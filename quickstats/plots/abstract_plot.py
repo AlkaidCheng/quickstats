@@ -15,8 +15,8 @@ from quickstats.plots.template import (single_frame, ratio_frame,
                                        CUSTOM_HANDLER_MAP)
 from quickstats.utils.common_utils import combine_dict, insert_periodic_substr
 from quickstats.maths.statistics import bin_center_to_bin_edge, get_hist_comparison_data, select_binned_data
-from quickstats.maths.statistics import HistComparisonMode
-from quickstats.maths.numerics import get_mask, get_subsequences
+from quickstats.maths.statistics import HistComparisonMode, get_histogram_mask
+from quickstats.maths.numerics import get_subsequences
 from .core import PlotFormat, ErrorDisplayFormat
 
 class AbstractPlot(AbstractObject):
@@ -104,6 +104,9 @@ class AbstractPlot(AbstractObject):
     
     def get_styles(self, name:str):
         return self.styles.get(name, {})
+
+    def get_combined_styles(self, name:str, custom_styles:Optional[Dict]=None) -> Dict:
+        return combine_dict(self.get_styles(name), custom_styles)
     
     @semistaticmethod
     def resolve_handle_label(self, handle):
@@ -339,7 +342,7 @@ class AbstractPlot(AbstractObject):
             bin_edges = bin_center_to_bin_edge(bin_center)
         bins, range = bin_edges, (bin_edges[0], bin_edges[1])
         if hide is not None:
-            mask = get_mask(x, y, [hide])
+            mask = get_histogram_mask(x, y, [hide])
             y[mask] = 0.
         hist_y, _, handle = ax.hist(x, bins, range=range,
                                     weights=y, **styles)
@@ -368,7 +371,7 @@ class AbstractPlot(AbstractObject):
             for i, hide in enumerate(hide_list):
                 if hide is None:
                     continue
-                mask = get_mask(x_list[i], y_list[i], [hide])
+                mask = get_histogram_mask(x_list[i], y_list[i], [hide])
                 y_list[i][mask] = 0.
         hist_y, _, handles = ax.hist(x_list, bins, range=range,
                                      weights=y_list, stacked=True,
@@ -382,7 +385,7 @@ class AbstractPlot(AbstractObject):
                        styles:Optional[Dict]=None):
         styles = combine_dict(self.styles['errorbar'], styles)
         if hide is not None:
-            mask = ~get_mask(x, [hide])
+            mask = ~get_histogram_mask(x, [hide])
             x, y, xerr, yerr = select_binned_data(mask, x, y, xerr, yerr)            
         handle = ax.errorbar(x, y, xerr=xerr, yerr=yerr, **styles)
         return handle
@@ -401,7 +404,7 @@ class AbstractPlot(AbstractObject):
             yerr = 0.
         indices = np.arange(len(x))
         if hide is not None:
-            mask = ~get_mask(x, y, [hide])
+            mask = ~get_histogram_mask(x, y, [hide])
             sections_indices = get_subsequences(indices, mask, min_length=2)
         else:
             sections_indices = [indices]
@@ -437,7 +440,7 @@ class AbstractPlot(AbstractObject):
         if yerr is None:
             yerr = 0.
         if hide is not None:
-            mask = ~get_mask(x, y, [hide])
+            mask = ~get_histogram_mask(x, y, [hide])
             x, y, xerr, yerr = select_binned_data(mask, x, y, xerr, yerr)
             bin_widths = bin_widths[mask]
         if isinstance(yerr, tuple):
@@ -582,16 +585,15 @@ class AbstractPlot(AbstractObject):
         if handles is None:
             return error_handles
         handles = [(handle, error_handle) for handle, error_handle in zip(handles, error_handles)]
-        return handles    
+        return handles
 
     def draw_legend(self, ax, handles=None, labels=None,
                     handler_map=None, idx=None, **kwargs):
         if (handles is None) and (labels is None):
             handles, labels = self.get_legend_handles_labels(idx=idx)
-        if handler_map is not None:
-            handler_map = {**CUSTOM_HANDLER_MAP, **handler_map}
-        else:
-            handler_map = CUSTOM_HANDLER_MAP
+        if handler_map is None:
+            handler_map = {}
+        handler_map = {**CUSTOM_HANDLER_MAP, **handler_map}
         styles = {**self.styles['legend'], **kwargs}
         styles['handler_map'] = handler_map
         ax.legend(handles, labels, **styles)

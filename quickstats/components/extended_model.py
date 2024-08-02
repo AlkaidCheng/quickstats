@@ -19,6 +19,7 @@ from quickstats.utils.root_utils import load_macro, close_read_cache
 from quickstats.utils.common_utils import str_list_filter, combine_dict, filter_by_wildcards, in_notebook
 from quickstats.utils import roofit_utils
 from quickstats.utils.string_utils import split_str, get_field_names
+from quickstats.interface.cppyy import is_null_ptr
 from quickstats.interface.root import TH1, RooDataSet, RooArgSet, RooMsgService, RooAbsPdf, RooAbsArg
 from quickstats.interface.root import roofit_extension as rf_ext
 from quickstats.interface.root.roofit_extension import get_str_data
@@ -294,7 +295,7 @@ class ExtendedModel(AbstractObject):
                 
         # load nuisance parameters
         nuisance_parameters = model_config.GetNuisanceParameters()
-        if not nuisance_parameters:
+        if (not nuisance_parameters) and is_null_ptr(nuisance_parameters):
             #raise RuntimeError('Failed to load nuisance parameters')
             self.stdout.warning("No nuisance parameters found in the workspace. "
                                 "An empty set will be loaded by default.")
@@ -305,7 +306,7 @@ class ExtendedModel(AbstractObject):
                 
         # Load global observables
         global_observables = model_config.GetGlobalObservables()
-        if not global_observables:
+        if (not global_observables) and is_null_ptr(global_observables):
             self.stdout.warning("No global observables found in the workspace. "
                                 "An empty set will be loaded by default.")            
             global_observables = ROOT.RooArgSet()

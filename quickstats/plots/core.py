@@ -17,7 +17,7 @@ from .colors import (
 )
 
 __all__ = ["ErrorDisplayFormat", "PlotFormat",
-           "set_attrib", "reload_styles", "set_styles",
+           "set_attrib", "reload_styles", "use_style",
            "register_colors", "register_cmaps",
            "plot_color_gradients", "get_cmap",
            "get_rgba", "get_cmap_rgba", "get_color_cycle"]

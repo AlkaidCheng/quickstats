@@ -1,12 +1,11 @@
 from typing import Optional, Union, Dict, List, Tuple
-from copy import deepcopy
 import re
-from cycler import cycler
 from contextlib import contextmanager
 
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.transforms as transforms
+from matplotlib.axes import Axes
 from matplotlib.patches import Rectangle, Polygon
 from matplotlib.collections import (PolyCollection, LineCollection, PathCollection)
 from matplotlib.lines import Line2D
@@ -254,7 +253,7 @@ def parse_styles(styles:Optional[Union[Dict, str]]=None):
     return styles
 
 def parse_analysis_label_options(options:Optional[Dict]=None):
-    default_options = deepcopy(ANALYSIS_OPTIONS['default'])
+    default_options = combine_dict(ANALYSIS_OPTIONS['default'])
     if options is None:
         options = default_styles
     elif isinstance(options, str):
@@ -456,22 +455,22 @@ def set_axis_tick_styles(ax, styles=None):
                 locator_params[param] = value
         new_locator.set_params(**locator_params)
         ax.set_major_locator(new_locator)
-    
-def centralize_axis(ax, which: str = 'x', ref_value: float = 0, padding: float = 0.1):
+
+def centralize_axis(ax: Axes, which: str = 'y', ref_value: float = 0, padding: float = 0.1) -> None:
     """
     Centralize the axis around a reference value.
 
     Parameters
     ----------
-    ax : matplotlib.axes._base.Axes
+    ax : matplotlib.axes.Axes
         The axis to be centralized.
     which : str, optional
-        The axis to centralize. 'x' for x-axis, 'y' for y-axis. Default is 'x'.
+        The axis to centralize. 'x' for x-axis, 'y' for y-axis. Default is 'y'.
     ref_value : float, optional
         The reference value around which the axis will be centralized. Default is 0.
     padding : float, optional
         The padding applied around the data to create space. Default is 0.1.
-
+    
     Example
     -------
     >>> import matplotlib.pyplot as plt
@@ -479,52 +478,71 @@ def centralize_axis(ax, which: str = 'x', ref_value: float = 0, padding: float =
     >>> ax.plot([1, 2, 3], [2, 4, 6])
     >>> centralize_axis(ax, which='y', ref_value=3)
     """
+    if which not in {'x', 'y'}:
+        raise ValueError('Axis to centralize must be either "x" or "y"')
+    
     if which == 'x':
+        get_scale = ax.get_xscale
         get_lim = ax.get_xlim
         set_lim = ax.set_xlim
     elif which == 'y':
+        get_scale = ax.get_yscale
         get_lim = ax.get_ylim
         set_lim = ax.set_ylim
-    else:
-        raise ValueError('axis to centralize must be either "x" or "y"')
-    
-    limits = get_lim()
-    delta = max(abs(ref_value - limits[0]), abs(limits[1] - ref_value))
-    pad = (limits[1] - limits[0]) * padding
-    new_limits = (ref_value - delta - pad, ref_value + delta + pad)
-    set_lim(*new_limits)    
         
-def parse_transform(target: str = None) -> transforms.Transform:
+    if get_scale() == 'log':
+        raise ValueError('Cannot centralize on a logarithmic axis')
+    
+    lim = get_lim()
+    delta = max(abs(ref_value - lim[0]), abs(lim[1] - ref_value))
+    pad = (lim[1] - lim[0]) * padding
+    new_lim = (ref_value - delta - pad, ref_value + delta + pad)
+    set_lim(*new_lim)
+
+def parse_transform(target: Optional[str] = None) -> Optional[transforms.Transform]:
     """
-    Parse a string into a matplotlib transform.
+    Parse a string into a Matplotlib transform.
 
     Parameters
     ----------
-    target : str, optional
+    target : Optional[str], default: None
         The string representation of the transformation target.
         Possible values: 'figure', 'axis', 'data', or an empty string.
+        
+        - 'figure': Transform relative to the figure.
+        - 'axis': Transform relative to the axes.
+        - 'data': Transform relative to the data coordinates.
+        - None or '': Returns None.
 
     Returns
     -------
-    transform : matplotlib.transforms.Transform or None
-        The corresponding transformation object. Returns None if the input is an empty string.
+    transform : Optional[transforms.Transform]
+        The corresponding transformation object. Returns None if the input is None or an empty string.
 
     Examples
     --------
     >>> transform_figure = parse_transform('figure')
     >>> transform_data = parse_transform('data')
-    >>> transform_invalid = parse_transform('invalid')  # Raises ValueError
     """
     if target == 'figure':
-        return plt.gcf().transFigure
+        fig = plt.gcf()
+        if fig is None:
+            raise ValueError("No current figure available for 'figure' transform")
+        return fig.transFigure
     elif target == 'axis':
-        return plt.gca().transAxes
+        ax = plt.gca()
+        if ax is None:
+            raise ValueError("No current axis available for 'axis' transform")
+        return ax.transAxes
     elif target == 'data':
-        return plt.gca().transData
+        ax = plt.gca()
+        if ax is None:
+            raise ValueError("No current axis available for 'data' transform")
+        return ax.transData
     elif not target:
         return None
     else:
-        raise ValueError("Invalid transform target: '{}'".format(target))
+        raise ValueError(f"Invalid transform target: '{target}'")
 
 def create_transform(transform_x: str = 'axis', transform_y: str = 'axis') -> transforms.Transform:
     """

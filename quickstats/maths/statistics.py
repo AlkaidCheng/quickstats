@@ -5,7 +5,8 @@ import numpy as np
 
 from .numerics import array_issubset, safe_div
 from quickstats import DescriptiveEnum
-from quickstats.core.typing import ArrayLike
+from quickstats import module_exist, cached_import
+from quickstats.core.typing import Numeric, ArrayLike
 
 class BinErrorOption(DescriptiveEnum):
     AUTO    = (0, "Determine bin error method from data weights")
@@ -101,19 +102,45 @@ def calculate_chi2(data_obs, data_exp, error_obs=None, threshold:float=3, epsilo
     }
     return result
 
-def get_poisson_interval(data:np.ndarray, n_sigma:float=1):
+def sigma_to_confidence_level(nsigma: int) -> float:
+    if module_exist('scipy'):
+        import scipy
+        return scipy.special.erf(nsigma / np.sqrt(2.))
+    ROOT = cached_import('ROOT')
+    return ROOT.Math.erf(nsigma / np.sqrt(2.0))
+
+def poisson_interval(data: ArrayLike, nsigma: int = 1, offset: bool = True) -> ArrayLike:
     """
         Calculate the Poisson error interval for binned data.
         
         Arguments:
             data: np.ndarray
                 Array containing the event number in each bin.
-            n_simg: float
+            nsigma: float
                 Number of sigma to use for the Poisson interval.
-    """
+    """    
+    data = np.asarray(data)
+    if module_exist('scipy'):
+        data_ = (data + 0.5).astype(int)
+        import scipy
+        beta = sigma_to_confidence_level(nsigma)
+        alpha = (1 - beta)
+        lower = scipy.stats.gamma.ppf(alpha / 2., data_)
+        upper = scipy.stats.gamma.ppf(1. - alpha / 2., data_ + 1)
+        lower[np.isnan(lower)] = 0
+        upper[np.isnan(lower)] = -np.log(1 - beta)
+        if offset:
+            lower = data - lower
+            upper = upper - data
+        result = {
+            'lo': lower,
+            'hi': upper
+        }
+        return result
+    # lower = ROOT.Math.gamma_quantile(alpha / 2., data, 1.0)
+    # upper = ROOT.Math.gamma_quantile_c(alpha / 2., data + 1, 1.0)
     from quickstats.interface.root import TH1
-    result = TH1.GetPoissonError(data, n_sigma)
-    return result
+    return TH1.GetPoissonError(data, nsigma, offset)
 
 def get_counting_significance(s:float, b:float, sigma_b:float=0, leading_order:bool=False):
     """
@@ -393,7 +420,7 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
             unit_weight = np.allclose(weights, np.ones(weights.shape))
             error_option = BinErrorOption.POISSON if unit_weight else BinErrorOption.SUMW2
         if error_option == BinErrorOption.POISSON:
-            pois_interval = get_poisson_interval(bin_content)
+            pois_interval = poisson_interval(bin_content)
             bin_errors =  (pois_interval["lo"], pois_interval["hi"])
         elif error_option == BinErrorOption.SUMW2:
             bin_content_weight2, _ = np.histogram(x, bins=bins, range=bin_range, weights=weights**2)
@@ -529,7 +556,7 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
             unit_weight = np.allclose(weights, np.ones(weights.shape))
             error_option = BinErrorOption.POISSON if unit_weight else BinErrorOption.SUMW2
         if error_option == BinErrorOption.POISSON:
-            pois_interval = get_poisson_interval(bin_content.flatten())
+            pois_interval = poisson_interval(bin_content.flatten())
             bin_errors =  (pois_interval["lo"].reshape(bin_content.shape),
                            pois_interval["hi"].reshape(bin_content.shape))
         elif error_option == BinErrorOption.SUMW2:

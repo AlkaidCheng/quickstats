@@ -3,7 +3,6 @@ from typing import List, Dict, Optional, Union
 import numpy as np
 
 from matplotlib.colors import ListedColormap, LinearSegmentedColormap
-from matplotlib.cm import register_cmap
 
 import quickstats
 from quickstats import DescriptiveEnum

@@ -289,8 +289,8 @@ def export_hist_data(data:"ROOT.RooDataSet",
         if data.isWeighted():
             bin_errors = {"lo": h_data.bin_error, "hi": h_data.bin_error}
         else:
-            from quickstats.interface.root import TH1
-            bin_errors = TH1.GetPoissonError(h_data.bin_content)
+            from quickstats.maths.statistics import poisson_interval
+            bin_errors = poisson_interval(h_data.bin_content)
     else:
         size = len(h_data.bin_content)
         bin_errors = {"lo": np.zeros(size), "hi": np.zeros(size)}

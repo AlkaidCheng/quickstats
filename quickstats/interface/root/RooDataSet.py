@@ -16,7 +16,8 @@ from quickstats.maths.statistics import (
     dataset_is_binned,
     fill_missing_bins,
     rebin_dataset,
-    bin_edge_to_bin_center
+    bin_edge_to_bin_center,
+    poisson_interval
 )
 from .roofit_extension import (
     deduce_category_index_map,
@@ -925,8 +926,7 @@ class RooDataSet(AbstractObject):
     @semistaticmethod
     def get_weight_error(self, weight:np.ndarray, error_option:str='sumw2'):
         if error_option == "poisson":
-            from quickstats.interface.root import TH1
-            weight_error = TH1.GetPoissonError(weight)
+            weight_error = poisson_interval(weight)
             return weight_error['lo'], weight_error['hi']
         elif error_option == "sumw2":
             weight_error = np.sqrt(weight)

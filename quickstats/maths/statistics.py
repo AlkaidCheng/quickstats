@@ -127,8 +127,9 @@ def poisson_interval(data: ArrayLike, nsigma: int = 1, offset: bool = True) -> A
         alpha = (1 - beta)
         lower = scipy.stats.gamma.ppf(alpha / 2., data_)
         upper = scipy.stats.gamma.ppf(1. - alpha / 2., data_ + 1)
+        # treatment of Poisson interval for 0 event from https://root-forum.cern.ch/t/what-should-be-the-poisson-interval-of-0-event/60438
         lower[np.isnan(lower)] = 0
-        upper[np.isnan(lower)] = -np.log(1 - beta)
+        # upper[np.isnan(lower)] = -np.log(1 - beta)
         if offset:
             lower = data - lower
             upper = upper - data

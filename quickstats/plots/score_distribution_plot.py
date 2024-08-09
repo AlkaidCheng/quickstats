@@ -8,10 +8,10 @@ from matplotlib.ticker import MaxNLocator
 from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon
 
-from quickstats.plots import AbstractPlot
-from quickstats.plots.template import single_frame, parse_styles, create_transform, format_axis_ticks
+from quickstats.maths.statistics import poisson_interval
 from quickstats.utils.common_utils import combine_dict
-
+from quickstats.plots import AbstractPlot
+from quickstats.plots.template import single_frame, parse_styles, create_transform, format_axis_ticksd
 
 class ScoreDistributionPlot(AbstractPlot):
     
@@ -96,8 +96,7 @@ class ScoreDistributionPlot(AbstractPlot):
                                        range=(xmin, xmax),
                                        weights=norm_weights)
                 bin_centers  = 0.5*(bins[1:] + bins[:-1])
-                from quickstats.maths.statistics import get_poisson_interval
-                yerr = get_poisson_interval(y * n_data)
+                yerr = poisson_interval(y * n_data)
                 ax.errorbar(bin_centers, y, 
                             yerr=(yerr["lo"] / n_data, yerr["hi"] / n_data),
                             **plot_style)

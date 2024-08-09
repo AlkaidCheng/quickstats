@@ -79,7 +79,7 @@ class VariableDistributionPlot(AbstractPlot):
             data_map: pandas.DataFrame or dictionary of pandas.DataFrame
                 Input dataframe(s). If a dictionary is given, it should be of the form
                 {<sample_name>: <pandas.DataFrame>}
-            plot_options: dicionary
+            plot_options: dictionary
                 A dictionary containing the plot options for various group of samples.
                 It should be of the form
                 { <sample_group>:

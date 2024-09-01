@@ -9,7 +9,7 @@ Numeric = Union[int, float]
 
 Scalar = Union[int, float]
 
-class NOT_SET_TYPE:
+class MISSING_TYPE:
     pass
 
-NOT_SET = NOT_SET_TYPE()
+MISSING = MISSING_TYPE()

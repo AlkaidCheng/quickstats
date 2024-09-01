@@ -84,7 +84,7 @@ def likelihood_fit(**kwargs):
     from quickstats import stdout
     from quickstats.utils.string_utils import split_str
     from quickstats.components import AnalysisBase
-    from quickstats.concurrent.logging import standard_log
+    from quickstats.concurrent.logging import redirect_log
     
     rebuild = kwargs.pop("rebuild")
     minos_pois = kwargs.pop("minos")
@@ -101,7 +101,7 @@ def likelihood_fit(**kwargs):
     _init_kwargs['config'] = kwargs
     _init_kwargs['poi_name'] = minos_pois
     log_path = _kwargs['save_log']
-    with standard_log(log_path):
+    with redirect_log(log_path):
         analysis = AnalysisBase(**_init_kwargs)
         if do_pulls:
             analysis.minimizer.configure(hesse=True)

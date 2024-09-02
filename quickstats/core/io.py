@@ -231,6 +231,66 @@ class VerbosePrint:
         self.set_format(fmt)
         self.set_timefmt(datefmt, msecfmt)
         self._name = name
+
+    def __call__(self, text: str, verbosity: Union[int, Verbosity] = Verbosity.INFO,
+                 color: Optional[str] = None, bare: bool = False):
+        """
+        Print the text with the specified verbosity level and color.
+
+        Parameters
+        ----------
+        text : str
+            The text to print.
+        verbosity : Union[int, Verbosity], optional
+            The verbosity level. Default is Verbosity.INFO.
+        color : str, optional
+            The color to apply to the text. Default is None.
+        bare : bool, optional
+            If True, prints text without formatting. Default is False.
+        """
+        if verbosity < self.verbosity:
+            return None
+        if color:
+            text = f"{text_color_map[color]}{text}{text_color_map['reset']}"
+        if not bare:
+            if hasattr(verbosity, 'levelname'):
+                levelname = verbosity.levelname
+            else:
+                levelname = f"Level {verbosity}"
+            if self._formatter.usesTime():
+                asctime = self.format_time()
+            else:
+                asctime = None
+            if getThreads:
+                thread = threading.get_ident()
+                threadName = threading.current_thread().name
+            else:
+                thread = None
+                threadName = None
+            if getProcesses and hasattr(os, 'getpid'):
+                process = os.getpid()
+            else:
+                process = None
+            args = {
+                'name': self._name,
+                'message': text,
+                'levelname': levelname,
+                'asctime': asctime,
+                'thread': thread,
+                'threadName': threadName,
+                'process': process
+            }
+            text = self._formatter._fmt % args
+        sys.stdout.write(f"{text}\n")
+
+    def __copy__(self):
+        """
+        Create a shallow copy of the VerbosePrint instance.
+        """
+        cls = self.__class__
+        new_instance = cls.__new__(cls) 
+        new_instance.__dict__.update(self.__dict__)
+        return new_instance
         
     def silent(self, text: str = '', color: Optional[str] = None, bare: bool = False):
         pass
@@ -305,57 +365,9 @@ class VerbosePrint:
             msecs = int((_ct - int(_ct)) * 1000) + 0.0
             s = self._msecfmt % (s, msecs)
         return s
-        
-    def __call__(self, text: str, verbosity: Union[int, Verbosity] = Verbosity.INFO,
-                 color: Optional[str] = None, bare: bool = False):
-        """
-        Print the text with the specified verbosity level and color.
 
-        Parameters
-        ----------
-        text : str
-            The text to print.
-        verbosity : Union[int, Verbosity], optional
-            The verbosity level. Default is Verbosity.INFO.
-        color : str, optional
-            The color to apply to the text. Default is None.
-        bare : bool, optional
-            If True, prints text without formatting. Default is False.
-        """
-        if verbosity < self.verbosity:
-            return None
-        if color:
-            text = f"{text_color_map[color]}{text}{text_color_map['reset']}"
-        if not bare:
-            if hasattr(verbosity, 'levelname'):
-                levelname = verbosity.levelname
-            else:
-                levelname = f"Level {verbosity}"
-            if self._formatter.usesTime():
-                asctime = self.format_time()
-            else:
-                asctime = None
-            if getThreads:
-                thread = threading.get_ident()
-                threadName = threading.current_thread().name
-            else:
-                thread = None
-                threadName = None
-            if getProcesses and hasattr(os, 'getpid'):
-                process = os.getpid()
-            else:
-                process = None
-            args = {
-                'name': self._name,
-                'message': text,
-                'levelname': levelname,
-                'asctime': asctime,
-                'thread': thread,
-                'threadName': threadName,
-                'process': process
-            }
-            text = self._formatter._fmt % args
-        sys.stdout.write(f"{text}\n")
+    def copy(self):
+        return self.__copy__()
         
 @contextmanager
 def switch_verbosity(target: VerbosePrint, verbosity: Union[int, str]):

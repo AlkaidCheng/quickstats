@@ -1,15 +1,13 @@
-from typing import List, Tuple, Union
-
-import numpy as np
 from numpy.typing import ArrayLike
 
-__all__ = ["Numeric", "Scalar", "ArrayLike"]
+__all__ = ["Numeric", "Scalar", "ArrayLike", "NOTSET"]
 
 Numeric = Union[int, float]
 
-Scalar = Union[int, float]
+Scalar = Numeric
 
-class MISSING_TYPE:
+# sentinel object to indicate if a parameter is supplied
+class _NOTSET_TYPE:
     pass
 
-MISSING = MISSING_TYPE()
+NOTSET = _NOTSET_TYPE()

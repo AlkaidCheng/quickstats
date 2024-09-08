@@ -1,3 +1,4 @@
+from typing import Union
 from numpy.typing import ArrayLike
 
 __all__ = ["Numeric", "Scalar", "ArrayLike", "NOTSET"]

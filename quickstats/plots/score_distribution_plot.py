@@ -11,7 +11,7 @@ from matplotlib.patches import Polygon
 from quickstats.maths.statistics import poisson_interval
 from quickstats.utils.common_utils import combine_dict
 from quickstats.plots import AbstractPlot
-from quickstats.plots.template import single_frame, parse_styles, create_transform, format_axis_ticksd
+from quickstats.plots.template import single_frame, parse_styles, create_transform, format_axis_ticks
 
 class ScoreDistributionPlot(AbstractPlot):
     

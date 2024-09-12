@@ -1190,9 +1190,9 @@ class EventCategorization(DataLoader):
                 yields[category_name][key] = float(category_df[weight_name].sum())
                 if self.is_data_sample(sample):
                     #calculate poisson interval
-                    poisson_interval = poisson_interval([yields[category_name][key]])
-                    yields_err[category_name][key] = {"errlo": poisson_interval["lo"][0],
-                                                      "errhi": poisson_interval["hi"][0]}
+                    interval = poisson_interval([yields[category_name][key]])
+                    yields_err[category_name][key] = {"errlo": interval["lo"][0],
+                                                      "errhi": interval["hi"][0]}
                 else:
                     err_val = np.sqrt((category_df[weight_name] ** 2).sum())
                     yields_err[category_name][key] = {"errlo": err_val, "errhi": err_val}

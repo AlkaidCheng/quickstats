@@ -5,7 +5,7 @@ import matplotlib.lines as lines
 import pandas as pd
 
 from quickstats.plots import AbstractPlot
-from quickstats.plots.template import single_frame, parse_styles
+from quickstats.plots.template import single_frame
 
 class HypoTestInverterPlot(AbstractPlot):
     

@@ -8,11 +8,12 @@ import matplotlib
 from quickstats import AbstractObject, semistaticmethod
 from quickstats.plots import get_color_cycle, get_cmap
 from quickstats.plots.color_schemes import QUICKSTATS_PALETTES
-from quickstats.plots.template import (single_frame, ratio_frame,
-                                       parse_styles, format_axis_ticks,
-                                       parse_analysis_label_options, centralize_axis,
-                                       create_transform, draw_multiline_text,
-                                       CUSTOM_HANDLER_MAP)
+from quickstats.plots.template import (
+    single_frame, ratio_frame,
+    parse_styles, format_axis_ticks,
+    parse_analysis_label_options, centralize_axis,
+    create_transform, draw_multiline_text,
+    CUSTOM_HANDLER_MAP, TEMPLATE_STYLES)
 from quickstats.utils.common_utils import combine_dict, insert_periodic_substr
 from quickstats.maths.statistics import bin_center_to_bin_edge, get_hist_comparison_data, select_binned_data
 from quickstats.maths.statistics import HistComparisonMode, get_histogram_mask
@@ -38,10 +39,6 @@ class AbstractPlot(AbstractObject):
         },        
     }
     
-    @property
-    def hep_data(self):
-        return self._hep_data
-    
     def __init__(self,
                  color_pallete:Optional[Dict]=None,
                  color_pallete_sec:Optional[Dict]=None,
@@ -55,28 +52,53 @@ class AbstractPlot(AbstractObject):
         
         self.color_pallete     = combine_dict(self.COLOR_PALLETE, color_pallete)
         self.color_pallete_sec = combine_dict(self.COLOR_PALLETE_SEC, color_pallete_sec)
-            
-        self.styles = combine_dict(self.STYLES, styles)
-        self.styles = parse_styles(self.styles)
-        
-        if analysis_label_options is None:
-            self.analysis_label_options = None
-        else:
-            self.analysis_label_options = parse_analysis_label_options(analysis_label_options)
+
+        self.config = config
+        self.styles = styles
+        self.analysis_label_options = analysis_label_options
 
         self.reset_legend_data()
         
         self.figure_index = figure_index
-        
-        self.config = combine_dict(AbstractPlot.CONFIG, self.CONFIG)
-        if config is not None:
-            self.config = combine_dict(self.config, config)
 
         self.set_color_cycle(color_cycle)
             
         self.annotation_list = []
         
         self._hep_data = {}
+
+    @property
+    def config(self) -> Dict:
+        return self._config
+
+    @config.setter
+    def config(self, value: Optional[Dict] = None):
+        config = combine_dict(AbstractPlot.CONFIG, self.CONFIG)
+        if value is not None:
+            config = combine_dict(config, value)
+        self._config = config
+
+    @property
+    def styles(self) -> Dict:
+        return self._styles
+
+    @styles.setter
+    def styles(self, value: Optional[Union[Dict, str]] = None):
+        styles = parse_styles(value, self.STYLES)
+        self._styles = styles
+
+    @property
+    def analysis_label_options(self) -> Dict:
+        return self._analysis_label_options
+
+    @analysis_label_options.setter
+    def analysis_label_options(self, value: Optional[Dict] = None):
+        analysis_label_options = parse_analysis_label_options(value, use_default=False)
+        self._analysis_label_options = analysis_label_options
+
+    @property
+    def hep_data(self):
+        return self._hep_data
     
     def reset_legend_data(self):
         self.legend_data = {}

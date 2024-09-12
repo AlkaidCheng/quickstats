@@ -211,7 +211,7 @@ TEMPLATE_STYLES = {
     }
 }
 
-ANALYSIS_OPTIONS = {
+TEMPLATE_ANALYSIS_LABEL_OPTIONS = {
     'default': {
         'status': 'int',
         'loc': (0.05, 0.95),
@@ -239,31 +239,58 @@ def handle_has_label(handle):
         has_label = False
     return has_label
 
-def parse_styles(styles:Optional[Union[Dict, str]]=None):
-    default_styles = combine_dict(TEMPLATE_STYLES['default'])
-    if styles is None:
-        styles = default_styles
-    elif isinstance(styles, str):
-        template_styles = TEMPLATE_STYLES.get(styles, None)
-        if template_styles is None:
-            raise ValueError(f"template styles `{styles}` not found")
-        styles = combine_dict(default_styles, template_styles)
+def parse_templated_options(template: Dict[str, Dict],
+                            inst_value: Optional[Union[Dict, str]] = None,
+                            cls_value: Optional[Union[Dict, str]] = None,
+                            use_default: bool = True):
+    if use_default:
+        default_value = template.get('default', {})
     else:
-        styles = combine_dict(default_styles, styles)
-    return styles
+        default_value = {}
 
-def parse_analysis_label_options(options:Optional[Dict]=None):
-    default_options = combine_dict(ANALYSIS_OPTIONS['default'])
-    if options is None:
-        options = default_styles
-    elif isinstance(options, str):
-        template_options = ANALYSIS_OPTIONS.get(options, None)
-        if template_options is None:
-            raise ValueError(f"template analysis label options `{options}` not found")
-        options = combine_dict(default_options, template_options)
-    else:
-        options = combine_dict(default_options, options)
-    return options
+    mapping = {
+        'instance': inst_value,
+        'class': cls_value,
+        'default': default_value
+    }
+
+    options = {}
+    copied = False
+    for key, value in mapping.items():
+        if not value:
+            continue
+        if isinstance(value, str):
+            if value not in template:
+                raise ValueError(f'Undefined template: {value}')
+            value = template[value]
+        assert isinstance(value, dict)
+        if not options:
+            options = value
+        else:
+            options = combine_dict(value, options)
+            copied = True
+    if not copied:
+        options = combine_dict(options)
+    return options 
+    
+def parse_styles(inst_value: Optional[Union[Dict, str]] = None,
+                 cls_value: Optional[Union[Dict, str]] = None,
+                 use_default: bool = True):
+    return parse_templated_options(template=TEMPLATE_STYLES,
+                                   inst_value=inst_value,
+                                   cls_value=cls_value,
+                                   use_default=use_default)
+
+def parse_analysis_label_options(inst_value: Optional[Union[Dict, str]] = None,
+                                 cls_value: Optional[Union[Dict, str]] = None,
+                                 use_default: bool = True):
+    # do not draw analysis label
+    if (inst_value is None) and (cls_value is None) and (not use_default):
+        return None
+    return parse_templated_options(template=TEMPLATE_ANALYSIS_LABEL_OPTIONS,
+                                   inst_value=inst_value,
+                                   cls_value=cls_value,
+                                   use_default=use_default)
 
 def ratio_frame(logx:bool=False, logy:bool=False,
                 logy_lower:Optional[bool]=False,

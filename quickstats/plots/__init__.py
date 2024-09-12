@@ -7,7 +7,7 @@ from .collective_data_plot import CollectiveDataPlot
 from .stat_plot_config import *
 from .hypotest_inverter_plot import HypoTestInverterPlot
 from .variable_distribution_plot import VariableDistributionPlot
-from .score_distribution_plot import score_distribution_plot, ScoreDistributionPlot
+from .score_distribution_plot import ScoreDistributionPlot
 from .test_statistic_distribution_plot import TestStatisticDistributionPlot
 from .general_1D_plot import General1DPlot
 from .two_axis_1D_plot import TwoAxis1DPlot

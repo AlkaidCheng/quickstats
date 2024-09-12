@@ -98,7 +98,8 @@ class General2DPlot(AbstractPlot):
             n = self.config['num_grid_points']
             X, Y, Z = interpolate_2d(x, y, z, method=interp_method, n=n)
             self.Z = Z
-         
+
+        handles = {}
         if draw_colormesh:
             pcm_styles = combine_dict(self.styles['pcolormesh'])
             if cmap is not None:
@@ -107,8 +108,7 @@ class General2DPlot(AbstractPlot):
                 pcm_styles.pop('vmin', None)
                 pcm_styles.pop('vmax', None)
             pcm = ax.pcolormesh(X, Y, Z, norm=norm, **pcm_styles)
-        else:
-            pcm = None
+            handles['pcm'] = pcm
             
         if draw_contour:
             contour_styles = combine_dict(self.styles['contour'])
@@ -122,8 +122,7 @@ class General2DPlot(AbstractPlot):
                 clabel_styles['fmt'] = clabel_fmt
                 clabel_styles['manual'] = clabel_manual
                 ax.clabel(contour, **clabel_styles)
-        else:
-            contour = None
+            handles['contour'] = contour
                 
         if draw_contourf:
             contourf_styles = combine_dict(self.styles['contourf'])
@@ -131,13 +130,11 @@ class General2DPlot(AbstractPlot):
                 contourf_styles['cmap'] = cmap
             contourf = ax.contourf(X, Y, Z, levels=contour_levels,
                                    norm=norm, **contourf_styles)
-        else:
-            contourf = None
+            handles['contourf'] = contourf
             
         if draw_scatter:
             scatter = ax.scatter(x, y, **self.styles['scatter'])
-        else:
-            scatter = None
+            handles['scatter'] = scatter
 
         if draw_colorbar:
             if pcm is not None:
@@ -152,16 +149,9 @@ class General2DPlot(AbstractPlot):
                 cbar = plt.colorbar(mappable, ax=ax, **self.styles['colorbar'])
                 self.draw_cbar_label(cbar, cbarlabel=zlabel)
                 format_axis_ticks(cbar.ax, **self.styles['cbar_axis'])
-            else:
-                cbar = None
-        else:
-            cbar = None
+                handles['cbar'] = cbar
 
-        self.pcm = pcm
-        self.contour = contour
-        self.contourf = contourf
-        self.scatter = scatter
-        self.cbar = cbar
+        self.update_legend_handles(handles)
              
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
                                   title=title)

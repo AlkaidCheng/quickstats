@@ -1,4 +1,5 @@
 class BaseConstraint:
+    
     def __call__(self, obj):
         return True
 
@@ -9,6 +10,10 @@ class BaseConstraint:
 
     def __eq__(self):
         return type(self) == type(other)
+
+    @classmethod
+    def get_label(cls):
+        return cls.__name__
 
 class RangeConstraint(BaseConstraint):
     """

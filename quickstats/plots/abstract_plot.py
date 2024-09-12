@@ -13,6 +13,7 @@ from quickstats.plots.template import (
     parse_styles, format_axis_ticks,
     parse_analysis_label_options, centralize_axis,
     create_transform, draw_multiline_text,
+    resolve_handle_label,
     CUSTOM_HANDLER_MAP, TEMPLATE_STYLES)
 from quickstats.utils.common_utils import combine_dict, insert_periodic_substr
 from quickstats.maths.statistics import bin_center_to_bin_edge, get_hist_comparison_data, select_binned_data
@@ -99,12 +100,6 @@ class AbstractPlot(AbstractObject):
     @property
     def hep_data(self):
         return self._hep_data
-    
-    def reset_legend_data(self):
-        self.legend_data = {}
-        self.legend_data_sec = {}
-        self.legend_data_ext = {}
-        self.legend_order = self.get_default_legend_order()
         
     def add_annotation(self, text:str, **kwargs):
         self.annotation_list.append({"text": text, **kwargs})
@@ -120,94 +115,86 @@ class AbstractPlot(AbstractObject):
         
     def get_colors(self):
         return get_color_cycle(self.cmap).by_key()['color']
-        
-    def get_default_legend_order(self):
-        return []
     
     def get_styles(self, name:str):
         return self.styles.get(name, {})
 
     def get_combined_styles(self, name:str, custom_styles:Optional[Dict]=None) -> Dict:
         return combine_dict(self.get_styles(name), custom_styles)
-    
-    @semistaticmethod
-    def resolve_handle_label(self, handle):
-        if isinstance(handle, matplotlib.container.Container):
-            label = handle.get_label()
-            if label.startswith('_'):
-                return self.resolve_handle_label(handle[0])
-        elif isinstance(handle, list):
-            return self.resolve_handle_label(handle[0])
-        elif isinstance(handle, tuple):
-            _, label = self.resolve_handle_label(handle[0])
-            handle = tuple([h[0] if (isinstance(h, list) and len(h) == 1) \
-                            else h for h in handle])
-        elif hasattr(handle, 'get_label'):
-            label = handle.get_label()
-        else:
-            raise RuntimeError('unable to extract label from the handle')
-        return handle, label
+
+    def get_default_legend_order(self):
+        return []
+
+    def reset_legend_data(self):
+        self.legend_data = {}
+        self.legend_order = self.get_default_legend_order()
+
+    def _get_legend_data_key(self, name: str, domain: Optional[str] = None):
+        return name if not domain else f'{domain}.{name}'
+
+    def _get_legend_domain(self, key: str):
+        substrings = key.split('.')
+        if len(substrings) == 2:
+            return substrings[0]
+        return None
+
+    def get_legend_component(self, name: str, domain: Optional[str] = None):
+        key = self._get_legend_data_key(name, domain)
+        return self.legend_data.get(key, None)
+
+    def get_handle(self, name: str, domain: Optional[str] = None):
+        key = self._get_legend_data_key(name, domain)
+        return self.legend_data.get(key, {}).get('handle', None)
                       
-    def update_legend_handles(self, handles:Dict, sec:bool=False,
-                              idx:Optional[int]=None):
-        if idx is None:
-            if not sec:
-                legend_data = self.legend_data
-            else:
-                legend_data = self.legend_data_sec
-        else:
-            if idx not in self.legend_data_ext:
-                self.legend_data_ext[idx] = {}
-            legend_data = self.legend_data_ext[idx]
-            
-        for key in handles:
-            handle = handles[key]
-            handle, label = self.resolve_handle_label(handle)
-            if label and not label.startswith('_'):
-                legend_data[key] = {
-                    'handle': handle,
-                    'label': label
-                }
+    def update_legend_handles(self, handles: Dict, domain: Optional[str] = None) -> None:
+        for name, handle in handles.items():
+            key = self._get_legend_data_key(name, domain)
+            handle, label = resolve_handle_label(handle)
+            self.legend_data[key] = {
+                'handle': handle,
+                'label': label
+            }
                 
-    def add_legend_decoration(self, decorator, targets:List[str]):
-        for key, legend_data in self.legend_data.items():
+    def add_legend_decoration(self, decorator, targets:List[str], domain: Optional[str] = None):
+        if domain is not None:
+            targets = [self._get_legend_data_key(target, domain) for target in targets]
+        for key, component in self.legend_data.items():
             if key not in targets:
                 continue
-            handle = legend_data["handle"]
+            handle = component['handle']
             if isinstance(handle, (list, tuple)):
                 new_handle = (*handle, decorator)
             else:
                 new_handle = (handle, decorator)
-            legend_data["handle"] = new_handle
+            component['handle'] = new_handle
 
-    def get_legend_handles_labels(self, sec:bool=False,
-                                  idx:Optional[Union[int, List[int]]]=None):
-        handles = []
-        labels = []
-        if idx is None:
-            if not sec:
-                legend_data = self.legend_data
-            else:
-                legend_data = self.legend_data_sec        
-            for key in self.legend_order:
-                if key in legend_data:
-                    handle = legend_data[key]['handle']
-                    label = legend_data[key]['label']
-                    handles.append(handle)
-                    labels.append(label)
-        else:
-            if isinstance(idx, int):
-                indices = [idx]
-            else:
-                indices = idx
-            for index in indices:
-                legend_data = self.legend_data_ext[index]
-                for key in self.legend_order:
-                    if key in legend_data:
-                        handle = legend_data[key]['handle']
-                        label = legend_data[key]['label']
-                        handles.append(handle)
-                        labels.append(label)
+    def get_legend_domains(self):
+        domains = []
+        for key in self.legend_data:
+            domain = self._get_legend_domain(key)
+            if domain not in domains:
+                domains.append(domain)
+        return domains
+
+    def get_legend_handles_labels(self, domains: Optional[Union[List[str], str]] = None):
+        
+        if domains is None:
+            domains = [None]
+        elif isinstance(domains, str):
+            domains = [domains]
+        assert isinstance(domains, list)
+        
+        for name in self.legend_order:
+            for domain in domains:
+                key = self._get_legend_data_key(name, domain)
+                if key not in self.legend_data:
+                    continue
+                handle = self.legend_data[key]['handle']
+                label = self.legend_data[key]['label']
+                if label.startswith('_'):
+                    continue
+                handles.append(handle)
+                labels.append(label)
         return handles, labels
     
     def draw_frame(self, ratio:bool=False, **kwargs):
@@ -610,9 +597,9 @@ class AbstractPlot(AbstractObject):
         return handles
 
     def draw_legend(self, ax, handles=None, labels=None,
-                    handler_map=None, idx=None, **kwargs):
+                    handler_map=None, domains=None, **kwargs):
         if (handles is None) and (labels is None):
-            handles, labels = self.get_legend_handles_labels(idx=idx)
+            handles, labels = self.get_legend_handles_labels(domains)
         if handler_map is None:
             handler_map = {}
         handler_map = {**CUSTOM_HANDLER_MAP, **handler_map}

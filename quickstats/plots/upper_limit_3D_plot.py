@@ -137,7 +137,7 @@ class UpperLimit3DPlot(AbstractPlot):
         except Exception:
             return (np.concatenate([i.vertices for i in paths]),)
 
-    def plot_bands(self, ax, cp, labels, cp_obs=None):
+    def plot_bands(self, ax, cp, labels, cp_obs=None, domain:Optional[str]=None):
         # loop over contour curves
         # assumption: 0,4 = 2sigma outer/inner boundaries; 1,3 = 1sigma outer/inner boundaries; 2 = expectation
         inner2 = self.return_points(cp.collections[0].get_paths())
@@ -149,9 +149,15 @@ class UpperLimit3DPlot(AbstractPlot):
             observ = self.return_points(cp_obs.collections[0].get_paths())
 
         # fill color from outside to inside
-        handle_2sigma = ax.fill(outer2[0][:,0], outer2[0][:,1], self.color_pallete['2sigma'], label=labels['2sigma'], zorder=1)
-        handle_1sigma = ax.fill(outer1[0][:,0], outer1[0][:,1], self.color_pallete['1sigma'], label=labels['1sigma'], zorder=1)
-        handle_expected = ax.plot(center[0][:,0], center[0][:,1], self.color_pallete['expected'], ls='--', label=labels['expected'], zorder=2)
+        handle_2sigma = ax.fill(outer2[0][:,0], outer2[0][:,1],
+                                self.color_pallete['2sigma'],
+                                label=labels['2sigma'], zorder=1)
+        handle_1sigma = ax.fill(outer1[0][:,0], outer1[0][:,1],
+                                self.color_pallete['1sigma'],
+                                label=labels['1sigma'], zorder=1)
+        handle_expected = ax.plot(center[0][:,0], center[0][:,1],
+                                  self.color_pallete['expected'], ls='--',
+                                  label=labels['expected'], zorder=2)
         ax.fill(inner1[0][:,0], inner1[0][:,1], self.color_pallete['2sigma'], zorder=1)
         ax.fill(inner2[0][:,0], inner2[0][:,1], self.color_pallete['excluded'], zorder=1)
         if len(outer2) > 1:
@@ -160,11 +166,16 @@ class UpperLimit3DPlot(AbstractPlot):
             print('WARN', len(outer1) , len(center) , len(inner1) , len(inner2))
 
         if cp_obs:
-            handle_observed = ax.plot(observ[0][:,0], observ[0][:,1], self.color_pallete['observed'], ls='-', label=labels['observed'], zorder=2)
+            handle_observed = ax.plot(observ[0][:,0], observ[0][:,1],
+                                      self.color_pallete['observed'],
+                                      ls='-', label=labels['observed'], zorder=2)
 
-        self.update_legend_handles({'2sigma': handle_2sigma[0], '1sigma': handle_1sigma[0], 'expected': handle_expected[0]})
+        self.update_legend_handles({'2sigma': handle_2sigma[0],
+                                    '1sigma': handle_1sigma[0],
+                                    'expected': handle_expected[0]},
+                                   domain=domain)
         if cp_obs:
-            self.update_legend_handles({'observed': handle_observed[0]})
+            self.update_legend_handles({'observed': handle_observed[0]}, domain=domain)
 
     def draw_single_data(self, ax, df, x='klambda', y='k2v', scale_factor=None,
                          theory_grid=None,
@@ -173,7 +184,7 @@ class UpperLimit3DPlot(AbstractPlot):
                          draw_observed:bool=False,
                          observed_marker:Optional[str]='o', 
                          alpha:float=1.,
-                         sec:bool=False):
+                         domain:Optional[str]=None):
         
         assert(theory_grid.shape == (self.num_grid_points, self.num_grid_points)), '`theory_grid` in draw() fails to have shape of (`self.num_grid_points`, `self.num_grid_points`)'
         assert(not df.isnull().values.any()), 'input dataframe contains NAN'
@@ -218,7 +229,7 @@ class UpperLimit3DPlot(AbstractPlot):
         Z_grid[theory_grid - exp_grids['-1sigma'] < 0] = -1.5
         Z_grid[theory_grid - exp_grids['-2sigma'] < 0] = -2.5
 
-        cp = ax.contour(X_grid, Y_grid, Z_grid, levels=[-2, -1, 0, 1, 2], linewidths=2, alpha=0, zorder=0)
+        contour_exp = ax.contour(X_grid, Y_grid, Z_grid, levels=[-2, -1, 0, 1, 2], linewidths=2, alpha=0, zorder=0)
         #ax.contourf(X_grid, Y_grid, Z_grid, levels=[-2, -1, 0, 1, 2], linewidths=2, alpha=1, zorder=0, cmap='GnBu')
 
         if draw_observed:
@@ -226,10 +237,12 @@ class UpperLimit3DPlot(AbstractPlot):
             Z_grid_obs[theory_grid - exp_grids['obs'] >= 0] = 0.5
             Z_grid_obs[theory_grid - exp_grids['obs'] < 0] = -0.5
 
-            cp_obs = ax.contour(X_grid, Y_grid, Z_grid_obs, levels=[0], linewidths=2, alpha=0, zorder=0)
+            contour_obs = ax.contour(X_grid, Y_grid, Z_grid_obs, levels=[0], linewidths=2, alpha=0, zorder=0)
 
         # Plot 1 and 2 sigma bands
-        self.plot_bands(ax, cp, labels, cp_obs if draw_observed else None)
+        self.plot_bands(ax, contour_exp, labels,
+                        cp_obs=contour_obs if draw_observed else None,
+                        domain=domain)
 
 
     def draw(self, x:str="", y:str="", xlabel:str="", ylabel:str="", scale_factor=None, theory_grid=None, ylim=None, xlim=None,
@@ -245,7 +258,7 @@ class UpperLimit3DPlot(AbstractPlot):
                                   color_pallete=self.color_pallete_sec,
                                   labels=self.labels_sec,
                                   observed_marker=observed_marker, 
-                                  sec=True)
+                                  domain='extra_data_1')
             alpha = self.config['primary_alpha']
         else:
             alpha = 1.
@@ -277,21 +290,14 @@ class UpperLimit3DPlot(AbstractPlot):
             ax.hlines(sm_values[1], xmin=0, xmax=1, zorder=2, transform=transform,
                       **sm_line_styles)
 
+        legend_domains = self.get_legend_domains()
+
         # border for the legend
         border_leg = patches.Rectangle((0, 0), 1, 1, facecolor = 'none', edgecolor = 'black', linewidth = 1)
-        self.legend_data['1sigma']['handle'] = (self.legend_data['1sigma']['handle'], border_leg)
-        self.legend_data['2sigma']['handle'] = (self.legend_data['2sigma']['handle'], border_leg)
-        
-        if self.data_sec is not None:
-            self.legend_data_sec['1sigma']['handle'] = (self.legend_data_sec['1sigma']['handle'], border_leg)
-            self.legend_data_sec['2sigma']['handle'] = (self.legend_data_sec['2sigma']['handle'], border_leg)
+        for domain in legend_domains:
+            self.add_legend_decoration(border_leg, ['1sigma', '2sigma'], domain=domain)
             
-        handles, labels = self.get_legend_handles_labels()
-        if self.data_sec is not None:
-            handles_sec, labels_sec = self.get_legend_handles_labels(sec=True)
-            handles = handles + handles_sec
-            labels  = labels + labels_sec
-        self.draw_legend(ax, handles, labels)
+        self.draw_legend(ax, domains=legend_domains)
 
         return ax
 

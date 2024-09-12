@@ -874,6 +874,23 @@ def is_edgy_polygon(handle):
         return False
 
     return True
+
+def resolve_handle_label(handle):
+    if isinstance(handle, matplotlib.container.Container):
+        label = handle.get_label()
+        if label.startswith('_'):
+            return resolve_handle_label(handle[0])
+    elif isinstance(handle, list):
+        return resolve_handle_label(handle[0])
+    elif isinstance(handle, tuple):
+        _, label = resolve_handle_label(handle[0])
+        handle = tuple([h[0] if (isinstance(h, list) and len(h) == 1) \
+                        else h for h in handle])
+    elif hasattr(handle, 'get_label'):
+        label = handle.get_label()
+    else:
+        raise RuntimeError('unable to extract label from the handle')
+    return handle, label
     
 def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=True,
                    line2d_styles:Optional[Dict]=None, border_styles:Optional[Dict]=None):

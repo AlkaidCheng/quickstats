@@ -134,8 +134,8 @@ class TwoPanel1DPlot(AbstractPlot):
             label_map = self.label_map
             
         
-        for index, (ax, targets) in enumerate([(ax_upper, targets_upper),
-                                             (ax_lower, targets_lower)]):
+        for domain, ax, targets in [('upper', ax_upper, targets_upper),
+                                    ('lower', ax_lower, targets_lower)]:
             handles = {}
             for target in targets:
                 data = self.data_map[target]
@@ -149,7 +149,7 @@ class TwoPanel1DPlot(AbstractPlot):
                                                styles=styles,
                                                label=label)
                 handles[target] = handle
-            self.update_legend_handles(handles, idx=index)
+            self.update_legend_handles(handles, domain=domain)
 
         self.draw_axis_components(ax_upper, ylabel=ylabel_upper)
         ax_upper.tick_params(axis='x', labelbottom=False)
@@ -158,6 +158,6 @@ class TwoPanel1DPlot(AbstractPlot):
                             ymin=ymin_upper, ymax=ymax_upper, ypad=ypad_upper)
         self.set_axis_range(ax_lower, xmin=xmin, xmax=xmax,
                             ymin=ymin_lower, ymax=ymax_lower, ypad=ypad_lower)
-        self.draw_legend(ax_upper, idx=0)
-        self.draw_legend(ax_lower, idx=1, **self.styles['legend_lower'])
+        self.draw_legend(ax_upper, domains='upper')
+        self.draw_legend(ax_lower, domains='lower', **self.styles['legend_lower'])
         return ax_upper, ax_lower

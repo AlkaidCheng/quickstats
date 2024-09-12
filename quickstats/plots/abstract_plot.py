@@ -3,7 +3,7 @@ from cycler import cycler
 from itertools import cycle
 
 import numpy as np
-import matplotlib
+import matplotlib.pyplot as plt
 
 from quickstats import AbstractObject, semistaticmethod
 from quickstats.plots import get_color_cycle, get_cmap
@@ -213,7 +213,7 @@ class AbstractPlot(AbstractObject):
                 ax[0].annotate(**annotation_kwargs)
             else:
                 ax.annotate(**annotation_kwargs)
-        self.figure = matplotlib.pyplot.gcf()
+        self.figure = plt.gcf()
         return ax
     
     def draw_axis_labels(self, ax, xlabel:Optional[str]=None, ylabel:Optional[str]=None,
@@ -310,7 +310,7 @@ class AbstractPlot(AbstractObject):
     
     @staticmethod
     def close_all_figures():
-        matplotlib.pyplot.close()
+        plt.close()
         
     def decorate_comparison_axis(self, ax, xlabel:str="", ylabel:str="", 
                                  mode:Union[HistComparisonMode, str]="ratio",

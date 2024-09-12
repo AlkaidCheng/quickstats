@@ -9,6 +9,7 @@ from matplotlib.axes import Axes
 from matplotlib.patches import Rectangle, Polygon
 from matplotlib.collections import (PolyCollection, LineCollection, PathCollection)
 from matplotlib.lines import Line2D
+from matplotlib.container import Container
 from matplotlib.ticker import (MultipleLocator, FormatStrFormatter,
                                AutoMinorLocator, ScalarFormatter,
                                Locator, Formatter, AutoLocator,
@@ -876,7 +877,7 @@ def is_edgy_polygon(handle):
     return True
 
 def resolve_handle_label(handle):
-    if isinstance(handle, matplotlib.container.Container):
+    if isinstance(handle, Container):
         label = handle.get_label()
         if label.startswith('_'):
             return resolve_handle_label(handle[0])

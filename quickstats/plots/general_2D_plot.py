@@ -1,6 +1,9 @@
 from typing import Dict, Optional, Union, List, Tuple, Callable
 import pandas as pd
 import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.colors as mcolors
+import matplotlib.colorbar as mcolorbar
 
 from quickstats.plots import AbstractPlot
 from quickstats.plots.template import format_axis_ticks
@@ -11,7 +14,6 @@ class General2DPlot(AbstractPlot):
     
     STYLES = {
         'pcolormesh': {
-            'cmap': 'GnBu',
             'shading': 'auto',
             'rasterized': True
         },
@@ -20,7 +22,7 @@ class General2DPlot(AbstractPlot):
         },
         'contour': {
             'linestyles': 'solid',
-            'linewidths': 3
+            'linewidths': 2
         },
         'contourf': {
         },
@@ -63,49 +65,103 @@ class General2DPlot(AbstractPlot):
              ymin:Optional[float]=None, ymax:Optional[float]=None,
              xmin:Optional[float]=None, xmax:Optional[float]=None,
              zmin:Optional[float]=None, zmax:Optional[float]=None,
-             logx:bool=False, logy:bool=False, norm:Optional=None,
+             logx:bool=False, logy:bool=False, logz:bool=False,
+             norm:Optional=None, cmap:str='GnBu', 
              draw_colormesh:bool=True, draw_contour:bool=False,
              draw_contourf:bool=False, draw_scatter:bool=False,
-             draw_clabel:bool=True,
+             draw_clabel:bool=True, draw_colorbar:bool=True,
+             clabel_fmt:Union[str, Dict]='%1.3f',
+             clabel_manual:Optional[Dict] = None,
              contour_levels:Optional[Union[float, List[float]]]=None,
              transform:Optional[Callable]=None, ax=None):
-        
+
+        if (zmin is not None) or (zmax is not None):
+            if norm is not None:
+                raise ValueError(f'Cannot specify both (zmin, zmax) and norm.')
+            if logz:
+                norm = mcolors.LogNorm(vmin=zmin, vmax=zmax)
+            else:
+                norm = mcolors.Normalize(vmin=zmin, vmax=zmax)
+                
         if ax is None:
             ax = self.draw_frame(logx=logx, logy=logy)
         
         data = self.data
         x, y, z = data[xattrib], data[yattrib], data[zattrib]
         if transform:
-            z = transform(z)        
-        interp_method = self.config['interpolate_method']
-        n = self.config['num_grid_points']
-        if draw_colormesh or draw_contour:
+            z = transform(z)    
+        if norm is None:
+            norm = Normalize(vmin=np.min(z), vmax=np.max(z))
+        
+        if draw_colormesh or draw_contour or draw_contourf:
+            interp_method = self.config['interpolate_method']
+            n = self.config['num_grid_points']
             X, Y, Z = interpolate_2d(x, y, z, method=interp_method, n=n)
             self.Z = Z
+         
         if draw_colormesh:
             pcm_styles = combine_dict(self.styles['pcolormesh'])
+            if cmap is not None:
+                pcm_styles['cmap'] = cmap
             if norm is not None:
                 pcm_styles.pop('vmin', None)
                 pcm_styles.pop('vmax', None)
             pcm = ax.pcolormesh(X, Y, Z, norm=norm, **pcm_styles)
-            import matplotlib.pyplot as plt
-            cbar = plt.colorbar(pcm, ax=ax, **self.styles['colorbar'])
-            self.draw_cbar_label(cbar, cbarlabel=zlabel)
-            format_axis_ticks(cbar.ax, **self.styles['cbar_axis'])
-            self.cbar = cbar
-            self.pcm = pcm
+        else:
+            pcm = None
             
         if draw_contour:
-            handle = ax.contour(X, Y, Z, levels=contour_levels, **self.styles['contour'])
+            contour_styles = combine_dict(self.styles['contour'])
+            if 'colors' not in contour_styles:
+                contour_styles['cmap'] = cmap
+            contour = ax.contour(X, Y, Z, levels=contour_levels,
+                                 norm=norm, **contour_styles)
              
             if draw_clabel:
-                ax.clabel(handle, **self.styles['clabel'])
+                clabel_styles = combine_dict(self.styles['clabel'])
+                clabel_styles['fmt'] = clabel_fmt
+                clabel_styles['manual'] = clabel_manual
+                ax.clabel(contour, **clabel_styles)
+        else:
+            contour = None
                 
         if draw_contourf:
-            handle = ax.contourf(X, Y, Z, levels=contour_levels, **self.styles['contourf'])
+            contourf_styles = combine_dict(self.styles['contourf'])
+            if 'colors' not in contourf_styles:
+                contourf_styles['cmap'] = cmap
+            contourf = ax.contourf(X, Y, Z, levels=contour_levels,
+                                   norm=norm, **contourf_styles)
+        else:
+            contourf = None
             
         if draw_scatter:
-            handle = ax.scatter(x, y, **self.styles['scatter'])
+            scatter = ax.scatter(x, y, **self.styles['scatter'])
+        else:
+            scatter = None
+
+        if draw_colorbar:
+            if pcm is not None:
+                mappable = pcm
+            elif contourf is not None:
+                mappable = contourf
+            elif contour is not None:
+                mappable = contour
+            else:
+                mappable = None
+            if mappable is not None:
+                cbar = plt.colorbar(mappable, ax=ax, **self.styles['colorbar'])
+                self.draw_cbar_label(cbar, cbarlabel=zlabel)
+                format_axis_ticks(cbar.ax, **self.styles['cbar_axis'])
+            else:
+                cbar = None
+        else:
+            cbar = None
+
+        self.pcm = pcm
+        self.contour = contour
+        self.contourf = contourf
+        self.scatter = scatter
+        self.cbar = cbar
              
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
                                   title=title)

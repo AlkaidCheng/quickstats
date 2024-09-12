@@ -290,6 +290,7 @@ class ParamParser:
                                   exclude_expr:Optional[str]=None,
                                   unique: bool = True):
         param_points = self.parse_param_str(self.param_str, unique=unique)
+        param_points = list(param_points)
         selected_param_points = self.get_selected_points(param_points,
                                                          filter_expr,
                                                          exclude_expr)
@@ -327,7 +328,7 @@ class ParamParser:
         return match_conditions
 
     @semistaticmethod
-    def get_selected_points(self, param_points:List,
+    def get_selected_points(self, param_points: List,
                             filter_expr:Optional[str]=None,
                             exclude_expr:Optional[str]=None,
                             dict_keys:Optional=None):

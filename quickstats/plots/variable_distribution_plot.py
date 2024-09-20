@@ -468,7 +468,7 @@ class VariableDistributionPlot(AbstractPlot):
                                           stacked_data['y'],
                                           xerr=show_xerr,
                                           yerr=show_error,
-                                          error_option='auto',
+                                          error_mode='auto',
                                           **hist_options)
         stacked_data = get_stacked_hist_data(stacked_data['x'], stacked_data['y'],
                                              xerr=show_xerr,
@@ -518,7 +518,7 @@ class VariableDistributionPlot(AbstractPlot):
         hist_data = get_hist_data(x, weights, 
                                   xerr=show_xerr,
                                   yerr=show_error,
-                                  error_option='auto',
+                                  error_mode='auto',
                                   **hist_options)
         handles = self.draw_binned_data(ax, hist_data,
                                         bin_edges=bin_edges,

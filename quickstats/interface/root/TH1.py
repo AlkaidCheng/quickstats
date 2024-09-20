@@ -56,7 +56,7 @@ class TH1(TObject):
                                                       bins=bins, bin_range=bin_range,
                                                       normalize=normalize, clip_weight=True,
                                                       evaluate_error=True,
-                                                      error_option='sumw2')
+                                                      error_mode='sumw2')
         instance = cls.from_numpy_histogram(bin_content, bin_edges,
                                             bin_error=bin_error,
                                             **kwargs)

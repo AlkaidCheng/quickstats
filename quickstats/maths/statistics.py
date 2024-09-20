@@ -8,7 +8,7 @@ from quickstats import DescriptiveEnum
 from quickstats import module_exist, cached_import
 from quickstats.core.typing import Numeric, ArrayLike
 
-class BinErrorOption(DescriptiveEnum):
+class BinErrorMode(DescriptiveEnum):
     AUTO    = (0, "Determine bin error method from data weights")
     SUMW2   = (1, "Errors with Wald approximation: sqrt(sum of weight^2)")
     POISSON = (2, "Errors from Poisson interval at 68.3% (1 sigma)")
@@ -341,7 +341,7 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
               normalize:bool=True,
               clip_weight:bool=False,
               evaluate_error:bool=False,
-              error_option:Union[BinErrorOption, str]="auto"):
+              error_mode:Union[BinErrorMode, str]="auto"):
     """
         Compute the histogram of a data array.
         
@@ -375,7 +375,7 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
            used in normalization.
        evaluate_error: bool, default = True
            Evaluate the error of the bin contents using the given error option.
-       error_option: BinErrorOption or str, default = "auto"
+       error_mode: BinErrorMode or str, default = "auto"
            How to evaluate bin errors. If "sumw2", symmetric errors from the Wald
            approximation is used (square root of sum of squares of weights). If
            "poisson", asymmetric errors from Poisson interval at one sigma is
@@ -416,14 +416,14 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
         bin_content /= bin_width
     
     if evaluate_error:
-        error_option = BinErrorOption.parse(error_option)
-        if error_option == BinErrorOption.AUTO:
+        error_mode = BinErrorMode.parse(error_mode)
+        if error_mode == BinErrorMode.AUTO:
             unit_weight = np.allclose(weights, np.ones(weights.shape))
-            error_option = BinErrorOption.POISSON if unit_weight else BinErrorOption.SUMW2
-        if error_option == BinErrorOption.POISSON:
+            error_mode = BinErrorMode.POISSON if unit_weight else BinErrorMode.SUMW2
+        if error_mode == BinErrorMode.POISSON:
             pois_interval = poisson_interval(bin_content)
             bin_errors =  (pois_interval["lo"], pois_interval["hi"])
-        elif error_option == BinErrorOption.SUMW2:
+        elif error_mode == BinErrorMode.SUMW2:
             bin_content_weight2, _ = np.histogram(x, bins=bins, range=bin_range, weights=weights**2)
             bin_errors = np.sqrt(bin_content_weight2)
         if norm_factor != 1:
@@ -450,7 +450,7 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
                 normalize:bool=True,
                 clip_weight:bool=False,
                 evaluate_error:bool=False,
-                error_option:Union[BinErrorOption, str]="auto"):
+                error_mode:Union[BinErrorMode, str]="auto"):
     """
         Compute the 2d histogram of a 2d data array.
         
@@ -492,7 +492,7 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
            used in normalization.
        evaluate_error: bool, default = True
            Evaluate the error of the bin contents using the given error option.
-       error_option: BinErrorOption or str, default = "auto"
+       error_mode: BinErrorMode or str, default = "auto"
            How to evaluate bin errors. If "sumw2", symmetric errors from the Wald
            approximation is used (square root of sum of squares of weights). If
            "poisson", asymmetric errors from Poisson interval at one sigma is
@@ -552,15 +552,15 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
         bin_content /= (x_bin_width * y_bin_width)
     
     if evaluate_error:
-        error_option = BinErrorOption.parse(error_option)
-        if error_option == BinErrorOption.AUTO:
+        error_mode = BinErrorMode.parse(error_mode)
+        if error_mode == BinErrorMode.AUTO:
             unit_weight = np.allclose(weights, np.ones(weights.shape))
-            error_option = BinErrorOption.POISSON if unit_weight else BinErrorOption.SUMW2
-        if error_option == BinErrorOption.POISSON:
+            error_mode = BinErrorMode.POISSON if unit_weight else BinErrorMode.SUMW2
+        if error_mode == BinErrorMode.POISSON:
             pois_interval = poisson_interval(bin_content.flatten())
             bin_errors =  (pois_interval["lo"].reshape(bin_content.shape),
                            pois_interval["hi"].reshape(bin_content.shape))
-        elif error_option == BinErrorOption.SUMW2:
+        elif error_mode == BinErrorMode.SUMW2:
             bin_content_weight2, _, _ = np.histogram2d(x, y, bins=bins,
                                                        range=bin_range,
                                                        weights=weights**2)
@@ -588,7 +588,7 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
                   clip_weight:bool=False,
                   xerr:bool=True,
                   yerr:bool=True,
-                  error_option:Union[BinErrorOption, str]="auto"):
+                  error_mode:Union[BinErrorMode, str]="auto"):
     """
         Extract histogram data from a data array.
         
@@ -625,7 +625,7 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
         yerr: bool, default = True
             If True, evaluate the error of the bin contents using the given error
             option.
-        error_option: BinErrorOption or str, default = "auto"
+        error_mode: BinErrorMode or str, default = "auto"
             How to evaluate bin errors. If "sumw2", symmetric errors from the Wald
             approximation is used (square root of sum of squares of weights). If
             "poisson", asymmetric errors from Poisson interval at one sigma is
@@ -646,7 +646,7 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
                                    divide_bin_width=divide_bin_width,
                                    clip_weight=clip_weight,
                                    evaluate_error=yerr,
-                                   error_option=error_option)
+                                   error_mode=error_mode)
     x = bin_edge_to_bin_center(bin_edges)
     if xerr:
         # todo do not hard-code number of digits to keep
@@ -674,7 +674,7 @@ def get_stacked_hist_data(x:List[np.ndarray],
                           xerr:bool=True,
                           yerr:bool=True,
                           merge:bool=True,
-                          error_option:Union[BinErrorOption, str]="auto"):
+                          error_mode:Union[BinErrorMode, str]="auto"):
     merged_x = np.concatenate(x)
     if bin_range is None:
         bin_range = (np.min(merged_x), np.max(merged_x))
@@ -692,7 +692,7 @@ def get_stacked_hist_data(x:List[np.ndarray],
                                   normalize=normalize,
                                   clip_weight=clip_weight,
                                   xerr=xerr, yerr=yerr,
-                                  error_option=error_option)
+                                  error_mode=error_mode)
         return hist_data
     else:
         hist_data_list = []
@@ -707,7 +707,7 @@ def get_stacked_hist_data(x:List[np.ndarray],
                                       normalize=False,
                                       clip_weight=clip_weight,
                                       xerr=xerr, yerr=yerr,
-                                      error_option=error_option)
+                                      error_mode=error_mode)
             hist_data_list.append(hist_data)
         if normalize:
             norm_factor = np.sum([data['y'] for data in hist_data_list])
@@ -853,7 +853,7 @@ def get_hist_comparison_data(reference_data, target_data,
     all_zero = {}
     # fill zero error if not given
     for key, data in [('reference', reference_data), 
-                 ('target', target_data)]:
+                      ('target', target_data)]:
         source_data[key] = {}
         all_zero[key] = {}
         for errtype in ['xerr', 'yerr']:

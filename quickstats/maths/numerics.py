@@ -359,3 +359,7 @@ def get_max_sizes_from_fraction(size1: int, size2: int, fraction: float) -> Tupl
 
 def sliced_sum(data: np.ndarray, slices: np.ndarray) -> np.ndarray:
     return np.add.reduceat(np.pad(data, (0, 1)), slices.flatten())[::2]
+
+def all_integers(data: np.ndarray):
+    fractional_part, _ = np.modf(data)
+    return np.all(fractional_part == 0)

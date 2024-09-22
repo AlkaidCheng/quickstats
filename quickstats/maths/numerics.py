@@ -2,6 +2,7 @@ from typing import Union, Any, List, Dict, Optional, Tuple, Callable
 from fractions import Fraction
 import decimal
 import math
+from numbers import Real
 
 import numpy as np
 
@@ -363,3 +364,37 @@ def sliced_sum(data: np.ndarray, slices: np.ndarray) -> np.ndarray:
 def all_integers(data: np.ndarray):
     fractional_part, _ = np.modf(data)
     return np.all(fractional_part == 0)
+
+def is_integer(x: Real) -> bool:
+    """
+    Check if a real value is an integer.
+
+    Parameters
+    ----------
+    x : Real
+        A real number that can be of type int, float, np.float32, np.int32, np.uint32, etc.
+
+    Returns
+    -------
+    bool
+        True if the value represents an integer (i.e., has no fractional part), otherwise False.
+
+    Examples
+    --------
+    >>> is_integer(5)
+    True
+
+    >>> is_integer(5.0)
+    True
+
+    >>> is_integer(3.14)
+    False
+
+    >>> import numpy as np
+    >>> is_integer(np.float32(7))
+    True
+
+    >>> is_integer(np.uint32(10))
+    True
+    """
+    return x == int(x)

@@ -375,11 +375,57 @@ def min_max_to_range(min_val:Optional[float]=None, max_val:Optional[float]=None)
     if (min_val is not None) and (max_val is not None):
         return (min_val, max_val)
     raise ValueError("min and max values must be all None or all float")
-    
-def get_clipped_data(x:np.ndarray,
-                     bin_range:Optional[Sequence]=None,
-                     clip_lower:bool=True,
-                     clip_upper:bool=True):
+
+def get_clipped_data(x: np.ndarray,
+                     bin_range: Optional[Sequence] = None,
+                     clip_lower: bool = True,
+                     clip_upper: bool = True) -> np.ndarray:
+    """
+    Clip an array of data within a specified range.
+
+    This function clips the values in an array to a specified lower and/or upper bound. 
+    If no bounds are provided or if both `clip_lower` and `clip_upper` are set to False, 
+    the function returns the original array without modification.
+
+    Parameters
+    ----------
+    x : np.ndarray
+        The data to be clipped.
+    bin_range : Optional[Sequence], optional
+        A sequence (e.g., tuple or list) of two elements specifying the range `(min, max)` 
+        for clipping. If None, no clipping is applied. Default is None.
+    clip_lower : bool, optional, default=True
+        Whether to apply clipping at the lower bound. If False, the lower bound is not 
+        enforced even if `bin_range` is specified.
+    clip_upper : bool, optional, default=True
+        Whether to apply clipping at the upper bound. If False, the upper bound is not 
+        enforced even if `bin_range` is specified.
+
+    Returns
+    -------
+    np.ndarray
+        The clipped array, where values are constrained between the lower and upper bounds 
+        if specified and enabled. If no clipping is applied, the original array is returned.
+
+    Examples
+    --------
+    Basic usage with both lower and upper clipping:
+
+    >>> x = np.array([1, 5, 10, 15, 20])
+    >>> get_clipped_data(x, bin_range=(5, 15))
+    array([ 5,  5, 10, 15, 15])
+
+    Only apply upper clipping:
+
+    >>> get_clipped_data(x, bin_range=(5, 15), clip_lower=False)
+    array([ 1,  5, 10, 15, 15])
+
+    No clipping:
+
+    >>> get_clipped_data(x, bin_range=(5, 15), clip_lower=False, clip_upper=False)
+    array([ 1,  5, 10, 15, 20])
+
+    """
     if (bin_range is None) or ((clip_lower == False) and (clip_upper == False)):
         return np.array(x)
     xmin = bin_range[0] if clip_lower else None
@@ -521,7 +567,8 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
     """
     x = get_clipped_data(x, bin_range=bin_range, clip_lower=underflow,
                          clip_upper=overflow)
-    
+
+    unweighted = weights is None
     if weights is None:
         weights = np.ones(x.shape)
     else:
@@ -536,18 +583,22 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
             norm_factor = weights.sum()
     else:
         norm_factor = 1
-        
-    bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range, weights=weights)
+
+    # make sure bin_content has int type when no weights are given
+    if unweighted:
+        bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range)
+    else:
+        bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range, weights=weights)
     
     if divide_bin_width:
         bin_width = bin_edge_to_bin_width(bin_edges)
-        bin_content /= bin_width
+        norm_factor *= bin_width
     
     if evaluate_error:
         error_mode = BinErrorMode.parse(error_mode)
         if error_mode == BinErrorMode.AUTO:
-            unit_weight = np.allclose(weights, np.ones(weights.shape))
-            error_mode = BinErrorMode.POISSON if unit_weight else BinErrorMode.SUMW2
+            unweighted = unweighted or np.allclose(weights, np.ones(weights.shape))
+            error_mode = BinErrorMode.POISSON if unweighted else BinErrorMode.SUMW2
         if error_mode == BinErrorMode.POISSON:
             bin_errors =  poisson_interval(bin_content)
         elif error_mode == BinErrorMode.SUMW2:
@@ -647,6 +698,8 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
     y = get_clipped_data(y, bin_range=bin_range[1], clip_lower=underflow,
                          clip_upper=overflow)
     N = len(x)
+    
+    unweighted = weights is None
     if weights is None:
         weights = np.ones((N,))
     else:
@@ -667,22 +720,27 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
             norm_factor = weights.sum()
     else:
         norm_factor = 1
-        
-    bin_content, x_edges, y_edges = np.histogram2d(x, y,
-                                                   bins=bins,
-                                                   range=bin_range,
-                                                   weights=weights)
+
+    if unweighted:
+        bin_content, x_edges, y_edges = np.histogram2d(x, y,
+                                                       bins=bins,
+                                                       range=bin_range)
+    else:
+        bin_content, x_edges, y_edges = np.histogram2d(x, y,
+                                                       bins=bins,
+                                                       range=bin_range,
+                                                       weights=weights)
     
     if divide_bin_width:
         x_bin_width = bin_edge_to_bin_width(x_edges)
         y_bin_width = bin_edge_to_bin_width(y_edges)
-        bin_content /= (x_bin_width * y_bin_width)
+        norm_factor *= (x_bin_width * y_bin_width)
     
     if evaluate_error:
         error_mode = BinErrorMode.parse(error_mode)
         if error_mode == BinErrorMode.AUTO:
-            unit_weight = np.allclose(weights, np.ones(weights.shape))
-            error_mode = BinErrorMode.POISSON if unit_weight else BinErrorMode.SUMW2
+            unweighted = unweighted or np.allclose(weights, np.ones(weights.shape))
+            error_mode = BinErrorMode.POISSON if unweighted else BinErrorMode.SUMW2
         if error_mode == BinErrorMode.POISSON:
             errlo, errhi = poisson_interval(bin_content.flatten())
             bin_errors =  (errlo.reshape(bin_content.shape),
@@ -860,7 +918,7 @@ def get_stacked_hist_data(x:List[np.ndarray],
         stacked_hist_data = list_of_dict_to_dict_of_list(hist_data_list)
         return stacked_hist_data
 
-def get_sumw2(weights:np.ndarray):
+def get_sumw2(weights: np.ndarray):
     return np.sqrt(np.sum(weights ** 2))
 
 def get_hist_mean(x:np.ndarray, y:np.ndarray):
@@ -874,7 +932,6 @@ def get_hist_std(x:np.ndarray, y:np.ndarray):
     # for negative stddev (e.g. when having negative weights) - return std=0
     std2 = np.max([np.sum(y * (x - mean)**2) / count, 0.])
     return np.sqrt(std2)
-
 
 def get_hist_effective_entries(y:np.ndarray, yerr:np.ndarray):
     # neff = \frac{(\sum Weights )^2}{(\sum Weight^2 )}

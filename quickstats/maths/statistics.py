@@ -1031,80 +1031,29 @@ def get_hist_comparison_data(reference_data, target_data,
     mode = HistComparisonMode.parse(mode)
     if not np.allclose(target_data['x'], reference_data['x']):
         raise RuntimeError("cannot compare two distributions with different binnings")
-    comparison_data = {}
-    comparison_data['x'] = reference_data['x']
-    source_data = {}
-    all_zero = {}
-    # fill zero error if not given
-    for key, data in [('reference', reference_data), 
-                      ('target', target_data)]:
-        source_data[key] = {}
-        all_zero[key] = {}
-        for errtype in ['xerr', 'yerr']:
-            if (errtype not in data) or (data[errtype] is None):
-                source_data[key][errtype] = np.zeros(comparison_data['x'].shape)
-                all_zero[key][errtype] = True
-            else:
-                source_data[key][errtype] = data[errtype]
-                all_zero[key][errtype] = not np.any(data[errtype])
-    # fix the case where symmetric and asymmetric errors are mixed
-    for errtype in ['xerr', 'yerr']:
-        has_tuple_err = any(isinstance(source_data[key][errtype], tuple) for key in source_data)
-        if not has_tuple_err:
-            continue
-        for key in source_data:
-            err_data = source_data[key][errtype]
-            if not isinstance(err_data, tuple):
-                source_data[key][errtype] = (err_data, err_data)
-    if isinstance(source_data['reference']['xerr'], tuple):
-        allclose = all(np.allclose(source_data['reference']['xerr'][i],
-                                   source_data['target']['xerr'][i]) \
-                       for i in [0, 1])
-    else:
-        allclose = np.allclose(source_data['reference']['xerr'],
-                               source_data['target']['xerr'])
-    if not allclose:
-        if (all_zero['reference']['xerr'] or all_zero['target']['xerr']):
-            if not all_zero['reference']['xerr']:
-                comparison_xerr = source_data['reference']['xerr']
-            else:
-                comparison_xerr = source_data['target']['xerr']
-        else:
-            raise RuntimeError('xerr of the reference and target distributions must match')
-    else:
-        comparison_xerr = source_data['reference']['xerr']
+
+    from quickstats.concepts import Histogram1D
     
-    if not (all_zero['reference']['xerr'] and all_zero['target']['xerr']):
-        comparison_data['xerr'] = comparison_xerr
-    else:
-        comparison_data['xerr'] = np.zeros(comparison_data['x'].shape)
-        
+    h_ref = Histogram1D(bin_content=reference_data['y'],
+                        bin_edges=bin_center_to_bin_edge(reference_data['x']),
+                        bin_errors=reference_data.get('yerr', None))
+    h_tar = Histogram1D(bin_content=target_data['y'],
+                        bin_edges=bin_center_to_bin_edge(target_data['x']),
+                        bin_errors=target_data.get('yerr', None))
+
     if mode == HistComparisonMode.RATIO:
-        comparison_data['y'] = safe_div(target_data['y'], reference_data['y'], True)
+        h_com = h_tar / h_ref
     elif mode == HistComparisonMode.DIFFERENCE:
-        comparison_data['y'] = target_data['y'] - reference_data['y']
-    
-    if not (all_zero['reference']['yerr'] and all_zero['target']['yerr']):
-        yerr_ref, yerr_tgt = source_data['reference']['yerr'], source_data['target']['yerr']
-        if mode == HistComparisonMode.RATIO:
-            if isinstance(yerr_ref, tuple):
-                errlo = np.sqrt(safe_div(yerr_ref[0], reference_data['y'], True)**2 + 
-                                safe_div(yerr_tgt[0], target_data['y'], True)**2)
-                errhi = np.sqrt(safe_div(yerr_ref[1], reference_data['y'], True)**2 + 
-                                safe_div(yerr_tgt[1], target_data['y'], True)**2)
-                comparison_data['yerr'] = (errlo, errhi)
-            else:
-                comparison_data['yerr'] = np.sqrt(safe_div(yerr_ref, reference_data['y'], True)**2 + 
-                                                  safe_div(yerr_tgt, target_data['y'], True)**2)
-        elif mode == HistComparisonMode.DIFFERENCE:
-            if isinstance(yerr_ref, tuple):
-                errlo = np.sqrt(yerr_ref[0]**2 + yerr_tgt[0]**2)
-                errhi = np.sqrt(yerr_ref[1]**2 + yerr_tgt[1]**2)
-                comparison_data['yerr'] = (errlo, errhi)
-            else:
-                comparison_data['yerr'] = np.sqrt(yerr_ref**2 + yerr_tgt**2)
+        h_com = t_tar - h_ref
     else:
-        comparison_data['yerr'] = np.zeros(comparison_data['x'].shape)
+        raise ValueError(f'Unknown comparison mode: {mode}')
+    
+    comparison_data = {
+        'x': reference_data['x'],
+        'y': h_com.bin_content,
+        'yerr': h_com.bin_errors,
+        'xerr': reference_data.get('xerr', None)
+    }
     return comparison_data
 
 def get_global_pvalue_significance(x:np.ndarray, pvalue_local:Optional[np.ndarray]=None,

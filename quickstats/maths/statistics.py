@@ -6,7 +6,7 @@ import numpy as np
 from .numerics import array_issubset, safe_div
 from quickstats import DescriptiveEnum
 from quickstats import module_exist, cached_import
-from quickstats.core.typing import Numeric, ArrayLike
+from quickstats.core.typing import Numeric, Real, ArrayLike
 
 class BinErrorMode(DescriptiveEnum):
     AUTO    = (0, "Determine bin error method from data weights")
@@ -103,6 +103,38 @@ def calculate_chi2(data_obs, data_exp, error_obs=None, threshold:float=3, epsilo
     return result
 
 def sigma_to_confidence_level(nsigma: int) -> float:
+    """
+    Convert a number of standard deviations (sigma) to a confidence level.
+
+    This function computes the confidence level associated with a given number of 
+    standard deviations (sigma) assuming a normal (Gaussian) distribution. The 
+    confidence level is the cumulative probability within ±`nsigma` of the mean.
+
+    Parameters
+    ----------
+    nsigma : int
+        The number of standard deviations (sigma) to compute the confidence level for.
+
+    Returns
+    -------
+    float
+        The confidence level corresponding to the given number of sigmas. This will be 
+        a value between 0 and 1 representing the probability that a measurement falls 
+        within the interval defined by `nsigma` standard deviations.
+
+    Examples
+    --------
+    Convert 1-sigma to a confidence level:
+
+    >>> sigma_to_confidence_level(1)
+    0.6826894921370859
+
+    Convert 2-sigma to a confidence level:
+
+    >>> sigma_to_confidence_level(2)
+    0.9544997361036416
+
+    """
     if module_exist('scipy'):
         import scipy
         return scipy.special.erf(nsigma / np.sqrt(2.))
@@ -111,14 +143,55 @@ def sigma_to_confidence_level(nsigma: int) -> float:
 
 def poisson_interval(data: ArrayLike, nsigma: int = 1, offset: bool = True) -> ArrayLike:
     """
-        Calculate the Poisson error interval for binned data.
-        
-        Arguments:
-            data: np.ndarray
-                Array containing the event number in each bin.
-            nsigma: float
-                Number of sigma to use for the Poisson interval.
-    """    
+    Calculate the Poisson error interval for binned data.
+
+    Parameters
+    ----------
+    data : ArrayLike
+        Array containing the event number in each bin. Must contain non-negative integers.
+    nsigma : float, optional
+        Number of standard deviations (sigma) to use for the Poisson interval. 
+        The default is 1-sigma, corresponding to a 68.27% confidence level.
+    offset : bool, optional
+        If True, returns intervals centered around the data (i.e., adjusted by subtracting the 
+        data value from both the lower and upper bounds). If False, returns the direct Poisson 
+        interval without adjustment. Default is True.
+
+    Returns
+    -------
+    lower : ArrayLike
+        Array of the lower bounds of the Poisson confidence interval for each bin.
+    upper : ArrayLike
+        Array of the upper bounds of the Poisson confidence interval for each bin.
+
+    Examples
+    --------
+    Basic usage with default settings:
+    
+    >>> data = np.array([10, 20, 30])
+    >>> lower, upper = poisson_interval(data)
+    >>> lower
+    array([3.10869444, 4.43444798, 5.44652246])
+    >>> upper
+    array([4.26694976, 5.54651923, 6.53804637])
+
+    Specifying a different confidence level (2-sigma):
+
+    >>> lower, upper = poisson_interval(data, nsigma=2)
+    >>> lower
+    array([5.28076628, 7.9112049 , 9.92675366])
+    >>> upper
+    array([ 8.57711996, 11.12559528, 13.10339964])
+
+    Without offset:
+
+    >>> lower, upper = poisson_interval(data, offset=False)
+    >>> lower
+    array([ 6.89130556, 15.56555202, 24.55347754])
+    >>> upper
+    array([14.26694976, 25.54651923, 36.53804637])
+
+    """
     data = np.asarray(data)
     if module_exist('scipy'):
         data_ = (data + 0.5).astype(int)
@@ -129,35 +202,57 @@ def poisson_interval(data: ArrayLike, nsigma: int = 1, offset: bool = True) -> A
         upper = scipy.stats.gamma.ppf(1. - alpha / 2., data_ + 1)
         # treatment of Poisson interval for 0 event from https://root-forum.cern.ch/t/what-should-be-the-poisson-interval-of-0-event/60438
         lower[np.isnan(lower)] = 0
-        # upper[np.isnan(lower)] = -np.log(1 - beta)
         if offset:
             lower = data - lower
             upper = upper - data
-        result = {
-            'lo': lower,
-            'hi': upper
-        }
-        return result
+        return lower, upper
     # lower = ROOT.Math.gamma_quantile(alpha / 2., data, 1.0)
     # upper = ROOT.Math.gamma_quantile_c(alpha / 2., data + 1, 1.0)
     from quickstats.interface.root import TH1
     return TH1.GetPoissonError(data, nsigma, offset)
 
-def get_counting_significance(s:float, b:float, sigma_b:float=0, leading_order:bool=False):
+def get_counting_significance(s: float, b: float, sigma_b: float = 0.0, leading_order: bool = False) -> float:
     """
-        Asimov approximation for the median significance in a counting experiment.
-        
-        Arguments:
-        -------------------------------------------------------------------------------
-            s: float
-                Expected number of signal events.
-            b: float
-                Expected number of background events.
-            sigma_b: float, default = 0
-                Background uncertainty. A zero value means the number of
-                background events is exactly known.
-            leading_order: bool, default=False
-                Whether to use leading order approximation.
+    Calculate the median significance for a counting experiment using the Asimov approximation.
+
+    This function computes the significance (Z-value) for a signal and background hypothesis in a counting 
+    experiment. The significance quantifies how strongly the observed signal (s) stands out from the background (b),
+    considering background uncertainties.
+
+    Parameters
+    ----------
+    s : float
+        Expected number of signal events.
+    b : float
+        Expected number of background events.
+    sigma_b : float, optional, default=0.0
+        Uncertainty in the number of background events. A value of 0 indicates that the background is 
+        known exactly.
+    leading_order : bool, optional, default=False
+        If True, use the leading-order approximation for significance.
+
+    Returns
+    -------
+    float
+        The median significance (Z-value) of the signal given the background and its uncertainty.
+
+    Examples
+    --------
+    Basic calculation with known background (no uncertainty):
+    
+    >>> get_counting_significance(s=10, b=20)
+    2.0803621046562695
+
+    Including background uncertainty:
+    
+    >>> get_counting_significance(s=10, b=20, sigma_b=5)
+    1.3329067287155736
+
+    Using leading-order approximation:
+    
+    >>> get_counting_significance(s=10, b=20, sigma_b=5, leading_order=True)
+    1.4907119849998598
+
     """
     if sigma_b == 0:
         if leading_order:
@@ -170,29 +265,60 @@ def get_counting_significance(s:float, b:float, sigma_b:float=0, leading_order:b
             return s / np.sqrt(b + sigma_b2)
         n = s + b
         b_plus_sigma2 = b + sigma_b2
-        first_term = n * np.log((n * b_plus_sigma2)/(b * b + n * sigma_b2))
-        second_term = b * b / sigma_b2 * np.log(1 + (sigma_b2 * s) / (b * b_plus_sigma2))
+        first_term = n * np.log((n * b_plus_sigma2) / (b * b + n * sigma_b2))
+        second_term = (b * b / sigma_b2) * np.log(1 + (sigma_b2 * s) / (b * b_plus_sigma2))
         return np.sqrt(2 * (first_term - second_term))
-    
-def get_combined_counting_significance(s:np.ndarray, b:np.ndarray,
-                                       sigma_b:Union[np.ndarray, float]=0,
-                                       leading_order:bool=False):
+
+
+def get_combined_counting_significance(s: np.ndarray, b: np.ndarray,
+                                       sigma_b: Union[np.ndarray, float] = 0,
+                                       leading_order: bool = False) -> float:
     """
-        Combined significance in multiple independent counting experiments.
-        
-        Arguments:
-        ----------------------------------------------------------------------------
-            s: np.ndarray of float
-                Array of expected number of signal events in each experiment.
-            b: np.ndarray of float
-                Array of expected number of background events in each experiment.
-            sigma_b: float / np.ndarray of float, default = 0
-                Array of background uncertainties in each experiment. A zero value
-                means the number of background events is exactly known.
-            leading_order: bool, default=False
-                Whether to use leading order approximation.
+    Calculate the combined significance for multiple independent counting experiments.
+
+    This function computes the combined median significance (Z-value) for a set of 
+    independent counting experiments, each with its own expected signal and background 
+    events, optionally considering background uncertainties.
+
+    Parameters
+    ----------
+    s : np.ndarray of float
+        Array of expected number of signal events for each experiment.
+    b : np.ndarray of float
+        Array of expected number of background events for each experiment.
+    sigma_b : Union[np.ndarray, float], optional, default=0
+        Array of background uncertainties for each experiment. If a single float is provided, 
+        it is assumed to apply to all experiments. A value of 0 means the background is known 
+        exactly.
+    leading_order : bool, optional, default=False
+        If True, use the leading-order approximation for the significance calculation.
+
+    Returns
+    -------
+    float
+        The combined significance (Z-value) for the set of independent experiments.
+
+    Examples
+    --------
+    Basic usage with known background (no uncertainty):
+
+    >>> s = np.array([5, 10, 15])
+    >>> b = np.array([10, 20, 30])
+    >>> get_combined_counting_significance(s, b)
+    3.60329286340558
+
+    Including background uncertainty:
+
+    >>> sigma_b = np.array([1, 2, 3])
+    >>> get_combined_counting_significance(s, b, sigma_b=sigma_b)
+    3.206386658407043
+
+    Using leading-order approximation:
+
+    >>> get_combined_counting_significance(s, b, sigma_b=sigma_b, leading_order=True)
+    3.4940842446376
     """
-    if sigma_b == 0:
+    if isinstance(sigma_b, Real) and (sigma_b == 0):
         if leading_order:
             Z2 = s * s / b
         else:
@@ -208,10 +334,12 @@ def get_combined_counting_significance(s:np.ndarray, b:np.ndarray,
             first_term = n * np.log((n * b_plus_sigma2)/(b * b + n * sigma_b2))
             second_term = b * b / sigma_b2 * np.log(1 + (sigma_b2 * s) / (b * b_plus_sigma2))
             Z2 = 2 * (first_term - second_term)
+    
     if Z2.ndim > 1:
         Z_combined = np.sqrt(np.sum(Z2, axis=Z2.ndim - 1))
     else:
         Z_combined = np.sqrt(np.sum(Z2))
+    
     return Z_combined
 
 def bin_edge_to_bin_center(bin_edges: np.ndarray) -> np.ndarray:
@@ -421,8 +549,7 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
             unit_weight = np.allclose(weights, np.ones(weights.shape))
             error_mode = BinErrorMode.POISSON if unit_weight else BinErrorMode.SUMW2
         if error_mode == BinErrorMode.POISSON:
-            pois_interval = poisson_interval(bin_content)
-            bin_errors =  (pois_interval["lo"], pois_interval["hi"])
+            bin_errors =  poisson_interval(bin_content)
         elif error_mode == BinErrorMode.SUMW2:
             bin_content_weight2, _ = np.histogram(x, bins=bins, range=bin_range, weights=weights**2)
             bin_errors = np.sqrt(bin_content_weight2)
@@ -557,9 +684,9 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
             unit_weight = np.allclose(weights, np.ones(weights.shape))
             error_mode = BinErrorMode.POISSON if unit_weight else BinErrorMode.SUMW2
         if error_mode == BinErrorMode.POISSON:
-            pois_interval = poisson_interval(bin_content.flatten())
-            bin_errors =  (pois_interval["lo"].reshape(bin_content.shape),
-                           pois_interval["hi"].reshape(bin_content.shape))
+            errlo, errhi = poisson_interval(bin_content.flatten())
+            bin_errors =  (errlo.reshape(bin_content.shape),
+                           errhi.reshape(bin_content.shape))
         elif error_mode == BinErrorMode.SUMW2:
             bin_content_weight2, _, _ = np.histogram2d(x, y, bins=bins,
                                                        range=bin_range,

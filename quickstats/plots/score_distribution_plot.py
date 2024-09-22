@@ -96,9 +96,9 @@ class ScoreDistributionPlot(AbstractPlot):
                                        range=(xmin, xmax),
                                        weights=norm_weights)
                 bin_centers  = 0.5*(bins[1:] + bins[:-1])
-                yerr = poisson_interval(y * n_data)
+                yerrlo, yerrhi = poisson_interval(y * n_data)
                 ax.errorbar(bin_centers, y, 
-                            yerr=(yerr["lo"] / n_data, yerr["hi"] / n_data),
+                            yerr=(yerrlo / n_data, yerrhi / n_data),
                             **plot_style)
             else:
                 raise RuntimeError(f'unknown plot type: {plot_type}')

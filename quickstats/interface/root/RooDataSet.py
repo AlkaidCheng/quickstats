@@ -926,8 +926,7 @@ class RooDataSet(AbstractObject):
     @semistaticmethod
     def get_weight_error(self, weight:np.ndarray, error_mode:str='sumw2'):
         if error_mode == "poisson":
-            weight_error = poisson_interval(weight)
-            return weight_error['lo'], weight_error['hi']
+            return poisson_interval(weight)
         elif error_mode == "sumw2":
             weight_error = np.sqrt(weight)
             return weight_error, weight_error

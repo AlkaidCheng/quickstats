@@ -36,15 +36,15 @@ class UpperLimit3DPlot(AbstractPlot):
     }
     
     LABELS = {
-        '2sigma': 'Expected limit $\pm 2\sigma$',
-        '1sigma': 'Expected limit $\pm 1\sigma$',
+        '2sigma': r'Expected limit $\pm 2\sigma$',
+        '1sigma': r'Expected limit $\pm 1\sigma$',
         'expected': 'Expected limit (95% CL)',
         'observed': 'Observed limit (95% CL)'
     }
     
     LABELS_SEC = {
-        '2sigma': 'Expected limit $\pm 2\sigma$',
-        '1sigma': 'Expected limit $\pm 1\sigma$',
+        '2sigma': r'Expected limit $\pm 2\sigma$',
+        '1sigma': r'Expected limit $\pm 1\sigma$',
         'expected': 'Expected limit (95% CL)',
         'observed': 'Observed limit (95% CL)'
     }

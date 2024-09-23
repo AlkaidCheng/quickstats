@@ -87,7 +87,7 @@ class Likelihood2DPlot(AbstractPlot):
         },
         '1sigma': {  
             'qmu': 2.30, # 68.2%
-            'label': '1 $\sigma$',
+            'label': r'1 $\sigma$',
             'color': "hh:darkblue"
         },
         '0.90': {
@@ -102,7 +102,7 @@ class Likelihood2DPlot(AbstractPlot):
         },
         '2sigma': {
             'qmu': 6.18, # 95.45%
-            'label': '2 $\sigma$',
+            'label': r'2 $\sigma$',
             'color': "#F2385A"
         },
         '0.99': {
@@ -112,7 +112,7 @@ class Likelihood2DPlot(AbstractPlot):
         },
         '3sigma': {
             'qmu': 11.83, # 99.73%
-            'label': '3 $\sigma$',
+            'label': r'3 $\sigma$',
             'color': "#FDC536"
         }
     }
@@ -364,7 +364,7 @@ class Likelihood2DPlot(AbstractPlot):
     def draw(self, xattrib:str, yattrib:str, zattrib:str='qmu',
              targets:Optional[List[str]]=None,
              xlabel: Optional[str] = "", ylabel: Optional[str] = "",
-             zlabel: Optional[str] = "$-2\Delta ln(L)$",
+             zlabel: Optional[str] = r"$-2\Delta ln(L)$",
              title: Optional[str] = None,
              ymax:Optional[float]=None, ymin:Optional[float]=None,
              xmin:Optional[float]=None, xmax:Optional[float]=None,

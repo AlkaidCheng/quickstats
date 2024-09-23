@@ -764,7 +764,7 @@ def draw_analysis_label(axis, loc=(0.05, 0.95), fontsize:float=25, status:str='i
                         transform_x:str='axis', transform_y:str='axis',
                         vertical_align:str='top', horizontal_align:str='left',
                         text_options:Optional[Dict]=None):
-    """
+    r"""
     Draw analysis label and additional texts on a given axis.
     
     Parameters

@@ -63,10 +63,10 @@ class HypoTestInverterPlot(AbstractPlot):
 
         if nsig >= 2:
             ax.fill_between(mu_values, n2sigma, p2sigma, facecolor=self.color_pallete['2sigma'], 
-                            label='Expected CLs $\pm 2\sigma$')
+                            label=r'Expected CLs $\pm 2\sigma$')
         if nsig >= 1:
             ax.fill_between(mu_values, n1sigma, p1sigma, facecolor=self.color_pallete['1sigma'], 
-                            label='Expected CLs $\pm 1\sigma$')
+                            label=r'Expected CLs $\pm 1\sigma$')
         ax.plot(mu_values, median, 'k--', label='Expected CLs Median')            
     
     def get_observed_CL_data(self):
@@ -122,7 +122,7 @@ class HypoTestInverterPlot(AbstractPlot):
             self.draw_observed(ax, draw_CLs=draw_CLs,
                                draw_CLb=draw_CLb,
                                draw_CLsplusb=draw_CLsplusb)
-        ax.set_xlabel("$\mu$", **self.styles['xlabel'])
+        ax.set_xlabel(r"$\mu$", **self.styles['xlabel'])
         ax.set_ylabel("p value", **self.styles['ylabel'])
         
         ax.set_ylim(-0.01, ymax)

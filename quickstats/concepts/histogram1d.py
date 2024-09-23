@@ -4,7 +4,7 @@ import numpy as np
 
 from quickstats import stdout
 from quickstats.core.typing import ArrayLike, Real
-from quickstats.maths.statistics import BinErrorMode, poisson_interval
+from quickstats.maths.statistics import BinErrorMode, poisson_interval, histogram
 from quickstats.maths.numerics import all_integers, safe_div, is_integer
 from .binning import Binning
 
@@ -80,26 +80,26 @@ class Histogram1D:
         """Perform in-place subtraction between two histograms."""
         return self._ioperate('sub', other)
 
-    def __truediv__(self, other: Union[Real, "Histogram1D"]) -> "Histogram1D":
+    def __truediv__(self, other: Union[Real, ArrayLike, "Histogram1D"]) -> "Histogram1D":
         """Perform division between a histogram and either a scalar or another histogram."""
         instance = self._operate('div', other)
         # Ensure that bin content is treated as weighted after division
         instance._bin_content = instance._bin_content.astype(float)
         return instance
 
-    def __itruediv__(self, other: Union[Real, "Histogram1D"]) -> "Histogram1D":
+    def __itruediv__(self, other: Union[Real, ArrayLike, "Histogram1D"]) -> "Histogram1D":
         """Perform in-place division between a histogram and either a scalar or another histogram."""
         return self._ioperate('div', other)
 
-    def __mul__(self, other: Real) -> "Histogram1D":
+    def __mul__(self, other: Union[Real, ArrayLike]) -> "Histogram1D":
         """Perform multiplication of a histogram by a scalar."""
         return self._operate('scale', other)
 
-    def __imul__(self, other: Real) -> "Histogram1D":
+    def __imul__(self, other: Union[Real, ArrayLike]) -> "Histogram1D":
         """Perform in-place multiplication of a histogram by a scalar."""
         return self._ioperate('scale', other)
 
-    def __rmul__(self, other: Real) -> "Histogram1D":
+    def __rmul__(self, other: Union[Real, ArrayLike]) -> "Histogram1D":
         """Perform right multiplication of a histogram by a scalar."""
         return self._operate('scale', other)
 
@@ -148,18 +148,30 @@ class Histogram1D:
             return BinErrorMode.POISSON
         return BinErrorMode.SUMW2
 
-    def _scale(self, val: Real) -> Tuple[np.ndarray, BinErrorType]:
-        """Scale the histogram bin content and errors by a scalar value."""
-        if not isinstance(val, Real):
-            raise ValueError(f'value to scale the histogram must be a real number')
+    def _scale(self, val: Union[Real, ArrayLike]) -> Tuple[np.ndarray, BinErrorType]:
+        """
+        Scale the histogram bin content and errors by a scalar value or by an array of
+        values with size matching the number of bins.
+        """
+        val = np.asarray(val)
         is_weighted = self.is_weighted()
-        # Preserve the dtype of bin content if possible
-        if (not is_weighted) and is_integer(val):
-            val = int(val)
-            if val < 0:
-                stdout.warning('Scaling unweighted histogram by a negative value will make it weighted'
+        if (not is_weighted) and all_integers(val):
+            val = val.astype(int)
+            if not np.all(val >= 0.):
+                stdout.warning('scaling unweighted histogram by negative value(s) will make it weighted'
                                ' and force usage of sumw2 errors')
-                val = float(val)
+                val = val.astype(float)
+        else:
+            val = val.astype(float)
+        if val.ndim == 0:
+            val = val[()]
+        elif val.ndim == 1:
+            if val.size != self.nbins:
+                raise ValueError(f'size of array ({val.size}) does not match number '
+                                 f'of bins ({self.nbins}) of histogram')
+        else:
+            raise ValueError(f'cannot scale a histogram with a value of dimension {val.ndim}')
+        
         bin_content = self._bin_content * val
 
         if self._bin_errors is None:
@@ -209,9 +221,9 @@ class Histogram1D:
         """Subtract another histogram from the current histogram."""
         return self._add(other, neg=True)
 
-    def _div(self, other: Any) -> Tuple[np.ndarray, BinErrorType]:
+    def _div(self, other: Any) -> Tuple[np.ndarray, ArrayLike, BinErrorType]:
         """Divide the current histogram by either a scalar or another histogram."""
-        if isinstance(other, Real):
+        if not isinstance(other, Histogram1D):
             scale = 1. / other
             return self._scale(scale)
         self._validate_other(other)
@@ -400,10 +412,96 @@ class Histogram1D:
         """Returns the current error mode."""
         return self._error_mode
 
+    @classmethod
+    def create(cls, x:np.ndarray, weights:Optional[np.ndarray]=None,
+               bins:Union[int, Sequence]=10,
+               bin_range:Optional[ArrayLike]=None,
+               underflow:bool=False,
+               overflow:bool=False,
+               divide_bin_width:bool=False,
+               normalize:bool=True,
+               clip_weight:bool=False,
+               evaluate_error:bool=False,
+               error_mode:Union[BinErrorMode, str]="auto",
+               **kwargs):
+        """
+            Create histogram from unbinned data.
+            
+            Arguments:
+            -------------------------------------------------------------------------------
+            x: ndarray
+                Input data array from which the histogram is computed.
+            weights: (optional) ndarray
+                Array of weights with same shape as input data. If not given, the
+                input data is assumed to have unit weights.
+            bins: (optional) int or sequence of scalars, default = 10
+                If integer, it defines the number of equal-width bins in the
+                given range.
+                If sequence, it defines a monotonically increasing array of bin edges,
+                including the rightmost edge.
+           bin_range: (optional) sequence of the form (float, float)
+               The lower and upper range of the bins.  If not provided, range is simply 
+               ``(x.min(), x.max())``.  Values outside the range are ignored.
+           underflow: bool, default = False
+               Include undeflow data in the first bin.
+           overflow: bool, default = False
+               Include overflow data in the last bin.
+           divide_bin_width: bool, default = False
+               Divide each bin by the bin width.           
+           normalize: bool, default = True
+               Normalize the sum of weights to one. Weights outside the bin range will
+               not be counted if ``clip_weight`` is set to false, so the sum of bin
+               content could be less than one.
+           clip_weight: bool, default = False
+               Ignore data outside given range when evaluating total weight
+               used in normalization.
+           evaluate_error: bool, default = True
+               Evaluate the error of the bin contents using the given error option.
+           error_mode: BinErrorMode or str, default = "auto"
+               How to evaluate bin errors. If "sumw2", symmetric errors from the Wald
+               approximation is used (square root of sum of squares of weights). If
+               "poisson", asymmetric errors from Poisson interval at one sigma is
+               used. If "auto", it will use sumw2 error if data has unit weights,
+               else Poisson error will be used.
+        """
+        bin_content, bin_edges, bin_errors = histogram(x=x,
+                                                       weights=weights,
+                                                       bins=bins,
+                                                       bin_range=bin_range,
+                                                       underflow=underflow,
+                                                       overflow=overflow,
+                                                       divide_bin_width=divide_bin_width,
+                                                       normalize=normalize,
+                                                       clip_weight=clip_weight,
+                                                       evaluate_error=evaluate_error,
+                                                       error_mode=error_mode)
+        instance = cls(bin_content=bin_content,
+                       bin_edges=bin_edges,
+                       bin_errors=bin_errors,
+                       error_mode=error_mode)
+        return instance
+
     def is_weighted(self) -> bool:
         """Check if the histogram is weighted (i.e., non-integer bin content)."""
         return self._bin_content.dtype != 'int64'
 
-    def scale(self, val: Real) -> None:
+    def scale(self, val: Union[Real, ArrayLike], inplace: bool = False) -> "Histogram1D":
         """Scale the histogram by a scalar value."""
-        self._ioperate('scale', val)
+        if inplace:
+            return self._ioperate('scale', val)
+        return self._operate('scale', val)
+
+    def sum(self) -> float:
+        return self._bin_content.sum()
+
+    def integral(self) -> float:
+        return (self.bin_widths * self._bin_content).sum()
+
+    def normalize(self, density: bool = False, inplace: bool = False) -> "Histogram1D":
+        norm_factor = self.sum()
+        if density:
+            norm_factor *= self.bin_widths
+        if inplace:
+            return self._ioperate('div', norm_factor)
+        return self._operate('div', norm_factor)
+        

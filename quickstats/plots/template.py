@@ -1,5 +1,6 @@
-from typing import Optional, Union, Dict, List, Tuple
+from typing import Optional, Union, Dict, List, Tuple, Sequence, Any
 import re
+from itertools import repeat
 from contextlib import contextmanager
 
 import numpy as np
@@ -15,7 +16,8 @@ from matplotlib.ticker import (MultipleLocator, FormatStrFormatter,
                                Locator, Formatter, AutoLocator,
                                LogFormatter, LogFormatterSciNotation,
                                MaxNLocator)
-from matplotlib.legend_handler import (HandlerLine2D,
+from matplotlib.legend_handler import (HandlerTuple,
+                                       HandlerLine2D,
                                        HandlerLineCollection,
                                        HandlerPathCollection)
 from quickstats.utils.common_utils import combine_dict
@@ -119,16 +121,6 @@ TEMPLATE_STYLES = {
             'x_axis_styles': {},
             'y_axis_styles': {}
         },
-        'cbar_axis': {
-            'labelsize': 20,
-            'y_axis_styles': {
-                'labelleft': False,
-                'labelright': True,
-                'left': False,
-                'right': True,
-                'direction': 'out'
-            }
-        },
         'xtick':{
             'format': 'numeric',
             'locator': 'auto',
@@ -152,10 +144,6 @@ TEMPLATE_STYLES = {
             'fontsize': 22,
             'loc' : 'top',
             'labelpad': 10
-        },
-        'cbarlabel': {
-            'fontsize': 22,
-            'labelpad': 0
         },
         'title':{
             'fontsize': 20,
@@ -208,6 +196,30 @@ TEMPLATE_STYLES = {
         'contourf':{
             'alpha': 0.5,
             'zorder': 0
+        },
+        'colorbar_axis': {
+            'labelsize': 20,
+            'y_axis_styles': {
+                'labelleft': False,
+                'labelright': True,
+                'left': False,
+                'right': True,
+                'direction': 'out'
+            }
+        },
+        'colorbar_label': {
+            'fontsize': 22,
+            'labelpad': 0
+        },
+        'clabel': {
+            'inline': True,
+            'fontsize': 10            
+        },
+        'line': {
+        },
+        'line_collection': {
+        },
+        'comp.hist': {
         }
     }
 }
@@ -507,7 +519,7 @@ def centralize_axis(ax: Axes, which: str = 'y', ref_value: float = 0, padding: f
     >>> centralize_axis(ax, which='y', ref_value=3)
     """
     if which not in {'x', 'y'}:
-        raise ValueError('Axis to centralize must be either "x" or "y"')
+        raise ValueError('axis to centralize must be either "x" or "y"')
     
     if which == 'x':
         get_scale = ax.get_xscale
@@ -519,11 +531,11 @@ def centralize_axis(ax: Axes, which: str = 'y', ref_value: float = 0, padding: f
         set_lim = ax.set_ylim
         
     if get_scale() == 'log':
-        raise ValueError('Cannot centralize on a logarithmic axis')
+        raise ValueError('cannot centralize on a logarithmic axis')
     
     lim = get_lim()
     delta = max(abs(ref_value - lim[0]), abs(lim[1] - ref_value))
-    pad = (lim[1] - lim[0]) * padding
+    pad = (lim[1] - lim[0]) * padding if padding else 0.
     new_lim = (ref_value - delta - pad, ref_value + delta + pad)
     set_lim(*new_lim)
 
@@ -876,7 +888,11 @@ def is_edgy_polygon(handle):
 
     return True
 
-def resolve_handle_label(handle):
+def resolve_handle_label(handle, raw: bool = False):
+    if raw:
+        if hasattr(handle, 'get_label'):
+            return handle, handle.get_label()
+        return handle, '_nolegend_'
     if isinstance(handle, Container):
         label = handle.get_label()
         if label.startswith('_'):
@@ -907,6 +923,7 @@ def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=Tru
                     line2d_styles = combine_dict(line2d_styles)
                     subhandle = Line2D([], [], color=subhandle.get_edgecolor(),
                                        linestyle=subhandle.get_linestyle(),
+                                       label=subhandle.get_label(),
                                        **line2d_styles)
             new_subhandles.append(subhandle)
             if fill_border and isinstance(subhandle, PolyCollection):
@@ -920,3 +937,137 @@ def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=Tru
             new_subhandles = tuple(new_subhandles)
         new_handles.append(new_subhandles)
     return new_handles
+
+
+def isolate_contour_styles(styles: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """
+    Converts keyword arguments for contour or contourf to a list of 
+    styles for each contour level, ensuring that styles are consistently applied
+    across different levels.
+
+    Parameters
+    ----------
+    styles : dict
+        Dictionary of keyword arguments passed to contour or contourf. Keys can include
+        'linestyles', 'linewidths', 'colors', and 'alpha', each of which can be a single value 
+        or a sequence of values.
+
+    Returns
+    -------
+    list of dict
+        A list of dictionaries, each corresponding to the styles for one contour level. If
+        all styles are single values, the same dictionary is repeated for each contour level.
+        If sequences are passed for any styles, the function ensures that the lengths of 
+        those sequences are consistent.
+
+    Raises
+    ------
+    ValueError
+        If the lengths of the sequences for different styles are inconsistent.
+    """
+    # Map input style names to matplotlib properties
+    style_key_map = {
+        'linestyles': 'linestyle',
+        'linewidths': 'linewidth',
+        'colors': 'color',
+        'alpha': 'alpha'
+    }
+
+    # Extract relevant styles from the input dictionary
+    relevant_styles = {
+        new_name: styles[old_name] for old_name, new_name in style_key_map.items() if old_name in styles
+    }
+
+    # Determine the size (length) of each style property
+    sizes = []
+    for style in relevant_styles.values():
+        if isinstance(style, Sequence) and not isinstance(style, str):
+            sizes.append(len(style))
+        else:
+            sizes.append(1)
+
+    # Handle case where there are no styles provided
+    if not sizes:
+        return repeat({})
+
+    # Check for consistent sizes (if multiple sequences are provided)
+    unique_sizes = np.unique([size for size in sizes if size != 1])
+    if len(unique_sizes) > 1:
+        raise ValueError("Contour styles have inconsistent sizes.")
+    
+    # Get the maximum size (this will determine the number of contour levels)
+    max_size = np.max(sizes)
+
+    # If all styles are scalar, repeat the same dictionary
+    if max_size == 1:
+        return repeat(relevant_styles)
+
+    # Create a list of dictionaries, each corresponding to a contour level
+    list_styles = []
+    for i in range(max_size):
+        level_styles = {
+            key: value if sizes[j] == 1 else value[i]
+            for j, (key, value) in enumerate(relevant_styles.items())
+        }
+        list_styles.append(level_styles)
+
+    return list_styles
+
+def get_axis_limits(ax, xmin: Optional[float] = None, xmax: Optional[float] = None,
+                    ymin: Optional[float] = None, ymax: Optional[float] = None,
+                    ypadlo: Optional[float] = None, ypadhi: Optional[float] = None,
+                    ypad: Optional[float] = None):
+    
+    xlim = list(ax.get_xlim())
+    ylim = list(ax.get_ylim())
+
+    # Update x-limits if provided
+    if xmin is not None:
+        xlim[0] = xmin
+    if xmax is not None:
+        xlim[1] = xmax
+
+    # Check conflicting padding values
+    if (ypad is not None) and (ypadhi is not None):
+        raise ValueError(f'Cannot set both `ypad` and `ypadhi`.')
+
+    # If ypad is set, use it for upper padding
+    if ypad is not None:
+        ypadhi = ypad
+
+    # Determine the lower and upper paddings
+    if (ypadhi is not None) or (ypadlo is not None):
+        
+        ypads = (ypadlo or 0, ypadhi or 0)
+    
+        if not (0 <= ypads[0] <= 1):
+            raise ValueError('`ypadlo` must be between 0 and 1.')
+        if not (0 <= ypads[1] <= 1):
+            raise ValueError('`ypadhi` must be between 0 and 1.')
+
+        # Logarithmic scale adjustment
+        if ax.get_yaxis().get_scale() == "log":
+            if ylim[0] <= 0:
+                raise ValueError("ymin must be positive in a logscale plot")
+            new_ymin = ylim[1] / (ylim[1] / ylim[0]) ** (1 + ypads[0])
+            new_ymax = ylim[0] * (ylim[1] / ylim[0]) ** (1 + ypads[1])
+        else:
+            # Linear scale adjustment
+            range_y = ylim[1] - ylim[0]
+            new_ymin = ylim[0] - range_y * ypads[0] / (1 - ypads[0] - ypads[1])
+            new_ymax = ylim[1] + range_y * ypads[1] / (1 - ypads[0] - ypads[1])
+
+        # Apply padding only if the corresponding value is set
+        if ypads[0]:
+            ylim[0] = new_ymin
+        if ypads[1]:
+            ylim[1] = new_ymax
+
+    # Override y-limits if explicitly provided
+    if ymin is not None:
+        ylim[0] = ymin
+    if ymax is not None:
+        ylim[1] = ymax
+
+    # Return the calculated xlim and ylim values
+    return xlim, ylim

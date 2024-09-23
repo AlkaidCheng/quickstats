@@ -204,7 +204,7 @@ class UpperLimit2DPlot(AbstractPlot):
         if (yerrlo is not None) and (yerrhi is not None):
             fill_handle = ax.fill_between(x, yerrlo, yerrhi, label=label, **fill_styles)
             handles = (fill_handle, line_handle[0])
-        self.update_legend_handles({'curve': handles}, idx=0)
+        self.update_legend_handles({'curve': handles})
         
     def draw_highlight(self, ax, option):
         styles = option['styles']
@@ -212,7 +212,7 @@ class UpperLimit2DPlot(AbstractPlot):
             styles = self.config['highlight_styles']
         x, y, label = option['x'], option['y'], option['label']
         handle = ax.plot(x, y, label=label, **styles)
-        self.update_legend_handles({'highlight': handle[0]}, idx=0)
+        self.update_legend_handles({'highlight': handle[0]})
         
     def draw_single_data(self, ax, data:pd.DataFrame,
                          column:Optional[str]=None,
@@ -226,7 +226,7 @@ class UpperLimit2DPlot(AbstractPlot):
                          sigma_band_hatch:Optional[str]=None,
                          draw_errorband:bool=True,
                          config:Optional[Dict]=None,
-                         idx:int=0):
+                         domain:Optional[str]=None):
         if config is None:
             config = self.config
         else:
@@ -292,7 +292,7 @@ class UpperLimit2DPlot(AbstractPlot):
                                       **config["expected_plot_styles"])
             handles_map['expected'] = handle_expected[0]
 
-        self.update_legend_handles(handles_map, idx=idx)
+        self.update_legend_handles(handles_map, domain=domain)
         
     def add_data(self, data:pd.DataFrame, color_pallete:Optional[Dict]=None,
                  labels:Optional[Dict]=None, draw_expected:bool=True,
@@ -384,6 +384,7 @@ class UpperLimit2DPlot(AbstractPlot):
                 alpha = 1.
             for idx, config in enumerate(self.additional_data):
                 data_i = config["data"].copy().sort_index()
+                domain = f'extra_data_{idx + 1}'
                 self.draw_single_data(ax, data_i, column=column,
                                       logx=logx, logy=logy,
                                       scale_theory=scale_theory,
@@ -393,7 +394,7 @@ class UpperLimit2DPlot(AbstractPlot):
                                       labels=config["labels"],
                                       sigma_band_hatch=sigma_band_hatch,
                                       draw_errorband=config["draw_errorband"],
-                                      idx=idx + 1,
+                                      domain=domain,
                                       config=config["config"])
             if draw_hatch:
                 sigma_band_hatch = self.config['primary_hatch']
@@ -413,8 +414,7 @@ class UpperLimit2DPlot(AbstractPlot):
                               color_pallete=self.color_pallete,
                               labels=self.labels,
                               sigma_band_hatch=sigma_band_hatch,
-                              draw_errorband=draw_errorband,
-                              idx=0)
+                              draw_errorband=draw_errorband)
         
         if draw_theory_curve and (self.theory_func is not None) and (self.curve_data is None):
             x = self.data.index.values
@@ -437,16 +437,17 @@ class UpperLimit2DPlot(AbstractPlot):
         if xlim is not None:
             ax.set_xlim(*xlim)
 
+        legend_domains = self.get_legend_domains()
+        
         # border for the legend
         border_leg = patches.Rectangle((0, 0), 1, 1, facecolor = 'none', edgecolor = 'black', linewidth = 1)
-        for legend_data in self.legend_data_ext.values():
-            for sigma in ['1sigma', '2sigma']:
-                if sigma in legend_data:
-                    legend_data[sigma]['handle'] = (legend_data[sigma]['handle'], border_leg)        
         
+        for domain in legend_domains:
+            self.add_legend_decoration(border_leg, ['1sigma', '2sigma'], domain=domain)
+
         if self.curve_data is not None:
-            if isinstance(self.legend_data_ext[0]['curve']['handle'], tuple):
-                self.legend_data_ext[0]['curve']['handle'] = (*self.legend_data_ext[0]['curve']['handle'], border_leg)
+            if isinstance(self.get_handle('curve'), tuple):
+                self.add_legend_decoration(border_leg, ['curve'])
         
         if draw_interval or draw_length:
             self.draw_constraint(ax, self.data, xlabel=xlabel,
@@ -456,8 +457,6 @@ class UpperLimit2DPlot(AbstractPlot):
                                  draw_interval=draw_interval,
                                  draw_length=draw_length)
 
-        indices = sorted(self.legend_data_ext.keys())
-        handles, labels = self.get_legend_handles_labels(idx=indices)
-        self.draw_legend(ax, handles, labels)
+        self.draw_legend(ax, domains=legend_domains)
 
         return ax

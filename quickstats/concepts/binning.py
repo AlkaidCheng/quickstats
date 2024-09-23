@@ -56,6 +56,43 @@ class Binning:
             self._bin_edges = np.linspace(bin_low, bin_high, bins + 1)
         else:
             raise ValueError('Invalid value for `bins`. It must be either an array representing the bin edges or a number representing the number of bins.')
+
+    def __copy__(self):
+        """
+        Create a copy of the current Binning instance with the same bin edges.
+
+        Returns
+        -------
+        Binning
+            A new Binning instance with the same bin edges as the current instance.
+        """
+        # Create a new instance of Binning using the current instance's bin edges
+        new_instance = self.__class__(self._bin_edges.copy())
+        return new_instance    
+
+    def __eq__(self, other: object) -> bool:
+        """
+        Check if two Binning instances are equal by comparing bin edges.
+
+        Parameters
+        ----------
+        other : object
+            Another Binning instance to compare against.
+
+        Returns
+        -------
+        bool
+            True if bin edges have the same shape and are element-wise equal within a tolerance.
+        """
+        if not isinstance(other, Binning):
+            return NotImplemented
+        
+        # Check if the shapes of the bin edges are the same
+        if self.bin_edges.shape != other.bin_edges.shape:
+            return False
+        
+        # Check if the values in the bin edges are close
+        return np.allclose(self.bin_edges, other.bin_edges)    
             
     @property
     def bin_edges(self) -> np.ndarray:
@@ -67,7 +104,7 @@ class Binning:
         np.ndarray
             The edges of the bins.
         """
-        return self._bin_edges
+        return self._bin_edges.copy()
 
     @property
     def bin_centers(self) -> np.ndarray:
@@ -117,6 +154,7 @@ class Binning:
         """
         return (self.bin_edges[0], self.bin_edges[-1])
 
+    @property
     def is_uniform(self) -> bool:
         """
         Check if binning is uniform.

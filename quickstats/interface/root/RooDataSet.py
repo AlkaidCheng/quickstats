@@ -47,7 +47,7 @@ class RooDataSet(AbstractObject):
         else:
             self.ghost_weight = ghost_weight            
         self.bin_precision = 8
-        self.error_option = 'poisson'
+        self.error_mode = 'poisson'
         self.parse(dataset, remove_ghost=remove_ghost)
         
     def parse(self, dataset:"ROOT.RooDataSet", remove_ghost:bool=False):
@@ -769,7 +769,7 @@ class RooDataSet(AbstractObject):
                                                       include_error=False,
                                                       remove_ghost=remove_ghost)
         if include_error:
-            bin_error, _ = self.get_weight_error(distribution['y'], error_option='sumw2')
+            bin_error, _ = self.get_weight_error(distribution['y'], error_mode='sumw2')
         else:
             bin_error = None
         from quickstats.interface.root import TH1
@@ -837,7 +837,7 @@ class RooDataSet(AbstractObject):
         if include_error:
             # it will not be accurate for already binned dataset since the sumw2
             # information is not stored in RooDataset
-            yerrlo, yerrhi = self.get_weight_error(y, self.error_option)
+            yerrlo, yerrhi = self.get_weight_error(y, self.error_mode)
         else:
             yerrlo, yerrhi = None, None
             
@@ -924,15 +924,14 @@ class RooDataSet(AbstractObject):
         return distributions
     
     @semistaticmethod
-    def get_weight_error(self, weight:np.ndarray, error_option:str='sumw2'):
-        if error_option == "poisson":
-            weight_error = poisson_interval(weight)
-            return weight_error['lo'], weight_error['hi']
-        elif error_option == "sumw2":
+    def get_weight_error(self, weight:np.ndarray, error_mode:str='sumw2'):
+        if error_mode == "poisson":
+            return poisson_interval(weight)
+        elif error_mode == "sumw2":
             weight_error = np.sqrt(weight)
             return weight_error, weight_error
         else:
-            raise RuntimeError(f'unknown error option: {self.error_option}')
+            raise RuntimeError(f'Unknown error mode: {error_mode}')
     
     def new(self) -> "ROOT.RooDataSet":
         ROOT = cached_import("ROOT")

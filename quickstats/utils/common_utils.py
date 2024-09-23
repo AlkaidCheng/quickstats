@@ -1,4 +1,3 @@
-from typing import Optional, Union, Dict, List, Tuple, Callable, Any
 import os
 import sys
 import copy
@@ -11,6 +10,13 @@ import datetime
 import functools
 import collections.abc
 from collections import Counter
+from typing import Optional, Union, Dict, List, Tuple, Callable, Any
+try:
+    # For Python 3.9 and later
+    from collections.abc import Iterable
+except ImportError:
+    # For Python 3.8 and earlier
+    from typing import Iterable
 
 import numpy as np
 
@@ -32,26 +38,66 @@ def timely_info(green_text, normal_text, adjust=40):
 def get_cpu_count():
     return os.cpu_count()
 
-def parallel_run(func, *iterables, max_workers):
-    from concurrent.futures  import ProcessPoolExecutor
-    with ProcessPoolExecutor(max_workers) as executor:
-        results = []
-        for result in executor.map(func, *iterables):
-            results.append(result)
-    return results
+def execute_multi_tasks(
+    func: Callable[..., Any], 
+    *iterables: Iterable[Any],
+    parallel: int, 
+    executor: str = 'process'
+) -> Any:
+    """
+    Execute tasks in parallel using the specified executor.
 
-def execute_multi_tasks(func, *iterables, parallel):
+    Parameters
+    ----------
+    func : Callable[..., Any]
+        The function to be executed for each task. It should accept arguments corresponding to the elements
+        of the provided iterables.
+    *iterables : Iterable[Any]
+        One or more iterables that provide the arguments for `func`. The function is applied element-wise across these iterables.
+    parallel : int
+        The number of parallel tasks to run. If `parallel` is positive, it sets the number of parallel workers.
+        If `parallel` is negative, the number of workers will be set to the number of CPUs on the system (`os.cpu_count()`).
+        If `parallel` is `0`, tasks are run sequentially, i.e., no parallel workers are used.
+    executor : str, optional
+        The type of executor to use, either 'process' or 'thread'. The default is 'process', which uses multiprocessing.
+        If 'thread' is specified, threading will be used instead.
+
+    Returns
+    -------
+    Any
+        The result of applying `func` in parallel (or sequentially) to the provided iterables. The return type depends on the implementation.
+
+    Examples
+    --------
+    >>> def add(a, b):
+    ...     return a + b
+    >>> result = execute_multi_tasks(add, [1, 2, 3], [4, 5, 6], parallel=2)
+    >>> print(result)
+    [5, 7, 9]
+    """
+
     if parallel == 0:
-        result = []
-        for args in zip(*iterables):
-            result.append(func(*args))
+        # Run tasks sequentially
+        result = [func(*args) for args in zip(*iterables)]
         return result
     else:
-        if parallel == -1:
-            max_workers = get_cpu_count()
+        # Determine the number of workers
+        if parallel < 0:
+            parallel = get_cpu_count()
+
+        # Select the appropriate executor (process or thread)
+        if executor == 'process':
+            from concurrent.futures import ProcessPoolExecutor as Executor
+        elif executor == 'thread':
+            from concurrent.futures import ThreadPoolExecutor as Executor
         else:
-            max_workers = parallel
-        return parallel_run(func, *iterables, max_workers=max_workers)
+            raise ValueError(f'Invalid executor: {executor} (choose between "process" and "thread")')
+
+        # Run tasks in parallel using the chosen executor
+        with Executor(max_workers=parallel) as exec:
+            results = list(exec.map(func, *iterables))
+        
+        return results
 
 def stdout_print(msg):
     sys.__stdout__.write(msg + '\n')
@@ -273,23 +319,71 @@ def set_scripts_path(scripts_path, undo=False):
         sys.path.insert(0, scripts_path)
         os.environ["PYTHONPATH"] = scripts_path + ":" + os.environ.get("PYTHONPATH", "")
         
-def is_valid_file(filename:str):
+def is_valid_file(filename: Optional[str]) -> bool:
+    """
+    Check if a given file is valid based on the following criteria:
+    
+    1. The filename is not empty or None.
+    2. The file exists at the specified path.
+    3. In case of a ROOT file (with ".root" extension), check if the file is corrupt.
+    4. For non-ROOT files, check if the file is a regular file and is not empty.
+    
+    Parameters:
+    ----------
+    filename : Optional[str]
+        The path to the file to validate.
+    
+    Returns:
+    -------
+    bool
+        True if the file is valid based on the criteria above, False otherwise.
+    """
     if not filename:
         return False
+    
     if not os.path.exists(filename):
         return False
-    ext = os.path.splitext(filename)[-1]
+    
+    ext = os.path.splitext(filename)[-1].lower()  # Lowercase the extension to handle case insensitivity
+    
     if ext == ".root":
-        from quickstats.utils.root_utils import is_corrupt
-        return not is_corrupt(filename)
-    return (os.path.isfile(filename)) and (os.path.getsize(filename) > 0)
+        try:
+            from quickstats.utils.root_utils import is_corrupt
+            return not is_corrupt(filename)
+        except ImportError:
+            # Handle the case where the is_corrupt function or module cannot be imported
+            raise ImportError("Could not import is_corrupt from quickstats.utils.root_utils")
+    
+    # Check if the file is a regular file and has a non-zero size
+    return os.path.isfile(filename) and os.path.getsize(filename) > 0
 
-def remove_list_duplicates(seq:List, keep_order:bool=True):
+def remove_list_duplicates(seq: List[Any], keep_order: bool = True) -> List[Any]:
+    """
+    Remove duplicates from a list while optionally preserving the order of elements.
+    
+    Parameters:
+    ----------
+    seq : List[Any]
+        The list from which to remove duplicates.
+    keep_order : bool, optional
+        If True (default), the order of elements in the original list is preserved.
+        If False, the order is not preserved, which may result in a faster operation.
+    
+    Returns:
+    -------
+    List[Any]
+        A new list with duplicates removed.
+        If keep_order is True, the original order of elements is preserved.
+        If keep_order is False, the order is not guaranteed.
+    """
+    # taken from https://stackoverflow.com/questions/480214/how-do-i-remove-duplicates-from-a-list-while-preserving-order
     if keep_order:
         seen = set()
         seen_add = seen.add
+        # List comprehension to filter out duplicates while preserving order
         return [x for x in seq if not (x in seen or seen_add(x))]
     else:
+        # Convert to a set to remove duplicates, then back to a list
         return list(set(seq))
     
 def format_delimiter_enclosed_text(text:str, delimiter:str, width:int=10, indent_str:str="\t",

@@ -287,20 +287,20 @@ def export_hist_data(data:"ROOT.RooDataSet",
     if bin_error:
         # use SumW2 error if weighted, else use Poisson error
         if data.isWeighted():
-            bin_errors = {"lo": h_data.bin_error, "hi": h_data.bin_error}
+            errlo, errhi = h_data.bin_error, h_data.bin_error
         else:
             from quickstats.maths.statistics import poisson_interval
-            bin_errors = poisson_interval(h_data.bin_content)
+            errlo, errhi = poisson_interval(h_data.bin_content)
     else:
         size = len(h_data.bin_content)
-        bin_errors = {"lo": np.zeros(size), "hi": np.zeros(size)}
+        errlo, errhi = np.zeros(size), np.zeros(size)
 
     hist_data = {
         'data': {
             'x': h_data.bin_center,
             'y': h_data.bin_content,
-            'yerrlo': bin_errors['lo'],
-            'yerrhi': bin_errors['hi']
+            'yerrlo': errlo,
+            'yerrhi': errhi
         }
     }
     

@@ -15,16 +15,11 @@ from .abstract_object import AbstractObject
 from .decorators import semistaticmethod
 from .metaclasses import MergeAnnotationsMeta
 from .type_validation import get_type_validator, get_type_hint_str
+from .typing import NOTSET
 from quickstats.utils.string_utils import format_dict_to_string
 
 
 __all__ = ['ConfigComponent', 'ConfigScheme', 'ConfigFile', 'ConfigurableObject', 'ConfigUnit']
-
-
-class MISSING_TYPE:
-    pass
-
-MISSING = MISSING_TYPE()
 
 # The name of an attribute on the class where we store the ConfigScheme
 # objects.  Also used to check if a class is a ConfigurableObject class.
@@ -76,7 +71,7 @@ def _make_copy(obj: T) -> T:
         return type(obj)((_make_copy(k),
                           _make_copy(v))
                          for k, v in obj.items())
-    elif obj == MISSING:
+    elif obj == NOTSET:
         return obj
     raise ValueError(f'copying of object with type {type(obj)} is not allowed')
 
@@ -210,8 +205,8 @@ def is_valid_variable_name(name:str):
 
 class ConfigComponent:
     def __init__(self, dtype: Union[type, str], required: bool = False,
-                 default: Optional[Any] = MISSING,
-                 default_factory: Optional[Callable] = MISSING,
+                 default: Optional[Any] = NOTSET,
+                 default_factory: Optional[Callable] = NOTSET,
                  description: Optional[str] = None,
                  constraints: Optional[List['BaseConstraint']] = None,
                  name: Optional[str] = None,
@@ -220,15 +215,15 @@ class ConfigComponent:
         Args:
             dtype: The data type for the configuration component.
             required: Whether the configuration component is required.
-            default: The default value for the component, if not set to MISSING.
-            default_factory: A callable that returns the default value, if not set to MISSING.
+            default: The default value for the component, if not set to NOTSET.
+            default_factory: A callable that returns the default value, if not set to NOTSET.
             description: A human-readable description of the component.
             constraints: A list of constraints that the component's value must satisfy.
             name: Name of the component.
             pattern: Name pattern for component with undetermined name.
         """
         
-        if default is not MISSING and default_factory is not MISSING:
+        if default is not NOTSET and default_factory is not NOTSET:
             raise ValueError('Cannot specify both default and default_factory.')
             
         self.name = name
@@ -276,9 +271,9 @@ class ConfigComponent:
     
     @default.setter
     def default(self, value):
-        if value is not MISSING:
+        if value is not NOTSET:
             if is_mutable(value):
-                raise ValueError(f'mutable default {type(value)}is not allowed: use default_factory instead')
+                raise ValueError(f'mutable default {type(value)} is not allowed: use default_factory instead')
             self._validator(value)
         self._default = value
             
@@ -288,19 +283,19 @@ class ConfigComponent:
     
     @default_factory.setter
     def default_factory(self, factory: Callable):
-        if factory is not MISSING:
+        if factory is not NOTSET:
             self._validator(factory())
         elif _is_configscheme_class(self.dtype):
             factory = self.dtype
         self._default_factory = factory
 
     def get_default(self) -> Any:
-        if self.default is not MISSING:
+        if self.default is not NOTSET:
             # NB: probably not necessary to make a copy
             return _make_copy(self.default)
-        if self.default_factory is not MISSING:
+        if self.default_factory is not NOTSET:
             return self.default_factory()
-        return MISSING
+        return NOTSET
 
     def type_check(self, value: Any) -> bool:
         return self._validator(value)
@@ -315,7 +310,7 @@ class ConfigComponent:
         else:
             name_str = f' "{self.name}"' if self.name else ""
         
-        if value is MISSING:
+        if value is NOTSET:
             if self.required:
                 raise ValueError(f'Missing value for the required config component{name_str}.')
             return None
@@ -329,7 +324,7 @@ class ConfigComponent:
             raise ValueError(f'Constraint check failed for the config component{name_str}. Required constraints: {constr_str}')
             
     def has_default(self) -> bool:
-        return self._default is not MISSING or self._default_factory is not MISSING
+        return self._default is not NOTSET or self._default_factory is not NOTSET
     
     def get_explain_text(self, indent_level: int = 0, indent_size: int = 4, line_break: int = 100,
                          with_default:bool=True, with_description:bool=True) -> str:
@@ -416,8 +411,8 @@ class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
             if key not in self.__dict__:
                 continue
             value = getattr(self, key)
-            if isinstance(value, MISSING_TYPE):
-                value = 'MISSING'
+            if isinstance(value, NOTSET_TYPE):
+                value = 'NOTSET'
             elif isinstance(value, str):
                 value = f'"{value}"'
             fields.append(f"{key}={value}")
@@ -506,7 +501,7 @@ class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
             if not hasattr(self, name):
                 raise RuntimeError(f'config component "{name}" not initialized')
             value = getattr(self, name)
-            if (value is MISSING) and (component.required):
+            if (value is NOTSET) and (component.required):
                 raise ValueError(f'missing required config component: {name}')
             if isinstance(value, ConfigScheme):
                 value.validate()
@@ -554,14 +549,14 @@ class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
         component.validate(ext_value)
         setattr(self, name, ext_value)
 
-    def get_value(self, name:str, default:Any=MISSING) -> Any:
+    def get_value(self, name:str, default:Any=NOTSET) -> Any:
         if not self.has_component(name):
-            if default is not MISSING:
+            if default is not NOTSET:
                 return default
             raise ValueError(f'config component "{name}" does not exist')
         return getattr(self, name)
 
-    def get(self, name:str, default:Any=MISSING) -> Any:
+    def get(self, name:str, default:Any=NOTSET) -> Any:
         return self.get_value(name, default=default)
 
     def keys(self):

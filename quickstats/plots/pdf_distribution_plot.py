@@ -535,7 +535,7 @@ class PdfDistributionPlot(AbstractPlot):
                         bin_range:Optional[Union[List, Tuple]]=None,
                         nbins:int=10, normalize:bool=True,
                         x_scale:Optional[float]=None,                        
-                        error_option:str="auto", **kwargs):
+                        error_mode:str="auto", **kwargs):
         from quickstats.maths.statistics import get_hist_data
         collective_data = {}
         for key, df in collective_df.items():
@@ -550,7 +550,7 @@ class PdfDistributionPlot(AbstractPlot):
                 weights = df[weight].values
             hist_data = get_hist_data(x, weights, normalize=normalize,
                                       bin_range=bin_range, bins=nbins,
-                                      error_option=error_option)
+                                      error_mode=error_mode)
             collective_data[key] = hist_data
         plotter = cls(collective_data, **kwargs)
         return plotter

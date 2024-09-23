@@ -1,4 +1,5 @@
 from typing import Optional, Union, Dict, List, Callable
+from collections.abc import Generator
 import os
 import re
 import copy
@@ -175,19 +176,20 @@ class ParamParser:
         return list(attribute_parser)
 
     @staticmethod
-    def parse_param_str(param_str:Optional[str]=None):
+    def parse_param_str(param_str: Optional[str] = None,
+                        unique: bool = False) -> Generator[dict, None, None]:
         if param_str is None:
-            return {}
-        param_points = []
+            return
+        seen = set() if unique else None  # Only use 'seen' set if uniqueness check is enabled
+    
         # components separated by ; are subject to independent conditions
         ind_components = split_str(param_str, sep=';', remove_empty=True)
-        all_combinations = []
+        
         for component in ind_components:
             param_values = {}
             param_expr_list = split_str(component, sep=',', remove_empty=True, use_paranthesis=True)
             for expr in param_expr_list:
                 tokens = split_str(expr, sep='=')
-                # floating poi
                 if len(tokens) == 1:
                     param_name = tokens[0]
                     if param_name in param_values:
@@ -203,17 +205,14 @@ class ParamParser:
                 if None in param_values[param_name]:
                     raise RuntimeError(f"the parameter {param_name} is being profiled and non-profiled at the same time "
                                        f"in the parameter expression: {param_str}")
-                # grouped expression
                 if values_expr.startswith('(') and values_expr.endswith(')'):
                     values_expr_list = split_str(values_expr[1:-1], sep=',')
                 else:
                     values_expr_list = [values_expr]
                 for expr in values_expr_list:
                     tokens = split_str(expr, sep='_')
-                    # fixed value
                     if len(tokens) == 1:
                         values = [float(tokens[0])]
-                    # scan across range
                     elif len(tokens) == 3:
                         poi_min = float(tokens[0])
                         poi_max = float(tokens[1])
@@ -222,21 +221,20 @@ class ParamParser:
                     else:
                         raise ValueError('invalid expression for parameterisation')
                     param_values[param_name] = np.concatenate([param_values[param_name], values])
+    
             param_names = list(param_values.keys())
-            # convert to numpy arrays
             combinations = [np.array(param_values[param_name]) for param_name in param_names]
-            # take care of rounding errors and negative zeros
             combinations = [(arr.round(decimals=8) + 0.0) if arr[0] is not None else arr for arr in combinations]
-            # take care of duplicate ploints
             combinations = [np.unique(arr) for arr in combinations]
-            combinations = itertools.product(*combinations)
-            all_combinations.extend(list(combinations))
-        import pandas as pd
-        all_combinations = pd.unique(all_combinations)
-        for combination in all_combinations:
-            param_point = {k:v for k,v in zip(param_names, combination)}
-            param_points.append(param_point)
-        return param_points
+            
+            for combination in itertools.product(*combinations):
+                param_point = tuple((k, v) for k, v in zip(param_names, combination))
+                if unique:
+                    if param_point not in seen:
+                        seen.add(param_point)
+                        yield {k: v for k, v in zip(param_names, combination)}
+                else:
+                    yield {k: v for k, v in zip(param_names, combination)}
     
     @staticmethod
     def val_encode_parameters(parameters:Dict):
@@ -287,10 +285,14 @@ class ParamParser:
                                                          exclude_expr, dict_keys="parameters")
         return selected_param_points
     
-    def get_internal_param_points(self, filter_expr:Optional[str]=None,
-                                  exclude_expr:Optional[str]=None):
-        param_points = self.parse_param_str(self.param_str)
-        selected_param_points = self.get_selected_points(param_points, filter_expr,
+    def get_internal_param_points(self,
+                                  filter_expr:Optional[str]=None,
+                                  exclude_expr:Optional[str]=None,
+                                  unique: bool = True):
+        param_points = self.parse_param_str(self.param_str, unique=unique)
+        param_points = list(param_points)
+        selected_param_points = self.get_selected_points(param_points,
+                                                         filter_expr,
                                                          exclude_expr)
         return selected_param_points
     
@@ -326,7 +328,7 @@ class ParamParser:
         return match_conditions
 
     @semistaticmethod
-    def get_selected_points(self, param_points:List,
+    def get_selected_points(self, param_points: List,
                             filter_expr:Optional[str]=None,
                             exclude_expr:Optional[str]=None,
                             dict_keys:Optional=None):
@@ -340,6 +342,7 @@ class ParamParser:
             if isinstance(dict_keys, list):
                 return dict(ChainMap(*[x[k] for k in dict_keys]))
             raise ValueError('invalid value for "dict_keys"')
+            
         selected_points = param_points
         if filter_expr is not None:
             selected_points = [point for point in selected_points \

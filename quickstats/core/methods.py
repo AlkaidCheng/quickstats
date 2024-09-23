@@ -207,6 +207,8 @@ def load_processor_methods():
         declare_expression(definition, name)
         
 def module_exist(name: str) -> bool:
+    if name == 'ROOT':
+        return is_root_installed()
     return importlib.util.find_spec(name) is not None
 
 def get_module_version(name:str) -> "quickstats.concepts.Version":

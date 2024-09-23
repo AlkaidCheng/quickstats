@@ -7,7 +7,7 @@ from .collective_data_plot import CollectiveDataPlot
 from .stat_plot_config import *
 from .hypotest_inverter_plot import HypoTestInverterPlot
 from .variable_distribution_plot import VariableDistributionPlot
-from .score_distribution_plot import score_distribution_plot, score_distribution_plot_2D, ScoreDistributionPlot
+from .score_distribution_plot import ScoreDistributionPlot
 from .test_statistic_distribution_plot import TestStatisticDistributionPlot
 from .general_1D_plot import General1DPlot
 from .two_axis_1D_plot import TwoAxis1DPlot
@@ -23,6 +23,8 @@ from .correlation_plot import CorrelationPlot
 from .sample_purity_plot import SamplePurityPlot
 from .bidirectional_bar_chart import BidirectionalBarChart
 from .two_panel_1D_plot import TwoPanel1DPlot
+from .tomography_plot import TomographyPlot
+from .bumphunt_1D_plot import BumpHunt1DPlot
 
 # Reference from https://github.com/beojan/atlas-mpl
 reload_styles()

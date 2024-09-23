@@ -144,7 +144,7 @@ class General1DPlot(AbstractPlot):
             for target in targets:
                 data = self.data_map[target]
                 styles = styles_map.get(target, None)
-                label = label_map.get(target, "")
+                label = label_map.get(target, target)
                 if draw_stats:
                     if target in self.stat_configs:
                         stat_configs = self.stat_configs[target]
@@ -172,11 +172,11 @@ class General1DPlot(AbstractPlot):
             self.update_legend_handles(handles)
         else:
             raise ValueError("invalid data format")
-            
-        self.legend_order = legend_order
-        self.draw_legend(ax)
         
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
+
+        self.legend_order = legend_order
+        self.draw_legend(ax)
         
         return ax

@@ -2,7 +2,8 @@ from typing import Any, List, Optional, Union
 
 from pydantic import Field, BaseModel, ConfigDict, model_validator
 
-from quickstats import check_type, FlexibleDumper, VerbosePrint
+from quickstats import VerbosePrint, check_type, FlexibleDumper, get_type_hint_str
+from quickstats.utils.string_utils import format_dict_to_string
 from .alias_generators import to_pascal
 
 __all__ = ['DefaultModel']
@@ -56,3 +57,35 @@ class DefaultModel(BaseModel):
 
     def configure_dumper(self, **kwargs) -> None:
         _dumper.configure(**kwargs)
+
+    @classmethod
+    def generate_help_text(cls, line_break: int = 100) -> str:
+        """
+        Generate help text for the class, displaying the class name and field info.
+        """
+        # Start with the class name
+        help_text = f"{cls.__name__}\n\n"
+
+        # Add information about each field
+        for field_name, field_info in cls.__fields__.items():
+            field_type = get_type_hint_str(field_info.annotation)
+            field_default = field_info.default if field_info.default is not None else "None"
+            field_description = field_info.description if field_info.description else "No description provided."
+    
+            attributes = {
+                'Type': field_type,
+                'Default': field_default,
+                'Description': field_description
+            }
+            attributes_text = format_dict_to_string(attributes, left_margin=4, line_break=line_break)
+            help_text += f'  {field_name}:\n'
+            help_text += f'{attributes_text}\n'
+
+        return help_text
+
+    @classmethod
+    def help(cls, line_break: int = 100) -> None:
+        """
+        Prints out the help message for the class.
+        """
+        print(cls.generate_help_text(line_break=line_break))

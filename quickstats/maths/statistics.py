@@ -6,9 +6,9 @@ import numpy as np
 from .numerics import array_issubset, safe_div
 from quickstats import DescriptiveEnum
 from quickstats import module_exist, cached_import
-from quickstats.core.typing import Numeric, ArrayLike
+from quickstats.core.typing import Numeric, Real, ArrayLike
 
-class BinErrorOption(DescriptiveEnum):
+class BinErrorMode(DescriptiveEnum):
     AUTO    = (0, "Determine bin error method from data weights")
     SUMW2   = (1, "Errors with Wald approximation: sqrt(sum of weight^2)")
     POISSON = (2, "Errors from Poisson interval at 68.3% (1 sigma)")
@@ -103,6 +103,38 @@ def calculate_chi2(data_obs, data_exp, error_obs=None, threshold:float=3, epsilo
     return result
 
 def sigma_to_confidence_level(nsigma: int) -> float:
+    """
+    Convert a number of standard deviations (sigma) to a confidence level.
+
+    This function computes the confidence level associated with a given number of 
+    standard deviations (sigma) assuming a normal (Gaussian) distribution. The 
+    confidence level is the cumulative probability within ±`nsigma` of the mean.
+
+    Parameters
+    ----------
+    nsigma : int
+        The number of standard deviations (sigma) to compute the confidence level for.
+
+    Returns
+    -------
+    float
+        The confidence level corresponding to the given number of sigmas. This will be 
+        a value between 0 and 1 representing the probability that a measurement falls 
+        within the interval defined by `nsigma` standard deviations.
+
+    Examples
+    --------
+    Convert 1-sigma to a confidence level:
+
+    >>> sigma_to_confidence_level(1)
+    0.6826894921370859
+
+    Convert 2-sigma to a confidence level:
+
+    >>> sigma_to_confidence_level(2)
+    0.9544997361036416
+
+    """
     if module_exist('scipy'):
         import scipy
         return scipy.special.erf(nsigma / np.sqrt(2.))
@@ -111,14 +143,55 @@ def sigma_to_confidence_level(nsigma: int) -> float:
 
 def poisson_interval(data: ArrayLike, nsigma: int = 1, offset: bool = True) -> ArrayLike:
     """
-        Calculate the Poisson error interval for binned data.
-        
-        Arguments:
-            data: np.ndarray
-                Array containing the event number in each bin.
-            nsigma: float
-                Number of sigma to use for the Poisson interval.
-    """    
+    Calculate the Poisson error interval for binned data.
+
+    Parameters
+    ----------
+    data : ArrayLike
+        Array containing the event number in each bin. Must contain non-negative integers.
+    nsigma : float, optional
+        Number of standard deviations (sigma) to use for the Poisson interval. 
+        The default is 1-sigma, corresponding to a 68.27% confidence level.
+    offset : bool, optional
+        If True, returns intervals centered around the data (i.e., adjusted by subtracting the 
+        data value from both the lower and upper bounds). If False, returns the direct Poisson 
+        interval without adjustment. Default is True.
+
+    Returns
+    -------
+    lower : ArrayLike
+        Array of the lower bounds of the Poisson confidence interval for each bin.
+    upper : ArrayLike
+        Array of the upper bounds of the Poisson confidence interval for each bin.
+
+    Examples
+    --------
+    Basic usage with default settings:
+    
+    >>> data = np.array([10, 20, 30])
+    >>> lower, upper = poisson_interval(data)
+    >>> lower
+    array([3.10869444, 4.43444798, 5.44652246])
+    >>> upper
+    array([4.26694976, 5.54651923, 6.53804637])
+
+    Specifying a different confidence level (2-sigma):
+
+    >>> lower, upper = poisson_interval(data, nsigma=2)
+    >>> lower
+    array([5.28076628, 7.9112049 , 9.92675366])
+    >>> upper
+    array([ 8.57711996, 11.12559528, 13.10339964])
+
+    Without offset:
+
+    >>> lower, upper = poisson_interval(data, offset=False)
+    >>> lower
+    array([ 6.89130556, 15.56555202, 24.55347754])
+    >>> upper
+    array([14.26694976, 25.54651923, 36.53804637])
+
+    """
     data = np.asarray(data)
     if module_exist('scipy'):
         data_ = (data + 0.5).astype(int)
@@ -127,36 +200,59 @@ def poisson_interval(data: ArrayLike, nsigma: int = 1, offset: bool = True) -> A
         alpha = (1 - beta)
         lower = scipy.stats.gamma.ppf(alpha / 2., data_)
         upper = scipy.stats.gamma.ppf(1. - alpha / 2., data_ + 1)
+        # treatment of Poisson interval for 0 event from https://root-forum.cern.ch/t/what-should-be-the-poisson-interval-of-0-event/60438
         lower[np.isnan(lower)] = 0
-        upper[np.isnan(lower)] = -np.log(1 - beta)
         if offset:
             lower = data - lower
             upper = upper - data
-        result = {
-            'lo': lower,
-            'hi': upper
-        }
-        return result
+        return lower, upper
     # lower = ROOT.Math.gamma_quantile(alpha / 2., data, 1.0)
     # upper = ROOT.Math.gamma_quantile_c(alpha / 2., data + 1, 1.0)
     from quickstats.interface.root import TH1
     return TH1.GetPoissonError(data, nsigma, offset)
 
-def get_counting_significance(s:float, b:float, sigma_b:float=0, leading_order:bool=False):
+def get_counting_significance(s: float, b: float, sigma_b: float = 0.0, leading_order: bool = False) -> float:
     """
-        Asimov approximation for the median significance in a counting experiment.
-        
-        Arguments:
-        -------------------------------------------------------------------------------
-            s: float
-                Expected number of signal events.
-            b: float
-                Expected number of background events.
-            sigma_b: float, default = 0
-                Background uncertainty. A zero value means the number of
-                background events is exactly known.
-            leading_order: bool, default=False
-                Whether to use leading order approximation.
+    Calculate the median significance for a counting experiment using the Asimov approximation.
+
+    This function computes the significance (Z-value) for a signal and background hypothesis in a counting 
+    experiment. The significance quantifies how strongly the observed signal (s) stands out from the background (b),
+    considering background uncertainties.
+
+    Parameters
+    ----------
+    s : float
+        Expected number of signal events.
+    b : float
+        Expected number of background events.
+    sigma_b : float, optional, default=0.0
+        Uncertainty in the number of background events. A value of 0 indicates that the background is 
+        known exactly.
+    leading_order : bool, optional, default=False
+        If True, use the leading-order approximation for significance.
+
+    Returns
+    -------
+    float
+        The median significance (Z-value) of the signal given the background and its uncertainty.
+
+    Examples
+    --------
+    Basic calculation with known background (no uncertainty):
+    
+    >>> get_counting_significance(s=10, b=20)
+    2.0803621046562695
+
+    Including background uncertainty:
+    
+    >>> get_counting_significance(s=10, b=20, sigma_b=5)
+    1.3329067287155736
+
+    Using leading-order approximation:
+    
+    >>> get_counting_significance(s=10, b=20, sigma_b=5, leading_order=True)
+    1.4907119849998598
+
     """
     if sigma_b == 0:
         if leading_order:
@@ -169,29 +265,60 @@ def get_counting_significance(s:float, b:float, sigma_b:float=0, leading_order:b
             return s / np.sqrt(b + sigma_b2)
         n = s + b
         b_plus_sigma2 = b + sigma_b2
-        first_term = n * np.log((n * b_plus_sigma2)/(b * b + n * sigma_b2))
-        second_term = b * b / sigma_b2 * np.log(1 + (sigma_b2 * s) / (b * b_plus_sigma2))
+        first_term = n * np.log((n * b_plus_sigma2) / (b * b + n * sigma_b2))
+        second_term = (b * b / sigma_b2) * np.log(1 + (sigma_b2 * s) / (b * b_plus_sigma2))
         return np.sqrt(2 * (first_term - second_term))
-    
-def get_combined_counting_significance(s:np.ndarray, b:np.ndarray,
-                                       sigma_b:Union[np.ndarray, float]=0,
-                                       leading_order:bool=False):
+
+
+def get_combined_counting_significance(s: np.ndarray, b: np.ndarray,
+                                       sigma_b: Union[np.ndarray, float] = 0,
+                                       leading_order: bool = False) -> float:
     """
-        Combined significance in multiple independent counting experiments.
-        
-        Arguments:
-        ----------------------------------------------------------------------------
-            s: np.ndarray of float
-                Array of expected number of signal events in each experiment.
-            b: np.ndarray of float
-                Array of expected number of background events in each experiment.
-            sigma_b: float / np.ndarray of float, default = 0
-                Array of background uncertainties in each experiment. A zero value
-                means the number of background events is exactly known.
-            leading_order: bool, default=False
-                Whether to use leading order approximation.
+    Calculate the combined significance for multiple independent counting experiments.
+
+    This function computes the combined median significance (Z-value) for a set of 
+    independent counting experiments, each with its own expected signal and background 
+    events, optionally considering background uncertainties.
+
+    Parameters
+    ----------
+    s : np.ndarray of float
+        Array of expected number of signal events for each experiment.
+    b : np.ndarray of float
+        Array of expected number of background events for each experiment.
+    sigma_b : Union[np.ndarray, float], optional, default=0
+        Array of background uncertainties for each experiment. If a single float is provided, 
+        it is assumed to apply to all experiments. A value of 0 means the background is known 
+        exactly.
+    leading_order : bool, optional, default=False
+        If True, use the leading-order approximation for the significance calculation.
+
+    Returns
+    -------
+    float
+        The combined significance (Z-value) for the set of independent experiments.
+
+    Examples
+    --------
+    Basic usage with known background (no uncertainty):
+
+    >>> s = np.array([5, 10, 15])
+    >>> b = np.array([10, 20, 30])
+    >>> get_combined_counting_significance(s, b)
+    3.60329286340558
+
+    Including background uncertainty:
+
+    >>> sigma_b = np.array([1, 2, 3])
+    >>> get_combined_counting_significance(s, b, sigma_b=sigma_b)
+    3.206386658407043
+
+    Using leading-order approximation:
+
+    >>> get_combined_counting_significance(s, b, sigma_b=sigma_b, leading_order=True)
+    3.4940842446376
     """
-    if sigma_b == 0:
+    if isinstance(sigma_b, Real) and (sigma_b == 0):
         if leading_order:
             Z2 = s * s / b
         else:
@@ -207,10 +334,12 @@ def get_combined_counting_significance(s:np.ndarray, b:np.ndarray,
             first_term = n * np.log((n * b_plus_sigma2)/(b * b + n * sigma_b2))
             second_term = b * b / sigma_b2 * np.log(1 + (sigma_b2 * s) / (b * b_plus_sigma2))
             Z2 = 2 * (first_term - second_term)
+    
     if Z2.ndim > 1:
         Z_combined = np.sqrt(np.sum(Z2, axis=Z2.ndim - 1))
     else:
         Z_combined = np.sqrt(np.sum(Z2))
+    
     return Z_combined
 
 def bin_edge_to_bin_center(bin_edges: np.ndarray) -> np.ndarray:
@@ -246,11 +375,57 @@ def min_max_to_range(min_val:Optional[float]=None, max_val:Optional[float]=None)
     if (min_val is not None) and (max_val is not None):
         return (min_val, max_val)
     raise ValueError("min and max values must be all None or all float")
-    
-def get_clipped_data(x:np.ndarray,
-                     bin_range:Optional[Sequence]=None,
-                     clip_lower:bool=True,
-                     clip_upper:bool=True):
+
+def get_clipped_data(x: np.ndarray,
+                     bin_range: Optional[Sequence] = None,
+                     clip_lower: bool = True,
+                     clip_upper: bool = True) -> np.ndarray:
+    """
+    Clip an array of data within a specified range.
+
+    This function clips the values in an array to a specified lower and/or upper bound. 
+    If no bounds are provided or if both `clip_lower` and `clip_upper` are set to False, 
+    the function returns the original array without modification.
+
+    Parameters
+    ----------
+    x : np.ndarray
+        The data to be clipped.
+    bin_range : Optional[Sequence], optional
+        A sequence (e.g., tuple or list) of two elements specifying the range `(min, max)` 
+        for clipping. If None, no clipping is applied. Default is None.
+    clip_lower : bool, optional, default=True
+        Whether to apply clipping at the lower bound. If False, the lower bound is not 
+        enforced even if `bin_range` is specified.
+    clip_upper : bool, optional, default=True
+        Whether to apply clipping at the upper bound. If False, the upper bound is not 
+        enforced even if `bin_range` is specified.
+
+    Returns
+    -------
+    np.ndarray
+        The clipped array, where values are constrained between the lower and upper bounds 
+        if specified and enabled. If no clipping is applied, the original array is returned.
+
+    Examples
+    --------
+    Basic usage with both lower and upper clipping:
+
+    >>> x = np.array([1, 5, 10, 15, 20])
+    >>> get_clipped_data(x, bin_range=(5, 15))
+    array([ 5,  5, 10, 15, 15])
+
+    Only apply upper clipping:
+
+    >>> get_clipped_data(x, bin_range=(5, 15), clip_lower=False)
+    array([ 1,  5, 10, 15, 15])
+
+    No clipping:
+
+    >>> get_clipped_data(x, bin_range=(5, 15), clip_lower=False, clip_upper=False)
+    array([ 1,  5, 10, 15, 20])
+
+    """
     if (bin_range is None) or ((clip_lower == False) and (clip_upper == False)):
         return np.array(x)
     xmin = bin_range[0] if clip_lower else None
@@ -340,7 +515,7 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
               normalize:bool=True,
               clip_weight:bool=False,
               evaluate_error:bool=False,
-              error_option:Union[BinErrorOption, str]="auto"):
+              error_mode:Union[BinErrorMode, str]="auto"):
     """
         Compute the histogram of a data array.
         
@@ -374,7 +549,7 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
            used in normalization.
        evaluate_error: bool, default = True
            Evaluate the error of the bin contents using the given error option.
-       error_option: BinErrorOption or str, default = "auto"
+       error_mode: BinErrorMode or str, default = "auto"
            How to evaluate bin errors. If "sumw2", symmetric errors from the Wald
            approximation is used (square root of sum of squares of weights). If
            "poisson", asymmetric errors from Poisson interval at one sigma is
@@ -392,7 +567,8 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
     """
     x = get_clipped_data(x, bin_range=bin_range, clip_lower=underflow,
                          clip_upper=overflow)
-    
+
+    unweighted = weights is None
     if weights is None:
         weights = np.ones(x.shape)
     else:
@@ -407,22 +583,25 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
             norm_factor = weights.sum()
     else:
         norm_factor = 1
-        
-    bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range, weights=weights)
+
+    # make sure bin_content has int type when no weights are given
+    if unweighted:
+        bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range)
+    else:
+        bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range, weights=weights)
     
     if divide_bin_width:
         bin_width = bin_edge_to_bin_width(bin_edges)
-        bin_content /= bin_width
+        norm_factor *= bin_width
     
     if evaluate_error:
-        error_option = BinErrorOption.parse(error_option)
-        if error_option == BinErrorOption.AUTO:
-            unit_weight = np.allclose(weights, np.ones(weights.shape))
-            error_option = BinErrorOption.POISSON if unit_weight else BinErrorOption.SUMW2
-        if error_option == BinErrorOption.POISSON:
-            pois_interval = poisson_interval(bin_content)
-            bin_errors =  (pois_interval["lo"], pois_interval["hi"])
-        elif error_option == BinErrorOption.SUMW2:
+        error_mode = BinErrorMode.parse(error_mode)
+        if error_mode == BinErrorMode.AUTO:
+            unweighted = unweighted or np.allclose(weights, np.ones(weights.shape))
+            error_mode = BinErrorMode.POISSON if unweighted else BinErrorMode.SUMW2
+        if error_mode == BinErrorMode.POISSON:
+            bin_errors =  poisson_interval(bin_content)
+        elif error_mode == BinErrorMode.SUMW2:
             bin_content_weight2, _ = np.histogram(x, bins=bins, range=bin_range, weights=weights**2)
             bin_errors = np.sqrt(bin_content_weight2)
         if norm_factor != 1:
@@ -449,7 +628,7 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
                 normalize:bool=True,
                 clip_weight:bool=False,
                 evaluate_error:bool=False,
-                error_option:Union[BinErrorOption, str]="auto"):
+                error_mode:Union[BinErrorMode, str]="auto"):
     """
         Compute the 2d histogram of a 2d data array.
         
@@ -491,7 +670,7 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
            used in normalization.
        evaluate_error: bool, default = True
            Evaluate the error of the bin contents using the given error option.
-       error_option: BinErrorOption or str, default = "auto"
+       error_mode: BinErrorMode or str, default = "auto"
            How to evaluate bin errors. If "sumw2", symmetric errors from the Wald
            approximation is used (square root of sum of squares of weights). If
            "poisson", asymmetric errors from Poisson interval at one sigma is
@@ -519,6 +698,8 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
     y = get_clipped_data(y, bin_range=bin_range[1], clip_lower=underflow,
                          clip_upper=overflow)
     N = len(x)
+    
+    unweighted = weights is None
     if weights is None:
         weights = np.ones((N,))
     else:
@@ -539,27 +720,32 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
             norm_factor = weights.sum()
     else:
         norm_factor = 1
-        
-    bin_content, x_edges, y_edges = np.histogram2d(x, y,
-                                                   bins=bins,
-                                                   range=bin_range,
-                                                   weights=weights)
+
+    if unweighted:
+        bin_content, x_edges, y_edges = np.histogram2d(x, y,
+                                                       bins=bins,
+                                                       range=bin_range)
+    else:
+        bin_content, x_edges, y_edges = np.histogram2d(x, y,
+                                                       bins=bins,
+                                                       range=bin_range,
+                                                       weights=weights)
     
     if divide_bin_width:
         x_bin_width = bin_edge_to_bin_width(x_edges)
         y_bin_width = bin_edge_to_bin_width(y_edges)
-        bin_content /= (x_bin_width * y_bin_width)
+        norm_factor *= (x_bin_width * y_bin_width)
     
     if evaluate_error:
-        error_option = BinErrorOption.parse(error_option)
-        if error_option == BinErrorOption.AUTO:
-            unit_weight = np.allclose(weights, np.ones(weights.shape))
-            error_option = BinErrorOption.POISSON if unit_weight else BinErrorOption.SUMW2
-        if error_option == BinErrorOption.POISSON:
-            pois_interval = poisson_interval(bin_content.flatten())
-            bin_errors =  (pois_interval["lo"].reshape(bin_content.shape),
-                           pois_interval["hi"].reshape(bin_content.shape))
-        elif error_option == BinErrorOption.SUMW2:
+        error_mode = BinErrorMode.parse(error_mode)
+        if error_mode == BinErrorMode.AUTO:
+            unweighted = unweighted or np.allclose(weights, np.ones(weights.shape))
+            error_mode = BinErrorMode.POISSON if unweighted else BinErrorMode.SUMW2
+        if error_mode == BinErrorMode.POISSON:
+            errlo, errhi = poisson_interval(bin_content.flatten())
+            bin_errors =  (errlo.reshape(bin_content.shape),
+                           errhi.reshape(bin_content.shape))
+        elif error_mode == BinErrorMode.SUMW2:
             bin_content_weight2, _, _ = np.histogram2d(x, y, bins=bins,
                                                        range=bin_range,
                                                        weights=weights**2)
@@ -587,7 +773,7 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
                   clip_weight:bool=False,
                   xerr:bool=True,
                   yerr:bool=True,
-                  error_option:Union[BinErrorOption, str]="auto"):
+                  error_mode:Union[BinErrorMode, str]="auto"):
     """
         Extract histogram data from a data array.
         
@@ -624,7 +810,7 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
         yerr: bool, default = True
             If True, evaluate the error of the bin contents using the given error
             option.
-        error_option: BinErrorOption or str, default = "auto"
+        error_mode: BinErrorMode or str, default = "auto"
             How to evaluate bin errors. If "sumw2", symmetric errors from the Wald
             approximation is used (square root of sum of squares of weights). If
             "poisson", asymmetric errors from Poisson interval at one sigma is
@@ -645,7 +831,7 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
                                    divide_bin_width=divide_bin_width,
                                    clip_weight=clip_weight,
                                    evaluate_error=yerr,
-                                   error_option=error_option)
+                                   error_mode=error_mode)
     x = bin_edge_to_bin_center(bin_edges)
     if xerr:
         # todo do not hard-code number of digits to keep
@@ -673,7 +859,7 @@ def get_stacked_hist_data(x:List[np.ndarray],
                           xerr:bool=True,
                           yerr:bool=True,
                           merge:bool=True,
-                          error_option:Union[BinErrorOption, str]="auto"):
+                          error_mode:Union[BinErrorMode, str]="auto"):
     merged_x = np.concatenate(x)
     if bin_range is None:
         bin_range = (np.min(merged_x), np.max(merged_x))
@@ -691,7 +877,7 @@ def get_stacked_hist_data(x:List[np.ndarray],
                                   normalize=normalize,
                                   clip_weight=clip_weight,
                                   xerr=xerr, yerr=yerr,
-                                  error_option=error_option)
+                                  error_mode=error_mode)
         return hist_data
     else:
         hist_data_list = []
@@ -706,7 +892,7 @@ def get_stacked_hist_data(x:List[np.ndarray],
                                       normalize=False,
                                       clip_weight=clip_weight,
                                       xerr=xerr, yerr=yerr,
-                                      error_option=error_option)
+                                      error_mode=error_mode)
             hist_data_list.append(hist_data)
         if normalize:
             norm_factor = np.sum([data['y'] for data in hist_data_list])
@@ -732,7 +918,7 @@ def get_stacked_hist_data(x:List[np.ndarray],
         stacked_hist_data = list_of_dict_to_dict_of_list(hist_data_list)
         return stacked_hist_data
 
-def get_sumw2(weights:np.ndarray):
+def get_sumw2(weights: np.ndarray):
     return np.sqrt(np.sum(weights ** 2))
 
 def get_hist_mean(x:np.ndarray, y:np.ndarray):
@@ -746,7 +932,6 @@ def get_hist_std(x:np.ndarray, y:np.ndarray):
     # for negative stddev (e.g. when having negative weights) - return std=0
     std2 = np.max([np.sum(y * (x - mean)**2) / count, 0.])
     return np.sqrt(std2)
-
 
 def get_hist_effective_entries(y:np.ndarray, yerr:np.ndarray):
     # neff = \frac{(\sum Weights )^2}{(\sum Weight^2 )}
@@ -846,80 +1031,29 @@ def get_hist_comparison_data(reference_data, target_data,
     mode = HistComparisonMode.parse(mode)
     if not np.allclose(target_data['x'], reference_data['x']):
         raise RuntimeError("cannot compare two distributions with different binnings")
-    comparison_data = {}
-    comparison_data['x'] = reference_data['x']
-    source_data = {}
-    all_zero = {}
-    # fill zero error if not given
-    for key, data in [('reference', reference_data), 
-                 ('target', target_data)]:
-        source_data[key] = {}
-        all_zero[key] = {}
-        for errtype in ['xerr', 'yerr']:
-            if (errtype not in data) or (data[errtype] is None):
-                source_data[key][errtype] = np.zeros(comparison_data['x'].shape)
-                all_zero[key][errtype] = True
-            else:
-                source_data[key][errtype] = data[errtype]
-                all_zero[key][errtype] = not np.any(data[errtype])
-    # fix the case where symmetric and asymmetric errors are mixed
-    for errtype in ['xerr', 'yerr']:
-        has_tuple_err = any(isinstance(source_data[key][errtype], tuple) for key in source_data)
-        if not has_tuple_err:
-            continue
-        for key in source_data:
-            err_data = source_data[key][errtype]
-            if not isinstance(err_data, tuple):
-                source_data[key][errtype] = (err_data, err_data)
-    if isinstance(source_data['reference']['xerr'], tuple):
-        allclose = all(np.allclose(source_data['reference']['xerr'][i],
-                                   source_data['target']['xerr'][i]) \
-                       for i in [0, 1])
-    else:
-        allclose = np.allclose(source_data['reference']['xerr'],
-                               source_data['target']['xerr'])
-    if not allclose:
-        if (all_zero['reference']['xerr'] or all_zero['target']['xerr']):
-            if not all_zero['reference']['xerr']:
-                comparison_xerr = source_data['reference']['xerr']
-            else:
-                comparison_xerr = source_data['target']['xerr']
-        else:
-            raise RuntimeError('xerr of the reference and target distributions must match')
-    else:
-        comparison_xerr = source_data['reference']['xerr']
+
+    from quickstats.concepts import Histogram1D
     
-    if not (all_zero['reference']['xerr'] and all_zero['target']['xerr']):
-        comparison_data['xerr'] = comparison_xerr
-    else:
-        comparison_data['xerr'] = np.zeros(comparison_data['x'].shape)
-        
+    h_ref = Histogram1D(bin_content=reference_data['y'],
+                        bin_edges=bin_center_to_bin_edge(reference_data['x']),
+                        bin_errors=reference_data.get('yerr', None))
+    h_tar = Histogram1D(bin_content=target_data['y'],
+                        bin_edges=bin_center_to_bin_edge(target_data['x']),
+                        bin_errors=target_data.get('yerr', None))
+
     if mode == HistComparisonMode.RATIO:
-        comparison_data['y'] = safe_div(target_data['y'], reference_data['y'], True)
+        h_com = h_tar / h_ref
     elif mode == HistComparisonMode.DIFFERENCE:
-        comparison_data['y'] = target_data['y'] - reference_data['y']
-    
-    if not (all_zero['reference']['yerr'] and all_zero['target']['yerr']):
-        yerr_ref, yerr_tgt = source_data['reference']['yerr'], source_data['target']['yerr']
-        if mode == HistComparisonMode.RATIO:
-            if isinstance(yerr_ref, tuple):
-                errlo = np.sqrt(safe_div(yerr_ref[0], reference_data['y'], True)**2 + 
-                                safe_div(yerr_tgt[0], target_data['y'], True)**2)
-                errhi = np.sqrt(safe_div(yerr_ref[1], reference_data['y'], True)**2 + 
-                                safe_div(yerr_tgt[1], target_data['y'], True)**2)
-                comparison_data['yerr'] = (errlo, errhi)
-            else:
-                comparison_data['yerr'] = np.sqrt(safe_div(yerr_ref, reference_data['y'], True)**2 + 
-                                                  safe_div(yerr_tgt, target_data['y'], True)**2)
-        elif mode == HistComparisonMode.DIFFERENCE:
-            if isinstance(yerr_ref, tuple):
-                errlo = np.sqrt(yerr_ref[0]**2 + yerr_tgt[0]**2)
-                errhi = np.sqrt(yerr_ref[1]**2 + yerr_tgt[1]**2)
-                comparison_data['yerr'] = (errlo, errhi)
-            else:
-                comparison_data['yerr'] = np.sqrt(yerr_ref**2 + yerr_tgt**2)
+        h_com = t_tar - h_ref
     else:
-        comparison_data['yerr'] = np.zeros(comparison_data['x'].shape)
+        raise ValueError(f'Unknown comparison mode: {mode}')
+    
+    comparison_data = {
+        'x': reference_data['x'],
+        'y': h_com.bin_content,
+        'yerr': h_com.bin_errors,
+        'xerr': reference_data.get('xerr', None)
+    }
     return comparison_data
 
 def get_global_pvalue_significance(x:np.ndarray, pvalue_local:Optional[np.ndarray]=None,

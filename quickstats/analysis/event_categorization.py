@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from quickstats import DescriptiveEnum, ConfigUnit, timer
-from quickstats.maths.statistics import (get_poisson_interval, get_counting_significance,
+from quickstats.maths.statistics import (poisson_interval, get_counting_significance,
                                          get_combined_counting_significance)
 from quickstats.utils.common_utils import is_valid_file, combine_dict, remove_duplicates
 from .data_loading import DataLoader
@@ -1190,9 +1190,9 @@ class EventCategorization(DataLoader):
                 yields[category_name][key] = float(category_df[weight_name].sum())
                 if self.is_data_sample(sample):
                     #calculate poisson interval
-                    poisson_interval = get_poisson_interval([yields[category_name][key]])
-                    yields_err[category_name][key] = {"errlo": poisson_interval["lo"][0],
-                                                      "errhi": poisson_interval["hi"][0]}
+                    errlo, errhi = poisson_interval([yields[category_name][key]])
+                    yields_err[category_name][key] = {"errlo": errlo[0],
+                                                      "errhi": errhi[0]}
                 else:
                     err_val = np.sqrt((category_df[weight_name] ** 2).sum())
                     yields_err[category_name][key] = {"errlo": err_val, "errhi": err_val}

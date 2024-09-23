@@ -1,7 +1,7 @@
 import os
 from typing import Optional, Union, Dict, List, Any
 from quickstats import semistaticmethod, AbstractObject, timer
-from quickstats.concurrent.logging import standard_log
+from quickstats.concurrent.logging import redirect_log
 from quickstats.utils.common_utils import execute_multi_tasks, is_valid_file
 
 class AbstractRunner(AbstractObject):
@@ -70,7 +70,7 @@ class AbstractRunner(AbstractObject):
         
         logpath = self.get_instance_logpath(kwargs)
         if (logpath and self.config['save_log']) and (self.stdout.verbosity != 'DEBUG'):
-            with standard_log(logpath) as logger:
+            with redirect_log(logpath) as logger:
                 result = self._run_instance(**kwargs)
         else:
             result = self._run_instance(**kwargs)

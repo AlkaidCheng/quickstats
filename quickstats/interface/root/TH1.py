@@ -56,7 +56,7 @@ class TH1(TObject):
                                                       bins=bins, bin_range=bin_range,
                                                       normalize=normalize, clip_weight=True,
                                                       evaluate_error=True,
-                                                      error_option='sumw2')
+                                                      error_mode='sumw2')
         instance = cls.from_numpy_histogram(bin_content, bin_edges,
                                             bin_error=bin_error,
                                             **kwargs)
@@ -247,11 +247,8 @@ class TH1(TObject):
         c_result  = ROOT.THistUtils.GetPoissonError(c_data, nsigma, offset)
         result = as_np_array(c_result)
         data_size = data.shape[0]
-        pois_error = {
-            'lo': result[:data_size],
-            'hi': result[data_size:]
-        }
-        return pois_error
+        errlo, errhi = result[:data_size], result[data_size:]
+        return errlo, errhi
         
     @staticmethod
     def add_ghost_weights(h:"ROOT.TH1",

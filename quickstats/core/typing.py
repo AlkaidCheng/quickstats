@@ -1,15 +1,17 @@
-from typing import List, Tuple, Union
-
-import numpy as np
+import numbers
+from typing import Union
 from numpy.typing import ArrayLike
 
-__all__ = ["Numeric", "Scalar", "ArrayLike"]
+__all__ = ["Numeric", "Scalar", "Real", "ArrayLike", "NOTSET"]
 
 Numeric = Union[int, float]
 
-Scalar = Union[int, float]
+Scalar = Numeric
 
-class NOT_SET_TYPE:
+Real = numbers.Real
+
+# sentinel object to indicate if a parameter is supplied
+class _NOTSET_TYPE:
     pass
 
-NOT_SET = NOT_SET_TYPE()
+NOTSET = _NOTSET_TYPE()

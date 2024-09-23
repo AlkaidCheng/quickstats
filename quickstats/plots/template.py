@@ -1,5 +1,6 @@
-from typing import Optional, Union, Dict, List, Tuple
+from typing import Optional, Union, Dict, List, Tuple, Sequence, Any
 import re
+from itertools import repeat
 from contextlib import contextmanager
 
 import numpy as np
@@ -9,12 +10,14 @@ from matplotlib.axes import Axes
 from matplotlib.patches import Rectangle, Polygon
 from matplotlib.collections import (PolyCollection, LineCollection, PathCollection)
 from matplotlib.lines import Line2D
+from matplotlib.container import Container
 from matplotlib.ticker import (MultipleLocator, FormatStrFormatter,
                                AutoMinorLocator, ScalarFormatter,
                                Locator, Formatter, AutoLocator,
                                LogFormatter, LogFormatterSciNotation,
                                MaxNLocator)
-from matplotlib.legend_handler import (HandlerLine2D,
+from matplotlib.legend_handler import (HandlerTuple,
+                                       HandlerLine2D,
                                        HandlerLineCollection,
                                        HandlerPathCollection)
 from quickstats.utils.common_utils import combine_dict
@@ -118,16 +121,6 @@ TEMPLATE_STYLES = {
             'x_axis_styles': {},
             'y_axis_styles': {}
         },
-        'cbar_axis': {
-            'labelsize': 20,
-            'y_axis_styles': {
-                'labelleft': False,
-                'labelright': True,
-                'left': False,
-                'right': True,
-                'direction': 'out'
-            }
-        },
         'xtick':{
             'format': 'numeric',
             'locator': 'auto',
@@ -151,10 +144,6 @@ TEMPLATE_STYLES = {
             'fontsize': 22,
             'loc' : 'top',
             'labelpad': 10
-        },
-        'cbarlabel': {
-            'fontsize': 22,
-            'labelpad': 0
         },
         'title':{
             'fontsize': 20,
@@ -207,11 +196,35 @@ TEMPLATE_STYLES = {
         'contourf':{
             'alpha': 0.5,
             'zorder': 0
+        },
+        'colorbar_axis': {
+            'labelsize': 20,
+            'y_axis_styles': {
+                'labelleft': False,
+                'labelright': True,
+                'left': False,
+                'right': True,
+                'direction': 'out'
+            }
+        },
+        'colorbar_label': {
+            'fontsize': 22,
+            'labelpad': 0
+        },
+        'clabel': {
+            'inline': True,
+            'fontsize': 10            
+        },
+        'line': {
+        },
+        'line_collection': {
+        },
+        'comp.hist': {
         }
     }
 }
 
-ANALYSIS_OPTIONS = {
+TEMPLATE_ANALYSIS_LABEL_OPTIONS = {
     'default': {
         'status': 'int',
         'loc': (0.05, 0.95),
@@ -239,31 +252,58 @@ def handle_has_label(handle):
         has_label = False
     return has_label
 
-def parse_styles(styles:Optional[Union[Dict, str]]=None):
-    default_styles = combine_dict(TEMPLATE_STYLES['default'])
-    if styles is None:
-        styles = default_styles
-    elif isinstance(styles, str):
-        template_styles = TEMPLATE_STYLES.get(styles, None)
-        if template_styles is None:
-            raise ValueError(f"template styles `{styles}` not found")
-        styles = combine_dict(default_styles, template_styles)
+def parse_templated_options(template: Dict[str, Dict],
+                            inst_value: Optional[Union[Dict, str]] = None,
+                            cls_value: Optional[Union[Dict, str]] = None,
+                            use_default: bool = True):
+    if use_default:
+        default_value = template.get('default', {})
     else:
-        styles = combine_dict(default_styles, styles)
-    return styles
+        default_value = {}
 
-def parse_analysis_label_options(options:Optional[Dict]=None):
-    default_options = combine_dict(ANALYSIS_OPTIONS['default'])
-    if options is None:
-        options = default_styles
-    elif isinstance(options, str):
-        template_options = ANALYSIS_OPTIONS.get(options, None)
-        if template_options is None:
-            raise ValueError(f"template analysis label options `{options}` not found")
-        options = combine_dict(default_options, template_options)
-    else:
-        options = combine_dict(default_options, options)
-    return options
+    mapping = {
+        'instance': inst_value,
+        'class': cls_value,
+        'default': default_value
+    }
+
+    options = {}
+    copied = False
+    for key, value in mapping.items():
+        if not value:
+            continue
+        if isinstance(value, str):
+            if value not in template:
+                raise ValueError(f'Undefined template: {value}')
+            value = template[value]
+        assert isinstance(value, dict)
+        if not options:
+            options = value
+        else:
+            options = combine_dict(value, options)
+            copied = True
+    if not copied:
+        options = combine_dict(options)
+    return options 
+    
+def parse_styles(inst_value: Optional[Union[Dict, str]] = None,
+                 cls_value: Optional[Union[Dict, str]] = None,
+                 use_default: bool = True):
+    return parse_templated_options(template=TEMPLATE_STYLES,
+                                   inst_value=inst_value,
+                                   cls_value=cls_value,
+                                   use_default=use_default)
+
+def parse_analysis_label_options(inst_value: Optional[Union[Dict, str]] = None,
+                                 cls_value: Optional[Union[Dict, str]] = None,
+                                 use_default: bool = True):
+    # do not draw analysis label
+    if (inst_value is None) and (cls_value is None) and (not use_default):
+        return None
+    return parse_templated_options(template=TEMPLATE_ANALYSIS_LABEL_OPTIONS,
+                                   inst_value=inst_value,
+                                   cls_value=cls_value,
+                                   use_default=use_default)
 
 def ratio_frame(logx:bool=False, logy:bool=False,
                 logy_lower:Optional[bool]=False,
@@ -479,7 +519,7 @@ def centralize_axis(ax: Axes, which: str = 'y', ref_value: float = 0, padding: f
     >>> centralize_axis(ax, which='y', ref_value=3)
     """
     if which not in {'x', 'y'}:
-        raise ValueError('Axis to centralize must be either "x" or "y"')
+        raise ValueError('axis to centralize must be either "x" or "y"')
     
     if which == 'x':
         get_scale = ax.get_xscale
@@ -491,11 +531,11 @@ def centralize_axis(ax: Axes, which: str = 'y', ref_value: float = 0, padding: f
         set_lim = ax.set_ylim
         
     if get_scale() == 'log':
-        raise ValueError('Cannot centralize on a logarithmic axis')
+        raise ValueError('cannot centralize on a logarithmic axis')
     
     lim = get_lim()
     delta = max(abs(ref_value - lim[0]), abs(lim[1] - ref_value))
-    pad = (lim[1] - lim[0]) * padding
+    pad = (lim[1] - lim[0]) * padding if padding else 0.
     new_lim = (ref_value - delta - pad, ref_value + delta + pad)
     set_lim(*new_lim)
 
@@ -847,6 +887,27 @@ def is_edgy_polygon(handle):
         return False
 
     return True
+
+def resolve_handle_label(handle, raw: bool = False):
+    if raw:
+        if hasattr(handle, 'get_label'):
+            return handle, handle.get_label()
+        return handle, '_nolegend_'
+    if isinstance(handle, Container):
+        label = handle.get_label()
+        if label.startswith('_'):
+            return resolve_handle_label(handle[0])
+    elif isinstance(handle, list):
+        return resolve_handle_label(handle[0])
+    elif isinstance(handle, tuple):
+        _, label = resolve_handle_label(handle[0])
+        handle = tuple([h[0] if (isinstance(h, list) and len(h) == 1) \
+                        else h for h in handle])
+    elif hasattr(handle, 'get_label'):
+        label = handle.get_label()
+    else:
+        raise RuntimeError('unable to extract label from the handle')
+    return handle, label
     
 def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=True,
                    line2d_styles:Optional[Dict]=None, border_styles:Optional[Dict]=None):
@@ -862,6 +923,7 @@ def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=Tru
                     line2d_styles = combine_dict(line2d_styles)
                     subhandle = Line2D([], [], color=subhandle.get_edgecolor(),
                                        linestyle=subhandle.get_linestyle(),
+                                       label=subhandle.get_label(),
                                        **line2d_styles)
             new_subhandles.append(subhandle)
             if fill_border and isinstance(subhandle, PolyCollection):
@@ -875,3 +937,137 @@ def remake_handles(handles:List, polygon_to_line:bool=True, fill_border:bool=Tru
             new_subhandles = tuple(new_subhandles)
         new_handles.append(new_subhandles)
     return new_handles
+
+
+def isolate_contour_styles(styles: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """
+    Converts keyword arguments for contour or contourf to a list of 
+    styles for each contour level, ensuring that styles are consistently applied
+    across different levels.
+
+    Parameters
+    ----------
+    styles : dict
+        Dictionary of keyword arguments passed to contour or contourf. Keys can include
+        'linestyles', 'linewidths', 'colors', and 'alpha', each of which can be a single value 
+        or a sequence of values.
+
+    Returns
+    -------
+    list of dict
+        A list of dictionaries, each corresponding to the styles for one contour level. If
+        all styles are single values, the same dictionary is repeated for each contour level.
+        If sequences are passed for any styles, the function ensures that the lengths of 
+        those sequences are consistent.
+
+    Raises
+    ------
+    ValueError
+        If the lengths of the sequences for different styles are inconsistent.
+    """
+    # Map input style names to matplotlib properties
+    style_key_map = {
+        'linestyles': 'linestyle',
+        'linewidths': 'linewidth',
+        'colors': 'color',
+        'alpha': 'alpha'
+    }
+
+    # Extract relevant styles from the input dictionary
+    relevant_styles = {
+        new_name: styles[old_name] for old_name, new_name in style_key_map.items() if old_name in styles
+    }
+
+    # Determine the size (length) of each style property
+    sizes = []
+    for style in relevant_styles.values():
+        if isinstance(style, Sequence) and not isinstance(style, str):
+            sizes.append(len(style))
+        else:
+            sizes.append(1)
+
+    # Handle case where there are no styles provided
+    if not sizes:
+        return repeat({})
+
+    # Check for consistent sizes (if multiple sequences are provided)
+    unique_sizes = np.unique([size for size in sizes if size != 1])
+    if len(unique_sizes) > 1:
+        raise ValueError("Contour styles have inconsistent sizes.")
+    
+    # Get the maximum size (this will determine the number of contour levels)
+    max_size = np.max(sizes)
+
+    # If all styles are scalar, repeat the same dictionary
+    if max_size == 1:
+        return repeat(relevant_styles)
+
+    # Create a list of dictionaries, each corresponding to a contour level
+    list_styles = []
+    for i in range(max_size):
+        level_styles = {
+            key: value if sizes[j] == 1 else value[i]
+            for j, (key, value) in enumerate(relevant_styles.items())
+        }
+        list_styles.append(level_styles)
+
+    return list_styles
+
+def get_axis_limits(ax, xmin: Optional[float] = None, xmax: Optional[float] = None,
+                    ymin: Optional[float] = None, ymax: Optional[float] = None,
+                    ypadlo: Optional[float] = None, ypadhi: Optional[float] = None,
+                    ypad: Optional[float] = None):
+    
+    xlim = list(ax.get_xlim())
+    ylim = list(ax.get_ylim())
+
+    # Update x-limits if provided
+    if xmin is not None:
+        xlim[0] = xmin
+    if xmax is not None:
+        xlim[1] = xmax
+
+    # Check conflicting padding values
+    if (ypad is not None) and (ypadhi is not None):
+        raise ValueError(f'Cannot set both `ypad` and `ypadhi`.')
+
+    # If ypad is set, use it for upper padding
+    if ypad is not None:
+        ypadhi = ypad
+
+    # Determine the lower and upper paddings
+    if (ypadhi is not None) or (ypadlo is not None):
+        
+        ypads = (ypadlo or 0, ypadhi or 0)
+    
+        if not (0 <= ypads[0] <= 1):
+            raise ValueError('`ypadlo` must be between 0 and 1.')
+        if not (0 <= ypads[1] <= 1):
+            raise ValueError('`ypadhi` must be between 0 and 1.')
+
+        # Logarithmic scale adjustment
+        if ax.get_yaxis().get_scale() == "log":
+            if ylim[0] <= 0:
+                raise ValueError("ymin must be positive in a logscale plot")
+            new_ymin = ylim[1] / (ylim[1] / ylim[0]) ** (1 + ypads[0])
+            new_ymax = ylim[0] * (ylim[1] / ylim[0]) ** (1 + ypads[1])
+        else:
+            # Linear scale adjustment
+            range_y = ylim[1] - ylim[0]
+            new_ymin = ylim[0] - range_y * ypads[0] / (1 - ypads[0] - ypads[1])
+            new_ymax = ylim[1] + range_y * ypads[1] / (1 - ypads[0] - ypads[1])
+
+        # Apply padding only if the corresponding value is set
+        if ypads[0]:
+            ylim[0] = new_ymin
+        if ypads[1]:
+            ylim[1] = new_ymax
+
+    # Override y-limits if explicitly provided
+    if ymin is not None:
+        ylim[0] = ymin
+    if ymax is not None:
+        ylim[1] = ymax
+
+    # Return the calculated xlim and ylim values
+    return xlim, ylim

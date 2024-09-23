@@ -187,7 +187,15 @@ ROOT_MACROS = \
             const int data_size = data.size();
             std::vector<double> result(2*data_size);
             for (size_t i = 0; i < data_size; i++){
-                inst.getPoissonInterval(Int_t(data[i] + 0.5), ym, yp, nSigma);
+                if (Int_t(data[i] + 0.5) == 0) {
+                    ym = 0;
+                    double beta = ROOT::Math::erf(nSigma / sqrt(2.0));
+                    double alpha = 1 - beta;
+                    yp = ROOT::Math::gamma_quantile_c(alpha / 2., 1, 1);
+                }
+                else {
+                    inst.getPoissonInterval(Int_t(data[i] + 0.5), ym, yp, nSigma);
+                }
                 result[i] = ym;
                 result[data_size + i] = yp;
             }

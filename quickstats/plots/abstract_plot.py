@@ -13,7 +13,7 @@ from quickstats.plots.template import (
     parse_styles, format_axis_ticks,
     parse_analysis_label_options, centralize_axis,
     create_transform, draw_multiline_text,
-    resolve_handle_label,
+    resolve_handle_label, get_axis_limits,
     CUSTOM_HANDLER_MAP, TEMPLATE_STYLES)
 from quickstats.utils.common_utils import combine_dict, insert_periodic_substr
 from quickstats.maths.statistics import bin_center_to_bin_edge, get_hist_comparison_data, select_binned_data
@@ -21,14 +21,16 @@ from quickstats.maths.statistics import HistComparisonMode, get_histogram_mask
 from quickstats.maths.numerics import get_subsequences
 from .core import PlotFormat, ErrorDisplayFormat
 
-class AbstractPlot(AbstractObject):
-    
-    STYLES = {}
+class AbstractPlot(AbstractObject):  
     
     COLOR_CYCLE = "default"
     
     COLOR_PALLETE = {}
     COLOR_PALLETE_SEC = {}
+
+    LABEL_MAP = {}
+    
+    STYLES = {}
     
     CONFIG = {
         "xlabellinebreak": 50,
@@ -44,18 +46,20 @@ class AbstractPlot(AbstractObject):
                  color_pallete:Optional[Dict]=None,
                  color_pallete_sec:Optional[Dict]=None,
                  color_cycle:Optional[Union[List, str, "ListedColorMap"]]=None,
+                 label_map:Optional[Dict]=None,
                  styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Dict]=None,
                  figure_index:Optional[int]=None,
                  config:Optional[Dict]=None,
                  verbosity:Optional[Union[int, str]]='INFO'):
         super().__init__(verbosity=verbosity)
-        
-        self.color_pallete     = combine_dict(self.COLOR_PALLETE, color_pallete)
+                
+        self.color_pallete = combine_dict(self.COLOR_PALLETE, color_pallete)
         self.color_pallete_sec = combine_dict(self.COLOR_PALLETE_SEC, color_pallete_sec)
 
         self.config = config
         self.styles = styles
+        self.label_map = label_map
         self.analysis_label_options = analysis_label_options
 
         self.reset_legend_data()
@@ -64,9 +68,24 @@ class AbstractPlot(AbstractObject):
 
         self.set_color_cycle(color_cycle)
             
-        self.annotation_list = []
+        self.clear_annotations()
+        self.clear_points()
         
         self._hep_data = {}
+
+    def _get_fullname(self, name: str, domain: Optional[str] = None) -> str:
+        return name if not domain else f'{domain}.{name}'
+
+    @property
+    def label_map(self) -> Dict:
+        return self._label_map
+
+    @label_map.setter
+    def label_map(self, value: Optional[Dict] = None):
+        label_map = combine_dict(AbstractPlot.LABEL_MAP, self.LABEL_MAP)
+        if value is not None:
+            label_map = combine_dict(label_map, value)
+        self._label_map = label_map
 
     @property
     def config(self) -> Dict:
@@ -100,14 +119,47 @@ class AbstractPlot(AbstractObject):
     @property
     def hep_data(self):
         return self._hep_data
+
+    def add_point(self, x: float, y: float,
+                  label: Optional[str] = None,
+                  name: Optional[str] = None,
+                  styles: Optional[Dict] = None):
+        if label is not None and name is None:
+            name = label
+        if name is not None:
+            if name in self.legend_order:
+                raise RuntimeError(f'Point with name "{name}" already exists.')
+            self.legend_order.append(name)
+            
+        point = {
+            'x'     : x,
+            'y'     : y,
+            'label' : label,
+            'name'  : name,
+            'styles': styles
+        }
+        self.points.append(point)
+
+    def clear_points(self):
+        self.points = []
         
     def add_annotation(self, text:str, **kwargs):
-        self.annotation_list.append({"text": text, **kwargs})
+        annotation = {
+            "text": text,
+            **kwargs
+        }
+        self.annotations.append(annotation)
+
+    def clear_annotations(self):
+        self.annotations = []
         
     def set_color_cycle(self, color_cycle:Optional[Union[List, str, "ListedColorMap"]]=None):
         if color_cycle is None:
             color_cycle = self.COLOR_CYCLE
         self.cmap = get_cmap(color_cycle)
+        self.color_cycle = cycle(self.cmap.colors)
+
+    def reset_color_cycle(self):
         self.color_cycle = cycle(self.cmap.colors)
         
     def get_hep_data(self):
@@ -122,34 +174,37 @@ class AbstractPlot(AbstractObject):
     def get_combined_styles(self, name:str, custom_styles:Optional[Dict]=None) -> Dict:
         return combine_dict(self.get_styles(name), custom_styles)
 
-    def get_default_legend_order(self):
+    def get_label(self, name:str, domain: Optional[str] = None) -> Optional[str]:
+        if domain is not None:
+            name = self._get_fullname(name, domain)
+        return self.label_map.get(name, None)
+
+    def get_default_legend_order(self) -> List[str]:
         return []
 
-    def reset_legend_data(self):
+    def reset_legend_data(self) -> None:
         self.legend_data = {}
         self.legend_order = self.get_default_legend_order()
 
-    def _get_legend_data_key(self, name: str, domain: Optional[str] = None):
-        return name if not domain else f'{domain}.{name}'
-
-    def _get_legend_domain(self, key: str):
+    def _get_legend_domain(self, key: str) -> Optional[str]:
         substrings = key.split('.')
         if len(substrings) == 2:
             return substrings[0]
         return None
 
-    def get_legend_component(self, name: str, domain: Optional[str] = None):
-        key = self._get_legend_data_key(name, domain)
+    def get_legend_component(self, name: str, domain: Optional[str] = None) -> Dict:
+        key = self._get_fullname(name, domain)
         return self.legend_data.get(key, None)
 
     def get_handle(self, name: str, domain: Optional[str] = None):
-        key = self._get_legend_data_key(name, domain)
+        key = self._get_fullname(name, domain)
         return self.legend_data.get(key, {}).get('handle', None)
                       
-    def update_legend_handles(self, handles: Dict, domain: Optional[str] = None) -> None:
+    def update_legend_handles(self, handles: Dict, domain: Optional[str] = None,
+                              raw: bool = False) -> None:
         for name, handle in handles.items():
-            key = self._get_legend_data_key(name, domain)
-            handle, label = resolve_handle_label(handle)
+            key = self._get_fullname(name, domain)
+            handle, label = resolve_handle_label(handle, raw=raw)
             self.legend_data[key] = {
                 'handle': handle,
                 'label': label
@@ -157,7 +212,7 @@ class AbstractPlot(AbstractObject):
                 
     def add_legend_decoration(self, decorator, targets:List[str], domain: Optional[str] = None):
         if domain is not None:
-            targets = [self._get_legend_data_key(target, domain) for target in targets]
+            targets = [self._get_fullname(target, domain) for target in targets]
         for key, component in self.legend_data.items():
             if key not in targets:
                 continue
@@ -183,10 +238,12 @@ class AbstractPlot(AbstractObject):
         elif isinstance(domains, str):
             domains = [domains]
         assert isinstance(domains, list)
+
+        handles, labels = [], []
         
         for name in self.legend_order:
             for domain in domains:
-                key = self._get_legend_data_key(name, domain)
+                key = self._get_fullname(name, domain)
                 if key not in self.legend_data:
                     continue
                 handle = self.legend_data[key]['handle']
@@ -207,14 +264,26 @@ class AbstractPlot(AbstractObject):
                           analysis_label_options=self.analysis_label_options,
                           figure_index=self.figure_index,
                           **kwargs)
-        for annotation_kwargs in self.annotation_list:
-            annotation_kwargs = combine_dict(self.styles['annotation'], annotation_kwargs)
-            if isinstance(ax, tuple):
-                ax[0].annotate(**annotation_kwargs)
-            else:
-                ax.annotate(**annotation_kwargs)
+        if isinstance(ax, tuple):
+            self.draw_annotations(ax[0])
+        else:
+            self.draw_annotations(ax)
+            
         self.figure = plt.gcf()
         return ax
+
+    def draw_annotations(self, ax):
+        for options in self.annotations:
+            options = combine_dict(self.styles['annotation'], options)
+            ax.annotate(**options)
+
+    def draw_points(self, ax):
+        for point in self.points:
+            handle = ax.plot(point['x'], point['y'],
+                             label=point['label'],
+                             **point['styles'])
+            if point['name'] is not None:
+                self.update_legend_handles({point['name']: handle[0]})
     
     def draw_axis_labels(self, ax, xlabel:Optional[str]=None, ylabel:Optional[str]=None,
                          xlabellinebreak:Optional[int]=None, ylabellinebreak:Optional[int]=None,
@@ -243,13 +312,6 @@ class AbstractPlot(AbstractObject):
                             transform_x=transform_x,
                             transform_y=transform_y,
                             **styles)
-
-    def draw_cbar_label(self, cbar, cbarlabel:Optional[str]=None,
-                        combined_styles:Optional[Dict]=None):
-        if combined_styles is None:
-            combined_styles = self.styles
-        if cbarlabel is not None:
-            cbar.set_label(cbarlabel, **combined_styles['cbarlabel'])
             
     def draw_axis_components(self, ax, xlabel:Optional[str]=None, ylabel:Optional[str]=None,
                              ylim:Optional[Tuple[float]]=None, xlim:Optional[Tuple[float]]=None,
@@ -285,26 +347,12 @@ class AbstractPlot(AbstractObject):
     def set_axis_range(self, ax,
                        xmin:Optional[float]=None, xmax:Optional[float]=None,
                        ymin:Optional[float]=None, ymax:Optional[float]=None,
+                       ypadlo:Optional[float]=None, ypadhi:Optional[float]=None,
                        ypad:Optional[float]=None):
-        xlim = list(ax.get_xlim())
-        ylim = list(ax.get_ylim())
-        if xmin is not None:
-            xlim[0] = xmin
-        if xmax is not None:
-            xlim[1] = xmax
-        if ypad is not None:
-            if ypad < 0 or ypad > 1:
-                raise ValueError('"ypad" must be between 0 and 1')
-            if ax.get_yaxis().get_scale() == "log":
-                if ylim[0] <= 0:
-                    raise ValueError("ymin must be positive in a logscale plot")
-                ylim[1] = (ylim[1] ** (1 + ypad)) / (ylim[0] ** ypad)
-            else:
-                ylim[1] = ylim[0] + (ylim[1] - ylim[0]) / (1 - ypad)
-        if ymin is not None:
-            ylim[0] = ymin
-        if ymax is not None:
-            ylim[1] = ymax
+        xlim, ylim = get_axis_limits(ax, xmin=xmin, xmax=xmax,
+                                     ymin=ymin, ymax=ymax,
+                                     ypadlo=ypadlo, ypadhi=ypadhi,
+                                     ypad=ypad)
         ax.set_xlim(*xlim)
         ax.set_ylim(*ylim)
     
@@ -600,9 +648,14 @@ class AbstractPlot(AbstractObject):
                     handler_map=None, domains=None, **kwargs):
         if (handles is None) and (labels is None):
             handles, labels = self.get_legend_handles_labels(domains)
+        if not handles:
+            return
         if handler_map is None:
             handler_map = {}
         handler_map = {**CUSTOM_HANDLER_MAP, **handler_map}
         styles = {**self.styles['legend'], **kwargs}
         styles['handler_map'] = handler_map
         ax.legend(handles, labels, **styles)
+
+    def finalize(self, ax):
+        self.draw_points(ax)

@@ -44,7 +44,7 @@ class General2DPlot(AbstractPlot):
     }
     
     CONFIG = {
-        'interpolate_method': 'cubic',
+        'interpolation': 'cubic',
         'num_grid_points': 500
     }    
     
@@ -88,13 +88,14 @@ class General2DPlot(AbstractPlot):
         
         data = self.data
         x, y, z = data[xattrib], data[yattrib], data[zattrib]
+        
         if transform:
-            z = transform(z)    
+            z = transform(z)
         if norm is None:
-            norm = Normalize(vmin=np.min(z), vmax=np.max(z))
+            norm = mcolors.Normalize(vmin=np.min(z), vmax=np.max(z))
         
         if draw_colormesh or draw_contour or draw_contourf:
-            interp_method = self.config['interpolate_method']
+            interp_method = self.config['interpolation']
             n = self.config['num_grid_points']
             X, Y, Z = interpolate_2d(x, y, z, method=interp_method, n=n)
             self.Z = Z
@@ -116,13 +117,14 @@ class General2DPlot(AbstractPlot):
                 contour_styles['cmap'] = cmap
             contour = ax.contour(X, Y, Z, levels=contour_levels,
                                  norm=norm, **contour_styles)
-             
+            handles['contour'] = contour
+            
             if draw_clabel:
                 clabel_styles = combine_dict(self.styles['clabel'])
                 clabel_styles['fmt'] = clabel_fmt
                 clabel_styles['manual'] = clabel_manual
-                ax.clabel(contour, **clabel_styles)
-            handles['contour'] = contour
+                clabel = ax.clabel(contour, **clabel_styles)
+                handles['clabel'] = clabel
                 
         if draw_contourf:
             contourf_styles = combine_dict(self.styles['contourf'])
@@ -137,24 +139,29 @@ class General2DPlot(AbstractPlot):
             handles['scatter'] = scatter
 
         if draw_colorbar:
-            if pcm is not None:
+            if 'pcm' in handles:
                 mappable = pcm
-            elif contourf is not None:
+            elif 'contourf' in handles:
                 mappable = contourf
-            elif contour is not None:
+            elif 'contour' in handles:
                 mappable = contour
             else:
                 mappable = None
             if mappable is not None:
                 cbar = plt.colorbar(mappable, ax=ax, **self.styles['colorbar'])
-                self.draw_cbar_label(cbar, cbarlabel=zlabel)
-                format_axis_ticks(cbar.ax, **self.styles['cbar_axis'])
+                if zlabel:
+                    cbar.set_label(zlabel, **self.styles['colorbar_label'])
+                format_axis_ticks(cbar.ax, **self.styles['colorbar_axis'])
                 handles['cbar'] = cbar
 
-        self.update_legend_handles(handles)
+        self.update_legend_handles(handles, raw=True)
              
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
                                   title=title)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
+
+        self.finalize(ax)
+
+        self.draw_legend(ax)
         
         return ax

@@ -414,7 +414,7 @@ class Histogram1D:
 
     @classmethod
     def create(cls, x:np.ndarray, weights:Optional[np.ndarray]=None,
-               bins:Union[int, Sequence]=10,
+               bins:Union[int, ArrayLike]=10,
                bin_range:Optional[ArrayLike]=None,
                underflow:bool=False,
                overflow:bool=False,
@@ -434,12 +434,12 @@ class Histogram1D:
             weights: (optional) ndarray
                 Array of weights with same shape as input data. If not given, the
                 input data is assumed to have unit weights.
-            bins: (optional) int or sequence of scalars, default = 10
+            bins: (optional) int or array of scalars, default = 10
                 If integer, it defines the number of equal-width bins in the
                 given range.
-                If sequence, it defines a monotonically increasing array of bin edges,
+                If an array, it defines a monotonically increasing array of bin edges,
                 including the rightmost edge.
-           bin_range: (optional) sequence of the form (float, float)
+           bin_range: (optional) array of the form (float, float)
                The lower and upper range of the bins.  If not provided, range is simply 
                ``(x.min(), x.max())``.  Values outside the range are ignored.
            underflow: bool, default = False

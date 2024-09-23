@@ -52,7 +52,7 @@ EXTRA_COLORS = {
         "pictorialcarmine": "#ca1551",
         "maroonX11": "#b8336a"
     },
-        "hh": {
+    "hh": {
         "darkpink": "#f2385a",
         "darkblue": "#343844",
         "medturquoise": "#36b1bf",

@@ -1,5 +1,5 @@
 from collections import abc
-from functools import cache
+from functools import lru_cache
 import types
 from typing import Any, Callable, Dict, List, Tuple, Union, get_args, get_origin
 
@@ -49,7 +49,7 @@ class ValidatorFactory:
     """
     
     @staticmethod
-    @cache
+    @lru_cache(maxsize=None)
     def create_union_validator(type_args):
         non_generic_types = tuple(arg for arg in type_args if not get_args(arg))
         generic_type_validators = [ValidatorFactory.get_validator(arg) for arg in type_args if get_args(arg)]
@@ -60,7 +60,7 @@ class ValidatorFactory:
         return validate
 
     @staticmethod
-    @cache
+    @lru_cache(maxsize=None)
     def create_sequence_validator(type_arg, container_type=(list, tuple)):
         item_validator = ValidatorFactory.get_validator(type_arg[0]) if type_arg else lambda x: True
         
@@ -70,7 +70,7 @@ class ValidatorFactory:
         return validate
 
     @staticmethod
-    @cache
+    @lru_cache(maxsize=None)
     def create_dict_validator(type_args):
         if not type_args:
             return lambda source: isinstance(source, dict)
@@ -82,7 +82,7 @@ class ValidatorFactory:
         return validate
 
     @staticmethod
-    @cache
+    @lru_cache(maxsize=None)
     def create_tuple_validator(type_args):
         if not type_args:
             return lambda source: isinstance(source, tuple)
@@ -96,7 +96,7 @@ class ValidatorFactory:
             return validate
 
     @staticmethod
-    @cache
+    @lru_cache(maxsize=None)
     def create_literal_validator(type_args):
         literal_values = set(type_args)
         
@@ -106,7 +106,7 @@ class ValidatorFactory:
         return validate    
 
     @staticmethod
-    @cache
+    @lru_cache(maxsize=None)
     def get_validator(type_hint) -> Callable:
         """
         Retrieves a validator function for a given type hint.
@@ -179,7 +179,7 @@ def check_type(obj, type_hint):
     """
     return get_type_validator(type_hint)(obj)
 
-@cache
+@lru_cache(maxsize=None)
 def get_type_hint_str(type_hint) -> str:
     """Converts a type hint to its string representation.
 
@@ -207,3 +207,7 @@ def get_type_hint_str(type_hint) -> str:
         return type_hint.__name__
     else:
         return str(type_hint)
+
+@lru_cache(maxsize=None)
+def get_annotation_str(annotation) -> str:
+    return get_type_hint_str(annotation)

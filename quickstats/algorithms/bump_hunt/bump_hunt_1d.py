@@ -1038,7 +1038,8 @@ class BumpHunt1D(DefaultModel):
                                       repeat(self.use_sideband),
                                       repeat(self.sideband_width),
                                       detailed,
-                                      parallel=self.parallel)
+                                      parallel=self.parallel,
+                                      executor=self.executor)
         results = dict(self._combine_result(results))
         if not self.use_sideband:
             results.pop('norm_scale', None)

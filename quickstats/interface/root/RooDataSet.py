@@ -24,6 +24,13 @@ from .roofit_extension import (
     isolate_category_observables
 )
 from .RooRealVar import RooRealVar
+from .RooVectorDataStore import RooVectorDataStore
+
+# for ROOT 6.24
+def _get_weight_var(dataset):
+    if hasattr(dataset, 'weightVar'):
+        return dataset.weightVar()
+    return None
 
 class RooDataSet(AbstractObject):
 
@@ -63,7 +70,7 @@ class RooDataSet(AbstractObject):
                                   remove_ghost=remove_ghost)
         self.name = dataset.GetName()
         self.title = dataset.GetTitle()
-        self.set_weight_variable(dataset.weightVar())
+        self.set_weight_variable(_get_weight_var(dataset))
         
         obs_cat_pairing = self.pair_category_and_observable(dataset)
         category_map = {}
@@ -87,9 +94,11 @@ class RooDataSet(AbstractObject):
             ROOT = cached_import("ROOT")
 
             data = {}
-
+            from pdb import set_trace
+            set_trace()
             if isinstance(dataset.store(), ROOT.RooVectorDataStore):
-                for name, array in dataset.store().to_numpy(copy=copy).items():
+                arrays = RooVectorDataStore.to_numpy(dataset.store(), copy=copy)
+                for name, array in arrays.items():
                     data[name] = array
             elif isinstance(dataset.store(), ROOT.RooTreeDataStore):
                 # first create a VectorDataStore so we can read arrays
@@ -97,7 +106,8 @@ class RooDataSet(AbstractObject):
                 variables = dataset.get()
                 store_name = dataset.GetName()
                 tmp_store = ROOT.RooVectorDataStore(store, variables, store_name)
-                for name, array in tmp_store.to_numpy(copy=copy).items():
+                arrays = RooVectorDataStore.to_numpy(tmp_store, copy=copy)
+                for name, array in arrays.items():
                     data[name] = array
             else:
                 raise RuntimeError(
@@ -112,7 +122,7 @@ class RooDataSet(AbstractObject):
         else:
             category_col = None
             
-        weight_var = dataset.weightVar()
+        weight_var = _get_weight_var(dataset)
         if weight_var:
             weight_col = weight_var.GetName()
         else:
@@ -174,9 +184,7 @@ class RooDataSet(AbstractObject):
                    apply_ghost: bool = False,
                    blind_condition: Optional[DataBlindConditionType] = None) -> "ROOT.RooDataSet":
         ROOT = cached_import("ROOT")
-        # requires ROOT's built-in method
-        if not hasattr(ROOT.RooDataSet, "from_numpy"):
-            raise NotImplementedError
+
         # make arrays c-contiguous
         if not root_version > (6, 28, 0):
             tmp = {}
@@ -250,12 +258,96 @@ class RooDataSet(AbstractObject):
                         combined_mask = combined_mask & (~obs_mask[observable_name])
                 for key in data:
                     data[key] = data[key][combined_mask]
-
-        dataset = ROOT.RooDataSet.from_numpy(data, variables,
-                                             name=name,
-                                             title=title,
-                                             weight_name=weight_name)
+        # requires ROOT's built-in method
+        if not hasattr(ROOT.RooDataSet, "from_numpy"):
+            func = RooDataSet._from_numpy
+        else:
+            func = ROOT.RooDataSet.from_numpy
+        dataset = func(data, variables,
+                       name=name,
+                       title=title,
+                       weight_name=weight_name)
             
+        return dataset
+
+    # copied from https://github.com/root-project/root/blob/master/bindings/pyroot/pythonizations/python/ROOT/_pythonization/_roofit/_roodataset.py
+    @staticmethod
+    def _from_numpy(data, variables, name=None, title=None, weight_name=None):
+        """Create a RooDataSet from a dictionary of numpy arrays.
+        Args:
+            data (dict): Dictionary with strings as keys and numpy arrays as
+                         values, to be imported into the RooDataSet.
+            variables (RooArgSet, or list/tuple of RooAbsArgs):
+                Specification of the variables in the RooDataSet, will be
+                forwarded to the RooDataSet constructor. Both real values and
+                categories are supported.
+            name (str): Name of the RooDataSet, `None` is equivalent to an
+                        empty string.
+            title (str): Title of the RooDataSet, `None` is equivalent to an
+                         empty string.
+            weight_name (str): Key of the array in `data` that will be used for
+                               the dataset weights.
+
+        Returns:
+            RooDataSet
+        """
+        import ROOT
+        import numpy as np
+        import ctypes
+
+        name = "" if name is None else name
+        title = "" if title is None else title
+
+        if weight_name is None:
+            dataset = ROOT.RooDataSet(name, title, variables)
+        else:
+            dataset = ROOT.RooDataSet(name, title, variables, weight_name)
+
+        def log_warning(s):
+            """Log a string to the RooFit message log for the WARNING level on
+            the DataHandling topic.
+            """
+            log = ROOT.RooMsgService.instance().log(dataset, ROOT.RooFit.WARNING, ROOT.RooFit.DataHandling)
+            b = bytes(s, "utf-8")
+            log.write(b, len(b))
+            log.write("\n", 1)
+
+        range_mask = np.ones_like(list(data.values())[0], dtype=bool)
+
+        def in_range(arr, variable):
+            # For categories, we need to check whether the elements of the
+            # array are in the set of category state indices
+            if hasattr(variable, 'isCategory'):
+                is_category = variable.isCategory()
+            else:
+                is_category = isinstance(variable, ROOT.RooCategory)
+            if is_category:
+                return np.isin(arr, [state.second for state in variable])
+
+            return (arr >= variable.getMin()) & (arr <= variable.getMax())
+
+        # Get a mask that filters out all entries that are outside the variable definition range
+        range_mask = np.logical_and.reduce([in_range(data[v.GetName()], v) for v in variables])
+        # If all entries are in the range, we don't need a mask
+        if range_mask.all():
+            range_mask = None
+
+        size = len(data[list(data.keys())[0]])
+        variable_map = {variable.GetName(): variable for variable in variables}
+        if weight_name is None:
+            weight_name = '__weight'
+            assert weight_name not in data
+            data[weight_name] = np.ones(size)
+        for i in range(size):
+            for varname, variable in variable_map.items():
+                variable.setVal(data[varname][i])
+            if (range_mask is None) or (range_mask[i]):
+                dataset.add(variables, data[weight_name][i])
+
+        if range_mask is not None:
+            n_out_of_range = len(range_mask) - range_mask.sum()
+            log_warning("RooDataSet.from_numpy({0}) Ignored {1} out-of-range events".format(name, n_out_of_range))
+
         return dataset
 
     @semistaticmethod
@@ -537,7 +629,7 @@ class RooDataSet(AbstractObject):
         if parameters.size() > 1:
             raise RuntimeError("multiple observables are not allowed")
         x = parameters.first()
-        weight_var = dataset.weightVar()
+        weight_var = _get_weight_var(dataset)
         # blinding will be taken care of
         xmin = x.getMin()
         xmax = x.getMax()
@@ -568,7 +660,7 @@ class RooDataSet(AbstractObject):
         if parameters.size() > 1:
             raise RuntimeError("multiple observables are not allowed")
         x = parameters.first()
-        weight_var = dataset.weightVar()
+        weight_var = _get_weight_var(dataset)
         return x, weight_var
     
     @staticmethod
@@ -1163,7 +1255,7 @@ class RooDataSet(AbstractObject):
                       name: Optional[str] = None,
                       title: Optional[str] = None) -> "ROOT.RooDataSet":
         variables = dataset.get()
-        weight_var = dataset.weightVar()
+        weight_var = _get_weight_var(dataset)
         data = self.to_numpy(dataset)
         if not weight_var:
             weight_name = self.DEFAULT_WEIGHT_NAME
@@ -1195,7 +1287,7 @@ class RooDataSet(AbstractObject):
         if len(observables) == 0:
             raise RuntimeError('No observable found in the dataset')
         data = self.to_numpy(dataset)
-        weight_var = dataset.weightVar()
+        weight_var = _get_weight_var(dataset)
         if weight_var:
             weight_name = weight_var.GetName()
         else:
@@ -1295,7 +1387,7 @@ class RooDataSet(AbstractObject):
         category = self.get_dataset_category(dataset)
         observables = self.get_dataset_observables(dataset)
         data = self.to_numpy(dataset)
-        weight_var = dataset.weightVar()
+        weight_var = _get_weight_var(dataset)
         if weight_var:
             weight_name = weight_var.GetName()
         else:

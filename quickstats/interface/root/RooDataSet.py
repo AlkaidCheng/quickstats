@@ -94,8 +94,6 @@ class RooDataSet(AbstractObject):
             ROOT = cached_import("ROOT")
 
             data = {}
-            from pdb import set_trace
-            set_trace()
             if isinstance(dataset.store(), ROOT.RooVectorDataStore):
                 arrays = RooVectorDataStore.to_numpy(dataset.store(), copy=copy)
                 for name, array in arrays.items():
@@ -301,6 +299,10 @@ class RooDataSet(AbstractObject):
         if weight_name is None:
             dataset = ROOT.RooDataSet(name, title, variables)
         else:
+            if not variables.find(weight_name):
+                variables = ROOT.RooArgSet(variables)
+                weight_var = ROOT.RooRealVar(weight_name, weight_name, 1)
+                variables.add(weight_var)
             dataset = ROOT.RooDataSet(name, title, variables, weight_name)
 
         def log_warning(s):
@@ -694,7 +696,7 @@ class RooDataSet(AbstractObject):
         xmin, xmax = x.getMin(), x.getMax()
         nbins = x.getBins()
         bin_width = (xmax - xmin) / nbins
-        data = RooDataSet.to_numpy(dataset)
+        data = RooDataSet.to_numpy(dataset, rename_columns=True)
         x_data = data[x.GetName()]
         weight_data = data["weight"]
         hist, bin_edges = np.histogram(x_data, bins=nbins, range=(xmin, xmax), weights=weight_data)
@@ -707,8 +709,11 @@ class RooDataSet(AbstractObject):
             if (blind_range and (bin_center > blind_range[0]) and (bin_center < blind_range[1])):
                 continue
             x.setVal(bin_center)
-            weight_var.setVal(ghost_weight)
-            dataset.add(ROOT.RooArgSet(x, weight_var), ghost_weight)
+            if weight_var is not None:
+                weight_var.setVal(ghost_weight)
+                dataset.add(ROOT.RooArgSet(x, weight_var), ghost_weight)
+            else:
+                dataset.add(ROOT.RooArgSet(x), ghost_weight)
          
     @semistaticmethod
     def compare_category_data(self, ds1:"ROOT.RooDataSet", ds2:"ROOT.RooDataSet", rtol=1e-8):

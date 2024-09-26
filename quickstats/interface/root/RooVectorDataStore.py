@@ -14,4 +14,7 @@ class RooVectorDataStore:
             name = variable.GetName()
             batch = batches.getBatch(variable)
             data[name] = c_array_to_np_array(batch.data(), size=size, copy=copy)
+        weight_batch = store.getWeightBatch(0, size)
+        weights = c_array_to_np_array(weight_batch.data(), size=size, copy=copy)
+        data['weight'] = weights
         return data

@@ -17,6 +17,7 @@ class CollectiveDataPlot(AbstractPlot):
         
         super().__init__(color_pallete=color_pallete,
                          color_cycle=color_cycle,
+                         label_map=label_map,
                          styles=styles, 
                          analysis_label_options=analysis_label_options,
                          figure_index=figure_index,
@@ -24,7 +25,6 @@ class CollectiveDataPlot(AbstractPlot):
         
         self.set_data(collective_data)
         self.plot_options = combine_dict({}, plot_options)
-        self.label_map    = combine_dict({}, label_map)
         
     def set_data(self, collective_data:Dict[str, Any]):
         if not isinstance(collective_data, dict):

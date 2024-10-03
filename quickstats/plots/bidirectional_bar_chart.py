@@ -103,13 +103,13 @@ class BidirectionalBarChart(AbstractPlot):
     }
     
     def __init__(self, collective_data:Union[Dict, "pandas.DataFrame"],
-                 label_map:Optional[Dict]=None,
                  color_cycle:Optional[Dict]=None,
                  styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Union[Dict, str]]=None,
                  config:Optional[Dict]=None):
         super().__init__(color_cycle=color_cycle,
                          styles=styles,
+                         label_map=label_map,
                          analysis_label_options=analysis_label_options,
                          config=config)
         if isinstance(collective_data, dict):
@@ -117,7 +117,6 @@ class BidirectionalBarChart(AbstractPlot):
             assert len(self.collective_data) > 0
         else:
             self.collective_data = collective_data.copy()
-        self.label_map = combine_dict(label_map)
         
     def draw_single_data(self, ax, width:float,
                          x:np.ndarray,

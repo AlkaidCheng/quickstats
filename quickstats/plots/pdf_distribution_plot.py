@@ -59,6 +59,7 @@ class PdfDistributionPlot(AbstractPlot):
                  figure_index:Optional[int]=None,
                  config:Optional[Dict]=None):
         super().__init__(color_cycle=color_cycle,
+                         label_map=label_map,
                          styles=styles, figure_index=figure_index,
                          analysis_label_options=analysis_label_options,
                          config=config)
@@ -68,10 +69,6 @@ class PdfDistributionPlot(AbstractPlot):
             self.plot_options = {}
         else:
             self.plot_options = plot_options
-        if label_map is None:
-            self.label_map = {}
-        else:
-            self.label_map = label_map
         self.colors = {}
         
         self.annotation = None

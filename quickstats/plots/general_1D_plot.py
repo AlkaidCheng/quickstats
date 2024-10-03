@@ -30,11 +30,11 @@ class General1DPlot(AbstractPlot):
                  config:Optional[Dict]=None):
         
         self.data_map = data_map
-        self.label_map = label_map
         self.styles_map = styles_map
         
         super().__init__(color_cycle=color_cycle,
                          styles=styles,
+                         label_map = label_map,
                          analysis_label_options=analysis_label_options,
                          config=config)
         
@@ -141,6 +141,7 @@ class General1DPlot(AbstractPlot):
             else:
                 label_map = self.label_map
             handles = {}
+            
             for target in targets:
                 data = self.data_map[target]
                 styles = styles_map.get(target, None)

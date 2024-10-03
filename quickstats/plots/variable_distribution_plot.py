@@ -129,10 +129,10 @@ class VariableDistributionPlot(AbstractPlot):
         """
         self.load_data(data_map)
         self.plot_options = plot_options
-        self.label_map = label_map
         self.reset_hist_data()
         super().__init__(color_cycle=color_cycle,
                          styles=styles,
+                         label_map=label_map,
                          analysis_label_options=analysis_label_options,
                          config=config,
                          verbosity=verbosity)

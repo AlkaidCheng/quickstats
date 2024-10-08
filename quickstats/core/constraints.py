@@ -5,11 +5,14 @@ class BaseConstraint:
 
     def __repr__(self):
         className = self.__class__.__name__
-        attributes = ", ".join(f"{key}={value!r}" for key, value in self.__dict__.items() if not key.startswith('_'))
+        attributes = ",".join(f"{key}={value!r}" for key, value in self.__dict__.items() if not key.startswith('_'))
         return f"{className}({attributes})"
 
     def __eq__(self):
         return type(self) == type(other)
+
+    def __hash__(self):
+        return hash(tuple(v for k, v in self.__dict__ if not k.startswith('_')))
 
     @classmethod
     def get_label(cls):
@@ -52,6 +55,9 @@ class RangeConstraint(BaseConstraint):
             return False
         return (self.vmin, self.vmax, self.lbound, self.rbound) == (other.vmin, other.vmax, other.lbound, other.rbound)
 
+    def __hash__(self):
+        return hash((self.vmin, self.vmax, self.lbound, self.rbound))
+
 class MinConstraint(BaseConstraint):
     """
     Restricts the minimum value of an object
@@ -80,6 +86,8 @@ class MinConstraint(BaseConstraint):
             return False
         return (self.vmin, self.inclusive) == (other.vmin, other.inclusive)
 
+    def __hash__(self):
+        return hash((self.vmin, self.inclusive))
 
 class MaxConstraint(BaseConstraint):
     """
@@ -109,6 +117,8 @@ class MaxConstraint(BaseConstraint):
             return False
         return (self.vmax, self.inclusive) == (other.vmax, other.inclusive)
 
+    def __hash__(self):
+        return hash((self.vmax, self.inclusive))
 
 class ChoiceConstraint(BaseConstraint):
     """
@@ -131,3 +141,6 @@ class ChoiceConstraint(BaseConstraint):
             return False
         # Note: Direct set comparison
         return self.choices == other.choices
+
+    def __hash__(self):
+        return hash(tuple(self.choices))

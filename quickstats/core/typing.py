@@ -1,8 +1,8 @@
 import numbers
-from typing import Union, final, Any
+from typing import Union, final, Any, TypeVar
 from numpy.typing import ArrayLike
 
-__all__ = ["Numeric", "Scalar", "Real", "ArrayLike", "NOTSET", "NOTSETTYPE"]
+__all__ = ["Numeric", "Scalar", "Real", "ArrayLike", "NOTSET", "NOTSETTYPE", "T"]
 
 Numeric = Union[int, float]
 
@@ -21,3 +21,5 @@ class NOTSETTYPE:
         return self
 
 NOTSET = NOTSETTYPE()
+
+T = TypeVar('T')

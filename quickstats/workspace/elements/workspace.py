@@ -5,7 +5,7 @@ from pydantic import Field, ValidationInfo, field_validator, model_validator
 
 from quickstats.core.typing import Scalar
 from quickstats.utils.common_utils import remove_list_duplicates
-from quickstats.utils.string_utils import format_dict_to_string
+from quickstats.utils.string_utils import format_aligned_dict
 from quickstats.interface.pydantic.helpers import resolve_field_import
 from quickstats.workspace.settings import (
     DataStorageType,
@@ -139,7 +139,7 @@ class Workspace(BaseElement):
             'Categories': ', '.join(self.category_names),
             'Asimov datasets': ', '.join(self.asimov_names)
         }
-        text += format_dict_to_string(items, left_margin=2, line_break=70)
+        text += format_aligned_dict(items, left_margin=2, linebreak=70)
         text += '=' * 74 + '\n'
         return text
 

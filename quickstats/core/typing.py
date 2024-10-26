@@ -1,5 +1,7 @@
 import numbers
-from typing import Union, final, Any, TypeVar
+from typing import Union, final, Any, TypeVar, Tuple, List
+
+import numpy as np
 from numpy.typing import ArrayLike
 
 __all__ = ["Numeric", "Scalar", "Real", "ArrayLike", "NOTSET", "NOTSETTYPE", "T"]
@@ -9,6 +11,8 @@ Numeric = Union[int, float]
 Scalar = Numeric
 
 Real = numbers.Real
+
+ArrayContainer = Union[Tuple[ArrayLike, ...], List[ArrayLike], np.ndarray]
 
 @final
 class NOTSETTYPE:

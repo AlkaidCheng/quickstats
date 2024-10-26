@@ -234,7 +234,6 @@ class General2DPlot(MultiDataPlot):
         self,
         ax: Axes,
         mappable: Any,
-        zlabel: Optional[str],
         styles: Dict[str, Any]
     ) -> None:
         if self.axis_divider is None:
@@ -253,13 +252,12 @@ class General2DPlot(MultiDataPlot):
             pad_width = self.caxs[0].get_tightbbox().xmin - ax.get_tightbbox().xmax
             width_ratio = ticks_width / pad_width
             pad += orig_pad * width_ratio
-            
-        styles['axis_divider']['pad'] = pad
-        cax = self.axis_divider.append_axes(**styles['axis_divider'])
+
+        axis_divider_styles = mp.concat((styles['axis_divider'], {'pad': pad}))
+        cax = self.axis_divider.append_axes(**axis_divider_styles)
         
         cbar = plt.colorbar(mappable, cax=cax, **styles['colorbar'])
-        styles['colorbar_label'].setdefault('label', zlabel)
-        if styles['colorbar_label']['label'] is not None:
+        if styles['colorbar_label'].get('label'):
             cbar.set_label(**styles['colorbar_label'])
             
         format_axis_ticks(cax, **styles['colorbar_axis'])
@@ -313,7 +311,8 @@ class General2DPlot(MultiDataPlot):
         if draw_colorbar:
             mappable = self.select_colorbar_target(handles)
             if mappable:
-                handles['cbar'] = self.draw_colorbar(ax, mappable, zlabel, styles)
+                styles['colorbar_label'].setdefault('label', zlabel)
+                handles['cbar'] = self.draw_colorbar(ax, mappable, styles)
 
         self.update_legend_handles(handles, raw=True, domain=domain)
 

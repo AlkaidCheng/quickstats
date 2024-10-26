@@ -41,16 +41,16 @@ class UpperLimit2DPlot(AbstractPlot):
     }
     
     LABELS = {
-        '2sigma': 'Expected limit $\pm 2\sigma$',
-        '1sigma': 'Expected limit $\pm 1\sigma$',
+        '2sigma': r'Expected limit $\pm 2\sigma$',
+        '1sigma': r'Expected limit $\pm 1\sigma$',
         'expected': 'Expected limit (95% CL)',
         'observed': 'Observed limit (95% CL)',
         'theory'  : 'Theory prediction'
     }
     
     LABELS_EXTRA = {
-        '2sigma': 'Expected limit $\pm 2\sigma$',
-        '1sigma': 'Expected limit $\pm 1\sigma$',
+        '2sigma': r'Expected limit $\pm 2\sigma$',
+        '1sigma': r'Expected limit $\pm 1\sigma$',
         'expected': 'Expected limit (95% CL)',
         'observed': 'Observed limit (95% CL)'
     }

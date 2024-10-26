@@ -71,6 +71,46 @@ class semistaticmethod(Generic[F]):
         return self.func
 
 
+class hybridproperty(Generic[T]):
+    """
+    Decorator for properties that work at both class and instance level.
+    
+    This decorator allows defining different behaviors for when the property
+    is accessed at the class level versus the instance level.
+
+    Parameters
+    ----------
+    fcls : Callable
+        Function to call for class-level access
+    finst : Optional[Callable]
+        Function to call for instance-level access
+        If None, uses class-level implementation
+    """
+    
+    def __init__(
+        self,
+        fcls: Callable[..., T],
+        finst: Optional[Callable[..., T]] = None
+    ) -> None:
+        self.fcls = fcls
+        self.finst = finst or fcls
+
+    def __get__(
+        self,
+        instance: Optional[Any],
+        cls: Optional[Type] = None
+    ) -> T:
+        if instance is None and cls is not None:
+            return self.fcls(cls)
+        if instance is not None:
+            return self.finst(instance)
+        raise TypeError("Cannot access property from neither instance nor class")
+
+    def instance(self, finst: Callable[..., T]) -> hybridproperty[T]:
+        """Decorator to set the instance-level implementation."""
+        return type(self)(self.fcls, finst)
+
+
 def cls_method_timer(func: F) -> F:
     """
     Time execution of class methods.

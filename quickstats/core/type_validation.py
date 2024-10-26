@@ -1,177 +1,230 @@
 """
-Type validation utilities for Python type hints.
+Runtime type validation utilities for Python type hints.
 
-This module provides utilities for runtime validation of objects against type hints,
-including support for generics, unions, and other complex type hints. Compatible with
-Python 3.8+.
-
-Features:
-- Cached type validators
-- Support for generic types (List, Dict, etc.)
-- Union type validation
-- Literal type support (when available)
-- Detailed type hint string representation
-- Custom validation error messages
+This module provides efficient runtime validation of objects against Python type hints,
+including support for generics, unions, literals, and other complex type annotations.
+Designed for Python 3.8+ with focus on performance and extensibility.
 """
+
+from __future__ import annotations
+
+__all__ = [
+    'ValidatorFactory',
+    'check_type',
+    'get_type_hint_str',
+    'get_annotation_str',
+    'get_type_validator'
+]
 
 from collections import abc
 from functools import lru_cache
-import types
 from typing import (
     Any, Callable, Dict, List, Tuple, Union, Optional,
-    get_args, get_origin, TypeVar, Generic
+    TypeVar, get_args, get_origin, Type, final
 )
+
+# Handle Literal type availability
 try:
     from typing import Literal
-    has_literal = True
+    HAS_LITERAL = True
 except ImportError:
     try:
         from typing_extensions import Literal
-        has_literal = True
+        HAS_LITERAL = True
     except ImportError:
         Literal = None
-        has_literal = False
+        HAS_LITERAL = False
 
-# Custom type aliases
+# Type definitions
 ValidatorFunc = Callable[[Any], bool]
-TypeHint = Any  # Type hint can be any type specification
+TypeHint = Any
+T = TypeVar('T')
 
 class ValidationError(TypeError):
-    """Exception raised for type validation errors."""
-    pass
+    """
+    Exception raised for type validation errors.
+    
+    Parameters
+    ----------
+    message : str
+        Error description
+    expected_type : Optional[TypeHint]
+        Expected type annotation
+    received_type : Optional[Type]
+        Actual type received
+    value : Optional[Any]
+        Value that failed validation
+    
+    Examples
+    --------
+    >>> raise ValidationError("Invalid type", List[int], str, "not a list")
+    ValidationError: Invalid type - expected List[int], got str ('not a list')
+    """
+    
+    def __init__(
+        self,
+        message: str,
+        expected_type: Optional[TypeHint] = None,
+        received_type: Optional[Type] = None,
+        value: Any = None
+    ) -> None:
+        self.expected_type = expected_type
+        self.received_type = received_type
+        self.value = value
+        
+        if expected_type is not None and received_type is not None:
+            message = (
+                f"{message} - expected {get_type_hint_str(expected_type)}, "
+                f"got {received_type.__name__}"
+            )
+            if value is not None:
+                message = f"{message} ({value!r})"
+                
+        super().__init__(message)
 
+
+@final
 class ValidatorFactory:
     """
-    Factory for creating type validators with improved caching and error handling.
+    Factory for creating and caching type validators.
+    
+    This class provides efficient creation and caching of validator functions
+    for various type hints. It handles complex type hierarchies and supports
+    custom validation rules.
     
     Examples
     --------
     >>> validator = ValidatorFactory.get_validator(List[int])
-    >>> validator([1, 2, 3])  # Returns True
-    >>> validator(['a', 'b'])  # Returns False
+    >>> validator([1, 2, 3])
+    True
+    >>> validator(['a', 'b'])
+    False
     
-    >>> dict_validator = ValidatorFactory.get_validator(Dict[str, int])
-    >>> dict_validator({'a': 1, 'b': 2})  # Returns True
+    >>> # Validate nested types
+    >>> nested_validator = ValidatorFactory.get_validator(Dict[str, List[int]])
+    >>> nested_validator({'nums': [1, 2, 3]})
+    True
     """
+    
+    CACHE_SIZE: int = 1024
     
     @staticmethod
     def _is_optional(type_hint: TypeHint) -> bool:
         """Check if type hint is Optional[T]."""
-        origin = get_origin(type_hint)
-        if origin is Union:
+        if get_origin(type_hint) is Union:
             args = get_args(type_hint)
             return type(None) in args
         return False
 
     @staticmethod
-    @lru_cache(maxsize=None)
-    def create_union_validator(type_args: Tuple) -> ValidatorFunc:
-        """Create a validator for Union types."""
-        # Separate simple types from generic types
+    @lru_cache(maxsize=CACHE_SIZE)
+    def create_union_validator(type_args: Tuple[TypeHint, ...]) -> ValidatorFunc:
+        """Create an optimized validator for Union types."""
         simple_types = tuple(
-            arg for arg in type_args 
+            arg for arg in type_args
             if not get_args(arg) and not isinstance(arg, TypeVar)
         )
-        generic_validators = [
-            ValidatorFactory.get_validator(arg) 
-            for arg in type_args 
+        
+        complex_validators = tuple(
+            ValidatorFactory.get_validator(arg)
+            for arg in type_args
             if get_args(arg) or isinstance(arg, TypeVar)
-        ]
+        )
         
-        def validate(source: Any) -> bool:
-            return (
-                isinstance(source, simple_types) or 
-                any(validator(source) for validator in generic_validators)
-            )
+        if not complex_validators:
+            return lambda obj: isinstance(obj, simple_types)
+            
+        if not simple_types:
+            return lambda obj: any(v(obj) for v in complex_validators)
+            
+        def validate(obj: Any) -> bool:
+            return isinstance(obj, simple_types) or any(v(obj) for v in complex_validators)
             
         return validate
 
     @staticmethod
-    @lru_cache(maxsize=None)
+    @lru_cache(maxsize=CACHE_SIZE)
     def create_sequence_validator(
-        type_arg: Tuple,
-        container_type: Tuple = (list, tuple)
+        item_type: TypeHint,
+        accepted_types: Tuple[Type, ...] = (list, tuple)
     ) -> ValidatorFunc:
-        """Create a validator for sequence types."""
+        """Create an optimized validator for sequence types."""
         item_validator = (
-            ValidatorFactory.get_validator(type_arg[0])
-            if type_arg else lambda x: True
+            ValidatorFactory.get_validator(item_type)
+            if item_type is not Any
+            else lambda _: True
         )
         
-        def validate(source: Any) -> bool:
-            if not isinstance(source, container_type):
+        def validate(obj: Any) -> bool:
+            if not isinstance(obj, accepted_types):
                 return False
-            return all(item_validator(item) for item in source)
+            return all(item_validator(item) for item in obj)
             
         return validate
 
     @staticmethod
-    @lru_cache(maxsize=None)
-    def create_dict_validator(type_args: Tuple) -> ValidatorFunc:
-        """Create a validator for dictionary types."""
-        if not type_args:
-            return lambda source: isinstance(source, dict)
-            
-        key_validator, value_validator = map(
-            ValidatorFactory.get_validator,
-            type_args
-        )
+    @lru_cache(maxsize=CACHE_SIZE)
+    def create_mapping_validator(
+        key_type: TypeHint,
+        value_type: TypeHint
+    ) -> ValidatorFunc:
+        """Create an optimized validator for mapping types."""
+        key_validator = ValidatorFactory.get_validator(key_type)
+        value_validator = ValidatorFactory.get_validator(value_type)
         
-        def validate(source: Any) -> bool:
-            if not isinstance(source, dict):
+        def validate(obj: Any) -> bool:
+            if not isinstance(obj, abc.Mapping):
                 return False
             return all(
                 key_validator(k) and value_validator(v)
-                for k, v in source.items()
+                for k, v in obj.items()
             )
             
         return validate
 
     @staticmethod
-    @lru_cache(maxsize=None)
-    def create_tuple_validator(type_args: Tuple) -> ValidatorFunc:
-        """Create a validator for tuple types."""
+    @lru_cache(maxsize=CACHE_SIZE)
+    def create_tuple_validator(type_args: Tuple[TypeHint, ...]) -> ValidatorFunc:
+        """Create an optimized validator for tuple types."""
         if not type_args:
-            return lambda source: isinstance(source, tuple)
+            return lambda obj: isinstance(obj, tuple)
             
-        # Handle variable-length tuples (e.g., Tuple[int, ...])
+        # Handle Tuple[T, ...]
         if len(type_args) == 2 and type_args[1] is Ellipsis:
             item_validator = ValidatorFactory.get_validator(type_args[0])
-            return lambda source: (
-                isinstance(source, tuple) and 
-                all(item_validator(item) for item in source)
+            return lambda obj: (
+                isinstance(obj, tuple) and
+                all(item_validator(item) for item in obj)
             )
             
         # Handle fixed-length tuples
-        validators = [
+        validators = tuple(
             ValidatorFactory.get_validator(arg)
             for arg in type_args
-        ]
+        )
         
-        def validate(source: Any) -> bool:
-            if not isinstance(source, tuple):
-                return False
-            if len(source) != len(validators):
+        def validate(obj: Any) -> bool:
+            if not isinstance(obj, tuple) or len(obj) != len(validators):
                 return False
             return all(
                 validator(item)
-                for validator, item in zip(validators, source)
+                for validator, item in zip(validators, obj)
             )
             
         return validate
 
     @staticmethod
-    @lru_cache(maxsize=None)
-    def create_literal_validator(type_args: Tuple) -> ValidatorFunc:
-        """Create a validator for Literal types."""
-        literal_values = frozenset(type_args)  # Immutable for caching
-        return lambda source: source in literal_values
+    @lru_cache(maxsize=CACHE_SIZE)
+    def create_literal_validator(allowed_values: Tuple[Any, ...]) -> ValidatorFunc:
+        """Create an optimized validator for Literal types."""
+        value_set = frozenset(allowed_values)
+        return lambda obj: obj in value_set
 
     @staticmethod
-    @lru_cache(maxsize=None)
+    @lru_cache(maxsize=CACHE_SIZE)
     def get_validator(type_hint: TypeHint) -> ValidatorFunc:
         """
-        Get a validator function for a type hint.
+        Get or create a validator function for a type hint.
         
         Parameters
         ----------
@@ -182,50 +235,70 @@ class ValidatorFactory:
         -------
         ValidatorFunc
             Function that validates objects against the type hint
-            
-        Examples
-        --------
-        >>> validate_int_list = ValidatorFactory.get_validator(List[int])
-        >>> validate_int_list([1, 2, 3])
-        True
-        >>> validate_int_list(['a', 'b'])
-        False
         """
-        origin = get_origin(type_hint)
-        args = get_args(type_hint)
-        
-        # Handle basic types
-        if type_hint == Any:
+        if type_hint is Any:
             return lambda _: True
             
-        # Handle Optional types specially
+        origin = get_origin(type_hint)
+        if origin is None:
+            if isinstance(type_hint, TypeVar):
+                if type_hint.__constraints__:
+                    return ValidatorFactory.create_union_validator(
+                        type_hint.__constraints__
+                    )
+                if type_hint.__bound__:
+                    return ValidatorFactory.get_validator(type_hint.__bound__)
+                return lambda _: True
+            return lambda obj: isinstance(obj, type_hint)
+            
+        args = get_args(type_hint)
+        
+        # Handle Optional types
         if ValidatorFactory._is_optional(type_hint):
-            return lambda x: x is None or any(
-                ValidatorFactory.get_validator(arg)(x)
-                for arg in args
-                if arg is not type(None)
+            non_none_types = tuple(arg for arg in args if arg is not type(None))
+            if len(non_none_types) == 1:
+                validator = ValidatorFactory.get_validator(non_none_types[0])
+                return lambda obj: obj is None or validator(obj)
+            return ValidatorFactory.create_union_validator(args)
+            
+        # Handle common container types
+        if origin in (list, abc.Sequence) and not issubclass(origin, tuple):
+            return ValidatorFactory.create_sequence_validator(
+                args[0] if args else Any
             )
             
-        # Handle different type categories
-        if origin in (list, abc.Sequence) and not issubclass(
-            origin if origin else type, tuple
-        ):
-            return ValidatorFactory.create_sequence_validator(args)
-        elif origin == dict:
-            return ValidatorFactory.create_dict_validator(args)
-        elif origin == Union:
-            return ValidatorFactory.create_union_validator(args)
-        elif origin == tuple:
+        if origin in (dict, abc.Mapping):
+            return ValidatorFactory.create_mapping_validator(
+                args[0] if args else Any,
+                args[1] if len(args) > 1 else Any
+            )
+            
+        if origin == tuple:
             return ValidatorFactory.create_tuple_validator(args)
-        elif has_literal and origin == Literal:  # Only handle Literal if available
+            
+        if origin == Union:
+            return ValidatorFactory.create_union_validator(args)
+            
+        if HAS_LITERAL and origin is Literal:
             return ValidatorFactory.create_literal_validator(args)
-        
-        # Default case: direct isinstance check
-        return lambda source: isinstance(source, type_hint)
-        
-get_type_validator = ValidatorFactory.get_validator
+            
+        # Handle other generic types
+        if args:
+            validator = ValidatorFactory.get_validator(origin)
+            return lambda obj: validator(obj) and all(
+                ValidatorFactory.get_validator(arg)(obj)
+                for arg in args
+            )
+            
+        return lambda obj: isinstance(obj, origin)
 
-def check_type(obj: Any, type_hint: TypeHint, raise_error: bool = False) -> bool:
+
+def check_type(
+    obj: Any,
+    type_hint: TypeHint,
+    *,
+    raise_error: bool = False
+) -> bool:
     """
     Check if an object matches a type hint.
     
@@ -237,7 +310,7 @@ def check_type(obj: Any, type_hint: TypeHint, raise_error: bool = False) -> bool
         Type hint to validate against
     raise_error : bool, optional
         If True, raises ValidationError on type mismatch
-        
+    
     Returns
     -------
     bool
@@ -247,83 +320,61 @@ def check_type(obj: Any, type_hint: TypeHint, raise_error: bool = False) -> bool
     ------
     ValidationError
         If raise_error is True and validation fails
-        
-    Examples
-    --------
-    >>> check_type([1, 2, 3], List[int])
-    True
-    >>> check_type({'a': 1}, Dict[str, int])
-    True
-    >>> check_type('not a list', List[int])
-    False
     """
     validator = ValidatorFactory.get_validator(type_hint)
     result = validator(obj)
     
     if not result and raise_error:
         raise ValidationError(
-            f"Expected type '{get_type_hint_str(type_hint)}', "
-            f"got '{type(obj).__name__}'"
+            "Type mismatch",
+            expected_type=type_hint,
+            received_type=type(obj),
+            value=obj
         )
     return result
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=ValidatorFactory.CACHE_SIZE)
 def get_type_hint_str(type_hint: TypeHint) -> str:
-    """
-    Get string representation of a type hint.
-    
-    Parameters
-    ----------
-    type_hint : TypeHint
-        Type hint to convert to string
+    """Get human-readable string representation of a type hint."""
+    if type_hint is type(None):
+        return 'None'
         
-    Returns
-    -------
-    str
-        String representation of type hint
-        
-    Examples
-    --------
-    >>> get_type_hint_str(List[int])
-    'List[int]'
-    >>> get_type_hint_str(Dict[str, Optional[int]])
-    'Dict[str, Optional[int]]'
-    """
     origin = get_origin(type_hint)
     if origin is None:
+        if isinstance(type_hint, TypeVar):
+            if type_hint.__constraints__:
+                constraints = ' | '.join(
+                    get_type_hint_str(t) for t in type_hint.__constraints__
+                )
+                return f"{type_hint.__name__}[{constraints}]"
+            if type_hint.__bound__:
+                return f"{type_hint.__name__}[{get_type_hint_str(type_hint.__bound__)}]"
+            return type_hint.__name__
         return getattr(type_hint, '__name__', str(type_hint))
         
     args = get_args(type_hint)
     if not args:
         return origin.__name__
         
-    if origin == Union:
-        # Handle Optional types specially
-        non_none_args = [
-            arg for arg in args
-            if arg is not type(None)
-        ]
-        args_str = " | ".join(map(get_type_hint_str, non_none_args))
+    if origin is Union:
+        non_none_args = tuple(arg for arg in args if arg is not type(None))
+        args_str = ' | '.join(map(get_type_hint_str, non_none_args))
+        
         return (
             f"Optional[{args_str}]"
             if type(None) in args
             else args_str
         )
         
-    args_str = ", ".join(map(get_type_hint_str, args))
+    if HAS_LITERAL and origin is Literal:
+        values_str = ' | '.join(repr(arg) for arg in args)
+        return f"Literal[{values_str}]"
+        
+    args_str = ', '.join(map(get_type_hint_str, args))
     return f"{origin.__name__}[{args_str}]"
-
+	
 
 # Alias for backward compatibility
+get_type_validator = ValidatorFactory.get_validator
 get_annotation_str = get_type_hint_str
-
-# Expose main functionality
-__all__ = [
-    'ValidatorFactory',
-    'check_type',
-    'get_type_hint_str',
-    'get_annotation_str',
-    'get_type_validator',
-    'ValidationError',
-]

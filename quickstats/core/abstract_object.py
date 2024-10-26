@@ -7,10 +7,10 @@ requiring configurable verbosity and output handling.
 
 from __future__ import annotations
 
-from typing import ClassVar, Optional, Union, Type
+from typing import Any, ClassVar, Optional, Union, Type
 
-from .enums import Verbosity
-from .io import VerbosePrint
+from .decorators import hybridproperty
+from .io import Verbosity, VerbosePrint
 
 
 class AbstractObject:
@@ -45,7 +45,7 @@ class AbstractObject:
     """
 
     # Class-level default output handler
-    _default_stdout: ClassVar[VerbosePrint] = VerbosePrint(Verbosity.INFO)
+    _class_stdout: ClassVar[VerbosePrint] = VerbosePrint(Verbosity.INFO)
 
     def __init__(
         self,
@@ -62,21 +62,19 @@ class AbstractObject:
         **kwargs : Any
             Additional keyword arguments for subclasses
         """
-
-        if verbosity is None:
-            self._stdout = self._default_stdout
-        else:
-            self._stdout = VerbosePrint(verbosity)
-
-        # Store whether we're using default stdout
-        self._using_default_stdout = verbosity is None
-
+        self._stdout: Optional[VerbosePrint] = None
+        self.set_verbosity(verbosity)
         super().__init__()
 
-    @property
+    @hybridproperty
+    def stdout(cls) -> VerbosePrint:
+        """Get class-level output handler."""
+        return cls._class_stdout
+
+    @stdout.instance
     def stdout(self) -> VerbosePrint:
-        """Get current output handler."""
-        return self._stdout
+        """Get instance-level output handler."""
+        return getattr(self, '_stdout', self.__class__._class_stdout)
 
     @property
     def debug_mode(self) -> bool:
@@ -111,13 +109,19 @@ class AbstractObject:
         >>> obj.set_verbosity("DEBUG")
         >>> obj.debug_mode
         True
+
+        Raises
+        ------
+        ValueError
+            If verbosity level is invalid
         """
-        if verbosity is None:
-            self._stdout = self._default_stdout
-            self._using_default_stdout = True
-        else:
+        if verbosity is not None:
+            # Create new VerbosePrint instance
+            # VerbosePrint constructor validates verbosity
             self._stdout = VerbosePrint(verbosity)
-            self._using_default_stdout = False
+        else:
+            # Use class-level stdout
+            self._stdout = None
 
     @classmethod
     def set_default_verbosity(
@@ -128,7 +132,7 @@ class AbstractObject:
         Set default verbosity for all new instances.
 
         This method changes the class-level default verbosity which affects
-        all new instances and existing instances using the default handler.
+        all instances using the class-level handler.
 
         Parameters
         ----------
@@ -140,7 +144,7 @@ class AbstractObject:
         >>> AbstractObject.set_default_verbosity("DEBUG")
         >>> obj = AbstractObject()  # Will use DEBUG level
         """
-        cls._default_stdout = VerbosePrint(verbosity)
+        cls._class_stdout = VerbosePrint(verbosity)
 
     def copy_verbosity_from(self, other: AbstractObject) -> None:
         """
@@ -159,29 +163,43 @@ class AbstractObject:
         >>> obj2.debug_mode
         True
         """
-        if other._using_default_stdout:
-            self._stdout = self._default_stdout
-            self._using_default_stdout = True
+        if not hasattr(other, '_stdout') or other._stdout is None:
+            # Other instance uses class-level stdout
+            self._stdout = None
         else:
+            # Copy instance-level stdout
             self._stdout = other.stdout.copy()
-            self._using_default_stdout = False
 
     def __getstate__(self) -> dict:
-        """Support for pickling."""
+        """
+        Support for pickling.
+
+        Returns
+        -------
+        dict
+            State dictionary for pickling
+        """
         state = self.__dict__.copy()
-        # Store verbosity level instead of VerbosePrint instance
-        state['_verbosity_level'] = self.stdout.verbosity
-        state.pop('_stdout', None)
+        if hasattr(self, '_stdout') and self._stdout is not None:
+            # Only store verbosity level if instance has custom stdout
+            state['_verbosity_level'] = self._stdout.verbosity
+            state.pop('_stdout', None)
         return state
 
     def __setstate__(self, state: dict) -> None:
-        """Support for unpickling."""
+        """
+        Support for unpickling.
+
+        Parameters
+        ----------
+        state : dict
+            State dictionary from pickling
+        """
         verbosity_level = state.pop('_verbosity_level', None)
         self.__dict__.update(state)
-        # Recreate VerbosePrint instance
+        
+        # Recreate VerbosePrint instance if needed
         if verbosity_level is not None:
             self._stdout = VerbosePrint(verbosity_level)
-            self._using_default_stdout = False
         else:
-            self._stdout = self._default_stdout
-            self._using_default_stdout = True
+            self._stdout = None

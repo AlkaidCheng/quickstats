@@ -15,7 +15,7 @@ import difflib
 import logging
 import traceback
 import threading
-from typing import Dict, Union, Optional, ClassVar, Generator
+from typing import Dict, Union, Optional, ClassVar, Generator, TypeVar
 from functools import total_ordering
 from contextlib import contextmanager
 
@@ -234,7 +234,7 @@ class VerbosePrint:
         args = {
             'name': self._name,
             'message': text,
-            'levelname': level.levelname,
+            'levelname': level.description,
         }
         
         if self._needs_time:

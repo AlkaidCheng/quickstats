@@ -4,7 +4,7 @@ import math
 import numpy as np
 
 from quickstats.plots import AbstractPlot
-from quickstats.plots.template import single_frame, parse_styles
+from quickstats.plots.template import single_frame
 
 class TestStatisticDistributionPlot(AbstractPlot):
     

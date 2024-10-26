@@ -10,7 +10,7 @@ import pandas as pd
 from quickstats.plots.template import create_transform, remake_handles
 from quickstats.plots import AbstractPlot
 from quickstats.utils.common_utils import combine_dict
-from quickstats.maths.statistics import HistComparisonMode
+from quickstats.maths.histograms import HistComparisonMode
 
 class UpperLimitBenchmarkPlot(AbstractPlot):
     
@@ -31,20 +31,17 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         }
     }
     
-    COLOR_PALLETE = {
-        '2sigma'     : 'hh:darkyellow',
-        '1sigma'     : 'hh:lightturquoise',
-        'expected'   : 'k',
-        'observed'   : 'k',
-        'theory'     : 'darkred',
+    COLOR_MAP = {
+        '2sigma' : 'hh:darkyellow',
+        '1sigma' : 'hh:lightturquoise',
+        'expected' : 'k',
+        'observed' : 'k',
+        'alt.2sigma' : '#ffcc00',
+        'alt.1sigma' : '#00cc00',
+        'alt.expected': 'r',
+        'alt.observed': 'r',
+        'theory' : 'darkred',
         'theory_unc' : 'hh:darkpink'
-    }
-    
-    COLOR_PALLETE_EXTRA = {
-        '2sigma': '#ffcc00',
-        '1sigma': '#00cc00',
-        'expected': 'r',
-        'observed': 'r',
     }
     
     LABELS = {
@@ -52,14 +49,11 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         '1sigma': r'Expected limit $\pm 1\sigma$',
         'expected': r'Expected limit (95% CL)',
         'observed': r'Observed limit (95% CL)',
+        'alt.2sigma': r'Alt. Expected limit $\pm 2\sigma$',
+        'alt.1sigma': r'Alt. Expected limit $\pm 1\sigma$',
+        'alt.expected': r'Alt. Expected limit (95% CL)',
+        'alt.observed': r'Alt. Observed limit (95% CL)',
         'theory'  : r'Theory prediction'
-    }
-    
-    LABELS_EXTRA = {
-        '2sigma': r'Alt. Expected limit $\pm 2\sigma$',
-        '1sigma': r'Alt. Expected limit $\pm 1\sigma$',
-        'expected': r'Alt. Expected limit (95% CL)',
-        'observed': r'Alt. Observed limit (95% CL)',
     }
 
     CONFIG = {     
@@ -132,10 +126,10 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     def theory_func(self):
         return self._theory_func    
     
-    def __init__(self, data:pd.DataFrame,
+    def __init__(self, data: Union[pd.DataFrame, Dict[str, pd.DataFrame]],
                  theory_func:Callable=None,
-                 color_pallete:Optional[Dict]=None,
-                 labels:Optional[Dict]=None,
+                 color_map:Optional[Dict]=None,
+                 label_map:Optional[Dict]=None,
                  styles:Optional[Union[Dict, str]]=None,
                  config:Optional[Dict]=None,
                  custom_styles:Optional[Union[Dict, str]]=None,
@@ -146,29 +140,23 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                 dataframe with columns ("-2", "-1", "0", "1", "2", "obs") representing
                 the corresponding limit level and rows indexed by the benchmark names
         """
-        super().__init__(color_pallete=color_pallete,
+        super().__init__(color_map=color_map,
+                         label_map=label_map,
                          styles=styles, config=config,
                          analysis_label_options=analysis_label_options)
         self.data = data.copy()
         self.set_theory_function(theory_func)        
-        self.labels = combine_dict(self.LABELS, labels)
         self.custom_styles = combine_dict(self.CUSTOM_STYLES, custom_styles)
         self.alt_data = {}
-        self.alt_color_pallete = {}
         self.alt_custom_styles = {}
-        self.alt_labels = {}
         self.hline_data = []
         
     def add_alternative_data(self, data:Optional[pd.DataFrame],
                              key:str="alt",
-                             color_pallete:Optional[Dict]=None,
-                             labels:Optional[Dict]=None,
                              custom_styles:Optional[Dict]=None):
         if key is None:
             raise RuntimeError('key can not be None')
         self.alt_data[key] = data
-        self.alt_color_pallete[key] = combine_dict(self.COLOR_PALLETE_EXTRA, color_pallete)
-        self.alt_labels[key] = combine_dict(self.LABELS_EXTRA, labels)
         self.alt_custom_styles[key] = combine_dict(self.CUSTOM_STYLES_EXTRA, custom_styles)
         
     def get_default_legend_order(self):

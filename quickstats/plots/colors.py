@@ -1,276 +1,426 @@
-from typing import List, Dict, Optional, Union
+"""
+Enhanced color utilities for matplotlib.
 
-from cycler import cycler
+This module provides a comprehensive set of utilities for handling colors and colormaps
+in matplotlib, including color validation, registration, and visualization tools.
+"""
+
+from typing import List, Dict, Optional, Union, Tuple, Any
+
 import numpy as np
-
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 from matplotlib.colors import (
-    to_rgba, get_named_colors_mapping,
-    ListedColormap, LinearSegmentedColormap
+    to_rgba,
+    get_named_colors_mapping,
+    Colormap,
+    ListedColormap,
+    LinearSegmentedColormap,
 )
-#from matplotlib.colormaps import register
-#from matplotlib.cm import get_cmap as gcm
+from cycler import cycler
 
-def get_cmap(source: Union[List[str], str, ListedColormap, LinearSegmentedColormap], 
-             size: Optional[int] = None) -> ListedColormap:
+# Type aliases for better type checking
+ColorType = Union[
+    str,  # Named color, hex code, or grayscale
+    Tuple[float, float, float],  # RGB tuple
+    Tuple[float, float, float, float],  # RGBA tuple
+]
+
+ColormapType = Union[
+    str,
+    Colormap,
+    List[ColorType],
+]
+
+# Custom exceptions for better error handling
+class ColorError(Exception):
+    """Base exception for color-related errors."""
+    pass
+
+class ColorValidationError(ColorError):
+    """Exception raised for invalid color specifications."""
+    pass
+
+class ColormapError(ColorError):
+    """Exception raised for colormap-related errors."""
+    pass
+
+
+def get_cmap(
+    source: ColormapType,
+    size: Optional[int] = None,
+) -> Colormap:
     """
     Get a Matplotlib colormap from a name, list of colors, or an existing colormap.
-    
+
     Parameters
     ----------
-    source : Union[List[str], str, ListedColormap, LinearSegmentedColormap]
+    source : ColormapType
         The source for the colormap. It can be:
         - A string name of the colormap.
-        - A list of color strings.
-        - An existing colormap instance (ListedColormap or LinearSegmentedColormap).
-    size : Optional[int], default: None
-        The number of entries in the colormap lookup table. If None, the original size is used.
-    
+        - A list of color specifications.
+        - An existing Colormap instance.
+    size : Optional[int], default None
+        The number of entries in the colormap lookup table.
+        If None, the original size is used.
+
     Returns
     -------
-    ListedColormap
+    Colormap
         A Matplotlib colormap.
-    
+
     Raises
     ------
+    ColormapError
+        If source type is invalid or colormap creation fails.
     ValueError
-        If `source` is not a recognized type.
-        
-    Example
-    -------
-    >>> get_cmap('viridis', size=10)
-    >>> get_cmap(['#FF0000', '#00FF00', '#0000FF'], size=5)
-    >>> get_cmap(mpl.colormaps['viridis'], size=256)
-    """
-    if isinstance(source, str):
-        cmap = mpl.colormaps.get_cmap(source)
-    elif isinstance(source, (ListedColormap, LinearSegmentedColormap)):
-        cmap = source.copy()
-    elif isinstance(source, list):
-        cmap = ListedColormap(source)
-    else:
-        raise ValueError(f"Invalid source type for colormap: {type(source)}")
-    if size is not None:
-        return cmap.resampled(size)
-    return cmap
+        If size is negative.
 
-def get_cmap_rgba(source: Union[List[str], str, ListedColormap, LinearSegmentedColormap], 
-                  size: Optional[int] = None) -> np.ndarray:
+    Examples
+    --------
+    >>> # Get a built-in colormap
+    >>> cmap1 = get_cmap('viridis', size=10)
+    
+    >>> # Create from list of colors
+    >>> colors = ['#FF0000', '#00FF00', '#0000FF']
+    >>> cmap2 = get_cmap(colors, size=5)
+    
+    >>> # Use existing colormap
+    >>> cmap3 = get_cmap(plt.cm.viridis, size=256)
+    """
+    try:
+        # Validate size if provided
+        if size is not None and size <= 0:
+            raise ValueError("size must be positive")
+            
+        # Get colormap based on source type
+        if isinstance(source, str):
+            cmap = mpl.colormaps.get_cmap(source)
+        elif isinstance(source, Colormap):
+            cmap = source
+        elif isinstance(source, list):
+            # Validate all colors in the list
+            for color in source:
+                validate_color(color)
+            cmap = ListedColormap(source)
+        else:
+            raise ColormapError(
+                f"Invalid source type for colormap: {type(source)}. "
+                "Expected string, Colormap, or list of colors."
+            )
+        
+        # Resample if size is specified
+        if size is not None:
+            cmap = cmap.resampled(size)
+            
+        return cmap
+        
+    except (ValueError, TypeError) as e:
+        raise ColormapError(f"Failed to create colormap: {str(e)}") from e
+
+
+def get_cmap_rgba(
+    source: ColormapType,
+    size: Optional[int] = None,
+) -> np.ndarray:
     """
     Retrieve the RGBA values from a colormap.
-    
+
     Parameters
     ----------
-    source : Union[List[str], str, ListedColormap, LinearSegmentedColormap]
-        The source for the colormap. It can be:
-        - A string name of the colormap.
-        - A list of color strings.
-        - An existing colormap instance (ListedColormap or LinearSegmentedColormap).
-    size : Optional[int], default: None
-        The number of entries in the colormap lookup table. If None, the original size is used.
-    
+    source : ColormapType
+        The source for the colormap.
+    size : Optional[int], default None
+        The number of entries in the colormap lookup table.
+        If None, the original size is used.
+
     Returns
     -------
     np.ndarray
-        An array of RGBA values.
-        
-    Example
-    -------
-    >>> get_cmap_rgba('viridis', size=10)
-    array([[0.267004, 0.004874, 0.329415, 1.      ],
-           [0.282623, 0.140926, 0.457517, 1.      ],
-           ...,
-           [0.993248, 0.906157, 0.143936, 1.      ]])
-    >>> get_cmap_rgba(['#FF0000', '#00FF00', '#0000FF'], size=5)
-    array([[1.        , 0.        , 0.        , 1.        ],
-           [0.75      , 0.5       , 0.25      , 1.        ],
-           [0.5       , 1.        , 0.5       , 1.        ],
-           [0.25      , 0.75      , 0.75      , 1.        ],
-           [0.        , 0.        , 1.        , 1.        ]])
-    >>> get_cmap_rgba(mpl.colormaps['plasma'], size=256)
+        An array of RGBA values with shape (N, 4).
+
+    Examples
+    --------
+    >>> # Get RGBA values from built-in colormap
+    >>> rgba1 = get_cmap_rgba('viridis', size=10)
+    >>> print(rgba1.shape)  # (10, 4)
+    
+    >>> # Get RGBA values from custom colors
+    >>> colors = ['#FF0000', '#00FF00', '#0000FF']
+    >>> rgba2 = get_cmap_rgba(colors, size=5)
+    >>> print(rgba2.shape)  # (5, 4)
     """
     cmap = get_cmap(source, size=size)
-    
-    # Ensure cmap.N is used to retrieve correct number of colors
     rgba_values = cmap(np.linspace(0, 1, cmap.N))
-    
     return rgba_values
 
-def get_cmap_rgba(source:Optional[Union[List, str]], size:Optional[int]=None) -> List[List[float]]:
-    cmap = get_cmap(source, size=size)
-    return cmap(range(cmap.N))
-    
-def get_rgba(color: str, alpha: float = 1.0) -> List[float]:
+
+def get_rgba(
+    color: ColorType,
+    alpha: float = 1.0
+) -> Tuple[float, float, float, float]:
     """
-    Convert a color string to an RGBA list with a specified alpha value.
-    
+    Convert a color specification to an RGBA tuple with a specified alpha value.
+
     Parameters
     ----------
-    color : str
-        A color string (e.g., 'blue', '#00FF00', 'rgb(255,0,0)', etc.).
-    alpha : float, default: 1.0
-        The alpha (transparency) value to set, in the range [0.0, 1.0].
-        
+    color : ColorType
+        A color specification (e.g., 'blue', '#00FF00', (1.0, 0.0, 0.0)).
+    alpha : float, default 1.0
+        The alpha (transparency) value, in range [0.0, 1.0].
+
     Returns
     -------
-    List[float]
-        A list of RGBA components [R, G, B, A] with the specified alpha value.
-    
-    Example
-    -------
-    >>> get_rgba('blue', alpha=0.5)
-    [0.0, 0.0, 1.0, 0.5]
-    >>> get_rgba('#FF5733', alpha=0.8)
-    [1.0, 0.3411764705882353, 0.2, 0.8]
-    """
-    rgba = list(to_rgba(color))
-    rgba[-1] = alpha
-    return rgba
+    Tuple[float, float, float, float]
+        An RGBA tuple (R, G, B, A) with the specified alpha value.
 
-def validate_color(color: str) -> None:
-    """
-    Validate a color string by converting it to RGBA.
-    
-    Parameters
-    ----------
-    color : str
-        The color string to validate.
-        
     Raises
     ------
-    ValueError
-        If the color cannot be converted to RGBA.
+    ColorValidationError
+        If color is invalid or alpha is out of range.
+
+    Examples
+    --------
+    >>> get_rgba('blue', alpha=0.5)  # (0.0, 0.0, 1.0, 0.5)
+    >>> get_rgba('#FF5733', alpha=0.8)  # (1.0, 0.341, 0.2, 0.8)
+    >>> get_rgba((1.0, 0.0, 0.0))  # (1.0, 0.0, 0.0, 1.0)
+    """
+    try:
+        if not 0 <= alpha <= 1:
+            raise ValueError("alpha must be between 0 and 1")
+            
+        rgba = to_rgba(color)
+        return rgba[:3] + (alpha,)
+        
+    except ValueError as e:
+        raise ColorValidationError(f"Invalid color or alpha value: {str(e)}") from e
+
+
+def validate_color(color: ColorType) -> None:
+    """
+    Validate a color specification by attempting to convert it to RGBA.
+
+    Parameters
+    ----------
+    color : ColorType
+        The color specification to validate.
+
+    Raises
+    ------
+    ColorValidationError
+        If the color specification is invalid.
+
+    Examples
+    --------
+    >>> validate_color('blue')  # OK
+    >>> validate_color('#FF5733')  # OK
+    >>> validate_color('not_a_color')  # Raises ColorValidationError
     """
     try:
         to_rgba(color)
-    except ValueError:
-        raise ValueError(f"Invalid color value: {color}")
-        
-def register_colors(colors: Dict[str, Union[str, Dict[str, str]]]) -> None:
+    except ValueError as e:
+        raise ColorValidationError(f"Invalid color value: {color}") from e
+
+
+def register_colors(colors: Dict[str, Union[ColorType, Dict[str, ColorType]]]) -> None:
     """
-    Register colors to matplotlib's color registry.
-    
+    Register colors to Matplotlib's color registry.
+
     Parameters
     ----------
-    colors : Dict[str, Union[str, Dict[str, str]]]
-        A dictionary where keys are color labels and values are either color strings or 
-        dictionaries mapping sub-labels to color strings.
-        
+    colors : Dict[str, Union[ColorType, Dict[str, ColorType]]]
+        A dictionary where keys are color labels and values are either:
+        - Color specifications
+        - Dictionaries mapping sub-labels to color specifications
+
     Raises
     ------
-    ValueError
-        If any of the colors cannot be converted to RGBA.
+    ColorValidationError
+        If any color specification is invalid.
     TypeError
-        If the color values are neither strings nor dictionaries.
-    
-    Example
-    -------
+        If the color values have invalid types.
+
+    Examples
+    --------
+    >>> # Register simple colors
     >>> register_colors({
     ...     'primary': '#FF0000',
-    ...     'secondary': {'shade1': '#00FF00', 'shade2': '#0000FF'}
+    ...     'secondary': '#00FF00'
+    ... })
+    
+    >>> # Register color groups
+    >>> register_colors({
+    ...     'brand': {
+    ...         'light': '#FFE4E1',
+    ...         'main': '#FF4136',
+    ...         'dark': '#85144B'
+    ...     }
     ... })
     """
-    grouped_colors = {}
+    try:
+        grouped_colors = {}
+        
+        for label, color in colors.items():
+            if isinstance(color, dict):
+                for sublabel, subcolor in color.items():
+                    validate_color(subcolor)
+                    full_label = f"{label}:{sublabel}"
+                    grouped_colors[full_label] = subcolor
+            else:
+                validate_color(color)
+                grouped_colors[label] = color
+        
+        # Update the named colors mapping
+        named_colors = get_named_colors_mapping()
+        named_colors.update(grouped_colors)
+        
+    except (TypeError, AttributeError) as e:
+        raise TypeError(
+            "Colors must be color specifications or dictionaries of color specifications"
+        ) from e
 
-    for label, color in colors.items():
-        if isinstance(color, dict):
-            for sublabel, subcolor in color.items():
-                validate_color(subcolor)
-                full_label = f'{label}:{sublabel}'
-                grouped_colors[full_label] = subcolor
-        elif isinstance(color, str):
-            validate_color(color)
-            grouped_colors[label] = color
-        else:
-            raise TypeError(f"Color for '{label}' must be a string or a dictionary.")
-    
-    # Extend the named colors dictionary
-    named_colors = get_named_colors_mapping()
-    named_colors.update(grouped_colors)
 
-def register_cmaps(listed_colors:Dict[str, List[str]], force:bool=True) -> None:
+def register_cmaps(
+    listed_colors: Dict[str, List[ColorType]],
+    force: bool = True,
+) -> None:
     """
-    Register listed color maps to the matplotlib registry.
-    
+    Register listed colormaps to the Matplotlib registry.
+
     Parameters
     ----------
-    listed_colors : Dict[str, List[str]]
-        A dictionary mapping from color map name to the underlying list of colors.
-        
-    Example
-    -------
-    >>> register_cmaps({'my_cmap': ['#FF0000', '#00FF00', '#0000FF']})
-    """
-    for name, colors in listed_colors.items():
-        cmap = ListedColormap(colors, name=name)
-        mpl.colormaps.register(name=name, cmap=cmap, force=force)
+    listed_colors : Dict[str, List[ColorType]]
+        A dictionary mapping colormap names to lists of color specifications.
+    force : bool, default True
+        Whether to overwrite existing colormaps with the same name.
 
-def get_color_cycle(source: Union[List[str], str, ListedColormap]) -> cycler:
+    Raises
+    ------
+    ColormapError
+        If colormap creation fails.
+
+    Examples
+    --------
+    >>> # Register simple sequential colormap
+    >>> register_cmaps({
+    ...     'red_to_blue': ['#FF0000', '#0000FF']
+    ... })
+    
+    >>> # Register multiple colormaps
+    >>> register_cmaps({
+    ...     'sunset': ['#FF7E5F', '#FEB47B', '#FFE66D'],
+    ...     'ocean': ['#1A2980', '#26D0CE']
+    ... })
+    """
+    try:
+        for name, colors in listed_colors.items():
+            # Validate all colors before creating colormap
+            for color in colors:
+                validate_color(color)
+                
+            cmap = ListedColormap(colors, name=name)
+            mpl.colormaps.register(cmap, name=name, force=force)
+            
+    except Exception as e:
+        raise ColormapError(f"Failed to register colormaps: {str(e)}") from e
+
+
+def get_color_cycle(source: ColormapType) -> cycler:
     """
     Convert a color source to a Matplotlib cycler object.
-    
+
     Parameters
     ----------
-    source : Union[List[str], str, ListedColormap]
-        The source of colors. It can be:
-        - A list of color strings.
-        - A string name of the colormap.
-        - A `ListedColormap` instance.
-        
+    source : ColormapType
+        The source of colors. Can be:
+        - A list of color specifications
+        - A string name of a colormap
+        - A Colormap instance
+
     Returns
     -------
     cycler
         A cycler object containing colors from the source.
+
+    Examples
+    --------
+    >>> # Create from list of colors
+    >>> cycle1 = get_color_cycle(['#FF0000', '#00FF00', '#0000FF'])
+    >>> plt.rc('axes', prop_cycle=cycle1)
     
-    Example
-    -------
-    >>> get_color_cycle(['#FF0000', '#00FF00', '#0000FF'])
-    >>> get_color_cycle('viridis')
-    >>> get_color_cycle(mpl.colormaps['viridis'])
+    >>> # Create from built-in colormap
+    >>> cycle2 = get_color_cycle('viridis')
+    >>> plt.rc('axes', prop_cycle=cycle2)
     """
-    if isinstance(source, str):
-        cmap = get_cmap(source)
-        colors = cmap.colors
-    elif isinstance(source, ListedColormap):
-        colors = source.colors
-    elif isinstance(source, list):
-        colors = source
-    else:
-        raise ValueError(f"Invalid source type for colors: {type(source)}")
+    cmap = get_cmap(source)
+    colors = cmap.colors if hasattr(cmap, "colors") else cmap(np.linspace(0, 1, cmap.N))
     return cycler(color=colors)
 
-# taken from https://matplotlib.org/stable/tutorials/colors/colormaps.html
-def plot_color_gradients(cmap_list: List[str], size: Optional[int] = None) -> None:
+
+def plot_color_gradients(
+    cmap_list: List[str],
+    size: Optional[int] = None,
+    figsize: Optional[Tuple[float, float]] = None,
+) -> None:
     """
     Plot a series of color gradients for the given list of colormap names.
-    
+
     Parameters
     ----------
     cmap_list : List[str]
-        List of colormap names.
-    size : Optional[int], default: None
-        The colormap will be resampled to have `size` entries in the lookup table.
-        
-    Example
-    -------
-    >>> plot_color_gradients(['viridis', 'plasma', 'inferno', 'magma', 'cividis'])
-    >>> plot_color_gradients(['Blues', 'Greens', 'Reds'], size=128)
+        List of colormap names to visualize.
+    size : Optional[int], default None
+        The colormap will be resampled to have `size` entries.
+    figsize : Optional[Tuple[float, float]], default None
+        Custom figure size (width, height). If None, size is computed automatically.
+
+    Examples
+    --------
+    >>> # Plot standard colormaps
+    >>> plot_color_gradients(['viridis', 'plasma', 'inferno'])
+    
+    >>> # Plot custom sized gradients
+    >>> plot_color_gradients(
+    ...     ['Blues', 'Greens', 'Reds'],
+    ...     size=128,
+    ...     figsize=(8, 6)
+    ... )
     """
+    # Create gradient array
     gradient = np.linspace(0, 1, 256)
     gradient = np.vstack((gradient, gradient))
-
-    # Calculate the figure height based on the number of colormaps
+    
+    # Calculate figure dimensions
     nrows = len(cmap_list)
-    figh = 0.35 + 0.15 + (nrows + (nrows - 1) * 0.1) * 0.22
-    fig, axs = plt.subplots(nrows=nrows, figsize=(6.4, figh))
-    fig.subplots_adjust(top=1 - 0.35 / figh, bottom=0.15 / figh,
-                        left=0.2, right=0.99, hspace=0.4)
-
-    # Plot each colormap gradient
+    if figsize is None:
+        fig_height = 0.35 + 0.15 + (nrows + (nrows - 1) * 0.1) * 0.22
+        figsize = (6.4, fig_height)
+    
+    # Create figure and subplots
+    fig, axs = plt.subplots(nrows=nrows, figsize=figsize)
+    if nrows == 1:
+        axs = [axs]
+    
+    # Adjust layout
+    fig.subplots_adjust(
+        top=1 - 0.35 / figsize[1],
+        bottom=0.15 / figsize[1],
+        left=0.2,
+        right=0.99,
+        hspace=0.4,
+    )
+    
+    # Plot each colormap
     for ax, name in zip(axs, cmap_list):
         cmap = get_cmap(name, size=size)
-        ax.imshow(gradient, aspect='auto', cmap=cmap)
-        ax.text(-0.01, 0.5, name, va='center', ha='right', fontsize=10,
-                transform=ax.transAxes)
+        ax.imshow(gradient, aspect="auto", cmap=cmap)
+        ax.text(
+            -0.01,
+            0.5,
+            name,
+            va="center",
+            ha="right",
+            fontsize=10,
+            transform=ax.transAxes,
+        )
         ax.set_axis_off()

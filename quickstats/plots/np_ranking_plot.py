@@ -9,14 +9,16 @@ import click
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
 import matplotlib.transforms as transforms
 from matplotlib.patches import Rectangle
+from matplotlib.lines import Line2D
 from matplotlib.backends.backend_pdf import PdfPages
 from quickstats import AbstractObject, semistaticmethod
-from quickstats.plots.template import draw_analysis_label, format_axis_ticks, parse_transform, draw_hatches, \
-                                      draw_sigma_bands, draw_sigma_lines, get_artist_dimension, draw_text, centralize_axis
 from quickstats.maths.numerics import ceildiv
 from quickstats.utils.common_utils import json_load
+from quickstats.plots.template import draw_analysis_label, format_axis_ticks, parse_transform, draw_hatches, \
+                                      get_artist_dimension, draw_text, centralize_axis
 
 BASE_STYLE = {
     'pull': {
@@ -146,6 +148,63 @@ TREX_STYLE = {
         'fill': True,
     }, **BASE_STYLE
 }
+
+def draw_sigma_bands(axis: Axes, ymax: float, height: float = 1.0) -> None:
+    """
+    Draw sigma bands on the axis.
+
+    Parameters
+    ----------
+    axis : matplotlib.axes.Axes
+        The axis to draw on.
+    ymax : float
+        Maximum y-value for the bands.
+    height : float, default 1.0
+        Height of the bands.
+
+    Returns
+    -------
+    None
+    """
+    # +- 2 sigma band
+    axis.add_patch(
+        Rectangle(
+            (-2, -height / 2), 4, ymax + height / 2, fill=True, color="yellow"
+        )
+    )
+    # +- 1 sigma band
+    axis.add_patch(
+        Rectangle(
+            (-1, -height / 2), 2, ymax + height / 2, fill=True, color="lime"
+        )
+    )
+
+
+def draw_sigma_lines(
+    axis: Axes, ymax: float, height: float = 1.0, **styles
+) -> None:
+    """
+    Draw sigma lines on the axis.
+
+    Parameters
+    ----------
+    axis : matplotlib.axes.Axes
+        The axis to draw on.
+    ymax : float
+        Maximum y-value for the lines.
+    height : float, default 1.0
+        Height of the lines.
+    **styles
+        Additional style arguments for the lines.
+
+    Returns
+    -------
+    None
+    """
+    y_values = [-height / 2, ymax * height - height / 2]
+    axis.add_line(Line2D([-1, -1], y_values, **styles))
+    axis.add_line(Line2D([1, 1], y_values, **styles))
+    axis.add_line(Line2D([0, 0], y_values, **styles))
 
 class NPRankingPlot(AbstractObject):
     def __init__(self, input_dir:str=None, poi:Optional[str]=None,

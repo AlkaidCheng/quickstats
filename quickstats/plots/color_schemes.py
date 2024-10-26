@@ -97,5 +97,6 @@ QUICKSTATS_PALETTES  = dict(
                 "hdbs:outrageousorange", "hdbs:maroonX11", "hdbs:mintcream"],
     atlas_hh=["hh:darkpink", "hh:medturquoise", "hh:darkyellow",
               "hh:darkgreen", "hh:darkblue", "hh:lightturquoise", "hh:offwhite"],
-    qualitative=["#FF1F5B", "#00CD6C", "#009ADE", "#AF58BA", "#FF6C1E", "#F28522"]
+    qualitative=["#FF1F5B", "#00CD6C", "#009ADE", "#AF58BA", "#FF6C1E", "#F28522"],
+    shaded_regions=['#7ed3cd', '#fbdb80', '#ffb2b3', '#b1ffb2', '#b2b3fe']
 )

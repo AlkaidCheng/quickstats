@@ -366,8 +366,35 @@ def parse_format_str_with_regex(str_list, format_str, regex_map, mode: str = "se
     
     return results
 
-def format_dict_to_string(dictionary: Dict[str, str], separator: str = " : ",
-                          left_margin: int = 0, line_break: int = 100) -> str:
+def format_delimited_dict(dictionary: dict, separator: str = '=', delimiter: str = ',') -> str:
+    """
+    Formats a dictionary into a string, where each key-value pair is separated by the specified
+    separator, and different items are separated by the specified delimiter.
+
+    Parameters
+    ----------
+    dictionary : dict
+        The dictionary to format.
+    separator : str, optional
+        The string used to separate keys from values. Defaults to '='.
+    delimiter : str, optional
+        The string used to separate different key-value pairs. Defaults to ','.
+
+    Returns
+    -------
+    str
+        The formatted string where keys and values are joined by the separator, and items are separated
+        by the delimiter.
+
+    Example
+    -------
+    >>> format_delimited_dict({'key1': 'value1', 'key2': 'value2'}, '=', ',')
+    'key1=value1,key2=value2'
+    """
+    return delimiter.join([f"{key}{separator}{value}" for key, value in dictionary.items()])
+
+def format_aligned_dict(dictionary: Dict[str, str], separator: str = " : ",
+                        left_margin: int = 0, linebreak: int = 100) -> str:
     """
     Formats a dictionary into a neatly aligned string representation, with each key-value pair on a new line. 
 
@@ -376,30 +403,30 @@ def format_dict_to_string(dictionary: Dict[str, str], separator: str = " : ",
                     can contain multiple words.
         separator: The string used to separate keys from their values. Defaults to ": ".
         left_margin: The number of spaces to prepend to each line for indentation. Defaults to 0.
-        line_break: The maximum allowed width of each line, in characters, before wrapping the text to a new line. 
+        linebreak: The maximum allowed width of each line, in characters, before wrapping the text to a new line. 
                     Defaults to 100.
 
     Returns:
         A string representation of the dictionary. Each key-value pair is on its own line, with lines broken such 
-        that words are not split across lines, respecting the specified `line_break` width.
+        that words are not split across lines, respecting the specified `linebreak` width.
 
     Example:
         >>> example_dict = {"Key1": "This is a short value.", "Key2": "This is a much longer value that will be wrapped according to the specified line break width."}
-        >>> print(format_dict_to_string(example_dict, left_margin=4, line_break=80))
+        >>> print(format_aligned_dict(example_dict, left_margin=4, linebreak=80))
          Key1: This is a short value.
          Key2: This is a much longer value that will be wrapped according to the
                specified line break width.
 
     Note:
         The function removes existing newlines in values to prevent unexpected line breaks and treats the entire 
-        value as a single paragraph that needs to be wrapped according to `line_break`.
+        value as a single paragraph that needs to be wrapped according to `linebreak`.
     """
     if not dictionary:
         return ""
 
     max_key_length = max(len(key) for key in dictionary)
     indent_size = left_margin + max_key_length + len(separator)
-    effective_text_width = line_break - indent_size
+    effective_text_width = linebreak - indent_size
 
     if effective_text_width <= 0:
         raise ValueError("Line break width must be greater than the size of indentation and separator.")
@@ -408,7 +435,7 @@ def format_dict_to_string(dictionary: Dict[str, str], separator: str = " : ",
     indent_string = " " * indent_size
     for key, value in dictionary.items():
         cleaned_value = str(value).replace("\n", " ")
-        wrapped_value = make_multiline_text(cleaned_value, line_break, False, indent_string)
+        wrapped_value = make_multiline_text(cleaned_value, linebreak, False, indent_string)
         line = f"{' ' * left_margin}{str(key):{max_key_length}}{separator}{wrapped_value}"
         formatted_lines.append(line)
 
@@ -498,3 +525,33 @@ def replace_with_mapping(s: str, mapping: Dict[str, str]) -> str:
     for old, new in mapping.items():
         s = s.replace(old, new)
     return s
+
+def indent_str(s: str, indent: int = 4, indent_char: str = ' ') -> str:
+    """
+    Indents each line of a given string.
+
+    Parameters
+    ----------
+    s : str
+        The input string to be indented.
+    indent : int, optional
+        The number of characters to indent each line. Default is 4.
+    indent_char : str, optional
+        The character used for indentation. Default is a space (' ').
+
+    Returns
+    -------
+    str
+        The indented multi-line string.
+
+    Examples
+    --------
+    >>> s = "Line 1\nLine 2\nLine 3"
+    >>> indent_str(s, indent=4, indent_char=' ')
+    '    Line 1\n    Line 2\n    Line 3'
+
+    >>> indent_str(s, indent=2, indent_char='-')
+    '--Line 1\n--Line 2\n--Line 3'
+    """
+    indentation = indent_char * indent
+    return '\n'.join([f'{indentation}{line}' for line in s.splitlines()])

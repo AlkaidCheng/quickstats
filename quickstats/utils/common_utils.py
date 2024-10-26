@@ -20,8 +20,6 @@ except ImportError:
 
 import numpy as np
 
-from quickstats import cached_import
-
 class disable_cout:    
     def __enter__(self):
         import cppyy
@@ -103,11 +101,13 @@ def stdout_print(msg):
     sys.__stdout__.write(msg + '\n')
     
 def redirect_stdout(logfile_path):
+    from quickstats import cached_import
     ROOT = cached_import("ROOT")
     sys.stdout = open(logfile_path, 'w')
     ROOT.gSystem.RedirectOutput(logfile_path)
 
 def restore_stdout():
+    from quickstats import cached_import
     ROOT = cached_import("ROOT")
     if sys.stdout != sys.__stdout__:
         sys.stdout.close()
@@ -116,6 +116,7 @@ def restore_stdout():
 
 def redirect_stdout_test(func):
     """Redirect stdout to a log file"""
+    from quickstats import cached_import
     ROOT = cached_import("ROOT")
     @functools.wraps(func)
     def wrapper_timer(*args, **kwargs):

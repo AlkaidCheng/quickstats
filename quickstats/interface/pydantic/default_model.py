@@ -3,7 +3,7 @@ from typing import Any, List, Optional, Union
 from pydantic import Field, BaseModel, ConfigDict, model_validator
 
 from quickstats import VerbosePrint, check_type, FlexibleDumper, get_type_hint_str
-from quickstats.utils.string_utils import format_dict_to_string
+from quickstats.utils.string_utils import format_aligned_dict
 from .alias_generators import to_pascal
 
 __all__ = ['DefaultModel']
@@ -59,7 +59,7 @@ class DefaultModel(BaseModel):
         _dumper.configure(**kwargs)
 
     @classmethod
-    def generate_help_text(cls, line_break: int = 100) -> str:
+    def generate_help_text(cls, linebreak: int = 100) -> str:
         """
         Generate help text for the class, displaying the class name and field info.
         """
@@ -77,15 +77,14 @@ class DefaultModel(BaseModel):
                 'Default': field_default,
                 'Description': field_description
             }
-            attributes_text = format_dict_to_string(attributes, left_margin=4, line_break=line_break)
+            attributes_text = format_aligned_dict(attributes, left_margin=4, linebreak=linebreak)
             help_text += f'  {field_name}:\n'
             help_text += f'{attributes_text}\n'
 
         return help_text
 
     @classmethod
-    def help(cls, line_break: int = 100) -> None:
-        """
+linebreak        """
         Prints out the help message for the class.
         """
-        print(cls.generate_help_text(line_break=line_break))
+        print(cls.generate_help_text(linebreak=linebreak))

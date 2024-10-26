@@ -1,336 +1,986 @@
-from typing import Optional, Union, Dict, List, Tuple, Callable, Sequence
-from cycler import cycler
+"""
+Enhanced plotting utilities with customizable styles, colors, labels, and annotations.
+
+This module provides a flexible base class for creating plots with rich customization
+options for styles, colors, labels, and annotations. It supports both single plots
+and ratio plots with comprehensive configuration capabilities.
+"""
+
+from __future__ import annotations
+
+from typing import (
+    Optional, Union, Dict, List, Tuple, Callable, Sequence, Any,
+    TypeVar, cast
+)
+from collections import defaultdict
 from itertools import cycle
+from copy import deepcopy
+from dataclasses import dataclass
 
 import numpy as np
 import matplotlib.pyplot as plt
+from cycler import cycler
+from matplotlib.artist import Artist
+from matplotlib.axes import Axes
+from matplotlib.legend import Legend
 
-from quickstats import AbstractObject, semistaticmethod
-from quickstats.plots import get_color_cycle, get_cmap
-from quickstats.plots.color_schemes import QUICKSTATS_PALETTES
-from quickstats.plots.template import (
-    single_frame, ratio_frame,
-    parse_styles, format_axis_ticks,
-    parse_analysis_label_options, centralize_axis,
-    create_transform, draw_multiline_text,
-    resolve_handle_label, get_axis_limits,
-    CUSTOM_HANDLER_MAP, TEMPLATE_STYLES)
-from quickstats.utils.common_utils import combine_dict, insert_periodic_substr
-from quickstats.maths.statistics import bin_center_to_bin_edge, get_hist_comparison_data, select_binned_data
-from quickstats.maths.statistics import HistComparisonMode, get_histogram_mask
-from quickstats.maths.numerics import get_subsequences
+from quickstats import AbstractObject, NamedTreeNode
+from quickstats.core import mappings as mp
+from quickstats.utils.common_utils import insert_periodic_substr
+from quickstats.maths.histograms import HistComparisonMode
+
+from . import template_styles, template_analysis_label_options
 from .core import PlotFormat, ErrorDisplayFormat
+from .colors import (
+    ColorType,
+    ColormapType,
+    get_color_cycle,
+    get_cmap,
+)
+from .template import (
+    single_frame,
+    ratio_frame,
+    format_axis_ticks,
+    centralize_axis,
+    draw_multiline_text,
+    resolve_handle_label,
+    get_axis_limits,
+    CUSTOM_HANDLER_MAP,
+)
 
-class AbstractPlot(AbstractObject):  
-    
-    COLOR_CYCLE = "default"
-    
-    COLOR_PALLETE = {}
-    COLOR_PALLETE_SEC = {}
+# Type variables for better type hints
+T = TypeVar('T')
+StylesType = Union[Dict[str, Any], str]
+DomainType = Union[List[str], str]
 
-    LABEL_MAP = {}
-    
-    STYLES = {}
-    
-    CONFIG = {
+class PlottingError(Exception):
+    """Base exception for plotting-related errors."""
+    pass
+
+@dataclass
+class Point:
+    """Data structure for plot points."""
+    x: float
+    y: float
+    label: Optional[str] = None
+    name: Optional[str] = None
+    styles: Optional[Dict[str, Any]] = None
+
+@dataclass
+class Annotation:
+    """Data structure for plot annotations."""
+    text: str
+    options: Dict[str, Any]
+
+@dataclass
+class LegendEntry:
+    """Data structure for legend entries."""
+    handle: Any  # Could be Artist, tuple/list of Artists, Collection, etc.
+    label: str
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert entry to dictionary format."""
+        return {
+            "handle": self.handle,
+            "label": self.label
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "LegendEntry":
+        """Create entry from dictionary format."""
+        return cls(
+            handle=data["handle"],
+            label=data["label"]
+        )
+        
+    def has_valid_label(self) -> bool:
+        """Check if entry has a valid label for legend."""
+        return bool(self.label and not self.label.startswith('_'))
+
+class AbstractPlot(AbstractObject):
+    """
+    A base class for creating plots with customizable styles, colors, labels, and annotations.
+
+    This class provides a foundation for creating plots with rich customization options,
+    supporting both single plots and ratio plots. It handles styles, colors, labels,
+    and annotations with comprehensive configuration capabilities.
+
+    Parameters
+    ----------
+    color_map : Optional[Dict[str, ColorType]], default None
+        Mapping of labels to colors
+    color_cycle : Optional[ColormapType], default None
+        Color cycle for sequential coloring
+    label_map : Optional[Dict[str, str]], default None
+        Mapping of internal labels to display labels
+    styles : Optional[StylesType], default None
+        Global styles for plot elements
+    config : Optional[Dict[str, Any]], default None
+        Plot configuration parameters
+    styles_map : Optional[Dict[str, StylesType]], default None
+        Target-specific style updates
+    config_map : Optional[Dict[str, Dict[str, Any]]], default None
+        Target-specific configuration updates
+    analysis_label_options : Optional[Union[str, Dict[str, Any]]], default None
+        Options for analysis labels
+    figure_index : Optional[int], default None
+        Index for the figure
+    verbosity : Union[int, str], default "INFO"
+        Logging verbosity level
+
+    Attributes
+    ----------
+    COLOR_MAP : Dict[str, ColorType]
+        Default color mapping
+    COLOR_CYCLE : str
+        Default color cycle name
+    LABEL_MAP : Dict[str, str]
+        Default label mapping
+    STYLES : Dict[str, Any]
+        Default styles
+    CONFIG : Dict[str, Any]
+        Default configuration
+
+    Examples
+    --------
+    >>> # Create a basic plot
+    >>> plot = AbstractPlot()
+    >>> plot.set_color_cycle('viridis')
+    >>> plot.add_point(1, 1, label='Point 1')
+    >>> ax = plot.draw_frame()
+    >>> plot.finalize(ax)
+
+    >>> # Create a ratio plot with custom styles
+    >>> plot = AbstractPlot(styles={'figure': {'figsize': (10, 8)}})
+    >>> ax_main, ax_ratio = plot.draw_frame(ratio=True)
+    >>> plot.draw_axis_labels(ax_main, xlabel='X', ylabel='Y')
+    """
+
+    COLOR_MAP: Dict[str, ColorType] = {}
+    COLOR_CYCLE: str = "default"
+    LABEL_MAP: Dict[str, str] = {}
+    STYLES: Dict[str, Any] = {}
+    CONFIG: Dict[str, Any] = {
         "xlabellinebreak": 50,
         "ylabellinebreak": 50,
-        'ratio_line_styles':{
-            'color': 'gray',
-            'linestyle': '--',
-            'zorder': 0
-        },        
+        "ratio_line_styles": {
+            "color": "gray",
+            "linestyle": "--",
+            "zorder": 0,
+        },
+        'draw_legend': True
     }
-    
-    def __init__(self,
-                 color_pallete:Optional[Dict]=None,
-                 color_pallete_sec:Optional[Dict]=None,
-                 color_cycle:Optional[Union[List, str, "ListedColorMap"]]=None,
-                 label_map:Optional[Dict]=None,
-                 styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Dict]=None,
-                 figure_index:Optional[int]=None,
-                 config:Optional[Dict]=None,
-                 verbosity:Optional[Union[int, str]]='INFO'):
+
+    def __init__(
+        self,
+        color_map: Optional[Dict[str, ColorType]] = None,
+        color_cycle: Optional[ColormapType] = None,
+        label_map: Optional[Dict[str, str]] = None,
+        styles: Optional[StylesType] = None,
+        config: Optional[Dict[str, Any]] = None,
+        styles_map: Optional[Dict[str, StylesType]] = None,
+        config_map: Optional[Dict[str, Dict[str, Any]]] = None,
+        analysis_label_options: Optional[Union[str, Dict[str, Any]]] = None,
+        figure_index: Optional[int] = None,
+        verbosity: Union[int, str] = "INFO",
+    ) -> None:
+        """Initialize the AbstractPlot with customization options."""
         super().__init__(verbosity=verbosity)
-                
-        self.color_pallete = combine_dict(self.COLOR_PALLETE, color_pallete)
-        self.color_pallete_sec = combine_dict(self.COLOR_PALLETE_SEC, color_pallete_sec)
 
-        self.config = config
-        self.styles = styles
-        self.label_map = label_map
-        self.analysis_label_options = analysis_label_options
-
-        self.reset_legend_data()
+        self._points: List[Point] = []
+        self._annotations: List[Annotation] = []
+        self._figure: Optional[plt.Figure] = None
         
+        # Initialize properties with validation
+        self.color_map = self._init_color_map(color_map)
+        self.set_color_cycle(color_cycle)
+        self.label_map = self._init_label_map(label_map)
+        self._styles_map = self._init_styles_map(styles)
+        self.update_styles_map(styles_map)
+        self._config_map = self._init_config_map(config)
+        self.update_config_map(config_map)
+        self.analysis_label_options = self._init_analysis_options(analysis_label_options)
         self.figure_index = figure_index
 
-        self.set_color_cycle(color_cycle)
-            
-        self.clear_annotations()
-        self.clear_points()
+        self.reset()
+
+    def _init_color_map(
+        self, 
+        color_map: Optional[Dict[str, ColorType]]
+    ) -> NamedTreeNode:
+        """Initialize color map with validation."""
+        try:
+            data = mp.merge_classattr(type(self), 'COLOR_MAP', copy=True)
+            data &= color_map
+            return NamedTreeNode.from_mapping(data)
+        except Exception as e:
+            raise PlottingError(f"Failed to initialize color map: {str(e)}") from e
+
+    def _init_label_map(
+        self, 
+        label_map: Optional[Dict[str, str]]
+    ) -> NamedTreeNode:
+        """Initialize label map with validation."""
+        try:
+            data = mp.merge_classattr(type(self), 'LABEL_MAP', copy=True)
+            if label_map is not None:
+                data &= label_map
+            return NamedTreeNode.from_mapping(data)
+        except Exception as e:
+            raise PlottingError(f"Failed to initialize label map: {str(e)}") from e
+
+    def _init_styles_map(
+        self, 
+        styles: Optional[StylesType]
+    ) -> NamedTreeNode:
+        """Initialize styles map with validation."""
+        try:
+            data = template_styles.get()
+            data &= mp.merge_classattr(
+                type(self), 
+                'STYLES', 
+                copy=True,
+                parse=template_styles.parse
+            )
+            data &= template_styles.parse(styles)
+            return NamedTreeNode(data=data)
+        except Exception as e:
+            raise PlottingError(f"Failed to initialize styles map: {str(e)}") from e
+
+    def _init_config_map(
+        self, 
+        config: Optional[Dict[str, Any]]
+    ) -> NamedTreeNode:
+        """Initialize configuration map with validation."""
+        try:
+            data = mp.merge_classattr(type(self), 'CONFIG', copy=True)
+            data &= config
+            return NamedTreeNode(data=data)
+        except Exception as e:
+            raise PlottingError(f"Failed to initialize config map: {str(e)}") from e
+
+    def _init_analysis_options(
+        self,
+        options: Optional[Union[str, Dict[str, Any]]]
+    ) -> Optional[Dict[str, Any]]:
+        """Initialize analysis label options with validation."""
+        if options is None:
+            return None
+        try:
+            return template_analysis_label_options.parse(options)
+        except Exception as e:
+            raise PlottingError(
+                f"Failed to initialize analysis label options: {str(e)}"
+            ) from e
+
+    @property
+    def config(self) -> Dict[str, Any]:
+        """Get the configuration dictionary."""
+        return self._config_map.data
+
+    @property
+    def styles(self) -> Dict[str, Any]:
+        """Get the styles dictionary."""
+        return self._styles_map.data
+
+    @property
+    def config_map(self) -> NamedTreeNode:
+        return self._config_map
+
+    @property
+    def styles_map(self) -> NamedTreeNode:
+        return self._styles_map    
         
-        self._hep_data = {}
+    def update_styles_map(
+        self, 
+        data: Optional[Dict[str, StylesType]] = None
+    ) -> None:
+        """
+        Update the styles map with additional styles.
 
-    def _get_fullname(self, name: str, domain: Optional[str] = None) -> str:
-        return name if not domain else f'{domain}.{name}'
+        Parameters
+        ----------
+        data : Optional[Dict[str, StylesType]], default None
+            Additional style mappings to apply
 
-    @property
-    def label_map(self) -> Dict:
-        return self._label_map
+        Raises
+        ------
+        PlottingError
+            If style update fails
+        """
+        if not data:
+            return
+            
+        try:
+            for key, value in data.items():
+                self._styles_map[key] = template_styles.parse(value)
+        except Exception as e:
+            raise PlottingError(
+                f"Failed to update styles map: {str(e)}"
+            ) from e
 
-    @label_map.setter
-    def label_map(self, value: Optional[Dict] = None):
-        label_map = combine_dict(AbstractPlot.LABEL_MAP, self.LABEL_MAP)
-        if value is not None:
-            label_map = combine_dict(label_map, value)
-        self._label_map = label_map
+    def update_config_map(
+        self, 
+        data: Optional[Dict[str, Dict[str, Any]]] = None
+    ) -> None:
+        """
+        Update the configuration map with additional settings.
 
-    @property
-    def config(self) -> Dict:
-        return self._config
+        Parameters
+        ----------
+        data : Optional[Dict[str, Dict[str, Any]]], default None
+            Additional configuration settings to apply
 
-    @config.setter
-    def config(self, value: Optional[Dict] = None):
-        config = combine_dict(AbstractPlot.CONFIG, self.CONFIG)
-        if value is not None:
-            config = combine_dict(config, value)
-        self._config = config
+        Raises
+        ------
+        PlottingError
+            If configuration update fails
+        """
+        if not data:
+            return
+            
+        try:
+            for key, value in data.items():
+                self._config_map[key] = value
+        except Exception as e:
+            raise PlottingError(
+                f"Failed to update config map: {str(e)}"
+            ) from e        
 
-    @property
-    def styles(self) -> Dict:
-        return self._styles
+    def get_domain_styles(
+        self,
+        domain: Optional[str] = None,
+        copy: bool = True
+    ) -> Dict[str, Any]:
+        """
+        Get styles for a specific domain.
 
-    @styles.setter
-    def styles(self, value: Optional[Union[Dict, str]] = None):
-        styles = parse_styles(value, self.STYLES)
-        self._styles = styles
+        Parameters
+        ----------
+        domain : Optional[str], default None
+            The domain to get styles for
+        copy : bool, default True
+            Whether to return a copy of the styles
 
-    @property
-    def analysis_label_options(self) -> Dict:
-        return self._analysis_label_options
+        Returns
+        -------
+        Dict[str, Any]
+            The domain styles
+        """
+        styles = self._styles_map.get(domain, {})
+        if copy:
+            styles = deepcopy(styles)
+        return defaultdict(dict, styles)
 
-    @analysis_label_options.setter
-    def analysis_label_options(self, value: Optional[Dict] = None):
-        analysis_label_options = parse_analysis_label_options(value, use_default=False)
-        self._analysis_label_options = analysis_label_options
+    def get_domain_label(
+        self,
+        name: str,
+        domain: Optional[str] = None,
+        fallback: bool = False
+    ) -> Optional[str]:
+        """
+        Get label for a domain.
 
-    @property
-    def hep_data(self):
-        return self._hep_data
+        Parameters
+        ----------
+        name : str
+            The name to get label for
+        domain : Optional[str], default None
+            The domain context
+        fallback : bool, default False
+            Whether to fall back to name-only lookup
 
-    def add_point(self, x: float, y: float,
-                  label: Optional[str] = None,
-                  name: Optional[str] = None,
-                  styles: Optional[Dict] = None):
+        Returns
+        -------
+        Optional[str]
+            The domain label if found
+        """
+        full_domain = self.label_map.format(domain, name)
+        if full_domain not in self.label_map and fallback:
+            return self.label_map.get(name)
+        return self.label_map.get(full_domain)
+
+    def add_point(
+        self,
+        x: float,
+        y: float,
+        label: Optional[str] = None,
+        name: Optional[str] = None,
+        styles: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        """
+        Add a point to the plot.
+
+        Parameters
+        ----------
+        x : float
+            X-coordinate
+        y : float
+            Y-coordinate
+        label : Optional[str], default None
+            Point label
+        name : Optional[str], default None
+            Point name for legend
+        styles : Optional[Dict[str, Any]], default None
+            Point styles
+
+        Raises
+        ------
+        PlottingError
+            If point with same name already exists
+        """
         if label is not None and name is None:
             name = label
-        if name is not None:
-            if name in self.legend_order:
-                raise RuntimeError(f'Point with name "{name}" already exists.')
-            self.legend_order.append(name)
+        if name is not None and name in self.legend_order:
+            raise PlottingError(f"Point redeclared with name: {name}")
+        
+        self._points.append(Point(x=x, y=y, label=label, name=name, styles=styles))
+
+    def add_annotation(
+        self, 
+        text: str, 
+        **kwargs: Any
+    ) -> None:
+        """
+        Add an annotation to the plot.
+
+        Parameters
+        ----------
+        text : str
+            Annotation text
+        **kwargs : Any
+            Additional annotation options
+        """
+        if not isinstance(text, str):
+            raise ValueError("Annotation text must be a string")
+        if not text:
+            raise ValueError("Annotation text cannot be empty")
             
-        point = {
-            'x'     : x,
-            'y'     : y,
-            'label' : label,
-            'name'  : name,
-            'styles': styles
-        }
-        self.points.append(point)
+        try:
+            self._annotations.append(Annotation(text=text, options=kwargs))
+        except Exception as e:
+            raise PlottingError(f"Failed to add annotation: {str(e)}") from e
 
-    def clear_points(self):
-        self.points = []
-        
-    def add_annotation(self, text:str, **kwargs):
-        annotation = {
-            "text": text,
-            **kwargs
-        }
-        self.annotations.append(annotation)
-
-    def clear_annotations(self):
-        self.annotations = []
-        
-    def set_color_cycle(self, color_cycle:Optional[Union[List, str, "ListedColorMap"]]=None):
-        if color_cycle is None:
-            color_cycle = self.COLOR_CYCLE
-        self.cmap = get_cmap(color_cycle)
-        self.color_cycle = cycle(self.cmap.colors)
-
-    def reset_color_cycle(self):
-        self.color_cycle = cycle(self.cmap.colors)
-        
-    def get_hep_data(self):
-        return combine_dict(self.hep_data)
-        
-    def get_colors(self):
-        return get_color_cycle(self.cmap).by_key()['color']
+    def set_color_cycle(self, color_cycle: Optional[ColormapType] = None) -> None:
+        """
+        Set the color cycle for the plot.
     
-    def get_styles(self, name:str):
-        return self.styles.get(name, {})
+        Parameters
+        ----------
+        color_cycle : Optional[ColormapType], default None
+            The color cycle to use. Can be:
+            - A string name of a colormap
+            - A Colormap instance
+            - A list of colors
+    
+        Raises
+        ------
+        PlottingError
+            If colormap creation fails or colormap has no colors
+        """
+        try:
+            color_cycle = color_cycle or self.COLOR_CYCLE
+            self.cmap = get_cmap(color_cycle)
+            
+            # Check if colormap has colors attribute
+            if hasattr(self.cmap, 'colors'):
+                self.color_cycle = cycle(self.cmap.colors)
+            else:
+                # For continuous colormaps that don't have colors attribute
+                # Sample N colors from the colormap
+                N = 256  # or some other appropriate number
+                self.color_cycle = cycle(self.cmap(np.linspace(0, 1, N)))
+                
+        except Exception as e:
+            raise PlottingError(f"Failed to set color cycle: {str(e)}") from e
 
-    def get_combined_styles(self, name:str, custom_styles:Optional[Dict]=None) -> Dict:
-        return combine_dict(self.get_styles(name), custom_styles)
+    def get_colors(self) -> List[str]:
+        """
+        Get the list of colors from the current color cycle.
 
-    def get_label(self, name:str, domain: Optional[str] = None) -> Optional[str]:
-        if domain is not None:
-            name = self._get_fullname(name, domain)
-        return self.label_map.get(name, None)
+        Returns
+        -------
+        List[str]
+            List of colors
+        """
+        return get_color_cycle(self.cmap).by_key()["color"]
 
     def get_default_legend_order(self) -> List[str]:
+        """
+        Get the default legend order.
+
+        Returns
+        -------
+        List[str]
+            Default legend order
+        """
         return []
 
     def reset_legend_data(self) -> None:
-        self.legend_data = {}
+        """Reset legend data and order."""
+        self.legend_data = NamedTreeNode()
         self.legend_order = self.get_default_legend_order()
-
-    def _get_legend_domain(self, key: str) -> Optional[str]:
-        substrings = key.split('.')
-        if len(substrings) == 2:
-            return substrings[0]
-        return None
-
-    def get_legend_component(self, name: str, domain: Optional[str] = None) -> Dict:
-        key = self._get_fullname(name, domain)
-        return self.legend_data.get(key, None)
-
-    def get_handle(self, name: str, domain: Optional[str] = None):
-        key = self._get_fullname(name, domain)
-        return self.legend_data.get(key, {}).get('handle', None)
-                      
-    def update_legend_handles(self, handles: Dict, domain: Optional[str] = None,
-                              raw: bool = False) -> None:
-        for name, handle in handles.items():
-            key = self._get_fullname(name, domain)
-            handle, label = resolve_handle_label(handle, raw=raw)
-            self.legend_data[key] = {
-                'handle': handle,
-                'label': label
-            }
-                
-    def add_legend_decoration(self, decorator, targets:List[str], domain: Optional[str] = None):
-        if domain is not None:
-            targets = [self._get_fullname(target, domain) for target in targets]
-        for key, component in self.legend_data.items():
-            if key not in targets:
-                continue
-            handle = component['handle']
-            if isinstance(handle, (list, tuple)):
-                new_handle = (*handle, decorator)
-            else:
-                new_handle = (handle, decorator)
-            component['handle'] = new_handle
-
-    def get_legend_domains(self):
-        domains = []
-        for key in self.legend_data:
-            domain = self._get_legend_domain(key)
-            if domain not in domains:
-                domains.append(domain)
-        return domains
-
-    def get_legend_handles_labels(self, domains: Optional[Union[List[str], str]] = None):
         
+    def get_labelled_legend_domains(self) -> List[str]:
+        """
+        Get list of domains that have valid legend labels.
+    
+        Returns
+        -------
+        List[str]
+            List of domain names with valid legend labels
+        """
+        try:
+            return [
+                domain for domain in self.legend_data.domains
+                if cast(LegendEntry, self.legend_data.get(domain)).has_valid_label()
+            ]
+        except Exception as e:
+            raise PlottingError(
+                f"Failed to get labelled legend domains: {str(e)}"
+            ) from e
+
+    def get_handle(self, domain: str) -> Optional[Artist]:
+        """
+        Get legend handle for a domain.
+    
+        Parameters
+        ----------
+        domain : str
+            The domain to get handle for
+    
+        Returns
+        -------
+        Optional[Artist]
+            The legend handle if found
+        """
+        entry = self.legend_data.get(domain)
+        return entry.handle if entry is not None else None
+
+    def update_legend_handles(
+        self,
+        handles: Dict[str, Artist],
+        domain: Optional[str] = None,
+        raw: bool = False
+    ) -> None:
+        """
+        Update legend handles.
+    
+        Parameters
+        ----------
+        handles : Dict[str, Artist]
+            Mapping of names to handles
+        domain : Optional[str], default None
+            The domain context
+        raw : bool, default False
+            Whether to use raw handles
+    
+        Raises
+        ------
+        PlottingError
+            If handle validation fails
+        """
+        try:
+            for name, handle in handles.items():
+                key = (
+                    domain if name is None
+                    else self.legend_data.format(domain, name) if domain
+                    else name
+                )
+                handle, label = resolve_handle_label(handle, raw=raw)
+                
+                entry = LegendEntry(handle=handle, label=label)
+                self.legend_data[key] = entry
+                
+        except Exception as e:
+            raise PlottingError(f"Failed to update legend handles: {str(e)}") from e
+            
+    def get_legend_handles_labels(
+        self,
+        domains: Optional[DomainType] = None
+    ) -> Tuple[List[Artist], List[str]]:
+        """
+        Get handles and labels for legend creation.
+    
+        Parameters
+        ----------
+        domains : Optional[DomainType], default None
+            Domains to include in the legend
+    
+        Returns
+        -------
+        Tuple[List[Artist], List[str]]
+            Tuple of (handles, labels) for creating the legend
+    
+        Notes
+        -----
+        If domains is None, all domains are included.
+        Handles and labels are returned in the order specified by legend_order.
+        """
         if domains is None:
             domains = [None]
         elif isinstance(domains, str):
             domains = [domains]
-        assert isinstance(domains, list)
-
-        handles, labels = [], []
-        
-        for name in self.legend_order:
-            for domain in domains:
-                key = self._get_fullname(name, domain)
-                if key not in self.legend_data:
-                    continue
-                handle = self.legend_data[key]['handle']
-                label = self.legend_data[key]['label']
-                if label.startswith('_'):
-                    continue
-                handles.append(handle)
-                labels.append(label)
-        return handles, labels
     
-    def draw_frame(self, ratio:bool=False, **kwargs):
-        if ratio:
-            frame_method = ratio_frame
-        else:
-            frame_method = single_frame
-        ax = frame_method(styles=self.styles,
-                          prop_cycle=get_color_cycle(self.cmap),
-                          analysis_label_options=self.analysis_label_options,
-                          figure_index=self.figure_index,
-                          **kwargs)
-        if isinstance(ax, tuple):
-            self.draw_annotations(ax[0])
-        else:
-            self.draw_annotations(ax)
-            
-        self.figure = plt.gcf()
+        handles: List[Artist] = []
+        labels: List[str] = []
+    
+        try:
+            for name in self.legend_order:
+                for domain in domains:
+                    key = (
+                        self.legend_data.format(domain, name) 
+                        if domain else name
+                    )
+                    entry = self.legend_data.get(key)
+                    
+                    if entry is None:
+                        continue
+                        
+                    if entry.label.startswith("_"):
+                        continue
+                        
+                    handles.append(entry.handle)
+                    labels.append(entry.label)
+                        
+            return handles, labels
+                
+        except Exception as e:
+            raise PlottingError(
+                f"Failed to get legend handles and labels: {str(e)}"
+            ) from e
+
+    def add_legend_decoration(
+        self, 
+        decorator: Artist,
+        targets: List[str],
+        domain: Optional[str] = None
+    ) -> None:
+        """
+        Add a decorator to specified legend entries.
+    
+        Parameters
+        ----------
+        decorator : Artist
+            The matplotlib artist to use as a decorator
+        targets : List[str]
+            List of legend entry names to decorate
+        domain : Optional[str], default None
+            Domain context for the targets
+    
+        Raises
+        ------
+        PlottingError
+            If decoration fails for any target
+        ValueError
+            If decorator is not a valid Artist
+        """
+        if not isinstance(decorator, Artist):
+            raise ValueError(f"Decorator must be an Artist, got {type(decorator)}")
+    
+        try:
+            if domain is not None:
+                targets = [
+                    self.legend_data.format(domain, target) 
+                    for target in targets
+                ]
+                    
+            for target in targets:
+                entry = self.legend_data.get(target)
+                if entry is None:
+                    continue
+                        
+                handle = entry.handle
+                if isinstance(handle, (list, tuple)):
+                    new_handle = (*handle, decorator)
+                else:
+                    new_handle = (handle, decorator)
+                        
+                # Update the entry with new handle
+                self.legend_data[target] = LegendEntry(
+                    handle=new_handle,
+                    label=entry.label
+                )
+                    
+        except Exception as e:
+            raise PlottingError(
+                f"Failed to add legend decoration: {str(e)}"
+            ) from e
+
+    def draw_frame(
+        self, 
+        ratio: bool = False, 
+        **kwargs: Dict[str, Any]
+    ) -> Union[Axes, Tuple[Axes, Axes]]:
+        """
+        Draw the plot frame.
+
+        Parameters
+        ----------
+        ratio : bool, default False
+            Whether to create a ratio plot
+        **kwargs : Any
+            Additional frame options
+
+        Returns
+        -------
+        Union[Axes, Tuple[Axes, Axes]]
+            The created axes
+        """
+        frame_method = ratio_frame if ratio else single_frame
+        ax = frame_method(
+            styles=self.styles,
+            prop_cycle=get_color_cycle(self.cmap),
+            analysis_label_options=self.analysis_label_options,
+            figure_index=self.figure_index,
+            **kwargs,
+        )
+
+        self._figure = plt.gcf()
         return ax
 
-    def draw_annotations(self, ax):
-        for options in self.annotations:
-            options = combine_dict(self.styles['annotation'], options)
-            ax.annotate(**options)
+    def draw_legend(
+        self,
+        ax: Axes,
+        handles: Optional[List[Artist]] = None,
+        labels: Optional[List[str]] = None,
+        handler_map: Optional[Dict[Any, Any]] = None,
+        domains: Optional[DomainType] = None,
+        **kwargs: Any
+    ) -> Optional[Legend]:
+        """
+        Draw the plot legend.
 
-    def draw_points(self, ax):
-        for point in self.points:
-            handle = ax.plot(point['x'], point['y'],
-                             label=point['label'],
-                             **point['styles'])
-            if point['name'] is not None:
-                self.update_legend_handles({point['name']: handle[0]})
-    
-    def draw_axis_labels(self, ax, xlabel:Optional[str]=None, ylabel:Optional[str]=None,
-                         xlabellinebreak:Optional[int]=None, ylabellinebreak:Optional[int]=None,
-                         combined_styles:Optional[Dict]=None,
-                         title:Optional[str]=None):
-        if combined_styles is None:
-            combined_styles = self.styles
-        if xlabel is not None:
-            if (xlabellinebreak is not None) and (xlabel.count("$") < 2):
-                xlabel = insert_periodic_substr(xlabel, xlabellinebreak)
-            ax.set_xlabel(xlabel, **combined_styles['xlabel'])
-        if ylabel is not None:
-            if (ylabellinebreak is not None) and (ylabel.count("$") < 2):
-                ylabel = insert_periodic_substr(ylabel, ylabellinebreak)            
-            ax.set_ylabel(ylabel, **combined_styles['ylabel'])
-        if title is not None:
-            ax.set_title(title, **self.styles['title'])
+        Parameters
+        ----------
+        ax : Axes
+            The axes to draw on
+        handles : Optional[List[Artist]], default None
+            Legend handles
+        labels : Optional[List[str]], default None
+            Legend labels
+        handler_map : Optional[Dict[Any, Any]], default None
+            Custom handler mappings
+        domains : Optional[DomainType], default None
+            Domains to include
+        **kwargs : Any
+            Additional legend options
 
-    def draw_text(self, ax, text:str, x, y,
-                  dy:float=0.05,
-                  transform_x:str="axis",
-                  transform_y:str="axis",
-                  **kwargs):
-        styles = combine_dict(self.styles['text'], kwargs)
-        draw_multiline_text(ax, x, y, text, dy=dy,
-                            transform_x=transform_x,
-                            transform_y=transform_y,
-                            **styles)
+        Returns
+        -------
+        Optional[Legend]
+            The created legend if handles exist
+        """
+        if handles is None and labels is None:
+            handles, labels = self.get_legend_handles_labels(domains)
             
-    def draw_axis_components(self, ax, xlabel:Optional[str]=None, ylabel:Optional[str]=None,
-                             ylim:Optional[Tuple[float]]=None, xlim:Optional[Tuple[float]]=None,
-                             xticks:Optional[List]=None, yticks:Optional[List]=None,
-                             xticklabels:Optional[List]=None, yticklabels:Optional[List]=None,
-                             combined_styles:Optional[Dict]=None,
-                             title:Optional[str]=None):
-        if combined_styles is None:
-            combined_styles = self.styles
-        self.draw_axis_labels(ax, xlabel, ylabel,
-                              xlabellinebreak=self.config["xlabellinebreak"],
-                              ylabellinebreak=self.config["ylabellinebreak"],
-                              combined_styles=combined_styles,
-                              title=title)
+        if not handles:
+            return None
+            
+        handler_map = mp.concat((CUSTOM_HANDLER_MAP, handler_map))
+        styles = mp.concat((self.styles["legend"], kwargs), copy=True)
+        styles["handler_map"] = handler_map
         
-        format_axis_ticks(ax, **combined_styles['axis'],
-                          xtick_styles=combined_styles['xtick'],
-                          ytick_styles=combined_styles['ytick'])
+        return ax.legend(handles, labels, **styles)
+
+    def draw_annotations(self, ax: Axes) -> None:
+        """
+        Draw annotations on the plot.
+
+        Parameters
+        ----------
+        ax : Axes
+            The axes to draw on
+        """
+        for annotation in self._annotations:
+            options = mp.concatenate(
+                (self.styles["annotation"], annotation.options),
+                copy=True
+            )
+            ax.annotate(annotation.text, **options)
+
+    def draw_points(self, ax: Axes) -> None:
+        """
+        Draw points on the plot.
+
+        Parameters
+        ----------
+        ax : Axes
+            The axes to draw on
+        """
+        for point in self._points:
+            styles = mp.concat(
+                (self.styles.get("point"), point.styles)
+            )
+            handle = ax.plot(
+                point.x,
+                point.y,
+                label=point.label,
+                **styles,
+            )
+            if point.name is not None:
+                self.update_legend_handles({point.name: handle[0]})
+                self.legend_order.append(point.name)
+
+    def draw_axis_labels(
+        self,
+        ax: Axes,
+        xlabel: Optional[str] = None,
+        ylabel: Optional[str] = None,
+        xlabellinebreak: Optional[int] = None,
+        ylabellinebreak: Optional[int] = None,
+        combined_styles: Optional[Dict[str, Any]] = None,
+        title: Optional[str] = None,
+    ) -> None:
+        """
+        Draw axis labels and title.
+
+        Parameters
+        ----------
+        ax : Axes
+            The axes to draw on
+        xlabel : Optional[str], default None
+            X-axis label
+        ylabel : Optional[str], default None
+            Y-axis label
+        xlabellinebreak : Optional[int], default None
+            Character limit for x-label line breaks
+        ylabellinebreak : Optional[int], default None
+            Character limit for y-label line breaks
+        combined_styles : Optional[Dict[str, Any]], default None
+            Combined styles for labels
+        title : Optional[str], default None
+            Plot title
+        """
+        combined_styles = combined_styles or self.styles
         
+        if xlabel is not None:
+            if (xlabellinebreak is not None and 
+                xlabel.count("$") < 2):  # Don't break LaTeX
+                xlabel = insert_periodic_substr(xlabel, xlabellinebreak)
+            ax.set_xlabel(xlabel, **combined_styles["xlabel"])
+            
+        if ylabel is not None:
+            if (ylabellinebreak is not None and 
+                ylabel.count("$") < 2):  # Don't break LaTeX
+                ylabel = insert_periodic_substr(ylabel, ylabellinebreak)
+            ax.set_ylabel(ylabel, **combined_styles["ylabel"])
+            
+        if title is not None:
+            ax.set_title(title, **self.styles["title"])
+
+    def draw_text(
+        self,
+        ax: Axes,
+        text: str,
+        x: float,
+        y: float,
+        dy: float = 0.05,
+        transform_x: str = "axis",
+        transform_y: str = "axis",
+        **kwargs: Any,
+    ) -> None:
+        """
+        Draw multiline text on the plot.
+
+        Parameters
+        ----------
+        ax : Axes
+            The axes to draw on
+        text : str
+            The text to draw
+        x : float
+            X-coordinate
+        y : float
+            Y-coordinate
+        dy : float, default 0.05
+            Vertical spacing between lines
+        transform_x : str, default "axis"
+            X-coordinate transform
+        transform_y : str, default "axis"
+            Y-coordinate transform
+        **kwargs : Any
+            Additional text style options
+        """
+        styles = mp.concat((self.styles["text"], kwargs))
+        draw_multiline_text(
+            ax,
+            x,
+            y,
+            text,
+            dy=dy,
+            transform_x=transform_x,
+            transform_y=transform_y,
+            **styles,
+        )
+
+    def draw_axis_components(
+        self,
+        ax: Axes,
+        xlabel: Optional[str] = None,
+        ylabel: Optional[str] = None,
+        ylim: Optional[Tuple[float, float]] = None,
+        xlim: Optional[Tuple[float, float]] = None,
+        xticks: Optional[List[float]] = None,
+        yticks: Optional[List[float]] = None,
+        xticklabels: Optional[List[str]] = None,
+        yticklabels: Optional[List[str]] = None,
+        combined_styles: Optional[Dict[str, Any]] = None,
+        title: Optional[str] = None,
+    ) -> None:
+        """
+        Draw axis components including labels, ticks, and limits.
+
+        Parameters
+        ----------
+        ax : Axes
+            The axes to draw on
+        xlabel : Optional[str], default None
+            X-axis label
+        ylabel : Optional[str], default None
+            Y-axis label
+        ylim : Optional[Tuple[float, float]], default None
+            Y-axis limits
+        xlim : Optional[Tuple[float, float]], default None
+            X-axis limits
+        xticks : Optional[List[float]], default None
+            X-axis tick positions
+        yticks : Optional[List[float]], default None
+            Y-axis tick positions
+        xticklabels : Optional[List[str]], default None
+            X-axis tick labels
+        yticklabels : Optional[List[str]], default None
+            Y-axis tick labels
+        combined_styles : Optional[Dict[str, Any]], default None
+            Combined styles for components
+        title : Optional[str], default None
+            Plot title
+        """
+        combined_styles = combined_styles or self.styles
+        
+        # Draw labels
+        self.draw_axis_labels(
+            ax,
+            xlabel,
+            ylabel,
+            xlabellinebreak=self.config["xlabellinebreak"],
+            ylabellinebreak=self.config["ylabellinebreak"],
+            combined_styles=combined_styles,
+            title=title,
+        )
+
+        # Format ticks
+        try:
+            format_axis_ticks(
+                ax,
+                **combined_styles["axis"],
+                xtick_styles=combined_styles["xtick"],
+                ytick_styles=combined_styles["ytick"],
+            )
+        except Exception as e:
+            raise PlottingError(f"Failed to format axis ticks: {str(e)}") from e
+
+        # Set limits and ticks
         if ylim is not None:
             ax.set_ylim(*ylim)
         if xlim is not None:
@@ -342,320 +992,192 @@ class AbstractPlot(AbstractObject):
         if xticklabels is not None:
             ax.set_xticklabels(xticklabels)
         if yticklabels is not None:
-            ax.set_yticklabels(yticklabels)                
-    
-    def set_axis_range(self, ax,
-                       xmin:Optional[float]=None, xmax:Optional[float]=None,
-                       ymin:Optional[float]=None, ymax:Optional[float]=None,
-                       ypadlo:Optional[float]=None, ypadhi:Optional[float]=None,
-                       ypad:Optional[float]=None):
-        xlim, ylim = get_axis_limits(ax, xmin=xmin, xmax=xmax,
-                                     ymin=ymin, ymax=ymax,
-                                     ypadlo=ypadlo, ypadhi=ypadhi,
-                                     ypad=ypad)
-        ax.set_xlim(*xlim)
-        ax.set_ylim(*ylim)
-    
-    @staticmethod
-    def close_all_figures():
-        plt.close()
-        
-    def decorate_comparison_axis(self, ax, xlabel:str="", ylabel:str="", 
-                                 mode:Union[HistComparisonMode, str]="ratio",
-                                 ylim:Optional[Sequence]=None,
-                                 ypad:Optional[float]=0.1,
-                                 draw_ratio_line:bool=True):
-        mode = HistComparisonMode.parse(mode)
+            ax.set_yticklabels(yticklabels)
+
+    def set_axis_range(
+        self,
+        ax: Axes,
+        xmin: Optional[float] = None,
+        xmax: Optional[float] = None,
+        ymin: Optional[float] = None,
+        ymax: Optional[float] = None,
+        ypadlo: Optional[float] = None,
+        ypadhi: Optional[float] = None,
+        ypad: Optional[float] = None,
+    ) -> None:
+        """
+        Set axis ranges with optional padding.
+
+        Parameters
+        ----------
+        ax : Axes
+            The axes to modify
+        xmin : Optional[float], default None
+            Minimum x-value
+        xmax : Optional[float], default None
+            Maximum x-value
+        ymin : Optional[float], default None
+            Minimum y-value
+        ymax : Optional[float], default None
+            Maximum y-value
+        ypadlo : Optional[float], default None
+            Lower y-padding fraction
+        ypadhi : Optional[float], default None
+            Upper y-padding fraction
+        ypad : Optional[float], default None
+            Symmetric y-padding fraction
+        """
+        try:
+            xlim, ylim = get_axis_limits(
+                ax,
+                xmin=xmin,
+                xmax=xmax,
+                ymin=ymin,
+                ymax=ymax,
+                ypadlo=ypadlo,
+                ypadhi=ypadhi,
+                ypad=ypad,
+            )
+            ax.set_xlim(*xlim)
+            ax.set_ylim(*ylim)
+        except Exception as e:
+            raise PlottingError(f"Failed to set axis range: {str(e)}") from e
+
+    def decorate_comparison_axis(
+        self,
+        ax: Axes,
+        xlabel: str = "",
+        ylabel: str = "",
+        mode: Union[HistComparisonMode, str, Callable] = "ratio",
+        ylim: Optional[Sequence[float]] = None,
+        ypad: Optional[float] = 0.1,
+        draw_ratio_line: bool = True,
+    ) -> None:
+        """
+        Decorate a comparison axis (ratio or difference plot).
+
+        Parameters
+        ----------
+        ax : Axes
+            The axes to decorate
+        xlabel : str, default ""
+            X-axis label
+        ylabel : str, default ""
+            Y-axis label
+        mode : Union[HistComparisonMode, str, Callable], default "ratio"
+            Comparison mode
+        ylim : Optional[Sequence[float]], default None
+            Y-axis limits
+        ypad : Optional[float], default 0.1
+            Centralization padding
+        draw_ratio_line : bool, default True
+            Whether to draw the reference line
+        """
         if ylim is not None:
             ax.set_ylim(ylim)
-        do_centralize_axis = ylim is None
-        if mode == HistComparisonMode.RATIO:
-            if do_centralize_axis:
-                centralize_axis(ax, which="y", ref_value=1, padding=ypad)
-            if draw_ratio_line:
-                ax.axhline(1, **self.config['ratio_line_styles'])
-        elif mode == HistComparisonMode.DIFFERENCE:
-            if do_centralize_axis:
-                centralize_axis(ax, which="y", ref_value=0, padding=ypad)
-            if draw_ratio_line:
-                ax.axhline(0, **self.config['ratio_line_styles'])
-        # set default ylabel if not given
-        if not ylabel:
+            
+        do_centralize = ylim is None
+        
+        if not callable(mode):
+            mode = HistComparisonMode.parse(mode)
             if mode == HistComparisonMode.RATIO:
-                ylabel = "Ratio"
+                if do_centralize:
+                    centralize_axis(ax, which="y", ref_value=1, padding=ypad)
+                if draw_ratio_line:
+                    ax.axhline(1, **self.config["ratio_line_styles"])
+                ylabel = ylabel or "Ratio"
             elif mode == HistComparisonMode.DIFFERENCE:
-                ylabel = "Difference"
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
-
-    def _draw_hist_from_binned_data(self, ax, x, y,
-                                    xerr=None, yerr=None,
-                                    bin_edges:Optional[np.ndarray]=None,
-                                    hide:Optional[Union[Tuple[float, float], Callable]]=None,
-                                    styles:Optional[Dict]=None):
-        styles = combine_dict(self.styles['hist'], styles)
-        # assume uniform binning
-        if bin_edges is None:
-            bin_center = np.array(x)
-            bin_edges = bin_center_to_bin_edge(bin_center)
-        bins, range = bin_edges, (bin_edges[0], bin_edges[1])
-        if hide is not None:
-            mask = get_histogram_mask(x, y, [hide])
-            y[mask] = 0.
-        hist_y, _, handle = ax.hist(x, bins, range=range,
-                                    weights=y, **styles)
-        assert np.allclose(y, hist_y)
-        return handle
-
-    def _draw_stacked_hist_from_binned_data(self, ax, x_list, y_list,
-                                            bin_edges:Optional[np.ndarray]=None,
-                                            hide_list:Optional[List[Union[Tuple[float, float], Callable]]]=None,
-                                            styles:Optional[Dict]=None):
-        styles = combine_dict(self.styles['hist'], styles)
-        if bin_edges is None:
-            bin_edges_list = []
-            for x in x_list:
-                bin_center = np.array(x)
-                bin_edges = bin_center_to_bin_edge(bin_center)
-                bin_edges_list.append(bin_edges)
-        
-            if not all(np.array_equal(bin_edges, bin_edges_list[0]) \
-                       for bin_edges in bin_edges_list):
-                raise RuntimeError('subhistograms in a stacked histogram have different binnings')
-            bin_edges = bin_edges_list[0]
-        bins, range = bin_edges, (bin_edges[0], bin_edges[1])
-        if hide_list is not None:
-            assert len(hide_list) == len(x_list)
-            for i, hide in enumerate(hide_list):
-                if hide is None:
-                    continue
-                mask = get_histogram_mask(x_list[i], y_list[i], [hide])
-                y_list[i][mask] = 0.
-        hist_y, _, handles = ax.hist(x_list, bins, range=range,
-                                     weights=y_list, stacked=True,
-                                     **styles)
-        #assert ...
-        return hist_y, handles
-        
-    def _draw_errorbar(self, ax, x, y,
-                       xerr=None, yerr=None,
-                       hide:Optional[Union[Tuple[float, float], Callable]]=None,
-                       styles:Optional[Dict]=None):
-        styles = combine_dict(self.styles['errorbar'], styles)
-        if hide is not None:
-            mask = ~get_histogram_mask(x, [hide])
-            x, y, xerr, yerr = select_binned_data(mask, x, y, xerr, yerr)            
-        handle = ax.errorbar(x, y, xerr=xerr, yerr=yerr, **styles)
-        return handle
-
-    def _draw_fill_from_binned_data(self, ax, x, y,
-                                    xerr=None, yerr=None,
-                                    bin_edges:Optional[np.ndarray]=None,
-                                    hide:Optional[Union[Tuple[float, float], Callable]]=None,
-                                    styles:Optional[Dict]=None):
-        styles = combine_dict(self.styles['fill_between'], styles)
-        # assume uniform binning
-        if bin_edges is None:
-            bin_center = np.array(x)
-            bin_edges = bin_center_to_bin_edge(bin_center)
-        if yerr is None:
-            yerr = 0.
-        indices = np.arange(len(x))
-        if hide is not None:
-            mask = ~get_histogram_mask(x, y, [hide])
-            sections_indices = get_subsequences(indices, mask, min_length=2)
-        else:
-            sections_indices = [indices]
-        handles = []
-        for section_indices in sections_indices:
-            mask = np.full(x.shape, False)
-            mask[section_indices] = True
-            x_i, y_i, xerr_i, yerr_i = select_binned_data(mask, x, y, xerr, yerr)
-            # extend to edge
-            x_i[0] = bin_edges[section_indices[0]]
-            x_i[-1] = bin_edges[section_indices[-1] + 1]
-            if isinstance(yerr_i, tuple):
-                yerrlo = y_i - yerr_i[0]
-                yerrhi = y_i + yerr_i[1]
-            else:
-                yerrlo = y_i - yerr_i
-                yerrhi = y_i + yerr_i
-            handle = ax.fill_between(x_i, yerrlo, yerrhi, **styles)
-            handles.append(handle)
-        return handles[0]
-
-    def _draw_shade_from_binned_data(self, ax, x, y,
-                                     xerr=None, yerr=None,
-                                     bin_edges:Optional[np.ndarray]=None,
-                                     hide:Optional[Union[Tuple[float, float], Callable]]=None,
-                                     styles:Optional[Dict]=None):
-        styles = combine_dict(styles)
-        # assume uniform binning
-        if bin_edges is None:
-            bin_center = np.array(x)
-            bin_edges = bin_center_to_bin_edge(bin_center)
-        bin_widths = np.diff(bin_edges)
-        if yerr is None:
-            yerr = 0.
-        if hide is not None:
-            mask = ~get_histogram_mask(x, y, [hide])
-            x, y, xerr, yerr = select_binned_data(mask, x, y, xerr, yerr)
-            bin_widths = bin_widths[mask]
-        if isinstance(yerr, tuple):
-            height = yerr[0] + yerr[1]
-            bottom = y - yerr[0]
-        else:
-            height = 2 * yerr
-            bottom = y - yerr
-        handle = ax.bar(x=x, height=height, bottom=bottom,
-                        width=bin_widths, **styles)
-        return handle
-        
-    def draw_binned_data(self, ax, data,
-                         draw_data:bool=True,
-                         draw_error:bool=True,
-                         bin_edges:Optional[np.ndarray]=None,
-                         plot_format:Union[PlotFormat, str]='errorbar',
-                         error_format:Union[ErrorDisplayFormat, str]='errorbar',
-                         styles:Optional[Dict]=None,
-                         hide:Optional[Union[Tuple[float, float], Callable]]=None,
-                         error_styles:Optional[Dict]=None):
-        if (not draw_data) and (not draw_error):
-            raise ValueError('can not draw nothing')
-        if styles is None:
-            styles = {}
-        if error_styles is None:
-            error_styles = {}
-        plot_format  = PlotFormat.parse(plot_format)
-        error_format = ErrorDisplayFormat.parse(error_format)
-        handle, error_handle = None, None
-        
-        x, y = data['x'], data['y']
-        xerr, yerr = data.get('xerr', 0), data.get('yerr', 0)
-        
-        if draw_data:
-            if plot_format == PlotFormat.HIST:
-                handle = self._draw_hist_from_binned_data(ax, x, y,
-                                                          bin_edges=bin_edges,
-                                                          hide=hide,
-                                                          styles=styles)
-            elif plot_format == PlotFormat.ERRORBAR:
-                if (not draw_error) or (error_format != ErrorDisplayFormat.ERRORBAR):
-                    handle = self._draw_errorbar(ax, x, y,
-                                                 hide=hide,
-                                                 styles=styles)
-                else:
-                    handle = self._draw_errorbar(ax, x, y,
-                                                 xerr=xerr, yerr=yerr,
-                                                 hide=hide,
-                                                 styles=styles)
-            else:
-                raise RuntimeError(f'unsupported plot format: {plot_format.name}')
+                if do_centralize:
+                    centralize_axis(ax, which="y", ref_value=0, padding=ypad)
+                if draw_ratio_line:
+                    ax.axhline(0, **self.config["ratio_line_styles"])
+                ylabel = ylabel or "Difference"
                 
-        if draw_error:
-            if error_format == ErrorDisplayFormat.FILL:
-                error_handle = self._draw_fill_from_binned_data(ax, x, y, yerr=yerr,
-                                                                hide=hide,
-                                                                styles={**error_styles,
-                                                                        "zorder": -1})
-            elif error_format == ErrorDisplayFormat.SHADE:
-                error_handle = self._draw_shade_from_binned_data(ax, x, y, yerr=yerr,
-                                                                 bin_edges=bin_edges,
-                                                                 hide=hide,
-                                                                 styles={**error_styles,
-                                                                        "zorder": -1})
-            elif ((error_format == ErrorDisplayFormat.ERRORBAR) and
-                 ((not draw_data) or (plot_format !=PlotFormat.ERRORBAR))):
-                error_handle = self._draw_errorbar(ax, x, y,
-                                                   xerr=xerr, yerr=yerr,
-                                                   hide=hide,
-                                                   styles={**error_styles,
-                                                           "marker": 'none'})
-        if isinstance(handle, list):
-            handle = handle[0]
-        handles = tuple([h for h in [handle, error_handle] if h is not None])
-        return handles
-
-    def draw_stacked_binned_data(self, ax, data,
-                                 draw_data:bool=True,
-                                 draw_error:bool=True,
-                                 bin_edges:Optional[np.ndarray]=None,
-                                 plot_format:Union[PlotFormat, str]='errorbar',
-                                 error_format_list:Union[ErrorDisplayFormat, str]='errorbar',
-                                 styles:Optional[Dict]=None,
-                                 hide_list:Optional[Union[Tuple[float, float], Callable]]=None,
-                                 error_styles_list:Optional[Dict]=None):
-        if (not draw_data) and (not draw_error):
-            raise ValueError('can not draw nothing')
-        n_component = len(data['x'])
-        if styles is None:
-            styles = {}
-        if error_styles_list is None:
-            error_styles_list = [{}] * n_component
-        plot_format  = PlotFormat.parse(plot_format)
-        error_format_list = [ErrorDisplayFormat.parse(fmt) for fmt in error_format_list]
-        handles, error_handles = None, None
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         
-        x_list, y_list = data['x'], data['y']
-        xerr_list, yerr_list = data.get('xerr', None), data.get('yerr', None)
-        if draw_data:
-            if plot_format == PlotFormat.HIST:
-                plot_func = self._draw_stacked_hist_from_binned_data
-                hist_y, handles = plot_func(ax, x_list, y_list,
-                                            bin_edges=bin_edges,
-                                            hide_list=hide_list,
-                                            styles=styles)
-            else:
-                raise RuntimeError(f'unsupported format for stacked plot: {plot_format.name}')
-        if draw_error:
-            error_handles = []
-            def get_component(obj, index):
-                if obj is not None:
-                    return obj[index]
-                return None
-            for i in range(n_component):
-                error_format = error_format_list[i]
-                x, y = x_list[i], hist_y[i]
-                xerr = get_component(xerr_list, i)
-                yerr = get_component(yerr_list, i)
-                hide = get_component(hide_list, i)
-                error_styles = get_component(error_styles_list, i)
-                if error_format == ErrorDisplayFormat.FILL:
-                    error_handle = self._draw_fill_from_binned_data(ax, x, y, yerr=yerr,
-                                                                    hide=hide,
-                                                                    styles={**error_styles,
-                                                                            "zorder": -1})
-                elif error_format == ErrorDisplayFormat.SHADE:
-                    error_handle = self._draw_shade_from_binned_data(ax, x, y, yerr=yerr,
-                                                                     bin_edges=bin_edges,
-                                                                     hide=hide,
-                                                                     styles={**error_styles,
-                                                                            "zorder": -1})
-                elif error_format == ErrorDisplayFormat.ERRORBAR:
-                    error_handle = self._draw_errorbar(ax, x, y,
-                                                       xerr=xerr, yerr=yerr,
-                                                       hide=hide,
-                                                       styles={**error_styles,
-                                                               "marker": 'none'})
-                error_handles.append(error_handle)
-        if error_handles is None:
-            return handles
-        if handles is None:
-            return error_handles
-        handles = [(handle, error_handle) for handle, error_handle in zip(handles, error_handles)]
-        return handles
+    def reset_color_cycle(self) -> None:
+        """
+        Reset the color cycle to its initial state.
 
-    def draw_legend(self, ax, handles=None, labels=None,
-                    handler_map=None, domains=None, **kwargs):
-        if (handles is None) and (labels is None):
-            handles, labels = self.get_legend_handles_labels(domains)
-        if not handles:
-            return
-        if handler_map is None:
-            handler_map = {}
-        handler_map = {**CUSTOM_HANDLER_MAP, **handler_map}
-        styles = {**self.styles['legend'], **kwargs}
-        styles['handler_map'] = handler_map
-        ax.legend(handles, labels, **styles)
+        This method restarts the color cycle from the beginning of the colormap,
+        useful when you want to reuse the same color sequence.
+        """
+        self.color_cycle = cycle(self.cmap.colors)
 
-    def finalize(self, ax):
+    def reset_metadata(self) -> None:
+        """
+        Reset all metadata including legend data and order.
+
+        This method clears all legend-related information and should be called
+        when starting a new plot or clearing the current one.
+        """
+        self.reset_legend_data()        
+
+    def reset(self) -> None:
+        """Reset all plot data."""
+        self.reset_metadata()
+        self._points.clear()
+        self._annotations.clear()
+
+    def finalize(self, ax: Axes) -> None:
+        """
+        Finalize the plot by drawing points and annotations.
+
+        Parameters
+        ----------
+        ax : Axes
+            The axes to finalize
+        """
         self.draw_points(ax)
+        self.draw_annotations(ax)
+        
+    def stretch_axis(
+        self,
+        ax: Axes,
+        xlim: Optional[Tuple[float, float]] = None,
+        ylim: Optional[Tuple[float, float]] = None,
+    ) -> None:
+        """
+        Stretch axis limits to encompass new ranges.
+
+        This method extends the current axis limits to include new ranges
+        without shrinking the existing view.
+
+        Parameters
+        ----------
+        ax : Axes
+            The axes to modify
+        xlim : Optional[Tuple[float, float]], default None
+            New x-axis range to include
+        ylim : Optional[Tuple[float, float]], default None
+            New y-axis range to include
+
+        Raises
+        ------
+        PlottingError
+            If axis stretching fails
+        """
+        try:
+            if xlim is not None:
+                curr_xlim = ax.get_xlim()
+                ax.set_xlim(
+                    min(xlim[0], curr_xlim[0]),
+                    max(xlim[1], curr_xlim[1])
+                )
+                
+            if ylim is not None:
+                curr_ylim = ax.get_ylim()
+                ax.set_ylim(
+                    min(ylim[0], curr_ylim[0]),
+                    max(ylim[1], curr_ylim[1])
+                )
+                
+        except Exception as e:
+            raise PlottingError(
+                f"Failed to stretch axis limits: {str(e)}"
+            ) from e        
+
+    @staticmethod
+    def close_all_figures() -> None:
+        """Close all open matplotlib figures."""
+        plt.close("all")

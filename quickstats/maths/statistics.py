@@ -102,7 +102,69 @@ def calculate_chi2(data_obs, data_exp, error_obs=None, threshold:float=3, epsilo
     }
     return result
 
-def sigma_to_confidence_level(nsigma: int) -> float:
+def pvalue_to_significance(pvalues: ArrayLike) -> np.ndarray:
+    """
+    Converts an array of p-values into significance values (Z-scores).
+
+    The function attempts to use `scipy` if available. If `scipy` is not 
+    available, it falls back on `ROOT` to compute the significance.
+
+    Parameters
+    ----------
+    pvalues : ArrayLike
+        Array-like object of p-values to convert into significance.
+
+    Returns
+    -------
+    np.ndarray
+        Array of significance values corresponding to the input p-values.
+    
+    Examples
+    --------
+    >>> pvalue_to_significance([0.05, 0.01])
+    array([1.64485363, 2.32634787])
+    """
+    pvalues = np.asarray(pvalues)
+    
+    if module_exist('scipy'):
+        scipy = cached_import('scipy')
+        return scipy.stats.norm.isf(pvalues)
+    
+    ROOT = cached_import('ROOT')
+    return np.array([ROOT.RooStats.PValueToSignificance(pvalue) for pvalue in pvalues])
+
+def significance_to_pvalue(significances: ArrayLike) -> np.ndarray:
+    """
+    Converts an array of significance values (Z-scores) into p-values.
+
+    The function attempts to use `scipy` if available. If `scipy` is not
+    available, it falls back on `ROOT` to compute the p-values.
+
+    Parameters
+    ----------
+    significances : ArrayLike
+        Array-like object of significance values to convert into p-values.
+
+    Returns
+    -------
+    np.ndarray
+        Array of p-values corresponding to the input significance values.
+    
+    Examples
+    --------
+    >>> significance_to_pvalue([1.96, 2.33])
+    array([0.0249979 , 0.00990308])
+    """
+    significances = np.asarray(significances)
+    
+    if module_exist('scipy'):
+        scipy = cached_import('scipy')
+        return scipy.stats.norm.sf(significances)
+    
+    ROOT = cached_import('ROOT')
+    return np.array([1 - ROOT.Math.normal_cdf(significance, 1, 0) for significance in significances])
+
+def sigma_to_confidence_level(nsigma: float) -> float:
     """
     Convert a number of standard deviations (sigma) to a confidence level.
 
@@ -112,7 +174,7 @@ def sigma_to_confidence_level(nsigma: int) -> float:
 
     Parameters
     ----------
-    nsigma : int
+    nsigma : float
         The number of standard deviations (sigma) to compute the confidence level for.
 
     Returns
@@ -140,6 +202,49 @@ def sigma_to_confidence_level(nsigma: int) -> float:
         return scipy.special.erf(nsigma / np.sqrt(2.))
     ROOT = cached_import('ROOT')
     return ROOT.Math.erf(nsigma / np.sqrt(2.0))
+
+def confidence_level_to_chi2(q: float, k: int = 1) -> float:
+    """
+    Calculate a confidence level to a chi-squared value.
+    
+    Parameters
+    ----------
+    q : float
+        Confidence level (quantile).
+    k : int
+        Degrees of freedom of the chi-squared distribution
+    
+    Returns
+    -------
+    float
+        The chi-squared value at the given confidence level.
+    """
+    if module_exist('scipy'):
+        import scipy
+        chi2 = scipy.stats.chi2.ppf(q, df=k)
+    else:
+        ROOT = cached_import('ROOT')
+        chi2 = ROOT.Math.chisquared_quantile(q, k)
+    return np.round(chi2, 8)
+
+def sigma_to_chi2(nsigma: float, k: int = 1) -> float:
+    """
+    Calculate a number of standard deviation to a chi-squared value.
+    
+    Parameters
+    ----------
+    nsigma : float
+         The number of standard deviations (sigma) to compute the chi-squared value for.
+    k : int
+        Degrees of freedom of the chi-squared distribution
+    
+    Returns
+    -------
+    float
+        The chi-squared value at the given standard deviation.
+    """
+    q = sigma_to_confidence_level(nsigma)
+    return confidence_level_to_chi2(q, k)
 
 def poisson_interval(data: ArrayLike, nsigma: int = 1, offset: bool = True) -> ArrayLike:
     """
@@ -613,6 +718,7 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
         bin_errors = None
         
     if norm_factor != 1:
+        bin_content = bin_content.astype(float, copy=False)
         bin_content /= norm_factor
     
     return bin_content, bin_edges, bin_errors
@@ -975,11 +1081,6 @@ def select_binned_data(mask:np.ndarray, x:np.ndarray, y:np.ndarray,
     xerr, yerr = select_err(xerr), select_err(yerr)
     return x, y, xerr, yerr    
 
-def pvalue_to_significance(pvalue:float):
-    import ROOT
-    significance = ROOT.RooStats.PValueToSignificance(pvalue)
-    return significance
-
 def dataset_is_binned(x:np.ndarray, y:np.ndarray, xlow:float, xhigh:float, nbins:int,
                       ghost_threshold:float=1e-8, bin_precision:int=8):
     bin_centers = get_bin_centers_from_range(xlow, xhigh, nbins, bin_precision=bin_precision)
@@ -1058,19 +1159,16 @@ def get_hist_comparison_data(reference_data, target_data,
 
 def get_global_pvalue_significance(x:np.ndarray, pvalue_local:Optional[np.ndarray]=None,
                                    Z_local:Optional[np.ndarray]=None, Z_ref:float=0):
-    import ROOT
-    def pval_to_Z(pvals):
-        return np.array([ROOT.RooStats.PValueToSignificance(pval) for pval in pvals])
     if (pvalue_local is None) and (Z_local is None):
         raise ValueError('either pvalue_local or Z_local must be provided')
     elif (pvalue_local is not None) and (Z_local is not None):
         raise ValueError('can not specify both pvalue_local and Z_local')        
     elif (pvalue_local is not None) and (Z_local is None):
-        Z_local = pval_to_Z(pvalue_local)
+        Z_local = pvalue_to_significance(pvalue_local)
         pvalue_local = np.array(pvalue_local)
     elif (pvalue_local is None) and (Z_local is not None):
         Z_local = np.array(Z_local)
-        pvalue_local = np.array([1 - ROOT.Math.normal_cdf(s, 1, 0) for s in Z_local])
+        pvalue_local = significance_to_pvalue(Z_local)
     sort_idx = np.argsort(x)
     x = x[sort_idx]
     Z_local = Z_local[sort_idx]
@@ -1083,11 +1181,11 @@ def get_global_pvalue_significance(x:np.ndarray, pvalue_local:Optional[np.ndarra
     exp_term = np.exp(-0.5*(Z_local**2 - Z_ref**2))
     p_global = N_up * exp_term + pvalue_local
     delta_p_global = np.sqrt(N_up) * exp_term
-    Z_global = pval_to_Z(p_global)
-    Z_global_delta_up = pval_to_Z(p_global + delta_p_global)
+    Z_global = pvalue_to_significance(p_global)
+    Z_global_delta_up = pvalue_to_significance(p_global + delta_p_global)
     mask = ~np.isinf(Z_global_delta_up)
     Z_global_errhi = np.where(mask, np.subtract(Z_global, Z_global_delta_up, where=mask), np.nan)
-    Z_global_delta_down = pval_to_Z(p_global - delta_p_global)
+    Z_global_delta_down = pvalue_to_significance(p_global - delta_p_global)
     mask = ~np.isinf(Z_global_delta_down)
     Z_global_errlo = np.where(mask, np.subtract(Z_global_delta_down, Z_global, where=mask), np.nan)
     result = {
@@ -1101,9 +1199,9 @@ def get_global_pvalue_significance(x:np.ndarray, pvalue_local:Optional[np.ndarra
     return result
 
 HistoMaskType = Union[ArrayLike, Callable]
-def get_histogram_mask(x:np.ndarray,
-                       condition:HistoMaskType,
-                       y:Optional[np.ndarray]=None) -> np.ndarray:
+def get_histogram_mask(x: np.ndarray,
+                       condition: HistoMaskType,
+                       y: Optional[np.ndarray]=None) -> np.ndarray:
     if (y is not None) and (len(x) != len(y)):
         raise ValueError('x and y values must have the same size')
     mask = np.full(x.shape[:1], False)
@@ -1112,18 +1210,20 @@ def get_histogram_mask(x:np.ndarray,
             mask |= np.array(list(map(condition, x)))
         else:
             mask |= np.array(list(map(condition, x, y)))
-    elif isinstance(condition, ArrayLike):
-        if len(codnition) == 2:
-            xmin, xmax = condition
-            mask |= ((x > xmin) & (x < xmax))
-        elif len(condition) == 4:
-            xmin, xmax, ymin, ymax = condition
-            mask |= (x > xmin) & (x < xmax) & (y > ymin) & (y < ymax)
-        else:
-            raise ValueError("Range based mask condition must be in the form "
-                             "(xmin, xmax) or (xmin, xmax, ymin, ymax)")
     else:
-        raise TypeError(f'Invalid mask condition: {condition}')
+        try:
+            condition = np.asarray(condition)
+            if len(condition) == 2:
+                xmin, xmax = condition
+                mask |= ((x > xmin) & (x < xmax))
+            elif len(condition) == 4:
+                xmin, xmax, ymin, ymax = condition
+                mask |= (x > xmin) & (x < xmax) & (y > ymin) & (y < ymax)
+            else:
+                raise ValueError("range based mask condition must be in the form "
+                                 "(xmin, xmax) or (xmin, xmax, ymin, ymax)")
+        except (TypeError, ValueError):
+            raise TypeError(f'invalid mask condition: {condition}')
     return mask
 
 def upcast_error(size:int, values:Union[float, ArrayLike, None]=None) -> Union[np.ndarray, None]:

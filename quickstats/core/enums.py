@@ -1,224 +1,375 @@
-from typing import Any, Optional, Union, List, Dict
-from enum import Enum
+from __future__ import annotations
 
-__all__ = ["GeneralEnum", "DescriptiveEnum", "CaseInsensitiveStrEnum"]
+import sys
+from enum import Enum
+from typing import (
+    Any, Optional, Union, List, Dict, TypeVar, Type, ClassVar,
+    cast, NoReturn
+)
+
+# Handle Python version differences for TypeAlias
+if sys.version_info >= (3, 10):
+    from typing import TypeAlias
+else:
+    from typing_extensions import TypeAlias
+
+__all__ = ["CaseInsensitiveStrEnum", "GeneralEnum", "DescriptiveEnum"]
+
+# Type definitions
+T = TypeVar('T', bound='GeneralEnum')
+EnumValue: TypeAlias = Union[int, str, 'GeneralEnum']
 
 class CaseInsensitiveStrEnum(str, Enum):
+    """
+    String enumeration that supports case-insensitive comparison.
+    
+    This class extends the standard string Enum to allow case-insensitive
+    matching when looking up enum members.
+    
+    Examples
+    --------
+    >>> class Format(CaseInsensitiveStrEnum):
+    ...     JSON = "json"
+    ...     XML = "xml"
+    >>> Format("JSON") == Format.JSON
+    True
+    >>> Format("json") == Format.JSON
+    True
+    """
+    
     @classmethod
-    def _missing_(cls, value):
-        value = value.lower()
+    def _missing_(cls, value: Any) -> Optional[CaseInsensitiveStrEnum]:
+        """Handle missing enum values with case-insensitive matching."""
+        if not isinstance(value, str):
+            return None
+            
+        value_lower = value.lower()
         for member in cls:
-            if member.lower() == value:
+            if member.lower() == value_lower:
                 return member
         return None
 
+
 class GeneralEnum(Enum):
     """
-    Extended Enum class with additional parsing and lookup functionalities.
-
-    Args:
-        expr (Optional[Union[int, str, GeneralEnum]], optional): The expression to parse into an enum member. 
-                        This can be an integer, a string representing the enum member name (case-insensitive), 
-                        or an existing `GeneralEnum` instance. Defaults to None.
-
-    Returns:
-        GeneralEnum or None: The corresponding enum member if the expression is valid and matches any enum 
-                             member or alias. Returns None if expr is None.
-
-    Example:
-        class MyEnum(GeneralEnum):
-            OPTION_A = 1
-            OPTION_B = 2
-
-        # Parsing from string
-        option = MyEnum.parse("option_a")  # Returns MyEnum.OPTION_A
-
-        # Alias handling
-        MyEnum.__aliases__ = {"alias_a": "option_a"}
-        alias_option = MyEnum.parse("alias_a")  # Returns MyEnum.OPTION_A
-
-        # Retrieving enum member by attribute value
-        option_with_value = MyEnum.get_member_by_attribute("value", 2)  # Returns MyEnum.OPTION_B
+    Enhanced enumeration with parsing and lookup capabilities.
+    
+    This class extends the standard Enum to provide additional functionality
+    like flexible parsing, aliasing, and attribute-based lookups.
+    
+    Attributes
+    ----------
+    __aliases__ : ClassVar[Dict[str, str]]
+        Class-level mapping of alias names to enum member names
+    
+    Methods
+    -------
+    parse(value: Optional[Union[int, str, GeneralEnum]]) -> Optional[GeneralEnum]
+        Convert a string, int, or enum value to an enum member
+    get_members() -> List[str]
+        Get list of all member names
+    get_member_by_attribute(attribute: str, value: Any) -> Optional[GeneralEnum]
+        Find enum member by attribute value
+    
+    Examples
+    --------
+    >>> class Status(GeneralEnum):
+    ...     ACTIVE = 1
+    ...     INACTIVE = 2
+    ...     __aliases__ = {"enabled": "active"}
+    >>> Status.parse("active")
+    <Status.ACTIVE: 1>
+    >>> Status.parse("enabled")
+    <Status.ACTIVE: 1>
     """
     
-    __aliases__ = {
-    }
+    __aliases__: ClassVar[Dict[str, str]] = {}
+
+    def __eq__(self, other: Any) -> bool:
+        """
+        Compare enum members with support for parsing string/int values.
+        
+        Parameters
+        ----------
+        other : Any
+            Value to compare against
+            
+        Returns
+        -------
+        bool
+            True if values are equal
+        """
+        if isinstance(other, Enum):
+            if not isinstance(other, type(self)):
+                return False
+            return self.value == other.value
+            
+        try:
+            other_member = self.parse(other)
+            return self.value == other_member.value if other_member is not None else False
+        except ValueError:
+            return False
+
+    def __hash__(self) -> int:
+        """Generate hash based on enum value."""
+        return hash(self.value)
 
     @classmethod
-    def _missing_(cls, value: Any):
-        return cls.parse(value)
+    def _missing_(cls: Type[T], value: Any) -> Optional[T]:
+        """Handle missing enum values by attempting to parse them."""
+        try:
+            return cls.parse(value)
+        except ValueError:
+            return None
     
     @classmethod
-    def on_parse_exception(cls, expr: str):
+    def on_parse_exception(cls, expr: str) -> NoReturn:
         """
-        Raises a runtime error for invalid options in the parse() method.
-
-        Args:
-            expr (str): The expression representing the invalid option.
-
-        Raises:
-            RuntimeError: If the expression is not a valid enum member or alias, providing the list of 
-                          allowed options.
-        """
-        classname = cls.__name__
-        option_text = ", ".join(cls.get_members())
-        raise RuntimeError(f'Invalid option "{expr}" for the enum class "{classname}" '
-                           f'(allowed options: {option_text}).')
+        Handle invalid parse attempts with detailed error message.
         
+        Parameters
+        ----------
+        expr : str
+            The invalid expression that failed to parse
+            
+        Raises
+        ------
+        ValueError
+            Always raised with detailed error message
+        """
+        valid_options = ", ".join(cls.get_members())
+        raise ValueError(
+            f'Invalid option "{expr}" for enum class "{cls.__name__}". '
+            f'Allowed options: {valid_options}'
+        )
+    
     @classmethod
-    def parse(cls, value: Optional[Union[int, str, "GeneralEnum"]] = None) -> Optional["GeneralEnum"]:
+    def parse(
+        cls: Type[T], 
+        value: Optional[EnumValue] = None
+    ) -> Optional[T]:
         """
-        Parses a given expression into the corresponding enum member or its alias.
-
-        Args:
-            value (Optional[Union[int, str, GeneralEnum]], optional): The expression to parse into an enum member. 
-                        This can be an integer representing the enum value, a string representing the enum member
-                        name (case-insensitive), or an existing `GeneralEnum` instance. Defaults to None.
-
-        Returns:
-            GeneralEnum or None: The corresponding enum member if the expression is valid and matches any enum 
-                                 member or alias. Returns None if expr is None.
-
-        Raises:
-            RuntimeError: If the expression is not valid or does not match any enum member or alias.
+        Parse a value into the corresponding enum member.
+        
+        Parameters
+        ----------
+        value : Optional[Union[int, str, GeneralEnum]]
+            Value to convert to enum member. Can be:
+            - None (returns None)
+            - Integer (matched against enum values)
+            - String (matched against member names or aliases)
+            - Enum instance (returned if matching type)
+            
+        Returns
+        -------
+        Optional[T]
+            Corresponding enum member or None if input is None
+            
+        Raises
+        ------
+        ValueError
+            If value cannot be parsed to a valid enum member
+            
+        Examples
+        --------
+        >>> class Color(GeneralEnum):
+        ...     RED = 1
+        ...     BLUE = 2
+        >>> Color.parse("red")
+        <Color.RED: 1>
+        >>> Color.parse(2)
+        <Color.BLUE: 2>
         """
-        if isinstance(value, str):
-            expr = value.strip().lower()
-            members_map = cls.get_members_map()
-            if expr in members_map:
-                return members_map[expr]
-            aliases_map = cls.get_aliases_map()
-            if expr in aliases_map:
-                return cls.parse(aliases_map[expr])
-            cls.on_parse_exception(value)
         if value is None:
             return None
+            
         if isinstance(value, cls):
             return value
+            
+        if isinstance(value, str):
+            value_lower = value.strip().lower()
+            members_map = cls.get_members_map()
+            if value_lower in members_map:
+                return members_map[value_lower]
+                
+            aliases_map = cls.get_aliases_map()
+            if value_lower in aliases_map:
+                return cls.parse(aliases_map[value_lower])
+                
+            cls.on_parse_exception(value)
+            
         values_map = cls.get_values_map()
         if value in values_map:
             return values_map[value]
-        cls.on_parse_exception(value)
             
+        cls.on_parse_exception(str(value))
+
     @classmethod
     def get_members(cls) -> List[str]:
         """
-        Returns a list of member names in lowercase.
-
-        Returns:
-            list[str]: A list of member names in lowercase.
+        Get list of all member names in lowercase.
+        
+        Returns
+        -------
+        List[str]
+            Member names in lowercase
         """
-        return [i.lower() for i in cls.__members__]
+        return [name.lower() for name in cls.__members__]
     
     @classmethod
-    def get_members_map(cls) -> Dict[str, "GeneralEnum"]:
+    def get_members_map(cls: Type[T]) -> Dict[str, T]:
         """
-        Returns a dictionary mapping lowercase member names to enum members.
-
-        Returns:
-            dict[str, GeneralEnum]: A dictionary mapping lowercase member names to enum members.
+        Get mapping of lowercase names to enum members.
+        
+        Returns
+        -------
+        Dict[str, T]
+            Mapping of {lowercase_name: enum_member}
         """
-        return {k.lower(): v for k, v in cls.__members__.items()}
+        return {
+            name.lower(): member 
+            for name, member in cls.__members__.items()
+        }
 
     @classmethod
-    def get_values_map(cls) -> Dict[str, "GeneralEnum"]:
+    def get_values_map(cls: Type[T]) -> Dict[Any, T]:
         """
-        Returns a dictionary mapping enum values to enum member.
-
-        Returns:
-            dict[str, GeneralEnum]: A dictionary mapping enum values to enum member.
+        Get mapping of enum values to members.
+        
+        Returns
+        -------
+        Dict[Any, T]
+            Mapping of {enum_value: enum_member}
         """
-        return {v.value: v for k, v in cls.__members__.items()}
+        return {
+            member.value: member 
+            for member in cls.__members__.values()
+        }
     
     @classmethod
-    def get_aliases_map(cls) -> Dict[str, "GeneralEnum"]:
+    def get_aliases_map(cls) -> Dict[str, str]:
         """
-        Returns a dictionary mapping lowercase aliases to enum members.
-
-        Returns:
-            dict[str, GeneralEnum]: A dictionary mapping lowercase aliases to enum members.
+        Get mapping of lowercase aliases to member names.
+        
+        Returns
+        -------
+        Dict[str, str]
+            Mapping of {lowercase_alias: member_name}
         """
-        return {k.lower(): v for k, v in cls.__aliases__.items()}
+        return {
+            alias.lower(): target.lower() 
+            for alias, target in cls.__aliases__.items()
+        }
     
     @classmethod
     def has_member(cls, name: str) -> bool:
         """
-        Checks if an enum member exists with the given name (case-insensitive).
-
-        Args:
-            name (str): The name of the enum member to check.
-
-        Returns:
-            bool: True if the enum member exists, False otherwise.
+        Check if member exists with given name.
+        
+        Parameters
+        ----------
+        name : str
+            Name to check (case-insensitive)
+            
+        Returns
+        -------
+        bool
+            True if member exists
         """
         return name.lower() in cls.get_members()
     
     @classmethod
-    def get_member_by_attribute(cls, attribute: str, value: Any) -> Optional["GeneralEnum"]:
+    def get_member_by_attribute(
+        cls: Type[T], 
+        attribute: str, 
+        value: Any
+    ) -> Optional[T]:
         """
-        Returns the enum member that has the specified attribute with the given value.
-
-        Args:
-            attribute (str): The name of the attribute to search for.
-            value (Any): The value of the attribute to match.
-
-        Returns:
-            GeneralEnum or None: The enum member that matches the attribute value. Returns None if not found.
+        Find enum member by attribute value.
+        
+        Parameters
+        ----------
+        attribute : str
+            Name of attribute to check
+        value : Any
+            Value to match
+            
+        Returns
+        -------
+        Optional[T]
+            Matching enum member or None if not found
+            
+        Examples
+        --------
+        >>> class Format(GeneralEnum):
+        ...     JSON = (1, "JavaScript Object Notation")
+        ...     def __init__(self, id, desc):
+        ...         self.id = id
+        ...         self.desc = desc
+        >>> Format.get_member_by_attribute('id', 1)
+        <Format.JSON: 1>
         """
-        members = cls.__members__
-        return next((x for x in members.values() if getattr(x, attribute) == value), None)
+        for member in cls.__members__.values():
+            if hasattr(member, attribute):
+                if getattr(member, attribute) == value:
+                    return member
+        return None
+
 
 class DescriptiveEnum(GeneralEnum):
     """
-    Enum class with support for additional descriptions for each enum member.
-
-    Attributes:
-        description (str): The additional description associated with each enum member.
-
-    Example:
-        class MyEnum(DescriptiveEnum):
-            OPTION_A = 1, "This is option A"
-            OPTION_B = 2, "This is option B"
-
-        # Accessing enum member and its description
-        print(MyEnum.OPTION_A)  # Output: MyEnum.OPTION_A
-        print(MyEnum.OPTION_A.description)  # Output: "This is option A"
-
-        # Parsing from string with description in on_parse_exception
-        option = MyEnum.parse("option_b")  # Returns MyEnum.OPTION_B
-        print(option.description)  # Output: "This is option B"
+    Enumeration with additional descriptive text for each member.
+    
+    This class extends GeneralEnum to add a description field to each
+    enum member, useful for human-readable labels and documentation.
+    
+    Parameters
+    ----------
+    value : int
+        The enum value
+    description : str, optional
+        Human-readable description of the enum member
+    
+    Examples
+    --------
+    >>> class Status(DescriptiveEnum):
+    ...     ACTIVE = (1, "Item is currently active")
+    ...     INACTIVE = (2, "Item has been deactivated")
+    >>> Status.ACTIVE.description
+    'Item is currently active'
     """
 
-    def __new__(cls, value: int, description: str = ""):
-        """
-        Creates a new `DescriptiveEnum` instance with the given value and an optional description.
+    description: str
 
-        Args:
-            value (int): The value associated with the enum member.
-            description (str, optional): An additional description for the enum member. Defaults to "".
-
-        Returns:
-            DescriptiveEnum: The newly created `DescriptiveEnum` instance with the given value and description.
-        """
+    def __new__(cls, value: int, description: str = "") -> DescriptiveEnum:
+        """Create new enum member with description."""
         obj = object.__new__(cls)
         obj._value_ = value
         obj.description = description
         return obj
 
     @classmethod
-    def on_parse_exception(cls, expr: str):
+    def on_parse_exception(cls, expr: str) -> NoReturn:
         """
-        Raises a runtime error when an invalid option is passed to the parse() method.
-
-        Args:
-            expr (str): The expression representing the invalid option.
-
-        Raises:
-            RuntimeError: If the expression is not a valid enum member or alias, providing the list of 
-                          allowed options along with their descriptions.
+        Handle invalid parse attempts with descriptive error.
+        
+        Parameters
+        ----------
+        expr : str
+            The invalid expression
+            
+        Raises
+        ------
+        ValueError
+            With detailed error including available options and descriptions
         """
-        classname = cls.__name__
-        enum_descriptions = "".join([f'    {key.lower()} - {val.description}\n' \
-                                     for key, val in cls.__members__.items()])
-        raise RuntimeError(f'Invalid option "{expr}" for the enum class "{classname}"\n'
-                           f'  Allowed options:\n{enum_descriptions}')
+        class_name = cls.__name__
+        descriptions = "\n".join(
+            f"    {name.lower()} - {member.description}"
+            for name, member in cls.__members__.items()
+        )
+        
+        raise ValueError(
+            f'Invalid option "{expr}" for enum class "{class_name}"\n'
+            f'Available options:\n{descriptions}'
+        )

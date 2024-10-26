@@ -19,7 +19,7 @@ from quickstats.concepts import Binning, Histogram1D
 from quickstats.interface.pydantic import DefaultModel
 from quickstats.maths.numerics import sliced_sum
 from quickstats.utils.common_utils import execute_multi_tasks, combine_dict
-from quickstats.utils.string_utils import format_dict_to_string
+from quickstats.utils.string_utils import format_aligned_dict
 from .settings import BumpHuntMode, SignalStrengthScale, AutoScanStep
 
 __all__ = ['BumpHunt1D']
@@ -301,7 +301,7 @@ class BumpHuntOutput1D:
                 'Number of signals': output['nsignal'],
                 'Local p-value': output['local_pval']
             }
-            result += format_dict_to_string(table, left_margin=4) + '\n'
+            result += format_aligned_dict(table, left_margin=4) + '\n'
 
         # Combined result
         result += f'Combined\n\n'
@@ -320,7 +320,7 @@ class BumpHuntOutput1D:
                 table['Global significance'] = f'> {summary["global_significance"]} (lower limit)'
             else:
                 table['Global significance'] = summary['global_significance']
-        result += format_dict_to_string(table, left_margin=4) + '\n'
+        result += format_aligned_dict(table, left_margin=4) + '\n'
 
         return result
 

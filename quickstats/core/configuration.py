@@ -16,7 +16,7 @@ from .decorators import semistaticmethod
 from .metaclasses import MergeAnnotationsMeta
 from .type_validation import get_type_validator, get_type_hint_str
 from .typing import NOTSET
-from quickstats.utils.string_utils import format_dict_to_string
+from quickstats.utils.string_utils import format_aligned_dict
 
 
 __all__ = ['ConfigComponent', 'ConfigScheme', 'ConfigFile', 'ConfigurableObject', 'ConfigUnit']
@@ -326,7 +326,7 @@ class ConfigComponent:
     def has_default(self) -> bool:
         return self._default is not NOTSET or self._default_factory is not NOTSET
     
-    def get_explain_text(self, indent_level: int = 0, indent_size: int = 4, line_break: int = 100,
+    def get_explain_text(self, indent_level: int = 0, indent_size: int = 4, linebreak: int = 100,
                          with_default:bool=True, with_description:bool=True) -> str:
         """Generates and returns help text for the configuration component."""
         indent = " " * indent_level * indent_size
@@ -337,7 +337,7 @@ class ConfigComponent:
         if _is_configscheme_class(self.dtype):
             scheme_text =  self.dtype.get_explain_text(indent_level=indent_level,
                                                        indent_size=indent_size,
-                                                       line_break=line_break)
+                                                       linebreak=linebreak)
             return f"{indent}{name}\n{scheme_text}"
         components = {
             "Type": get_type_hint_str(self.dtype),
@@ -348,14 +348,14 @@ class ConfigComponent:
         if with_description:
             components['Description'] = self.description or "No description provided"
         left_margin = indent_level * indent_size + 2
-        attributes_text = format_dict_to_string(components, left_margin=left_margin, line_break=line_break)
+        attributes_text = format_aligned_dict(components, left_margin=left_margin, linebreak=linebreak)
         # TODO: display level?
         return f"{indent}{name}\n{attributes_text}"
 
-    def explain(self, line_break: int = 100,
+    def explain(self, linebreak: int = 100,
                 with_default:bool=True,
                 with_description:bool=True) -> None:
-        print(self.get_explain_text(line_break=line_break,
+        print(self.get_explain_text(linebreak=linebreak,
                                     with_default=with_default,
                                     with_description=with_description))
 
@@ -462,7 +462,7 @@ class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
             
     @semistaticmethod
     def get_explain_text(self, components:Optional[List[str]]=None,
-                         indent_level: int = 0, indent_size: int = 4, line_break: int = 100,
+                         indent_level: int = 0, indent_size: int = 4, linebreak: int = 100,
                          with_default:bool=True, with_description:bool=True) -> str:
         if inspect.isclass(self):
             title = self.__name__
@@ -480,18 +480,18 @@ class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
                 continue
             explain_text += component.get_explain_text(indent_level=indent_level+1,
                                                        indent_size=indent_size,
-                                                       line_break=line_break,
+                                                       linebreak=linebreak,
                                                        with_default=with_default,
                                                        with_description=with_description)
         return explain_text
 
     @semistaticmethod
     def explain(self, components:Optional[List[str]]=None,
-                line_break: int = 100,
+                linebreak: int = 100,
                 with_default:bool=True,
                 with_description:bool=True) -> None:
         print(self.get_explain_text(components=components,
-                                    line_break=line_break,
+                                    linebreak=linebreak,
                                     with_default=with_default,
                                     with_description=with_description))
 
@@ -711,7 +711,7 @@ class ConfigurableObject(AbstractObject, metaclass=ConfigurableObjectMeta):
 
     @semistaticmethod
     def get_explain_text(self, names:Optional[Union[str , List[str]]]=None,
-                         line_break: int = 100,
+                         linebreak: int = 100,
                          with_default:bool=True,
                          with_description:bool=True) -> str:
         if inspect.isclass(self):
@@ -736,19 +736,19 @@ class ConfigurableObject(AbstractObject, metaclass=ConfigurableObjectMeta):
             config = configs[name]
             components = required_components.get(name, None)
             explain_text += config.get_explain_text(components=components,
-                                                    line_break=line_break,
+                                                    linebreak=linebreak,
                                                     with_default=with_default,
                                                     with_description=with_description)
         return explain_text
         
     @semistaticmethod
     def explain_config(self, names:Optional[Union[str, List[str]]]=None,
-                       line_break: int = 100,
+                       linebreak: int = 100,
                        with_default:bool=True,
                        with_description:bool=True):
         
         print(self.get_explain_text(names,
-                                    line_break=line_break,
+                                    linebreak=linebreak,
                                     with_default=with_default,
                                     with_description=with_description))
 

@@ -398,3 +398,110 @@ def is_integer(x: Real) -> bool:
     True
     """
     return x == int(x)
+
+def min_max_to_range(min_val:Optional[float]=None, max_val:Optional[float]=None):
+    if (min_val is None) and (max_val is None):
+        return None
+    if (min_val is not None) and (max_val is not None):
+        return (min_val, max_val)
+    raise ValueError("min and max values must be all None or all float")
+
+def pivot_table(x: np.ndarray, y: np.ndarray, z: np.ndarray, missing: Any = np.nan) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """
+    Creates a pivot table from x, y, and z arrays by aggregating z values 
+    based on the unique pairs of x and y coordinates.
+
+    Parameters
+    ----------
+    x : np.ndarray
+        1D array of x coordinates (row labels). Duplicates are allowed.
+    y : np.ndarray
+        1D array of y coordinates (column labels). Duplicates are allowed.
+    z : np.ndarray
+        1D array of values associated with each (x, y) pair.
+    missing : Any, optional
+        The value to use for missing entries in the pivot table, by default np.nan.
+
+    Returns
+    -------
+    Tuple[np.ndarray, np.ndarray, np.ndarray]
+        A tuple containing:
+        - `X`: A 2D array where rows correspond to unique sorted values of `x`.
+        - `Y`: A 2D array where columns correspond to unique sorted values of `y`.
+        - `Z`: A 2D array (pivot table) where values are taken from `z`.
+               If there are no values for certain (x, y) pairs, the cell will be filled with `missing`.
+
+    Raises
+    ------
+    ValueError
+        If the lengths of `x`, `y`, and `z` do not match.
+    
+    Examples
+    --------
+    >>> x = np.array([1, 2, 1, 2])
+    >>> y = np.array(['A', 'B', 'A', 'B'])
+    >>> z = np.array([10, 20, 30, 40])
+    >>> X, Y, Z = pivot_table(x, y, z)
+    >>> Z
+    array([[10., 20.],
+           [30., 40.]])
+    """
+    if len(x) != len(y) or len(y) != len(z):
+        raise ValueError("x, y, and z must have the same size")
+
+    X_unique, X_inv = np.unique(x, return_inverse=True)
+    Y_unique, Y_inv = np.unique(y, return_inverse=True)
+    X, Y = np.meshgrid(X_unique, Y_unique)
+
+    Z = np.full((X_unique.size, Y_unique.size), missing)
+    Z[X_inv, Y_inv] = z
+    
+    return X, Y, Z
+
+def get_nan_shapes(x: np.ndarray, y: np.ndarray, z: np.ndarray, alpha: float = 0.) -> List["Polygon"]:
+    """
+    Generates alpha shapes (concave hulls) for points where `z` is NaN, using the provided `x` and `y` coordinates.
+
+    Parameters
+    ----------
+    x : np.ndarray
+        1D array of x coordinates.
+    y : np.ndarray
+        1D array of y coordinates.
+    z : np.ndarray
+        1D array of values associated with the (x, y) points. NaN values indicate where the shape should be generated.
+    alpha : float, optional
+        Alpha parameter for the alpha shape algorithm. Smaller values create more detailed shapes, by default 0.
+
+    Returns
+    -------
+    List[Polygon]
+        A list of Shapely Polygon objects representing the alpha shapes of the regions where `z` is NaN.
+        If only one shape is generated, it will still be returned as a list.
+
+    Examples
+    --------
+    >>> x = np.array([1, 2, 3, 4])
+    >>> y = np.array([1, 2, 3, 4])
+    >>> z = np.array([1, np.nan, np.nan, 4])
+    >>> shapes = get_nan_shapes(x, y, z)
+    >>> len(shapes)
+    1
+    """
+    from alphashape import alphashape
+    from shapely.geometry import Polygon, MultiPolygon
+
+    # Mask NaN values in z and stack corresponding x and y coordinates
+    mask = np.isnan(z)
+    xy = np.column_stack((x[mask], y[mask]))
+
+    # Generate the alpha shape for the masked points
+    shape = alphashape(xy, alpha=alpha)
+
+    # Return the shape(s) as a list of Polygons
+    if isinstance(shape, MultiPolygon):
+        return list(shape.geoms)
+    elif isinstance(shape, Polygon):
+        return [shape]
+    else:
+        return []

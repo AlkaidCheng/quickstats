@@ -1,253 +1,290 @@
-from typing import Optional, get_type_hints
-from functools import partial, wraps
-from dataclasses import dataclass, field, fields, Field
-import sys
-import time
+"""
+Function and class decorators for enhanced functionality.
+
+This module provides decorators for type checking, timing, and dataclass enhancements.
+"""
+
+from __future__ import annotations
+
+__all__ = [
+    "semistaticmethod",
+    "cls_method_timer",
+    "timer",
+    "type_check",
+    "strongdataclass"
+]
+
 import inspect
-import importlib
+import time
+from dataclasses import dataclass, fields
+from functools import partial, wraps
+from typing import (
+    Any, Callable, Optional, Type, TypeVar, Union,
+    get_type_hints, cast, Generic
+)
 
 from .type_validation import check_type, get_type_hint_str
 from .typing import NOTSET
 
-__all__ = ["semistaticmethod", "cls_method_timer", "timer", "type_check", "strongdataclass"]
+T = TypeVar('T')
+F = TypeVar('F', bound=Callable[..., Any])
 
-class semistaticmethod(object):
+
+class semistaticmethod(Generic[F]):
     """
-    Descriptor to allow a staticmethod inside a class to use 'self' when called from an instance.
-
-    This custom descriptor class `semistaticmethod` enables a static method defined inside a class 
-    to access the instance (`self`) when called from an instance, similar to how regular instance 
-    methods can access the instance attributes. By default, static methods do not have access to 
-    the instance and can only access the class-level attributes.
-
-    Note:
-        When defining a static method using this descriptor, it should be used like a regular method 
-        within the class definition. It will work as a normal static method when called from the class, 
-        and when called from an instance, it will receive the instance as the first argument.
-
-    Args:
-        callable (function): The original static method defined within the class.
-
-    Returns:
-        callable: A callable object that behaves like a static method but can also access the instance.
+    Descriptor for static methods that can access instance when called from instance.
+    
+    Parameters
+    ----------
+    func : Callable
+        The function to be converted into a semi-static method
+        
+    Examples
+    --------
+    >>> class MyClass:
+    ...     @semistaticmethod
+    ...     def my_method(self_or_cls):
+    ...         return self_or_cls
+    ...
+    >>> MyClass.my_method()  # Returns class
+    >>> obj = MyClass()
+    >>> obj.my_method()  # Returns instance
     """
-    def __init__(self, callable):
-        self.f = callable
 
-    def __get__(self, obj, type=None):
-        if (obj is None) and (type is not None):
-            return partial(self.f, type)
-        if (obj is not None):
-            return partial(self.f, obj)
-        return self.f
+    def __init__(self, func: F) -> None:
+        self.func = func
+
+    def __get__(
+        self,
+        obj: Optional[Any],
+        cls: Optional[Type[Any]] = None
+    ) -> Callable[..., Any]:
+        if obj is None and cls is not None:
+            return partial(self.func, cls)
+        if obj is not None:
+            return partial(self.func, obj)
+        return self.func
 
     @property
-    def __func__(self):
-        return self.f
+    def __func__(self) -> F:
+        """Get the original function."""
+        return self.func
+
+
+class hybridproperty(Generic[T]):
+    """
+    Decorator for properties that work at both class and instance level.
+    
+    This decorator allows defining different behaviors for when the property
+    is accessed at the class level versus the instance level.
+
+    Parameters
+    ----------
+    fcls : Callable
+        Function to call for class-level access
+    finst : Optional[Callable]
+        Function to call for instance-level access
+        If None, uses class-level implementation
+    """
+    
+    def __init__(
+        self,
+        fcls: Callable[..., T],
+        finst: Optional[Callable[..., T]] = None
+    ) -> None:
+        self.fcls = fcls
+        self.finst = finst or fcls
+
+    def __get__(
+        self,
+        instance: Optional[Any],
+        cls: Optional[Type] = None
+    ) -> T:
+        if instance is None and cls is not None:
+            return self.fcls(cls)
+        if instance is not None:
+            return self.finst(instance)
+        raise TypeError("Cannot access property from neither instance nor class")
+
+    def instance(self, finst: Callable[..., T]) -> hybridproperty[T]:
+        """Decorator to set the instance-level implementation."""
+        return type(self)(self.fcls, finst)
+
+
+def cls_method_timer(func: F) -> F:
+    """
+    Time execution of class methods.
+    
+    Parameters
+    ----------
+    func : Callable
+        The class method to time
         
-def cls_method_timer(func):
+    Returns
+    -------
+    Callable
+        Wrapped method that prints execution time
+        
+    Examples
+    --------
+    >>> class MyClass:
+    ...     @cls_method_timer
+    ...     def my_method(self):
+    ...         time.sleep(1)
     """
-    Decorator function to measure the execution time of a class method.
-
-    The `cls_method_timer` decorator function can be applied to any class method to automatically measure 
-    the execution time of the method. When the decorated method is called, it records the start and end 
-    times, calculates the time interval, and prints a message with the method name and the execution time.
-
-    Args:
-        func (callable): The class method to be decorated.
-
-    Returns:
-        callable: The wrapped function with timing functionality.
-
-    Example:
-        class MyClass:
-            @cls_method_timer
-            def my_method(self, n):
-                # Some time-consuming computation here
-                result = sum(range(n))
-                return result
-
-        obj = MyClass()
-        obj.my_method(1000000)  # The decorated method will print the execution time
-        # Output: "Task MyClass::my_method executed in 0.006 s"
-
-    Note:
-        The `cls_method_timer` function should be used as a decorator when defining a class method. 
-        When the decorated method is called, it will print the execution time to the console.
-    """
-    def wrapper(self, *args, **kwargs):
-        """
-        Wrapper function to measure the execution time of the class method.
-
-        This wrapper function records the start time before calling the original method, then calls 
-        the original method, and finally calculates and prints the execution time.
-
-        Args:
-            self: The instance of the class.
-            *args: Variable-length argument list.
-            **kwargs: Keyword arguments.
-
-        Returns:
-            The result returned by the original method.
-        """
+    
+    @wraps(func)
+    def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
         t1 = time.time()
         result = func(self, *args, **kwargs)
         t2 = time.time()
+        
         method_name = f"{type(self).__name__}::{func.__name__}"
-        self.stdout.info(f'Task {method_name!r} executed in {(t2 - t1):.3f} s')
+        self.stdout.info(
+            f'Task {method_name!r} executed in {(t2 - t1):.3f} s'
+        )
         return result
 
-    return wrapper
+    return cast(F, wrapper)
 
-class timer:    
+
+class timer:
     """
-    Context manager class for measuring the execution time of a code block.
-
-    Example:
-        with timer() as t:
-            # Perform some time-consuming task here
-            time.sleep(2)
-
-        print("Elapsed time:", t.interval)  # outputs: "Elapsed time: 2.0 seconds"
-
+    Context manager for timing code blocks.
+    
+    Measures both real time and CPU time elapsed.
+    
+    Examples
+    --------
+    >>> with timer() as t:
+    ...     time.sleep(1)
+    >>> print(f"{t.real_time_elapsed:.1f}s")
+    1.0s
     """
-    def __enter__(self):
-        """
-        Records the start time when entering the context.
 
-        Returns:
-            timer: The timer instance itself.
-        """
+    def __init__(self) -> None:
+        self.start_real: float = 0.0
+        self.start_cpu: float = 0.0
+        self.end_real: float = 0.0
+        self.end_cpu: float = 0.0
+        self.interval: float = 0.0
+        self.real_time_elapsed: float = 0.0
+        self.cpu_time_elapsed: float = 0.0
+
+    def __enter__(self) -> timer:
+        """Start timing."""
         self.start_real = time.time()
         self.start_cpu = time.process_time()
         return self
 
-    def __exit__(self, *args):
-        """
-        Calculates the time interval when exiting the context.
-
-        Args:
-            *args: Variable-length argument list.
-
-        Returns:
-            None
-        """
+    def __exit__(self, *args: Any) -> None:
+        """Stop timing and compute intervals."""
         self.end_cpu = time.process_time()
         self.end_real = time.time()
         self.interval = self.end_real - self.start_real
         self.real_time_elapsed = self.interval
         self.cpu_time_elapsed = self.end_cpu - self.start_cpu
 
-def type_check(func):
-    """
-    A decorator to enforce type checking on function arguments based on their type hints.
 
+def type_check(func: F) -> F:
+    """
+    Decorator for runtime type checking of function arguments.
+    
     Parameters
     ----------
     func : Callable
-        The function to be decorated.
-
+        Function to add type checking to
+        
     Returns
     -------
     Callable
-        The decorated function with type checking.
-
+        Wrapped function that validates argument types
+        
     Raises
     ------
     TypeError
-        If an argument does not match its type hint.
-
+        If an argument's type doesn't match its annotation
+        
     Examples
     --------
     >>> @type_check
-    ... def my_function(a: int, b: str, c, *args, **kwargs):
-    ...     print(a, b, c, args, kwargs)
-    ...
-    >>> my_function(10, "hello", 20, 30, 40, key="value")
-    10 hello 20 (30, 40) {'key': 'value'}
-    >>> my_function(10, 20, "hello")
-    Traceback (most recent call last):
-        ...
-    TypeError: Type check failed for the function "my_function". Argument "b" must be of type str, but got int.
+    ... def greet(name: str, count: int) -> str:
+    ...     return name * count
+    >>> greet("hi", 3)
+    'hihihi'
+    >>> greet("hi", "3")  # Raises TypeError
     """
+    
     @wraps(func)
-    def wrapper(*args, **kwargs):
-        # Retrieve the function signature
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
         sig = inspect.signature(func)
-        bound_args = sig.bind(*args, **kwargs)
-        bound_args.apply_defaults()
+        bound = sig.bind(*args, **kwargs)
+        bound.apply_defaults()
         
-        # Check each argument against its type hint
-        for name, value in bound_args.arguments.items():
-            if ((name not in sig.parameters) or 
-            (sig.parameters[name].annotation == sig.parameters[name].empty)):
+		# Check each argument against its type hint
+        for name, value in bound.arguments.items():
+            param = sig.parameters.get(name)
+            if param is None or param.annotation is param.empty:
                 continue
-            type_hint = sig.parameters[name].annotation
-            if not check_type(value, type_hint):
-                type_hint_str = get_type_hint_str(type_hint)
-                raise TypeError(f'Type check failed for the function "{func.__qualname__}". '
-                                f'Argument "{name}" must be of type {type_hint_str}, '
-                                f'but got {type(value).__name__}.')
-
+            
+            if not check_type(value, param.annotation):
+                type_hint_str = get_type_hint_str(param.annotation)
+                raise TypeError(
+                    f'Type check failed for function "{func.__qualname__}". '
+                    f'Argument "{name}" must be of type {type_hint_str}, '
+                    f'got {type(value).__name__}'
+                )
+                
         return func(*args, **kwargs)
-    
-    return wrapper
+        
+    return cast(F, wrapper)
 
-def strongdataclass(cls):
+
+def strongdataclass(
+    cls: Optional[Type[T]] = None,
+    *,
+    init: bool = True,
+    repr: bool = True,
+    eq: bool = True,
+    order: bool = False,
+    unsafe_hash: bool = False,
+    frozen: bool = False,
+) -> Union[Callable[[Type[T]], Type[T]], Type[T]]:
     """
-    A decorator to create a dataclass with strong type checking.
-
+    Create a dataclass with runtime type checking.
+    
     Parameters
     ----------
-    cls : type
-        The class to be decorated.
-
+    cls : Optional[Type]
+        Class to decorate
+    init, repr, eq, order, unsafe_hash, frozen : bool
+        Standard dataclass parameters
+        
     Returns
     -------
-    type
-        The decorated class with strong type checking.
+    Union[Callable[[Type], Type], Type]
+        Decorated class with type checking
+        
+    Examples
+    --------
+    >>> @strongdataclass
+    ... class Person:
+    ...     name: str
+    ...     age: int
+    >>> p = Person("Alice", 30)  # OK
+    >>> p = Person("Alice", "30")  # Raises TypeError
     """
-    cls = dataclass(cls)
-    type_hints = get_type_hints(cls)
     
-    for field in fields(cls):
-        private_name = f"_{field.name}"
-        public_name = field.name
-        type_hint = type_hints.get(field.name, NOTSET)
-
-        # Define the getter
-        def getter(self, private_name=private_name):
-            return getattr(self, private_name)
-
-        def setter(self, value, private_name=private_name, type_hint=type_hint):
-            if (type_hint is not NOTSET) and (not check_type(value, type_hint)):
-                public_name_ = private_name.strip("_")
-                type_hint_str = get_type_hint_str(type_hint)
-                raise TypeError(f'`{public_name_}` expects type {type_hint_str}, '
-                                f'got {type(value).__name__}')
-            setattr(self, private_name, value)
-
-        setattr(cls, public_name, property(getter, setter))
-    
-    return cls
-
-def strongdataclass(cls=None, *args, **kwargs):
-    """
-    A decorator to create a dataclass with strong type checking.
-
-    Parameters
-    ----------
-    cls : type
-        The class to be decorated.
-
-    Returns
-    -------
-    type
-        The decorated class with strong type checking.
-    """
-    def wrap(cls):
-
-        cls = dataclass(cls, *args, **kwargs)
+    def wrap(cls: Type[T]) -> Type[T]:
+        cls = dataclass(
+            cls,
+            init=init,
+            repr=repr,
+            eq=eq,
+            order=order,
+            unsafe_hash=unsafe_hash,
+            frozen=frozen
+        )
         
         type_hints = get_type_hints(cls)
         
@@ -256,20 +293,32 @@ def strongdataclass(cls=None, *args, **kwargs):
             public_name = field.name
             type_hint = type_hints.get(field.name, NOTSET)
 
-            # Define the getter
-            def getter(self, private_name=private_name):
+            def getter(
+                self: Any,
+                private_name: str = private_name
+            ) -> Any:
                 return getattr(self, private_name)
 
-            def setter(self, value, private_name=private_name, type_hint=type_hint):
-                if (type_hint is not NOTSET) and (not check_type(value, type_hint)):
-                    public_name_ = private_name.strip("_")
+            def setter(
+                self: Any,
+                value: Any,
+                private_name: str = private_name,
+                type_hint: Any = type_hint
+            ) -> None:
+                if (
+                    type_hint is not NOTSET and
+                    not check_type(value, type_hint)
+                ):
+                    public_name = private_name.lstrip('_')
                     type_hint_str = get_type_hint_str(type_hint)
-                    raise TypeError(f'`{public_name_}` expects type {type_hint_str}, '
-                                    f'got {type(value).__name__}')
+                    raise TypeError(
+                        f'`{public_name}` expects type {type_hint_str}, '
+                        f'got {type(value).__name__}'
+                    )
                 setattr(self, private_name, value)
-    
+            
             setattr(cls, public_name, property(getter, setter))
-
+            
         return cls
 
     if cls is None:

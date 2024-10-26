@@ -1,3 +1,13 @@
+"""
+Terminal output formatting and verbosity control.
+
+This module provides utilities for formatted console output with color support,
+verbosity levels, and comparison formatting. Designed for minimal overhead
+in performance-critical I/O operations.
+"""
+
+from __future__ import annotations
+
 import os
 import sys
 import time
@@ -5,124 +15,113 @@ import difflib
 import logging
 import traceback
 import threading
-from enum import Enum
-from typing import Union, Optional
+from typing import Dict, Union, Optional, ClassVar, Generator
 from functools import total_ordering
 from contextlib import contextmanager
 
-__all__ = ['Verbosity', 'VerbosePrint', 'set_default_log_format']
+from .enums import DescriptiveEnum
 
-text_color_map = {
-    None: '',
-    'black': '\033[30m',
-    'red': '\033[31m',
-    'green': '\033[32m',
-    'yellow': '\033[33m',
-    'blue': '\033[34m',
-    'magenta': '\033[35m',
-    'cyan': '\033[36m',
-    'white': '\033[37m',
-    'bright black': '\033[30;1m',
-    'bright red': '\033[31;1m',
-    'bright green': '\033[32;1m',
-    'bright yellow': '\033[33;1m',
-    'bright blue': '\033[34;1m',
-    'bright magenta': '\033[35;1m',
-    'bright cyan': '\033[36;1m',
-    'bright white': '\033[37;1m',    
-    'darkred': '\033[91m',
-    'reset': '\033[0m',
-    'okgreen': '\033[92m'
-}
+__all__ = ['TextColors', 'Verbosity', 'VerbosePrint', 'set_default_log_format']
 
-def get_colored_text(text: str, color: str) -> str:
-    """
-    Returns the text formatted with the specified color.
+# Type aliases
+VerbosityLevel = Union[int, 'Verbosity', str]
+T = TypeVar('T')
 
-    Parameters
-    ----------
-    text : str
-        The text to be colored.
-    color : str
-        The color to apply to the text. 
+class TextColors:
+    """ANSI color codes for terminal output."""
+    
+    CODES: ClassVar[Dict[str, str]] = {
+        # Standard colors
+        'black': '\033[30m',
+        'red': '\033[31m',
+        'green': '\033[32m',
+        'yellow': '\033[33m',
+        'blue': '\033[34m',
+        'magenta': '\033[35m',
+        'cyan': '\033[36m',
+        'white': '\033[37m',
+        # Bright colors
+        'bright black': '\033[30;1m',
+        'bright red': '\033[31;1m',
+        'bright green': '\033[32;1m',
+        'bright yellow': '\033[33;1m',
+        'bright blue': '\033[34;1m',
+        'bright magenta': '\033[35;1m',
+        'bright cyan': '\033[36;1m',
+        'bright white': '\033[37;1m',
+        # Special colors
+        'darkred': '\033[91m',
+        'okgreen': '\033[92m',
+        # Control
+        'reset': '\033[0m',
+    }
 
-    Returns
-    -------
-    str
-        The input text with the specified color formatting.
-    """
-    return f"{text_color_map[color]}{text}{text_color_map['reset']}"
+    @classmethod
+    def colorize(cls, text: str, color: Optional[str]) -> str:
+        """Apply color formatting to text."""
+        if not color:
+            return text
+        
+        color_code = cls.CODES.get(color)
+        if not color_code:
+            return text
+            
+        return f"{color_code}{text}{cls.CODES['reset']}"
 
-def format_comparison_text(text_left: str, text_right: str, 
-                           equal_color: Optional[str] = None, 
-                           delete_color: str = "red", 
-                           insert_color: str = "green") -> tuple:
-    """
-    Formats two texts for comparison with color coding for differences.
-
-    Parameters
-    ----------
-    text_left : str
-        The left text to compare.
-    text_right : str
-        The right text to compare.
-    equal_color : str, optional
-        The color for equal text. Default is None.
-    delete_color : str
-        The color for deleted text. Default is 'red'.
-    insert_color : str
-        The color for inserted text. Default is 'green'.
-
-    Returns
-    -------
-    tuple
-        A tuple containing the formatted left and right texts.
-    """
-    codes = difflib.SequenceMatcher(a=text_left, b=text_right).get_opcodes()
-    s_left = ""
-    s_right = ""
-    for code in codes:
-        if code[0] == "equal":
-            s = get_colored_text(text_left[code[1]:code[2]], equal_color)
-            s_left += s
-            s_right += s
-        elif code[0] == "delete":
-            s_left += get_colored_text(text_left[code[1]:code[2]], delete_color)
-        elif code[0] == "insert":
-            s_right += get_colored_text(text_right[code[3]:code[4]], insert_color)
-        elif code[0] == "replace":
-            s_left += get_colored_text(text_left[code[1]:code[2]], delete_color)
-            s_right += get_colored_text(text_right[code[3]:code[4]], insert_color)
-    return s_left, s_right
-
-getThreads = True
-getMultiprocessing = True
-getProcesses = True
+    @classmethod
+    def format_comparison(
+        cls,
+        text_left: str,
+        text_right: str, 
+        equal_color: Optional[str] = None,
+        delete_color: str = "red",
+        insert_color: str = "green"
+    ) -> tuple[str, str]:
+        """Format text comparison with color coding."""
+        matcher = difflib.SequenceMatcher(a=text_left, b=text_right)
+        left_result = []
+        right_result = []
+        
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+            if tag == "equal":
+                text = cls.colorize(text_left[i1:i2], equal_color)
+                left_result.append(text)
+                right_result.append(text)
+            elif tag == "delete":
+                left_result.append(cls.colorize(text_left[i1:i2], delete_color))
+            elif tag == "insert":
+                right_result.append(cls.colorize(text_right[j1:j2], insert_color))
+            elif tag == "replace":
+                left_result.append(cls.colorize(text_left[i1:i2], delete_color))
+                right_result.append(cls.colorize(text_right[j1:j2], insert_color))
+                
+        return "".join(left_result), "".join(right_result)
 
 @total_ordering
-class Verbosity(Enum):
+class Verbosity(DescriptiveEnum):
     """
-    Enum for verbosity levels.
-
+    Verbosity levels for output control.
+    
     Attributes
     ----------
     SILENT : Verbosity
-        No output.
+        No output (level 100)
     CRITICAL : Verbosity
-        Critical errors.
+        Critical errors only (level 50)
     ERROR : Verbosity
-        Errors.
+        Errors and above (level 40)
     TIPS : Verbosity
-        Tips.
+        Tips and above (level 35)
     WARNING : Verbosity
-        Warnings.
+        Warnings and above (level 30)
     INFO : Verbosity
-        Information.
+        Information and above (level 20)
     DEBUG : Verbosity
-        Debugging information.
+        All output including debug (level 10)
     IGNORE : Verbosity
-        Ignore messages.
+        Process all messages (level 0)
     """
+    
     SILENT = (100, 'SILENT')
     CRITICAL = (50, 'CRITICAL')
     ERROR = (40, 'ERROR')
@@ -132,269 +131,260 @@ class Verbosity(Enum):
     DEBUG = (10, 'DEBUG')
     IGNORE = (0, 'IGNORE')
     
-    def __new__(cls, value: int, levelname: str = ""):
-        obj = object.__new__(cls)
-        obj._value_ = value
-        obj.levelname = levelname
-        return obj    
-    
-    def __lt__(self, other):
-        if self.__class__ is other.__class__:
+    def __lt__(self, other: Union[Verbosity, int, str]) -> bool:
+        if isinstance(other, type(self)):
             return self.value < other.value
-        elif isinstance(other, int):
+        if isinstance(other, int):
             return self.value < other
-        elif isinstance(other, str):
-            return self.value < getattr(self, other.upper()).value
+        if isinstance(other, str):
+            try:
+                other_level = getattr(self.__class__, other.upper())
+                return self.value < other_level.value
+            except AttributeError:
+                return NotImplemented
         return NotImplemented
-    
-    def __eq__(self, other):
-        if self.__class__ is other.__class__:
-            return self.value == other.value
-        elif isinstance(other, int):
-            return self.value == other
-        elif isinstance(other, str):
-            return self.value == getattr(self, other.upper()).value
-        return NotImplemented
-        
+
+
 class VerbosePrint:
     """
-    A class for managing verbose printing.
-
-    Parameters
+    Configurable verbose printing with formatting support.
+    
+    Attributes
     ----------
-    verbosity : Union[int, Verbosity, str], optional
-        The verbosity level. Default is Verbosity.INFO.
-    fmt : str, optional
-        The format string for messages. Default is None.
-    name : str, optional
-        The name for the logger. Default is ''.
-    msecfmt : str, optional
-        The format string for milliseconds. Default is None.
-    datefmt : str, optional
-        The date format string. Default is None.
-
-    Methods
-    -------
-    silent(text='', color=None, bare=False)
-        Silent print (no output).
-    tips(text='', color=None, bare=False)
-        Print tips.
-    info(text='', color=None, bare=False)
-        Print information.
-    warning(text='', color=None, bare=False)
-        Print warnings.
-    error(text='', color=None, bare=False)
-        Print errors.
-    critical(text='', color=None, bare=False)
-        Print critical errors.
-    debug(text='', color=None, bare=False)
-        Print debug information.
-    write(text='', color=None)
-        Write text with no formatting.
-    set_format(fmt=None)
-        Set the message format.
-    set_timefmt(datefmt=None, msecfmt=None)
-        Set the time format.
-    format_time()
-        Format the current time.
+    FORMATS : ClassVar[Dict[str, str]]
+        Predefined format templates
+    DEFAULT_FORMAT : ClassVar[str]
+        Default message format
+    DEFAULT_DATEFORMAT : ClassVar[str]
+        Default date format
+    DEFAULT_MSECFORMAT : ClassVar[str]
+        Default millisecond format
     """
     
-    FORMATS = {
+    FORMATS: ClassVar[Dict[str, str]] = {
         'basic': '[%(levelname)s] %(message)s',
         'detailed': '%(asctime)s | PID:%(process)d, TID:%(threadName)s | %(levelname)s | %(message)s'
     }
-    DEFAULT_FORMAT = FORMATS['basic']
-    DEFAULT_DATEFORMAT = '%Y-%m-%d %H:%M:%S'
-    DEFAULT_MSECFORMAT = '%s.%03d'
-    ASCTIME_SEARCH = '%(asctime)'
     
-    @property
-    def verbosity(self):
-        return self._verbosity
-    
-    @verbosity.setter
-    def verbosity(self, val):
-        if isinstance(val, str):
-            try:
-                v = getattr(Verbosity, val.upper())
-            except Exception:
-                raise ValueError(f"invalid verbosity level: {val}")
-            self._verbosity = v
-        else:
-            self._verbosity = val
+    DEFAULT_FORMAT: ClassVar[str] = FORMATS['basic']
+    DEFAULT_DATEFORMAT: ClassVar[str] = '%Y-%m-%d %H:%M:%S'
+    DEFAULT_MSECFORMAT: ClassVar[str] = '%s.%03d'
 
-    def __init__(self, verbosity: Union[int, Verbosity, str] = Verbosity.INFO,
-                 fmt: Optional[str] = None, name: Optional[str] = '',
-                 msecfmt: Optional[str] = None,
-                 datefmt: Optional[str] = None):
-        self.verbosity = verbosity
-        self.set_format(fmt)
-        self.set_timefmt(datefmt, msecfmt)
-        self._name = name
-
-    def __call__(self, text: str, verbosity: Union[int, Verbosity] = Verbosity.INFO,
-                 color: Optional[str] = None, bare: bool = False):
+    def __init__(
+        self,
+        verbosity: VerbosityLevel = Verbosity.INFO,
+        fmt: Optional[str] = None,
+        name: str = '',
+        msecfmt: Optional[str] = None,
+        datefmt: Optional[str] = None
+    ):
         """
-        Print the text with the specified verbosity level and color.
+        Initialize VerbosePrint with custom configuration.
 
         Parameters
         ----------
-        text : str
-            The text to print.
-        verbosity : Union[int, Verbosity], optional
-            The verbosity level. Default is Verbosity.INFO.
-        color : str, optional
-            The color to apply to the text. Default is None.
-        bare : bool, optional
-            If True, prints text without formatting. Default is False.
+        verbosity : VerbosityLevel, optional
+            Initial verbosity level, by default Verbosity.INFO
+        fmt : str, optional
+            Message format template or format name ('basic' or 'detailed')
+        name : str, optional
+            Logger name for message formatting
+        msecfmt : str, optional
+            Millisecond format string, default is '%s.%03d'
+        datefmt : str, optional
+            Date format string (strftime format), default is '%Y-%m-%d %H:%M:%S'
         """
-        if verbosity < self.verbosity:
-            return None
-        if color:
-            text = f"{text_color_map[color]}{text}{text_color_map['reset']}"
+        self._verbosity = Verbosity.parse(verbosity)
+        self._name = name
+        self.set_timefmt(datefmt, msecfmt)
+        self.set_format(fmt)
+
+    @property
+    def verbosity(self) -> Verbosity:
+        """Current verbosity level."""
+        return self._verbosity
+
+    @verbosity.setter
+    def verbosity(self, value: VerbosityLevel) -> None:
+        """Set verbosity level."""
+        self._verbosity = Verbosity.parse(value)
+
+    def __call__(
+        self,
+        text: str,
+        verbosity: VerbosityLevel = Verbosity.INFO,
+        color: Optional[str] = None,
+        bare: bool = False
+    ) -> None:
+        """Print text with specified verbosity and formatting."""
+        level = Verbosity.parse(verbosity)
+        if level < self.verbosity:
+            return
+
         if not bare:
-            if hasattr(verbosity, 'levelname'):
-                levelname = verbosity.levelname
-            else:
-                levelname = f"Level {verbosity}"
-            if self._formatter.usesTime():
-                asctime = self.format_time()
-            else:
-                asctime = None
-            if getThreads:
-                thread = threading.get_ident()
-                threadName = threading.current_thread().name
-            else:
-                thread = None
-                threadName = None
-            if getProcesses and hasattr(os, 'getpid'):
-                process = os.getpid()
-            else:
-                process = None
-            args = {
-                'name': self._name,
-                'message': text,
-                'levelname': levelname,
-                'asctime': asctime,
-                'thread': thread,
-                'threadName': threadName,
-                'process': process
-            }
-            text = self._formatter._fmt % args
+            text = self._format_message(text, level)
+        
+        if color:
+            text = TextColors.colorize(text, color)
+            
         sys.stdout.write(f"{text}\n")
 
-    def __copy__(self):
-        """
-        Create a shallow copy of the VerbosePrint instance.
-        """
-        cls = self.__class__
-        new_instance = cls.__new__(cls) 
-        new_instance.__dict__.update(self.__dict__)
-        return new_instance
+    def _format_message(self, text: str, level: Verbosity) -> str:
+        """Format message with current configuration."""
+        args = {
+            'name': self._name,
+            'message': text,
+            'levelname': level.levelname,
+        }
         
-    def silent(self, text: str = '', color: Optional[str] = None, bare: bool = False):
-        pass
+        if self._needs_time:
+            args['asctime'] = self.format_time()
         
-    def tips(self, text: str = '', color: Optional[str] = None, bare: bool = False):
-        self.__call__(text, Verbosity.TIPS, color=color, bare=bare)
-        
-    def info(self, text: str = '', color: Optional[str] = None, bare: bool = False):
-        self.__call__(text, Verbosity.INFO, color=color, bare=bare)
-        
-    def warning(self, text: str = '', color: Optional[str] = None, bare: bool = False):
-        self.__call__(text, Verbosity.WARNING, color=color, bare=bare)
-        
-    def error(self, text: str = '', color: Optional[str] = None, bare: bool = False):
-        self.__call__(text, Verbosity.ERROR, color=color, bare=bare)
-        
-    def critical(self, text: str = '', color: Optional[str] = None, bare: bool = False):
-        self.__call__(text, Verbosity.CRITICAL, color=color, bare=bare)
+        if self._needs_process:
+            args['process'] = os.getpid() if hasattr(os, 'getpid') else None
+            
+        if self._needs_thread and threading:
+            args['thread'] = threading.get_ident()
+            args['threadName'] = threading.current_thread().name
+                
+        return self._formatter._fmt % args
 
-    def debug(self, text: str = '', color: Optional[str] = None, bare: bool = False):
-        self.__call__(text, Verbosity.DEBUG, color=color, bare=bare)
-
-    def write(self, text: str = '', color: Optional[str] = None):
-        self.__call__(text, Verbosity.SILENT, color=color, bare=True)
+    def format_time(self) -> str:
+        """Format current time according to configuration."""
+        current_time = time.time()
+        time_struct = self._formatter.converter(current_time)
+        base_time = time.strftime(self._datefmt, time_struct)
         
-    def set_format(self, fmt: Optional[str] = None):
+        if self._msecfmt:
+            msecs = int((current_time - int(current_time)) * 1000)
+            return self._msecfmt % (base_time, msecs)
+        
+        return base_time
+
+    def set_format(self, fmt: Optional[str] = None) -> None:
         """
-        Set the message format.
+        Set message format template.
 
         Parameters
         ----------
         fmt : str, optional
-            The format string for messages. Default is None.
+            Format template or name ('basic' or 'detailed').
+            If None, uses DEFAULT_FORMAT.
         """
-        if fmt is None:
-            fmt = self.DEFAULT_FORMAT
-        elif fmt in self.FORMATS:
+        fmt = fmt or self.DEFAULT_FORMAT
+        if fmt in self.FORMATS:
             fmt = self.FORMATS[fmt]
         self._formatter = logging.Formatter(fmt)
         
-    def set_timefmt(self, datefmt: Optional[str] = None, msecfmt: Optional[str] = None):
+        self._needs_time = '%(asctime)' in fmt
+        self._needs_process = '%(process)' in fmt
+        self._needs_thread = any(key in fmt for key in ('%(thread)', '%(threadName)'))        
+
+    def set_timefmt(
+        self,
+        datefmt: Optional[str] = None,
+        msecfmt: Optional[str] = None
+    ) -> None:
         """
-        Set the time format.
+        Set time format for timestamps.
 
         Parameters
         ----------
         datefmt : str, optional
-            The date format string. Default is None.
+            Date format string (strftime format). If None, uses DEFAULT_DATEFORMAT
         msecfmt : str, optional
-            The format string for milliseconds. Default is None.
-        """
-        if datefmt is None:
-            datefmt = self.DEFAULT_DATEFORMAT
-        if msecfmt is None:
-            msecfmt = self.DEFAULT_MSECFORMAT
-        self._datefmt = datefmt
-        self._msecfmt = msecfmt
-        
-    def format_time(self) -> str:
-        """
-        Format the current time.
+            Millisecond format string. If None, uses DEFAULT_MSECFORMAT.
+            Set to empty string to disable milliseconds.
 
-        Returns
-        -------
-        str
-            The formatted current time string.
-        """
-        _ct = time.time()
-        ct = self._formatter.converter(_ct)
-        s = time.strftime(self._datefmt, ct)
-        if self._msecfmt:
-            msecs = int((_ct - int(_ct)) * 1000) + 0.0
-            s = self._msecfmt % (s, msecs)
-        return s
-
-    def copy(self):
-        return self.__copy__()
+        Examples
+        --------
+        >>> printer = VerbosePrint(fmt='detailed')
+        >>> printer.set_timefmt(datefmt='%H:%M:%S')  # Time only
+        >>> printer.info('Test')
+        12:34:56.123 | PID:1234, TID:MainThread | INFO | Test
         
+        >>> printer.set_timefmt(msecfmt='')  # Disable milliseconds
+        >>> printer.info('Test')
+        12:34:56 | PID:1234, TID:MainThread | INFO | Test
+        """
+        self._datefmt = datefmt or self.DEFAULT_DATEFORMAT
+        self._msecfmt = msecfmt or self.DEFAULT_MSECFORMAT
+
+    # Convenience methods for different verbosity levels
+    def silent(self, text: str = '', color: Optional[str] = None, bare: bool = False) -> None:
+        """No output."""
+        pass
+
+    def debug(self, text: str = '', color: Optional[str] = None, bare: bool = False) -> None:
+        """Print debug message."""
+        self(text, Verbosity.DEBUG, color, bare)
+
+    def info(self, text: str = '', color: Optional[str] = None, bare: bool = False) -> None:
+        """Print info message."""
+        self(text, Verbosity.INFO, color, bare)
+
+    def warning(self, text: str = '', color: Optional[str] = None, bare: bool = False) -> None:
+        """Print warning message."""
+        self(text, Verbosity.WARNING, color, bare)
+
+    def error(self, text: str = '', color: Optional[str] = None, bare: bool = False) -> None:
+        """Print error message."""
+        self(text, Verbosity.ERROR, color, bare)
+
+    def critical(self, text: str = '', color: Optional[str] = None, bare: bool = False) -> None:
+        """Print critical message."""
+        self(text, Verbosity.CRITICAL, color, bare)
+
+    def tips(self, text: str = '', color: Optional[str] = None, bare: bool = False) -> None:
+        """Print tip message."""
+        self(text, Verbosity.TIPS, color, bare)
+
+    def write(self, text: str = '', color: Optional[str] = None) -> None:
+        """Write raw text."""
+        self(text, Verbosity.SILENT, color, True)
+
+    def copy(self) -> VerbosePrint:
+        """Create a copy of this printer."""
+        return self.__class__(
+            verbosity=self.verbosity,
+            fmt=self._formatter._fmt,
+            name=self._name,
+            msecfmt=self._msecfmt,
+            datefmt=self._datefmt
+        )
+
+
 @contextmanager
-def switch_verbosity(target: VerbosePrint, verbosity: Union[int, str]):
+def switch_verbosity(target: VerbosePrint, verbosity: VerbosityLevel) -> Generator[None, None, None]:
     """
-    Context manager to switch verbosity temporarily.
-
+    Temporarily change verbosity level.
+    
     Parameters
     ----------
     target : VerbosePrint
-        The target VerbosePrint instance.
-    verbosity : Union[int, str]
-        The new verbosity level to set temporarily.
-
-    Yields
-    ------
-    None
+        Printer to modify
+    verbosity : Union[int, str, Verbosity]
+        New verbosity level
     """
+    original = target.verbosity
     try:
-        orig_verbosity = target.verbosity
         target.verbosity = verbosity
         yield
     except Exception:
         traceback.print_exc(file=sys.stdout)
     finally:
-        target.verbosity = orig_verbosity
+        target.verbosity = original
 
-def set_default_log_format(fmt:str='basic'):
-    if fmt in VerbosePrint.FORMATS:
-        fmt = VerbosePrint.FORMATS[fmt]
-    VerbosePrint.DEFAULT_FORMAT = fmt
+
+def set_default_log_format(fmt: str = 'basic') -> None:
+    """
+    Set default format for new VerbosePrint instances.
+    
+    Parameters
+    ----------
+    fmt : str
+        Format name or template
+    """
+    VerbosePrint.DEFAULT_FORMAT = (
+        VerbosePrint.FORMATS.get(fmt, fmt)
+    )

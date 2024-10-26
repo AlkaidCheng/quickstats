@@ -13,7 +13,7 @@ from ROOT.RooPrintable import (kName, kClassName, kValue, kArgs, kExtras, kAddre
 import quickstats
 from quickstats import semistaticmethod, timer, AbstractObject, GeneralEnum
 from quickstats.components import ExtendedModel
-from quickstats.core.io import get_colored_text, format_comparison_text
+from quickstats.core.io import TextColors
 from quickstats.utils.root_utils import load_macro, get_macro_dir
 from quickstats.maths.numerics import is_float, pretty_value
 from quickstats.components.basics import WSArgument
@@ -367,12 +367,12 @@ class ComparisonData:
         size = len(contents)
         if size > 0:
             s = f"{indent}[{title} ({size})]\n"
-            summary_str += get_colored_text(s, title_color)
+            summary_str += TextColors.colorize(s, title_color)
             if not show_content:
                 return summary_str
             for content in contents:
                 s = f"{indent*2}{content}\n"
-                summary_str += get_colored_text(s, content_color)
+                summary_str += TextColors.colorize(s, content_color)
         return summary_str
     
     def _get_mapped_content_summary_str(self, contents_1:List[str], contents_2:List[str],
@@ -389,12 +389,12 @@ class ComparisonData:
             raise ValueError("content_1 and content_2 must have the same size")
         if size_1 > 0:
             s = f"{indent}[{title} ({size_1})]\n"
-            summary_str += get_colored_text(s, title_color)
+            summary_str += TextColors.colorize(s, title_color)
             if not show_content:
                 return summary_str
             for (content_1, content_2) in zip(contents_1, contents_2):
-                s_left, s_right = format_comparison_text(content_1, content_2,
-                                                         equal_color, delete_color, insert_color)
+                s_left, s_right = TextColors.format_comparison(content_1, content_2,
+                                                               equal_color, delete_color, insert_color)
                 summary_str += f"{indent*2}{s_left} -> {s_right}\n"
         return summary_str
     
@@ -468,7 +468,7 @@ class ComparisonData:
         if ext_ref is None:
             ext_ref = {}
         s = f"{self.title}:\n"
-        summary_str = get_colored_text(s, "bright magenta")
+        summary_str = TextColors.colorize(s, "bright magenta")
         if self.support_definition:
             df = self.get_df("identical")
             content_kwargs = {

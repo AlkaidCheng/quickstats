@@ -229,7 +229,10 @@ class DataModelling(ROOTObject):
         }
         if isinstance(data, np.ndarray):
             from quickstats.components.modelling import ArrayDataSource
-            data_source = ArrayDataSource(data, weights=weights, **kwargs)
+            data_source = ArrayDataSource(data, weights=weights,
+                                          observable_name=self.observable_name,
+                                          weight_name=self.weight_name,
+                                          **kwargs)
         elif isinstance(data, ROOT.RooDataSet):
             from quickstats.components.modelling import RooDataSetDataSource
             data_source = RooDataSetDataSource(data, **kwargs)
@@ -342,8 +345,8 @@ class DataModelling(ROOTObject):
         return summary_text
 
     def create_plot(self, data: Union[np.ndarray, "ROOT.RooDataSet", "ROOT.TTree", DataSource],
-                    weights: Optional[np.ndarray]=None,
-                    saveas:Optional[str]=None):
+                    weights: Optional[np.ndarray] = None,
+                    saveas: Optional[str] = None):
         if not self.result:
             raise RuntimeError("No results to plot")
         data_source = self.create_data_source(data, weights=weights)

@@ -440,7 +440,7 @@ def histogram(
     underflow: bool = False,
     overflow: bool = False,
     divide_bin_width: bool = False,
-    normalize: bool = True,
+    normalize: bool = False,
     clip_weight: bool = False,
     evaluate_error: bool = False,
     error_mode: Union[BinErrorMode, str] = "auto"
@@ -468,7 +468,7 @@ def histogram(
         Include overflow in last bin
     divide_bin_width : bool, default False
         Normalize by bin width; only used when normalize is True
-    normalize : bool, default True
+    normalize : bool, default False
         Normalize total to unity
     clip_weight : bool, default False
         Ignore out-of-range data for normalization
@@ -549,7 +549,7 @@ def histogram2d(
     underflow: bool = False,
     overflow: bool = False,
     divide_bin_width: bool = False,
-    normalize: bool = True,
+    normalize: bool = False,
     clip_weight: bool = False,
     evaluate_error: bool = False,
     error_mode: Union[BinErrorMode, str] = "auto"
@@ -582,7 +582,7 @@ def histogram2d(
         Include overflow in last bins
     divide_bin_width : bool, default False
         Normalize by bin area; only used when normalize is True
-    normalize : bool, default True
+    normalize : bool, default False
         Normalize the sum of weights to one
     clip_weight : bool, default False
         Ignore out-of-range data for normalization

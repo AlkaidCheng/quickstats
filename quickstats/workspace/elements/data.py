@@ -1,6 +1,15 @@
-from typing import Optional, Literal, Tuple
+from typing import Optional, Literal, Tuple, Any, Union
 
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+import numpy as np
+from pydantic import (
+    BaseModel,
+    Field,
+    ConfigDict,
+    field_validator,
+    field_serializer,
+    ValidationInfo,
+    SerializationInfo,
+)
 
 from quickstats.core.typing import Scalar
 from quickstats.workspace.settings import (
@@ -9,7 +18,7 @@ from quickstats.workspace.settings import (
     DATA_SOURCE_HISTOGRAM,
     DATA_SOURCE_NTUPLE,
     DATA_SOURCE_ARRAY,
-    OBS_DATASET_NAME
+    OBS_DATASET_NAME,
 )
 from quickstats.workspace.translation import get_object_name_type
 from .base_element import BaseElement
@@ -25,13 +34,7 @@ DESCRIPTIONS = {
     'blind_range': 'Blind the data in the given range.',
     'counting': {
         'num_data': 'Number of data.'
-    },
-    'x': {
-        'values': 'Data values.'
-    },
-    'y': {
-        'values': 'Weight values.'
-    },    
+    },   
     'ascii': {
         'filename': 'Path to the input text file.',
         'has_weight': 'Whether the data is weighted.',
@@ -46,6 +49,10 @@ DESCRIPTIONS = {
         'varname': 'Name of the observable variable in the tree.',
         'weightname': 'Name of the weight variable in the tree.',
         'selection': 'Selection applied to the ntuple'
+    },
+    'array': {
+        'x': 'Data values.',
+        'y': 'Weight values.'
     }
 }
 
@@ -151,6 +158,7 @@ class NTupleData(BaseData):
 class ArrayData(BaseData):
     
     type: Literal[DATA_SOURCE_ARRAY] = Field(alias='Type', description=DESCRIPTIONS['type'])
+    binning: int = Field(alias='Binning', description=DESCRIPTIONS['binning'])    
     x: np.ndarray = Field(alias='X', description=DESCRIPTIONS['array']['x'])
     y: Optional[np.ndarray] = Field(
         default=None, 
@@ -166,6 +174,16 @@ class ArrayData(BaseData):
                 raise ValueError("x cannot be None")            
             return None
         return np.asarray(v)
+
+    @field_serializer('x', 'y')
+    def serialize_array(
+        self, 
+        v: Optional[np.ndarray], 
+        _info: SerializationInfo
+    ) -> Optional[list]:
+        if v is None:
+            return None
+        return v.tolist()
         
     def compile(self) -> "Self":
         if not self.attached:
@@ -173,3 +191,5 @@ class ArrayData(BaseData):
             raise RuntimeError(f'Array data (observable = {observable_name}) '
                                f'not attached to a category.')
         return super().compile()
+
+DataType = Union[CountingData, ASCIIData, HistogramData, NTupleData, ArrayData]

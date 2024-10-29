@@ -1,6 +1,8 @@
 from typing import Dict, Any, Optional, List, Union, Tuple
 import os
 
+import numpy as np
+
 from quickstats import timer, cached_import, semistaticmethod
 from quickstats.maths.numerics import is_float, pretty_value
 from quickstats.utils.common_utils import (
@@ -834,9 +836,8 @@ class WSBuilder(WSBase):
         ROOT = cached_import('ROOT')
         variables = ROOT.RooArgSet(observable)
         dataset = RooDataSet.from_numpy(data=array_data,
-                                        variables=variables
-                                        observable=observable,
-                                        weight_name=weight_name,
+                                        variables=variables,
+                                        weight_name='weight',
                                         apply_ghost=data.inject_ghost,
                                         blind_condition=blind_condition,
                                         name=data.default_dataset_name)

@@ -27,17 +27,10 @@ from quickstats.workspace.translation import (
     item_has_dependent
 )
 from .base_element import BaseElement
-from .data import (
-    CountingData,
-    ASCIIData,
-    HistogramData,
-    NTupleData
-)
+from .data import DataType
 from .systematic import Systematic
 from .systematic_domain import SystematicDomain
 from .sample import Sample
-
-datatypes = Union[CountingData, ASCIIData, HistogramData, NTupleData]
 
 DESCRIPTIONS = {
     'name': 'Name of category (channel).',
@@ -55,7 +48,7 @@ class Category(BaseElement):
     name : str = Field(alias='Name', description=DESCRIPTIONS['name'])
     type : AnalysisType = Field(default=AnalysisType.Shape, alias='Type',
                                 description=DESCRIPTIONS['type'])
-    data : datatypes = Field(alias='Data', description=DESCRIPTIONS['data'], discriminator='type')
+    data : DataType = Field(alias='Data', description=DESCRIPTIONS['data'], discriminator='type')
     lumi : Optional[Scalar] = Field(default=None, alias='Lumi', description=DESCRIPTIONS['lumi'])
     samples : List[Sample] = Field(default_factory=list, alias='Samples',
                                    description=DESCRIPTIONS['samples'])

@@ -460,25 +460,27 @@ ROOT_MACROS = \
             return errorBand;
         }
         
-        void GetProdPdfBaseComponents(RooProdPdf* pdf, RooArgSet* components){
+        void GetProdPdfBaseComponents(RooProdPdf* pdf, RooArgSet* components) {
             RooArgList pdfList = pdf->pdfList();
-            if (pdfList.getSize() == 1){
+            
+            // Handle single component case
+            if (pdfList.getSize() == 1) {
                 components->add(pdfList);
+                return;
             }
-            else{
-                std::unique_ptr<TIterator> iter(pdfList.createIterator());
-                RooAbsArg* component;
-                while ((component = (RooAbsArg *)iter->Next())){
-                    if ((std::string) component->ClassName() == "RooProdPdf"){
-                        RooProdPdf *thisPdf = dynamic_cast<RooProdPdf *>(component);
-                        if (thisPdf)
-                            GetProdPdfBaseComponents(thisPdf, components);
+            
+            // Iterate through components using range-based for loop
+            for (const auto& componentObj : pdfList) {
+                const RooAbsArg* component = static_cast<const RooAbsArg*>(componentObj);
+                
+                // Check if component is a RooProdPdf
+                if (std::string(component->ClassName()) == "RooProdPdf") {
+                    if (auto* nestedPdf = dynamic_cast<RooProdPdf*>(const_cast<RooAbsArg*>(component))) {
+                        GetProdPdfBaseComponents(nestedPdf, components);
                     }
-                    else{
-                        components->add(*component);
-                    }
+                } else {
+                    components->add(*component);
                 }
-                iter = NULL;
             }
         }
         

@@ -555,3 +555,96 @@ def indent_str(s: str, indent: int = 4, indent_char: str = ' ') -> str:
     """
     indentation = indent_char * indent
     return '\n'.join([f'{indentation}{line}' for line in s.splitlines()])
+
+class PartialFormatter:
+    """
+    A string formatter that allows partial formatting with a subset of keys.
+    Missing keys are left with their placeholder intact.
+    
+    Example usage:
+        formatter = PartialFormatter()
+        template = "Hello {name}! Your score is {score} and rank is {rank}"
+        
+        # Partial formatting
+        partial = formatter.format(template, name="Alice", score=95)
+        # Result: "Hello Alice! Your score is 95 and rank is {rank}"
+        
+        # Complete the formatting later
+        final = formatter.format(partial, rank="1st")
+        # Result: "Hello Alice! Your score is 95 and rank is 1st"
+    """
+    
+    def __init__(self, missing_key_handler=None):
+        """
+        Initialize the formatter.
+        
+        Args:
+            missing_key_handler (callable, optional): Function to handle missing keys.
+                If provided, it will be called with the missing key name and should
+                return the string to use in place of the missing key.
+        """
+        self.missing_key_handler = missing_key_handler
+        
+    def _get_field(self, field_name, args, kwargs):
+        """
+        Override to handle missing keys by preserving their format placeholder.
+        """
+        try:
+            val = kwargs[field_name]
+        except KeyError:
+            if self.missing_key_handler is not None:
+                return self.missing_key_handler(field_name)
+            return "{" + field_name + "}"
+        else:
+            return str(val)
+            
+    def format(self, format_string, **kwargs):
+        """
+        Format a string with the given keyword arguments.
+        Missing keys will have their placeholders preserved.
+        
+        Args:
+            format_string (str): The string to format
+            **kwargs: Keyword arguments for formatting
+            
+        Returns:
+            str: The partially or fully formatted string
+        """
+        import string
+        formatter = string.Formatter()
+        result = []
+        
+        # Process each part of the string, preserving literal text
+        for literal_text, field_name, format_spec, conversion in formatter.parse(format_string):
+            # Always append the literal text first
+            if literal_text:
+                result.append(literal_text)
+            
+            # Then handle the field if there is one
+            if field_name is not None:
+                result.append(self._get_field(field_name, None, kwargs))
+        
+        return "".join(result)
+    
+    def is_fully_formatted(self, string):
+        """
+        Check if a string contains any remaining unformatted placeholders.
+        
+        Args:
+            string (str): The string to check
+            
+        Returns:
+            bool: True if the string is fully formatted, False otherwise
+        """
+        import string
+        formatter = string.Formatter()
+        
+        # Check if any field names remain in the string
+        return not any(
+            field_name is not None
+            for _, field_name, _, _
+            in formatter.parse(string)
+        )
+
+partial_formatter = PartialFormatter()
+partial_format = partial_formatter.format

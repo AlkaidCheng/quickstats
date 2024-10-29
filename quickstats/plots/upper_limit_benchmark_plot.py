@@ -480,10 +480,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                                           target_kwargs[reference]['data'],
                                           target_kwargs[target]['data'],
                                           **kwargs)
-            comparison_options['xlabel'] = ax.get_xlabel()
-            self.decorate_comparison_axis(ax_ratio, **comparison_options)
-            ax.set(xlabel=None)
-            ax.tick_params(axis="x", labelbottom=False)
+            self.decorate_comparison_axis(ax, ax_ratio, **comparison_options)
             
             shade_comparison_panel = self.config['shade_comparison_panel']
             if (shade_index is not None) and shade_comparison_panel:

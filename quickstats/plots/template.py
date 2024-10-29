@@ -625,7 +625,8 @@ def ratio_frame(
     
     # Format axes
     ax_main_styles = mp.concat(
-        (styles["axis"], {"x_axis_styles": {"labelbottom": False}})
+        (styles["axis"], {"x_axis_styles": {"labelbottom": False}}),
+        copy=True,
     )
     
     format_axis_ticks(
@@ -634,16 +635,16 @@ def ratio_frame(
         y_axis=True,
         xtick_styles=styles["xtick"],
         ytick_styles=styles["ytick"],
-        **ax_main_styles
+        **ax_main_styles,
     )
-    
+
     format_axis_ticks(
         ax_ratio,
         x_axis=True,
         y_axis=True,
         xtick_styles=styles["xtick"],
         ytick_styles=styles["ytick"],
-        **styles["axis"]
+        **styles["axis"],
     )
     
     # Add analysis label if requested
@@ -651,7 +652,7 @@ def ratio_frame(
         draw_analysis_label(
             ax_main,
             text_options=styles["text"],
-            **analysis_label_options
+            **analysis_label_options,
         )
     
     # Set property cycles
@@ -955,7 +956,7 @@ def draw_multiline_text(
     axis: Axes,
     x: float,
     y: float,
-    text_str: str,
+    text: str,
     dy: float = 0.01,
     transform_x: TransformType = "axis",
     transform_y: TransformType = "axis",
@@ -964,7 +965,7 @@ def draw_multiline_text(
     """Draw multi-line text with special formatting."""
 
     current_y = y
-    lines = text_str.split("//")
+    lines = text.split("//")
     
     for line in lines:
         _, _, current_y, _ = draw_text(
@@ -1132,6 +1133,16 @@ def get_artist_colors(
     Dict[str, Optional[ColorType]]
         Color properties
     """
+    
+    colors: Dict[str, Optional[ColorType]] = {}
+    
+    if isinstance(artist, ErrorbarContainer):
+        colors["color"] = artist[0].get_color()
+        if artist.has_yerr:
+            colors["ecolor"] = artist[2][0].get_color()
+        elif artist.has_xerr:
+            colors["ecolor"] = artist[1][0].get_color()
+        return colors
 
     if isinstance(artist, Container):
         children = artist.get_children()
@@ -1144,8 +1155,6 @@ def get_artist_colors(
     if not isinstance(artist, Artist):
         raise TypeError("Invalid artist type")
     
-    colors: Dict[str, Optional[ColorType]] = {}
-    
     if isinstance(artist, Collection):
         facecolors = artist.get_facecolor()
         edgecolors = artist.get_edgecolor()
@@ -1155,7 +1164,11 @@ def get_artist_colors(
         colors["edgecolor"] = (
             edgecolors[index] if len(edgecolors) > index else None
         )
-    
+        if hasattr(artist, 'get_color'):
+            colors_ = artist.get_color()
+            colors["color"] = (
+                colors_[index] if len(colors_) > index else None
+            )
     elif isinstance(artist, Line2D):
         colors.update({
             "color": artist.get_color(),
@@ -1222,10 +1235,11 @@ def is_edgy_polygon(handle: Polygon) -> bool:
     
     return not handle.get_fill()
 
-
+def is_valid_label(label: Optional[str]):
+    return label and not label.startswith('_')
+    
 def resolve_handle_label(
-    handle: Any,
-    raw: bool = False
+    handle: Any
 ) -> Tuple[Any, str]:
     """
     Resolve the artist handle and label for the legend.
@@ -1234,37 +1248,24 @@ def resolve_handle_label(
     ----------
     handle : Any
         The artist handle
-    raw : bool
-        If True, return the raw handle and label
         
     Returns
     -------
     Tuple[Any, str]
         The resolved handle and its label
-        
-    Raises
-    ------
-    RuntimeError
-        If unable to extract label from handle
     """
 
-    if raw:
-        label = getattr(handle, "get_label", lambda: "_nolegend_")()
-        return handle, label
-    
-    if isinstance(handle, Container):
+    label = None
+    if hasattr(handle, 'get_label'):
         label = handle.get_label()
-        if not label or label.startswith("_"):
-            return resolve_handle_label(handle[0])
     elif isinstance(handle, (list, tuple)):
-        return resolve_handle_label(handle[0])
-    elif hasattr(handle, "get_label"):
-        label = handle.get_label()
-    else:
-        raise RuntimeError("Unable to extract label from the handle")
-    
+        for handle_i in handle:
+            _, label = resolve_handle_label(handle_i)
+            if is_valid_label(label):
+                break
+    if not label:
+        return handle, '_nolengend_'
     return handle, label
-
 
 def remake_handles(
     handles: List[Any],

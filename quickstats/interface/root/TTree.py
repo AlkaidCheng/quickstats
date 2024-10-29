@@ -34,7 +34,7 @@ class TTree(TObject):
                     name:Optional[str]=None,
                     title:Optional[str]=None):
         if (weight_name is None) and (weight_branchname is not None):
-            raise ValueError('`weight_name` can not be None when `weight_branch` is not None. Please '
+            raise ValueError('`weight_name` can not be None when `weight_branchname` is not None. Please '
                              'set `weight_name` to the branch name of the weight variable if the weight '
                              'name in the dataset is the same as the branch name.')
         ROOT = cached_import("ROOT")

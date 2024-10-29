@@ -597,9 +597,10 @@ class NamedTreeNode(Generic[NodeData]):
         result = []
         for namespace, node in self._children.items():
             subdomains = node.domains
-            if not subdomains:
+            # NB: change to NOTSET
+            if node._data is not None:
                 result.append(namespace)
-            else:
+            if subdomains:
                 result.extend([
                     self._format_domain(namespace, subdomain)
                     for subdomain in subdomains

@@ -11,14 +11,16 @@ import numpy as np
 
 import quickstats
 from quickstats import semistaticmethod, AbstractObject, cached_import
+from quickstats.core import mappings as mp
 from quickstats.core.io import switch_verbosity
+from quickstats.concepts import Histogram1D
 from quickstats.maths.numerics import pretty_value, get_bins_given_edges, array_issubset, get_rmin_rmax
 from quickstats.maths.statistics import bin_center_to_bin_edge
 from quickstats.parsers import RooParamSetupParser
 from quickstats.utils.root_utils import load_macro, close_read_cache
 from quickstats.utils.common_utils import str_list_filter, combine_dict, filter_by_wildcards, in_notebook
 from quickstats.utils import roofit_utils
-from quickstats.utils.string_utils import split_str, get_field_names
+from quickstats.utils.string_utils import split_str, get_field_names, partial_format
 from quickstats.interface.cppyy import is_null_ptr
 from quickstats.interface.root import TH1, RooDataSet, RooArgSet, RooMsgService, RooAbsPdf, RooAbsArg
 from quickstats.interface.root import roofit_extension as rf_ext
@@ -1508,7 +1510,7 @@ class ExtendedModel(AbstractObject):
                                     datasets:Optional[Union[List[str], List["ROOT.RooDataSet"]]]=None,
                                     snapshots:Optional[List[str]]=None,
                                     nbins:Optional[Union[Dict[str, int], int]]=None,
-                                    n_pdf_bins:Optional[Union[Dict[str, int], int]]=None,
+                                    nbins_pdf:Optional[Union[Dict[str, int], int]]=None,
                                     bin_range:Optional[Union[Dict[str, Tuple[float]], Tuple[float]]]=None,
                                     remove_ghost:bool=True,
                                     merge:bool=False):
@@ -1555,12 +1557,12 @@ class ExtendedModel(AbstractObject):
                         raise RuntimeError(f'Snapshot "{snapshot}" not found in workspace')
                         
                     distributions_main = self.get_category_pdf_distributions(categories,
-                                                                             nbins=n_pdf_bins,
+                                                                             nbins=nbins_pdf,
                                                                              bin_range=bin_range,
                                                                              merge=merge)
                     if merge:
                         distributions_main = {"merged": distributions_main}
-                    if nbins == n_pdf_bins:
+                    if nbins == nbins_pdf:
                         distributions_alt = distributions_main
                     else:
                         distributions_alt = self.get_category_pdf_distributions(categories,
@@ -1578,129 +1580,142 @@ class ExtendedModel(AbstractObject):
                 self.workspace.loadSnapshot("tmp")
 
         return collected_distributions
-            
-    def plot_distributions(self, categories:Optional[List[str]]=None,
-                           current_distribution=True,
-                           datasets:Optional[List[Union[str, "ROOT.RooDataSet"]]]=None,
-                           snapshots:Optional[List[str]]=None,
-                           nbins:Optional[Union[Dict[str, int], int]]=None,
-                           n_pdf_bins:Optional[Union[Dict[str, int], int]]=None,
-                           bin_range:Optional[Union[Dict[str, Tuple[float]], Tuple[float]]]=None,
-                           merge:bool=False,
-                           discriminant:Optional[str]=None,
-                           unit:Optional[str]=None, blind:bool=False,
-                           show_error:bool=True, comparison_options:Optional[Dict]=None,
-                           category_label_map:Optional[Dict]=None,
-                           init_options:Optional[Dict]=None,
-                           draw_options:Optional[Dict]=None,
-                           logx:bool=False, logy:bool=False,
-                           save_as:Optional[str]=None, **kwargs):
-        import pandas as pd
-        import matplotlib.pyplot as plt
-        from quickstats.plots import PdfDistributionPlot
 
-        category_map = self.get_category_map()
-        
+    def get_collected_histograms(self, categories:Optional[List[str]]=None,
+                                 current_distribution=True,
+                                 datasets:Optional[Union[List[str], List["ROOT.RooDataSet"]]]=None,
+                                 snapshots:Optional[List[str]]=None,
+                                 nbins:Optional[Union[Dict[str, int], int]]=None,
+                                 nbins_pdf:Optional[Union[Dict[str, int], int]]=None,
+                                 bin_range:Optional[Union[Dict[str, Tuple[float]], Tuple[float]]]=None,
+                                 remove_ghost:bool=True,
+                                 merge:bool=False):
         collected_distributions = self.get_collected_distributions(categories=categories,
                                                                    current_distribution=current_distribution,
                                                                    datasets=datasets,
                                                                    snapshots=snapshots,
                                                                    nbins=nbins,
-                                                                   n_pdf_bins=n_pdf_bins,
+                                                                   nbins_pdf=nbins_pdf,
                                                                    bin_range=bin_range,
                                                                    merge=merge)
+        pdf_targets = []
+        if current_distribution:
+            pdf_targets.append('current')
+        if snapshots:
+            pdf_targets.extend(snapshots)
+        collected_histograms = {}
+        for category, distributions in collected_distributions.items():
+            if not distributions:
+                continue
+            histograms = {}
+            for key, distribution in distributions.items():
+                bin_edges = bin_center_to_bin_edge(distribution['x'])
+                bin_content = distribution['y']
+                histogram = Histogram1D(bin_content=bin_content,
+                                        bin_edges=bin_edges)
+                histograms[key] = histogram
+            for target in pdf_targets:
+                binned_target = f'{target}_binned'
+                if ((target in histograms) and (binned_target in histograms)):
+                    histograms[target].reweight(histograms[binned_target], inplace=True)
+            collected_histograms[category] = histograms
+        return collected_histograms                
+            
+    def plot_distributions(
+        self,
+        categories:Optional[List[str]]=None,
+        current_distribution=True,
+        datasets:Optional[List[Union[str, "ROOT.RooDataSet"]]]=None,
+        snapshots:Optional[List[str]]=None,
+        nbins:Optional[Union[Dict[str, int], int]]=None,
+        nbins_pdf:Optional[Union[Dict[str, int], int]]=None,
+        bin_range:Optional[Union[Dict[str, Tuple[float]], Tuple[float]]]=None,
+        analytic:bool=True,
+        merge:bool=False,
+        discriminant:Optional[str]=None,
+        unit:Optional[str]=None,
+        category_label_map:Optional[Dict]=None,
+        init_options:Optional[Dict]=None,
+        draw_options:Optional[Dict]=None,
+        save_as:Optional[str]=None,
+    ):
+        from quickstats.plots import DataModelingPlot
+
+        category_map = self.get_category_map()
+        
+        collected_histograms = self.get_collected_histograms(categories=categories,
+                                                             current_distribution=current_distribution,
+                                                             datasets=datasets,
+                                                             snapshots=snapshots,
+                                                             nbins=nbins,
+                                                             nbins_pdf=nbins_pdf,
+                                                             bin_range=bin_range,
+                                                             merge=merge)
+
+        draw_options = draw_options or {}
+        init_options = init_options or {}
+        category_label_map = category_label_map or {}
+
+        pdf_targets = []
+        if current_distribution:
+            pdf_targets.append('current')
+        if snapshots:
+            pdf_targets.extend(snapshots)
+        binned_pdf_targets = [f'{target}_binned' for target in pdf_targets]        
+
         if save_as is not None:
             from matplotlib.backends.backend_pdf import PdfPages
             pdf = PdfPages(save_as)
         else:
             pdf = None
-            
-        if draw_options is None:
-            draw_options = {}
-
-        if init_options is None:
-            init_options = {}
-
-        if category_label_map is None:
-            category_label_map = {}
-            
-        if blind:
-            blind_ranges = self.get_blind_range()
-            if merge:
-                blind_ranges[None] = list(blind_ranges.values())[0]
-        else:
-            blind_ranges = {}
         
-        for i, (category, distributions) in enumerate(collected_distributions.items()):
-            if not distributions:
+        for i, (category, histograms) in enumerate(collected_histograms.items()):
+            if not histograms:
                 continue
-                
-            # merged category
-            if category not in category_map:
-                obs_name = None
+            init_options_i = mp.concat((init_options,), copy=True)
+            draw_options_i = mp.concat((draw_options,), copy=True)
+
+            init_options_i['analytic_model'] = analytic
+            init_options_i['figure_index'] = i
+            if 'analysis_label_options' in init_options_i:
+                options = init_options_i['analysis_label_options']
+                if 'extra_text' in options:
+                    options['extra_text'] = options['extra_text'].format(
+                        category=category_label
+                    )
+            plotter = DataModelingPlot(histograms, **init_options_i)
+
+            if merge:
+                obs_name = 'Observable'
             else:
                 observables = category_map[category]['observables']
                 if len(observables) > 1:
                     raise RuntimeError('multi-observable category is not supported')
                 obs_name = next(iter(observables))
-            if discriminant is None:
-                xlabel = obs_name or 'Observable'
-            else:
-                if 'category' in get_field_names(discriminant):
-                    cat_label = category_label_map.get(category, category)
-                    xlabel = discriminant.format(category=cat_label)
-                else:
-                    xlabel = discriminant
-            # need to fix scaling for distributions with different bin widths
-            all_bin_centers = [distribution['x'] for distribution in distributions.values()]
-            all_bin_diffs = [np.diff(bin_centers) for bin_centers in all_bin_centers]
-            all_bin_widths = []
-            for bin_diffs in all_bin_diffs:
-                if len(np.unique(bin_diffs)) != 1:
-                    raise RuntimeError('Plotting with non-uniform bin width is not supported')
-                all_bin_widths.append(bin_diffs[0])
-            unique_bin_widths = np.sort(np.unique(all_bin_widths))
-            assert len(unique_bin_widths) <= 2
-            if len(unique_bin_widths) == 1:
-                bin_width = unique_bin_widths[0]
-            else:
-                bin_width = unique_bin_widths[1]
-                ratio = unique_bin_widths[1] / unique_bin_widths[0]
-                for i, key in enumerate(distributions):
-                    if all_bin_widths[i] == unique_bin_widths[0]:
-                        # should only affect pdf distributions, so no yerr here
-                        distributions[key]['y'] *= ratio
-
-            bin_width = pretty_value(bin_width)
-            ylabel    = f"Events / {bin_width}"
-            if unit is not None:
-                xlabel = f"{xlabel} [{unit}]"
-                ylabel = f"{ylabel} {unit}"
-
-            blind_range = blind_ranges.get(obs_name, None)
-            plotter = PdfDistributionPlot(distributions,
-                                          figure_index=i, **init_options)
-            if plotter.analysis_label_options is not None:
-                options = plotter.analysis_label_options
-                if ('extra_text' in options) and \
-                ('category' in get_field_names(options['extra_text'])):
-                    cat_label = category_label_map.get(category, category)
-                    options['extra_text'] = options['extra_text'].format(category=cat_label)
-            targets = [key for key in distributions if not key.endswith('_binned')]
-            plotter.draw(xlabel=xlabel, ylabel=ylabel,
-                         logx=logx, logy=logy,
-                         blind_range=blind_range,
-                         show_error=show_error,
-                         targets=targets,
-                         comparison_options=comparison_options,
-                         **draw_options)
+            xlabel = discriminant or obs_name or 'Observable'
+            category_label = category_label_map.get(category, category)
+            draw_options_i.setdefault('xlabel', partial_format(xlabel, category=category_label))
+            
+            pdf_targets_i = [
+                target for target in histograms.keys() if target in pdf_targets
+            ]
+            data_targets_i = [
+                target for target in histograms.keys() if (target not in pdf_targets)
+                and (target not in binned_pdf_targets)
+            ]
+            axes = plotter.draw(
+                data_targets=data_targets_i,
+                model_targets=pdf_targets_i,
+                **draw_options_i,
+            )
             if in_notebook():
+                import matplotlib.pyplot as plt
                 plt.show()
             if pdf is not None:
                 pdf.savefig(bbox_inches="tight")
+                
         if pdf is not None:
             pdf.close()
-        return None
     
     def _load_floating_auxiliary_variables(self):
         aux_vars = self.get_variables(WSArgument.AUXILIARY)

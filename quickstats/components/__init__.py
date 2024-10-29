@@ -21,4 +21,3 @@ from .nuisance_parameter_ranking import NuisanceParameterRanking
 from .nuisance_parameter_harmonizer import NuisanceParameterHarmonizer
 from .caching_nll_wrapper import CachingNLLWrapper
 from .processors import RooProcessor, RooProcessConfig
-#from .signal_modelling import SignalModelling

@@ -145,7 +145,7 @@ class General2DPlot(MultiDataPlot):
         """
         target_styles = {}
         for target in targets:
-            styles = self.get_domain_styles(target)
+            styles = self.get_target_styles(target=target)
             
             # Set pcolormesh styles
             styles['pcolormesh'].setdefault('norm', norm)
@@ -314,7 +314,7 @@ class General2DPlot(MultiDataPlot):
                 styles['colorbar_label'].setdefault('label', zlabel)
                 handles['cbar'] = self.draw_colorbar(ax, mappable, styles)
 
-        self.update_legend_handles(handles, raw=True, domain=domain)
+        self.update_legend_handles(handles, domain=domain)
 
     def draw(
         self,

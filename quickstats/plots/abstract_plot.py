@@ -46,6 +46,7 @@ from .template import (
     resolve_handle_label,
     get_axis_limits,
     CUSTOM_HANDLER_MAP,
+    TransformType,
 )
 
 # Type variables for better type hints
@@ -71,6 +72,30 @@ class Annotation:
     """Data structure for plot annotations."""
     text: str
     options: Dict[str, Any]
+
+@dataclass
+class Text:
+    """Data structure for plot texts."""
+    
+    text: str
+    x: float
+    y: float
+    dy: float = 0.01
+    transform_x: TransformType = "axis"
+    transform_y: TransformType = "axis"
+    styles: Optional[Dict[str, Any]] = None
+
+    def draw(self, ax) -> None:
+        draw_multiline_text(
+            axis=ax,
+            x=self.x,
+            y=self.y,
+            text=self.text,
+            dy=self.dy,
+            transform_x=self.transform_x,
+            transform_y=self.transform_y,
+            **(self.styles or {})
+        )
 
 @dataclass
 class LegendEntry:
@@ -159,17 +184,21 @@ class AbstractPlot(AbstractObject):
     COLOR_MAP: Dict[str, ColorType] = {}
     COLOR_CYCLE: str = "default"
     LABEL_MAP: Dict[str, str] = {}
-    STYLES: Dict[str, Any] = {}
+    STYLES: Dict[str, Any] = {
+        "reference_line": {
+            "color": "gray",
+            "linestyle": "--",
+            "zorder": 0,            
+        }
+    }
     CONFIG: Dict[str, Any] = {
         "xlabellinebreak": 50,
         "ylabellinebreak": 50,
-        "ratio_line_styles": {
-            "color": "gray",
-            "linestyle": "--",
-            "zorder": 0,
-        },
-        'draw_legend': True
+        'draw_legend': True,
+        'draw_reference_line': True
     }
+    STYLES_MAP = {}
+    CONFIG_MAP = {}
 
     def __init__(
         self,
@@ -189,9 +218,11 @@ class AbstractPlot(AbstractObject):
 
         self._points: List[Point] = []
         self._annotations: List[Annotation] = []
+        self._texts: List[Text] = []
         self._figure: Optional[plt.Figure] = None
         
         # Initialize properties with validation
+        self._color_index = 0
         self.color_map = self._init_color_map(color_map)
         self.set_color_cycle(color_cycle)
         self.label_map = self._init_label_map(label_map)
@@ -235,6 +266,7 @@ class AbstractPlot(AbstractObject):
     ) -> NamedTreeNode:
         """Initialize styles map with validation."""
         try:
+            # global styles
             data = template_styles.get()
             data &= mp.merge_classattr(
                 type(self), 
@@ -243,7 +275,16 @@ class AbstractPlot(AbstractObject):
                 parse=template_styles.parse
             )
             data &= template_styles.parse(styles)
-            return NamedTreeNode(data=data)
+            styles_map = NamedTreeNode(data=data)
+            # domain-specific styles
+            domain_data = mp.merge_classattr(
+                type(self), 
+                'STYLES_MAP', 
+                copy=True,
+            )
+            for key, value in domain_data.items():
+                styles_map[key] = template_styles.parse(value)
+            return styles_map
         except Exception as e:
             raise PlottingError(f"Failed to initialize styles map: {str(e)}") from e
 
@@ -253,9 +294,19 @@ class AbstractPlot(AbstractObject):
     ) -> NamedTreeNode:
         """Initialize configuration map with validation."""
         try:
+            # global config
             data = mp.merge_classattr(type(self), 'CONFIG', copy=True)
             data &= config
-            return NamedTreeNode(data=data)
+            config_map = NamedTreeNode(data=data)
+            # domain-specific config
+            domain_data = mp.merge_classattr(
+                type(self), 
+                'CONFIG_MAP', 
+                copy=True,
+            )
+            for key, value in domain_data.items():
+                config_map[key] = value
+            return config_map
         except Exception as e:
             raise PlottingError(f"Failed to initialize config map: {str(e)}") from e
 
@@ -289,7 +340,29 @@ class AbstractPlot(AbstractObject):
 
     @property
     def styles_map(self) -> NamedTreeNode:
-        return self._styles_map    
+        return self._styles_map
+
+    @property
+    def color_index(self) -> int:
+        return self._color_index
+
+    @property
+    def handles(self) -> Dict[str, Artist]:
+        handles = {}
+        for domain in self.legend_data.domains:
+            handles[domain] = self.legend_data[domain].handle
+        return handles
+
+    @property
+    def labels(self) -> Dict[str, Artist]:
+        labels = {}
+        for domain in self.legend_data.domains:
+            labels[domain] = self.legend_data[domain].label
+        return labels
+
+    @property
+    def figure(self):
+        return self._figure
         
     def update_styles_map(
         self, 
@@ -345,38 +418,57 @@ class AbstractPlot(AbstractObject):
         except Exception as e:
             raise PlottingError(
                 f"Failed to update config map: {str(e)}"
-            ) from e        
+            ) from e
 
-    def get_domain_styles(
+    def get_target_styles(
         self,
-        domain: Optional[str] = None,
-        copy: bool = True
+        artist: Optional[str] = None,
+        target: Optional[str] = None,
+        merge: bool = True,
     ) -> Dict[str, Any]:
         """
-        Get styles for a specific domain.
+        Get styles for a specific target.
 
         Parameters
         ----------
-        domain : Optional[str], default None
-            The domain to get styles for
-        copy : bool, default True
-            Whether to return a copy of the styles
+        ...
 
         Returns
         -------
         Dict[str, Any]
-            The domain styles
+            ...
         """
-        styles = self._styles_map.get(domain, {})
-        if copy:
-            styles = deepcopy(styles)
-        return defaultdict(dict, styles)
+        components = []
+        if merge and target is not None:
+            components.append(
+                self.styles if artist is None
+                else self.styles.get(artist, {})
+            )
+        styles = self.styles_map.get(target, {})
+        components.append(
+            styles if artist is None
+            else styles.get(artist, {})
+        )
+        return defaultdict(dict, mp.concat(components, copy=True))
 
-    def get_domain_label(
+    def get_target_config(
+        self,
+        key: str,
+        target: Optional[str] = None,
+        fallback: bool = True,
+    ) -> Dict[str, Any]:
+        config = self.config_map.get(target)
+        if (config is None) or (key not in config) and fallback:
+            config = self.config
+        if key not in config:
+            raise ValueError(f'config option not set: {key}')
+        return config[key]
+
+    def get_target_label(
         self,
         name: str,
-        domain: Optional[str] = None,
-        fallback: bool = False
+        target: Optional[str] = None,
+        fallback: bool = True
     ) -> Optional[str]:
         """
         Get label for a domain.
@@ -385,20 +477,19 @@ class AbstractPlot(AbstractObject):
         ----------
         name : str
             The name to get label for
-        domain : Optional[str], default None
-            The domain context
+        ...
         fallback : bool, default False
             Whether to fall back to name-only lookup
 
         Returns
         -------
         Optional[str]
-            The domain label if found
+            The target label if found
         """
-        full_domain = self.label_map.format(domain, name)
-        if full_domain not in self.label_map and fallback:
+        domain = self.label_map.format(target, name)
+        if domain not in self.label_map and fallback:
             return self.label_map.get(name)
-        return self.label_map.get(full_domain)
+        return self.label_map.get(domain)
 
     def add_point(
         self,
@@ -461,6 +552,35 @@ class AbstractPlot(AbstractObject):
         except Exception as e:
             raise PlottingError(f"Failed to add annotation: {str(e)}") from e
 
+    def add_text(
+        self,
+        text: str,
+        x: float,
+        y: float,
+        dy: float = 0.01,
+        transform_x: TransformType = "axis",
+        transform_y: TransformType = "axis",
+        **styles: Any
+    ) -> None:
+        if not isinstance(text, str):
+            raise ValueError("Text must be a string")
+        if not text:
+            raise ValueError("Text cannot be empty")
+        try:
+            styles = mp.concatenate(
+                (self.styles["text"], styles),
+                copy=True
+            )
+            self._texts.append(Text(
+                text=text,
+                x=x, y=y,
+                dy=dy,
+                transform_x=transform_x,
+                transform_y=transform_y,
+                styles=styles))
+        except Exception as e:
+            raise PlottingError(f"Failed to add text: {str(e)}") from e
+            
     def set_color_cycle(self, color_cycle: Optional[ColormapType] = None) -> None:
         """
         Set the color cycle for the plot.
@@ -490,21 +610,35 @@ class AbstractPlot(AbstractObject):
                 # Sample N colors from the colormap
                 N = 256  # or some other appropriate number
                 self.color_cycle = cycle(self.cmap(np.linspace(0, 1, N)))
-                
+            self.reset_color_index()
         except Exception as e:
             raise PlottingError(f"Failed to set color cycle: {str(e)}") from e
 
-    def get_colors(self) -> List[str]:
+    def get_colors(self) -> List[CorlorType]:
         """
         Get the list of colors from the current color cycle.
 
         Returns
         -------
-        List[str]
+        List[CorlorType]
             List of colors
         """
         return get_color_cycle(self.cmap).by_key()["color"]
 
+    def get_next_color(self) -> CorlorType:
+        colors = self.get_colors()
+        n_colors = len(colors)
+        if self._color_index == n_colors:
+            self.stdout.warning(
+                'Number of artists exceeds available colors in the color map. Colors will be recycled.'
+            )
+        color = colors[self._color_index % n_colors]
+        self._color_index += 1
+        return color
+
+    def reset_color_index(self) -> None:
+        self._color_index = 0
+        
     def get_default_legend_order(self) -> List[str]:
         """
         Get the default legend order.
@@ -561,7 +695,6 @@ class AbstractPlot(AbstractObject):
         self,
         handles: Dict[str, Artist],
         domain: Optional[str] = None,
-        raw: bool = False
     ) -> None:
         """
         Update legend handles.
@@ -572,8 +705,6 @@ class AbstractPlot(AbstractObject):
             Mapping of names to handles
         domain : Optional[str], default None
             The domain context
-        raw : bool, default False
-            Whether to use raw handles
     
         Raises
         ------
@@ -587,8 +718,7 @@ class AbstractPlot(AbstractObject):
                     else self.legend_data.format(domain, name) if domain
                     else name
                 )
-                handle, label = resolve_handle_label(handle, raw=raw)
-                
+                handle, label = resolve_handle_label(handle)
                 entry = LegendEntry(handle=handle, label=label)
                 self.legend_data[key] = entry
                 
@@ -773,7 +903,6 @@ class AbstractPlot(AbstractObject):
         """
         if handles is None and labels is None:
             handles, labels = self.get_legend_handles_labels(domains)
-            
         if not handles:
             return None
             
@@ -798,6 +927,18 @@ class AbstractPlot(AbstractObject):
                 copy=True
             )
             ax.annotate(annotation.text, **options)
+
+    def draw_texts(self, ax: Axes) -> None:
+        """
+        Draw texts on the plot.
+
+        Parameters
+        ----------
+        ax : Axes
+            The axes to draw on
+        """
+        for text in self._texts:
+            text.draw(ax)
 
     def draw_points(self, ax: Axes) -> None:
         """
@@ -868,51 +1009,6 @@ class AbstractPlot(AbstractObject):
             
         if title is not None:
             ax.set_title(title, **self.styles["title"])
-
-    def draw_text(
-        self,
-        ax: Axes,
-        text: str,
-        x: float,
-        y: float,
-        dy: float = 0.05,
-        transform_x: str = "axis",
-        transform_y: str = "axis",
-        **kwargs: Any,
-    ) -> None:
-        """
-        Draw multiline text on the plot.
-
-        Parameters
-        ----------
-        ax : Axes
-            The axes to draw on
-        text : str
-            The text to draw
-        x : float
-            X-coordinate
-        y : float
-            Y-coordinate
-        dy : float, default 0.05
-            Vertical spacing between lines
-        transform_x : str, default "axis"
-            X-coordinate transform
-        transform_y : str, default "axis"
-            Y-coordinate transform
-        **kwargs : Any
-            Additional text style options
-        """
-        styles = mp.concat((self.styles["text"], kwargs))
-        draw_multiline_text(
-            ax,
-            x,
-            y,
-            text,
-            dy=dy,
-            transform_x=transform_x,
-            transform_y=transform_y,
-            **styles,
-        )
 
     def draw_axis_components(
         self,
@@ -1046,12 +1142,11 @@ class AbstractPlot(AbstractObject):
     def decorate_comparison_axis(
         self,
         ax: Axes,
-        xlabel: str = "",
-        ylabel: str = "",
+        ax_ratio: Axes,
         mode: Union[HistComparisonMode, str, Callable] = "ratio",
+        ylabel: str = "",
         ylim: Optional[Sequence[float]] = None,
-        ypad: Optional[float] = 0.1,
-        draw_ratio_line: bool = True,
+        ypad: Optional[float] = 0.1
     ) -> None:
         """
         Decorate a comparison axis (ratio or difference plot).
@@ -1070,30 +1165,30 @@ class AbstractPlot(AbstractObject):
             Y-axis limits
         ypad : Optional[float], default 0.1
             Centralization padding
-        draw_ratio_line : bool, default True
-            Whether to draw the reference line
         """
         if ylim is not None:
-            ax.set_ylim(ylim)
-            
+            ax_ratio.set_ylim(ylim)
+
+        xlabel = ax.get_xlabel()
         do_centralize = ylim is None
-        
         if not callable(mode):
             mode = HistComparisonMode.parse(mode)
+            draw_reference_line = self.config.get('draw_reference_line')
             if mode == HistComparisonMode.RATIO:
                 if do_centralize:
-                    centralize_axis(ax, which="y", ref_value=1, padding=ypad)
-                if draw_ratio_line:
-                    ax.axhline(1, **self.config["ratio_line_styles"])
+                    centralize_axis(ax_ratio, which="y", ref_value=1, padding=ypad)
+                if draw_reference_line:
+                    ax_ratio.axhline(1, **self.styles["reference_line"])
                 ylabel = ylabel or "Ratio"
             elif mode == HistComparisonMode.DIFFERENCE:
                 if do_centralize:
-                    centralize_axis(ax, which="y", ref_value=0, padding=ypad)
-                if draw_ratio_line:
-                    ax.axhline(0, **self.config["ratio_line_styles"])
+                    centralize_axis(ax_ratio, which="y", ref_value=0, padding=ypad)
+                if draw_reference_line:
+                    ax_ratio.axhline(0, **self.styles["reference_line"])
                 ylabel = ylabel or "Difference"
-                
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
+        self.draw_axis_components(ax_ratio, xlabel=xlabel, ylabel=ylabel)
+        ax.set(xlabel=None)
+        ax.tick_params(axis="x", labelbottom=False)
         
     def reset_color_cycle(self) -> None:
         """
@@ -1111,13 +1206,15 @@ class AbstractPlot(AbstractObject):
         This method clears all legend-related information and should be called
         when starting a new plot or clearing the current one.
         """
-        self.reset_legend_data()        
+        self._color_index = 0
+        self.reset_legend_data()
 
     def reset(self) -> None:
         """Reset all plot data."""
         self.reset_metadata()
         self._points.clear()
         self._annotations.clear()
+        self._texts.clear()
 
     def finalize(self, ax: Axes) -> None:
         """
@@ -1130,6 +1227,7 @@ class AbstractPlot(AbstractObject):
         """
         self.draw_points(ax)
         self.draw_annotations(ax)
+        self.draw_texts(ax)
         
     def stretch_axis(
         self,

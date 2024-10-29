@@ -66,8 +66,9 @@ class ArrayDataSource(DataSource):
         variables = ROOT.RooArgSet()
         observable = self.get_observable()
         variables.add(observable)
-        weight_var = RooRealVar.create(self.weight_name, value=1).new()
-        variables.add(weight_var)
+        if self.weight_name:
+            weight_var = RooRealVar.create(self.weight_name, value=1).new()
+            variables.add(weight_var)
         name = name or self.get_default_dataset_name()
         title = title or name        
         dataset = RooDataSet.from_numpy(arrays, variables,

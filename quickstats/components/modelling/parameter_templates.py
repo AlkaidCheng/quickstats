@@ -90,6 +90,7 @@ template_maps = {
     'Bukin': template_Bukin,
     'RooBukinPdf': template_Bukin,
     'Exp': template_Exp,
+    'Exponential': template_Exp,
     'RooExponential': template_Exp,
     'RooGaussian': template_Gaussian,
     'Gaussian': template_Gaussian

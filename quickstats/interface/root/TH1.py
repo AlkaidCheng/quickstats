@@ -5,7 +5,7 @@ import array
 import numpy as np
 
 from quickstats import cached_import
-from quickstats.maths.statistics import (get_hist_mean, get_hist_mean_error,
+from quickstats.maths.histograms import (get_hist_mean, get_hist_mean_error,
                                          get_hist_std, get_cumul_hist, histogram,
                                          bin_edge_to_bin_center,
                                          bin_center_to_bin_edge)

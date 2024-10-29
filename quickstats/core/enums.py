@@ -185,6 +185,9 @@ class GeneralEnum(Enum):
             
         if isinstance(value, cls):
             return value
+
+        if isinstance(value, Enum):
+            cls.on_parse_exception(str(value))
             
         if isinstance(value, str):
             value_lower = value.strip().lower()

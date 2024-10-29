@@ -83,7 +83,8 @@ class TreeDataSource(DataSource):
         name = name or self.get_default_dataset_name()
         title = title or name
         observable = self.get_observable()
-        dataset = self.data.get_dataset(observable=observable, weight=self.weight_name,
+        dataset = self.data.get_dataset(observable=observable,
+                                        weight_name=self.weight_name,
                                         name=name, title=title)
         return dataset
 

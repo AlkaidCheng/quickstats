@@ -8,6 +8,7 @@ import pandas as pd
 from matplotlib.axes import Axes
 
 from quickstats.core import mappings as mp
+from .core import ErrorDisplayFormat
 from .colors import ColormapType
 from .multi_data_plot import MultiDataPlot
 from .stat_plot_config import StatPlotConfig
@@ -32,14 +33,14 @@ class General1DPlot(MultiDataPlot):
             'alpha': 0.3,
             'hatch': None,
             'linewidth': 1.0,
-        },
+        }
     }
 
     CONFIG: Dict[str, bool] = {
+        'error_format': 'fill',
         'isolate_error_legend': False,
         'inherit_color': True,
-        'error_on_top': True,
-        'draw_legend': True
+        'error_on_top': True
     }
 
     def __init__(
@@ -51,6 +52,7 @@ class General1DPlot(MultiDataPlot):
         styles_map: Optional[Dict[str, Union[PlotStyles, str]]] = None,
         analysis_label_options: Optional[Union[str, Dict[str, Any]]] = None,
         config: Optional[Dict[str, Any]] = None,
+        config_map: Optional[Dict[str, Dict[str, Any]]] = None,
     ) -> None:
         """
         Initialize General1DPlot.
@@ -79,6 +81,7 @@ class General1DPlot(MultiDataPlot):
             label_map=label_map,
             styles=styles,
             styles_map=styles_map,
+            config_map=config_map,
             analysis_label_options=analysis_label_options,
             config=config,
         )
@@ -109,89 +112,92 @@ class General1DPlot(MultiDataPlot):
                 self.stat_configs[target].extend(stat_configs)
             else:
                 self.stat_configs[target] = stat_configs
+        
+    def get_target_data(
+        self,
+        target: Optional[str],
+        xattrib: str,
+        yattrib: str,
+        yerrloattrib: Optional[str] = None,
+        yerrhiattrib: Optional[str] = None
+    ):
+        if target not in self.data_map:
+            raise ValueError(f'Target dataset does not exist: {target}')
+        data = self.data_map[target].reset_index()
+        x, y = data[xattrib].values, data[yattrib].values
+        indices = np.argsort(x)
+        x, y = x[indices], y[indices]
 
-    def draw_single_data(
+        if ((yerrloattrib and yerrloattrib in data) and 
+            (yerrhiattrib and yerrhiattrib in data)):
+            yerrlo = data[yerrloattrib].values[indices]
+            yerrhi = data[yerrhiattrib].values[indices]
+            yerr = (yerrlo, yerrhi)
+        else:
+            yerr = None
+        return x, y, yerr
+
+    def draw_single_target(
         self,
         ax: Axes,
-        data: pd.DataFrame,
+        target: Optional[str],
         xattrib: str,
         yattrib: str,
         yerrloattrib: Optional[str] = None,
         yerrhiattrib: Optional[str] = None,
-        styles: Optional[PlotStyles] = None,
-        stat_configs: Optional[StatConfigs] = None,
-        domain: Optional[str] = None,
-    ) -> None:
-        """
-        Draw single dataset with optional error bands and statistics.
-
-        Parameters
-        ----------
-        ax : matplotlib.axes.Axes
-            Axes to draw on
-        data : pd.DataFrame
-            Data to plot
-        xattrib : str
-            Column name for x values
-        yattrib : str
-            Column name for y values
-        yerrloattrib : Optional[str], default None
-            Column name for lower y errors
-        yerrhiattrib : Optional[str], default None
-            Column name for upper y errors
-        styles : Optional[PlotStyles], default None
-            Styles for this dataset
-        stat_configs : Optional[StatConfigs], default None
-            Statistical configurations
-        domain : Optional[str], default None
-            Domain name for this dataset
-        """
-        data = data.reset_index()
-        x = data[xattrib].values
-        y = data[yattrib].values
+        draw_stats: bool = True,
+    ):
         
-        indices = np.argsort(x)
-        x = x[indices]
-        y = y[indices]
-
+        x, y, yerr = self.get_target_data(
+            target,
+            xattrib=xattrib,
+            yattrib=yattrib,
+            yerrloattrib=yerrloattrib,
+            yerrhiattrib=yerrhiattrib,            
+        )
+            
         handles: Dict[str, Any] = {}
-        styles = mp.concat((self.styles, styles), copy=True)
-        styles = defaultdict(dict, styles)
+        styles = self.get_target_styles('plot', target)
+        styles['label'] = self.label_map.get(target) or target
+        # need to extract the first entry since we are drawing 1D data
+        handles[target], = ax.plot(x, y, **styles)
 
-        label = self.label_map.get(domain, domain)
-        plot_handle = ax.plot(x, y, label=label, **styles['plot'])
-        handles[domain] = plot_handle[0] if len(plot_handle) == 1 else plot_handle
+        if yerr is not None:
+            error_format = self.get_target_config('error_format', target)
+            error_format = ErrorDisplayFormat.parse(error_format)
+            error_styles = self.get_target_styles(error_format.artist, target)
 
-        if yerrloattrib and yerrhiattrib:
-            yerrlo = data[yerrloattrib].values[indices]
-            yerrhi = data[yerrhiattrib].values[indices]
-            
-            if self.config['inherit_color']:
-                styles['fill_between'].setdefault('color', handles[domain].get_color())
-                
-            zorder = handles[domain].get_zorder()
-            styles['fill_between'].setdefault('zorder', 
-                zorder + 0.1 if self.config['error_on_top'] else zorder - 0.1)
-            
-            error_domain = self.label_map.format(domain, 'error')
-            error_label = self.label_map.get(error_domain, error_domain)
-            error_handle = ax.fill_between(
-                x, yerrlo, yerrhi,
-                label=error_label,
-                **styles['fill_between']
-            )
-            
-            if not self.config['isolate_error_legend']:
-                handles[domain] = (handles[domain], error_handle)
+            inherit_color = self.get_target_config('inherit_color', target)
+            if inherit_color:
+                error_styles['color'].setdefault(handles[target].get_color())
+
+            error_target = self.label_map.format(target, 'error')
+            error_styles['label'] = self.label_map.get(error_target) or error_target
+
+            zorder = handles[target].get_zorder()
+            error_on_top = self.get_target_config('error_on_top', target)
+            error_styles['zorder'] = zorder + (0.1 if error_on_top else -0.1)
+
+            if error_format == ErrorDisplayFormat.ERRORBAR:
+                error_handle = ax.errorbar(x, y, yerr, **error_styles)
+            elif error_format == ErrorDisplayFormat.FILL:
+                error_handle = ax.fill_between(x, y - yerr[0], y + yerr[1], **error_styles)
             else:
-                handles[error_domain] = error_handle
+                raise RuntimeError(f'unsupported error format: {error_format.name}')
 
+            isolate_error_legend = self.get_target_config('isolate_error_legend', target)
+            if not isolate_error_legend:
+                handles[target] = (handles[target], error_handle)
+            else:
+                handles[error_target] = error_handle
+
+        stat_configs = self.stat_configs.get(target) if draw_stats else None
         if stat_configs:
             for i, stat_config in enumerate(stat_configs):
                 stat_config.set_data(y)
-                stat_handle = stat_config.apply(ax, handles[domain])
-                stat_domain = self.label_map.format(domain, f"stat_handle_{i}")
-                handles[stat_domain] = stat_handle
+                stat_handle = stat_config.apply(ax, handles[target])
+                stat_target = self.legend_data.format(target, f"stat_handle_{i}")
+                handles[stat_target] = stat_handle
 
         self.update_legend_handles(handles)
         self.legend_order.extend(handles.keys())
@@ -257,16 +263,14 @@ class General1DPlot(MultiDataPlot):
 
         targets = self.resolve_targets(targets)
         for target in targets:
-            self.draw_single_data(
+            self.draw_single_target(
                 ax,
-                self.data_map[target],
+                target=target,
                 xattrib=xattrib,
                 yattrib=yattrib,
                 yerrloattrib=yerrloattrib,
                 yerrhiattrib=yerrhiattrib,
-                styles=self.styles_map.get(target),
-                stat_configs=self.stat_configs.get(target) if draw_stats else None,
-                domain=target
+                draw_stats=draw_stats
             )
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)

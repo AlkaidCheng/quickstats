@@ -1,18 +1,21 @@
-from typing import Optional, Union, Dict, Tuple, List, Any, TypeVar
+from typing import Optional, Union, Dict, Tuple, List, Any, TypeVar, Sequence, Callable
 
 import numpy as np
 from numpy.typing import NDArray
 from matplotlib.artist import Artist
 from matplotlib.axes import Axes
 
-from quickstats.core import mappings as mp 
+from quickstats.core import mappings as mp
+from quickstats.utils.string_utils import get_field_names
 from quickstats.maths.numerics import get_subsequences
+from quickstats.maths.histograms import HistComparisonMode
 from quickstats.concepts import Histogram1D, StackedHistogram
-from .abstract_plot import AbstractPlot
+from .multi_data_plot import MultiDataPlot
 from .template import get_artist_colors, is_transparent_color, remake_handles
 from .core import PlotFormat, ErrorDisplayFormat
+from .colors import ColorType, ColormapType
 
-# Type aliases for better readability
+T = TypeVar('T')
 NumericArray = NDArray[np.float64]
 HistogramType = TypeVar('HistogramType', Histogram1D, StackedHistogram)
 ErrorType = Optional[Union[Tuple[NumericArray, NumericArray], NumericArray]]
@@ -86,12 +89,14 @@ def has_color_specification(styles: Dict[str, Any]) -> bool:
     """
     return bool(styles.keys() & {'color', 'facecolor', 'edgecolor', 'colors'})
 
-class HistogramPlot(AbstractPlot):
+class HistogramPlot(MultiDataPlot):
     """
     Enhanced histogram plotting class with support for various styles and error displays.
     """
 
-    COLOR_CYCLE = "atlas_hdbs"
+    DATA_TYPE: T = Histogram1D  
+
+    COLOR_CYCLE = "default"
 
     STYLES = {
         "hist": {
@@ -101,12 +106,12 @@ class HistogramPlot(AbstractPlot):
         },
         "errorbar": {
             "marker": "o",
-            "markersize": 10,
+            "markersize": 8,
             "linestyle": "none",
-            "linewidth": 0,
-            "elinewidth": 2,
-            "capsize": 0,
-            "capthick": 0,
+            "linewidth": 2,
+            "elinewidth": 1,
+            "capsize": 2,
+            "capthick": 1,
         },
         "fill_between": {
             "alpha": 0.5,
@@ -120,14 +125,234 @@ class HistogramPlot(AbstractPlot):
     }
 
     CONFIG = {
-        "show_xerr": False,
+        'plot_format': 'hist',
+        'error_format': 'shade',
+        'comparison_mode': 'ratio',        
+        'show_xerr': False,
         "error_on_top": True,
         "inherit_color": True,
-        "combine_stacked_error": False,
         "box_legend_handle": False,
+        "combine_stacked_error": False,
         "isolate_error_legend": False,
+        'comparison_object_id': 'comparison_{reference}_{target}',
+        'default_ylabel': {
+            'unnormalized': 'Events / {bin_width:.2g}{unit}',
+            'normalized': 'Fraction of Events / {bin_width:.2g}{unit}',
+        }
     }
 
+    def __init__(
+        self,
+        data_map: Union[T, Dict[str, T]],
+        color_cycle: Optional[ColormapType] = None,
+        label_map: Optional[Dict[str, str]] = None,
+        styles: Optional[Dict[str, Any]] = None,
+        styles_map: Optional[Dict[str, Union[Dict[str, Any], str]]] = None,
+        analysis_label_options: Optional[Union[str, Dict[str, Any]]] = None,
+        config: Optional[Dict[str, Any]] = None,
+        config_map: Optional[Dict[str, Dict[str, Any]]] = None,
+        figure_index: Optional[int] = None,
+        verbosity: Union[int, str] = 'INFO'
+    ):
+        self.histograms = {}
+        super().__init__(
+            data_map=data_map,
+            color_cycle=color_cycle,
+            label_map=label_map,
+            styles=styles,
+            styles_map=styles_map,
+            analysis_label_options=analysis_label_options,
+            config=config,
+            config_map=config_map,
+            figure_index=figure_index,
+            verbosity=verbosity,
+        )
+
+    def reset_metadata(self) -> None:
+        super().reset_metadata()
+        self.histograms = {}
+
+    def set_plot_format(self, plot_format: str) -> None:
+        """
+        Set the plot format.
+
+        Parameters
+        ----------
+        plot_format : str
+            The plot format to use
+        """
+        self.config['plot_format'] = PlotFormat.parse(plot_format)
+
+    def set_error_format(self, error_format: str) -> None:
+        """
+        Set the error format.
+
+        Parameters
+        ----------
+        error_format : str
+            The error format to use
+        """
+        self.config['error_format'] = ErrorDisplayFormat.parse(error_format)
+
+    def get_comparison_inputs(
+        self,
+        comparison_options: Dict[str, Any],
+    ) -> List[str]:
+        inputs = []
+        for options in comparison_options['components']:
+            for key in ['reference', 'target']:
+                if options[key] not in inputs:
+                    inputs.append(options[key])
+        return inputs
+
+    def get_histogram_data(
+        self,
+        target: Optional[str],
+        normalize: bool = True,
+        divide_bin_width: bool = False,
+        remove_errors: bool = False,
+        mask_condition: Optional[Union[Sequence[float], Callable]] = None,
+        **kwargs,
+    ) -> Histogram1D:
+        if target not in self.data_map:
+            raise RuntimeError(f'No input found for the target: {target}')
+        histogram = self.data_map[target].copy()
+        if normalize:
+            histogram.normalize(density=divide_bin_width, inplace=True)
+        if remove_errors:
+            histogram.remove_errors()
+        if mask_condition is not None:
+            histogram.mask(mask_condition)
+        return histogram
+
+    def get_comparison_data(
+        self,
+        reference: str,
+        target: str,
+        mode: Union[str, HistComparisonMode] = "ratio",
+        **kwargs,
+    ) -> Histogram1D:
+        for key in [reference, target]:
+            if key not in self.histograms:
+                raise ValueError(f'Histogram data not set: {key}')
+        reference_hist = self.histograms[reference]
+        target_hist = self.histograms[target]
+        if target_hist.binning != reference_hist.binning:
+            raise ValueError(f'Reference and target histograms have different binnings')
+        return target_hist.compare(reference_hist, mode=mode)
+
+    def resolve_plot_options(
+        self,
+        targets: List[Optional[str]]
+    ) -> Dict[str, Any]:
+        targets = self.resolve_targets(targets)
+        if not targets:
+            raise RuntimeError('No targets to draw')
+        self.reset_color_index()
+        plot_options = {}
+        for target in targets:
+            plot_format = PlotFormat.parse(
+                self.get_target_config('plot_format', target)
+            )
+            styles = self.get_target_styles(plot_format.artist, target, merge=False)
+            styles.setdefault('label', self.label_map.get(target) or target)
+            styles.setdefault('color', styles.get('color') or self.get_next_color())
+
+            error_format = ErrorDisplayFormat.parse(
+                self.get_target_config('error_format', target)
+            )
+            error_styles = self.get_target_styles(error_format.artist, target, merge=False)
+            isolate_error_legend = self.get_target_config('isolate_error_legend', target)
+            if isolate_error_legend:
+                error_target = self.label_map.format(target, 'error')
+                error_styles.setdefault('label', self.label_map.get(error_target) or error_target)
+            else:
+                error_styles.setdefault('label', styles['label'])
+            inherit_color = self.get_target_config('inherit_color', target)
+            if inherit_color:
+                error_styles.setdefault('color', styles['color'])
+            masked_styles = self.get_target_styles(
+                f'masked_{plot_format.artist}', target, merge=False
+            ) or None
+            if masked_styles:
+                masked_target = self.label_map.format(target, 'masked')
+                masked_target.setdefault('label', self.label_map.get(masked_target))
+            plot_options[target] = {
+                'plot_format': plot_format,
+                'error_format': error_format,
+                'styles': styles,
+                'error_styles': error_styles,
+                'masked_styles': masked_styles
+            }
+        return plot_options
+
+    def resolve_comparison_options(
+        self,
+        comparison_options: Optional[Dict[str, Any]] = None,
+        plot_options: Optional[Dict[str, Dict[str, Any]]] = None
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Resolve comparison options for the plot.
+
+        Parameters
+        ----------
+        comparison_options : Dict[str, Any]], optional
+            Comparison options dictionary
+        plot_options : Dict[str, Dict[str, Any]], optional
+            Plot options dictionary
+
+        Returns
+        -------
+        Optional[Dict[str, Any]]
+            Resolved comparison options, or None if not provided
+        """
+        if comparison_options is None:
+            return None
+        self.reset_color_index()
+        plot_options = plot_options or {}
+        comparison_options = mp.concat((comparison_options,), copy=True)
+    
+        comparison_mode = comparison_options.pop('mode', self.config['comparison_mode'])
+        comparison_options['mode'] = comparison_mode
+        plot_format = comparison_options.pop('plot_format', self.config['plot_format'])
+        error_format = comparison_options.pop('error_format', self.config['error_format'])
+        
+        components = comparison_options['components']
+        if not isinstance(components, list):
+            components = [components]
+            comparison_options['components'] = components
+
+        def get_target_color(target: str, style_type: str) -> Optional[str]:
+            if target in plot_options:
+                styles = plot_options[target][style_type]
+                return styles.get('color') or self.get_next_color()
+            return self.get_next_color()
+
+        inherit_color = self.config['inherit_color']
+        for component in components:
+            if 'target' not in component:
+                raise ValueError(f'Missing specification of "target" in comparison component')
+            if 'reference' not in component:
+                raise ValueError(f'Missing specification of "reference" in comparison component')
+            if component['target'] == component['reference']:
+                raise ValueError(f'"target" can not be same as "reference" in comparison component')
+            component.setdefault('mode', comparison_mode)
+            component.setdefault('plot_format', plot_format)
+            component.setdefault('error_format', error_format)
+            component.setdefault('styles', {})
+            component.setdefault('error_styles', {})
+            component['mode'] = HistComparisonMode.parse(component['mode'])
+            component['plot_format'] = PlotFormat.parse(component['plot_format'])
+            component['error_format'] = ErrorDisplayFormat.parse(component['error_format'])
+            if inherit_color:
+                # inherit color from target
+                reference = component['target']
+                for style_type in ['styles', 'error_styles']:
+                    styles = component[style_type]
+                    styles['color'] = styles.get('color') or get_target_color(reference, style_type)
+                
+        return comparison_options
+    
     def draw_hist(
         self,
         ax: Axes,
@@ -201,8 +426,9 @@ class HistogramPlot(AbstractPlot):
         ax: Axes,
         histogram: HistogramType,
         styles: Optional[Dict[str, Any]] = None,
+        masked_styles: Optional[Dict[str, Any]] = None,
         with_error: bool = True,
-    ) -> Artist:
+    ) -> Union[Artist, Tuple[Artist, Artist]]:
         """
         Draw error bars for histogram data.
 
@@ -238,12 +464,55 @@ class HistogramPlot(AbstractPlot):
             xerr = histogram.bin_widths / 2 if self.config['show_xerr'] else None
             yerr = histogram.bin_errors
 
+        with_marker = styles.get('marker', None) != 'none'
         if histogram.is_masked():
-            mask = ~histogram.bin_mask
-            x = x[mask]
-            y = y[mask]
-            xerr = apply_mask_to_error(xerr, mask)
-            yerr = apply_mask_to_error(yerr, mask)
+            if with_marker or (not masked_styles):
+                mask = ~histogram.bin_mask
+                x = x[mask]
+                y = y[mask]
+                xerr = apply_mask_to_error(xerr, mask)
+                yerr = apply_mask_to_error(yerr, mask)
+            else:
+                indices = np.arange(len(x))
+                unmasked_section_indices = get_subsequences(
+                    indices, ~histogram.bin_mask, min_length=2
+                )
+                
+                if not len(unmasked_section_indices):
+                    raise RuntimeError('Histogram is fully masked, nothing to draw')
+
+                unmasked_handles = []
+                for indices in unmasked_section_indices:
+                    mask = np.full(x.shape, False)
+                    mask[indices] = True
+                    x_i = x[mask]
+                    y_i = y[mask]
+                    xerr_i = apply_mask_to_error(xerr, mask)
+                    yerr_i = apply_mask_to_error(yerr, mask)
+                    handle_i = ax.errorbar(x_i, y_i, xerr=xerr_i, yerr=yerr_i, **styles)
+                    unmasked_handles.append(handle_i)
+                    
+                indices = np.arange(len(x))
+                masked_section_indices = get_subsequences(
+                    indices, histogram.bin_mask, min_length=2
+                )
+                masked_handles = []
+                masked_styles = mp.concat((styles, masked_styles), copy=True)
+                for indices in masked_section_indices:
+                    mask = np.full(x.shape, False)
+                    mask[indices] = True
+                    x_i = x[mask]
+                    y_i = histogram._bin_content_raw[mask]
+                    # Extend to edge
+                    x_i[0] = histogram.bin_edges[indices[0]]
+                    x_i[-1] = histogram.bin_edges[indices[-1] + 1]
+                    xerr_i = apply_mask_to_error(xerr, mask)
+                    yerr_i = apply_mask_to_error(yerr, mask)
+                    handle_i = ax.errorbar(x_i, y_i, xerr=xerr_i, yerr=yerr_i, **masked_styles)
+                    masked_handles.append(handle_i)
+                if masked_handles:
+                    return unmasked_handles[0], masked_handles[0]
+                return unmasked_handles[0]
 
         try:
             return ax.errorbar(x, y, xerr=xerr, yerr=yerr, **styles)
@@ -377,12 +646,13 @@ class HistogramPlot(AbstractPlot):
         self,
         ax: Axes,
         histogram: HistogramType,
-        plot_format: Union[PlotFormat, str] = 'errorbar',
-        error_format: Union[ErrorDisplayFormat, str] = 'errorbar',
+        plot_format: Union[PlotFormat, str] = 'hist',
+        error_format: Union[ErrorDisplayFormat, str] = 'shade',
         styles: Optional[Dict[str, Any]] = None,
         error_styles: Optional[Dict[str, Any]] = None,
+        masked_styles: Optional[Dict[str, Any]] = None,
         domain: str = 'main'
-    ) -> Dict[str, Union[Artist, Tuple[Artist, Artist]]]:
+    ) -> None:
         """
         Draw histogram data with specified plot and error formats.
 
@@ -393,20 +663,15 @@ class HistogramPlot(AbstractPlot):
         histogram : HistogramType
             Histogram data to plot
         plot_format : Union[PlotFormat, str], optional
-            Format for plotting histogram, by default 'errorbar'
+            Format for plotting histogram, by default 'hist'
         error_format : Union[ErrorDisplayFormat, str], optional
-            Format for plotting error, by default 'errorbar'
+            Format for plotting error, by default 'shade'
         styles : Optional[Dict[str, Any]], optional
             Style options for plot, by default None
         error_styles : Optional[Dict[str, Any]], optional
             Style options for error representation, by default None
         domain : str, optional
             Domain name for legend labels, by default 'main'
-
-        Returns
-        -------
-        Dict[str, Union[Artist, Tuple[Artist, Artist]]]
-            Handles for plot and error elements
 
         Raises
         ------
@@ -415,10 +680,13 @@ class HistogramPlot(AbstractPlot):
         """
         styles = styles or {}
         error_styles = error_styles or {}
+        if masked_styles is not None:
+            masked_styles.setdefault('label', self.label_map.get(f'{domain}.masked'))
         plot_format = PlotFormat.parse(plot_format)
         error_format = ErrorDisplayFormat.parse(error_format)
 
         plot_handles: List[Artist] = []
+        masked_handles: List[Artist] = []
         error_handles: List[Artist] = []
 
         try:
@@ -429,7 +697,8 @@ class HistogramPlot(AbstractPlot):
             def custom_draw(
                 histogram_current: HistogramType,
                 styles_current: Dict[str, Any],
-                error_styles_current: Dict[str, Any]
+                error_styles_current: Dict[str, Any],
+                masked_styles_current: Optional[Dict[str, Any]] = None,
             ) -> None:
                 if plot_format == PlotFormat.ERRORBAR:
                     with_error = error_format == ErrorDisplayFormat.ERRORBAR
@@ -437,8 +706,13 @@ class HistogramPlot(AbstractPlot):
                         ax,
                         histogram_current,
                         styles=styles_current,
-                        with_error=with_error
+                        masked_styles=masked_styles_current,
+                        with_error=with_error,
                     )
+                    # NB: to fix check for masked handle
+                    if len(handle) == 2:
+                        masked_handles.append(handle[1])
+                        handle = handle[0]
                     plot_handles.append(handle)
 
                 # inherit colors from plot handle
@@ -505,7 +779,13 @@ class HistogramPlot(AbstractPlot):
                     (error_styles, {'color': error_color, 'label': error_label}),
                     copy=True
                 )
-                custom_draw(histogram, styles, error_styles)
+                if masked_styles is not None:
+                    masked_label = self.label_map.get(f'{domain}.masked', domain)
+                    masked_styles = mp.concat(
+                        (masked_styles, {'label': masked_label}),
+                        copy=True
+                    )
+                custom_draw(histogram, styles, error_styles, masked_styles)
             elif isinstance(histogram, StackedHistogram):
                 def make_list(option: Any) -> List[Any]:
                     if option is None:
@@ -522,6 +802,10 @@ class HistogramPlot(AbstractPlot):
                 labels = make_list(styles.get('label', None))
                 error_colors = make_list(error_styles.get('color', None))
                 error_labels = make_list(error_styles.get('label', None))
+                if masked_styles is not None:
+                    masked_labels = make_list(masked_styles.get('label', None))
+                else:
+                    masked_labels = [None] * histogram.count
 
                 for i, (_, histogram_i) in enumerate(histogram.offset_histograms):
                     styles_i = mp.concat(
@@ -532,7 +816,12 @@ class HistogramPlot(AbstractPlot):
                         (error_styles, {'color': error_colors[i], 'label': error_labels[i]}),
                         copy=True
                     )
-                    custom_draw(histogram_i, styles_i, error_styles_i)
+                    if masked_styles is not None:
+                        masked_styles_i = mp.concat(
+                            (masked_styles, {'label': masked_labels[i]}),
+                            copy=True
+                        )
+                    custom_draw(histogram_i, styles_i, error_styles_i, masked_styles_i)
 
             handles = {}
             # there should be one-to-one correspondence between plot handle and error handle
@@ -580,13 +869,254 @@ class HistogramPlot(AbstractPlot):
                                 else (error_handle, plot_handle)
                             )
 
+            if len(masked_handles) > 0:
+                handles[f'{domain}.masked'] = masked_handles[0]
+
             if not self.config['box_legend_handle']:
                 handles = {
                     key: remake_handles([handle], polygon_to_line=True, fill_border=False)[0]
                     for key, handle in handles.items()
                 }
-
-            return handles
+            self.histograms[domain] = histogram
+            self.update_legend_handles(handles)
 
         except Exception as e:
             raise ValueError(f"Failed to draw histogram data: {str(e)}") from e
+
+    def draw_comparison_data(
+        self,
+        ax: Axes,
+        reference : str,
+        target: str,
+        mode: Union[HistComparisonMode, str] = 'ratio',
+        plot_format: Union[PlotFormat, str] = 'hist',
+        error_format: Union[ErrorDisplayFormat, str] = 'shade',
+        styles: Optional[Dict[str, Any]] = None,
+        error_styles: Optional[Dict[str, Any]] = None,
+        **kwargs
+    ) -> None:
+        """
+        Draw comparison data on the plot.
+
+        Parameters
+        ----------
+        ax : matplotlib.axes.Axes
+            The axis on which to draw the comparison data.
+        reference : str
+            The reference histogram key.
+        target : str
+            The target histogram key.
+        mode : Union[HistComparisonMode, str], optional
+            Comparison mode, by default "ratio".
+        plot_format : Union[PlotFormat, str], optional
+            Format for plotting the histogram, by default 'errorbar'.
+        error_format : Union[ErrorDisplayFormat, str], optional
+            Format for plotting the error, by default 'errorbar'.
+        styles : Dict, optional
+            Styling options for the plot, by default None.
+        error_styles : Dict, optional
+            Styling options for the error representation, by default None.
+
+        Raises
+        ------
+        ValueError
+            If the histogram data for the reference or target is not set.
+        """
+
+        histogram = self.get_comparison_data(
+            reference=reference,
+            target=target,
+            mode=mode
+        )
+
+        domain = self.config['comparison_object_id'].format(reference=reference,
+                                                            target=target)
+        self.histograms[domain] = histogram
+        
+        self.draw_histogram_data(
+            ax=ax,
+            histogram=histogram,
+            plot_format=plot_format,
+            error_format=error_format,
+            styles=styles,
+            error_styles=error_styles,
+            domain=domain,
+        )
+        
+        if histogram.has_errors():
+            ylim = (
+                np.nanmin(histogram.rel_bin_errlo),
+                np.nanmax(histogram.rel_bin_errhi)
+            )
+        else:
+            y = histogram.bin_content
+            ylim = (np.nanmin(y), np.nanmax(y))
+            
+        self.stretch_axis(ax, ylim=ylim)
+
+    def resolve_xlabel(
+        self,
+        xlabel: Optional[str] = None,
+        unit: Optional[str] = None
+    ):
+        if (xlabel is None) or (unit is None):
+            return xlabel
+        return f'{xlabel} [{unit}]'
+
+    def resolve_ylabel(
+        self,
+        ylabel: Optional[str] = None,
+        unit: Optional[str] = None,
+        normalize: bool = False,
+        divide_bin_width: bool = False,
+        reference: Optional[str] = None,
+    ) -> str:
+        """Resolves the y-axis label based on provided parameters and histogram configuration.
+        
+        Args:
+            ylabel: Custom y-axis label that takes precedence if provided
+            unit: Unit of measurement (optional)
+            normalize: Whether the histogram is normalized
+            divide_bin_width: Whether the histogram is divided by bin width
+            reference: Name of reference histogram to consider the binning
+            
+        Returns:
+            Formatted y-axis label string
+            
+        Raises:
+            ValueError: If histograms aren't initialized when needed
+            PlottingError: If reference histograms can't be accessed
+            RuntimeError: If histograms have different binnings
+        """
+        ylabel = ylabel or self.config['default_ylabel'].get(
+            'normalized' if normalize else 'unnormalized', ''
+        )
+        field_names = get_field_names(ylabel)
+        if (not field_names) or (('unit' not in field_names) and ('bin_width' not in field_names)):
+            return ylabel
+
+        unit = unit or ''
+        if 'bin_width' not in field_names:
+            return ylabel.format(unit=unit)
+            
+        if divide_bin_width:
+            return ylabel.format(unit=unit, bin_width='' if unit else '1')
+    
+        if not self.histograms:
+            raise ValueError('Failed to deduce bin width for ylabel: histograms not initialized')
+    
+        try:
+            histograms = (
+                [self.histograms[reference]]
+                if reference
+                else list(self.histograms.values())
+            )
+        except Exception as e:
+            raise PlottingError(f"Failed to get reference histogram: {str(e)}") from e
+    
+        if not all(h.uniform_binning for h in histograms):
+            return ylabel.format(unit=unit, bin_width='bin')
+    
+        first_hist = histograms[0]
+        if all(first_hist.binning == h.binning for h in histograms[1:]):
+            return ylabel.format(unit=unit, bin_width=first_hist.bin_widths[0])
+
+        self.stdout.warning(
+            'Attempting to deduce bin width for ylabel but the '
+            'plotted histograms have different binnings. Please '
+            'use the "primary_target" option to set the target '
+            'histogram used for binning inference.'
+        )
+        return None
+        
+    def draw(
+        self,
+        targets: Optional[List[str]] = None,
+        xlabel: Optional[str] = None,
+        ylabel: Optional[str] = None,
+        unit: Optional[str] = None,
+        divide_bin_width: bool = False,
+        normalize: bool = False,
+        show_error: bool = True,
+        xmin: Optional[float] = None,
+        xmax: Optional[float] = None,
+        ymin: Optional[float] = None,
+        ymax: Optional[float] = None,
+        ypad: float = 0.3,
+        logy: bool = False,
+        mask_condition: Optional[Union[Sequence[float], Callable]] = None,
+        comparison_options: Optional[Dict[str, Any]] = None,
+        legend_order: Optional[List[str]] = None,
+        primary_target: Optional[List[str]] = None,
+    ) -> Union[Axes, Tuple[Axes, Axes]]:
+        
+        self.reset_metadata()
+
+        plot_options = self.resolve_plot_options(targets)
+        comparison_options = self.resolve_comparison_options(comparison_options, plot_options)
+        
+        if comparison_options is not None:
+            ax, ax_ratio = self.draw_frame(ratio=True, logy=logy)
+        else:
+            ax = self.draw_frame(ratio=False, logy=logy)
+
+        hist_options = {
+            'normalize': normalize,
+            'divide_bin_width': divide_bin_width,
+            'remove_errors': not show_error,
+            'mask_condition': mask_condition
+        }
+        for target, options in plot_options.items():
+            histogram = self.get_histogram_data(
+                target=target,
+                **hist_options
+            )
+            self.draw_histogram_data(
+                ax, 
+                histogram=histogram,
+                domain=target,
+                **options
+            )
+
+        xlabel = self.resolve_xlabel(
+            xlabel=xlabel,
+            unit=unit
+        )
+        ylabel = self.resolve_ylabel(
+            ylabel=ylabel,
+            unit=unit,
+            normalize=normalize,
+            divide_bin_width=divide_bin_width,
+            reference=primary_target
+        )
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)        
+        self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
+        self.finalize(ax)
+
+        if legend_order is not None:
+            self.legend_order = list(legend_order)
+        else:
+            self.legend_order = self.get_labelled_legend_domains()
+            
+        if self.config['draw_legend']:
+            self.draw_legend(ax)
+
+        if comparison_options is not None:
+            inputs = self.get_comparison_inputs(comparison_options)
+            for target in inputs:
+                if target not in self.histograms:
+                    self.histograms[target] = self.get_histogram_data(
+                        target=target,
+                        **hist_options
+                    )
+            components = comparison_options.pop('components')
+            for options in components:
+                self.draw_comparison_data(
+                    ax_ratio,
+                    **options
+                )
+        
+            self.decorate_comparison_axis(ax, ax_ratio, **comparison_options)
+            return ax, ax_ratio
+
+        return ax

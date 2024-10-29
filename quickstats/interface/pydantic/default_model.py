@@ -84,7 +84,8 @@ class DefaultModel(BaseModel):
         return help_text
 
     @classmethod
-linebreak        """
+    def help(cls, linebreak: int = 100):
+        """
         Prints out the help message for the class.
         """
         print(cls.generate_help_text(linebreak=linebreak))

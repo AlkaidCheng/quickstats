@@ -31,10 +31,12 @@ class DataSourceType(CaseInsensitiveStrEnum):
     DATA_SOURCE_ASCII = "ascii"
     DATA_SOURCE_HISTOGRAM = "histogram"
     DATA_SOURCE_NTUPLE = "root"
+    DATA_SOURCE_ARRAY = "array"
 DATA_SOURCE_COUNTING = DataSourceType.DATA_SOURCE_COUNTING.value
 DATA_SOURCE_ASCII = DataSourceType.DATA_SOURCE_ASCII.value
 DATA_SOURCE_HISTOGRAM = DataSourceType.DATA_SOURCE_HISTOGRAM.value
 DATA_SOURCE_NTUPLE = DataSourceType.DATA_SOURCE_NTUPLE.value
+DATA_SOURCE_ARRAY = DataSourceType.DATA_SOURCE_ARRAY.value
 
 # pdfs
 class PDFType(CaseInsensitiveStrEnum):

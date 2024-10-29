@@ -30,6 +30,7 @@ from .bidirectional_bar_chart import BidirectionalBarChart
 from .two_panel_1D_plot import TwoPanel1DPlot
 from .tomography_plot import TomographyPlot
 from .bumphunt_1D_plot import BumpHunt1DPlot
+from .data_modeling_plot import DataModelingPlot
 
 # Reference from https://github.com/beojan/atlas-mpl
 reload_styles()

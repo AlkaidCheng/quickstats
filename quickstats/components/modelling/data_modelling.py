@@ -8,12 +8,14 @@ import uuid
 import numpy as np
 
 from quickstats import semistaticmethod, timer, cached_import
+from quickstats.core import mappings as mp
 from quickstats.concepts import Binning
 from quickstats.components import ROOTObject
 from quickstats.components.modelling import PdfFitTool
 from quickstats.interface.root import RooDataSet, RooRealVar
 from quickstats.utils.py_utils import get_argnames
-from quickstats.utils.common_utils import combine_dict, execute_multi_tasks, in_notebook
+from quickstats.utils.common_utils import combine_dict, execute_multi_tasks
+from quickstats.utils.roofit_utils import dataset_to_histogram, pdf_to_histogram
 from .data_source import DataSource
 from .parameter_templates import get_param_templates
 
@@ -36,29 +38,30 @@ class DataModelling(ROOTObject):
         'bin_range': None,
         'nbins_data': None,
         'nbins_pdf': 1000,
-        'bin_error': True,
         'show_comparison': True,
         'show_params': True,
         'show_stats': True,
-        'show_error': True,        
+        'show_fit_error': True,
+        'show_bin_error': True,
         'value_fmt': "{:.2f}",
         'stats_list': ["chi2/ndf"],
-        'comparison_options':{
-            "styles": {
-              "color": "k"  
-            },            
-            "mode": "difference",
-            "label": "Fit - MC"            
+        'init_options': {
+            'label_map': {
+                'data' : "MC",
+                'pdf'  : "Fit"
+            }
         },
-        'draw_options':{},
-        'styles': None,
-        'xlabel': None,
-        'ylabel': "Events / ({bin_width:.2f})",
-        'annotations': None,
-        'label_map': {
-            'data' : "MC",
-            'pdf'  : "Fit"
-        }
+        'draw_options': {
+            'comparison_options':{
+                "mode": "difference",
+                "ylabel": "MC - Fit",
+            }
+        },
+        'summary_text_option': {
+            'x': 0.05,
+            'y': 0.9
+        },
+        'extra_text_option': None,
     }
 
     # pdf class defined in macros
@@ -70,6 +73,7 @@ class DataModelling(ROOTObject):
         'DSCB'                : 'RooTwoSidedCBShape',
         'ExpGaussExp'         : 'RooExpGaussExpShape',
         'Exp'                 : 'RooExponential',
+        'Exponential'         : 'RooExponential',
         'Bukin'               : 'RooBukinPdf',
         'Gaussian'            : 'RooGaussian',
         'Gaus'                : 'RooGaussian'
@@ -117,13 +121,10 @@ class DataModelling(ROOTObject):
             observable: str
                 Name of observable.
         """
-        self._fit_options  = combine_dict(self._DEFAULT_FIT_OPTION_)
-        self._plot_options = combine_dict(self._DEFAULT_PLOT_OPTION_)
-        fit_options = combine_dict(fit_options)
-        fit_options['fit_range'] = fit_range
-        fit_options['nbins'] = nbins
-        self.update_fit_options(fit_options)
-        self.update_plot_options(plot_options)
+        self._fit_options  = mp.concat((self._DEFAULT_FIT_OPTION_, fit_options), copy=True)
+        self._fit_options['fit_range'] = fit_range
+        self._fit_options['nbins'] = nbins
+        self._plot_options = mp.concat((self._DEFAULT_PLOT_OPTION_, plot_options), copy=True)
         self.set_param_templates(param_templates)
         self.set_functional_form(functional_form)
         self.set_names(observable_name, weight_name)
@@ -137,13 +138,7 @@ class DataModelling(ROOTObject):
     def set_names(self, observable_name: str = 'observable',
                   weight_name: str = 'weight') -> None:
         self.observable_name = observable_name
-        self.weight_name = weight_name
-        
-    def update_fit_options(self, options:Optional[Dict]=None):
-        self._fit_options = combine_dict(self._fit_options, options)
-        
-    def update_plot_options(self, options:Optional[Dict]=None):
-        self._plot_options = combine_dict(self._plot_options, options)        
+        self.weight_name = weight_name        
         
     def set_param_templates(self, param_templates:Callable):
         self._param_templates = param_templates
@@ -317,7 +312,7 @@ class DataModelling(ROOTObject):
     def get_summary_text(self, value_fmt:str="{:.2f}",
                          show_params:bool=True,
                          show_stats:bool=True,
-                         show_error:bool=True,
+                         show_fit_error:bool=True,
                          stats_list:Optional[List[str]]=None):
         if not self.result:
             raise RuntimeError('No fit results found. Did you perform a fit?')        
@@ -326,7 +321,7 @@ class DataModelling(ROOTObject):
             param_data = self.get_postfit_parameters(detailed=True)
             for name, data in param_data.items():
                 value = value_fmt.format(data["value"])
-                if show_error:
+                if show_fit_error:
                     error = value_fmt.format(data["error"])
                     summary_text += f"{name} = {value} $\\pm$ {error}\n"
                 else:
@@ -349,6 +344,7 @@ class DataModelling(ROOTObject):
                     saveas: Optional[str] = None):
         if not self.result:
             raise RuntimeError("No results to plot")
+        from quickstats.plots import DataModelingPlot
         data_source = self.create_data_source(data, weights=weights)
         dataset = data_source.as_dataset()
         observable = data_source.get_observable()
@@ -357,70 +353,80 @@ class DataModelling(ROOTObject):
         pdf = self.create_model_pdf(observable, *parameters.values(),
                                     param_data=param_data)
         plot_options = self.plot_options
-        init_kwargs = {
-            "bin_range"   : plot_options["bin_range"],
-            "nbins_data" : plot_options["nbins_data"],
-            "nbins_pdf"  : plot_options["nbins_pdf"],
-            "bin_error"   : plot_options["bin_error"],
-            "label_map"   : plot_options["label_map"],
-            "color_cycle" : plot_options.get("color_cycle", None),
-            "styles"      : plot_options.get("styles", None),
-            "analysis_label_options" : plot_options.get("analysis_label_options", None),
-            "config"      : plot_options.get("config", None)
+        data_hist = dataset_to_histogram(
+            dataset,
+            nbins=plot_options['nbins_data'],
+            bin_range=plot_options['bin_range'],
+            evaluate_error=plot_options['show_bin_error'],
+        )
+        pdf_hist = pdf_to_histogram(
+            pdf,
+            observable,
+            nbins=plot_options['nbins_pdf'],
+            bin_range=plot_options['bin_range'],
+        )
+        pdf_hist_data_binning = pdf_to_histogram(
+            pdf,
+            observable,
+            nbins=plot_options['nbins_data'],
+            bin_range=plot_options['bin_range'],
+        )
+        pdf_hist.reweight(data_hist, inplace=True)
+        pdf_hist_data_binning.reweight(data_hist, inplace=True)
+        dfs = {
+            'data': data_hist,
+            'pdf': pdf_hist,
+            'pdf_data_binning': pdf_hist_data_binning
+            
         }
-        from quickstats.plots import PdfDistributionPlot
-        plotter = PdfDistributionPlot.from_roofit_data(dataset, pdf, observable, **init_kwargs)
-        
+        plotter = DataModelingPlot(
+            data_map=dfs,
+            analytic_model=True,
+            **plot_options['init_options']
+        )
 
-        kwargs = {
-            "value_fmt"   : plot_options["value_fmt"],
+        summary_kwargs = {
+            "value_fmt" : plot_options["value_fmt"],
             "show_params" : plot_options['show_params'],
-            "show_stats"  : plot_options["show_stats"],
-            "show_error"  : plot_options["show_error"],
-            "stats_list"  : plot_options["stats_list"]
+            "show_stats" : plot_options["show_stats"],
+            "show_fit_error" : plot_options["show_fit_error"],
+            "stats_list" : plot_options["stats_list"]
         }
-        annotation_text = self.get_summary_text(**kwargs)
-        if annotation_text:
-            plotter.add_annotation(annotation_text)
+        summary_text = self.get_summary_text(**summary_kwargs)
+        if summary_text:
+            options = plot_options.get('summary_text_option', {})
+            plotter.add_text(summary_text, **options)
         
-        annotations = plot_options.get("annotations", None)
-        if annotations is not None:
-            if isinstance(annotations, dict):
-                plotter.add_annotation(**annotations)
-            elif isinstance(annotations, list):
-                for annotation in annotations:
-                    plotter.add_annotation(**annotation)
+        extra_text_option = plot_options.get("extra_text_option", None)
+        if extra_text_option is not None:
+            if isinstance(extra_text_option, dict):
+                plotter.add_text(**extra_text_option)
+            elif isinstance(extra_text_option, list):
+                for options in extra_text_option:
+                    plotter.add_text(**options)
             else:
-                raise ValueError('invalid format for the fit option "annotations"')
-        
-        xlabel, ylabel = plot_options["xlabel"], plot_options["ylabel"]
-        if (xlabel is None):
-            xlabel = observable.GetName()
-        # deduce bin width from data
-        if (ylabel is not None) and "bin_width" in ylabel:
-            binning = Binning(bins=plotter.collective_data['data']['x'])
-            if not binning.is_uniform():
-                raise RuntimeError("Can not deduce bin width: non-uniform binnings detected")
-            ylabel = ylabel.format(bin_width=binning.bin_widths[0])            
-        
-        if plot_options["show_comparison"]:
-            comparison_options = {
-                "reference": "data",
-                "target": "pdf_data_binning"
-            }
-            comparison_options = combine_dict(comparison_options,
-                                              plot_options["comparison_options"])
+                raise ValueError('invalid format for the plot option "extra_text_option"')
+                
+        draw_options = mp.concat((plot_options.get('draw_options'),), copy=True)
+        draw_options.setdefault('xlabel', observable.GetName())
+        draw_options['primary_target'] = 'data'
+        if plot_options['show_comparison']:
+            comparison_options = mp.concat((draw_options.get('comparison_options'),), copy=True)
+            comparison_options['components'] = [
+                {
+                    "reference": "pdf_data_binning",
+                    "target": "data",
+                }
+            ]
         else:
             comparison_options = None
-            
-        draw_options = plot_options.get("draw_options", {})
+        draw_options['comparison_options'] = comparison_options
 
-        ax = plotter.draw(xlabel=xlabel, ylabel=ylabel, targets=["data", "pdf"],
-                          comparison_options=comparison_options, **draw_options)
-        
-        import matplotlib.pyplot as plt
+        axes = plotter.draw(
+            data_targets=['data'],
+            model_targets=['pdf'],
+            **draw_options
+        )
         if saveas is not None:
-            plt.savefig(saveas, bbox_inches="tight")
-        if in_notebook():
-            plt.show()
-        return ax
+            plotter.figure.savefig(saveas, bbox_inches="tight")
+        return axes

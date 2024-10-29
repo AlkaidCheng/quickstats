@@ -564,7 +564,7 @@ class Histogram1D:
             return self._scale(1.0 / other)
 
         self._validate_other(other)
-        bin_content = safe_div(self._bin_content, other._bin_content, False)
+        bin_content = safe_div(self._bin_content, other._bin_content, True)
 
         # Force float type for division results
         bin_content = bin_content.astype(float)
@@ -1117,6 +1117,16 @@ class Histogram1D:
             return self._ioperate("div", norm_factor)
         return self._operate("div", norm_factor)
 
+    def reweight(
+        self,
+        other: Histogram1D,
+        inplace: bool = False,
+    ):
+        if not isinstance(other, Histogram1D):
+            raise ValueError('Operation only allowed between Histogram1D objects')
+        scale_factor = other.integral() / self.integral()
+        return self.scale(scale_factor, inplace=inplace)        
+
     def compare(
         self,
         reference: Histogram1D,
@@ -1152,3 +1162,7 @@ class Histogram1D:
             return self - reference
             
         raise ValueError(f"Unknown comparison mode: {mode}")
+
+    def remove_errors(self) -> None:
+        self._bin_errors = None
+        self._biin_errors_raw = None

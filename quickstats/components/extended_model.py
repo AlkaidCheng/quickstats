@@ -20,7 +20,7 @@ from quickstats.parsers import RooParamSetupParser
 from quickstats.utils.root_utils import load_macro, close_read_cache
 from quickstats.utils.common_utils import str_list_filter, combine_dict, filter_by_wildcards, in_notebook
 from quickstats.utils import roofit_utils
-from quickstats.utils.string_utils import split_str, get_field_names
+from quickstats.utils.string_utils import split_str, get_field_names, partial_format
 from quickstats.interface.cppyy import is_null_ptr
 from quickstats.interface.root import TH1, RooDataSet, RooArgSet, RooMsgService, RooAbsPdf, RooAbsArg
 from quickstats.interface.root import roofit_extension as rf_ext
@@ -1694,7 +1694,7 @@ class ExtendedModel(AbstractObject):
                 obs_name = next(iter(observables))
             xlabel = discriminant or obs_name or 'Observable'
             category_label = category_label_map.get(category, category)
-            draw_options_i.setdefault('xlabel', xlabel.format(category=category_label))
+            draw_options_i.setdefault('xlabel', partial_format(xlabel, category=category_label))
             
             pdf_targets_i = [
                 target for target in histograms.keys() if target in pdf_targets

@@ -25,7 +25,7 @@ _counter = Counter()
 class BaseElement(BaseModel):
     
     model_config = ConfigDict(populate_by_name=True, use_enum_values=True, validate_default=True,
-                              alias_generator=to_pascal)
+                              alias_generator=to_pascal, arbitrary_types_allowed=True)
 
     _translated : bool = False
     _compiled : bool = False

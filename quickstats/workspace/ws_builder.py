@@ -16,6 +16,7 @@ from quickstats.workspace.settings import (
     DATA_SOURCE_ASCII,
     DATA_SOURCE_HISTOGRAM,
     DATA_SOURCE_NTUPLE,
+    DATA_SOURCE_ARRAY,
     CATEGORY_KEYWORD,
     COUNTING_MODEL,
     USERDEF_MODEL,
@@ -57,7 +58,8 @@ from quickstats.workspace.elements import (
     CountingData,
     ASCIIData,
     HistogramData,
-    NTupleData
+    NTupleData,
+    ArrayData
 )
 from .ws_base import WSBase
 from .xml_ws_reader import XMLWSReader
@@ -709,6 +711,8 @@ class WSBuilder(WSBase):
             dataset = self._build_histogram_dataset(data, ws)
         elif data.type == DATA_SOURCE_NTUPLE:
             dataset = self._build_ntuple_dataset(data, ws)
+        elif data.type == DATA_SOURCE_ARRAY:
+            dataset = self._build_array_dataset(data, ws)            
         else:
             raise RuntimeError(f'Failed to build dataset. Unknown data type: {data.type}')
         data_scale = data.combined_scale_factor
@@ -810,6 +814,32 @@ class WSBuilder(WSBase):
                                           apply_ghost=data.inject_ghost,
                                           blind_condition=blind_condition,
                                           name=data.default_dataset_name)
+        return dataset
+
+    def _build_array_dataset(self, data: ArrayData,
+                             ws: "ROOT.RooWorkspace") -> "ROOT.RooDataSet":
+        if not isinstance(data, ArrayData):
+            raise ValueError(f'Not an array data specification: \n{data}')
+        category = data.get_category()
+        observable = self._get_category_observable(category, ws)
+        workspace = category.get_workspace()
+        if workspace.blind and data.blind_range:
+            blind_condition = data.blind_range
+        else:
+            blind_condition = None
+        obs_name = observable.GetName()
+        array_data = {}
+        array_data[obs_name] = data.x
+        array_data['weight'] = data.y or np.ones_like(data.x)
+        ROOT = cached_import('ROOT')
+        variables = ROOT.RooArgSet(observable)
+        dataset = RooDataSet.from_numpy(data=array_data,
+                                        variables=variables
+                                        observable=observable,
+                                        weight_name=weight_name,
+                                        apply_ghost=data.inject_ghost,
+                                        blind_condition=blind_condition,
+                                        name=data.default_dataset_name)
         return dataset
 
     def _build_category_binned_dataset(self, category: Category,

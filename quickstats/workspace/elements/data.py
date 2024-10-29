@@ -1,6 +1,6 @@
 from typing import Optional, Literal, Tuple
 
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 
 from quickstats.core.typing import Scalar
 from quickstats.workspace.settings import (
@@ -8,6 +8,7 @@ from quickstats.workspace.settings import (
     DATA_SOURCE_ASCII,
     DATA_SOURCE_HISTOGRAM,
     DATA_SOURCE_NTUPLE,
+    DATA_SOURCE_ARRAY,
     OBS_DATASET_NAME
 )
 from quickstats.workspace.translation import get_object_name_type
@@ -25,6 +26,12 @@ DESCRIPTIONS = {
     'counting': {
         'num_data': 'Number of data.'
     },
+    'x': {
+        'values': 'Data values.'
+    },
+    'y': {
+        'values': 'Weight values.'
+    },    
     'ascii': {
         'filename': 'Path to the input text file.',
         'has_weight': 'Whether the data is weighted.',
@@ -44,8 +51,11 @@ DESCRIPTIONS = {
 
 class BaseData(BaseElement):
 
-    type: Literal[DATA_SOURCE_COUNTING, DATA_SOURCE_ASCII,
-                  DATA_SOURCE_HISTOGRAM, DATA_SOURCE_NTUPLE] = Field(alias='Type', description=DESCRIPTIONS['type'])
+    type: Literal[
+    DATA_SOURCE_COUNTING, DATA_SOURCE_ASCII,
+    DATA_SOURCE_HISTOGRAM, DATA_SOURCE_NTUPLE,
+    DATA_SOURCE_ARRAY
+    ] = Field(alias='Type', description=DESCRIPTIONS['type'])
     observable: str = Field(alias='Observable', description=DESCRIPTIONS['observable'])
     inject_ghost: bool = Field(default=False, alias='InjectGhost', description=DESCRIPTIONS['inject_ghost'])
     scale_data: Scalar = Field(default=1., alias='ScaleData', description=DESCRIPTIONS['scale_data'])
@@ -136,4 +146,30 @@ class NTupleData(BaseData):
             raise RuntimeError(f'NTuple data (observable = {observable_name}, '
                                f'filename = {self.filename}, treename = {self.treename}, '
                                f'varname = {self.varname}) not attached to a category.')
+        return super().compile()
+
+class ArrayData(BaseData):
+    
+    type: Literal[DATA_SOURCE_ARRAY] = Field(alias='Type', description=DESCRIPTIONS['type'])
+    x: np.ndarray = Field(alias='X', description=DESCRIPTIONS['array']['x'])
+    y: Optional[np.ndarray] = Field(
+        default=None, 
+        alias='Y', 
+        description=DESCRIPTIONS['array']['y']
+    )
+
+    @field_validator('x', 'y', mode='before')
+    @classmethod
+    def validate_data(cls, v: Any, info: ValidationInfo) -> Optional[np.ndarray]:
+        if v is None:
+            if info.field_name == 'x':
+                raise ValueError("x cannot be None")            
+            return None
+        return np.asarray(v)
+        
+    def compile(self) -> "Self":
+        if not self.attached:
+            observable_name, _ = get_object_name_type(self.observable)
+            raise RuntimeError(f'Array data (observable = {observable_name}) '
+                               f'not attached to a category.')
         return super().compile()

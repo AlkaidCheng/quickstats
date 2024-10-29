@@ -324,12 +324,12 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         styles = mp.concat((self.styles.get('bestfit'), styles), copy=True)
         bestfit_x, bestfit_y, bestfit_z = self.get_bestfit(x, y, z)
         
-        bestfit_label_fmt = self.get_domain_label('bestfit', domain=domain, fallback=True)
+        bestfit_label_fmt = self.get_target_label('bestfit', domain)
         if bestfit_label_fmt:
             bestfit_label = bestfit_label_fmt.format(x=bestfit_x, y=bestfit_y)
             styles['label'] = remove_neg_zero(bestfit_label)
             
-        handle = ax.plot(bestfit_x, bestfit_y, **styles)
+        handle, = ax.plot(bestfit_x, bestfit_y, **styles)
         self.update_legend_handles({'bestfit': handle}, domain=domain)
     
     def draw_nan_shapes(
@@ -344,7 +344,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             return
             
         styles = mp.concat((self.styles.get('polygon'), styles), copy=True)
-        self.get_domain_label('nan_shape', domain=domain, fallback=True)
+        self.get_target_label('nan_shape', target)
         styles['label'] = label
             
         handle = None

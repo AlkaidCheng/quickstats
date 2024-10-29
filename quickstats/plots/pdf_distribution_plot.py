@@ -4,17 +4,12 @@ import numbers
 from cycler import cycler
 import numpy as np
 
-from quickstats.plots.color_schemes import QUICKSTATS_PALETTES
-
-from quickstats.plots import AbstractPlot
-from quickstats.plots.template import suggest_markersize, centralize_axis, create_transform
 from quickstats.utils.common_utils import combine_dict
-from quickstats import GeneralEnum
 
-class ErrorDisplayFormat(GeneralEnum):
-    ERRORBAR = 0
-    FILL     = 1
-    SHADE    = 2
+from .core import ErrorDisplayFormat
+from .color_schemes import QUICKSTATS_PALETTES
+from .abstract_plot import AbstractPlot
+from .template import suggest_markersize, centralize_axis, create_transform
 
 class PdfDistributionPlot(AbstractPlot):
     

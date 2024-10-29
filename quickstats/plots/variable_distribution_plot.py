@@ -1,4 +1,4 @@
-from typing import Optional, Union, Dict, List, Sequence, Tuple, Any, Callable
+from typing import Optional, Union, Dict, List, Sequence, Tuple, Any, Callable, TypeVar
 from collections import defaultdict
 from copy import deepcopy
 
@@ -15,6 +15,8 @@ from .core import PlotFormat, ErrorDisplayFormat
 from .colors import ColorType, ColormapType
 from .template import get_artist_colors
 from .histogram_plot import HistogramPlot
+
+T = TypeVar('T')
 
 def _merge_styles(
     styles_map: Dict[str, Dict[str, Any]],
@@ -81,6 +83,8 @@ class VariableDistributionPlot(HistogramPlot):
     Class for plotting variable distributions with advanced features.
     """
 
+    DATA_TYPE: T = pd.DataFrame
+
     COLOR_CYCLE = "atlas_hdbs"
 
     STYLES = {
@@ -118,14 +122,17 @@ class VariableDistributionPlot(HistogramPlot):
         'plot_format': 'hist',
         'error_format': 'shade',
         'comparison_mode': 'ratio',
-        'show_xerr': False,
         'error_on_top': True,
         'inherit_color': True,
         'combine_stacked_error': False,
         'box_legend_handle': False,
         'isolate_error_legend': False,
         'stacked_object_id': 'stacked_{index}',
-        'comparison_object_id': 'comparison_{reference}_{target}'
+        'comparison_object_id': 'comparison_{reference}_{target}',
+        'default_ylabel': {
+            'unnormalized': 'Events / {bin_width:.2g}{unit}',
+            'normalized': 'Fraction of Events / {bin_width:.2g}{unit}',
+        }
     }
 
     def __init__(
@@ -217,10 +224,9 @@ class VariableDistributionPlot(HistogramPlot):
         verbosity : Union[int, str], optional
             Logging verbosity level, by default 'INFO'
         """
-        self.load_data(data_map)
         self.plot_options = plot_options
-        self.reset_metadata()
         super().__init__(
+            data_map=data_map,
             color_cycle=color_cycle,
             styles=styles,
             label_map=label_map,
@@ -228,57 +234,6 @@ class VariableDistributionPlot(HistogramPlot):
             config=config,
             verbosity=verbosity
         )
-
-    def load_data(self, data_map: Union[pd.DataFrame, Dict[str, pd.DataFrame]]) -> None:
-        """
-        Load data into the plot.
-
-        Parameters
-        ----------
-        data_map : Union[pd.DataFrame, Dict[str, pd.DataFrame]]
-            Input dataframe(s). If dictionary, maps sample names to dataframes
-        """
-        if not isinstance(data_map, dict):
-            data_map = {None: data_map}
-        self.data_map = data_map
-
-    def reset_metadata(self) -> None:
-        """Reset metadata, including histograms."""
-        super().reset_metadata()
-        self.histograms = {}
-
-    def set_plot_format(self, plot_format: str) -> None:
-        """
-        Set the plot format.
-
-        Parameters
-        ----------
-        plot_format : str
-            The plot format to use
-        """
-        self.config['plot_format'] = PlotFormat.parse(plot_format)
-
-    def set_error_format(self, error_format: str) -> None:
-        """
-        Set the error format.
-
-        Parameters
-        ----------
-        error_format : str
-            The error format to use
-        """
-        self.config['error_format'] = ErrorDisplayFormat.parse(error_format)
-
-    def is_single_data(self) -> bool:
-        """
-        Check if there is only a single data set.
-
-        Returns
-        -------
-        bool
-            True if only a single data set is present
-        """
-        return (None in self.data_map) and (len(self.data_map) == 1)
 
     def resolve_targets(
         self,
@@ -717,6 +672,7 @@ class VariableDistributionPlot(HistogramPlot):
         plot_format: Union[str, PlotFormat] = 'hist',
         error_format: Union[str, ErrorDisplayFormat] = 'shade',
         styles: Optional[Dict[str, Any]] = None,
+        masked_styles: Optional[Dict[str, Any]] = None,
         error_styles: Optional[Dict[str, Any]] = None,
         variable_scale: Optional[float] = None,
         weight_name: Optional[str] = None,
@@ -794,96 +750,20 @@ class VariableDistributionPlot(HistogramPlot):
                 histogram.normalize(density=density, inplace=True)
                 
             self.histograms.update(histograms)
-            self.histograms[target] = histogram
         else:
             options = next(iter(components.values()))
             histogram = get_histogram(options)
-            self.histograms[target] = histogram
 
-        handles = self.draw_histogram_data(
+        self.draw_histogram_data(
             ax,
             histogram,
             plot_format=plot_format,
             error_format=error_format,
             styles=styles,
+            masked_styles=masked_styles,
             error_styles=error_styles,
             domain=target
         )
-        self.update_legend_handles(handles)
-
-    def draw_comparison_data(
-        self,
-        ax: Axes,
-        reference: str,
-        target: str,
-        mode: Union[str, HistComparisonMode] = "ratio",
-        plot_format: Union[str, PlotFormat] = 'errorbar',
-        error_format: Union[str, ErrorDisplayFormat] = 'errorbar',
-        styles: Optional[Dict[str, Any]] = None,
-        error_styles: Optional[Dict[str, Any]] = None
-    ) -> None:
-        """
-        Draw comparison data on the plot.
-
-        Parameters
-        ----------
-        ax : matplotlib.axes.Axes
-            The axis on which to draw the comparison data.
-        reference : str
-            The reference histogram key.
-        target : str
-            The target histogram key.
-        mode : Union[HistComparisonMode, str], optional
-            Comparison mode, by default "ratio".
-        plot_format : Union[PlotFormat, str], optional
-            Format for plotting the histogram, by default 'errorbar'.
-        error_format : Union[ErrorDisplayFormat, str], optional
-            Format for plotting the error, by default 'errorbar'.
-        styles : Dict, optional
-            Styling options for the plot, by default None.
-        error_styles : Dict, optional
-            Styling options for the error representation, by default None.
-
-        Raises
-        ------
-        ValueError
-            If the histogram data for the reference or target is not set.
-        """
-        for key in [reference, target]:
-            if key not in self.histograms:
-                raise ValueError(f'Histogram data not set: {key}')
-                
-        target_histogram = self.histograms[target]
-        reference_histogram = self.histograms[reference]
-        comparison_histogram = target_histogram.compare(reference_histogram, mode=mode)
-
-        domain = self.config['comparison_object_id'].format(
-            reference=reference,
-            target=target
-        )
-        self.histograms[domain] = comparison_histogram
-
-        handles = self.draw_histogram_data(
-            ax,
-            comparison_histogram,
-            plot_format=plot_format,
-            error_format=error_format,
-            styles=styles,
-            error_styles=error_styles,
-            domain=domain
-        )
-
-        if comparison_histogram.has_errors():
-            ylim = (
-                np.nanmin(comparison_histogram.rel_bin_errlo),
-                np.nanmax(comparison_histogram.rel_bin_errhi)
-            )
-        else:
-            y = comparison_histogram.bin_content
-            ylim = (np.nanmin(y), np.nanmax(y))
-            
-        self.stretch_axis(ax, ylim=ylim)
-        self.update_legend_handles(handles)
 
     def draw(
         self,
@@ -891,8 +771,8 @@ class VariableDistributionPlot(HistogramPlot):
         weight_name: Optional[str] = None,
         targets: Optional[List[str]] = None,
         selection: Optional[str] = None,
-        xlabel: str = "",
-        ylabel: str = "Fraction of Events / {bin_width:.2f}{unit}",
+        xlabel: Optional[str] = None,
+        ylabel: Optional[str] = None,
         unit: Optional[str] = None,
         bins: Union[int, Sequence[float]] = 25,
         bin_range: Optional[Sequence[float]] = None,
@@ -901,7 +781,7 @@ class VariableDistributionPlot(HistogramPlot):
         overflow: bool = False,
         divide_bin_width: bool = False,
         normalize: bool = True,
-        show_error: bool = False,
+        show_error: bool = True,
         stacked: bool = False,
         xmin: Optional[float] = None,
         xmax: Optional[float] = None,
@@ -1050,8 +930,16 @@ class VariableDistributionPlot(HistogramPlot):
             unit_str = "" if unit is None else f" {unit}"
             ylabel = ylabel.format(bin_width=bin_width, unit=unit_str)
 
-        if unit is not None:
-            xlabel = f"{xlabel} [{unit}]"
+        xlabel = self.resolve_xlabel(
+            xlabel=xlabel,
+            unit=unit
+        )
+        ylabel = self.resolve_ylabel(
+            ylabel=ylabel,
+            unit=unit,
+            normalize=normalize,
+            divide_bin_width=divide_bin_width
+        )
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
@@ -1063,11 +951,11 @@ class VariableDistributionPlot(HistogramPlot):
         if comparison_options is not None:
             components = comparison_options.pop('components')
             for options in components:
-                self.draw_comparison_data(ax_ratio, **options)
-            comparison_options['xlabel'] = ax.get_xlabel()
-            self.decorate_comparison_axis(ax_ratio, **comparison_options)
-            ax.set(xlabel=None)
-            ax.tick_params(axis="x", labelbottom=False)
+                self.draw_comparison_data(
+                    ax_ratio,
+                    **options
+                )
+            self.decorate_comparison_axis(ax, ax_ratio, **comparison_options)
             return ax, ax_ratio
 
         return ax

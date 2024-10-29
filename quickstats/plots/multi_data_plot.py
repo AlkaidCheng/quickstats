@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Union, Any
+from typing import Dict, List, Optional, Union, Any, TypeVar
 
 import pandas as pd
 
 from .abstract_plot import AbstractPlot
 from .colors import ColorType, ColormapType
 
-DataFrameMap = Dict[Optional[str], pd.DataFrame]
+T = TypeVar('T')
 
 class MultiDataPlot(AbstractPlot):
     """
@@ -17,9 +17,11 @@ class MultiDataPlot(AbstractPlot):
     allowing separate styling and labeling for each dataset.
     """
 
+    DATA_TYPE: T = pd.DataFrame
+
     def __init__(
         self,
-        data_map: Union[pd.DataFrame, Dict[str, pd.DataFrame]],
+        data_map: Union[T, Dict[str, T]],
         color_map: Optional[Dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
         label_map: Optional[Dict[str, str]] = None,
@@ -27,15 +29,18 @@ class MultiDataPlot(AbstractPlot):
         styles_map: Optional[Dict[str, Union[Dict[str, Any], str]]] = None,
         analysis_label_options: Optional[Union[str, Dict[str, Any]]] = None,
         config: Optional[Dict[str, Any]] = None,
+        config_map: Optional[Dict[str, Dict[str, Any]]] = None,
+        figure_index: Optional[int] = None,        
+        verbosity: Union[int, str] = 'INFO'
     ) -> None:
         """
         Initialize MultiDataPlot.
 
         Parameters
         ----------
-        data_map : Union[pd.DataFrame, Dict[str, pd.DataFrame]]
-            Input data. Either a single DataFrame or a dictionary mapping
-            target names to DataFrames
+        data_map : Union[pd.DataFrame, Dict[str, T]]
+            Input data. Either a single data object or a dictionary mapping
+            target names to data objects
         color_map : Optional[Dict[str, ColorType]], default None
             Mapping of targets to colors
         color_cycle : Optional[ColormapType], default None
@@ -50,17 +55,14 @@ class MultiDataPlot(AbstractPlot):
             Options for analysis labels
         config : Optional[Dict[str, Any]], default None
             Additional configuration parameters
+        config_map : Optional[Dict[str, Dict[str, Any]]], default None
+            Target-specific configuration updates            
 
         Raises
         ------
         ValueError
             If data_map is not a DataFrame or valid dictionary
         """
-        if not isinstance(data_map, (pd.DataFrame, dict)):
-            raise ValueError(
-                "data_map must be a pandas DataFrame or dictionary of DataFrames"
-            )
-        
         self.load_data(data_map)
         
         super().__init__(
@@ -71,9 +73,12 @@ class MultiDataPlot(AbstractPlot):
             styles_map=styles_map,
             analysis_label_options=analysis_label_options,
             config=config,
+            config_map=config_map,
+            figure_index=figure_index,
+            verbosity=verbosity
         )
 
-    def load_data(self, data_map: Union[pd.DataFrame, Dict[str, pd.DataFrame]]) -> None:
+    def load_data(self, data_map: Union[T, Dict[str, T]]) -> None:
         """
         Load data into plot instance.
 
@@ -87,13 +92,13 @@ class MultiDataPlot(AbstractPlot):
         ValueError
             If any value in data_map dictionary is not a DataFrame
         """
-        if isinstance(data_map, pd.DataFrame):
+        if isinstance(data_map, self.DATA_TYPE):
             self.data_map: DataFrameMap = {None: data_map}
         else:
             for key, value in data_map.items():
-                if not isinstance(value, pd.DataFrame):
+                if not isinstance(value, self.DATA_TYPE):
                     raise ValueError(
-                        f"Value for key '{key}' is not a pandas DataFrame"
+                        f"Value for key '{key}' is not a {self.DATA_TYPE.__name__}"
                     )
             self.data_map = data_map
 

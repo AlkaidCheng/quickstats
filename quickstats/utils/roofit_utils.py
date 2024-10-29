@@ -1,4 +1,4 @@
-from typing import Union, Optional, Dict, List, Set
+from typing import Union, Optional, Dict, List, Set, Tuple
 import re
 import uuid
 import fnmatch
@@ -7,6 +7,8 @@ import numpy as np
 
 import quickstats
 from quickstats import root_version, cached_import
+from quickstats.maths.histograms import bin_center_to_bin_edge
+from quickstats.concepts import Histogram1D
 from .string_utils import remove_whitespace, split_str
 
 def copy_attributes(source:"ROOT.RooAbsArg", target:"ROOT.RooAbsArg"):
@@ -262,6 +264,125 @@ def export_hist_data(data:"ROOT.RooDataSet",
                      bin_error:bool=True,
                      nbins_data:Optional[int]=None,
                      nbins_pdf:Optional[int]=1000):
+    ROOT = cached_import("ROOT")
+    if observable is None:
+        if data.get().size() > 1:
+            raise RuntimeError("only single-observable is allowed")
+        observable = data.get().first()
+
+    if bin_range is None:
+        bin_range = observable.getRange()
+        bin_range = [bin_range.first, bin_range.second]
+
+    if nbins_data is None:
+        nbins_data = observable.getBins()
+        
+    if nbins_pdf is None:
+        nbins_pdf = nbins_data        
+        
+    binning_data = ROOT.RooFit.Binning(nbins_data, bin_range[0], bin_range[1])
+    binning_pdf  = ROOT.RooFit.Binning(nbins_pdf, bin_range[0], bin_range[1])
+
+    from quickstats.interface.root import RooAbsData
+    h_data = RooAbsData.create_histogram(data, uuid.uuid4().hex, observable, binning_data)
+    
+    if bin_error:
+        # use SumW2 error if weighted, else use Poisson error
+        if data.isWeighted():
+            errlo, errhi = h_data.bin_error, h_data.bin_error
+        else:
+            from quickstats.maths.statistics import poisson_interval
+            errlo, errhi = poisson_interval(h_data.bin_content)
+    else:
+        size = len(h_data.bin_content)
+        errlo, errhi = np.zeros(size), np.zeros(size)
+
+    hist_data = {
+        'data': {
+            'x': h_data.bin_center,
+            'y': h_data.bin_content,
+            'yerrlo': errlo,
+            'yerrhi': errhi
+        }
+    }
+    
+    if pdf is not None:
+        
+        h_pdf = RooAbsData.create_histogram(pdf, uuid.uuid4().hex, observable, binning_pdf)
+        h_pdf_data_binning = RooAbsData.create_histogram(pdf, uuid.uuid4().hex, observable,
+                                                         binning_data)
+        
+        # calculate normalization factors
+        norm_data  = h_data.bin_content.sum()
+        norm_pdf1  = h_pdf.bin_content.sum()
+        norm_pdf2  = h_pdf_data_binning.bin_content.sum()            
+            
+        hist_data['pdf'] = {
+            'x': h_pdf.bin_center,
+            'y': h_pdf.bin_content * norm_data / norm_pdf1 * (nbins_pdf / nbins_data)
+        }
+        hist_data['pdf_data_binning'] = {
+            'x': h_pdf_data_binning.bin_center,
+            'y': h_pdf_data_binning.bin_content * norm_data / norm_pdf2
+        }
+        
+    return hist_data
+
+def pdf_to_histogram(
+    pdf: "ROOT.RooAbsPdf",
+    observables: "ROOT.RooArgSet",
+    nbins: Optional[int]=None,
+    bin_range: Optional[Tuple[float, float]] = None
+) -> Histogram1D:
+    from quickstats.interface.root import RooAbsPdf
+    distribution = RooAbsPdf.get_distribution(pdf, observables,
+                                              nbins=nbins,
+                                              bin_range=bin_range)
+    bin_edges = bin_center_to_bin_edge(distribution['x'])
+    bin_content = distribution['y']
+    histogram = Histogram1D(bin_content=bin_content,
+                            bin_edges=bin_edges,
+                            bin_errors=None,
+                            error_mode='sumw2')
+    return histogram
+
+def dataset_to_histogram(
+    dataset: "ROOT.RooDataSet",
+    nbins: Optional[int]=None,
+    bin_range: Optional[Tuple[float, float]] = None,
+    evaluate_error: bool = True
+) -> Union[Histogram1D, Dict[str, Histogram1D]]:
+    from quickstats.interface.root import RooDataSet
+    category = RooDataSet.get_dataset_category(dataset)
+    if category is not None:
+        raise ValueError('Categorized dataset is not allowed')
+    observables = dataset.get()
+    if len(observables) != 1:
+        raise ValueError('Multi-dimensional dataset is not allowed')
+    observable = observables.first()
+    observable_name = observable.GetName()
+    data = RooDataSet.to_numpy(dataset, rename_columns=True)
+    x = data[observable_name]
+    weights = data.get('weight', None)
+    if nbins is None:
+        nbins = observable.getBins()
+    if bin_range is None:
+        bin_range = observable.getRange()
+        bin_range = [bin_range.first, bin_range.second]
+    
+    histogram = Histogram1D.create(x, weights=weights,
+                                   bins=nbins,
+                                   bin_range=bin_range,
+                                   evaluate_error=True)
+    return histogram
+
+def export_histograms(data:"ROOT.RooDataSet",
+                      pdf:Optional["ROOT.RooAbsPdf"]=None,
+                      observable:Optional["ROOT.RooRealVar"]=None,
+                      bin_range:Optional[List]=None,
+                      bin_error:bool=True,
+                      nbins_data:Optional[int]=None,
+                      nbins_pdf:Optional[int]=1000):
     ROOT = cached_import("ROOT")
     if observable is None:
         if data.get().size() > 1:

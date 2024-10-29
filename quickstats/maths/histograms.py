@@ -73,48 +73,82 @@ def bin_edge_to_bin_center(bin_edges: ArrayLike) -> np.ndarray:
     bin_edges = np.asarray(bin_edges)
     return (bin_edges[:-1] + bin_edges[1:]) / 2
 
-def bin_center_to_bin_edge(bin_centers: ArrayLike) -> np.ndarray:
+def bin_center_to_bin_edge(
+    bin_centers: ArrayLike, 
+    allow_uneven: bool = False
+) -> np.ndarray:
     """
-    Calculate bin edges from bin centers.
-
+    Calculate bin edges from bin centers, optionally allowing uneven bin widths.
+    Uses vectorized operations for improved performance.
+    
     Parameters
     ----------
     bin_centers : ArrayLike
         The centers of the bins
-
+    allow_uneven : bool, default=False
+        If True, allows uneven bin widths. If False, raises an error for uneven bins.
+    
     Returns
     -------
     np.ndarray
         The edges of the bins
-
+    
     Raises
     ------
     BinError
-        If bin centers have irregular widths
-
+        If bin centers have irregular widths and allow_uneven is False
+        
     Examples
     --------
+    >>> # Even bins
     >>> bin_centers = [0.5, 1.5, 2.5]
     >>> bin_center_to_bin_edge(bin_centers)
     array([0., 1., 2., 3.])
+    
+    >>> # Uneven bins
+    >>> bin_centers = [0.5, 2.0, 4.5]
+    >>> bin_center_to_bin_edge(bin_centers, allow_uneven=True)
+    array([-0.25, 1.25, 2.75, 6.25])
     """
     try:
         bin_centers = np.asarray(bin_centers)
+        if len(bin_centers) < 2:
+            raise BinError("Need at least two bin centers to determine edges")
+            
         bin_widths = np.round(np.diff(bin_centers), CONFIG.bin_precision)
         
-        if not np.allclose(
+        # Check for even bins
+        is_even = np.allclose(
             bin_widths, 
             bin_widths[0], 
             rtol=CONFIG.rtol, 
             atol=CONFIG.atol
-        ):
-            raise BinError("Cannot deduce edges from centers with irregular widths")
+        )
+        
+        if is_even:
+            # Simple case - even bins
+            bin_width = bin_widths[0]
+            return np.concatenate([
+                bin_centers - bin_width / 2,
+                [bin_centers[-1] + bin_width / 2]
+            ])
+        
+        elif not allow_uneven:
+            raise BinError(
+                "Cannot deduce edges from centers with irregular widths "
+                "when allow_uneven=False"
+            )
+        
+        else:
+            # Uneven bins case
+            # Calculate internal edges
+            internal_edges = (bin_centers[1:] + bin_centers[:-1]) / 2
             
-        bin_width = bin_widths[0]
-        return np.concatenate([
-            bin_centers - bin_width / 2,
-            [bin_centers[-1] + bin_width / 2]
-        ])
+            # First and last edges using same width as nearest neighbor
+            first_edge = bin_centers[0] - (internal_edges[0] - bin_centers[0])
+            last_edge = bin_centers[-1] + (bin_centers[-1] - internal_edges[-1])
+            
+            return np.concatenate([[first_edge], internal_edges, [last_edge]])
         
     except Exception as e:
         raise BinError(f"Failed to convert centers to edges: {str(e)}") from e

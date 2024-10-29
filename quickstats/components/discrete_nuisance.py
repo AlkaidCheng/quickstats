@@ -8,8 +8,8 @@ from typing import List, Optional, Union, Dict
 import numpy as np
 
 from quickstats import semistaticmethod, AbstractObject, cached_import
-from quickstats.utils.common_utils import combine_dict
 from quickstats.interface.root import RooArgSet
+from quickstats.utils.common_utils import combine_dict
 
 class DiscreteNuisance(AbstractObject):
     

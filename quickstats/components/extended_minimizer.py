@@ -545,7 +545,6 @@ class ExtendedMinimizer(AbstractObject):
             return self.nll.getVal()
         
     def minimize(self, nll=None, cascade:bool=True, **kwargs):
-
         self.configure(**kwargs)
         if self.apply_discrete == 2:
             self.config["optimize"] = 0

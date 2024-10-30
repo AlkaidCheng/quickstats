@@ -9,7 +9,7 @@ from numbers import Real
 import numpy as np
 
 from quickstats import stdout
-from quickstats.core.typing import ArrayLike
+from quickstats.core.typing import ArrayLike, NOTSET
 from quickstats.maths.numerics import all_integers, safe_div
 from quickstats.maths.histograms import (
     BinErrorMode,
@@ -51,7 +51,7 @@ class Histogram1D:
         self,
         bin_content: np.ndarray,
         bin_edges: np.ndarray,
-        bin_errors: Optional[ArrayLike] = None,
+        bin_errors: Union[NOTSET, ArrayLike, None] = NOTSET,
         error_mode: Union[BinErrorMode, str] = "auto"
     ) -> None:
         """
@@ -63,15 +63,16 @@ class Histogram1D:
             The bin content of the histogram
         bin_edges : np.ndarray 
             The bin edges of the histogram
-        bin_errors : Optional[ArrayLike], default None
+        bin_errors : Optional[ArrayLike], default NOTSET
             The bin errors of the histogram. Supported formats:
+            - NOTSET (default): Deduced
             - None: No errors
             - scalar: Same error for all bins
             - 1D array: Symmetric errors, length must match bins
             - 2D array: Asymmetric errors, shape must be (2, nbins)
             - Tuple[array, array]: Asymmetric errors, each array length matches bins
-            If None and a Poisson error mode is used, the bin errors will
-            be automatically calculated.
+            If NOTSET, the bin errors will be automatically calculated if 
+            Poisson error mode is used, otherwise bin errors will be set to None (i.e. no error).
         error_mode : Union[BinErrorMode, str], default "auto"
             The method for error calculation. It can
             be "sumw2" (symmetric error from Wald approximation), "poisson"
@@ -699,7 +700,7 @@ class Histogram1D:
         self,
         bin_content: np.ndarray,
         bin_edges: np.ndarray,
-        bin_errors: Optional[ArrayLike] = None,
+        bin_errors: Optional[ArrayLike] = NOTSET,
         error_mode: Union[BinErrorMode, str] = "auto",
     ) -> None:
         """
@@ -711,7 +712,7 @@ class Histogram1D:
             The bin contents
         bin_edges : np.ndarray
             The bin edges
-        bin_errors : Optional[ArrayLike], default None
+        bin_errors : Union[ArrayLike, None, NOTSET], default None
             The bin errors in any valid format
         error_mode : Union[BinErrorMode, str], default "auto"
             Error calculation mode
@@ -756,10 +757,13 @@ class Histogram1D:
             bin_content = bin_content.astype(float)
 
         # Handle errors
+        if bin_errors is NOTSET:
+            if error_mode == BinErrorMode.POISSON:
+                bin_errors = poisson_interval(bin_content)
+            else:
+                bin_errors = None
         bin_errors = self._regularize_errors(bin_content, bin_errors)
-        if error_mode == BinErrorMode.POISSON and bin_errors is None:
-            bin_errors = poisson_interval(bin_content)
-
+        
         # Set attributes
         self._bin_content = bin_content
         self._binning = binning
@@ -830,7 +834,7 @@ class Histogram1D:
             evaluate_error=evaluate_error,
             error_mode=error_mode,
         )
-        
+
         return cls(
             bin_content=bin_content,
             bin_edges=bin_edges,

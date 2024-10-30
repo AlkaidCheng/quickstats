@@ -85,7 +85,7 @@ class VariableDistributionPlot(HistogramPlot):
 
     DATA_TYPE: T = pd.DataFrame
 
-    COLOR_CYCLE = "atlas_hdbs"
+    COLOR_CYCLE = "default"
 
     STYLES = {
         "hist": {
@@ -137,10 +137,11 @@ class VariableDistributionPlot(HistogramPlot):
 
     def __init__(
         self,
-        data_map: Union[pd.DataFrame, Dict[str, pd.DataFrame]],
+        data_map: Union[pd.DataFrame, Dict[str, pd.DataFrame]],        
         plot_options: Optional[Dict[str, Dict[str, Any]]] = None,
-        label_map: Optional[Dict[str, str]] = None,
+        color_map: Optional[Dict[str, ColorType]] = None,  
         color_cycle: Optional[ColormapType] = None,
+        label_map: Optional[Dict[str, str]] = None,
         styles: Optional[Union[Dict[str, Any], str]] = None,
         analysis_label_options: Optional[Dict[str, Any]] = None,
         config: Optional[Dict[str, Any]] = None,
@@ -227,6 +228,7 @@ class VariableDistributionPlot(HistogramPlot):
         self.plot_options = plot_options
         super().__init__(
             data_map=data_map,
+            color_map=color_map,
             color_cycle=color_cycle,
             styles=styles,
             label_map=label_map,
@@ -287,7 +289,8 @@ class VariableDistributionPlot(HistogramPlot):
         self,
         plot_options: Optional[Dict[str, Dict[str, Any]]] = None,
         targets: Optional[List[str]] = None,
-        stacked: bool = False
+        stacked: bool = False,
+        show_error: bool = True,
     ) -> Dict[str, Dict[str, Any]]:
         """
         Resolve plot options for the given targets.
@@ -318,9 +321,6 @@ class VariableDistributionPlot(HistogramPlot):
             raise RuntimeError('No targets to draw')
             
         plot_options = plot_options or {}
-        colors = self.get_colors()
-        n_colors, color_i = len(colors), 0
-
         resolved_plot_options = {}
         for target in targets:
             options = deepcopy(plot_options.get(target, {}))
@@ -329,6 +329,7 @@ class VariableDistributionPlot(HistogramPlot):
             options.setdefault('weight_scale', None)
             options.setdefault('stack_index', 0)
             options.setdefault('mask_condition', None)
+            options.setdefault('show_error', show_error)
             
             if not options['samples']:
                 raise ValueError(f'No samples specified for target "{target}"')
@@ -339,17 +340,8 @@ class VariableDistributionPlot(HistogramPlot):
                 options.get('plot_format', self.config['plot_format'])
             )
             styles = options.get('styles', {})
-            
-            if 'color' not in styles:
-                if color_i == n_colors:
-                    self.stdout.warning(
-                        'Number of targets exceeds available colors in the color map. Colors will be recycled.'
-                    )
-                styles['color'] = colors[color_i % n_colors]
-                color_i += 1
-                
-            if 'label' not in styles:
-                styles['label'] = self.label_map.get(target, target) or 'None'
+            styles['color'] = styles.get('color') or self.color_map.get(target) or self.get_next_color()
+            styles.setdefault('label', self.label_map.get(target) or target)
                 
             error_format = ErrorDisplayFormat.parse(
                 options.get(
@@ -359,11 +351,10 @@ class VariableDistributionPlot(HistogramPlot):
             )
             
             error_styles = options.get('error_styles', {})
-            # Reuse color of the plot for the error by default
-            if 'color' not in error_styles:
-                error_styles['color'] = styles['color']
-            if 'label' not in error_styles:
-                error_styles['label'] = self.label_map.get(f'{target}.error', styles['label']) or 'None'
+            # Reuse color of the plot for the error if not specified
+            error_styles['color'] = error_styles.get('color') or styles['color']
+            error_target = self.label_map.format(target, 'error')
+            error_styles.setdefault('label', self.label_map.get(error_target) or error_target)
                 
             options.update({
                 'plot_format': plot_format,
@@ -377,7 +368,7 @@ class VariableDistributionPlot(HistogramPlot):
         if not stacked:
             for target in targets:
                 options = {'components': {}}
-                for key in ['plot_format', 'error_format', 'styles', 'error_styles']:
+                for key in ['plot_format', 'error_format', 'styles', 'error_styles', 'show_error']:
                     options[key] = resolved_plot_options[target].pop(key)
                 options['components'][target] = resolved_plot_options.pop(target)
                 final_plot_options[target] = options
@@ -676,7 +667,7 @@ class VariableDistributionPlot(HistogramPlot):
         error_styles: Optional[Dict[str, Any]] = None,
         variable_scale: Optional[float] = None,
         weight_name: Optional[str] = None,
-        show_error: bool = False,
+        show_error: bool = True,
         selection: Optional[str] = None,
     ) -> None:
         """
@@ -731,7 +722,6 @@ class VariableDistributionPlot(HistogramPlot):
                 error_mode='auto',
                 **hist_options
             )
-            
             if mask_condition is not None:
                 histogram.mask(mask_condition)
                 
@@ -865,7 +855,8 @@ class VariableDistributionPlot(HistogramPlot):
         plot_options = self.resolve_plot_options(
             self.plot_options,
             targets=targets,
-            stacked=stacked
+            stacked=stacked,
+            show_error=show_error,
         )
         comparison_options = self.resolve_comparison_options(
             comparison_options,
@@ -875,11 +866,6 @@ class VariableDistributionPlot(HistogramPlot):
         relevant_samples = self.get_relevant_samples(plot_options)
         if not relevant_samples:
             raise RuntimeError('No targets to draw')
-
-        self.legend_order = (
-            list(legend_order) if legend_order is not None 
-            else self.resolve_legend_order(plot_options)
-        )
 
         if comparison_options is not None:
             ax, ax_ratio = self.draw_frame(ratio=True, logy=logy)
@@ -915,7 +901,6 @@ class VariableDistributionPlot(HistogramPlot):
         }
 
         for target, options in plot_options.items():
-            options.setdefault('show_error', show_error)
             self.draw_single_target(
                 ax,
                 target=target,
@@ -938,9 +923,13 @@ class VariableDistributionPlot(HistogramPlot):
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
 
-        if not self.is_single_data():
-            handles, labels = self.get_legend_handles_labels()
-            self.draw_legend(ax, handles=handles, labels=labels)
+        if legend_order is not None:
+            self.legend_order = list(legend_order)
+        else:
+            self.legend_order = self.get_labelled_legend_domains()
+
+        if (not self.is_single_data()) and self.config['draw_legend']:
+            self.draw_legend(ax)
 
         if comparison_options is not None:
             components = comparison_options.pop('components')

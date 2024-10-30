@@ -136,14 +136,15 @@ class HistogramPlot(MultiDataPlot):
         "isolate_error_legend": False,
         'comparison_object_id': 'comparison_{reference}_{target}',
         'default_ylabel': {
-            'unnormalized': 'Events / {bin_width:.2g}{unit}',
-            'normalized': 'Fraction of Events / {bin_width:.2g}{unit}',
+            'unnormalized': 'Events / {bin_width:.2g}{space}{unit}',
+            'normalized': 'Fraction of Events / {bin_width:.2g}{space}{unit}',
         }
     }
 
     def __init__(
         self,
         data_map: Union[T, Dict[str, T]],
+        color_map: Optional[Dict[str, ColorType]] = None,        
         color_cycle: Optional[ColormapType] = None,
         label_map: Optional[Dict[str, str]] = None,
         styles: Optional[Dict[str, Any]] = None,
@@ -157,6 +158,7 @@ class HistogramPlot(MultiDataPlot):
         self.histograms = {}
         super().__init__(
             data_map=data_map,
+            color_map=color_map,
             color_cycle=color_cycle,
             label_map=label_map,
             styles=styles,
@@ -689,199 +691,202 @@ class HistogramPlot(MultiDataPlot):
         masked_handles: List[Artist] = []
         error_handles: List[Artist] = []
 
-        try:
-            if plot_format == PlotFormat.HIST:
-                handles = self.draw_hist(ax, histogram, styles=styles)
-                plot_handles.extend(handles)
+        if plot_format == PlotFormat.HIST:
+            handles = self.draw_hist(ax, histogram, styles=styles)
+            plot_handles.extend(handles)
 
-            def custom_draw(
-                histogram_current: HistogramType,
-                styles_current: Dict[str, Any],
-                error_styles_current: Dict[str, Any],
-                masked_styles_current: Optional[Dict[str, Any]] = None,
-            ) -> None:
-                if plot_format == PlotFormat.ERRORBAR:
-                    with_error = error_format == ErrorDisplayFormat.ERRORBAR
-                    handle = self.draw_errorbar(
-                        ax,
-                        histogram_current,
-                        styles=styles_current,
-                        masked_styles=masked_styles_current,
-                        with_error=with_error,
-                    )
-                    # NB: to fix check for masked handle
-                    if len(handle) == 2:
-                        masked_handles.append(handle[1])
-                        handle = handle[0]
-                    plot_handles.append(handle)
-
-                # inherit colors from plot handle
-                # priority: edgecolor > facecolor
-                if not has_color_specification(error_styles_current):
-                    plot_handle = plot_handles[len(error_handles)]
-                    
-                    if plot_format == PlotFormat.HIST:
-                        # take care of case histtype = 'step' or 'stepfilled'
-                        plot_handle = plot_handle[0] if isinstance(plot_handle, list) else plot_handle
-                        colors = get_artist_colors(plot_handle)
-                        color = colors['edgecolor']
-                        if is_transparent_color(color):
-                            color = colors['facecolor']
-                    elif plot_format == PlotFormat.ERRORBAR:
-                        plot_handle = plot_handle[0]
-                        colors = get_artist_colors(plot_handle)
-                        color = colors['markeredgecolor']
-                        if is_transparent_color(color):
-                            color = colors['markerfacecolor']
-                    else:
-                        raise ValueError(f'Unsupported plot format: {plot_format}')
-
-                    zorder = plot_handle.get_zorder()
-                    if self.config['error_on_top']:
-                        error_styles_current['zorder'] = zorder + 0.1
-                    if self.config['inherit_color']:
-                        error_styles_current['color'] = color
-
-                if error_styles_current.get('color', None) is None:
-                    error_styles_current.pop('color', None)
-
-                if error_format == ErrorDisplayFormat.FILL:
-                    handle = self.draw_filled_error(ax, histogram_current, styles=error_styles_current)
-                    error_handles.append(handle)
-                elif error_format == ErrorDisplayFormat.SHADE:
-                    handle = self.draw_shaded_error(ax, histogram_current, styles=error_styles_current)
-                    error_handles.append(handle)
-                elif (error_format == ErrorDisplayFormat.ERRORBAR) and (plot_format != PlotFormat.ERRORBAR):
-                    error_styles_current = mp.concat((error_styles_current, {'marker': 'none'}), copy=True)
-                    handle = self.draw_errorbar(
-                        ax,
-                        histogram_current,
-                        styles=error_styles_current,
-                        with_error=True
-                    )
-                    error_handles.append(handle)
-
-            combine_stacked_error = self.config['combine_stacked_error']
-            # must draw error for individual histogram when plot with errorbar
+        def custom_draw(
+            histogram_current: HistogramType,
+            styles_current: Dict[str, Any],
+            error_styles_current: Dict[str, Any],
+            masked_styles_current: Optional[Dict[str, Any]] = None,
+        ) -> None:
             if plot_format == PlotFormat.ERRORBAR:
-                combine_stacked_error = False
+                with_error = error_format == ErrorDisplayFormat.ERRORBAR
+                handle = self.draw_errorbar(
+                    ax,
+                    histogram_current,
+                    styles=styles_current,
+                    masked_styles=masked_styles_current,
+                    with_error=with_error,
+                )
+                # NB: to fix check for masked handle
+                if len(handle) == 2:
+                    masked_handles.append(handle[1])
+                    handle = handle[0]
+                plot_handles.append(handle)
 
-            if isinstance(histogram, Histogram1D) or \
-               (isinstance(histogram, StackedHistogram) and combine_stacked_error):
-                error_color = error_styles.get('color')
-                # use artist default color when drawn
-                if isinstance(error_color, list):
-                    error_color = None
-                error_label = error_styles.get('label')
-                if isinstance(error_label, list):
-                    error_label = self.label_map.get(f'{domain}.error', domain)
-                error_styles = mp.concat(
-                    (error_styles, {'color': error_color, 'label': error_label}),
+            # inherit colors from plot handle
+            # priority: edgecolor > facecolor
+            if not has_color_specification(error_styles_current):
+                plot_handle = plot_handles[len(error_handles)]
+                
+                if plot_format == PlotFormat.HIST:
+                    # take care of case histtype = 'step' or 'stepfilled'
+                    plot_handle = plot_handle[0] if isinstance(plot_handle, list) else plot_handle
+                    colors = get_artist_colors(plot_handle)
+                    color = colors['edgecolor']
+                    if is_transparent_color(color):
+                        color = colors['facecolor']
+                elif plot_format == PlotFormat.ERRORBAR:
+                    plot_handle = plot_handle[0]
+                    colors = get_artist_colors(plot_handle)
+                    color = colors['markeredgecolor']
+                    if is_transparent_color(color):
+                        color = colors['markerfacecolor']
+                else:
+                    raise ValueError(f'Unsupported plot format: {plot_format}')
+
+                zorder = plot_handle.get_zorder()
+                if self.config['error_on_top']:
+                    error_styles_current['zorder'] = zorder + 0.1
+                if self.config['inherit_color']:
+                    error_styles_current['color'] = color
+
+            if error_styles_current.get('color', None) is None:
+                error_styles_current.pop('color', None)
+
+            if error_format == ErrorDisplayFormat.FILL:
+                handle = self.draw_filled_error(ax, histogram_current, styles=error_styles_current)
+                error_handles.append(handle)
+            elif error_format == ErrorDisplayFormat.SHADE:
+                handle = self.draw_shaded_error(ax, histogram_current, styles=error_styles_current)
+                error_handles.append(handle)
+            elif (error_format == ErrorDisplayFormat.ERRORBAR) and (plot_format != PlotFormat.ERRORBAR):
+                error_styles_current = mp.concat((error_styles_current, {'marker': 'none'}), copy=True)
+                handle = self.draw_errorbar(
+                    ax,
+                    histogram_current,
+                    styles=error_styles_current,
+                    with_error=True
+                )
+                error_handles.append(handle)
+
+        combine_stacked_error = self.config['combine_stacked_error']
+        # must draw error for individual histogram when plot with errorbar
+        if plot_format == PlotFormat.ERRORBAR:
+            combine_stacked_error = False
+
+        if isinstance(histogram, Histogram1D) or \
+           (isinstance(histogram, StackedHistogram) and combine_stacked_error):
+            error_color = error_styles.get('color')
+            # use artist default color when drawn
+            if isinstance(error_color, list):
+                error_color = None
+            error_label = error_styles.get('label')
+            if isinstance(error_label, list):
+                error_label = self.label_map.get(f'{domain}.error', domain)
+            error_styles = mp.concat(
+                (error_styles, {'color': error_color, 'label': error_label}),
+                copy=True
+            )
+            if masked_styles is not None:
+                masked_label = self.label_map.get(f'{domain}.masked', domain)
+                masked_styles = mp.concat(
+                    (masked_styles, {'label': masked_label}),
+                    copy=True
+                )
+            custom_draw(histogram, styles, error_styles, masked_styles)
+        elif isinstance(histogram, StackedHistogram):
+            def make_list(option: Any) -> List[Any]:
+                if option is None:
+                    return [None] * histogram.count
+                if not isinstance(option, list):
+                    return [option] * histogram.count
+                if len(option) != histogram.count:
+                    raise ValueError(
+                        f"Option list length ({len(option)}) does not match histogram count ({histogram.count})"
+                    )
+                return option
+
+            colors = make_list(styles.get('color', None))
+            labels = make_list(styles.get('label', None))
+            error_colors = make_list(error_styles.get('color', None))
+            error_labels = make_list(error_styles.get('label', None))
+            if masked_styles is not None:
+                masked_labels = make_list(masked_styles.get('label', None))
+            else:
+                masked_labels = [None] * histogram.count
+
+            for i, (_, histogram_i) in enumerate(histogram.offset_histograms()):
+                styles_i = mp.concat(
+                    (styles, {'color': colors[i], 'label': labels[i]}),
+                    copy=True
+                )
+                error_styles_i = mp.concat(
+                    (error_styles, {'color': error_colors[i], 'label': error_labels[i]}),
                     copy=True
                 )
                 if masked_styles is not None:
-                    masked_label = self.label_map.get(f'{domain}.masked', domain)
-                    masked_styles = mp.concat(
-                        (masked_styles, {'label': masked_label}),
+                    masked_styles_i = mp.concat(
+                        (masked_styles, {'label': masked_labels[i]}),
                         copy=True
                     )
-                custom_draw(histogram, styles, error_styles, masked_styles)
-            elif isinstance(histogram, StackedHistogram):
-                def make_list(option: Any) -> List[Any]:
-                    if option is None:
-                        return [None] * histogram.count
-                    if not isinstance(option, list):
-                        return [option] * histogram.count
-                    if len(option) != histogram.count:
-                        raise ValueError(
-                            f"Option list length ({len(option)}) does not match histogram count ({histogram.count})"
-                        )
-                    return option
-
-                colors = make_list(styles.get('color', None))
-                labels = make_list(styles.get('label', None))
-                error_colors = make_list(error_styles.get('color', None))
-                error_labels = make_list(error_styles.get('label', None))
-                if masked_styles is not None:
-                    masked_labels = make_list(masked_styles.get('label', None))
                 else:
-                    masked_labels = [None] * histogram.count
+                    masked_styles_i = None
+                custom_draw(histogram_i, styles_i, error_styles_i, masked_styles_i)
 
-                for i, (_, histogram_i) in enumerate(histogram.offset_histograms):
-                    styles_i = mp.concat(
-                        (styles, {'color': colors[i], 'label': labels[i]}),
-                        copy=True
-                    )
-                    error_styles_i = mp.concat(
-                        (error_styles, {'color': error_colors[i], 'label': error_labels[i]}),
-                        copy=True
-                    )
-                    if masked_styles is not None:
-                        masked_styles_i = mp.concat(
-                            (masked_styles, {'label': masked_labels[i]}),
-                            copy=True
-                        )
-                    custom_draw(histogram_i, styles_i, error_styles_i, masked_styles_i)
+        handles = {}
+        # there should be one-to-one correspondence between plot handle and error handle
+        # except when plotting stacked histograms but showing merged errors
+        if isinstance(histogram, StackedHistogram) and combine_stacked_error:
+            if len(plot_handles) != histogram.count or (len(error_handles) != 1 and histogram.has_errors()):
+                raise ValueError(
+                    f"Mismatch in handle counts. Expected {histogram.count} plot handles "
+                    f"and 1 error handle, got {len(plot_handles)} and {len(error_handles)}"
+                )
+            # reverse legend order for stacked histogram
+            keys = list(histogram.histograms.keys())[::-1]
+            plot_handles = plot_handles[::-1]
+            for name, handle in zip(keys, plot_handles):
+                handles[f'{domain}.{name}'] = handle
+            if histogram.has_errors():
+                handles[f'{domain}.error'] = error_handles[0]
+        else:
+            if plot_format == PlotFormat.ERRORBAR and error_format == ErrorDisplayFormat.ERRORBAR:
+                error_handles = [None] * len(plot_handles)
+            elif len(plot_handles) != len(error_handles):
+                raise ValueError(
+                    f"Mismatch in handle counts: {len(plot_handles)} plot handles "
+                    f"vs {len(error_handles)} error handles"
+                )
 
-            handles = {}
-            # there should be one-to-one correspondence between plot handle and error handle
-            # except when plotting stacked histograms but showing merged errors
-            if isinstance(histogram, StackedHistogram) and combine_stacked_error:
-                if len(plot_handles) != histogram.count or (len(error_handles) != 1 and histogram.has_errors()):
-                    raise ValueError(
-                        f"Mismatch in handle counts. Expected {histogram.count} plot handles "
-                        f"and 1 error handle, got {len(plot_handles)} and {len(error_handles)}"
-                    )
-                for name, handle in zip(histogram.histograms.keys(), plot_handles):
-                    handles[f'{domain}.{name}'] = handle
-                if histogram.has_errors():
-                    handles[f'{domain}.error'] = error_handles[0]
+            if isinstance(histogram, StackedHistogram):
+                # reverse legend order for stacked histogram
+                keys = [f'{domain}.{name}' for name in histogram.histograms.keys()][::-1]
             else:
-                if plot_format == PlotFormat.ERRORBAR and error_format == ErrorDisplayFormat.ERRORBAR:
-                    error_handles = [None] * len(plot_handles)
-                elif len(plot_handles) != len(error_handles):
-                    raise ValueError(
-                        f"Mismatch in handle counts: {len(plot_handles)} plot handles "
-                        f"vs {len(error_handles)} error handles"
-                    )
+                keys = [domain]
+            plot_handles = plot_handles[::-1]
+            error_handles = error_handles[::-1]
+            isolate_error_legend = self.config['isolate_error_legend']
+            for key, plot_handle, error_handle in zip(keys, plot_handles, error_handles):
+                # case histogram plot with histtype = 'step' or 'stepfilled'
+                if isinstance(plot_handle, list):
+                    plot_handle = plot_handle[0]
 
-                if isinstance(histogram, StackedHistogram):
-                    keys = [f'{domain}.{name}' for name in histogram.histograms.keys()]
+                if error_handle is None:
+                    handles[key] = plot_handle
                 else:
-                    keys = [domain]
-
-                isolate_error_legend = self.config['isolate_error_legend']
-                for key, plot_handle, error_handle in zip(keys, plot_handles, error_handles):
-                    # case histogram plot with histtype = 'step' or 'stepfilled'
-                    if isinstance(plot_handle, list):
-                        plot_handle = plot_handle[0]
-
-                    if error_handle is None:
+                    if isolate_error_legend:
                         handles[key] = plot_handle
+                        handles[f'{key}.error'] = error_handle
                     else:
-                        if isolate_error_legend:
-                            handles[key] = plot_handle
-                            handles[f'{key}.error'] = error_handle
-                        else:
-                            handles[key] = (
-                                (plot_handle, error_handle)
-                                if self.config['error_on_top']
-                                else (error_handle, plot_handle)
-                            )
+                        handles[key] = (
+                            (plot_handle, error_handle)
+                            if self.config['error_on_top']
+                            else (error_handle, plot_handle)
+                        )
 
-            if len(masked_handles) > 0:
-                handles[f'{domain}.masked'] = masked_handles[0]
+        if len(masked_handles) > 0:
+            handles[f'{domain}.masked'] = masked_handles[0]
 
-            if not self.config['box_legend_handle']:
-                handles = {
-                    key: remake_handles([handle], polygon_to_line=True, fill_border=False)[0]
-                    for key, handle in handles.items()
-                }
-            self.histograms[domain] = histogram
-            self.update_legend_handles(handles)
-
-        except Exception as e:
-            raise ValueError(f"Failed to draw histogram data: {str(e)}") from e
+        if not self.config['box_legend_handle']:
+            handles = {
+                key: remake_handles([handle], polygon_to_line=True, fill_border=False)[0]
+                for key, handle in handles.items()
+            }
+        self.histograms[domain] = histogram
+        self.update_legend_handles(handles)
 
     def draw_comparison_data(
         self,
@@ -998,9 +1003,9 @@ class HistogramPlot(MultiDataPlot):
         unit = unit or ''
         if 'bin_width' not in field_names:
             return ylabel.format(unit=unit)
-            
+        space = ' ' if unit else ''
         if divide_bin_width:
-            return ylabel.format(unit=unit, bin_width='' if unit else '1')
+            return ylabel.format(unit=unit, bin_width='' if unit else '1', space=space)
     
         if not self.histograms:
             raise ValueError('Failed to deduce bin width for ylabel: histograms not initialized')
@@ -1015,11 +1020,11 @@ class HistogramPlot(MultiDataPlot):
             raise PlottingError(f"Failed to get reference histogram: {str(e)}") from e
     
         if not all(h.uniform_binning for h in histograms):
-            return ylabel.format(unit=unit, bin_width='bin')
+            return ylabel.format(unit=unit, bin_width='bin', space=space)
     
         first_hist = histograms[0]
         if all(first_hist.binning == h.binning for h in histograms[1:]):
-            return ylabel.format(unit=unit, bin_width=first_hist.bin_widths[0])
+            return ylabel.format(unit=unit, bin_width=first_hist.bin_widths[0], space=space)
 
         self.stdout.warning(
             'Attempting to deduce bin width for ylabel but the '

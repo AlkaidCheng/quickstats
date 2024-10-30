@@ -956,8 +956,8 @@ class HistogramPlot(MultiDataPlot):
         else:
             y = histogram.bin_content
             ylim = (np.nanmin(y), np.nanmax(y))
-            
-        self.stretch_axis(ax, ylim=ylim)
+        if not (np.isnan(ylim[0]) or np.isnan(ylim[1])):
+            self.stretch_axis(ax, ylim=ylim)
 
     def resolve_xlabel(
         self,

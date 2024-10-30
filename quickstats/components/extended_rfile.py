@@ -6,6 +6,7 @@ from typing import List, Optional, Union, Dict, Sequence
 
 import numpy as np
 
+import quickstats
 from quickstats import AbstractObject, cached_import
 from quickstats.interface.root import TH1, TFile
 from quickstats.utils.root_utils import list_root_files
@@ -55,13 +56,16 @@ class ExtendedRFile(AbstractObject):
             if tree_name is not None:
                 self.set_tree(tree_name)
         elif isinstance(source, dict):
-            self._rdf = ROOT.RDF.MakeNumpyDataFrame(source)
+            if quickstats.root_version >= (6, 28, 0):
+                self._rdf = ROOT.RDF.FromNumpy(source)
+            else:
+                self._rdf = ROOT.RDF.MakeNumpyDataFrame(source)
             self._rdf_map[None] = self._rdf
             self.filenames = None
         else:
             import pandas as pd
             if isinstance(source, pd.DataFrame):
-                from quickstats.interface.root.data_conversion import dataframe2numpy
+                from quickstats.utils.data_conversion import dataframe2numpy
                 source = dataframe2numpy(source)
                 self.initialize(source)
             else:

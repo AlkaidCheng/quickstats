@@ -14,7 +14,7 @@ from quickstats.components import ROOTObject
 from quickstats.components.modelling import PdfFitTool
 from quickstats.interface.root import RooDataSet, RooRealVar
 from quickstats.utils.py_utils import get_argnames
-from quickstats.utils.common_utils import combine_dict, execute_multi_tasks
+from quickstats.utils.common_utils import combine_dict, execute_multi_tasks, in_notebook
 from quickstats.utils.roofit_utils import dataset_to_histogram, pdf_to_histogram
 from .data_source import DataSource
 from .parameter_templates import get_param_templates
@@ -339,15 +339,20 @@ class DataModelling(ROOTObject):
             summary_text += "\n"
         return summary_text
 
-    def create_plot(self, data: Union[np.ndarray, "ROOT.RooDataSet", "ROOT.TTree", DataSource],
-                    weights: Optional[np.ndarray] = None,
-                    saveas: Optional[str] = None):
+    def create_plot(
+        self,
+        data: Union[np.ndarray, "ROOT.RooDataSet", "ROOT.TTree", DataSource],
+        weights: Optional[np.ndarray] = None,
+        saveas: Optional[str] = None,
+    ):
         if not self.result:
             raise RuntimeError("No results to plot")
         from quickstats.plots import DataModelingPlot
+        ROOT = cached_import("ROOT")
         data_source = self.create_data_source(data, weights=weights)
         dataset = data_source.as_dataset()
         observable = data_source.get_observable()
+        observables = ROOT.RooArgSet(observable)
         parameters = self.param_templates(data_source)
         param_data = self.get_postfit_parameters(detailed=True)
         pdf = self.create_model_pdf(observable, *parameters.values(),
@@ -361,13 +366,13 @@ class DataModelling(ROOTObject):
         )
         pdf_hist = pdf_to_histogram(
             pdf,
-            observable,
+            observables,
             nbins=plot_options['nbins_pdf'],
             bin_range=plot_options['bin_range'],
         )
         pdf_hist_data_binning = pdf_to_histogram(
             pdf,
-            observable,
+            observables,
             nbins=plot_options['nbins_data'],
             bin_range=plot_options['bin_range'],
         )
@@ -429,4 +434,7 @@ class DataModelling(ROOTObject):
         )
         if saveas is not None:
             plotter.figure.savefig(saveas, bbox_inches="tight")
+        if in_notebook():
+            import matplotlib.pyplot as plt
+            plt.show()
         return axes

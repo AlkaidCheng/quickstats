@@ -84,7 +84,8 @@ class RooAbsPdf(AbstractObject):
             from quickstats.maths.statistics import get_bin_centers_from_range
             x = get_bin_centers_from_range(bin_range[0], bin_range[1], nbins)
             y = self.get_values(pdf, observables, x)
-            normalization = pdf.expectedEvents(pdf_obs)
+            # some custom pdf might not have implemented expectedEvents which will return 0
+            normalization = pdf.expectedEvents(pdf_obs) or 1
             bin_width = round((bin_range[1] -  bin_range[0]) / nbins, 8)
             y = y * normalization * bin_width
         if weight_scale is not None:

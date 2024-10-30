@@ -1583,9 +1583,10 @@ class EventCategorization(DataLoader):
         """
         ARRAY     = CategorizationOutputFormat.ARRAY
         MINITREE  = CategorizationOutputFormat.MINITREE
-        HISTOGRAM = CategorizationOutputFormat.HISTOGRAM        
+        HISTOGRAM = CategorizationOutputFormat.HISTOGRAM
+        all_samples = list(self.channel_config['test_samples'])
         minimal_samples = {
-            ARRAY     : [],
+            ARRAY     : all_samples,
             MINITREE  : [],
             HISTOGRAM : []
         }
@@ -1596,10 +1597,11 @@ class EventCategorization(DataLoader):
         """
         ARRAY     = CategorizationOutputFormat.ARRAY
         MINITREE  = CategorizationOutputFormat.MINITREE
-        HISTOGRAM = CategorizationOutputFormat.HISTOGRAM        
+        HISTOGRAM = CategorizationOutputFormat.HISTOGRAM
+        all_samples = list(self.channel_config['test_samples'])
         minimal_samples = {
-            ARRAY     : [],
-            MINITREE  : [],
+            ARRAY     : all_samples,
+            MINITREE  : all_samples,
             HISTOGRAM : []
         }
         return minimal_samples
@@ -1640,8 +1642,7 @@ class EventCategorization(DataLoader):
         elif resolved_mode == CategorizationOutputMode.ARRAY:
             sample_outputs[ARRAY] = all_samples
         elif resolved_mode == CategorizationOutputMode.STANDARD:
-            sample_outputs[ARRAY]     = all_samples
-            sample_outputs[MINITREE]  = all_samples            
+            sample_outputs = self._get_standard_sample_outputs()
         elif resolved_mode == CategorizationOutputMode.FULL:
             sample_outputs[ARRAY]     = all_samples
             sample_outputs[HISTOGRAM] = all_samples
@@ -1693,7 +1694,7 @@ class EventCategorization(DataLoader):
         fmt = self.get_analysis_data_format() 
         # also save the channel-level df
         category_indices.append(None)
-        
+
         for sample in samples:
             for category_index in category_indices:
                 if category_index is None:

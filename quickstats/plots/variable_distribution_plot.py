@@ -602,7 +602,7 @@ class VariableDistributionPlot(HistogramPlot):
         
         if selection is not None:
             df = df.query(selection)
-            
+        
         x = df[column_name].values
         if variable_scale is not None:
             x = x * variable_scale
@@ -662,7 +662,6 @@ class VariableDistributionPlot(HistogramPlot):
         error_styles: Optional[Dict[str, Any]] = None,
         variable_scale: Optional[float] = None,
         weight_name: Optional[str] = None,
-        show_error: bool = True,
         selection: Optional[str] = None,
     ) -> None:
         """
@@ -701,7 +700,7 @@ class VariableDistributionPlot(HistogramPlot):
             samples = options['samples']
             weight_scale = options.get('weight_scale')
             mask_condition = options.get('mask_condition')
-            
+            evaluate_error = options.get('show_error', True)
             x, weights = self.get_sample_data(
                 samples,
                 column_name,
@@ -710,7 +709,6 @@ class VariableDistributionPlot(HistogramPlot):
                 weight_scale=weight_scale,
                 weight_name=weight_name
             )
-
             histogram = Histogram1D.create(
                 x, weights,
                 evaluate_error=show_error,

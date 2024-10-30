@@ -924,12 +924,6 @@ class VariableDistributionPlot(HistogramPlot):
                 **data_options
             )
 
-        # Propagate bin width to ylabel if needed
-        if isinstance(bins, int) and bin_range is not None:
-            bin_width = (bin_range[1] - bin_range[0]) / bins
-            unit_str = "" if unit is None else f" {unit}"
-            ylabel = ylabel.format(bin_width=bin_width, unit=unit_str)
-
         xlabel = self.resolve_xlabel(
             xlabel=xlabel,
             unit=unit

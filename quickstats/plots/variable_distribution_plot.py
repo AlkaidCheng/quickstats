@@ -128,11 +128,6 @@ class VariableDistributionPlot(HistogramPlot):
         'box_legend_handle': False,
         'isolate_error_legend': False,
         'stacked_object_id': 'stacked_{index}',
-        'comparison_object_id': 'comparison_{reference}_{target}',
-        'default_ylabel': {
-            'unnormalized': 'Events / {bin_width:.2g}{unit}',
-            'normalized': 'Fraction of Events / {bin_width:.2g}{unit}',
-        }
     }
 
     def __init__(

@@ -999,7 +999,6 @@ class HistogramPlot(MultiDataPlot):
         field_names = get_field_names(ylabel)
         if (not field_names) or (('unit' not in field_names) and ('bin_width' not in field_names)):
             return ylabel
-
         unit = unit or ''
         if 'bin_width' not in field_names:
             return ylabel.format(unit=unit)

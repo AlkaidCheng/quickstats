@@ -36,10 +36,6 @@ class DataModelingPlot(HistogramPlot):
     }
 
     CONFIG = {
-        'default_ylabel': {
-            'unnormalized': 'Events / {bin_width:.2g}{unit}',
-            'normalized': 'Fraction of Events / {bin_width:.2g}{unit}',
-        }
     }
 
     CONFIG_MAP = {

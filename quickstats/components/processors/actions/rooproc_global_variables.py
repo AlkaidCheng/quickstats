@@ -22,7 +22,7 @@ class RooProcGlobalVariables(RooProcHelperAction):
         tokens = [token.replace("::COMMA::", ",") for token in main_text.split(",")]
         global_variables = {}
         for token in tokens:
-            result = re.match("^(\w+)=(.*)", token)
+            result = re.match(r"^(\w+)=(.*)", token)
             if not result:
                 raise RuntimeError(f"invalid expression {token}")
             global_variables[result[1]] = result[2]

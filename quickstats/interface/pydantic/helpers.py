@@ -7,7 +7,7 @@ from quickstats import check_type
 from quickstats.utils.common_utils import load_json_or_yaml_file
 
 def resolve_field_import(values: List, info: ValidationInfo) -> List:
-    assert(isinstance(values, list), f'{info.field_name} must be a list')
+    assert isinstance(values, list), f'{info.field_name} must be a list'
     resolved_values = []
     for value in values:
         if isinstance(value, str):

@@ -467,7 +467,7 @@ def recover_formula(formula:str):
     variables = variables_regex.findall(formula)
     if len(variables) != 1:
         raise RuntimeError("invalid RooFit factory expression")
-    variable_regex = re.compile("([a-zA-Z]\w*)")
+    variable_regex = re.compile(r"([a-zA-Z]\w*)")
     variables = variable_regex.findall(variables[0])
     recovered_formula = expression
     for i, variable in enumerate(variables):

@@ -95,7 +95,7 @@ class BaseElement(BaseModel):
             raise RuntimeError(f'The validated parent (id = {id(field.parent)}) of the following '
                                f'{type(field).__name__} element does not match the current '
                                f'parent {id(self)}. Please check if the element was added '
-                               f'without proper validation.\m {field.__repr__}')
+                               f'without proper validation.\n {field.__repr__}')
         field.compile()
 
     def translate(self, *args, **kwargs) -> None:

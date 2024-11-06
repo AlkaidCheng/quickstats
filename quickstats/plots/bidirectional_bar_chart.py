@@ -91,9 +91,9 @@ class BidirectionalBarChart(AbstractPlot):
         },
         "legend_updown":{
             "colorup": '#F16767',
-            "labelup": '+1$\sigma$',
+            "labelup": r'+1$\sigma$',
             "colordown": '#537FE7',
-            "labeldown": '-1$\sigma$',
+            "labeldown": r'-1$\sigma$',
             "lw": 2.5,
             "loc": "upper right",
             "fontsize": 15
@@ -265,58 +265,4 @@ class BidirectionalBarChart(AbstractPlot):
                               lines.Line2D([0], [0], **secondary_styles)]
             self.draw_legend(ax, handles=target_handles, labels=target_labels)
             ax.add_artist(legend_updown)
-        """
-        # legend for targets
-        handles2 = [lines.Line2D([0], [0], color='k', lw=2.5),
-                    patches.Patch(facecolor='k', edgecolor='none', alpha=0.5)]
-        labels2  = analysisTitle
-        # draw second legend
-        ax.legend(handles2, labels2, loc='upper left', frameon=False, prop={'size' : 15})
-        # add back first legend
-        ax.add_artist(legend_updown)
-        """
         return ax
-        """
-        labels = df1.index.values
-        y1_values = df1[y1attrib].values
-        y2_values = df1[y2attrib].values
-        z1_values = df2[y1attrib].values
-        z2_values = df2[y2attrib].values
-        ax = self.draw_frame()
-        n = len(labels)
-        x = np.arange(0, width*n, width) + width
-        # plot the bars
-        color_up = 
-        color_down = '#537FE7'
-        analysisTitle = [kwargs['legacy_label'], kwargs['ggF_label']]
-        ax.bar(x, z1_values, linewidth=2,
-               edgecolor='None', color=color_up, fill=True, width = width,alpha=alpha, label="ggF (HM Tight)")
-        ax.bar(x, z2_values, linewidth=2,edgecolor='None', color=color_down,
-               fill=True,width = width,alpha=alpha, label="ggF (HM Tight)2")
-        ax.bar(x, y1_values, linewidth=2,
-               edgecolor=color_up, fill=False, width = width,alpha=alpha, label="+1$\sigma$")
-        ax.bar(x, y2_values, linewidth=2,edgecolor=color_down,
-               fill=False,width = width,alpha=alpha, label="-1$\sigma$")
-        xmin = 0
-        xmax = x[-1] + width
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
-        self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
-        ax.set_xticks(x)
-        ax.set_xticklabels(labels, rotation=90)
-        handles1 = [lines.Line2D([0], [0], color=color_up, lw=2.5),
-                    lines.Line2D([0], [0], color=color_down, lw=2.5)]
-        labels1  = ["+1$\sigma$", "-1$\sigma$"] 
-        # draw first legend
-        legend1 = ax.legend(handles1, labels1, loc='upper right', frameon=False, prop={'size' : 15})
-
-        handles2 = [lines.Line2D([0], [0], color='k', lw=2.5),
-                    patches.Patch(facecolor='k', edgecolor='none', alpha=0.5)]
-        labels2  = analysisTitle
-        # draw second legend
-        ax.legend(handles2, labels2, loc='upper left', frameon=False, prop={'size' : 15})
-        # add back first legend
-        ax.add_artist(legend1)
-
-        return ax
-        """
-        

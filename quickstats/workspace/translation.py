@@ -121,7 +121,7 @@ def get_xml_node_attrib(node:Dict, attrib_names:Union[str, List[str]],
     if not isinstance(attrib_value, str):
         return attrib_value
     # string cleaning
-    attrib_value = re.sub('\s+', '', attrib_value)
+    attrib_value = re.sub(r'\s+', '', attrib_value)
     # type conversion
     dtype = XMLAttribType.parse(dtype)
     attrib_value = ConversionOperators[dtype](attrib_value)

@@ -279,11 +279,13 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         
         def get_style(style_dict: Dict[str, Any], key: str, idx: int) -> Any:
             value = style_dict.get(key)
-            if isinstance(value, (list, tuple, np.ndarray)) and len(value) > idx:
-                return value[idx]
+            if isinstance(value, (list, tuple, np.ndarray)):
+                return value[idx] if len(value) > idx else value[0]
             return value
    
         for i, (key, spec) in enumerate(level_specs.items()):
+            hatch = get_style(contourf_styles, 'hatches', i)
+            kwargs = {'hatch': hatch} if hatch else {}
             if contour_styles and contourf_styles:
                 handle = Rectangle((0, 0), 1, 1,
                     label=spec['label'],
@@ -291,7 +293,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
                     facecolor=get_style(contourf_styles, 'facecolors', i),
                     linestyle=get_style(contour_styles, 'linestyles', i),
                     linewidth=get_style(contour_styles, 'linewidths', i),
-                    hatch=get_style(contourf_styles, 'hatches', i)
+                    **kwargs,
                 )
             elif contour_styles:
                 handle = Line2D([0], [0],
@@ -303,7 +305,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
                 handle = Rectangle((0, 0), 1, 1,
                     label=spec['label'],
                     facecolor=get_style(contourf_styles, 'facecolors', i),
-                    hatch=get_style(contourf_styles, 'hatches', i)
+                    **kwargs,
                 )
             else:
                 continue

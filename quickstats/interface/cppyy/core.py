@@ -1,4 +1,5 @@
 from typing import Optional, Any
+
 import cppyy
 
 def cpp_define(expression:str, name:Optional[str]=None):
@@ -18,4 +19,3 @@ def addressof(obj: Any):
 
 def is_null_ptr(obj: Any):
     return addressof(obj) == 0
-    

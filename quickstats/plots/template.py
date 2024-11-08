@@ -194,7 +194,7 @@ SPECIAL_TEXT_PATTERNS = {
 }
 
 SPECIAL_TEXT_REGEX = re.compile(
-    "|".join(f"({pattern})" for pattern in SPECIAL_TEXT_PATTERNS.keys())
+    "|".join(f"({pattern.replace('(', '').replace(')', '')})" for pattern in SPECIAL_TEXT_PATTERNS.keys())
 )
 
 def parse_transform(
@@ -775,7 +775,7 @@ def draw_analysis_label(
         status_text = ResultStatus.parse(config.status).display_text
     except (ValueError, AttributeError):
         status_text = str(config.status)
-    
+
     with change_axis(axis):
         x_pos, y_pos = config.loc
         
@@ -820,7 +820,7 @@ def _draw_main_texts(
     if colab:
         colab_text = r"\bolditalic{" + colab + "}  " + status_text
         main_texts.append(colab_text)
-    
+
     current_y = y_pos
     for text in main_texts:
         _, _, current_y, _ = draw_text(

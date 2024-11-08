@@ -36,7 +36,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             'linewidth': 0,
             'markersize': 15
         },
-        'highlight': {
+        'point': {
             'linewidth': 0,
             'marker': '*',
             'markersize': 20,

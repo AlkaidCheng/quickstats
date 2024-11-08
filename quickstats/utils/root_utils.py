@@ -52,6 +52,10 @@ def is_corrupt(f:Union["ROOT.TFile", str]):
         return True
     return False
 
+def opt_flags() -> str:
+    ROOT = cached_import("ROOT")
+    return ROOT.gSystem.GetFlagsOpt()
+
 def compile_macro(name:str, opt:str="kfOc"):
     ROOT = cached_import("ROOT")
     macros_dir = os.path.join(quickstats.macro_path, name)

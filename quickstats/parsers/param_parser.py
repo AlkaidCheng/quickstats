@@ -39,6 +39,8 @@ signature_parser = {
     'S': str
 }
 
+values_regex = r"(?:\[(?P<space>[^\]]*)\])?(?P<args>.*)"
+
 class MatchMode(DescriptiveEnum):
     
     Numerical = (0, "Match by value", lambda x, y: to_rounded_float(x) == to_rounded_float(y))
@@ -205,19 +207,44 @@ class ParamParser:
                 if None in param_values[param_name]:
                     raise RuntimeError(f"the parameter {param_name} is being profiled and non-profiled at the same time "
                                        f"in the parameter expression: {param_str}")
-                if values_expr.startswith('(') and values_expr.endswith(')'):
-                    values_expr_list = split_str(values_expr[1:-1], sep=',')
+                match = re.match(values_regex, values_expr)
+                if not match:
+                    raise ValueError(f'invalid value expression: {values_expr}')
+                space = match.group('space')
+                if space is not None:
+                    if space == 'ln':
+                        log_base = np.e
+                    elif space == 'log':
+                        log_base = 10
+                    elif space.startswith('log'):
+                        log_base = float(space.replace('log', ''))
+                    else:
+                        raise ValueError(f'invalid space expression: {space}')    
                 else:
-                    values_expr_list = [values_expr]
+                    log_base = None    
+                args = match.group('args')
+                if args.startswith('(') and args.endswith(')'):
+                    values_expr_list = split_str(args[1:-1], sep=',')
+                else:
+                    values_expr_list = [args]
                 for expr in values_expr_list:
                     tokens = split_str(expr, sep='_')
                     if len(tokens) == 1:
-                        values = [float(tokens[0])]
+                        if log_base is not None:
+                            values = [log_base ** float(tokens[0])]
+                        else:
+                            values = [float(tokens[0])]
                     elif len(tokens) == 3:
-                        poi_min = float(tokens[0])
-                        poi_max = float(tokens[1])
-                        poi_step = float(tokens[2])
-                        values = np.arange(poi_min, poi_max + poi_step, poi_step)
+                        if log_base is not None:
+                            start = float(tokens[0])
+                            stop = float(tokens[1])
+                            num = int(tokens[2])
+                            values = np.logspace(start, stop, num, base=log_base)
+                        else:
+                            poi_min = float(tokens[0])
+                            poi_max = float(tokens[1])
+                            poi_step = float(tokens[2])
+                            values = np.arange(poi_min, poi_max + poi_step, poi_step)
                     else:
                         raise ValueError('invalid expression for parameterisation')
                     param_values[param_name] = np.concatenate([param_values[param_name], values])

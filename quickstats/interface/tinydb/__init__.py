@@ -1,2 +1,2 @@
-import quickstats
-quickstats.core.methods._require_module("tinydb")
+from quickstats.core.modules import require_module
+require_module("tinydb")

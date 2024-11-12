@@ -1,6 +1,5 @@
-import quickstats
-
-quickstats.core.methods._require_module("XRootD")
+from quickstats.core.modules import require_module
+require_module("XRootD")
 
 from .core import *
 from .filesystem import *

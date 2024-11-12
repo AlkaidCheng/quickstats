@@ -1,5 +1,5 @@
-import quickstats
-quickstats.core.methods._require_module("cppyy")
+from quickstats.core.modules import require_module
+require_module("cppyy")
 
 import os
 # disable precompiled header

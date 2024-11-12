@@ -4,6 +4,7 @@ from .enums import *
 from .methods import *
 from .setup import *
 from .typing import *
+from .modules import cached_import, module_exists
 from .type_validation import *
 from .configuration import *
 from .parameters import *

@@ -1508,6 +1508,15 @@ def get_axis_limits(
     
     return xlim, ylim
 
-def contour_to_alphashape(contour:...: alpha:float = 0.1):
-    quickstats.core.methods._require_module("alphashape")
-    import alphashape
+def contour_to_shapes(
+    contour: "QuadContourSet",
+    alpha:float = 0.1
+):
+    from quickstats.core.modules import require_module
+    require_module("alphashape")
+    from alphashape import alphashape
+    shapes = []
+    for path in contour.get_paths():
+        shape = alphashape(path.vertices, alpha)
+        shapes.append(shape)
+    return shapes

@@ -29,7 +29,7 @@ class TreeDataSource(DataSource):
             it must be a branch found in the tree.
         binning : Binning, optional
             Default binning specification for creating histograms.
-        verbosity : Union[int, Verbosity, str], optional
+        verbosity : Union[int, str], optional
             The verbosity level. Default is "INFO".
         """
         self.set_data(tree)

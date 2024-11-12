@@ -42,6 +42,7 @@ from matplotlib.legend_handler import (
     HandlerPathCollection,
 )
 
+import quickstats
 from quickstats import DescriptiveEnum
 from quickstats.core import mappings as mp
 from .colors import ColorType, ColormapType
@@ -1506,3 +1507,7 @@ def get_axis_limits(
         ylim[1] = ymax
     
     return xlim, ylim
+
+def contour_to_alphashape(contour:...: alpha:float = 0.1):
+    quickstats.core.methods._require_module("alphashape")
+    import alphashape

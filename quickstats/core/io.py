@@ -21,7 +21,7 @@ from contextlib import contextmanager
 
 from .enums import DescriptiveEnum
 
-__all__ = ['TextColors', 'Verbosity', 'VerbosePrint', 'set_default_log_format']
+__all__ = ['TextColors', 'Verbosity', 'VerbosePrint', 'set_default_log_format', 'switch_verbosity']
 
 # Type aliases
 VerbosityLevel = Union[int, 'Verbosity', str]

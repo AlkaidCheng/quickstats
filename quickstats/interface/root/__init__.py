@@ -25,4 +25,5 @@ from .RDataFrame import RDataFrame, RDataFrameBackend
 
 load_macros()
 
-quickstats.load_corelib()
+from quickstats import load_corelib
+load_corelib()

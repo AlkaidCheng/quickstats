@@ -29,7 +29,7 @@ class ArrayDataSource(DataSource):
             Name of the observable for creating datasets.
         weight_name : str, default = 'weight'
             Name of the weight for creating datasets.
-        verbosity : Union[int, Verbosity, str], optional
+        verbosity : Union[int, str], optional
             The verbosity level. Default is "INFO".
         """
         self.set_data(data=data, weights=weights)

@@ -919,11 +919,14 @@ def draw_text(
         components = SPECIAL_TEXT_REGEX.split(text_str)
         current_x = x
         xmin = None
+        ymin = y
+        ymax = y
         
         for component in components:
             if not component:
                 continue
-            
+
+            text = None
             if SPECIAL_TEXT_REGEX.match(component):
                 for pattern, font_styles in SPECIAL_TEXT_PATTERNS.items():
                     match = re.match(pattern, component)
@@ -945,8 +948,9 @@ def draw_text(
                     transform=transform,
                     **styles
                 )
-            
-            xmin_, current_x, ymin, ymax = get_artist_dimension(text)
+
+            if text is not None:
+                xmin_, current_x, ymin, ymax = get_artist_dimension(text)
             if xmin is None:
                 xmin = xmin_
         

@@ -411,7 +411,11 @@ class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
             if key not in self.__dict__:
                 continue
             value = getattr(self, key)
+<<<<<<< HEAD
             if value is NOTSET:
+=======
+            if value == NOTSET:
+>>>>>>> c3d3dbe ([Fix] Do not use NOTSET_TYPE)
                 value = 'NOTSET'
             elif isinstance(value, str):
                 value = f'"{value}"'

@@ -77,7 +77,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         },
         'remove_nan_points_within_distance': None,
         'shade_nan_points': False,
-        'alphashape_alpha': 2
+        'alphashape_alpha': 0.1
     }
 
     def __init__(
@@ -92,6 +92,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         config: Optional[Dict[str, Any]] = None,
     ) -> None:
         self.nan_shapes = {}
+        self.contour_shapes = {}
         super().__init__(
             data_map=data_map,
             color_map=color_map,
@@ -107,6 +108,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         """Reset plot metadata including NaN shapes."""
         super().reset_metadata()
         self.nan_shapes = {}
+        self.contour_shapes = {}
     
     def _get_color_for_level(
         self,
@@ -176,8 +178,10 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         """Find the point of minimum likelihood."""
         mask = (~np.isnan(z)) & (z >= 0.)
         x, y, z = x[mask], y[mask], z[mask]
-        bestfit_idx = np.argmin(z)
-        return x[bestfit_idx], y[bestfit_idx], z[bestfit_idx]
+        X, Y, Z = self.get_interp_data(x, y, z)
+        X, Y, Z = X.flatten(), Y.flatten(), Z.flatten()
+        bestfit_idx = np.argmin(Z)
+        return X[bestfit_idx], Y[bestfit_idx], Z[bestfit_idx]
    
     def _remove_points_near_shapes(
         self,

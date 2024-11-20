@@ -7,7 +7,7 @@ import uuid
 import numpy as np
 
 import quickstats
-from quickstats import DescriptiveEnum, module_exist, cached_import
+from quickstats import DescriptiveEnum, module_exists, cached_import
 
 root_datatypes = ["bool", "Bool_t", "Byte_t", "char", "char*", "Char_t", 
                   "double", "Double32_t", "Double_t", "float",
@@ -216,7 +216,7 @@ def iterate_uproot(files:List[str], columns:Optional[Union[str, List[str], Dict]
         return make_iter_result(results, downcast=False)
 
 def get_columns(filename:str, treename:str):
-    if module_exist('uproot'):
+    if module_exists('uproot'):
         try:
             import uproot
             return list(uproot.open(filename)[treename].keys())

@@ -23,7 +23,7 @@ else:
     raise RuntimeError("Unable to find version string in %s." % (VERSIONFILE,))
 
 setup(
-    name="quickstats", # Replace with your own username
+    name="quickstats",
     version=verstr,
     author="Alkaid Cheng",
     author_email="chi.lung.cheng@cern.ch",

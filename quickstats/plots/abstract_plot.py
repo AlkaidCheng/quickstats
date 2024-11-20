@@ -1209,12 +1209,21 @@ class AbstractPlot(AbstractObject):
         self._color_index = 0
         self.reset_legend_data()
 
+    def reset_texts(self) -> None:
+        self._texts.clear()
+        
+    def reset_annotations(self) -> None:
+        self._annotations.clear()
+
+    def reset_points(self) -> None:
+        self._points.clear()
+
     def reset(self) -> None:
         """Reset all plot data."""
         self.reset_metadata()
-        self._points.clear()
+        self.reset_points()
         self._annotations.clear()
-        self._texts.clear()
+        self.reset_texts()
 
     def finalize(self, ax: Axes) -> None:
         """

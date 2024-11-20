@@ -1,6 +1,5 @@
-import quickstats
-
-quickstats.core.methods._require_module("ROOT", quickstats.core.methods.is_root_installed)
+from quickstats.core.modules import require_module
+require_module("ROOT")
 
 from .macros import load_macros, load_macro
 from .TObject import TObject
@@ -26,4 +25,5 @@ from .RDataFrame import RDataFrame, RDataFrameBackend
 
 load_macros()
 
-quickstats.load_corelib()
+from quickstats import load_corelib
+load_corelib()

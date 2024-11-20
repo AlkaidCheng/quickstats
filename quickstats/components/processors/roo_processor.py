@@ -11,7 +11,7 @@ from .builtin_methods import BUILTIN_METHODS
 from .actions import *
 from .roo_process_config import RooProcessConfig
 
-from quickstats import timer, AbstractObject, GeneralEnum, module_exist, semistaticmethod, cached_import
+from quickstats import timer, AbstractObject, GeneralEnum, module_exists, semistaticmethod, cached_import
 from quickstats.interface.root import TFile, RDataFrame, RDataFrameBackend
 from quickstats.interface.xrootd import get_cachedir, set_cachedir, switch_cachedir
 from quickstats.utils.root_utils import declare_expression, close_all_root_files, set_multithread
@@ -121,10 +121,10 @@ class RooProcessor(AbstractObject):
                          options:Optional[Dict]=None):
         # auto-detect by default
         if service is None:
-            if module_exist("servicex"):
+            if module_exists("servicex"):
                 service = "servicex"
             else:
-                service = "xrootd"            
+                service = "xrootd"
         service = DataDeliveryService.parse(service)
         self.stdout.info(f"Using data delivery service: {service.key}")
         self.data_service = service

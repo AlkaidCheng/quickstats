@@ -3,12 +3,12 @@ import traceback
 from typing import Optional
 from contextlib import contextmanager
 
-from quickstats import cached_import, module_exist
+from quickstats import cached_import, module_exists
 
 @contextmanager
 def redirect_log(log_path: Optional[str] = None):
     """Context manager to redirect stdout to a log file and handle ROOT output redirection."""
-    ROOT = cached_import("ROOT") if module_exist('ROOT') else None
+    ROOT = cached_import("ROOT") if module_exists('ROOT') else None
     log_file = None
     _stdout = sys.stdout
     try:

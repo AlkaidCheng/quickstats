@@ -2,7 +2,7 @@ import os
 import pathlib
 
 from .abstract_object import AbstractObject
-from .methods import get_root_version
+from .modules import get_root_version
 
 __all__ = ["module_path", "macro_path",
            "resource_path", "stylesheet_path",

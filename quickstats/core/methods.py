@@ -10,51 +10,12 @@ import importlib.util
 import quickstats
 
 __all__ = ["compile_macros", "get_all_macros",
-           "set_verbosity", "get_root_version",
+           "set_verbosity",
            "get_workspace_extensions",
            "get_workspace_extension_config",
            "add_macro", "remove_macro",
            "load_corelib", "load_extensions",
-           "load_processor_methods", "module_exist",
-           "cached_import", "get_module_version"]
-
-module_registry: Dict[str, Any] = {}
-
-def cached_import(module_name: str) -> Any:
-    """
-    Import a module by its name as a string and cache the result.
-    
-    If the module is already in the cache, it returns the cached module.
-    If the module is not in the cache, it imports the module, stores it in the cache, and then returns it.
-    
-    Args:
-        module_name (str): The name of the module to import.
-        
-    Returns:
-        Any: The imported module.
-        
-    Raises:
-        ModuleNotFoundError: If the module does not exist.
-        ImportError: If there is an issue with the import.
-        Exception: For any other unexpected errors.
-    """
-    if module_name not in module_registry:
-        try:
-            module = importlib.import_module(module_name)
-            module_registry[module_name] = module
-        except ModuleNotFoundError:
-            quicsktats.stdout.error(f"Module '{module_name}' not found.")
-            raise
-        except ImportError as e:
-            quicsktats.stdout.error(f"Import error: {e}")
-            raise
-        except Exception as e:
-            quicsktats.stdout.error(f"An unexpected error occurred while importing module '{module_name}': {e}")
-            raise
-    elif module_name == "ROOT":
-        ROOT = module_registry[module_name]
-        ROOT.gROOT.SetBatch(True)
-    return module_registry[module_name]
+           "load_processor_methods"]
 
 def compile_macros(macros:Optional[Union[str, List[str]]]=None):
     """
@@ -104,18 +65,6 @@ def get_all_macros(required_only:bool=False):
 
 def set_verbosity(verbosity:Union[str, int]="INFO"):
     quickstats.stdout.verbosity = verbosity
-    
-def get_root_version() -> "quickstats.ROOTVersion":
-    from quickstats.root_checker import ROOTChecker, ROOTVersion
-    try:
-        root_config_cmd = ROOTChecker.get_root_config_cmd()
-        root_version = ROOTChecker.get_installed_root_version(root_config_cmd)
-    except Exception:
-        root_version = ROOTVersion((0, 0, 0))
-    return root_version
-
-def is_root_installed(name:str=None):
-    return get_root_version() > (0, 0, 0)
 
 def get_workspace_extensions():
     extension_config = get_workspace_extension_config()
@@ -205,39 +154,3 @@ def load_processor_methods():
     from quickstats.utils.root_utils import declare_expression
     for name, definition in BUILTIN_METHODS.items():
         declare_expression(definition, name)
-        
-def module_exist(name: str) -> bool:
-    if name == 'ROOT':
-        return is_root_installed()
-    return importlib.util.find_spec(name) is not None
-
-def get_module_version(name:str) -> "quickstats.concepts.Version":
-    from quickstats.concepts import Version
-    if name == 'python':
-        return Version(sys.version.split()[0])
-    elif name == 'ROOT':
-        return get_root_version()
-    if not module_exist(name):
-        raise RuntimeError(f'Module not installed: {name}')
-    module = cached_import(name)
-    if not hasattr(module, '__version__'):
-        raise RuntimeError(f'Failed to retrieve version information for the module: {name}')
-    return Version(module.__version__)
-
-def _require_module(name: str, fn:Optional[Callable]=None):
-    if name == 'python':
-        return True
-    elif name == 'ROOT':
-        return is_root_installed()
-    if fn is None:
-        fn = module_exist
-    if not fn(name):
-        raise ImportError(f"The module '{name}' is required but not found. Please install it to proceed.")
-
-def _require_module_version(name:str, version:Tuple, fn:Optional[Callable]=None):
-    _require_module(name, fn=fn)
-    module_version = get_module_version(name)
-    if not (module_version >= version):
-        from quickstats.concepts import Version
-        raise RuntimeError(f'The module "{name}" is required to have a minimum version of {Version(version)} '
-                           f'but got {module_version}')

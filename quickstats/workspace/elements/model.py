@@ -1,6 +1,6 @@
 from typing import List, Optional, Union, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from quickstats.core.typing import Scalar
 from quickstats.workspace.settings import (

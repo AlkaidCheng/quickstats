@@ -5,7 +5,7 @@ import numpy as np
 from .rooproc_output_action import RooProcOutputAction
 from .auxiliary import register_action
 
-from quickstats import module_exist
+from quickstats import module_exists
 from quickstats.utils.common_utils import is_valid_file
 from quickstats.interface.root import RDataFrameBackend
 

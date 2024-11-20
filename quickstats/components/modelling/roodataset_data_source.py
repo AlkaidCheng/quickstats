@@ -21,7 +21,7 @@ class RooDataSetDataSource(DataSource):
             Input dataset.
         binning : Binning, optional
             Default binning specification for creating histograms.
-        verbosity : Union[int, Verbosity, str], optional
+        verbosity : Union[int, str], optional
             The verbosity level. Default is "INFO".
         """
         super().__init__(binning=binning, verbosity=verbosity)

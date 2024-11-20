@@ -8,6 +8,7 @@ from __future__ import annotations
 
 __all__ = [
     "semistaticmethod",
+    "hybridproperty",
     "cls_method_timer",
     "timer",
     "type_check",

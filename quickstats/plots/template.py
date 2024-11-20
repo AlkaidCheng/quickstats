@@ -42,6 +42,7 @@ from matplotlib.legend_handler import (
     HandlerPathCollection,
 )
 
+import quickstats
 from quickstats import DescriptiveEnum
 from quickstats.core import mappings as mp
 from .colors import ColorType, ColormapType
@@ -194,7 +195,7 @@ SPECIAL_TEXT_PATTERNS = {
 }
 
 SPECIAL_TEXT_REGEX = re.compile(
-    "|".join(f"({pattern})" for pattern in SPECIAL_TEXT_PATTERNS.keys())
+    "|".join(f"({pattern.replace('(', '').replace(')', '')})" for pattern in SPECIAL_TEXT_PATTERNS.keys())
 )
 
 def parse_transform(
@@ -775,7 +776,7 @@ def draw_analysis_label(
         status_text = ResultStatus.parse(config.status).display_text
     except (ValueError, AttributeError):
         status_text = str(config.status)
-    
+
     with change_axis(axis):
         x_pos, y_pos = config.loc
         
@@ -820,7 +821,7 @@ def _draw_main_texts(
     if colab:
         colab_text = r"\bolditalic{" + colab + "}  " + status_text
         main_texts.append(colab_text)
-    
+
     current_y = y_pos
     for text in main_texts:
         _, _, current_y, _ = draw_text(
@@ -918,11 +919,14 @@ def draw_text(
         components = SPECIAL_TEXT_REGEX.split(text_str)
         current_x = x
         xmin = None
+        ymin = y
+        ymax = y
         
         for component in components:
             if not component:
                 continue
-            
+
+            text = None
             if SPECIAL_TEXT_REGEX.match(component):
                 for pattern, font_styles in SPECIAL_TEXT_PATTERNS.items():
                     match = re.match(pattern, component)
@@ -944,8 +948,9 @@ def draw_text(
                     transform=transform,
                     **styles
                 )
-            
-            xmin_, current_x, ymin, ymax = get_artist_dimension(text)
+
+            if text is not None:
+                xmin_, current_x, ymin, ymax = get_artist_dimension(text)
             if xmin is None:
                 xmin = xmin_
         
@@ -1506,3 +1511,16 @@ def get_axis_limits(
         ylim[1] = ymax
     
     return xlim, ylim
+
+def contour_to_shapes(
+    contour: "QuadContourSet",
+    alpha:float = 0.1
+):
+    from quickstats.core.modules import require_module
+    require_module("alphashape")
+    from alphashape import alphashape
+    shapes = []
+    for path in contour.get_paths():
+        shape = alphashape(path.vertices, alpha)
+        shapes.append(shape)
+    return shapes

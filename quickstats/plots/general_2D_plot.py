@@ -17,6 +17,7 @@ from .multi_data_plot import MultiDataPlot
 from .template import (
     format_axis_ticks,
     convert_size,
+    contour_to_shapes
 )
 from .colors import ColorType, ColormapType
 
@@ -75,7 +76,9 @@ class General2DPlot(MultiDataPlot):
     
     CONFIG: Dict[str, Any] = {
         'interpolation': 'cubic',
-        'num_grid_points': 500
+        'num_grid_points': 500,
+        'contour_shape': False,
+        'alphashape_alpha': 2
     }    
 
     def __init__(
@@ -108,6 +111,7 @@ class General2DPlot(MultiDataPlot):
         """Reset plot metadata."""
         super().reset_metadata()
         self.Z_interp = {}
+        self.contour_shapes = {}
         self.axis_divider = None
         self.caxs = []
         
@@ -295,15 +299,23 @@ class General2DPlot(MultiDataPlot):
         # Draw selected plot types
         if draw_colormesh:
             handles['pcm'] = ax.pcolormesh(X, Y, Z, **styles['pcolormesh'])
-            
+
+        contour_handle = None
         if draw_contour:
             contour = ax.contour(X, Y, Z, **styles['contour'])
             handles['contour'] = contour
             if draw_clabel:
                 handles['clabel'] = ax.clabel(contour, **styles['clabel'])
+            contour_handle = contour
                 
         if draw_contourf:
-            handles['contourf'] = ax.contourf(X, Y, Z, **styles['contourf'])
+            contourf = ax.contourf(X, Y, Z, **styles['contourf'])
+            handles['contourf'] = contourf
+            contour_handle = contourf
+
+        if self.config['contour_shape'] and (contour_handle is not None):
+            alpha = self.config['alphashape_alpha']
+            self.contour_shapes[domain] = contour_to_shapes(contour_handle, alpha)
             
         if draw_scatter:
             handles['scatter'] = ax.scatter(x, y, **styles['scatter'])
@@ -479,7 +491,7 @@ class General2DPlot(MultiDataPlot):
                 styles=self.styles_map.get(target),
                 domain=target,
             )
-             
+
         # Finalize plot
         self.draw_axis_components(
             ax,

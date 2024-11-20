@@ -1,6 +1,6 @@
 import unittest
 
-from quickstats.concepts import Version
+from quickstats.core.versions import Version
 
 class TestVersion(unittest.TestCase):
     def test_init_with_string(self):

@@ -3,20 +3,12 @@ import subprocess
 
 import quickstats
 
-__all__ = ["is_kerberos_installed", "get_kerberos_ticket_cache",
-           "kerberos_ticket_exists", "list_service_principals"]
+__all__ = [
+    "get_kerberos_ticket_cache",
+    "kerberos_ticket_exists",
+    "list_service_principals"
+]
 
-def is_kerberos_installed(name:str=None):
-    try:
-        subprocess.run(['klist', '--version'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
-        return True
-    except FileNotFoundError:
-        return False
-    except subprocess.CalledProcessError:
-        return True
-    except Exception as e:
-        return False
-        
 def get_kerberos_ticket_cache():
     krb_cache = os.getenv('KRB5CCNAME')
     if krb_cache:

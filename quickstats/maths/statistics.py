@@ -5,7 +5,7 @@ import numpy as np
 
 from .numerics import array_issubset, safe_div
 from quickstats import DescriptiveEnum
-from quickstats import module_exist, cached_import
+from quickstats import module_exists, cached_import
 from quickstats.core.typing import Numeric, Real, ArrayLike
 
 class BinErrorMode(DescriptiveEnum):
@@ -126,7 +126,7 @@ def pvalue_to_significance(pvalues: ArrayLike) -> np.ndarray:
     """
     pvalues = np.asarray(pvalues)
     
-    if module_exist('scipy'):
+    if module_exists('scipy'):
         scipy = cached_import('scipy')
         return scipy.stats.norm.isf(pvalues)
     
@@ -157,7 +157,7 @@ def significance_to_pvalue(significances: ArrayLike) -> np.ndarray:
     """
     significances = np.asarray(significances)
     
-    if module_exist('scipy'):
+    if module_exists('scipy'):
         scipy = cached_import('scipy')
         return scipy.stats.norm.sf(significances)
     
@@ -197,7 +197,7 @@ def sigma_to_confidence_level(nsigma: float) -> float:
     0.9544997361036416
 
     """
-    if module_exist('scipy'):
+    if module_exists('scipy'):
         import scipy
         return scipy.special.erf(nsigma / np.sqrt(2.))
     ROOT = cached_import('ROOT')
@@ -219,7 +219,7 @@ def confidence_level_to_chi2(q: float, k: int = 1) -> float:
     float
         The chi-squared value at the given confidence level.
     """
-    if module_exist('scipy'):
+    if module_exists('scipy'):
         import scipy
         chi2 = scipy.stats.chi2.ppf(q, df=k)
     else:
@@ -298,7 +298,7 @@ def poisson_interval(data: ArrayLike, nsigma: int = 1, offset: bool = True) -> A
 
     """
     data = np.asarray(data)
-    if module_exist('scipy'):
+    if module_exists('scipy'):
         data_ = (data + 0.5).astype(int)
         import scipy
         beta = sigma_to_confidence_level(nsigma)

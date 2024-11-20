@@ -1,5 +1,4 @@
-import quickstats
+from quickstats.core.modules import require_module
+require_module("kerberos")
 
 from .core import *
-
-quickstats.methods._require_module("kerberos", is_kerberos_installed)

@@ -7,8 +7,7 @@ import unittest
 from typing import Any
 
 from quickstats.core.abstract_object import AbstractObject
-from quickstats.core.io import VerbosePrint
-from quickstats.core.enums import Verbosity
+from quickstats.core.io import VerbosePrint, Verbosity
 from quickstats.core.decorators import semistaticmethod
 
 

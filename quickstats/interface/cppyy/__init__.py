@@ -7,7 +7,7 @@ os.environ['CLING_STANDARD_PCH'] = 'none'
 
 import cppyy
 try:
-    __GLIBCXX__ = cppyy.gbl.gInterpreter.ProcessLine('__GLIBCXX__')
+    __GLIBCXX__ = cppyy.gbl.gInterpreter.ProcessLine('__GLIBCXX__;')
 except:
     __GLIBCXX__ = None
 

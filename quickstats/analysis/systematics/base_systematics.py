@@ -5,9 +5,10 @@ import itertools
 import numpy as np
 import pandas as pd
 
-from quickstats import DescriptiveEnum, ConfigurableObject, semistaticmethod
-from quickstats.utils.common_utils import filter_dataframe_by_index_values
-from quickstats.analysis.config_format_templates import DEFAULT_SYSTEMATIC_EVAL_CONFIG
+from quickstats import DescriptiveEnum, semistaticmethod
+from quickstats import ConfigurableObject, ConfigComponent, ConfigUnit
+from quickstats.utils.common_utils import filter_dataframe_by_index_values, remove_duplicates
+from quickstats.analysis.config_templates import SystematicEvalConfig
 
 class SystematicType(DescriptiveEnum):
 
@@ -28,8 +29,8 @@ class SystematicType(DescriptiveEnum):
         return obj
 
 class BaseSystematics(ConfigurableObject):
-    
-    CONFIG_FORMAT = DEFAULT_SYSTEMATIC_EVAL_CONFIG
+
+    config : ConfigUnit(SystematicEvalConfig)
 
     INDICES = ['sample', 'syst_theme', 'systematics', 'category']
     
@@ -47,14 +48,12 @@ class BaseSystematics(ConfigurableObject):
     
     def __init__(self, config_source:Optional[Union[Dict, str]]=None,
                  array_dir:str="arrays",
-                 disable_config_message:bool=False,
                  verbosity:Optional[Union[int, str]]="INFO",
                  **kwargs):
         """
         """
-        super().__init__(config_source=config_source,
-                         disable_config_message=disable_config_message,
-                         verbosity=verbosity)
+        super().__init__(verbosity=verbosity)
+        self.config.load(config_source)
         self.array_dir = array_dir
         self.reset()
         
@@ -84,7 +83,7 @@ class BaseSystematics(ConfigurableObject):
         if self.dataframe is not None:
             df_samples = list(self.dataframe.index.get_level_values('sample').unique())
             sample_list.extend(df_samples)
-            sample_list = pd.unique(sample_list)
+            sample_list = remove_duplicates(sample_list)
         return self._resolve_choices(sample_list,
                                      samples, 'samples')
     
@@ -94,7 +93,7 @@ class BaseSystematics(ConfigurableObject):
         if self.dataframe is not None:
             df_syst_themes = list(self.dataframe.index.get_level_values('syst_theme').unique())
             syst_theme_list.extend(df_syst_themes)
-            syst_theme_list = pd.unique(syst_theme_list)
+            syst_theme_list = remove_duplicates(syst_theme_list)
         return self._resolve_choices(syst_theme_list,
                                      syst_themes, 'systematic themes')
     
@@ -106,7 +105,7 @@ class BaseSystematics(ConfigurableObject):
         if self.dataframe is not None:
             df_syst_names = list(self.dataframe.index.get_level_values('systematics').unique())
             syst_name_list.extend(df_syst_names)
-        syst_name_list = pd.unique(syst_name_list)
+        syst_name_list = remove_duplicates(syst_name_list)
         return self._resolve_choices(syst_name_list,
                                      syst_names, 'systematics')
     
@@ -115,7 +114,7 @@ class BaseSystematics(ConfigurableObject):
         if self.dataframe is not None:
             df_categories = list(self.dataframe.index.get_level_values('category').unique())
             category_list.extend(df_categories)
-            category_list = pd.unique(category_list)
+            category_list = remove_duplicates(category_list)
         return self._resolve_choices(category_list,
                                      categories, 'categories')
     
@@ -192,6 +191,7 @@ class BaseSystematics(ConfigurableObject):
         cat_df_nom = {}
         toy_weights_nom = {}
         n_toys = self.get_n_toys()
+
         for sample in samples:
             df_nom = self.get_input_df(syst_theme='Nominal',
                                        sample=sample,
@@ -200,11 +200,14 @@ class BaseSystematics(ConfigurableObject):
             for category in categories:
                 selection = category_selection[category]
                 cat_df_nom[category] = df_nom.query(selection).set_index(self.config['index']).sort_index()
+
             if n_toys is not None:
                 self.stdout.info('Evaluating bootstrap weights for the nominal sample')
                 for category in categories:
                     toy_weights_nom[category] = self.get_nom_toy_weights(cat_df_nom[category], n_toys)
+                    
             for syst_theme in syst_themes:
+                t3 = time.time()
                 syst_names_by_theme = self.get_syst_names_from_theme(syst_theme)
                 syst_names_by_theme = np.intersect1d(syst_names_by_theme, syst_names)
                 self.stdout.info(f"Sample: {sample}\tSystematic Theme: {syst_theme}", bare=True)
@@ -223,6 +226,7 @@ class BaseSystematics(ConfigurableObject):
                                 kwargs = {}
                             selection = category_selection[category]
                             cat_df_sys = df_sys.query(selection).set_index(self.config['index']).sort_index()
+
                             cat_syst_data = self.process_systematics_data(cat_df_nom[category],
                                                                           cat_df_sys,
                                                                           variation=variation,
@@ -237,6 +241,7 @@ class BaseSystematics(ConfigurableObject):
                             syst_data[category].update(cat_syst_data)
                             syst_data[category]['status'] = 1
                     syst_data_list.extend(syst_data.values())
+        
         dataframe = pd.DataFrame(syst_data_list).set_index(self.INDICES)
         dataframe = self.process_systematics_dataframe(dataframe, variations=variations)
         if append:

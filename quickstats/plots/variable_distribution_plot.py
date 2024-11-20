@@ -662,6 +662,7 @@ class VariableDistributionPlot(HistogramPlot):
         error_styles: Optional[Dict[str, Any]] = None,
         variable_scale: Optional[float] = None,
         weight_name: Optional[str] = None,
+        show_error: bool = False,
         selection: Optional[str] = None,
     ) -> None:
         """

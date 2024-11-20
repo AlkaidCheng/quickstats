@@ -207,7 +207,6 @@ class BaseSystematics(ConfigurableObject):
                     toy_weights_nom[category] = self.get_nom_toy_weights(cat_df_nom[category], n_toys)
                     
             for syst_theme in syst_themes:
-                t3 = time.time()
                 syst_names_by_theme = self.get_syst_names_from_theme(syst_theme)
                 syst_names_by_theme = np.intersect1d(syst_names_by_theme, syst_names)
                 self.stdout.info(f"Sample: {sample}\tSystematic Theme: {syst_theme}", bare=True)
@@ -591,6 +590,19 @@ class BaseSystematics(ConfigurableObject):
     def discard(self, **expressions):
         self.dataframe = self._discard(self.dataframe, **expressions)
 
+    def _get_magnitude(self, errhi: float, errlo: float,
+                       syst_name: Optional[str] = None):
+        # fix sign
+        if (errhi <= 0) and (errlo >= 0):
+            if syst_name is not None:
+                self.stdout.warning(
+                    f'Systematics {syst_name} has negative up variation ({errhi:.2g}) and '
+                    f'positive down variation ({errlo:.2g}). The variations will be swapped '
+                    'and sign-flipped for consistency in the response function.'
+                )
+            return [-errlo, abs(errhi)]
+        return [errhi, errlo]
+
     def _get_summary(self, prefix:str='',
                      get_df_func:Optional=None):
         self.sanity_check(check_dataframe=True,
@@ -615,9 +627,15 @@ class BaseSystematics(ConfigurableObject):
                 for syst_name, val_up, val_down in zip(data['systematics'],
                                                        data['up_rel_effect_val'],
                                                        data['down_rel_effect_val']):
-                    summary_data[category][sample][f"{prefix}{syst_name}"] = {
+                    full_syst_name = f"{prefix}{syst_name}"
+                    magnitude = self._get_magnitude(
+                        errhi=val_up / 100.,
+                        errlo=val_down / 100.,
+                        syst_name=full_syst_name
+                    )
+                    summary_data[category][sample][full_syst_name] = {
                         'Constr': 'asym',
                         'CentralValue': 1,
-                        'Mag': [val_up/100., val_down/100.]
+                        'Mag': magnitude
                     }
         return summary_data

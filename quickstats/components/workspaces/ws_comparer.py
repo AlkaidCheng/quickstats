@@ -6,10 +6,6 @@ import time
 
 import numpy as np
 
-import ROOT
-from ROOT.RooPrintable import (kName, kClassName, kValue, kArgs, kExtras, kAddress,
-                               kTitle, kCollectionHeader, kSingleLine)
-
 import quickstats
 from quickstats import semistaticmethod, timer, AbstractObject, GeneralEnum
 from quickstats.components import ExtendedModel
@@ -20,6 +16,24 @@ from quickstats.components.basics import WSArgument
 from quickstats.interface.root import RooDataSet
 from quickstats.interface.root.roofit_extension import get_str_data
 
+#taken from https://root.cern.ch/doc/master/classRooPrintable.html
+# ContentsOption
+kName             = 0b00000001
+kClassName        = 0b00000010
+kValue            = 0b00000100
+kArgs             = 0b00001000
+kExtras           = 0b00010000
+kAddress          = 0b00100000
+kTitle            = 0b01000000
+kCollectionHeader = 0b10000000
+
+# StyleOption
+kInline        = 1
+kSingleLine    = 2
+kStandard      = 3
+kVerbose       = 4
+kTreeStructure = 5
+
 kUnique        = 0b000001
 kRedefined     = 0b000010
 kReconstituted = 0b000100
@@ -29,10 +43,10 @@ kRegrouped     = 0b100000
 
 class WSItemType(GeneralEnum):
     
-    PDF      = (0, kClassName|kName|kArgs , kSingleLine)
-    FUNCTION = (1, kClassName|kName|kArgs , kSingleLine)
-    VARIABLE = (2, kName|kValue|kExtras   , kSingleLine)
-    OTHER    = (3, 0                      , kSingleLine)
+    PDF      = (0, kClassName|kName|kArgs, kSingleLine)
+    FUNCTION = (1, kClassName|kName|kArgs, kSingleLine)
+    VARIABLE = (2, kName|kValue|kExtras, kSingleLine)
+    OTHER    = (3, 0, kSingleLine)
     
     def __new__(cls, value:int, default_content:int, default_style:int):
         obj = object.__new__(cls)
@@ -834,7 +848,7 @@ class WSComparer(AbstractObject):
         data = self._get_argset_item_data(item, components_1, components_2)
         return data
     
-    def _get_argset_item_data(self, item:WSItem, components_1:ROOT.RooArgSet, components_2:ROOT.RooArgSet):
+    def _get_argset_item_data(self, item:WSItem, components_1: "RooArgSet", components_2: "RooArgSet"):
         data = ComparisonData.from_WSItem(item)
         content = self.item_contents[item.item_type]
         style   = self.item_styles[item.item_type]

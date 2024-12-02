@@ -3,8 +3,8 @@ from .enums import (
     DescriptiveEnum,
     CaseInsensitiveStrEnum,
 )
-from .io import (
-    VerbosePrint,
+from .logger import (
+    Logger,
     switch_verbosity,
     set_default_log_format,
 )

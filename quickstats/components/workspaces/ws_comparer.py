@@ -9,7 +9,7 @@ import numpy as np
 import quickstats
 from quickstats import semistaticmethod, timer, AbstractObject, GeneralEnum
 from quickstats.components import ExtendedModel
-from quickstats.core.io import TextColors
+from quickstats.core.logger import TextColors
 from quickstats.utils.root_utils import load_macro, get_macro_dir
 from quickstats.maths.numerics import is_float, pretty_value
 from quickstats.components.basics import WSArgument

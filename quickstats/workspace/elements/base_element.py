@@ -2,13 +2,13 @@ from typing import Any, List, Optional
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from quickstats import check_type, FlexibleDumper, VerbosePrint
+from quickstats import check_type, FlexibleDumper, Logger
 from quickstats.interface.pydantic.alias_generators import to_pascal
 
 __all__ = ['BaseElement']
 
 _dumper : FlexibleDumper = FlexibleDumper(max_depth=2, max_iteration=3, max_line=100, max_len=100)
-_stdout : VerbosePrint = VerbosePrint('INFO')
+_stdout : Logger = Logger('INFO')
 
 class Counter:
     
@@ -63,7 +63,7 @@ class BaseElement(BaseModel):
         return self._compiled 
 
     @property
-    def stdout(self) -> VerbosePrint:
+    def stdout(self) -> Logger:
         return _stdout
 
     def model_post_init(self, __context: Any) -> None:

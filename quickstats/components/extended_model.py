@@ -10,9 +10,13 @@ from typing import List, Optional, Union, Dict, Tuple, Sequence
 import numpy as np
 
 import quickstats
-from quickstats import semistaticmethod, AbstractObject, cached_import
+from quickstats import (
+    AbstractObject,
+    semistaticmethod,
+    cached_import,
+    switch_verbosity
+)
 from quickstats.core import mappings as mp
-from quickstats.core.io import switch_verbosity
 from quickstats.concepts import Histogram1D
 from quickstats.maths.numerics import pretty_value, get_bins_given_edges, array_issubset, get_rmin_rmax
 from quickstats.maths.statistics import bin_center_to_bin_edge

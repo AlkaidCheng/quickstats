@@ -7,7 +7,7 @@ import unittest
 from typing import Any
 
 from quickstats.core.abstract_object import AbstractObject
-from quickstats.core.io import VerbosePrint, Verbosity
+from quickstats.core.logger import Logger, Verbosity
 from quickstats.core.decorators import semistaticmethod
 
 
@@ -35,7 +35,7 @@ class TestAbstractObject(unittest.TestCase):
     def setUp(self) -> None:
         """Initialize test fixtures."""
         # Reset class-level default for each test
-        TestObject._class_stdout = VerbosePrint(Verbosity.INFO)
+        TestObject._class_stdout = Logger(Verbosity.INFO)
 
     def test_initialization(self) -> None:
         """Test object initialization with different verbosity settings."""

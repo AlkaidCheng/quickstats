@@ -12,10 +12,11 @@ class VersionInfo:
     major: int
     minor: int
     micro: int = 0
+    metadata: str = ""
 
     def to_tuple(self) -> Tuple[int, int, int]:
         """Convert to tuple representation."""
-        return (self.major, self.minor, self.micro)
+        return (self.major, self.minor, self.micro, self.metadata)
 
 @total_ordering
 class BaseVersion:
@@ -43,6 +44,11 @@ class BaseVersion:
     def micro(self) -> int:
         """Micro (patch) version number."""
         return self._version_info.micro
+
+    @property
+    def metadata(self) -> str:
+        """Metadata identifier."""
+        return self._version_info.metadata
 
     def to_tuple(self) -> Tuple[int, int, int]:
         """Convert to tuple representation."""
@@ -86,13 +92,13 @@ class BaseVersion:
 
     def __eq__(self, other: object) -> bool:
         """Compare versions for equality."""
-        other_version = self.__class__.cast(other)
-        return self.to_tuple() == other_version.to_tuple()
+        other = self.__class__.cast(other)
+        return (self.major, self.minor, self.micro) == (other.major, other.minor, other.micro)
 
     def __lt__(self, other: object) -> bool:
         """Compare if this version is less than another."""
-        other_version = self.__class__.cast(other)
-        return self.to_tuple() < other_version.to_tuple()
+        other = self.__class__.cast(other)
+        return (self.major, self.minor, self.micro) < (other.major, other.minor, other.micro)
 
     def __hash__(self) -> int:
         """Hash the version based on its tuple representation."""
@@ -120,7 +126,7 @@ class Version(BaseVersion):
         If the version input is of an unsupported type
     """
 
-    _VERSION_PATTERN = re.compile(r'^\d+(\.\d+){1,2}$')
+    _VERSION_PATTERN = re.compile(r'^(\d+)\.(\d+)(?:\.(\d+))?(?:\+([a-zA-Z0-9-]+))?$')
 
     def __init__(
         self,
@@ -162,21 +168,17 @@ class Version(BaseVersion):
         ValueError
             If the version string format is invalid
         """
-        if not cls._VERSION_PATTERN.match(version):
+        match = cls._VERSION_PATTERN.match(version)
+        if not match:
             raise ValueError(
-                "Invalid version string format. Expected 'x.y.z' or 'x.y'"
+                "Invalid version string format. Expected 'x.y.z+metadata', 'x.y.z', or 'x.y'"
             )
-
-        try:
-            parts = [int(part) for part in version.split('.')]
-        except ValueError as e:
-            raise ValueError("Version components must be valid integers") from e
-
-        cls._validate_integers(*parts)
-        
-        if len(parts) == 2:
-            return VersionInfo(parts[0], parts[1])
-        return VersionInfo(*parts)
+        major, minor, micro, metadata = match.groups()
+        major, minor = int(major), int(minor)
+        micro = int(micro) if micro else 0
+        metadata = metadata or ""
+        cls._validate_integers(major, minor, micro)
+        return VersionInfo(major, minor, micro, metadata)
 
     @classmethod
     def _parse_version_tuple(cls, version: Tuple[int, ...]) -> VersionInfo:
@@ -206,11 +208,19 @@ class Version(BaseVersion):
 
     def __repr__(self) -> str:
         """Return a detailed string representation."""
-        return f"{self.__class__.__name__}{self.to_tuple()}"
+        if self.metadata:
+            return f"{self.__class__.__name__}{(self.major, self.minor, self.micro, self.metadata)}"
+        return f"{self.__class__.__name__}{(self.major, self.minor, self.micro)}"
+
 
     def __str__(self) -> str:
         """Return a string representation."""
-        return f"{self.major}.{self.minor}.{self.micro}"
+        version = f"{self.major}.{self.minor}"
+        if self.micro > 0:
+            version += f".{self.micro}"
+        if self.metadata:
+            version += f"+{self.metadata}"
+        return version
 
 
 class ROOTVersion(Version):

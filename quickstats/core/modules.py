@@ -182,6 +182,8 @@ def module_exists(name: ModuleName) -> bool:
     bool
         True if the module exists and is importable
     """
+    if name == 'python':
+        return True
     if name == 'ROOT':
         return is_root_installed()
     if name == 'kerberos':

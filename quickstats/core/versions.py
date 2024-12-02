@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-from typing import Union, Tuple, Any
+from typing import Union, Tuple, Type, TypeVar, Any
 import re
 import numbers
 from functools import total_ordering
 from dataclasses import dataclass
+
+T = TypeVar("T", bound="BaseVersion")
 
 @dataclass(frozen=True)
 class VersionInfo:
@@ -12,17 +14,26 @@ class VersionInfo:
     major: int
     minor: int
     micro: int = 0
-    metadata: str = ""
+    prerelease: str = ""
+    build: str = ""
 
-    def to_tuple(self) -> Tuple[int, int, int]:
+    def __post_init__(self) -> None:
+        """Validate version components after initialization."""
+        for component in (self.major, self.minor, self.micro):
+            if not isinstance(component, int) or component < 0:
+                raise ValueError("Version components must be non-negative integers")
+
+    def to_tuple(self) -> Tuple[int, int, int, str, str]:
         """Convert to tuple representation."""
-        return (self.major, self.minor, self.micro, self.metadata)
+        return (self.major, self.minor, self.micro, self.prerelease, self.build)
+
 
 @total_ordering
 class BaseVersion:
     """Abstract base class for version implementations."""
-    
+
     def __init__(self) -> None:
+        """Initialize the base version."""
         self._version_info: VersionInfo
 
     @property
@@ -32,53 +43,81 @@ class BaseVersion:
 
     @property
     def major(self) -> int:
-        """Major version number."""
         return self._version_info.major
 
     @property
     def minor(self) -> int:
-        """Minor version number."""
         return self._version_info.minor
 
     @property
     def micro(self) -> int:
-        """Micro (patch) version number."""
         return self._version_info.micro
 
     @property
-    def metadata(self) -> str:
-        """Metadata identifier."""
-        return self._version_info.metadata
+    def prerelease(self) -> str:
+        return self._version_info.prerelease
 
-    def to_tuple(self) -> Tuple[int, int, int]:
-        """Convert to tuple representation."""
+    @property
+    def build(self) -> str:
+        return self._version_info.build
+
+    def to_tuple(self) -> Tuple[int, int, int, str, str]:
         return self._version_info.to_tuple()
 
-    @classmethod
-    def _validate_integers(cls, *values: Any) -> None:
-        """Validate that all values are positive integers."""
-        if not all(isinstance(v, int) and v >= 0 for v in values):
-            raise ValueError("Version components must be non-negative integers")
+    def __eq__(self, other: object) -> bool:
+        other = self.__class__.cast(other)
+        return self.to_tuple()[:4] == other.to_tuple()[:4]  # Ignore build
+
+    def __lt__(self, other: object) -> bool:
+        other = self.__class__.cast(other)
+        self_tuple = self.to_tuple()
+        other_tuple = other.to_tuple()
+        
+        # Compare major.minor.micro
+        for v1, v2 in zip(self_tuple[:3], other_tuple[:3]):
+            if v1 != v2:
+                return v1 < v2
+                
+        # Compare pre-release versions
+        return self._compare_prerelease(self.prerelease, other.prerelease) < 0
+
+    @staticmethod
+    def _compare_prerelease(pre1: str, pre2: str) -> int:
+        """Compare pre-release versions according to SemVer rules."""
+        if not pre1 and not pre2:
+            return 0
+        if not pre1:
+            return 1  # No pre-release is higher
+        if not pre2:
+            return -1
+
+        pre1_parts = pre1.split('.')
+        pre2_parts = pre2.split('.')
+        
+        for p1, p2 in zip_longest(pre1_parts, pre2_parts, fillvalue=None):
+            if p1 is None:
+                return -1
+            if p2 is None:
+                return 1
+                
+            n1 = int(p1) if p1.isdigit() else None
+            n2 = int(p2) if p2.isdigit() else None
+            
+            if n1 is not None and n2 is not None:
+                if n1 != n2:
+                    return -1 if n1 < n2 else 1
+            elif n1 is not None:
+                return -1  # Numeric has lower precedence
+            elif n2 is not None:
+                return 1
+            elif p1 != p2:
+                return -1 if p1 < p2 else 1
+        
+        return 0
 
     @classmethod
     def cast(cls: Type[T], other: Any) -> T:
-        """Cast a value to a Version instance.
-        
-        Parameters
-        ----------
-        other : Any
-            Value to cast to Version
-            
-        Returns
-        -------
-        T
-            Version instance of the same class
-            
-        Raises
-        ------
-        TypeError
-            If the value cannot be cast to a Version
-        """
+        """Cast a value to a Version instance."""
         if isinstance(other, cls):
             return other
         if isinstance(other, BaseVersion):
@@ -86,162 +125,119 @@ class BaseVersion:
         try:
             return cls(other)
         except (ValueError, TypeError) as e:
-            raise TypeError(
-                f"Cannot cast {type(other).__name__} to {cls.__name__}"
-            ) from e
-
-    def __eq__(self, other: object) -> bool:
-        """Compare versions for equality."""
-        other = self.__class__.cast(other)
-        return (self.major, self.minor, self.micro) == (other.major, other.minor, other.micro)
-
-    def __lt__(self, other: object) -> bool:
-        """Compare if this version is less than another."""
-        other = self.__class__.cast(other)
-        return (self.major, self.minor, self.micro) < (other.major, other.minor, other.micro)
+            raise TypeError(f"Cannot cast {type(other).__name__} to {cls.__name__}") from e
 
     def __hash__(self) -> int:
-        """Hash the version based on its tuple representation."""
-        return hash(self.to_tuple())
+        return hash(self.to_tuple()[:4])  # Ignore build
+
 
 class Version(BaseVersion):
-    """A class to represent and compare package versions.
+    """A class to represent and compare package versions with pre-release and build metadata."""
 
-    This class handles version numbers in multiple formats:
-    - String: "major.minor.micro" or "major.minor"
-    - Tuple: (major, minor, micro) or (major, minor)
-    - Version: another Version instance
-    - VersionInfo: a VersionInfo instance
-
-    Parameters
-    ----------
-    version : Union[str, Tuple[int, ...], Version, VersionInfo]
-        The version information in one of the supported formats.
-
-    Raises
-    ------
-    ValueError
-        If the version format is invalid or contains invalid values
-    TypeError
-        If the version input is of an unsupported type
-    """
-
-    _VERSION_PATTERN = re.compile(r'^(\d+)\.(\d+)(?:\.(\d+))?(?:\+([a-zA-Z0-9-]+))?$')
+    _VERSION_PATTERN = re.compile(
+        r'^(\d+)\.(\d+)(?:\.(\d+))?'        # Core version (major.minor.micro)
+        r'(?:-([a-zA-Z0-9.-]+))?'           # Optional pre-release
+        r'(?:\+([a-zA-Z0-9.-]+))?$'         # Optional build metadata
+    )
 
     def __init__(
         self,
-        version: Union[str, Tuple[int, ...], Version, VersionInfo]
+        version: Union[str, Tuple[Union[int, str], ...], Version, VersionInfo]
     ) -> None:
         """Initialize a Version instance."""
         super().__init__()
-        
+
         if isinstance(version, str):
-            self._version_info = self._parse_version_string(version)
+            parsed_tuple = self._parse_version_string(version)
         elif isinstance(version, tuple):
-            self._version_info = self._parse_version_tuple(version)
+            parsed_tuple = self._parse_version_tuple(version)
         elif isinstance(version, Version):
-            self._version_info = version.version_info
+            parsed_tuple = version.to_tuple()
         elif isinstance(version, VersionInfo):
-            self._version_info = version
+            parsed_tuple = version.to_tuple()
         else:
-            raise TypeError(
-                f"Version must be a string, tuple, Version, or VersionInfo instance, "
-                f"not {type(version).__name__}"
-            )
+            raise TypeError("Version must be a string, tuple, Version, or VersionInfo instance")
+
+        self._version_info = VersionInfo(*parsed_tuple)
 
     @classmethod
-    def _parse_version_string(cls, version: str) -> VersionInfo:
-        """Parse a version string into VersionInfo.
-
-        Parameters
-        ----------
-        version : str
-            Version string in the format "x.y.z" or "x.y"
-
-        Returns
-        -------
-        VersionInfo
-            Parsed version information
-
-        Raises
-        ------
-        ValueError
-            If the version string format is invalid
-        """
+    def _parse_version_string(cls, version: str) -> Tuple[int, int, int, str, str]:
+        """Parse a version string into a tuple."""
+        if not version:
+            raise ValueError("Version string cannot be empty")
+            
         match = cls._VERSION_PATTERN.match(version)
         if not match:
-            raise ValueError(
-                "Invalid version string format. Expected 'x.y.z+metadata', 'x.y.z', or 'x.y'"
-            )
-        major, minor, micro, metadata = match.groups()
-        major, minor = int(major), int(minor)
-        micro = int(micro) if micro else 0
-        metadata = metadata or ""
-        cls._validate_integers(major, minor, micro)
-        return VersionInfo(major, minor, micro, metadata)
+            raise ValueError("Invalid version string format")
+            
+        major, minor, micro, prerelease, build = match.groups()
+        try:
+            major_val = int(major)
+            minor_val = int(minor)
+            micro_val = int(micro) if micro else 0
+        except (ValueError, TypeError) as e:
+            raise ValueError("Version components must be valid integers") from e
+            
+        return major_val, minor_val, micro_val, prerelease or "", build or ""
 
     @classmethod
-    def _parse_version_tuple(cls, version: Tuple[int, ...]) -> VersionInfo:
-        """Parse a version tuple into VersionInfo.
+    def _parse_version_tuple(cls, version: Tuple[Union[int, str], ...]) -> Tuple[int, int, int, str, str]:
+        """Validate a version tuple."""
+        if not (2 <= len(version) <= 5):
+            raise ValueError("Version tuple must have 2 to 5 elements")
 
-        Parameters
-        ----------
-        version : Tuple[int, ...]
-            Version tuple in the format (x, y, z) or (x, y)
+        major, minor, *optional = version
+        if not (isinstance(major, int) and isinstance(minor, int)):
+            raise ValueError("Major and minor versions must be integers")
 
-        Returns
-        -------
-        VersionInfo
-            Parsed version information
+        micro = 0
+        prerelease = ""
+        build = ""
 
-        Raises
-        ------
-        ValueError
-            If the tuple format is invalid
-        """
-        if not (2 <= len(version) <= 3):
-            raise ValueError("Version tuple must have 2 or 3 elements")
+        if optional:
+            first = optional[0]
+            if isinstance(first, int):
+                micro = first
+            elif isinstance(first, str):
+                prerelease = first
+            else:
+                raise ValueError("Optional third element must be micro (int) or prerelease (str)")
 
-        cls._validate_integers(*version)
+            if len(optional) >= 2:
+                if not isinstance(optional[1], str):
+                    raise ValueError("Pre-release identifier must be a string")
+                prerelease = optional[1]
+            
+            if len(optional) == 3:
+                if not isinstance(optional[2], str):
+                    raise ValueError("Build metadata must be a string")
+                build = optional[2]
 
-        return VersionInfo(*version) if len(version) == 3 else VersionInfo(version[0], version[1])
+        return major, minor, micro, prerelease, build
 
     def __repr__(self) -> str:
-        """Return a detailed string representation."""
-        if self.metadata:
-            return f"{self.__class__.__name__}{(self.major, self.minor, self.micro, self.metadata)}"
-        return f"{self.__class__.__name__}{(self.major, self.minor, self.micro)}"
-
+        components = [self.major, self.minor]
+        if self.micro or self.prerelease or self.build:
+            components.append(self.micro)
+        if self.prerelease:
+            components.append(repr(self.prerelease))
+        if self.build:
+            components.append(repr(self.build))
+        return f"{self.__class__.__name__}({', '.join(str(c) for c in components)})"
 
     def __str__(self) -> str:
-        """Return a string representation."""
         version = f"{self.major}.{self.minor}"
-        if self.micro > 0:
+        if self.micro or self.prerelease or self.build:
             version += f".{self.micro}"
-        if self.metadata:
-            version += f"+{self.metadata}"
+        if self.prerelease:
+            version += f"-{self.prerelease}"
+        if self.build:
+            version += f"+{self.build}"
         return version
 
 
 class ROOTVersion(Version):
-    """Class representing a ROOT version number.
-
-    Handles version numbers in multiple formats:
-    - Integer: 60000 (represents 6.00.00)
-    - String: "6.20/04" or "6.20.04"
-    - Tuple: (6, 20, 4)
-    - Version/ROOTVersion: another version instance
-    - VersionInfo: a VersionInfo instance
-
-    Examples
-    --------
-    >>> ROOTVersion(60000)
-    ROOTVersion(6, 0, 0)
-    >>> ROOTVersion('6.20/04')
-    ROOTVersion(6, 20, 4)
-    >>> ROOTVersion((6, 20, 4))
-    ROOTVersion(6, 20, 4)
-    """
+    """Class representing a ROOT version number."""
 
     _ROOT_VERSION_PATTERN = re.compile(
         r"(?P<major>\d+)\.(?P<minor>\d+)[./](?P<micro>\d+)"
@@ -253,29 +249,12 @@ class ROOTVersion(Version):
     ) -> None:
         """Initialize a ROOTVersion instance."""
         if isinstance(version, numbers.Integral):
-            self._version_info = self._parse_version_int(version)
-        else:
-            super().__init__(version)
+            version = self._parse_version_int(version)
+        super().__init__(version)
 
     @classmethod
-    def _parse_version_int(cls, version: int) -> VersionInfo:
-        """Parse an integer version number.
-
-        Parameters
-        ----------
-        version : int
-            Version number in format XYYZZ (X.YY.ZZ)
-
-        Returns
-        -------
-        VersionInfo
-            Parsed version information
-
-        Raises
-        ------
-        ValueError
-            If the version number is invalid
-        """
+    def _parse_version_int(cls, version: int) -> Tuple[int, int, int, str, str]:
+        """Parse an integer version number."""
         if version < 10000:
             raise ValueError(f"{version} is not a valid ROOT version integer")
 
@@ -283,46 +262,30 @@ class ROOTVersion(Version):
         minor = (version // 100) % 100
         micro = version % 100
 
-        cls._validate_integers(major, minor, micro)
-        return VersionInfo(major, minor, micro)
+        return major, minor, micro, "", ""
 
     @classmethod
-    def _parse_version_string(cls, version: str) -> VersionInfo:
-        """Parse a ROOT version string.
-
-        Parameters
-        ----------
-        version : str
-            Version string in format "X.YY/ZZ" or "X.YY.ZZ"
-
-        Returns
-        -------
-        VersionInfo
-            Parsed version information
-
-        Raises
-        ------
-        ValueError
-            If the version string format is invalid
-        """
+    def _parse_version_string(cls, version: str) -> Tuple[int, int, int, str, str]:
+        """Parse a ROOT version string."""
+        if not version:
+            raise ValueError("Version string cannot be empty")
+            
         match = cls._ROOT_VERSION_PATTERN.match(version)
         if not match:
             raise ValueError(f"'{version}' is not a valid ROOT version string")
 
-        parts = [int(match.group(name)) for name in ('major', 'minor', 'micro')]
-        cls._validate_integers(*parts)
-        return VersionInfo(*parts)
+        try:
+            parts = [int(match.group(name)) for name in ('major', 'minor', 'micro')]
+            return *parts, "", ""
+        except ValueError as e:
+            raise ValueError("Version components must be valid integers") from e
 
     def __str__(self) -> str:
         """Return the ROOT-style string representation."""
         return f"{self.major}.{self.minor:02d}/{self.micro:02d}"
 
     def to_int(self) -> int:
-        """Convert to ROOT integer version format.
-
-        Returns
-        -------
-        int
-            Version as integer in format XYYZZ
-        """
+        """Convert to ROOT integer version format."""
+        if any(x >= 100 for x in (self.minor, self.micro)):
+            raise ValueError("Minor and micro versions must be less than 100")
         return self.major * 10000 + self.minor * 100 + self.micro

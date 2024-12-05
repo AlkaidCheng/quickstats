@@ -34,7 +34,7 @@ class DataSource(AbstractObject):
     def set_names(self, observable_name: str = 'observable',
                   weight_name: str = 'weight') -> None:
         self.observable_name = observable_name
-        self.weight_name = weight_name
+        self.weight_name = weight_name or 'weight'
 
     def set_binning(self, binning: Optional[Binning]=None) -> None:
         if (binning is not None):

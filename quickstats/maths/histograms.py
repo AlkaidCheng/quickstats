@@ -416,12 +416,19 @@ def _calculate_bin_errors(
                 weights=weights**2
             )
         else:
-            bin_content_weight2, _ = np.histogram(
+            bin_content_weight2, edges = np.histogram(
                 x,
                 bins=bins,
                 range=bin_range,
                 weights=weights**2
             )
+            xlow, xhigh = edges[0], edges[-1]
+            nbins = len(edges) - 1
+            binned_dataset = dataset_is_binned(
+                x, weights, xlow, xhigh, nbins,
+            )
+            if binned_dataset:
+                bin_content_weight2 = weights
         errors = np.sqrt(bin_content_weight2)
 
     if norm_factor != 1:

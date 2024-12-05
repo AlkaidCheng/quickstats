@@ -9,6 +9,7 @@ import numpy as np
 
 from quickstats import semistaticmethod, timer, cached_import
 from quickstats.core import mappings as mp
+from quickstats.core.typing import ArrayLike
 from quickstats.concepts import Binning
 from quickstats.components import ROOTObject
 from quickstats.components.modelling import PdfFitTool
@@ -106,7 +107,8 @@ class DataModelling(ROOTObject):
         return self._param_templates
 
     def __init__(self, functional_form:Union[str, Callable],
-                 fit_range:Union[List[float], Tuple[float]],
+                 fit_range:Union[ArrayLike, Dict[str, ArrayLike]],
+                 bin_range:Optional[ArrayLike]=None,
                  param_templates:Optional[Callable]=None,
                  nbins:Optional[int]=None,
                  fit_options:Optional[Dict]=None,
@@ -122,6 +124,12 @@ class DataModelling(ROOTObject):
                 Name of observable.
         """
         self._fit_options  = mp.concat((self._DEFAULT_FIT_OPTION_, fit_options), copy=True)
+        if isinstance(fit_range, dict):
+            if bin_range is None:
+                raise ValueError('`bin_range` must be given if multiple fit ranges are defined')
+            self._fit_options['bin_range'] = bin_range
+        else:
+            self._fit_options['bin_range'] = fit_range
         self._fit_options['fit_range'] = fit_range
         self._fit_options['nbins'] = nbins
         self._plot_options = mp.concat((self._DEFAULT_PLOT_OPTION_, plot_options), copy=True)
@@ -203,7 +211,7 @@ class DataModelling(ROOTObject):
 
     def get_default_binning(self):
         nbins = self.fit_options['nbins']
-        bin_range = self.fit_options['fit_range']
+        bin_range = self.fit_options['bin_range']
         binning = Binning(bins=nbins, bin_range=bin_range)
         return binning
 

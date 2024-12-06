@@ -943,8 +943,8 @@ def _apply_callable_mask(
 ) -> np.ndarray:
     """Apply callable condition to create mask."""
     if y is None:
-        return np.asarray([condition(xi)])
-    return np.asarray([condition(xi, yi)])
+        return np.asarray(condition(x))
+    return np.asarray(condition(x, y))
 
 def _apply_range_mask(
     x: np.ndarray,

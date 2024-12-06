@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import numpy as np
 
 from quickstats import AbstractObject
+from quickstats.core.typing import ArrayLike
 from quickstats.concepts import Binning
 
 class DataSource(AbstractObject):
@@ -12,6 +13,7 @@ class DataSource(AbstractObject):
     """
     
     def __init__(self, binning: Optional[Binning]=None,
+                 named_ranges: Optional[Dict[str, ArrayLike]]=None,
                  observable_name: str = 'observable',
                  weight_name: str = 'weight',
                  verbosity:Optional[Union[int, str]]="INFO"):
@@ -30,6 +32,7 @@ class DataSource(AbstractObject):
         super().__init__(verbosity=verbosity)
         self.set_binning(binning)
         self.set_names(observable_name, weight_name)
+        self.named_ranges = named_ranges
 
     def set_names(self, observable_name: str = 'observable',
                   weight_name: str = 'weight') -> None:
@@ -57,6 +60,9 @@ class DataSource(AbstractObject):
             observable = RooRealVar.create(self.observable_name,
                                            range=bin_range,
                                            nbins=nbins).new()
+        if self.named_ranges is not None:
+            for name, bin_range in self.named_ranges.items():
+                observable.setRange(name, bin_range[0], bin_range[1])
         return observable
 
     def get_default_histogram_name(self) -> str:

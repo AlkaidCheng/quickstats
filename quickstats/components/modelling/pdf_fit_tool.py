@@ -1,6 +1,7 @@
 from typing import List, Optional, Dict, Any, Union
 
 from quickstats import AbstractObject, semistaticmethod, cached_import
+from quickstats.utils.string_utils import split_str
 from quickstats.core.typing import ArrayLike
 
 class PdfFitTool(AbstractObject):
@@ -86,18 +87,13 @@ class PdfFitTool(AbstractObject):
         return observable
         
     def mle_fit(self, minos:bool=False, hesse:bool=True, sumw2:bool=True, asymptotic:bool=False,
-                fit_range:Optional[Union[ArrayLike, Dict[str, ArrayLike]]]=None, strategy:int=1, min_fit:int=2, max_fit:int=3,
+                fit_range:Optional[Union[ArrayLike, str]]=None, strategy:int=1, min_fit:int=2, max_fit:int=3,
                 range_expand_rate:Optional[int]=None, print_level:int=-1, nbins:Optional[int]=None):
         ROOT = cached_import("ROOT")
         observable = self.get_observable(self.data)
         tmp_range = (observable.getMin(), observable.getMax())
-        if isinstance(fit_range, dict):
-            range_names = []
-            for name, subrange in fit_range.items():
-                vmin, vmax = subrange
-                observable.setRange(name, vmin, vmax)
-                range_names.append(name)
-            range_name = ','.join(range_names)
+        if isinstance(fit_range, str):
+            range_name = fit_range
         else:
             range_name = 'fitRange'
             if fit_range is not None:
@@ -105,6 +101,8 @@ class PdfFitTool(AbstractObject):
             else:
                 vmin = observable.getMin()
                 vmax = observable.getMax()
+            from pdb import set_trace
+            set_trace()
             observable.setRange("fitRange", vmin, vmax)
         
         model_name = self.pdf.GetName()
@@ -146,6 +144,12 @@ class PdfFitTool(AbstractObject):
         if (range_name == "fitRange"):
             observable.setRange(custom_range, observable.getRange("fitRange").first,
                                 observable.getRange("fitRange").second)
+        else:
+            for name in split_str(fit_range, ','):
+                obs_range = observable.getRange(name)
+                vmin, vmax = obs_range.first, obs_range.second
+                observable.setRange(f'{custom_range}_{name}', vmin, vmax)
+                
         n_float_params = fit_result.floatParsFinal().getSize()
         fit_stats = self.get_fit_stats(nbins=nbins, n_float_params=n_float_params)
         self.print_fit_stats(fit_stats)

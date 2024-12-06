@@ -9,6 +9,7 @@ import numpy as np
 
 from quickstats import semistaticmethod, timer, cached_import
 from quickstats.core import mappings as mp
+from quickstats.core.typing import ArrayLike
 from quickstats.concepts import Binning
 from quickstats.components import ROOTObject
 from quickstats.components.modelling import PdfFitTool
@@ -43,7 +44,7 @@ class DataModelling(ROOTObject):
         'show_stats': True,
         'show_fit_error': True,
         'show_bin_error': True,
-        'value_fmt': "{:.2f}",
+        'value_fmt': "{:.2g}",
         'stats_list': ["chi2/ndf"],
         'init_options': {
             'label_map': {
@@ -106,7 +107,8 @@ class DataModelling(ROOTObject):
         return self._param_templates
 
     def __init__(self, functional_form:Union[str, Callable],
-                 fit_range:Union[List[float], Tuple[float]],
+                 fit_range:Union[ArrayLike, Dict[str, ArrayLike]],
+                 bin_range:Optional[ArrayLike]=None,
                  param_templates:Optional[Callable]=None,
                  nbins:Optional[int]=None,
                  fit_options:Optional[Dict]=None,
@@ -122,6 +124,12 @@ class DataModelling(ROOTObject):
                 Name of observable.
         """
         self._fit_options  = mp.concat((self._DEFAULT_FIT_OPTION_, fit_options), copy=True)
+        if isinstance(fit_range, dict):
+            if bin_range is None:
+                raise ValueError('`bin_range` must be given if multiple fit ranges are defined')
+            self._fit_options['bin_range'] = bin_range
+        else:
+            self._fit_options['bin_range'] = fit_range
         self._fit_options['fit_range'] = fit_range
         self._fit_options['nbins'] = nbins
         self._plot_options = mp.concat((self._DEFAULT_PLOT_OPTION_, plot_options), copy=True)
@@ -203,7 +211,7 @@ class DataModelling(ROOTObject):
 
     def get_default_binning(self):
         nbins = self.fit_options['nbins']
-        bin_range = self.fit_options['fit_range']
+        bin_range = self.fit_options['bin_range']
         binning = Binning(bins=nbins, bin_range=bin_range)
         return binning
 
@@ -222,6 +230,8 @@ class DataModelling(ROOTObject):
             'binning': self.get_default_binning(),
             'verbosity': self.stdout.verbosity
         }
+        if isinstance(self._fit_options['fit_range'], dict):
+            kwargs['named_ranges'] = copy.deepcopy(self._fit_options['fit_range'])
         if isinstance(data, np.ndarray):
             from quickstats.components.modelling import ArrayDataSource
             data_source = ArrayDataSource(data, weights=weights,
@@ -256,6 +266,11 @@ class DataModelling(ROOTObject):
             self.set_param_data(*parameters, param_data=param_data)
         model_pdf = self.model_class(model_name, model_name, *parameters)
         return model_pdf
+        #ROOT = cached_import('ROOT')
+        #category = ROOT.RooCategory('cat', 'cat')
+        #sim_pdf = ROOT.RooSimultaneous('simPdf', 'simPdf', category)
+        #sim_pdf.addPdf(model_pdf, 'default_cat')
+        #return sim_pdf
         
     def fit(self, data: Union[np.ndarray, "ROOT.RooDataSet", "ROOT.TTree", DataSource],
             weights: Optional[np.ndarray]=None):
@@ -275,6 +290,8 @@ class DataModelling(ROOTObject):
             for key in get_argnames(fit_tool.mle_fit):
                 if key in fit_options:
                     fit_kwargs[key] = fit_options[key]
+            if isinstance(fit_kwargs['fit_range'], dict):
+                fit_kwargs['fit_range'] = ','.join(list(fit_kwargs['fit_range'].keys()))
             result = fit_tool.mle_fit(**fit_kwargs)
             fit_stats = result['fit_stats']
         fit_time = t.interval
@@ -376,8 +393,19 @@ class DataModelling(ROOTObject):
             nbins=plot_options['nbins_data'],
             bin_range=plot_options['bin_range'],
         )
-        pdf_hist.reweight(data_hist, inplace=True)
-        pdf_hist_data_binning.reweight(data_hist, inplace=True)
+        fit_range = self._fit_options['fit_range']
+        subranges = list(fit_range.values()) if isinstance(fit_range, dict) else None
+        pdf_hist.reweight(data_hist, subranges=subranges, inplace=True)
+        pdf_hist_data_binning.reweight(data_hist, subranges=subranges, inplace=True)
+        if isinstance(fit_range, dict):
+            def blind_condition(x, y):
+                mask = np.full(x.shape, True)
+                for ranges in fit_range.values():
+                    mask &= ~((ranges[0] < x) & (x < ranges[1]))
+                return mask
+            data_hist.mask(blind_condition)
+            pdf_hist.mask(blind_condition)
+            pdf_hist_data_binning.mask(blind_condition)
         dfs = {
             'data': data_hist,
             'pdf': pdf_hist,

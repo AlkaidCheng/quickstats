@@ -1,6 +1,7 @@
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Union
 
 from quickstats import AbstractObject, semistaticmethod, cached_import
+from quickstats.utils.string_utils import split_str
 from quickstats.core.typing import ArrayLike
 
 class PdfFitTool(AbstractObject):
@@ -86,17 +87,23 @@ class PdfFitTool(AbstractObject):
         return observable
         
     def mle_fit(self, minos:bool=False, hesse:bool=True, sumw2:bool=True, asymptotic:bool=False,
-                fit_range:Optional[ArrayLike]=None, strategy:int=1, min_fit:int=2, max_fit:int=3,
+                fit_range:Optional[Union[ArrayLike, str]]=None, strategy:int=1, min_fit:int=2, max_fit:int=3,
                 range_expand_rate:Optional[int]=None, print_level:int=-1, nbins:Optional[int]=None):
         ROOT = cached_import("ROOT")
         observable = self.get_observable(self.data)
         tmp_range = (observable.getMin(), observable.getMax())
-        if fit_range is not None:
-            vmin, vmax = fit_range
+        if isinstance(fit_range, str):
+            range_name = fit_range
         else:
-            vmin = observable.getMin()
-            vmax = observable.getMax()
-        observable.setRange("fitRange", vmin, vmax)
+            range_name = 'fitRange'
+            if fit_range is not None:
+                vmin, vmax = fit_range
+            else:
+                vmin = observable.getMin()
+                vmax = observable.getMax()
+            from pdb import set_trace
+            set_trace()
+            observable.setRange("fitRange", vmin, vmax)
         
         model_name = self.pdf.GetName()
         data_name  = self.data.GetName()
@@ -106,8 +113,8 @@ class PdfFitTool(AbstractObject):
         self.stdout.info("      Model : ".rjust(20) + f"{model_name}", bare=True)
         self.stdout.info("    Dataset : ".rjust(20) + f"{data_name}", bare=True)
         self.stdout.info(" Observable : ".rjust(20) + f"{obs_name}", bare=True)
-        
-        fit_args = [ROOT.RooFit.Range("fitRange"), ROOT.RooFit.PrintLevel(print_level),
+
+        fit_args = [ROOT.RooFit.Range(range_name), ROOT.RooFit.PrintLevel(print_level),
                     ROOT.RooFit.Minos(minos), ROOT.RooFit.Hesse(hesse),
                     ROOT.RooFit.Save(), ROOT.RooFit.Strategy(strategy)]
         
@@ -127,15 +134,22 @@ class PdfFitTool(AbstractObject):
             if i >= min_fit:
                 if is_success:
                     break
-                elif range_expand_rate is not None:
+                elif (range_expand_rate is not None) and (range_name == "fitRange"):
                     new_vmin = observable.getRange("fitRange").first - range_expand_rate
                     new_vmax = observable.getRange("fitRange").second + range_expand_rate
                     self.stdout.info(f"Fit failed to converge, refitting with "
                                      f"expanded fit range [{new_vmin}, {new_vmax}]")
                     observable.setRange("fitRange", new_vmin, new_vmax)
         custom_range = f'fit_nll_{self.pdf.GetName()}_{self.data.GetName()}'
-        observable.setRange(custom_range, observable.getRange("fitRange").first,
-                            observable.getRange("fitRange").second)
+        if (range_name == "fitRange"):
+            observable.setRange(custom_range, observable.getRange("fitRange").first,
+                                observable.getRange("fitRange").second)
+        else:
+            for name in split_str(fit_range, ','):
+                obs_range = observable.getRange(name)
+                vmin, vmax = obs_range.first, obs_range.second
+                observable.setRange(f'{custom_range}_{name}', vmin, vmax)
+                
         n_float_params = fit_result.floatParsFinal().getSize()
         fit_stats = self.get_fit_stats(nbins=nbins, n_float_params=n_float_params)
         self.print_fit_stats(fit_stats)

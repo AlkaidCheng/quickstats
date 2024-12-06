@@ -3,6 +3,7 @@ from typing import Optional, Union, List, Dict
 import numpy as np
 
 from quickstats import cached_import
+from quickstats.core.typing import ArrayLike
 from quickstats.concepts import Binning
 from .data_source import DataSource
 
@@ -13,6 +14,7 @@ class TreeDataSource(DataSource):
 
     def __init__(self, tree: Union["ROOT.TTree", "ROOT.TChain"],
                  observable_name: str,
+                 named_ranges: Optional[Dict[str, ArrayLike]]=None,
                  weight_name: Optional[str]=None,
                  binning: Optional[Binning]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
@@ -34,6 +36,7 @@ class TreeDataSource(DataSource):
         """
         self.set_data(tree)
         super().__init__(binning=binning,
+                         named_ranges=named_ranges,
                          observable_name=observable_name,
                          weight_name=weight_name,
                          verbosity=verbosity)

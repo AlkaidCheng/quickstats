@@ -21,7 +21,7 @@ from contextlib import contextmanager
 
 from .enums import DescriptiveEnum
 
-__all__ = ['TextColors', 'Verbosity', 'VerbosePrint', 'set_default_log_format', 'switch_verbosity']
+__all__ = ['TextColors', 'Verbosity', 'Logger', 'set_default_log_format', 'switch_verbosity']
 
 # Type aliases
 VerbosityLevel = Union[int, 'Verbosity', str]
@@ -145,9 +145,9 @@ class Verbosity(DescriptiveEnum):
         return NotImplemented
 
 
-class VerbosePrint:
+class Logger:
     """
-    Configurable verbose printing with formatting support.
+    Configurable logger with formatting support.
     
     Attributes
     ----------
@@ -179,7 +179,7 @@ class VerbosePrint:
         datefmt: Optional[str] = None
     ):
         """
-        Initialize VerbosePrint with custom configuration.
+        Initialize Logger with custom configuration.
 
         Parameters
         ----------
@@ -298,7 +298,7 @@ class VerbosePrint:
 
         Examples
         --------
-        >>> printer = VerbosePrint(fmt='detailed')
+        >>> printer = Logger(fmt='detailed')
         >>> printer.set_timefmt(datefmt='%H:%M:%S')  # Time only
         >>> printer.info('Test')
         12:34:56.123 | PID:1234, TID:MainThread | INFO | Test
@@ -343,7 +343,7 @@ class VerbosePrint:
         """Write raw text."""
         self(text, Verbosity.SILENT, color, True)
 
-    def copy(self) -> VerbosePrint:
+    def copy(self) -> Logger:
         """Create a copy of this printer."""
         return self.__class__(
             verbosity=self.verbosity,
@@ -355,14 +355,14 @@ class VerbosePrint:
 
 
 @contextmanager
-def switch_verbosity(target: VerbosePrint, verbosity: VerbosityLevel) -> Generator[None, None, None]:
+def switch_verbosity(target: Logger, verbosity: VerbosityLevel) -> Generator[None, None, None]:
     """
     Temporarily change verbosity level.
     
     Parameters
     ----------
-    target : VerbosePrint
-        Printer to modify
+    target : Logger
+        Logger to modify
     verbosity : Union[int, str, Verbosity]
         New verbosity level
     """
@@ -378,13 +378,13 @@ def switch_verbosity(target: VerbosePrint, verbosity: VerbosityLevel) -> Generat
 
 def set_default_log_format(fmt: str = 'basic') -> None:
     """
-    Set default format for new VerbosePrint instances.
+    Set default format for new Logger instances.
     
     Parameters
     ----------
     fmt : str
         Format name or template
     """
-    VerbosePrint.DEFAULT_FORMAT = (
-        VerbosePrint.FORMATS.get(fmt, fmt)
+    Logger.DEFAULT_FORMAT = (
+        Logger.FORMATS.get(fmt, fmt)
     )

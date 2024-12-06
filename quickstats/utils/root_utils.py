@@ -309,8 +309,8 @@ def merge_root_files(source_files:Union[str, List[str]], target_file:str, treena
                      multithread:bool=True, keep_order:bool=False, use_template:bool=True,
                      ignore_missing_columns:bool=True, verbosity:str="INFO"):
     ROOT = cached_import("ROOT")
-    from quickstats import VerbosePrint
-    stdout = VerbosePrint(verbosity)
+    from quickstats import Logger
+    stdout = Logger(verbosity)
     
     if isinstance(source_files, str):
         source_files = [source_files]

@@ -1,6 +1,19 @@
 #include "RooFitExt.h"
 
+using QStringUtils::join;
+using QVecUtils::ptrToVec;
+using QVecUtils::vecNumToStr;
+
 namespace RooFitExt{
+
+    std::vector<std::string> getArgNames(const RooAbsCollection& args){
+        std::vector<std::string> names;
+        names.reserve(args.size());
+        for (const auto arg : args)
+            names.emplace_back(arg->GetName());
+        return names;
+    }
+        
     void unfoldProdPdfComponents(const RooProdPdf& prod_pdf, RooArgSet& components, int recursion_count,
                                 const int& recursion_limit){
         
@@ -97,7 +110,6 @@ namespace RooFitExt{
         return ret;
     }
     std::string getFunctionStrRepr(RooFormulaVar &formula_var){
-        // 
         std::string formula_str = RooFormulaVarExt::getFormulaStr(formula_var);
         const RooArgSet dependents = RooFormulaVarExt::getDependents(formula_var);
         for (unsigned int i = 0; i < dependents.size(); ++i) {
@@ -155,16 +167,26 @@ namespace RooFitExt{
     }
     
     std::string getCorrectPrintArgs(RooHistFunc& arg){
-        std::string var_str = "";
-        RooArgSet* variables = arg.getVariables();
-        unsigned int n_variable = variables->size();
-        for (unsigned int i = 0; i < n_variable; ++i) {
-            const auto& var = (*variables)[i];
-            var_str += var->GetName();
-            if (i != n_variable - 1)
-                var_str += ",";
+        // dependent variables
+        std::vector<std::string> depList = getArgNames(*arg.getVariables());
+        // binnings
+        RooDataHist dataHist = arg.dataHist();
+        std::vector<std::string> binningList;
+        for (auto & binning : dataHist.getBinnings()){
+            std::vector<std::string> edgeList = vecNumToStr(ptrToVec(binning->array(), binning->numBoundaries()), 6);
+            std::string binningStr = "{" + join(edgeList, ",") + "}";
+            binningList.push_back(binningStr);
         }
-        std::string args_str = "[ depList=(" + var_str + ") ]";
+        // nominal histogram
+        #if ROOT_VERSION_CODE < ROOT_VERSION(6,26,00)
+            std::string args_str = "[ binningList=(" + join(binningList, ",") + ") depList=(" + join(depList, ",")  + ") ]";
+        #else
+            std::vector<std::string> weightArray = vecNumToStr(ptrToVec(dataHist.weightArray(), dataHist.numEntries()), 6);
+            std::string args_str = "[ nominalHist={" + join(weightArray, ",") 
+                                   + "} binningList=(" + join(binningList, ",")
+                                   + ") depList=(" + join(depList, ",")  + ") ]";
+        #endif        
+        
         return args_str;
     }
     
@@ -173,6 +195,17 @@ namespace RooFitExt{
         arg.printArgs(s);
         std::string ret = s.str();
         return ret;
+    }
+
+    std::string getCorrectPrintArgs(const PiecewiseInterpolation & arg){
+        std::vector<std::string> lowList = getArgNames(arg.lowList());
+        std::vector<std::string> highList = getArgNames(arg.highList());
+        std::vector<std::string> paramList = getArgNames(arg.paramList());
+        std::string nominal = arg.nominalHist()->GetName();
+        std::string result = "[ nominal=" + nominal + " lowList=(" + join(lowList, ",")
+                             + ") highList=(" + join(highList, ",") + ") paramList=("
+                             + join(paramList, ",") + ") ]";
+        return result;
     }
     
     std::string getPrintStr(RooAbsArg *printableObj, Int_t  contents, Int_t  style,
@@ -191,13 +224,15 @@ namespace RooFitExt{
         std::string ret = s.str();
         if (strip_newline)
             ret.erase(std::remove(ret.begin(), ret.end(), '\n'), ret.end());
-        if (correction && (contents&RooPrintable::kArgs)){
+        if (correction && (contents & RooPrintable::kArgs)){
             std::string class_name = printableObj->ClassName();
             std::string correct_args_str = "";
             if (class_name.compare("RooFormulaVar") == 0)
                 correct_args_str = getCorrectPrintArgs(*((RooFormulaVar*) printableObj));
             else if (class_name.compare("RooStats::HistFactory::FlexibleInterpVar") == 0)
                 correct_args_str = getCorrectPrintArgs(*((RooStats::HistFactory::FlexibleInterpVar*) printableObj));
+            else if (class_name.compare("PiecewiseInterpolation") == 0)
+                correct_args_str = getCorrectPrintArgs(*((PiecewiseInterpolation*) printableObj));
             else if (class_name.compare("RooHistFunc") == 0)
                 correct_args_str = getCorrectPrintArgs(*((RooHistFunc*) printableObj));
             else
@@ -211,7 +246,6 @@ namespace RooFitExt{
         }
         return ret;
     }
-    
     
     RooArgSetStrData getStrData(RooArgSet & components, const bool& fill_classes,
                                 const bool& fill_definitions, Int_t contents,

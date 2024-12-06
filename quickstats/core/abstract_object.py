@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any, ClassVar, Optional, Union, Type
 
 from .decorators import hybridproperty
-from .io import Verbosity, VerbosePrint
+from .logger import Verbosity, Logger
 
 
 class AbstractObject:
@@ -30,8 +30,8 @@ class AbstractObject:
 
     Attributes
     ----------
-    stdout : VerbosePrint
-        Output handler with verbosity control.
+    stdout : Logger
+        Logging handler with verbosity control.
 
     Examples
     --------
@@ -44,8 +44,8 @@ class AbstractObject:
     [DEBUG] Debug message
     """
 
-    # Class-level default output handler
-    _class_stdout: ClassVar[VerbosePrint] = VerbosePrint(Verbosity.INFO)
+    # Class-level default logging handler
+    _class_stdout: ClassVar[Logger] = Logger(Verbosity.INFO)
 
     def __init__(
         self,
@@ -62,18 +62,18 @@ class AbstractObject:
         **kwargs : Any
             Additional keyword arguments for subclasses
         """
-        self._stdout: Optional[VerbosePrint] = None
+        self._stdout: Optional[Logger] = None
         self.set_verbosity(verbosity)
         super().__init__()
 
     @hybridproperty
-    def stdout(cls) -> VerbosePrint:
-        """Get class-level output handler."""
+    def stdout(cls) -> Logger:
+        """Get class-level logging handler."""
         return cls._class_stdout
 
     @stdout.instance
-    def stdout(self) -> VerbosePrint:
-        """Get instance-level output handler."""
+    def stdout(self) -> Logger:
+        """Get instance-level logging handler."""
         return getattr(self, '_stdout', self.__class__._class_stdout)
 
     @property
@@ -116,9 +116,9 @@ class AbstractObject:
             If verbosity level is invalid
         """
         if verbosity is not None:
-            # Create new VerbosePrint instance
-            # VerbosePrint constructor validates verbosity
-            self._stdout = VerbosePrint(verbosity)
+            # Create new Logger instance
+            # Logger constructor validates verbosity
+            self._stdout = Logger(verbosity)
         else:
             # Use class-level stdout
             self._stdout = None
@@ -144,7 +144,7 @@ class AbstractObject:
         >>> AbstractObject.set_default_verbosity("DEBUG")
         >>> obj = AbstractObject()  # Will use DEBUG level
         """
-        cls._class_stdout = VerbosePrint(verbosity)
+        cls._class_stdout = Logger(verbosity)
 
     def copy_verbosity_from(self, other: AbstractObject) -> None:
         """
@@ -198,8 +198,8 @@ class AbstractObject:
         verbosity_level = state.pop('_verbosity_level', None)
         self.__dict__.update(state)
         
-        # Recreate VerbosePrint instance if needed
+        # Recreate Logger instance if needed
         if verbosity_level is not None:
-            self._stdout = VerbosePrint(verbosity_level)
+            self._stdout = Logger(verbosity_level)
         else:
             self._stdout = None

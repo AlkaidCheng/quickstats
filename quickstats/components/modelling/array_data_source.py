@@ -2,6 +2,7 @@ from typing import Optional, Union, Dict
 
 import numpy as np
 
+from quickstats.core.typing import ArrayLike
 from quickstats.concepts import Binning
 from .data_source import DataSource
 
@@ -13,6 +14,7 @@ class ArrayDataSource(DataSource):
     def __init__(self, data: np.ndarray,
                  weights: Optional[np.ndarray]=None,
                  binning: Optional[Binning]=None,
+                 named_ranges: Optional[Dict[str, ArrayLike]]=None,
                  observable_name: str = 'observable',
                  weight_name: str = 'weight',
                  verbosity:Optional[Union[int, str]]="INFO"):
@@ -34,6 +36,7 @@ class ArrayDataSource(DataSource):
         """
         self.set_data(data=data, weights=weights)
         super().__init__(binning=binning,
+                         named_ranges=named_ranges,
                          observable_name=observable_name,
                          weight_name=weight_name,
                          verbosity=verbosity)

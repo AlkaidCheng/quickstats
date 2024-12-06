@@ -3,6 +3,7 @@ from typing import Optional, Union, List, Dict
 import numpy as np
 
 from quickstats import cached_import
+from quickstats.core.typing import ArrayLike
 from quickstats.concepts import Binning
 from .data_source import DataSource
 
@@ -12,6 +13,7 @@ class RooDataSetDataSource(DataSource):
     """
 
     def __init__(self, dataset: "ROOT.RooDataSet",
+                 named_ranges: Optional[Dict[str, ArrayLike]]=None,
                  binning: Optional[Binning]=None,
                  verbosity: Optional[Union[int, str]]="INFO"):
         """
@@ -24,7 +26,7 @@ class RooDataSetDataSource(DataSource):
         verbosity : Union[int, str], optional
             The verbosity level. Default is "INFO".
         """
-        super().__init__(binning=binning, verbosity=verbosity)
+        super().__init__(binning=binning, named_ranges=named_ranges, verbosity=verbosity)
         self.set_data(dataset)
 
     def get_observable(self) -> "ROOT.RooRealVar":

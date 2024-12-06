@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import (
     Optional, Union, Tuple, Any, Callable, Sequence,
-    cast, TypeVar
+    cast, TypeVar, Dict
 )
 from numbers import Real
 
@@ -975,7 +975,7 @@ class Histogram1D:
         """
         return self._bin_content.sum()
 
-    def integral(self) -> float:
+    def integral(self, subranges: Optional[List[ArrayLike]]=None) -> float:
         """
         Calculate histogram integral.
 
@@ -984,7 +984,15 @@ class Histogram1D:
         float
             Integral (sum of bin contents * bin widths)
         """
-        return np.sum(self.bin_widths * self._bin_content)
+        if subranges is None:
+            return np.sum(self.bin_widths * self._bin_content)
+        sums = 0.
+        bin_centers = self.bin_centers
+        for subrange in subranges:
+            vmin, vmax = subrange
+            mask = (vmin < bin_centers) & (bin_centers < vmax)
+            sums += np.sum(self.bin_widths[mask] * self._bin_content[mask])
+        return sums
 
     def copy(self) -> Histogram1D:
         """
@@ -1124,11 +1132,12 @@ class Histogram1D:
     def reweight(
         self,
         other: Histogram1D,
+        subranges: Optional[List[ArrayLike]]=None,
         inplace: bool = False,
     ):
         if not isinstance(other, Histogram1D):
             raise ValueError('Operation only allowed between Histogram1D objects')
-        scale_factor = other.integral() / self.integral()
+        scale_factor = other.integral(subranges=subranges) / self.integral(subranges=subranges)
         return self.scale(scale_factor, inplace=inplace)        
 
     def compare(

@@ -7,8 +7,9 @@
 #include "RooDataSet.h"
 #include "RooAbsPdf.h"
 
-#include "RooFitExt.cxx"
 #include "QStringUtils.cxx"
+#include "QVecUtils.cxx"
+#include "RooFitExt.cxx"
 
 #ifdef __CINT__
 

@@ -8,6 +8,7 @@
 #include <stdexcept>
 
 #include "TString.h"
+#include "RooAbsCollection.h"
 #include "RooArgSet.h"
 #include "RooArgList.h"
 #include "RooAbsArg.h"
@@ -19,8 +20,13 @@
 #include "RooPrintable.h"
 #include "RooListProxy.h"
 #include "RooHistFunc.h"
+#include "RooDataHist.h"
 #include "RooStats/HistFactory/FlexibleInterpVar.h"
+#include "RooStats/HistFactory/PiecewiseInterpolation.h"
 #include "RVersion.h"
+
+#include "QStringUtils.h"
+#include "QVecUtils.h"
 
 namespace RooFitExt{
     
@@ -97,4 +103,4 @@ namespace RooFormulaVarExt{
   #endif
 }
         
-#endif        
+#endif

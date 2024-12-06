@@ -1,14 +1,14 @@
-"""Unit tests for core.io module."""
+"""Unit tests for core.logger module."""
 
 import unittest
 import sys
 import io
 from unittest.mock import patch, MagicMock
 from contextlib import contextmanager
-from quickstats.core.io import (
+from quickstats.core.logger import (
     TextColors,
     Verbosity,
-    VerbosePrint,
+    Logger,
     switch_verbosity,
     set_default_log_format
 )
@@ -69,11 +69,11 @@ class TestVerbosity(unittest.TestCase):
         self.assertEqual(Verbosity.INFO, "INFO")
         self.assertEqual(Verbosity.INFO, 20)
 
-class TestVerbosePrint(unittest.TestCase):
-    """Test VerbosePrint class functionality."""
+class TestLogger(unittest.TestCase):
+    """Test Logger class functionality."""
 
     def setUp(self):
-        self.printer = VerbosePrint(
+        self.printer = Logger(
             verbosity=Verbosity.INFO,
             fmt="basic",
             name="test"
@@ -165,7 +165,7 @@ class TestVerbositySwitch(unittest.TestCase):
 
     def test_switch_verbosity(self):
         """Test temporary verbosity switching."""
-        printer = VerbosePrint(verbosity=Verbosity.INFO)
+        printer = Logger(verbosity=Verbosity.INFO)
         
         self.assertEqual(printer.verbosity, Verbosity.INFO)
         
@@ -176,7 +176,7 @@ class TestVerbositySwitch(unittest.TestCase):
 
     def test_switch_verbosity_with_exception(self):
         """Test verbosity restoration after exception."""
-        printer = VerbosePrint(verbosity=Verbosity.INFO)
+        printer = Logger(verbosity=Verbosity.INFO)
         
         try:
             with switch_verbosity(printer, Verbosity.DEBUG):
@@ -192,17 +192,17 @@ class TestDefaultFormat(unittest.TestCase):
     def test_set_default_format(self):
         """Test setting default format."""
         set_default_log_format("detailed")
-        printer = VerbosePrint()  # Should use new default
+        printer = Logger()  # Should use new default
         self.assertEqual(
             printer._formatter._fmt,
-            VerbosePrint.FORMATS["detailed"]
+            Logger.FORMATS["detailed"]
         )
 
         set_default_log_format("basic")  # Reset to default
-        printer = VerbosePrint()
+        printer = Logger()
         self.assertEqual(
             printer._formatter._fmt,
-            VerbosePrint.FORMATS["basic"]
+            Logger.FORMATS["basic"]
         )
 
 if __name__ == '__main__':

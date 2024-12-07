@@ -278,7 +278,7 @@ class HistogramPlot(MultiDataPlot):
             ) or None
             if masked_styles:
                 masked_target = self.label_map.format(target, 'masked')
-                masked_target.setdefault('label', self.label_map.get(masked_target))
+                masked_styles.setdefault('label', self.label_map.get(masked_target))
             plot_options[target] = {
                 'plot_format': plot_format,
                 'error_format': error_format,

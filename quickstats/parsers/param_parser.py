@@ -1,5 +1,4 @@
 from typing import Optional, Union, Dict, List, Callable
-from collections.abc import Generator
 import os
 import re
 import copy
@@ -12,6 +11,7 @@ from collections import ChainMap
 import numpy as np
 
 from quickstats import semistaticmethod, DescriptiveEnum
+from quickstats.core.typing import Generator
 from quickstats.maths.numerics import pretty_float, str_encode_value, str_decode_value, to_string, to_rounded_float
 from quickstats.utils.string_utils import remove_whitespace, split_str
 

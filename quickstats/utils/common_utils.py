@@ -11,14 +11,10 @@ import functools
 import collections.abc
 from collections import Counter
 from typing import Optional, Union, Dict, List, Tuple, Callable, Any
-try:
-    # For Python 3.9 and later
-    from collections.abc import Iterable
-except ImportError:
-    # For Python 3.8 and earlier
-    from typing import Iterable
 
 import numpy as np
+
+from quickstats.core.typing import Iterable
 
 class disable_cout:    
     def __enter__(self):

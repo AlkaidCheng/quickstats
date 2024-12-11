@@ -2,14 +2,14 @@ from typing import Any, List, Optional, Union
 
 from pydantic import Field, BaseModel, ConfigDict, model_validator
 
-from quickstats import VerbosePrint, check_type, FlexibleDumper, get_type_hint_str
+from quickstats import Logger, check_type, FlexibleDumper, get_type_hint_str
 from quickstats.utils.string_utils import format_aligned_dict
 from .alias_generators import to_pascal
 
 __all__ = ['DefaultModel']
 
 _dumper : FlexibleDumper = FlexibleDumper(max_depth=2, max_iteration=3, max_line=100, max_len=100)
-_stdout : VerbosePrint = VerbosePrint('INFO')
+_stdout : Logger = Logger('INFO')
 
 class DefaultModel(BaseModel):
     """Default configurable class"""
@@ -20,7 +20,7 @@ class DefaultModel(BaseModel):
                               validate_default=True, alias_generator=to_pascal,
                               arbitrary_types_allowed=True)
 
-    _stdout : VerbosePrint = VerbosePrint('INFO')
+    _stdout : Logger = Logger('INFO')
     _parent : "DefaultModel" = None
 
     def __repr__(self) -> str:
@@ -41,7 +41,7 @@ class DefaultModel(BaseModel):
         return self.parent is not None
 
     @property
-    def stdout(self) -> VerbosePrint:
+    def stdout(self) -> Logger:
         return self._stdout
 
     def model_post_init(self, __context: Any) -> None:
@@ -52,7 +52,7 @@ class DefaultModel(BaseModel):
                 getattr(self, validator_name)(field_value)
 
     def _validate_verbosity(self, value: Union[int, str]) -> Union[int, str]:
-        self._stdout = VerbosePrint(self.verbosity)
+        self._stdout = Logger(self.verbosity)
         return value
 
     def configure_dumper(self, **kwargs) -> None:

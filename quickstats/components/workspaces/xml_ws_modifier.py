@@ -846,13 +846,16 @@ class XMLWSModifier(XMLWSBase):
                 tokens = result.group(1).split(",")
                 # only modify the value
                 if len(tokens) == 1:
-                    old_range = arg.getRange()
-                    # need to restore the range
-                    new_var.setRange(old_range[0], old_range[1])
+                    new_var.setVal(float(tokens[0]))
+                    if arg.ClassName() != "RooConstVar":
+                        old_range = arg.getRange()
+                        # need to restore the range
+                        new_var.setRange(old_range[0], old_range[1])
                 # only modify the range
                 elif len(tokens) == 2:
                     # need to restore the value
                     new_var.setVal(arg.getVal())
+                    new_var.setRange(float(tokens[0]), float(tokens[1]))
                 # need to restore constant state
                 new_var.setConstant(arg.isConstant())
             else:

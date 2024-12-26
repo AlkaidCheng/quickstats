@@ -40,6 +40,9 @@ class NamedObject(AbstractObject):
         self.name = name
         self.tags = tags
 
+    def __repr__(self) -> str:
+        return f"{self.__class__.__name__}(name={self.name!r})"
+
     @property
     def name(self) -> str:
         """

@@ -49,7 +49,7 @@ class AbstractObject:
 
     def __init__(
         self,
-        verbosity: Optional[Union[int, str, Verbosity]] = None,
+        verbosity: Optional[Union[int, str, Verbosity]] = 'INFO',
         **kwargs: Any
     ) -> None:
         """
@@ -116,12 +116,10 @@ class AbstractObject:
             If verbosity level is invalid
         """
         if verbosity is not None:
-            # Create new Logger instance
-            # Logger constructor validates verbosity
             self._stdout = Logger(verbosity)
         else:
             # Use class-level stdout
-            self._stdout = None
+            self._stdout = self._class_stdout
 
     @classmethod
     def set_default_verbosity(

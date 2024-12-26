@@ -1,7 +1,7 @@
 from typing import List, Set, Optional
 import uuid
 
-from quickstats import AbstractObject
+from .abstract_object import AbstractObject
 
 class NamedObject(AbstractObject):
     """

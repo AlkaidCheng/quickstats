@@ -19,7 +19,11 @@ from .decorators import (
     timer,
     cls_method_timer,
 )
-from .modules import cached_import, module_exists
+from .modules import (
+    cached_import,
+    module_exists,
+    get_module_version,
+)
 from . import mappings
 from .path_manager import PathManager
 from .flexible_dumper import FlexibleDumper
@@ -27,7 +31,11 @@ from .mappings import NestedDict
 from .trees import NamedTreeNode
 from .virtual_trees import TVirtualNode, TVirtualTree
 from .abstract_object import AbstractObject
+from .named_object import NamedObject
 from .methods import *
 from .setup import *
 from .configuration import *
 from .parameters import *
+from .registries import (
+    get_registry,
+)

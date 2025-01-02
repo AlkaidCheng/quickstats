@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any, ClassVar, Optional, Union, Type
 
 from .decorators import hybridproperty
-from .logger import Verbosity, Logger
+from .logger import Verbosity, Logger, _LOGGER_
 
 
 class AbstractObject:
@@ -44,8 +44,7 @@ class AbstractObject:
     [DEBUG] Debug message
     """
 
-    # Class-level default logging handler
-    _class_stdout: ClassVar[Logger] = Logger(Verbosity.INFO)
+    _cls_stdout = _LOGGER_
 
     def __init__(
         self,
@@ -69,12 +68,12 @@ class AbstractObject:
     @hybridproperty
     def stdout(cls) -> Logger:
         """Get class-level logging handler."""
-        return cls._class_stdout
+        return cls._cls_stdout
 
     @stdout.instance
     def stdout(self) -> Logger:
         """Get instance-level logging handler."""
-        return getattr(self, '_stdout', self.__class__._class_stdout)
+        return self._stdout
 
     @property
     def debug_mode(self) -> bool:
@@ -86,22 +85,22 @@ class AbstractObject:
         bool
             True if current verbosity is set to DEBUG
         """
-        return self.stdout.verbosity == Verbosity.DEBUG
+        return self._stdout.verbosity == Verbosity.DEBUG
 
     def set_verbosity(
         self,
-        verbosity: Optional[Union[int, str, Verbosity]]
+        verbosity: Optional[Union[int, str, Verbosity]] = None
     ) -> None:
         """
         Change output verbosity level.
 
-        This method detaches the instance from the class-level output handler
+        This method detaches the instance from the global output handler
         and creates a new instance-specific handler with the specified verbosity.
 
         Parameters
         ----------
         verbosity : Optional[Union[int, str, Verbosity]]
-            New verbosity level. If None, uses class default.
+            New verbosity level. If None, uses global default.
 
         Examples
         --------
@@ -118,86 +117,4 @@ class AbstractObject:
         if verbosity is not None:
             self._stdout = Logger(verbosity)
         else:
-            # Use class-level stdout
-            self._stdout = self._class_stdout
-
-    @classmethod
-    def set_default_verbosity(
-        cls,
-        verbosity: Union[int, str, Verbosity]
-    ) -> None:
-        """
-        Set default verbosity for all new instances.
-
-        This method changes the class-level default verbosity which affects
-        all instances using the class-level handler.
-
-        Parameters
-        ----------
-        verbosity : Union[int, str, Verbosity]
-            New default verbosity level
-
-        Examples
-        --------
-        >>> AbstractObject.set_default_verbosity("DEBUG")
-        >>> obj = AbstractObject()  # Will use DEBUG level
-        """
-        cls._class_stdout = Logger(verbosity)
-
-    def copy_verbosity_from(self, other: AbstractObject) -> None:
-        """
-        Copy verbosity settings from another instance.
-
-        Parameters
-        ----------
-        other : AbstractObject
-            Instance to copy verbosity from
-
-        Examples
-        --------
-        >>> obj1 = AbstractObject(verbosity="DEBUG")
-        >>> obj2 = AbstractObject()
-        >>> obj2.copy_verbosity_from(obj1)
-        >>> obj2.debug_mode
-        True
-        """
-        if not hasattr(other, '_stdout') or other._stdout is None:
-            # Other instance uses class-level stdout
-            self._stdout = None
-        else:
-            # Copy instance-level stdout
-            self._stdout = other.stdout.copy()
-
-    def __getstate__(self) -> dict:
-        """
-        Support for pickling.
-
-        Returns
-        -------
-        dict
-            State dictionary for pickling
-        """
-        state = self.__dict__.copy()
-        if hasattr(self, '_stdout') and self._stdout is not None:
-            # Only store verbosity level if instance has custom stdout
-            state['_verbosity_level'] = self._stdout.verbosity
-            state.pop('_stdout', None)
-        return state
-
-    def __setstate__(self, state: dict) -> None:
-        """
-        Support for unpickling.
-
-        Parameters
-        ----------
-        state : dict
-            State dictionary from pickling
-        """
-        verbosity_level = state.pop('_verbosity_level', None)
-        self.__dict__.update(state)
-        
-        # Recreate Logger instance if needed
-        if verbosity_level is not None:
-            self._stdout = Logger(verbosity_level)
-        else:
-            self._stdout = None
+            self._stdout = self._cls_stdout

@@ -5,6 +5,7 @@ from .enums import (
 )
 from .logger import (
     Logger,
+    set_verbosity,
     switch_verbosity,
     set_default_log_format,
 )

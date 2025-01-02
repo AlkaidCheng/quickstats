@@ -44,11 +44,11 @@ class AbstractObject:
     [DEBUG] Debug message
     """
 
-    _cls_stdout = _LOGGER_
+    _class_stdout = _LOGGER_
 
     def __init__(
         self,
-        verbosity: Optional[Union[int, str, Verbosity]] = 'INFO',
+        verbosity: Optional[Union[int, str, Verbosity]] = None,
         **kwargs: Any
     ) -> None:
         """
@@ -68,7 +68,7 @@ class AbstractObject:
     @hybridproperty
     def stdout(cls) -> Logger:
         """Get class-level logging handler."""
-        return cls._cls_stdout
+        return cls._class_stdout
 
     @stdout.instance
     def stdout(self) -> Logger:
@@ -115,6 +115,31 @@ class AbstractObject:
             If verbosity level is invalid
         """
         if verbosity is not None:
+            # Create new Logger instance
             self._stdout = Logger(verbosity)
         else:
-            self._stdout = self._cls_stdout
+            # Use class-level stdout
+            self._stdout = self.__class__._class_stdout
+
+    @classmethod
+    def set_default_verbosity(
+        cls,
+        verbosity: Union[int, str, Verbosity]
+    ) -> None:
+        """
+        Set default verbosity for all new instances.
+
+        This method changes the class-level default verbosity which affects
+        all instances using the class-level handler.
+
+        Parameters
+        ----------
+        verbosity : Union[int, str, Verbosity]
+            New default verbosity level
+
+        Examples
+        --------
+        >>> AbstractObject.set_default_verbosity("DEBUG")
+        >>> obj = AbstractObject()  # Will use DEBUG level
+        """
+        cls._class_stdout = Logger(verbosity)

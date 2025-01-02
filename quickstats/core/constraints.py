@@ -7,16 +7,21 @@ and valid choices on objects that support comparison operations.
 
 from __future__ import annotations
 
+import numbers
 from typing import (
     Any, Set, TypeVar, Hashable, Union, Optional,
     Collection, AbstractSet
 )
 
+from .registries import get_registry, create_registry_metaclass
+
 T = TypeVar('T', bound=Hashable)
 Number = Union[int, float]
 
+ConstraintRegistry = get_registry('constraint')
+ConstraintRegistryMeta = create_registry_metaclass(ConstraintRegistry)
 
-class BaseConstraint:
+class BaseConstraint(metaclass=ConstraintRegistryMeta):
     """
     Base class for all constraints.
     
@@ -64,6 +69,33 @@ class BaseConstraint:
         """Get constraint class name."""
         return cls.__name__
 
+    def to_dict(self) -> dict:
+        """
+        Serialize the constraint into a dictionary.
+
+        Returns
+        -------
+        dict
+            A dictionary representation of the constraint.
+        """
+        return {k: v for k, v in self.__dict__.items() if not k.startswith('_')}
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "BaseConstraint":
+        """
+        Deserialize a constraint from a dictionary.
+
+        Parameters
+        ----------
+        data : dict
+            The dictionary representation of the constraint.
+
+        Returns
+        -------
+        BaseConstraint
+            The deserialized constraint object.
+        """
+        return cls(**data)
 
 class RangeConstraint(BaseConstraint):
     """
@@ -272,7 +304,6 @@ class MaxConstraint(BaseConstraint):
         """Generate hash based on constraint parameters."""
         return hash((self.vmax, self.inclusive))
 
-
 class ChoiceConstraint(BaseConstraint):
     """
     Constraint restricting values to a set of choices.
@@ -328,3 +359,6 @@ class ChoiceConstraint(BaseConstraint):
     def __hash__(self) -> int:
         """Generate hash based on choices."""
         return hash(self.choices)
+
+def get(identifier: str) -> BaseConstraint:
+    return ConstraintRegistry.get(identifier)

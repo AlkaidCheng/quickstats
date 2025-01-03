@@ -50,8 +50,8 @@ def validate_ranges(
 def sort_ranges(
     min_values: ArrayLike,
     max_values: ArrayLike,
-    lbounds: Union[None, ArrayLike] = None,
-    rbounds: Union[None, ArrayLike] = None,
+    lbounds: Union[bool, ArrayLike] = True,
+    rbounds: Union[bool, ArrayLike] = True,
     validate: bool = True,
     sort_by_max: bool = False,
     sort_by_bounds: bool = False,
@@ -496,6 +496,7 @@ class MultiRange:
             self.rbounds,
             validate=False
         )
+        return self
 
     def select(self, indices: Union[int, slice, Sequence[int], np.ndarray]) -> Union[Range, MultiRange]:
         """

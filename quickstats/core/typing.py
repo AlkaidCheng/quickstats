@@ -1,3 +1,4 @@
+import inspect
 import numbers
 from typing import Union, final, Any, TypeVar, Tuple, List
 
@@ -27,3 +28,21 @@ class NOTSETTYPE:
 NOTSET = NOTSETTYPE()
 
 T = TypeVar('T')
+
+def is_container(obj: Any) -> bool:
+    return hasattr(obj, '__contains__')
+
+def is_hashable(obj: Any) -> bool:
+    return hasattr(obj, '__hash__')
+
+def is_iterable(obj: Any) -> bool:
+    return hasattr(obj, '__iter__')
+
+def is_class(obj: Any) -> bool:
+    return inspect.isclass(obj)
+
+def is_function(obj: Any) -> bool:
+    return inspect.isfunction(obj)
+
+def is_lambda(obj: Any) -> bool:
+    return inspect.isfunction(obj) and obj.__name__ == "<lambda>"

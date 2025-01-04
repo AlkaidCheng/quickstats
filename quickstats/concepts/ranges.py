@@ -1,13 +1,36 @@
 from __future__ import annotations
 
-from typing import Union, TypeVar, Generic
+import math
 from numbers import Real
+from typing import Any, Generic, TypeVar, Union
 
 import numpy as np
 from numpy.typing import ArrayLike
 
 T = TypeVar('T', bound=Real)
 
+def parse_range(
+    value: Union[Range, list, tuple, np.ndarray]
+) -> Tuple[float, float, bool, bool]:
+    if isinstance(value, Range):
+        return value.min, value.max, value.lbound, value.rbound
+    elif isinstance(value, (tuple, list, np.ndarray)):
+        if isinstance(value, np.ndarray) and value.ndim != 1:
+            raise ValueError(f"Invalid array format. Expected 1D array, but got {value.ndim}D array.")
+        if len(value) == 2:
+            return value[0], value[1], True, True
+        elif len(value) == 4:
+            return value[0], value[1], bool(value[2]), bool(value[3])
+        else:
+            if isinstance(value, list):
+                raise ValueError(f"Invalid list format. Expected a 2-element or 4-element list, but got: {value}")
+            elif isinstance(value, tuple):
+                raise ValueError(f"Invalid tuple format. Expected a 2-tuple or 4-tuple, but got: {value}")
+            else:
+                raise ValueError(f"Invalid array format. Expected 2 or 4 elements, but got: {value}")
+    else:
+        raise ValueError(f"Invalid range format. Expected a Range object, tuple, list, or array, but got: {type(value)}")
+        
 def validate_ranges(
     min_values: ArrayLike,
     max_values: ArrayLike,
@@ -32,8 +55,8 @@ def validate_ranges(
         rbounds = np.asarray(rbounds, dtype=bool)
 
     if not (
-        min_values.ndim == max_values.ndim ==
-        lbounds.ndim == rbounds.ndim == 1
+        (min_values.ndim == 1) and
+        (min_values.size == max_values.size == lbounds.size == rbounds.size)
     ):
         raise ValueError("All input arrays must have the same size and be one-dimensional.")
     if len(min_values) < min_size:
@@ -45,7 +68,6 @@ def validate_ranges(
         raise ValueError("Range values cannot be NaN.")
 
     return min_values, max_values, lbounds, rbounds
-
 
 def sort_ranges(
     min_values: ArrayLike,
@@ -137,13 +159,18 @@ def _get_indices(
         Array of indices to retrieve.
     """
     if isinstance(indices, int):
+        if indices < 0:
+            indices += size
         if indices < 0 or indices >= size:
             raise IndexError(f"Index {indices} is out of range for array of size {size}.")
         return np.array([indices])
     elif isinstance(indices, slice):
+        # Use np.arange to handle slice indices automatically, including negatives
         return np.arange(size)[indices]
     elif isinstance(indices, (Sequence, np.ndarray)):
         indices = np.asarray(indices)
+        # Convert negative indices to positive equivalents
+        indices = np.where(indices < 0, indices + size, indices)
         if np.any(indices < 0) or np.any(indices >= size):
             raise IndexError("Some indices are out of range.")
         return indices
@@ -250,6 +277,11 @@ class Range:
         """
         return iter((self._min, self._max))
 
+    def __lt__(self, other):
+        if not isinstance(other, Range):
+            return NotImplemented
+        return (self._min, self._max, self._lbound, self._rbound) < (other._min, other._max, other._lbound, other._rbound)
+
     def __eq__(self, other: object) -> bool:
         """
         Check equality with another Range.
@@ -308,6 +340,20 @@ class Range:
             return self._min < value <= self._max
         return self._min < value < self._max
 
+    @classmethod
+    def create(cls, data: Any) -> Range:
+        if data is None:
+            return cls(-math.inf, math.inf)
+        if isinstance(data, Range):
+            return cls(data._min, data._max, data._lbound, data._rbound)
+        if isinstance(data, (list, tuple, np.ndarray)):
+            return cls(*data)
+        if isinstance(data, dict):
+            return cls(**data)
+        raise TypeError(
+            f"Unsupported input type: {type(data)}"
+        )
+        
     def overlap_with(self, other: Range, ignore_boundary: bool = False) -> bool:
         """
         Check whether this range overlaps with another range.
@@ -347,7 +393,7 @@ class MultiRange:
         rbounds: Union[bool, ArrayLike] = True,
     ):
         self.min_values, self.max_values, self.lbounds, self.rbounds = validate_ranges(
-            min_values, max_values, lbounds, rbounds
+            min_values, max_values, lbounds, rbounds, min_size=0
         )
 
     def __len__(self) -> int:
@@ -410,45 +456,62 @@ class MultiRange:
         )
 
     @classmethod
-    def from_list(cls, ranges: Iterable[Union[Tuple, Range]]) -> MultiRange:
+    def from_list(cls, ranges: Iterable[Union[Tuple, List, np.ndarray, Range]]) -> MultiRange:
         """
         Create a MultiRange instance from an iterable of ranges.
-
+    
         Parameters
         ----------
-        ranges : Iterable[Union[Tuple, Range]]
-            An iterable where each element can be a Range object, a 2-tuple, or a 4-tuple.
-
+        ranges : Iterable[Union[Tuple, List, np.ndarray, Range]]
+            An iterable where each element can be:
+            - A `Range` object
+            - A 2-tuple, 2-list, or 1D NumPy array [min, max]
+            - A 4-tuple, 4-list, or 1D NumPy array [min, max, lbound, rbound]
+    
         Returns
         -------
         MultiRange
-            A new MultiRange instance.
+            A new MultiRange instance containing the specified ranges.
+    
+        Raises
+        ------
+        ValueError
+            If any input is invalid or does not match the expected format.
+    
+        Examples
+        --------
+        >>> MultiRange.from_list([(1, 2), [3, 4, False, True]])
+        MultiRange(min_values=[1. 3.], max_values=[2. 4.], lbounds=[True, False], rbounds=[True, True])
+    
+        >>> MultiRange.from_list([Range(1, 2), [3, 4]])
+        MultiRange(min_values=[1. 3.], max_values=[2. 4.], lbounds=[True, True], rbounds=[True, True])
+    
+        >>> MultiRange.from_list([[1, 2, True]])  # Invalid input
+        Traceback (most recent call last):
+            ...
+        ValueError: Invalid list format. Expected a 2-element or 4-element list, but got: [1, 2, True]
         """
         min_values, max_values, lbounds, rbounds = [], [], [], []
-
+    
         for value in ranges:
-            if isinstance(value, Range):
-                min_values.append(value.min)
-                max_values.append(value.max)
-                lbounds.append(value.lbound)
-                rbounds.append(value.rbound)
-            elif isinstance(value, tuple):
-                if len(value) == 2:
-                    min_values.append(value[0])
-                    max_values.append(value[1])
-                    lbounds.append(True)
-                    rbounds.append(True)
-                elif len(value) == 4:
-                    min_values.append(value[0])
-                    max_values.append(value[1])
-                    lbounds.append(value[2])
-                    rbounds.append(value[3])
-                else:
-                    raise ValueError(f"Expected a 2-tuple or 4-tuple for range, but got: {value}")
-            else:
-                raise ValueError(f"Invalid range format: {value}")
-
+            min_val, max_val, lbound, rbound = parse_range(value)
+            min_values.append(min_val)
+            max_values.append(max_val)
+            lbounds.append(lbound)
+            rbounds.append(rbound)
+            
         return cls(min_values, max_values, lbounds, rbounds)
+
+    @classmethod
+    def create(cls, data: Any=None) -> MultiRange:
+        data = data or []
+        if isinstance(data, (list, tuple)):
+            return cls.from_list(data)
+        if isinstance(data, MultiRange):
+            return cls(data.min_values, data.max_values, data.lbounds, data.rbounds)
+        raise TypeError(
+            f"Unsupported input type: {type(data)}"
+        )
 
     def to_list(self, orient: str = "tuple") -> List[Union[Tuple, Range]]:
         """
@@ -513,6 +576,82 @@ class MultiRange:
             A new MultiRange instance with the selected ranges.
         """
         return self[indices]
+
+    def delete(self, index: int = -1) -> None:
+        """
+        Delete a range at the specified index.
+    
+        Parameters
+        ----------
+        index : int, optional
+            The index of the range to delete. Defaults to -1 (last range).
+    
+        Raises
+        ------
+        IndexError
+            If the MultiRange is empty or the index is out of range.
+        """
+        if not self.min_values.size:
+            raise IndexError("Cannot delete from an empty MultiRange.")
+        
+        if index < 0:
+            index += len(self.min_values)
+        
+        if index < 0 or index >= len(self.min_values):
+            raise IndexError(f"Index {index} is out of range for MultiRange with size {len(self.min_values)}.")
+        
+        self.min_values = np.delete(self.min_values, index)
+        self.max_values = np.delete(self.max_values, index)
+        self.lbounds = np.delete(self.lbounds, index)
+        self.rbounds = np.delete(self.rbounds, index)
+
+    def pop(self, index: int = -1) -> Range:
+        """
+        Remove and return a range at the specified index.
+
+        Parameters
+        ----------
+        index : int, optional
+            The index of the range to pop. Defaults to -1 (last range).
+
+        Returns
+        -------
+        Range
+            The removed range.
+        """
+        if not self.min_values.size:
+            raise IndexError("Cannot pop from an empty MultiRange.")
+
+        result = self[index]
+        self.delete(index)
+        return result
+
+    def append(self, value: Union[Range, tuple, list, np.ndarray]) -> None:
+        """
+        Append a new range to the MultiRange.
+
+        Parameters
+        ----------
+        range_obj : Union[Tuple, Range]
+            The range to append. Can be a Range object or a tuple.
+
+        Raises
+        ------
+        ValueError
+            If the input range is invalid.
+        """
+        min_val, max_val, lbound, rbound = parse_range(value)
+
+        self.min_values = np.append(self.min_values, min_val)
+        self.max_values = np.append(self.max_values, max_val)
+        self.lbounds = np.append(self.lbounds, lbound)
+        self.rbounds = np.append(self.rbounds, rbound)
+
+    def clear(self) -> None:
+        self.min_values = np.array([])
+        self.max_values = np.array([])
+        self.lbounds = np.array([])
+        self.rbounds = np.array([])
 
     def is_contiguous(
         self,
@@ -668,6 +807,9 @@ class NamedRanges(MultiRange):
             self.rbounds[indices],
         )
 
+    def __setitem__(self, key: str, value: Any):
+        self.update({key: value})
+
     def __repr__(self) -> str:
         """
         String representation of the NamedRanges object.
@@ -700,37 +842,26 @@ class NamedRanges(MultiRange):
         NamedRanges
             A new NamedRanges instance.
         """
-        names = []
-        min_values = []
-        max_values = []
-        lbounds = []
-        rbounds = []
+        result = cls(
+            names=[],
+            min_values=[],
+            max_values=[],
+            lbounds = [],
+            rbounds = []
+        )
+        result.update(ranges_dict)
+        return result
 
-        for name, value in ranges_dict.items():
-            if isinstance(value, Range):
-                min_values.append(value.min)
-                max_values.append(value.max)
-                lbounds.append(value.lbound)
-                rbounds.append(value.rbound)
-            elif isinstance(value, tuple):
-                if len(value) == 2:
-                    min_values.append(value[0])
-                    max_values.append(value[1])
-                    lbounds.append(True)
-                    rbounds.append(True)
-                elif len(value) == 4:
-                    min_values.append(value[0])
-                    max_values.append(value[1])
-                    lbounds.append(value[2])
-                    rbounds.append(value[3])
-                else:
-                    raise ValueError(f"Invalid tuple format for range: {value}")
-            else:
-                raise ValueError(f"Invalid range format for {name}: {value}")
-
-            names.append(name)
-
-        return cls(names, min_values, max_values, lbounds, rbounds)
+    @classmethod
+    def create(cls, data: Any=None) -> NamedRanges:
+        data = data or {}
+        if isinstance(data, dict):
+            return cls.from_dict(data)
+        if isinstance(data, NamedRanges):
+            return cls(data.names, data.min_values, data.max_values, data.lbounds, data.rbounds)
+        raise TypeError(
+            f"Unsupported input type: {type(data)}"
+        )
 
     def to_dict(self, orient: str = "tuple") -> Dict[str, Union[Tuple, Range]]:
         """
@@ -783,3 +914,157 @@ class NamedRanges(MultiRange):
         if len(np.unique(names)) != len(names):
             raise ValueError("Duplicate names are not allowed in select.")
         return self.__getitem__(names)
+
+    def delete(self, name: str) -> None:
+        """
+        Delete a range with the specified name.
+
+        Parameters
+        ----------
+        name : str
+            The name of the range to delete.
+
+        Raises
+        ------
+        KeyError
+            If the name is not found.
+        """
+        if name not in self._name_to_index:
+            raise KeyError(f"range with name '{name}' not found.")
+        index = self._name_to_index[name]
+        super().delete(index)
+        self.names = np.delete(self.names, index)
+        self._name_to_index = {name: idx for idx, name in enumerate(self.names)}
+
+    def pop(self, name: str) -> Range:
+        """
+        Remove and return the range with the specified name.
+
+        Parameters
+        ----------
+        name : str
+            The name of the range to pop.
+
+        Returns
+        -------
+        Range
+            The removed range.
+
+        Raises
+        ------
+        KeyError
+            If the name is not found.
+
+        Examples
+        --------
+        >>> nr = NamedRanges(["a", "b"], [1, 3], [2, 4])
+        >>> nr.pop("a")
+        Range(min=1, max=2, lbound=True, rbound=True)
+        >>> nr.to_dict()
+        {'b': (3, 4, True, True)}
+        """
+        range_obj = self[name]
+        self.delete(name)
+        return range_obj
+
+    def update(self, ranges_dict: Dict[str, Union[Tuple, Range]]) -> None:
+        """
+        Update or add ranges based on the provided dictionary.
+
+        Parameters
+        ----------
+        ranges_dict : Dict[str, Union[Tuple, Range]]
+            A dictionary where the keys are names of the ranges and the values
+            are tuples or Range objects defining the range.
+
+        Raises
+        ------
+        ValueError
+            If the input ranges are invalid or if duplicate names are provided.
+
+        Examples
+        --------
+        >>> nr = NamedRanges(["a"], [1], [2])
+        >>> nr.update({"b": (3, 4), "a": (0, 1)})
+        >>> nr.to_dict()
+        {'a': (0, 1, True, True), 'b': (3, 4, True, True)}
+        """
+        if not ranges_dict:
+            return
+
+        if len(ranges_dict) != len(set(ranges_dict)):
+            raise ValueError("Duplicate names found in input.")
+
+        names = []
+        min_values = []
+        max_values = []
+        lbounds = []
+        rbounds = []
+        for name, range_obj in ranges_dict.items():
+            if isinstance(range_obj, Range):
+                min_val, max_val, lbound, rbound = range_obj.min, range_obj.max, range_obj.lbound, range_obj.rbound
+            elif isinstance(range_obj, tuple):
+                if len(range_obj) == 2:
+                    min_val, max_val = range_obj
+                    lbound, rbound = True, True
+                elif len(range_obj) == 4:
+                    min_val, max_val, lbound, rbound = range_obj
+                else:
+                    raise ValueError(f"invalid tuple format for range: {range_obj}")
+            else:
+                raise ValueError(f"invalid range format: {range_obj}")
+
+            if name in self._name_to_index:
+                index = self._name_to_index[name]
+                self.min_values[index] = min_val
+                self.max_values[index] = max_val
+                self.lbounds[index] = lbound
+                self.rbounds[index] = rbound
+            else:
+                names.append(name)
+                min_values.append(min_val)
+                max_values.append(max_val)
+                lbounds.append(lbound)
+                rbounds.append(rbound)
+
+        if names:
+            self.names = np.append(self.names, names)
+            self.min_values = np.append(self.min_values, min_values)
+            self.max_values = np.append(self.max_values, max_values)
+            self.lbounds = np.append(self.lbounds, lbounds)
+            self.rbounds = np.append(self.rbounds, rbounds)
+            self._name_to_index = {name: idx for idx, name in enumerate(self.names)}
+
+    def clear(self) -> None:
+        """
+        Remove all ranges and clear the NamedRanges object.
+
+        Examples
+        --------
+        >>> nr = NamedRanges(["a", "b"], [1, 3], [2, 4])
+        >>> nr.clear()
+        >>> nr.to_dict()
+        {}
+        """
+        super().clear()
+        self.names = np.array([], dtype=str)
+        self._name_to_index = {}
+
+    def append(self, range_obj: Union[Tuple, Range]) -> None:
+        """
+        Overridden append method to prevent appending to NamedRanges.
+
+        Raises
+        ------
+        NotImplementedError
+            Always raised to indicate the method is not supported.
+
+        Examples
+        --------
+        >>> nr = NamedRanges(["a"], [1], [2])
+        >>> nr.append((3, 4))
+        Traceback (most recent call last):
+            ...
+        NotImplementedError: `append` is not supported for NamedRanges. Use `update` instead.
+        """
+        raise NotImplementedError("`append` is not supported for NamedRanges. Use `update` instead.")

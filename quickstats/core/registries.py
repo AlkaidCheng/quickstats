@@ -2,6 +2,8 @@ from typing import Dict, Type, Any, Optional, Callable, Set, List, TypeVar
 from abc import ABCMeta
 from collections import defaultdict
 
+from .logger import _LOGGER_
+
 T = TypeVar('T')
 
 class RegistryError(Exception):
@@ -86,26 +88,40 @@ def get_registry(name: str) -> Registry:
         _registries[name] = Registry()
     return _registries[name]
 
-def create_registry_metaclass(registry: Registry) -> Type:
+def create_registry_metaclass(registry: Registry) -> Type[ABCMeta]:
     """
-    Factory function that creates a metaclass for a dedicated registry.
-    
-    Usage:
-        registry = Registry()
-        class MyBase(metaclass=create_registry_metaclass(registry)):
-            pass
+    Factory function to create a metaclass for a dedicated registry.
+
+    Parameters
+    ----------
+    registry : Registry
+        The registry to associate with the metaclass.
+
+    Returns
+    -------
+    Type[ABCMeta]
+        A metaclass that registers classes in the given registry.
     """
+
     class DedicatedRegistryMeta(ABCMeta):
         _registry = registry
 
         def __new__(mcs, name: str, bases: tuple, namespace: dict) -> Type:
             cls = super().__new__(mcs, name, bases, namespace)
+
             if not getattr(cls, "__abstractmethods__", False):
+                reg_key = getattr(cls, "__registry_key__", cls.__name__)
+                aliases = getattr(cls, "__registry_aliases__", None)
+
+                if reg_key == "_base":
+                    return cls
+
                 try:
-                    mcs._registry._validate_class(cls)
-                    mcs._registry.register(cls)
+                    mcs._registry.register(cls, key=reg_key, aliases=aliases)
                 except ValidationError as e:
-                    print(f"Warning: {cls.__name__} failed validation: {e}")
+                    _LOGGER_.warning(f"Class '{cls.__name__}' failed validation: {e}")
+                except DuplicateRegistrationError as e:
+                    _LOGGER_.warning(f"Duplicate registration for '{cls.__name__}': {e}")
             return cls
 
     return DedicatedRegistryMeta

@@ -5,6 +5,7 @@ import array
 import numpy as np
 
 from quickstats import cached_import
+from quickstats.concepts import Histogram1D
 from quickstats.maths.histograms import (get_hist_mean, get_hist_mean_error,
                                          get_hist_std, get_cumul_hist, histogram,
                                          bin_edge_to_bin_center,
@@ -50,7 +51,7 @@ class TH1(TObject):
     def from_numpy_data(cls, x:np.ndarray, weights:Optional[np.ndarray]=None,
                         bins:ArrayLike=10,
                         bin_range:ArrayLike=None,
-                        normalize:bool=True,
+                        normalize:bool=False,
                         **kwargs):
         bin_content, bin_edges, bin_error = histogram(x, weights=weights,
                                                       bins=bins, bin_range=bin_range,
@@ -114,6 +115,13 @@ class TH1(TObject):
         self.sanity_check()
         return self._to_ROOT(name, self.bin_content, bin_low_edge=self.bin_low_edge,
                              bin_error=self.bin_error, title=title)
+
+    def to_histogram(self):
+        return Histogram1D(
+            bin_content=self.bin_content,
+            bin_edges=self.bin_low_edge,
+            bin_errors=self.bin_error
+        )
     
     @staticmethod
     def find_bin_by_edge(h:"ROOT.TH1", low_edge:float, tol:float=1e-6):

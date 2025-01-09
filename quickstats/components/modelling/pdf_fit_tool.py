@@ -1,8 +1,9 @@
 from typing import List, Optional, Dict, Any, Union
 
-from quickstats import AbstractObject, semistaticmethod, cached_import
-from quickstats.utils.string_utils import split_str
+from quickstats import AbstractObject, semistaticmethod, cached_import, timer
 from quickstats.core.typing import ArrayLike
+from quickstats.utils.string_utils import split_str
+from quickstats.interface.root import RooFitResult
 
 class PdfFitTool(AbstractObject):
     
@@ -80,10 +81,10 @@ class PdfFitTool(AbstractObject):
     
     @staticmethod
     def get_observable(data: "ROOT.RooAbsData") -> "ROOT.RooRealVar":
-        parameters = data.get()
-        if len(parameters) > 1:
+        observables = data.get()
+        if len(observables) > 1:
             raise RuntimeError("only single-observable fit is allowed")
-        observable = parameters.first()
+        observable = observables.first()
         return observable
         
     def mle_fit(self, minos:bool=False, hesse:bool=True, sumw2:bool=True, asymptotic:bool=False,
@@ -101,8 +102,6 @@ class PdfFitTool(AbstractObject):
             else:
                 vmin = observable.getMin()
                 vmax = observable.getMax()
-            from pdb import set_trace
-            set_trace()
             observable.setRange("fitRange", vmin, vmax)
         
         model_name = self.pdf.GetName()
@@ -127,9 +126,16 @@ class PdfFitTool(AbstractObject):
             True  : 'SUCCESS',
             False : 'FAIL'
         }
+
+        fit_results = []
+        fit_time = 0.
         for i in range(1, max_fit + 1):
-            fit_result = self.pdf.fitTo(self.data, *fit_args)
-            is_success = self.is_fit_success(fit_result)
+            with timer() as t:
+                root_fit_result = self.pdf.fitTo(self.data, *fit_args)
+            fit_result = RooFitResult(root_fit_result)
+            fit_results.append(fit_result)
+            fit_time += t.interval
+            is_success = fit_result.is_fit_success()
             self.stdout.info(f" Fit iteration {i} : ".rjust(20) + f"{status_label[is_success]}", bare=True)
             if i >= min_fit:
                 if is_success:
@@ -149,15 +155,18 @@ class PdfFitTool(AbstractObject):
                 obs_range = observable.getRange(name)
                 vmin, vmax = obs_range.first, obs_range.second
                 observable.setRange(f'{custom_range}_{name}', vmin, vmax)
-                
-        n_float_params = fit_result.floatParsFinal().getSize()
-        fit_stats = self.get_fit_stats(nbins=nbins, n_float_params=n_float_params)
-        self.print_fit_stats(fit_stats)
-        result = {
-            'fit_result': fit_result,
-            'fit_stats': fit_stats
-        }
-        self.result = result
         # restore original observable range
         observable.setRange(tmp_range[0], tmp_range[1])
-        return result
+        if not len(fit_results):
+            self.result = None
+            return None
+        final_fit_result = fit_results[-1]
+        final_fit_result.set_time(fit_time)
+        n_float_params = final_fit_result.parameters.size
+        fit_stats = self.get_fit_stats(nbins=nbins, n_float_params=n_float_params)
+        self.print_fit_stats(fit_stats)
+        final_fit_result.set_stats(fit_stats)
+        if len(fit_results) > 1:
+            final_fit_result._prefit_parameters = fit_results[0]._prefit_parameters
+        self.result = final_fit_result
+        return final_fit_result

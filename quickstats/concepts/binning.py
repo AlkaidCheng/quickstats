@@ -293,3 +293,6 @@ class Binning:
             rtol=self.config.rtol,
             atol=self.config.atol
         )
+
+    def is_well_defined(self) -> bool:
+        return np.isfinite(self._bin_edges).all()

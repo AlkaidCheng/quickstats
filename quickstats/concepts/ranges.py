@@ -353,6 +353,15 @@ class Range:
         raise TypeError(
             f"Unsupported input type: {type(data)}"
         )
+
+    def is_finite_min(self) -> bool:
+        return math.isfinite(self._min)
+
+    def is_finite_max(self) -> bool:
+        return math.isfinite(self._max)
+
+    def is_finite(self) -> bool:
+        return self.is_finite_min() and self.is_finite_max()
         
     def overlap_with(self, other: Range, ignore_boundary: bool = False) -> bool:
         """
@@ -652,6 +661,39 @@ class MultiRange:
         self.max_values = np.array([])
         self.lbounds = np.array([])
         self.rbounds = np.array([])
+
+    def is_overlapping(self, ignore_boundary: bool = False) -> bool:
+        """
+        Check if any ranges in the MultiRange overlap.
+    
+        Parameters
+        ----------
+        ignore_boundary : bool, optional
+            If True, overlap is determined without considering inclusivity of range boundaries.
+            For example, ranges [1, 2] and [2, 3] would be considered overlapping if
+            `ignore_boundary` is True, even though they meet at a single point.
+            Defaults to False.
+    
+        Returns
+        -------
+        bool
+            True if any ranges overlap, False otherwise.
+    
+        Examples
+        --------
+        >>> mr = MultiRange([1, 3, 5], [2, 4, 6])
+        >>> mr.is_overlapping()
+        False
+    
+        >>> mr = MultiRange([1, 2], [2, 3])
+        >>> mr.is_overlapping()
+        True
+        >>> mr.is_overlapping(ignore_boundary=True)
+        False
+        """
+        if ignore_boundary:
+            return overlapped_ranges(self.min_values, self.max_values, False, False)
+        return overlapped_ranges(self.min_values, self.max_values, self.lbounds, self.rbounds)
 
     def is_contiguous(
         self,

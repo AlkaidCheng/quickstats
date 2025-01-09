@@ -1179,3 +1179,100 @@ class Histogram1D:
     def remove_errors(self) -> None:
         self._bin_errors = None
         self._biin_errors_raw = None
+
+    def get_mean(self) -> float:
+        x, y = self.bin_centers, self._bin_content
+        return np.sum(x * y) / np.sum(y)
+
+    def get_std(self) -> float:
+        mean = self.get_mean()
+        x, y = self.bin_centers, self._bin_content
+        count = np.sum(y)
+        if count == 0.0:
+            return 0.0
+        # for negative stddev (e.g. when having negative weights) - return std=0
+        std2 = np.max([np.sum(y * (x - mean) ** 2) / count, 0.0])
+        return np.sqrt(std2)
+
+    def get_effective_entries(self) -> float:
+        if self._error_mode == BinErrorMode.POISSON:
+            return np.sum(self._bin_content)
+        if self._bin_errors is None:
+            return 0.
+        sumw2 = np.sum(self._bin_errors[0] ** 2)
+        if sumw2 != 0.0:
+            return (np.sum(self._bin_content) ** 2) / sumw2
+
+    def get_mean_error(self) -> float:
+        neff = self.get_effective_entries()
+        if neff > 0.0:
+            std = self.get_std()
+            return std / np.sqrt(neff)
+        return 0.0
+
+    def get_cumul_hist(self) -> Histogram1D:
+        bin_content = np.cumsum(self._bin_content)
+        if self._bin_errors is not None:
+            bin_errors = (
+                np.sqrt(np.cumsum(self._bin_errors[0] ** 2)),
+                np.sqrt(np.cumsum(self._bin_errors[1] ** 2))
+            )
+        else:
+            bin_errors = None
+        return Histogram1D(
+            bin_content=bin_content,
+            bin_edges=self.bin_edges,
+            bin_errors=bin_errors,
+            error_mode=self._error_mode
+        )
+        
+    def get_maximum(self) -> float:
+        return np.max(self._bin_content)
+
+    def get_minimum(self) -> float:
+        return np.min(self._bin_content)
+
+    def get_maximum_bin(self) -> int:
+        return np.argmax(self._bin_content)
+
+    def get_minimum_bin(self) -> int:
+        return np.argmin(self._bin_content)
+
+    def get_bin_content_slice(
+        self,
+        first_bin: Optional[int] = None,
+        last_bin: Optional[int] = None,
+    ) -> np.ndarray:
+        if first_bin is None:
+            first_bin = 0
+        if last_bin is None:
+            last_bin = self.nbins
+        return self._bin_content[first_bin : last_bin]
+
+    def get_first_bin_above(
+        self,
+        threshold: float,
+        first_bin: Optional[int] = None,
+        last_bin: Optional[int] = None
+    ) -> Optional[int]:
+        bin_content = self.get_bin_content_slice(
+            first_bin, last_bin
+        )
+        indices = np.where(bin_content > threshold)[0]
+        if len(indices):
+            return indices[0] + (first_bin or 0)
+        return None
+
+    def get_last_bin_above(
+        self,
+        threshold: float,
+        first_bin: Optional[int] = None,
+        last_bin: Optional[int] = None
+    ) -> int:
+        bin_content = self.get_bin_content_slice(
+            first_bin, last_bin
+        )
+        indices = np.where(bin_content > threshold)[0]
+        if len(indices):
+            return indices[-1] + (first_bin or 0)
+        return None

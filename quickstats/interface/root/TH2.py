@@ -59,11 +59,11 @@ class TH2(TObject):
     
     @staticmethod
     def GetXLabelArray(h:"ROOT.TH2"):
-        return np.array(h.GetXaxis().GetLabels(), dtype=str)
+        return np.array([str(label) for label in h.GetXaxis().GetLabels()])
     
     @staticmethod
     def GetYLabelArray(h:"ROOT.TH2"):
-        return np.array(h.GetYaxis().GetLabels(), dtype=str)
+        return np.array([str(label) for label in h.GetYaxis().GetLabels()])
     
     @staticmethod
     def GetAxisBinCenterArray(ax:"ROOT.TAxis", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):

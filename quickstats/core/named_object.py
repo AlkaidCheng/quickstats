@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from typing import List, Set, Optional
 import uuid
 
@@ -18,6 +20,7 @@ class NamedObject(AbstractObject):
     def __init__(
         self,
         name: Optional[str] = None,
+        description: Optional[str] = None,        
         tags: Optional[List[str]] = None,
         verbosity: str = 'INFO',
         **kwargs
@@ -38,10 +41,40 @@ class NamedObject(AbstractObject):
         """
         super().__init__(verbosity=verbosity, **kwargs)
         self.name = name
+        self.description = description
         self.tags = tags
 
     def __repr__(self) -> str:
-        return f"{self.__class__.__name__}(name={self.name!r})"
+        """
+        String representation of the NamedObject using the `_repr_dict_`.
+
+        Returns
+        -------
+        str
+            A dynamically constructed string representation of the object.
+        """
+        repr_items = self._repr_dict_()
+        repr_str = ", ".join(f"{key}={value!r}" for key, value in repr_items.items())
+        return f"{self.__class__.__name__}({repr_str})"
+
+    def _repr_dict_(self) -> Dict[str, Optional[str]]:
+        """
+        Returns a dictionary of attributes to be shown in the `repr`.
+
+        This method can be overridden by derived classes to include additional
+        attributes or modify the attributes shown in the `repr`.
+
+        Returns
+        -------
+        Dict[str, Optional[str]]
+            A dictionary of attribute names and their values to be shown in the `repr`.
+        """
+        repr_items = {
+            "name": self.name
+        }
+        if self.description is not None:
+            repr_items["description"] = self.description
+        return repr_items
 
     @property
     def name(self) -> str:
@@ -80,6 +113,26 @@ class NamedObject(AbstractObject):
             raise ValueError("`name` cannot be empty")
         else:
             self._name = value.strip()
+
+    @property
+    def class_name(self) -> str:
+        """
+        The name of the class.
+    
+        Returns
+        -------
+        str
+            The name of the class of the object.
+        """
+        return self.__class__.__name__
+
+    @property
+    def description(self) -> str:
+        return self._description
+
+    @description.setter
+    def description(self, value:str):
+        self._description = value
 
     @property
     def tags(self) -> Set[str]:
@@ -125,3 +178,20 @@ class NamedObject(AbstractObject):
             A unique name.
         """
         return uuid.uuid4().hex
+
+    def rename(self, new_name: str) -> NamedObject:
+        """
+        Rename the object to a new name.
+
+        Parameters
+        ----------
+        new_name : str
+            The new name to assign to the object.
+
+        Returns
+        -------
+        NamedObject
+            The updated NamedObject instance (self).
+        """
+        self.name = new_name
+        return self

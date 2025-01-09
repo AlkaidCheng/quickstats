@@ -2,13 +2,12 @@ from typing import Dict, Union, List, Optional
 import copy
 
 import numpy as np
+import cppyy
 
 from quickstats import semistaticmethod, cached_import
-from quickstats.concepts import Binning
+from quickstats.concepts import Binning, RealVariable
 from quickstats.maths.numerics import get_proper_ranges
 from quickstats.interface.root import TArrayData
-
-import cppyy
 
 class RooRealVar:
     
@@ -29,16 +28,15 @@ class RooRealVar:
         self._named_ranges = self._parse_named_ranges(value)
         
     def __init__(self, obj:Optional[Union[Dict, "ROOT.RooRealVar"]]=None):
+        self.name   = None
+        self.title  = None
+        self.value  = None
+        self.nbins = None
+        self.unit   = None
+        self.range  = None
+        self.named_ranges = None
         if obj is not None:
             self.parse(obj)
-        else:
-            self.name   = None
-            self.title  = None
-            self.value  = None
-            self.nbins = None
-            self.unit   = None
-            self.range  = None
-            self.named_ranges = None
         
     def parse(self, obj:Union[str, Dict, "ROOT.RooRealVar"]):
         if isinstance(obj, str):
@@ -53,6 +51,16 @@ class RooRealVar:
             self.unit = obj.get("unit", None)
         elif isinstance(obj, RooRealVar):
             self.__dict__ = copy.deepcopy(obj.__dict__)
+        elif isinstance(obj, RealVariable):
+            self.name = obj.name
+            self.title = obj.description
+            self.value = obj.value
+            self.range = (obj.range.min, obj.range.max)
+            named_ranges = {}
+            for range_name, range_data in obj.named_ranges:
+                named_ranges[range_name] = (range_data.min, range_data.max)
+            self.named_ranges = named_ranges
+            self.unit = obj.unit
         else:
             isvalid = hasattr(obj, 'ClassName') and (obj.ClassName() == 'RooRealVar')
             if not isvalid:
@@ -109,7 +117,7 @@ class RooRealVar:
         instance.parse(kwargs)
         return instance
         
-    def new(self):
+    def new(self) -> "ROOT.RooRealVar":
             
         if self.name is None:
             raise RuntimeError("object not initialized")
@@ -144,6 +152,9 @@ class RooRealVar:
         ROOT.SetOwnership(variable, False)
         return variable
 
+    def to_root(self) -> "ROOT.RooRealVar":
+        return self.new()
+        
     @semistaticmethod
     def get_bin_widths(self, obj:"ROOT.RooRealVar") -> np.ndarray:
         ROOT = cached_import("ROOT")
@@ -156,7 +167,7 @@ class RooRealVar:
         boundaries = binning.array()
         num_boundaries = binning.numBoundaries()
         from quickstats.interface.cppyy.vectorize import c_array_to_np_array
-        from quickstats.maths.statistics import bin_edge_to_bin_center, bin_edge_to_bin_width
+        from quickstats.maths.histograms import bin_edge_to_bin_center, bin_edge_to_bin_width
         bin_low_edge = c_array_to_np_array(boundaries, num_boundaries)
         binning = Binning(bins=bin_low_edge)
         return binning

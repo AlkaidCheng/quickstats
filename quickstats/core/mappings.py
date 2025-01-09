@@ -7,7 +7,6 @@ dictionary structures with recursive update operations.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, MutableMapping
 from copy import deepcopy
 from typing import (
     Any,
@@ -18,6 +17,8 @@ from typing import (
     TypeVar,
     Union,
 )
+
+from .typing import Mapping, MutableMapping
 
 T = TypeVar('T', bound=Mapping[str, Any])
 

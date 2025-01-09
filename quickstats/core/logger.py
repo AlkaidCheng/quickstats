@@ -21,7 +21,7 @@ from contextlib import contextmanager
 
 from .enums import DescriptiveEnum
 
-__all__ = ['TextColors', 'Verbosity', 'Logger', 'set_default_log_format', 'switch_verbosity']
+__all__ = ['TextColors', 'Verbosity', 'Logger', 'set_default_log_format', 'switch_verbosity', 'set_verbosity']
 
 # Type aliases
 VerbosityLevel = Union[int, 'Verbosity', str]
@@ -353,6 +353,8 @@ class Logger:
             datefmt=self._datefmt
         )
 
+# global logger
+_LOGGER_: ClassVar[Logger] = Logger(Verbosity.INFO)
 
 @contextmanager
 def switch_verbosity(target: Logger, verbosity: VerbosityLevel) -> Generator[None, None, None]:
@@ -375,7 +377,9 @@ def switch_verbosity(target: Logger, verbosity: VerbosityLevel) -> Generator[Non
     finally:
         target.verbosity = original
 
-
+def set_verbosity(verbosity: Union[str, VerbosityLevel] = 'INFO'):
+    _LOGGER_.verbosity = verbosity
+    
 def set_default_log_format(fmt: str = 'basic') -> None:
     """
     Set default format for new Logger instances.

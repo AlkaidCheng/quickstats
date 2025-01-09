@@ -2,8 +2,9 @@ from typing import Optional, Union, Dict
 
 import numpy as np
 
+from quickstats import cached_import
 from quickstats.core.typing import ArrayLike
-from quickstats.concepts import Binning
+from quickstats.concepts import Binning, RealVariable
 from .data_source import DataSource
 
 class ArrayDataSource(DataSource):
@@ -11,13 +12,14 @@ class ArrayDataSource(DataSource):
     Array representation of a one-dimensional data input
     """
     
-    def __init__(self, data: np.ndarray,
-                 weights: Optional[np.ndarray]=None,
-                 binning: Optional[Binning]=None,
-                 named_ranges: Optional[Dict[str, ArrayLike]]=None,
-                 observable_name: str = 'observable',
-                 weight_name: str = 'weight',
-                 verbosity:Optional[Union[int, str]]="INFO"):
+    def __init__(
+        self,
+        data: np.ndarray,
+        weights: Optional[np.ndarray] = None,
+        observable: Union[str, RealVariable] = 'observable',
+        weight_name: str = 'weight',
+        verbosity:Optional[Union[int, str]]="INFO"
+    ):
         """
         Parameters
         -----------
@@ -35,9 +37,7 @@ class ArrayDataSource(DataSource):
             The verbosity level. Default is "INFO".
         """
         self.set_data(data=data, weights=weights)
-        super().__init__(binning=binning,
-                         named_ranges=named_ranges,
-                         observable_name=observable_name,
+        super().__init__(observable=observable,
                          weight_name=weight_name,
                          verbosity=verbosity)
 
@@ -53,47 +53,23 @@ class ArrayDataSource(DataSource):
             raise ValueError('`weights` must have the same shape as `data`.')
         self.data, self.weights = data, weights
 
-    def set_binning(self, binning: Optional[Binning]=None) -> None:
-        if binning is None:
-            bins = 10
-            bin_range = (np.min(self.data), np.max(self.data))
-            self.stdout.info(f'Default binning set to uniform from {bin_range[0]} to {bin_range[1]} with {bins} bins.')
-            binning = Binning(bins=bins, bin_range=bin_range)
-        super().set_binning(binning)
-
     def as_dataset(self, name:Optional[str]=None,
                    title:Optional[str]=None) -> "ROOT.RooDataSet":
-        import ROOT
         from quickstats.interface.root import RooRealVar, RooDataSet
+        ROOT = cached_import('ROOT')
         arrays = self.as_arrays()
         variables = ROOT.RooArgSet()
-        observable = self.get_observable()
+        observable = RooRealVar(self.observable).to_root()
         variables.add(observable)
         if self.weight_name:
-            weight_var = RooRealVar.create(self.weight_name, value=1).new()
+            weight_var = RooRealVar.create(self.weight_name, value=1).to_root()
             variables.add(weight_var)
-        name = name or self.get_default_dataset_name()
-        title = title or name        
+        name = name or self.default_dataset_name
+        title = title or name
         dataset = RooDataSet.from_numpy(arrays, variables,
                                         weight_name=self.weight_name,
                                         name=name, title=title)
         return dataset
-        
-    def as_histogram(self, name:Optional[str]=None,
-                     title:Optional[str]=None,
-                     binning: Optional[Binning]=None) -> "ROOT.TH1":
-        from quickstats.interface.root import TH1
-        from quickstats.utils.root_utils import delete_object
-        binning = binning or self.default_binning
-        py_hist = TH1.from_numpy_data(self.data,
-                                      weights=self.weights,
-                                      bins=binning.nbins,
-                                      bin_range=binning.bin_range)
-        name = name or self.get_default_histogram_name()
-        title = title or name
-        delete_object(name)
-        histogram = py_hist.to_ROOT(name=name, title=title)
-        return histogram
 
     def as_arrays(self) -> Dict[str, np.ndarray]:
         arrays = {

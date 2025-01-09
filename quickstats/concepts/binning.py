@@ -18,6 +18,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from quickstats.maths.statistics import bin_edge_to_bin_center
+from .ranges import Range
 
 class BinningError(Exception):
     """Base exception for binning-related errors."""
@@ -72,7 +73,7 @@ class Binning:
     def __init__(
         self,
         bins: Union[ArrayLike, int],
-        bin_range: Optional[ArrayLike] = None
+        bin_range: Optional[Union[Range, ArrayLike]] = None
     ) -> None:
         """Initialize binning with edges or number of bins."""
         try:
@@ -133,7 +134,7 @@ class Binning:
     def _init_from_count(
         self,
         nbins: int,
-        bin_range: Optional[ArrayLike]
+        bin_range: Optional[Union[Range, ArrayLike]]
     ) -> NDArray:
         """Initialize from bin count and range."""
         if not isinstance(nbins, int) or nbins < self.config.min_bins:
@@ -143,45 +144,11 @@ class Binning:
             
         if bin_range is None:
             raise ValueError("bin_range required when specifying bin count")
-            
-        bin_low, bin_high = self._validate_range(bin_range)
-        return np.linspace(bin_low, bin_high, nbins + 1)
 
-    def _validate_range(
-        self,
-        bin_range: ArrayLike
-    ) -> Tuple[Any, Any]:
-        """
-        Validate and convert bin range.
-
-        Parameters
-        ----------
-        bin_range : ArrayLike
-            Range specification for bins
-
-        Returns
-        -------
-        Tuple[Any, Any]
-            Tuple of (low, high) range values with original types preserved
-
-        Raises
-        ------
-        ValueError
-            If bin range is invalid
-        """
-        try:
-            bin_range_arr = np.asarray(bin_range)
-            if bin_range_arr.shape != (2,):
-                raise ValueError("bin_range must be sequence of length 2")
-                
-            bin_low, bin_high = bin_range_arr
-            if bin_low >= bin_high:
-                raise ValueError("bin_range[0] must be less than bin_range[1]")
-                
-            return bin_low, bin_high
-            
-        except Exception as e:
-            raise ValueError(f"Invalid bin_range: {str(e)}") from e
+        bin_range = Range.create(bin_range)
+        if not bin_range.is_finite():
+            return np.full(nbins + 1, np.nan)
+        return np.linspace(bin_range.min, bin_range.max, nbins + 1)
 
     def __copy__(self) -> Binning:
         """
@@ -326,3 +293,6 @@ class Binning:
             rtol=self.config.rtol,
             atol=self.config.atol
         )
+
+    def is_well_defined(self) -> bool:
+        return np.isfinite(self._bin_edges).all()

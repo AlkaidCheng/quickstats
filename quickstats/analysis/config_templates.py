@@ -1,6 +1,6 @@
 from typing import Union, Optional, Dict, List, Any
 from quickstats import ConfigScheme, ConfigComponent
-from quickstats.core.constraints import ChoiceConstraint
+from quickstats.concepts.constraints import ChoiceConstraint
 
 class SampleConfig(ConfigScheme):
     

@@ -1,30 +1,30 @@
 """
 Base class providing output and verbosity control functionality.
 
-This module defines the AbstractObject class which serves as a base for objects
-requiring configurable verbosity and output handling.
+This module defines the AbstractObject class, which serves as a base for
+objects requiring configurable verbosity and output handling.
 """
 
 from __future__ import annotations
 
-from typing import Any, ClassVar, Optional, Union, Type
-
+from typing import Any, Optional, Union, Type
 from .decorators import hybridproperty
-from .logger import Verbosity, Logger
+from .logger import Verbosity, Logger, _LOGGER_
 
 
 class AbstractObject:
     """
-    Base class with verbosity control and standard output management.
+    Base class with verbosity control and standardized output management.
     
-    This class provides a foundation for objects that need configurable
-    output verbosity and standardized output handling. It maintains both
-    class-level and instance-level output controls.
+    This class provides a foundation for objects requiring configurable
+    output verbosity and standardized logging. It supports both class-level
+    and instance-level logging configurations.
 
     Parameters
     ----------
-    verbosity : Optional[Union[int, str, Verbosity]]
-        Verbosity level for output control. If None, uses class default.
+    verbosity : Optional[Union[int, str, Verbosity]], default=None
+        The verbosity level for controlling output. If None, uses the
+        class-level default verbosity.
     **kwargs : Any
         Additional keyword arguments for subclasses.
 
@@ -32,6 +32,8 @@ class AbstractObject:
     ----------
     stdout : Logger
         Logging handler with verbosity control.
+    debug_mode : bool
+        Indicates whether the current verbosity level is `DEBUG`.
 
     Examples
     --------
@@ -44,23 +46,22 @@ class AbstractObject:
     [DEBUG] Debug message
     """
 
-    # Class-level default logging handler
-    _class_stdout: ClassVar[Logger] = Logger(Verbosity.INFO)
+    _class_stdout = _LOGGER_
 
     def __init__(
         self,
         verbosity: Optional[Union[int, str, Verbosity]] = None,
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """
-        Initialize AbstractObject with specified verbosity.
+        Initialize an AbstractObject with the specified verbosity.
 
         Parameters
         ----------
-        verbosity : Optional[Union[int, str, Verbosity]]
-            Verbosity level for output control
+        verbosity : Optional[Union[int, str, Verbosity]], default=None
+            The verbosity level for controlling output.
         **kwargs : Any
-            Additional keyword arguments for subclasses
+            Additional keyword arguments for subclasses.
         """
         self._stdout: Optional[Logger] = None
         self.set_verbosity(verbosity)
@@ -68,40 +69,88 @@ class AbstractObject:
 
     @hybridproperty
     def stdout(cls) -> Logger:
-        """Get class-level logging handler."""
+        """
+        Class-level logging handler.
+
+        Returns
+        -------
+        Logger
+            The class-level logging handler.
+        """
         return cls._class_stdout
 
     @stdout.instance
     def stdout(self) -> Logger:
-        """Get instance-level logging handler."""
-        return getattr(self, '_stdout', self.__class__._class_stdout)
+        """
+        Instance-level logging handler.
+
+        Returns
+        -------
+        Logger
+            The instance-level logging handler.
+        """
+        return self._stdout
 
     @property
     def debug_mode(self) -> bool:
         """
-        Check if debug mode is enabled.
+        Check if the current verbosity level is `DEBUG`.
 
         Returns
         -------
         bool
-            True if current verbosity is set to DEBUG
+            True if the verbosity level is `DEBUG`, otherwise False.
         """
-        return self.stdout.verbosity == Verbosity.DEBUG
+        return self._stdout.verbosity == Verbosity.DEBUG
+
+    @property
+    def verbosity(self) -> Verbosity:
+        """
+        Get the current verbosity level.
+
+        Returns
+        -------
+        Verbosity
+            The current verbosity level.
+        """
+        return self._stdout.verbosity
+
+    @property
+    def init_verbosity(self) -> Optional[Verbosity]:
+        """
+        Get the initial verbosity level.
+
+        If the instance uses the class-level logger, this will return None.
+
+        Returns
+        -------
+        Optional[Verbosity]
+            The initial verbosity level, or None if using the class-level logger.
+        """
+        if self._stdout == self.__class__._class_stdout:
+            return None
+        return self.verbosity
 
     def set_verbosity(
         self,
-        verbosity: Optional[Union[int, str, Verbosity]]
+        verbosity: Optional[Union[int, str, Verbosity]] = None,
     ) -> None:
         """
-        Change output verbosity level.
+        Change the verbosity level for the instance.
 
-        This method detaches the instance from the class-level output handler
-        and creates a new instance-specific handler with the specified verbosity.
+        This method detaches the instance from the class-level logging handler
+        and creates a new instance-specific logging handler with the specified
+        verbosity level.
 
         Parameters
         ----------
-        verbosity : Optional[Union[int, str, Verbosity]]
-            New verbosity level. If None, uses class default.
+        verbosity : Optional[Union[int, str, Verbosity]], default=None
+            The new verbosity level. If None, uses the class-level default.
+
+        Raises
+        ------
+        ValueError
+            If the verbosity level is invalid.
 
         Examples
         --------
@@ -109,35 +158,27 @@ class AbstractObject:
         >>> obj.set_verbosity("DEBUG")
         >>> obj.debug_mode
         True
-
-        Raises
-        ------
-        ValueError
-            If verbosity level is invalid
         """
         if verbosity is not None:
-            # Create new Logger instance
-            # Logger constructor validates verbosity
             self._stdout = Logger(verbosity)
         else:
-            # Use class-level stdout
-            self._stdout = None
+            self._stdout = self.__class__._class_stdout
 
     @classmethod
     def set_default_verbosity(
         cls,
-        verbosity: Union[int, str, Verbosity]
+        verbosity: Union[int, str, Verbosity],
     ) -> None:
         """
-        Set default verbosity for all new instances.
+        Set the default verbosity level for the class.
 
-        This method changes the class-level default verbosity which affects
-        all instances using the class-level handler.
+        This method changes the class-level default verbosity, which affects
+        all new instances that use the class-level logging handler.
 
         Parameters
         ----------
         verbosity : Union[int, str, Verbosity]
-            New default verbosity level
+            The new default verbosity level.
 
         Examples
         --------
@@ -145,61 +186,3 @@ class AbstractObject:
         >>> obj = AbstractObject()  # Will use DEBUG level
         """
         cls._class_stdout = Logger(verbosity)
-
-    def copy_verbosity_from(self, other: AbstractObject) -> None:
-        """
-        Copy verbosity settings from another instance.
-
-        Parameters
-        ----------
-        other : AbstractObject
-            Instance to copy verbosity from
-
-        Examples
-        --------
-        >>> obj1 = AbstractObject(verbosity="DEBUG")
-        >>> obj2 = AbstractObject()
-        >>> obj2.copy_verbosity_from(obj1)
-        >>> obj2.debug_mode
-        True
-        """
-        if not hasattr(other, '_stdout') or other._stdout is None:
-            # Other instance uses class-level stdout
-            self._stdout = None
-        else:
-            # Copy instance-level stdout
-            self._stdout = other.stdout.copy()
-
-    def __getstate__(self) -> dict:
-        """
-        Support for pickling.
-
-        Returns
-        -------
-        dict
-            State dictionary for pickling
-        """
-        state = self.__dict__.copy()
-        if hasattr(self, '_stdout') and self._stdout is not None:
-            # Only store verbosity level if instance has custom stdout
-            state['_verbosity_level'] = self._stdout.verbosity
-            state.pop('_stdout', None)
-        return state
-
-    def __setstate__(self, state: dict) -> None:
-        """
-        Support for unpickling.
-
-        Parameters
-        ----------
-        state : dict
-            State dictionary from pickling
-        """
-        verbosity_level = state.pop('_verbosity_level', None)
-        self.__dict__.update(state)
-        
-        # Recreate Logger instance if needed
-        if verbosity_level is not None:
-            self._stdout = Logger(verbosity_level)
-        else:
-            self._stdout = None

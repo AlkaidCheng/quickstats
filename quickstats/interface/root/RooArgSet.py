@@ -5,7 +5,9 @@ import numpy as np
 import cppyy
 
 from quickstats import semistaticmethod, cached_import
+from quickstats.concepts import RealVariableSet
 from quickstats.interface.cppyy.vectorize import as_vector
+from .RooRealVar import RooRealVar
 
 class RooArgSet:
     
@@ -13,6 +15,13 @@ class RooArgSet:
     def from_list(args:List["ROOT.RooAbsArg"]):
         ROOT = cached_import("ROOT")
         return ROOT.RooArgSet(*args)
+
+    @staticmethod
+    def from_RealVariableSet(data: RealVariableSet):
+        if not isinstance(data, RealVariableSet):
+            raise TypeError('`data` must be an instance of RealVariableSet')
+        args = [RooRealVar(variable).new() for variable in data]
+        return RooArgSet.from_list(args)
     
     @staticmethod
     def sort(argset:"ROOT.RooArgSet"):

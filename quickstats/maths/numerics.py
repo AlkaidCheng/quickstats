@@ -505,3 +505,52 @@ def get_nan_shapes(x: np.ndarray, y: np.ndarray, z: np.ndarray, alpha: float = 0
         return [shape]
     else:
         return []
+
+def square_matrix_to_dataframe(array: np.ndarray, labels: list) -> "pd.DataFrame":
+    """
+    Convert a square numpy array into a labeled DataFrame.
+
+    Parameters
+    ----------
+    array : np.ndarray
+        A square 2D NumPy array of shape (N, N) representing a square matrix.
+    labels : list
+        A list of labels to use for the rows and columns of the DataFrame.
+
+    Returns
+    -------
+    pd.DataFrame
+        A Pandas DataFrame representing the square matrix with labeled rows and columns.
+    """
+    if array.shape[0] != array.shape[1]:
+        raise ValueError("Input array must be square (shape (N, N)).")
+
+    if len(labels) != array.shape[0]:
+        raise ValueError("Number of labels must match the dimensions of the array.")
+    import pandas as pd
+    return pd.DataFrame(array, index=labels, columns=labels)
+
+def generate_symmetric_positive_definite_matrix(n):
+    """
+    Generate a random symmetric positive definite matrix of size n x n.
+    
+    Parameters
+    ----------
+    n : int
+        The size of the matrix.
+        
+    Returns
+    -------
+    C : numpy.ndarray
+        A symmetric positive definite matrix of size n x n.
+    """
+    # Generate a random matrix
+    A = np.random.rand(n, n)
+    
+    # Make the matrix symmetric
+    A_symmetric = (A + A.T) / 2
+    
+    # Add n * I to ensure positive definiteness
+    C = A_symmetric + n * np.eye(n)
+    
+    return C

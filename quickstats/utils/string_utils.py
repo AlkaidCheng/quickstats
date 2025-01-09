@@ -648,3 +648,19 @@ class PartialFormatter:
 
 partial_formatter = PartialFormatter()
 partial_format = partial_formatter.format
+
+class PlainStr(str):
+    """
+    A string class where the `repr` of the string is the same as its `str` representation.
+    """
+
+    def __repr__(self) -> str:
+        """
+        Returns the same output as `str` for the representation.
+
+        Returns
+        -------
+        str
+            The string representation of the object.
+        """
+        return str(self)

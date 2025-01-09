@@ -1,7 +1,7 @@
 import os
 import pathlib
 
-from .abstract_object import AbstractObject
+from .logger import _LOGGER_
 from .modules import get_root_version
 
 __all__ = ["module_path", "macro_path",
@@ -22,6 +22,6 @@ MAX_WORKERS = 8
 
 corelib_loaded = False
 
-stdout = AbstractObject.stdout
+stdout = _LOGGER_
 
 root_version = get_root_version()

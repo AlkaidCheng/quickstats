@@ -1,4 +1,4 @@
-from typing import List, Optional, Union, Dict, Callable, Tuple
+from typing import List, Optional, Union, Dict, Callable, Tuple, Any
 from itertools import repeat
 import os
 import copy
@@ -10,27 +10,36 @@ import numpy as np
 from quickstats import semistaticmethod, timer, cached_import
 from quickstats.core import mappings as mp
 from quickstats.core.typing import ArrayLike
-from quickstats.concepts import Binning
+from quickstats.concepts import Binning, RealVariable, RealVariableSet, Range, NamedRanges
 from quickstats.components import ROOTObject
 from quickstats.components.modelling import PdfFitTool
 from quickstats.interface.root import RooDataSet, RooRealVar
 from quickstats.utils.py_utils import get_argnames
-from quickstats.utils.common_utils import combine_dict, execute_multi_tasks, in_notebook
+from quickstats.utils.common_utils import (
+    combine_dict,
+    in_notebook,
+    dict_of_list_to_list_of_dict
+)
 from quickstats.utils.roofit_utils import dataset_to_histogram, pdf_to_histogram
 from .data_source import DataSource
-from .parameter_templates import get_param_templates
+from .model_parameters import (
+    ParametersType,
+    ModelParameters,
+)
+from .model_parameters import get as get_model_parameters 
 
 class DataModelling(ROOTObject):
     
     _DEFAULT_FIT_OPTION_ = {
+        'prefit': True,
         'print_level': -1,
         'min_fit': 2,
         'max_fit': 3,
         'binned': False,
         'minos': False,
         'hesse': True,
-        'sumw2': True,
-        'asymptotic': False,
+        'sumw2': False,
+        'asymptotic': True,
         'strategy': 1,
         'range_expand_rate': 1        
     }
@@ -77,7 +86,7 @@ class DataModelling(ROOTObject):
         'Exponential'         : 'RooExponential',
         'Bukin'               : 'RooBukinPdf',
         'Gaussian'            : 'RooGaussian',
-        'Gaus'                : 'RooGaussian'
+        'Gauss'               : 'RooGaussian'
     }
     
     _DEFAULT_ROOT_CONFIG_ = {
@@ -91,30 +100,42 @@ class DataModelling(ROOTObject):
     }
     
     @property
-    def plot_options(self):
+    def plot_options(self) -> Dict[str, Any]:
         return self._plot_options
     
     @property
-    def fit_options(self):
+    def fit_options(self) -> Dict[str, Any]:
         return self._fit_options
+        
+    @property
+    def functional_form(self) -> str:
+        return self._functional_form
     
     @property
-    def model_class(self):
+    def model_class(self) -> Callable:
         return self._model_class
+
+    @property
+    def observable(self) -> RealVariable:
+        return self._observable
     
     @property
-    def param_templates(self):
-        return self._param_templates
+    def parameters(self) -> RealVariableSet:
+        return self._parameters
+
+    @property
+    def fit_range(self) -> NamedRanges:
+        return self.observable.named_ranges
 
     def __init__(self, functional_form:Union[str, Callable],
                  fit_range:Union[ArrayLike, Dict[str, ArrayLike]],
                  bin_range:Optional[ArrayLike]=None,
-                 param_templates:Optional[Callable]=None,
+                 parameters:Optional[ParametersType]=None,
                  nbins:Optional[int]=None,
                  fit_options:Optional[Dict]=None,
                  plot_options:Optional[Dict]=None,
                  observable_name:str="observable",
-                 weight_name:Optional[str]=None,
+                 weight_name:Optional[str]='weight',
                  verbosity:str="INFO"):
         """
         Modelling of a data distribution by a simple analytic function.
@@ -124,45 +145,59 @@ class DataModelling(ROOTObject):
                 Name of observable.
         """
         self._fit_options  = mp.concat((self._DEFAULT_FIT_OPTION_, fit_options), copy=True)
-        if isinstance(fit_range, dict):
-            if bin_range is None:
-                raise ValueError('`bin_range` must be given if multiple fit ranges are defined')
-            self._fit_options['bin_range'] = bin_range
-        else:
-            self._fit_options['bin_range'] = fit_range
-        self._fit_options['fit_range'] = fit_range
-        self._fit_options['nbins'] = nbins
         self._plot_options = mp.concat((self._DEFAULT_PLOT_OPTION_, plot_options), copy=True)
-        self.set_param_templates(param_templates)
-        self.set_functional_form(functional_form)
-        self.set_names(observable_name, weight_name)
         roofit_config = {
             "MinimizerPrintLevel": self.fit_options.get("print_level", -1)
         }
-        super().__init__(roofit_config=roofit_config,
-                         verbosity=verbosity)
+        super().__init__(
+            roofit_config=roofit_config,
+            verbosity=verbosity
+        )
+        self.configure_model(functional_form, parameters)
+        self.configure_observable(
+            name=observable_name,
+            bin_range=bin_range,
+            fit_range=fit_range,
+            nbins=nbins
+        )
+        self.weight_name = weight_name
         self.result = None
 
-    def set_names(self, observable_name: str = 'observable',
-                  weight_name: str = 'weight') -> None:
-        self.observable_name = observable_name
-        self.weight_name = weight_name        
-        
-    def set_param_templates(self, param_templates:Callable):
-        self._param_templates = param_templates
-        
-    def set_functional_form(self, functional_form:Union[str, Callable]):
-        model_class = self.get_model_class(functional_form)
-        if self.param_templates is None:
-            if isinstance(functional_form, str):
-                param_templates = get_param_templates(functional_form)
-                self.set_param_templates(param_templates)
-            else:
-                raise RuntimeError("Missing parameter templates definition.")
-        self._model_class = model_class
+    def configure_model(
+        self,
+        functional_form: Union[str, Callable],
+        parameters: Optional[ParametersType] = None
+    ) -> None:
+        self._model_class = self.get_model_class(functional_form)
         if not isinstance(functional_form, str):
             functional_form = type(functional_form).__name__
-        self.functional_form = functional_form
+        self._functional_form = functional_form
+        self._parameters = get_model_parameters(parameters or functional_form)
+
+    def configure_observable(
+        self,
+        name: str = 'observable',
+        fit_range: Optional[Union[ArrayLike, Dict[str, ArrayLike]]] = None,
+        bin_range: Optional[ArrayLike] = None,
+        nbins: Optional[int] = None
+    ):
+        if fit_range is None:
+            fit_range = (-np.infty, np.infty)
+        if not isinstance(fit_range, dict):
+            fit_range = {
+                'fitRange': fit_range
+            }
+        if bin_range is None:
+            if len(fit_range) > 1:
+                raise ValueError('`bin_range` must be given if multiple fit ranges are defined')
+            bin_range = next(iter(fit_range.values()))
+        observable = RealVariable(
+            name=name,
+            range=bin_range,
+            named_ranges=fit_range,
+            nbins=nbins
+        )
+        self._observable = observable
         
     @semistaticmethod
     def get_model_class(self, source:Union[str, Callable]):
@@ -188,174 +223,123 @@ class DataModelling(ROOTObject):
         
         raise ValueError(f'Failed to load model pdf: "{source}"')
 
-    def sanity_check(self):
-        if self.model_class is None:
-            raise RuntimeError("Model pdf not set.")
-        if self.param_templates is None:
-            raise RuntimeError("Model parameter templates not set.")
-    
-    @staticmethod
-    def get_param_data(parameters:Dict[str, "ROOT.RooRealVar"], value_only:bool=False):
-        param_data = {}
-        for name, parameter in parameters.items():
-            if value_only:
-                param_data[name] = parameter.getVal()
-            else:
-                param_data[name] = {
-                    'value'  : parameter.getVal(),
-                    'errorhi': parameter.getErrorHi(),
-                    'errorlo': parameter.getErrorLo(),
-                    'error'  : parameter.getError()
-                }
-        return param_data
+    def create_model_pdf(self) -> "ROOT.RooAbsPdf":
+        return self._create_model_pdf()[0]
 
-    def get_default_binning(self):
-        nbins = self.fit_options['nbins']
-        bin_range = self.fit_options['bin_range']
-        binning = Binning(bins=nbins, bin_range=bin_range)
-        return binning
+    def _create_model_pdf(self) -> Tuple["ROOT.RooAbsPdf", "ROOT.RooArgSet"]:
+        model_name = f"model_{self.model_class.Class_Name()}"
+        observable = RooRealVar(self.observable).to_root()
+        parameters = [RooRealVar(parameter).to_root() for parameter in self.parameters]
+        model_pdf = self.model_class(model_name, model_name, observable, *parameters)
+        return model_pdf, observable, *parameters
+        
+        model_name = f"model_{self.model_class.Class_Name()}"
+        observable = RooRealVar(self.observable).to_root()
+        parameters = [RooRealVar(parameter).to_root() for parameter in self.parameters]
+        model_pdf = self.model_class(model_name, model_name, observable, *parameters)
+        param_set = ROO
 
-    def create_data_source(self, data: Union[np.ndarray, "ROOT.RooDataSet", "ROOT.TTree", "DataSource"],
-                           weights: Optional[np.ndarray]=None):
+    def create_data_source(
+        self,
+        data: Union[np.ndarray, "ROOT.RooDataSet", "ROOT.TTree", "DataSource"],
+        weights: Optional[np.ndarray]=None
+    ) -> DataSource:
         ROOT = cached_import("ROOT")
-        binning = self.get_default_binning()
+ 
         if isinstance(data, DataSource):
-            if data.default_binning is None:
-                data.set_binning(binning)
-            elif not np.allclose(data.default_binning.bin_edges, binning.bin_edges):
-                self.stdout.info('Modified the default binning of data source to reflect the specified fit range.')
-                data.set_binning(binning)
             return data
         kwargs = {
-            'binning': self.get_default_binning(),
+            'observable': self.observable,
+            'weight_name': self.weight_name,
             'verbosity': self.stdout.verbosity
         }
-        if isinstance(self._fit_options['fit_range'], dict):
-            kwargs['named_ranges'] = copy.deepcopy(self._fit_options['fit_range'])
         if isinstance(data, np.ndarray):
             from quickstats.components.modelling import ArrayDataSource
-            data_source = ArrayDataSource(data, weights=weights,
-                                          observable_name=self.observable_name,
-                                          weight_name=self.weight_name,
-                                          **kwargs)
+            return ArrayDataSource(data, weights=weights, **kwargs)
         elif isinstance(data, ROOT.RooDataSet):
             from quickstats.components.modelling import RooDataSetDataSource
-            data_source = RooDataSetDataSource(data, **kwargs)
+            return RooDataSetDataSource(data, **kwargs)
         elif isinstance(data, ROOT.TTree):
             from quickstats.components.modelling import TreeDataSource
-            data_source = TreeDataSource(data,
-                                         observable_name=self.observable_name,
-                                         weight_name=self.weight_name,
-                                         **kwargs)
+            return TreeDataSource(data, **kwargs)
         else:
             raise ValueError(f'Unsupported data type: "{type(data).__name__}"')
-        return data_source
-
-    def set_param_data(self, *parameters, param_data:Dict) -> None:
-        for parameter in parameters:
-            param_name = parameter.GetName()
-            if param_name in param_data:
-                parameter.setVal(param_data[param_name]['value'])
-                parameter.setError(param_data[param_name]['error'])
-                parameter.setAsymError (param_data[param_name]['errorlo'],
-                                        param_data[param_name]['errorhi'])
-
-    def create_model_pdf(self, *parameters, param_data:Optional[Dict]=None):
-        model_name = f"model_{self.model_class.Class_Name()}"
-        if param_data is not None:
-            self.set_param_data(*parameters, param_data=param_data)
-        model_pdf = self.model_class(model_name, model_name, *parameters)
-        return model_pdf
-        #ROOT = cached_import('ROOT')
-        #category = ROOT.RooCategory('cat', 'cat')
-        #sim_pdf = ROOT.RooSimultaneous('simPdf', 'simPdf', category)
-        #sim_pdf.addPdf(model_pdf, 'default_cat')
-        #return sim_pdf
         
     def fit(self, data: Union[np.ndarray, "ROOT.RooDataSet", "ROOT.TTree", DataSource],
             weights: Optional[np.ndarray]=None):
         with timer() as t:
             data_source = self.create_data_source(data, weights=weights)
             dataset = data_source.as_dataset()
-            observable = data_source.get_observable()
-            model_parameters = self.param_templates(data_source)
-            prefit_param_data = self.get_param_data(model_parameters)
-            model_pdf = self.create_model_pdf(observable, *model_parameters.values())
             if dataset.numEntries() == 0:
                 raise RuntimeError('No events found in the dataset. Please make sure you have specified the '
                                    'correct fit range and that the input data is not empty.')
-            fit_tool   = PdfFitTool(model_pdf, dataset, verbosity=self.stdout.verbosity)
             fit_options = combine_dict(self.fit_options)
+            do_prefit = fit_options.pop('prefit', True)
+            if do_prefit:
+                self.parameters.prefit(data_source)
+            model_pdf = self.create_model_pdf()
+            fit_tool = PdfFitTool(model_pdf, dataset, verbosity=self.stdout.verbosity)
             fit_kwargs = {}
             for key in get_argnames(fit_tool.mle_fit):
                 if key in fit_options:
                     fit_kwargs[key] = fit_options[key]
-            if isinstance(fit_kwargs['fit_range'], dict):
-                fit_kwargs['fit_range'] = ','.join(list(fit_kwargs['fit_range'].keys()))
-            result = fit_tool.mle_fit(**fit_kwargs)
-            fit_stats = result['fit_stats']
-        fit_time = t.interval
-        self.stdout.info(f"Task finished. Total time taken: {fit_time:.3f}s")
-        postfit_param_data = self.get_param_data(model_parameters)
-        configuration = {
-            'functional_form': self.functional_form,
-            'observable_name': self.observable_name,
-            'weight_name': self.weight_name,
-            'fit_options': fit_options
-        }
-        result = {
-            'model_parameters': {
-                'prefit': prefit_param_data,
-                'postfit': postfit_param_data
+            fit_kwargs['fit_range'] = ','.join(self.fit_range.names)
+            fit_result = fit_tool.mle_fit(**fit_kwargs)
+        if fit_result is not None:
+            self.parameters.copy_data(fit_result.parameters)
+        self.result = fit_result
+        self.stdout.info(f"Task finished. Total time taken: {t.interval:.3f}s")
+        return fit_result
+
+    def sample_parameters(
+        self,
+        size: int = 1,
+        norm: Optional[float] = None,
+        norm_range: Optional[str] = None,
+        seed: Optional[int] = None
+    ) -> Dict[str, np.ndarray]:
+        if self.result is None:
+            raise RuntimeError('No fit result available. Did you perform a fit?')
+        sampled_values = self.result.randomize_parameters(size=size, seed=seed, fmt='dict')
+        if norm is None:
+            return sampled_values
+        pdf, observable, *parameters = self._create_model_pdf()
+        ROOT = cached_import('ROOT')
+        param_set = ROOT.RooArgSet()
+        for parameter in parameters:
+            param_set.add(parameter)
+        values_list = dict_of_list_to_list_of_dict(sampled_values)
+        norm_values = []
+        obs_set = ROOT.RooArgSet(observable)
+        dummy_set = ROOT.RooArgSet()
+        norm_range = norm_range or ''
+        code = pdf.getAnalyticalIntegral(obs_set, dummy_set)
+        if code == 0:
+            raise RuntimeError(
+                'Failed to get normalization: '
+                'pdf does not have analytical integral implemented'
+            )
+        for data in values_list:
+            for key, value in data.items():
+                param_set[key].setVal(value)
+            integral = pdf.analyticalIntegral(code, norm_range)
+            N = norm / integral
+            norm_values.append(N)
+        sampled_values['norm'] = np.array(norm_values)
+        return sampled_values
+
+    def get_summary(self):
+        summary = {
+            'configuration': {
+                'functional_form': self.functional_form,
+                'parameters': self.parameters.data,
+                'observable': self.observable.data,
+                'fit_options': mp.concat((self.fit_options,), copy=True)
             },
-            'stats': fit_stats,
-            'configuration': configuration,
-            'fit_time': fit_time
+            'fit_result': None if self.result is None else self.result.to_dict()
         }
-        self.result = result
-        return result
-
-    def get_postfit_parameters(self, detailed:bool=False):
-        if not self.result:
-            raise RuntimeError('No fit results found. Did you perform a fit?')
-        # make a copy
-        result = combine_dict(self.result['model_parameters']['postfit'])
-        if not detailed:
-            for name, data in result.items():
-                result[name] = data['value']
-            return result
-        return result
-
-    def get_summary_text(self, value_fmt:str="{:.2f}",
-                         show_params:bool=True,
-                         show_stats:bool=True,
-                         show_fit_error:bool=True,
-                         stats_list:Optional[List[str]]=None):
-        if not self.result:
-            raise RuntimeError('No fit results found. Did you perform a fit?')        
-        summary_text = ""
-        if show_params:
-            param_data = self.get_postfit_parameters(detailed=True)
-            for name, data in param_data.items():
-                value = value_fmt.format(data["value"])
-                if show_fit_error:
-                    error = value_fmt.format(data["error"])
-                    summary_text += f"{name} = {value} $\\pm$ {error}\n"
-                else:
-                    summary_text += f"{name} = {value}\n"
-            summary_text += "\n"
-        if show_stats:
-            stats_result = self.result['stats']
-            if stats_list is None:
-                stats_list = list(model_summary["stats"])
-            for key in stats_list:
-                if key not in stats_result:
-                    raise RuntimeError(f"Invalid stats item: {key}")
-                value = value_fmt.format(stats_result[key])
-                summary_text += f"{key} = {value}\n"
-            summary_text += "\n"
-        return summary_text
-
+        return summary
+        
     def create_plot(
         self,
         data: Union[np.ndarray, "ROOT.RooDataSet", "ROOT.TTree", DataSource],
@@ -368,12 +352,7 @@ class DataModelling(ROOTObject):
         ROOT = cached_import("ROOT")
         data_source = self.create_data_source(data, weights=weights)
         dataset = data_source.as_dataset()
-        observable = data_source.get_observable()
-        observables = ROOT.RooArgSet(observable)
-        parameters = self.param_templates(data_source)
-        param_data = self.get_postfit_parameters(detailed=True)
-        pdf = self.create_model_pdf(observable, *parameters.values(),
-                                    param_data=param_data)
+        pdf = self.create_model_pdf()
         plot_options = self.plot_options
         data_hist = dataset_to_histogram(
             dataset,

@@ -4,6 +4,7 @@ require_module("ROOT")
 from .macros import load_macros, load_macro
 from .TObject import TObject
 from .TArrayData import TArrayData
+from .TMatrixSym import TMatrixSym
 from .TH1 import TH1
 from .TH2 import TH2
 from .TF1 import TF1
@@ -22,6 +23,7 @@ from .RooWorkspace import RooWorkspace
 from .RooMsgService import RooMsgService
 from .ModelConfig import ModelConfig
 from .RDataFrame import RDataFrame, RDataFrameBackend
+from .RooFitResult import RooFitResult
 
 load_macros()
 

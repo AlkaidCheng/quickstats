@@ -1707,6 +1707,10 @@ class ExtendedModel(AbstractObject):
                 target for target in histograms.keys() if (target not in pdf_targets)
                 and (target not in binned_pdf_targets)
             ]
+            primary_target = [
+                target for target in histograms.keys() if target not in binned_pdf_targets
+            ][0]
+            draw_options_i['primary_target'] = primary_target
             axes = plotter.draw(
                 data_targets=data_targets_i,
                 model_targets=pdf_targets_i,

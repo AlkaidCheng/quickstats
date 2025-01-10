@@ -1,9 +1,11 @@
 from typing import Optional, Union, List, Dict
 
+from quickstats.concepts import Range
 from quickstats.components import Likelihood, AsimovGenerator
 from quickstats.utils.common_utils import combine_dict
 
 class AnalysisBase(Likelihood, AsimovGenerator):
+    
     def __init__(self, filename:str, poi_name:Optional[Union[str, List[str]]]=None,
                  data_name:str='combData', 
                  config:Optional[Union[Dict, str]]=None,

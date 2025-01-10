@@ -68,6 +68,15 @@ class Point:
     styles: Optional[Dict[str, Any]] = None
 
 @dataclass
+class VLine:
+    x: float
+    ymin: float
+    ymax: float
+    label: Optional[str] = None
+    name: Optional[str] = None
+    styles: Optional[Dict[str, Any]] = None
+
+@dataclass
 class Annotation:
     """Data structure for plot annotations."""
     text: str
@@ -217,6 +226,7 @@ class AbstractPlot(AbstractObject):
         super().__init__(verbosity=verbosity)
 
         self._points: List[Point] = []
+        self._vlines: List[VLine] = []
         self._annotations: List[Annotation] = []
         self._texts: List[Text] = []
         self._figure: Optional[plt.Figure] = None
@@ -526,6 +536,22 @@ class AbstractPlot(AbstractObject):
             raise PlottingError(f"Point redeclared with name: {name}")
         
         self._points.append(Point(x=x, y=y, label=label, name=name, styles=styles))
+
+    def add_vline(
+        self,
+        x: float,
+        ymin:float=0,
+        ymax:float=1,
+        label: Optional[str] = None,
+        name: Optional[str] = None,
+        **kwargs
+    ) -> None:
+        if label is not None and name is None:
+            name = label
+        if name is not None and name in self.legend_order:
+            raise PlottingError(f"VLine redeclared with name: {name}")
+        
+        self._vlines.append(VLine(x=x, ymin=ymin, ymax=ymax, label=label, name=name, styles=kwargs))
 
     def add_annotation(
         self, 
@@ -963,6 +989,24 @@ class AbstractPlot(AbstractObject):
                 self.update_legend_handles({point.name: handle[0]})
                 self.legend_order.append(point.name)
 
+    def draw_vlines(self, ax: Axes) -> None:
+        for vline in self._vlines:
+            styles = mp.concat(
+                (self.styles.get("line"),
+                 self.styles.get("vline"),
+                 vline.styles)
+            )
+            handle = ax.axvline(
+                vline.x,
+                vline.ymin,
+                vline.ymax,
+                label=vline.label,
+                **styles,
+            )
+            if vline.name is not None:
+                self.update_legend_handles({vline.name: handle})
+                self.legend_order.append(vline.name)
+
     def draw_axis_labels(
         self,
         ax: Axes,
@@ -1211,6 +1255,9 @@ class AbstractPlot(AbstractObject):
 
     def reset_texts(self) -> None:
         self._texts.clear()
+
+    def reset_vlines(self) -> None:
+        self._vlines.clear()
         
     def reset_annotations(self) -> None:
         self._annotations.clear()
@@ -1222,6 +1269,7 @@ class AbstractPlot(AbstractObject):
         """Reset all plot data."""
         self.reset_metadata()
         self.reset_points()
+        self.reset_vlines()
         self._annotations.clear()
         self.reset_texts()
 
@@ -1235,6 +1283,7 @@ class AbstractPlot(AbstractObject):
             The axes to finalize
         """
         self.draw_points(ax)
+        self.draw_vlines(ax)
         self.draw_annotations(ax)
         self.draw_texts(ax)
         

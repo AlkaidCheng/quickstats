@@ -38,10 +38,10 @@ __all__ = ['cls_limit', 'limit_scan']
 @click.option('--binned/--unbinned', 'binned_likelihood', default=True, show_default=True,
               help='Activate binned likelihood for RooRealSumPdf.')
 @click.option('--save_summary/--skip_summary', default=True, show_default=True,
-              help='Save summary information.')
+              help='sSave summary information.')
 @click.option('-f', '--fix', 'fix_param', default="", show_default=True,
               help='Parameters to fix.')
-@click.option('-r', '--profile', 'profile_param', default="", show_default=True,
+@click.option('-z', '--profile', 'profile_param', default="", show_default=True,
               help='Parameters to profile.')
 @click.option('-w', '--workspace', 'ws_name', default=None, show_default=True,
               help='Name of workspace. Auto-detect by default.')
@@ -162,7 +162,7 @@ def cls_limit(**kwargs):
               help='Save summary information.')
 @click.option('-f', '--fix', 'fix_param', default="", show_default=True,
               help='Parameters to fix.')
-@click.option('-r', '--profile', 'profile_param', default="", show_default=True,
+@click.option('-z', '--profile', 'profile_param', default="", show_default=True,
               help='Parameters to profile.')
 @click.option('-w', '--workspace', 'ws_name', default=None, show_default=True,
               help='Name of workspace. Auto-detect by default.')

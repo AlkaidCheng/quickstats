@@ -45,7 +45,7 @@ def harmonize_np(ws_files, reference, input_config_path, base_path, outfile):
               help='Filter nuisance parameter(s) to run pulls and impacts on.'+\
                    'Multiple parameters are separated by commas.'+\
                    'Wildcards are accepted. All NPs are included by default.')
-@click.option('-r', '--profile', 'profile_param', default=None, show_default=True,
+@click.option('-z', '--profile', 'profile_param', default=None, show_default=True,
               help='Parameters to profile.')
 @click.option('-f', '--fix', 'fix_param', default=None, show_default=True,
               help='Parameters to fix.')
@@ -235,7 +235,7 @@ def plot_pulls(**kwargs):
               help='Name of dataset.')
 @click.option('-s', '--snapshot', 'snapshot_name', default=None, show_default=True,
               help='Name of initial snapshot.')
-@click.option('-r', '--profile', 'profile_param', default="", show_default=True,
+@click.option('-z', '--profile', 'profile_param', default="", show_default=True,
               help='Parameters to profile.')
 @click.option('-f', '--fix', 'fix_param', default="", show_default=True,
               help='Parameters to fix.')

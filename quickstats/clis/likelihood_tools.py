@@ -32,7 +32,7 @@ __all__ = ['likelihood_fit', 'likelihood_scan']
               help='Name of dataset.')
 @click.option('-s', '--snapshot', 'snapshot_name', default=None, show_default=True,
               help='Name of initial snapshot.')
-@click.option('-r', '--profile', 'profile_param', default="", show_default=True,
+@click.option('-z', '--profile', 'profile_param', default="", show_default=True,
               help='Parameters to profile.')
 @click.option('-f', '--fix', 'fix_param', default="", show_default=True,
               help='Parameters to fix.')
@@ -215,7 +215,7 @@ def likelihood_fit(**kwargs):
               help='Name of initial snapshot.')
 @click.option('--uncond_snapshot', default=None, show_default=True,
               help='Name of snapshot with unconditional fit result.')
-@click.option('-r', '--profile', 'profile_param', default="", show_default=True,
+@click.option('-z', '--profile', 'profile_param', default="", show_default=True,
               help='Parameters to profile.')
 @click.option('-f', '--fix', 'fix_param', default="", show_default=True,
               help='Parameters to fix.')
@@ -332,7 +332,7 @@ def likelihood_scan(**kwargs):
               help='Name of dataset.')
 @click.option('-s', '--snapshot', 'snapshot_name', default=None, show_default=True,
               help='Name of initial snapshot.')
-@click.option('-r', '--profile', 'profile_param', default="", show_default=True,
+@click.option('-z', '--profile', 'profile_param', default="", show_default=True,
               help='Parameters to profile.')
 @click.option('-f', '--fix', 'fix_param', default="", show_default=True,
               help='Parameters to fix.')

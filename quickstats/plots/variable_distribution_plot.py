@@ -914,6 +914,8 @@ class VariableDistributionPlot(HistogramPlot):
             divide_bin_width=divide_bin_width
         )
 
+        self.finalize(ax)
+
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
 
@@ -922,7 +924,7 @@ class VariableDistributionPlot(HistogramPlot):
         else:
             self.legend_order = self.get_labelled_legend_domains()
 
-        if (not self.is_single_data()) and self.config['draw_legend']:
+        if self.config['draw_legend']:
             self.draw_legend(ax)
 
         if comparison_options is not None:

@@ -132,6 +132,8 @@ REGISTRY['default'] = {
     },
     'line': {
     },
+    'vline': {
+    },
     'line_collection': {
     }
 }

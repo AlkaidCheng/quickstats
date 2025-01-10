@@ -398,7 +398,7 @@ class ExtendedMinimizer(AbstractObject):
             commands.append(ROOT.RooFit.NumCPU(kwargs['num_cpu'], 3))
         if 'offset' in kwargs:
             commands.append(ROOT.RooFit.Offset(kwargs['offset']))
-        if 'range' in kwargs:
+        if ('range' in kwargs) and (kwargs['range']):
             commands.append(ROOT.RooFit.Range(kwargs['range']))
         if ('split_range' in kwargs) and (kwargs['split_range']):
             commands.append(ROOT.RooFit.SplitRange())
@@ -424,8 +424,14 @@ class ExtendedMinimizer(AbstractObject):
             command_dict[command.GetName()] = command
         self.nll_commands = command_dict
         
-    def configure_nll(self, constrain=None, global_observables=None, conditional_observables=None, 
-                      update:bool=False, **kwargs):
+    def configure_nll(
+        self,
+        constrain=None,
+        global_observables=None,
+        conditional_observables=None,
+        update:bool=False,
+        **kwargs
+    ):
         command_dict = self.construct_nll_commands(constrain=constrain, 
                                                    global_observables=global_observables,
                                                    conditional_observables=conditional_observables,
@@ -434,6 +440,8 @@ class ExtendedMinimizer(AbstractObject):
             self.nll_commands.update(command_dict)
         else:
             self.nll_commands = command_dict
+        if ('range' in kwargs) and (not kwargs['range']):
+            self.nll_commands.pop("RangeWithName", None)
         if ('split_range' in kwargs) and (not kwargs['split_range']):
             self.nll_commands.pop("SplitRange", None)
         self.nll = None
@@ -461,6 +469,21 @@ class ExtendedMinimizer(AbstractObject):
         
         self.fit_options = kwargs
         self.scan_options = {k:v for k,v in kwargs.items() if k not in self._SCAN_EXCLUDE_CONFIG_}
+
+    def set_fit_range(self, name: Optional[str], split_range: bool = True) -> None:
+        ROOT = cached_import("ROOT")
+        self.nll = None
+        if name is not None:
+            self.nll_commands["RangeWithName"] = ROOT.RooFit.Range(name)
+        else:
+            self.nll_commands.pop("RangeWithName", None)
+        if split_range:
+            self.nll_commands['SplitRange'] = ROOT.RooFit.SplitRange()
+        else:
+            self.nll_commands.pop("SplitRange", None)
+
+    def unset_fit_range(self) -> None:
+        self.set_fit_range(None, False)
         
     def expand_poi_bounds(self, threshold:float=0.1):
         ROOT = cached_import("ROOT")

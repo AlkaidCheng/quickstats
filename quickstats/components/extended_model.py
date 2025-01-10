@@ -551,6 +551,28 @@ class ExtendedModel(AbstractObject):
         if not obj:
             raise ValueError(f'Object "{name}" not found in the workspace')
         return obj
+
+    def get_category_observables(
+        self,
+        allow_multi: bool = False
+    ) -> Dict[str, Union["ROOT.RooRealVar", List["ROOT.RooRealVar"]]]:
+        result = {}
+        category_map = self.get_category_map()
+        for category in category_map:
+            observables = list(category_map[category]['observables'].keys())
+            if (not allow_multi) and (len(observables) > 1):
+                raise RuntimeError(f'Multi-observable category is not supported')
+            observable_vars = []
+            for observable in observables:
+                observable_var = self.observables.find(observable)
+                if not observable_var:
+                    raise RuntimeError(f'Failed to retrieve observable: "{observable}"')
+                observable_vars.append(observable_var)
+            if len(observable_vars) == 1:
+                result[category] = observable_vars[0]
+            else:
+                result[category] = observable_vars
+        return result
     
     def has_discrete_nuisance(self):
         return self.discrete_nuisance.has_discrete_nuisance()

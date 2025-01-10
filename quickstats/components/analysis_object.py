@@ -4,6 +4,7 @@ from quickstats import AbstractObject, cached_import
 from quickstats.components import ExtendedModel, ExtendedMinimizer, DiscreteNuisance
 from quickstats.components.basics import WSArgument
 from quickstats.utils.common_utils import update_config_dict, combine_dict
+from quickstats.utils.string_utils import split_str
 from quickstats.utils.roostats_utils import set_prior_pdf
 from quickstats.interface.root import RooArgSet, ModelConfig
 
@@ -267,6 +268,65 @@ class AnalysisObject(AbstractObject):
                 raise RuntimeError(f'workspace does not contain the dataset "{data_name}"')
         self.minimizer.set_data(data)
         self.model._data = data
+
+    def set_observable_range(
+        self,
+        name: str, 
+        range_min: float,
+        range_max: float,
+        categories: Optional[List[str]] = None
+    ) -> None:
+        category_observables = self.model.get_category_observables(allow_multi=False)
+        categories = categories or list(category_observables.keys())
+        for category in categories:
+            if category not in category_observables:
+                raise ValueError(f'Category not found in workspace: "{category}"')
+            range_name = f'{name}_{category}'
+            category_observables[category].setRange(range_name, range_min, range_max)
+
+    def set_fit_range(
+        self,
+        name: Optional[str] = None
+    ) -> None:
+        
+        if not name:
+            self.minimizer.unset_fit_range
+
+        # check that range exist for all observables
+        range_names = split_str(name, sep=',', remove_empty=True)
+        category_observables = self.model.get_category_observables(allow_multi=False)
+        for range_name in range_names:
+            for category, observable in category_observables.items():
+                category_range_name = f'{range_name}_{category}'
+                if not observable.hasRange(category_range_name):
+                    raise RuntimeError(
+                        f'Observable "{observable.GetName()}" in the category "{category}" '
+                        f'does not contain the range "{category_range_name}"'
+                    )
+        self.minimizer.set_fit_range(name, split_range=True)
+
+    def unset_fit_range(self) -> None:
+        self.minimizer.unset_fit_range()
+
+    def set_fit_range_expression(
+        self,
+        expression: str
+    ) -> None:
+        tokens = split_str(expression, sep=',', remove_empty=True)
+        all_categories = self.model.get_categories()
+        names = []
+        for token in tokens:
+            name, range_data = split_str(token, sep='=', remove_empty=True)
+            range_min, range_max = split_str(range_data, sep='_', remove_empty=True)
+            range_min, range_max = float(range_min), float(range_max)
+            if '@' in name:
+                name, category = split_str(name, sep='@', remove_empty=True)
+                categories = [category]
+            else:
+                categories = all_categories
+            self.set_observable_range(name, range_min, range_max, categories)
+            names.append(name)
+        self.set_fit_range(','.join(names))
         
     def set_blind_range(self, blind_range:List[float], categories:Optional[List[str]]=None):
         self.model.create_blind_range(blind_range, categories)

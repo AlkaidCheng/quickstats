@@ -36,6 +36,12 @@ __all__ = ['likelihood_fit', 'likelihood_scan']
               help='Parameters to profile.')
 @click.option('-f', '--fix', 'fix_param', default="", show_default=True,
               help='Parameters to fix.')
+@click.option('-r', '--range', 'fit_range', default=None, show_default=True,
+              help='\b\n Name of fit range. To define a new range on the fly, use the syntax '
+                   '\b\n single range: <range_name>=<min>_<max>'
+                   '\b\n multi range: <range_name1>=<min1>_<max1>,<range_name2>=<min2>_<max2> '
+                   '\b\n channel-specific range: <range_name>@<channel1>=<min1>_<max1>; '
+                   '\b\n                         <range_name>@<channel2>=<min2>_<max2> ')
 @click.option('--constrain/--no-constrain', 'constrain_nuis', default=True, show_default=True,
               help='Use constrained NLL (i.e. include systematics).')
 @click.option('--minos', default="", show_default=True,
@@ -85,7 +91,8 @@ def likelihood_fit(**kwargs):
     from quickstats.utils.string_utils import split_str
     from quickstats.components import AnalysisBase
     from quickstats.concurrent.logging import redirect_log
-    
+
+    fit_range = kwargs.pop("fit_range")
     rebuild = kwargs.pop("rebuild")
     minos_pois = kwargs.pop("minos")
     minos_pois = split_str(minos_pois, sep=',', remove_empty=True)
@@ -105,6 +112,8 @@ def likelihood_fit(**kwargs):
         analysis = AnalysisBase(**_init_kwargs)
         if do_pulls:
             analysis.minimizer.configure(hesse=True)
+        if fit_range is not None:
+            analysis.set_fit_range_expression(fit_range)
         fit_result = analysis.nll_fit(mode=3, do_minos=do_minos)
     if log_path:
         stdout.info(f'Saved fit log as "{log_path}"')

@@ -19,6 +19,7 @@ from quickstats.maths.histograms import (
     get_histogram_mask,
 )
 from .binning import Binning
+from .ranges import MultiRange, Range
 
 # Type aliases for better type safety
 H = TypeVar('H', bound='Histogram1D')
@@ -975,7 +976,7 @@ class Histogram1D:
         """
         return self._bin_content.sum()
 
-    def integral(self, subranges: Optional[List[ArrayLike]]=None) -> float:
+    def integral(self, subranges: Optional[Union[List[ArrayLike], MultiRange]]=None) -> float:
         """
         Calculate histogram integral.
 
@@ -986,6 +987,8 @@ class Histogram1D:
         """
         if subranges is None:
             return np.sum(self.bin_widths * self._bin_content)
+        if isinstance(subranges, MultiRange):
+            subranges = subranges.to_list()
         sums = 0.
         bin_centers = self.bin_centers
         for subrange in subranges:
@@ -1132,11 +1135,13 @@ class Histogram1D:
     def reweight(
         self,
         other: Histogram1D,
-        subranges: Optional[List[ArrayLike]]=None,
+        subranges: Optional[Union[List[ArrayLike], MultiRange]]=None,
         inplace: bool = False,
     ):
         if not isinstance(other, Histogram1D):
             raise ValueError('Operation only allowed between Histogram1D objects')
+        if isinstance(subranges, MultiRange):
+            subranges = subranges.to_list()            
         scale_factor = other.integral(subranges=subranges) / self.integral(subranges=subranges)
         return self.scale(scale_factor, inplace=inplace)        
 

@@ -5,8 +5,8 @@ import numpy as np
 from quickstats import AbstractObject, cached_import
 from quickstats.concepts import RealVariableSet, RealVariable
 from quickstats.maths.numerics import square_matrix_to_dataframe
+from quickstats.maths.interpolation import piecewise_interpolate
 from quickstats.interface.root import TMatrixSym
-
 
 def convert_parameters(source: "ROOT.RooArgList", name: str = "parameters") -> RealVariableSet:
     components = []
@@ -201,15 +201,21 @@ class RooFitResult(AbstractObject):
         index_2 = index_1 if param_2 is None else self.get_parameter_index(param_2, strict=True)
         return self.covariance_matrix[index_1, index_2]
 
-    def randomize_parameters(self, size: int = 1, seed: Optional[int] = None, fmt: str = "array"):
+    def randomize_parameters(self, size: int = 1, seed: Optional[int] = None, code:int = 4, fmt: str = "array"):
         npar = self.parameters.size
         L = self.cholesky_matrix()
         if seed is not None:
             np.random.seed(seed)
         v = np.random.normal(size=(size, npar))
-        R = v @ L
-        V0 = np.array(list(self.parameters.values.values()))
-        V = V0 + R
+        R = v @ L.T
+        V = np.zeros_like(R)
+        for i, parameter in enumerate(self.parameters):
+            nominal = parameter.value
+            low = nominal + parameter.errorlo
+            high = nominal + parameter.errorhi
+            boundary = np.sqrt(self.covariance_matrix[i, i])
+            R_transformed = piecewise_interpolate(R[:, i], nominal=nominal, low=low, high=high, boundary=boundary, code=code)
+            V[:, i] = nominal + R_transformed
         if fmt == "array":
             return V
         elif fmt == "dict":
@@ -239,12 +245,14 @@ class RooFitResult(AbstractObject):
         show_params:bool=True,
         show_stats:bool=True,
         show_fit_error:bool=True,
+        show_header:bool=True,
         stats_list:Optional[List[str]]=None
     ) -> str:      
         summary_text = ""
         indent = "    "
         if show_params:
-            summary_text += 'Parameters:\n'
+            if show_header:
+                summary_text += 'Parameters:\n'
             param_data = self.parameters.data
             for name, data in param_data.items():
                 value = value_fmt.format(data["value"])
@@ -252,21 +260,28 @@ class RooFitResult(AbstractObject):
                     errorlo, errorhi = data['errors']
                     if errorlo == errorhi:
                         error_str = value_fmt.format(errorlo)
-                        summary_text += indent + f"{name} = {value} $\\pm$ {error}\n"
+                        summary_text += indent + f"{name} = ${value} \\pm$ {error}\n"
                     else:
                         errorlo_str = value_fmt.format(errorlo)
                         errorhi_str = value_fmt.format(errorhi)
-                        summary_text += indent + f"{name} = {value} [errors = ({errorlo_str}, {errorhi_str})]\n"
+                        if (errorhi > 0) and ('+' not in errorhi_str):
+                            errorhi_str = f'+{errorhi_str}'
+                        if (errorlo > 0) and ('+' not in errorlo_str):
+                            errorlo_str = f'+{errorlo_str}'
+                        summary_text += indent + f"{name} = ${value} _{{{errorlo_str}}}^{{{errorhi_str}}}$\n"
                 else:
-                    summary_text += indent + f"{name} = {value}\n"
+                    summary_text += indent + f"{name} = ${value}$\n"
+            if not show_header:
+                summary_text += '\n'
         if show_stats:
-            summary_text += 'Statistics:\n'
+            if show_header:
+                summary_text += 'Statistics:\n'
             if stats_list is None:
                 stats_list = list(self.stats)
             for key in stats_list:
                 if key not in self.stats:
                     raise RuntimeError(f"Invalid stats item: {key}")
                 value = value_fmt.format(self.stats[key])
-                summary_text += indent + f"{key} = {value}\n"
+                summary_text += indent + f"{key} = ${value}$\n"
             summary_text += "\n"
         return summary_text

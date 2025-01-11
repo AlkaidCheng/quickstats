@@ -662,6 +662,9 @@ class MultiRange:
         self.lbounds = np.array([])
         self.rbounds = np.array([])
 
+    def to_list(self) -> List[Tuple[float, float]]:
+        return [v for v in zip(self.min_values, self.max_values)]
+
     def is_overlapping(self, ignore_boundary: bool = False) -> bool:
         """
         Check if any ranges in the MultiRange overlap.

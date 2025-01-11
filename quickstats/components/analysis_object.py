@@ -316,6 +316,9 @@ class AnalysisObject(AbstractObject):
         all_categories = self.model.get_categories()
         names = []
         for token in tokens:
+            if '=' not in token:
+                names.append(token)
+                continue
             name, range_data = split_str(token, sep='=', remove_empty=True)
             range_min, range_max = split_str(range_data, sep='_', remove_empty=True)
             range_min, range_max = float(range_min), float(range_max)

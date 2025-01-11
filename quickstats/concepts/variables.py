@@ -440,7 +440,26 @@ class RealVariable(Variable):
         if range is not NOTSET:
             self.range = range
         if errors is not NOTSET:
-            self.errors = errors                 
+            self.errors = errors
+
+    def randomize(self, size: int = 1, seed: Optional[int] = None, code: int = 4):
+        if self.errors is None:
+            raise RuntimeError(
+                f'Cannot randomize variable "{self.name}": '
+                f'variable does not have error values defined')
+        if seed is not None:
+            np.random.seed(seed)
+        x = np.random.normal(size=size)
+        from quickstats.maths.interpolation import piecewise_interpolate
+        result = self.value + piecewise_interpolate(
+            x,
+            nominal=self.value,
+            low=self.value - self.errorlo,
+            high=self.value + self.errorhi,
+            boundary=1.,
+            code=code
+        )
+        return result
 
 class RealVariableSet(ArgumentSet):
     """

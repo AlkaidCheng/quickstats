@@ -970,8 +970,7 @@ def draw_multiline_text(
     """Draw multi-line text with special formatting."""
 
     current_y = y
-    lines = text.split("//")
-    
+    lines = re.split("//|\n", text)
     for line in lines:
         _, _, current_y, _ = draw_text(
             axis,

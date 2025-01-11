@@ -127,16 +127,21 @@ class DataModelling(ROOTObject):
     def fit_range(self) -> NamedRanges:
         return self.observable.named_ranges
 
-    def __init__(self, functional_form:Union[str, Callable],
-                 fit_range:Union[ArrayLike, Dict[str, ArrayLike]],
-                 bin_range:Optional[ArrayLike]=None,
-                 parameters:Optional[ParametersType]=None,
-                 nbins:Optional[int]=None,
-                 fit_options:Optional[Dict]=None,
-                 plot_options:Optional[Dict]=None,
-                 observable_name:str="observable",
-                 weight_name:Optional[str]='weight',
-                 verbosity:str="INFO"):
+    def __init__(
+        self,
+        functional_form: Union[str, Callable],
+        fit_range: Union[ArrayLike, Dict[str, ArrayLike]],
+        bin_range: Optional[ArrayLike]=None,
+        parameters: Optional[ParametersType]=None,
+        nbins: Optional[int]=None,
+        fit_options: Optional[Dict]=None,
+        plot_options: Optional[Dict]=None,
+        observable_name: str = 'observable',
+        norm_name: str = 'norm',
+        weight_name: Optional[str]='weight',        
+        extended: bool=False,
+        verbosity: str='INFO'
+    ):
         """
         Modelling of a data distribution by a simple analytic function.
         
@@ -160,6 +165,8 @@ class DataModelling(ROOTObject):
             fit_range=fit_range,
             nbins=nbins
         )
+        self.extended = extended
+        self.norm_name = norm_name
         self.weight_name = weight_name
         self.result = None
 
@@ -223,21 +230,28 @@ class DataModelling(ROOTObject):
         
         raise ValueError(f'Failed to load model pdf: "{source}"')
 
-    def create_model_pdf(self) -> "ROOT.RooAbsPdf":
-        return self._create_model_pdf()[0]
+    def create_model_pdf(self, extended: bool = False) -> "ROOT.RooAbsPdf":
+        return self._create_model_pdf(extended=extended)[0]
 
-    def _create_model_pdf(self) -> Tuple["ROOT.RooAbsPdf", "ROOT.RooArgSet"]:
+    def _create_model_pdf(self, extended: bool = False) -> Tuple["ROOT.RooAbsPdf", "ROOT.RooArgSet"]:
         model_name = f"model_{self.model_class.Class_Name()}"
         observable = RooRealVar(self.observable).to_root()
         parameters = [RooRealVar(parameter).to_root() for parameter in self.parameters]
-        model_pdf = self.model_class(model_name, model_name, observable, *parameters)
-        return model_pdf, observable, *parameters
-        
-        model_name = f"model_{self.model_class.Class_Name()}"
-        observable = RooRealVar(self.observable).to_root()
-        parameters = [RooRealVar(parameter).to_root() for parameter in self.parameters]
-        model_pdf = self.model_class(model_name, model_name, observable, *parameters)
-        param_set = ROO
+        base_pdf = self.model_class(model_name, model_name, observable, *parameters)
+        if not extended:
+            return base_pdf, observable, *parameters
+        ROOT = cached_import("ROOT")
+        norm_var = ROOT.RooRealVar('norm', 'norm', 1, -float('inf'), float('inf'))
+        ROOT.SetOwnership(norm_var, False)
+        ROOT.SetOwnership(base_pdf, False)
+        sum_pdf = ROOT.RooAddPdf(
+            f'{model_name}_extended',
+            f'{model_name}_extended',
+            ROOT.RooArgList(base_pdf),
+            ROOT.RooArgList(norm_var)
+        )
+        parameters.append(norm_var)
+        return sum_pdf, observable, *parameters
 
     def create_data_source(
         self,
@@ -277,7 +291,7 @@ class DataModelling(ROOTObject):
             do_prefit = fit_options.pop('prefit', True)
             if do_prefit:
                 self.parameters.prefit(data_source)
-            model_pdf = self.create_model_pdf()
+            model_pdf = self.create_model_pdf(extended=self.extended)
             fit_tool = PdfFitTool(model_pdf, dataset, verbosity=self.stdout.verbosity)
             fit_kwargs = {}
             for key in get_argnames(fit_tool.mle_fit):
@@ -294,39 +308,11 @@ class DataModelling(ROOTObject):
     def sample_parameters(
         self,
         size: int = 1,
-        norm: Optional[float] = None,
-        norm_range: Optional[str] = None,
         seed: Optional[int] = None
     ) -> Dict[str, np.ndarray]:
-        if self.result is None:
+        if not self.result:
             raise RuntimeError('No fit result available. Did you perform a fit?')
-        sampled_values = self.result.randomize_parameters(size=size, seed=seed, fmt='dict')
-        if norm is None:
-            return sampled_values
-        pdf, observable, *parameters = self._create_model_pdf()
-        ROOT = cached_import('ROOT')
-        param_set = ROOT.RooArgSet()
-        for parameter in parameters:
-            param_set.add(parameter)
-        values_list = dict_of_list_to_list_of_dict(sampled_values)
-        norm_values = []
-        obs_set = ROOT.RooArgSet(observable)
-        dummy_set = ROOT.RooArgSet()
-        norm_range = norm_range or ''
-        code = pdf.getAnalyticalIntegral(obs_set, dummy_set)
-        if code == 0:
-            raise RuntimeError(
-                'Failed to get normalization: '
-                'pdf does not have analytical integral implemented'
-            )
-        for data in values_list:
-            for key, value in data.items():
-                param_set[key].setVal(value)
-            integral = pdf.analyticalIntegral(code, norm_range)
-            N = norm / integral
-            norm_values.append(N)
-        sampled_values['norm'] = np.array(norm_values)
-        return sampled_values
+        return self.result.randomize_parameters(size=size, seed=seed, fmt='dict')
 
     def get_summary(self):
         summary = {
@@ -347,19 +333,30 @@ class DataModelling(ROOTObject):
         saveas: Optional[str] = None,
     ):
         if not self.result:
-            raise RuntimeError("No results to plot")
+            raise RuntimeError('No fit result available. Did you perform a fit?')
         from quickstats.plots import DataModelingPlot
         ROOT = cached_import("ROOT")
         data_source = self.create_data_source(data, weights=weights)
         dataset = data_source.as_dataset()
         pdf = self.create_model_pdf()
-        plot_options = self.plot_options
+        plot_options = mp.concat((self.plot_options,), copy=True)
+        if plot_options.get('nbins_data') is None:
+            if self.observable.nbins is None:
+                raise RuntimeError('`nbins_data` not set in plot options')
+            plot_options['nbins_data'] = self.observable.nbins
+        if plot_options.get('bin_range') is None:
+            obs_range = self.observable.range
+            if not obs_range.is_finite():
+                raise RuntimeError('`bin_range` not set in plot options')
+            plot_options['bin_range'] = (obs_range.min, obs_range.max)
         data_hist = dataset_to_histogram(
             dataset,
             nbins=plot_options['nbins_data'],
             bin_range=plot_options['bin_range'],
             evaluate_error=plot_options['show_bin_error'],
         )
+        observable = RooRealVar(self.observable).to_root()
+        observables = ROOT.RooArgSet(observable)
         pdf_hist = pdf_to_histogram(
             pdf,
             observables,
@@ -372,19 +369,17 @@ class DataModelling(ROOTObject):
             nbins=plot_options['nbins_data'],
             bin_range=plot_options['bin_range'],
         )
-        fit_range = self._fit_options['fit_range']
-        subranges = list(fit_range.values()) if isinstance(fit_range, dict) else None
+        subranges = self.observable.named_ranges.to_list()
         pdf_hist.reweight(data_hist, subranges=subranges, inplace=True)
         pdf_hist_data_binning.reweight(data_hist, subranges=subranges, inplace=True)
-        if isinstance(fit_range, dict):
-            def blind_condition(x, y):
-                mask = np.full(x.shape, True)
-                for ranges in fit_range.values():
-                    mask &= ~((ranges[0] < x) & (x < ranges[1]))
-                return mask
-            data_hist.mask(blind_condition)
-            pdf_hist.mask(blind_condition)
-            pdf_hist_data_binning.mask(blind_condition)
+        def blind_condition(x, y):
+            mask = np.full(x.shape, True)
+            for subrange in subranges:
+                mask &= ~((x > subrange[0]) & (x < subrange[1]))
+            return mask
+        data_hist.mask(blind_condition)
+        pdf_hist.mask(blind_condition)
+        pdf_hist_data_binning.mask(blind_condition)
         dfs = {
             'data': data_hist,
             'pdf': pdf_hist,
@@ -402,9 +397,10 @@ class DataModelling(ROOTObject):
             "show_params" : plot_options['show_params'],
             "show_stats" : plot_options["show_stats"],
             "show_fit_error" : plot_options["show_fit_error"],
-            "stats_list" : plot_options["stats_list"]
+            "stats_list" : plot_options["stats_list"],
+            "show_header": False
         }
-        summary_text = self.get_summary_text(**summary_kwargs)
+        summary_text = self.result.get_summary_text(**summary_kwargs)
         if summary_text:
             options = plot_options.get('summary_text_option', {})
             plotter.add_text(summary_text, **options)

@@ -1738,11 +1738,11 @@ class ExtendedModel(AbstractObject):
                 model_targets=pdf_targets_i,
                 **draw_options_i,
             )
+            if pdf is not None:
+                pdf.savefig(bbox_inches="tight")
             if in_notebook():
                 import matplotlib.pyplot as plt
                 plt.show()
-            if pdf is not None:
-                pdf.savefig(bbox_inches="tight")
                 
         if pdf is not None:
             pdf.close()

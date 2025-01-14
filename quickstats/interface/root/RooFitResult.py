@@ -11,13 +11,11 @@ from quickstats.interface.root import TMatrixSym
 def convert_parameters(source: "ROOT.RooArgList", name: str = "parameters") -> RealVariableSet:
     components = []
     for parameter in source:
-        name = parameter.GetName()
-        value = parameter.getVal()
         param_range = (parameter.getMin(), parameter.getMax())
         errors = (parameter.getErrorLo(), parameter.getErrorHi())
         component = RealVariable(
-            name=name,
-            value=value,
+            name=parameter.GetName(),
+            value=parameter.getVal(),
             range=param_range,
             errors=errors,
         )

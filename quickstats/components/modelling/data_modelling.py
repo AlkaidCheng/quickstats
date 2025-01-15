@@ -317,11 +317,12 @@ class DataModelling(ROOTObject):
     def sample_parameters(
         self,
         size: int = 1,
-        seed: Optional[int] = None
+        seed: Optional[int] = None,
+        code: Optional[int] = None,
     ) -> Dict[str, np.ndarray]:
         if not self.result:
             raise RuntimeError('No fit result available. Did you perform a fit?')
-        return self.result.randomize_parameters(size=size, seed=seed, fmt='dict')
+        return self.result.randomize_parameters(size=size, seed=seed, code=code, fmt='dict')
 
     def get_summary(self):
         summary = {

@@ -1081,6 +1081,9 @@ def dataset_is_binned(
         )
         x = np.around(x, bin_precision)
 
+        if len(x) > len(bin_centers):
+            return False
+            
         # Check for matching bins
         if len(x) == len(bin_centers) and np.allclose(
             bin_centers, x, rtol=CONFIG.rtol, atol=CONFIG.atol

@@ -260,9 +260,9 @@ class RooFitResult(AbstractObject):
                 value = value_fmt.format(data["value"])
                 if show_fit_error and (data['errors'] is not None):
                     errorlo, errorhi = data['errors']
-                    if errorlo == errorhi:
-                        error_str = value_fmt.format(errorlo)
-                        summary_text += indent + f"{name} = ${value} \\pm$ {error}\n"
+                    if abs(errorlo) == abs(errorhi):
+                        error_str = value_fmt.format(abs(errorhi))
+                        summary_text += indent + f"{name} = ${value} \\pm$ {error_str}\n"
                     else:
                         errorlo_str = value_fmt.format(errorlo)
                         errorhi_str = value_fmt.format(errorhi)

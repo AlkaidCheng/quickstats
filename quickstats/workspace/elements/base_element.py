@@ -7,7 +7,7 @@ from quickstats.interface.pydantic.alias_generators import to_pascal
 
 __all__ = ['BaseElement']
 
-_dumper : FlexibleDumper = FlexibleDumper(max_depth=2, max_iteration=3, max_line=100, max_len=100)
+_dumper : FlexibleDumper = FlexibleDumper(max_depth=3, max_iteration=3, max_line=100, max_len=100)
 _stdout : Logger = Logger('INFO')
 
 class Counter:

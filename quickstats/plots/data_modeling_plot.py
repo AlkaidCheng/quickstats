@@ -159,8 +159,8 @@ class DataModelingPlot(HistogramPlot):
 
     def draw(
         self,
-        data_targets: Optional[List[str]] = None,
-        model_targets: Optional[List[str]] = None,
+        data_targets: Optional[Union[str, List[str]]],
+        model_targets: Optional[Union[str, List[str]]],
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = None,
         unit: Optional[str] = None,
@@ -178,7 +178,10 @@ class DataModelingPlot(HistogramPlot):
         legend_order: Optional[List[str]] = None,
         primary_target: Optional[List[str]] = None,        
     ) -> Union[Axes, Tuple[Axes, Axes]]:
-
+        if isinstance(data_targets, str):
+            data_targets = [data_targets]
+        if isinstance(model_targets, str):
+            model_targets = [model_targets]            
         targets = {
             'DATA': data_targets,
             'MODEL': model_targets

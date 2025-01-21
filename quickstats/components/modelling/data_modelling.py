@@ -413,14 +413,14 @@ class DataModelling(ROOTObject):
         data_hist.mask(blind_condition)
         pdf_hist.mask(blind_condition)
         pdf_hist_data_binning.mask(blind_condition)
-        dfs = {
+        data_map = {
             'data': data_hist,
             'pdf': pdf_hist,
             'pdf_data_binning': pdf_hist_data_binning
             
         }
         plotter = DataModelingPlot(
-            data_map=dfs,
+            data_map=data_map,
             analytic_model=True,
             **plot_options['init_options']
         )

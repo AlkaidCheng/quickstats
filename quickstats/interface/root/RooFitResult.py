@@ -11,13 +11,11 @@ from quickstats.interface.root import TMatrixSym
 def convert_parameters(source: "ROOT.RooArgList", name: str = "parameters") -> RealVariableSet:
     components = []
     for parameter in source:
-        name = parameter.GetName()
-        value = parameter.getVal()
         param_range = (parameter.getMin(), parameter.getMax())
         errors = (parameter.getErrorLo(), parameter.getErrorHi())
         component = RealVariable(
-            name=name,
-            value=value,
+            name=parameter.GetName(),
+            value=parameter.getVal(),
             range=param_range,
             errors=errors,
         )
@@ -201,21 +199,25 @@ class RooFitResult(AbstractObject):
         index_2 = index_1 if param_2 is None else self.get_parameter_index(param_2, strict=True)
         return self.covariance_matrix[index_1, index_2]
 
-    def randomize_parameters(self, size: int = 1, seed: Optional[int] = None, code:int = 4, fmt: str = "array"):
+    def randomize_parameters(self, size: int = 1, seed: Optional[int] = None, code:Optional[int] = None, fmt: str = "array"):
         npar = self.parameters.size
         L = self.cholesky_matrix()
         if seed is not None:
             np.random.seed(seed)
         v = np.random.normal(size=(size, npar))
         R = v @ L.T
-        V = np.zeros_like(R)
-        for i, parameter in enumerate(self.parameters):
-            nominal = parameter.value
-            low = nominal + parameter.errorlo
-            high = nominal + parameter.errorhi
-            boundary = np.sqrt(self.covariance_matrix[i, i])
-            R_transformed = piecewise_interpolate(R[:, i], nominal=nominal, low=low, high=high, boundary=boundary, code=code)
-            V[:, i] = nominal + R_transformed
+        if code is not None:
+            V = np.zeros_like(R)
+            for i, parameter in enumerate(self.parameters):
+                nominal = parameter.value
+                low = nominal + parameter.errorlo
+                high = nominal + parameter.errorhi
+                boundary = np.sqrt(self.covariance_matrix[i, i])
+                R_transformed = piecewise_interpolate(R[:, i], nominal=nominal, low=low, high=high, boundary=boundary, code=code)
+                V[:, i] = nominal + R_transformed
+        else:
+            V0 = np.array(list(self.parameters.values.values()))
+            V = V0 + R
         if fmt == "array":
             return V
         elif fmt == "dict":
@@ -258,9 +260,9 @@ class RooFitResult(AbstractObject):
                 value = value_fmt.format(data["value"])
                 if show_fit_error and (data['errors'] is not None):
                     errorlo, errorhi = data['errors']
-                    if errorlo == errorhi:
-                        error_str = value_fmt.format(errorlo)
-                        summary_text += indent + f"{name} = ${value} \\pm$ {error}\n"
+                    if abs(errorlo) == abs(errorhi):
+                        error_str = value_fmt.format(abs(errorhi))
+                        summary_text += indent + f"{name} = ${value} \\pm$ {error_str}\n"
                     else:
                         errorlo_str = value_fmt.format(errorlo)
                         errorhi_str = value_fmt.format(errorhi)

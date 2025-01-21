@@ -102,6 +102,21 @@ def calculate_chi2(data_obs, data_exp, error_obs=None, threshold:float=3, epsilo
     }
     return result
 
+def chi2_to_pvalue(chi2_values: ArrayLike, k: int = 1) -> np.ndarray:
+    chi2_values = np.asarray(chi2_values)
+    
+    if module_exists('scipy'):
+        scipy = cached_import('scipy')
+        a = k / 2
+        x = chi2_values / 2
+        P = sp.special.gammainc(a, x)
+        return 1 - P
+    
+    ROOT = cached_import('ROOT')
+    if np.ndim(chi2_values) == 0:
+        return ROOT.TMath.Prob(chi2_values, k)
+    return np.array([ROOT.TMath.Prob(chi2, k) for chi2 in chi2_values])
+
 def pvalue_to_significance(pvalues: ArrayLike) -> np.ndarray:
     """
     Converts an array of p-values into significance values (Z-scores).
@@ -131,6 +146,8 @@ def pvalue_to_significance(pvalues: ArrayLike) -> np.ndarray:
         return scipy.stats.norm.isf(pvalues)
     
     ROOT = cached_import('ROOT')
+    if np.ndim(pvalues) == 0:
+        return ROOT.TMath.PValueToSignificance(pvalues)
     return np.array([ROOT.RooStats.PValueToSignificance(pvalue) for pvalue in pvalues])
 
 def significance_to_pvalue(significances: ArrayLike) -> np.ndarray:
@@ -162,6 +179,8 @@ def significance_to_pvalue(significances: ArrayLike) -> np.ndarray:
         return scipy.stats.norm.sf(significances)
     
     ROOT = cached_import('ROOT')
+    if np.ndim(significances) == 0:
+        return 1 - ROOT.Math.normal_cdf(significances, 1, 0)
     return np.array([1 - ROOT.Math.normal_cdf(significance, 1, 0) for significance in significances])
 
 def sigma_to_confidence_level(nsigma: float) -> float:

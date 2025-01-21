@@ -5,6 +5,7 @@ import numpy as np
 from quickstats import cached_import
 from quickstats.core.typing import ArrayLike
 from quickstats.concepts import Binning, RealVariable
+from quickstats.interface.root import RooRealVar
 from .data_source import DataSource
 
 class TreeDataSource(DataSource):
@@ -17,6 +18,7 @@ class TreeDataSource(DataSource):
         tree: Union["ROOT.TTree", "ROOT.TChain"],
         observable: Union[str, RealVariable],
         weight_name: Optional[str] = None,
+        selection: Optional[str] = None,
         verbosity:Optional[Union[int, str]]="INFO"
     ):
         """
@@ -30,6 +32,8 @@ class TreeDataSource(DataSource):
         weight_name : str, optional
             Name of the weight for creating datasets. If specified,
             it must be a branch found in the tree.
+        selection : str, optional
+            Selection applied when extracting dataset.
         verbosity : Union[int, str], optional
             The verbosity level. Default is "INFO".
         """
@@ -39,6 +43,7 @@ class TreeDataSource(DataSource):
             verbosity=verbosity
         )
         self.set_data(tree)
+        self.selection = selection
 
     @classmethod
     def from_files(
@@ -46,6 +51,7 @@ class TreeDataSource(DataSource):
         filenames: Union[str, List[str], Dict[str, str]],
         observable: Union[str, RealVariable],
         weight_name: str = 'weight',
+        default_treename: Optional[str] = None,
         **kwargs
     ):
         from quickstats.interface.root import TChain
@@ -62,22 +68,28 @@ class TreeDataSource(DataSource):
             data = TTree(tree)
         else:
             raise TypeError('`tree` must be an instance of ROOT.TTree.')
-        columns = self.data.get_column_names()
+        columns = data.get_column_names()
         if self.observable_name not in columns:
             raise RuntimeError(f'Input tree does not contain a branch named "{self.observable_name}".')
         if self.weight_name and (self.weight_name not in columns):
             raise RuntimeError(f'Input tree does not contain a branch named "{self.weight_name}".')
         self.data = data
 
-    def as_dataset(self, name:Optional[str]=None,
-                   title:Optional[str]=None) -> "ROOT.RooDataSet":
-        ROOT = cached_import('ROOT')
+    def as_dataset(
+        self,
+        name:Optional[str]=None,
+        title:Optional[str]=None
+    ) -> "ROOT.RooDataSet":
         observable = RooRealVar(self.observable).to_root()
         name = name or self.default_dataset_name
         title = title or name
-        dataset = self.data.get_dataset(observable=observable,
-                                        weight_name=self.weight_name,
-                                        name=name, title=title)
+        dataset = self.data.get_dataset(
+            observable=observable,
+            weight_name=self.weight_name,
+            selection=self.selection,
+            name=name,
+            title=title
+        )
         return dataset
 
     #def as_histogram(self, name:Optional[str]=None,
@@ -102,5 +114,7 @@ class TreeDataSource(DataSource):
         columns = [self.observable_name]
         if self.weight_name is not None:
             columns.append(self.weight_name)
+        if self.selection is not None:
+            rdf = rdf.Filter(self.selection)
         arrays = rdf.AsNumpy(columns)
         return self.validate_arrays(arrays)

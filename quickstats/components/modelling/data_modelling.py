@@ -39,9 +39,9 @@ class DataModelling(ROOTObject):
         'minos': False,
         'hesse': True,
         'sumw2': False,
-        'asymptotic': True,
+        'asymptotic': False,
         'strategy': 1,
-        'range_expand_rate': 1        
+        'range_expand_rate': 1
     }
     
     _DEFAULT_PLOT_OPTION_ = {
@@ -58,7 +58,8 @@ class DataModelling(ROOTObject):
         'init_options': {
             'label_map': {
                 'data' : "MC",
-                'pdf'  : "Fit"
+                'pdf'  : "Fit",
+                'pdf.masked': "Fit (Masked)"
             }
         },
         'draw_options': {
@@ -124,6 +125,10 @@ class DataModelling(ROOTObject):
         return self._parameters
 
     @property
+    def norm(self) -> Optional[RealVariable]:
+        return self._norm
+
+    @property
     def fit_range(self) -> NamedRanges:
         return self.observable.named_ranges
 
@@ -158,6 +163,10 @@ class DataModelling(ROOTObject):
             roofit_config=roofit_config,
             verbosity=verbosity
         )
+        self.extended = extended
+        self.norm_name = norm_name
+        self.weight_name = weight_name
+        self.result = None
         self.configure_model(functional_form, parameters)
         self.configure_observable(
             name=observable_name,
@@ -165,10 +174,6 @@ class DataModelling(ROOTObject):
             fit_range=fit_range,
             nbins=nbins
         )
-        self.extended = extended
-        self.norm_name = norm_name
-        self.weight_name = weight_name
-        self.result = None
 
     def configure_model(
         self,
@@ -180,6 +185,10 @@ class DataModelling(ROOTObject):
             functional_form = type(functional_form).__name__
         self._functional_form = functional_form
         self._parameters = get_model_parameters(parameters or functional_form)
+        if self.extended:
+            self._norm = RealVariable(name=self.norm_name, value=1)
+        else:
+            self._norm = None
 
     def configure_observable(
         self,
@@ -241,7 +250,7 @@ class DataModelling(ROOTObject):
         if not extended:
             return base_pdf, observable, *parameters
         ROOT = cached_import("ROOT")
-        norm_var = ROOT.RooRealVar('norm', 'norm', 1, -float('inf'), float('inf'))
+        norm_var = RooRealVar(self.norm).to_root()
         ROOT.SetOwnership(norm_var, False)
         ROOT.SetOwnership(base_pdf, False)
         sum_pdf = ROOT.RooAddPdf(
@@ -308,11 +317,12 @@ class DataModelling(ROOTObject):
     def sample_parameters(
         self,
         size: int = 1,
-        seed: Optional[int] = None
+        seed: Optional[int] = None,
+        code: Optional[int] = None,
     ) -> Dict[str, np.ndarray]:
         if not self.result:
             raise RuntimeError('No fit result available. Did you perform a fit?')
-        return self.result.randomize_parameters(size=size, seed=seed, fmt='dict')
+        return self.result.randomize_parameters(size=size, seed=seed, code=code, fmt='dict')
 
     def get_summary(self):
         summary = {

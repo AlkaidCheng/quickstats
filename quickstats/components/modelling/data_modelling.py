@@ -39,9 +39,9 @@ class DataModelling(ROOTObject):
         'minos': False,
         'hesse': True,
         'sumw2': False,
-        'asymptotic': True,
+        'asymptotic': False,
         'strategy': 1,
-        'range_expand_rate': 1        
+        'range_expand_rate': 1
     }
     
     _DEFAULT_PLOT_OPTION_ = {

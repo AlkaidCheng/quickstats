@@ -335,6 +335,34 @@ class DataModelling(ROOTObject):
             'fit_result': None if self.result is None else self.result.to_dict()
         }
         return summary
+
+    def create_observable(self):
+        return RooRealVar(self.observable).to_root()
+
+    def create_observables(self):
+        ROOT = cached_import("ROOT")
+        return ROOT.RooArgSet(self.create_observable())
+
+    def create_histogram(
+        self,
+        bin_range: Optional[ArrayLike]=None,
+        nbins: Optional[int] = None
+    ):
+        pdf = self.create_model_pdf()
+        nbins = nbins or self.observable.nbins
+        if not nbins:
+            raise ValueError(f'`nbins` must be given when observable binning is not specified')
+        bin_range = Range.create(bin_range) if bin_range else self.observable.range
+        if not bin_range.is_finite():
+            raise ValueError(f'`bin_range` cannot be infinite')
+        observables = self.create_observables()
+        histogram = pdf_to_histogram(
+            pdf,
+            observables,
+            nbins=nbins,
+            bin_range=bin_range
+        )
+        return histogram
         
     def create_plot(
         self,
@@ -365,17 +393,12 @@ class DataModelling(ROOTObject):
             bin_range=plot_options['bin_range'],
             evaluate_error=plot_options['show_bin_error'],
         )
-        observable = RooRealVar(self.observable).to_root()
-        observables = ROOT.RooArgSet(observable)
-        pdf_hist = pdf_to_histogram(
-            pdf,
-            observables,
+        observables = self.create_observables()
+        pdf_hist = self.create_histogram(
             nbins=plot_options['nbins_pdf'],
-            bin_range=plot_options['bin_range'],
+            bin_range=plot_options['bin_range']
         )
-        pdf_hist_data_binning = pdf_to_histogram(
-            pdf,
-            observables,
+        pdf_hist_data_binning = self.create_histogram(
             nbins=plot_options['nbins_data'],
             bin_range=plot_options['bin_range'],
         )
@@ -426,7 +449,7 @@ class DataModelling(ROOTObject):
                 raise ValueError('invalid format for the plot option "extra_text_option"')
                 
         draw_options = mp.concat((plot_options.get('draw_options'),), copy=True)
-        draw_options.setdefault('xlabel', observable.GetName())
+        draw_options.setdefault('xlabel', self.observable.name)
         draw_options['primary_target'] = 'data'
         if plot_options['show_comparison']:
             comparison_options = mp.concat((draw_options.get('comparison_options'),), copy=True)

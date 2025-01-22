@@ -174,7 +174,8 @@ def additive_polynomial_linear_extrapolation(
         S = 0.5 * (eps_plus + eps_minus)
         A = 0.0625 * (eps_plus - eps_minus)
         mod[mask3] = x[mask3] * (S + t * A * (15 + t**2 * (-10 + t**2 * 3)))
-
+        
+    return mod
 
 def multiplicative_polynomial_exponential_extrapolation(
     x: Union[float, np.ndarray], nominal: float, low: float, high: float, boundary: float, res: Optional[float] = None

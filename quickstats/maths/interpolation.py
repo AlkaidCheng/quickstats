@@ -156,7 +156,6 @@ def additive_quadratic_linear_extrapolation(
     )
     return mod
 
-
 def additive_polynomial_linear_extrapolation(
     x: Union[float, np.ndarray], nominal: float, low: float, high: float, boundary: float, res: Optional[float] = None
 ) -> Union[float, np.ndarray]:
@@ -166,19 +165,17 @@ def additive_polynomial_linear_extrapolation(
     mask2 = x <= -boundary
     mask3 = ~(mask1 | mask2)
 
-    mod[mask1] = x[mask1] * (high - nominal)
-    mod[mask2] = x[mask2] * (nominal - low)
-
+    mod[mask1] = x[mask1] * (high - nominal) / boundary
+    mod[mask2] = x[mask2] * (nominal - low) / boundary
     if np.any(mask3):
         t = x[mask3] / boundary
-        eps_plus = high - nominal
-        eps_minus = nominal - low
+        eps_plus = (high - nominal) / boundary
+        eps_minus = (nominal - low) / boundary
         S = 0.5 * (eps_plus + eps_minus)
         A = 0.0625 * (eps_plus - eps_minus)
-        mod[mask3] = t * (S + t * A * (15 + t**2 * (-10 + t**2 * 3)))
-
+        mod[mask3] = x[mask3] * (S + t * A * (15 + t**2 * (-10 + t**2 * 3)))
+        
     return mod
-
 
 def multiplicative_polynomial_exponential_extrapolation(
     x: Union[float, np.ndarray], nominal: float, low: float, high: float, boundary: float, res: Optional[float] = None
@@ -240,16 +237,16 @@ def multiplicative_polynomial_linear_extrapolation(
     mask2 = x <= -boundary
     mask3 = ~(mask1 | mask2)
 
-    mod[mask1] = x[mask1] * (high - nominal)
-    mod[mask2] = x[mask2] * (nominal - low)
+    mod[mask1] = x[mask1] * (high - nominal) / boundary
+    mod[mask2] = x[mask2] * (nominal - low) / boundary
 
     if np.any(mask3):
         t = x[mask3] / boundary
-        eps_plus = high - nominal
-        eps_minus = nominal - low
+        eps_plus = (high - nominal) / boundary
+        eps_minus = (nominal - low) / boundary
         S = 0.5 * (eps_plus + eps_minus)
         A = 0.0625 * (eps_plus - eps_minus)
-        mod[mask3] = t * (S + t * A * (15 + t**2 * (-10 + t**2 * 3)))
+        mod[mask3] = x[mask3] * (S + t * A * (15 + t**2 * (-10 + t**2 * 3)))
 
     return mod * res
     

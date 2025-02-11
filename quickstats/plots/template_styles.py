@@ -18,7 +18,7 @@ REGISTRY['default'] = {
         'linewidth' : 1
     },        
     'annotate':{
-        'fontsize': 12
+        'fontsize': 20
     },
     'axis': {
         'major_length': 16,
@@ -70,6 +70,8 @@ REGISTRY['default'] = {
         'linewidth': 2
     },
     'point': {
+        'marker': 'o',
+        'linestyle': 'none',
         'markersize': 10,
         'linewidth': 0
     },
@@ -89,7 +91,8 @@ REGISTRY['default'] = {
     },
     'legend':{
         "fontsize": 20,
-        "columnspacing": 0.8
+        "columnspacing": 0.8,
+        "borderaxespad": 1
     },
     'ratio_frame':{
         'height_ratios': (3, 1),

@@ -1,14 +1,24 @@
-from typing import Optional, Union, Dict, List
+from typing import Optional, Union, Dict, List, Tuple, Any
 
 import matplotlib.patches as patches
 import matplotlib.lines as lines
 import numpy as np
 import pandas as pd
 
-from quickstats.plots.template import create_transform
-from quickstats.plots import AbstractPlot
-from quickstats.utils.common_utils import combine_dict
-
+from quickstats import mappings as mp
+from quickstats.core.typing import ArrayLike, Real
+from quickstats.utils.string_utils import unique_string
+from .abstract_plot import AbstractPlot
+from .template import (
+    create_transform,
+    remake_handles
+)
+from .artists import (
+    ErrorBand
+)
+from .colors import (
+    ColorType
+)
 
 class UpperLimit1DPlot(AbstractPlot):
 
@@ -19,30 +29,84 @@ class UpperLimit1DPlot(AbstractPlot):
             'facecolor': "#FFFFFF"
         },
         'axis': {
-            'tick_bothsides': False
+            'tick_bothsides': False,
+            'spine_width': 2,
+            'y_axis_styles': {
+                'minor_width': 0,
+            }
         },
         'legend': {
             'fontsize': 22
         },
-        'text': {
-            'fontsize': 22
+        'plot': {
+            'linestyle': '-',
+            'marker': 'none',
+            'markersize': 10.
+        },
+        'hline': {
+            'ls': '--',
+            'lw': 1
         }
     }
 
-    COLOR_PALLETE = {
-        '2sigma': 'hh:darkyellow',
-        '1sigma': 'hh:lightturquoise',
-        'expected': 'k',
-        'third': 'k',
-        'observed': 'k',
+    STYLES_MAP = {
+        'expected': {
+            'plot': {
+                'linestyle': '--',
+                'marker': 'none',
+                'zorder': 1.1
+            }
+        },
+        'observed': {
+            'plot': {
+                'linestyle': '-',
+                'marker': 'o',
+                'zorder': 1.1
+            }
+        },
+        '1sigma': {
+            'fill_between': {
+                'alpha': 1,
+                'zorder': 0.95
+            }
+        },
+        '2sigma': {
+            'fill_between': {
+                'alpha': 1,
+                'zorder': 0.9
+            }
+        },
+        'header': {
+            'text': {
+                'fontsize': 22,
+                'verticalalignment': 'center',
+                'horizontalalignment': 'center'                
+            }
+        }
     }
 
-    LABELS = {
-        '2sigma': r'Expected limit $\pm 2\sigma$',
-        '1sigma': r'Expected limit $\pm 1\sigma$',
-        'expected': r'Expected limit',
-        'third': 'Third limit',
-        'observed': r'Observed limit',
+    COLOR_MAP = {
+        'artist.2sigma': 'hh:darkyellow',
+        'artist.1sigma': 'hh:lightturquoise',
+        'artist.expected': 'k',
+        'artist.observed': 'k',
+        'artist.hline': 'k',
+    }
+
+    LABEL_MAP = {
+        'legend.2sigma': r'Expected limit $\pm 2\sigma$',
+        'legend.1sigma': r'Expected limit $\pm 1\sigma$',
+        'legend.expected': r'Expected limit (95% CL)',
+        'legend.observed': r'Observed limit (95% CL)',
+        'text.expected': 'Exp.',
+        'text.observed': 'Obs.',
+    }
+
+    COLUMN_MAP = {
+        'observed': 'obs',
+        'expected': '0',
+        '1sigma': ('-1', '1'),
+        '2sigma': ('-2', '2')
     }
 
     CONFIG = {
@@ -53,174 +117,226 @@ class UpperLimit1DPlot(AbstractPlot):
         'curve_fill_styles': {
             'color': 'hh:darkpink'
         },
+        'box_legend_border': True
     }
 
-    def __init__(self, category_df, label_map, line_below=None,
-                 color_pallete: Optional[Dict] = None,
-                 labels: Optional[Dict] = None,
-                 config: Optional[Dict] = None,
-                 styles: Optional[Union[Dict, str]] = None,
-                 analysis_label_options: Optional[Union[Dict, str]] = None):
-        super().__init__(color_pallete=color_pallete,
-                         styles=styles,
-                         analysis_label_options=analysis_label_options)
-        self.category_df = category_df
-        self.label_map = label_map
-        self.line_below = line_below
-        self.curve_data = None
+    def __init__(
+        self,
+        df: pd.DataFrame,
+        color_map: Optional[Dict[str, ColorType]] = None,
+        label_map: Optional[Dict[str, str]] = None,
+        column_map: Optional[Dict[str, str]] = None,
+        styles: Optional[Dict[str, Any]] = None,
+        config: Optional[Dict[str, Any]] = None,
+        styles_map: Optional[Dict[str, Dict[str, Any]]] = None,
+        analysis_label_options: Optional[Union[Dict, str]] = None
+    ):       
+        self.df = df
+        self.column_map = mp.concat((self.COLUMN_MAP, column_map), copy=True)
+        self._reference_limit_artists = []
+        super().__init__(
+            color_map=color_map,
+            label_map=label_map,
+            styles=styles,   
+            config=config,
+            styles_map=styles_map,
+            analysis_label_options=analysis_label_options
+        )
 
-        self.labels = combine_dict(self.LABELS, labels)
-        self.config = combine_dict(self.CONFIG, config)
+    def add_reference_limit(
+        self,
+        x: Real,
+        xerrlo: Optional[Real] = None,
+        xerrhi: Optional[Real] = None,
+        label: Optional[str] = None,
+        name: Optional[str] = None,
+        plot_styles: Optional[Dict[str, Any]] = None,
+        fill_styles: Optional[Dict[str, Any]] = None
+    ) -> None:
+        for key, value in [('x', x), ('xerrlo', xerrlo), ('xerrhi', xerrhi)]:
+            if (value is not None) and (not isinstance(value, Real)):
+                raise ValueError(f'`{key}` must be a real number (int or float).')
+        if (xerrlo is None) and (xerrhi is None):
+            xerr = None
+            yerrlo = None
+            yerrhi = None
+        elif (xerrlo is not None) and (xerrhi is not None):
+            xerr = [xerrlo, xerrhi]
+            yerrlo = [0., 0.]
+            yerrhi = [1., 1.]
+        else:
+            raise ValueError("Both 'xerrlo' and 'xerrhi' must be specified together, or both left as None.")
+        artist = ErrorBand(
+            x = [x, x],
+            y = [0., 1.],
+            xerr=xerr,
+            yerrlo=yerrlo,
+            yerrhi=yerrhi,
+            label=label,
+            styles_map={
+                'plot': plot_styles,
+                'fill_between': fill_styles
+            }
+        )
+        name = name or label or f'_{unique_string()}'
+        self.add_artist(artist, name=name)
+        self._reference_limit_artists.append(name)
 
-    def get_default_legend_order(self):
-        return ["observed", "expected", "third", "one_sigma", "two_sigma", "curve"]        
+    def reset_artists(self) -> None:
+        super().reset_artists()
+        self._reference_limit_artists.clear()
 
-    def add_curve(self, x, xerrlo=None, xerrhi=None,
-                  label: str = "Theory prediction",
-                  line_styles: Optional[Dict] = None,
-                  fill_styles: Optional[Dict] = None):
-        curve_data = {
-            'x': x,
-            'y': np.arange(0, len(self.category_df.columns)+1),
-            'xerrlo': xerrlo,
-            'xerrhi': xerrhi,
-            'label': label,
-            'line_styles': line_styles,
-            'fill_styles': fill_styles,
-        }
-        self.curve_data = curve_data
+    def reset_reference_limits(self) -> None:
+        for name in self._reference_limit_artists:
+            self._artists.pop(name, None)
+        self._reference_limit_artists.clear()
 
-    def draw_curve(self, ax, data):
-        line_styles = data['line_styles']
-        fill_styles = data['fill_styles']
-        if line_styles is None:
-            line_styles = self.config['curve_line_styles']
-        if fill_styles is None:
-            fill_styles = self.config['curve_fill_styles']
-        if (data['xerrlo'] is None) and (data['xerrhi'] is None):
-            line_styles['color'] = fill_styles['color']
-        handle_line = ax.vlines(
-            data['x'], data['y'][0], data['y'][-1], label=data['label'], **line_styles)
-        handles = handle_line
-        if (data['xerrlo'] is not None) and (data['xerrhi'] is not None):
-            handle_fill = ax.fill_betweenx(data['y'], data['xerrlo'], data['xerrhi'],
-                                           label=data['label'], **fill_styles)
-            handles = (handle_fill, handle_line)
-        self.update_legend_handles({'curve': handles})
+    def _update_reference_limit_data(self, n_targets: int):
+        for name in self._reference_limit_artists:
+            artist = self._artists[name]
+            artist.y = [0., float(n_targets)]
+            if artist.yerrlo is not None:
+                artist.yerrlo = [0., 0.]
+            if artist.yerrhi is not None:
+                artist.yerrhi = [n_targets, n_targets]            
 
-    def draw(self, logx:bool=False, xlabel:Optional[str]=None, markersize:float=50.,
-             draw_observed:bool=True, draw_stat:bool=False, draw_third_column:Optional[str]=None,
-             add_text:bool= True, sig_fig:int=2):
-        if (draw_observed + draw_stat) > 1:
+    def resolve_targets(
+        self,
+        targets: Optional[List[str]]=None
+    ) -> List[str]:
+        if targets is None:
+            return list(self.df.index)
+        targets = list(targets)
+        invalid_targets = list(set(targets) - set(self.df.index))
+        if invalid_targets:
             raise RuntimeError(
-                "draw_observed and draw_stat can not be both True")
-        n_category = len(self.category_df.columns)
+                f'Target(s) not found: {", ".join(invalid_targets)}'
+            )
+        return targets
+
+    def draw(
+        self,
+        targets: Optional[List[str]]=None,
+        columns: Optional[Union[Tuple[str], List[str]]] = ('observed', 'expected', '1sigma', '2sigma'),
+        value_columns: Optional[Union[Tuple[str], List[str]]] = ('observed', 'expected'),
+        value_width:float = 0.15,
+        value_fmt:str="{value:.2f}",
+        line_indices:Optional[Union[Tuple[int], List[int]]]=(0,),
+        xlabel:Optional[str]=None,
+        xpad:Union[float, Tuple[float, float]]=0.3,
+        ypad:Union[float, Tuple[float, float]]=0.35,
+        logx:bool=False,
+        legend_order:Optional[List[str]]=None,
+    ):
+        targets = self.resolve_targets(targets)
+        if not targets:
+            raise RuntimeError('No targets to draw')
+        columns = columns or []
+        value_columns = value_columns or []
+        n_targets = len(targets)
+        n_value_columns = len(value_columns)
+        if (value_width * n_value_columns) > 1.0:
+            raise RuntimeError(
+                f'Total width of value columns ({value_width} * {n_value_columns} = {value_width * n_value_columns}) exceeds 1.'
+            )
+        text_boundaries = np.linspace(1. - (value_width * n_value_columns), 1., n_value_columns + 1)
+        text_centers = (text_boundaries[:-1] + text_boundaries[1:]) / 2
+
+        self.reset_metadata()
         ax = self.draw_frame(logx=logx)
         transform = create_transform(transform_x='axis', transform_y='data')
 
-        if draw_observed:
-            text_pos = {'observed': 0.775, 'expected': 0.925}
-        if draw_stat:
-            text_pos = {'expected': 0.775, 'stat': 0.925}
-        if (not draw_observed) and (not draw_stat):
-            text_pos = {'expected': 0.925}
-        if draw_third_column:
-            text_pos = {'observed': 0.725, 'expected': 0.825, 'third': 0.925}
-        text_styles = self.styles['text'].copy()
-        text_styles['verticalalignment']   = 'center'
-        text_styles['horizontalalignment'] = 'center'
-        for i, category in enumerate(self.category_df):
-            df = self.category_df[category]
-            # draw observed
-            if draw_observed:
-                observed_limit = df['obs']
-                handle_1 = ax.vlines(observed_limit, i, i+1, colors=self.color_pallete['observed'], linestyles='solid',
-                                     zorder=1.1, label=self.labels['observed'] if i == 0 else '')
-                handle_2 = ax.scatter(observed_limit, i + 0.5, s=markersize, marker='o',
-                                      color=self.color_pallete['observed'], zorder=1.1)
-                observed_handle = (handle_1, handle_2)
-                if add_text:
-                    ax.text(text_pos['observed'], i + 0.5, f"{{:.{sig_fig}f}}".format(observed_limit),
-                            transform=transform, **text_styles)
-            else:
-                observed_handle = None
-            # draw stat
-            if draw_stat:
-                stat_limit = df['stat']
-                if add_text:
-                    ax.text(text_pos['stat'], i + 0.5, f"({{:.{sig_fig}f}})".format(stat_limit),
-                            transform=transform, **text_styles)
-            # draw expected
-            expected_limit = df['0']
-            expected_handle = ax.vlines(expected_limit, i, i + 1, colors=self.color_pallete['expected'], linestyles='dotted',
-                                        zorder=1.1, label=self.labels['expected'])
-            if add_text:
-                ax.text(text_pos['expected'], i + 0.5, f"{{:.{sig_fig}f}}".format(expected_limit),
-                        transform=transform, **text_styles)
-            # draw third
-            if draw_third_column:
-                third_limit = df['third']
-                third_handle = ax.vlines(third_limit, i, i + 1, colors=self.color_pallete['third'], linestyles='dashed',
-                                         zorder=1.1, label=self.labels['third'])
-                if add_text:
-                    ax.text(text_pos['third'], i + 0.5, f"{{:.{sig_fig}f}}".format(third_limit),
-                            transform=transform, **text_styles)
-            else:
-                third_handle = None
-            # draw error band
-            two_sigma_handle = ax.fill_betweenx([i, i + 1], df['-2'], df['2'], facecolor=self.color_pallete['2sigma'],
-                                                label=self.labels['2sigma'])
-            
-            one_sigma_handle = ax.fill_betweenx([i, i + 1], df['-1'], df['1'], facecolor=self.color_pallete['1sigma'],
-                                                label=self.labels['1sigma'])
-            if i == 0:
-                handles = {
-                    "expected": expected_handle,
-                    "one_sigma": one_sigma_handle,
-                    "two_sigma": two_sigma_handle,
-                }
-                for key, handle in [("observed", observed_handle), ("third", third_handle)]:
-                    if handle is not None:
-                        handles[key] = handle
-                self.update_legend_handles(handles)
-        xlim = ax.get_xlim()
-        ax.set_xlim(xlim[0] - (xlim[1]/0.7 - xlim[1])*0.5, xlim[1]/0.7)
-        ax.set_ylim(0, len(self.category_df.columns) +
-                    self.config['top_margin'])
-        ax.set_yticks(np.arange(n_category) + 0.5, minor=False)
-        ax.tick_params(axis="y", which="minor", length=0)
-        for axis in ['top', 'bottom', 'left', 'right']:
-            ax.spines[axis].set_linewidth(2)
-        ax.set_yticklabels([self.label_map[i] for i in self.category_df.columns.to_list()],
-                           horizontalalignment='right')
-        # draw horizonal dashed lines
-        ax.axhline(n_category, color='k', ls='--', lw=1)
-        if self.line_below is not None:
-            for category in self.line_below:
-                position = np.where(
-                    np.array(self.category_df.columns, dtype='str') == category)[0]
-                if position.shape[0] != 1:
+        handles = {}
+        for i, target in enumerate(targets):
+            data = self.df.loc[target].to_dict()
+            for column in columns:
+                resolved_column = self.column_map.get(column, column)
+                label = self.label_map.get(f'legend.{column}', column)
+                color = self.color_map.get(f'artist.{column}', None)
+                # point limit
+                if isinstance(resolved_column, str):
+                    if resolved_column not in data:
+                        raise ValueError(
+                            f'Column not found: {resolved_column}'
+                        )
+                    x = [data[resolved_column]] * 3
+                    y = [i, i + 0.5, i + 1]
+                    styles = self.get_target_styles('plot', target=column)
+                    styles.setdefault('label', label)
+                    styles.setdefault('color', color)
+                    handle = ax.plot(x, y, markevery=[1], **styles)[0]
+                # range limit
+                elif isinstance(resolved_column, (list, tuple)):
+                    if len(resolved_column) != 2:
+                        raise ValueError(
+                            'Ranged limits must be specified as a tuple/list of columns in the form'
+                            f'(lower_limit, higher_limit), not {resolved_column}'
+                        )
+                    x = [data[resolved_column[0]], data[resolved_column[1]]]
+                    styles = self.get_target_styles('fill_between', target=column)
+                    styles.setdefault('label', label)
+                    styles.setdefault('color', color)
+                    handle = ax.fill_between(x, i, i + 1, **styles)
+                else:
                     raise ValueError(
-                        "category `{}` not found in dataframe".format(category))
-                ax.axhline(position[0], color='k', ls='--', lw=1)
-        if add_text:
-            if draw_observed:
-                ax.text(text_pos['observed'], n_category + 0.3, 'Obs.',
-                        transform=transform, **text_styles)
-            if draw_stat:
-                ax.text(text_pos['stat'], n_category + 0.3, '(Stat.)',
-                        transform=transform, **text_styles)
-            if draw_third_column:
-                ax.text(text_pos['third'], n_category + 0.3, draw_third_column,
-                        transform=transform, **text_styles)
-            ax.text(text_pos['expected'], n_category + 0.3, 'Exp.',
-                    transform=transform, **text_styles)
-        if self.curve_data is not None:
-            self.draw_curve(ax, self.curve_data)
-        if xlabel is not None:
-            ax.set_xlabel(xlabel, **self.styles['xlabel'])
-        # border for the legend
-        border_leg = patches.Rectangle( (0, 0), 1, 1, facecolor='none', edgecolor='black', linewidth=1)
-        self.add_legend_decoration(border_leg, targets=["one_sigma", "two_sigma", "curve"])
-        self.draw_legend(ax)
+                        f'Invalid format for `column_map` value: {type(resolved_column)}'
+                    )
+                if column not in handles:
+                    handles[column] = handle
+
+            # draw limit values
+            for j, value_column in enumerate(value_columns):
+                resolved_column = self.column_map.get(value_column, value_column)
+                if not isinstance(resolved_column, str):
+                    raise ValueError(
+                        f'Value column must be a string, not {type(resolved_column)}.'
+                    )
+                if resolved_column not in data:
+                    raise ValueError(
+                        f'Column not found: {resolved_column}'
+                    )
+                x = text_centers[j]
+                text = value_fmt.format(value=data[resolved_column])
+                text_styles = self.get_target_styles('text', target='header')
+                ax.text(x, i + 0.5, text, transform=transform, **text_styles)
+
+                # draw header
+                if i == 0:
+                    text = self.label_map.get(f'text.{value_column}', value_column)
+                    ax.text(x, n_targets + 0.3, text, transform=transform, **text_styles)
+
+        # draw horizonal separating lines
+        for line_index in line_indices:
+            ax.axhline(
+                n_targets - line_index,
+                color=self.color_map.get('artist.hline'),
+                **self.styles['hline']
+            )
+        
+        self.update_legend_handles(handles)
+
+        self._update_reference_limit_data(n_targets)
+        self.draw_artists(ax)
+
+        self.draw_axis_components(
+            ax,
+            xlabel=xlabel,
+            yticks=np.arange(n_targets) + 0.5,
+            yticklabels=[self.label_map.get(target, target) for target in targets]
+        )
+        
+        self.set_axis_range(ax, xpad=xpad, ypad=ypad)
+
+        if legend_order is None:
+            self.legend_order = list(self.handles)
+        else:
+            self.legend_order = list(legend_order)
+
+        handles, labels = self.get_legend_handles_labels()
+        if self.config['box_legend_border']:
+            handles = remake_handles(handles, polygon_to_line=False, fill_border=True,
+                                     border_styles=self.styles['legend_border'])
+            
+        self.draw_legend(ax, handles, labels)
+        
         return ax

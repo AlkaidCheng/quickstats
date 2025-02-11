@@ -21,7 +21,7 @@ class UpperLimit2DPlot(AbstractPlot):
             "markersize": 5,
             "marker": 'o',
         },
-        'annotation': {
+        'annotate': {
             "fontsize": 18
         }
     }
@@ -360,7 +360,7 @@ class UpperLimit2DPlot(AbstractPlot):
                 texts.append(interval_str)
         for i, text in enumerate(texts):
             ax.annotate(text, (loc[0], loc[1] - i * dy), xycoords='axes fraction',
-                        **self.styles['annotation'])
+                        **self.styles['annotate'])
     
     def _get_candidate_columns(self, data:pd.DataFrame):
         cols = [col for col in data.columns if col not in ['-2', '-1', '0', '1', '2', 'obs', 'inj']]

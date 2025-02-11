@@ -17,7 +17,7 @@ REGISTRY['default'] = {
         'edgecolor' : 'black',
         'linewidth' : 1
     },        
-    'annotation':{
+    'annotate':{
         'fontsize': 12
     },
     'axis': {

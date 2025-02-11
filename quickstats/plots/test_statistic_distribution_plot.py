@@ -12,7 +12,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
         'legend': {
             'fontsize': 12
         },
-        'annotation':{
+        'annotate':{
             'fontsize': 12
         },
         'errorbar': {
@@ -139,7 +139,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
                     (xmin, ymax), xycoords='axes fraction', 
                     horizontalalignment='left', verticalalignment='top',
                     bbox={'facecolor': 'white', 'edgecolor': 'white', 'pad': 5, 'alpha':0.8},
-                    **self.styles['annotation'])
+                    **self.styles['annotate'])
         
 
     def draw_quantiles(self, ax, data, teststat_str:str=r"\~{q}_{\mu}", 
@@ -241,10 +241,10 @@ class TestStatisticDistributionPlot(AbstractPlot):
             
             ax.annotate(f'${self.teststat_str}$ {self.annotate_str}',
                         (0.45, 0.95), xycoords='axes fraction', verticalalignment='top', 
-                        horizontalalignment='left', **self.styles['annotation'])
+                        horizontalalignment='left', **self.styles['annotate'])
             ax.annotate(f'${self.sec_teststat_str}$ {self.sec_annotate_str}',
                         (0.75, 0.95), xycoords = 'axes fraction', verticalalignment='top', 
-                        horizontalalignment='left', **self.styles['annotation'])
+                        horizontalalignment='left', **self.styles['annotate'])
         else:
             secondary_handles = None
 

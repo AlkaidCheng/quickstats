@@ -22,7 +22,7 @@ class PdfDistributionPlot(AbstractPlot):
             "capsize": 3,
             "capthick": 1
         },
-        "annotation": {
+        "annotate": {
             "xy": (0.05, 0.9),
             "xycoords": "axes fraction",
             "horizontalalignment": "left",
@@ -493,7 +493,7 @@ class PdfDistributionPlot(AbstractPlot):
             ax.tick_params(axis="x", labelbottom=False)
 
         if self.annotation:
-            kwargs = combine_dict(self.styles['annotation'], self.annotation)
+            kwargs = combine_dict(self.styles['annotate'], self.annotation)
             ax.annotate(**kwargs)
             
         if comparison_options is not None:

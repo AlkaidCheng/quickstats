@@ -330,7 +330,7 @@ def parse_format_str_with_regex(str_list, format_str, regex_map, mode: str = "se
         for j in range(count):
             pattern_ = pattern
             if j > 0:
-                suffix = uuid.uuid4().hex
+                suffix = unique_string()
                 for groupkey in groupkeys:
                     if groupkey not in duplicate_groupkey_maps:
                         duplicate_groupkey_maps[groupkey] = []
@@ -664,3 +664,6 @@ class PlainStr(str):
             The string representation of the object.
         """
         return str(self)
+
+def unique_string() -> str:
+    return uuid.uuid4().hex

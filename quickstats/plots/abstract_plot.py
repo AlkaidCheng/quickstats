@@ -10,12 +10,12 @@ from __future__ import annotations
 
 from typing import (
     Optional, Union, Dict, List, Tuple, Callable, Sequence, Any,
-    TypeVar, cast
+    ClassVar, TypeVar, cast
 )
+from dataclasses import dataclass
 from collections import defaultdict
 from itertools import cycle
 from copy import deepcopy
-from dataclasses import dataclass
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -26,7 +26,9 @@ from matplotlib.legend import Legend
 
 from quickstats import AbstractObject, NamedTreeNode
 from quickstats.core import mappings as mp
+from quickstats.core.typing import ArrayLike
 from quickstats.utils.common_utils import insert_periodic_substr
+from quickstats.utils.string_utils import unique_string
 from quickstats.maths.histograms import HistComparisonMode
 
 from . import template_styles, template_analysis_label_options
@@ -48,6 +50,15 @@ from .template import (
     CUSTOM_HANDLER_MAP,
     TransformType,
 )
+from .artists import (
+    LazyArtist,
+    Point,
+    VLine,
+    FillBetween,
+    ErrorBand,
+    Annotation,
+    Text
+)
 
 # Type variables for better type hints
 T = TypeVar('T')
@@ -58,53 +69,6 @@ class PlottingError(Exception):
     """Base exception for plotting-related errors."""
     pass
 
-@dataclass
-class Point:
-    """Data structure for plot points."""
-    x: float
-    y: float
-    label: Optional[str] = None
-    name: Optional[str] = None
-    styles: Optional[Dict[str, Any]] = None
-
-@dataclass
-class VLine:
-    x: float
-    ymin: float
-    ymax: float
-    label: Optional[str] = None
-    name: Optional[str] = None
-    styles: Optional[Dict[str, Any]] = None
-
-@dataclass
-class Annotation:
-    """Data structure for plot annotations."""
-    text: str
-    options: Dict[str, Any]
-
-@dataclass
-class Text:
-    """Data structure for plot texts."""
-    
-    text: str
-    x: float
-    y: float
-    dy: float = 0.01
-    transform_x: TransformType = "axis"
-    transform_y: TransformType = "axis"
-    styles: Optional[Dict[str, Any]] = None
-
-    def draw(self, ax) -> None:
-        draw_multiline_text(
-            axis=ax,
-            x=self.x,
-            y=self.y,
-            text=self.text,
-            dy=self.dy,
-            transform_x=self.transform_x,
-            transform_y=self.transform_y,
-            **(self.styles or {})
-        )
 
 @dataclass
 class LegendEntry:
@@ -225,10 +189,7 @@ class AbstractPlot(AbstractObject):
         """Initialize the AbstractPlot with customization options."""
         super().__init__(verbosity=verbosity)
 
-        self._points: List[Point] = []
-        self._vlines: List[VLine] = []
-        self._annotations: List[Annotation] = []
-        self._texts: List[Text] = []
+        self._artists: Dict[str, LazyArtist] = {}
         self._figure: Optional[plt.Figure] = None
         
         # Initialize properties with validation
@@ -373,6 +334,10 @@ class AbstractPlot(AbstractObject):
     @property
     def figure(self):
         return self._figure
+
+    @property
+    def artists(self) -> Dict[str, ArtistData]:
+        return self._artists
         
     def update_styles_map(
         self, 
@@ -501,13 +466,25 @@ class AbstractPlot(AbstractObject):
             return self.label_map.get(name)
         return self.label_map.get(domain)
 
+    def add_artist(
+        self,
+        artist: LazyArtist,
+        name: Optional[str] = None
+    ) -> None:
+        if not isinstance(artist, LazyArtist):
+            raise TypeError(f'`artist` must be an instance of LazyArtist.')
+        name = name or f'_{unique_string()}'
+        if (name in self._artists):
+            raise PlottingError(f"Artist redeclared with name: {name}")
+        self._artists[name] = artist
+
     def add_point(
         self,
         x: float,
         y: float,
         label: Optional[str] = None,
         name: Optional[str] = None,
-        styles: Optional[Dict[str, Any]] = None,
+        **kwargs
     ) -> None:
         """
         Add a point to the plot.
@@ -530,12 +507,39 @@ class AbstractPlot(AbstractObject):
         PlottingError
             If point with same name already exists
         """
-        if label is not None and name is None:
-            name = label
-        if name is not None and name in self.legend_order:
-            raise PlottingError(f"Point redeclared with name: {name}")
-        
-        self._points.append(Point(x=x, y=y, label=label, name=name, styles=styles))
+        artist = Point(x=x, y=y, label=label, styles=kwargs)
+        self.add_artist(artist, name=name or label)
+
+    def add_fill_between(
+        self,
+        x: ArrayLike,
+        y1: ArrayLike,
+        y2: ArrayLike=0,
+        label: Optional[str] = None,
+        name: Optional[str] = None,
+        **kwargs
+    ) -> None:
+        artist = FillBetween(x=x, y1=y1, y2=y2, label=label, styles=kwargs)
+        self.add_artist(artist, name=name or label)
+
+    def add_errorband(
+        self,
+        x: ArrayLike,
+        y: ArrayLike,
+        yerrlo: ArrayLike,
+        yerrhi: ArrayLike,        
+        xerr: Optional[ArrayLike] = None,
+        label: Optional[str] = None,
+        name: Optional[str] = None,
+        plot_styles: Optional[Dict[str, Any]]=None,
+        fill_styles: Optional[Dict[str, Any]]=None
+    ) -> None:
+        styles_map = {
+            'plot': plot_styles,
+            'fill_between': fill_styles
+        }
+        artist = ErrorBand(x=x, y=y, yerrlo=yerrlo, yerrhi=yerrhi, xerr=xerr, label=label, styles_map=styles_map)
+        self.add_artist(artist, name=name or label)
 
     def add_vline(
         self,
@@ -546,17 +550,16 @@ class AbstractPlot(AbstractObject):
         name: Optional[str] = None,
         **kwargs
     ) -> None:
-        if label is not None and name is None:
-            name = label
-        if name is not None and name in self.legend_order:
-            raise PlottingError(f"VLine redeclared with name: {name}")
-        
-        self._vlines.append(VLine(x=x, ymin=ymin, ymax=ymax, label=label, name=name, styles=kwargs))
+        artist = VLine(x=x, ymin=ymin, ymax=ymax, label=label, styles=kwargs)
+        self.add_artist(artist, name=name or label)
 
     def add_annotation(
         self, 
-        text: str, 
-        **kwargs: Any
+        text: str,
+        xy: Tuple[float, float],
+        label: Optional[str] = None,
+        name: Optional[str] = None,
+        **kwargs
     ) -> None:
         """
         Add an annotation to the plot.
@@ -568,15 +571,8 @@ class AbstractPlot(AbstractObject):
         **kwargs : Any
             Additional annotation options
         """
-        if not isinstance(text, str):
-            raise ValueError("Annotation text must be a string")
-        if not text:
-            raise ValueError("Annotation text cannot be empty")
-            
-        try:
-            self._annotations.append(Annotation(text=text, options=kwargs))
-        except Exception as e:
-            raise PlottingError(f"Failed to add annotation: {str(e)}") from e
+        artist = Annotation(text=text, xy=xy, label=label, styles=kwargs)
+        self.add_artist(artist, name=name or label)
 
     def add_text(
         self,
@@ -586,27 +582,16 @@ class AbstractPlot(AbstractObject):
         dy: float = 0.01,
         transform_x: TransformType = "axis",
         transform_y: TransformType = "axis",
-        **styles: Any
+        label: Optional[str] = None,
+        name: Optional[str] = None,        
+        **kwargs
     ) -> None:
-        if not isinstance(text, str):
-            raise ValueError("Text must be a string")
-        if not text:
-            raise ValueError("Text cannot be empty")
-        try:
-            styles = mp.concatenate(
-                (self.styles["text"], styles),
-                copy=True
-            )
-            self._texts.append(Text(
-                text=text,
-                x=x, y=y,
-                dy=dy,
-                transform_x=transform_x,
-                transform_y=transform_y,
-                styles=styles))
-        except Exception as e:
-            raise PlottingError(f"Failed to add text: {str(e)}") from e
-            
+        artist = Text(text=text, x=x, y=y, dy=dy,
+                      transform_x=transform_x,
+                      transform_y=transform_y,
+                      label=label, styles=kwargs)
+        self.add_artist(artist, name=name or label)
+        
     def set_color_cycle(self, color_cycle: Optional[ColormapType] = None) -> None:
         """
         Set the color cycle for the plot.
@@ -1141,6 +1126,9 @@ class AbstractPlot(AbstractObject):
         xmax: Optional[float] = None,
         ymin: Optional[float] = None,
         ymax: Optional[float] = None,
+        xpadlo: Optional[float] = None,
+        xpadhi: Optional[float] = None,
+        xpad: Optional[float] = None,
         ypadlo: Optional[float] = None,
         ypadhi: Optional[float] = None,
         ypad: Optional[float] = None,
@@ -1160,6 +1148,12 @@ class AbstractPlot(AbstractObject):
             Minimum y-value
         ymax : Optional[float], default None
             Maximum y-value
+        xpadlo : Optional[float], default None
+            Lower x-padding fraction
+        xpadhi : Optional[float], default None
+            Upper x-padding fraction
+        xpad : Optional[float], default None
+            Symmetric x-padding fraction
         ypadlo : Optional[float], default None
             Lower y-padding fraction
         ypadhi : Optional[float], default None
@@ -1174,6 +1168,9 @@ class AbstractPlot(AbstractObject):
                 xmax=xmax,
                 ymin=ymin,
                 ymax=ymax,
+                xpadlo=xpadlo,
+                xpadhi=xpadhi,
+                xpad=xpad,
                 ypadlo=ypadlo,
                 ypadhi=ypadhi,
                 ypad=ypad,
@@ -1253,25 +1250,21 @@ class AbstractPlot(AbstractObject):
         self._color_index = 0
         self.reset_legend_data()
 
-    def reset_texts(self) -> None:
-        self._texts.clear()
-
-    def reset_vlines(self) -> None:
-        self._vlines.clear()
-        
-    def reset_annotations(self) -> None:
-        self._annotations.clear()
-
-    def reset_points(self) -> None:
-        self._points.clear()
+    def reset_artists(self) -> None:
+        self._artists.clear()
 
     def reset(self) -> None:
         """Reset all plot data."""
         self.reset_metadata()
-        self.reset_points()
-        self.reset_vlines()
-        self._annotations.clear()
-        self.reset_texts()
+        self.reset_artists()
+
+    def draw_artists(self, ax) -> None:
+        handles = {}
+        for name, artist in self._artists.items():
+            handle = artist.draw(ax, self.styles)
+            if not name.startswith('_'):
+                handles[name] = handle
+        self.update_legend_handles(handles)
 
     def finalize(self, ax: Axes) -> None:
         """
@@ -1282,10 +1275,7 @@ class AbstractPlot(AbstractObject):
         ax : Axes
             The axes to finalize
         """
-        self.draw_points(ax)
-        self.draw_vlines(ax)
-        self.draw_annotations(ax)
-        self.draw_texts(ax)
+        self.draw_artists(ax)
         
     def stretch_axis(
         self,
@@ -1337,3 +1327,34 @@ class AbstractPlot(AbstractObject):
     def close_all_figures() -> None:
         """Close all open matplotlib figures."""
         plt.close("all")
+
+
+    def draw(
+        self,
+        xlabel:Optional[str]=None,
+        ylabel:Optional[str]=None,
+        xmin: Optional[float] = None,
+        xmax: Optional[float] = None,
+        ymin: Optional[float] = None,
+        ymax: Optional[float] = None,
+        xpad:Optional[float]=None,
+        ypad:Optional[float]=None,
+        logx:bool=False,
+        logy:bool=False,
+        legend_order:Optional[List[str]]=None,
+    ):
+        self.reset_metadata()
+        ax = self.draw_frame(logx=logx, logy=logy)
+
+        self.draw_artists(ax)
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
+        self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, xpad=xpad, ypad=ypad)
+        
+        if legend_order is None:
+            self.legend_order = list(self.handles)
+        else:
+            self.legend_order = list(legend_order)
+            
+        self.draw_legend(ax)
+        
+        return ax

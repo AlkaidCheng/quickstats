@@ -443,10 +443,16 @@ def _format_y_axis(
         "right": tick_bothsides,
         "direction": direction,
     }
+
+    y_axis_styles = mp.concat((y_axis_styles,), copy=True)
+    major_length = y_axis_styles.pop('major_length', major_length)
+    minor_length = y_axis_styles.pop('minor_length', minor_length)
+    major_width = y_axis_styles.pop('major_width', major_width)
+    minor_width = y_axis_styles.pop('minor_width', minor_width)
     
     if y_axis_styles:
         y_styles.update(y_axis_styles)
-    
+
     ax.tick_params(
         axis="y",
         which="major",
@@ -1418,97 +1424,150 @@ def isolate_contour_styles(
         list_styles.append(level_styles)
     
     return list_styles
-
-
+    
 def get_axis_limits(
     ax: Axes,
     xmin: Optional[float] = None,
     xmax: Optional[float] = None,
     ymin: Optional[float] = None,
     ymax: Optional[float] = None,
+    xpadlo: Optional[float] = None,
+    xpadhi: Optional[float] = None,
+    xpad: Optional[Union[float, Tuple[float, float], List[float]]] = None,
     ypadlo: Optional[float] = None,
     ypadhi: Optional[float] = None,
-    ypad: Optional[float] = None,
+    ypad: Optional[Union[float, Tuple[float, float], List[float]]] = None,
 ) -> Tuple[List[float], List[float]]:
     """
     Calculate new axis limits with optional padding.
-    
+
     Parameters
     ----------
     ax : matplotlib.axes.Axes
-        The axes to calculate limits for
+        The axes to calculate limits for.
     xmin, xmax : Optional[float]
-        X-axis limits
+        X-axis limits.
     ymin, ymax : Optional[float]
-        Y-axis limits
+        Y-axis limits.
+    xpadlo : Optional[float]
+        Lower x-padding fraction.
+    xpadhi : Optional[float]
+        Upper x-padding fraction.
+    xpad : Optional[float or sequence of two floats]
+        Symmetric x-padding fraction (if scalar) or a two-element sequence
+        representing (lower, upper) x-padding. In the latter case, xpadlo and
+        xpadhi must be None.
     ypadlo : Optional[float]
-        Lower y-padding fraction
+        Lower y-padding fraction.
     ypadhi : Optional[float]
-        Upper y-padding fraction
-    ypad : Optional[float]
-        Symmetric y-padding fraction
-        
+        Upper y-padding fraction.
+    ypad : Optional[float or sequence of two floats]
+        Symmetric y-padding fraction (if scalar) or a two-element sequence
+        representing (lower, upper) y-padding. In the latter case, ypadlo and
+        ypadhi must be None.
+
     Returns
     -------
     Tuple[List[float], List[float]]
-        New x and y limits
-        
+        New x and y limits.
+
     Raises
     ------
     ValueError
-        If invalid padding values are provided
+        If invalid padding values are provided.
     """
+    # Start with current limits
     xlim = list(ax.get_xlim())
     ylim = list(ax.get_ylim())
-    
-    # Update x-limits
-    if xmin is not None:
-        xlim[0] = xmin
-    if xmax is not None:
-        xlim[1] = xmax
-    
-    # Check conflicting padding values
-    if ypad is not None and ypadhi is not None:
-        raise ValueError("Cannot set both 'ypad' and 'ypadhi'")
-    
-    # Use ypad for upper padding if set
+
+    # ----- Process x-axis padding -----
+    if xpad is not None:
+        if isinstance(xpad, (list, tuple)):
+            if len(xpad) != 2:
+                raise ValueError("'xpad' must be a scalar or a sequence of length 2.")
+            if xpadlo is not None or xpadhi is not None:
+                raise ValueError("When 'xpad' is given as a sequence, 'xpadlo' and 'xpadhi' must be None.")
+            xpadlo, xpadhi = xpad[0], xpad[1]
+        else:
+            if xpadhi is not None:
+                raise ValueError("Cannot set both 'xpad' and 'xpadhi'.")
+            xpadhi = xpad
+
+    if xpadlo is not None or xpadhi is not None:
+        xpad_lo = xpadlo or 0
+        xpad_hi = xpadhi or 0
+
+        if not (0 <= xpad_lo <= 1):
+            raise ValueError("'xpadlo' must be between 0 and 1")
+        if not (0 <= xpad_hi <= 1):
+            raise ValueError("'xpadhi' must be between 0 and 1")
+
+        # Handle logarithmic scale for x-axis
+        if ax.get_xaxis().get_scale() == "log":
+            if xlim[0] <= 0:
+                raise ValueError("X minimum must be positive in log scale")
+            new_xmin = xlim[1] / (xlim[1] / xlim[0]) ** (1 + xpad_lo)
+            new_xmax = xlim[0] * (xlim[1] / xlim[0]) ** (1 + xpad_hi)
+        else:
+            # Linear scale: compute the range and then add padding.
+            x_range = xlim[1] - xlim[0]
+            new_xmin = xlim[0] - x_range * xpad_lo / (1 - xpad_lo - xpad_hi)
+            new_xmax = xlim[1] + x_range * xpad_hi / (1 - xpad_lo - xpad_hi)
+
+        # Apply the computed padding if nonzero.
+        if xpad_lo:
+            xlim[0] = new_xmin
+        if xpad_hi:
+            xlim[1] = new_xmax
+
+    # ----- Process y-axis padding -----
     if ypad is not None:
-        ypadhi = ypad
-    
-    # Calculate padding
-    if ypadhi is not None or ypadlo is not None:
+        if isinstance(ypad, (list, tuple)):
+            if len(ypad) != 2:
+                raise ValueError("'ypad' must be a scalar or a sequence of length 2.")
+            if ypadlo is not None or ypadhi is not None:
+                raise ValueError("When 'ypad' is given as a sequence, 'ypadlo' and 'ypadhi' must be None.")
+            ypadlo, ypadhi = ypad[0], ypad[1]
+        else:
+            if ypadhi is not None:
+                raise ValueError("Cannot set both 'ypad' and 'ypadhi'.")
+            ypadhi = ypad
+
+    if ypadlo is not None or ypadhi is not None:
         ypad_lo = ypadlo or 0
         ypad_hi = ypadhi or 0
-        
+
         if not (0 <= ypad_lo <= 1):
             raise ValueError("'ypadlo' must be between 0 and 1")
         if not (0 <= ypad_hi <= 1):
             raise ValueError("'ypadhi' must be between 0 and 1")
-        
-        # Handle logarithmic scale
+
+        # Handle logarithmic scale for y-axis
         if ax.get_yaxis().get_scale() == "log":
             if ylim[0] <= 0:
                 raise ValueError("Y minimum must be positive in log scale")
             new_ymin = ylim[1] / (ylim[1] / ylim[0]) ** (1 + ypad_lo)
             new_ymax = ylim[0] * (ylim[1] / ylim[0]) ** (1 + ypad_hi)
         else:
-            # Linear scale
             y_range = ylim[1] - ylim[0]
             new_ymin = ylim[0] - y_range * ypad_lo / (1 - ypad_lo - ypad_hi)
             new_ymax = ylim[1] + y_range * ypad_hi / (1 - ypad_lo - ypad_hi)
-        
-        # Apply padding
+
         if ypad_lo:
             ylim[0] = new_ymin
         if ypad_hi:
             ylim[1] = new_ymax
-    
-    # Override with explicit limits
+
+    # Finally, if explicit limits were provided, override the padded values.
+    if xmin is not None:
+        xlim[0] = xmin
+    if xmax is not None:
+        xlim[1] = xmax
     if ymin is not None:
         ylim[0] = ymin
     if ymax is not None:
         ylim[1] = ymax
-    
+
     return xlim, ylim
 
 def contour_to_shapes(

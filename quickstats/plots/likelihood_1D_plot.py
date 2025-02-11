@@ -24,7 +24,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         'plot': {
             'marker': 'none'
         },
-        'annotation': {
+        'annotate': {
             'fontsize': 20
         },
         'text': {
@@ -146,7 +146,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
             styles = mp.concat((styles, domain_styles))
 
         ax.annotate(styles['main_text'], styles['loc'],
-                   xycoords='axes fraction', **self.styles['annotation'])
+                   xycoords='axes fraction', **self.styles['annotate'])
         
         for i, (key, spec) in enumerate(level_specs.items()):
             intervals = self.intervals.get(key)
@@ -162,7 +162,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
             
             y_pos = styles['loc'][1] - (i + 1) * styles['dy']
             ax.annotate(text, (styles['loc'][0], y_pos),
-                       xycoords='axes fraction', **self.styles['annotation'])
+                       xycoords='axes fraction', **self.styles['annotate'])
 
     @staticmethod
     def _format_intervals(intervals: List[Tuple[float, float]], dp: int) -> str:

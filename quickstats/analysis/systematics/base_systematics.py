@@ -207,7 +207,6 @@ class BaseSystematics(ConfigurableObject):
                     toy_weights_nom[category] = self.get_nom_toy_weights(cat_df_nom[category], n_toys)
                     
             for syst_theme in syst_themes:
-                t3 = time.time()
                 syst_names_by_theme = self.get_syst_names_from_theme(syst_theme)
                 syst_names_by_theme = np.intersect1d(syst_names_by_theme, syst_names)
                 self.stdout.info(f"Sample: {sample}\tSystematic Theme: {syst_theme}", bare=True)

@@ -1073,40 +1073,46 @@ def dataset_is_binned(
     True
     """
     try:
-        ghost_threshold = ghost_threshold or CONFIG.ghost_threshold
+
+        # more data than number of bins
+        if len(x) > nbins:
+            return False
+            
         bin_precision = bin_precision or CONFIG.bin_precision
         
         bin_centers = get_bin_centers_from_range(
             xlow, xhigh, nbins, bin_precision
         )
         x = np.around(x, bin_precision)
-
-        if len(x) > len(bin_centers):
-            return False
             
         # Check for matching bins
-        if len(x) == len(bin_centers) and np.allclose(
+        if (len(x) == nbins) and np.allclose(
             bin_centers, x, rtol=CONFIG.rtol, atol=CONFIG.atol
         ):
             return True
 
         # Check for unit weights
-        if np.allclose(y, 1.0):
+        if np.allclose(
+            y, 1.0, rtol=CONFIG.rtol, atol=CONFIG.atol
+        ):
             return False
 
+         # Check for subset relationship
+        if array_issubset(bin_centers, x):
+            return True
+
+        """
         # Check for ghost bins
+        ghost_threshold = ghost_threshold or CONFIG.ghost_threshold
         y_no_ghost = y[y > ghost_threshold]
         # First check if all events have unit weight (i.e. unbinned data)
         # Second check if all events have the same scaled weight (in case of lumi scaling)
         if (np.allclose(y_no_ghost, 1.0) or 
             np.allclose(y_no_ghost, y_no_ghost[0])):
             return False
+        """
 
-        # Check for subset relationship
-        if len(x) == len(bin_centers) or array_issubset(bin_centers, x):
-            return True
-
-        raise HistogramError("Invalid binning detected")
+        return False
 
     except Exception as e:
         if isinstance(e, HistogramError):

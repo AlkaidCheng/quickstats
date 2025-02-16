@@ -352,8 +352,7 @@ class XMLWSCombiner(XMLWSBase):
                     sigma_check = True
                 server_value = server.getVal()
             if (not sigma_check) and (glob_value != 1.):
-                # raise RuntimeError(f"sigma of constraint pdf \"{pdf_name}\" in the workspace \"{ws_filename}\" is not unity")
-                print(f"sigma of constraint pdf \"{pdf_name}\" in the workspace \"{ws_filename}\" is not unity: {server_value}")
+                self.stdout.warning(f"sigma of constraint pdf \"{pdf_name}\" in the workspace \"{ws_filename}\" is not unity: {server_value}")
         for var_name in renamed_vars:
             if not model.workspace.var(var_name):
                 msg = missing_obj_msg.format(obj_type="variable", obj_name=var_name)

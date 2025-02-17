@@ -19,7 +19,8 @@ from quickstats import (
 from quickstats.core import mappings as mp
 from quickstats.concepts import Histogram1D
 from quickstats.maths.numerics import pretty_value, get_bins_given_edges, array_issubset, get_rmin_rmax
-from quickstats.maths.statistics import bin_center_to_bin_edge
+from quickstats.maths.histograms import bin_center_to_bin_edge
+from quickstats.maths.histograms import CONFIG as histogram_config
 from quickstats.parsers import RooParamSetupParser
 from quickstats.utils.root_utils import load_macro, close_read_cache
 from quickstats.utils.common_utils import str_list_filter, combine_dict, filter_by_wildcards, in_notebook
@@ -1623,7 +1624,9 @@ class ExtendedModel(AbstractObject):
                                                                    nbins=nbins,
                                                                    nbins_pdf=nbins_pdf,
                                                                    bin_range=bin_range,
+                                                                   remove_ghost=remove_ghost,
                                                                    merge=merge)
+        ghost_weight = None if remove_ghost else histogram_config.ghost_weight
         pdf_targets = []
         if current_distribution:
             pdf_targets.append('current')
@@ -1637,8 +1640,11 @@ class ExtendedModel(AbstractObject):
             for key, distribution in distributions.items():
                 bin_edges = bin_center_to_bin_edge(distribution['x'])
                 bin_content = distribution['y']
-                histogram = Histogram1D(bin_content=bin_content,
-                                        bin_edges=bin_edges)
+                histogram = Histogram1D(
+                    bin_content=bin_content,
+                    bin_edges=bin_edges,
+                    ghost_weight=ghost_weight
+                )
                 histograms[key] = histogram
             for target in pdf_targets:
                 binned_target = f'{target}_binned'
@@ -1694,7 +1700,8 @@ class ExtendedModel(AbstractObject):
             pdf = PdfPages(save_as)
         else:
             pdf = None
-        
+
+        plotters = {}
         for i, (category, histograms) in enumerate(collected_histograms.items()):
             if not histograms:
                 continue
@@ -1743,9 +1750,13 @@ class ExtendedModel(AbstractObject):
             if in_notebook():
                 import matplotlib.pyplot as plt
                 plt.show()
-                
+
+            plotters[category] = plotter
+            
         if pdf is not None:
             pdf.close()
+
+        return plotters
     
     def _load_floating_auxiliary_variables(self):
         aux_vars = self.get_variables(WSArgument.AUXILIARY)

@@ -15,6 +15,7 @@ import numpy as np
 
 from quickstats import DescriptiveEnum
 from quickstats.core.typing import ArrayLike
+from quickstats.maths.numerics import all_integers
 from .numerics import array_issubset, safe_div
 from .statistics import poisson_interval
 
@@ -44,6 +45,7 @@ class HistogramConfig:
     """Configuration for histogram operations."""
     bin_precision: int = 8
     ghost_threshold: float = 1e-8
+    ghost_weight : float = 1e-9
     rtol: float = 1e-5
     atol: float = 1e-8
 
@@ -1119,6 +1121,91 @@ def dataset_is_binned(
             raise
         raise HistogramError(f"Failed to validate binning: {str(e)}") from e
 
+def is_poisson_data(y: np.ndarray, ghost_threshold: Optional[float] = None) -> bool:
+    """
+    Determine whether the input histogram data is consistent with Poisson statistics.
+
+    By default, this function returns True if all elements in `y` are integer-valued 
+    (within a tolerance) and the array is not entirely zero. Optionally, if a 
+    ghost_threshold is provided, then even if the data are not exactly integers, 
+    they will be considered Poisson-like if all entries are less than or equal to 
+    the ghost_threshold.
+
+    Parameters
+    ----------
+    y : np.ndarray
+        Array of histogram bin contents.
+    ghost_threshold : Optional[float], default None
+        A threshold value below which all bin counts are considered to be ghost values.
+        If provided and all entries in `y` are less than or equal to this threshold,
+        the data is treated as Poisson-like.
+
+    Returns
+    -------
+    bool
+        True if the data is considered to be Poisson-distributed, False otherwise.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> # Example 1: Data with integer values is considered Poisson-like.
+    >>> is_poisson_data(np.array([1, 2, 3]))
+    True
+    >>> # Example 2: Data with small float values below the ghost threshold is considered Poisson-like.
+    >>> is_poisson_data(np.array([0.001, 0.002, 0.003]), ghost_threshold=0.01)
+    True
+    >>> # Example 3: Data with float values above the ghost threshold is not considered Poisson-like.
+    >>> is_poisson_data(np.array([1.1, 2.2, 3.3]), ghost_threshold=0.01)
+    False
+    """
+    if ghost_threshold is not None and np.all(y <= ghost_threshold):
+        return True
+    return all_integers(y) and not np.all(y == 0)
+
+
+def deduce_error_mode(y: np.ndarray, ghost_threshold: Optional[float] = None) -> BinErrorMode:
+    """
+    Deduce the appropriate error mode for histogram data.
+
+    This function inspects the data to determine whether to use Poisson-based errors or
+    errors based on the sum of squared weights (SUMW2). Data is considered Poisson-like
+    if it is integer-valued (within tolerance) or if all entries are below or equal to a provided
+    ghost threshold. In these cases, the function returns BinErrorMode.POISSON; otherwise,
+    it returns BinErrorMode.SUMW2.
+
+    Parameters
+    ----------
+    y : np.ndarray
+        Array of histogram bin contents.
+    ghost_threshold : Optional[float], default None
+        A threshold value below which all bin entries are considered ghost counts.
+        If provided and all values in `y` are ≤ ghost_threshold, the data is treated as Poisson-like.
+
+    Returns
+    -------
+    BinErrorMode
+        BinErrorMode.POISSON if the data is considered Poisson-like;
+        otherwise, BinErrorMode.SUMW2.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from your_module import deduce_error_mode, BinErrorMode
+    >>> # Data with integer counts is Poisson-like:
+    >>> deduce_error_mode(np.array([1, 2, 3]))
+    BinErrorMode.POISSON
+    >>> # Data with small values below the ghost threshold is treated as Poisson-like:
+    >>> deduce_error_mode(np.array([0.001, 0.002, 0.003]), ghost_threshold=0.01)
+    BinErrorMode.POISSON
+    >>> # Data with values above the ghost threshold is not considered Poisson-like:
+    >>> deduce_error_mode(np.array([1.1, 2.2, 3.3]), ghost_threshold=0.01)
+    BinErrorMode.SUMW2
+    """
+    if is_poisson_data(y, ghost_threshold=ghost_threshold):
+        return BinErrorMode.POISSON
+    else:
+        return BinErrorMode.SUMW2
+
 def fill_missing_bins(
     x: np.ndarray,
     y: np.ndarray,
@@ -1181,10 +1268,115 @@ def fill_missing_bins(
             f"Failed to fill missing bins: {str(e)}"
         ) from e
 
+
+def remove_ghost(y: np.ndarray, ghost_threshold: Optional[float] = None) -> np.ndarray:
+    """
+    Remove ghost bins from histogram data.
+
+    Ghost bins are defined as bins whose content is less than or equal to a specified threshold.
+    This function returns a new array where such bins are set to zero.
+
+    Parameters
+    ----------
+    y : np.ndarray
+        Array of histogram bin contents.
+    ghost_threshold : Optional[float], default None
+        Threshold value below which a bin is considered a ghost bin.
+        If None, the value from CONFIG.ghost_threshold is used.
+
+    Returns
+    -------
+    np.ndarray
+        A new array with ghost bins removed (set to 0).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from your_module import CONFIG  # Replace with your actual module name
+    >>> y = np.array([1e-9, 0.5, 1e-10, 2.0])
+    >>> # Assuming CONFIG.ghost_threshold is 1e-8, the first and third bins are ghosts.
+    >>> remove_ghost(y)
+    array([0. , 0.5, 0. , 2. ])
+    """
+    ghost_threshold = ghost_threshold if ghost_threshold is not None else CONFIG.ghost_threshold
+    return np.where(y <= ghost_threshold, 0, y)
+
+
+def apply_ghost(y: np.ndarray, ghost_weight: Optional[float] = None) -> np.ndarray:
+    """
+    Apply ghost weights to histogram data.
+
+    This function replaces zero-valued bins in the input array with a small ghost weight.
+    This is useful for avoiding issues when subsequent operations (e.g. logarithms or ratios)
+    require non-zero bin values.
+
+    Parameters
+    ----------
+    y : np.ndarray
+        Array of histogram bin contents.
+    ghost_weight : Optional[float], default None
+        The value to assign to bins with zero content.
+        If None, the value from CONFIG.ghost_weight is used.
+
+    Returns
+    -------
+    np.ndarray
+        A new array with zero entries replaced by ghost_weight.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from your_module import CONFIG  # Replace with your actual module name
+    >>> y = np.array([0, 0.5, 0, 2.0])
+    >>> # Assuming CONFIG.ghost_weight is 1e-9, zeros will be replaced by 1e-9.
+    >>> apply_ghost(y)
+    array([1.e-09, 0.5, 1.e-09, 2.0])
+    """
+    ghost_weight = ghost_weight if ghost_weight is not None else CONFIG.ghost_weight
+    return np.where(y == 0, ghost_weight, y)
+
+def has_ghost(y: np.ndarray, ghost_threshold: Optional[float] = None) -> bool:
+    """
+    Check whether histogram data contains any ghost bins.
+
+    A ghost bin is defined as a bin with a positive content that is less than or equal to a
+    specified ghost threshold. This function returns True if any bin satisfies this condition,
+    indicating the presence of ghost bins.
+
+    Parameters
+    ----------
+    y : np.ndarray
+        Array of histogram bin contents.
+    ghost_threshold : Optional[float], default None
+        The threshold below which a positive bin content is considered a ghost.
+        If None, the value from CONFIG.ghost_threshold is used.
+
+    Returns
+    -------
+    bool
+        True if there is at least one bin with 0 < content <= ghost_threshold, False otherwise.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from your_module import CONFIG  # Replace with your actual module name
+    >>> # Example: y contains a ghost bin if its value is positive but very small.
+    >>> y = np.array([0, 1e-9, 0.5, 0, 2.0])
+    >>> # Assuming CONFIG.ghost_threshold is 1e-8, the second bin is a ghost.
+    >>> has_ghost(y)
+    True
+    >>> y = np.array([0, 0, 0.5, 0, 2.0])
+    >>> has_ghost(y)
+    False
+    """
+    ghost_threshold = ghost_threshold if ghost_threshold is not None else CONFIG.ghost_threshold
+    return np.any((y > 0) & (y <= ghost_threshold))
+
 def rebin_dataset(
     x: np.ndarray,
     y: np.ndarray,
-    nbins: int
+    nbins: int,
+    detect_ghost: bool = True,
 ) -> Tuple[np.ndarray, np.ndarray]:
     """
     Rebin histogram data to new bin count.

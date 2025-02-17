@@ -146,11 +146,12 @@ class GeneralEnum(Enum):
     @classmethod
     def parse(
         cls: Type[T], 
-        value: Optional[EnumValue] = None
+        value: Optional[EnumValue] = None,
+        silent: bool = False
     ) -> Optional[T]:
         """
         Parse a value into the corresponding enum member.
-        
+    
         Parameters
         ----------
         value : Optional[Union[int, str, GeneralEnum]]
@@ -159,16 +160,18 @@ class GeneralEnum(Enum):
             - Integer (matched against enum values)
             - String (matched against member names or aliases)
             - Enum instance (returned if matching type)
+        silent : bool, optional
+            If True, return None instead of raising an error when parsing fails.
             
         Returns
         -------
         Optional[T]
-            Corresponding enum member or None if input is None
+            Corresponding enum member or None if input is None or parsing fails (if silent=True).
             
         Raises
         ------
         ValueError
-            If value cannot be parsed to a valid enum member
+            If value cannot be parsed to a valid enum member and silent=False.
             
         Examples
         --------
@@ -179,33 +182,41 @@ class GeneralEnum(Enum):
         <Color.RED: 1>
         >>> Color.parse(2)
         <Color.BLUE: 2>
+        >>> Color.parse("invalid", silent=True)  # Returns None instead of raising an error
+        None
         """
         if value is None:
             return None
-            
+    
         if isinstance(value, cls):
             return value
-
+    
         if isinstance(value, Enum):
-            cls.on_parse_exception(str(value))
-            
+            if not silent:
+                cls.on_parse_exception(str(value))
+            return None
+    
         if isinstance(value, str):
             value_lower = value.strip().lower()
             members_map = cls.get_members_map()
             if value_lower in members_map:
                 return members_map[value_lower]
-                
+    
             aliases_map = cls.get_aliases_map()
             if value_lower in aliases_map:
-                return cls.parse(aliases_map[value_lower])
-                
-            cls.on_parse_exception(value)
-            
+                return cls.parse(aliases_map[value_lower], silent=silent)
+    
+            if not silent:
+                cls.on_parse_exception(value)
+            return None
+    
         values_map = cls.get_values_map()
         if value in values_map:
             return values_map[value]
-            
-        cls.on_parse_exception(str(value))
+    
+        if not silent:
+            cls.on_parse_exception(str(value))
+        return None
 
     @classmethod
     def get_members(cls) -> List[str]:

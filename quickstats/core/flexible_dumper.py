@@ -99,6 +99,27 @@ class FlexibleDumper:
         self.config = DumperConfig(**config_kwargs)
         self.reset()
 
+    def configure(self, **kwargs) -> None:
+        """
+        Update the dumper configuration dynamically.
+
+        Parameters
+        ----------
+        **kwargs : dict
+            Configuration parameters to update. The keys should match
+            attributes of the DumperConfig class.
+
+        Raises
+        ------
+        ValueError
+            If an unknown configuration parameter is provided.
+        """
+        for key, value in kwargs.items():
+            if hasattr(self.config, key):
+                setattr(self.config, key, value)
+            else:
+                raise ValueError(f"Unknown configuration parameter: '{key}'")    
+
     def reset(self) -> None:
         """Reset the internal state of the dumper."""
         self._terminate: bool = False

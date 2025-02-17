@@ -32,7 +32,6 @@ from .typing import NOTSET
 T = TypeVar('T')
 F = TypeVar('F', bound=Callable[..., Any])
 
-
 class semistaticmethod(Generic[F]):
     """
     Descriptor for static methods that can access instance when called from instance.
@@ -329,61 +328,109 @@ def strongdataclass(
         
     return wrap(cls)
 
-
-
-def _reorder_fields_for_kw_only(cls: Type[Any]) -> Type[Any]:
+def _reorder_annotations(cls: Type[Any]) -> Type[Any]:
     """
-    Reorder the __dataclass_fields__ so that fields with no default (i.e. required)
-    appear before fields with a default value. This helps mimic Python 3.10's kw_only
-    behavior by moving fields that should be keyword-only to the end of the __init__
-    signature.
+    Reorder the class's annotations to ensure that required fields appear before optional fields.
+
+    This function rebuilds the class's __annotations__ attribute so that fields
+    without a default value (i.e. required fields) are ordered before fields with a
+    default value (i.e. optional fields). The method assumes that if a field name is
+    present in cls.__dict__, the field has a default value.
+
+    Args:
+        cls: The class whose annotations are to be reordered.
+
+    Returns:
+        The class with its __annotations__ attribute updated.
+
+    Note:
+        This approach does not correctly handle fields that use a default_factory
+        (via dataclasses.field).
     """
-    fields = cls.__dataclass_fields__
-
-    # A field is considered required if its default is MISSING and it has no default_factory.
-    def is_required(item):
-        field_obj = item[1]
-        return field_obj.default is MISSING and field_obj.default_factory is MISSING
-
-    # Sort so that required fields come first.
-    sorted_fields = sorted(fields.items(), key=lambda item: not is_required(item))
-    cls.__dataclass_fields__ = OrderedDict(sorted_fields)
+    anns = cls.__annotations__
+    required = OrderedDict()
+    optional = OrderedDict()
+    for name, typ in anns.items():
+        if name in cls.__dict__:
+            optional[name] = typ
+        else:
+            required[name] = typ
+    new_annotations = OrderedDict()
+    new_annotations.update(required)
+    new_annotations.update(optional)
+    cls.__annotations__ = new_annotations
     return cls
 
-def dataclass_ex(
-    _cls: T = None, *, kw_only: bool = False, **kwargs: Any
-) -> Callable[[T], T]:
+def enforce_all_kw_only(init_func: Callable) -> Callable:
     """
-    A decorator that wraps Python's built-in dataclass.
+    Wrap an __init__ function to enforce keyword-only parameters for all arguments after 'self'.
 
-    Parameters
-    ----------
-    kw_only : bool
-        If True, the generated __init__ will be arranged so that fields with defaults
-        (i.e. optional fields) come after the required fields. In Python 3.10 and later,
-        this is done via the built-in 'kw_only' parameter. For Python 3.7–3.9, the
-        field ordering is adjusted to emulate keyword-only fields.
-    **kwargs
-        Other keyword arguments passed to the built-in dataclass decorator.
+    This function modifies the signature of the provided __init__ function by converting every
+    parameter (except for the first, typically 'self') to be keyword-only. This simulates the behavior
+    of a signature that includes a bare '*' marker, ensuring that subsequent arguments must be passed
+    as keyword arguments.
 
-    Returns
-    -------
-    The decorated class.
+    Args:
+        init_func: The original __init__ function to wrap.
+
+    Returns:
+        A wrapped __init__ function with a modified signature enforcing keyword-only parameters.
+    """
+    sig = inspect.signature(init_func)
+    params = list(sig.parameters.values())
+    # Preserve the first parameter (typically 'self')
+    new_params = [params[0]]
+    # Convert every other parameter to KEYWORD_ONLY.
+    for param in params[1:]:
+        new_params.append(param.replace(kind=inspect.Parameter.KEYWORD_ONLY))
+    new_sig = sig.replace(parameters=new_params)
+
+    @wraps(init_func)
+    def wrapper(*args, **kwargs):
+        bound = new_sig.bind(*args, **kwargs)
+        return init_func(*bound.args, **bound.kwargs)
+    wrapper.__signature__ = new_sig
+    return wrapper
+
+def dataclass_ex(_cls: T = None, *, kw_only: bool = False, **kwargs: Any) -> Callable[[T], T]:
+    """
+    A dataclass decorator that extends Python's built‑in @dataclass with keyword-only parameter support.
+
+    `dataclass_ex` mimics Python 3.10's `kw_only` behavior for dataclasses on earlier Python versions.
+    On Python 3.10 and later, it simply passes the `kw_only` argument to the built‑in @dataclass.
+    On older versions, if `kw_only` is True, the decorator:
+      1. Reorders the class annotations so that required fields appear before optional ones.
+      2. Creates the dataclass normally.
+      3. Wraps the auto‑generated __init__ method so that all parameters (except `self`)
+         become keyword-only.
+
+    Args:
+        _cls: The class to decorate. This allows usage both as @dataclass_ex and @dataclass_ex().
+        kw_only: If True, enforces that all fields (except self) must be passed as keyword arguments.
+        **kwargs: Additional keyword arguments passed to the built‑in @dataclass decorator.
+
+    Returns:
+        The decorated class.
+
+    Examples:
+        >>> @dataclass_ex(kw_only=True)
+        ... class Point:
+        ...     x: float             # required field
+        ...     y: float = 0.0       # optional field with default
+        >>> # On Python 3.10+, this produces an __init__ equivalent to:
+        >>> #     def __init__(self, *, x, y=0.0): ...
+        >>> # On earlier versions, the __init__ is modified to enforce keyword-only parameters.
     """
     def wrap(cls: T) -> T:
-        # For Python 3.10 and later, pass kw_only to the built-in dataclass.
+        if kw_only and sys.version_info < (3, 10):
+            cls = _reorder_annotations(cls)
+        # On Python 3.10+, pass kw_only directly to dataclass.
         if sys.version_info >= (3, 10):
             new_cls = dataclass(cls, kw_only=kw_only, **kwargs)
         else:
-            # For Python 3.7–3.9, remove kw_only from kwargs (if present)
-            # and then adjust the field ordering if needed.
             new_cls = dataclass(cls, **kwargs)
-            if kw_only:
-                new_cls = _reorder_fields_for_kw_only(new_cls)
+        if kw_only and sys.version_info < (3, 10):
+            new_cls.__init__ = enforce_all_kw_only(new_cls.__init__)
         return new_cls
 
-    # Support both decorator-with-arguments and decorator-without-arguments usage.
-    if _cls is not None:
-        return wrap(_cls)
-    else:
-        return wrap
+    return wrap(_cls) if _cls is not None else wrap

@@ -368,7 +368,7 @@ class XMLWSModifier(XMLWSBase):
             obj = iter.Next()
     
     def create_modified_workspace(self, infile:Optional[str]=None, outfile:Optional[str]=None,
-                                  import_class_code:bool=True, recreate:bool=True):
+                                  import_class_code:bool=True, recreate:bool=True, float_all_nuis:bool=False):
         with timer() as t:
             self.sanity_check()
             # override path to the input workspace
@@ -435,7 +435,7 @@ class XMLWSModifier(XMLWSBase):
 
             # post processing pdfs, functions and variables
             self.post_process_workspace(ws_final)
-            mc_final = self.create_model_config(mc_orig, ws_final, actual_rename_map)
+            mc_final = self.create_model_config(mc_orig, ws_final, actual_rename_map, float_all_nuis)
 
             self.rename_objects(ws_final, mc_final)
 
@@ -632,7 +632,7 @@ class XMLWSModifier(XMLWSBase):
         return new_argset
  
     def create_model_config(self, old_mc:ROOT.RooStats.ModelConfig, new_ws:ROOT.RooWorkspace,
-                            rename_map:Optional[Dict]=None):
+                            rename_map:Optional[Dict]=None, float_all_nuis:bool=False):
         if rename_map is None:
             rename_map = {}
             
@@ -712,7 +712,12 @@ class XMLWSModifier(XMLWSBase):
                                     "the new workspace. It will be removed from the new ModelConfig.")
                 continue
             if nuis.isConstant() and nuis not in pois:
-                self.stdout.warning(f"The nuisace parameter {nuis_name} is initialized as a constant. Careful!")
+                if float_all_nuis:
+                    self.stdout.warning(f"The nuisace parameter {nuis_name} is initialized as a constant. "
+                                        "It will be floated in the new workspace.")
+                    nuis.setConstant(False)
+                else:
+                    self.stdout.warning(f"The nuisace parameter {nuis_name} is initialized as a constant. Careful!")
             nuisance_parameters.add(nuis)
                 
         # set global observables

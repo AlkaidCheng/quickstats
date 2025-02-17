@@ -109,12 +109,12 @@ class UpperLimit2DPlot(AbstractPlot):
     def __init__(self, data:pd.DataFrame,
                  additional_data:Optional[List[Dict]]=None,
                  theory_func:Callable=None,
-                 color_pallete:Optional[Dict]=None,
+                 color_map:Optional[Dict]=None,
                  labels:Optional[Dict]=None,
                  config:Optional[Dict]=None,
                  styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Union[Dict, str]]='default'):
-        super().__init__(color_pallete=color_pallete,
+        super().__init__(color_map=color_map,
                          config=config,
                          styles=styles,
                          analysis_label_options=analysis_label_options)

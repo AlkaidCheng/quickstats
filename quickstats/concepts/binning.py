@@ -296,3 +296,127 @@ class Binning:
 
     def is_well_defined(self) -> bool:
         return np.isfinite(self._bin_edges).all()
+
+    def overlapped_edges(self, other: Union[ArrayLike, Binning]) -> ArrayLike:
+        """
+        Find indices of overlapping bin edges between this Binning instance and another.
+    
+        Two bin edges are considered overlapping if the absolute difference between them
+        is less than a tolerance defined as:
+    
+            tolerance = max(1e-8 * corresponding_bin_width, 1e-16)
+            
+        Parameters
+        ----------
+        other : Union[ArrayLike, Binning]
+            Either a Binning instance or an array-like object representing bin edges. If an array
+            is provided, it will be converted to a Binning instance.
+    
+        Returns
+        -------
+        ArrayLike
+            A numpy array of indices corresponding to `self.bin_edges` that have an overlapping
+            edge in the `other` binning.
+    
+        Examples
+        --------
+        >>> # Example 1: Total overlap (identical bin edges)
+        >>> edges = np.linspace(0, 10, 11)
+        >>> binning1 = Binning(edges)
+        >>> binning2 = Binning(edges)
+        >>> print(binning1.overlapped_edges(binning2))
+        [ 0  1  2  3  4  5  6  7  8  9 10]
+        >>>
+        >>> # Example 2: Partial overlap
+        >>> # binning1 covers [0, 10], binning3 covers [5, 15]. Only the edges in [5, 10] overlap.
+        >>> edges1 = np.linspace(0, 10, 11)
+        >>> edges3 = np.linspace(5, 15, 11)
+        >>> binning1 = Binning(edges1)
+        >>> binning3 = Binning(edges3)
+        >>> print(binning1.overlapped_edges(binning3))
+        [5 6 7 8 9 10]
+        >>>
+        >>> # Example 3: No overlap
+        >>> # binning1 covers [0, 10] and binning4 covers [20, 30]; no edges overlap.
+        >>> edges4 = np.linspace(20, 30, 11)
+        >>> binning4 = Binning(edges4)
+        >>> print(binning1.overlapped_edges(binning4))
+        []
+        """
+        if not isinstance(other, Binning):
+            other = Binning(bins=other)
+    
+        edges_self = self.bin_edges
+        edges_other = other.bin_edges
+        centers_other = other.bin_centers
+        widths_other = other.bin_widths
+        nbins_self = self.nbins
+        nbins_other = other.nbins
+        last_width = widths_other[-1]
+        bin_start = 0
+        overlapped_indices = []
+    
+        for i in range(nbins_self + 1):
+            for j in range(bin_start, nbins_other + 1):
+                if j < nbins_other and centers_other[j] < edges_self[i]:
+                    bin_start += 1
+                    continue
+                width = widths_other[j] if j < nbins_other else last_width
+                tol = max(1e-8 * width, 1e-16)
+                if abs(edges_self[i] - edges_other[j]) < tol:
+                    overlapped_indices.append(i)
+                break
+    
+        return np.array(overlapped_indices)
+
+    def is_compatible(self, other: Union[ArrayLike, Binning]) -> bool:
+        """
+        Determine if the current binning is a subset of another binning.
+    
+        This method checks one-sided compatibility by verifying that every bin edge in the current
+        Binning instance (`self`) is present (within numerical tolerance) in the other binning. This
+        ensures that the histogram defined by `self` can be directly mapped (or rebinned) into the other
+        histogram without redefining or interpolating bin edges.
+    
+        Parameters
+        ----------
+        other : Union[ArrayLike, Binning]
+            A Binning instance or an array-like collection of bin edges. If an array-like is provided,
+            it will be converted into a Binning instance.
+    
+        Returns
+        -------
+        bool
+            True if all of `self`'s bin edges are found in the other binning, indicating that the current
+            binning is a subset of the other. Otherwise, returns False.
+    
+        Examples
+        --------
+        >>> # Example 1: Identical binnings are compatible.
+        >>> edges = np.linspace(0, 10, 11)
+        >>> binning1 = Binning(edges)
+        >>> binning2 = Binning(edges)
+        >>> binning1.is_compatible(binning2)
+        True
+        >>>
+        >>> # Example 2: Coarser binning is compatible with a finer binning.
+        >>> # Here, binning_coarse has fewer edges, and all of them are contained in binning_fine.
+        >>> edges_fine = np.linspace(0, 10, 11)
+        >>> edges_coarse = np.linspace(0, 10, 6)
+        >>> binning_fine = Binning(edges_fine)
+        >>> binning_coarse = Binning(edges_coarse)
+        >>> binning_coarse.is_compatible(binning_fine)
+        True
+        >>>
+        >>> # Example 3: Incompatible binnings.
+        >>> # In this case, not all bin edges in binning1 are found in binning_diff.
+        >>> edges_diff = np.linspace(1, 11, 11)
+        >>> binning_diff = Binning(edges_diff)
+        >>> binning1.is_compatible(binning_diff)
+        False
+        """
+        if not isinstance(other, Binning):
+            other = Binning(bins=other)
+    
+        overlapped = self.overlapped_edges(other)
+        return len(overlapped) == len(self.bin_edges)

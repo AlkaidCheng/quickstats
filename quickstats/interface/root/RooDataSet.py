@@ -5,6 +5,7 @@ import numpy as np
 
 from quickstats import semistaticmethod, AbstractObject, root_version, cached_import
 from quickstats.core.typing import ArrayLike
+from quickstats.concepts import Histogram1D
 from quickstats.utils.string_utils import split_str
 from quickstats.utils.data_blinder import (
     DataBlinder,
@@ -12,12 +13,13 @@ from quickstats.utils.data_blinder import (
     DataBlindConditionType
 )
 from quickstats.interface.cppyy.vectorize import as_np_array
-from quickstats.maths.statistics import (
+from quickstats.maths.histograms import (
     dataset_is_binned,
     fill_missing_bins,
     rebin_dataset,
     bin_edge_to_bin_center,
-    poisson_interval
+    poisson_interval,
+    CONFIG
 )
 from .roofit_extension import (
     deduce_category_index_map,
@@ -34,25 +36,20 @@ def _get_weight_var(dataset):
 
 class RooDataSet(AbstractObject):
 
-    GHOST_THRESHOLD : float = 1e-8
-    GHOST_WEIGHT : float = 1e-9
     DEFAULT_WEIGHT_NAME : str = "weight"
     DEFAULT_DATASET_NAME : str = "dataset"
     
-    def __init__(self, dataset:"ROOT.RooDataSet",
-                 remove_ghost:bool=False,
-                 ghost_threshold:Optional[float]=None,
-                 ghost_weight:Optional[float]=None,
-                 verbosity:Optional[Union[int, str]]="INFO"):
+    def __init__(
+        self,
+        dataset:"ROOT.RooDataSet",
+        remove_ghost:bool=False,
+        ghost_threshold:Optional[float]=None,
+        ghost_weight:Optional[float]=None,
+        verbosity:Optional[Union[int, str]]="INFO"
+    ):
         super().__init__(verbosity=verbosity)
-        if ghost_threshold is None:
-            self.ghost_threshold = self.GHOST_THRESHOLD
-        else:
-            self.ghost_threshold = ghost_threshold
-        if ghost_weight is None:
-            self.ghost_weight = self.GHOST_WEIGHT
-        else:
-            self.ghost_weight = ghost_weight            
+        self.ghost_threshold = ghost_threshold or CONFIG.ghost_threshold
+        self.ghost_weight = ghost_weight or CONFIG.ghost_weight
         self.bin_precision = 8
         self.error_mode = 'poisson'
         self.parse(dataset, remove_ghost=remove_ghost)
@@ -145,7 +142,7 @@ class RooDataSet(AbstractObject):
             data['category_label'] = label_values
             
         if remove_ghost and (weight_col is not None):
-            mask = data[weight_col] > self.GHOST_THRESHOLD
+            mask = data[weight_col] > CONFIG.ghost_threshold
             for key in data:
                 data[key] = data[key][mask]
             
@@ -223,7 +220,7 @@ class RooDataSet(AbstractObject):
                     assert np.allclose(binning.bin_edges, bin_edges)
                     zero_indices = (hist == 0.)
                     bin_centers = binning.bin_centers[zero_indices]
-                    weights = np.full(len(bin_centers), RooDataSet.GHOST_WEIGHT)
+                    weights = np.full(len(bin_centers), CONFIG.ghost_weight)
                     data[observable_name] = np.concatenate([data[observable_name],
                                                             bin_centers])
                     if weight_name:
@@ -394,8 +391,15 @@ class RooDataSet(AbstractObject):
         return dataset_map
     
     @staticmethod
-    def from_category_data(data, variables, name=None, title=None, weight_name=None,
-                           add_ghost:bool=False, ghost_weight:float=GHOST_WEIGHT):
+    def from_category_data(
+        data,
+        variables: "ROOT.RooArgSet",
+        name: Optional[str]=None,
+        title: Optional[str]=None,
+        weight_name: Optional[str]=None,
+        add_ghost:bool=False,
+        ghost_weight:float=CONFIG.ghost_weight
+    ):
         ROOT = cached_import("ROOT")
         
         if name is None:
@@ -688,9 +692,11 @@ class RooDataSet(AbstractObject):
         return hist
     
     @staticmethod
-    def add_ghost_weights(dataset:"ROOT.RooDataSet",
-                          blind_range:Optional[List[float]]=None,
-                          ghost_weight:float=GHOST_WEIGHT):
+    def add_ghost_weights(
+        dataset:"ROOT.RooDataSet",
+        blind_range:Optional[List[float]]=None,
+        ghost_weight:float=CONFIG.ghost_weight
+    ):
         ROOT = cached_import("ROOT")
         x, weight_var = RooDataSet.get_x_and_weight(dataset)
         xmin, xmax = x.getMin(), x.getMax()
@@ -879,11 +885,15 @@ class RooDataSet(AbstractObject):
         return roohist
         
     
-    def get_category_distribution(self, category:str, nbins:Optional[int]=None,
-                                  bin_range:Optional[Tuple[float]]=None,
-                                  weight_scale:Optional[float]=None,
-                                  include_error:bool=True,
-                                  remove_ghost:bool=False):
+    def get_category_distribution(
+        self,
+        category:str,
+        nbins:Optional[int]=None,
+        bin_range:Optional[Tuple[float]]=None,
+        weight_scale:Optional[float]=None,
+        include_error:bool=True,
+        remove_ghost:bool=False
+    ):
         data = self.get_category_data(category, sort=True)
         observable_name = self.category_map[category]['observable']
         weight_name = self.weight.name
@@ -910,10 +920,13 @@ class RooDataSet(AbstractObject):
             x, y = fill_missing_bins(x, y, xlow=bin_range[0],
                                      xhigh=bin_range[1],
                                      nbins=default_nbins,
+                                     value=0.,
                                      bin_precision=self.bin_precision)
         # rebin binned dataset
         if binned_dataset and (nbins != default_nbins):
-            x, y = rebin_dataset(x, y, nbins)
+            h = Histogram1D.create(x, y, bins=default_nbins, evaluate_error=False, ghost_weight=self.ghost_weight)
+            h_rebinned = h.rebin(nbins, keep_ghost=not remove_ghost)
+            x, y = h_rebinned.bin_centers, h_rebinned.bin_content
             self.stdout.warning(f"Rebinned dataset ({self.name}, category = {category}) "
                                 f"from nbins = {default_nbins} to nbins = {nbins}")
         if not binned_dataset:
@@ -1077,7 +1090,7 @@ class RooDataSet(AbstractObject):
             raise ValueError('Observable range must be bounded to create a counting dataset.')
         bin_center = (obs_min + obs_max) / 2.
         if apply_ghost and (count == 0.):
-            count = self.GHOST_WEIGHT
+            count = CONFIG.ghost_weight
         observable_name = observable.GetName()
         if weight_name is None:
             weight_name = self.DEFAULT_WEIGHT_NAME
@@ -1254,11 +1267,14 @@ class RooDataSet(AbstractObject):
         return dataset
 
     @semistaticmethod
-    def scale_dataset(self, dataset: "ROOT.RooDataSet",
-                      scale_factor: float = 1.0,
-                      ignore_ghost: bool = True,
-                      name: Optional[str] = None,
-                      title: Optional[str] = None) -> "ROOT.RooDataSet":
+    def scale_dataset(
+        self,
+        dataset: "ROOT.RooDataSet",
+        scale_factor: float = 1.0,
+        ignore_ghost: bool = True,
+        name: Optional[str] = None,
+        title: Optional[str] = None
+    ) -> "ROOT.RooDataSet":
         variables = dataset.get()
         weight_var = _get_weight_var(dataset)
         data = self.to_numpy(dataset)
@@ -1269,7 +1285,7 @@ class RooDataSet(AbstractObject):
         else:
             weight_name = weight_var.GetName()
         if ignore_ghost:
-            mask = data[weight_name] > self.GHOST_THRESHOLD
+            mask = data[weight_name] > CONFIG.ghost_threshold
             data[weight_name][mask] *= scale_factor
         else:
             data[weight_name] *= scale_factor

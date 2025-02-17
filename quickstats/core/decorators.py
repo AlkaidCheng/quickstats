@@ -328,109 +328,70 @@ def strongdataclass(
         
     return wrap(cls)
 
-def _reorder_annotations(cls: Type[Any]) -> Type[Any]:
+_DEFAULT_FACTORY_PLACEHOLDER = object()
+
+def dataclass_ex(_cls=None, *, kw_only=False, **kwargs):
     """
-    Reorder the class's annotations to ensure that required fields appear before optional fields.
+    A decorator wrapping the standard dataclass.
 
-    This function rebuilds the class's __annotations__ attribute so that fields
-    without a default value (i.e. required fields) are ordered before fields with a
-    default value (i.e. optional fields). The method assumes that if a field name is
-    present in cls.__dict__, the field has a default value.
+    For Python 3.10+ (or when kw_only is False), this defers to the standard
+    dataclass decorator (which in 3.10+ supports kw_only natively).
 
-    Args:
-        cls: The class whose annotations are to be reordered.
-
-    Returns:
-        The class with its __annotations__ attribute updated.
-
-    Note:
-        This approach does not correctly handle fields that use a default_factory
-        (via dataclasses.field).
+    On Python 3.7–3.9 with kw_only=True, we disable auto-generation of __init__
+    (to avoid a "non-default argument follows default argument" error) and create a
+    custom __init__ that accepts all fields as keyword-only.
     """
-    anns = cls.__annotations__
-    required = OrderedDict()
-    optional = OrderedDict()
-    for name, typ in anns.items():
-        if name in cls.__dict__:
-            optional[name] = typ
-        else:
-            required[name] = typ
-    new_annotations = OrderedDict()
-    new_annotations.update(required)
-    new_annotations.update(optional)
-    cls.__annotations__ = new_annotations
-    return cls
-
-def enforce_all_kw_only(init_func: Callable) -> Callable:
-    """
-    Wrap an __init__ function to enforce keyword-only parameters for all arguments after 'self'.
-
-    This function modifies the signature of the provided __init__ function by converting every
-    parameter (except for the first, typically 'self') to be keyword-only. This simulates the behavior
-    of a signature that includes a bare '*' marker, ensuring that subsequent arguments must be passed
-    as keyword arguments.
-
-    Args:
-        init_func: The original __init__ function to wrap.
-
-    Returns:
-        A wrapped __init__ function with a modified signature enforcing keyword-only parameters.
-    """
-    sig = inspect.signature(init_func)
-    params = list(sig.parameters.values())
-    # Preserve the first parameter (typically 'self')
-    new_params = [params[0]]
-    # Convert every other parameter to KEYWORD_ONLY.
-    for param in params[1:]:
-        new_params.append(param.replace(kind=inspect.Parameter.KEYWORD_ONLY))
-    new_sig = sig.replace(parameters=new_params)
-
-    @wraps(init_func)
-    def wrapper(*args, **kwargs):
-        bound = new_sig.bind(*args, **kwargs)
-        return init_func(*bound.args, **bound.kwargs)
-    wrapper.__signature__ = new_sig
-    return wrapper
-
-def dataclass_ex(_cls: T = None, *, kw_only: bool = False, **kwargs: Any) -> Callable[[T], T]:
-    """
-    A dataclass decorator that extends Python's built‑in @dataclass with keyword-only parameter support.
-
-    `dataclass_ex` mimics Python 3.10's `kw_only` behavior for dataclasses on earlier Python versions.
-    On Python 3.10 and later, it simply passes the `kw_only` argument to the built‑in @dataclass.
-    On older versions, if `kw_only` is True, the decorator:
-      1. Reorders the class annotations so that required fields appear before optional ones.
-      2. Creates the dataclass normally.
-      3. Wraps the auto‑generated __init__ method so that all parameters (except `self`)
-         become keyword-only.
-
-    Args:
-        _cls: The class to decorate. This allows usage both as @dataclass_ex and @dataclass_ex().
-        kw_only: If True, enforces that all fields (except self) must be passed as keyword arguments.
-        **kwargs: Additional keyword arguments passed to the built‑in @dataclass decorator.
-
-    Returns:
-        The decorated class.
-
-    Examples:
-        >>> @dataclass_ex(kw_only=True)
-        ... class Point:
-        ...     x: float             # required field
-        ...     y: float = 0.0       # optional field with default
-        >>> # On Python 3.10+, this produces an __init__ equivalent to:
-        >>> #     def __init__(self, *, x, y=0.0): ...
-        >>> # On earlier versions, the __init__ is modified to enforce keyword-only parameters.
-    """
-    def wrap(cls: T) -> T:
-        if kw_only and sys.version_info < (3, 10):
-            cls = _reorder_annotations(cls)
-        # On Python 3.10+, pass kw_only directly to dataclass.
-        if sys.version_info >= (3, 10):
-            new_cls = dataclass(cls, kw_only=kw_only, **kwargs)
-        else:
-            new_cls = dataclass(cls, **kwargs)
-        if kw_only and sys.version_info < (3, 10):
-            new_cls.__init__ = enforce_all_kw_only(new_cls.__init__)
-        return new_cls
-
+    # For Python 3.10+ or when not using kw_only, simply defer to the built-in decorator.
+    if sys.version_info >= (3, 10) or not kw_only:
+        if _cls is None:
+            return lambda cls: dataclass(cls, kw_only=kw_only, **kwargs)
+        return dataclass(_cls, kw_only=kw_only, **kwargs)
+    
+    def wrap(cls):
+        # Disable auto-generation of __init__.
+        cls = dataclass(cls, init=False, **kwargs)
+        
+        # If the user already defined an __init__, don't override it.
+        if '__init__' in cls.__dict__:
+            return cls
+        
+        # Collect fields that require initialization.
+        init_fields = [f for f in fields(cls) if f.init]
+        
+        # Build a new signature with all fields as keyword-only (except 'self').
+        params = [inspect.Parameter('self', inspect.Parameter.POSITIONAL_OR_KEYWORD)]
+        for f in init_fields:
+            if f.default is not MISSING:
+                default = f.default
+            elif f.default_factory is not MISSING:
+                # Use a placeholder for default_factory; we'll invoke it later.
+                default = _DEFAULT_FACTORY_PLACEHOLDER
+            else:
+                default = inspect.Parameter.empty
+            params.append(
+                inspect.Parameter(
+                    f.name,
+                    kind=inspect.Parameter.KEYWORD_ONLY,
+                    default=default
+                )
+            )
+        sig = inspect.Signature(params)
+        
+        def __init__(self, **kwargs):
+            bound = sig.bind(self, **kwargs)
+            bound.apply_defaults()
+            # Assign values to attributes, invoking default_factory if needed.
+            for f in init_fields:
+                value = bound.arguments[f.name]
+                if value is _DEFAULT_FACTORY_PLACEHOLDER:
+                    value = f.default_factory()
+                setattr(self, f.name, value)
+            # Call __post_init__ if it's defined.
+            if hasattr(self, '__post_init__'):
+                self.__post_init__()
+        
+        __init__.__signature__ = sig
+        cls.__init__ = __init__
+        return cls
+    
     return wrap(_cls) if _cls is not None else wrap

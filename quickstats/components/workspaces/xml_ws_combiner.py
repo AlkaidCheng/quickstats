@@ -569,7 +569,14 @@ class XMLWSCombiner(XMLWSBase):
                     globName = arg.GetName()
                     constrs = arg.clients()
                     if constrs.size() == 1:
-                        constrpdf_lists[0].add(constrs[0])
+                        constr = constrs[0]
+                        if isinstance(constr, ROOT.RooGaussian):
+                            pdfs.remove(constr)
+                            constr_new = ROOT.SimpleGaussianConstraint(constr)
+                            constrpdf_lists[0].add(constr_new)
+                            pdfs.add(constr_new)
+                        else:
+                            constrpdf_lists[0].add(constr)
                     elif constrs.size() > 1:
                         raise RuntimeError(f"Global observable {globName} has more than one constraint PDF")
                     else:

@@ -330,9 +330,11 @@ class XMLWSModifier(XMLWSBase):
         formula = ROOT.RooFormulaVarExt.getFormulaStr(formulaVar)
         actual_vars = ROOT.RooFormulaVarExt.getDependents(formulaVar)
         formula_bak = formula
-        for ivar,var in enumerate(actual_vars):
-            formula = formula.replace(var.GetName(), f'@{ivar}')
-            formula = formula.replace(f'x[{ivar}]', f'@{ivar}')
+        indexed_vars = [(i, var) for i, var in enumerate(actual_vars)]
+        sorted_vars = sorted(indexed_vars, key=lambda item: len(item[1].GetName()), reverse=True)
+        for original_index, var in sorted_vars:
+            formula = formula.replace(var.GetName(), f'@{original_index}')
+            formula = formula.replace(f'x[{original_index}]', f'@{original_index}')
         update_formula = (formula!=formula_bak)
         return formula, update_formula, actual_vars
     

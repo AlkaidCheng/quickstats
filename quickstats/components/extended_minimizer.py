@@ -55,7 +55,7 @@ class ExtendedMinimizer(AbstractObject):
         'postfit_hesse': 0,
         'minuit2_storage_level': 0,
         # cms dedicated configs
-        'set_zero_point': 0, # change the reference point of the NLL to be zero during minimization
+        'set_zero_point': 1, # change the reference point of the NLL to be zero during minimization
         # discrete nuisance configs
         'discrete_min_tol': 0.001,
         'do_discrete_iteration': 1,

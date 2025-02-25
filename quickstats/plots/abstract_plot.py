@@ -44,6 +44,7 @@ from .template import (
     ratio_frame,
     format_axis_ticks,
     centralize_axis,
+    remake_handles,
     draw_multiline_text,
     resolve_handle_label,
     get_axis_limits,
@@ -168,7 +169,8 @@ class AbstractPlot(AbstractObject):
         "xlabellinebreak": 50,
         "ylabellinebreak": 50,
         'draw_legend': True,
-        'draw_reference_line': True
+        'draw_reference_line': True,
+        'fill_polygon_border': True
     }
     STYLES_MAP = {}
     CONFIG_MAP = {}
@@ -723,6 +725,7 @@ class AbstractPlot(AbstractObject):
             If handle validation fails
         """
         try:
+            resolved_handles = {}
             for name, handle in handles.items():
                 key = (
                     domain if name is None
@@ -920,7 +923,14 @@ class AbstractPlot(AbstractObject):
         handler_map = mp.concat((CUSTOM_HANDLER_MAP, handler_map))
         styles = mp.concat((self.styles["legend"], kwargs), copy=True)
         styles["handler_map"] = handler_map
-        
+
+        handles = remake_handles(
+            handles,
+            polygon_to_line=not self.config.get('box_legend_handle', True),
+            fill_border=self.config.get('fill_polygon_border', False),
+            border_styles=self.get_target_styles('legend_border'),
+        )
+
         return ax.legend(handles, labels, **styles)
 
     def draw_annotations(self, ax: Axes) -> None:

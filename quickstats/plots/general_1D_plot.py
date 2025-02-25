@@ -26,7 +26,7 @@ class General1DPlot(MultiDataPlot):
 
     STYLES: PlotStyles = {
         'plot': {
-            'marker': 'o',
+            'marker': 'none',
             'markersize': 8
         },
         'fill_between': {

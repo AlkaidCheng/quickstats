@@ -131,7 +131,7 @@ class HistogramPlot(MultiDataPlot):
         'show_xerr': False,
         "error_on_top": True,
         "inherit_color": True,
-        "box_legend_handle": False,
+        "box_legend_handle": True,
         "combine_stacked_error": False,
         "isolate_error_legend": False,
         'comparison_object_id': 'comparison_{reference}_{target}',
@@ -880,11 +880,6 @@ class HistogramPlot(MultiDataPlot):
         if len(masked_handles) > 0:
             handles[f'{domain}.masked'] = masked_handles[0]
 
-        if not self.config['box_legend_handle']:
-            handles = {
-                key: remake_handles([handle], polygon_to_line=True, fill_border=False)[0]
-                for key, handle in handles.items()
-            }
         self.histograms[domain] = histogram
         self.update_legend_handles(handles)
 

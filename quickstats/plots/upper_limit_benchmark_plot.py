@@ -61,7 +61,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         'sigma_width': 0.6,
         'hide_shaded_data': True,
         'shade_main_panel': True,
-        'shade_comparison_panel': False        
+        'shade_comparison_panel': False
     }
     
     CUSTOM_STYLES = {

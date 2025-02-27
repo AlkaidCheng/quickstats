@@ -20,6 +20,7 @@ class DataModelingPlot(HistogramPlot):
             }
         },
         'MODEL': {
+            # do not draw marker for models
             'errorbar': {
                 'marker': 'none',
                 'linestyle': '-',
@@ -36,17 +37,36 @@ class DataModelingPlot(HistogramPlot):
     }
 
     CONFIG = {
+        'plot_format': 'hist',
+        'error_format': 'shade',
+        'comparison_mode': 'ratio',
     }
 
     CONFIG_MAP = {
-        'BINNED': {
+        'BINNED.DATA': {
             'plot_format': 'hist',
             'error_format': 'shade'
         },
-        'ANALYTIC': {
+        'BINNED.MODEL': {
+            'plot_format': 'hist',
+            'error_format': 'shade'
+        },
+        'BINNED.COMPARISON': {
+            'plot_format': 'hist',
+            'error_format': 'shade'
+        },
+        'ANALYTIC.DATA': {
             'plot_format': 'errorbar',
-            'error_format': 'errorbar'            
-        }
+            'error_format': 'errorbar'
+        },        
+        'ANALYTIC.MODEL': {
+            'plot_format': 'errorbar',
+            'error_format': 'shade'
+        },
+        'ANALYTIC.COMPARISON': {
+            'plot_format': 'errorbar',
+            'error_format': 'errorbar'
+        },           
     }
 
     def __init__(
@@ -93,11 +113,11 @@ class DataModelingPlot(HistogramPlot):
             )
         self.reset_color_index()
         plot_options = {}
-        domain = 'ANALYTIC' if self.analytic_model else 'BINNED'
-        default_plot_format = self.get_target_config('plot_format', domain)
-        default_error_format = self.get_target_config('error_format', domain)
+        scope = 'ANALYTIC' if self.analytic_model else 'BINNED'
         for domain, targets in [('DATA', data_targets),
                                 ('MODEL', model_targets)]:
+            default_plot_format = self.get_target_config('plot_format', f'{scope}.{domain}')
+            default_error_format = self.get_target_config('error_format', f'{scope}.{domain}')
             for target in targets:
                 target_config = self.config_map.get(target, {})
                 plot_format = PlotFormat.parse(
@@ -150,9 +170,9 @@ class DataModelingPlot(HistogramPlot):
         if comparison_options is None:
             return None
         comparison_options = mp.concat((comparison_options,), copy=True)
-        domain = 'ANALYTIC' if self.analytic_model else 'BINNED'
-        default_plot_format = self.get_target_config('plot_format', domain)
-        default_error_format = self.get_target_config('error_format', domain)
+        scope = 'ANALYTIC' if self.analytic_model else 'BINNED'
+        default_plot_format = self.get_target_config('plot_format', f'{scope}.COMPARISON')
+        default_error_format = self.get_target_config('error_format', f'{scope}.COMPARISON')
         comparison_options.setdefault('plot_format', default_plot_format)
         comparison_options.setdefault('error_format', default_error_format)
         return super().resolve_comparison_options(comparison_options, plot_options)

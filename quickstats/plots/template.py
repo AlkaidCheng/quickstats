@@ -19,7 +19,11 @@ from matplotlib.axis import Axis
 from matplotlib.artist import Artist
 from matplotlib.patches import Patch, Rectangle, Polygon
 from matplotlib.lines import Line2D
-from matplotlib.container import Container, ErrorbarContainer
+from matplotlib.container import (
+    Container,
+    ErrorbarContainer,
+    BarContainer
+)
 from matplotlib.image import AxesImage
 from matplotlib.text import Text
 from matplotlib.collections import (
@@ -40,6 +44,7 @@ from matplotlib.ticker import (
 from matplotlib.legend_handler import (
     HandlerLineCollection,
     HandlerPathCollection,
+    HandlerTuple,
 )
 
 import quickstats
@@ -175,11 +180,43 @@ class CustomHandlerPathCollection(HandlerPathCollection):
             
         return artists
 
+class CustomHandlerTuple(HandlerTuple):
+
+    def create_artists(
+        self,
+        legend: Any,
+        orig_handle: Any,
+        xdescent: float,
+        ydescent: float,
+        width: float,
+        height: float,
+        fontsize: float,
+        trans: transforms.Transform
+    ) -> List[Collection]:
+
+        artists = super().create_artists(
+            legend, orig_handle, xdescent, ydescent, width, height, fontsize, trans
+        )
+
+        patch_artist = None
+        line_artists = []
+        for artist in artists:
+            if isinstance(artist, Patch):
+                patch_artist = artist
+            if isinstance(artist, Line2D):
+                line_artists.append(artist)
+                
+        if patch_artist is not None:
+            clip_path = patch_artist.get_path(), patch_artist.get_transform()
+            for line in line_artists:
+                line.set_clip_path(*clip_path)
+        return artists
 
 # Constants
 CUSTOM_HANDLER_MAP = {
     LineCollection: CustomHandlerLineCollection(),
     PathCollection: CustomHandlerPathCollection(),
+    tuple: CustomHandlerTuple(),
 }
 
 AXIS_LOCATOR_MAP = {
@@ -1310,7 +1347,6 @@ def remake_handles(
     for handle in handles:
         subhandles = handle if isinstance(handle, (list, tuple)) else [handle]
         new_subhandles = []
-        
         for subhandle in subhandles:
             if polygon_to_line and is_edgy_polygon(subhandle):
                 line_styles = line2d_styles or {}
@@ -1324,7 +1360,7 @@ def remake_handles(
                 )
             new_subhandles.append(subhandle)
             
-            if fill_border and isinstance(subhandle, PolyCollection):
+            if fill_border and isinstance(subhandle, (PolyCollection, BarContainer)):
                 border_style = border_styles or {}
                 border_handle = Rectangle(
                     (0, 0),

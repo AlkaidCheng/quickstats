@@ -538,6 +538,8 @@ def update_config_dict(orig_dict, new_dict, allow_overlap_keys:bool=True):
     return combine_dict(orig_dict, new_dict)
 
 def list_of_dict_to_dict_of_list(source:List[Dict], use_first_keys:bool=True):
+    if not source:
+        return {}
     if use_first_keys:
         return {k: [item[k] for item in source] for k in source[0]}
     common_keys = set.intersection(*map(set, source))

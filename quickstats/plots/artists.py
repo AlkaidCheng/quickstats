@@ -1,5 +1,4 @@
 from typing import Optional, Union, Any, Dict, Tuple, Callable
-from dataclasses import dataclass, field
 
 from quickstats.core import mappings as mp
 from quickstats.core.decorators import dataclass_ex
@@ -24,11 +23,9 @@ def select_styles(
         keys = [keys]
     return (styles_map.get(key) for key in keys)
 
-
-
 @dataclass_ex(kw_only=True)
 class LazyArtist:
-    
+
     label: Optional[str] = None
 
     def merge_styles(
@@ -46,7 +43,6 @@ class LazyArtist:
         base_styles_map: Optional[StylesMapType]
     ):
         raise NotImplementedError
-
 
 @dataclass_ex(kw_only=True)
 class SingleArtist(LazyArtist):
@@ -78,8 +74,12 @@ class MixedArtist(LazyArtist):
 @dataclass_ex(kw_only=True)
 class Point(SingleArtist):
     """Data structure for plot points."""
+    
     x: float
     y: float
+
+    label: Optional[str] = None
+    styles: Optional[StylesType] = None
 
     def draw(
         self,

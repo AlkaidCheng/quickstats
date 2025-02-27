@@ -53,24 +53,53 @@ class Registry:
 
     def get(self, name: str, default: Any = None) -> Optional[Type[T]]:
         """Retrieve a class by name or alias."""
-        # Check main entries
         if name in self._entries:
             return self._entries[name]
         
-        # Check aliases
         for key, aliases in self._aliases.items():
             if name in aliases:
                 return self._entries[key]
         
         return default
 
+    def remove(self, key: str) -> None:
+        """Remove a registered class by its key or alias."""
+        if key in self._entries:
+            del self._entries[key]
+            self._aliases.pop(key, None)
+        else:
+            for reg_key, aliases in self._aliases.items():
+                if key in aliases:
+                    aliases.remove(key)
+                    return
+            raise RegistryError(f"Key or alias '{key}' not found in registry")
+
+    def pop(self, key: str) -> Optional[Type[T]]:
+        """Remove and return a registered class by its key or alias."""
+        if key in self._entries:
+            cls = self._entries.pop(key)
+            self._aliases.pop(key, None)
+            return cls
+        
+        for reg_key, aliases in self._aliases.items():
+            if key in aliases:
+                aliases.remove(key)
+                return self._entries.get(reg_key)
+        
+        return None
+
     def add_validator(self, validator: Callable[[Type], bool]) -> None:
         """Add a validation function for registrations."""
         self._validators.append(validator)
 
-    def all_entries(self) -> Dict[str, Type[T]]:
-        """Get all registered entries."""
-        return dict(self._entries)
+    def all_entries(self, include_aliases: bool = False) -> Dict[str, Type[T]]:
+        """Get all registered entries, optionally including aliases."""
+        entries = dict(self._entries)
+        if include_aliases:
+            for key, aliases in self._aliases.items():
+                for alias in aliases:
+                    entries[alias] = self._entries[key]
+        return entries
 
     def clear(self) -> None:
         """Clear all registered entries and aliases."""

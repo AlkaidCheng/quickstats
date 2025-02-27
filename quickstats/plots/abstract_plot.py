@@ -170,7 +170,7 @@ class AbstractPlot(AbstractObject):
         "ylabellinebreak": 50,
         'draw_legend': True,
         'draw_reference_line': True,
-        'fill_polygon_border': True
+        'fill_polygon_border': False
     }
     STYLES_MAP = {}
     CONFIG_MAP = {}

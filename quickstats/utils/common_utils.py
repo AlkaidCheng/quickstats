@@ -692,3 +692,75 @@ def load_json_or_yaml_file(filepath):
                 return yaml.safe_load(content)
             else:
                 raise ValueError("File format not recognized or content is invalid.")
+
+
+def save_dict_to_h5(h5file: Union["h5py.File", str], data: Dict[str, Any], path: str = '') -> None:
+    """
+    Save a nested dictionary to an HDF5 file.
+
+    Each key in the dictionary is stored as a group or a dataset in the file.
+    Nested dictionaries become groups, and non-dictionary values are converted
+    to numpy arrays and stored as datasets.
+
+    Parameters:
+        h5file (h5py.File): An open HDF5 file.
+        data (dict): A dictionary with string keys. Nested dictionaries will be
+                     stored as groups; other values will be stored as datasets.
+        path (str): The current path in the HDF5 file (used internally for recursion).
+    """
+    
+    if isinstance(h5file, str):
+        import h5py
+        with h5py.File(h5file, 'w') as file:
+            save_dict_to_h5(file, data, path)
+        return
+        
+    for key, value in data.items():
+        if not isinstance(key, str):
+            raise ValueError(f"Key {key} is not a string.")
+
+        current_path = f"{path}/{key}" if path else key
+        if isinstance(value, dict):
+            h5file.create_group(current_path)
+            save_dict_to_h5(h5file, value, path=current_path)
+        else:
+            try:
+                arr = np.array(value)
+                h5file.create_dataset(current_path, data=arr)
+            except Exception as e:
+                raise ValueError(f"Failed to save dataset at {current_path}: {e}") from e
+
+def load_dict_from_h5(h5file: Union["h5py.File", str], path: str = '') -> Dict[str, Any]:
+    """
+    Load a nested dictionary of arrays from an HDF5 file.
+
+    If h5file is a string, it is interpreted as a filename and the file is opened in read mode.
+    The function recursively reads groups as nested dictionaries and datasets as numpy arrays.
+
+    Parameters:
+        h5file (h5py.File or str): An open HDF5 file or a filename.
+        path (str): The current path within the HDF5 file (used internally for recursion).
+
+    Returns:
+        dict: A nested dictionary with keys corresponding to groups/datasets.
+              Groups are represented as dictionaries; datasets are returned as numpy arrays.
+    """
+    import h5py
+    
+    if isinstance(h5file, str):
+        with h5py.File(h5file, 'r') as file:
+            return load_dict_from_h5(file, path)
+    
+    node = h5file[path] if path else h5file
+
+    if isinstance(node, h5py.Group):
+        result: Dict[str, Any] = {}
+        for key in node.keys():
+            subpath = f"{path}/{key}" if path else key
+            result[key] = load_dict_from_h5(h5file, subpath)
+        return result
+
+    elif isinstance(node, h5py.Dataset):
+        return node[()]
+    else:
+        raise ValueError(f"Unsupported HDF5 node type at path: {path}")

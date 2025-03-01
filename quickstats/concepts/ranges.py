@@ -872,7 +872,7 @@ class NamedRanges(MultiRange):
         return f"NamedRanges({', '.join(ranges)})"
 
     @classmethod
-    def from_dict(cls, ranges_dict: Dict[str, Union[Tuple, Range]]) -> NamedRanges:
+    def from_dict(cls, ranges_dict: Dict[str, Union[Tuple, List, np.ndarray, Range]]) -> NamedRanges:
         """
         Create a NamedRanges instance from a dictionary.
 
@@ -880,7 +880,7 @@ class NamedRanges(MultiRange):
         ----------
         ranges_dict : Dict[str, Union[Tuple, Range]]
             A dictionary where the keys are names of the ranges and the values
-            are tuples or Range objects defining the range.
+            are tuples/list/array or Range objects defining the range.
 
         Returns
         -------
@@ -1012,7 +1012,7 @@ class NamedRanges(MultiRange):
         self.delete(name)
         return range_obj
 
-    def update(self, ranges_dict: Dict[str, Union[Tuple, Range]]) -> None:
+    def update(self, ranges_dict: Dict[str, Union[Tuple, List, np.ndarray, Range]]) -> None:
         """
         Update or add ranges based on the provided dictionary.
 
@@ -1046,18 +1046,7 @@ class NamedRanges(MultiRange):
         lbounds = []
         rbounds = []
         for name, range_obj in ranges_dict.items():
-            if isinstance(range_obj, Range):
-                min_val, max_val, lbound, rbound = range_obj.min, range_obj.max, range_obj.lbound, range_obj.rbound
-            elif isinstance(range_obj, tuple):
-                if len(range_obj) == 2:
-                    min_val, max_val = range_obj
-                    lbound, rbound = True, True
-                elif len(range_obj) == 4:
-                    min_val, max_val, lbound, rbound = range_obj
-                else:
-                    raise ValueError(f"invalid tuple format for range: {range_obj}")
-            else:
-                raise ValueError(f"invalid range format: {range_obj}")
+            min_val, max_val, lbound, rbound = parse_range(range_obj)
 
             if name in self._name_to_index:
                 index = self._name_to_index[name]

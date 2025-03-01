@@ -1,4 +1,4 @@
-from typing import Optional, Union
+from typing import Optional, Union, Dict, Any
 
 import numpy as np
 
@@ -78,6 +78,32 @@ def get_roots(x:np.ndarray, y:np.ndarray, y_ref:float=0,
     sign_change[0][0] = False
     roots = x_interp[sign_change]
     return roots
+
+def get_minimum_1d(
+    x: np.ndarray,
+    y: np.ndarray,
+    kind: str = 'cubic',
+    axis: int = -1,
+    **kwargs
+):
+    from scipy.interpolate import interp1d
+    from scipy.optimize import minimize_scalar
+
+    x = np.asarray(x)
+    y = np.asarray(y)
+
+    if (x.ndim != 1):
+        raise ValueError('`x` must be a 1D array')
+    
+    func = interp1d(x, y, kind=kind, axis=axis, **kwargs)
+    
+    # Use bounded minimization over the domain of x to find the interpolated minimum
+    result = minimize_scalar(func, bounds=(x.min(), x.max()), method='bounded')
+    
+    min_x = result.x
+    min_y = result.fun
+    
+    return min_x, min_y
 
 def get_intervals_between_curves(x1, y1, x2, y2):
     """Get x intervals of intersection between two curves

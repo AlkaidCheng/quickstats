@@ -338,19 +338,34 @@ class BaseSystematics(ConfigurableObject):
             for variation in variations:
                 significative_col = self.format_column(f"{variation}_significative", syst_type)
                 above_threshold_col = self.format_column(f"{variation}_above_threshold", syst_type)
+                significative_col_up   = self.format_column(f"up_significative", syst_type)
+                significative_col_down = self.format_column(f"down_significative", syst_type)
                 new_df[significative_col] = 1
                 new_df[above_threshold_col] = 1
                 mask_pruned = pd.Series(False, index=df.index)
                 val_label = self.format_column(f"{variation}_rel_effect_val", syst_type)
                 err_label = self.format_column(f"{variation}_rel_effect_err", syst_type)
+                val_label_up   = self.format_column(f"up_rel_effect_val", syst_type)
+                val_label_down = self.format_column(f"down_rel_effect_val", syst_type)
+                err_label_up   = self.format_column(f"up_rel_effect_err", syst_type)
+                err_label_down = self.format_column(f"down_rel_effect_err", syst_type)
                 if prune_significative:
-                    mask_non_sig = new_df[err_label] > np.abs(new_df[val_label])
+                    mask_non_sig = ((new_df[err_label_up] > np.abs(new_df[val_label_up])) & (new_df[err_label_down] > np.abs(new_df[val_label_down])))
                     mask_pruned |= mask_non_sig
-                    new_df.loc[mask_non_sig, [significative_col]] = 0
+                    new_df.loc[mask_non_sig, [significative_col_up]] = 0
+                    new_df.loc[mask_non_sig, [significative_col_down]] = 0
+                    new_df.loc[mask_pruned, [val_label_up]] = 0
+                    new_df.loc[mask_pruned, [val_label_down]] = 0
+                    new_df.loc[mask_pruned, [err_label_down]] = 0
+                    new_df.loc[mask_pruned, [err_label_up]] = 0
                 if prune_threshold > 0:
-                    mask_negligible = prune_threshold > np.abs(new_df[val_label])
+                    mask_negligible = prune_threshold > (np.abs(new_df[val_label_up])+np.abs(new_df[val_label_down])/2.0)
                     mask_pruned |= mask_negligible
                     new_df.loc[mask_negligible, [above_threshold_col]] = 0
+                    new_df.loc[mask_pruned, [val_label_up]] = 0
+                    new_df.loc[mask_pruned, [val_label_down]] = 0
+                    new_df.loc[mask_pruned, [err_label_down]] = 0
+                    new_df.loc[mask_pruned, [err_label_up]] = 0
 
                 mask_all_pruned &= mask_pruned
                 new_df.loc[mask_pruned, [val_label]] = 0

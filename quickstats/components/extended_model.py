@@ -1208,10 +1208,7 @@ class ExtendedModel(AbstractObject):
         if asimov_snapshot is not None:
             snapshot_name = asimov_snapshot.format(mu=format_mu_str(poi_val),
                                                    mu_cond=format_mu_str(poi_profile))
-            if snapshot_glob_only:
-                self.save_snapshot(snapshot_name, all_globs)
-            else:
-                self.save_snapshot(snapshot_name, mutable_vars)
+            self.save_snapshot(snapshot_name, mutable_vars)
     
         if restore_states == 0:
             # load back a snapshot of all variable's initial states

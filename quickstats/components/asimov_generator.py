@@ -111,7 +111,7 @@ class AsimovGenerator(AnalysisObject):
     def generate_standard_asimov(self, asimov_types:Optional[Union[List[AsimovType], List[int], List[str]]]=None,
                                  asimov_names:Optional[Union[List[str], str]]=None,
                                  asimov_snapshots:Optional[Union[List[str], str]]=None,
-                                 poi_scale:Optional[float]=None, do_import:bool=True, snapshot_glob_only:bool=False):
+                                 poi_scale:Optional[float]=None, do_import:bool=True):
         single_asimov = False
         if asimov_types is None:
             asimov_types = self.DEFAULT_ASIMOV_TYPES
@@ -156,7 +156,6 @@ class AsimovGenerator(AnalysisObject):
             kwargs['minimizer_options'] = self.default_minimizer_options
             kwargs['nll_options'] = self.default_nll_options
             kwargs['do_import'] = do_import
-            kwargs['snapshot_glob_only'] = snapshot_glob_only
             asimov_dataset = self.model.generate_asimov(**kwargs)
             asimov_datasets.append(asimov_dataset)
         if single_asimov:

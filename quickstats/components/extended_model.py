@@ -967,42 +967,10 @@ class ExtendedModel(AbstractObject):
         return asimov_data
     
     def match_globs(self):
-        pdfs, components, globs = self.pair_constraints(fmt="argset", base_component=True, sort=True)
-        self.stdout.debug("self.pair_constraints(fmt=\"argset\", base_component=True, sort=True)")
-        print("base_component, sort", pdfs, components, globs)
-        for pdf, component, glob in zip(pdfs, components, globs):
+        _, components, globs = self.pair_constraints(fmt="argset", base_component=True, sort=True)
+        for component, glob in zip(components, globs):
             glob.setVal(component.getVal())
-            self.stdout.debug(pdf.ClassName())
             self.stdout.debug("set glob {} to val {}".format(glob.GetName(), glob.getVal()))
-        
-        # for pdf, nuis, glob in zip(pdfs, components, globs):
-        #     pdf_class = pdf.ClassName()
-        #     self.stdout.debug(pdf.ClassName())
-        #     if pdf_class in ["RooGaussian", "RooBifurGauss"]:
-        #         glob.setVal(nuis.getVal())
-        #     elif pdf_class == "RooPoisson":
-        #         glob.setVal(nuis.getVal()*glob.getVal())
-        #     else:
-        #         self.stdout.warning(f'constraint term "{pdf.GetName()}" has unsupported type "{pdf_class}"')
-        #     self.stdout.debug("set glob {} to val {}".format(glob.GetName(), glob.getVal()))
-        # pdfs, components, globs = self.pair_constraints(fmt="argset")
-        # self.stdout.debug("self.pair_constraints(fmt=\"argset\")")
-        # print("no base_component, no sort", pdfs, components, globs)
-        # for pdf, component, glob in zip(pdfs, components, globs):
-        #     glob.setVal(component.getVal())
-        #     self.stdout.debug(pdf.ClassName())
-        #     self.stdout.debug("set glob {} to val {}".format(glob.GetName(), glob.getVal()))
-        
-        # for pdf, nuis, glob in zip(pdfs, components, globs):
-        #     pdf_class = pdf.ClassName()
-        #     self.stdout.debug(pdf.ClassName())
-        #     if pdf_class in ["RooGaussian", "RooBifurGauss"]:
-        #         glob.setVal(nuis.getVal())
-        #     elif pdf_class == "RooPoisson":
-        #         glob.setVal(nuis.getVal()*glob.getVal())
-        #     else:
-        #         self.stdout.warning(f'constraint term "{pdf.GetName()}" has unsupported type "{pdf_class}"')
-        #     self.stdout.debug("set glob {} to val {}".format(glob.GetName(), glob.getVal()))
         """
         for nuis, globs, pdf in zip(nuis_list, globs_list, pdf_list):
             pdf_class = pdf.ClassName()

@@ -178,10 +178,6 @@ class ExtendedModel(AbstractObject):
             except Exception:
                 flag = (component.ClassName() == "RooRealSumPdf")
             if (flag):
-                # # special treatment for CMSHistSum, seems useless now
-                # if any('ONE' in s for s in [i.GetName() for i in component.coefList()]):
-                #     self.stdout.warning(f'Found CMSHistSum {component.ClassName()} "{component.GetName()}". Skipping binning...')
-                #     continue
                 component.setAttribute('BinnedLikelihood')
                 self.stdout.info(f'Activated binned likelihood attribute for {component.GetName()}')
         return None

@@ -34,6 +34,8 @@ __all__ = ['generate_standard_asimov', 'generate_asimov', 'toy_significance', 't
 @click.option('--asimov_snapshots', default=None, show_default=True,
               help='Names of the output asimov snapshots (separated by commas). If not specified, '
                    'a default name for the corresponding asimov type will be given.')
+@click.option('--snapshot-glob-only/--do-not-snapshot-glob-only', default=False, show_default=True,
+              help='Only save the snapshot of global observables.')
 @click.option('-t', '--asimov_types', default="0,1,2", show_default=True,
               help='\b\n Types of asimov dataset to generate separated by commas.  '
                    '\b\n 0: fit with POI fixed to 0                                '
@@ -74,6 +76,7 @@ def generate_standard_asimov(**kwargs):
     asimov_snapshots = kwargs.pop("asimov_snapshots")
     verbosity = kwargs.pop("verbosity")
     rebuild = kwargs.pop("rebuild")
+    snapshot_glob_only = kwargs.pop("snapshot_glob_only")
     kwargs['poi_name'] = split_str(kwargs.pop('poi_name'), sep=",")
     config = {
         'fix_param': fix_param,
@@ -88,7 +91,8 @@ def generate_standard_asimov(**kwargs):
     generator = AsimovGenerator(**kwargs, config=config, verbosity=verbosity)
     generator.generate_standard_asimov(asimov_types, poi_scale=poi_scale,
                                        asimov_names=asimov_names,
-                                       asimov_snapshots=asimov_snapshots)
+                                       asimov_snapshots=asimov_snapshots,
+                                       snapshot_glob_only=snapshot_glob_only)
     generator.save(outname, rebuild=rebuild)
     
     
@@ -144,6 +148,8 @@ def generate_standard_asimov(**kwargs):
               help='Name of the generated asimov dataset.')
 @click.option('--asimov-snapshot', default=None, show_default=True,
               help='Names of the generated asimov snapshot.')
+@click.option('--snapshot-glob-only/--do-not-snapshot-glob-only', default=False, show_default=True,
+              help='Only save the snapshot of global observables.')
 @click.option('--extra-minimizer-options', default=None, show_default=True,
               help='\b\n Additional minimizer options to include. Format should be <config>=<value> '
                    '\b\n separated by commas. Example: "discrete_min_tol=0.001,do_discrete_iteration=1"')
@@ -174,7 +180,7 @@ def generate_asimov(**kwargs):
     for key in ['poi_val', 'poi_profile', 'do_fit',
                 'modify_globs', 'constraint_option',
                 'restore_states', 'asimov_name',
-                'asimov_snapshot']:
+                'asimov_snapshot', 'snapshot_glob_only']:
         asimov_options[key] = kwargs.pop(key)
     if isinstance(asimov_options['poi_val'], str):
         poi_val = split_str(asimov_options['poi_val'], sep=',', strip=True, empty_value=None, cast=float)

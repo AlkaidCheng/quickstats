@@ -178,9 +178,10 @@ class ExtendedModel(AbstractObject):
             except Exception:
                 flag = (component.ClassName() == "RooRealSumPdf")
             if (flag):
-                # special treatment for CMSHistSum
-                if any('ONE' in s for s in [i.GetName() for i in component.coefList()]):
-                    continue
+                # # special treatment for CMSHistSum, seems useless now
+                # if any('ONE' in s for s in [i.GetName() for i in component.coefList()]):
+                #     self.stdout.warning(f'Found CMSHistSum {component.ClassName()} "{component.GetName()}". Skipping binning...')
+                #     continue
                 component.setAttribute('BinnedLikelihood')
                 self.stdout.info(f'Activated binned likelihood attribute for {component.GetName()}')
         return None
@@ -970,10 +971,42 @@ class ExtendedModel(AbstractObject):
         return asimov_data
     
     def match_globs(self):
-        _, components, globs = self.pair_constraints(fmt="argset", base_component=True, sort=True)
-        for component, glob in zip(components, globs):
+        pdfs, components, globs = self.pair_constraints(fmt="argset", base_component=True, sort=True)
+        self.stdout.debug("self.pair_constraints(fmt=\"argset\", base_component=True, sort=True)")
+        print("base_component, sort", pdfs, components, globs)
+        for pdf, component, glob in zip(pdfs, components, globs):
             glob.setVal(component.getVal())
+            self.stdout.debug(pdf.ClassName())
             self.stdout.debug("set glob {} to val {}".format(glob.GetName(), glob.getVal()))
+        
+        # for pdf, nuis, glob in zip(pdfs, components, globs):
+        #     pdf_class = pdf.ClassName()
+        #     self.stdout.debug(pdf.ClassName())
+        #     if pdf_class in ["RooGaussian", "RooBifurGauss"]:
+        #         glob.setVal(nuis.getVal())
+        #     elif pdf_class == "RooPoisson":
+        #         glob.setVal(nuis.getVal()*glob.getVal())
+        #     else:
+        #         self.stdout.warning(f'constraint term "{pdf.GetName()}" has unsupported type "{pdf_class}"')
+        #     self.stdout.debug("set glob {} to val {}".format(glob.GetName(), glob.getVal()))
+        # pdfs, components, globs = self.pair_constraints(fmt="argset")
+        # self.stdout.debug("self.pair_constraints(fmt=\"argset\")")
+        # print("no base_component, no sort", pdfs, components, globs)
+        # for pdf, component, glob in zip(pdfs, components, globs):
+        #     glob.setVal(component.getVal())
+        #     self.stdout.debug(pdf.ClassName())
+        #     self.stdout.debug("set glob {} to val {}".format(glob.GetName(), glob.getVal()))
+        
+        # for pdf, nuis, glob in zip(pdfs, components, globs):
+        #     pdf_class = pdf.ClassName()
+        #     self.stdout.debug(pdf.ClassName())
+        #     if pdf_class in ["RooGaussian", "RooBifurGauss"]:
+        #         glob.setVal(nuis.getVal())
+        #     elif pdf_class == "RooPoisson":
+        #         glob.setVal(nuis.getVal()*glob.getVal())
+        #     else:
+        #         self.stdout.warning(f'constraint term "{pdf.GetName()}" has unsupported type "{pdf_class}"')
+        #     self.stdout.debug("set glob {} to val {}".format(glob.GetName(), glob.getVal()))
         """
         for nuis, globs, pdf in zip(nuis_list, globs_list, pdf_list):
             pdf_class = pdf.ClassName()

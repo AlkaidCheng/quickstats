@@ -26,6 +26,7 @@ class ParameterisedSignificance(ParameterisedRunner):
                  outdir:str="output", cachedir:str="cache",
                  outname:str="{param_names}.json", cache:bool=True,
                  save_log:bool=True, parallel:int=-1,
+                 asimov_method:Optional[str]='new',
                  verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(file_expr=file_expr,
                          param_expr=param_expr,
@@ -43,6 +44,7 @@ class ParameterisedSignificance(ParameterisedRunner):
             'snapshot_name': snapshot_name,
             'mu_exp': mu_exp,
             'asimov_type': asimov_type,
+            'asimov_method': asimov_method,
             'config': config,
             'outname': outname
         })
@@ -68,6 +70,7 @@ class ParameterisedSignificance(ParameterisedRunner):
                       asimov_type:Optional[int]=None,
                       snapshot_name:Optional[str]=None,
                       outname:Optional[str]=None,
+                      asimov_method:Optional[str]='new',
                       **kwargs):
         try:
             if config is None:
@@ -80,7 +83,7 @@ class ParameterisedSignificance(ParameterisedRunner):
             analysis = AnalysisBase(**config)
             if asimov_type is not None:
                 asimov_type = AsimovType.parse(asimov_type)
-                asimov_data = analysis.generate_standard_asimov(asimov_type, do_import=False)
+                asimov_data = analysis.generate_standard_asimov(asimov_type, do_import=False, method=asimov_method)
                 asimov_snapshot = AsimovGenerator.ASIMOV_SETTINGS[asimov_type]['asimov_snapshot']
                 analysis.set_data(asimov_data)
                 result = analysis.nll_fit(poi_val=mu_exp, mode='hybrid',
@@ -123,7 +126,7 @@ class ParameterisedSignificance(ParameterisedRunner):
 
         param_ind_kwargs = {}
         for param in ['poi_name', 'data_name', 'snapshot_name',
-                      'mu_exp', 'asimov_type']:
+                      'mu_exp', 'asimov_type', 'asimov_method']:
             param_ind_kwargs[param] = self.attributes[param]
         
         self.set_param_ind_kwargs(**param_ind_kwargs)

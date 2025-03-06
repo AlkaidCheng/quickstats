@@ -26,7 +26,7 @@ class General1DPlot(MultiDataPlot):
 
     STYLES: PlotStyles = {
         'plot': {
-            'marker': 'none',
+            'marker': 'o',
             'markersize': 8
         },
         'fill_between': {
@@ -119,7 +119,7 @@ class General1DPlot(MultiDataPlot):
         xattrib: str,
         yattrib: str,
         yerrloattrib: Optional[str] = None,
-        yerrhiattrib: Optional[str] = None
+        yerrhiattrib: Optional[str] = None,
     ):
         if target not in self.data_map:
             raise ValueError(f'Target dataset does not exist: {target}')
@@ -146,6 +146,7 @@ class General1DPlot(MultiDataPlot):
         yerrloattrib: Optional[str] = None,
         yerrhiattrib: Optional[str] = None,
         draw_stats: bool = True,
+        offset_error: bool = False
     ):
         
         x, y, yerr = self.get_target_data(
@@ -153,7 +154,7 @@ class General1DPlot(MultiDataPlot):
             xattrib=xattrib,
             yattrib=yattrib,
             yerrloattrib=yerrloattrib,
-            yerrhiattrib=yerrhiattrib,            
+            yerrhiattrib=yerrhiattrib,
         )
             
         handles: Dict[str, Any] = {}
@@ -169,7 +170,7 @@ class General1DPlot(MultiDataPlot):
 
             inherit_color = self.get_target_config('inherit_color', target)
             if inherit_color:
-                error_styles['color'].setdefault(handles[target].get_color())
+                error_styles.setdefault('color', handles[target].get_color())
 
             error_target = self.label_map.format(target, 'error')
             error_styles['label'] = self.label_map.get(error_target) or error_target
@@ -181,7 +182,10 @@ class General1DPlot(MultiDataPlot):
             if error_format == ErrorDisplayFormat.ERRORBAR:
                 error_handle = ax.errorbar(x, y, yerr, **error_styles)
             elif error_format == ErrorDisplayFormat.FILL:
-                error_handle = ax.fill_between(x, y - yerr[0], y + yerr[1], **error_styles)
+                if offset_error:
+                    error_handle = ax.fill_between(x, y - yerr[0], y + yerr[1], **error_styles)
+                else:
+                    error_handle = ax.fill_between(x, yerr[0], yerr[1], **error_styles)
             else:
                 raise RuntimeError(f'unsupported error format: {error_format.name}')
 
@@ -219,6 +223,7 @@ class General1DPlot(MultiDataPlot):
         logx: bool = False,
         logy: bool = False,
         draw_stats: bool = True,
+        offset_error: bool = False,
         legend_order: Optional[List[str]] = None,
     ) -> Axes:
         """
@@ -270,7 +275,8 @@ class General1DPlot(MultiDataPlot):
                 yattrib=yattrib,
                 yerrloattrib=yerrloattrib,
                 yerrhiattrib=yerrhiattrib,
-                draw_stats=draw_stats
+                draw_stats=draw_stats,
+                offset_error=offset_error,
             )
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)

@@ -15,10 +15,11 @@ def float_to_str(f):
     Convert the given float to a string,
     without resorting to scientific notation
     """
+    # fix issues with f being special float types such
+    # as np.float64 which does not have numeric proper repr
+    f = float(f)
     d1 = ctx.create_decimal(repr(f))
     return format(d1, 'f')
-
-import numpy as np
 
 def pretty_float(val:Union[str, float])->Union[int, float]:
     if float(val).is_integer():

@@ -1258,3 +1258,32 @@ def upcast_error(size:int, values:Union[float, ArrayLike, None]=None) -> Union[n
     else:
         raise ValueError(f'"values" (shape: {values.shape}) must be a scalar or a 1D or (2, n) '
                          f'array-like whose shape matches ({size},)')
+
+def custom_median_with_tie(data, threshold=0.5):
+    """
+    Compute the median or a custom statistic based on the two middle values (in the case of ties).
+
+    Parameters:
+    - data: list or array of numeric values.
+    - threshold: a value between 0 and 1 that defines what is considered an "extreme case".
+      If the difference between the two middle values is greater than the threshold times the median, the mean-based custom action is taken.
+
+    Returns:
+    - Custom median (or value closest to the mean if the two middle values are too different).
+    """
+    data = np.sort(data)
+    
+    median = np.median(data)
+    mean = np.mean(data)
+    
+    if len(data) % 2 == 0:
+        mid_left = data[len(data)//2 - 1]
+        mid_right = data[len(data)//2]
+        
+        if abs(mid_right - mid_left) > threshold * median:
+            closest_to_mean = min([mid_left, mid_right], key=lambda x: abs(x - mean))
+            return closest_to_mean
+        else:
+            return (mid_left + mid_right) / 2
+    else:
+        return median

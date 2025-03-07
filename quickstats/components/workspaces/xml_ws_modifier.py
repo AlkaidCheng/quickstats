@@ -611,7 +611,7 @@ class XMLWSModifier(XMLWSBase):
                 self.stdout.warning('Found generic object without name. '
                                     'The object will not be imported to the new workspace')
                 continue
-            self.stdout.info(f'Copying unnamed generic object "{name}" from the original workspace to the new workspace')
+            self.stdout.info(f'Copying generic object "{name}" from the original workspace to the new workspace')
             if all(isinstance(obj, ROOT.RooRealVar) for obj in generic_object):
                 argset = generic_object.Clone()
                 self.copy_variables(argset, new_ws, rename_map)

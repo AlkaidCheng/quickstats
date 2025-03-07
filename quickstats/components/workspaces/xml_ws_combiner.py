@@ -714,8 +714,6 @@ class XMLWSCombiner(XMLWSBase):
             nuis_pdf = ROOT.RooProdPdf(nuis_pdf_name, nuis_pdf_name, constrpdf_list)
             self.import_object(self.tmp_ws, nuis_pdf,
                                ROOT.RooFit.RecycleConflictNodes(), silent=True)
-        for constr in self.constrpdf_list_all:
-            self.import_object(self.tmp_ws, constr, ROOT.RooFit.RecycleConflictNodes(), silent=True)
         
         # check if discrete parameters are present
         if workspace.genobj(self.cms_disc_set_keyword):

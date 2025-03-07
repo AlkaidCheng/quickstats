@@ -35,7 +35,7 @@ class AsymptoticCLs(AnalysisObject):
                  eps:float=1.0, retry:int=2, strategy:int=1, print_level:int=-1, 
                  num_cpu:int=1, minimizer_offset:int=1, offset:bool=True,
                  optimize:int=2, batch_mode:bool=False, int_bin_precision:float=-1., 
-                 verbosity:Optional[Union[int, str]]="INFO", asimov_method:Optional[str]="new", **kwargs):
+                 verbosity:Optional[Union[int, str]]="INFO", asimov_method:Optional[str]="baseline", **kwargs):
         """
         args:
             precision: precision in mu that defines iterative cutoff

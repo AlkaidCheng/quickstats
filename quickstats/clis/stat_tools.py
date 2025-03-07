@@ -34,7 +34,7 @@ __all__ = ['generate_standard_asimov', 'generate_asimov', 'toy_significance', 't
 @click.option('--asimov_snapshots', default=None, show_default=True,
               help='Names of the output asimov snapshots (separated by commas). If not specified, '
                    'a default name for the corresponding asimov type will be given.')
-@click.option('--method', default="new", show_default=True,
+@click.option('--method', default="baseline", show_default=True,
               help='Method for generating asimov dataset from main pdf.')
 @click.option('-t', '--asimov_types', default="0,1,2", show_default=True,
               help='\b\n Types of asimov dataset to generate separated by commas.  '
@@ -148,7 +148,7 @@ def generate_standard_asimov(**kwargs):
               help='Name of the generated asimov dataset.')
 @click.option('--asimov-snapshot', default=None, show_default=True,
               help='Names of the generated asimov snapshot.')
-@click.option('--method', default="new", show_default=True,
+@click.option('--method', default="baseline", show_default=True,
               help='Method for generating asimov dataset from main pdf.')
 @click.option('--extra-minimizer-options', default=None, show_default=True,
               help='\b\n Additional minimizer options to include. Format should be <config>=<value> '

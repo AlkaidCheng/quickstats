@@ -111,7 +111,7 @@ class AsimovGenerator(AnalysisObject):
     def generate_standard_asimov(self, asimov_types:Optional[Union[List[AsimovType], List[int], List[str]]]=None,
                                  asimov_names:Optional[Union[List[str], str]]=None,
                                  asimov_snapshots:Optional[Union[List[str], str]]=None,
-                                 poi_scale:Optional[float]=None, do_import:Optional[bool]=True, method:Optional[str]='new'):
+                                 poi_scale:Optional[float]=None, do_import:Optional[bool]=True, method:Optional[str]="baseline"):
         single_asimov = False
         if asimov_types is None:
             asimov_types = self.DEFAULT_ASIMOV_TYPES

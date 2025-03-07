@@ -26,7 +26,7 @@ class ParameterisedSignificance(ParameterisedRunner):
                  outdir:str="output", cachedir:str="cache",
                  outname:str="{param_names}.json", cache:bool=True,
                  save_log:bool=True, parallel:int=-1,
-                 asimov_method:Optional[str]='new',
+                 asimov_method:Optional[str]="baseline",
                  verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(file_expr=file_expr,
                          param_expr=param_expr,
@@ -70,7 +70,7 @@ class ParameterisedSignificance(ParameterisedRunner):
                       asimov_type:Optional[int]=None,
                       snapshot_name:Optional[str]=None,
                       outname:Optional[str]=None,
-                      asimov_method:Optional[str]='new',
+                      asimov_method:Optional[str]="baseline",
                       **kwargs):
         try:
             if config is None:

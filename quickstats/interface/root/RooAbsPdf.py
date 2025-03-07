@@ -4,13 +4,26 @@ import uuid
 
 import numpy as np
 
-from quickstats import semistaticmethod, AbstractObject, cached_import
+from quickstats import (
+    cached_import,
+    semistaticmethod,
+    AbstractObject,
+    DescriptiveEnum
+)
+
 from quickstats.interface.cppyy.vectorize import as_vector, np_type_str_maps
+from quickstats.utils.string_utils import unique_string
+
 from .TH1 import TH1
 from .TH2 import TH2
 from .TH3 import TH3
 from .TArrayData import TArrayData
 from .RooRealVar import RooRealVar
+
+class AsimovGenMethod(DescriptiveEnum):
+
+    LEGACY = (0, "Legacy method for Asimov generation")
+    BASELINE = (1, "New baseline method for Asimov generation")
 
 class RooAbsPdf(AbstractObject):
     
@@ -178,47 +191,7 @@ class RooAbsPdf(AbstractObject):
             'values': values
         }
         return result
-    
-    @semistaticmethod
-    def get_asimov_dataset_sim_pdf(self, pdf:"ROOT.RooSimultaneous",
-                                   observables:"ROOT.RooArgSet",
-                                   weight_name:Optional[str]="weight",
-                                   dataset_name:Optional[str]="asimovData",
-                                   remove_non_positive_bins=True):
-        ROOT = cached_import("ROOT")
-        assert pdf.InheritsFrom("RooSimultaneous")
-        pdf_observables = pdf.getObservables(observables)
-        dataset_map = {}
-        channel_cat = pdf.indexCat()
-        for cat_data in channel_cat:
-            label = cat_data.first
-            cat_pdf = pdf.getPdf(label)
-            # name does not really matter here
-            cat_dataset_name = f"{dataset_name}_{label}"
-            cat_dataset = self.get_asimov_dataset(cat_pdf, pdf_observables,
-                                                  weight_name=weight_name,
-                                                  dataset_name=cat_dataset_name,
-                                                  remove_non_positive_bins=remove_non_positive_bins)
-            dataset_map[label] = cat_dataset
-        if weight_name not in pdf_observables:
-            weight_var = ROOT.RooRealVar(weight_name, weight_name, 1)
-            pdf_observables.add(weight_var)
-        else:
-            weight_var = pdf_observables[weight_name]
-        if channel_cat not in pdf_observables:
-            pdf_observables.add(channel_cat)
-        from quickstats.interface.root import RooDataSet
-        # reset initial values of observables 
-        for obs in pdf_observables:
-            obs.setBin(0)
-        c_dataset_map = RooDataSet.get_dataset_map(dataset_map)
-        asimov_data = ROOT.RooDataSet(dataset_name, dataset_name, 
-                                      pdf_observables,
-                                      ROOT.RooFit.Index(channel_cat),
-                                      ROOT.RooFit.Import(c_dataset_map),
-                                      ROOT.RooFit.WeightVar(weight_var))
-        return asimov_data
-    
+
     # has precision issue since the histograms are always of type "float"
     @semistaticmethod
     def _get_histo_values_old(self, pdf:"ROOT.RooAbsPdf",
@@ -233,9 +206,11 @@ class RooAbsPdf(AbstractObject):
         if ndim == 1:
             result = TH1.GetBinContentArray(rhist).flatten()
         elif ndim == 2:
-            result = TH2.GetBinContentArray(rhist).flatten()          
+            # Convert to column-major with transpose
+            result = TH2.GetBinContentArray(rhist).T.flatten()
         elif ndim == 3:
-            result = TH3.GetBinContentArray(rhist).flatten()         
+            # Convert to column-major with transpose
+            result = TH3.GetBinContentArray(rhist).T.flatten()
         else:
             raise RuntimeError('histogram dimension must be 1, 2 or 3')
         rhist.Delete()
@@ -248,86 +223,261 @@ class RooAbsPdf(AbstractObject):
             scale_factor = pdf.expectedEvents(observables)
         else:
             scale_factor = 1.0
+
         pdf.fillHistogram(rhist, observables, scale_factor, 0, False)
+
         ndim = rhist.GetDimension()
         if ndim == 1:
             result = TH1.GetBinContentArray(rhist).flatten()
         elif ndim == 2:
-            result = TH2.GetBinContentArray(rhist).flatten()          
+            # Convert to column-major with transpose
+            result = TH2.GetBinContentArray(rhist).T.flatten()
         elif ndim == 3:
-            result = TH3.GetBinContentArray(rhist).flatten()         
+            # Convert to column-major with transpose
+            result = TH3.GetBinContentArray(rhist).T.flatten()
         else:
             raise RuntimeError('histogram dimension must be 1, 2 or 3')
-        rhist.Delete()
+
         return result
-    
+
     @semistaticmethod
-    def get_asimov_dataset(self, pdf:"ROOT.RooAbsPdf",
-                           observables:"ROOT.RooArgSet",
-                           weight_name:Optional[str]="weight",
-                           dataset_name:Optional[str]="asimovData",
-                           remove_non_positive_bins:bool=True):
-        if pdf.InheritsFrom("RooSimultaneous"):
-            return self.get_asimov_dataset_sim_pdf(pdf, observables,
-                                                   weight_name=weight_name,
-                                                   dataset_name=dataset_name)
+    def _get_legacy_asimov_dataset(
+        self,
+        pdf: "ROOT.RooAbsPdf",
+        observables: "ROOT.RooArgSet",
+        dataset_name: str = "asimovData",
+        weight_name: str = "weight",
+        remove_non_positive_bins: bool = True,
+    ):
+
         ROOT = cached_import("ROOT")
+        if isinstance(pdf, ROOT.RooSimultaneous):
+            raise ValueError("This method should not be called from a simultaneous pdf")
+
+        # generate observables defined by the pdf associated with this state
+        observables = pdf.getObservables(observables)
+
+        weight_var = ROOT.RooRealVar(weight_name, weight_name, 1)
+
+        variables = ROOT.RooArgSet()
+        variables.add(observables)
+        variables.add(weight_var)
+
+        dataset = ROOT.RooDataSet(dataset_name, dataset_name, variables, ROOT.RooFit.WeightVar(weight_var))
+        
+        if len(observables) == 2:
+            target_obs_1 = observables[0]
+            target_obs_2 = observables[1]
+            expected_events = pdf.expectedEvents(observables)
+            for i in range(target_obs_1.numBins()):
+                target_obs_1.setBin(i)
+                binWidth_1 = target_obs_1.getBinWidth(i)
+                for j in range(target_obs_2.numBins()):
+                    target_obs_2.setBin(j)
+                    binWidth_2 = target_obs_2.getBinWidth(j)
+                    norm  = pdf.getVal(observables) * binWidth_1 * binWidth_2
+                    n_events = norm * expected_events
+                    if n_events <= 0:
+                        self.stdout.warning(
+                            f"Detected bin with zero expected events ({n_events})! Please check your inputs. "
+                            f"Obs = [{target_obs_1.GetName()},{target_obs_2.GetName()}], bin=[{i}, {j}]"
+                        )
+                    elif (n_events > 0) and (n_events < 1e18):
+                        self.stdout.debug("pdf={}, obs_1={}, bin_1={}, obs_2={}, bin_2={}, val={}".format(
+                            pdf.GetName(), target_obs_1.GetName(), i, target_obs_2.GetName(), j, n_events))
+                        dataset.add(observables, n_events)
+                    else:
+                        raise RuntimeError(
+                            f"Detected pdf bin with nan (pdf={pdf.GetName()}, obs=[{target_obs_1.GetName()},"
+                            f"{target_obs_2.GetName()}], bin=[{i}, {j}])"
+                        )
+                        
+        elif len(observables) == 1:
+            target_obs = observables.first()
+            expected_events = pdf.expectedEvents(obs)
+            for i in range(target_obs.numBins()):
+                target_obs.setBin(i)
+                norm  = pdf.getVal(obs) * target_obs.getBinWidth(i)
+                n_events = norm * expected_events
+                if n_events <= 0:
+                    self.stdout.warning("Detected bin with zero expected events ({})! Please check"
+                                        "your inputs. Obs = {}, bin = {}".format(n_events, target_obs.GetName(), i))
+                elif (n_events > 0) and (n_events < 1e18):
+                    self.stdout.debug("pdf={}, obs={}, bin={}, val={}".format(
+                        pdf.GetName(), target_obs.GetName(), i, n_events))
+                    dataset.add(observables, n_events)
+                else:
+                    raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs={target_obs.GetName()},bin={i})")
+        else:
+            raise RuntimeError('This method does not support more than two observables')
+                
+        if (dataset.sumEntries() != dataset.sumEntries()):
+            raise RuntimeError("Asimov data sum entries is nan")
+
+        return dataset
+            
+    @semistaticmethod
+    def _get_baseline_asimov_dataset(
+        self,
+        pdf: "ROOT.RooAbdPdf",
+        observables: "ROOT.RooArgSet",
+        weight_name: str = "weight",
+        dataset_name: str = "asimovData",
+        remove_non_positive_bins: bool = True,
+    ) -> "ROOT.RooDataSet":
+
+        ROOT = cached_import("ROOT")
+        if isinstance(pdf, ROOT.RooSimultaneous):
+            raise ValueError("This method should not be called from a simultaneous pdf")
+        
         from quickstats.interface.root import RooRealVar
         from quickstats.interface.root import RooDataSet
         from quickstats.interface.cppyy.vectorize import as_np_array
+        
         bin_centers = {}
         bin_indices = {}
         bin_widths  = {}
-        pdf_observables = pdf.getObservables(observables)
-        for obs in pdf_observables:
+        observables = pdf.getObservables(observables)
+        for obs in observables:
             obs_name = obs.GetName()
             obs_binning = RooRealVar.get_binning(obs)
             bin_centers[obs_name] = obs_binning.bin_centers
             bin_widths[obs_name] = obs_binning.bin_widths
             bin_indices[obs_name] = np.arange(obs.numBins())
-        self.stdout.debug(f'Generating asimov dataset for the pdf {pdf.GetName()} (observables = {list(bin_centers)}) ')
+            
+        self.stdout.debug(
+            f'Generating asimov dataset for the pdf {pdf.GetName()} (observables = {list(bin_centers)})'
+        )
+        
         bin_center_combination = np.array(list(itertools.product(*bin_centers.values())), dtype=float)
         bin_width_combination = np.array(list(itertools.product(*bin_widths.values())))
         bin_index_combination = np.array(list(itertools.product(*bin_indices.values())))
-        np_ds = {}
+        
+        data_map = {}
         for i, obs_name in enumerate(bin_centers):
-            np_ds[obs_name] = bin_center_combination[:, i]
+            data_map[obs_name] = bin_center_combination[:, i]
+            
         nobs = len(bin_centers)
         # use histogram method for low dimensions
         if nobs in [1, 2, 3]:
-            pdf_values = self._get_histo_values(pdf, pdf_observables)
+            pdf_values = self._get_histo_values(pdf, observables)
         else:
-            ds = RooDataSet.from_numpy(np_ds, pdf_observables)
+            ds = RooDataSet.from_numpy(data_map, observables)
             pdf_values = ROOT.RFUtils.GetPdfValuesAcrossObsDataset(pdf, ds, True)
             pdf_values = as_np_array(pdf_values)
+
         # multiply by bin width(s)
         num_events = pdf_values * np.prod(bin_width_combination, axis=1)
-        np_ds[weight_name] = num_events
+        data_map[weight_name] = num_events
+        
         if self.stdout.verbosity == "DEBUG":
-            for bin_index, bin_center, exp_event in zip(bin_index_combination, bin_center_combination, np_ds[weight_name]):
+            for bin_index, bin_center, exp_event in zip(bin_index_combination, bin_center_combination, data_map[weight_name]):
                 self.stdout.debug(f'Expected events = {exp_event}, Bin index = {bin_index}, '
                                   f' Bin value = {bin_center}')
+                
         if remove_non_positive_bins:
-            mask = np_ds[weight_name] <= 0
+            mask = data_map[weight_name] <= 0
             if mask.sum() > 0:
                 obs_names = list(bin_centers)
-                np_bin_index = bin_index_combination[mask]
-                np_bin_center = bin_center_combination[mask]
-                np_exp_event = np_ds[weight_name][mask]
+                masked_bin_index = bin_index_combination[mask]
+                masked_bin_center = bin_center_combination[mask]
+                masked_exp_event = data_map[weight_name][mask]
                 self.stdout.warning(f'Detected bin(s) in pdf {pdf.GetName()} (observables = {list(bin_centers)}) '
                                     f'with zero or negative expected events! Please check your input.')
-                for bin_index, bin_center, exp_event in zip(np_bin_index, np_bin_center, np_exp_event):
+                for bin_index, bin_center, exp_event in zip(masked_bin_index, masked_bin_center, masked_exp_event):
                     self.stdout.warning(f'Expected events = {exp_event}, Bin index = {bin_index}, '
                                         f' Bin value = {bin_center}')
-                for key in np_ds:
-                    np_ds[key] = np_ds[key][~mask]
-        if weight_name not in pdf_observables:
+                for key in data_map:
+                    data_map[key] = data_map[key][~mask]
+        
+        variables = ROOT.RooArgSet(observables)
+        if weight_name not in variables:
             weight_var = ROOT.RooRealVar(weight_name, weight_name, 1)
-            pdf_observables.add(weight_var)
-        asimov_data = RooDataSet.from_numpy(np_ds, pdf_observables, weight_name=weight_name)
-        if (asimov_data.sumEntries() != asimov_data.sumEntries()):
-            raise RuntimeError("asimov data sum entries is nan")        
-        return asimov_data
+            variables.add(weight_var)
+            
+        dataset = RooDataSet.from_numpy(
+            data_map, variables,
+            name=dataset_name,
+            weight_name=weight_name
+        )
+        
+        if (dataset.sumEntries() != dataset.sumEntries()):
+            raise RuntimeError("asimov data sum entries is nan")
+            
+        return dataset
+
+    @semistaticmethod
+    def get_asimov_dataset(
+        self,
+        pdf: "ROOT.RooSimultaneous",
+        observables: "ROOT.RooArgSet",
+        weight_name: str = "weight",
+        dataset_name: str = "asimovData",
+        remove_non_positive_bins: bool = True,
+        method: str = "baseline",
+    ) -> "ROOT.RooDataSet":
+
+        from quickstats.interface.root import RooDataSet
+        ROOT = cached_import("ROOT")
+
+        method = AsimovGenMethod.parse(method)
+        if method == AsimovGenMethod.LEGACY:
+            asimov_gen_func = self._get_legacy_asimov_dataset
+        elif method == AsimovGenMethod.BASELINE:
+            asimov_gen_func = self._get_baseline_asimov_dataset
+        else:
+            raise ValueError(f"Unknown asimov generation method: {method}")
+
+        if not isinstance(pdf, ROOT.RooSimultaneous):
+            dataset = asimov_gen_func(
+                pdf,
+                observables,
+                weight_name=weight_name,
+                dataset_name=category_dataset_name,
+                remove_non_positive_bins=remove_non_positive_bins
+            )
+            return dataset
+        
+        observables = pdf.getObservables(observables)
+        
+        dataset_map = {}
+        category = pdf.indexCat()
+        for cat_data in category:
+            label = cat_data.first
+            category_pdf = pdf.getPdf(label)
+            category_dataset_name = unique_string()
+            category_dataset = asimov_gen_func(
+                category_pdf,
+                observables,
+                weight_name=weight_name,
+                dataset_name=category_dataset_name,
+                remove_non_positive_bins=remove_non_positive_bins
+            )
+            dataset_map[label] = category_dataset
+
+        weight_var = ROOT.RooRealVar(weight_name, weight_name, 1)
+        variables = ROOT.RooArgSet(observables)
+        if weight_var not in variables:
+            variables.add(weight_var)
+        if category not in variables:
+            variables.add(category)
+
+        # reset initial values of observables 
+        for observable in variables:
+            if not isinstance(observable, ROOT.RooRealVar):
+                continue
+            observable.setBin(0)
+            
+        c_dataset_map = RooDataSet.get_dataset_map(dataset_map)
+        dataset = ROOT.RooDataSet(
+            dataset_name,
+            dataset_name, 
+            variables,
+            ROOT.RooFit.Index(category),
+            ROOT.RooFit.Import(c_dataset_map),
+            ROOT.RooFit.WeightVar(weight_var)
+        )
+        return dataset
     
     @staticmethod
     def get_pdf_map(pdf_dict:Dict):

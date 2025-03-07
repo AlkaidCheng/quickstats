@@ -6,7 +6,10 @@ from quickstats.interface.root import TObject, TArrayData
 from quickstats.interface.cppyy.vectorize import c_array_to_np_array
 
 class TH3(TObject):
-    
+
+    """
+    Note: bin content are stored in row-major order with shape (nbins_z, nbins_y, nbins_x)
+    """
     DTYPE_MAP = {
         "TH3I": "int",
         "TH3F": "float",
@@ -44,20 +47,20 @@ class TH3(TObject):
     @staticmethod
     def GetBinContentArray(h, dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
         arr = h.GetArray()
-        nbins_x = h.GetNbinsX()
-        nbins_y = h.GetNbinsY()
-        nbins_z = h.GetNbinsZ()
         # account for underflow and overflow bins
-        size = (nbins_x + 2) * (nbins_y + 2) * (nbins_z + 2)
+        nbins_x = h.GetNbinsX() + 2
+        nbins_y = h.GetNbinsY() + 2
+        nbins_z = h.GetNbinsZ() + 2
+        size = nbins_x * nbins_y * nbins_z
         np_arr = c_array_to_np_array(arr, size=size)
-        np_arr = np_arr.reshape((nbins_x + 2, nbins_y + 2, nbins_z + 2), order='F')
+        np_arr = np_arr.reshape((nbins_z, nbins_y, nbins_x), order='C')
         x_start = 1 if not underflow_bin else 0
         y_start = x_start
         z_start = x_start
-        x_end = -1 if not overflow_bin else nbins_x + 2
-        y_end = -1 if not overflow_bin else nbins_y + 2
-        z_end = -1 if not overflow_bin else nbins_z + 2
-        np_arr = np_arr[x_start:x_end, y_start:y_end, z_start:z_end]
+        x_end = -1 if not overflow_bin else nbins_x
+        y_end = -1 if not overflow_bin else nbins_y
+        z_end = -1 if not overflow_bin else nbins_z
+        np_arr = np_arr[z_start:z_end, y_start:y_end, x_start:x_end]
         return np_arr
     
     @staticmethod

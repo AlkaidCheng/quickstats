@@ -6,6 +6,10 @@ from quickstats.interface.root import TObject, TArrayData
 from quickstats.interface.cppyy.vectorize import c_array_to_np_array
 
 class TH2(TObject):
+
+    """
+    Note: bin content are stored in row-major order with shape (nbins_y, nbins_x)
+    """
     
     DTYPE_MAP = {
         "TH2I": "int",
@@ -49,12 +53,12 @@ class TH2(TObject):
         size = nbins_x * nbins_y
         np_arr = c_array_to_np_array(arr, size=size)
         # NB: order used to be 'F' (fortran array ordering, or column-major ordering)
-        np_arr = np_arr.reshape((nbins_x, nbins_y), order='C')
+        np_arr = np_arr.reshape((nbins_y, nbins_x), order='C')
         x_start = 1 if not underflow_bin else 0
         y_start = x_start
         x_end = -1 if not overflow_bin else nbins_x
         y_end = -1 if not overflow_bin else nbins_y
-        np_arr = np_arr[x_start:x_end, y_start:y_end]
+        np_arr = np_arr[y_start:y_end, x_start:x_end]
         return np_arr
     
     @staticmethod

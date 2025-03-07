@@ -1188,25 +1188,14 @@ class ExtendedModel(AbstractObject):
             asimov_data_name = names['asimov_no_poi']
 
         weight_name = self._DEFAULT_NAMES_['weight']
-        if method == "old":
+        with switch_verbosity(RooAbsPdf.stdout, self.stdout.verbosity):
             asimov_data = RooAbsPdf.get_asimov_dataset(
                 self.pdf,
                 self.observables,
                 weight_name=weight_name,
                 dataset_name=asimov_data_name,
-                method='legacy'
+                method=method
             )
-        elif method == "new":
-            #with switch_verbosity(RooAbsPdf.stdout, self.stdout.verbosity):
-            asimov_data = RooAbsPdf.get_asimov_dataset(
-                self.pdf,
-                self.observables,
-                weight_name=weight_name,
-                dataset_name=asimov_data_name,
-                method='default'
-            )
-        else:
-            raise RuntimeError(f'unknown method: {method}')
 
         if do_import:
             if ws.data(asimov_data_name):

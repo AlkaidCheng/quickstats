@@ -998,7 +998,7 @@ class ExtendedModel(AbstractObject):
                         minimizer_options:Optional[Dict]=None, 
                         nll_options:Optional[Union[Dict, List]]=None,
                         snapshot_names:Optional[Dict]=None,
-                        method:str="new"):
+                        method:str="baseline"):
         """
             Generate Asimov dataset.
             
@@ -1064,8 +1064,8 @@ class ExtendedModel(AbstractObject):
                 snapshot_names: (Optional) dict
                     A dictionary containing a map of the snapshot type and the snapshot names. The default
                     namings are stored in ExtendedModel._DEFAULT_NAMES_.
-                method: str, default = "new"
-                    Method for generating asimov dataset from main pdf.
+                method: str, default = "baseline"
+                    Method for generating asimov dataset from main pdf (Choose from "baseline" and "legacy").
         """
         ROOT = cached_import("ROOT")
         # define simplified ws variable names
@@ -1187,34 +1187,24 @@ class ExtendedModel(AbstractObject):
         else:
             asimov_data_name = names['asimov_no_poi']
 
+        weight_name = self._DEFAULT_NAMES_['weight']
         if method == "old":
-            channel_asimov_data_name = names['channel_asimov']
-            sim_pdf = self.pdf
-            if not isinstance(sim_pdf, ROOT.RooSimultaneous):
-                asimov_data = self.generate_asimov_from_pdf(asimov_data_name, sim_pdf)
-            else:
-                asimov_data_map = {}
-                channel_cat = sim_pdf.indexCat()
-                n_cat = channel_cat.size()
-                for i in range(n_cat):
-                    channel_cat.setIndex(i)
-                    label = channel_cat.getLabel()
-                    pdf_cat = sim_pdf.getPdf(label)
-                    name = channel_asimov_data_name.format(index=i, label=label)
-                    asimov_data_map[label] = self.generate_asimov_from_pdf(name, pdf_cat, extra_args=channel_cat)
-                obs_and_weight, weight_var = self._load_obs_and_weight()
-                dataset_map = RooDataSet.get_dataset_map(asimov_data_map)
-                asimov_data = ROOT.RooDataSet(asimov_data_name, asimov_data_name, 
-                                              ROOT.RooArgSet(obs_and_weight, channel_cat),
-                                              ROOT.RooFit.Index(channel_cat),
-                                              ROOT.RooFit.Import(dataset_map),
-                                              ROOT.RooFit.WeightVar(weight_var))
+            asimov_data = RooAbsPdf.get_asimov_dataset(
+                self.pdf,
+                self.observables,
+                weight_name=weight_name,
+                dataset_name=asimov_data_name,
+                method='legacy'
+            )
         elif method == "new":
-            weight_name = self._DEFAULT_NAMES_['weight']
-            with switch_verbosity(RooAbsPdf.stdout, self.stdout.verbosity):
-                asimov_data = RooAbsPdf.get_asimov_dataset(self.pdf, self.observables,
-                                                           weight_name=weight_name,
-                                                           dataset_name=asimov_data_name)
+            #with switch_verbosity(RooAbsPdf.stdout, self.stdout.verbosity):
+            asimov_data = RooAbsPdf.get_asimov_dataset(
+                self.pdf,
+                self.observables,
+                weight_name=weight_name,
+                dataset_name=asimov_data_name,
+                method='default'
+            )
         else:
             raise RuntimeError(f'unknown method: {method}')
 
@@ -1224,7 +1214,7 @@ class ExtendedModel(AbstractObject):
                                     "workspace. The newly generated dataset will not overwrite the original "
                                     "dataset.")
             ws.Import(asimov_data)
-            self.stdout.info(f'Generated Asimov Dataset "{asimov_data_name}"')
+            self.stdout.info(f'Generated Asimov Dataset "{asimov_data_name}" with {method} method')
             
         if asimov_snapshot is not None:
             snapshot_name = asimov_snapshot.format(mu=format_mu_str(poi_val),

@@ -23,6 +23,7 @@ from quickstats.maths.numerics import is_float, pretty_value
 from quickstats.components.basics import WSArgument
 from quickstats.components.workspaces import XMLWSBase, WSObjectType, AsimovHandler
 from quickstats.interface.root import RooAbsPdf
+from quickstats.components.discrete_nuisance import DiscreteNuisance
 
 class ModifierAction(GeneralEnum):
     NORMAL     = 0
@@ -330,9 +331,10 @@ class XMLWSModifier(XMLWSBase):
         formula = ROOT.RooFormulaVarExt.getFormulaStr(formulaVar)
         actual_vars = ROOT.RooFormulaVarExt.getDependents(formulaVar)
         formula_bak = formula
-        for ivar,var in enumerate(actual_vars):
-            formula = formula.replace(var.GetName(), f'@{ivar}')
-            formula = formula.replace(f'x[{ivar}]', f'@{ivar}')
+        indexed_vars = [(i, var) for i, var in enumerate(actual_vars)]
+        sorted_vars = sorted(indexed_vars, key=lambda item: len(item[1].GetName()), reverse=True)
+        for original_index, var in sorted_vars:
+            formula = formula.replace(var.GetName(), f'@{original_index}')
         update_formula = (formula!=formula_bak)
         return formula, update_formula, actual_vars
     
@@ -598,13 +600,18 @@ class XMLWSModifier(XMLWSBase):
         generic_objects = [obj for obj in generic_objects if isinstance(obj, ROOT.RooArgSet)]
         if rename_map is None:
             rename_map = {}
+        # Speicial handling for CMS DiscreteNuisance as it doesn't have a name
+        get_disc_set = old_ws.genobj(DiscreteNuisance().config['disc_set_keyword'])
+        if get_disc_set:
+            self.stdout.info(f"Adding name for generic object {DiscreteNuisance().config['disc_set_keyword']}")
+            get_disc_set.setName(DiscreteNuisance().config['disc_set_keyword'])
         for generic_object in generic_objects:
             name = generic_object.GetName()
             if not name:
                 self.stdout.warning('Found generic object without name. '
                                     'The object will not be imported to the new workspace')
                 continue
-            self.stdout.info(f'Copying generic object "{name}" from the original workspace to the new workspace"')
+            self.stdout.info(f'Copying generic object "{name}" from the original workspace to the new workspace')
             if all(isinstance(obj, ROOT.RooRealVar) for obj in generic_object):
                 argset = generic_object.Clone()
                 self.copy_variables(argset, new_ws, rename_map)

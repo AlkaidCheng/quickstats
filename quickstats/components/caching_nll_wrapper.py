@@ -21,6 +21,7 @@ class CachingNLLWrapper(AbstractObject):
 
     def __init__(self, nll:Optional["ROOT.RooAbsReal"]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
+        super().__init__(verbosity=verbosity)
         self.set_nll(nll)
 
     @semistaticmethod

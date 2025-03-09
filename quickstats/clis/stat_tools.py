@@ -28,6 +28,8 @@ __all__ = ['generate_standard_asimov', 'generate_asimov', 'toy_significance', 't
               help='Name of initial snapshot.')
 @click.option('--rebuild/--do-not-rebuild', default=False, show_default=True,
               help='Rebuild the workspace.')
+@click.option('--overwrite/--do-not-overwrite', default=True, show_default=True,
+              help='Overwrite existing datasets.')
 @click.option('--asimov_names', default=None, show_default=True,
               help='Names of the output asimov datasets (separated by commas). If not specified, '
                    'a default name for the corresponding asimov type will be given.')
@@ -76,6 +78,7 @@ def generate_standard_asimov(**kwargs):
     asimov_snapshots = kwargs.pop("asimov_snapshots")
     verbosity = kwargs.pop("verbosity")
     rebuild = kwargs.pop("rebuild")
+    overwrite = kwargs.pop("overwrite")
     method = kwargs.pop("method")
     kwargs['poi_name'] = split_str(kwargs.pop('poi_name'), sep=",")
     config = {
@@ -92,7 +95,9 @@ def generate_standard_asimov(**kwargs):
     generator.generate_standard_asimov(asimov_types, poi_scale=poi_scale,
                                        asimov_names=asimov_names,
                                        asimov_snapshots=asimov_snapshots,
-                                       method=method)
+                                       method=method,
+                                       do_import=True,
+                                       overwrite=overwrite)
     generator.save(outname, rebuild=rebuild)
     
     

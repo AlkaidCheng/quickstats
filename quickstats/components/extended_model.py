@@ -169,6 +169,10 @@ class ExtendedModel(AbstractObject):
     @property
     def model_config(self) -> "ROOT.RooStats.ModelConfig":
         return self._model_config
+    
+    @property
+    def model_configs(self) -> Dict[str, "ROOT.RooStats.ModelConfig"]:
+        return self._model_configs
 
     @property
     def pdf(self) -> "ROOT.RooAbsPdf":
@@ -377,20 +381,19 @@ class ExtendedModel(AbstractObject):
         self.config['ws_name'] = ws_name
         self.stdout.info(f'Loaded workspace "{ws_name}"')
 
+
+        model_configs = {obj.GetName(): obj for obj in ws.allGenericObjects() if 'ModelConfig' in obj.ClassName()}
         # load model config
         if mc_name is None:
-            mc_names = [
-                i.GetName() for i in ws.allGenericObjects() if 'ModelConfig' in i.ClassName()
-            ]
-            if not mc_names:
+            if not model_configs:
                 raise RuntimeError(f'no ModelConfig instance found in the workspace "{ws_name}"')
-            if len(mc_names) > 1:
-                mc_names_str = ', '.join([f'"{name}"' for name in mc_names])
+            if len(model_configs) > 1:
+                mc_names_str = ', '.join(model_configs.keys())
                 self.stdout.warning(
                     f"Found multiple ModelConfig instances in the workspace \"{ws_name}\" "
                     f"Available ModelConfigs are {mc_names_str}. Will choose the first one by default."
                 )
-            mc_name = mc_names[0]
+            mc_name = list(model_configs.keys())[0]
         model_config = ws.obj(mc_name)
         self.config['mc_name'] = mc_name
         if not model_config:
@@ -506,6 +509,7 @@ class ExtendedModel(AbstractObject):
         self._file = file
         self._workspace = ws
         self._model_config = model_config
+        self._model_configs = model_configs
         self._pdf = pdf
         self._category_pdfs = category_pdfs
         self._data = data

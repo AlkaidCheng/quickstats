@@ -19,14 +19,29 @@ from quickstats import (
 )
 from quickstats.core import mappings as mp
 from quickstats.concepts import Histogram1D
-from quickstats.maths.numerics import pretty_value, get_bins_given_edges, array_issubset, get_rmin_rmax
+from quickstats.maths.numerics import (
+    pretty_value,
+    get_bins_given_edges,
+    array_issubset,
+    get_rmin_rmax
+)
 from quickstats.maths.histograms import bin_center_to_bin_edge
 from quickstats.maths.histograms import CONFIG as histogram_config
 from quickstats.parsers import RooParamSetupParser
 from quickstats.utils.root_utils import load_macro, close_read_cache
-from quickstats.utils.common_utils import str_list_filter, combine_dict, filter_by_wildcards, in_notebook
 from quickstats.utils import roofit_utils
-from quickstats.utils.string_utils import split_str, get_field_names, partial_format
+from quickstats.utils.common_utils import (
+        str_list_filter,
+        combine_dict,
+        filter_by_wildcards,
+        in_notebook
+)
+from quickstats.utils.string_utils import (
+    split_str,
+    unique_string,
+    get_field_names,
+    partial_format
+)
 from quickstats.interface.cppyy import is_null_ptr
 from quickstats.interface.root import (
     TH1,
@@ -519,6 +534,7 @@ class ExtendedModel(AbstractObject):
         self._observables = observables
         self._category = category
         self._floating_auxiliary_variables = None
+        self._deprecated_datasets = set()
 
         self.last_fit_status = None
 
@@ -1282,6 +1298,7 @@ class ExtendedModel(AbstractObject):
         do_fit: bool = True,
         modify_globs: bool = True,
         do_import: bool = True,
+        overwrite: bool = False,
         asimov_name: Optional[str] = None,
         asimov_snapshot: Optional[str] = None,
         channel_asimov_name: Optional[str] = None,
@@ -1335,6 +1352,8 @@ class ExtendedModel(AbstractObject):
                     Case 2: All variable states are left as is.
                 do_import: bool, default=True
                     Import the generated asimov data to the current workspace.
+                overwrite: bool, default=False
+                    Overwrite existing dataset with the same name. The original dataset will be renamed.
                 asimov_name: (Optional) str
                     Name of the generated asimov dataset. If None, defaults to "asimovData_{mu}" where
                     `{mu}` will be replaced by the value of `poi_val`. Other keywords are: `{mu_cond}`
@@ -1488,10 +1507,16 @@ class ExtendedModel(AbstractObject):
 
         if do_import:
             if ws.data(asimov_data_name):
-                self.stdout.warning(
-                    f"Dataset with name {asimov_data_name} already exists in the workspace. "
-                    "The newly generated dataset will not overwrite the original dataset."
-                )
+                if overwrite:
+                    replaced_name = f"{asimov_data_name}_{unique_string()}"
+                    self.rename_dataset({asimov_data_name : replaced_name})
+                    self._deprecated_datasets.add(replaced_name)
+                else:
+                    self.stdout.warning(
+                        f"Dataset with name {asimov_data_name} already exists in the workspace. "
+                        "The newly generated dataset will not overwrite the original dataset. "
+                        "Use `overwrite=True` to bypass this restriction."
+                    )
             ws.Import(asimov_data)
             self.stdout.info(f'Generated Asimov Dataset "{asimov_data_name}" with {method} method')
 
@@ -1656,9 +1681,9 @@ class ExtendedModel(AbstractObject):
         rebuild : bool, optional
             Rebuild the workspace from scratch, by default True.
         keep_snapshots : Optional[List[str]], optional
-            Snapshots to keep.
+            Snapshots to keep. If None, all snapshots are kept.
         keep_datasets : Optional[List[str]], optional
-            Datasets to keep.
+            Datasets to keep. If None, all datasets are kept.
         """
         if rebuild:
             from quickstats.components.workspaces import XMLWSModifier
@@ -1674,8 +1699,13 @@ class ExtendedModel(AbstractObject):
                         "No snapshots will be saved in the rebuilt workspace."
                     )
                     config["snapshot_list"] = []
+                    
             if keep_datasets is not None:
                 config["dataset_list"] = keep_datasets
+            elif len(self._deprecated_datasets):
+                config["dataset_list"] = [d.GetName() for d in self.workspace.allData() 
+                                          if d.GetName() not in self._deprecated_datasets]
+                
             modifier = XMLWSModifier(config, verbosity="WARNING")
             modifier.create_modified_workspace(
                 self.workspace,
@@ -2401,7 +2431,7 @@ class ExtendedModel(AbstractObject):
                 df = df_1.merge(df_2, on="name", how='outer', sort=True, validate="one_to_one")
                 return df
             else:
-                raise ValueError(f"unsupported workspace attribute: {attribute}")
+                raise ValueError(f"Unsupported workspace attribute: {attribute}")
         df = roofit_utils.variable_collection_to_dataframe(collection, asym_error=asym_error)
         return df
 
@@ -2419,14 +2449,17 @@ class ExtendedModel(AbstractObject):
                 continue
             dataset = self.workspace.data(old_name)
             if not dataset:
-                raise RuntimeError(f'dataset "{old_name}" not found in the workspace')
+                raise RuntimeError(f'Dataset "{old_name}" not found in the workspace')
             check_dataset = self.workspace.data(new_name)
             if check_dataset:
                 raise RuntimeError(
-                    f'cannot rename dataset from "{old_name}" to "{new_name}": '
+                    f'Cannot rename dataset from "{old_name}" to "{new_name}": '
                     f'dataset "{new_name}" already exists in the workspace'
                 )
             dataset.SetName(new_name)
+            self.stdout.info(
+                f'Renamed dataset "{old_name}" to "{new_name}".'
+            )
 
     @staticmethod
     def _format_category_summary(category_name: str, category_map: Dict) -> str:

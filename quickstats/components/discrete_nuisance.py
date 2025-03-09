@@ -77,9 +77,14 @@ class DiscreteNuisance(AbstractObject):
         valid_disc_cats = ROOT.RooArgList()
         valid_disc_pdfs = ROOT.RooArgList()
         valid_disc_params = ROOT.RooArgSet()
+
         for cat in dpd_disc_cats:
-            clients = ROOT.RooArgSet(*cat.clients())
-            candidate_pdfs = clients.selectCommon(dpd_disc_pdfs)
+            clients = ROOT.RooArgSet()
+            # avoid warning when multiple objects with same name is in clients
+            for client in cat.clients():
+                if client not in clients:
+                    clients.add(client)
+            candidate_pdfs = dpd_disc_pdfs.selectCommon(clients)
             if len(candidate_pdfs) == 1:
                 valid_disc_cats.add(cat)
                 valid_disc_pdfs.add(candidate_pdfs)

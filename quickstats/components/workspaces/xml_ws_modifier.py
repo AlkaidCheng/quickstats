@@ -23,6 +23,7 @@ from quickstats.maths.numerics import is_float, pretty_value
 from quickstats.components.basics import WSArgument
 from quickstats.components.workspaces import XMLWSBase, WSObjectType, AsimovHandler
 from quickstats.interface.root import RooAbsPdf
+from quickstats.components.discrete_nuisance import DiscreteNuisance
 
 class ModifierAction(GeneralEnum):
     NORMAL     = 0
@@ -330,9 +331,10 @@ class XMLWSModifier(XMLWSBase):
         formula = ROOT.RooFormulaVarExt.getFormulaStr(formulaVar)
         actual_vars = ROOT.RooFormulaVarExt.getDependents(formulaVar)
         formula_bak = formula
-        for ivar,var in enumerate(actual_vars):
-            formula = formula.replace(var.GetName(), f'@{ivar}')
-            formula = formula.replace(f'x[{ivar}]', f'@{ivar}')
+        indexed_vars = [(i, var) for i, var in enumerate(actual_vars)]
+        sorted_vars = sorted(indexed_vars, key=lambda item: len(item[1].GetName()), reverse=True)
+        for original_index, var in sorted_vars:
+            formula = formula.replace(var.GetName(), f'@{original_index}')
         update_formula = (formula!=formula_bak)
         return formula, update_formula, actual_vars
     
@@ -369,6 +371,7 @@ class XMLWSModifier(XMLWSBase):
     
     def create_modified_workspace(self, infile:Optional[str]=None, outfile:Optional[str]=None,
                                   import_class_code:bool=True, recreate:bool=True, float_all_nuis:bool=False):
+
         with timer() as t:
             self.sanity_check()
             # override path to the input workspace
@@ -383,9 +386,8 @@ class XMLWSModifier(XMLWSBase):
             model    = ExtendedModel(infile, ws_name=ws_name, mc_name=mc_name,
                                      data_name=None, verbosity="WARNING")
             ws_orig  = model.workspace
-            mc_orig  = model.model_config
             ws_name  = ws_orig.GetName()
-            mc_name  = mc_orig.GetName()
+            mc_orig  = model.model_config
 
             # create temporary workspace
             ws_tmp = ROOT.RooWorkspace(ws_name)
@@ -404,7 +406,7 @@ class XMLWSModifier(XMLWSBase):
             # nothing is done
             if not flag:
                 self.stdout.info("No new objects are defined.")
-            
+
             dataset_list = self.config['dataset_list']
             # need to import datasets first so the variables are also imported into the workspace
             self.import_datasets(ws_orig, ws_tmp, dataset_list)
@@ -416,8 +418,10 @@ class XMLWSModifier(XMLWSBase):
 
             # In case the variable exist in RooFormulaVar
             self.correct_formula(ws_orig, ws_tmp, rename_map)
-
-            self.rename_variables(mc_orig, ws_tmp, rename_map)
+            
+            for mc in model.model_configs.values():
+                self.rename_variables(mc, ws_tmp, rename_map)
+                
             if not rename_map:
                 self.stdout.info("No variables are renamed.")
 
@@ -427,22 +431,41 @@ class XMLWSModifier(XMLWSBase):
             # create final workspace
             if len(self.actions['constraint']) > 0:
                 ws_final = ROOT.RooWorkspace(ws_name)
-                sim_pdf = self.remake_simultaneous_pdf(mc_orig, ws_tmp)
-                self.import_object(ws_final, sim_pdf)
+                for mc in model.model_configs.values():
+                    sim_pdf = self.remake_simultaneous_pdf(mc, ws_tmp)
+                    self.import_object(ws_final, sim_pdf)
                 self.import_datasets(ws_orig, ws_final, dataset_list)
             else:
                 ws_final = ws_tmp        
 
             # post processing pdfs, functions and variables
             self.post_process_workspace(ws_final)
-            mc_final = self.create_model_config(mc_orig, ws_final, actual_rename_map, float_all_nuis)
-
-            self.rename_objects(ws_final, mc_final)
-
-            self.import_object(ws_final, mc_final, silent=False)
+            
+            strict = self.config['strict'] and (len(model.model_configs) == 1)
+            for mc in model.model_configs.values():
+                mc_final = self.create_model_config(mc, ws_final, actual_rename_map,
+                                                    float_all_nuis, strict=strict)
+                self.rename_objects(ws_final, mc_final)
+                self.import_object(ws_final, mc_final, silent=False)
+                
             if import_class_code:
                 self.import_class_code(ws_final)
 
+            if (
+                len(model.model_configs) > 1
+                and mc_name is None
+                and (
+                    self.config['snapshot_nuis']
+                    or self.config['snapshot_globs']
+                    or self.config['snapshot_pois']
+                )
+            ):
+                self.stdout.warning(
+                    'Attempting to create nuisnace parameter / global observable / POI snapshots '
+                    'from workspace with multiple model configs. The definition of objects '
+                    'from the first model config will be used.'
+                )
+                    
             self.create_snapshots(ws_orig, mc_orig, ws_final, mc_final, rename_map)
             
             self.create_generic_objects(ws_orig, ws_final, rename_map)
@@ -598,13 +621,18 @@ class XMLWSModifier(XMLWSBase):
         generic_objects = [obj for obj in generic_objects if isinstance(obj, ROOT.RooArgSet)]
         if rename_map is None:
             rename_map = {}
+        # Speicial handling for CMS DiscreteNuisance as it doesn't have a name
+        get_disc_set = old_ws.genobj(DiscreteNuisance().config['disc_set_keyword'])
+        if get_disc_set:
+            self.stdout.info(f"Adding name for generic object {DiscreteNuisance().config['disc_set_keyword']}")
+            get_disc_set.setName(DiscreteNuisance().config['disc_set_keyword'])
         for generic_object in generic_objects:
             name = generic_object.GetName()
             if not name:
                 self.stdout.warning('Found generic object without name. '
                                     'The object will not be imported to the new workspace')
                 continue
-            self.stdout.info(f'Copying generic object "{name}" from the original workspace to the new workspace"')
+            self.stdout.info(f'Copying generic object "{name}" from the original workspace to the new workspace')
             if all(isinstance(obj, ROOT.RooRealVar) for obj in generic_object):
                 argset = generic_object.Clone()
                 self.copy_variables(argset, new_ws, rename_map)
@@ -631,12 +659,16 @@ class XMLWSModifier(XMLWSBase):
                 new_argset.add(new_arg)
         return new_argset
  
-    def create_model_config(self, old_mc:ROOT.RooStats.ModelConfig, new_ws:ROOT.RooWorkspace,
-                            rename_map:Optional[Dict]=None, float_all_nuis:bool=False):
+    def create_model_config(
+        self,
+        old_mc: ROOT.RooStats.ModelConfig,
+        new_ws: ROOT.RooWorkspace,
+        rename_map: Optional[Dict] = None,
+        float_all_nuis: bool = False,
+        strict: bool = True
+    ):
         if rename_map is None:
             rename_map = {}
-            
-        strict = self.config['strict']
         
         # start preparing model config
         mc_name = old_mc.GetName()
@@ -659,9 +691,13 @@ class XMLWSModifier(XMLWSBase):
             poi = self._get_relevant_variable(poi_name, new_ws, pdf)
             if not poi:
                 if strict:
-                    raise RuntimeError(f"POI {poi_name} does not exist")
+                    raise RuntimeError(
+                        f"POI {poi_name} does not exist (model config = {mc_name})"
+                    )
                 else:
-                    self.stdout.warning(f"POI {poi_name} does not exist. Skipping.")
+                    self.stdout.warning(
+                        f"POI {poi_name} does not exist (model config = {mc_name}) . Skipping."
+                    )
                     continue
             pois.add(poi)
             self.stdout.info(f"Added POI \"{poi_name}\".")

@@ -120,10 +120,10 @@ def remove_macro(name:str, remove_files:bool=True, force:bool=False):
     resource_path = quickstats.resource_path
     extension_config_file = os.path.join(resource_path, "workspace_extensions.json")
     extension_config = get_workspace_extension_config()
-    if (name not in extension_config):
+    if (name not in extension_config['required']):
         quickstats.stdout.info(f'WARNING: Extension "{name}" not found in the workspace extension list. Skipped.')
     else:
-        extension_config.remove(name)
+        extension_config['required'].remove(name)
         with open(extension_config_file, "w") as file:
             json.dump(extension_config, file, indent=2)
         quickstats.stdout.info(f'INFO: The extension "{name}" has been removed from the workspace extension list.')

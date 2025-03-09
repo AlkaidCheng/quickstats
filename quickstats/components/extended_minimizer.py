@@ -88,7 +88,8 @@ class ExtendedMinimizer(AbstractObject):
         "ADDNLL_PRODNLL": 1,
         "ADDNLL_HFNLL": 1,
         "ADDNLL_HISTFUNCNLL": 1,
-        "ADDNLL_ROOREALSUM_CHEAPPROD": 1
+        "ADDNLL_ROOREALSUM_CHEAPPROD": 1,
+        "REMOVE_CONSTANT_ZERO_POINT": 1
     }    
     
     @property

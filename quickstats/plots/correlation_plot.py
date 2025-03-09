@@ -58,7 +58,7 @@ class CorrelationPlot(AbstractPlot):
         
         self.data = data
         super().__init__(label_map=label_map,
-                         tyles=styles,
+                         styles=styles,
                          config=config)        
         
     @staticmethod

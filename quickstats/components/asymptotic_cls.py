@@ -35,7 +35,7 @@ class AsymptoticCLs(AnalysisObject):
                  eps:float=1.0, retry:int=2, strategy:int=1, print_level:int=-1, 
                  num_cpu:int=1, minimizer_offset:int=1, offset:bool=True,
                  optimize:int=2, batch_mode:bool=False, int_bin_precision:float=-1., 
-                 verbosity:Optional[Union[int, str]]="INFO", **kwargs):
+                 verbosity:Optional[Union[int, str]]="INFO", asimov_method:Optional[str]="baseline", **kwargs):
         """
         args:
             precision: precision in mu that defines iterative cutoff
@@ -87,6 +87,7 @@ class AsymptoticCLs(AnalysisObject):
             self.stdout.info(f"Changed mu_guess to {mu_guess} so that it is different from mu_exp")
         self.mu_guess = mu_guess
         self.mu_inj = mu_inj
+        self.asimov_method = asimov_method
         
         # use custom bkg asimov data if specified
         self.load_asimov_data_0(asimov_data_name)
@@ -441,7 +442,8 @@ class AsymptoticCLs(AnalysisObject):
                                                    do_fit=False, modify_globs=True,
                                                    restore_states=1,
                                                    minimizer_options=self.default_minimizer_options,
-                                                   nll_options=self.default_nll_options)
+                                                   nll_options=self.default_nll_options,
+                                                   method=self.asimov_method)
         asimov_n_nll = self.create_nll(asimov_data_n)
         self.load_conditional_snapshot(n_times_sigma, target=WSArgument.GLOBAL_OBSERVABLE)
         self.load_conditional_snapshot(n_times_sigma, target=WSArgument.NUISANCE_PARAMETER)
@@ -482,7 +484,8 @@ class AsymptoticCLs(AnalysisObject):
                                                        dataset=self.data,
                                                        restore_states=1,
                                                        minimizer_options=self.default_minimizer_options,
-                                                       nll_options=self.default_nll_options)
+                                                       nll_options=self.default_nll_options,
+                                                       method=self.asimov_method)
         else:
             # use cutom asimov dataset
             asimov_data_0 = self.asimov_data_0
@@ -513,7 +516,8 @@ class AsymptoticCLs(AnalysisObject):
             asimov_data_inj = self.model.generate_asimov(self.poi.GetName(),
                                                          poi_val=self.mu_inj,
                                                          do_fit=False,
-                                                         modify_globs=False)
+                                                         modify_globs=False,
+                                                         method=self.asimov_method)
             asimov_inj_nll = self.create_nll(asimov_data_inj)
             self.nll_maps[asimov_inj_nll] = {"dataset": asimov_data_inj, "snapshot": self.nll_maps[asimov_0_nll]['snapshot']}
             self.set_poi_value(self.mu_exp)
@@ -568,7 +572,8 @@ class AsymptoticCLs(AnalysisObject):
                                                    do_fit=not self.do_blind,
                                                    modify_globs=not self.do_blind,
                                                    dataset=self.data,
-                                                   restore_states=1)
+                                                   restore_states=1,
+                                                   method=self.asimov_method)
         asimov_0_nll = self.create_nll(asimov_data_0)
         self.set_poi_value(0)
         self.save_nll_snapshot(asimov_0_nll, 0)

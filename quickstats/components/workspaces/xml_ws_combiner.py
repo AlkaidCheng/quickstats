@@ -25,6 +25,7 @@ from quickstats.utils.common_utils import format_delimiter_enclosed_text
 from quickstats.maths.numerics import is_float, pretty_value
 from quickstats.components.workspaces import XMLWSBase, WSObjectType, BracketType
 from quickstats.interface.root import RooDataSet
+from quickstats.components.discrete_nuisance import DiscreteNuisance
 
 class XMLWSCombiner(XMLWSBase):
     
@@ -50,17 +51,24 @@ class XMLWSCombiner(XMLWSBase):
                  minimizer_config:Optional[Dict]=None,
                  unlimited_stack=True,
                  verbosity:Optional[Union[int, str]]="INFO",
-                 use_cms_opt_pdf=True) -> None:
+                 use_cms_opt_pdf=False,
+                 use_cms_gaussian=False) -> None:
         super().__init__(source=source, basedir=basedir,
                          unlimited_stack=unlimited_stack,
                          verbosity=verbosity)
         self.minimizer_config = minimizer_config
+        self.use_cms_opt_pdf = use_cms_opt_pdf
         self.load_extension()
-        self.use_cms_opt_pdf = False
         with timer() as t:
             self.initialize(source=source)
-        self.use_cms_opt_pdf = use_cms_opt_pdf and hasattr(ROOT, "RooSimultaneousOpt")
+        if not hasattr(ROOT, "RooSimultaneousOpt"):
+            self.use_cms_opt_pdf = False
+        self.use_cms_gaussian = use_cms_gaussian and hasattr(ROOT, "SimpleGaussianConstraint")
         self.init_time = t.interval
+        self.cms_disc_set_keyword = DiscreteNuisance().config['disc_set_keyword']
+        self.cms_nuis_pdf_keyword = "CONSTRAINTPDF"
+        self.cms_nuis_pdf_prefix = "nuisancePdf"
+        self.cms_nuis_pdf_suffix = "withconstr"
         
     def initialize(self, source:Union[str, Dict]) -> None:
         self.combination_config = {}
@@ -165,6 +173,8 @@ class XMLWSCombiner(XMLWSBase):
         glob_set_name = self.KEYWORDS['comb_glob_name']
         nuis_set = workspace.set(nuis_set_name)
         glob_set = workspace.set(glob_set_name)
+        discrete_parameters = workspace.set(self.cms_disc_set_keyword)
+        constrpdf_list_all = workspace.set(self.cms_nuis_pdf_keyword)
         if not nuis_set:
             raise RuntimeError(f'failed to load nuisance parameter set "{nuis_set_name}"')
         if not glob_set:
@@ -174,6 +184,14 @@ class XMLWSCombiner(XMLWSBase):
             self.tmp_ws = workspace
             self.tmp_nuis = nuis_set.snapshot()
             self.tmp_glob = glob_set.snapshot()
+            if discrete_parameters:
+                self.discrete_parameters = discrete_parameters.snapshot()
+            else:
+                self.discrete_parameters = ROOT.RooArgSet(self.cms_disc_set_keyword)
+            if constrpdf_list_all:
+                self.constrpdf_list_all = constrpdf_list_all.snapshot(False)
+            else:
+                self.constrpdf_list_all = ROOT.RooArgSet(self.cms_nuis_pdf_keyword)
         elif ws_type == "combine":
             self.comb_file = file
             self.comb_ws = workspace
@@ -368,7 +386,8 @@ class XMLWSCombiner(XMLWSBase):
         channel_config['workspace_name'] = model.workspace.GetName()
         channel_config['model_config_name'] = model.model_config.GetName()
         channel_config['data_name'] = model.data.GetName()
-        if model.model_config.GetPdf().ClassName() == "RooSimultaneousOpt": self.find_cms_opt_pdf = True
+        if model.model_config.GetPdf().ClassName() == "RooSimultaneousOpt":
+            self.use_cms_opt_pdf = True # force to use CMS optimized PDF when there is CMS WS
         
         argset_list = channel_config["argset_list"]
         for argset in argset_list:
@@ -555,59 +574,48 @@ class XMLWSCombiner(XMLWSBase):
         functions = workspace.allFunctions()
         pdf_temp = model.pdf
 
-        if isinstance(pdf_temp, ROOT.RooSimultaneous):
-            if self.use_cms_opt_pdf: # first convert customized PDF to standard PDF
-                modify_cms_opt_pdf = False
-                pdfs.remove(pdf_temp)
-                discreteParameters = workspace.genobj("discreteParams")
-                constrpdfList = ROOT.RooArgSet()
-                for arg in model.model_config.GetGlobalObservables():
-                    globName = arg.GetName()
-                    constrs = arg.clients()
-                    if constrs.size() == 1:
-                        constrpdfList.add(constrs[0])
-                    elif constrs.size() > 1:
-                        raise RuntimeError(f"Global observable {globName} has more than one constraint PDF")
-                    else:
-                        self.stdout.warning(f"Global observable {globName} does not have constraint PDF")
-            else:
-                if pdf_temp.ClassName() == "RooSimultaneousOpt":
-                    modify_cms_opt_pdf = True
-                    pdfs.remove(pdf_temp)
-                    discreteParameters = workspace.genobj("discreteParams")
-                    constrpdfList_ = [] # encourter memory issue if using ROOT.RooArgSet()
-                    for arg in model.model_config.GetGlobalObservables():
-                        globName = arg.GetName()
-                        constrs = arg.clients()
-                        if constrs.size() == 1:
-                            constr = constrs[0]
-                            if isinstance(constr, ROOT.SimpleGaussianConstraint):
-                                pdfs.remove(constr)
-                                constr_new = ROOT.RooGaussian(constr)
-                                constrpdfList_.append(constr_new)
-                                pdfs.add(constr_new)
-                            elif isinstance(constr, ROOT.SimplePoissonConstraint):
-                                pdfs.remove(constr)
-                                constr_new = ROOT.RooPoisson(constr)
-                                constrpdfList_.append(constr_new)
-                                pdfs.add(constr_new)
-                            else:
-                                constrpdfList_.append(constr)
-                        elif constrs.size() > 1:
-                            raise RuntimeError(f"Global observable {globName} has more than one constraint PDF")
-                        else:
-                            self.stdout.warning(f"Global observable {globName} does not have constraint PDF")
-                    constrpdfList = ROOT.RooArgSet(constrpdfList_)
+        if self.use_cms_opt_pdf:
+            # remove the link for the constraint pdfs
+            cat_pdf = pdf_temp.indexCat()
+            pdf = ROOT.RooSimultaneous(pdf_temp.GetName(), pdf_temp.GetTitle(), cat_pdf)
+            for i in range(cat_pdf.size()):
+                cat_pdf.setBin(i)
+                pdf_i = pdf_temp.getPdf(cat_pdf.getLabel())
+                pdf.addPdf(pdf_i, cat_pdf.getLabel())
+            
+            # get list of constraint pdfs
+            constrpdf_list = ROOT.RooArgSet()
+            for arg in model.model_config.GetGlobalObservables():
+                globName = arg.GetName()
+                constrs = arg.clients()
+                if constrs.size() == 1:
+                    constr = constrs[0]
+                elif constrs.size() > 1:
+                    raise RuntimeError(f"Global observable {globName} has more than one constraint PDF")
                 else:
-                    modify_cms_opt_pdf = False
-                    discreteParameters = None
-                    constrpdfList = None
+                    self.stdout.warning(f"Global observable {globName} does not have constraint PDF")
+                    continue
+                
+                # harmonize the pdf class
+                constr_name = constr.GetName()
+                constr_class = constr.ClassName()
+                if constr_class == "RooGaussian" or constr_class == "SimpleGaussianConstraint":
+                    if self.use_cms_gaussian:
+                        constrpdf = ROOT.SimpleGaussianConstraint(constr, constr_name)
+                    else:
+                        constrpdf = ROOT.RooGaussian(constr, constr_name)
+                else:
+                    constrpdf = constr
+                self.constrpdf_list_all.add(constrpdf)
+                constrpdf_list.add(constrpdf)
+                ROOT.SetOwnership(constrpdf, False) # prevent memory leak
         else:
-            raise RuntimeError(f"PDF for channel {channel} is not a RooSimultaneous/RooSimultaneousOpt")
+            pdf = pdf_temp
+            constrpdf_list = ROOT.RooArgSet()
 
         # define observables
         observables = ROOT.RooArgSet(model.observables)
-        observables.remove(pdf_temp.indexCat())
+        observables.remove(pdf.indexCat())
         
         ignore_list = []
         # let global observables fixed, and nuisances parameters float
@@ -685,7 +693,7 @@ class XMLWSCombiner(XMLWSBase):
             self._append_channel_suffix_to_args(channel, pois,
                                                 "POI", ignore_list)
         else:
-            variables.remove(pdf_temp.indexCat())
+            variables.remove(pdf.indexCat())
             variables.remove(observables)
             
             # add channel suffix to functions
@@ -695,31 +703,24 @@ class XMLWSCombiner(XMLWSBase):
             self.stdout.debug(f'All PDFs in channel "{channel}" have been renamed')
             self._append_channel_suffix_to_args(channel, variables, "variable")
             self.stdout.debug(f'All variables in channel "{channel}" have been renamed')
+            if constrpdf_list.getSize() > 0:
+                self._append_channel_suffix_to_args(channel, constrpdf_list, "variable")
+                self.stdout.debug(f'All extra constraint PDFs in channel "{channel}" have been renamed')
         
         # rename key objects
-        if self.use_cms_opt_pdf:
-            if pdf_temp.ClassName() == "RooSimultaneousOpt":
-                pdf = pdf_temp
-            else:
-                pdf = ROOT.RooSimultaneousOpt(pdf_temp)
-                pdf.addExtraConstraints(constrpdfList)
-        else:
-            if pdf_temp.ClassName() == "RooSimultaneousOpt":
-                constrpdf = ROOT.RooProdPdf("constrpdf","constrpdf",constrpdfList)
-                pdf_temp = model.model_config.GetPdf()
-                cat_temp = pdf_temp.indexCat()
-                pdfs_dict = {} # difining ROOT.RooSimultaneous here and addPdf later will cause memory issue
-                for ncat in cat_temp:
-                    cat_pdf_temp = pdf_temp.getPdf(ncat.first)
-                    cat_pdf_new = ROOT.RooProdPdf(f"{cat_pdf_temp.GetName()}_withconstrpdf",
-                                                f"{cat_pdf_temp.GetTitle()}_withconstrpdf",
-                                                ROOT.RooArgList(cat_pdf_temp, constrpdf))
-                    pdfs_dict[ncat.first] = cat_pdf_new
-                pdf = ROOT.RooSimultaneous(pdf_temp.GetName(), pdf_temp.GetTitle(), cat_temp)
-                for category, cat_pdf in pdfs_dict.items():
-                    pdf.addPdf(cat_pdf, category)
-            else:
-                pdf = pdf_temp
+        if constrpdf_list.getSize() > 0:
+            self.stdout.info(f"Import constraint nuis pdfs to channel {channel}")
+            nuis_pdf_name = f"{self.cms_nuis_pdf_prefix}_{channel}"
+            nuis_pdf = ROOT.RooProdPdf(nuis_pdf_name, nuis_pdf_name, constrpdf_list)
+            self.import_object(self.tmp_ws, nuis_pdf,
+                               ROOT.RooFit.RecycleConflictNodes(), silent=True)
+        
+        # check if discrete parameters are present
+        if workspace.genobj(self.cms_disc_set_keyword):
+            discrete_parameters = workspace.genobj(self.cms_disc_set_keyword)
+            self.stdout.info(f"Add discrete_params from channel {channel}")
+            self.discrete_params.add(discrete_parameters)
+        
         data = model.data
         if not isinstance(pdf, ROOT.RooSimultaneous):
             raise RuntimeError(f'main pdf of the channel "{channel}" does not belong to the RooSimultaneous class')
@@ -732,26 +733,12 @@ class XMLWSCombiner(XMLWSBase):
         new_name = ",".join([new_cat_name] + new_obs_names)
         pdf.SetName(f"{self.KEYWORDS['comb_pdf_name']}_{channel}")
         data.SetName(f"{self.KEYWORDS['comb_data_name']}_{channel}")
-        if modify_cms_opt_pdf:
-            self.import_object(self.tmp_ws, pdf,
-                            ROOT.RooFit.RenameVariable(old_name, new_name),
-                            silent=False)
-        else:
-            self.import_object(self.tmp_ws, pdf,
-                            ROOT.RooFit.RenameVariable(old_name, new_name),
-                            ROOT.RooFit.RecycleConflictNodes(), silent=True)
+        self.import_object(self.tmp_ws, pdf,
+                        ROOT.RooFit.RenameVariable(old_name, new_name),
+                        ROOT.RooFit.RecycleConflictNodes(), silent=True)
         self.import_object(self.tmp_ws, data,
                            ROOT.RooFit.RenameVariable(old_name, new_name),
                            silent=False)
-        if self.use_cms_opt_pdf or modify_cms_opt_pdf:
-            self.import_object(self.tmp_ws, constrpdfList, ROOT.RooFit.RecycleConflictNodes())
-            self.tmp_ws.defineSet("CONSTRAINTPDF", constrpdfList, True)
-            if discreteParameters is not None:
-                self.stdout.info(f"Add discreteParams from channel {channel}")
-                discreteParameters_C = self.tmp_ws.allCats()
-                for cat in discreteParameters_C:
-                    if "pdfindex" in cat.GetName():
-                        self.discreteParams.add(cat)
         self.update_channel_argset(channel, workspace, self.tmp_ws)
         self.tmp_nuis.add(model.nuisance_parameters.snapshot(), True)
         self.tmp_glob.add(model.global_observables.snapshot(), True)
@@ -784,14 +771,17 @@ class XMLWSCombiner(XMLWSBase):
                                                delimiter="-", indent_str="")
         self.stdout.info(title, bare=True)
         self.reset_tmp_ws()
-        self.discreteParams = ROOT.RooArgSet("discreteParams")
+        self.discrete_params = ROOT.RooArgSet(self.cms_disc_set_keyword)
+        self.constrpdf_list_all = ROOT.RooArgSet(self.cms_nuis_pdf_keyword)
         for channel in self.channel_config:
             self.rename_channel(channel)
         if save_rename_ws:
             self.tmp_ws.defineSet(self.KEYWORDS['comb_nuis_name'], self.tmp_nuis, True)
             self.tmp_ws.defineSet(self.KEYWORDS['comb_glob_name'], self.tmp_glob, True)
-            if self.discreteParams.getSize() > 0:
-                self.tmp_ws.Import(self.discreteParams, "discreteParams")
+            if self.discrete_params.getSize() > 0:
+                self.tmp_ws.defineSet(self.cms_disc_set_keyword, self.discrete_params, True)
+            if self.constrpdf_list_all.getSize() > 0:
+                self.tmp_ws.defineSet(self.cms_nuis_pdf_keyword, self.constrpdf_list_all, True)
             filename = self._get_tmp_ws_path()
             self.stdout.info(f'Saving temporary workspace to "{filename}"')
             self.tmp_ws.writeToFile(filename, True)
@@ -831,7 +821,17 @@ class XMLWSCombiner(XMLWSBase):
                 weight_val = data_i.weight()
                 new_data_i.add(obs_and_weight, weight_val)
             self.comb_cat.defineType(new_cat_name_i)
-            self.comb_pdf.addPdf(pdf_i, new_cat_name_i)
+            if self.constrpdf_list_all.getSize() > 0 and not pdf_i.dependsOnValue(self.constrpdf_list_all):
+                self.stdout.debug(f'Add CMS nuisance pdf for category "{new_cat_name_i}"')
+                nuis_pdf = self.tmp_ws.pdf(f"{self.cms_nuis_pdf_prefix}_{channel}")
+                pdf_i_new_name = f"{pdf_i.GetName()}_{self.cms_nuis_pdf_suffix}"
+                pdf_i_new = ROOT.RooProdPdf(pdf_i_new_name, pdf_i_new_name, ROOT.RooArgList(nuis_pdf, pdf_i))
+                self.comb_pdf.addPdf(pdf_i_new, new_cat_name_i)
+                ROOT.SetOwnership(pdf_i_new, False) # prevent memory leak
+            else:
+                self.stdout.debug(f'Add pdf for category "{new_cat_name_i}"')
+                self.comb_pdf.addPdf(pdf_i, new_cat_name_i)
+
             self.comb_data_map[new_cat_name_i] = new_data_i
             self.comb_obs.add(observables_i.snapshot(), True)
             
@@ -841,31 +841,15 @@ class XMLWSCombiner(XMLWSBase):
         self.stdout.info(title, bare=True)
         if load_rename_ws:
             self.load_cache_ws("rename")
-            discreteParameters = self.tmp_ws.genobj("discreteParams")
-        else:
-            discreteParameters = self.discreteParams
         
         self.reset_comb_ws()
-        all_pdfs = self.tmp_ws.set("CONSTRAINTPDF")
         for channel in self.channel_config:
             self.combine_channel(channel)
         
         pdf_name  = self.KEYWORDS['comb_pdf_name']
         data_name = self.combination_config["data_name"]
         self.stdout.info(f'Generating combined pdf "{pdf_name}"')
-        if self.use_cms_opt_pdf:
-            self.comb_pdf.addExtraConstraints(all_pdfs)
         self.comb_ws.Import(self.comb_pdf)
-        if all_pdfs:
-            self.comb_ws.Import(all_pdfs, ROOT.RooFit.RecycleConflictNodes())
-        if discreteParameters.getSize() > 0:
-            self.stdout.info(f'Add discreteParams from combined PDF')
-            comb_discreteParams = ROOT.RooArgSet("discreteParams")
-            for cat in self.comb_ws.allCats():
-                if "pdfindex" in cat.GetName():
-                    comb_discreteParams.add(cat)
-            self.comb_ws.Import(comb_discreteParams, "discreteParams")
-
         self.stdout.info(f'Generating combined dataset "{data_name}"')
         self.comb_obs.add(self.comb_cat)
         obs_and_weight, weight_var = self._get_obs_and_weight(self.comb_obs)
@@ -881,7 +865,13 @@ class XMLWSCombiner(XMLWSBase):
         self.comb_ws.defineSet(self.KEYWORDS["comb_glob_name"], self.tmp_glob, True)
         self.stdout.info(f'Defining variable set "{self.KEYWORDS["comb_obs_name"]}"')
         self.comb_ws.defineSet(self.KEYWORDS["comb_obs_name"], self.comb_obs, True)
-        self.define_argsets(self.comb_ws)    
+        if self.discrete_params.getSize() > 0:
+            self.stdout.info(f'Defining variable set "{self.cms_disc_set_keyword}"')
+            self.comb_ws.defineSet(self.cms_disc_set_keyword, self.discrete_params, True)
+        if self.constrpdf_list_all.getSize() > 0:
+            self.stdout.info(f'Defining variable set "{self.cms_nuis_pdf_keyword}"')
+            self.comb_ws.defineSet(self.cms_nuis_pdf_keyword, self.constrpdf_list_all, True)
+        self.define_argsets(self.comb_ws)
         if save_combine_ws:
             filename = self._get_comb_ws_path()
             self.stdout.info(f'Saving temporary workspace to "{filename}"')
@@ -1023,10 +1013,8 @@ class XMLWSCombiner(XMLWSBase):
             # override path to the combined workspace
             if outfile is not None:
                 self.combination_config['output_file'] = outfile
-            self.find_cms_opt_pdf = False
             for channel in self.channel_config:
                 self.validate_channel_input(channel)
-            if not self.find_cms_opt_pdf: self.use_cms_opt_pdf = False
             self.print_input_summary()
             self.rename(save_rename_ws=save_rename_ws)
             self.combine(load_rename_ws=save_rename_ws, save_combine_ws=save_combine_ws)

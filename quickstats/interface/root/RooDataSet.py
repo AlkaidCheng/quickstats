@@ -573,7 +573,8 @@ class RooDataSet(AbstractObject):
                 if len(np.unique(obs_values)) > 1:
                     obs_with_changing_values.append(observable)
             if len(obs_with_changing_values) != 1:
-                raise RuntimeError(f'Failed to deduce observable for the category: {cat_label}')
+                self.stdout.warning(f'Failed to deduce observable for the category: {cat_label} {obs_with_changing_values}')
+                continue
             paired_data = {
                 'observable': obs_with_changing_values[0],
                 'category_index': cat_index,

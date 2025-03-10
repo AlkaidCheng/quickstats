@@ -122,5 +122,8 @@ QUICKSTATS_PALETTES = {
     ],
     "shaded_regions": [
         "#7ed3cd", "#fbdb80", "#ffb2b3", "#b1ffb2", "#b2b3fe"
+    ],
+    "rainbow": [
+        "#ef625f", "#fe8c58", "#fce191", "#a8d794", "#7cbdd1", "#ab8ac1"
     ]
 }

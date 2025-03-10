@@ -52,11 +52,13 @@ class DynamicFilePath:
             If required fields are missing and partial_format is False.
         """
         formatted_path = partial_formatter.format(path, **parameters)
+
         if partial_format or partial_formatter.is_fully_formatted(formatted_path):
             return formatted_path
 
-        required_fields = get_field_names(path)
+        required_fields = get_field_names(formatted_path)
         missing_fields = [field for field in required_fields if field not in parameters]
+
         raise RuntimeError(
             f"Missing the following required field names for path formatting: {missing_fields}"
         )

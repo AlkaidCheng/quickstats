@@ -6,6 +6,8 @@ import string
 
 import numpy as np
 
+formatter = string.Formatter()
+
 def split_lines(s: str, comment_string: Optional[str] = "#", remove_blank: bool = True,
                 with_line_number: bool = False, keepends: bool = False):
     """
@@ -276,7 +278,6 @@ def get_field_names(format_str: str) -> List[str]:
     list
         A list of field names found in the format string.
     """
-    formatter = string.Formatter()
     field_names = [field_name for _, field_name, _, _ in formatter.parse(format_str) if field_name]
     return field_names
 
@@ -560,6 +561,7 @@ class PartialFormatter:
     """
     A string formatter that allows partial formatting with a subset of keys.
     Missing keys are left with their placeholder intact.
+    Double braces {{}} are preserved as literal braces.
     
     Example usage:
         formatter = PartialFormatter()
@@ -572,6 +574,11 @@ class PartialFormatter:
         # Complete the formatting later
         final = formatter.format(partial, rank="1st")
         # Result: "Hello Alice! Your score is 95 and rank is 1st"
+        
+        # Double braces are preserved
+        template_with_braces = "Value: {value}, Literal: {{not_a_field}}"
+        result = formatter.format(template_with_braces, value=42)
+        # Result: "Value: 42, Literal: {not_a_field}"
     """
     
     def __init__(self, missing_key_handler=None):
@@ -602,6 +609,7 @@ class PartialFormatter:
         """
         Format a string with the given keyword arguments.
         Missing keys will have their placeholders preserved.
+        Double braces {{}} are preserved as literal braces.
         
         Args:
             format_string (str): The string to format
@@ -610,9 +618,17 @@ class PartialFormatter:
         Returns:
             str: The partially or fully formatted string
         """
-        import string
-        formatter = string.Formatter()
         result = []
+        
+        # First, replace double braces with a temporary marker
+        # This ensures we don't try to format escaped braces
+        tmp_open = "\uE000"  # Use a Unicode private use character as a temporary marker
+        tmp_close = "\uE001"
+        
+        # Replace {{ with temporary marker
+        format_string = format_string.replace("{{", tmp_open)
+        # Replace }} with temporary marker
+        format_string = format_string.replace("}}", tmp_close)
         
         # Process each part of the string, preserving literal text
         for literal_text, field_name, format_spec, conversion in formatter.parse(format_string):
@@ -624,9 +640,15 @@ class PartialFormatter:
             if field_name is not None:
                 result.append(self._get_field(field_name, None, kwargs))
         
-        return "".join(result)
+        formatted_result = "".join(result)
+        
+        # Restore the escaped braces
+        formatted_result = formatted_result.replace(tmp_open, "{{")
+        formatted_result = formatted_result.replace(tmp_close, "}}")
+        
+        return formatted_result
     
-    def is_fully_formatted(self, string):
+    def is_fully_formatted(self, string: str):
         """
         Check if a string contains any remaining unformatted placeholders.
         
@@ -636,14 +658,14 @@ class PartialFormatter:
         Returns:
             bool: True if the string is fully formatted, False otherwise
         """
-        import string
-        formatter = string.Formatter()
+        # First replace escaped braces to avoid counting them
+        tmp_string = string.replace("{{", "").replace("}}", "")
         
         # Check if any field names remain in the string
         return not any(
             field_name is not None
             for _, field_name, _, _
-            in formatter.parse(string)
+            in formatter.parse(tmp_string)
         )
 
 partial_formatter = PartialFormatter()

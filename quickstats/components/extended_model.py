@@ -409,6 +409,7 @@ class ExtendedModel(AbstractObject):
                     f"Available ModelConfigs are {mc_names_str}. Will choose the first one by default."
                 )
             mc_name = list(model_configs.keys())[0]
+
         model_config = ws.obj(mc_name)
         self.config['mc_name'] = mc_name
         if not model_config:
@@ -720,6 +721,8 @@ class ExtendedModel(AbstractObject):
                 setup['vnom'] = value[0]
             else:
                 raise ValueError(f'invalid parameter setup: {value}')
+        elif value is None:
+            pass
         else:
             raise ValueError(f'invalid type for parameter setup: {type(value)}')
 

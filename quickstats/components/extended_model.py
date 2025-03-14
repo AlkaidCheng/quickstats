@@ -721,7 +721,7 @@ class ExtendedModel(AbstractObject):
             else:
                 raise ValueError(f'invalid parameter setup: {value}')
         elif value is None:
-            setup['vnom'] = param.getVal()
+            pass
         else:
             raise ValueError(f'invalid type for parameter setup: {type(value)}')
 

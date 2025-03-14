@@ -409,10 +409,9 @@ class ExtendedModel(AbstractObject):
                     f"Available ModelConfigs are {mc_names_str}. Will choose the first one by default."
                 )
             mc_name = list(model_configs.keys())[0]
-            model_config = ws.obj(mc_name)
         else:
-            model_config = ws.obj(mc_name)
-            model_configs = [model_config]
+            model_configs = {mc_name: model_configs[mc_name]}
+        model_config = ws.obj(mc_name)
         self.config['mc_name'] = mc_name
         if not model_config:
             raise RuntimeError(f'failed to load model config "{mc_name}"')

@@ -562,23 +562,25 @@ class PartialFormatter:
     A string formatter that allows partial formatting with a subset of keys.
     Missing keys are left with their placeholder intact.
     Double braces {{}} are preserved as literal braces.
-    
+
     Example usage:
-        formatter = PartialFormatter()
-        template = "Hello {name}! Your score is {score} and rank is {rank}"
-        
-        # Partial formatting
-        partial = formatter.format(template, name="Alice", score=95)
-        # Result: "Hello Alice! Your score is 95 and rank is {rank}"
-        
-        # Complete the formatting later
-        final = formatter.format(partial, rank="1st")
-        # Result: "Hello Alice! Your score is 95 and rank is 1st"
-        
-        # Double braces are preserved
-        template_with_braces = "Value: {value}, Literal: {{not_a_field}}"
-        result = formatter.format(template_with_braces, value=42)
-        # Result: "Value: 42, Literal: {not_a_field}"
+        pf = PartialFormatter()
+    
+        # Partially format only 'name', leaving rank with its spec
+        s = "Hello {name:s}, your rank is {rank:2d}!"
+        partially_done = pf.format(s, name="Alice")
+        print(partially_done)  
+        # "Hello Alice, your rank is {rank:2d}!" (still has :2d)
+    
+        # Then finalize it, supplying the missing field
+        final = pf.format(partially_done, rank=3)
+        print(final)
+        # "Hello Alice, your rank is  3!"   (padded to width 2)
+    
+        # Check double braces remain intact
+        test_braces = "Here is a double brace: {{should_not_change}}"
+        print(pf.format(test_braces))
+        # "Here is a double brace: {{should_not_change}}"
     """
     
     def __init__(self, missing_key_handler=None):
@@ -591,20 +593,46 @@ class PartialFormatter:
                 return the string to use in place of the missing key.
         """
         self.missing_key_handler = missing_key_handler
-        
-    def _get_field(self, field_name, args, kwargs):
+
+    def _get_field(self, field_name, format_spec, conversion, kwargs):
         """
-        Override to handle missing keys by preserving their format placeholder.
+        Get the string to insert for the given field.
+        - If the field is found in kwargs, apply any conversion and format_spec.
+        - If missing, return the original placeholder, preserving !r, :2f, etc.
         """
-        try:
-            val = kwargs[field_name]
-        except KeyError:
+        # Build the placeholder back in case it's missing:
+        # e.g. {field_name!r:2f}, {rank}, {value:02d}, etc.
+        if conversion:
+            missing_placeholder = f"{{{field_name}!{conversion}"
+        else:
+            missing_placeholder = f"{{{field_name}"
+        if format_spec:
+            missing_placeholder += f":{format_spec}"
+        missing_placeholder += "}"
+
+        # If the field is missing, either use a handler or preserve the placeholder
+        if field_name not in kwargs:
             if self.missing_key_handler is not None:
                 return self.missing_key_handler(field_name)
-            return "{" + field_name + "}"
+            return missing_placeholder
+
+        # Field is present: apply conversion and format it
+        val = kwargs[field_name]
+
+        # Apply Python-style conversion
+        # (string.Formatter supports '!r' and '!s'; anything else is custom.)
+        if conversion == 'r':
+            val = repr(val)
+        elif conversion == 's':
+            val = str(val)
+
+        # If there's a format spec (e.g. ":02d"), apply it
+        if format_spec:
+            return format(val, format_spec)
         else:
+            # No format spec, just convert to string
             return str(val)
-            
+
     def format(self, format_string, **kwargs):
         """
         Format a string with the given keyword arguments.
@@ -618,37 +646,38 @@ class PartialFormatter:
         Returns:
             str: The partially or fully formatted string
         """
-        result = []
-        
-        # First, replace double braces with a temporary marker
-        # This ensures we don't try to format escaped braces
-        tmp_open = "\uE000"  # Use a Unicode private use character as a temporary marker
+        # Temporary markers to protect double braces
+        tmp_open = "\uE000"
         tmp_close = "\uE001"
         
-        # Replace {{ with temporary marker
+        # Replace {{ with a marker
         format_string = format_string.replace("{{", tmp_open)
-        # Replace }} with temporary marker
+        # Replace }} with a marker
         format_string = format_string.replace("}}", tmp_close)
         
-        # Process each part of the string, preserving literal text
+        result_pieces = []
+        
+        # Use Python's built-in formatter parsing
         for literal_text, field_name, format_spec, conversion in formatter.parse(format_string):
             # Always append the literal text first
             if literal_text:
-                result.append(literal_text)
+                result_pieces.append(literal_text)
             
-            # Then handle the field if there is one
+            # If there's a field, get the (possibly partially) formatted version
             if field_name is not None:
-                result.append(self._get_field(field_name, None, kwargs))
+                piece = self._get_field(field_name, format_spec, conversion, kwargs)
+                result_pieces.append(piece)
         
-        formatted_result = "".join(result)
+        # Join all pieces
+        formatted_result = "".join(result_pieces)
         
-        # Restore the escaped braces
+        # Restore the original double braces
         formatted_result = formatted_result.replace(tmp_open, "{{")
         formatted_result = formatted_result.replace(tmp_close, "}}")
         
         return formatted_result
     
-    def is_fully_formatted(self, string: str):
+    def is_fully_formatted(self, string: str) -> bool:
         """
         Check if a string contains any remaining unformatted placeholders.
         
@@ -658,14 +687,12 @@ class PartialFormatter:
         Returns:
             bool: True if the string is fully formatted, False otherwise
         """
-        # First replace escaped braces to avoid counting them
+        # Remove double-brace placeholders first
         tmp_string = string.replace("{{", "").replace("}}", "")
         
-        # Check if any field names remain in the string
         return not any(
             field_name is not None
-            for _, field_name, _, _
-            in formatter.parse(tmp_string)
+            for _, field_name, _, _ in formatter.parse(tmp_string)
         )
 
 partial_formatter = PartialFormatter()

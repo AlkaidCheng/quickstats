@@ -6,6 +6,7 @@ in matplotlib, including color validation, registration, and visualization tools
 """
 
 from typing import List, Dict, Optional, Union, Tuple, Any
+import math
 
 import numpy as np
 import matplotlib as mpl
@@ -324,6 +325,70 @@ def register_cmaps(
     except Exception as e:
         raise ColormapError(f"Failed to register colormaps: {str(e)}") from e
 
+def get_color_brightness(r: float, g: float, b: float) -> float:
+    """
+    Returns a brightness measure (0.0 to 1.0) for an RGB color in [0, 1].
+    
+    This uses a weighted root-mean-square approach:
+    
+        brightness = sqrt(0.299*r^2 + 0.587*g^2 + 0.114*b^2)
+    
+    It roughly approximates how the human eye perceives brightness
+    (placing more emphasis on green, less on blue, etc.).
+    
+    Args:
+        r: Red component of the color (0.0 to 1.0).
+        g: Green component of the color (0.0 to 1.0).
+        b: Blue component of the color (0.0 to 1.0).
+        
+    Returns:
+        A float representing the brightness, where 0.0 is darkest and 1.0 is brightest.
+    """
+
+    # Optionally, clamp the values if inputs might be out of [0,1]
+    # r, g, b = sorted([0.0, r, 1.0])[1], sorted([0.0, g, 1.0])[1], sorted([0.0, b, 1.0])[1]
+
+    return math.sqrt((0.299 * r * r) + (0.587 * g * g) + (0.114 * b * b))
+
+def inverse_brightness_color(bg_brightness: float, min_contrast: float = 0.0) -> str:
+    """
+    Generates a grayscale color with inverse brightness to the input value.
+    
+    Creates a contrasting color: bright inputs produce dark outputs and vice versa.
+    Useful for ensuring visibility of elements against varying background brightnesses.
+    
+    Args:
+        bg_brightness: Input brightness value between 0.0 (black) and 1.0 (white)
+        min_contrast: Minimum contrast offset (0.0-1.0) to enhance differentiation
+                      Higher values push colors further from middle gray
+    
+    Returns:
+        Hex color string (format: "#RRGGBB") representing the inverse brightness
+    
+    Examples:
+        >>> inverse_brightness_color(0.9)  # High brightness input gets dark output
+        '#191919'
+        >>> inverse_brightness_color(0.1)  # Low brightness input gets light output
+        '#E6E6E6'
+    """
+    # Ensure brightness is within valid range
+    bg_brightness = max(0.0, min(1.0, bg_brightness))
+    
+    # Invert brightness for contrast
+    inverted_brightness = 1.0 - bg_brightness
+    
+    # Apply minimum contrast if specified
+    if min_contrast > 0:
+        if inverted_brightness < 0.5:
+            inverted_brightness = max(inverted_brightness - min_contrast, 0.0)
+        else:
+            inverted_brightness = min(inverted_brightness + min_contrast, 1.0)
+    
+    # Convert to 8-bit RGB value (0-255)
+    rgb_value = int(round(inverted_brightness * 255))
+    
+    # Return hex color string
+    return f"#{rgb_value:02X}{rgb_value:02X}{rgb_value:02X}"
 
 def get_color_cycle(source: ColormapType) -> cycler:
     """

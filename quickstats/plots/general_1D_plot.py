@@ -215,6 +215,7 @@ class General1DPlot(MultiDataPlot):
         targets: Optional[List[str]] = None,
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = None,
+        title: Optional[str] = None,
         ymin: Optional[float] = None,
         ymax: Optional[float] = None,
         xmin: Optional[float] = None,
@@ -245,6 +246,8 @@ class General1DPlot(MultiDataPlot):
             X-axis label
         ylabel : Optional[str], default None
             Y-axis label
+        title : Optional[str], default None
+            Title
         ymin, ymax : Optional[float], default None
             Y-axis limits
         xmin, xmax : Optional[float], default None
@@ -282,6 +285,9 @@ class General1DPlot(MultiDataPlot):
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
         self.finalize(ax)
+
+        if title is not None:
+            ax.set_title(title, **self.styles['title'])
         
         if legend_order is not None:
             self.legend_order = legend_order

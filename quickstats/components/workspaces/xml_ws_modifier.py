@@ -442,17 +442,20 @@ class XMLWSModifier(XMLWSBase):
             self.post_process_workspace(ws_final)
             
             strict = self.config['strict'] and (len(model.model_configs) == 1)
+            mc_final_map = {}
             for mc in model.model_configs.values():
                 mc_final = self.create_model_config(mc, ws_final, actual_rename_map,
                                                     float_all_nuis, strict=strict)
-                self.rename_objects(ws_final, mc_final)
+                mc_final_map[mc.GetName()] = mc_final
+            self.rename_objects(ws_final, mc_final_map)
+            for mc_final in mc_final_map.values():
                 self.import_object(ws_final, mc_final, silent=False)
                 
             if import_class_code:
                 self.import_class_code(ws_final)
 
             if (
-                len(model.model_configs) > 1
+                len(mc_final_map) > 1
                 and mc_name is None
                 and (
                     self.config['snapshot_nuis']
@@ -465,6 +468,11 @@ class XMLWSModifier(XMLWSBase):
                     'from workspace with multiple model configs. The definition of objects '
                     'from the first model config will be used.'
                 )
+
+            if mc_name is None:
+                mc_final = next(iter(mc_final_map.values()))
+            else:
+                mc_final = mc_final_map[mc_name]
                     
             self.create_snapshots(ws_orig, mc_orig, ws_final, mc_final, rename_map)
             
@@ -813,7 +821,7 @@ class XMLWSModifier(XMLWSBase):
             rename_table = "\n".join(self.get_name_mapping_str_arrays(rename_map))
             self.stdout.info(rename_table, bare=True)
         
-    def rename_objects(self, ws:ROOT.RooWorkspace, mc:ROOT.RooStats.ModelConfig):
+    def rename_objects(self, ws:ROOT.RooWorkspace, mc_map: Dict[str, ROOT.RooStats.ModelConfig]):
         if len(self.actions['rename']['workspace']) > 0:
             self.stdout.info("Renamed workspace\n")
             rename_map = {}
@@ -826,7 +834,17 @@ class XMLWSModifier(XMLWSBase):
             self.stdout.info("Renamed model config\n")
             rename_map = {}
             for old_name, new_name in self.actions['rename']['model_config'].items():
-                rename_map[mc.GetName()] = new_name
+                if old_name is None:
+                    if len(mc_map) > 1:
+                        raise RuntimeError(
+                            'original model config name must be specified when there are multiple '
+                            'model configs available in the original workspace'
+                        )
+                    old_name = next(iter(mc_map.keys()))
+                rename_map[old_name] = new_name
+                mc = mc_map.get(old_name, None)
+                if not mc:
+                    raise RuntimeError(f"model config \"{old_name}\" not found in the original workspace")
                 mc.SetName(new_name)
             rename_table = "\n".join(self.get_name_mapping_str_arrays(rename_map))
             self.stdout.info(rename_table, bare=True)

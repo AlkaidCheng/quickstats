@@ -346,7 +346,7 @@ class ChoiceConstraint(BaseConstraint):
         """
         if obj not in self.choices:
             raise ValueError(
-                f"Value not in allowed choices: {sorted(self.choices)}"
+                f"Invalid value: {obj} (Allowed values are: {sorted(self.choices)})"
             )
         return True
 

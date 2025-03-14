@@ -176,6 +176,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         yattrib: str = 'qmu',
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = r"$-2\Delta ln(L)$",
+        title: Optional[str] = None,            
         targets: Optional[List[str]] = None,
         ymin: float = 0,
         ymax: float = 7,
@@ -197,6 +198,8 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
             Column name for likelihood values
         xlabel, ylabel : Optional[str]
             Axis labels
+        title : Optional[str], default None
+            Title            
         targets : Optional[List[str]]
             Targets to plot
         ymin, ymax : float

@@ -388,6 +388,11 @@ class XMLWSModifier(XMLWSBase):
             ws_orig  = model.workspace
             ws_name  = ws_orig.GetName()
             mc_orig  = model.model_config
+            # if model config name is specified, save only that one
+            if mc_name is None:
+                mc_map = model.model_configs
+            else:
+                mc_map = {mc_name: mc_orig}
 
             # create temporary workspace
             ws_tmp = ROOT.RooWorkspace(ws_name)
@@ -419,7 +424,7 @@ class XMLWSModifier(XMLWSBase):
             # In case the variable exist in RooFormulaVar
             self.correct_formula(ws_orig, ws_tmp, rename_map)
             
-            for mc in model.model_configs.values():
+            for mc in mc_map.values():
                 self.rename_variables(mc, ws_tmp, rename_map)
                 
             if not rename_map:
@@ -431,7 +436,7 @@ class XMLWSModifier(XMLWSBase):
             # create final workspace
             if len(self.actions['constraint']) > 0:
                 ws_final = ROOT.RooWorkspace(ws_name)
-                for mc in model.model_configs.values():
+                for mc in mc_map.values():
                     sim_pdf = self.remake_simultaneous_pdf(mc, ws_tmp)
                     self.import_object(ws_final, sim_pdf)
                 self.import_datasets(ws_orig, ws_final, dataset_list)
@@ -441,9 +446,9 @@ class XMLWSModifier(XMLWSBase):
             # post processing pdfs, functions and variables
             self.post_process_workspace(ws_final)
             
-            strict = self.config['strict'] and (len(model.model_configs) == 1)
+            strict = self.config['strict'] and (len(mc_map) == 1)
             mc_final_map = {}
-            for mc in model.model_configs.values():
+            for mc in mc_map.values():
                 mc_final = self.create_model_config(mc, ws_final, actual_rename_map,
                                                     float_all_nuis, strict=strict)
                 mc_final_map[mc.GetName()] = mc_final

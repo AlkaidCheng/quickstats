@@ -222,7 +222,7 @@ class NamedTreeNode(Generic[NodeData]):
             return []
             
         if not isinstance(domain, str):
-            raise DomainError(f"Domain must be a string, got {type(domain)}")
+            domain = str(domain)
             
         return domain.split(self._separator)
 

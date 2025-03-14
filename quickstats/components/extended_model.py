@@ -409,8 +409,7 @@ class ExtendedModel(AbstractObject):
                     f"Available ModelConfigs are {mc_names_str}. Will choose the first one by default."
                 )
             mc_name = list(model_configs.keys())[0]
-        else:
-            model_configs = {mc_name: model_configs[mc_name]}
+
         model_config = ws.obj(mc_name)
         self.config['mc_name'] = mc_name
         if not model_config:

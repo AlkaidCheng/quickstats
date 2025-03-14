@@ -555,3 +555,33 @@ def generate_symmetric_positive_definite_matrix(n):
     C = A_symmetric + n * np.eye(n)
     
     return C
+
+
+def round_to_significant(number, significant_digits=2, direction='nearest'):
+    """
+    Round a number to a specified number of significant digits.
+    
+    Parameters:
+    number (float): The number to round
+    significant_digits (int): Number of significant digits to keep
+    direction (str): Direction to round ('up', 'down', or 'nearest')
+    
+    Returns:
+    float: Rounded number
+    """
+    import math
+    
+    if number == 0:
+        return 0
+    
+    # Determine the scale factor
+    magnitude = math.floor(math.log10(abs(number)))
+    scale = 10 ** (magnitude - significant_digits + 1)
+    
+    # Perform the rounding based on the direction
+    if direction == 'up':
+        return math.ceil(number / scale) * scale
+    elif direction == 'down':
+        return math.floor(number / scale) * scale
+    else:  # 'nearest' as default
+        return round(number / scale) * scale

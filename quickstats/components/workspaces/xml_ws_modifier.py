@@ -709,7 +709,7 @@ class XMLWSModifier(XMLWSBase):
                     )
                 else:
                     self.stdout.warning(
-                        f"POI {poi_name} does not exist (model config = {mc_name}) . Skipping."
+                        f"POI {poi_name} does not exist (model config = {mc_name}). Skipping."
                     )
                     continue
             pois.add(poi)

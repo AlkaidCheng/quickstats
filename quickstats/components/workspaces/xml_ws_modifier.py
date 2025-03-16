@@ -766,9 +766,11 @@ class XMLWSModifier(XMLWSBase):
                                         "It will be floated in the new workspace.")
                     nuis.setConstant(False)
                 else:
-                    self.stdout.warning(f"The nuisace parameter {nuis_name} is initialized as a constant. Careful!")
+                    self.stdout.warning(f"The nuisace parameter {nuis_name} is initialized as a constant. "
+                                        "It will be removed from the new ModelConfig.")
+                    continue
             nuisance_parameters.add(nuis)
-                
+        
         # set global observables
         global_observables = ROOT.RooArgSet()
         for glob_name in glob_names:

@@ -933,6 +933,8 @@ class XMLWSModifier(XMLWSBase):
                 self.implement_flexible_interp_var(ws, expr)
             elif "RooMultiVarGaussian" in expr:
                 self.implement_multi_var_gaussian(ws, expr)
+            elif "ResponseFunction" in expr:
+                self.implement_response_func_var(ws, expr)
             else:
                 self.import_expression(ws, expr)
             flag = True
@@ -1111,7 +1113,41 @@ class XMLWSModifier(XMLWSBase):
                                                                nominal, sigma_var_low, sigma_var_high, code)
         self.import_object(ws, function)
         self.stdout.info(f"Implemented FlexibleInterpVar \"{response_name}\"")
-
+    
+    def implement_response_func_var(self, ws:ROOT.RooWorkspace, expr:str):
+        # parse attributes
+        expr = re.sub('\s+', '', expr)
+        program = re.compile(r"ResponseFunction::(?P<name>[\w]+)\((?P<NPName>[\w,]+),"
+                             r"(?P<nominal>[\w,]+),(?P<errLo>[\w,]+),(?P<errHi>[\w,]+),"
+                             r"(?P<interpolation>[\w,]+)\)")
+        result = program.search(expr)
+        if not result:
+            raise RuntimeError(f"invalid format for ResponseFunction definition: {expr}")
+        groups = result.groupdict()
+        response_name = groups['name']
+        nuis_name     = groups['NPName']
+        nominal       = float(groups['nominal'])
+        error_lo      = groups['errLo']
+        error_hi      = groups['errHi']
+        interpolation = int(groups['interpolation'])
+        
+        nominal_list = np.array([nominal])
+        code = np.array([interpolation])
+        
+        nuis_arglist = ROOT.RooArgList()
+        nuis = self.get_workspace_arg(ws, nuis_name)
+        nuis_arglist.add(nuis)
+        error_lo_arglist = ROOT.RooArgList()
+        error_lo_arg = self.get_workspace_arg(ws, error_lo)
+        error_lo_arglist.add(error_lo_arg)
+        error_hi_arglist = ROOT.RooArgList()
+        error_hi_arg = self.get_workspace_arg(ws, error_hi)
+        error_hi_arglist.add(error_hi_arg)
+        
+        function = ROOT.ResponseFunction(response_name, response_name, nuis_arglist, nominal_list,
+                                         error_lo_arglist, error_hi_arglist, code)
+        self.import_object(ws, function)
+        self.stdout.info(f"Implemented ResponseFunction \"{response_name}\"")
     
     def implement_multi_var_gaussian(self, ws:ROOT.RooWorkspace, expr:str):
         # parse attributes

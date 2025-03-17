@@ -369,8 +369,8 @@ class XMLWSModifier(XMLWSBase):
                     getattr(ws_tmp, "import")(new_formula_var, ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr), ROOT.RooFit.RecycleConflictNodes())
             obj = iter.Next()
     
-    def create_modified_workspace(self, infile:Optional[str]=None, outfile:Optional[str]=None,
-                                  import_class_code:bool=True, recreate:bool=True, float_all_nuis:bool=False):
+    def create_modified_workspace(self, infile:Optional[str]=None, outfile:Optional[str]=None, import_class_code:bool=True,
+                                  recreate:bool=True, float_all_nuis:bool=False, remove_fixed_nuis:bool=False):
 
         with timer() as t:
             self.sanity_check()
@@ -450,7 +450,9 @@ class XMLWSModifier(XMLWSBase):
             mc_final_map = {}
             for mc in mc_map.values():
                 mc_final = self.create_model_config(mc, ws_final, actual_rename_map,
-                                                    float_all_nuis, strict=strict)
+                                                    float_all_nuis=float_all_nuis,
+                                                    remove_fixed_nuis=remove_fixed_nuis,
+                                                    strict=strict)
                 mc_final_map[mc.GetName()] = mc_final
             self.rename_objects(ws_final, mc_final_map)
             for mc_final in mc_final_map.values():
@@ -678,6 +680,7 @@ class XMLWSModifier(XMLWSBase):
         new_ws: ROOT.RooWorkspace,
         rename_map: Optional[Dict] = None,
         float_all_nuis: bool = False,
+        remove_fixed_nuis: bool = False,
         strict: bool = True
     ):
         if rename_map is None:
@@ -766,9 +769,12 @@ class XMLWSModifier(XMLWSBase):
                                         "It will be floated in the new workspace.")
                     nuis.setConstant(False)
                 else:
-                    self.stdout.warning(f"The nuisace parameter {nuis_name} is initialized as a constant. "
-                                        "It will be removed from the new ModelConfig.")
-                    continue
+                    self.stdout.warning(f"The nuisace parameter {nuis_name} is initialized as a constant.")
+                    if remove_fixed_nuis:
+                        self.stdout.warning(f"It will be removed from the new ModelConfig.")
+                        continue
+                    else:
+                        self.stdout.warning("Careful!")
             nuisance_parameters.add(nuis)
         
         # set global observables

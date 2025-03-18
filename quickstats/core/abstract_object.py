@@ -24,7 +24,9 @@ class AbstractObject:
     ----------
     verbosity : Optional[Union[int, str, Verbosity]], default=None
         The verbosity level for controlling output. If None, uses the
-        class-level default verbosity.
+        class-level default verbosity. Must be None if logger is provided.
+    logger : Optional[Logger], default=None
+        A custom logger instance to use. If provided, verbosity must be None.
     **kwargs : Any
         Additional keyword arguments for subclasses.
 
@@ -44,6 +46,8 @@ class AbstractObject:
     >>> obj = MyObject(verbosity="DEBUG")
     >>> obj.stdout.debug("Debug message")
     [DEBUG] Debug message
+    >>> custom_logger = Logger("INFO")
+    >>> obj2 = MyObject(logger=custom_logger)
     """
 
     _class_stdout = _LOGGER_
@@ -51,20 +55,35 @@ class AbstractObject:
     def __init__(
         self,
         verbosity: Optional[Union[int, str, Verbosity]] = None,
+        logger: Optional[Logger] = None,
         **kwargs: Any,
     ) -> None:
         """
-        Initialize an AbstractObject with the specified verbosity.
+        Initialize an AbstractObject with the specified verbosity or logger.
 
         Parameters
         ----------
         verbosity : Optional[Union[int, str, Verbosity]], default=None
-            The verbosity level for controlling output.
+            The verbosity level for controlling output. Must be None if logger is provided.
+        logger : Optional[Logger], default=None
+            A custom logger instance to use. If provided, verbosity must be None.
         **kwargs : Any
             Additional keyword arguments for subclasses.
+            
+        Raises
+        ------
+        ValueError
+            If both verbosity and logger are provided.
         """
         self._stdout: Optional[Logger] = None
-        self.set_verbosity(verbosity)
+        
+        if logger is not None:
+            if verbosity is not None:
+                raise ValueError("Cannot specify both 'verbosity' and 'logger'. When 'logger' is provided, 'verbosity' must be None.")
+            self._stdout = logger
+        else:
+            self.set_verbosity(verbosity)
+            
         super().__init__()
 
     @hybridproperty

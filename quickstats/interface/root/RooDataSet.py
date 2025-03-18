@@ -1097,6 +1097,9 @@ class RooDataSet(AbstractObject):
             weight_name = self.DEFAULT_WEIGHT_NAME
             assert observable_name != weight_name
         variables = ROOT.RooArgSet(observable)
+        if weight_name not in variables:
+            weight_var = ROOT.RooRealVar(weight_name, weight_name, 1)
+            variables.add(weight_var)        
         data = {
             observable_name : np.array([bin_center]),
             weight_name : np.array([count])
@@ -1146,6 +1149,9 @@ class RooDataSet(AbstractObject):
             raise RuntimeError(f'Input arrays must have shape (N,) for unweighted data, '
                                f'or (N, 2) for weighted data, but got {arrays.shape}.')
         variables = ROOT.RooArgSet(observable)
+        if weight_name not in variables:
+            weight_var = ROOT.RooRealVar(weight_name, weight_name, 1)
+            variables.add(weight_var)
         name, title = self._resolve_name_title(name, title)
         dataset = self.from_numpy(data,
                                   variables=variables,
@@ -1253,6 +1259,9 @@ class RooDataSet(AbstractObject):
             weight_name = self.DEFAULT_WEIGHT_NAME
             assert observable_name != weight_name
         variables = ROOT.RooArgSet(observable)
+        if weight_name not in variables:
+            weight_var = ROOT.RooRealVar(weight_name, weight_name, 1)
+            variables.add(weight_var)        
         data = {
             observable_name: x,
             weight_name: y

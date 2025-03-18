@@ -106,10 +106,10 @@ def chi2_to_pvalue(chi2_values: ArrayLike, k: int = 1) -> np.ndarray:
     chi2_values = np.asarray(chi2_values)
     
     if module_exists('scipy'):
-        scipy = cached_import('scipy')
+        import scipy.special
         a = k / 2
         x = chi2_values / 2
-        P = sp.special.gammainc(a, x)
+        P = scipy.special.gammainc(a, x)
         return 1 - P
     
     ROOT = cached_import('ROOT')
@@ -142,7 +142,7 @@ def pvalue_to_significance(pvalues: ArrayLike) -> np.ndarray:
     pvalues = np.asarray(pvalues)
     
     if module_exists('scipy'):
-        scipy = cached_import('scipy')
+        import scipy.stats
         return scipy.stats.norm.isf(pvalues)
     
     ROOT = cached_import('ROOT')
@@ -175,7 +175,7 @@ def significance_to_pvalue(significances: ArrayLike) -> np.ndarray:
     significances = np.asarray(significances)
     
     if module_exists('scipy'):
-        scipy = cached_import('scipy')
+        import scipy.stats
         return scipy.stats.norm.sf(significances)
     
     ROOT = cached_import('ROOT')
@@ -217,7 +217,7 @@ def sigma_to_confidence_level(nsigma: float) -> float:
 
     """
     if module_exists('scipy'):
-        import scipy
+        import scipy.special
         return scipy.special.erf(nsigma / np.sqrt(2.))
     ROOT = cached_import('ROOT')
     return ROOT.Math.erf(nsigma / np.sqrt(2.0))
@@ -239,7 +239,7 @@ def confidence_level_to_chi2(q: float, k: int = 1) -> float:
         The chi-squared value at the given confidence level.
     """
     if module_exists('scipy'):
-        import scipy
+        import scipy.stats
         chi2 = scipy.stats.chi2.ppf(q, df=k)
     else:
         ROOT = cached_import('ROOT')
@@ -319,7 +319,7 @@ def poisson_interval(data: ArrayLike, nsigma: int = 1, offset: bool = True) -> A
     data = np.asarray(data)
     if module_exists('scipy'):
         data_ = (data + 0.5).astype(int)
-        import scipy
+        import scipy.stats
         beta = sigma_to_confidence_level(nsigma)
         alpha = (1 - beta)
         lower = scipy.stats.gamma.ppf(alpha / 2., data_)

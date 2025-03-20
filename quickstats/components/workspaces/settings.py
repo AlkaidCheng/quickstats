@@ -85,6 +85,9 @@ EFFICIENCY_PREFIX = "_eff"
 ACCEPTANCE_PREFIX = "_A"
 CORRECTION_PREFIX = "_C"
 COMMON_SYST_DOMAIN_NAME = "_allproc_"
+PRODTAG = "__prod"
+BETATAG = "__beta"
+
 
 COMBINED_PDF_NAME = "CombinedPdf"
 

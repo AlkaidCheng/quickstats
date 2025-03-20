@@ -270,7 +270,7 @@ class RooFitResult(AbstractObject):
                             errorhi_str = f'+{errorhi_str}'
                         if (errorlo > 0) and ('+' not in errorlo_str):
                             errorlo_str = f'+{errorlo_str}'
-                        summary_text += indent + f"{name} = ${value} _{{{errorlo_str}}}^{{{errorhi_str}}}$\n"
+                        summary_text += indent + f"{name} = ${value}_{{{errorlo_str}}}^{{{errorhi_str}}}$\n"
                 else:
                     summary_text += indent + f"{name} = ${value}$\n"
             if not show_header:

@@ -30,6 +30,8 @@ Scalar = Numeric
 
 Real = numbers.Real
 
+ArrayType = Union[np.ndarray, List[float], Tuple[float, ...]]
+
 ArrayContainer = Union[Tuple[ArrayLike, ...], List[ArrayLike], np.ndarray]
 
 @final

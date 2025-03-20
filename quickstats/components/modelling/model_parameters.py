@@ -1,6 +1,6 @@
 from typing import Dict, Optional, Union, List, Tuple
 
-from quickstats.core.typing import ArrayLike
+from quickstats.core.typing import ArrayType
 from quickstats.core.registries import get_registry, create_registry_metaclass
 from quickstats.concepts import RealVariable, RealVariableSet
 from .data_source import DataSource
@@ -12,7 +12,7 @@ ParametersType = Union[
     List[RealVariable],
     Tuple[RealVariable, ...],
     RealVariableSet,
-    Dict[str, Union[float, ArrayLike]]
+    Dict[str, Union[float, ArrayType]]
 ]
 
 class ModelParameters(RealVariableSet, metaclass=ModelParametersRegistryMeta):
@@ -167,7 +167,7 @@ class GaussianParameters(ModelParameters):
 class DSCBParameters(ModelParameters):
     
     __registry_key__ = 'DSCB'
-    __registry_aliases__ = ['RooCrystalBall_DSCB', 'RooTwoSidedCBShape']
+    __registry_aliases__ = ['RooTwoSidedCBShape', 'RooDSCB', 'RooDSCBShape']
 
     PARAMETER_NAMES = [
         'muCBNom',
@@ -203,6 +203,53 @@ class DSCBParameters(ModelParameters):
         self.get(self._name_map['nCBLo']).set_data(value=10., range=(0., 200.))
         self.get(self._name_map['alphaCBHi']).set_data(value=1, range=(0., 5.))
         self.get(self._name_map['nCBHi']).set_data(value=10., range=(0., 200.))
+
+class CrystalBallParameters(ModelParameters):
+    
+    __registry_key__ = 'RooCrystalBall'
+    __registry_aliases__ = ['RooCrystalBall_DSCB']
+
+    PARAMETER_NAMES = [
+        'muNom',
+        'sigmaL',
+        'sigmaR',
+        'alphaL',
+        'nL',
+        'alphaR',
+        'nR'
+    ]
+    
+    PARAMETER_DESCRIPTIONS = [
+        'Mean of crystal ball',
+        'Width of the left side of the Gaussian component',
+        'Width of the right side of the Gaussian component',
+        'Location of transition to a power law on the left',
+        'Exponent of power-law tail on the left',
+        'Location of transition to a power law on the right',
+        'Exponent of power-law tail on the right'
+    ]
+
+    def prefit(self, data_source: DataSource) -> None:
+        hist: "ROOT.TH1" = data_source.as_histogram()
+        features = extract_histogram_features(hist)
+        hist.Delete()
+
+        self.get(self._name_map['muNom']).set_data(
+            value=features['pos_max'],
+            range=(features['FWHM_low'], features['FWHM_high'])
+        )
+        self.get(self._name_map['sigmaL']).set_data(
+            value=features['sigma_effective'],
+            range=(0., 5 * features['sigma_effective'])
+        )
+        self.get(self._name_map['sigmaR']).set_data(
+            value=features['sigma_effective'],
+            range=(0., 5 * features['sigma_effective'])
+        )
+        self.get(self._name_map['alphaL']).set_data(value=1, range=(0., 5.))
+        self.get(self._name_map['nL']).set_data(value=10., range=(0., 200.))
+        self.get(self._name_map['alphaR']).set_data(value=1, range=(0., 5.))
+        self.get(self._name_map['nR']).set_data(value=10., range=(0., 200.))
 
 class BukinParameters(ModelParameters):
 

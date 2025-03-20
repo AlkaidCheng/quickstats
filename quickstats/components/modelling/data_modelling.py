@@ -9,7 +9,7 @@ import numpy as np
 
 from quickstats import semistaticmethod, timer, cached_import
 from quickstats.core import mappings as mp
-from quickstats.core.typing import ArrayLike
+from quickstats.core.typing import ArrayType
 from quickstats.concepts import Binning, RealVariable, RealVariableSet, Range, NamedRanges
 from quickstats.components import ROOTObject
 from quickstats.components.modelling import PdfFitTool
@@ -29,6 +29,93 @@ from .model_parameters import (
 from .model_parameters import get as get_model_parameters 
 
 class DataModelling(ROOTObject):
+    """
+    Class for modeling data distributions with analytic functions.
+    
+    The DataModelling class provides tools for fitting, evaluating, 
+    and visualizing analytic models for data distributions using ROOT's 
+    RooFit functionality. It supports various probability density functions,
+    parameter estimation, and visualization tools.
+    
+    Parameters
+    ----------
+    functional_form : Union[str, Callable]
+        The functional form to be used for the modeling. Can be a string
+        representing a predefined model or a callable model class.
+    fit_range : Union[ArrayType, Dict[str, ArrayType]]
+        Range over which the fit is performed. Can be a tuple (min, max) or
+        a dictionary of named ranges.
+    bin_range : Optional[ArrayType], default=None
+        The range for binning. If None and multiple fit ranges are defined,
+        this must be provided.
+    parameters : Optional[ParametersType], default=None
+        Model parameters specification. If None, default parameters for the
+        given functional form will be used.
+    nbins : Optional[int], default=None
+        Number of bins for the observable.
+    fit_options : Optional[Dict], default=None
+        Dictionary of options for the fitting procedure.
+    plot_options : Optional[Dict], default=None
+        Dictionary of options for plotting.
+    observable_name : str, default='observable'
+        Name of the observable variable.
+    norm_name : str, default='norm'
+        Name for the normalization parameter (used for extended fits).
+    weight_name : Optional[str], default='weight'
+        Name for the weight variable.
+    extended : bool, default=False
+        Whether to use an extended likelihood fit.
+    verbosity : str, default='INFO'
+        Verbosity level for logging.
+    
+    Attributes
+    ----------
+    plot_options : Dict[str, Any]
+        Options for plotting.
+    fit_options : Dict[str, Any]
+        Options for fitting.
+    functional_form : str
+        The functional form being used.
+    model_class : Callable
+        The model class being used.
+    observable : RealVariable
+        The observable variable.
+    parameters : RealVariableSet
+        The set of model parameters.
+    norm : Optional[RealVariable]
+        The normalization parameter (None if not extended).
+    fit_range : NamedRanges
+        The named ranges for fitting.
+    result : Optional[Any]
+        The result of the most recent fit.
+    
+    Methods
+    -------
+    configure_model(functional_form, parameters)
+        Configure the model to be used.
+    configure_observable(name, fit_range, bin_range, nbins)
+        Configure the observable variable.
+    get_model_class(source)
+        Get the model class from a source.
+    create_model_pdf(extended=False)
+        Create the model PDF.
+    create_data_source(data, weights=None)
+        Create a data source from various input formats.
+    fit(data, weights=None)
+        Fit the model to the data.
+    sample_parameters(size=1, seed=None, code=None)
+        Sample from the parameter distributions.
+    get_summary()
+        Get a summary of the model and fit results.
+    create_observable()
+        Create a ROOT RooRealVar for the observable.
+    create_observables()
+        Create a ROOT RooArgSet of observables.
+    create_histogram(bin_range=None, nbins=None)
+        Create a histogram of the model.
+    create_plot(data, weights=None, saveas=None)
+        Create a plot comparing the model to the data.
+    """
     
     _DEFAULT_FIT_OPTION_ = {
         'prefit': True,
@@ -82,6 +169,8 @@ class DataModelling(ROOTObject):
     _PDF_MAP_ = {
         'RooCrystalBall_DSCB' : 'RooCrystalBall',
         'DSCB'                : 'RooTwoSidedCBShape',
+        'RooDSCB'             : 'RooCrystalBall',
+        'RooDSCBShape'        : 'RooCrystalBall',
         'ExpGaussExp'         : 'RooExpGaussExpShape',
         'Exp'                 : 'RooExponential',
         'Exponential'         : 'RooExponential',
@@ -135,8 +224,8 @@ class DataModelling(ROOTObject):
     def __init__(
         self,
         functional_form: Union[str, Callable],
-        fit_range: Union[ArrayLike, Dict[str, ArrayLike]],
-        bin_range: Optional[ArrayLike]=None,
+        fit_range: Union[ArrayType, Dict[str, ArrayType]],
+        bin_range: Optional[ArrayType]=None,
         parameters: Optional[ParametersType]=None,
         nbins: Optional[int]=None,
         fit_options: Optional[Dict]=None,
@@ -193,8 +282,8 @@ class DataModelling(ROOTObject):
     def configure_observable(
         self,
         name: str = 'observable',
-        fit_range: Optional[Union[ArrayLike, Dict[str, ArrayLike]]] = None,
-        bin_range: Optional[ArrayLike] = None,
+        fit_range: Optional[Union[ArrayType, Dict[str, ArrayType]]] = None,
+        bin_range: Optional[ArrayType] = None,
         nbins: Optional[int] = None
     ):
         if fit_range is None:
@@ -345,7 +434,7 @@ class DataModelling(ROOTObject):
 
     def create_histogram(
         self,
-        bin_range: Optional[ArrayLike]=None,
+        bin_range: Optional[ArrayType]=None,
         nbins: Optional[int] = None
     ):
         pdf = self.create_model_pdf()

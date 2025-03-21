@@ -112,6 +112,12 @@ def build_xml_ws(**kwargs):
 @click.option('--import-class-code/--no-import-class-code', 'import_class_code',
               default=True, show_default=True,
               help='Import class code.')
+@click.option('--float-all-nuis/--no-float-all-nuis', 'float_all_nuis',
+              default=False, show_default=True,
+              help='Float all NPs')
+@click.option('--remove-fixed-nuis/--no-remove-fixed-nuis', 'remove_fixed_nuis',
+              default=False, show_default=True,
+              help='Remove fixed NPs')
 @click.option('-t', '--minimizer_type', default="Minuit2", show_default=True,
               help='Minimizer type.')
 @click.option('-a', '--minimizer_algo', default="Migrad", show_default=True,
@@ -146,6 +152,8 @@ def modify_ws(**kwargs):
     infile = kwargs.pop("input_workspace")
     outfile = kwargs.pop("output_workspace")
     import_class_code = kwargs.pop('import_class_code')
+    float_all_nuis = kwargs.pop('float_all_nuis')
+    remove_fixed_nuis = kwargs.pop('remove_fixed_nuis')
     _kwargs = {}
     for arg_name in ["source", "verbosity"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
@@ -153,7 +161,9 @@ def modify_ws(**kwargs):
     from quickstats.components.workspaces import XMLWSModifier
     modifier = XMLWSModifier(**_kwargs)
     modifier.create_modified_workspace(infile=infile, outfile=outfile,
-                                       import_class_code=import_class_code)
+                                       import_class_code=import_class_code,
+                                       float_all_nuis=float_all_nuis,
+                                       remove_fixed_nuis=remove_fixed_nuis)
     
 kItemChoices = ['workspace', 'dataset', 'category', 'snapshot', 'pdf',
                 'function', 'poi', 'nuisance_parameter', 'global_observable',

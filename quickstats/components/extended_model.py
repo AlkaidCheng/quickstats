@@ -1669,6 +1669,8 @@ class ExtendedModel(AbstractObject):
         filename: str,
         recreate: bool = True,
         rebuild: bool = True,
+        float_all_nuis: bool = False,
+        remove_fixed_nuis: bool = False,
         keep_snapshots: Optional[List[str]] = None,
         keep_datasets: Optional[List[str]] = None
     ) -> None:
@@ -1714,6 +1716,8 @@ class ExtendedModel(AbstractObject):
                 self.workspace,
                 filename,
                 import_class_code=False,
+                float_all_nuis=float_all_nuis,
+                remove_fixed_nuis=remove_fixed_nuis,
                 recreate=recreate
             )
         else:

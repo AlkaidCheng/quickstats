@@ -369,8 +369,8 @@ class XMLWSModifier(XMLWSBase):
                     getattr(ws_tmp, "import")(new_formula_var, ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr), ROOT.RooFit.RecycleConflictNodes())
             obj = iter.Next()
     
-    def create_modified_workspace(self, infile:Optional[str]=None, outfile:Optional[str]=None,
-                                  import_class_code:bool=True, recreate:bool=True, float_all_nuis:bool=False):
+    def create_modified_workspace(self, infile:Optional[str]=None, outfile:Optional[str]=None, import_class_code:bool=True,
+                                  recreate:bool=True, float_all_nuis:bool=False, remove_fixed_nuis:bool=False):
 
         with timer() as t:
             self.sanity_check()
@@ -450,7 +450,9 @@ class XMLWSModifier(XMLWSBase):
             mc_final_map = {}
             for mc in mc_map.values():
                 mc_final = self.create_model_config(mc, ws_final, actual_rename_map,
-                                                    float_all_nuis, strict=strict)
+                                                    float_all_nuis=float_all_nuis,
+                                                    remove_fixed_nuis=remove_fixed_nuis,
+                                                    strict=strict)
                 mc_final_map[mc.GetName()] = mc_final
             self.rename_objects(ws_final, mc_final_map)
             for mc_final in mc_final_map.values():
@@ -678,6 +680,7 @@ class XMLWSModifier(XMLWSBase):
         new_ws: ROOT.RooWorkspace,
         rename_map: Optional[Dict] = None,
         float_all_nuis: bool = False,
+        remove_fixed_nuis: bool = False,
         strict: bool = True
     ):
         if rename_map is None:
@@ -766,9 +769,14 @@ class XMLWSModifier(XMLWSBase):
                                         "It will be floated in the new workspace.")
                     nuis.setConstant(False)
                 else:
-                    self.stdout.warning(f"The nuisace parameter {nuis_name} is initialized as a constant. Careful!")
+                    self.stdout.warning(f"The nuisace parameter {nuis_name} is initialized as a constant.")
+                    if remove_fixed_nuis:
+                        self.stdout.warning(f"It will be removed from the new ModelConfig.")
+                        continue
+                    else:
+                        self.stdout.warning("Careful!")
             nuisance_parameters.add(nuis)
-                
+        
         # set global observables
         global_observables = ROOT.RooArgSet()
         for glob_name in glob_names:
@@ -933,6 +941,8 @@ class XMLWSModifier(XMLWSBase):
                 self.implement_flexible_interp_var(ws, expr)
             elif "RooMultiVarGaussian" in expr:
                 self.implement_multi_var_gaussian(ws, expr)
+            elif "ResponseFunction" in expr:
+                self.implement_response_func_var(ws, expr)
             else:
                 self.import_expression(ws, expr)
             flag = True
@@ -1111,7 +1121,41 @@ class XMLWSModifier(XMLWSBase):
                                                                nominal, sigma_var_low, sigma_var_high, code)
         self.import_object(ws, function)
         self.stdout.info(f"Implemented FlexibleInterpVar \"{response_name}\"")
-
+    
+    def implement_response_func_var(self, ws:ROOT.RooWorkspace, expr:str):
+        # parse attributes
+        expr = re.sub('\s+', '', expr)
+        program = re.compile(r"ResponseFunction::(?P<name>[\w]+)\((?P<NPName>[\w,]+),"
+                             r"(?P<nominal>[\w,]+),(?P<errLo>[\w,]+),(?P<errHi>[\w,]+),"
+                             r"(?P<interpolation>[\w,]+)\)")
+        result = program.search(expr)
+        if not result:
+            raise RuntimeError(f"invalid format for ResponseFunction definition: {expr}")
+        groups = result.groupdict()
+        response_name = groups['name']
+        nuis_name     = groups['NPName']
+        nominal       = float(groups['nominal'])
+        error_lo      = groups['errLo']
+        error_hi      = groups['errHi']
+        interpolation = int(groups['interpolation'])
+        
+        nominal_list = np.array([nominal])
+        code = np.array([interpolation])
+        
+        nuis_arglist = ROOT.RooArgList()
+        nuis = self.get_workspace_arg(ws, nuis_name)
+        nuis_arglist.add(nuis)
+        error_lo_arglist = ROOT.RooArgList()
+        error_lo_arg = self.get_workspace_arg(ws, error_lo)
+        error_lo_arglist.add(error_lo_arg)
+        error_hi_arglist = ROOT.RooArgList()
+        error_hi_arg = self.get_workspace_arg(ws, error_hi)
+        error_hi_arglist.add(error_hi_arg)
+        
+        function = ROOT.ResponseFunction(response_name, response_name, nuis_arglist, nominal_list,
+                                         error_lo_arglist, error_hi_arglist, code)
+        self.import_object(ws, function)
+        self.stdout.info(f"Implemented ResponseFunction \"{response_name}\"")
     
     def implement_multi_var_gaussian(self, ws:ROOT.RooWorkspace, expr:str):
         # parse attributes

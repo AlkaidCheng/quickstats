@@ -361,8 +361,8 @@ class AnalysisObject(AbstractObject):
     def load_snapshot(self, snapshot_name:Optional[str]=None):
         self.model.load_snapshot(snapshot_name)
         
-    def save(self, filename:str, recreate:bool=True, rebuild:bool=True):
-        self.model.save(filename, recreate=recreate, rebuild=rebuild)
+    def save(self, filename:str, recreate:bool=True, rebuild:bool=True, float_all_nuis:bool=False, remove_fixed_nuis:bool=False):
+        self.model.save(filename, recreate=recreate, rebuild=rebuild, float_all_nuis=float_all_nuis, remove_fixed_nuis=remove_fixed_nuis)
         self.stdout.info(f'Saved workspace file as "{filename}"')
                 
     def decompose_nll(self, fmt:str="pandas"):

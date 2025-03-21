@@ -99,10 +99,16 @@ class XMLWSBuilder(XMLWSBase):
                  data_storage_type:str="vector",
                  minimizer_config:Optional[Dict]=None,
                  unlimited_stack:bool=True,
+                 use_piecewise_interp:bool=False,
                  verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(source=source, basedir=basedir,
                          unlimited_stack=unlimited_stack,
                          verbosity=verbosity)
+        if use_piecewise_interp:
+            raise NotImplementedError(
+                'Response function based on PiecewiseInterpolation'
+                'is not supported in the old version of workspace builder'
+            )
         self.use_binned = use_binned
         self.data_storage_type = data_storage_type
         self.minimizer_config = minimizer_config

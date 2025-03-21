@@ -37,12 +37,14 @@ class XMLWSBuilder(XMLWSBase):
                  minimizer_config:Optional[Dict]=None,
                  unlimited_stack:bool=True,
                  apply_fix:bool=False,
+                 use_piecewise_interp:bool=True,
                  verbosity:Optional[Union[int, str]]="INFO") -> None:
         super().__init__(source=source, basedir=basedir,
                          unlimited_stack=unlimited_stack,
                          verbosity=verbosity)
         self.use_binned = use_binned
         self.apply_fix = apply_fix
+        self.use_piecewise_interp = use_piecewise_interp
         self.data_storage_type = data_storage_type
         self.minimizer_config = minimizer_config
         self.load_extension()
@@ -470,29 +472,60 @@ class XMLWSBuilder(XMLWSBase):
                 ws.Print()
             self.implement_sample_model(ws, sample)      
     
-    def implement_systematics(self, ws:ROOT.RooWorkspace):
+    def implement_systematics(
+        self,
+        ws:ROOT.RooWorkspace
+    ) -> None:
         cat_config = self.get_active_category_config()
         systematics = cat_config['systematics']
         for domain, syst_list in systematics.items():
-            syst_domain = SystematicsDomain(domain)
+            syst_domain = SystematicsDomain(
+                domain,
+                use_piecewise_interp=self.use_piecewise_interp
+            )
             for syst in syst_list:
-                is_shape = syst.is_shape_syst()
-                if syst_domain.is_shape is None:
-                    syst_domain.is_shape = is_shape
-                elif syst_domain.is_shape != is_shape:
-                    raise RuntimeError(f'found mixture of shape and non-shape systematics in the domain "{domain}"')
-                nuis_expr = f"{syst.name}[0, -5, 5]"
-                nuis_name = self.import_expression(ws, nuis_expr)
-                nuis = ws.var(nuis_name)
-                uncert_hi_expr = syst.get_uncert_hi_expr()
-                uncert_lo_expr = syst.get_uncert_lo_expr()
-                uncert_hi_name = self.import_expression(ws, uncert_hi_expr)
-                uncert_lo_name = self.import_expression(ws, uncert_lo_expr)
-                uncert_hi = ws.obj(uncert_hi_name)
-                uncert_lo = ws.obj(uncert_lo_name)
-                syst_domain.add_item(nuis, syst.nominal, uncert_hi, uncert_lo,
-                                     syst.get_interp_code(), syst.constr_term)
+                self.implement_systematic(ws, syst_domain, syst)
             self.build_response_function(ws, syst_domain)
+
+    def implement_systematic(
+        self,
+        ws:ROOT.RooWorkspace,
+        syst_domain: SystematicsDomain,
+        syst: Systematic
+    ) -> None:
+        is_shape = syst.is_shape_syst()
+        if syst_domain.is_shape is None:
+            syst_domain.is_shape = is_shape
+        elif syst_domain.is_shape != is_shape:
+            raise RuntimeError(f'found mixture of shape and non-shape systematics in the domain "{domain}"')
+        if syst_domain.nominal_var is None:
+            nominal_var_expr = f"{syst_domain.get_nominal_var_name()}[{1 if syst.nominal != 0. else 0}]"
+            nominal_var_name = self.import_expression(ws, nominal_var_expr)
+            nominal_var = ws.var(nominal_var_name)
+            syst_domain.set_nominal_var(nominal_var)
+        if self.use_piecewise_interp:
+            domain = syst_domain.domain
+            syst_name = syst.name
+            prod_nuis_expr = f"prod::{domain}_{syst_name}{PRODTAG}({syst.name}[0, -5, 5], {domain}_{syst_name}{BETATAG}[{syst.beta}])"
+            prod_nuis_name = self.import_expression(ws, prod_nuis_expr)
+            prod_nuis = ws.arg(prod_nuis_name)
+            nuis = ws.var(syst.name)
+        else:
+            # systematic based on response function
+            nuis_expr = f"{syst.name}[0, -5, 5]"
+            nuis_name = self.import_expression(ws, nuis_expr)
+            nuis = ws.var(nuis_name)
+            prod_nuis = None
+        uncert_hi_expr = syst.get_uncert_expr('upper')
+        uncert_lo_expr = syst.get_uncert_expr('lower')
+        uncert_hi_name = self.import_expression(ws, uncert_hi_expr)
+        uncert_lo_name = self.import_expression(ws, uncert_lo_expr)
+        uncert_hi = ws.obj(uncert_hi_name)
+        uncert_lo = ws.obj(uncert_lo_name)
+        interp_code = syst.get_interp_code()
+        syst_domain.add_item(nuis, syst.nominal, uncert_hi, uncert_lo,
+                             interp_code, syst.constr_term,
+                             prod_nuis=prod_nuis)
         
     def generate_dataset(self, obs:ROOT.RooRealVar, weight_var:ROOT.RooRealVar):
         category_name = self.active_category
@@ -816,7 +849,7 @@ class XMLWSBuilder(XMLWSBase):
                 raise FileNotFoundError(f"input data file `{filepath}` not found")
             status = chain.AddFile(filepath, -1)
             if not status:
-                raise RuntimeErrro(f"cannot find TTree `{treename}` in data file `{filepath}`")
+                raise RuntimeError(f"cannot find TTree `{treename}` in data file `{filepath}`")
         if cut != "":
             chain = chain.CopyTree(cut)
         branch = chain.FindBranch(varname)
@@ -834,7 +867,7 @@ class XMLWSBuilder(XMLWSBase):
         f = ROOT.TFile(filepath)
         histogram = f.Get(histname)
         if not isinstance(histogram, ROOT.TH1):
-            raise RuntimeError(f"no TH1 named `{histanme}` found in data file `{filepath}`")
+            raise RuntimeError(f"no TH1 named `{histname}` found in data file `{filepath}`")
         if check_only:
             return None
         histogram.SetDirectory(0)
@@ -865,9 +898,9 @@ class XMLWSBuilder(XMLWSBase):
                    allow_missing:bool=False, allow_multiple:bool=False):
         target_node = [node for node in nodes if node['tag'] == tag]
         if (len(target_node) > 1) and (not allow_multiple):
-            raise RuntimError(f"Multiple `{tag}` node found in {xml_type} XML file `{xml_filename}`")
+            raise RuntimeError(f"Multiple `{tag}` node found in {xml_type} XML file `{xml_filename}`")
         elif (len(target_node) == 0) and (not allow_missing):
-            raise RuntimError(f"No `{tag}` node found in {xml_type} XML file `{xml_filename}`")
+            raise RuntimeError(f"No `{tag}` node found in {xml_type} XML file `{xml_filename}`")
         elif (len(target_node) == 1) and (not allow_multiple):
             target_node = target_node[0]
         return target_node
@@ -884,7 +917,11 @@ class XMLWSBuilder(XMLWSBase):
         cat_config = self.get_active_category_config()
         syst_expr = self._get_node_attrib(node, "Name")
         self.stdout.debug(f"Reading systematic `{syst_expr}`")
-        syst = Systematic(apply_fix=self.apply_fix)
+        syst = Systematic(
+            apply_fix=self.apply_fix,
+            use_piecewise_interp=self.use_piecewise_interp,
+            logger=self.stdout
+        )
         syst.name = self._translate_node_attrib(node, "Name", domain)
         # if the process of the systematic is specified, use the 
         # specified process. Otherwise it is set to empty
@@ -1324,7 +1361,7 @@ class XMLWSBuilder(XMLWSBase):
             # check wheterh NP has been renamed. If yes, update the NP name
             for old_name, new_name in name_maps.items():
                 if np_name == old_name:
-                    new_np_name == new_name
+                    new_np_name = new_name
                     break
             if glob_name != "":
                 if (not ws_ext.var(np_name)) or (not ws_ext.var(glob_name)) or (not ws_ext.pdf(constr_name)):
@@ -1360,6 +1397,7 @@ class XMLWSBuilder(XMLWSBase):
             raise RuntimeError("observable not initialized")
         h_data = ROOT.RooDataHist("hdata", "hdata", obs, h)
         h_pdf = ROOT.RooHistPdf(sample.model_name, sample.model_name, obs, h_data)
+        ROOT.SetOwnership(h_pdf, True)
         self.import_object(ws, h_pdf)
     
     def check_nuisance_parameters(self, model:ROOT.RooAbsPdf, nuis:ROOT.RooArgSet):

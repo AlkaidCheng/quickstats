@@ -55,9 +55,12 @@ class RooAbsPdf(AbstractObject):
         return result
     
     @semistaticmethod
-    def get_values(self, pdf:"ROOT.RooAbsPdf",
-                   observables:"ROOT.RooArgSet",
-                   bin_centers:np.ndarray):
+    def get_values(
+        self,
+        pdf:"ROOT.RooAbsPdf",
+        observables:"ROOT.RooArgSet",
+        bin_centers:np.ndarray
+    ) -> np.ndarray:
         ROOT = cached_import("ROOT")
         vec_bin_centers = as_vector(bin_centers)
         type_str = np_type_str_maps.get(bin_centers.dtype, None)
@@ -390,7 +393,8 @@ class RooAbsPdf(AbstractObject):
                 for key in data_map:
                     data_map[key] = data_map[key][~mask]
         
-        variables = ROOT.RooArgSet(observables)
+        variables = ROOT.RooArgSet()
+        variables.add(observables)
         if weight_name not in variables:
             weight_var = ROOT.RooRealVar(weight_name, weight_name, 1)
             variables.add(weight_var)
@@ -402,7 +406,7 @@ class RooAbsPdf(AbstractObject):
         )
         
         if (dataset.sumEntries() != dataset.sumEntries()):
-            raise RuntimeError("asimov data sum entries is nan")
+            raise RuntimeError("Asimov data sum entries is nan")
             
         return dataset
 
@@ -455,8 +459,9 @@ class RooAbsPdf(AbstractObject):
             )
             dataset_map[label] = category_dataset
 
+        variables = ROOT.RooArgSet()
+        variables.add(observables)
         weight_var = ROOT.RooRealVar(weight_name, weight_name, 1)
-        variables = ROOT.RooArgSet(observables)
         if weight_var not in variables:
             variables.add(weight_var)
         if category not in variables:
@@ -486,9 +491,12 @@ class RooAbsPdf(AbstractObject):
         return pdf_map
     
     @semistaticmethod
-    def build_simultaneous_pdf(self, pdfs:Union["ROOT.RooAbsPdf", List["ROOT.RooAbsPdf"]],
-                               pdf_name:str="simPdf",
-                               cat_name:str="indexCat"):
+    def build_simultaneous_pdf(
+        self,
+        pdfs:Union["ROOT.RooAbsPdf", List["ROOT.RooAbsPdf"]],
+        pdf_name:str="simPdf",
+        cat_name:str="indexCat"
+    ) -> "ROOT.RooSimultaneous":
         ROOT = cached_import("ROOT")
         category = ROOT.RooCategory(cat_name, cat_name)
         sim_pdf = ROOT.RooSimultaneous(pdf_name, pdf_name, category)
@@ -502,10 +510,14 @@ class RooAbsPdf(AbstractObject):
         return sim_pdf
 
     @semistaticmethod
-    def remove_disconnected_components(self, pdf:"ROOT.RooProdPdf",
-                                       data:"ROOT.RooDataSet",
-                                       pdf_name:Optional[str]=None,
-                                       pdf_title:Optional[str]=None):
+    def remove_disconnected_components(
+        self,
+        pdf:"ROOT.RooProdPdf",
+        data:"ROOT.RooDataSet",
+        pdf_name:Optional[str]=None,
+        pdf_title:Optional[str]=None
+    ) -> "ROOT.RooProdPdf":
+        
         ROOT = cached_import("ROOT")
         assert pdf.ClassName() == "RooProdPdf"
         pdf_parameters = pdf.getParameters(data)

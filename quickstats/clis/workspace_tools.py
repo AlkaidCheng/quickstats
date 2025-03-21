@@ -65,6 +65,8 @@ def inspect_ws(input_file, ws_name=None, data_name=None, mc_name=None, output_fi
               help='Enable minimizer offsetting.')
 @click.option('--offset/--no-offset', default=True, show_default=True,
               help='Offset likelihood.')
+@click.option('--use-piecewise-interp/--use-response-function', default=True, show_default=True,
+              help='Offset likelihood.')
 @click.option('--use-binned/--use-unbinned', default=False, show_default=True,
               help='Whether to convert unbinned dataset to binned dataset.')
 @click.option('-c', '--num_cpu', type=int, default=1, show_default=True,
@@ -89,7 +91,8 @@ def build_xml_ws(**kwargs):
     version = kwargs.pop("version")
     _kwargs = {}
     for arg_name in ["source", "use_binned", "data_storage_type",
-                     "basedir", "verbosity", "apply_fix"]:
+                     "basedir", "verbosity", "apply_fix",
+                     "use_piecewise_interp"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
     _kwargs['minimizer_config'] = kwargs
     if version == 1:

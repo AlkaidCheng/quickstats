@@ -320,6 +320,8 @@ class Category(BaseElement):
         return result
 
     def get_final_pdf_expr(self, constr_set: "ROOT.RooArgSet") -> str:
+        # category pdf is the produt of sample sum pdf and the constraint pdfs
         pdf_components = [self.sum_pdf_name] + [constr.GetName() for constr in constr_set]
         pdf_str = ",".join(pdf_components)
         return f"PROD::{self.final_pdf_name}({pdf_str})"
+        

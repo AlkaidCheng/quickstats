@@ -83,7 +83,7 @@ class CoreArgSets:
             raise RuntimeError(f'Observable set "{OBS_SET}" not defined '
                                f'in workspace "{ws.GetName()}".')
         poi_set = ws.set(POI_SET)
-        if not poi_set:
+        if (not poi_set) and is_null_ptr(poi_set):
             raise RuntimeError(f'POI set "{POI_SET}" not defined '
                                f'in workspace "{ws.GetName()}".')
         nuis_set = ws.set(NUIS_SET)
@@ -103,8 +103,8 @@ class CoreArgSets:
     def sanity_check(self):
         if self.obs_set.size() == 0:
             raise RuntimeError('Observable set not initialized.')
-        if self.poi_set.size() == 0:
-            raise RuntimeError('POI set not initialized.')
+        #if self.poi_set.size() == 0:
+        #    raise RuntimeError('POI set not initialized.')
 
     def add_syst_argsets(self, syst_argsets: SystArgSets) -> None:
         self.nuis_set.add(syst_argsets.nuis_set, True)

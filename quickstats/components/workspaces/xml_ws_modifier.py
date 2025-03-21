@@ -1123,6 +1123,10 @@ class XMLWSModifier(XMLWSBase):
         self.stdout.info(f"Implemented FlexibleInterpVar \"{response_name}\"")
     
     def implement_response_func_var(self, ws:ROOT.RooWorkspace, expr:str):
+        
+        if not getattr(ROOT, "ResponseFunction"):
+            raise RuntimeError("ResponseFunction class undefined: may be you need to load the corresponding macro...")
+        
         # parse attributes
         expr = re.sub('\s+', '', expr)
         program = re.compile(r"ResponseFunction::(?P<name>[\w]+)\((?P<NPName>[\w,]+),"

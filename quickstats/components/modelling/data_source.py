@@ -79,7 +79,7 @@ class DataSource(AbstractObject):
             raise RuntimeError(
                 f'Data arrays missing the observable column: {self.observable_name}'
             )
-        if self.weight_name not in data:
+        if self.weight_name and (self.weight_name not in data):
             raise RuntimeError(
                 f'Data arrays missing the weight column: {self.weight_name}'
             )

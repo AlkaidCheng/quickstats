@@ -33,9 +33,11 @@ class RooDataSetDataSource(DataSource):
         ROOT = cached_import("ROOT")
         if not isinstance(dataset, ROOT.RooDataSet):
             raise TypeErrror(f'`dataset` must be an instance of ROOT.RooDataSet')
+        if dataset.numEntries() == 0:
+            raise RuntimeError(f'Dataset "{dataset.GetName()}" is empty')
         observables = dataset.get()
         if len(observables) > 1:
-            raise RuntimeError(f'Dataset "{dataset.GetName()} has more than one observable"')
+            raise RuntimeError(f'Dataset "{dataset.GetName()}" has more than one observable')
         observable = observables.first()
         observable_name = observable.GetName()
         if observable_name != self.observable_name:
@@ -67,4 +69,6 @@ class RooDataSetDataSource(DataSource):
 
     def as_arrays(self) -> np.ndarray:
         arrays = self.data.to_numpy()
+        if self.weight_name and (self.weight_name not in arrays):
+            arrays[self.weight_name] = np.ones(self.data.numEntries())
         return self.validate_arrays(arrays)

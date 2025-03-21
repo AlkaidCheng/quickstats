@@ -489,7 +489,7 @@ class ExtendedModel(AbstractObject):
 
         # Load POIs
         pois = model_config.GetParametersOfInterest()
-        if not pois:
+        if (not pois) and is_null_ptr(pois):
             raise RuntimeError('Failed to load parameters of interest')
         self.stdout.info('Loaded parameters of interest from model config')
 

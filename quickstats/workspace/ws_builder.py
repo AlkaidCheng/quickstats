@@ -577,16 +577,16 @@ class WSBuilder(WSBase):
                 sideband_lo_range_name = f"{RANGE_NAME_SB_LO}_{category.name}"
                 sideband_hi_range_name = f"{RANGE_NAME_SB_HI}_{category.name}"
                 blind_range_name = f"{RANGE_NAME_BLIND}_{category.name}"
-                obs.setRange(sideband_lo_range_name, observable_range[0], blind_range[0])
-                obs.setRange(blind_range_name, blind_range[0], blind_range[1])
-                obs.setRange(sideband_hi_range_name, blind_range[1], observable_range[1])
-                if (blind_range[0] == obs_range[0]) and \
-                   (blind_range[1] == obs_range[1]):
+                observable.setRange(sideband_lo_range_name, observable_range[0], blind_range[0])
+                observable.setRange(blind_range_name, blind_range[0], blind_range[1])
+                observable.setRange(sideband_hi_range_name, blind_range[1], observable_range[1])
+                if (blind_range[0] == observable_range[0]) and \
+                   (blind_range[1] == observable_range[1]):
                     self.stdout.info(f'Category "{category}" is fully blinded. No side-band exists.')
                     range_name = ""
-                elif (blind_range[1] == obs_range[1]):
+                elif (blind_range[1] == observable_range[1]):
                     range_name = sideband_lo_range_name
-                elif (blind_range[0] == obs_range[0]):
+                elif (blind_range[0] == observable_range[0]):
                     range_name = sideband_hi_range_name
                 else:
                     range_name = f"{sideband_lo_range_name},{sideband_hi_range_name}"

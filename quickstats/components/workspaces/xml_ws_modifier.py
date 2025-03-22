@@ -338,36 +338,61 @@ class XMLWSModifier(XMLWSBase):
         update_formula = (formula!=formula_bak)
         return formula, update_formula, actual_vars
     
-    def correct_formula(self,ws_orig, ws_tmp, rename_map):
+    def correct_formula(self, ws_orig, ws_tmp, rename_map):
         old_var_expr = ",".join(list(rename_map.keys()))
         new_var_expr = ",".join(list(rename_map.values()))
         tested_vars = []
-        iter = ws_orig.componentIterator()
-        obj = iter.Next()
-        while obj:
-            if isinstance(obj, ROOT.RooFormulaVar):
-                formula, update_formula, actual_vars = self.correct_formula_once(obj)
-                # Sometimes the input variables will be a function of other variables
-                for actual_var in actual_vars:
-                    if actual_var in tested_vars: continue
-                    tested_vars.append(actual_var)
-                    if isinstance(actual_var, ROOT.RooAddition):
-                        component_list = actual_var.getComponents()
-                        add_iter = component_list.createIterator()
-                        add_component = add_iter.Next()
-                        while add_component:
-                            if isinstance(add_component, ROOT.RooFormulaVar):
-                                add_formula, add_update_formula, add_actual_vars = self.correct_formula_once(add_component)
-                                if add_update_formula:
-                                    add_new_formula_var = ROOT.RooFormulaVar(add_component.GetName(), add_component.GetTitle(), add_formula, add_actual_vars)
-                                    getattr(ws_tmp, "import")(add_new_formula_var, ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr), ROOT.RooFit.RecycleConflictNodes())
+        if quickstats.root_version >=  (6, 30, 0):
+            for component in ws_orig.components():
+                if isinstance(component, ROOT.RooFormulaVar):
+                    formula, update_formula, actual_vars = self.correct_formula_once(component)
+                    # Sometimes the input variables will be a function of other variables
+                    for actual_var in actual_vars:
+                        if actual_var in tested_vars: continue
+                        tested_vars.append(actual_var)
+                        if isinstance(actual_var, ROOT.RooAddition):
+                            component_list = actual_var.getComponents()
+                            add_iter = component_list.createIterator()
                             add_component = add_iter.Next()
-                
-                # Update the formula only if there is any change
-                if update_formula:
-                    new_formula_var = ROOT.RooFormulaVar(obj.GetName(), obj.GetTitle(), formula, actual_vars)
-                    getattr(ws_tmp, "import")(new_formula_var, ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr), ROOT.RooFit.RecycleConflictNodes())
+                            while add_component:
+                                if isinstance(add_component, ROOT.RooFormulaVar):
+                                    add_formula, add_update_formula, add_actual_vars = self.correct_formula_once(add_component)
+                                    if add_update_formula:
+                                        add_new_formula_var = ROOT.RooFormulaVar(add_component.GetName(), add_component.GetTitle(), add_formula, add_actual_vars)
+                                        getattr(ws_tmp, "import")(add_new_formula_var, ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr), ROOT.RooFit.RecycleConflictNodes())
+                                add_component = add_iter.Next()
+                    
+                    # Update the formula only if there is any change
+                    if update_formula:
+                        new_formula_var = ROOT.RooFormulaVar(obj.GetName(), obj.GetTitle(), formula, actual_vars)
+                        getattr(ws_tmp, "import")(new_formula_var, ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr), ROOT.RooFit.RecycleConflictNodes())
+        else:
+            iter = ws_orig.componentIterator()
             obj = iter.Next()
+            while obj:
+                if isinstance(obj, ROOT.RooFormulaVar):
+                    formula, update_formula, actual_vars = self.correct_formula_once(obj)
+                    # Sometimes the input variables will be a function of other variables
+                    for actual_var in actual_vars:
+                        if actual_var in tested_vars: continue
+                        tested_vars.append(actual_var)
+                        if isinstance(actual_var, ROOT.RooAddition):
+                            component_list = actual_var.getComponents()
+                            add_iter = component_list.createIterator()
+                            add_component = add_iter.Next()
+                            while add_component:
+                                if isinstance(add_component, ROOT.RooFormulaVar):
+                                    add_formula, add_update_formula, add_actual_vars = self.correct_formula_once(add_component)
+                                    if add_update_formula:
+                                        add_new_formula_var = ROOT.RooFormulaVar(add_component.GetName(), add_component.GetTitle(), add_formula, add_actual_vars)
+                                        getattr(ws_tmp, "import")(add_new_formula_var, ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr), ROOT.RooFit.RecycleConflictNodes())
+                                add_component = add_iter.Next()
+                    
+                    # Update the formula only if there is any change
+                    if update_formula:
+                        new_formula_var = ROOT.RooFormulaVar(obj.GetName(), obj.GetTitle(), formula, actual_vars)
+                        getattr(ws_tmp, "import")(new_formula_var, ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr), ROOT.RooFit.RecycleConflictNodes())
+                obj = iter.Next()
     
     def create_modified_workspace(self, infile:Optional[str]=None, outfile:Optional[str]=None, import_class_code:bool=True,
                                   recreate:bool=True, float_all_nuis:bool=False, remove_fixed_nuis:bool=False):

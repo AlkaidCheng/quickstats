@@ -18,7 +18,7 @@ from quickstats import (
     switch_verbosity
 )
 from quickstats.core import mappings as mp
-from quickstats.concepts import Histogram1D
+from quickstats.concepts import Histogram1D, Range
 from quickstats.maths.numerics import (
     pretty_value,
     get_bins_given_edges,
@@ -1108,6 +1108,29 @@ class ExtendedModel(AbstractObject):
                             nuip_nom = 1.0
                             self.stdout.info(f"Assume that {nuip_nom} is nominal value of the nuisance parameter")
         return prefit_variation, constraint_type, nuip_nom
+
+    def set_obs_range(
+        self,
+        name: str,
+        rmin: float,
+        rmax: float,
+        index: int = 0,
+        categories: Optional[List[str]] = None
+    ) -> None:
+        obs_range = Range(rmin, rmax)
+        category_map = self.get_category_map()
+        if categories is None:
+            categories = list(category_map)        
+        for category in categories:
+            obs_names = list(category_map[category]['observables'])
+            obs_name = obs_names[index]
+            obs = self.workspace.var(obs_name)
+            range_name = f'{name}_{category}'
+            obs.setRange(range_name, obs_range.min, obs_range.max)
+            self.stdout.info(
+                f'Defined range for the observable "{obs_name}": '
+                f'{range_name} [{obs_range.min}, {obs_range.max}]'
+            )
     
     def create_blind_range(self, blind_range: List[float], categories: Optional[List[str]] = None) -> None:
         """
@@ -1131,7 +1154,7 @@ class ExtendedModel(AbstractObject):
         if categories is None:
             categories = list(category_map)
         for category in categories:
-            obs_name = category_map[category]['observable']
+            obs_name = list(category_map[category]['observables'])[0]
             obs = self.workspace.var(obs_name)
             obs_range = obs.getRange()
             obs_min = obs_range.first

@@ -317,7 +317,7 @@ class ExtendedMinimizer(AbstractObject):
                 raise RuntimeError('dataset not initialized')
             dataset = self.data
         if quickstats.root_version >= (6, 26, 0):
-            if quickstats.root_version < (6, 38, 0):
+            if quickstats.root_version < (6, 28, 0):
                 self._bug_fix_create_nll(dataset, nll_commands)
             nll_command_list = ROOT.RooLinkedList()
             for command in nll_commands:

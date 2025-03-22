@@ -1108,7 +1108,7 @@ class ExtendedModel(AbstractObject):
                             nuip_nom = 1.0
                             self.stdout.info(f"Assume that {nuip_nom} is nominal value of the nuisance parameter")
         return prefit_variation, constraint_type, nuip_nom
-
+    
     def create_blind_range(self, blind_range: List[float], categories: Optional[List[str]] = None) -> None:
         """
         Create blind ranges for observables.
@@ -1960,6 +1960,53 @@ class ExtendedModel(AbstractObject):
             )
         if merge:
             return RooDataSet._get_merged_distribution(distributions)
+        return distributions
+
+    def _parse_dataset(self, dataset:Optional[Union[str, "ROOT.RooDataSet"]]=None):
+        ROOT = cached_import("ROOT")
+        if dataset is None:
+            dataset = self.data
+        elif isinstance(dataset, str):
+            dataset_name = dataset
+            dataset = self.workspace.data(dataset_name)
+            if not dataset:
+                raise ValueError(f'Workspace does not contain the dataset "{dataset_name}"')
+        if not isinstance(dataset, ROOT.RooDataSet):
+            raise ValueError(f"invalid dataset format: {dataset}")
+        return dataset
+
+    def get_category_dataset_distribution(self, category:str,
+                                          dataset:Optional[Union[str, "ROOT.RooDataSet"]]=None,
+                                          remove_ghost:bool=True,
+                                          nbins:Optional[int]=None,
+                                          bin_range:Optional[Tuple[float]]=None,
+                                          weight_scale:Optional[float]=None):
+        distributions = self.get_category_dataset_distributions([category],
+                                                                dataset=dataset,
+                                                                remove_ghost=remove_ghost,
+                                                                nbins=nbins,
+                                                                bin_range=bin_range,
+                                                                weight_scales=weight_scale)
+        return distributions[category]
+
+    def get_category_dataset_distributions(self, categories:Optional[List[str]]=None,
+                                           dataset:Optional[Union[str, "ROOT.RooDataSet"]]=None,
+                                           remove_ghost:bool=True,
+                                           nbins:Optional[Union[Dict[str, int], int]]=None,
+                                           bin_range:Optional[Union[Dict[str, Tuple[float]], Tuple[float]]]=None,
+                                           weight_scales:Optional[Union[float, Dict[str, float]]]=None,
+                                           merge:bool=False):
+        if categories is None:
+            categories = list(self.get_category_map())
+        dataset = self._parse_dataset(dataset)
+        rds = RooDataSet(dataset)
+        distributions = rds.get_category_distributions(categories=categories,
+                                                       nbins=nbins,
+                                                       bin_range=bin_range,
+                                                       include_error=True,
+                                                       weight_scales=weight_scales,
+                                                       remove_ghost=remove_ghost,
+                                                       merge=merge)
         return distributions
 
     def get_collected_distributions(

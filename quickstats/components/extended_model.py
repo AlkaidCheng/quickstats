@@ -6,7 +6,7 @@
 
 import os
 import math
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union, Callable
 
 import numpy as np
 
@@ -2212,6 +2212,7 @@ class ExtendedModel(AbstractObject):
         nbins: Optional[Union[Dict[str, int], int]] = None,
         nbins_pdf: Optional[Union[Dict[str, int], int]] = None,
         bin_range: Optional[Union[Dict[str, Tuple[float]], Tuple[float]]] = None,
+        hide: Optional[Union[Tuple[float, float], Callable, Dict[str, Union[Tuple[float, float], Callable]]]] = None,
         analytic: bool = True,
         merge: bool = False,
         discriminant: Optional[str] = None,
@@ -2293,6 +2294,12 @@ class ExtendedModel(AbstractObject):
         else:
             pdf = None
 
+        hide_map = hide or {}
+        if not isinstance(hide_map, dict):
+            hide_map = {}
+            for category in collected_histograms:
+                hide_map[category] = hide
+
         plotters: Dict[str, Any] = {}
         for i, (category, histograms) in enumerate(collected_histograms.items()):
             if not histograms:
@@ -2306,6 +2313,10 @@ class ExtendedModel(AbstractObject):
                 options = init_options_i['analysis_label_options']
                 if 'extra_text' in options:
                     options['extra_text'] = options['extra_text'].format(category=category_label_map.get(category, category))
+            hide_i = hide_map.get(category, None)
+            if hide_i is not None:
+                for histogram in histograms.values():
+                    histogram.mask(hide_i)
             plotter = DataModelingPlot(histograms, **init_options_i)
 
             if merge:

@@ -6,7 +6,7 @@
 
 import os
 import math
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union, Callable
 
 import numpy as np
 
@@ -18,7 +18,7 @@ from quickstats import (
     switch_verbosity
 )
 from quickstats.core import mappings as mp
-from quickstats.concepts import Histogram1D
+from quickstats.concepts import Histogram1D, Range
 from quickstats.maths.numerics import (
     pretty_value,
     get_bins_given_edges,
@@ -198,6 +198,11 @@ class ExtendedModel(AbstractObject):
     def category_pdfs(self) -> Dict[str, "ROOT.RooAbsPdf"]:
         """Return a map of category pdfs."""
         return self._category_pdfs
+
+    @property
+    def category_observables(self) -> Dict[str, "ROOT.RooArgSet"]:
+        """Return a map of category observables."""
+        return self._category_observables
 
     @property
     def data(self) -> "ROOT.RooDataSet":
@@ -503,12 +508,15 @@ class ExtendedModel(AbstractObject):
         if pdf.InheritsFrom('RooSimultaneous'):
             category = pdf.indexCat()
             category_pdfs: Optional[Dict[str, "ROOT.RooAbsPdf"]] = {}
+            category_observables: Optional[Dict[str, "ROOT.RooArgSet"]] = {}
             for index_label in category:
                 label = index_label.first
                 category_pdfs[label] = pdf.getPdf(label)
+                category_observables[label] = category_pdfs[label].getObservables(observables)
         else:
             category = None
             category_pdfs = None
+            category_observables = None
 
         # check channel masks (for RooSimultaneousOpt)
         if (pdf.InheritsFrom("RooSimultaneousOpt") or hasattr(pdf, 'channelMasks')):
@@ -528,6 +536,7 @@ class ExtendedModel(AbstractObject):
         self._model_configs = model_configs
         self._pdf = pdf
         self._category_pdfs = category_pdfs
+        self._category_observables = category_observables
         self._data = data
         self._nuisance_parameters = nuisance_parameters
         self._global_observables = global_observables
@@ -1109,6 +1118,29 @@ class ExtendedModel(AbstractObject):
                             self.stdout.info(f"Assume that {nuip_nom} is nominal value of the nuisance parameter")
         return prefit_variation, constraint_type, nuip_nom
 
+    def set_obs_range(
+        self,
+        name: str,
+        rmin: float,
+        rmax: float,
+        index: int = 0,
+        categories: Optional[List[str]] = None
+    ) -> None:
+        obs_range = Range(rmin, rmax)
+        category_map = self.get_category_map()
+        if categories is None:
+            categories = list(category_map)        
+        for category in categories:
+            obs_names = list(category_map[category]['observables'])
+            obs_name = obs_names[index]
+            obs = self.workspace.var(obs_name)
+            range_name = f'{name}_{category}'
+            obs.setRange(range_name, obs_range.min, obs_range.max)
+            self.stdout.info(
+                f'Defined range for the observable "{obs_name}": '
+                f'{range_name} [{obs_range.min}, {obs_range.max}]'
+            )
+    
     def create_blind_range(self, blind_range: List[float], categories: Optional[List[str]] = None) -> None:
         """
         Create blind ranges for observables.
@@ -1131,7 +1163,7 @@ class ExtendedModel(AbstractObject):
         if categories is None:
             categories = list(category_map)
         for category in categories:
-            obs_name = category_map[category]['observable']
+            obs_name = list(category_map[category]['observables'])[0]
             obs = self.workspace.var(obs_name)
             obs_range = obs.getRange()
             obs_min = obs_range.first
@@ -1962,6 +1994,53 @@ class ExtendedModel(AbstractObject):
             return RooDataSet._get_merged_distribution(distributions)
         return distributions
 
+    def _parse_dataset(self, dataset:Optional[Union[str, "ROOT.RooDataSet"]]=None):
+        ROOT = cached_import("ROOT")
+        if dataset is None:
+            dataset = self.data
+        elif isinstance(dataset, str):
+            dataset_name = dataset
+            dataset = self.workspace.data(dataset_name)
+            if not dataset:
+                raise ValueError(f'Workspace does not contain the dataset "{dataset_name}"')
+        if not isinstance(dataset, ROOT.RooDataSet):
+            raise ValueError(f"invalid dataset format: {dataset}")
+        return dataset
+
+    def get_category_dataset_distribution(self, category:str,
+                                          dataset:Optional[Union[str, "ROOT.RooDataSet"]]=None,
+                                          remove_ghost:bool=True,
+                                          nbins:Optional[int]=None,
+                                          bin_range:Optional[Tuple[float]]=None,
+                                          weight_scale:Optional[float]=None):
+        distributions = self.get_category_dataset_distributions([category],
+                                                                dataset=dataset,
+                                                                remove_ghost=remove_ghost,
+                                                                nbins=nbins,
+                                                                bin_range=bin_range,
+                                                                weight_scales=weight_scale)
+        return distributions[category]
+
+    def get_category_dataset_distributions(self, categories:Optional[List[str]]=None,
+                                           dataset:Optional[Union[str, "ROOT.RooDataSet"]]=None,
+                                           remove_ghost:bool=True,
+                                           nbins:Optional[Union[Dict[str, int], int]]=None,
+                                           bin_range:Optional[Union[Dict[str, Tuple[float]], Tuple[float]]]=None,
+                                           weight_scales:Optional[Union[float, Dict[str, float]]]=None,
+                                           merge:bool=False):
+        if categories is None:
+            categories = list(self.get_category_map())
+        dataset = self._parse_dataset(dataset)
+        rds = RooDataSet(dataset)
+        distributions = rds.get_category_distributions(categories=categories,
+                                                       nbins=nbins,
+                                                       bin_range=bin_range,
+                                                       include_error=True,
+                                                       weight_scales=weight_scales,
+                                                       remove_ghost=remove_ghost,
+                                                       merge=merge)
+        return distributions
+
     def get_collected_distributions(
         self,
         categories: Optional[List[str]] = None,
@@ -2142,6 +2221,7 @@ class ExtendedModel(AbstractObject):
         nbins: Optional[Union[Dict[str, int], int]] = None,
         nbins_pdf: Optional[Union[Dict[str, int], int]] = None,
         bin_range: Optional[Union[Dict[str, Tuple[float]], Tuple[float]]] = None,
+        hide: Optional[Union[Tuple[float, float], Callable, Dict[str, Union[Tuple[float, float], Callable]]]] = None,
         analytic: bool = True,
         merge: bool = False,
         discriminant: Optional[str] = None,
@@ -2223,6 +2303,12 @@ class ExtendedModel(AbstractObject):
         else:
             pdf = None
 
+        hide_map = hide or {}
+        if not isinstance(hide_map, dict):
+            hide_map = {}
+            for category in collected_histograms:
+                hide_map[category] = hide
+
         plotters: Dict[str, Any] = {}
         for i, (category, histograms) in enumerate(collected_histograms.items()):
             if not histograms:
@@ -2236,6 +2322,10 @@ class ExtendedModel(AbstractObject):
                 options = init_options_i['analysis_label_options']
                 if 'extra_text' in options:
                     options['extra_text'] = options['extra_text'].format(category=category_label_map.get(category, category))
+            hide_i = hide_map.get(category, None)
+            if hide_i is not None:
+                for histogram in histograms.values():
+                    histogram.mask(hide_i)
             plotter = DataModelingPlot(histograms, **init_options_i)
 
             if merge:

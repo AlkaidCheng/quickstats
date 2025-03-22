@@ -74,10 +74,13 @@ class Likelihood(AnalysisObject):
             combined_fit_result['status'] = 0
         return combined_fit_result
         
-    def nll_fit(self, poi_val:Optional[Union[Dict[str, float], float]]=None,
-                mode:Union[int, str, FitMode]="uncond",
-                snapshot_name:Optional[str]=AnalysisObject.kCurrentSnapshotName,
-                do_minos:bool=False):
+    def nll_fit(
+        self,
+        poi_val:Optional[Union[Dict[str, float], float]]=None,
+        mode:Union[int, str, FitMode]="uncond",
+        snapshot_name:Optional[str]=AnalysisObject.kCurrentSnapshotName,
+        do_minos:bool=False
+    ):
         """
         Perform a fit based on the Maximum Likelihood Estimate (MLE). In particular,
         the negative log-likelihood (NLL) is minimized.

@@ -1,8 +1,8 @@
-from typing import Optional, Union, List, Dict
+from typing import Optional, Union, List, Dict, Sequence
 
 from quickstats import AbstractObject, cached_import
 from quickstats.components import ExtendedModel, ExtendedMinimizer, DiscreteNuisance
-from quickstats.components.basics import WSArgument
+from quickstats.components.basics import WSArgument, SetValueMode
 from quickstats.utils.common_utils import update_config_dict, combine_dict
 from quickstats.utils.string_utils import split_str
 from quickstats.utils.roostats_utils import set_prior_pdf
@@ -193,6 +193,39 @@ class AnalysisObject(AbstractObject):
         if update_snapshot:
             self.save_snapshot(self.kCurrentSnapshotName, WSArgument.MUTABLE)
         self._check_poi_setup(fixed_parameters, profiled_parameters)
+
+    def set_parameters(
+        self,
+        param_setup: Optional[Union[str, Sequence, Dict]] = None,
+        params: Optional["ROOT.RooArgSet"] = None,
+        mode: Union[str, SetValueMode] = SetValueMode.UNCHANGED,
+        strict: bool = False,
+        update_snapshot:bool=True
+    ) -> List["ROOT.RooRealVar"]:
+        modified_parameters = self.model.set_parameters(
+            param_setup=param_setup,
+            params=params,
+            mode=mode,
+            strict=strict
+        )
+        if update_snapshot:
+            self.save_snapshot(self.kCurrentSnapshotName, WSArgument.MUTABLE)
+
+    def fix_parameters(
+        self,
+        param_setup_expr: Optional[str] = None,
+        source: Optional["ROOT.RooArgSet"] = None
+    ) -> List["ROOT.RooRealVar"]:
+        """Fix parameters according to the provided setup."""
+        return self.set_parameters(param_setup_expr, source, mode=SetValueMode.FIX)
+
+    def profile_parameters(
+        self,
+        param_setup_expr: Optional[str] = None,
+        source: Optional["ROOT.RooArgSet"] = None
+    ) -> List["ROOT.RooRealVar"]:
+        """Profile parameters according to the provided setup."""
+        return self.set_parameters(param_setup_expr, source, mode=SetValueMode.FREE)    
     
     def _update_floating_auxiliary_variables(self, fixed_parameters:List, profiled_parameters:List):
         if self.model.floating_auxiliary_variables is None:

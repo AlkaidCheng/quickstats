@@ -59,6 +59,11 @@ class SetValueMode(GeneralEnum):
     UNCHANGED = (0, None)
     FIX       = (1, True)
     FREE      = (2, False)
+
+    __aliases__ = {
+        'FLOAT': 'FREE',
+        'PROFILE': 'FREE'
+    }
     
     def __new__(cls, value:int, const_state:Optional[bool]=None):
         obj = object.__new__(cls)

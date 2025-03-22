@@ -200,6 +200,11 @@ class ExtendedModel(AbstractObject):
         return self._category_pdfs
 
     @property
+    def category_observables(self) -> Dict[str, "ROOT.RooArgSet"]:
+        """Return a map of category observables."""
+        return self._category_observables
+
+    @property
     def data(self) -> "ROOT.RooDataSet":
         """Return the main dataset."""
         return self._data
@@ -503,12 +508,15 @@ class ExtendedModel(AbstractObject):
         if pdf.InheritsFrom('RooSimultaneous'):
             category = pdf.indexCat()
             category_pdfs: Optional[Dict[str, "ROOT.RooAbsPdf"]] = {}
+            category_observables: Optional[Dict[str, "ROOT.RooArgSet"]] = {}
             for index_label in category:
                 label = index_label.first
                 category_pdfs[label] = pdf.getPdf(label)
+                category_observables[label] = category_pdfs[label].getObservables(observables)
         else:
             category = None
             category_pdfs = None
+            category_observables = None
 
         # check channel masks (for RooSimultaneousOpt)
         if (pdf.InheritsFrom("RooSimultaneousOpt") or hasattr(pdf, 'channelMasks')):
@@ -528,6 +536,7 @@ class ExtendedModel(AbstractObject):
         self._model_configs = model_configs
         self._pdf = pdf
         self._category_pdfs = category_pdfs
+        self._category_observables = category_observables
         self._data = data
         self._nuisance_parameters = nuisance_parameters
         self._global_observables = global_observables

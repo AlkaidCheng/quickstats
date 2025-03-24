@@ -78,6 +78,10 @@ class ModelParameters(RealVariableSet, metaclass=ModelParametersRegistryMeta):
         return [RealVariable(name=name, description=description)
                 for name, description in zip(names, descriptions)]
 
+    def reset(self) -> None:
+        default_variables = RealVariableSet(components=self.get_default())
+        self.copy_data(default_variables)
+
     def validate(self) -> None:
         """
         Validate the parameters against the expected number of parameters.

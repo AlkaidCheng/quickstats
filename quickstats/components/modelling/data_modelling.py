@@ -140,7 +140,7 @@ class DataModelling(ROOTObject):
         'show_stats': True,
         'show_fit_error': True,
         'show_bin_error': True,
-        'value_fmt': "{:.2g}",
+        'value_fmt': "{:.3g}",
         'stats_list': ["chi2/ndf"],
         'init_options': {
             'label_map': {
@@ -377,8 +377,12 @@ class DataModelling(ROOTObject):
         else:
             raise ValueError(f'Unsupported data type: "{type(data).__name__}"')
         
-    def fit(self, data: Union[np.ndarray, "ROOT.RooDataSet", "ROOT.TTree", DataSource],
-            weights: Optional[np.ndarray]=None):
+    def fit(
+        self,
+        data: Union[np.ndarray, "ROOT.RooDataSet", "ROOT.TTree", DataSource],
+        weights: Optional[np.ndarray]=None,
+        reset_parameters: bool = False,
+    ):
         with timer() as t:
             data_source = self.create_data_source(data, weights=weights)
             dataset = data_source.as_dataset()
@@ -387,6 +391,8 @@ class DataModelling(ROOTObject):
                                    'correct fit range and that the input data is not empty.')
             fit_options = combine_dict(self.fit_options)
             do_prefit = fit_options.pop('prefit', True)
+            if reset_parameters:
+                self.parameters.reset()
             if do_prefit:
                 self.parameters.prefit(data_source)
             model_pdf = self.create_model_pdf(extended=self.extended)

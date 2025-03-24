@@ -1791,9 +1791,12 @@ class EventCategorization(DataLoader):
                 json.dump(self.benchmark_significance, file)
                 self.stdout.info(f"Saved benchmark significance data to {benchmark_savepath}")
                       
-    def merge_category_outputs(self, save_yield:bool=True,
-                               save_benchmark:bool=True,
-                               cache:bool=True):
+    def merge_category_outputs(
+        self,
+        save_yield:bool=True,
+        save_benchmark:bool=True,
+        cache:bool=True
+    ):
         for channel in self.target_channels:
             if channel not in self.boundary_trees:
                 self.load_boundaries(channel=channel)

@@ -364,7 +364,7 @@ class XMLWSModifier(XMLWSBase):
                     
                     # Update the formula only if there is any change
                     if update_formula:
-                        new_formula_var = ROOT.RooFormulaVar(obj.GetName(), obj.GetTitle(), formula, actual_vars)
+                        new_formula_var = ROOT.RooFormulaVar(component.GetName(), component.GetTitle(), formula, actual_vars)
                         getattr(ws_tmp, "import")(new_formula_var, ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr), ROOT.RooFit.RecycleConflictNodes())
         else:
             iter = ws_orig.componentIterator()

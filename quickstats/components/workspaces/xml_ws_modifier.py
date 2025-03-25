@@ -335,8 +335,19 @@ class XMLWSModifier(XMLWSBase):
         sorted_vars = sorted(indexed_vars, key=lambda item: len(item[1].GetName()), reverse=True)
         for original_index, var in sorted_vars:
             formula = formula.replace(var.GetName(), f'@{original_index}')
-        update_formula = (formula!=formula_bak)
-        return formula, update_formula, actual_vars
+        
+        # then remove the unused dependents
+        formula = re.sub(r'x\[(\d+)\]', r'@\1', formula)
+        used_indices = re.findall(r"@(\d+)", formula)
+        used_indices = sorted(map(int, set(used_indices)))
+        actual_vars_new = ROOT.RooArgList()
+        for i in used_indices:
+            actual_vars_new.add(indexed_vars[i][1])
+        old_to_new = {old_idx: new_idx for new_idx, old_idx in enumerate(used_indices)}
+        formula_new = re.sub(r"@(\d+)", lambda match: f"@{old_to_new[int(match.group(1))]}", formula)
+
+        update_formula = (formula_new!=formula_bak)
+        return formula_new, update_formula, actual_vars_new
     
     def correct_formula(self, ws_orig, ws_tmp, rename_map):
         old_var_expr = ",".join(list(rename_map.keys()))

@@ -30,6 +30,8 @@
 //#pragma link C++ class std::pair<std::string, RooDataSet*>::*+;
 #pragma link C++ class std::map<std::string, RooAbsPdf*>+;
 //#pragma link C++ class std::map<std::string, RooAbsPdf*>::*;
+#pragma link C++ class std::map<std::vector<RooAbsReal*>, double>+;
+//#pragma link C++ class std::map<std::vector<RooAbsReal*>, double>::*;
 #pragma link C++ class std::pair<std::map<string,RooAbsPdf*>::iterator, bool>+;
 //#pragma link C++ class std::pair<std::map<string,RooAbsPdf*>::iterator, bool>::*+;
 #pragma link C++ class std::pair<std::string, RooAbsPdf*>+;

@@ -52,7 +52,7 @@ class XMLWSCombiner(XMLWSBase):
                  unlimited_stack=True,
                  verbosity:Optional[Union[int, str]]="INFO",
                  use_cms_opt_pdf=False,
-                 use_cms_gaussian=False) -> None:
+                 use_cms_gaussian=True) -> None:
         super().__init__(source=source, basedir=basedir,
                          unlimited_stack=unlimited_stack,
                          verbosity=verbosity)
@@ -63,7 +63,7 @@ class XMLWSCombiner(XMLWSBase):
             self.initialize(source=source)
         if not hasattr(ROOT, "RooSimultaneousOpt"):
             self.use_cms_opt_pdf = False
-        self.use_cms_gaussian = use_cms_gaussian and hasattr(ROOT, "SimpleGaussianConstraint")
+        self.use_cms_gaussian = use_cms_gaussian and hasattr(ROOT, "SimpleGaussianConstraint") and self.use_cms_opt_pdf
         self.init_time = t.interval
         self.cms_disc_set_keyword = DiscreteNuisance().config['disc_set_keyword']
         self.cms_nuis_pdf_keyword = "CONSTRAINTPDF"

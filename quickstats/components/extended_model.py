@@ -2339,6 +2339,9 @@ class ExtendedModel(AbstractObject):
             category_label = category_label_map.get(category, category)
             draw_options_i.setdefault('xlabel', partial_format(xlabel, category=category_label))
 
+            if unit is not None:
+                draw_options_i['unit'] = unit
+
             pdf_targets_i = [target for target in histograms.keys() if target in pdf_targets]
             data_targets_i = [
                 target for target in histograms.keys()

@@ -353,12 +353,15 @@ class ExtendedMinimizer(AbstractObject):
         ROOT.SetOwnership(nll, True)
         return nll
             
-    def create_nll(self, nll_commands:List["ROOT.RooCmdArg"]=None, 
-                   dataset:Optional["ROOT.RooDataSet"]=None):
+    def create_nll(
+        self,
+        nll_commands:List["ROOT.RooCmdArg"]=None,
+        dataset:Optional["ROOT.RooDataSet"]=None
+    ) -> None:
         if (not self.nll) or (not self.config['reuse_nll']):
             self.nll = self._create_nll(nll_commands, dataset)
         
-    def create_minimizer(self):
+    def create_minimizer(self) -> None:
         ROOT = cached_import("ROOT")
         if not self.nll:
             raise RuntimeError('NLL not initialized')
@@ -421,7 +424,9 @@ class ExtendedMinimizer(AbstractObject):
             command_dict[command.GetName()] = command
         return command_dict
     
-    def set_nll_commands(self, nll_commands:List["ROOT.RooCmdArg"]):
+    def set_nll_commands(
+        self, nll_commands:List["ROOT.RooCmdArg"]
+    ):
         command_dict = {}
         for command in nll_commands:
             command_dict[command.GetName()] = command
@@ -546,7 +551,10 @@ class ExtendedMinimizer(AbstractObject):
                                     f'ErrorLo = {param.getErrorLo()}, ErrorHi = {param.getErrorHi()}',
                                     bare=True)
                 
-    def save_fit_result(self, named:bool=False):
+    def save_fit_result(
+        self,
+        named:bool=False
+    ):
         ROOT = cached_import("ROOT")
         if not self.minimizer:
             self.stdout.warning('Failed to save fit result: minimizer not set')

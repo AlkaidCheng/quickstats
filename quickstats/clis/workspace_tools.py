@@ -317,7 +317,7 @@ def combine_ws(**kwargs):
               'a single number or a range "<min_index>-<max_index>. Wildcard is supported '
               'for category labels.')
 @click.option('--snapshots', 'snapshots_to_save', default=None, show_default=True,
-              help='Snapshots to save (separated by commas)'
+              help='Snapshots to save (separated by commas). '
               'By default, all existing snapshots will be saved.')
 @click.option('--rebuild-nuis/--no-rebuild-nuis', default=False, show_default=True,
               help='Whether to rebuild the nuisance parameter set.')

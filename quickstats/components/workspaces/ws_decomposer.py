@@ -73,8 +73,11 @@ class WSDecomposer(XMLWSBase):
         return selected_categories
     
     @semistaticmethod
-    def parse_snapshots(self, ws:"ROOT.RooWorkspace",
-                        expr:Optional[Union[List[str], str]]=None):
+    def parse_snapshots(
+        self,
+        ws:"ROOT.RooWorkspace",
+        expr:Optional[Union[List[str], str]]=None
+    ) -> List["ROOT.RooArgSet"]:
         if expr is None:
             if hasattr(ws, 'getSnapshots'):
                 return [snapshot for snapshot in ws.getSnapshots()]
@@ -86,17 +89,21 @@ class WSDecomposer(XMLWSBase):
         for snapshot_name in snapshot_names:
             snapshot = ws.getSnapshot(snapshot_name)
             if not snapshot:
-                self.stdout.warning(f'No snapshot named "{snapshot_name}"')
+                self.stdout.warning(f'No snapshot named "{snapshot_name}". Skipping.')
                 continue
             snapshots.append(snapshot)
         return snapshots
     
-    def create_decomposed_workspace(self, infile:str, outfile:str,
-                                    category_expr:Union[List[Union[str, int]], str, int]="*",
-                                    snapshots_to_save:Optional[List[str]]=None,
-                                    rebuild_nuis:bool=False,
-                                    rebuild_pdf:bool=False,
-                                    import_class_code:bool=True):
+    def create_decomposed_workspace(
+        self,
+        infile:str,
+        outfile:str,
+        category_expr:Union[List[Union[str, int]], str, int]="*",
+        snapshots_to_save:Optional[List[str]]=None,
+        rebuild_nuis:bool=False,
+        rebuild_pdf:bool=False,
+        import_class_code:bool=True
+    ) -> "ROOT.RooWorkspace":
         with timer() as t:
             model = ExtendedModel(infile, data_name=None, verbosity="WARNING")
             orig_cat = model.pdf.indexCat()
@@ -120,7 +127,7 @@ class WSDecomposer(XMLWSBase):
                 self.stdout.info(f'Processing category "{category}"')
                 pdf_cat = model.pdf.getPdf(category)
                 if not pdf_cat:
-                    raise RuntimeError(f'missing pdf for the category: {category}')
+                    raise RuntimeError(f'Missing pdf for the category: {category}')
                 #self.stdout.info(f'\tCategory Name: {category}')
                 new_cat.defineType(category)
                 obs_cat   = pdf_cat.getObservables(model.data)
@@ -157,7 +164,7 @@ class WSDecomposer(XMLWSBase):
                 new_ws.Import(new_data)
             proto_data = new_ws.data(model.data.GetName())
             if not proto_data:
-                raise RuntimeError(f'failed to import data "{model.data.GetName()}"')
+                raise RuntimeError(f'Failed to import data "{model.data.GetName()}"')
             # import snapshot
             for snapshot in snapshots:
                 new_ws.saveSnapshot(snapshot.GetName(), snapshot, 1)

@@ -972,7 +972,7 @@ class ExtendedModel(AbstractObject):
         if constraint_type is not None:
             constraint_type = ConstraintType.parse(constraint_type)
             constraint_pdfs = [
-                pdf for pdf in constraint_pdfs if pdf.ClassName() == constraint_type.classname
+                pdf for pdf in constraint_pdfs if pdf.InheritsFrom(constraint_type.classname)
             ]
             constraint_pdfs = ROOT.RooArgSet(*constraint_pdfs)
         if base_component:
@@ -1667,7 +1667,7 @@ class ExtendedModel(AbstractObject):
         self.workspace.saveSnapshot("tmp", self.workspace.allVars())
 
         if binned:
-            if self.pdf.ClassName() == "RooSimultaneous":
+            if self.pdf.InheritsFrom("RooSimultaneous"):
                 index_cat = self.pdf.indexCat()
                 for cat in index_cat:
                     pdf_i = self.pdf.getPdf(cat.first)

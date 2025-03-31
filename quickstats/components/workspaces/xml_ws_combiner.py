@@ -596,6 +596,7 @@ class XMLWSCombiner(XMLWSBase):
                     self.stdout.warning(f"Global observable {globName} does not have constraint PDF")
                     continue
                 
+                pdfs.remove(constr)
                 # harmonize the pdf class
                 constr_name = constr.GetName()
                 constr_class = constr.ClassName()
@@ -704,7 +705,7 @@ class XMLWSCombiner(XMLWSBase):
             self._append_channel_suffix_to_args(channel, variables, "variable")
             self.stdout.debug(f'All variables in channel "{channel}" have been renamed')
             if constrpdf_list.getSize() > 0:
-                self._append_channel_suffix_to_args(channel, constrpdf_list, "variable")
+                self._append_channel_suffix_to_args(channel, constrpdf_list, "PDF")
                 self.stdout.debug(f'All extra constraint PDFs in channel "{channel}" have been renamed')
         
         # rename key objects

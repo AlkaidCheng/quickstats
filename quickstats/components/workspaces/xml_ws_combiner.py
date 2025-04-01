@@ -624,12 +624,15 @@ class XMLWSCombiner(XMLWSBase):
             for i in range(cat_pdf.size()):
                 cat_pdf.setBin(i)
                 pdf_i = pdf_temp.getPdf(cat_pdf.getLabel())
-                pdf_clean = ROOT.RooArgSet()
-                for pdf_clean_i in pdf_i.pdfList():
-                    if not pdf_clean_i.dependsOnValue(constrpdf_list):
-                        pdf_clean.add(pdf_clean_i)
-                pdf_i_new_name = f"{pdf_i.GetName()}_{self.without_nuis_pdf_suffix}"
-                pdf_i_new = ROOT.RooProdPdf(pdf_i_new_name, pdf_i_new_name, pdf_clean)
+                if isinstance(pdf_i, ROOT.RooProdPdf):
+                    pdf_clean = ROOT.RooArgSet()
+                    for pdf_clean_i in pdf_i.pdfList():
+                        if not pdf_clean_i.dependsOnValue(constrpdf_list):
+                            pdf_clean.add(pdf_clean_i)
+                    pdf_i_new_name = f"{pdf_i.GetName()}_{self.without_nuis_pdf_suffix}"
+                    pdf_i_new = ROOT.RooProdPdf(pdf_i_new_name, pdf_i_new_name, pdf_clean)
+                else:
+                    pdf_i_new = pdf_i
                 pdf.addPdf(pdf_i_new, cat_pdf.getLabel())
                 ROOT.SetOwnership(pdf_i_new, False) # prevent memory leak
         else:

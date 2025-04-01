@@ -69,7 +69,7 @@ class XMLWSCombiner(XMLWSBase):
         self.cms_nuis_pdf_keyword = "CONSTRAINTPDF"
         self.nuis_pdf_prefix = "nuisancePdf"
         self.with_nuis_pdf_suffix = "withconstr"
-        self.without_nuis_pdf_suffix = "withconstr"
+        self.without_nuis_pdf_suffix = "withoutconstr"
         
     def initialize(self, source:Union[str, Dict]) -> None:
         self.combination_config = {}

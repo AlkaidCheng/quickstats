@@ -52,7 +52,8 @@ class XMLWSCombiner(XMLWSBase):
                  unlimited_stack=True,
                  verbosity:Optional[Union[int, str]]="INFO",
                  use_cms_opt_pdf=False,
-                 use_cms_gaussian=True) -> None:
+                 use_cms_gaussian=True,
+                 use_cms_add_extraconst=False) -> None:
         super().__init__(source=source, basedir=basedir,
                          unlimited_stack=unlimited_stack,
                          verbosity=verbosity)
@@ -67,6 +68,7 @@ class XMLWSCombiner(XMLWSBase):
         self.init_time = t.interval
         self.cms_disc_set_keyword = DiscreteNuisance().config['disc_set_keyword']
         self.cms_nuis_pdf_keyword = "CONSTRAINTPDF"
+        self.use_cms_add_extraconst = use_cms_add_extraconst and self.use_cms_opt_pdf
         self.nuis_pdf_prefix = "nuisancePdf"
         self.with_nuis_pdf_suffix = "withconstr"
         self.without_nuis_pdf_suffix = "withoutconstr"
@@ -707,7 +709,7 @@ class XMLWSCombiner(XMLWSBase):
                 self.stdout.debug(f'All extra constraint PDFs in channel "{channel}" have been renamed')
         
         # rename key objects
-        if constrpdf_list.getSize() > 0:
+        if constrpdf_list.getSize() > 0 and not self.use_cms_add_extraconst:
             self.stdout.info(f"Import constraint nuis pdfs to channel {channel}")
             nuis_pdf_name = f"{self.nuis_pdf_prefix}_{channel}"
             nuis_pdf = ROOT.RooProdPdf(nuis_pdf_name, nuis_pdf_name, constrpdf_list)
@@ -821,7 +823,7 @@ class XMLWSCombiner(XMLWSBase):
                 new_data_i.add(obs_and_weight, weight_val)
             self.comb_cat.defineType(new_cat_name_i)
             self.stdout.debug(f'Add pdf for category "{new_cat_name_i}"')
-            if self.constrpdf_list_all.getSize() > 0 and self.tmp_ws.pdf(f"{self.nuis_pdf_prefix}_{channel}"):
+            if self.constrpdf_list_all.getSize() > 0 and self.tmp_ws.pdf(f"{self.nuis_pdf_prefix}_{channel}") and not self.use_cms_add_extraconst:
                 self.stdout.info(f'Adding nuisance pdf')
                 nuis_pdf = self.tmp_ws.pdf(f"{self.nuis_pdf_prefix}_{channel}")
                 pdf_i_new_name = f"{pdf_i.GetName()}_{self.with_nuis_pdf_suffix}"
@@ -848,6 +850,8 @@ class XMLWSCombiner(XMLWSBase):
         pdf_name  = self.KEYWORDS['comb_pdf_name']
         data_name = self.combination_config["data_name"]
         self.stdout.info(f'Generating combined pdf "{pdf_name}"')
+        if self.constrpdf_list_all.getSize() > 0 and self.use_cms_add_extraconst:
+            self.comb_pdf.addExtraConstraints(self.constrpdf_list_all)
         self.comb_ws.Import(self.comb_pdf)
         self.stdout.info(f'Generating combined dataset "{data_name}"')
         self.comb_obs.add(self.comb_cat)

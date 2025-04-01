@@ -1042,6 +1042,7 @@ class HistogramPlot(MultiDataPlot):
         ymin: Optional[float] = None,
         ymax: Optional[float] = None,
         ypad: float = 0.3,
+        logx: bool = False,
         logy: bool = False,
         mask_condition: Optional[Union[Sequence[float], Callable]] = None,
         comparison_options: Optional[Dict[str, Any]] = None,
@@ -1055,9 +1056,9 @@ class HistogramPlot(MultiDataPlot):
         comparison_options = self.resolve_comparison_options(comparison_options, plot_options)
         
         if comparison_options is not None:
-            ax, ax_ratio = self.draw_frame(ratio=True, logy=logy)
+            ax, ax_ratio = self.draw_frame(ratio=True, logx=logx, logy=logy)
         else:
-            ax = self.draw_frame(ratio=False, logy=logy)
+            ax = self.draw_frame(ratio=False, logx=logx, logy=logy)
 
         hist_options = {
             'normalize': normalize,

@@ -773,6 +773,7 @@ class VariableDistributionPlot(HistogramPlot):
         ymax: Optional[float] = None,
         ypad: float = 0.3,
         variable_scale: Optional[float] = None,
+        logx: bool = False,
         logy: bool = False,
         comparison_options: Optional[Dict[str, Any]] = None,
         legend_order: Optional[List[str]] = None
@@ -862,9 +863,9 @@ class VariableDistributionPlot(HistogramPlot):
             raise RuntimeError('No targets to draw')
 
         if comparison_options is not None:
-            ax, ax_ratio = self.draw_frame(ratio=True, logy=logy)
+            ax, ax_ratio = self.draw_frame(ratio=True, logx=logx, logy=logy)
         else:
-            ax = self.draw_frame(ratio=False, logy=logy)
+            ax = self.draw_frame(ratio=False, logx=logx, logy=logy)
 
         if bin_range is None and isinstance(bins, int):
             bin_range = self.deduce_bin_range(

@@ -576,33 +576,6 @@ class XMLWSCombiner(XMLWSBase):
         pdf_temp = model.pdf
 
         if self.use_cms_opt_pdf:
-            # # get list of constraint pdfs
-            # constrpdf_list = ROOT.RooArgSet()
-            # for arg in model.model_config.GetGlobalObservables():
-            #     globName = arg.GetName()
-            #     constrs = arg.clients()
-            #     if constrs.size() == 1:
-            #         constr = constrs[0]
-            #     elif constrs.size() > 1:
-            #         raise RuntimeError(f"Global observable {globName} has more than one constraint PDF")
-            #     else:
-            #         self.stdout.warning(f"Global observable {globName} does not have constraint PDF")
-            #         continue
-                
-            #     pdfs.remove(constr)
-            #     # harmonize the pdf class
-            #     constr_name = constr.GetName()
-            #     constr_class = constr.ClassName()
-            #     if constr_class == "RooGaussian" or constr_class == "SimpleGaussianConstraint":
-            #         if self.use_cms_gaussian:
-            #             constrpdf = ROOT.SimpleGaussianConstraint(constr, constr_name)
-            #         else:
-            #             constrpdf = ROOT.RooGaussian(constr, constr_name)
-            #     else:
-            #         constrpdf = constr
-            #     self.constrpdf_list_all.add(constrpdf)
-            #     constrpdf_list.add(constrpdf)
-            #     ROOT.SetOwnership(constrpdf, False) # prevent memory leak
             constrpdf_list_old = model.get_all_constraints(pdf_temp)
             constrpdf_list = ROOT.RooArgSet()
             for constrpdf in constrpdf_list_old:

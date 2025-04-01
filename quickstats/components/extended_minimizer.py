@@ -413,7 +413,7 @@ class ExtendedMinimizer(AbstractObject):
             commands.append(ROOT.RooFit.SplitRange())
         if ('batch_mode' in kwargs) and hasattr(ROOT.RooFit, "BatchMode"):
             commands.append(ROOT.RooFit.BatchMode(kwargs['batch_mode']))
-        if ('eval_backend' in kwargs) and hasattr(ROOT.RooFit, "EvalBackend") and quickstats.root_version >= (6, 30, 0)::
+        if ('eval_backend' in kwargs) and hasattr(ROOT.RooFit, "EvalBackend") and quickstats.root_version >= (6, 30, 0):
             commands.append(ROOT.RooFit.EvalBackend(kwargs['eval_backend']))
         if ('int_bin_precision' in kwargs) and hasattr(ROOT.RooFit, "IntegrateBins"):
             commands.append(ROOT.RooFit.IntegrateBins(kwargs['int_bin_precision']))

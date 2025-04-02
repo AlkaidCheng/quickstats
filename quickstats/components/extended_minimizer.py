@@ -125,7 +125,7 @@ class ExtendedMinimizer(AbstractObject):
             self._config.update(minimizer_options)
         self.minos_set = ROOT.RooArgSet()
         self.cond_set  = ROOT.RooArgSet()
-        self.scan_set  = ROOT.RooArgSet()         
+        self.scan_set  = ROOT.RooArgSet()
         
         self.Hessian_matrix = None
         self.nom_nll = None
@@ -325,7 +325,7 @@ class ExtendedMinimizer(AbstractObject):
             for command in nll_commands:
                 nll_command_list.Add(command)
             #nll = self.pdf.createNLL(dataset, *nll_commands)
-            if self.pdf.InheritsFrom("RooSimultaneousOpt"):
+            if self.pdf.InheritsFrom("RooSimultaneousOpt") and quickstats.root_version >= (6, 30, 0):
                 self.stdout.info("Using createNLLImpl for RooSimultaneousOpt")
                 nll = self.pdf.createNLLImpl(dataset, nll_command_list)
             else:

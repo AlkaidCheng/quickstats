@@ -125,7 +125,7 @@ class ExtendedMinimizer(AbstractObject):
             self._config.update(minimizer_options)
         self.minos_set = ROOT.RooArgSet()
         self.cond_set  = ROOT.RooArgSet()
-        self.scan_set  = ROOT.RooArgSet()         
+        self.scan_set  = ROOT.RooArgSet()
         
         self.Hessian_matrix = None
         self.nom_nll = None
@@ -152,8 +152,10 @@ class ExtendedMinimizer(AbstractObject):
         self.set_runtimedef(runtimedef_expr)
 
         self.apply_discrete = 0 # 0: no discrete, 1: CMS discrete, 2: RooFit discrete
-        if self.pdf.ClassName() == "RooSimultaneousOpt" and self.has_discrete_nuisance(): self.apply_discrete = 1
-        elif self.has_discrete_nuisance(): self.apply_discrete = 2
+        if self.pdf.InheritsFrom("RooSimultaneousOpt") and self.has_discrete_nuisance():
+            self.apply_discrete = 1
+        elif self.has_discrete_nuisance():
+            self.apply_discrete = 2
         
         self.stdout.info(f'Created ExtendedMinimizer("{self.name}") instance')
         
@@ -323,7 +325,11 @@ class ExtendedMinimizer(AbstractObject):
             for command in nll_commands:
                 nll_command_list.Add(command)
             #nll = self.pdf.createNLL(dataset, *nll_commands)
-            nll = self.pdf.createNLL(dataset, nll_command_list)
+            if self.pdf.InheritsFrom("RooSimultaneousOpt") and quickstats.root_version >= (6, 30, 0):
+                self.stdout.info("Using createNLLImpl for RooSimultaneousOpt")
+                nll = self.pdf.createNLLImpl(dataset, nll_command_list)
+            else:
+                nll = self.pdf.createNLL(dataset, nll_command_list)
         else:
             if len(nll_commands) <= 6:
                 nll = self.pdf.createNLL(dataset, *nll_commands)
@@ -410,6 +416,8 @@ class ExtendedMinimizer(AbstractObject):
             commands.append(ROOT.RooFit.SplitRange())
         if ('batch_mode' in kwargs) and hasattr(ROOT.RooFit, "BatchMode"):
             commands.append(ROOT.RooFit.BatchMode(kwargs['batch_mode']))
+        if ('eval_backend' in kwargs) and hasattr(ROOT.RooFit, "EvalBackend") and quickstats.root_version >= (6, 30, 0):
+            commands.append(ROOT.RooFit.EvalBackend(kwargs['eval_backend']))
         if ('int_bin_precision' in kwargs) and hasattr(ROOT.RooFit, "IntegrateBins"):
             commands.append(ROOT.RooFit.IntegrateBins(kwargs['int_bin_precision']))
         if constrain is not None:

@@ -52,7 +52,8 @@ class XMLWSCombiner(XMLWSBase):
                  unlimited_stack=True,
                  verbosity:Optional[Union[int, str]]="INFO",
                  use_cms_opt_pdf=False,
-                 use_cms_gaussian=True) -> None:
+                 use_cms_gaussian=True,
+                 use_cms_add_extraconst=False) -> None:
         super().__init__(source=source, basedir=basedir,
                          unlimited_stack=unlimited_stack,
                          verbosity=verbosity)
@@ -65,10 +66,12 @@ class XMLWSCombiner(XMLWSBase):
             self.use_cms_opt_pdf = False
         self.use_cms_gaussian = use_cms_gaussian and hasattr(ROOT, "SimpleGaussianConstraint") and self.use_cms_opt_pdf
         self.init_time = t.interval
-        self.cms_disc_set_keyword = DiscreteNuisance().config['disc_set_keyword']
+        self.cms_disc_set_keyword = DiscreteNuisance._DEFAULT_CONFIG_["disc_set_keyword"]
         self.cms_nuis_pdf_keyword = "CONSTRAINTPDF"
-        self.cms_nuis_pdf_prefix = "nuisancePdf"
-        self.cms_nuis_pdf_suffix = "withconstr"
+        self.use_cms_add_extraconst = use_cms_add_extraconst and self.use_cms_opt_pdf
+        self.nuis_pdf_prefix = "nuisancePdf"
+        self.with_nuis_pdf_suffix = "withconstr"
+        self.without_nuis_pdf_suffix = "withoutconstr"
         
     def initialize(self, source:Union[str, Dict]) -> None:
         self.combination_config = {}
@@ -185,9 +188,9 @@ class XMLWSCombiner(XMLWSBase):
             self.tmp_nuis = nuis_set.snapshot()
             self.tmp_glob = glob_set.snapshot()
             if discrete_parameters:
-                self.discrete_parameters = discrete_parameters.snapshot()
+                self.discrete_params = discrete_parameters.snapshot()
             else:
-                self.discrete_parameters = ROOT.RooArgSet(self.cms_disc_set_keyword)
+                self.discrete_params = ROOT.RooArgSet(self.cms_disc_set_keyword)
             if constrpdf_list_all:
                 self.constrpdf_list_all = constrpdf_list_all.snapshot(False)
             else:
@@ -386,7 +389,7 @@ class XMLWSCombiner(XMLWSBase):
         channel_config['workspace_name'] = model.workspace.GetName()
         channel_config['model_config_name'] = model.model_config.GetName()
         channel_config['data_name'] = model.data.GetName()
-        if model.model_config.GetPdf().ClassName() == "RooSimultaneousOpt":
+        if model.model_config.GetPdf().InheritsFrom("RooSimultaneousOpt"):
             self.use_cms_opt_pdf = True # force to use CMS optimized PDF when there is CMS WS
         
         argset_list = channel_config["argset_list"]
@@ -575,40 +578,37 @@ class XMLWSCombiner(XMLWSBase):
         pdf_temp = model.pdf
 
         if self.use_cms_opt_pdf:
+            constrpdf_list_old = model.get_all_constraints(pdf_temp)
+            constrpdf_list = ROOT.RooArgSet()
+            for constrpdf in constrpdf_list_old:
+                pdfs.remove(constrpdf)
+                constr_name = constrpdf.GetName()
+                constr_class = constrpdf.ClassName()
+                if constr_class == "RooGaussian" and self.use_cms_gaussian:
+                    constrpdf = ROOT.SimpleGaussianConstraint(constrpdf, constrpdf.GetName())
+                elif constr_class == "SimpleGaussianConstraint" and not self.use_cms_gaussian:
+                    constrpdf = ROOT.RooGaussian(constrpdf, constrpdf.GetName())
+                constrpdf_list.add(constrpdf)
+                self.constrpdf_list_all.add(constrpdf)
+                ROOT.SetOwnership(constrpdf, False) # prevent memory leak
+            
             # remove the link for the constraint pdfs
             cat_pdf = pdf_temp.indexCat()
             pdf = ROOT.RooSimultaneous(pdf_temp.GetName(), pdf_temp.GetTitle(), cat_pdf)
             for i in range(cat_pdf.size()):
                 cat_pdf.setBin(i)
                 pdf_i = pdf_temp.getPdf(cat_pdf.getLabel())
-                pdf.addPdf(pdf_i, cat_pdf.getLabel())
-            
-            # get list of constraint pdfs
-            constrpdf_list = ROOT.RooArgSet()
-            for arg in model.model_config.GetGlobalObservables():
-                globName = arg.GetName()
-                constrs = arg.clients()
-                if constrs.size() == 1:
-                    constr = constrs[0]
-                elif constrs.size() > 1:
-                    raise RuntimeError(f"Global observable {globName} has more than one constraint PDF")
+                if isinstance(pdf_i, ROOT.RooProdPdf):
+                    pdf_clean = ROOT.RooArgSet()
+                    for pdf_clean_i in pdf_i.pdfList():
+                        if not pdf_clean_i.dependsOnValue(constrpdf_list):
+                            pdf_clean.add(pdf_clean_i)
+                    pdf_i_new_name = f"{pdf_i.GetName()}_{self.without_nuis_pdf_suffix}"
+                    pdf_i_new = ROOT.RooProdPdf(pdf_i_new_name, pdf_i_new_name, pdf_clean)
                 else:
-                    self.stdout.warning(f"Global observable {globName} does not have constraint PDF")
-                    continue
-                
-                # harmonize the pdf class
-                constr_name = constr.GetName()
-                constr_class = constr.ClassName()
-                if constr_class == "RooGaussian" or constr_class == "SimpleGaussianConstraint":
-                    if self.use_cms_gaussian:
-                        constrpdf = ROOT.SimpleGaussianConstraint(constr, constr_name)
-                    else:
-                        constrpdf = ROOT.RooGaussian(constr, constr_name)
-                else:
-                    constrpdf = constr
-                self.constrpdf_list_all.add(constrpdf)
-                constrpdf_list.add(constrpdf)
-                ROOT.SetOwnership(constrpdf, False) # prevent memory leak
+                    pdf_i_new = pdf_i
+                pdf.addPdf(pdf_i_new, cat_pdf.getLabel())
+                ROOT.SetOwnership(pdf_i_new, False) # prevent memory leak
         else:
             pdf = pdf_temp
             constrpdf_list = ROOT.RooArgSet()
@@ -704,13 +704,13 @@ class XMLWSCombiner(XMLWSBase):
             self._append_channel_suffix_to_args(channel, variables, "variable")
             self.stdout.debug(f'All variables in channel "{channel}" have been renamed')
             if constrpdf_list.getSize() > 0:
-                self._append_channel_suffix_to_args(channel, constrpdf_list, "variable")
+                self._append_channel_suffix_to_args(channel, constrpdf_list, "PDF")
                 self.stdout.debug(f'All extra constraint PDFs in channel "{channel}" have been renamed')
         
         # rename key objects
-        if constrpdf_list.getSize() > 0:
+        if constrpdf_list.getSize() > 0 and not self.use_cms_add_extraconst:
             self.stdout.info(f"Import constraint nuis pdfs to channel {channel}")
-            nuis_pdf_name = f"{self.cms_nuis_pdf_prefix}_{channel}"
+            nuis_pdf_name = f"{self.nuis_pdf_prefix}_{channel}"
             nuis_pdf = ROOT.RooProdPdf(nuis_pdf_name, nuis_pdf_name, constrpdf_list)
             self.import_object(self.tmp_ws, nuis_pdf,
                                ROOT.RooFit.RecycleConflictNodes(), silent=True)
@@ -821,15 +821,15 @@ class XMLWSCombiner(XMLWSBase):
                 weight_val = data_i.weight()
                 new_data_i.add(obs_and_weight, weight_val)
             self.comb_cat.defineType(new_cat_name_i)
-            if self.constrpdf_list_all.getSize() > 0 and not pdf_i.dependsOnValue(self.constrpdf_list_all):
-                self.stdout.debug(f'Add CMS nuisance pdf for category "{new_cat_name_i}"')
-                nuis_pdf = self.tmp_ws.pdf(f"{self.cms_nuis_pdf_prefix}_{channel}")
-                pdf_i_new_name = f"{pdf_i.GetName()}_{self.cms_nuis_pdf_suffix}"
+            self.stdout.debug(f'Add pdf for category "{new_cat_name_i}"')
+            if self.constrpdf_list_all.getSize() > 0 and self.tmp_ws.pdf(f"{self.nuis_pdf_prefix}_{channel}") and not self.use_cms_add_extraconst:
+                self.stdout.info(f'Adding nuisance pdf')
+                nuis_pdf = self.tmp_ws.pdf(f"{self.nuis_pdf_prefix}_{channel}")
+                pdf_i_new_name = f"{pdf_i.GetName()}_{self.with_nuis_pdf_suffix}"
                 pdf_i_new = ROOT.RooProdPdf(pdf_i_new_name, pdf_i_new_name, ROOT.RooArgList(nuis_pdf, pdf_i))
                 self.comb_pdf.addPdf(pdf_i_new, new_cat_name_i)
                 ROOT.SetOwnership(pdf_i_new, False) # prevent memory leak
             else:
-                self.stdout.debug(f'Add pdf for category "{new_cat_name_i}"')
                 self.comb_pdf.addPdf(pdf_i, new_cat_name_i)
 
             self.comb_data_map[new_cat_name_i] = new_data_i
@@ -849,6 +849,8 @@ class XMLWSCombiner(XMLWSBase):
         pdf_name  = self.KEYWORDS['comb_pdf_name']
         data_name = self.combination_config["data_name"]
         self.stdout.info(f'Generating combined pdf "{pdf_name}"')
+        if self.constrpdf_list_all.getSize() > 0 and self.use_cms_add_extraconst:
+            self.comb_pdf.addExtraConstraints(self.constrpdf_list_all)
         self.comb_ws.Import(self.comb_pdf)
         self.stdout.info(f'Generating combined dataset "{data_name}"')
         self.comb_obs.add(self.comb_cat)

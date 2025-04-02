@@ -152,7 +152,7 @@ class ExtendedMinimizer(AbstractObject):
         self.set_runtimedef(runtimedef_expr)
 
         self.apply_discrete = 0 # 0: no discrete, 1: CMS discrete, 2: RooFit discrete
-        if self.pdf.ClassName() == "RooSimultaneousOpt" and self.has_discrete_nuisance(): self.apply_discrete = 1
+        if self.pdf.InheritsFrom("RooSimultaneousOpt") and self.has_discrete_nuisance(): self.apply_discrete = 1
         elif self.has_discrete_nuisance(): self.apply_discrete = 2
         
         self.stdout.info(f'Created ExtendedMinimizer("{self.name}") instance')
@@ -323,7 +323,8 @@ class ExtendedMinimizer(AbstractObject):
             for command in nll_commands:
                 nll_command_list.Add(command)
             #nll = self.pdf.createNLL(dataset, *nll_commands)
-            if self.pdf.ClassName() == "RooSimultaneousOpt":
+            if self.pdf.InheritsFrom("RooSimultaneousOpt"):
+                self.stdout.info("Using createNLLImpl for RooSimultaneousOpt")
                 nll = self.pdf.createNLLImpl(dataset, nll_command_list)
             else:
                 nll = self.pdf.createNLL(dataset, nll_command_list)

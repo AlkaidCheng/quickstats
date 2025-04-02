@@ -66,7 +66,7 @@ class XMLWSCombiner(XMLWSBase):
             self.use_cms_opt_pdf = False
         self.use_cms_gaussian = use_cms_gaussian and hasattr(ROOT, "SimpleGaussianConstraint") and self.use_cms_opt_pdf
         self.init_time = t.interval
-        self.cms_disc_set_keyword = DiscreteNuisance().config['disc_set_keyword']
+        self.cms_disc_set_keyword = DiscreteNuisance._DEFAULT_CONFIG_["disc_set_keyword"]
         self.cms_nuis_pdf_keyword = "CONSTRAINTPDF"
         self.use_cms_add_extraconst = use_cms_add_extraconst and self.use_cms_opt_pdf
         self.nuis_pdf_prefix = "nuisancePdf"
@@ -188,9 +188,9 @@ class XMLWSCombiner(XMLWSBase):
             self.tmp_nuis = nuis_set.snapshot()
             self.tmp_glob = glob_set.snapshot()
             if discrete_parameters:
-                self.discrete_parameters = discrete_parameters.snapshot()
+                self.discrete_params = discrete_parameters.snapshot()
             else:
-                self.discrete_parameters = ROOT.RooArgSet(self.cms_disc_set_keyword)
+                self.discrete_params = ROOT.RooArgSet(self.cms_disc_set_keyword)
             if constrpdf_list_all:
                 self.constrpdf_list_all = constrpdf_list_all.snapshot(False)
             else:
@@ -389,7 +389,7 @@ class XMLWSCombiner(XMLWSBase):
         channel_config['workspace_name'] = model.workspace.GetName()
         channel_config['model_config_name'] = model.model_config.GetName()
         channel_config['data_name'] = model.data.GetName()
-        if model.model_config.GetPdf().ClassName() == "RooSimultaneousOpt":
+        if model.model_config.GetPdf().InheritsFrom("RooSimultaneousOpt"):
             self.use_cms_opt_pdf = True # force to use CMS optimized PDF when there is CMS WS
         
         argset_list = channel_config["argset_list"]
@@ -584,11 +584,10 @@ class XMLWSCombiner(XMLWSBase):
                 pdfs.remove(constrpdf)
                 constr_name = constrpdf.GetName()
                 constr_class = constrpdf.ClassName()
-                if constr_class == "RooGaussian" or constr_class == "SimpleGaussianConstraint":
-                    if self.use_cms_gaussian:
-                        constrpdf = ROOT.SimpleGaussianConstraint(constrpdf, constr_name)
-                    else:
-                        constrpdf = ROOT.RooGaussian(constrpdf, constr_name)
+                if constr_class == "RooGaussian" and self.use_cms_gaussian:
+                    constrpdf = ROOT.SimpleGaussianConstraint(constrpdf, constrpdf.GetName())
+                elif constr_class == "SimpleGaussianConstraint" and not self.use_cms_gaussian:
+                    constrpdf = ROOT.RooGaussian(constrpdf, constrpdf.GetName())
                 constrpdf_list.add(constrpdf)
                 self.constrpdf_list_all.add(constrpdf)
                 ROOT.SetOwnership(constrpdf, False) # prevent memory leak

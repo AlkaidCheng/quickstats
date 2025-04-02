@@ -152,8 +152,10 @@ class ExtendedMinimizer(AbstractObject):
         self.set_runtimedef(runtimedef_expr)
 
         self.apply_discrete = 0 # 0: no discrete, 1: CMS discrete, 2: RooFit discrete
-        if self.pdf.InheritsFrom("RooSimultaneousOpt") and self.has_discrete_nuisance(): self.apply_discrete = 1
-        elif self.has_discrete_nuisance(): self.apply_discrete = 2
+        if self.pdf.InheritsFrom("RooSimultaneousOpt") and self.has_discrete_nuisance():
+            self.apply_discrete = 1
+        elif self.has_discrete_nuisance():
+            self.apply_discrete = 2
         
         self.stdout.info(f'Created ExtendedMinimizer("{self.name}") instance')
         

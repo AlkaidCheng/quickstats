@@ -749,7 +749,8 @@ def load_dict_from_h5(h5file: Union["h5py.File", str], path: str = '') -> Dict[s
     
     if isinstance(h5file, str):
         with h5py.File(h5file, 'r') as file:
-            return load_dict_from_h5(file, path)
+            result = load_dict_from_h5(file, path)
+        return result
     
     node = h5file[path] if path else h5file
 

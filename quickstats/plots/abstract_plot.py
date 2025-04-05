@@ -741,7 +741,8 @@ class AbstractPlot(AbstractObject):
             
     def get_legend_handles_labels(
         self,
-        domains: Optional[DomainType] = None
+        domains: Optional[DomainType] = None,
+        targets: Optional[List[str]] = None
     ) -> Tuple[List[Artist], List[str]]:
         """
         Get handles and labels for legend creation.
@@ -750,6 +751,8 @@ class AbstractPlot(AbstractObject):
         ----------
         domains : Optional[DomainType], default None
             Domains to include in the legend
+        targets : Optional[List[str]], default None
+            Custom targets to include in the result.
     
         Returns
         -------
@@ -768,14 +771,17 @@ class AbstractPlot(AbstractObject):
     
         handles: List[Artist] = []
         labels: List[str] = []
-    
+
+        targets = targets or self.legend_order
+
         try:
-            for name in self.legend_order:
+            for name in targets:
                 for domain in domains:
                     key = (
                         self.legend_data.format(domain, name) 
                         if domain else name
                     )
+
                     entry = self.legend_data.get(key)
                     
                     if entry is None:
@@ -890,6 +896,7 @@ class AbstractPlot(AbstractObject):
         labels: Optional[List[str]] = None,
         handler_map: Optional[Dict[Any, Any]] = None,
         domains: Optional[DomainType] = None,
+        targets: Optional[List[str]] = None,
         **kwargs: Any
     ) -> Optional[Legend]:
         """
@@ -916,7 +923,7 @@ class AbstractPlot(AbstractObject):
             The created legend if handles exist
         """
         if handles is None and labels is None:
-            handles, labels = self.get_legend_handles_labels(domains)
+            handles, labels = self.get_legend_handles_labels(domains, targets=targets)
         if not handles:
             return None
             

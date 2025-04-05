@@ -288,11 +288,8 @@ class General1DPlot(MultiDataPlot):
 
         if title is not None:
             ax.set_title(title, **self.styles['title'])
-        
-        if legend_order is not None:
-            self.legend_order = legend_order
             
         if self.config['draw_legend']:
-            self.draw_legend(ax)
+            self.draw_legend(ax, legend_order=legend_order)
 
         return ax

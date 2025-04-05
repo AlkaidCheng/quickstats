@@ -270,6 +270,7 @@ class RealVariable(Variable):
         repr_items.update({
             "range": self._format_range(),
             "errors": self.errors,
+            "nbins": self.nbins
         })
         return repr_items
 

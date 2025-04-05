@@ -47,6 +47,7 @@ class PdfFitTool(AbstractObject):
         chi2_reduced = frame.chiSquare(n_float_params)
         chi2 = chi2_reduced * ndf
         pvalue = ROOT.TMath.Prob(chi2, ndf)
+
         fit_stats = {
             'nbins': nbins,
             'n_float_params': n_float_params,
@@ -90,6 +91,7 @@ class PdfFitTool(AbstractObject):
     def mle_fit(self, minos:bool=False, hesse:bool=True, sumw2:bool=True, asymptotic:bool=False,
                 fit_range:Optional[Union[ArrayLike, str]]=None, strategy:int=1, min_fit:int=2, max_fit:int=3,
                 range_expand_rate:Optional[int]=None, print_level:int=-1, nbins:Optional[int]=None):
+
         ROOT = cached_import("ROOT")
         observable = self.get_observable(self.data)
         tmp_range = (observable.getMin(), observable.getMax())

@@ -1,10 +1,6 @@
 build/
 dist/
 *.egg-info
-reference
-pulls/
-figures/
-test_command.sh
 __pycache__
 gm_notebooks
 create.sh
@@ -13,10 +9,8 @@ create.sh
 *_cxx.so
 *_cxx_ACLiC*
 deprecated
-backup/
-dev/
 .ipynb_checkpoints
 quickstats/macros/CMSSWCore*/
 quickstats/macros/ATLASSWCore/
 quickstats/resources/workspace_extensions.json
-workspace_extensions_bak.json
+

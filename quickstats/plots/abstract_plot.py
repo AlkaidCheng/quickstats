@@ -1372,6 +1372,6 @@ class AbstractPlot(AbstractObject):
         else:
             self.legend_order = list(legend_order)
             
-        self.draw_legend(ax)
+        self.draw_legend(ax, targets=legend_order)
         
         return ax

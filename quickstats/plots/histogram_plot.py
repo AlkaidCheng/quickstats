@@ -1092,14 +1092,11 @@ class HistogramPlot(MultiDataPlot):
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)        
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
         self.finalize(ax)
-
-        if legend_order is not None:
-            self.legend_order = list(legend_order)
-        else:
-            self.legend_order = self.get_labelled_legend_domains()
             
         if self.config['draw_legend']:
-            self.draw_legend(ax)
+            if legend_order is None:
+                legend_order = self.get_labelled_legend_domains()
+            self.draw_legend(ax, targets=legend_order)
 
         if comparison_options is not None:
             inputs = self.get_comparison_inputs(comparison_options)

@@ -436,7 +436,9 @@ class RealVariable(Variable):
             The new errors for the variable. Can be a scalar, 1-element array, 
             or 2-element array specifying lower and upper errors.
         """
-        # set range first so the domain check is with the new range
+        # bypass range check
+        if value is not NOTSET:
+            self._value = NOTSET
         if range is not NOTSET:
             self.range = range
         if value is not NOTSET:

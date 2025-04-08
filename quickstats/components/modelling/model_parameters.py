@@ -194,7 +194,7 @@ class DSCBParameters(ModelParameters):
         hist: "ROOT.TH1" = data_source.as_histogram()
         features = extract_histogram_features(hist)
         hist.Delete()
-
+        
         self.get(self._name_map['muCBNom']).set_data(
             value=features['pos_max'],
             range=(features['FWHM_low'], features['FWHM_high'])

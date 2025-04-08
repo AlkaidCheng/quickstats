@@ -31,14 +31,26 @@ class PdfFitTool(AbstractObject):
             param.setVal(param_value)
             
     @semistaticmethod
-    def _get_fit_stats(self, model:"ROOT.RooAbsPdf", data:"ROOT.RooAbsData",
-                       nbins:Optional[int]=None, n_float_params:int=0) -> Dict[str, Any]:
+    def _get_fit_stats(
+        self,
+        model:"ROOT.RooAbsPdf",
+        data:"ROOT.RooAbsData",
+        bin_range:Optional[Union[ArrayLike, str]]=None,
+        nbins:Optional[int]=None,
+        n_float_params:int=0,
+    ) -> Dict[str, Any]:
         ROOT = cached_import("ROOT")
         observable = self.get_observable(data)
         if nbins is None:
             nbins = observable.numBins()
-        bin_range = observable.getRange('fitRange')
-        bin_low, bin_high = bin_range.first, bin_range.second
+        if bin_range is None:
+            bin_range = observable.getRange('fitRange')
+            bin_low, bin_high = bin_range.first, bin_range.second
+        elif isinstance(bin_range, str):
+            bin_range = observable.getRange(bin_range)
+            bin_low, bin_high = bin_range.first, bin_range.second
+        else:
+            bin_low, bin_high = bin_range
         # +1 is there to account for the normalization that is done internally in RootFit
         ndf = nbins - (n_float_params + 1)
         frame = observable.frame(bin_low, bin_high, nbins)
@@ -58,7 +70,12 @@ class PdfFitTool(AbstractObject):
         }
         return fit_stats
     
-    def get_fit_stats(self, nbins:Optional[int]=None, n_float_params:int=0) -> Dict[str, Any]:
+    def get_fit_stats(
+        self,
+        bin_range:Optional[Union[ArrayLike, str]]=None,
+        nbins:Optional[int]=None,
+        n_float_params:int=0
+    ) -> Dict[str, Any]:
         """
         Parameters
         ----------
@@ -69,7 +86,7 @@ class PdfFitTool(AbstractObject):
             Number of floating parameters in the fit. This decreases the number of degrees of freedom
             used in chi2 calculation.
         """
-        return self._get_fit_stats(self.pdf, self.data, nbins=nbins, n_float_params=n_float_params)
+        return self._get_fit_stats(self.pdf, self.data, nbins=nbins, n_float_params=n_float_params, bin_range=bin_range)
     
     @semistaticmethod
     def print_fit_stats(self, fit_stats: Dict) -> None:
@@ -88,9 +105,21 @@ class PdfFitTool(AbstractObject):
         observable = observables.first()
         return observable
         
-    def mle_fit(self, minos:bool=False, hesse:bool=True, sumw2:bool=True, asymptotic:bool=False,
-                fit_range:Optional[Union[ArrayLike, str]]=None, strategy:int=1, min_fit:int=2, max_fit:int=3,
-                range_expand_rate:Optional[int]=None, print_level:int=-1, nbins:Optional[int]=None):
+    def mle_fit(
+        self,
+        minos:bool=False,
+        hesse:bool=True,
+        sumw2:bool=True,
+        asymptotic:bool=False,
+        fit_range:Optional[Union[ArrayLike, str]]=None,
+        strategy:int=1,
+        min_fit:int=2,
+        max_fit:int=3,
+        range_expand_rate:Optional[int]=None,
+        print_level:int=-1,
+        eval_bin_range:Optional[Union[ArrayLike, str]]=None,
+        eval_nbins:Optional[int]=None
+    ):
 
         ROOT = cached_import("ROOT")
         observable = self.get_observable(self.data)
@@ -165,7 +194,11 @@ class PdfFitTool(AbstractObject):
         final_fit_result = fit_results[-1]
         final_fit_result.set_time(fit_time)
         n_float_params = final_fit_result.parameters.size
-        fit_stats = self.get_fit_stats(nbins=nbins, n_float_params=n_float_params)
+        fit_stats = self.get_fit_stats(
+            bin_range=eval_bin_range,
+            nbins=eval_nbins,
+            n_float_params=n_float_params            
+        )
         self.print_fit_stats(fit_stats)
         final_fit_result.set_stats(fit_stats)
         if len(fit_results) > 1:

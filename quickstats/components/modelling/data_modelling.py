@@ -130,6 +130,11 @@ class DataModelling(ROOTObject):
         'strategy': 1,
         'range_expand_rate': 1
     }
+
+    _DEFAULT_EVAL_OPTION_ = {
+        'bin_range': None,
+        'nbins': None
+    }
     
     _DEFAULT_PLOT_OPTION_ = {
         'bin_range': None,
@@ -190,12 +195,16 @@ class DataModelling(ROOTObject):
     }
     
     @property
-    def plot_options(self) -> Dict[str, Any]:
-        return self._plot_options
-    
-    @property
     def fit_options(self) -> Dict[str, Any]:
         return self._fit_options
+
+    @property
+    def eval_options(self) -> Dict[str, Any]:
+        return self._eval_options
+
+    @property
+    def plot_options(self) -> Dict[str, Any]:
+        return self._plot_options
         
     @property
     def functional_form(self) -> str:
@@ -229,6 +238,7 @@ class DataModelling(ROOTObject):
         parameters: Optional[ParametersType]=None,
         nbins: Optional[int]=None,
         fit_options: Optional[Dict]=None,
+        eval_options: Optional[Dict]=None,
         plot_options: Optional[Dict]=None,
         observable_name: str = 'observable',
         norm_name: str = 'norm',
@@ -245,6 +255,7 @@ class DataModelling(ROOTObject):
         """
         self._fit_options  = mp.concat((self._DEFAULT_FIT_OPTION_, fit_options), copy=True)
         self._plot_options = mp.concat((self._DEFAULT_PLOT_OPTION_, plot_options), copy=True)
+        self._eval_options = mp.concat((self._DEFAULT_EVAL_OPTION_, eval_options), copy=True)
         roofit_config = {
             "MinimizerPrintLevel": self.fit_options.get("print_level", -1)
         }
@@ -402,6 +413,8 @@ class DataModelling(ROOTObject):
                 if key in fit_options:
                     fit_kwargs[key] = fit_options[key]
             fit_kwargs['fit_range'] = ','.join(self.fit_range.names)
+            fit_kwargs['eval_bin_range'] = self.eval_options.get('bin_range', None)
+            fit_kwargs['eval_nbins'] = self.eval_options.get('nbins', None)
             fit_result = fit_tool.mle_fit(**fit_kwargs)
         if fit_result is not None:
             self.parameters.copy_data(fit_result.parameters)

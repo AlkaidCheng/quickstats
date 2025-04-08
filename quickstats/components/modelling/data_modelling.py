@@ -230,6 +230,13 @@ class DataModelling(ROOTObject):
     def fit_range(self) -> NamedRanges:
         return self.observable.named_ranges
 
+    @property
+    def ranged_fit(self) -> bool:
+        subranges = self.observable.named_ranges.to_list()
+        return (len(subranges) > 1) or (len(subranges) == 0 and
+                ((subranges[0][0] != self.observable.range.min) or
+                 (subranges[0][1] != self.observable.range.max)))
+
     def __init__(
         self,
         functional_form: Union[str, Callable],
@@ -402,6 +409,7 @@ class DataModelling(ROOTObject):
                                    'correct fit range and that the input data is not empty.')
             fit_options = combine_dict(self.fit_options)
             do_prefit = fit_options.pop('prefit', True)
+
             if reset_parameters:
                 self.parameters.reset()
             if do_prefit:
@@ -513,14 +521,15 @@ class DataModelling(ROOTObject):
         subranges = self.observable.named_ranges.to_list()
         pdf_hist.reweight(data_hist, subranges=subranges, inplace=True)
         pdf_hist_data_binning.reweight(data_hist, subranges=subranges, inplace=True)
-        def blind_condition(x, y):
-            mask = np.full(x.shape, True)
-            for subrange in subranges:
-                mask &= ~((x > subrange[0]) & (x < subrange[1]))
-            return mask
-        data_hist.mask(blind_condition)
-        pdf_hist.mask(blind_condition)
-        pdf_hist_data_binning.mask(blind_condition)
+        if self.ranged_fit:
+            def blind_condition(x, y):
+                mask = np.full(x.shape, True)
+                for subrange in subranges:
+                    mask &= ~((x > subrange[0]) & (x < subrange[1]))
+                return mask
+            data_hist.mask(blind_condition)
+            pdf_hist.mask(blind_condition)
+            pdf_hist_data_binning.mask(blind_condition)
         data_map = {
             'data': data_hist,
             'pdf': pdf_hist,

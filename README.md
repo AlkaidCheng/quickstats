@@ -147,13 +147,13 @@ One may modify the values and/or range of variables in a ROOT workspace via a so
 
 A parameter expression is a comma-separated string with the general syntax "\<parameter_name\>=\<value_expression\>,...". Here, \<parameter_name\> can be a string that matches the name of a given variable in the workspace, or a wildcard pattern that matches a collection of variables. There are also special magic keywords that allows matching a specific type of variables via the use of angular brackets. Currently, the following special keywords are supported:
 
-- `\<poi\>`: matches all Parameters of Interests (POIs)
-- `\<global_observable\>`: matches all Global Observables (GOs)
-- `\<nuisance_parameter\>`: matches all Nuisance Parameters (NPs)
-- `\<constrained_nuisance_parameter\>`: matches all NPs with associated constraint pdfs
-- `\<unconstrained_nuisance_parameter\>`: matches all NPs without associated constraint pdfs
-- `\<gaussian_constraint_np\>`: matches all NPs with Gaussian constraint pdfs
-- `\<poisson_constraint_np\>`: matches all NPs with Poisson constraint pdfs
+- `<poi>`: matches all Parameters of Interests (POIs)
+- `<global_observable>`: matches all Global Observables (GOs)
+- `<nuisance_parameter>`: matches all Nuisance Parameters (NPs)
+- `<constrained_nuisance_parameter>`: matches all NPs with associated constraint pdfs
+- `<unconstrained_nuisance_parameter>`: matches all NPs without associated constraint pdfs
+- `<gaussian_constraint_np>`: matches all NPs with Gaussian constraint pdfs
+- `<poisson_constraint_np>`: matches all NPs with Poisson constraint pdfs
 
 The \<value_expression\> supports the following syntax:
 

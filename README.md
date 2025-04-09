@@ -145,27 +145,27 @@ quickstats process_rfile --help
 
 One may modify the values and/or range of variables in a ROOT workspace via a so-called parameter expression. This is used in the class `AnalysisBase` (or `ExtendedModel`) via the method `set_parameters`, or through the CLIs `likelihood_fit`, `likelihood_scan`, `significance_scan`, `cls_limit`, `limit_scan` via the arguments `--fix` and `--profile`. 
 
-A parameter expression is a comma-separated string with the general syntax "\<parameter_name\>=\<value_expression\>,...". Here, \<parameter_name\> can be a string that matches the name of a given variable in the workspace, or a wildcard pattern that matches a collection of variables. There is also a special magic keywords that allows matching a specific type of variables via the use of angular brackets. Currently, the following special keywords are supported:
+A parameter expression is a comma-separated string with the general syntax "\<parameter_name\>=\<value_expression\>,...". Here, \<parameter_name\> can be a string that matches the name of a given variable in the workspace, or a wildcard pattern that matches a collection of variables. There are also special magic keywords that allows matching a specific type of variables via the use of angular brackets. Currently, the following special keywords are supported:
 
-- \<poi\>: matches all Parameters of Interests (POIs)
-- \<global_observable\>: matches all Global Observables (GOs)
-- \<nuisance_parameter\>: matches all Nuisance Parameters (NPs)
-- \<constrained_nuisance_parameter\>: matches all NPs with associated constraint pdfs
-- \<unconstrained_nuisance_parameter\>: matches all NPs without associated constraint pdfs
-- \<gaussian_constraint_np\>: matches all NPs with Gaussian constraint pdfs
-- \<poisson_constraint_np\>: matches all NPs with Poisson constraint pdfs
+- `\<poi\>`: matches all Parameters of Interests (POIs)
+- `\<global_observable\>`: matches all Global Observables (GOs)
+- `\<nuisance_parameter\>`: matches all Nuisance Parameters (NPs)
+- `\<constrained_nuisance_parameter\>`: matches all NPs with associated constraint pdfs
+- `\<unconstrained_nuisance_parameter\>`: matches all NPs without associated constraint pdfs
+- `\<gaussian_constraint_np\>`: matches all NPs with Gaussian constraint pdfs
+- `\<poisson_constraint_np\>`: matches all NPs with Poisson constraint pdfs
 
 The \<value_expression\> supports the following syntax:
 
-- Set only the nominal value: "<parameter_name>=<nominal_value>"
-- Set only the range: "<parameter_name>=<min_value>_<max_value>"
-- Set both nominal value and range: "<parameter_name>=<nominal_value>_<min_value>_<max_value>"
-- Set nominal value, range, and error: "<parameter_name>=<nominal_value>_<min_value>_<max_value>_<error_value>"
+- Set only the nominal value: `"<parameter_name>=<nominal_value>"`
+- Set only the range: `"<parameter_name>=<min_value>_<max_value>"`
+- Set both nominal value and range: `"<parameter_name>=<nominal_value>_<min_value>_<max_value>"`
+- Set nominal value, range, and error: `"<parameter_name>=<nominal_value>_<min_value>_<max_value>_<error_value>"`
 
 Note that one can ommit values if you do not want to modify a particular data, i.e.:
 
-- Set only the nominal value and the minimal range: "<parameter_name>=<nominal_value>_<min_value>_"
-- Set only the error value: "<parameter_name>=___<error_value>"
+- Set only the nominal value and the minimal range: `"<parameter_name>=<nominal_value>_<min_value>_"`
+- Set only the error value: `"<parameter_name>=___<error_value>"`
 
 Additional, if you want to change only the state of the variable(s), you may completely ommit the value expression. The state can be controlled via the `mode` argument in `set_parameters` if you are using the API. Or through the use of `--fix` (variables marked as constant) or `--profile` (variables marked as floating) if you are using the CLI.
 
@@ -177,6 +177,6 @@ Some CLI examples:
 
 Some API examples:
 
-- Fixing the values of all NPs starting with the substring "ATLAS_" to 0 and those with substring "CMS_" to 1: `analysis.set_parameters("ATLAS_*=0",CMS_*=1", mode="fix")`
-- Floating the values of all constrained NPs: `analysis.set_parameters("<unconstrained_nuisance_parameter>", mode="float")`
-- Set all POIs' range to be \[-10, 10\] with value 1: `analysis.set_parameters("<poi>=1_-10_10", mode="unchanged")`
+- Fixing the values of all NPs starting with the substring "ATLAS_" to 0 and those with substring "CMS_" to 1: `analysis.set_parameters(
+- Fixing (Floating) the values of all constrained (unconstrained) NPs: `--fix "<constrained_nuisance_parameter>" --profile "<unconstrained_nuisance_parameter>"`
+- Float all POIs and setting their range to be \[-10, 10\] with value 1: `--profile "<poi>=1_-10_10"unconstrained_nuisance_parameter>", mode="float")`

@@ -39,10 +39,12 @@ __all__ = ['cls_limit', 'limit_scan']
               help='Activate binned likelihood for RooRealSumPdf.')
 @click.option('--save_summary/--skip_summary', default=True, show_default=True,
               help='sSave summary information.')
-@click.option('-f', '--fix', 'fix_param', default="", show_default=True,
-              help='Parameters to fix.')
 @click.option('-z', '--profile', 'profile_param', default="", show_default=True,
-              help='Parameters to profile.')
+              help='\b\n Parameters to profile. Multiple parameters are separated by commas. '
+                   '\b\n Wildcard is supported. More details are given in the documentation.')
+@click.option('-f', '--fix', 'fix_param', default="", show_default=True,
+              help='\b\n Parameters to fix. Multiple parameters are separated by commas. '
+                   '\b\n Wildcard is supported. More details are given in the documentation.')
 @click.option('-w', '--workspace', 'ws_name', default=None, show_default=True,
               help='Name of workspace. Auto-detect by default.')
 @click.option('-m', '--model_config', 'mc_name', default=None, show_default=True,
@@ -160,10 +162,12 @@ def cls_limit(**kwargs):
               help='Save log file.')
 @click.option('--save_summary/--skip_summary', default=True, show_default=True,
               help='Save summary information.')
-@click.option('-f', '--fix', 'fix_param', default="", show_default=True,
-              help='Parameters to fix.')
 @click.option('-z', '--profile', 'profile_param', default="", show_default=True,
-              help='Parameters to profile.')
+              help='\b\n Parameters to profile. Multiple parameters are separated by commas. '
+                   '\b\n Wildcard is supported. More details are given in the documentation.')
+@click.option('-f', '--fix', 'fix_param', default="", show_default=True,
+              help='\b\n Parameters to fix. Multiple parameters are separated by commas. '
+                   '\b\n Wildcard is supported. More details are given in the documentation.')
 @click.option('-w', '--workspace', 'ws_name', default=None, show_default=True,
               help='Name of workspace. Auto-detect by default.')
 @click.option('-m', '--model_config', 'mc_name', default=None, show_default=True,

@@ -177,6 +177,6 @@ Some CLI examples:
 
 Some API examples:
 
-- Fixing the values of all NPs starting with the substring "ATLAS_" to 0 and those with substring "CMS_" to 1: `analysis.set_parameters(
-- Fixing (Floating) the values of all constrained (unconstrained) NPs: `--fix "<constrained_nuisance_parameter>" --profile "<unconstrained_nuisance_parameter>"`
-- Float all POIs and setting their range to be \[-10, 10\] with value 1: `--profile "<poi>=1_-10_10"unconstrained_nuisance_parameter>", mode="float")`
+- Fixing the values of all NPs starting with the substring "ATLAS_" to 0 and those with substring "CMS_" to 1: `analysis.set_parameters("ATLAS_*=0,CMS_*=1", mode="fix")`
+- Floating all constrained NPs: `analysis.set_parameters("<constrained_nuisance_parameters>", mode="float")`
+- Set all POIs' range to be \[-10, 10\] with value 1: `analysis.set_parameters("<poi>=1_-10_10", mode="unchanged")`

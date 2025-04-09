@@ -33,9 +33,11 @@ __all__ = ['likelihood_fit', 'likelihood_scan']
 @click.option('-s', '--snapshot', 'snapshot_name', default=None, show_default=True,
               help='Name of initial snapshot.')
 @click.option('-z', '--profile', 'profile_param', default="", show_default=True,
-              help='Parameters to profile.')
+              help='\b\n Parameters to profile. Multiple parameters are separated by commas. '
+                   '\b\n Wildcard is supported. More details are given in the documentation.')
 @click.option('-f', '--fix', 'fix_param', default="", show_default=True,
-              help='Parameters to fix.')
+              help='\b\n Parameters to fix. Multiple parameters are separated by commas. '
+                   '\b\n Wildcard is supported. More details are given in the documentation.')
 @click.option('-r', '--range', 'fit_range', default=None, show_default=True,
               help='\b\n Name of fit range. To define a new range on the fly, use the syntax '
                    '\b\n single range: <range_name>=<min>_<max>'
@@ -225,9 +227,11 @@ def likelihood_fit(**kwargs):
 @click.option('--uncond_snapshot', default=None, show_default=True,
               help='Name of snapshot with unconditional fit result.')
 @click.option('-z', '--profile', 'profile_param', default="", show_default=True,
-              help='Parameters to profile.')
+              help='\b\n Parameters to profile. Multiple parameters are separated by commas. '
+                   '\b\n Wildcard is supported. More details are given in the documentation.')
 @click.option('-f', '--fix', 'fix_param', default="", show_default=True,
-              help='Parameters to fix.')
+              help='\b\n Parameters to fix. Multiple parameters are separated by commas. '
+                   '\b\n Wildcard is supported. More details are given in the documentation.')
 @click.option('--constrain/--no-constrain', 'constrain_nuis', default=True, show_default=True,
               help='Use constrained NLL (i.e. include systematics).')
 @click.option('--allow-nan/--not-allow-nan', default=True, show_default=True,
@@ -342,9 +346,11 @@ def likelihood_scan(**kwargs):
 @click.option('-s', '--snapshot', 'snapshot_name', default=None, show_default=True,
               help='Name of initial snapshot.')
 @click.option('-z', '--profile', 'profile_param', default="", show_default=True,
-              help='Parameters to profile.')
+              help='\b\n Parameters to profile. Multiple parameters are separated by commas. '
+                   '\b\n Wildcard is supported. More details are given in the documentation.')
 @click.option('-f', '--fix', 'fix_param', default="", show_default=True,
-              help='Parameters to fix.')
+              help='\b\n Parameters to fix. Multiple parameters are separated by commas. '
+                   '\b\n Wildcard is supported. More details are given in the documentation.')
 @click.option('-t', '--minimizer_type', default="Minuit2", show_default=True,
               help='Minimizer type.')
 @click.option('-a', '--minimizer_algo', default="Migrad", show_default=True,

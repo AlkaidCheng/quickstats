@@ -448,6 +448,9 @@ class AsymptoticCLs(AnalysisObject):
         self.load_conditional_snapshot(n_times_sigma, target=WSArgument.GLOBAL_OBSERVABLE)
         self.load_conditional_snapshot(n_times_sigma, target=WSArgument.NUISANCE_PARAMETER)
         self.set_poi_value(n_times_sigma)
+        if self.minimizer.has_discrete_nuisance() and self.minimizer.config['do_discrete_iteration']:
+            self.stdout.info(f"Re-minimizing Asimov-{n} nll as there is discrete nuisance")
+            self.minimizer.minimize(asimov_n_nll)
         nll_value = asimov_n_nll.getVal()
         self.save_nll_snapshot(asimov_n_nll, n_times_sigma)
         if (n < 0) and (self.do_tilde):

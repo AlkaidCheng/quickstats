@@ -138,6 +138,8 @@ REGISTRY['default'] = {
     'vline': {
     },
     'line_collection': {
+    },
+    'ellipse': {
     }
 }
 

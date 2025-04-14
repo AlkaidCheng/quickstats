@@ -1,5 +1,7 @@
 from typing import Optional, Union, Any, Dict, Tuple, Callable
 
+from matplotlib.patches import Ellipse as Ellipse_mpl
+
 from quickstats.core import mappings as mp
 from quickstats.core.decorators import dataclass_ex
 from quickstats.core.typing import ArrayLike
@@ -134,6 +136,30 @@ class FillBetween(SingleArtist):
             self.y2,
             **styles
         )
+        return handle
+
+@dataclass_ex(kw_only=True)
+class Ellipse(SingleArtist):
+    
+    xy: Tuple[float, float]
+    width: float
+    height: float
+    angle: float
+
+    def draw(
+        self,
+        ax,
+        base_styles_map: Optional[StylesMapType] = None
+    ):
+        styles = self.resolve_styles(base_styles_map, keys='ellipse')
+        handle = Ellipse_mpl(
+            xy=self.xy,
+            width=self.width,
+            height=self.height,
+            angle=self.angle,
+            **styles
+        )
+        ax.add_patch(handle)
         return handle
 
 @dataclass_ex(kw_only=True)

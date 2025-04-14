@@ -34,14 +34,15 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         'bestfit': {
             'marker': '*',
             'linewidth': 0,
-            'markersize': 15
+            'markersize': 20,
+            'markeredgecolor': 'black'
         },
         'point': {
             'linewidth': 0,
             'marker': '*',
             'markersize': 20,
             'color': '#E9F1DF',
-            'markeredgecolor': 'black'            
+            'markeredgecolor': 'black'
         },
         'contourf': {
             'extend': 'min'
@@ -77,7 +78,8 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         },
         'remove_nan_points_within_distance': None,
         'shade_nan_points': False,
-        'alphashape_alpha': 0.1
+        'alphashape_alpha': 0.1,
+        'distinct_colors': False
     }
 
     def __init__(
@@ -128,7 +130,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         ]:
             if domain in self.color_map:
                 color = self.color_map[domain]
-                if color not in used_colors:
+                if (color not in used_colors) or (not self.config['distinct_colors']):
                     return color, color_index
                     
         if color_index >= len(default_colors):
@@ -147,7 +149,6 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             contour_levels = None
             
         target_styles = super().resolve_target_styles(contour_levels=contour_levels, **kwargs)
-        
         default_colors = self.get_colors()
         color_index = 0
         
@@ -328,6 +329,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
     ) -> None:
         """Draw best fit point (minimum likelihood)."""
         styles = mp.concat((self.styles.get('bestfit'), styles), copy=True)
+        styles.setdefault('color', self.get_target_color('bestfit', domain))
         bestfit_x, bestfit_y, bestfit_z = self.get_bestfit(x, y, z)
         
         bestfit_label_fmt = self.get_target_label('bestfit', domain)
@@ -564,13 +566,8 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
         self.finalize(ax)
-        
-        if legend_order is not None:
-            self.legend_order = legend_order
-        else:
-            self.legend_order = self.get_labelled_legend_domains()
             
         if self.config['draw_legend']:
-            self.draw_legend(ax)
+            self.draw_legend(ax, targets=legend_order)
             
         return ax

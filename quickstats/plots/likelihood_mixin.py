@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Optional, Dict, Union, Tuple
 
-from quickstats.maths.numerics import str_encode_value
+from quickstats.maths.numerics import str_encode_value, is_integer
 from quickstats.maths.statistics import sigma_to_chi2, confidence_level_to_chi2
 from .abstract_plot import AbstractPlot
 
@@ -42,7 +42,10 @@ class LikelihoodMixin(AbstractPlot):
     def get_level_key(self, level: Union[int, float], use_sigma: bool = False) -> str:
         """Get dictionary key for confidence/sigma level."""
         key = 'sigma_level' if use_sigma else 'confidence_level'
-        level_str = str_encode_value(level)
+        if is_integer(level):
+            level_str = str(int(level))
+        else:
+            level_str = str_encode_value(level)
         return self.config.get('level_key', {}).get(key, '').format(level_str=level_str)
 
     def get_level_specs(

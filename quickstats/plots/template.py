@@ -17,7 +17,7 @@ import matplotlib.colors as mcolors
 from matplotlib.axes import Axes 
 from matplotlib.axis import Axis
 from matplotlib.artist import Artist
-from matplotlib.patches import Patch, Rectangle, Polygon
+from matplotlib.patches import Patch, Rectangle, Polygon, Ellipse
 from matplotlib.lines import Line2D
 from matplotlib.container import (
     Container,
@@ -1359,7 +1359,6 @@ def remake_handles(
                     **line_styles
                 )
             new_subhandles.append(subhandle)
-            
             if fill_border and isinstance(subhandle, (PolyCollection, BarContainer)):
                 border_style = border_styles or {}
                 border_handle = Rectangle(
@@ -1618,3 +1617,33 @@ def contour_to_shapes(
         shape = alphashape(path.vertices, alpha)
         shapes.append(shape)
     return shapes
+
+def ellipse_to_shape(
+    ellipse_patch: "Ellipse",
+    num_points: int = 1000
+):
+    from quickstats.core.modules import require_module
+    require_module("shapely")
+    from shapely.geometry import Polygon
+    
+    t = np.linspace(0, 2 * np.pi, num_points)
+    
+    # Ellipse parameters
+    width, height = ellipse_patch.width, ellipse_patch.height
+    angle_rad = np.deg2rad(ellipse_patch.angle)
+    cx, cy = ellipse_patch.center
+    
+    # Parametric equation of ellipse before rotation
+    x = (width / 2) * np.cos(t)
+    y = (height / 2) * np.sin(t)
+    
+    # Rotation matrix
+    R = np.array([
+        [np.cos(angle_rad), -np.sin(angle_rad)],
+        [np.sin(angle_rad),  np.cos(angle_rad)]
+    ])
+    
+    # Apply rotation and translation
+    points = np.column_stack((x, y)) @ R.T + np.array([cx, cy])
+
+    return Polygon(points)

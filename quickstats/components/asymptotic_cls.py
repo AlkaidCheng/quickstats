@@ -169,17 +169,20 @@ class AsymptoticCLs(AnalysisObject):
             raise ValueError(f'unknown conditional snapshot target "{target}"')
         return name
 
-    def get_nll_val(self, nll:"ROOT.RooNLLVar"):
+    def get_nll_val(self, nll:"ROOT.RooNLLVar", load_snapshot:bool=True):
         snapshot_name = self.nll_maps[nll].get('snapshot', None)
-        if snapshot_name:
+        if snapshot_name and load_snapshot:
             self.load_snapshot(snapshot_name)
-        else:
+        elif load_snapshot:
             raise RuntimeError(f'Failed to load snapshot for nll "{nll.GetName()}"')
+        else:
+            pass
         self.last_fit_status = self.minimizer.minimize(nll)
         self.global_status   += self.last_fit_status
         self.minimizer_calls += 1
         nll_val = nll.getVal()
-        self.load_snapshot(self.nom_glob_name)
+        if load_snapshot:
+            self.load_snapshot(self.nom_glob_name)
         return nll_val
     
     def create_nll(self, dataset:"ROOT.RooDataSet"):
@@ -448,11 +451,8 @@ class AsymptoticCLs(AnalysisObject):
         self.load_conditional_snapshot(n_times_sigma, target=WSArgument.GLOBAL_OBSERVABLE)
         self.load_conditional_snapshot(n_times_sigma, target=WSArgument.NUISANCE_PARAMETER)
         self.set_poi_value(n_times_sigma)
-        if self.minimizer.has_discrete_nuisance() and self.minimizer.config['do_discrete_iteration']:
-            self.stdout.info(f"Re-minimizing Asimov-{n} nll as there is discrete nuisance")
-            self.minimizer.minimize(asimov_n_nll)
-        nll_value = asimov_n_nll.getVal()
         self.save_nll_snapshot(asimov_n_nll, n_times_sigma)
+        nll_value = self.get_nll_val(asimov_n_nll, load_snapshot=False)
         if (n < 0) and (self.do_tilde):
             self.set_poi_value(0)
             self.poi.setConstant(1)
@@ -499,10 +499,7 @@ class AsymptoticCLs(AnalysisObject):
         self.save_nll_snapshot(asimov_0_nll, self.mu_exp)
         self.load_conditional_snapshot(self.mu_exp, target=WSArgument.GLOBAL_OBSERVABLE)
         self.load_conditional_snapshot(self.mu_exp, target=WSArgument.NUISANCE_PARAMETER)
-        if self.minimizer.has_discrete_nuisance() and self.minimizer.config['do_discrete_iteration']:
-            self.stdout.info("Re-minimizing Asimov nll as there is discrete nuisance")
-            self.minimizer.minimize(asimov_0_nll)
-        nll_value = asimov_0_nll.getVal()
+        nll_value = self.get_nll_val(asimov_0_nll, load_snapshot=False)
         self.fill_mappings(asimov_0_nll, asimov_data_0, self.mu_exp, nll_value)
         
         self.LimitTool.setTargetCLs(1 - self.CL)

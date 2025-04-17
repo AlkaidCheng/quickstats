@@ -54,6 +54,7 @@ class ExtendedMinimizer(AbstractObject):
         'prefit_hesse': 0,
         'postfit_hesse': 0,
         'minuit2_storage_level': 0,
+        'do_prefit': 0,
         # cms dedicated configs
         'set_zero_point': 1, # change the reference point of the NLL to be zero during minimization
         # discrete nuisance configs
@@ -617,6 +618,15 @@ class ExtendedMinimizer(AbstractObject):
             self.min_nll = self.get_nll_val()
         else:
             self.discrete_nuisance.freeze_discrete_params(True)
+
+            if self.config['do_prefit']:
+                self.stdout.info('ExtendedMinimizer::minimize("{}") prefit minimization'.format(self.name))
+                # prefit minimization
+                self.minimizer.setStrategy(0)
+                self.minimizer.setEps(self.config['eps']*10)
+                status = self.single_minimize(self.config['minimizer_type'], self.config['minimizer_algo'])
+                self.minimizer.setStrategy(self.config['strategy'])
+                self.minimizer.setEps(self.config['eps'])
 
             # actual minimization done here
             if (self.has_discrete_nuisance() and self.config['do_discrete_iteration']):

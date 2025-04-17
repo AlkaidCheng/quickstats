@@ -681,12 +681,15 @@ class ExtendedMinimizer(AbstractObject):
         self.status = status
         return status
 
-    def robust_minimize(self, cascade:bool=True):
+    def robust_minimize(self, cascade:bool=True, fit_from_initial:bool=True):
         self.stdout.debug('Begin robust minimization.')
         strategy = self.config['strategy']
         retry    = self.config['retry']
         minimizer_type = self.config['minimizer_type']
         minimizer_algo = self.config['minimizer_algo']
+        if fit_from_initial:
+            variables = self.pdf.getVariables()
+            snapshot = variables.snapshot()
 
         status = self.single_minimize(minimizer_type, minimizer_algo)
         # repeat if fit failed or poi(s) at boundary
@@ -700,6 +703,8 @@ class ExtendedMinimizer(AbstractObject):
             self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}. '
                               f'Retrying with strategy {strategy}')
             self.minimizer.setStrategy(strategy)
+            if fit_from_initial:
+                variables.__assign__(snapshot)
             status = self.single_minimize(minimizer_type, minimizer_algo)
             expanded_pois = self.expand_poi_bounds()
         

@@ -92,6 +92,7 @@ class ExtendedMinimizer(AbstractObject):
         "ADDNLL_ROOREALSUM_CHEAPPROD": 1,
         "REMOVE_CONSTANT_ZERO_POINT": 1,
         "SILENT_CACHENLL": 1,
+        "FAST_VERTICAL_MORPH": 1,
     }    
     
     @property

@@ -170,13 +170,12 @@ class AsymptoticCLs(AnalysisObject):
         return name
 
     def get_nll_val(self, nll:"ROOT.RooNLLVar", load_snapshot:bool=True):
-        snapshot_name = self.nll_maps[nll].get('snapshot', None)
-        if snapshot_name and load_snapshot:
-            self.load_snapshot(snapshot_name)
-        elif load_snapshot:
-            raise RuntimeError(f'Failed to load snapshot for nll "{nll.GetName()}"')
-        else:
-            pass
+        if load_snapshot:
+            snapshot_name = self.nll_maps[nll].get('snapshot', None)
+            if snapshot_name:
+                self.load_snapshot(snapshot_name)
+            elif load_snapshot:
+                raise RuntimeError(f'Failed to load snapshot for nll "{nll.GetName()}"')
         self.last_fit_status = self.minimizer.minimize(nll)
         self.global_status   += self.last_fit_status
         self.minimizer_calls += 1

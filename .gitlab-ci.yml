@@ -1,5 +1,5 @@
 # Taken from https://hub.docker.com/r/rootproject/root
-image: rootproject/root:6.26.10-conda
+image: rootproject/root:6.30.02-conda
 
 stages:
   - run

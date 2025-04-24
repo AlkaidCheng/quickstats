@@ -55,6 +55,7 @@ class ExtendedMinimizer(AbstractObject):
         'postfit_hesse': 0,
         'minuit2_storage_level': 0,
         'do_prefit': 0,
+        'retry_diff_eps': 0,
         # cms dedicated configs
         'set_zero_point': 1, # change the reference point of the NLL to be zero during minimization
         # discrete nuisance configs
@@ -624,8 +625,8 @@ class ExtendedMinimizer(AbstractObject):
                 self.stdout.info('ExtendedMinimizer::minimize("{}") prefit minimization'.format(self.name))
                 # prefit minimization
                 self.minimizer.setStrategy(0)
-                self.minimizer.setEps(self.config['eps']*10)
-                self.robust_minimize(cascade=cascade)
+                self.minimizer.setEps(self.config['eps']*100)
+                self.robust_minimize(cascade=cascade, is_prefit=True)
                 self.minimizer.setStrategy(self.config['strategy'])
                 self.minimizer.setEps(self.config['eps'])
 
@@ -681,37 +682,54 @@ class ExtendedMinimizer(AbstractObject):
         self.status = status
         return status
 
-    def robust_minimize(self, cascade:bool=True, fit_from_initial:bool=True):
+    def robust_minimize(self, cascade:bool=True, is_prefit:bool=False):
         self.stdout.debug('Begin robust minimization.')
-        strategy = self.config['strategy']
         retry    = self.config['retry']
         minimizer_type = self.config['minimizer_type']
         minimizer_algo = self.config['minimizer_algo']
-        if fit_from_initial:
-            variables = self.pdf.getVariables()
-            snapshot = variables.snapshot()
-
+        
+        def require_cascade(fit_status:int):
+            return cascade and (fit_status not in [0, 1])
         status = self.single_minimize(minimizer_type, minimizer_algo)
         # repeat if fit failed or poi(s) at boundary
         expanded_pois = self.expand_poi_bounds()
-        def require_cascade(fit_status:int):
-            return cascade and (fit_status not in [0, 1])
-        while ((require_cascade(status) or expanded_pois) and (retry > 0)):
-            if (not expanded_pois) and (strategy < 2):
-                strategy += 1
-            retry -= 1
-            self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}. '
-                              f'Retrying with strategy {strategy}')
-            self.minimizer.setStrategy(strategy)
-            if fit_from_initial:
-                variables.__assign__(snapshot)
-            status = self.single_minimize(minimizer_type, minimizer_algo)
-            expanded_pois = self.expand_poi_bounds()
+
+        if self.config['retry_diff_eps']:
+            eps_init = self.config['eps'] * 100 if is_prefit else self.config['eps']
+            eps = eps_init
+
+            while ((require_cascade(status) or expanded_pois) and (retry > 0)):
+                if (not expanded_pois):
+                    eps *= 10
+                retry -= 1
+                self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}. '
+                                f'Retrying with eps {eps}')
+                self.minimizer.setEps(eps)
+                status = self.single_minimize(minimizer_type, minimizer_algo)
+                expanded_pois = self.expand_poi_bounds()
+            
+            if status not in [0, 1]:
+                self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}')
+            
+            self.minimizer.setEps(eps_init)
         
-        if status not in [0, 1]:
-            self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}')
-        
-        self.minimizer.setStrategy(self.config['strategy'])
+        else:
+            strategy = self.config['strategy']
+
+            while ((require_cascade(status) or expanded_pois) and (retry > 0)):
+                if (not expanded_pois) and (strategy < 2):
+                    strategy += 1
+                retry -= 1
+                self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}. '
+                                f'Retrying with strategy {strategy}')
+                self.minimizer.setStrategy(strategy)
+                status = self.single_minimize(minimizer_type, minimizer_algo)
+                expanded_pois = self.expand_poi_bounds()
+            
+            if status not in [0, 1]:
+                self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}')
+            
+            self.minimizer.setStrategy(self.config['strategy'])
         
         return status
 

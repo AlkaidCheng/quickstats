@@ -125,10 +125,11 @@ class DataModelling(ROOTObject):
         'binned': False,
         'minos': False,
         'hesse': True,
-        'sumw2': False,
+        'sumw2': True,
         'asymptotic': False,
         'strategy': 1,
-        'range_expand_rate': 1
+        'range_expand_rate': 1,
+        'use_asym_error': False
     }
 
     _DEFAULT_EVAL_OPTION_ = {
@@ -423,6 +424,7 @@ class DataModelling(ROOTObject):
             fit_kwargs['fit_range'] = ','.join(self.fit_range.names)
             fit_kwargs['eval_bin_range'] = self.eval_options.get('bin_range', None)
             fit_kwargs['eval_nbins'] = self.eval_options.get('nbins', None)
+            fit_kwargs['use_asym_error'] = self.fit_options.get('use_asym_error', True)
             fit_result = fit_tool.mle_fit(**fit_kwargs)
         if fit_result is not None:
             self.parameters.copy_data(fit_result.parameters)

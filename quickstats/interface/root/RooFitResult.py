@@ -8,11 +8,14 @@ from quickstats.maths.numerics import square_matrix_to_dataframe
 from quickstats.maths.interpolation import piecewise_interpolate
 from quickstats.interface.root import TMatrixSym
 
-def convert_parameters(source: "ROOT.RooArgList", name: str = "parameters") -> RealVariableSet:
+def convert_parameters(source: "ROOT.RooArgList", name: str = "parameters", use_asym_error: bool = True) -> RealVariableSet:
     components = []
     for parameter in source:
         param_range = (parameter.getMin(), parameter.getMax())
-        errors = (parameter.getErrorLo(), parameter.getErrorHi())
+        if use_asym_error:
+            errors = (parameter.getErrorLo(), parameter.getErrorHi())
+        else:
+            errors = (parameter.getError(), parameter.getError())
         component = RealVariable(
             name=parameter.GetName(),
             value=parameter.getVal(),
@@ -31,14 +34,15 @@ class RooFitResult(AbstractObject):
     def __init__(
         self,
         source: Union["ROOT.RooFitResult", Dict[str, Any]],
+        use_asym_error: bool = True,
         verbosity: Optional[Union[int, str]] = "INFO",
     ):
         super().__init__(verbosity=verbosity)
         self._time = None
         self._stats = None
-        self.parse(source)
+        self.parse(source, use_asym_error=use_asym_error)
 
-    def parse(self, source: Union["ROOT.RooFitResult", Dict[str, Any]]):
+    def parse(self, source: Union["ROOT.RooFitResult", Dict[str, Any]], use_asym_error: bool = True):
         """
         Parse source data into the RooFitResult instance.
 
@@ -46,13 +50,16 @@ class RooFitResult(AbstractObject):
         ----------
         source : Union["ROOT.RooFitResult", Dict[str, Any]]
             Source data to parse. Can be a ROOT.RooFitResult object or a dictionary.
+        use_asym_error: bool, default = True
+            Whether to use asymmetric error for the parameters. Only applicable
+            when `source` is an instance of RooFitResult.
         """
         if isinstance(source, dict):
             self._parse_dict(source)
         else:
             ROOT = cached_import("ROOT")
             if isinstance(source, ROOT.RooFitResult):
-                self._parse_root(source)
+                self._parse_root(source, use_asym_error=use_asym_error)
             else:
                 raise TypeError("`source` must be a dictionary or an instance of ROOT.RooFitResult")
 
@@ -89,7 +96,7 @@ class RooFitResult(AbstractObject):
         self._time = source.get("time", None)
         self._stats = source.get("stats", None)
 
-    def _parse_root(self, source: "ROOT.RooFitResult"):
+    def _parse_root(self, source: "ROOT.RooFitResult", use_asym_error: bool = True):
         """
         Parse ROOT.RooFitResult object into the RooFitResult instance.
 
@@ -104,9 +111,9 @@ class RooFitResult(AbstractObject):
         self._cov_qual = source.covQual()
         self._correlation_matrix = TMatrixSym.to_numpy(source.correlationMatrix())
         self._covariance_matrix = TMatrixSym.to_numpy(source.covarianceMatrix())
-        self._postfit_parameters = convert_parameters(source.floatParsFinal(), name="float_final")
-        self._prefit_parameters = convert_parameters(source.floatParsInit(), name="float_init")
-        self._constant_parameters = convert_parameters(source.constPars(), name="constant")
+        self._postfit_parameters = convert_parameters(source.floatParsFinal(), name="float_final", use_asym_error=use_asym_error)
+        self._prefit_parameters = convert_parameters(source.floatParsInit(), name="float_init", use_asym_error=use_asym_error)
+        self._constant_parameters = convert_parameters(source.constPars(), name="constant", use_asym_error=use_asym_error)
 
     @property
     def status(self) -> int:

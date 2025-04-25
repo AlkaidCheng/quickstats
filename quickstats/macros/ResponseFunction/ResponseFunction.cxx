@@ -37,16 +37,13 @@ END_HTML
 
 ClassImp(ResponseFunction)
 
-//_____________________________________________________________________________
 ResponseFunction::ResponseFunction()
 {
-  // Default constructor
   _interpBoundary = 1.;
   _logInit = kFALSE;
   TRACE_CREATE
 }
 
-//_____________________________________________________________________________
 ResponseFunction::ResponseFunction(const char *name, const char *title,
                                    const RooArgList &paramList,
                                    std::vector<double> nominal, const RooArgList &lowList, const RooArgList &highList, std::vector<int> code)
@@ -58,49 +55,76 @@ ResponseFunction::ResponseFunction(const char *name, const char *title,
       _interpCode(code),
       _interpBoundary(1.)
 {
-
   _logInit = kFALSE;
 
+#if ROOT_VERSION_CODE < ROOT_VERSION(6,30,00)
   std::unique_ptr<TIterator> paramIter(paramList.createIterator());
   RooAbsArg *param;
-  while ((param = (RooAbsArg *)paramIter->Next()))
-  {
-    if (!dynamic_cast<RooAbsReal *>(param))
-    {
+  while ((param = (RooAbsArg *)paramIter->Next())) {
+    if (!dynamic_cast<RooAbsReal *>(param)) {
       coutE(InputArguments) << "ResponseFunction::ctor(" << GetName() << ") ERROR: paramficient " << param->GetName()
                             << " is not of type RooAbsReal" << std::endl;
       assert(0);
     }
     _paramList.add(*param);
   }
+#else
+  for (auto *arg : paramList) {
+    RooAbsReal *param = dynamic_cast<RooAbsReal *>(arg);
+    if (!param) {
+      coutE(InputArguments) << "ResponseFunction::ctor(" << GetName() << ") ERROR: paramficient " << arg->GetName()
+                            << " is not of type RooAbsReal" << std::endl;
+      assert(0);
+    }
+    _paramList.add(*param);
+  }
+#endif
 
-
+#if ROOT_VERSION_CODE < ROOT_VERSION(6,30,00)
   std::unique_ptr<TIterator> lowIter(lowList.createIterator());
   RooAbsArg *low;
-  while ((low = (RooAbsArg *)lowIter->Next()))
-  {
-    if (!dynamic_cast<RooAbsReal *>(low))
-    {
+  while ((low = (RooAbsArg *)lowIter->Next())) {
+    if (!dynamic_cast<RooAbsReal *>(low)) {
       coutE(InputArguments) << "ResponseFunction::ctor(" << GetName() << ") ERROR: paramficient " << low->GetName()
                             << " is not of type RooAbsReal" << std::endl;
       assert(0);
     }
     _lowList.add(*low);
   }
+#else
+  for (auto *arg : lowList) {
+    RooAbsReal *low = dynamic_cast<RooAbsReal *>(arg);
+    if (!low) {
+      coutE(InputArguments) << "ResponseFunction::ctor(" << GetName() << ") ERROR: paramficient " << arg->GetName()
+                            << " is not of type RooAbsReal" << std::endl;
+      assert(0);
+    }
+    _lowList.add(*low);
+  }
+#endif
 
-
+#if ROOT_VERSION_CODE < ROOT_VERSION(6,30,00)
   std::unique_ptr<TIterator> highIter(highList.createIterator());
   RooAbsArg *high;
-  while ((high = (RooAbsArg *)highIter->Next()))
-  {
-    if (!dynamic_cast<RooAbsReal *>(high))
-    {
+  while ((high = (RooAbsArg *)highIter->Next())) {
+    if (!dynamic_cast<RooAbsReal *>(high)) {
       coutE(InputArguments) << "ResponseFunction::ctor(" << GetName() << ") ERROR: paramficient " << high->GetName()
                             << " is not of type RooAbsReal" << std::endl;
       assert(0);
     }
     _highList.add(*high);
   }
+#else
+  for (auto *arg : highList) {
+    RooAbsReal *high = dynamic_cast<RooAbsReal *>(arg);
+    if (!high) {
+      coutE(InputArguments) << "ResponseFunction::ctor(" << GetName() << ") ERROR: paramficient " << arg->GetName()
+                            << " is not of type RooAbsReal" << std::endl;
+      assert(0);
+    }
+    _highList.add(*high);
+  }
+#endif
 
   TRACE_CREATE
 }

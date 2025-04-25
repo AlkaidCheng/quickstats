@@ -117,6 +117,7 @@ class PdfFitTool(AbstractObject):
         max_fit:int=3,
         range_expand_rate:Optional[int]=None,
         print_level:int=-1,
+        use_asym_error: bool = True,
         eval_bin_range:Optional[Union[ArrayLike, str]]=None,
         eval_nbins:Optional[int]=None
     ):
@@ -163,7 +164,7 @@ class PdfFitTool(AbstractObject):
         for i in range(1, max_fit + 1):
             with timer() as t:
                 root_fit_result = self.pdf.fitTo(self.data, *fit_args)
-            fit_result = RooFitResult(root_fit_result)
+            fit_result = RooFitResult(root_fit_result, use_asym_error=use_asym_error)
             fit_results.append(fit_result)
             fit_time += t.interval
             is_success = fit_result.is_fit_success()

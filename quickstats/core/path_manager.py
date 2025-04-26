@@ -388,6 +388,7 @@ class PathManager:
         self,
         dirname: str,
         check_exist: bool = False,
+        basename_only: bool = False,
         partial_format: bool = False,
         **parameters
     ) -> str:
@@ -400,6 +401,8 @@ class PathManager:
             The key in `directories`.
         check_exist : bool
             Whether to check if the resolved directory actually exists.
+        basename_only : bool
+            Whether to return only the directory basename, by default False.            
         partial_format : bool
             Whether to allow partially filled format fields.
         **parameters :
@@ -428,6 +431,7 @@ class PathManager:
         directory_obj = self.directories[dirname]
         resolved_directory = self.get_resolved_path(
             directory_obj,
+            basename_only=basename_only,
             partial_format=partial_format,
             **parameters
         )

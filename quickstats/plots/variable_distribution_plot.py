@@ -657,6 +657,7 @@ class VariableDistributionPlot(HistogramPlot):
         hist_options: Dict[str, Any],
         plot_format: Union[str, PlotFormat] = 'hist',
         error_format: Union[str, ErrorDisplayFormat] = 'shade',
+        show_error: bool = True,
         styles: Optional[Dict[str, Any]] = None,
         masked_styles: Optional[Dict[str, Any]] = None,
         error_styles: Optional[Dict[str, Any]] = None,
@@ -709,7 +710,7 @@ class VariableDistributionPlot(HistogramPlot):
             )
             histogram = Histogram1D.create(
                 x, weights,
-                evaluate_error=evaluate_error,
+                evaluate_error=show_error and evaluate_error,
                 error_mode='auto',
                 **hist_options
             )
@@ -897,6 +898,7 @@ class VariableDistributionPlot(HistogramPlot):
                 ax,
                 target=target,
                 hist_options=hist_options,
+                show_error=show_error,
                 **options,
                 **data_options
             )

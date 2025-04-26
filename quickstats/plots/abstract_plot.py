@@ -42,6 +42,7 @@ from .colors import (
 from .template import (
     single_frame,
     ratio_frame,
+    multirow_frame,
     format_axis_ticks,
     centralize_axis,
     remake_handles,
@@ -77,7 +78,7 @@ class LegendEntry:
     """Data structure for legend entries."""
     handle: Any  # Could be Artist, tuple/list of Artists, Collection, etc.
     label: str
-    axis_index: int
+    axis_index: Optional[int]
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert entry to dictionary format."""
@@ -795,6 +796,15 @@ class AbstractPlot(AbstractObject):
         except Exception as e:
             raise PlottingError(f"Failed to set color cycle: {str(e)}") from e
 
+    def get_axis_index(self, ax: Axes, raise_error: bool = False) -> Optional[int]:
+        if (self.axes is None):
+            return None
+        if (ax not in self.axes):
+            if raise_error:
+                raise ValueError('`ax` is not an axis in the current figure')
+            return None
+        return self.axes.index(ax)
+
     def get_colors(self) -> List[CorlorType]:
         """
         Get the list of colors from the current color cycle.
@@ -876,7 +886,7 @@ class AbstractPlot(AbstractObject):
         self,
         handles: Dict[str, Artist],
         domain: Optional[str] = None,
-        axis_index: int = 0
+        ax: Optional[Axes] = None,
     ) -> None:
         """
         Update legend handles.
@@ -895,6 +905,7 @@ class AbstractPlot(AbstractObject):
         """
         try:
             resolved_handles = {}
+            axis_index = self.get_axis_index(ax)
             for name, handle in handles.items():
                 key = (
                     domain if name is None
@@ -912,7 +923,7 @@ class AbstractPlot(AbstractObject):
         self,
         domains: Optional[DomainType] = None,
         targets: Optional[List[str]] = None,
-        axis_index: int = 0
+        ax: Optional[Axes] = None
     ) -> Tuple[List[Artist], List[str]]:
         """
         Get handles and labels for legend creation.
@@ -944,23 +955,25 @@ class AbstractPlot(AbstractObject):
 
         targets = targets or self.legend_order or self.get_labelled_legend_domains()
 
+        axis_index = None if ax is None else self.get_axis_index(ax, raise_error=True)
         try:
             for name in targets:
                 for domain in domains:
                     key = (
-                        self.legend_data.format(domain, name) 
+                        self.legend_data.format(domain, name)
                         if domain else name
                     )
 
                     entry = self.legend_data.get(key)
-                    
                     if entry is None:
                         continue
                         
                     if entry.label.startswith("_"):
                         continue
 
-                    if entry.axis_index != axis_index:
+                    if ((entry.axis_index is not None) and
+                        (axis_index is not None) and
+                        (entry.axis_index != axis_index)):
                         continue
                         
                     handles.append(entry.handle)
@@ -1051,6 +1064,7 @@ class AbstractPlot(AbstractObject):
             The created axes
         """
         frametype = FrameType.parse(frametype)
+        styles = mp.concat((self.styles, kwargs.pop('styles')))
         standard_kwargs = {
             "analysis_label_options" : self.analysis_label_options,
             "figure_index" : self.figure_index,
@@ -1058,19 +1072,19 @@ class AbstractPlot(AbstractObject):
         }
         if frametype == FrameType.SINGLE:
             figure, ax = single_frame(
-                styles=self.styles,
+                styles=styles,
                 prop_cycle=get_color_cycle(self.cmap),
                 **standard_kwargs
             )
         elif frametype == FrameType.DOUBLE:
             figure, ax = ratio_frame(
-                styles=self.styles,
+                styles=styles,
                 prop_cycle=get_color_cycle(self.cmap),
                 **standard_kwargs
             )
         elif frametype == FrameType.MULTIROW:
             figure, ax = multirow_frame(
-                main_styles=self.styles,
+                main_styles=styles,
                 main_prop_cycle=get_color_cycle(self.cmap),
                 styles_map=self.styles_map,
                 prop_cycle_map=self.color_cycle_map,
@@ -1093,7 +1107,7 @@ class AbstractPlot(AbstractObject):
     ) -> List[Optional[Legend]]:
         if not self.axes:
             return
-        for axis_index, ax in enumerate(self.axes):
+        for ax in self.axes:
             self.draw_legend(
                 ax,
                 handles=handles,
@@ -1101,11 +1115,9 @@ class AbstractPlot(AbstractObject):
                 handler_map=handler_map,
                 domains=domains,
                 targets=targets,
-                axis_index=axis_index,
                 **kwargs
             )
     
-
     def draw_legend(
         self,
         ax: Axes,
@@ -1114,7 +1126,6 @@ class AbstractPlot(AbstractObject):
         handler_map: Optional[Dict[Any, Any]] = None,
         domains: Optional[DomainType] = None,
         targets: Optional[List[str]] = None,
-        axis_index: int = 0,
         **kwargs: Any
     ) -> Optional[Legend]:
         """
@@ -1141,7 +1152,7 @@ class AbstractPlot(AbstractObject):
             The created legend if handles exist
         """
         if handles is None and labels is None:
-            handles, labels = self.get_legend_handles_labels(domains, targets=targets, axis_index=axis_index)
+            handles, labels = self.get_legend_handles_labels(domains, targets=targets, ax=ax)
         if not handles:
             return None
             
@@ -1157,75 +1168,6 @@ class AbstractPlot(AbstractObject):
         )
 
         return ax.legend(handles, labels, **styles)
-
-    def draw_annotations(self, ax: Axes) -> None:
-        """
-        Draw annotations on the plot.
-
-        Parameters
-        ----------
-        ax : Axes
-            The axes to draw on
-        """
-        for annotation in self._annotations:
-            options = mp.concatenate(
-                (self.styles["annotation"], annotation.options),
-                copy=True
-            )
-            ax.annotate(annotation.text, **options)
-
-    def draw_texts(self, ax: Axes) -> None:
-        """
-        Draw texts on the plot.
-
-        Parameters
-        ----------
-        ax : Axes
-            The axes to draw on
-        """
-        for text in self._texts:
-            text.draw(ax)
-
-    def draw_points(self, ax: Axes) -> None:
-        """
-        Draw points on the plot.
-
-        Parameters
-        ----------
-        ax : Axes
-            The axes to draw on
-        """
-        for point in self._points:
-            styles = mp.concat(
-                (self.styles.get("point"), point.styles)
-            )
-            handle = ax.plot(
-                point.x,
-                point.y,
-                label=point.label,
-                **styles,
-            )
-            if point.name is not None:
-                self.update_legend_handles({point.name: handle[0]})
-                self.legend_order.append(point.name)
-
-    def draw_vlines(self, ax: Axes) -> None:
-        for vline in self._vlines:
-            styles = mp.concat(
-                (self.styles.get("line"),
-                 self.styles.get("vline"),
-                 vline.styles)
-            )
-            handle = ax.axvline(
-                vline.x,
-                vline.ymin,
-                vline.ymax,
-                label=vline.label,
-                **styles,
-            )
-            if vline.name is not None:
-                self.update_legend_handles({vline.name: handle})
-                self.legend_order.append(vline.name)
 
     def draw_axis_labels(
         self,
@@ -1494,10 +1436,8 @@ class AbstractPlot(AbstractObject):
         self.reset_metadata()
         self.reset_artists()
 
-    def draw_artists(self, axis_index: int = 0) -> None:
-        if (self.axes is None) or (axis_index >= len(self.axes)):
-            raise ValueError('`axis_index` out of bounds')
-        ax = self.axes[axis_index]
+    def draw_artists(self, ax: Axes) -> None:
+        axis_index = self.get_axis_index(ax, raise_error=True)
         handles = {}
         for name, artist in self._artists.items():
             if self.artist_axis_indices.get(name, 0) != axis_index:
@@ -1505,7 +1445,7 @@ class AbstractPlot(AbstractObject):
             handle = artist.draw(ax, self.styles)
             if not name.startswith('_'):
                 handles[name] = handle
-        self.update_legend_handles(handles, axis_index=axis_index)
+        self.update_legend_handles(handles, ax=ax)
 
     def finalize(self) -> None:
         """
@@ -1518,8 +1458,8 @@ class AbstractPlot(AbstractObject):
         """
         if self.axes is None:
             return
-        for axis_index in range(len(self.axes)):
-            self.draw_artists(axis_index)
+        for ax in self.axes:
+            self.draw_artists(ax)
         
     def stretch_axis(
         self,

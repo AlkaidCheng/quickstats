@@ -149,7 +149,8 @@ class General1DPlot(MultiDataPlot):
         yerrhiattrib: Optional[str] = None,
         draw_stats: bool = True,
         offset_error: bool = False,
-        domain: Optional[str] = None
+        domain: Optional[str] = None,
+        axis_index: int = 0
     ):
         
         x, y, yerr = self.get_target_data(
@@ -206,7 +207,7 @@ class General1DPlot(MultiDataPlot):
                 stat_target = self.legend_data.format(target, f"stat_handle_{i}")
                 handles[stat_target] = stat_handle
 
-        self.update_legend_handles(handles, domain=domain)
+        self.update_legend_handles(handles, domain=domain, ax=ax)
         self.legend_order.extend(handles.keys())
 
     def draw(

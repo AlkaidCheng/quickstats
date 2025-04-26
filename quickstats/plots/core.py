@@ -43,6 +43,19 @@ class PlotFormat(DescriptiveEnum):
         obj.artist = artist
         return obj
 
+class AxisType(DescriptiveEnum):
+    XAXIS = (0, 'x-axis')
+    YAXIS = (1, 'y-axis')
+    ZAXIS = (2, 'z-axis')
+
+class FrameType(DescriptiveEnum):
+    __aliases__ = {
+        'RATIO': 'DOUBLE'
+    }
+    SINGLE = (0, 'single frame')
+    DOUBLE = (1, 'double frame (top-bottom)')
+    MULTIROW = (2, 'multirow frame')
+
 def reload_styles():
     from matplotlib import style
     style.core.USER_LIBRARY_PATHS.append(quickstats.stylesheet_path)

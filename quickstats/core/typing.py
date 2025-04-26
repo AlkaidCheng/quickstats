@@ -1,5 +1,6 @@
 import inspect
 import numbers
+from collections.abc import Mapping
 from typing import Union, final, Any, TypeVar, Tuple, List
 
 import numpy as np
@@ -65,3 +66,36 @@ def is_function(obj: Any) -> bool:
 
 def is_lambda(obj: Any) -> bool:
     return inspect.isfunction(obj) and obj.__name__ == "<lambda>"
+
+def is_indexable_sequence(obj: Any) -> bool:
+    """
+    Return True if `obj` behaves like a sequence (supports iteration, indexing, and len())
+    but is NOT a mapping, string, bytes, set, or generator.
+
+    This will catch things like:
+      - list, tuple
+      - numpy.ndarray
+      - custom sequence types implementing __iter__, __getitem__, and __len__
+
+    And will exclude:
+      - dict or other Mapping
+      - str, bytes
+      - set
+      - generators, iterators without __len__ or __getitem__
+
+    Parameters
+    ----------
+    obj : Any
+        The object to test.
+
+    Returns
+    -------
+    bool
+        True if `obj` is a pure indexable sequence; False otherwise.
+    """
+    return (
+        hasattr(obj, '__iter__')
+        and hasattr(obj, '__getitem__')
+        and hasattr(obj, '__len__')
+        and not isinstance(obj, (str, bytes, Mapping))
+    )

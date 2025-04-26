@@ -55,6 +55,7 @@ class ExtendedMinimizer(AbstractObject):
         'postfit_hesse': 0,
         'minuit2_storage_level': 0,
         'do_prefit': 0,
+        'prefit_eps': 1.0,
         'retry_diff_eps': 0,
         # cms dedicated configs
         'set_zero_point': 1, # change the reference point of the NLL to be zero during minimization
@@ -625,7 +626,7 @@ class ExtendedMinimizer(AbstractObject):
                 self.stdout.info('ExtendedMinimizer::minimize("{}") prefit minimization'.format(self.name))
                 # prefit minimization
                 self.minimizer.setStrategy(0)
-                self.minimizer.setEps(self.config['eps']*100)
+                self.minimizer.setEps(self.config['prefit_eps'])
                 self.robust_minimize(cascade=cascade, is_prefit=True)
                 self.minimizer.setStrategy(self.config['strategy'])
                 self.minimizer.setEps(self.config['eps'])
@@ -695,7 +696,7 @@ class ExtendedMinimizer(AbstractObject):
         expanded_pois = self.expand_poi_bounds()
 
         if self.config['retry_diff_eps']:
-            eps_init = self.config['eps'] * 100 if is_prefit else self.config['eps']
+            eps_init = self.config['prefit_eps'] if is_prefit else self.config['eps']
             eps = eps_init
 
             while ((require_cascade(status) or expanded_pois) and (retry > 0)):

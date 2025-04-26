@@ -1056,9 +1056,10 @@ class HistogramPlot(MultiDataPlot):
         comparison_options = self.resolve_comparison_options(comparison_options, plot_options)
         
         if comparison_options is not None:
-            ax, ax_ratio = self.draw_frame(ratio=True, logx=logx, logy=logy)
+            ax, ax_ratio = self.draw_frame(frametype='ratio', logx=logx, logy=logy)
         else:
-            ax = self.draw_frame(ratio=False, logx=logx, logy=logy)
+            ax = self.draw_frame(frametype='single', logx=logx, logy=logy)
+            ax_ratio = None
 
         hist_options = {
             'normalize': normalize,
@@ -1091,7 +1092,7 @@ class HistogramPlot(MultiDataPlot):
         )
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)        
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
-        self.finalize(ax)
+        self.finalize()
             
         if self.config['draw_legend']:
             if legend_order is None:

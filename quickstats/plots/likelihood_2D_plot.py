@@ -35,12 +35,6 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             'marker': '*',
             'linewidth': 0,
             'markersize': 20,
-            'markeredgecolor': 'black'
-        },
-        'point': {
-            'linewidth': 0,
-            'marker': '*',
-            'markersize': 20,
             'color': '#E9F1DF',
             'markeredgecolor': 'black'
         },
@@ -565,7 +559,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
        
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
-        self.finalize(ax)
+        self.finalize()
             
         if self.config['draw_legend']:
             self.draw_legend(ax, targets=legend_order)

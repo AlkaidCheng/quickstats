@@ -508,7 +508,7 @@ class General2DPlot(MultiDataPlot):
             ymax=ymax
         )
         
-        self.finalize(ax)
+        self.finalize()
         
         if legend_order is not None:
             self.legend_order = legend_order

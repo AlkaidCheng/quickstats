@@ -662,7 +662,6 @@ class VariableDistributionPlot(HistogramPlot):
         error_styles: Optional[Dict[str, Any]] = None,
         variable_scale: Optional[float] = None,
         weight_name: Optional[str] = None,
-        show_error: bool = False,
         selection: Optional[str] = None,
     ) -> None:
         """
@@ -692,8 +691,6 @@ class VariableDistributionPlot(HistogramPlot):
             Factor to scale the variable values, by default None.
         weight_name : str, optional
             Name of the weight column, by default None.
-        show_error : bool, optional
-            Whether to display error bars, by default False.
         selection : str, optional
             Selection query to filter the data, by default None.
         """
@@ -712,7 +709,7 @@ class VariableDistributionPlot(HistogramPlot):
             )
             histogram = Histogram1D.create(
                 x, weights,
-                evaluate_error=show_error,
+                evaluate_error=evaluate_error,
                 error_mode='auto',
                 **hist_options
             )
@@ -863,9 +860,9 @@ class VariableDistributionPlot(HistogramPlot):
             raise RuntimeError('No targets to draw')
 
         if comparison_options is not None:
-            ax, ax_ratio = self.draw_frame(ratio=True, logx=logx, logy=logy)
+            ax, ax_ratio = self.draw_frame(frametype='ratio', logx=logx, logy=logy)
         else:
-            ax = self.draw_frame(ratio=False, logx=logx, logy=logy)
+            ax = self.draw_frame(frametype='single', logx=logx, logy=logy)
 
         if bin_range is None and isinstance(bins, int):
             bin_range = self.deduce_bin_range(
@@ -915,7 +912,7 @@ class VariableDistributionPlot(HistogramPlot):
             divide_bin_width=divide_bin_width
         )
 
-        self.finalize(ax)
+        self.finalize()
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)

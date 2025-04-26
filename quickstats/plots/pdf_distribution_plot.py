@@ -401,9 +401,10 @@ class PdfDistributionPlot(AbstractPlot):
              ypad:Optional[float]=None):
         
         if comparison_options is not None:
-            ax, ax_ratio = self.draw_frame(ratio=True, logx=logx, logy=logy)
+            ax, ax_ratio = self.draw_frame(frametype='ratio', logx=logx, logy=logy)
         else:
-            ax = self.draw_frame(ratio=False, logx=logx, logy=logy)
+            ax = self.draw_frame(frametype='single', logx=logx, logy=logy)
+            ax_ratio = None
         
         if targets is None:
             targets = list(self.collective_data)

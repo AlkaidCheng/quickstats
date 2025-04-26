@@ -53,6 +53,7 @@ class General1DPlot(MultiDataPlot):
         analysis_label_options: Optional[Union[str, Dict[str, Any]]] = None,
         config: Optional[Dict[str, Any]] = None,
         config_map: Optional[Dict[str, Dict[str, Any]]] = None,
+        **kwargs
     ) -> None:
         """
         Initialize General1DPlot.
@@ -84,6 +85,7 @@ class General1DPlot(MultiDataPlot):
             config_map=config_map,
             analysis_label_options=analysis_label_options,
             config=config,
+            **kwargs
         )
 
     def configure_stats(
@@ -285,7 +287,7 @@ class General1DPlot(MultiDataPlot):
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
-        self.finalize(ax)
+        self.finalize()
 
         if title is not None:
             ax.set_title(title, **self.styles['title'])

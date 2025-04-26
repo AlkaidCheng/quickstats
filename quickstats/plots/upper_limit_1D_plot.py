@@ -316,7 +316,7 @@ class UpperLimit1DPlot(AbstractPlot):
         self.update_legend_handles(handles)
 
         self._update_reference_limit_data(n_targets)
-        self.draw_artists(ax)
+        self.finalize()
 
         self.draw_axis_components(
             ax,

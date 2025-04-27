@@ -23,7 +23,9 @@ else:
     )
 
 __all__ = ["Numeric", "Scalar", "Real", "ArrayLike", "NOTSET", "NOTSETTYPE", "T",
-           "Iterable", "Mapping", "MutableMapping", "Generator"]
+           "Iterable", "Mapping", "MutableMapping", "Generator",
+           "is_container", "is_hashable", "is_iterable", "is_class",
+           "is_function", "is_indexable_sequence"]
 
 Numeric = Union[int, float]
 

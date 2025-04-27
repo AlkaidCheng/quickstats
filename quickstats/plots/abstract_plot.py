@@ -51,11 +51,13 @@ from .template import (
     get_axis_limits,
     CUSTOM_HANDLER_MAP,
     TransformType,
+    CustomHandlerTuple,
 )
 from .artists import (
     LazyArtist,
     Point,
     VLine,
+    HLine,
     FillBetween,
     ErrorBand,
     Annotation,
@@ -174,7 +176,8 @@ class AbstractPlot(AbstractObject):
         "ylabellinebreak": 50,
         'draw_legend': True,
         'draw_reference_line': True,
-        'fill_polygon_border': False
+        'fill_polygon_border': False,
+        'clip_legend_patch': True
     }
     STYLES_MAP = {}
     CONFIG_MAP = {}
@@ -732,6 +735,19 @@ class AbstractPlot(AbstractObject):
         artist = VLine(x=x, ymin=ymin, ymax=ymax, label=label, styles=kwargs)
         self.add_artist(artist, name=name or label, axis_index=axis_index)
 
+    def add_hline(
+        self,
+        y: float,
+        xmin:float=0,
+        xmax:float=1,
+        label: Optional[str] = None,
+        name: Optional[str] = None,
+        axis_index: int = 0,
+        **kwargs
+    ) -> None:
+        artist = HLine(y=y, xmin=xmin, xmax=xmax, label=label, styles=kwargs)
+        self.add_artist(artist, name=name or label, axis_index=axis_index)
+
     def add_annotation(
         self, 
         text: str,
@@ -953,7 +969,8 @@ class AbstractPlot(AbstractObject):
         handles: List[Artist] = []
         labels: List[str] = []
 
-        targets = targets or self.legend_order or self.get_labelled_legend_domains()
+        if targets is None:
+            targets = self.legend_order or self.get_labelled_legend_domains()
 
         axis_index = None if ax is None else self.get_axis_index(ax, raise_error=True)
         try:
@@ -1064,7 +1081,7 @@ class AbstractPlot(AbstractObject):
             The created axes
         """
         frametype = FrameType.parse(frametype)
-        styles = mp.concat((self.styles, kwargs.pop('styles')))
+        styles = mp.concat((self.styles, kwargs.pop('styles', None)))
         standard_kwargs = {
             "analysis_label_options" : self.analysis_label_options,
             "figure_index" : self.figure_index,
@@ -1155,7 +1172,11 @@ class AbstractPlot(AbstractObject):
             handles, labels = self.get_legend_handles_labels(domains, targets=targets, ax=ax)
         if not handles:
             return None
-            
+
+        handler_map = handler_map or {}
+        clip_legend_patch = self.config.get('clip_legend_patch', True)
+        if (tuple not in handler_map):
+            handler_map[tuple] = CustomHandlerTuple(clip_to_patch=clip_legend_patch)
         handler_map = mp.concat((CUSTOM_HANDLER_MAP, handler_map))
         styles = mp.concat((self.styles["legend"], kwargs), copy=True)
         styles["handler_map"] = handler_map

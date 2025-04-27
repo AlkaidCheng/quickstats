@@ -816,7 +816,8 @@ def ratio_frame(
     Tuple[Axes, Axes]
         Main plot axes and ratio plot axes
     """
-    logy_lower = logy_lower or logy
+    if logy_lower is None:
+        logy_lower = logy
     logys = (logy, logy_lower)
     ratio_axis_domain = AXES_DOMAIN_FMT.format(index=1)
     if styles_lower is not None:

@@ -451,9 +451,10 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             xticklabels = list(xticklabels)
 
         if comparison_options is not None:
-            ax, ax_ratio = self.draw_frame(ratio=True, logy=logy)
+            ax, ax_ratio = self.draw_frame(frametype='ratio', logy=logy)
         else:
-            ax = self.draw_frame(ratio=False, logy=logy)
+            ax = self.draw_frame(frametype='single', logy=logy)
+            ax_ratio = None
             
         eps = self.config['sigma_width'] / 2
         xmargin = self.config['xmargin']

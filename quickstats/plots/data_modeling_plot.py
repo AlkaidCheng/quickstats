@@ -160,6 +160,7 @@ class DataModelingPlot(HistogramPlot):
                     'masked_styles': masked_styles,
                     'error_styles': error_styles
                 }
+                
         return plot_options
 
     def resolve_comparison_options(

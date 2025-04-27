@@ -28,6 +28,7 @@ from .correlation_plot import CorrelationPlot
 from .sample_purity_plot import SamplePurityPlot
 from .bidirectional_bar_chart import BidirectionalBarChart
 from .two_panel_1D_plot import TwoPanel1DPlot
+from .multi_panel_1D_plot import MultiPanel1DPlot
 from .tomography_plot import TomographyPlot
 from .bumphunt_1D_plot import BumpHunt1DPlot
 from .data_modeling_plot import DataModelingPlot

@@ -10,6 +10,13 @@ REGISTRY['default'] = {
         'dpi': 72,
         'facecolor': "#FFFFFF"
     },
+    # https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.GridSpec.html
+    'gridspec': {
+        'height_ratios': None,
+        'width_ratios': None,
+        'wspace': None,
+        'hspace': 0.05
+    },
     'legend_Line2D': {
         'linewidth': 3
     },
@@ -136,6 +143,8 @@ REGISTRY['default'] = {
     'line': {
     },
     'vline': {
+    },
+    'hline': {
     },
     'line_collection': {
     },

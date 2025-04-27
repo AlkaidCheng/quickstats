@@ -117,9 +117,9 @@ class BumpHunt1DPlot(AbstractPlot):
             ref_hist = ref_hist.normalize()
 
         if show_sig and (sig_hist is not None):
-            ax, ax_ratio = self.draw_frame(ratio=True, logy=logy)
+            ax, ax_ratio = self.draw_frame(frametype='ratio', logy=logy)
         else:
-            ax = self.draw_frame(logy=logy)
+            ax = self.draw_frame(frametype='single', logy=logy)
             ax_ratio = None
 
         handle_map = {}

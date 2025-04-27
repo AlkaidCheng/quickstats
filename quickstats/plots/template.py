@@ -14,6 +14,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.transforms as transforms
 import matplotlib.colors as mcolors
+from matplotlib.figure import Figure
 from matplotlib.axes import Axes 
 from matplotlib.axis import Axis
 from matplotlib.artist import Artist
@@ -50,7 +51,10 @@ from matplotlib.legend_handler import (
 import quickstats
 from quickstats import DescriptiveEnum
 from quickstats.core import mappings as mp
+from quickstats.core.typing import is_indexable_sequence
 from .colors import ColorType, ColormapType
+from .settings import AXES_DOMAIN_FMT
+from .core import AxisType
 from . import template_styles
 
 class TransformType(str, Enum):
@@ -150,7 +154,8 @@ class CustomHandlerLineCollection(HandlerLineCollection):
         
         # Center lines in legend box
         for artist in artists:
-            artist.set_ydata([height / 2.0] * 2)
+            size = len(artist.get_ydata())
+            artist.set_ydata([height / 2.0] * size)
         
         return artists
 
@@ -182,6 +187,10 @@ class CustomHandlerPathCollection(HandlerPathCollection):
 
 class CustomHandlerTuple(HandlerTuple):
 
+    def __init__(self, clip_to_patch: bool = True, **kwargs):
+        super().__init__(**kwargs)
+        self._clip_to_patch = clip_to_patch
+
     def create_artists(
         self,
         legend: Any,
@@ -205,11 +214,15 @@ class CustomHandlerTuple(HandlerTuple):
                 patch_artist = artist
             if isinstance(artist, Line2D):
                 line_artists.append(artist)
-                
-        if patch_artist is not None:
-            clip_path = patch_artist.get_path(), patch_artist.get_transform()
-            for line in line_artists:
-                line.set_clip_path(*clip_path)
+
+        if self._clip_to_patch:
+            if patch_artist is not None:
+                clip_path = patch_artist.get_path(), patch_artist.get_transform()
+                for line in line_artists:
+                    line.set_clip_path(*clip_path)
+                    size = len(line.get_ydata())
+                    line.set_ydata([height / 2.0 - ydescent] * size)
+                    
         return artists
 
 # Constants
@@ -434,6 +447,16 @@ def _format_x_axis(
         "bottom": True,
         "direction": direction,
     }
+
+    x_axis_styles = mp.concat((x_axis_styles,), copy=True)
+    if 'major_length' in x_axis_styles:
+        major_length = x_axis_styles.pop('major_length')
+    if 'minor_length' in x_axis_styles:
+        minor_length = x_axis_styles.pop('minor_length')
+    if 'major_width' in x_axis_styles:
+        major_width = x_axis_styles.pop('major_width')
+    if 'minor_width' in x_axis_styles:
+        minor_width = x_axis_styles.pop('minor_width')
     
     if x_axis_styles:
         x_styles.update(x_axis_styles)
@@ -595,122 +618,121 @@ def _set_axis_locator(axis: Axis, styles: Dict[str, Any]) -> None:
     
     axis.set_major_locator(new_locator)
 
-def ratio_frame(
-    logx: bool = False,
-    logy: bool = False,
-    logy_lower: Optional[bool] = None,
-    styles: Optional[Union[Dict[str, Any], str]] = None,
+def multirow_frame(
+    nrows: int = 1,
+    sharex: bool = True,
+    logxs: Union[bool, List[bool]] = False,
+    logys: Union[bool, List[bool]] = False,
+    main_styles: Optional[Union[Dict[str, Any], str]] = None,
+    main_prop_cycle: Optional[List[str]] = None,
+    styles_map: Optional[Dict[str, Union[Dict[str, Any], str]]] = None,
+    prop_cycle_map: Optional[Dict[str, List[str]]] = None,
     analysis_label_options: Optional[Union[Dict[str, Any], str]] = None,
-    prop_cycle: Optional[List[str]] = None,
-    prop_cycle_lower: Optional[List[str]] = None,
-    figure_index: Optional[int] = None,
-) -> Tuple[Axes, Axes]:
+    figure_index: Optional[int] = None
+) -> Tuple[Figure, Any]:
     """
-    Create a ratio plot frame with shared x-axis.
+    Create a figure with multi-row frame.
     
     Parameters
     ----------
-    logx : bool
-        Use logarithmic x-axis
-    logy : bool
-        Use logarithmic y-axis for main plot
-    logy_lower : Optional[bool]
-        Use logarithmic y-axis for ratio plot
-    styles : Optional[Union[Dict[str, Any], str]]
-        Plot styles
+    nrows: int, default = 1
+        Number of rows (axes) in the figure frame.
+    sharex: bool, default = True
+        Share the x-axis for all rows.
+    logxs : bool or list of bool, default = False
+        Use logarithmic x-axis. Use list type for per-axis control.
+    logy : bool or list of bool, default = False
+        Use logarithmic y-axis.  Use list type for per-axis control.
+    main_styles : Optional[Union[Dict[str, Any], str]]
+        Main plot styles inherited by all frames.
+    main_prop_cycle : Optional[List[str]]
+        Main color cycle inherited by all frames.
+    styles_map : Optional[Dict[str, Union[Dict[str, Any], str]]]
+        Plot styles for individual frames. Axis specified by index in the form "axis_{index}"
+    prop_cycle_map: Optional[Dict[str, List[str]]]
+        Color cycle for individual frames. Axis specified by index in the form "axis_{index}"
     analysis_label_options : Optional[Union[Dict[str, Any], str]]
-        Options for analysis label
-    prop_cycle : Optional[List[str]]
-        Color cycle for main plot
-    prop_cycle_lower : Optional[List[str]]
-        Color cycle for ratio plot
+        Options for drawing analysis label
     figure_index : Optional[int]
         Figure number to use
-        
     Returns
     -------
-    Tuple[Axes, Axes]
-        Main plot axes and ratio plot axes
+    Tuple[Figure, Array[Axes, ...]]
+        Figure and the corresponding axes
     """
-
+    if nrows <= 0:
+        raise ValueError('`nrows` must be a positive integer')
+        
     if figure_index is None:
         plt.clf()
     else:
         plt.figure(figure_index)
     
-    styles = template_styles.parse(styles)
-    
-    gridspec_kw = {
-        "height_ratios": styles["ratio_frame"]["height_ratios"],
-        "hspace": styles["ratio_frame"]["hspace"],
-    }
-    
-    _, (ax_main, ax_ratio) = plt.subplots(
-        nrows=2,
+    main_styles = template_styles.parse(main_styles)
+    styles_map = styles_map or {}
+    prop_cycle_map = prop_cycle_map or {}
+
+    gridspec_kw = main_styles.get('gridspec')
+    figure_styles = main_styles.get('figure', {})
+    figure, axes = plt.subplots(
+        nrows=nrows,
         ncols=1,
         gridspec_kw=gridspec_kw,
-        sharex=True,
-        **styles["figure"]
-    )
-    
-    # Configure scales
-    if logx:
-        ax_main.set_xscale("log")
-        ax_ratio.set_xscale("log")
-    
-    if logy:
-        ax_main.set_yscale("log")
-    
-    if logy_lower is None:
-        logy_lower = logy
-    
-    if logy_lower:
-        ax_ratio.set_yscale("log")
-    
-    # Format axes
-    ax_main_styles = mp.concat(
-        (styles["axis"], {"x_axis_styles": {"labelbottom": False}}),
-        copy=True,
-    )
-    
-    format_axis_ticks(
-        ax_main,
-        x_axis=True,
-        y_axis=True,
-        xtick_styles=styles["xtick"],
-        ytick_styles=styles["ytick"],
-        **ax_main_styles,
+        sharex=sharex,
+        **figure_styles
     )
 
-    format_axis_ticks(
-        ax_ratio,
-        x_axis=True,
-        y_axis=True,
-        xtick_styles=styles["xtick"],
-        ytick_styles=styles["ytick"],
-        **styles["axis"],
-    )
+    if nrows == 1:
+        axes = np.array([axes])
+
+    def set_axes_logscale(
+        axis_type: AxisType,
+        logscales: Union[bool, List[bool]] = None
+    ) -> None:
+        if isinstance(logscales, bool):
+            logscales = [logscales] * nrows
+        logscale_str = 'logxs' if axis_type == AxisType.XAXIS else 'logys'
+        if not is_indexable_sequence(logscales):
+            raise TypeError(f'`{logscale_str}` must be an indexable sequence')
+        func_str = 'set_xscale' if axis_type == AxisType.XAXIS else 'set_yscale'
+        for axis, logscale in zip(axes, logscales):
+            if logscale:
+                getattr(axis, func_str)("log")
     
-    # Add analysis label if requested
+    set_axes_logscale(AxisType.XAXIS, logxs)
+    set_axes_logscale(AxisType.YAXIS, logys)
+
+    for index, axis in enumerate(axes):
+        domain = AXES_DOMAIN_FMT.format(index=index)
+        domain_styles = styles_map.get(domain, {})
+        ax_styles = mp.concat((main_styles.get("axis"), domain_styles.get("axis")), copy=True)
+        xtick_styles = mp.concat((main_styles.get("xtick"), domain_styles.get("xtick")), copy=True)
+        ytick_styles = mp.concat((main_styles.get("ytick"), domain_styles.get("ytick")), copy=True)
+        if (index != nrows - 1) and sharex:
+            ax_styles.setdefault("x_axis_styles", {})
+            ax_styles["x_axis_styles"].setdefault("labelbottom", False)
+        format_axis_ticks(
+            axis,
+            x_axis=True,
+            y_axis=True,
+            xtick_styles=xtick_styles,
+            ytick_styles=ytick_styles,
+            **ax_styles
+        )
+        domain_prop_cycle = prop_cycle_map.get(domain, main_prop_cycle)
+        if domain_prop_cycle is not None:
+            axis.set_prop_cycle(domain_prop_cycle)
+
     if analysis_label_options is not None:
         draw_analysis_label(
-            ax_main,
-            text_options=styles["text"],
-            **analysis_label_options,
+            axes[0],
+            text_options=main_styles.get("text"),
+            **analysis_label_options
         )
-    
-    # Set property cycles
-    if prop_cycle is not None:
-        ax_main.set_prop_cycle(prop_cycle)
-    
-    if prop_cycle_lower is None:
-        prop_cycle_lower = prop_cycle
-    
-    if prop_cycle_lower is not None:
-        ax_ratio.set_prop_cycle(prop_cycle_lower)
-    
-    return ax_main, ax_ratio
 
+    if nrows == 1:
+        return figure, axes[0]
+    return figure, axes
 
 def single_frame(
     logx: bool = False,
@@ -719,7 +741,7 @@ def single_frame(
     analysis_label_options: Optional[Union[Dict[str, Any], str]] = None,
     prop_cycle: Optional[List[str]] = None,
     figure_index: Optional[int] = None,
-) -> Axes:
+) -> Tuple[Figure, Axes]:
     """
     Create a single plot frame with enhanced options.
     
@@ -740,44 +762,89 @@ def single_frame(
         
     Returns
     -------
-    Axes
-        The created plot axes
+    Tuple[Figure, Axes]:
+        The figure and axis created.
     """
 
-    if figure_index is None:
-        plt.clf()
-    else:
-        plt.figure(figure_index)
-    
-    styles = template_styles.parse(styles)
-    _, ax = plt.subplots(nrows=1, ncols=1, **styles["figure"])
-    
-    if logx:
-        ax.set_xscale("log")
-    if logy:
-        ax.set_yscale("log")
-    
-    format_axis_ticks(
-        ax,
-        x_axis=True,
-        y_axis=True,
-        xtick_styles=styles["xtick"],
-        ytick_styles=styles["ytick"],
-        **styles["axis"]
+    return multirow_frame(
+        nrows=1,
+        logxs=logx,
+        logys=logy,
+        main_styles=styles,
+        main_prop_cycle=prop_cycle,
+        analysis_label_options=analysis_label_options,
+        figure_index=figure_index
     )
-    
-    if analysis_label_options is not None:
-        draw_analysis_label(
-            ax,
-            text_options=styles["text"],
-            **analysis_label_options
-        )
-    
-    if prop_cycle is not None:
-        ax.set_prop_cycle(prop_cycle)
-    
-    return ax
 
+def ratio_frame(
+    logx: bool = False,
+    logy: bool = False,
+    logy_lower: Optional[bool] = None,
+    styles: Optional[Union[Dict[str, Any], str]] = None,
+    styles_lower: Optional[Union[Dict[str, Any], str]] = None,
+    analysis_label_options: Optional[Union[Dict[str, Any], str]] = None,
+    prop_cycle: Optional[List[str]] = None,
+    prop_cycle_lower: Optional[List[str]] = None,
+    figure_index: Optional[int] = None,
+) -> Tuple[Axes, Any]:
+    """
+    Create a ratio plot frame with shared x-axis.
+    
+    Parameters
+    ----------
+    logx : bool
+        Use logarithmic x-axis
+    logy : bool
+        Use logarithmic y-axis for main plot
+    logy_lower : Optional[bool]
+        Use logarithmic y-axis for ratio plot
+    styles : Optional[Union[Dict[str, Any], str]]
+        Plot styles
+    styles : Optional[Union[Dict[str, Any], str]]
+        Plot styles for the ratio plot
+    analysis_label_options : Optional[Union[Dict[str, Any], str]]
+        Options for analysis label
+    prop_cycle : Optional[List[str]]
+        Color cycle for main plot
+    prop_cycle_lower : Optional[List[str]]
+        Color cycle for ratio plot
+    figure_index : Optional[int]
+        Figure number to use
+        
+    Returns
+    -------
+    Tuple[Axes, Axes]
+        Main plot axes and ratio plot axes
+    """
+    if logy_lower is None:
+        logy_lower = logy
+    logys = (logy, logy_lower)
+    ratio_axis_domain = AXES_DOMAIN_FMT.format(index=1)
+    if styles_lower is not None:
+        styles_map = {
+            ratio_axis_domain: styles_lower
+        }
+    else:
+        styles_map = None
+    if prop_cycle_lower is not None:
+        prop_cycle_map = {
+            ratio_axis_domain: prop_cycle_lower
+        }
+    else:
+        prop_cycle_map = None
+    styles = mp.concat((styles, {"gridspec": styles.get("ratio_frame", {})}))
+    return multirow_frame(
+        nrows=2,
+        sharex=True,
+        logxs=logx,
+        logys=logys,
+        main_styles=styles,
+        main_prop_cycle=prop_cycle,
+        styles_map=styles_map,
+        prop_cycle_map=prop_cycle_map,
+        analysis_label_options=analysis_label_options,
+        figure_index=figure_index
+    )
 
 @dataclass
 class AnalysisLabelConfig:

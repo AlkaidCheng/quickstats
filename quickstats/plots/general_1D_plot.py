@@ -40,7 +40,7 @@ class General1DPlot(MultiDataPlot):
         'error_format': 'fill',
         'isolate_error_legend': False,
         'inherit_color': True,
-        'error_on_top': True
+        'error_on_top': False
     }
 
     def __init__(
@@ -53,6 +53,7 @@ class General1DPlot(MultiDataPlot):
         analysis_label_options: Optional[Union[str, Dict[str, Any]]] = None,
         config: Optional[Dict[str, Any]] = None,
         config_map: Optional[Dict[str, Dict[str, Any]]] = None,
+        **kwargs
     ) -> None:
         """
         Initialize General1DPlot.
@@ -84,6 +85,7 @@ class General1DPlot(MultiDataPlot):
             config_map=config_map,
             analysis_label_options=analysis_label_options,
             config=config,
+            **kwargs
         )
 
     def configure_stats(
@@ -147,7 +149,8 @@ class General1DPlot(MultiDataPlot):
         yerrhiattrib: Optional[str] = None,
         draw_stats: bool = True,
         offset_error: bool = False,
-        domain: Optional[str] = None
+        domain: Optional[str] = None,
+        axis_index: int = 0
     ):
         
         x, y, yerr = self.get_target_data(
@@ -168,20 +171,27 @@ class General1DPlot(MultiDataPlot):
             error_format = self.get_target_config('error_format', target)
             error_format = ErrorDisplayFormat.parse(error_format)
             error_styles = self.get_target_styles(error_format.artist, target)
+            isolate_error_legend = self.get_target_config('isolate_error_legend', target)
+            error_on_top = self.get_target_config('error_on_top', target)
 
             inherit_color = self.get_target_config('inherit_color', target)
-            if inherit_color:
+            if inherit_color and ('facecolor' not in error_styles) and ('edgecolor' not in error_styles):
                 error_styles.setdefault('color', handles[target].get_color())
-
+            
             error_target = self.label_map.format(target, 'error')
-            error_styles['label'] = self.label_map.get(error_target) or error_target
+            if (not isolate_error_legend) and (not error_on_top):
+                error_styles['label'] = styles['label']
+            else:
+                error_styles['label'] = self.label_map.get(error_target) or error_target
 
             zorder = handles[target].get_zorder()
-            error_on_top = self.get_target_config('error_on_top', target)
-            error_styles['zorder'] = zorder + (0.1 if error_on_top else -0.1)
+            error_styles.setdefault('zorder', zorder + (0.1 if error_on_top else -0.1))
 
             if error_format == ErrorDisplayFormat.ERRORBAR:
-                error_handle = ax.errorbar(x, y, yerr, **error_styles)
+                if offset_error:
+                    error_handle = ax.errorbar(x, y, yerr, **error_styles)
+                else:
+                    error_handle = ax.errorbar(x, y, (y - yerr[0], yerr[1] - y), **error_styles)
             elif error_format == ErrorDisplayFormat.FILL:
                 if offset_error:
                     error_handle = ax.fill_between(x, y - yerr[0], y + yerr[1], **error_styles)
@@ -190,9 +200,12 @@ class General1DPlot(MultiDataPlot):
             else:
                 raise RuntimeError(f'unsupported error format: {error_format.name}')
 
-            isolate_error_legend = self.get_target_config('isolate_error_legend', target)
+            
             if not isolate_error_legend:
-                handles[target] = (handles[target], error_handle)
+                if error_on_top:
+                    handles[target] = (handles[target], error_handle)
+                else:
+                    handles[target] = (error_handle, handles[target])
             else:
                 handles[error_target] = error_handle
 
@@ -204,7 +217,7 @@ class General1DPlot(MultiDataPlot):
                 stat_target = self.legend_data.format(target, f"stat_handle_{i}")
                 handles[stat_target] = stat_handle
 
-        self.update_legend_handles(handles, domain=domain)
+        self.update_legend_handles(handles, domain=domain, ax=ax)
         self.legend_order.extend(handles.keys())
 
     def draw(
@@ -285,7 +298,7 @@ class General1DPlot(MultiDataPlot):
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
-        self.finalize(ax)
+        self.finalize()
 
         if title is not None:
             ax.set_title(title, **self.styles['title'])

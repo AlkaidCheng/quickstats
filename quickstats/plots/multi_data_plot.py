@@ -24,6 +24,7 @@ class MultiDataPlot(AbstractPlot):
         data_map: Union[T, Dict[str, T]],
         color_map: Optional[Dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
+        color_cycle_map: Optional[Dict[str, ColormapType]] = None,
         label_map: Optional[Dict[str, str]] = None,
         styles: Optional[Dict[str, Any]] = None,
         styles_map: Optional[Dict[str, Union[Dict[str, Any], str]]] = None,
@@ -68,6 +69,7 @@ class MultiDataPlot(AbstractPlot):
         super().__init__(
             color_map=color_map,
             color_cycle=color_cycle,
+            color_cycle_map=color_cycle_map,
             label_map=label_map,
             styles=styles,
             styles_map=styles_map,

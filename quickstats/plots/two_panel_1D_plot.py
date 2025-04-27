@@ -59,13 +59,7 @@ class TwoPanel1DPlot(General1DPlot):
             self.cmap_lower = get_cmap(color_cycle_lower)
         else:
             self.cmap_lower = None
-        
-    def get_default_legend_order(self):
-        if not isinstance(self.data_map, dict):
-            return []
-        else:
-            return list(self.data_map)
-        
+
     def draw(
         self,
         xattrib:str,
@@ -108,7 +102,7 @@ class TwoPanel1DPlot(General1DPlot):
             logy=logy_upper,
             logy_lower=logy_lower,
             prop_cycle_lower=prop_cycle_lower,
-            ratio=True
+            frametype='ratio'
         )
 
         for (domain, ax, targets, yattrib,
@@ -124,8 +118,7 @@ class TwoPanel1DPlot(General1DPlot):
                     yattrib=yattrib,
                     yerrloattrib=yerrloattrib,
                     yerrhiattrib=yerrhiattrib,
-                    offset_error=offset_error,
-                    domain=domain
+                    offset_error=offset_error
                 )
 
         self.draw_axis_components(ax_upper, ylabel=ylabel_upper, title=title)
@@ -142,13 +135,11 @@ class TwoPanel1DPlot(General1DPlot):
         if self.config['draw_legend']:
             self.draw_legend(
                 ax_upper,
-                domains='upper',
                 targets=legend_order_upper,
                 **self.styles['legend']
             )
             self.draw_legend(
                 ax_lower,
-                domains='lower',
                 targets=legend_order_lower,
                 **self.styles['legend_lower']
             )

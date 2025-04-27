@@ -154,7 +154,8 @@ class CustomHandlerLineCollection(HandlerLineCollection):
         
         # Center lines in legend box
         for artist in artists:
-            artist.set_ydata([height / 2.0] * 2)
+            size = len(artist.get_ydata())
+            artist.set_ydata([height / 2.0] * size)
         
         return artists
 
@@ -186,6 +187,10 @@ class CustomHandlerPathCollection(HandlerPathCollection):
 
 class CustomHandlerTuple(HandlerTuple):
 
+    def __init__(self, clip_to_patch: bool = True, **kwargs):
+        super().__init__(**kwargs)
+        self._clip_to_patch = clip_to_patch
+
     def create_artists(
         self,
         legend: Any,
@@ -209,11 +214,15 @@ class CustomHandlerTuple(HandlerTuple):
                 patch_artist = artist
             if isinstance(artist, Line2D):
                 line_artists.append(artist)
-                
-        if patch_artist is not None:
-            clip_path = patch_artist.get_path(), patch_artist.get_transform()
-            for line in line_artists:
-                line.set_clip_path(*clip_path)
+
+        if self._clip_to_patch:
+            if patch_artist is not None:
+                clip_path = patch_artist.get_path(), patch_artist.get_transform()
+                for line in line_artists:
+                    line.set_clip_path(*clip_path)
+                    size = len(line.get_ydata())
+                    line.set_ydata([height / 2.0 - ydescent] * size)
+                    
         return artists
 
 # Constants

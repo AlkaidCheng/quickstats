@@ -118,6 +118,27 @@ class VLine(SingleArtist):
         return handle
 
 @dataclass_ex(kw_only=True)
+class HLine(SingleArtist):
+    
+    y: float
+    xmin: float
+    xmax: float
+
+    def draw(
+        self,
+        ax,
+        base_styles_map: Optional[StylesMapType] = None
+    ):
+        styles = self.resolve_styles(base_styles_map, keys=('line', 'hline'))
+        handle = ax.axhline(
+            self.y,
+            self.xmin,
+            self.xmax,
+            **styles
+        )
+        return handle
+
+@dataclass_ex(kw_only=True)
 class FillBetween(SingleArtist):
     
     x: ArrayLike

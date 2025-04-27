@@ -144,6 +144,8 @@ REGISTRY['default'] = {
     },
     'vline': {
     },
+    'hline': {
+    },
     'line_collection': {
     },
     'ellipse': {

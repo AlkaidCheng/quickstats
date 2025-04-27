@@ -447,6 +447,16 @@ def _format_x_axis(
         "bottom": True,
         "direction": direction,
     }
+
+    x_axis_styles = mp.concat((x_axis_styles,), copy=True)
+    if 'major_length' in x_axis_styles:
+        major_length = x_axis_styles.pop('major_length')
+    if 'minor_length' in x_axis_styles:
+        minor_length = x_axis_styles.pop('minor_length')
+    if 'major_width' in x_axis_styles:
+        major_width = x_axis_styles.pop('major_width')
+    if 'minor_width' in x_axis_styles:
+        minor_width = x_axis_styles.pop('minor_width')
     
     if x_axis_styles:
         x_styles.update(x_axis_styles)

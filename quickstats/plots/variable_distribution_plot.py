@@ -8,6 +8,7 @@ import numpy as np
 from matplotlib.axes import Axes
 
 from quickstats.core import mappings as mp
+from quickstats.core.typing import is_indexable_sequence
 from quickstats.utils.common_utils import remove_duplicates
 from quickstats.maths.histograms import HistComparisonMode
 from quickstats.concepts import Histogram1D, StackedHistogram
@@ -130,6 +131,13 @@ class VariableDistributionPlot(HistogramPlot):
         'stacked_object_id': 'stacked_{index}',
     }
 
+    CONFIG_MAP = {
+        'comparison': {
+            'plot_format': 'errorbar',
+            'error_format': 'errorbar'
+        }
+    }
+
     def __init__(
         self,
         data_map: Union[pd.DataFrame, Dict[str, pd.DataFrame]],        
@@ -138,6 +146,7 @@ class VariableDistributionPlot(HistogramPlot):
         color_cycle: Optional[ColormapType] = None,
         label_map: Optional[Dict[str, str]] = None,
         styles: Optional[Union[Dict[str, Any], str]] = None,
+        styles_map: Optional[Dict[str, Union[Dict[str, Any], str]]] = None,
         analysis_label_options: Optional[Dict[str, Any]] = None,
         config: Optional[Dict[str, Any]] = None,
         verbosity: Union[int, str] = 'INFO'
@@ -226,6 +235,7 @@ class VariableDistributionPlot(HistogramPlot):
             color_map=color_map,
             color_cycle=color_cycle,
             styles=styles,
+            styles_map=styles_map,
             label_map=label_map,
             analysis_label_options=analysis_label_options,
             config=config,
@@ -404,6 +414,12 @@ class VariableDistributionPlot(HistogramPlot):
                 else:
                     options[key] = format_map[primary_target]
                     
+            # Only one target, no need to stack
+            if len(components) == 1:
+                target = targets_group[0]
+            else:
+                target = self.config["stacked_object_id"].format(index=index)
+
             styles_map = {t: components[t].pop('styles') for t in targets_group}
             combine_stacked_error = self.config['combine_stacked_error']
             use_sequence_options = len(components) > 1
@@ -411,17 +427,14 @@ class VariableDistributionPlot(HistogramPlot):
                 styles_map, primary_target,
                 use_sequence_options=use_sequence_options
             )
+            styles = mp.concat((styles, self.get_target_styles(options['plot_format'].artist, target, merge=False)))
             error_styles_map = {t: components[t].pop('error_styles') for t in targets_group}
             use_sequence_options &= not combine_stacked_error
             error_styles = _merge_styles(
                 error_styles_map, primary_target,
                 use_sequence_options=use_sequence_options
             )
-            # Only one target, no need to stack
-            if len(components) == 1:
-                target = targets_group[0]
-            else:
-                target = self.config["stacked_object_id"].format(index=index)
+            error_styles = mp.concat((error_styles, self.get_target_styles(options['error_format'].artist, target, merge=False)))
             if combine_stacked_error:
                 error_styles['label'] = self.label_map.get(f'{target}.error', f'{target}.error')
             options.update({
@@ -461,8 +474,8 @@ class VariableDistributionPlot(HistogramPlot):
         if not callable(comparison_options['mode']):
             comparison_options['mode'] = HistComparisonMode.parse(comparison_options['mode'])
             
-        default_plot_format = comparison_options.get('plot_format', self.config['plot_format'])
-        default_error_format = comparison_options.get('error_format', self.config['error_format'])
+        default_plot_format = comparison_options.get('plot_format', self.get_target_config('plot_format', 'comparison'))
+        default_error_format = comparison_options.get('error_format', self.get_target_config('error_format', 'comparison'))
         
         components = comparison_options['components']
         if not isinstance(components, list):
@@ -492,18 +505,19 @@ class VariableDistributionPlot(HistogramPlot):
                 'plot_format': plot_format,
                 'error_format': error_format
             })
+            if component['plot_format'] != PlotFormat.ERRORBAR:
+                raise ValueError('`plot_format` must be ERRORBAR for comparison options')
             component.setdefault('styles', {})
             component.setdefault('error_styles', {})
             
             if inherit_color:
-                component['styles'].setdefault(
-                    'color', 
-                    get_target_color(component['target'], 'styles')
-                )
-                component['error_styles'].setdefault(
-                    'color',
-                    get_target_color(component['target'], 'error_styles')
-                )
+                for key in ['styles', 'error_styles']:
+                    component[key].setdefault(
+                        'color', 
+                        get_target_color(component['target'], key)
+                    )
+                    if is_indexable_sequence(component[key]['color']):
+                        component[key].pop('color')
                 
         return comparison_options
 

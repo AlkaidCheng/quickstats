@@ -8,6 +8,7 @@ try:
     from collections.abc import Iterable
 except ImportError:
     from typing import Iterable
+from numbers import Real
 
 import numpy as np
 
@@ -44,7 +45,7 @@ def deduce_bin_range(*arrays: ArrayLike) -> Optional[Tuple[float, float]]:
     max_range = max(np.max(array) for array in arrays)
     return (min_range, max_range)
 
-class StackedHistogram:
+class StackedHistogram(Histogram1D):
     """
     A class for managing stacked histograms.
     
@@ -81,13 +82,44 @@ class StackedHistogram:
         if histograms is not None:
             self.set_histograms(histograms)
 
-    def __getitem__(self, key: HistKey) -> Histogram1D:
-        """Get histogram by name or index."""
-        try:
-            return self._histograms[key]
-        except KeyError as e:
-            raise KeyError(f"Histogram not found: {key}") from e
+    @property
+    def _ghost_weight(self):
+        return self._stacked_histogram._ghost_weight
 
+    @property
+    def _bin_content(self):
+        return self._stacked_histogram._bin_content
+
+    @property
+    def _binning(self):
+        return self._stacked_histogram._binning
+
+    @property
+    def _bin_errors(self):
+        return self._stacked_histogram._bin_errors
+
+    @property
+    def _error_mode(self):
+        return self._stacked_histogram._error_mode
+
+    @property
+    def _bin_content_raw(self):
+        return self._stacked_histogram._bin_content_raw
+
+    @property
+    def _bin_errors_raw(self):
+        return self._stacked_histogram._bin_errors_raw
+
+    @property
+    def _mask(self):
+        return self._stacked_histogram._mask
+
+    def _ioperate(self, method: str, other: Any):
+        raise RuntimeError('Method not allowed')
+
+    def set_data(self):
+        raise RuntimeError('Method not allowed')
+        
     @classmethod
     def create(
         cls: type[T],
@@ -205,84 +237,8 @@ class StackedHistogram:
             raise ValueError(f"Failed to create stacked histogram: {str(e)}") from e
 
     @property
-    def bin_content(self) -> np.ndarray:
-        """Get total stacked bin content."""
-        return self._stacked_histogram.bin_content
-
-    @property
-    def binning(self) -> Binning:
-        """Get binning object."""
-        return self._stacked_histogram.binning
-
-    @property
-    def bin_edges(self) -> np.ndarray:
-        """Get bin edges array."""
-        return self._stacked_histogram.bin_edges
-
-    @property
-    def bin_centers(self) -> np.ndarray:
-        """Get bin centers array."""
-        return self._stacked_histogram.bin_centers
-
-    @property
-    def bin_widths(self) -> np.ndarray:
-        """Get bin widths array."""
-        return self._stacked_histogram.bin_widths
-
-    @property
-    def nbins(self) -> int:
-        """Get number of bins."""
-        return self._stacked_histogram.nbins
-
-    @property
-    def bin_range(self) -> Tuple[float, float]:
-        """Get (min, max) bin range."""
-        return self._stacked_histogram.bin_range
-
-    @property
-    def uniform_binning(self) -> bool:
-        """Check if binning is uniform."""
-        return self._stacked_histogram.uniform_binning
-
-    @property
-    def bin_errors(self) -> BinErrors:
-        """Get total stacked bin errors."""
-        return self._stacked_histogram.bin_errors
-
-    @property
-    def bin_errlo(self) -> Optional[np.ndarray]:
-        """Get lower bin errors array."""
-        return self._stacked_histogram.bin_errlo
-
-    @property
-    def bin_errhi(self) -> Optional[np.ndarray]:
-        """Get upper bin errors array."""
-        return self._stacked_histogram.bin_errhi
-
-    @property
-    def rel_bin_errors(self) -> BinErrors:
-        """Get relative bin errors with content."""
-        return self._stacked_histogram.rel_bin_errors
-
-    @property
-    def rel_bin_errlo(self) -> Optional[np.ndarray]:
-        """Get relative lower bin errors with content."""
-        return self._stacked_histogram.rel_bin_errlo
-
-    @property
-    def rel_bin_errhi(self) -> Optional[np.ndarray]:
-        """Get relative upper bin errors with content."""
-        return self._stacked_histogram.rel_bin_errhi
-
-    @property
-    def error_mode(self) -> BinErrorMode:
-        """Get current error mode."""
-        return self._stacked_histogram.error_mode
-
-    @property
-    def bin_mask(self) -> Optional[np.ndarray]:
-        """Get bin mask array if any."""
-        return self._stacked_histogram.bin_mask
+    def stacked_histogram(self) -> Histogram1D:
+        return self._stacked_histogram
 
     @property
     def histograms(self) -> HistDict:
@@ -405,22 +361,6 @@ class StackedHistogram:
         """Get number of histograms in stack."""
         return len(self._histograms)
 
-    def is_empty(self) -> bool:
-        """Check if stack is empty."""
-        return self._stacked_histogram.is_empty()
-
-    def is_weighted(self) -> bool:
-        """Check if stack contains weighted histograms."""
-        return self._stacked_histogram.is_weighted()
-
-    def sum(self) -> Union[float, int]:
-        """Get sum of all bin contents."""
-        return self._stacked_histogram.sum()
-
-    def integral(self) -> float:
-        """Get integral (sum * bin widths)."""
-        return self._stacked_histogram.integral()
-
     def normalize(
         self,
         density: bool = False,
@@ -472,27 +412,36 @@ class StackedHistogram:
         instance._stacked_histogram = self._stacked_histogram.copy()
         return instance
 
-    def mask(self, condition: ConditionType) -> None:
-        """
-        Apply mask to stacked histogram.
+    def scale(
+        self,
+        val: Union[Real, ArrayLike]
+    ) -> Histogram1D:
+        return self.stacked_histogram.scale(val=val, inplace=False)
 
-        Parameters
-        ----------
-        condition : ConditionType
-            Masking condition:
-            - Tuple of bin range limits
-            - Function returning bool for each bin
-        """
-        self._stacked_histogram.mask(condition)
+    def reweight(
+        self,
+        other: Histogram1D,
+        subranges: Optional[Union[List[ArrayLike], MultiRange]] = None
+    ) -> Histogram1D:
+        if isinstance(other, StackedHistogram):
+            other = other.stacked_histogram
+        return self.stacked_histogram.reweight(other=other, subranges=subranges, inplace=False)
 
-    def unmask(self) -> None:
-        """Remove mask and restore original data."""
-        self._stacked_histogram.unmask()
+    def apply_ghost(
+        self,
+        ghost_weight: Optional[float] = None
+    ) -> Histogram1D:
+        return self.stacked_histogram.apply_ghost(ghost_weight=ghost_weight, inplace=False)
 
-    def is_masked(self) -> bool:
-        """Check if stack has mask applied."""
-        return self._stacked_histogram.is_masked()
+    def remove_ghost(
+        self,
+        ghost_threshold: Optional[float] = None
+    ) -> Histogram1D:
+        return self.stacked_histogram.remove_ghost(ghost_threshold=ghost_threshold, inplace=False)
 
-    def has_errors(self) -> bool:
-        """Check if stack has error information."""
-        return self._stacked_histogram.has_errors()
+    def rebin(
+        self,
+        bins: Union[ArrayLike, int],
+        keep_ghost: bool = True
+    ) -> Histogram1D:
+        return self.stacked_histogram.rebin(bins=bins, keep_ghost=keep_ghost, inplace=False)

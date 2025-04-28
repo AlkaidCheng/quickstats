@@ -114,6 +114,13 @@ class Histogram1D:
         instance._bin_content = instance._bin_content.astype(float)
         return instance
 
+    def __rtruediv__(self, other: Union[Histogram1D, Union[Real, ArrayLike]]) -> Histogram1D:
+        """Return a new histogram that is the division of this histogram by another histogram, scalar, or array."""
+        instance = self._operate("div", other, reverse=True)
+        # Ensure that bin content is treated as weighted after division.
+        instance._bin_content = instance._bin_content.astype(float)
+        return instance
+
     def __iadd__(self, other: Union[Histogram1D, Real]) -> Histogram1D:
         """Perform in-place addition with another histogram or scalar."""
         return self._ioperate("add", other)
@@ -145,7 +152,8 @@ class Histogram1D:
     def _operate(
         self,
         method: str,
-        other: Any
+        other: Any,
+        **kwargs
     ) -> Histogram1D:
         """
         Perform an arithmetic operation and return a new histogram.
@@ -171,8 +179,8 @@ class Histogram1D:
         if operation is None:
             raise ValueError(f'Invalid operation: "{method}"')
             
-        bin_content, bin_errors = operation(other)
-        bin_content_raw, bin_errors_raw = self._operate_masked(method, other)
+        bin_content, bin_errors = operation(other, **kwargs)
+        bin_content_raw, bin_errors_raw = self._operate_masked(method, other, **kwargs)
         
         if isinstance(other, Histogram1D):
             error_mode = self._resolve_error_mode(bin_content, other._error_mode)
@@ -182,7 +190,7 @@ class Histogram1D:
         mask = self._combine_mask(other)
         self._apply_mask(mask, bin_content, bin_errors)
         
-        instance = type(self)(
+        instance = Histogram1D(
             bin_content=bin_content,
             bin_edges=self._binning._bin_edges,
             bin_errors=bin_errors,
@@ -197,7 +205,8 @@ class Histogram1D:
     def _operate_masked(
         self,
         method: str,
-        other: Any
+        other: Any,
+        **kwargs
     ) -> Tuple[Optional[np.ndarray], BinErrors]:
         """
         Handle arithmetic operations for histograms that have an active mask.
@@ -229,7 +238,7 @@ class Histogram1D:
             other_copy.unmask()
             
         operation = getattr(self_copy, f"_{method}")
-        return operation(other_copy)
+        return operation(other_copy, **kwargs)
         
     def _ioperate(self, method: str, other: Any) -> Histogram1D:
         """
@@ -514,7 +523,8 @@ class Histogram1D:
         
     def _div(
         self,
-        other: Union[Histogram1D, Real, ArrayLike]
+        other: Union[Histogram1D, Real, ArrayLike],
+        reverse: bool = False
     ) -> Tuple[np.ndarray, BinErrors]:
         """
         Divide this histogram by another histogram, scalar, or array.
@@ -537,23 +547,37 @@ class Histogram1D:
         if not isinstance(other, Histogram1D):
             if np.any(other == 0):
                 raise ValueError("Division by zero")
+            if reverse:
+                return self._scale(other / self._bin_content_clean ** 2)
             return self._scale(1.0 / other)
 
         self._validate_other(other)
         y_self = self._bin_content_clean
         y_other = other._bin_content_clean
-        y = safe_div(y_self, y_other, True)
+        if reverse:
+            y_top = y_other
+            y_bot = y_self
+        else:
+            y_top = y_self
+            y_bot = y_other
+        y = safe_div(y_top, y_bot, True)
         y = y.astype(float)
 
         y_final = apply_ghost(y, ghost_weight=self._ghost_weight) if self.use_ghost else y
         
         if self._bin_errors is None and other._bin_errors is None:
             return y_final, None
-
-        err1 = self._bin_errors or (np.zeros(self.nbins), np.zeros(self.nbins))
-        err2 = other._bin_errors or (np.zeros(other.nbins), np.zeros(other.nbins))
+    
+        err_self = self._bin_errors or (np.zeros(self.nbins), np.zeros(self.nbins))
+        err_other = other._bin_errors or (np.zeros(other.nbins), np.zeros(other.nbins))
+        if reverse:
+            err_top = err_other
+            err_bot = err_self
+        else:
+            err_top = err_self
+            err_bot = err_other
         
-        errlo, errhi = self._calculate_division_errors(y_self, y_other, err1, err2)
+        errlo, errhi = self._calculate_division_errors(y_top, y_bot, err_top, err_bot)
         
         if self.is_masked():
             errlo[self._mask] = 0.0

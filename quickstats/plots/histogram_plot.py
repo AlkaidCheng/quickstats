@@ -6,6 +6,7 @@ from matplotlib.artist import Artist
 from matplotlib.axes import Axes
 
 from quickstats.core import mappings as mp
+from quickstats.core.typing import is_indexable_sequence
 from quickstats.utils.string_utils import get_field_names
 from quickstats.maths.numerics import get_subsequences
 from quickstats.maths.histograms import HistComparisonMode
@@ -138,6 +139,13 @@ class HistogramPlot(MultiDataPlot):
         'default_ylabel': {
             'unnormalized': 'Events / {bin_width:.2g}{space}{unit}',
             'normalized': 'Fraction of Events / {bin_width:.2g}{space}{unit}',
+        }
+    }
+
+    CONFIG_MAP = {
+        'comparison': {
+            'plot_format': 'errorbar',
+            'error_format': 'errorbar'
         }
     }
 
@@ -316,8 +324,8 @@ class HistogramPlot(MultiDataPlot):
     
         comparison_mode = comparison_options.pop('mode', self.config['comparison_mode'])
         comparison_options['mode'] = comparison_mode
-        plot_format = comparison_options.pop('plot_format', self.config['plot_format'])
-        error_format = comparison_options.pop('error_format', self.config['error_format'])
+        plot_format = comparison_options.get('plot_format', self.get_target_config('plot_format', 'comparison'))
+        error_format = comparison_options.get('error_format', self.get_target_config('error_format', 'comparison'))
         
         components = comparison_options['components']
         if not isinstance(components, list):
@@ -345,14 +353,17 @@ class HistogramPlot(MultiDataPlot):
             component.setdefault('error_styles', {})
             component['mode'] = HistComparisonMode.parse(component['mode'])
             component['plot_format'] = PlotFormat.parse(component['plot_format'])
+            if component['plot_format'] != PlotFormat.ERRORBAR:
+                raise ValueError('`plot_format` must be ERRORBAR for comparison options')
             component['error_format'] = ErrorDisplayFormat.parse(component['error_format'])
             if inherit_color:
                 # inherit color from target
                 reference = component['target']
                 for style_type in ['styles', 'error_styles']:
                     styles = component[style_type]
-                    styles['color'] = styles.get('color') or get_target_color(reference, style_type)
-                
+                    styles.setdefault('color', get_target_color(reference, style_type))
+                    if is_indexable_sequence(styles['color']):
+                        styles.pop('color')                        
         return comparison_options
     
     def draw_hist(
@@ -388,17 +399,7 @@ class HistogramPlot(MultiDataPlot):
         styles = mp.concat((self.styles["hist"], styles), copy=True)
 
         try:
-            if isinstance(histogram, Histogram1D):
-                n, _, patches = ax.hist(
-                    histogram.bin_centers,
-                    weights=histogram.bin_content,
-                    bins=histogram.bin_edges,
-                    **styles,
-                )
-                handles = [patches]
-                validate_arrays(n, histogram.bin_content)
-                
-            elif isinstance(histogram, StackedHistogram):
+            if isinstance(histogram, StackedHistogram):
                 x = [h.bin_centers for h in histogram.histograms.values()]
                 y = [h.bin_content for h in histogram.histograms.values()]
                 n, _, patches = ax.hist(
@@ -414,7 +415,15 @@ class HistogramPlot(MultiDataPlot):
                 for n_i, y_i in zip(n, y):
                     validate_arrays(n_i - y_base, y_i)
                     y_base += y_i
-                    
+            elif isinstance(histogram, Histogram1D):
+                n, _, patches = ax.hist(
+                    histogram.bin_centers,
+                    weights=histogram.bin_content,
+                    bins=histogram.bin_edges,
+                    **styles,
+                )
+                handles = [patches]
+                validate_arrays(n, histogram.bin_content)
             else:
                 raise TypeError(f"Unsupported histogram type: {type(histogram)}")
                 
@@ -767,7 +776,7 @@ class HistogramPlot(MultiDataPlot):
         if plot_format == PlotFormat.ERRORBAR:
             combine_stacked_error = False
 
-        if isinstance(histogram, Histogram1D) or \
+        if (not isinstance(histogram, StackedHistogram)) or \
            (isinstance(histogram, StackedHistogram) and combine_stacked_error):
             error_color = error_styles.get('color')
             # use artist default color when drawn
@@ -932,11 +941,11 @@ class HistogramPlot(MultiDataPlot):
         domain = self.config['comparison_object_id'].format(reference=reference,
                                                             target=target)
         self.histograms[domain] = histogram
-        
+
         self.draw_histogram_data(
             ax=ax,
             histogram=histogram,
-            plot_format=plot_format,
+            plot_format='errorbar',
             error_format=error_format,
             styles=styles,
             error_styles=error_styles,

@@ -705,13 +705,17 @@ class ExtendedMinimizer(AbstractObject):
         eps = eps_init
         strategy = self.config['strategy']
 
-        while ((require_cascade(status) or expanded_pois) and (retry > 0)):
+        while ((require_cascade(status) or expanded_pois or (eps != eps_init)) and (retry > 0)):
             retry -= 1
+            last_status = status
 
             self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}"): eps {eps}; strategy {strategy}; status {status}.')
             if not expanded_pois:
                 if self.config['retry_diff_eps']:
-                    eps *= self.config['retry_eps_ratio']
+                    if require_cascade(status):
+                        eps *= self.config['retry_eps_ratio']
+                    if not require_cascade(status):
+                        eps /= self.config['retry_eps_ratio']
                 elif strategy < 2:
                     strategy += 1
             self.stdout.error(f'Retrying with eps {eps} and strategy {strategy}')
@@ -724,6 +728,9 @@ class ExtendedMinimizer(AbstractObject):
             
             status = self.single_minimize(minimizer_type, minimizer_algo)
             expanded_pois = self.expand_poi_bounds()
+
+            if not require_cascade(last_status) and require_cascade(status) and retry > 1:
+                retry = 1
             
         if status not in [0, 1]:
             self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}')

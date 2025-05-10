@@ -1204,7 +1204,7 @@ class NamedTreeNode(Generic[NodeData]):
         node = self.traverse_domain(domain)
         if strict and node is None:
             raise KeyError(f"Domain not found: '{domain}'")
-        if (node is None) or (node.data is NOTSET):
+        if (node is None) or (node._data is NOTSET):
             return default
         return node.data
 

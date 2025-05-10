@@ -460,10 +460,6 @@ class NamedTreeNode(Generic[NodeData]):
         """Return number of direct children."""
         return len(self._children)
 
-    def __bool__(self) -> bool:
-        """Return True if node has data or children."""
-        return bool(self._children) or self._data is not NOTSET
-
     @classmethod
     def from_dict(
         cls,
@@ -1235,7 +1231,7 @@ class NamedTreeNode(Generic[NodeData]):
         'data'
         """
         node = self.traverse_domain(domain, create=True)
-        if node:
+        if node is not None:
             node._data = self._validate_data(data)
 
     def update(

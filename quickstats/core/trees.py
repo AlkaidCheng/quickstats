@@ -30,18 +30,27 @@ from __future__ import annotations
 
 from typing import (
     Any, Optional, List, Dict, Union, Iterator, TypeVar, Generic, 
-    Sequence, Mapping, ClassVar, get_args, get_origin, Type
+    Sequence, Mapping, ClassVar, Type
 )
 from dataclasses import dataclass
+from functools import lru_cache
 import copy
 import re
 
+from .enums import DescriptiveEnum
+from .typing import NOTSET, generic_args
 from .type_validation import check_type
 
 # Type variables and aliases
 T = TypeVar('T')
 DomainType = Optional[str]
 NodeData = TypeVar('NodeData')
+
+class TraversalMode(DescriptiveEnum):
+    """Traversal modes for tree iteration."""
+    PRE_ORDER = (0, "Visit node, then children")
+    POST_ORDER = (1, "Visit children, then node")
+    BREADTH_FIRST = (2, "Visit level by level")
 
 class TreeError(Exception):
     """Base exception for tree-related errors."""
@@ -67,8 +76,8 @@ class NodeConfig:
     ----------
     separator : str, default='.'
         Separator used for domain paths
-    allow_none_data : bool, default=True
-        Whether to allow None as valid data
+    allow_empty_data : bool, default=True
+        Whether to allow empty data
     validate_names : bool, default=False
         Whether to validate node names against pattern
     validate_data_type : bool, default=False
@@ -77,7 +86,7 @@ class NodeConfig:
         Pattern for valid node names if validate_names is True
     """
     separator: str = '.'
-    allow_none_data: bool = True
+    allow_empty_data: bool = True
     validate_names: bool = False  # Default to False for performance
     validate_data_type: bool = False  # Default to False for performance
     name_pattern: str = r'^[a-zA-Z][a-zA-Z0-9_]*$'
@@ -91,6 +100,7 @@ class NamedTreeNode(Generic[NodeData]):
     - Optional data of any type
     - Zero or more child nodes
     - Support for domain-style access (e.g., 'parent.child.grandchild')
+    - Bidirectional traversal with parent references
     
     Attributes
     ----------
@@ -100,6 +110,8 @@ class NamedTreeNode(Generic[NodeData]):
         The data stored in the node
     children : Dict[str, NamedTreeNode]
         Dictionary of child nodes keyed by their names
+    parent : Optional[NamedTreeNode]
+        Reference to parent node or None if root
         
     Examples
     --------
@@ -120,6 +132,10 @@ class NamedTreeNode(Generic[NodeData]):
     ...     "data": "child3_data",
     ...     "children": {}
     ... }
+    
+    >>> # Traverse the tree
+    >>> for node in root.iter_subtree(mode=TraversalMode.PRE_ORDER):
+    ...     print(node.name)
     """
     
     # Class-level configuration
@@ -128,8 +144,9 @@ class NamedTreeNode(Generic[NodeData]):
     def __init__(
         self, 
         name: str = 'root', 
-        data: Optional[NodeData] = None,
-        separator: Optional[str] = None
+        data: NodeData = NOTSET,
+        separator: Optional[str] = None,
+        parent: Optional[NamedTreeNode] = None
     ) -> None:
         """
         Initialize a named tree node.
@@ -138,10 +155,12 @@ class NamedTreeNode(Generic[NodeData]):
         ----------
         name : str, default 'root'
             The name of the node. Must be a valid identifier.
-        data : Optional[NodeData], default None
+        data : NodeData, default NOTSET
             The data to store in the node.
         separator : Optional[str], default None
             The separator to use for domain strings. If None, uses class default.
+        parent : Optional[NamedTreeNode], default None
+            Parent node reference for bidirectional traversal.
             
         Raises
         ------
@@ -152,23 +171,24 @@ class NamedTreeNode(Generic[NodeData]):
         self._name = name     
         self._data = data
         self._children = {}
+        self._parent = parent
         self._data_type = None
-        self._data_type_inferred = False
         self._separator = separator or self.config.separator
 
-    def _infer_data_type(self) -> None:
-        """Infer the data type when needed."""
-        if not self._data_type_inferred:
-            if hasattr(self, "__orig_class__"):
-                # Extract the type from the instantiated generic class
-                type_args = get_args(self.__orig_class__)
-                if type_args:
-                    self._data_type = type_args[0]
-                self._data_type_inferred = True   
-
     def _validate_name(self, name: str) -> None:
-        """Validate node name."""
+        """
+        Validate node name.
         
+        Parameters
+        ----------
+        name : str
+            The name to validate
+            
+        Raises
+        ------
+        ValidationError
+            If the name is invalid
+        """
         if not isinstance(name, str):
             raise ValidationError(f"Name must be a string, got {type(name)}")
             
@@ -201,10 +221,10 @@ class NamedTreeNode(Generic[NodeData]):
             If data validation fails
         """
         # Handle None data
-        if data is None:
-            if not self.config.allow_none_data:
-                raise ValidationError("None data not allowed")
-            return None
+        if data is NOTSET:
+            if not self.config.allow_empty_data:
+                raise ValidationError("Empty data not allowed")
+            return NOTSET
 
         # Perform type validation if enabled and type is known
         if self.config.validate_data_type and self.data_type is not None:
@@ -216,19 +236,16 @@ class NamedTreeNode(Generic[NodeData]):
         
         return data
 
-    def _split_domain(self, domain: Optional[str] = None) -> List[str]:
+    @lru_cache(maxsize=128)
+    def _split_domain(self, domain: Optional[str] = None) -> Tuple[str, ...]:
         """Split domain string into components."""
         if not domain:
-            return []
+            return tuple()
             
         if not isinstance(domain, str):
             domain = str(domain)
             
-        return domain.split(self._separator)
-
-    def _format_domain(self, *components: Optional[str]) -> str:
-        """Format domain components into a domain string."""
-        return self._separator.join(comp for comp in components if comp)
+        return tuple(domain.split(self.separator))
 
     def __setitem__(self, domain: str, data: NodeData) -> None:
         """
@@ -253,7 +270,7 @@ class NamedTreeNode(Generic[NodeData]):
         except Exception as e:
             raise DomainError(f"Failed to set item at '{domain}': {str(e)}") from e
 
-    def __getitem__(self, domain: str) -> NodeData:
+    def __getitem__(self, domain: str) -> Optional[NodeData]:
         """
         Get data from a node at the specified domain.
         
@@ -279,10 +296,7 @@ class NamedTreeNode(Generic[NodeData]):
         >>> print(root["child"])
         'data'
         """
-        node = self.traverse_domain(domain, create=False)
-        if node is None:
-            raise KeyError(f"Domain not found: '{domain}'")
-        return node.data
+        return self.get(domain=domain, default=None, strict=True)
 
     def __or__(self, other: Union[NamedTreeNode[NodeData], Dict[str, Any]]) -> NamedTreeNode[NodeData]:
         """
@@ -413,7 +427,8 @@ class NamedTreeNode(Generic[NodeData]):
             A formatted string representation
         """
         indent = "  " * level
-        result = [f"{indent}{self._name}: {repr(self._data)}"]
+        data_str = "" if self._data is NOTSET else repr(self._data)
+        result = [f"{indent}{self._name}: {data_str}"]
         
         for child in self._children.values():
             result.append(child.__repr__(level + 1))
@@ -440,6 +455,14 @@ class NamedTreeNode(Generic[NodeData]):
         child2
         """
         return iter(self._children.values())
+
+    def __len__(self) -> int:
+        """Return number of direct children."""
+        return len(self._children)
+
+    def __bool__(self) -> bool:
+        """Return True if node has data or children."""
+        return bool(self._children) or self._data is not NOTSET
 
     @classmethod
     def from_dict(
@@ -477,7 +500,7 @@ class NamedTreeNode(Generic[NodeData]):
             raise TypeError("Expected dictionary input")
             
         name = data.get('name', 'root')
-        node_data = data.get('data')
+        node_data = data.get('data', NOTSET)
         node = cls(name, node_data)
         
         children = data.get('children', {})
@@ -485,7 +508,9 @@ class NamedTreeNode(Generic[NodeData]):
             raise TypeError("Children must be a dictionary")
             
         for child_name, child_data in children.items():
-            node.add_child(cls.from_dict(child_data))
+            child_node = cls.from_dict(child_data)
+            child_node._parent = node
+            node.add_child(child_node)
             
         return node
 
@@ -517,7 +542,7 @@ class NamedTreeNode(Generic[NodeData]):
         >>> root = NamedTreeNode[str].from_mapping(data)
         """
         node = cls()
-        node.set(data.get(None))
+        node.set(data.get(None, NOTSET))
         
         for name, value in data.items():
             if name is not None:
@@ -529,7 +554,7 @@ class NamedTreeNode(Generic[NodeData]):
     def create(
         cls,
         name: str,
-        data: Optional[NodeData] = None
+        data: NodeData = NOTSET
     ) -> NamedTreeNode[NodeData]:
         """
         Create a new tree node.
@@ -538,7 +563,7 @@ class NamedTreeNode(Generic[NodeData]):
         ----------
         name : str
             Name for the node
-        data : Optional[NodeData]
+        data : NodeData, default = NOTSET
             Data for the node
             
         Returns
@@ -555,14 +580,128 @@ class NamedTreeNode(Generic[NodeData]):
 
     @property
     def data(self) -> Optional[NodeData]:
-        """Get the node's data."""
-        return self._data
+        """
+        Get the node's data.
+        
+        Returns
+        -------
+        Optional[NodeData]
+            The data value or None if unset
+        
+        Notes
+        -----
+        This property returns None for both uninitialized nodes and nodes with
+        an explicit None value. To distinguish between them, check self._data is NOTSET.
+        """
+        return self._data if self._data is not NOTSET else None
+
+    @data.setter
+    def data(self, value: NodeData) -> None:
+        """Set the node's data."""
+        self._data = self._validate_data(value)
 
     @property
-    def data_type(self) -> Optional[Type[NodeData]]:
-        """Access the inferred data type."""
-        self._infer_data_type()
+    def separator(self) -> str:
+        return self._separator
+
+    @property
+    def data_type(self) -> Type[NodeData]:
+        """
+        Concrete generic parameter or ``Any`` when the node was created
+        without one (``TreeData()``).
+        """
+        if self._data_type is None:
+            type_args = generic_args(self)
+            self._data_type = type_args[0] if type_args else Any
         return self._data_type
+
+    @property
+    def parent(self) -> Optional[NamedTreeNode]:
+        """
+        Get the node's parent.
+        
+        Returns
+        -------
+        Optional[NamedTreeNode]
+            The parent node or None if root
+        """
+        return self._parent
+
+    @property
+    def children(self) -> Dict[str, NamedTreeNode[NodeData]]:
+        """
+        Get the node's children.
+        
+        Returns
+        -------
+        Dict[str, NamedTreeNode[NodeData]]
+            Dictionary of child nodes
+        """
+        return self._children.copy()
+
+    @property
+    def is_root(self) -> bool:
+        """
+        Check if node is a root node.
+        
+        Returns
+        -------
+        bool
+            True if node has no parent
+        """
+        return self._parent is None
+
+    @property
+    def is_leaf(self) -> bool:
+        """
+        Check if node is a leaf node.
+        
+        Returns
+        -------
+        bool
+            True if node has no children
+        """
+        return len(self._children) == 0
+
+    @property
+    def depth(self) -> int:
+        """
+        Get the depth of the node in the tree.
+        
+        Returns
+        -------
+        int
+            Depth of the node (0 for root)
+        """
+        if self.is_root:
+            return 0
+        return 1 + self.parent.depth
+
+    @property
+    def height(self) -> int:
+        """
+        Get the height of the subtree rooted at this node.
+        
+        Returns
+        -------
+        int
+            Height of the subtree (0 for leaf nodes)
+        """
+        if not self._children:
+            return 0
+        return 1 + max(child.height for child in self._children.values())
+
+    @property
+    def size(self) -> int:
+        """
+        Get the total number of nodes in the subtree.
+        
+        Returns
+        -------
+        int
+            Number of nodes (1 for leaf nodes)
+        """
+        return 1 + sum(child.size for child in self._children.values())
 
     @property
     def namespaces(self) -> List[str]:
@@ -597,19 +736,65 @@ class NamedTreeNode(Generic[NodeData]):
         result = []
         for namespace, node in self._children.items():
             subdomains = node.domains
-            # NB: change to NOTSET
-            if node._data is not None:
+            if node._data is not NOTSET:
                 result.append(namespace)
+            # Add any subdomains
             if subdomains:
                 result.extend([
-                    self._format_domain(namespace, subdomain)
+                    self.format(namespace, subdomain)
                     for subdomain in subdomains
                 ])
         return result
 
     def format(self, *components: Optional[str]) -> str:
-        """Format domain components into a domain string."""
-        return self._format_domain(*components)
+        """
+        Format domain components into a domain string.
+        
+        Parameters
+        ----------
+        *components : Optional[str]
+            Domain components
+            
+        Returns
+        -------
+        str
+            Formatted domain string
+            
+        Examples
+        --------
+        >>> root = NamedTreeNode("root")
+        >>> print(root.format("a", "b", "c"))
+        'a.b.c'
+        """
+        return self._separator.join(comp for comp in components if comp)
+
+    @property
+    def path(self) -> str:
+        """
+        Get the full path from root to this node.
+        
+        Returns
+        -------
+        str
+            Full path from root
+            
+        Examples
+        --------
+        >>> root = NamedTreeNode[str]("root")
+        >>> child = root.traverse_domain("a.b.c", create=True)
+        >>> print(child.path)
+        'root.a.b.c'
+        """
+        if self.is_root:
+            return self.name
+        
+        path_components = []
+        current = self
+        while current is not None:
+            path_components.append(current.name)
+            current = current.parent
+            
+        return self.format(*reversed(path_components))
 
     def copy(self, deep: bool = False) -> NamedTreeNode[NodeData]:
         """
@@ -661,9 +846,22 @@ class NamedTreeNode(Generic[NodeData]):
             
         self._validate_child(child_node)
         self._children[child_node.name] = child_node
+        child_node._parent = self
 
     def _validate_child(self, child: NamedTreeNode[NodeData]) -> None:
-        """Validate a child node before adding."""
+        """
+        Validate a child node before adding.
+        
+        Parameters
+        ----------
+        child : NamedTreeNode[NodeData]
+            Child node to validate
+            
+        Raises
+        ------
+        ValidationError
+            If validation fails
+        """
         if child.name in self._children:
             raise ValidationError(f"Child name '{child.name}' already exists")
 
@@ -719,7 +917,102 @@ class NamedTreeNode(Generic[NodeData]):
         >>> print(removed.data)
         'data'
         """
-        return self._children.pop(name, None)
+        child = self._children.pop(name, None)
+        if child is not None:
+            child._parent = None
+        return child
+
+    def find(
+        self, 
+        predicate: Callable[[NamedTreeNode[NodeData]], bool]
+    ) -> Optional[NamedTreeNode[NodeData]]:
+        """
+        Find first node that matches a predicate.
+        
+        Parameters
+        ----------
+        predicate : Callable[[NamedTreeNode[NodeData]], bool]
+            Function that tests each node
+            
+        Returns
+        -------
+        Optional[NamedTreeNode[NodeData]]
+            First node that matches or None
+            
+        Examples
+        --------
+        >>> root = NamedTreeNode[int]("root", 0)
+        >>> root["a.b"] = 10
+        >>> root["a.c"] = 20
+        >>> node = root.find(lambda n: n.data == 10)
+        >>> print(node.path)
+        'root.a.b'
+        """
+        if predicate(self):
+            return self
+            
+        for child in self._children.values():
+            found = child.find(predicate)
+            if found is not None:
+                return found
+                
+        return None
+
+    def find_all(
+        self, 
+        predicate: Callable[[NamedTreeNode[NodeData]], bool]
+    ) -> List[NamedTreeNode[NodeData]]:
+        """
+        Find all nodes that match a predicate.
+        
+        Parameters
+        ----------
+        predicate : Callable[[NamedTreeNode[NodeData]], bool]
+            Function that tests each node
+            
+        Returns
+        -------
+        List[NamedTreeNode[NodeData]]
+            All nodes that match
+            
+        Examples
+        --------
+        >>> root = NamedTreeNode[int]("root", 0)
+        >>> root["a.b"] = 10
+        >>> root["a.c"] = 10
+        >>> nodes = root.find_all(lambda n: n.data == 10)
+        >>> print(len(nodes))
+        2
+        """
+        result = []
+        
+        if predicate(self):
+            result.append(self)
+            
+        for child in self._children.values():
+            result.extend(child.find_all(predicate))
+            
+        return result
+
+    def get_leaf_nodes(self) -> List[NamedTreeNode[NodeData]]:
+        """
+        Get all leaf nodes in the tree.
+        
+        Returns
+        -------
+        List[NamedTreeNode[NodeData]]
+            List of leaf nodes
+            
+        Examples
+        --------
+        >>> root = NamedTreeNode[str]("root")
+        >>> root["a.b"] = "data1"
+        >>> root["a.c"] = "data2"
+        >>> leaves = root.get_leaf_nodes()
+        >>> print(len(leaves))
+        2
+        """
+        return self.find_all(lambda n: n.is_leaf)
 
     def traverse(
         self, 
@@ -795,6 +1088,86 @@ class NamedTreeNode(Generic[NodeData]):
         components = self._split_domain(domain)
         return self.traverse(*components, create=create)
 
+    def iter_subtree(
+        self, 
+        mode: str = TraversalMode.PRE_ORDER
+    ) -> Iterator[NamedTreeNode[NodeData]]:
+        """
+        Iterate through all nodes in the subtree.
+        
+        Parameters
+        ----------
+        mode : str
+            Traversal mode (pre_order, post_order, breadth_first)
+            
+        Yields
+        ------
+        NamedTreeNode[NodeData]
+            Each node in the subtree
+            
+        Examples
+        --------
+        >>> root = NamedTreeNode[str]("root")
+        >>> root["a.b"] = "data1"
+        >>> root["a.c"] = "data2"
+        >>> for node in root.iter_subtree():
+        ...     print(node.name)
+        root
+        a
+        b
+        c
+        """
+        mode = TraversalMode.parse(mode)
+        if mode == TraversalMode.PRE_ORDER:
+            yield self
+            for child in self._children.values():
+                yield from child.iter_subtree(mode)
+        elif mode == TraversalMode.POST_ORDER:
+            for child in self._children.values():
+                yield from child.iter_subtree(mode)
+            yield self
+        elif mode == TraversalMode.BREADTH_FIRST:
+            queue = [self]
+            while queue:
+                node = queue.pop(0)
+                yield node
+                queue.extend(node._children.values())
+        else:
+            raise ValueError(f"Invalid traversal mode: {mode}")
+
+    def extract_subtree(self) -> NamedTreeNode[NodeData]:
+        """
+        Extract this node and its descendants as a new tree.
+        
+        Returns
+        -------
+        NamedTreeNode[NodeData]
+            A new tree with this node as the root
+        """
+        new_tree = self.copy(deep=True)
+        new_tree._parent = None
+        return new_tree            
+
+    def get_ancestor(self, levels: int = 1) -> Optional[NamedTreeNode[NodeData]]:
+        """Get ancestor node n levels up."""
+        if levels <= 0:
+            return self
+        
+        current = self.parent
+        for _ in range(1, levels):
+            if current is None:
+                return None
+            current = current.parent
+        
+        return current
+
+    def get_root(self) -> NamedTreeNode[NodeData]:
+        """Get the root node of this tree."""
+        current = self
+        while current.parent is not None:
+            current = current.parent
+        return current
+
     def get(
         self,
         domain: Optional[str] = None,
@@ -809,7 +1182,7 @@ class NamedTreeNode(Generic[NodeData]):
         domain : Optional[str]
             Domain path to the node
         default : Any, default None
-            Value to return if node not found
+            Value to return if node not found or node has no data
         strict : bool, default False
             If True, raises KeyError for missing nodes
             
@@ -835,7 +1208,9 @@ class NamedTreeNode(Generic[NodeData]):
         node = self.traverse_domain(domain)
         if strict and node is None:
             raise KeyError(f"Domain not found: '{domain}'")
-        return node.data if node is not None else default
+        if (node is None) or (node.data is NOTSET):
+            return default
+        return node.data
 
     def set(
         self,
@@ -903,7 +1278,9 @@ class NamedTreeNode(Generic[NodeData]):
             if name in self._children:
                 self._children[name].update(child)
             else:
-                self._children[name] = child
+                new_child = child.copy(deep=True)
+                new_child._parent = self
+                self._children[name] = new_child
 
     def to_dict(self) -> Dict[str, Any]:
         """
@@ -922,14 +1299,16 @@ class NamedTreeNode(Generic[NodeData]):
         >>> print(dict_repr['children']['child']['data'])
         'child_data'
         """
-        return {
-            "name": self._name,
-            "data": self._data,
-            "children": {
-                name: child.to_dict()
-                for name, child in self._children.items()
-            }
+        result = {
+            'name': self._name
         }
+        if (self._data is not NOTSET):
+            result['data'] = self._data
+        result['children'] = {
+            name: child.to_dict()
+            for name, child in self._children.items()
+        }
+        return result
 
     def clear(self) -> None:
         """
@@ -944,6 +1323,8 @@ class NamedTreeNode(Generic[NodeData]):
         >>> print(len(root.children))
         0
         """
+        for child in self._children.values():
+            child._parent = None
         self._children.clear()
 
     def merge(
@@ -978,7 +1359,7 @@ class NamedTreeNode(Generic[NodeData]):
             )
             
         # Merge data if needed
-        if strategy == 'replace' or self._data is None:
+        if strategy == 'replace' or self._data is NOTSET:
             self._data = self._validate_data(other.data)
             
         # Merge children
@@ -986,4 +1367,6 @@ class NamedTreeNode(Generic[NodeData]):
             if name in self._children:
                 self._children[name].merge(other_child, strategy)
             else:
-                self._children[name] = other_child.copy(deep=True)
+                new_child = other_child.copy(deep=True)
+                new_child._parent = self
+                self._children[name] = new_child

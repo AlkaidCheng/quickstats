@@ -708,6 +708,8 @@ class ExtendedMinimizer(AbstractObject):
 
         retry_policy = RetryPolicy.parse(self.config['retry_policy'])
         if retry_policy == RetryPolicy.NORETRY:
+            if require_cascade(status):
+                self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}.')
             return status
 
         if self.config['retry_from_initial']:

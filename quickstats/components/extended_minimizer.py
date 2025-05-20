@@ -18,6 +18,13 @@ from quickstats.interface.root import RooArgSet
 from .discrete_nuisance import DiscreteNuisance
 from .caching_nll_wrapper import CachingNLLWrapper
 
+from quickstats import DescriptiveEnum
+
+class RetryPolicy(DescriptiveEnum):
+    NORETRY = (0, 'Do not retry')
+    DYNAMIC_STRATEGY = (1, 'Update strategy dynamically')
+    DYNAMIC_EPS = (2, 'Update eps dynamically')
+
 class ExtendedMinimizer(AbstractObject):
     _SCAN_EXCLUDE_CONFIG_ = ['scan', 'minos', 'save']
     _NLL_COMMANDS_ = ['NumCPU', 'Constrain', 'CloneData', 'GlobalObservables', 
@@ -55,8 +62,9 @@ class ExtendedMinimizer(AbstractObject):
         'postfit_hesse': 0,
         'minuit2_storage_level': 0,
         'prefit_eps': 0,
-        'retry_diff_eps': 0,
+        'prefit_strategy': 0,
         'retry_eps_ratio': 10,
+        'retry_policy': 1,
         'retry_from_initial': 0,
         # cms dedicated configs
         'set_zero_point': 1, # change the reference point of the NLL to be zero during minimization
@@ -626,7 +634,7 @@ class ExtendedMinimizer(AbstractObject):
             if self.config['prefit_eps'] > 0:
                 self.stdout.info('ExtendedMinimizer::minimize("{}") prefit minimization'.format(self.name))
                 # prefit minimization
-                self.minimizer.setStrategy(0)
+                self.minimizer.setStrategy(self.config['prefit_strategy'])
                 self.minimizer.setEps(self.config['prefit_eps'])
                 self.robust_minimize(cascade=cascade, is_prefit=True)
                 self.minimizer.setStrategy(self.config['strategy'])
@@ -688,22 +696,29 @@ class ExtendedMinimizer(AbstractObject):
         self.stdout.debug('Begin robust minimization.')
         retry    = self.config['retry']
         eps_init = self.config['prefit_eps'] if is_prefit else self.config['eps']
+        strategy_init = self.config['prefit_strategy'] if is_prefit else self.config['strategy']
         minimizer_type = self.config['minimizer_type']
         minimizer_algo = self.config['minimizer_algo']
         
-        def require_cascade(fit_status:int):
+        def require_cascade(fit_status:int) -> bool:
             return cascade and (fit_status not in [0, 1])
         status = self.single_minimize(minimizer_type, minimizer_algo)
         # repeat if fit failed or poi(s) at boundary
         expanded_pois = self.expand_poi_bounds()
 
+        retry_policy = RetryPolicy.parse(self.config['retry_policy'])
+        if retry_policy == RetryPolicy.NORETRY:
+            return status
+
         if self.config['retry_from_initial']:
             initial_params_all = self.nll.getParameters(0)
             initial_snapshot = initial_params_all.snapshot()
             self.stdout.info("Save initial snapshot")
+        else:
+            initial_snapshot = None
 
         eps = eps_init
-        strategy = self.config['strategy']
+        strategy = strategy_init
 
         while ((require_cascade(status) or expanded_pois or (eps != eps_init)) and (retry > 0)):
             retry -= 1
@@ -711,18 +726,18 @@ class ExtendedMinimizer(AbstractObject):
 
             self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}"): eps {eps}; strategy {strategy}; status {status}.')
             if not expanded_pois:
-                if self.config['retry_diff_eps']:
+                if retry_policy == RetryPolicy.DYNAMIC_EPS:
                     if require_cascade(status):
                         eps *= self.config['retry_eps_ratio']
-                    if not require_cascade(status):
+                    else:
                         eps /= self.config['retry_eps_ratio']
-                elif strategy < 2:
+                elif retry_policy == RetryPolicy.DYNAMIC_STRATEGY and strategy < 2:
                     strategy += 1
-            self.stdout.error(f'Retrying with eps {eps} and strategy {strategy}')
+            self.stdout.warning(f'Retrying with eps {eps} and strategy {strategy}')
             self.minimizer.setEps(eps)
             self.minimizer.setStrategy(strategy)
             
-            if self.config['retry_from_initial']:
+            if initial_snapshot is not None:
                 initial_params_all.assign(initial_snapshot)
                 self.stdout.info("Load initial snapshot")
             
@@ -735,7 +750,7 @@ class ExtendedMinimizer(AbstractObject):
         if status not in [0, 1]:
             self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}')
         
-        self.minimizer.setStrategy(self.config['strategy'])
+        self.minimizer.setStrategy(strategy_init)
         self.minimizer.setEps(eps_init)
         
         return status

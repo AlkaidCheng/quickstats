@@ -708,9 +708,7 @@ class ExtendedMinimizer(AbstractObject):
 
         retry_policy = RetryPolicy.parse(self.config['retry_policy'])
         if retry_policy == RetryPolicy.NORETRY:
-            if require_cascade(status):
-                self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}.')
-            return status
+            retry = 0
 
         if self.config['retry_from_initial']:
             initial_params_all = self.nll.getParameters(0)
@@ -726,7 +724,7 @@ class ExtendedMinimizer(AbstractObject):
             retry -= 1
             last_status = status
 
-            self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}"): eps {eps}; strategy {strategy}; status {status}.')
+            self.stdout.warning(f'ExtendedMinimizer::robust_minimize("{self.name}"): eps {eps}; strategy {strategy}; status {status}.')
             if not expanded_pois:
                 if retry_policy == RetryPolicy.DYNAMIC_EPS:
                     if require_cascade(status):
@@ -735,7 +733,7 @@ class ExtendedMinimizer(AbstractObject):
                         eps /= self.config['retry_eps_ratio']
                 elif retry_policy == RetryPolicy.DYNAMIC_STRATEGY and strategy < 2:
                     strategy += 1
-            self.stdout.warning(f'Retrying with eps {eps} and strategy {strategy}')
+            self.stdout.info(f'Retrying with eps {eps} and strategy {strategy}')
             self.minimizer.setEps(eps)
             self.minimizer.setStrategy(strategy)
             

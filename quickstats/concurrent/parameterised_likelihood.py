@@ -11,6 +11,7 @@ from quickstats.parsers import ParamParser
 from quickstats.concurrent import ParameterisedRunner
 from quickstats.utils.common_utils import batch_makedirs, save_json
 from quickstats.components import Likelihood
+from quickstats.components.basics import WSArgument
 
 class ParameterisedLikelihood(ParameterisedRunner):
     
@@ -18,7 +19,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
                  filter_expr:Optional[str]=None, exclude_expr:Optional[str]=None,
                  data_name:str="combData", uncond_snapshot:Optional[str]=None,
                  config:Optional[Dict]=None, outdir:str="output", cachedir:str="cache",
-                 outname:str="{poi_names}.json", cache:bool=True,
+                 outname:str="{poi_names}.json", cache:bool=True, 
                  save_log:bool=True, parallel:int=-1, allow_nan:bool=True,
                  verbosity:Optional[Union[int, str]]="INFO"):
         
@@ -38,6 +39,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
         })
         
         self.allow_nan = allow_nan
+        self.cache_ws = config.pop("cache_ws", False)
         
         self.attributes['poi_names'] = ParamParser._get_param_str_attributes(param_expr)
 
@@ -109,6 +111,12 @@ class ParameterisedLikelihood(ParameterisedRunner):
                     json.dump(fit_result, outfile)
                     outfile.truncate()
                 self.stdout.info(f'Saved NLL result to {outname}')
+
+                if self.cache_ws:
+                    # save snapshot
+                    outname_ws = outname.replace(".json", ".root")
+                    likelihood.save(outname_ws)
+
             result = self._process_result(fit_result)
             return result
         except Exception as e:

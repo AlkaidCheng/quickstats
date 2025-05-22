@@ -19,7 +19,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
                  filter_expr:Optional[str]=None, exclude_expr:Optional[str]=None,
                  data_name:str="combData", uncond_snapshot:Optional[str]=None,
                  config:Optional[Dict]=None, outdir:str="output", cachedir:str="cache",
-                 outname:str="{poi_names}.json", cache:bool=True, 
+                 outname:str="{poi_names}.json", cache:bool=True, cache_ws:bool=False,
                  save_log:bool=True, parallel:int=-1, allow_nan:bool=True,
                  verbosity:Optional[Union[int, str]]="INFO"):
         
@@ -39,7 +39,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
         })
         
         self.allow_nan = allow_nan
-        self.cache_ws = config.pop("cache_ws", False)
+        self.cache_ws = cache_ws
         
         self.attributes['poi_names'] = ParamParser._get_param_str_attributes(param_expr)
 

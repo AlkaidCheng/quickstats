@@ -45,6 +45,7 @@ class ExtendedMinimizer(AbstractObject):
         'do_ee_wall': 1,
         'minimizer_offset': 1,
         'retry': 1,
+        'retry_policy': 1,
         'eigen': 0,
         'reuse_minimizer': 0,
         'reuse_nll': 0,
@@ -64,7 +65,6 @@ class ExtendedMinimizer(AbstractObject):
         'prefit_eps': 0,
         'prefit_strategy': 0,
         'retry_eps_ratio': 10,
-        'retry_policy': 1,
         'retry_from_initial': 0,
         # cms dedicated configs
         'set_zero_point': 1, # change the reference point of the NLL to be zero during minimization

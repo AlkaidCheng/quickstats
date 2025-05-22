@@ -63,6 +63,11 @@ __all__ = ['cls_limit', 'limit_scan']
               help='Minimization convergence criterium.')
 @click.option('--retry', type=int, default=2, show_default=True,
               help='Maximum number of retries upon a failed fit.')
+@click.option('--retry-policy', type=click.IntRange(0, 2), default=1, show_default=True,
+              help='\b\n Policy to retry when the fit failed.'
+                   '\b\n Case 0: Do not retry.'
+                   '\b\n Case 1: Update strategy dynamically.'
+                   '\b\n Case 2: Update eps dynamically.')
 @click.option('--optimize', type=int, default=2, show_default=True,
               help='Optimize constant terms.')
 @click.option('--minimizer_offset', type=int, default=1, show_default=True,
@@ -186,6 +191,11 @@ def cls_limit(**kwargs):
               help='Minimization convergence criterium.')
 @click.option('--retry', type=int, default=2, show_default=True,
               help='Maximum number of retries upon a failed fit.')
+@click.option('--retry-policy', type=click.IntRange(0, 2), default=1, show_default=True,
+              help='\b\n Policy to retry when the fit failed.'
+                   '\b\n Case 0: Do not retry.'
+                   '\b\n Case 1: Update strategy dynamically.'
+                   '\b\n Case 2: Update eps dynamically.')
 @click.option('--optimize', type=int, default=2, show_default=True,
               help='Optimize constant terms.')
 @click.option('--minimizer_offset', type=int, default=1, show_default=True,

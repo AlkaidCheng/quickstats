@@ -5,7 +5,7 @@ import numpy as np
 
 from quickstats import AbstractObject
 from quickstats.core.typing import ArrayLike
-from quickstats.concepts import Binning, NamedRanges, RealVariable
+from quickstats.concepts import Binning, NamedRanges, RealVariable, Histogram1D
 
 class DataSource(AbstractObject):
     """
@@ -102,15 +102,12 @@ class DataSource(AbstractObject):
         arrays = self.as_arrays()
         data = arrays[self.observable_name]
         weights = arrays[self.weight_name] if self.weight_name else None
-        py_hist = TH1.from_numpy_data(data,
-                                      weights=weights,
-                                      bins=binning.nbins,
-                                      bin_range=binning.bin_range)
-        name = name or self.default_histogram_name
-        title = title or name
-        delete_object(name)
-        histogram = py_hist.to_ROOT(name=name, title=title)
-        return histogram
+        return Histogram1D.create(
+            data,
+            weights=weights,
+            bins=binning.nbins,
+            bin_range=binning.bin_range
+        )
 
     @contextmanager
     def context_histogram(self, name:Optional[str]=None,

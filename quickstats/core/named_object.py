@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from typing import List, Set, Optional
+from typing import List, Set, Optional, FrozenSet
 import uuid
 
 from .abstract_object import AbstractObject
+from quickstats.utils.string_utils import PlainStr
 
 class NamedObject(AbstractObject):
     """
@@ -20,6 +21,7 @@ class NamedObject(AbstractObject):
     def __init__(
         self,
         name: Optional[str] = None,
+        aliases: Optional[List[str]] = None,
         description: Optional[str] = None,        
         tags: Optional[List[str]] = None,
         verbosity: str = 'INFO',
@@ -41,6 +43,7 @@ class NamedObject(AbstractObject):
         """
         super().__init__(verbosity=verbosity, **kwargs)
         self.name = name
+        self.aliases = aliases
         self.description = description
         self.tags = tags
 
@@ -72,6 +75,8 @@ class NamedObject(AbstractObject):
         repr_items = {
             "name": self.name
         }
+        if self.aliases:
+            repr_items["aliases"] = PlainStr(f'[{", ".join(sorted(list(self.aliases)))}]')
         if self.description is not None:
             repr_items["description"] = self.description
         return repr_items
@@ -115,6 +120,22 @@ class NamedObject(AbstractObject):
             self._name = value.strip()
 
     @property
+    def aliases(self) -> FrozenSet[str]:
+        """The aliases for the argument."""
+        return self._aliases
+
+    @aliases.setter
+    def aliases(self, value: Optional[List[str]] = None) -> None:
+        if value:
+            if self.name in value:
+                raise ValueError(f"Alias cannot be the same as the argument name ('{self.name}').")
+            if len(value) != len(set(value)):
+                raise ValueError(f"Aliases must be unique for argument '{self.name}'. Found duplicates in {value}.")
+            self._aliases = frozenset(value)
+        else:
+            self._aliases = frozenset()
+
+    @property
     def class_name(self) -> str:
         """
         The name of the class.
@@ -127,11 +148,11 @@ class NamedObject(AbstractObject):
         return self.__class__.__name__
 
     @property
-    def description(self) -> str:
+    def description(self) -> Optional[str]:
         return self._description
 
     @description.setter
-    def description(self, value:str):
+    def description(self, value: str):
         self._description = value
 
     @property
@@ -195,3 +216,13 @@ class NamedObject(AbstractObject):
         """
         self.name = new_name
         return self
+
+    def add_tags(self, tags: Union[str, List[str]]):
+        if isinstance(tags, str):
+            tags = [tags]
+        self._tags.update(tags)
+
+    def remove_tags(self, tags: Union[str, List[str]]):
+        if isinstance(tags, str):
+            tags = [tags]
+        self._tags.difference_update(tags)

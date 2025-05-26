@@ -164,6 +164,9 @@ class PdfFitTool(AbstractObject):
         for i in range(1, max_fit + 1):
             with timer() as t:
                 root_fit_result = self.pdf.fitTo(self.data, *fit_args)
+            if not root_fit_result:
+                self.result = None
+                return None
             fit_result = RooFitResult(root_fit_result, use_asym_error=use_asym_error)
             fit_results.append(fit_result)
             fit_time += t.interval

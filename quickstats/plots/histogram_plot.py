@@ -324,8 +324,8 @@ class HistogramPlot(MultiDataPlot):
     
         comparison_mode = comparison_options.pop('mode', self.config['comparison_mode'])
         comparison_options['mode'] = comparison_mode
-        plot_format = comparison_options.get('plot_format', self.get_target_config('plot_format', 'comparison'))
-        error_format = comparison_options.get('error_format', self.get_target_config('error_format', 'comparison'))
+        plot_format = comparison_options.pop('plot_format', self.get_target_config('plot_format', 'comparison'))
+        error_format = comparison_options.pop('error_format', self.get_target_config('error_format', 'comparison'))
         
         components = comparison_options['components']
         if not isinstance(components, list):

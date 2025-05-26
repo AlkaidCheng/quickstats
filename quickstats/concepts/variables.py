@@ -603,6 +603,7 @@ class RealVariableSet(ArgumentSet):
         names: Optional[List[str]] = None,
         tags: Optional[List[str]] = None,
         new_name: Optional[str] = None,
+        to_list: bool = False
     ) -> RealVariableSet:
         """
         Select a subset of RealVariable objects based on names or tags.
@@ -621,7 +622,7 @@ class RealVariableSet(ArgumentSet):
         RealVariableSet
             A new RealVariableSet containing the selected RealVariable components.
         """
-        return super().select(names=names, tags=tags, new_name=new_name)
+        return super().select(names=names, tags=tags, new_name=new_name, to_list=to_list)
 
     def copy_data(self, other: RealVariableSet) -> None:
         if not isinstance(other, RealVariableSet):

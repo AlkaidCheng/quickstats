@@ -3,7 +3,7 @@ import copy
 
 from quickstats import NamedTreeNode, NestedDict
 
-class Registry(NamedTreeNode):
+class Registry(NamedTreeNode[NestedDict]):
 
     def _validate_data(self, data: Optional[Dict] = None) -> NestedDict:
         if data is None:
@@ -12,9 +12,11 @@ class Registry(NamedTreeNode):
 
     @property
     def data(self) -> NestedDict:
-        return self._data.copy(deep=True)
-
-    def use(self, name: str) -> None:
+        if super().data is None:
+            return NestedDict()
+        return copy.deepcopy(super().data)
+        
+    def use(self, name: str) -> None:   
         data = self.get(name, strict=True)
         self._data = data
 

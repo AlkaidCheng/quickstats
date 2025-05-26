@@ -182,7 +182,10 @@ class DataModelling(ROOTObject):
         'Exponential'         : 'RooExponential',
         'Bukin'               : 'RooBukinPdf',
         'Gaussian'            : 'RooGaussian',
-        'Gauss'               : 'RooGaussian'
+        'Gauss'               : 'RooGaussian',
+        'ExpPoly'             : 'RooLegacyExpPoly',
+        'Power'               : 'RooPowerSum',
+        'PowerSum'            : 'RooPowerSum'
     }
     
     _DEFAULT_ROOT_CONFIG_ = {
@@ -353,11 +356,11 @@ class DataModelling(ROOTObject):
     def _create_model_pdf(self, extended: bool = False) -> Tuple["ROOT.RooAbsPdf", "ROOT.RooArgSet"]:
         model_name = f"model_{self.model_class.Class_Name()}"
         observable = RooRealVar(self.observable).to_root()
-        parameters = [RooRealVar(parameter).to_root() for parameter in self.parameters]
-        base_pdf = self.model_class(model_name, model_name, observable, *parameters)
-        if not extended:
-            return base_pdf, observable, *parameters
         ROOT = cached_import("ROOT")
+        model_args = self.parameters.get_model_args()
+        base_pdf = self.model_class(model_name, model_name, observable, *model_args)
+        if not extended:
+            return base_pdf, observable, *model_args
         norm_var = RooRealVar(self.norm).to_root()
         ROOT.SetOwnership(norm_var, False)
         ROOT.SetOwnership(base_pdf, False)
@@ -367,8 +370,7 @@ class DataModelling(ROOTObject):
             ROOT.RooArgList(base_pdf),
             ROOT.RooArgList(norm_var)
         )
-        parameters.append(norm_var)
-        return sum_pdf, observable, *parameters
+        return sum_pdf, observable, *model_args, norm_var
 
     def create_data_source(
         self,

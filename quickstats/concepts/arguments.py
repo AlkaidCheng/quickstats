@@ -14,6 +14,7 @@ class Argument(NamedObject):
     def __init__(
         self,
         name: Optional[str] = None,
+        aliases: Optional[List[str]] = None,
         value: Any = None,
         description: Optional[str] = None,
         tags: Optional[List[str]] = None,
@@ -22,6 +23,7 @@ class Argument(NamedObject):
     ):
         super().__init__(
             name=name,
+            aliases=aliases,
             tags=tags,
             description=description,
             verbosity=verbosity,
@@ -77,18 +79,35 @@ class ArgumentSet(NamedObject):
         self,
         components: Optional[Union[List[Argument], Tuple[Argument, ...], ArgumentSet]] = None,
         name: Optional[str] = None,
+        aliases: Optional[List[str]] = None,
         type: Union[Type[Argument], Tuple[Type[Argument], ...]] = Argument,
         description: Optional[str] = None,
         tags: Optional[List[str]] = None,
         verbosity: Optional[str] = None,
         **kwargs
     ):
-        super().__init__(name=name, tags=tags, verbosity=verbosity, **kwargs)
+        super().__init__(name=name, aliases=aliases, tags=tags, verbosity=verbosity, **kwargs)
         self._type = None
         self.type = type
         self._is_locked = False
         self._components = {}
+        self._alias_to_name: Dict[str, str] = {}
         self.append(components or [])
+
+    def _resolve_name(self, name_or_alias: str, strict: bool = True) -> Optional[str]:
+        """Resolves an alias to its primary name if it's an alias, otherwise returns the input."""
+        if name_or_alias in self._components:
+            return name_or_alias
+        if name_or_alias in self._alias_to_name:
+            return self._alias_to_name[name_or_alias]
+        if strict:
+            raise KeyError(f"Component with name or alias '{name_or_alias}' not found.")
+        return None
+
+    def _check_name(self, name: str) -> None:
+        """Ensure that a component with the given name exists."""
+        if not self.contains(name):
+            raise KeyError(f"Component with name '{name}' not found.")
         
     def __getitem__(self, key: Union[str, int, slice]) -> Union[Argument, ArgumentSet]:
         """
@@ -118,8 +137,8 @@ class ArgumentSet(NamedObject):
             If the key is not of a supported type.
         """
         if isinstance(key, str):
-            self._check_name(key)
-            return self._components[key]
+            name = self._resolve_name(key, strict=True)
+            return self._components[name]
     
         elif isinstance(key, int):
             try:
@@ -136,7 +155,8 @@ class ArgumentSet(NamedObject):
             raise TypeError("Key must be a string, integer, or slice.")
 
     def __contains__(self, key: str) -> bool:
-        return key in self._components
+        """Checks if a name or alias exists in the set."""
+        return key in self._components or key in self._alias_to_name
 
     def __len__(self) -> int:
         """
@@ -181,7 +201,8 @@ class ArgumentSet(NamedObject):
         ValueError
             If a component with a duplicate name is found.
         """
-        self._components = {}
+        self._on_modify()
+        self.clear()
         self.append(values)
 
     @property
@@ -231,7 +252,7 @@ class ArgumentSet(NamedObject):
             A list of component names.
         """
         return list(self._components.keys())
-    
+
     @property
     def values(self) -> Dict[str, Any]:
         """
@@ -274,14 +295,9 @@ class ArgumentSet(NamedObject):
     def _validate_components(self):
         pass
 
-    def contains(self, name: str) -> bool:
-        """Check if a component with the given name exists in the ArgumentSet."""
-        return name in self._components
-
-    def _check_name(self, name: str) -> None:
-        """Ensure that a component with the given name exists."""
-        if not self.contains(name):
-            raise KeyError(f"Component with name '{name}' not found.")
+    def contains(self, name_or_alias: str) -> bool:
+        """Check if a component with the given name or alias exists."""
+        return name_or_alias in self
 
     def append(
         self,
@@ -312,16 +328,16 @@ class ArgumentSet(NamedObject):
                 self._add_component(v)
         else:
             raise TypeError(
-                "`append` expects an Argument, a list/tuple of Arguments, or an ArgumentSet."
+                f"`append` expects an Argument, a list/tuple of Arguments, or an ArgumentSet, got {type(value)}."
             )
 
-    def _add_component(self, value: Argument) -> None:
+    def _add_component(self, arg: Argument) -> None:
         """
         Add a single component to the ArgumentSet.
 
         Parameters
         ----------
-        value : Argument
+        arg : Argument
             The component to add.
 
         Raises
@@ -332,11 +348,32 @@ class ArgumentSet(NamedObject):
             If a component with the same name already exists in the set.
         """
         self._on_modify()
-        if not isinstance(value, self.type):
-            raise TypeError(f"Component '{value}' must be of type {self.type}.")
-        if value.name in self._components:
-            raise ValueError(f"Argument with name '{value.name}' is already in this set.")
-        self._components[value.name] = value
+        if not isinstance(arg, self.type):
+            raise TypeError(f"Component '{arg}' must be of type {self.type}.")
+        if arg.name in self._components:
+            raise ValueError(f"Argument with name '{arg.name}' already exists in this set.")
+        if arg.name in self._alias_to_name:
+            raise ValueError(
+                f"Name '{arg.name}' conflicts with an existing alias for argument '{self._alias_to_name[arg.name]}'."
+            )
+        for alias in arg.aliases:
+            if alias == arg.name:
+                raise ValueError(
+                    f"Alias '{alias}' cannot be the same as the argument name for '{arg.name}'."
+                )
+            if alias in self._alias_to_name:
+                raise ValueError(
+                    f"Alias '{alias}' for argument '{arg.name}' conflicts with an existing alias for argument '{self._alias_to_name[alias]}'."
+                )
+            if alias in self._components:
+                raise ValueError(
+                    f"Alias '{alias}' for argument '{arg.name}' conflicts with an existing argument name."
+                )
+        self._components[arg.name] = arg
+        for alias in arg.aliases:
+            self._alias_to_name[alias] = arg.name
+        
+        self._validate_components()
 
     def _clone(
         self,
@@ -349,7 +386,7 @@ class ArgumentSet(NamedObject):
             type=self.type,
             description=self.description,
             tags=list(self.tags),
-            verbosity=self.init_verbosity,
+            verbosity=self.init_verbosity
         )
 
     def select(
@@ -358,14 +395,15 @@ class ArgumentSet(NamedObject):
         tags: Optional[List[str]] = None,
         class_names: Optional[List[str]] = None,
         new_name: Optional[str] = None,
+        to_list: bool = False
     ) -> ArgumentSet:
         """
-        Select a subset of components based on names, tags, or class names.
-    
+        Select a subset of components based on names (or aliases), tags, or class names.
+        If both a name and its alias are in the 'names' list, the argument is included once.
         Parameters
         ----------
         names : Optional[List[str]], optional
-            A list of names to select. If None, no filtering by name is applied.
+            A list of names (or aliases) to select. If None, no filtering by name is applied.
         tags : Optional[List[str]], optional
             A list of tags to filter by. If None, no filtering by tags is applied.
         class_names : Optional[List[str]], optional
@@ -379,55 +417,74 @@ class ArgumentSet(NamedObject):
             A new ArgumentSet containing the selected components.
         """
         new_name = new_name or f"{self.name}_selected"
-    
+
         if (names is not None and not names) or \
            (tags is not None and not tags) or \
            (class_names is not None and not class_names):
-            return self._clone([], name=new_name)
-    
-        selected = {}
+                return self._clone(components=[], name=new_name)
+        
+        selected_names = None
+        if names is not None:
+            selected_names = set()
+            for name in names:
+                resolved_name = self._resolve_name(name, strict=False)
+                if resolved_name is not None:
+                    selected_names.add(resolved_name)
+                    
+        selected_components: List[Argument] = []
         for name, component in self._components.items():
-            if names is not None and name not in names:
+            if selected_names is not None and name not in selected_names:
                 continue
-            if tags is not None and not (set(tags) & component.tags):
+            if tags is not None and not (component.tags and set(tags) & component.tags):
                 continue
             if class_names is not None and component.class_name not in class_names:
                 continue
-            selected[name] = component
-    
-        return self._clone(list(selected.values()), name=new_name)
+            selected_components.append(component)
 
-    def get(self, name: str) -> Argument:
-        """Retrieve a component by name."""
-        self._check_name(name)
+        if to_list:
+            return selected_components
+        return self._clone(components=selected_components, name=new_name)
+
+    def get(self, name_or_alias: str) -> Argument:
+        """Retrieve a component by name or alias."""
+        name = self._resolve_name(name_or_alias, strict=True)
         return self._components[name]
 
-    def delete(self, name: str) -> None:
-        """Remove a component by name."""
-        self._check_name(name)
-        self._on_modify()
-        del self._components[name]
+    def delete(self, name_or_alias: str) -> None:
+        """Remove a component by name or alias."""
+        self.pop(name_or_alias, default=NOTSET)
 
-    def pop(self, name: str, default: Optional[Any] = None) -> Optional[Argument]:
+    def clear(self) -> None:
+        """Remove all components."""
+        self._on_modify()
+        self._components.clear()
+        self._alias_to_name.clear()
+        self._validate_components()
+
+    def pop(self, name_or_alias: str, default: Optional[Any] = NOTSET) -> Optional[Argument]:
         """
-        Remove and return a component by name. If the name does not exist,
+        Remove and return a component by name or alias. If the name or alias does not exist,
         return the default value if provided.
 
         Parameters
         ----------
-        name : str
-            The name of the component to pop.
+        name_or_alias : str
+            The name or alias of the component to pop.
         default : Optional[Any], optional
-            The value to return if the name does not exist. Defaults to None.
+            The value to return if the name or alias does not exist. Defaults to None.
 
         Returns
         -------
         Optional[Argument]
-            The removed component, or the default value if the name does not exist.
+            The removed component, or the default value if the name or alias does not exist.
         """
-        if not self.contains(name):
-            if default is not None:
-                return default
-            raise KeyError(f"Component with name '{name}' not found.")
         self._on_modify()
-        return self._components.pop(name)
+        name = self._resolve_name(name_or_alias, strict=default is NOTSET)
+        if name is None or name not in self._components:
+            return default
+        component = self._components.pop(name)
+        aliases_to_remove = [alias for alias, p_name in self._alias_to_name.items() if p_name == name]
+        for alias in aliases_to_remove:
+            del self._alias_to_name[alias]
+        self._validate_components()
+        return component

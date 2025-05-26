@@ -58,6 +58,11 @@ __all__ = ['likelihood_fit', 'likelihood_scan']
               help='Minimization convergence criterium.')
 @click.option('--retry', type=int, default=1, show_default=True,
               help='Maximum number of retries upon a failed fit.')
+@click.option('--retry-policy', type=click.IntRange(0, 2), default=1, show_default=True,
+              help='\b\n Policy to retry when the fit failed.'
+                   '\b\n Case 0: Do not retry.'
+                   '\b\n Case 1: Update strategy dynamically.'
+                   '\b\n Case 2: Update eps dynamically.')
 @click.option('--optimize', type=int, default=2, show_default=True,
               help='Optimize constant terms.')
 @click.option('--minimizer_offset', type=int, default=1, show_default=True,
@@ -208,6 +213,8 @@ def likelihood_fit(**kwargs):
                    '\b\n Refer to documentation for more information')
 @click.option('--cache/--no-cache', default=True, show_default=True,
               help='Cache existing result.')
+@click.option('--cache-ws/--no-cache-ws', 'cache_ws', default=False, show_default=True,
+              help='Cache the post-fit workspace.')
 @click.option('-o', '--outname', default='{poi_names}.json', show_default=True,
               help='Name of output file.')
 @click.option('--outdir', default='likelihood_scan', show_default=True,
@@ -246,6 +253,11 @@ def likelihood_fit(**kwargs):
               help='Minimization convergence criterium.')
 @click.option('--retry', type=int, default=1, show_default=True,
               help='Maximum number of retries upon a failed fit.')
+@click.option('--retry-policy', type=click.IntRange(0, 2), default=1, show_default=True,
+              help='\b\n Policy to retry when the fit failed.'
+                   '\b\n Case 0: Do not retry.'
+                   '\b\n Case 1: Update strategy dynamically.'
+                   '\b\n Case 2: Update eps dynamically.')
 @click.option('--optimize', type=int, default=2, show_default=True,
               help='Optimize constant terms.')
 @click.option('--minimizer_offset', type=int, default=1, show_default=True,
@@ -283,7 +295,7 @@ def likelihood_scan(**kwargs):
     _kwargs = {}
     for arg_name in ["input_path", "file_expr", "param_expr", "data_name", "outdir", "filter_expr",
                      "uncond_snapshot", "exclude_expr", "outname", "cache", "cachedir", "save_log",
-                     "parallel", "verbosity", "allow_nan"]:
+                     "parallel", "verbosity", "allow_nan", "cache_ws"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
     _kwargs['config'] = kwargs
     from quickstats.concurrent import ParameterisedLikelihood
@@ -361,6 +373,11 @@ def likelihood_scan(**kwargs):
               help='Minimization convergence criterium.')
 @click.option('--retry', type=int, default=1, show_default=True,
               help='Maximum number of retries upon a failed fit.')
+@click.option('--retry-policy', type=click.IntRange(0, 2), default=1, show_default=True,
+              help='\b\n Policy to retry when the fit failed.'
+                   '\b\n Case 0: Do not retry.'
+                   '\b\n Case 1: Update strategy dynamically.'
+                   '\b\n Case 2: Update eps dynamically.')
 @click.option('--optimize', type=int, default=2, show_default=True,
               help='Optimize constant terms.')
 @click.option('--minimizer_offset', type=int, default=1, show_default=True,

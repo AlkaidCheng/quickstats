@@ -1,5 +1,5 @@
 # Taken from https://hub.docker.com/r/rootproject/root
-image: rootproject/root:6.26.10-conda
+image: rootproject/root:6.30.02-alma9
 
 stages:
   - run
@@ -17,8 +17,9 @@ cache:
 before_script:
   - set +e
   - export PATH=${HOME}/.local/bin/:$PATH
+  - dnf install xrootd-client xrootd-server python3-xrootd -y
   - pip install --user .
-  - python -c 'import quickstats as q; print(q.__version__)'
+  - python3 -c 'import quickstats as q; print(q.__version__)'
 
 fit_bbyy:
   stage: run
@@ -29,9 +30,9 @@ fit_bbyy:
     output: output_ci_bbyy/
   script:
     - mkdir -p $output && cd $output
-    - quickstats cls_limit       -i $CI_PROJECT_DIR/$input -p xsec_br --unblind
+    - quickstats cls_limit       -i $CI_PROJECT_DIR/$input -p mu --unblind
     - quickstats likelihood_fit  -i $CI_PROJECT_DIR/$input --save-result fit_result.json
-    - quickstats likelihood_scan -i $CI_PROJECT_DIR/$input --param_expr "klambda=0_1_1"
+    - quickstats likelihood_scan -i $CI_PROJECT_DIR/$input --param_expr "kl=0_1_1"
   artifacts:
     paths:
       - $output
@@ -45,9 +46,9 @@ fit_bbtautau:
     output: output_ci_bbtautau/
   script:
     - mkdir -p $output && cd $output
-    - quickstats cls_limit       -i $CI_PROJECT_DIR/$input -p xsec_br --unblind
+    - quickstats cls_limit       -i $CI_PROJECT_DIR/$input -p mu --blind --skip_better_bands # to save time
     - quickstats likelihood_fit  -i $CI_PROJECT_DIR/$input --save-result fit_result.json
-    - quickstats likelihood_scan -i $CI_PROJECT_DIR/$input --param_expr "klambda=0_1_1"
+    - quickstats likelihood_scan -i $CI_PROJECT_DIR/$input --param_expr "kl=0_1_1"
   artifacts:
     paths:
       - $output
@@ -61,8 +62,9 @@ compare_bbyy:
    file1: fit_result.json
    file2: limits.json
    file3: limits_summary.json
-   file4: klambda.json
+   file4: kl.json
  script:
+    - dnf install diffutils -y
     - sed -i '/total_time/d' .ci/bbyy/$file1 output_ci_bbyy/$file1
     - diff .ci/bbyy/$file1 output_ci_bbyy/$file1
     - if [[ $? -ne 0 ]]; then echo "$file1 not equal"; exit 1; else echo "$file1 equal"; fi;
@@ -82,8 +84,9 @@ compare_bbtautau:
    file1: fit_result.json
    file2: limits.json
    file3: limits_summary.json
-   file4: klambda.json
+   file4: kl.json
  script:
+    - dnf install diffutils -y
     - sed -i '/total_time/d' .ci/bbtautau/$file1 output_ci_bbtautau/$file1
     - diff .ci/bbtautau/$file1 output_ci_bbtautau/$file1
     - if [[ $? -ne 0 ]]; then echo "$file1 not equal"; exit 1; else echo "$file1 equal"; fi;

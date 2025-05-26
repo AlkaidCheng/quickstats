@@ -46,7 +46,9 @@ setup(
           'matplotlib',
           'click',
           'pandas',
-          'tabulate'
+          'tabulate',
+          'PyYAML',
+          'typing_extensions'
       ],
     scripts=['bin/quickstats'],
     python_requires='>=3.7',

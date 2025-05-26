@@ -1261,6 +1261,11 @@ class Histogram1D:
         self._bin_errors = None
         self._bin_errors_raw = None
 
+    def get_bin_center(self, index: int) -> float:
+        if (index < 0) or (index >= self.nbins):
+            raise ValueError('Bin index out of range')
+        return self.bin_centers[index]
+
     def get_mean(self) -> float:
         """
         Calculate the mean value of the histogram.

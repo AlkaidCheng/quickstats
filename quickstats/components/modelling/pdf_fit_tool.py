@@ -1,9 +1,15 @@
 from typing import List, Optional, Dict, Any, Union
 
-from quickstats import AbstractObject, semistaticmethod, cached_import, timer
+from quickstats import AbstractObject, semistaticmethod, cached_import, timer, DescriptiveEnum
 from quickstats.core.typing import ArrayLike
-from quickstats.utils.string_utils import split_str
+from quickstats.utils.string_utils import split_str, unique_string
 from quickstats.interface.root import RooFitResult
+
+class DataErrorType(DescriptiveEnum):
+    POISSON = (0, 'Poisson error')
+    SUMW2 = (1, 'SumW2 error')
+    NONE = (2, 'No error')
+    AUTO = (4, 'Error determined automatically')
 
 class PdfFitTool(AbstractObject):
     
@@ -36,26 +42,61 @@ class PdfFitTool(AbstractObject):
         model:"ROOT.RooAbsPdf",
         data:"ROOT.RooAbsData",
         bin_range:Optional[Union[ArrayLike, str]]=None,
+        fit_range:Optional[str]=None,
         nbins:Optional[int]=None,
         n_float_params:int=0,
+        data_error:str='poisson'
     ) -> Dict[str, Any]:
         ROOT = cached_import("ROOT")
         observable = self.get_observable(data)
         if nbins is None:
             nbins = observable.numBins()
         if bin_range is None:
-            bin_range = observable.getRange('fitRange')
-            bin_low, bin_high = bin_range.first, bin_range.second
+            range_name = ''
+            bin_low, bin_high = observable.getMin(), observable.getMax()
         elif isinstance(bin_range, str):
-            bin_range = observable.getRange(bin_range)
-            bin_low, bin_high = bin_range.first, bin_range.second
+            range_name = bin_range
+            if not observable.hasRange(range_name):
+                raise RuntimeError(
+                    f'Observable "{observable.GetName()}" does not have a range named "{range_name}"'
+                )
+            obs_bin_range = observable.getRange(bin_range)
+            bin_low, bin_high = obs_bin_range.first, obs_bin_range.second
         else:
             bin_low, bin_high = bin_range
+            range_name = unique_string()
+            observable.setRange(range_name, bin_low, bin_high)
         # +1 is there to account for the normalization that is done internally in RootFit
         ndf = nbins - (n_float_params + 1)
         frame = observable.frame(bin_low, bin_high, nbins)
-        data.plotOn(frame)
-        model.plotOn(frame)
+        data_args = []
+        model_args = [ROOT.RooFit.Range(range_name)]
+        if fit_range is not None:
+            data_range = fit_range
+            data_args.append(ROOT.RooFit.CutRange(fit_range))
+            model_args.append(ROOT.RooFit.NormRange(fit_range))
+        else:
+            data_range = range_name
+        data_error = DataErrorType.parse(data_error)
+        if data_error == DataErrorType.POISSON:
+            data_error_code = ROOT.RooAbsData.ErrorType.Poisson
+        elif data_error == DataErrorType.SUMW2:
+            data_error_code = ROOT.RooAbsData.ErrorType.SumW2
+        elif data_error == DataErrorType.AUTO:
+            data_error_code = ROOT.RooAbsData.ErrorType.Auto
+        elif data_error == DataErrorType.NONE:
+            data_error_code = getattr(ROOT.RooAbsData.ErrorType, 'None')
+        else:
+            raise ValueError(
+                f'Unsupported data error value: {data_error}'
+            )
+        data_args.append(ROOT.RooFit.DataError(data_error_code))
+        n_data = data.sumEntries('', data_range)
+        model_args.append(ROOT.RooFit.Normalization(n_data, ROOT.RooAbsReal.NumEvent))
+        data.plotOn(frame, *data_args)
+        model.plotOn(frame, *model_args)
+        curve = frame.findObject('', ROOT.RooCurve.Class())
+        hist = frame.findObject('', ROOT.RooHist.Class())
         chi2_reduced = frame.chiSquare(n_float_params)
         chi2 = chi2_reduced * ndf
         pvalue = ROOT.TMath.Prob(chi2, ndf)
@@ -73,8 +114,10 @@ class PdfFitTool(AbstractObject):
     def get_fit_stats(
         self,
         bin_range:Optional[Union[ArrayLike, str]]=None,
+        fit_range:Optional[str]=None,
         nbins:Optional[int]=None,
-        n_float_params:int=0
+        n_float_params:int=0,
+        data_error:str='poisson'
     ) -> Dict[str, Any]:
         """
         Parameters
@@ -86,7 +129,14 @@ class PdfFitTool(AbstractObject):
             Number of floating parameters in the fit. This decreases the number of degrees of freedom
             used in chi2 calculation.
         """
-        return self._get_fit_stats(self.pdf, self.data, nbins=nbins, n_float_params=n_float_params, bin_range=bin_range)
+        return self._get_fit_stats(
+            self.pdf, self.data,
+            bin_range=bin_range,
+            fit_range=fit_range,
+            nbins=nbins,
+            n_float_params=n_float_params,
+            data_error=data_error
+        )
     
     @semistaticmethod
     def print_fit_stats(self, fit_stats: Dict) -> None:
@@ -119,7 +169,8 @@ class PdfFitTool(AbstractObject):
         print_level:int=-1,
         use_asym_error: bool = True,
         eval_bin_range:Optional[Union[ArrayLike, str]]=None,
-        eval_nbins:Optional[int]=None
+        eval_nbins:Optional[int]=None,
+        data_error:str='poisson'
     ):
 
         ROOT = cached_import("ROOT")
@@ -200,8 +251,10 @@ class PdfFitTool(AbstractObject):
         n_float_params = final_fit_result.parameters.size
         fit_stats = self.get_fit_stats(
             bin_range=eval_bin_range,
+            fit_range=range_name,
             nbins=eval_nbins,
-            n_float_params=n_float_params            
+            n_float_params=n_float_params,
+            data_error=data_error
         )
         self.print_fit_stats(fit_stats)
         final_fit_result.set_stats(fit_stats)

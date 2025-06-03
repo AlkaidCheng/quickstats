@@ -122,7 +122,6 @@ class DataModelling(ROOTObject):
         'print_level': -1,
         'min_fit': 2,
         'max_fit': 3,
-        'binned': False,
         'minos': False,
         'hesse': True,
         'sumw2': True,
@@ -403,6 +402,7 @@ class DataModelling(ROOTObject):
         data: Union[np.ndarray, "ROOT.RooDataSet", "ROOT.TTree", DataSource],
         weights: Optional[np.ndarray]=None,
         reset_parameters: bool = False,
+        data_error: str = 'poisson',
     ):
         with timer() as t:
             data_source = self.create_data_source(data, weights=weights)
@@ -427,6 +427,7 @@ class DataModelling(ROOTObject):
             fit_kwargs['eval_bin_range'] = self.eval_options.get('bin_range', None)
             fit_kwargs['eval_nbins'] = self.eval_options.get('nbins', None)
             fit_kwargs['use_asym_error'] = self.fit_options.get('use_asym_error', True)
+            fit_kwargs['data_error'] = data_error
             fit_result = fit_tool.mle_fit(**fit_kwargs)
         if fit_result is not None:
             self.parameters.copy_data(fit_result.parameters)

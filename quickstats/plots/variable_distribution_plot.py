@@ -912,7 +912,6 @@ class VariableDistributionPlot(HistogramPlot):
                 ax,
                 target=target,
                 hist_options=hist_options,
-                show_error=show_error,
                 **options,
                 **data_options
             )

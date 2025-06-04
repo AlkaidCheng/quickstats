@@ -47,13 +47,13 @@ class ModelParameters(RealVariableSet, metaclass=ModelParametersRegistryMeta):
         verbosity : Optional[str], optional
             Verbosity level for logging or diagnostics. Defaults to None.
         """
+        self._cache_param_data : Dict[str, Any] = None
         name = name or self.__registry_key__
         super().__init__(
             name=name,
             verbosity=verbosity,
             **kwargs
         )
-        self._init_param_data = None
         self.set_parameters(components)
 
     def get_default_parameters(self) -> RealVariableSet:
@@ -72,7 +72,8 @@ class ModelParameters(RealVariableSet, metaclass=ModelParametersRegistryMeta):
 
     def set_parameters(
         self,
-        components: Optional[ParametersType] = None
+        components: Optional[ParametersType] = None,
+        overwrite_cache: bool = True
     ) -> None:
         self._is_locked = False
         self.clear()
@@ -122,12 +123,16 @@ class ModelParameters(RealVariableSet, metaclass=ModelParametersRegistryMeta):
             parameters = RealVariableSet(components=cloned_components)
         else:
             parameters = default_parameters
-        self._init_param_data = parameters.data
+        if overwrite_cache:
+            self._cache_param_data = parameters.data
         self.append(parameters)
         self._is_locked = True
 
     def reset(self) -> None:
-        for name, data in self._init_param_data.items():
+        if self._cache_param_data is None:
+            self.stdout.warning('No cache parameter data available. Skipped.')
+            return
+        for name, data in self._cache_param_data.items():
             self[name].set_data(**data)
 
     def prefit(self, data: DataSource) -> None:

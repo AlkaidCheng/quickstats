@@ -104,6 +104,7 @@ class ExtendedMinimizer(AbstractObject):
         "REMOVE_CONSTANT_ZERO_POINT": 1,
         "SILENT_CACHENLL": 1,
         "FAST_VERTICAL_MORPH": 1,
+        "MINIMIZER_no_analytic": 0,
     }    
     
     @property
@@ -162,7 +163,7 @@ class ExtendedMinimizer(AbstractObject):
         self.caching_nll = CachingNLLWrapper(verbosity=self.stdout.verbosity)
         self.set_pois_for_auto_bounds()
         self.set_pois_for_max_bounds()
-        self.set_runtimedef(runtimedef_expr)
+        self.runtimedef = self.set_runtimedef(runtimedef_expr)
 
         self.apply_discrete = 0 # 0: no discrete, 1: CMS discrete, 2: RooFit discrete
         if self.pdf.InheritsFrom("RooSimultaneousOpt") and self.has_discrete_nuisance():
@@ -272,6 +273,7 @@ class ExtendedMinimizer(AbstractObject):
         for name, value in runtimedef_map.items():
             cppyy.gbl.runtimedef.set(name, value)
             self.stdout.info(f'Set runtimedef "{name}" = {value}')
+        return runtimedef_map
 
     def set_pdf(self, pdf:"ROOT.RooAbsPdf"):
         self.pdf = pdf
@@ -692,17 +694,23 @@ class ExtendedMinimizer(AbstractObject):
         self.status = status
         return status
 
-    def robust_minimize(self, cascade:bool=True, is_prefit:bool=False):
+    def robust_minimize(self, cascade:bool=True, is_prefit:bool=False, remake_minimizer:bool=False):
         self.stdout.debug('Begin robust minimization.')
         retry    = self.config['retry']
         eps_init = self.config['prefit_eps'] if is_prefit else self.config['eps']
         strategy_init = self.config['prefit_strategy'] if is_prefit else self.config['strategy']
         minimizer_type = self.config['minimizer_type']
         minimizer_algo = self.config['minimizer_algo']
+
+        if self.runtimedef["MINIMIZER_no_analytic"] == 0:
+            self.caching_nll.set_analytic_barlow_beeston(True)
+            remake_minimizer = True
+        else:
+            self.caching_nll.set_analytic_barlow_beeston(False)
         
         def require_cascade(fit_status:int) -> bool:
             return cascade and (fit_status not in [0, 1])
-        status = self.single_minimize(minimizer_type, minimizer_algo)
+        status = self.single_minimize(minimizer_type, minimizer_algo, remake_minimizer=remake_minimizer)
         # repeat if fit failed or poi(s) at boundary
         expanded_pois = self.expand_poi_bounds()
 
@@ -752,12 +760,14 @@ class ExtendedMinimizer(AbstractObject):
         
         self.minimizer.setStrategy(strategy_init)
         self.minimizer.setEps(eps_init)
+
+        self.caching_nll.set_analytic_barlow_beeston(False)
         
         return status
 
-    def single_minimize(self, minimizer_type:str, minimizer_algo:str):
+    def single_minimize(self, minimizer_type:str, minimizer_algo:str, remake_minimizer:bool=False):
         self.stdout.debug('Begin single minimization.')
-        if self.minimizer is None:
+        if self.minimizer is None or remake_minimizer:
             self.create_minimizer()
         self.discrete_nuisance.freeze_discrete_params(True)
         if self.config['set_zero_point']:
@@ -880,6 +890,9 @@ class ExtendedMinimizer(AbstractObject):
         mask_channels_ex = (mask_channels == 2)
         self.caching_nll.set_nll(self.nll)
 
+        minimizer_no_analytic_tmp = self.runtimedef["MINIMIZER_no_analytic"]
+        self.runtimedef["MINIMIZER_no_analytic"] = 1
+
         strategy_tmp = self.config['strategy']
         self.config['strategy'] = 0
 
@@ -985,6 +998,7 @@ class ExtendedMinimizer(AbstractObject):
                          f'({time_per_combination:.4f} s per combination). New discrete minimum? {new_discrete_minimum}')
  
         self.config['strategy'] = strategy_tmp
+        self.runtimedef["MINIMIZER_no_analytic"] = minimizer_no_analytic_tmp
         
         if mask_channels:
             self.caching_nll.set_mask_non_discrete_channels(False)

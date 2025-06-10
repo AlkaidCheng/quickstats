@@ -692,8 +692,10 @@ class ExtendedMinimizer(AbstractObject):
         minimizer_algo = self.config['minimizer_algo']
 
         if self.runtimedef.get("MINIMIZER_no_analytic", 1) == 0:
-            self.caching_nll.set_analytic_barlow_beeston(True)
-            self.minimizer = None
+            successful_analytic = self.caching_nll.set_analytic_barlow_beeston(True)
+            if successful_analytic:
+                self.stdout.debug("Remaking minimizer for analytic Barlow-Beeston approach in CachingNLL")
+                self.minimizer = None
         else:
             self.caching_nll.set_analytic_barlow_beeston(False)
 
@@ -703,6 +705,7 @@ class ExtendedMinimizer(AbstractObject):
         if self.config['prefit_eps'] > 0:
             self.minimizer.setStrategy(self.config['prefit_strategy'])
             self.minimizer.setEps(self.config['prefit_eps'])
+            self.stdout.info('ExtendedMinimizer::minimize("{}") prefit minimization'.format(self.name))
             self.single_minimize(minimizer_type, minimizer_algo)
             self.minimizer.setStrategy(self.config['strategy'])
             self.minimizer.setEps(self.config['eps'])

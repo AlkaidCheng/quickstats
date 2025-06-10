@@ -94,5 +94,6 @@ class CachingNLLWrapper(AbstractObject):
     
     def set_analytic_barlow_beeston(self, value:bool=True):
         if self.nll is None:
-            return None
+            return False
         self.nll.setAnalyticBarlowBeeston(value)
+        return True

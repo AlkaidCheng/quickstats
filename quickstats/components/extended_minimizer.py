@@ -757,6 +757,8 @@ class ExtendedMinimizer(AbstractObject):
         if status not in [0, 1]:
             self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}')
 
+        self.minimizer.setStrategy(self.config['strategy'])
+        self.minimizer.setEps(self.config['eps'])
         self.caching_nll.set_analytic_barlow_beeston(False)
         
         return status

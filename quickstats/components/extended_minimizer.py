@@ -633,11 +633,6 @@ class ExtendedMinimizer(AbstractObject):
         else:
             self.discrete_nuisance.freeze_discrete_params(True)
 
-            if self.config['prefit_eps'] > 0:
-                self.stdout.info('ExtendedMinimizer::minimize("{}") prefit minimization'.format(self.name))
-                # prefit minimization
-                self.robust_minimize(cascade=cascade, is_prefit=True)
-
             # actual minimization done here
             if (self.has_discrete_nuisance() and self.config['do_discrete_iteration']):
                 status = self.discrete_minimize(cascade=cascade)

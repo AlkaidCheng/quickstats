@@ -254,7 +254,7 @@ class ExtendedMinimizer(AbstractObject):
         if not hasattr(cppyy.gbl, 'runtimedef'):
             if not ignore_if_not_applicable:
                 raise RuntimeError('can not set minimizer runtime defines: namespace "runtimedef" not defined')
-            return None
+            return {}
         runtimedef_map = combine_dict(self._DEFAULT_RUNTIMEDEF_)
         if expr is None:
             pass
@@ -636,11 +636,7 @@ class ExtendedMinimizer(AbstractObject):
             if self.config['prefit_eps'] > 0:
                 self.stdout.info('ExtendedMinimizer::minimize("{}") prefit minimization'.format(self.name))
                 # prefit minimization
-                self.minimizer.setStrategy(self.config['prefit_strategy'])
-                self.minimizer.setEps(self.config['prefit_eps'])
                 self.robust_minimize(cascade=cascade, is_prefit=True)
-                self.minimizer.setStrategy(self.config['strategy'])
-                self.minimizer.setEps(self.config['eps'])
 
             # actual minimization done here
             if (self.has_discrete_nuisance() and self.config['do_discrete_iteration']):
@@ -694,23 +690,31 @@ class ExtendedMinimizer(AbstractObject):
         self.status = status
         return status
 
-    def robust_minimize(self, cascade:bool=True, is_prefit:bool=False, remake_minimizer:bool=False):
+    def robust_minimize(self, cascade:bool=True):
         self.stdout.debug('Begin robust minimization.')
         retry    = self.config['retry']
-        eps_init = self.config['prefit_eps'] if is_prefit else self.config['eps']
-        strategy_init = self.config['prefit_strategy'] if is_prefit else self.config['strategy']
         minimizer_type = self.config['minimizer_type']
         minimizer_algo = self.config['minimizer_algo']
 
-        if self.runtimedef["MINIMIZER_no_analytic"] == 0:
+        if self.runtimedef.get("MINIMIZER_no_analytic", 1) == 0:
             self.caching_nll.set_analytic_barlow_beeston(True)
-            remake_minimizer = True
+            self.minimizer = None
         else:
             self.caching_nll.set_analytic_barlow_beeston(False)
+
+        if self.minimizer is None:
+            self.create_minimizer()
+
+        if self.config['prefit_eps'] > 0:
+            self.minimizer.setStrategy(self.config['prefit_strategy'])
+            self.minimizer.setEps(self.config['prefit_eps'])
+            self.single_minimize(minimizer_type, minimizer_algo)
+            self.minimizer.setStrategy(self.config['strategy'])
+            self.minimizer.setEps(self.config['eps'])
         
         def require_cascade(fit_status:int) -> bool:
             return cascade and (fit_status not in [0, 1])
-        status = self.single_minimize(minimizer_type, minimizer_algo, remake_minimizer=remake_minimizer)
+        status = self.single_minimize(minimizer_type, minimizer_algo)
         # repeat if fit failed or poi(s) at boundary
         expanded_pois = self.expand_poi_bounds()
 
@@ -757,18 +761,13 @@ class ExtendedMinimizer(AbstractObject):
             
         if status not in [0, 1]:
             self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}')
-        
-        self.minimizer.setStrategy(strategy_init)
-        self.minimizer.setEps(eps_init)
 
         self.caching_nll.set_analytic_barlow_beeston(False)
         
         return status
 
-    def single_minimize(self, minimizer_type:str, minimizer_algo:str, remake_minimizer:bool=False):
+    def single_minimize(self, minimizer_type:str, minimizer_algo:str):
         self.stdout.debug('Begin single minimization.')
-        if self.minimizer is None or remake_minimizer:
-            self.create_minimizer()
         self.discrete_nuisance.freeze_discrete_params(True)
         if self.config['set_zero_point']:
             self.caching_nll.set_nll(self.nll)
@@ -890,9 +889,10 @@ class ExtendedMinimizer(AbstractObject):
         mask_channels_ex = (mask_channels == 2)
         self.caching_nll.set_nll(self.nll)
 
-        minimizer_no_analytic_tmp = self.runtimedef["MINIMIZER_no_analytic"]
+        minimizer_no_analytic_tmp = self.runtimedef.get("MINIMIZER_no_analytic", 1)
         self.runtimedef["MINIMIZER_no_analytic"] = 1
-
+        prefit_eps_tmp = self.config['prefit_eps']
+        self.config['prefit_eps'] = 0
         strategy_tmp = self.config['strategy']
         self.config['strategy'] = 0
 
@@ -999,6 +999,7 @@ class ExtendedMinimizer(AbstractObject):
  
         self.config['strategy'] = strategy_tmp
         self.runtimedef["MINIMIZER_no_analytic"] = minimizer_no_analytic_tmp
+        self.config['prefit_eps'] = prefit_eps_tmp
         
         if mask_channels:
             self.caching_nll.set_mask_non_discrete_channels(False)

@@ -729,10 +729,10 @@ class ExtendedMinimizer(AbstractObject):
         else:
             initial_snapshot = None
 
-        eps = eps_init
-        strategy = strategy_init
+        eps = self.config['eps']
+        strategy = self.config['strategy']
 
-        while ((require_cascade(status) or expanded_pois or (eps != eps_init)) and (retry > 0)):
+        while ((require_cascade(status) or expanded_pois or (eps != self.config['eps'])) and (retry > 0)):
             retry -= 1
             last_status = status
 

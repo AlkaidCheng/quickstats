@@ -389,8 +389,6 @@ class XMLWSCombiner(XMLWSBase):
         channel_config['workspace_name'] = model.workspace.GetName()
         channel_config['model_config_name'] = model.model_config.GetName()
         channel_config['data_name'] = model.data.GetName()
-        if model.model_config.GetPdf().InheritsFrom("RooSimultaneousOpt"):
-            self.use_cms_opt_pdf = True # force to use CMS optimized PDF when there is CMS WS
         
         argset_list = channel_config["argset_list"]
         for argset in argset_list:

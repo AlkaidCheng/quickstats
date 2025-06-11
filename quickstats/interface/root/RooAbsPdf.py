@@ -285,6 +285,7 @@ class RooAbsPdf(AbstractObject):
                             f"Detected bin with zero expected events ({n_events})! Please check your inputs. "
                             f"Obs = [{target_obs_1.GetName()},{target_obs_2.GetName()}], bin=[{i}, {j}]"
                         )
+                        dataset.add(observables, 0)
                     elif (n_events > 0) and (n_events < 1e18):
                         self.stdout.debug("pdf={}, obs_1={}, bin_1={}, obs_2={}, bin_2={}, val={}".format(
                             pdf.GetName(), target_obs_1.GetName(), i, target_obs_2.GetName(), j, n_events))
@@ -297,14 +298,15 @@ class RooAbsPdf(AbstractObject):
                         
         elif len(observables) == 1:
             target_obs = observables.first()
-            expected_events = pdf.expectedEvents(obs)
+            expected_events = pdf.expectedEvents(observables)
             for i in range(target_obs.numBins()):
                 target_obs.setBin(i)
-                norm  = pdf.getVal(obs) * target_obs.getBinWidth(i)
+                norm  = pdf.getVal(observables) * target_obs.getBinWidth(i)
                 n_events = norm * expected_events
                 if n_events <= 0:
-                    self.stdout.warning("Detected bin with zero expected events ({})! Please check"
+                    self.stdout.warning("Detected bin with zero expected events ({})! Please check "
                                         "your inputs. Obs = {}, bin = {}".format(n_events, target_obs.GetName(), i))
+                    dataset.add(observables, 0)
                 elif (n_events > 0) and (n_events < 1e18):
                     self.stdout.debug("pdf={}, obs={}, bin={}, val={}".format(
                         pdf.GetName(), target_obs.GetName(), i, n_events))

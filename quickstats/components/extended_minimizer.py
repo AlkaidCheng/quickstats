@@ -24,6 +24,7 @@ class RetryPolicy(DescriptiveEnum):
     NORETRY = (0, 'Do not retry')
     DYNAMIC_STRATEGY = (1, 'Update strategy dynamically')
     DYNAMIC_EPS = (2, 'Update eps dynamically')
+    DYNAMIC_EPS_CONSERVATIVE = (3, 'Update eps dynamically until succees with the initial one')
 
 class ExtendedMinimizer(AbstractObject):
     _SCAN_EXCLUDE_CONFIG_ = ['scan', 'minos', 'save']
@@ -730,13 +731,16 @@ class ExtendedMinimizer(AbstractObject):
         eps = self.config['eps']
         strategy = self.config['strategy']
 
-        while ((require_cascade(status) or expanded_pois or (eps != self.config['eps'])) and (retry > 0)):
+        while ((require_cascade(status) or \
+                expanded_pois or \
+                (eps != self.config['eps'] and retry_policy == RetryPolicy.DYNAMIC_EPS_CONSERVATIVE)) and \
+                (retry > 0)):
             retry -= 1
             last_status = status
 
             self.stdout.warning(f'ExtendedMinimizer::robust_minimize("{self.name}"): eps {eps}; strategy {strategy}; status {status}.')
             if not expanded_pois:
-                if retry_policy == RetryPolicy.DYNAMIC_EPS:
+                if retry_policy in [RetryPolicy.DYNAMIC_EPS, RetryPolicy.DYNAMIC_EPS_CONSERVATIVE]:
                     if require_cascade(status):
                         eps *= self.config['retry_eps_ratio']
                     else:

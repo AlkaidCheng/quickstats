@@ -250,7 +250,7 @@ class RooAbsPdf(AbstractObject):
         observables: "ROOT.RooArgSet",
         dataset_name: str = "asimovData",
         weight_name: str = "weight",
-        remove_non_positive_bins: bool = True,
+        remove_non_positive_bins: bool = False,
     ):
 
         ROOT = cached_import("ROOT")
@@ -285,6 +285,8 @@ class RooAbsPdf(AbstractObject):
                             f"Detected bin with zero expected events ({n_events})! Please check your inputs. "
                             f"Obs = [{target_obs_1.GetName()},{target_obs_2.GetName()}], bin=[{i}, {j}]"
                         )
+                        if remove_non_positive_bins:
+                            continue
                     elif (n_events > 0) and (n_events < 1e18):
                         self.stdout.debug("pdf={}, obs_1={}, bin_1={}, obs_2={}, bin_2={}, val={}".format(
                             pdf.GetName(), target_obs_1.GetName(), i, target_obs_2.GetName(), j, n_events))
@@ -305,6 +307,8 @@ class RooAbsPdf(AbstractObject):
                 if n_events <= 0:
                     self.stdout.warning("Detected bin with zero expected events ({})! Please check "
                                         "your inputs. Obs = {}, bin = {}".format(n_events, target_obs.GetName(), i))
+                    if remove_non_positive_bins:
+                        continue
                 elif (n_events > 0) and (n_events < 1e18):
                     self.stdout.debug("pdf={}, obs={}, bin={}, val={}".format(
                         pdf.GetName(), target_obs.GetName(), i, n_events))
@@ -326,7 +330,7 @@ class RooAbsPdf(AbstractObject):
         observables: "ROOT.RooArgSet",
         weight_name: str = "weight",
         dataset_name: str = "asimovData",
-        remove_non_positive_bins: bool = True,
+        remove_non_positive_bins: bool = False,
     ) -> "ROOT.RooDataSet":
 
         ROOT = cached_import("ROOT")
@@ -417,7 +421,7 @@ class RooAbsPdf(AbstractObject):
         observables: "ROOT.RooArgSet",
         weight_name: str = "weight",
         dataset_name: str = "asimovData",
-        remove_non_positive_bins: bool = True,
+        remove_non_positive_bins: bool = False,
         method: str = "baseline",
     ) -> "ROOT.RooDataSet":
 

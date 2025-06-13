@@ -1334,6 +1334,7 @@ class ExtendedModel(AbstractObject):
         modify_globs: bool = True,
         do_import: bool = True,
         overwrite: bool = False,
+        remove_non_positive_bins: bool = False,
         asimov_name: Optional[str] = None,
         asimov_snapshot: Optional[str] = None,
         channel_asimov_name: Optional[str] = None,
@@ -1537,7 +1538,8 @@ class ExtendedModel(AbstractObject):
                 self.observables,
                 weight_name=weight_name,
                 dataset_name=asimov_data_name,
-                method=method
+                method=method,
+                remove_non_positive_bins=remove_non_positive_bins,
             )
 
         if do_import:

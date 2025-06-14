@@ -24,7 +24,7 @@ class RetryPolicy(DescriptiveEnum):
     NORETRY = (0, 'Do not retry')
     DYNAMIC_STRATEGY = (1, 'Update strategy dynamically')
     DYNAMIC_EPS = (2, 'Update eps dynamically')
-    DYNAMIC_EPS_CONSERVATIVE = (3, 'Update eps dynamically until succees with the initial one')
+    DYNAMIC_EPS_CONSERVATIVE = (3, 'Update eps dynamically until succeeds with the initial one')
 
 class ExtendedMinimizer(AbstractObject):
     _SCAN_EXCLUDE_CONFIG_ = ['scan', 'minos', 'save']
@@ -105,7 +105,7 @@ class ExtendedMinimizer(AbstractObject):
         "REMOVE_CONSTANT_ZERO_POINT": 1,
         "SILENT_CACHENLL": 1,
         "FAST_VERTICAL_MORPH": 1,
-        "MINIMIZER_no_analytic": 0,
+        "MINIMIZER_NO_ANALYTIC": 0,
     }    
     
     @property
@@ -164,7 +164,7 @@ class ExtendedMinimizer(AbstractObject):
         self.caching_nll = CachingNLLWrapper(verbosity=self.stdout.verbosity)
         self.set_pois_for_auto_bounds()
         self.set_pois_for_max_bounds()
-        self.runtimedef = self.set_runtimedef(runtimedef_expr)
+        self.set_runtimedef(runtimedef_expr)
 
         self.apply_discrete = 0 # 0: no discrete, 1: CMS discrete, 2: RooFit discrete
         if self.pdf.InheritsFrom("RooSimultaneousOpt") and self.has_discrete_nuisance():
@@ -255,7 +255,8 @@ class ExtendedMinimizer(AbstractObject):
         if not hasattr(cppyy.gbl, 'runtimedef'):
             if not ignore_if_not_applicable:
                 raise RuntimeError('can not set minimizer runtime defines: namespace "runtimedef" not defined')
-            return {}
+            self._runtimedef = {}
+            return None
         runtimedef_map = combine_dict(self._DEFAULT_RUNTIMEDEF_)
         if expr is None:
             pass
@@ -274,7 +275,7 @@ class ExtendedMinimizer(AbstractObject):
         for name, value in runtimedef_map.items():
             cppyy.gbl.runtimedef.set(name, value)
             self.stdout.info(f'Set runtimedef "{name}" = {value}')
-        return runtimedef_map
+        self._runtimedef = runtimedef_map
 
     def set_pdf(self, pdf:"ROOT.RooAbsPdf"):
         self.pdf = pdf
@@ -692,7 +693,7 @@ class ExtendedMinimizer(AbstractObject):
         minimizer_type = self.config['minimizer_type']
         minimizer_algo = self.config['minimizer_algo']
 
-        if self.runtimedef.get("MINIMIZER_no_analytic", 1) == 0:
+        if self._runtimedef.get("MINIMIZER_NO_ANALYTIC", 1) == 0:
             successful_analytic = self.caching_nll.set_analytic_barlow_beeston(True)
             if successful_analytic:
                 self.stdout.debug("Remaking minimizer for analytic Barlow-Beeston approach in CachingNLL")
@@ -772,6 +773,8 @@ class ExtendedMinimizer(AbstractObject):
 
     def single_minimize(self, minimizer_type:str, minimizer_algo:str):
         self.stdout.debug('Begin single minimization.')
+        if self.minimizer is None:
+            self.create_minimizer()
         self.discrete_nuisance.freeze_discrete_params(True)
         if self.config['set_zero_point']:
             self.caching_nll.set_nll(self.nll)
@@ -893,8 +896,8 @@ class ExtendedMinimizer(AbstractObject):
         mask_channels_ex = (mask_channels == 2)
         self.caching_nll.set_nll(self.nll)
 
-        minimizer_no_analytic_tmp = self.runtimedef.get("MINIMIZER_no_analytic", 1)
-        self.runtimedef["MINIMIZER_no_analytic"] = 1
+        minimizer_no_analytic_tmp = self._runtimedef.get("MINIMIZER_NO_ANALYTIC", 1)
+        self._runtimedef["MINIMIZER_NO_ANALYTIC"] = 1
         prefit_eps_tmp = self.config['prefit_eps']
         self.config['prefit_eps'] = 0
         strategy_tmp = self.config['strategy']
@@ -1002,7 +1005,7 @@ class ExtendedMinimizer(AbstractObject):
                          f'({time_per_combination:.4f} s per combination). New discrete minimum? {new_discrete_minimum}')
  
         self.config['strategy'] = strategy_tmp
-        self.runtimedef["MINIMIZER_no_analytic"] = minimizer_no_analytic_tmp
+        self._runtimedef["MINIMIZER_NO_ANALYTIC"] = minimizer_no_analytic_tmp
         self.config['prefit_eps'] = prefit_eps_tmp
         
         if mask_channels:

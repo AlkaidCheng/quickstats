@@ -105,7 +105,7 @@ class ExtendedMinimizer(AbstractObject):
         "REMOVE_CONSTANT_ZERO_POINT": 1,
         "SILENT_CACHENLL": 1,
         "FAST_VERTICAL_MORPH": 1,
-        "MINIMIZER_NO_ANALYTIC": 0,
+        "MINIMIZER_no_analytic": 0,
     }    
     
     @property
@@ -693,7 +693,7 @@ class ExtendedMinimizer(AbstractObject):
         minimizer_type = self.config['minimizer_type']
         minimizer_algo = self.config['minimizer_algo']
 
-        if self._runtimedef.get("MINIMIZER_NO_ANALYTIC", 1) == 0:
+        if self._runtimedef.get("MINIMIZER_no_analytic", 1) == 0:
             successful_analytic = self.caching_nll.set_analytic_barlow_beeston(True)
             if successful_analytic:
                 self.stdout.info("Remaking minimizer for analytic Barlow-Beeston approach in CachingNLL")
@@ -896,8 +896,8 @@ class ExtendedMinimizer(AbstractObject):
         mask_channels_ex = (mask_channels == 2)
         self.caching_nll.set_nll(self.nll)
 
-        minimizer_no_analytic_tmp = self._runtimedef.get("MINIMIZER_NO_ANALYTIC", 1)
-        self._runtimedef["MINIMIZER_NO_ANALYTIC"] = 1
+        minimizer_no_analytic_tmp = self._runtimedef.get("MINIMIZER_no_analytic", 1)
+        self._runtimedef["MINIMIZER_no_analytic"] = 1
         prefit_eps_tmp = self.config['prefit_eps']
         self.config['prefit_eps'] = 0
         strategy_tmp = self.config['strategy']
@@ -1005,7 +1005,7 @@ class ExtendedMinimizer(AbstractObject):
                          f'({time_per_combination:.4f} s per combination). New discrete minimum? {new_discrete_minimum}')
  
         self.config['strategy'] = strategy_tmp
-        self._runtimedef["MINIMIZER_NO_ANALYTIC"] = minimizer_no_analytic_tmp
+        self._runtimedef["MINIMIZER_no_analytic"] = minimizer_no_analytic_tmp
         self.config['prefit_eps'] = prefit_eps_tmp
         
         if mask_channels:

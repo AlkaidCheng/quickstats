@@ -696,7 +696,7 @@ class ExtendedMinimizer(AbstractObject):
         if self._runtimedef.get("MINIMIZER_NO_ANALYTIC", 1) == 0:
             successful_analytic = self.caching_nll.set_analytic_barlow_beeston(True)
             if successful_analytic:
-                self.stdout.debug("Remaking minimizer for analytic Barlow-Beeston approach in CachingNLL")
+                self.stdout.info("Remaking minimizer for analytic Barlow-Beeston approach in CachingNLL")
                 self.minimizer = None
         else:
             self.caching_nll.set_analytic_barlow_beeston(False)

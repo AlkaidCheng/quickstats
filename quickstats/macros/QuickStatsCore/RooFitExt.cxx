@@ -64,10 +64,10 @@ namespace RooFitExt{
                                   const RooArgSet& globalObs){
         ConstraintSet ret;
         for (const auto pdf : constraintPdfs){
-            RooArgSet* dependentNuis = pdf->getDependents(nuisanceParams);
+            RooArgSet* dependentNuis = pdf->getObservables(nuisanceParams);
             if ((dependentNuis->size() > 1) || (dependentNuis->size() == 0))
                 throw std::runtime_error("failed to isolate proper nuisance parameter");
-            RooArgSet* dependentGlobs = pdf->getDependents(globalObs);
+            RooArgSet* dependentGlobs = pdf->getObservables(globalObs);
             if ((dependentGlobs->size() > 1) || (dependentGlobs->size() == 0))
                 throw std::runtime_error("failed to isolate proper global observables");
             ret.pdfs.add(*pdf);

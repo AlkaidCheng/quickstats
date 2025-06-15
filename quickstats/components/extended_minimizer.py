@@ -273,17 +273,14 @@ class ExtendedMinimizer(AbstractObject):
             self.stdout.info(f'Set CMS runtimedef "{name}" = {value}')
 
     def set_cms_runtimedef(self, name:str, value: int) -> None:
-        self.set_cms_runtimedef_map({name : value})
+        if self.cms_runtimedef is not None:
+            self.set_cms_runtimedef_map({name : value})
 
     def get_cms_runtimedef(self, name:str, default: int = 0) -> int:
         cms_runtimedef = self.cms_runtimedef
-        if cms_runtimedef is None:
-            raise RuntimeError(
-                'Failed to get CMS runtime defines: namespace "cms_runtimedef" is undefined.'
-            )
-        if cms_runtimedef.definesByString_.find(name) != cms_runtimedef.definesByString_.end():
-            return int(cms_runtimedef.get(name))
-        return default
+        if cms_runtimedef is None or cms_runtimedef.definesByString_.find(name) == cms_runtimedef.definesByString_.end():
+            return default
+        return int(cms_runtimedef.get(name))
     
     def init_cms_runtimedef_map(
         self,

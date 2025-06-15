@@ -218,13 +218,6 @@ class ExtendedMinimizer(AbstractObject):
     def cms_runtimedef(self) -> Optional["namespace"]:
         return getattr(cppyy.gbl, "runtimedef", None)
 
-    @property
-    def cms_runtimedef_map(self) -> Dict[str, int]:
-        cms_runtimedef = self.cms_runtimedef
-        if cms_runtimedef is None:
-            return {}
-        return {str(pair.first): int(pair.second) for pair in cms_runtimedef.definesByString_}
-            
     @staticmethod
     def _configure_default_minimizer_options(minimizer_type='Minuit2', minimizer_algo='Migrad',
                                              strategy=0, print_level=-1,
@@ -270,6 +263,7 @@ class ExtendedMinimizer(AbstractObject):
             )
         for name, value in data.items():
             cms_runtimedef.set(name, value)
+            self._cms_runtimedef_map[name] = value
             self.stdout.info(f'Set CMS runtimedef "{name}" = {value}')
 
     def set_cms_runtimedef(self, name:str, value: int) -> None:
@@ -277,16 +271,16 @@ class ExtendedMinimizer(AbstractObject):
             self.set_cms_runtimedef_map({name : value})
 
     def get_cms_runtimedef(self, name:str, default: int = 0) -> int:
-        cms_runtimedef = self.cms_runtimedef
-        if cms_runtimedef is None or cms_runtimedef.definesByString_.find(name) == cms_runtimedef.definesByString_.end():
+        if self._cms_runtimedef_map is None:
             return default
-        return int(cms_runtimedef.get(name))
+        return self._cms_runtimedef_map.get(name, default)
     
     def init_cms_runtimedef_map(
         self,
         expr:Optional[Union[str, Dict]]=None,
         ignore_if_not_applicable:bool=True
     ) -> None:
+        self._cms_runtimedef_map = {}
         cms_runtimedef = self.cms_runtimedef
         if cms_runtimedef is None:
             if not ignore_if_not_applicable:

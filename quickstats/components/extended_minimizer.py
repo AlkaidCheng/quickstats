@@ -164,7 +164,7 @@ class ExtendedMinimizer(AbstractObject):
         self.caching_nll = CachingNLLWrapper(verbosity=self.stdout.verbosity)
         self.set_pois_for_auto_bounds()
         self.set_pois_for_max_bounds()
-        self.set_runtimedef(runtimedef_expr)
+        self.init_cms_runtimedef_map(runtimedef_expr)
 
         self.apply_discrete = 0 # 0: no discrete, 1: CMS discrete, 2: RooFit discrete
         if self.pdf.InheritsFrom("RooSimultaneousOpt") and self.has_discrete_nuisance():
@@ -213,6 +213,17 @@ class ExtendedMinimizer(AbstractObject):
     @property
     def max_bounds_pois(self):
         return self._max_bounds_pois
+    
+    @property
+    def cms_runtimedef(self) -> Optional["namespace"]:
+        return getattr(cppyy.gbl, "runtimedef", None)
+
+    @property
+    def cms_runtimedef_map(self) -> Dict[str, int]:
+        cms_runtimedef = self.cms_runtimedef
+        if cms_runtimedef is None:
+            return {}
+        return {str(pair.first): int(pair.second) for pair in cms_runtimedef.definesByString_}
             
     @staticmethod
     def _configure_default_minimizer_options(minimizer_type='Minuit2', minimizer_algo='Migrad',
@@ -251,31 +262,57 @@ class ExtendedMinimizer(AbstractObject):
     def has_discrete_nuisance(self):
         return self.discrete_nuisance.has_discrete_nuisance()
 
-    def set_runtimedef(self, expr:Optional[Union[str, Dict]]=None, ignore_if_not_applicable:bool=True):
-        if not hasattr(cppyy.gbl, 'runtimedef'):
+    def set_cms_runtimedef_map(self, data: Dict[str, int]) -> None:
+        cms_runtimedef = self.cms_runtimedef
+        if cms_runtimedef is None:
+            raise RuntimeError(
+                'Failed to set CMS runtime defines: namespace "cms_runtimedef" is undefined.'
+            )
+        for name, value in data.items():
+            cms_runtimedef.set(name, value)
+            self.stdout.info(f'Set CMS runtimedef "{name}" = {value}')
+
+    def set_cms_runtimedef(self, name:str, value: int) -> None:
+        self.set_cms_runtimedef_map({name : value})
+
+    def get_cms_runtimedef(self, name:str, default: int = 0) -> int:
+        cms_runtimedef = self.cms_runtimedef
+        if cms_runtimedef is None:
+            raise RuntimeError(
+                'Failed to get CMS runtime defines: namespace "cms_runtimedef" is undefined.'
+            )
+        if cms_runtimedef.definesByString_.find(name) != cms_runtimedef.definesByString_.end():
+            return int(cms_runtimedef.get(name))
+        return default
+    
+    def init_cms_runtimedef_map(
+        self,
+        expr:Optional[Union[str, Dict]]=None,
+        ignore_if_not_applicable:bool=True
+    ) -> None:
+        cms_runtimedef = self.cms_runtimedef
+        if cms_runtimedef is None:
             if not ignore_if_not_applicable:
-                raise RuntimeError('can not set minimizer runtime defines: namespace "runtimedef" not defined')
-            self._runtimedef = {}
+                raise RuntimeError(
+                    'Failed to set CMS runtime defines: namespace "cms_runtimedef" is undefined.'
+                )
             return None
-        runtimedef_map = combine_dict(self._DEFAULT_RUNTIMEDEF_)
+        cms_runtimedef_map = combine_dict(self._DEFAULT_RUNTIMEDEF_)
         if expr is None:
             pass
         elif isinstance(expr, str):
             tokens = split_str(expr, ',', remove_empty=True)
             for token in tokens:
-                runtimedef = split_str(token, '=')
-                if (len(runtimedef) != 2) or (not runtimedef[1].isdigit()):
-                    raise ValueError(f'invalid token in runtimedef expression: "{token}"')
-                name, value = runtimedef[0], int(runtimedef[1])
-                runtimedef_map[name] = value
+                name_value = split_str(token, '=')
+                if (len(name_value) != 2) or (not name_value[1].isdigit()):
+                    raise ValueError(f'Invalid token in CMS runtimedef expression: "{token}"')
+                name, value = str(name_value[0]), int(name_value[1])
+                cms_runtimedef_map[name] = value
         elif isinstance(expr, dict):
-            runtimedef_map = combine_dict(runtimedef_map, expr)
+            cms_runtimedef_map = combine_dict(cms_runtimedef_map, expr)
         else:
-            raise ValueError(f'invalid runtimedef expression: "{expr}"')
-        for name, value in runtimedef_map.items():
-            cppyy.gbl.runtimedef.set(name, value)
-            self.stdout.info(f'Set runtimedef "{name}" = {value}')
-        self._runtimedef = runtimedef_map
+            raise ValueError(f'Invalid CMS runtimedef expression: "{expr}"')
+        self.set_cms_runtimedef_map(cms_runtimedef_map)
 
     def set_pdf(self, pdf:"ROOT.RooAbsPdf"):
         self.pdf = pdf
@@ -693,7 +730,7 @@ class ExtendedMinimizer(AbstractObject):
         minimizer_type = self.config['minimizer_type']
         minimizer_algo = self.config['minimizer_algo']
 
-        if self._runtimedef.get("MINIMIZER_no_analytic", 1) == 0:
+        if self.get_cms_runtimedef("MINIMIZER_no_analytic", 1) == 0:
             successful_analytic = self.caching_nll.set_analytic_barlow_beeston(True)
             if successful_analytic:
                 self.stdout.info("Remaking minimizer for analytic Barlow-Beeston approach in CachingNLL")
@@ -896,8 +933,8 @@ class ExtendedMinimizer(AbstractObject):
         mask_channels_ex = (mask_channels == 2)
         self.caching_nll.set_nll(self.nll)
 
-        minimizer_no_analytic_tmp = self._runtimedef.get("MINIMIZER_no_analytic", 1)
-        self._runtimedef["MINIMIZER_no_analytic"] = 1
+        minimizer_no_analytic_tmp = self.get_cms_runtimedef("MINIMIZER_no_analytic", 1)
+        self.set_cms_runtimedef("MINIMIZER_no_analytic", 1)
         prefit_eps_tmp = self.config['prefit_eps']
         self.config['prefit_eps'] = 0
         strategy_tmp = self.config['strategy']
@@ -1004,9 +1041,9 @@ class ExtendedMinimizer(AbstractObject):
         self.stdout.info(f'Done {n_combination_run} combinations in {t.interval:.3f} s '
                          f'({time_per_combination:.4f} s per combination). New discrete minimum? {new_discrete_minimum}')
  
-        self.config['strategy'] = strategy_tmp
-        self._runtimedef["MINIMIZER_no_analytic"] = minimizer_no_analytic_tmp
+        self.set_cms_runtimedef("MINIMIZER_no_analytic", minimizer_no_analytic_tmp)
         self.config['prefit_eps'] = prefit_eps_tmp
+        self.config['strategy'] = strategy_tmp
         
         if mask_channels:
             self.caching_nll.set_mask_non_discrete_channels(False)

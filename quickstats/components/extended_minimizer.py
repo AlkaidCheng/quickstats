@@ -905,6 +905,7 @@ class ExtendedMinimizer(AbstractObject):
             if new_pdfIndex:
                 # run one last fully floating fit to maintain RooFitResult
                 status = self.robust_minimize(cascade=cascade)
+                self.min_nll = self.get_nll_val()
             else:
                 nll_params_all.assign(all_snapshot)
                 self.min_nll = pre_min_nll

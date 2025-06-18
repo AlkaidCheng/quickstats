@@ -24,6 +24,7 @@ class RetryPolicy(DescriptiveEnum):
     NORETRY = (0, 'Do not retry')
     DYNAMIC_STRATEGY = (1, 'Update strategy dynamically')
     DYNAMIC_EPS = (2, 'Update eps dynamically')
+    DYNAMIC_EPS_CONSERVATIVE = (3, 'Update eps dynamically until succeeds with the initial one')
 
 class ExtendedMinimizer(AbstractObject):
     _SCAN_EXCLUDE_CONFIG_ = ['scan', 'minos', 'save']
@@ -104,6 +105,7 @@ class ExtendedMinimizer(AbstractObject):
         "REMOVE_CONSTANT_ZERO_POINT": 1,
         "SILENT_CACHENLL": 1,
         "FAST_VERTICAL_MORPH": 1,
+        "MINIMIZER_no_analytic": 0,
     }    
     
     @property
@@ -162,7 +164,7 @@ class ExtendedMinimizer(AbstractObject):
         self.caching_nll = CachingNLLWrapper(verbosity=self.stdout.verbosity)
         self.set_pois_for_auto_bounds()
         self.set_pois_for_max_bounds()
-        self.set_runtimedef(runtimedef_expr)
+        self.init_cms_runtimedef_map(runtimedef_expr)
 
         self.apply_discrete = 0 # 0: no discrete, 1: CMS discrete, 2: RooFit discrete
         if self.pdf.InheritsFrom("RooSimultaneousOpt") and self.has_discrete_nuisance():
@@ -211,7 +213,11 @@ class ExtendedMinimizer(AbstractObject):
     @property
     def max_bounds_pois(self):
         return self._max_bounds_pois
-            
+    
+    @property
+    def cms_runtimedef(self) -> Optional["namespace"]:
+        return getattr(cppyy.gbl, "runtimedef", None)
+
     @staticmethod
     def _configure_default_minimizer_options(minimizer_type='Minuit2', minimizer_algo='Migrad',
                                              strategy=0, print_level=-1,
@@ -249,29 +255,54 @@ class ExtendedMinimizer(AbstractObject):
     def has_discrete_nuisance(self):
         return self.discrete_nuisance.has_discrete_nuisance()
 
-    def set_runtimedef(self, expr:Optional[Union[str, Dict]]=None, ignore_if_not_applicable:bool=True):
-        if not hasattr(cppyy.gbl, 'runtimedef'):
+    def set_cms_runtimedef_map(self, data: Dict[str, int]) -> None:
+        cms_runtimedef = self.cms_runtimedef
+        if cms_runtimedef is None:
+            raise RuntimeError(
+                'Failed to set CMS runtime defines: namespace "cms_runtimedef" is undefined.'
+            )
+        for name, value in data.items():
+            cms_runtimedef.set(name, value)
+            self.stdout.info(f'Set CMS runtimedef "{name}" = {value}')
+
+    def set_cms_runtimedef(self, name:str, value: int) -> None:
+        if self.cms_runtimedef is not None:
+            self.set_cms_runtimedef_map({name : value})
+
+    def get_cms_runtimedef(self, name:str, default: int = 0) -> int:
+        cms_runtimedef = self.cms_runtimedef
+        if cms_runtimedef is None or cms_runtimedef.definesByString_.find(name) == cms_runtimedef.definesByString_.end():
+            return default
+        return int(cms_runtimedef.definesByString_[name])
+    
+    def init_cms_runtimedef_map(
+        self,
+        expr:Optional[Union[str, Dict]]=None,
+        ignore_if_not_applicable:bool=True
+    ) -> None:
+        cms_runtimedef = self.cms_runtimedef
+        if cms_runtimedef is None:
             if not ignore_if_not_applicable:
-                raise RuntimeError('can not set minimizer runtime defines: namespace "runtimedef" not defined')
+                raise RuntimeError(
+                    'Failed to set CMS runtime defines: namespace "cms_runtimedef" is undefined.'
+                )
             return None
-        runtimedef_map = combine_dict(self._DEFAULT_RUNTIMEDEF_)
+        cms_runtimedef_map = combine_dict(self._DEFAULT_RUNTIMEDEF_)
         if expr is None:
             pass
         elif isinstance(expr, str):
             tokens = split_str(expr, ',', remove_empty=True)
             for token in tokens:
-                runtimedef = split_str(token, '=')
-                if (len(runtimedef) != 2) or (not runtimedef[1].isdigit()):
-                    raise ValueError(f'invalid token in runtimedef expression: "{token}"')
-                name, value = runtimedef[0], int(runtimedef[1])
-                runtimedef_map[name] = value
+                name_value = split_str(token, '=')
+                if (len(name_value) != 2) or (not name_value[1].isdigit()):
+                    raise ValueError(f'Invalid token in CMS runtimedef expression: "{token}"')
+                name, value = str(name_value[0]), int(name_value[1])
+                cms_runtimedef_map[name] = value
         elif isinstance(expr, dict):
-            runtimedef_map = combine_dict(runtimedef_map, expr)
+            cms_runtimedef_map = combine_dict(cms_runtimedef_map, expr)
         else:
-            raise ValueError(f'invalid runtimedef expression: "{expr}"')
-        for name, value in runtimedef_map.items():
-            cppyy.gbl.runtimedef.set(name, value)
-            self.stdout.info(f'Set runtimedef "{name}" = {value}')
+            raise ValueError(f'Invalid CMS runtimedef expression: "{expr}"')
+        self.set_cms_runtimedef_map(cms_runtimedef_map)
 
     def set_pdf(self, pdf:"ROOT.RooAbsPdf"):
         self.pdf = pdf
@@ -631,15 +662,6 @@ class ExtendedMinimizer(AbstractObject):
         else:
             self.discrete_nuisance.freeze_discrete_params(True)
 
-            if self.config['prefit_eps'] > 0:
-                self.stdout.info('ExtendedMinimizer::minimize("{}") prefit minimization'.format(self.name))
-                # prefit minimization
-                self.minimizer.setStrategy(self.config['prefit_strategy'])
-                self.minimizer.setEps(self.config['prefit_eps'])
-                self.robust_minimize(cascade=cascade, is_prefit=True)
-                self.minimizer.setStrategy(self.config['strategy'])
-                self.minimizer.setEps(self.config['eps'])
-
             # actual minimization done here
             if (self.has_discrete_nuisance() and self.config['do_discrete_iteration']):
                 status = self.discrete_minimize(cascade=cascade)
@@ -692,13 +714,30 @@ class ExtendedMinimizer(AbstractObject):
         self.status = status
         return status
 
-    def robust_minimize(self, cascade:bool=True, is_prefit:bool=False):
+    def robust_minimize(self, cascade:bool=True):
         self.stdout.debug('Begin robust minimization.')
         retry    = self.config['retry']
-        eps_init = self.config['prefit_eps'] if is_prefit else self.config['eps']
-        strategy_init = self.config['prefit_strategy'] if is_prefit else self.config['strategy']
         minimizer_type = self.config['minimizer_type']
         minimizer_algo = self.config['minimizer_algo']
+
+        if self.get_cms_runtimedef("MINIMIZER_no_analytic", 1) == 0:
+            successful_analytic = self.caching_nll.set_analytic_barlow_beeston(True)
+            if successful_analytic:
+                self.stdout.info("Remaking minimizer for analytic Barlow-Beeston approach in CachingNLL")
+                self.minimizer = None
+        else:
+            self.caching_nll.set_analytic_barlow_beeston(False)
+
+        if self.minimizer is None:
+            self.create_minimizer()
+
+        if self.config['prefit_eps'] > 0:
+            self.minimizer.setStrategy(self.config['prefit_strategy'])
+            self.minimizer.setEps(self.config['prefit_eps'])
+            self.stdout.info('ExtendedMinimizer::minimize("{}") prefit minimization'.format(self.name))
+            self.single_minimize(minimizer_type, minimizer_algo)
+            self.minimizer.setStrategy(self.config['strategy'])
+            self.minimizer.setEps(self.config['eps'])
         
         def require_cascade(fit_status:int) -> bool:
             return cascade and (fit_status not in [0, 1])
@@ -717,16 +756,19 @@ class ExtendedMinimizer(AbstractObject):
         else:
             initial_snapshot = None
 
-        eps = eps_init
-        strategy = strategy_init
+        eps = self.config['eps']
+        strategy = self.config['strategy']
 
-        while ((require_cascade(status) or expanded_pois or (eps != eps_init)) and (retry > 0)):
+        while ((require_cascade(status) or \
+                expanded_pois or \
+                (eps != self.config['eps'] and retry_policy == RetryPolicy.DYNAMIC_EPS_CONSERVATIVE)) and \
+                (retry > 0)):
             retry -= 1
             last_status = status
 
             self.stdout.warning(f'ExtendedMinimizer::robust_minimize("{self.name}"): eps {eps}; strategy {strategy}; status {status}.')
             if not expanded_pois:
-                if retry_policy == RetryPolicy.DYNAMIC_EPS:
+                if retry_policy in [RetryPolicy.DYNAMIC_EPS, RetryPolicy.DYNAMIC_EPS_CONSERVATIVE]:
                     if require_cascade(status):
                         eps *= self.config['retry_eps_ratio']
                     else:
@@ -749,9 +791,10 @@ class ExtendedMinimizer(AbstractObject):
             
         if status not in [0, 1]:
             self.stdout.error(f'ExtendedMinimizer::robust_minimize("{self.name}") fit failed with status {status}')
-        
-        self.minimizer.setStrategy(strategy_init)
-        self.minimizer.setEps(eps_init)
+
+        self.minimizer.setStrategy(self.config['strategy'])
+        self.minimizer.setEps(self.config['eps'])
+        self.caching_nll.set_analytic_barlow_beeston(False)
         
         return status
 
@@ -861,6 +904,7 @@ class ExtendedMinimizer(AbstractObject):
             if new_pdfIndex:
                 # run one last fully floating fit to maintain RooFitResult
                 status = self.robust_minimize(cascade=cascade)
+                self.min_nll = self.get_nll_val()
             else:
                 nll_params_all.assign(all_snapshot)
                 self.min_nll = pre_min_nll
@@ -880,6 +924,10 @@ class ExtendedMinimizer(AbstractObject):
         mask_channels_ex = (mask_channels == 2)
         self.caching_nll.set_nll(self.nll)
 
+        minimizer_no_analytic_tmp = self.get_cms_runtimedef("MINIMIZER_no_analytic", 1)
+        self.set_cms_runtimedef("MINIMIZER_no_analytic", 1)
+        prefit_eps_tmp = self.config['prefit_eps']
+        self.config['prefit_eps'] = 0
         strategy_tmp = self.config['strategy']
         self.config['strategy'] = 0
 
@@ -984,6 +1032,8 @@ class ExtendedMinimizer(AbstractObject):
         self.stdout.info(f'Done {n_combination_run} combinations in {t.interval:.3f} s '
                          f'({time_per_combination:.4f} s per combination). New discrete minimum? {new_discrete_minimum}')
  
+        self.set_cms_runtimedef("MINIMIZER_no_analytic", minimizer_no_analytic_tmp)
+        self.config['prefit_eps'] = prefit_eps_tmp
         self.config['strategy'] = strategy_tmp
         
         if mask_channels:

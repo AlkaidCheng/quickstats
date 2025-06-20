@@ -716,3 +716,9 @@ class PlainStr(str):
 
 def unique_string() -> str:
     return uuid.uuid4().hex
+
+def remove_format_spec(format_str: str, field_name: str) -> str:
+    # Pattern to match named field with optional format spec (e.g., {bin_width:.2g})
+    pattern = rf"{{\s*{re.escape(field_name)}\s*:(.*?)}}"
+    # Replace with field without format spec (e.g., {bin_width})
+    return re.sub(pattern, fr"{{{field_name}}}", format_str)    

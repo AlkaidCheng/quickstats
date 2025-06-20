@@ -48,7 +48,7 @@ setup(
           'pandas',
           'tabulate',
           'PyYAML',
-          'typing_extensions'
+          'typing_extensions',
       ],
     scripts=['bin/quickstats'],
     python_requires='>=3.7',

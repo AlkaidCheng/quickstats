@@ -1,4 +1,4 @@
-from typing import Dict, Union, List, Optional, Tuple
+from typing import Dict, Union, List, Optional, Tuple, Any
 import os
 
 import numpy as np
@@ -28,7 +28,7 @@ from .roofit_extension import (
 from .RooRealVar import RooRealVar
 from .RooVectorDataStore import RooVectorDataStore
 
-# for ROOT 6.24
+# for ROOT version before 6.24
 def _get_weight_var(dataset):
     if hasattr(dataset, 'weightVar'):
         return dataset.weightVar()
@@ -41,11 +41,11 @@ class RooDataSet(AbstractObject):
     
     def __init__(
         self,
-        dataset:"ROOT.RooDataSet",
-        remove_ghost:bool=False,
-        ghost_threshold:Optional[float]=None,
-        ghost_weight:Optional[float]=None,
-        verbosity:Optional[Union[int, str]]="INFO"
+        dataset: "ROOT.RooDataSet",
+        remove_ghost: bool = False,
+        ghost_threshold: Optional[float] = None,
+        ghost_weight: Optional[float] = None,
+        verbosity: Optional[Union[int, str]] = "INFO"
     ):
         super().__init__(verbosity=verbosity)
         self.ghost_threshold = ghost_threshold or CONFIG.ghost_threshold
@@ -68,21 +68,35 @@ class RooDataSet(AbstractObject):
         self.name = dataset.GetName()
         self.title = dataset.GetTitle()
         self.set_weight_variable(_get_weight_var(dataset))
-        
-        obs_cat_pairing = self.pair_category_and_observable(dataset)
+        self.category_map = self.get_category_map(dataset)
+
+    @semistaticmethod
+    def get_category_map(
+        self,
+        dataset: "ROOT.RooDataSet"
+    ) -> Dict[str, Dict[str, Any]]:
         category_map = {}
+        if not self.has_category(dataset):
+            return {}
+        obs_cat_pairing = self.pair_category_and_observable(dataset)
         for pairing in obs_cat_pairing:
             category_map[pairing['category_label']] = {
                 'observable': pairing['observable'],
                 'category_index': pairing['category_index']
             }
-        self.category_map = category_map
-            
+        return category_map
+        
     @semistaticmethod
-    def to_numpy(self, dataset:"ROOT.RooDataSet", copy:bool=True,
-                 rename_columns:bool=False, category_label:bool=False,
-                 split_category:bool=False, sort:bool=True,
-                 remove_ghost:bool=False):
+    def to_numpy(
+        self,
+        dataset:"ROOT.RooDataSet",
+        copy:bool=True,
+        rename_columns:bool=False,
+        category_label:bool=False,
+        split_category:bool=False,
+        sort:bool=True,
+        remove_ghost:bool=False
+    ):
         # use ROOT's built-in method if available
         if hasattr(dataset, "to_numpy"):
             data = dataset.to_numpy(copy=copy)
@@ -148,8 +162,9 @@ class RooDataSet(AbstractObject):
             
         if split_category:
             if category is None:
-                raise RuntimeError('cannot split dataset by category: no category '
-                                   'defined in the dataset')
+                raise RuntimeError(
+                    'Cannot split dataset by category: no category defined in the dataset'
+                )
             cat_obs_info_list = self.pair_category_and_observable(dataset)
             cat_data = {}
             for cat_obs_info in cat_obs_info_list:
@@ -542,7 +557,9 @@ class RooDataSet(AbstractObject):
             raise ValueError(f'unsupported output format: {fmt}')
     
     @staticmethod
-    def get_dataset_category(dataset:"ROOT.RooDataSet"):
+    def get_dataset_category(
+        dataset: "ROOT.RooDataSet"
+    ) -> Optional["ROOT.RooCategory"]:
         """
         Extract the category variable from the dataset.
         """
@@ -551,9 +568,19 @@ class RooDataSet(AbstractObject):
         if not category:
             return None
         return category
+
+    @semistaticmethod
+    def has_category(
+        self,
+        dataset: "ROOT.RooDataSet"
+    ) -> bool:
+        return self.get_dataset_category(dataset) is not None
     
     @semistaticmethod
-    def pair_category_and_observable(self, dataset):
+    def pair_category_and_observable(
+        self,
+        dataset: "ROOT.RooDataSet"
+    ) -> Optional[List[Dict[str, Any]]]:
         category = self.get_dataset_category(dataset)
         if category is None:
             return None
@@ -1513,3 +1540,192 @@ class RooDataSet(AbstractObject):
                                                     add_ghost=add_ghost,
                                                     ghost_weight=self.ghost_weight)
             yield toy_dataset_i
+
+    @semistaticmethod
+    def select_observables(
+        self,
+        dataset: "ROOT.RooDataSet",
+        observables: Optional[Union["ROOT.RooRealVar", "ROOT.RooArgSet"]] = None
+    ) -> "ROOT.RooArgSet":
+        ROOT = cached_import("ROOT")
+        datasest_observables = self.get_dataset_observables(dataset)
+        if observables is None:
+            return datasest_observables
+        if isinstance(observables, ROOT.RooRealVar):
+            observables = ROOT.RooArgSet(observables)
+        for observable in observables:
+            if observable.GetName() not in datasest_observables:
+                raise ValueError(
+                    f'Observable "{observable.GetName()}" not found in dataset'
+                )
+        return observables
+
+
+    @semistaticmethod
+    def is_binned(
+        self,
+        dataset: "ROOT.RooDataSet",
+        observables: Optional[Union["ROOT.RooRealVar", "ROOT.RooArgSet"]] = None,
+        bin_range: Optional[Union[str, ArrayLike]] = None,
+        nbins: Optional[int] = None,
+        ghost_threshold: Optional[float] = None,
+        bin_precision: Optional[int] = None
+    ) -> bool:
+        """
+        Check if a dataset is binned by analyzing the distribution of data points.
+        
+        For unweighted datasets, always returns False as binning analysis requires weights.
+        For weighted datasets, checks if data points are consistently distributed in bins
+        across all observables and categories.
+        
+        Parameters
+        ----------
+        dataset : ROOT.RooDataSet
+            The dataset to check for binning.
+        observables : ROOT.RooRealVar or ROOT.RooArgSet, optional
+            Observables to analyze. If None, uses all observables from dataset.
+        bin_range : str or array-like, optional
+            Range specification for binning analysis. Can be a named range (str) 
+            or tuple/array of (min, max). If None, uses variable's default range.
+        nbins : int, optional
+            Number of bins for analysis. If None, calculated from nominal width.
+        ghost_threshold : float, optional
+            Threshold for detecting ghost bins (bins with unexpectedly low counts).
+        bin_precision : int, optional
+            Precision for bin boundary calculations.
+            
+        Returns
+        -------
+        bool
+            True if the dataset appears to be binned, False otherwise.
+            
+        Raises
+        ------
+        ValueError
+            If no observables are found in the dataset.
+        """
+        # Unweighted datasets are not considered binned
+        if not dataset.isWeighted():
+            return False
+        
+        ROOT = cached_import("ROOT")
+        observables = self.select_observables(dataset, observables)
+        
+        if len(observables) == 0:
+            raise ValueError("No observables found in dataset")
+        
+        def check_binning(x_data: np.ndarray, y_data: np.ndarray, observable: "ROOT.RooRealVar") -> bool:
+            """Check if single observable data is binned."""
+            binning = RooRealVar.parse_binning(
+                observable,
+                bin_range=bin_range,
+                nbins=nbins
+            )
+            return dataset_is_binned(
+                x_data, y_data,
+                xlow=binning.bin_range[0],
+                xhigh=binning.bin_range[1],
+                nbins=binning.nbins,
+                ghost_threshold=ghost_threshold,
+                bin_precision=bin_precision
+            )
+
+        category = self.get_dataset_category(dataset)
+        split_category = (category is not None) and (category.size() > 1)
+
+        arrays = self.to_numpy(dataset, rename_columns=True, split_category=split_category)
+        
+        # Handle single category case
+        if not split_category:
+            observable = observables.first()
+            observable_name = observable.GetName()
+            x, y = arrays[observable_name], arrays['weight']
+            return check_binning(x, y, observable)
+
+        category_map = self.get_category_map(dataset)
+        for category in category_map:
+            observable_name = category_map[category]['observable']
+            observable = observables.find(observable_name)
+            if not observable:
+                continue
+            category_arrays = arrays[category]
+            x, y = category_arrays[observable_name], category_arrays['weight']
+            if not check_binning(x, y, observable):
+                return False
+                
+        return True
+
+    @semistaticmethod
+    def get_error_code(
+        self,
+        dataset: "ROOT.RooDataSet",
+        observable: Optional["ROOT.RooRealVar"] = None,
+        bin_range: Optional[Union[str, ArrayLike]] = None,
+        nbins: Optional[int] = None,
+        ghost_threshold: Optional[float] = None,
+        bin_precision: Optional[int] = None        
+    ) -> "RooAbsData.ErrorType":
+        """
+        Determine the appropriate error type for a ROOT dataset.
+        
+        The error type is determined based on dataset properties:
+        - Unweighted datasets use Poisson errors
+        - Weighted binned datasets use Poisson errors  
+        - Weighted unbinned datasets use SumW2 errors if non-Poisson weighted,
+          otherwise Poisson errors
+        
+        Parameters
+        ----------
+        dataset : ROOT.RooDataSet
+            The dataset to analyze.
+        observable : ROOT.RooRealVar, optional
+            Observable to use for binning analysis. If None, attempts to deduce
+            from dataset. For multi-observable datasets, this must be specified.
+        bin_range : str or array-like, optional
+            Range specification for binning analysis. Can be a named range (str) 
+            or tuple/array of (min, max). If None, uses variable's default range.
+        nbins : int, optional
+            Number of bins for binning analysis. If None, calculated from nominal width.
+        ghost_threshold : float, optional
+            Threshold for detecting ghost bins in binning analysis.
+        bin_precision : int, optional
+            Precision for bin boundary calculations in binning analysis.
+            
+        Returns
+        -------
+        RooAbsData.ErrorType
+            The appropriate error type: Poisson or SumW2.
+            
+        Raises
+        ------
+        RuntimeError
+            If observable cannot be deduced for multi-observable datasets.
+        ValueError
+            If no observables are found in the dataset.
+        """
+        ROOT = cached_import("ROOT")
+        
+        if not dataset.isWeighted():
+            return ROOT.RooAbsData.ErrorType.Poisson
+            
+        if observable is None:
+            category = self.get_dataset_category(dataset)
+            if (category is not None) and (category.size() > 1):
+                raise RuntimeError(
+                    'Failed to deduce target observable: dataset contains multiple observables'
+                )
+            observable = self.get_dataset_observables(dataset).first()
+
+        if self.is_binned(
+            dataset, observable,
+            bin_range=bin_range,
+            nbins=nbins,
+            ghost_threshold=ghost_threshold,
+            bin_precision=bin_precision
+        ):
+            return ROOT.RooAbsData.ErrorType.Poisson
+
+        if dataset.isNonPoissonWeighted():
+            return ROOT.RooAbsData.ErrorType.SumW2
+
+        return ROOT.RooAbsData.ErrorType.Poisson

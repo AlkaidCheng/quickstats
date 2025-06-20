@@ -1,9 +1,10 @@
 from typing import List, Optional, Dict, Any, Union
 
 from quickstats import AbstractObject, semistaticmethod, cached_import, timer, DescriptiveEnum
+from quickstats.maths.histograms import dataset_is_binned
 from quickstats.core.typing import ArrayLike
 from quickstats.utils.string_utils import split_str, unique_string
-from quickstats.interface.root import RooFitResult
+from quickstats.interface.root import RooFitResult, RooDataSet
 
 class DataErrorType(DescriptiveEnum):
     POISSON = (0, 'Poisson error')
@@ -67,6 +68,7 @@ class PdfFitTool(AbstractObject):
             range_name = unique_string()
             observable.setRange(range_name, bin_low, bin_high)
         # +1 is there to account for the normalization that is done internally in RootFit
+        # note here when evaluating chi2 we still use the inclusive binning
         ndf = nbins - (n_float_params + 1)
         frame = observable.frame(bin_low, bin_high, nbins)
         data_args = []
@@ -83,7 +85,11 @@ class PdfFitTool(AbstractObject):
         elif data_error == DataErrorType.SUMW2:
             data_error_code = ROOT.RooAbsData.ErrorType.SumW2
         elif data_error == DataErrorType.AUTO:
-            data_error_code = ROOT.RooAbsData.ErrorType.Auto
+            data_error_code = RooDataSet.get_error_code(
+                data,
+                bin_range=bin_range,
+                nbins=nbins
+            )
         elif data_error == DataErrorType.NONE:
             data_error_code = getattr(ROOT.RooAbsData.ErrorType, 'None')
         else:

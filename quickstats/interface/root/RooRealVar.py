@@ -5,7 +5,8 @@ import numpy as np
 import cppyy
 
 from quickstats import semistaticmethod, cached_import
-from quickstats.concepts import Binning, RealVariable
+from quickstats.core.typing import ArrayLike
+from quickstats.concepts import Range, Binning, RealVariable
 from quickstats.maths.numerics import get_proper_ranges
 from quickstats.interface.root import TArrayData
 
@@ -98,6 +99,80 @@ class RooRealVar:
                 raise ValueError("value range must be list of size 2")
             return result[0]
         return None
+
+    @staticmethod
+    def parse_binning(
+        obj: "ROOT.RooRealVar",
+        bin_range: Optional[Union[str, ArrayLike]] = None,
+        nbins: Optional[int] = None,
+    ) -> Binning:
+        """
+        Parse binning parameters for a ROOT RooRealVar object.
+        
+        If bin_range is not specified (None), it defaults to the variable's 
+        default range with the variable's default number of bins.
+        
+        Parameters
+        ----------
+        obj : ROOT.RooRealVar
+            ROOT RooRealVar object to extract binning information from.
+        bin_range : str or array-like, optional
+            Range specification. Can be a named range (str) or tuple/array of (min, max).
+            If None, defaults to the variable's default range.
+        nbins : int, optional
+            Number of bins. If None, calculated from nominal width based on the
+            variable's default binning.
+            
+        Returns
+        -------
+        Binning
+            Binning object with appropriate bins and range.
+            
+        Raises
+        ------
+        RuntimeError
+            If named range doesn't exist in the variable.
+        """
+
+        # Handle case where no bin_range is specified - use object's default range
+        if bin_range is None:
+            if nbins is None:
+                nbins = obj.numBins()
+            
+            return Binning(bins=nbins, bin_range=(obj.getMin(), obj.getMax()))
+            
+        # Calculate nominal bin width for consistent binning
+        if nbins is None:
+            nominal_width = (obj.getMax() - obj.getMin()) / obj.numBins()
+        else:
+            nominal_width = None
+
+        # Handle named range case
+        if isinstance(bin_range, str):
+            if not obj.hasRange(bin_range):
+                raise RuntimeError(
+                    f'Variable "{obj.GetName()}" does not contain a range named "{bin_range}"'
+                )
+            range_pair = obj.getRange(bin_range)
+            bin_range = (range_pair.first, range_pair.second)
+            
+            if nbins is None:
+                # Convert to int to ensure we have integer number of bins
+                nbins = int((bin_range[1] - bin_range[0]) / nominal_width)
+                # Ensure at least 1 bin
+                nbins = max(1, nbins)
+
+            return Binning(bins=nbins, bin_range=bin_range)
+        
+        bin_range = Range.create(bin_range)
+        
+        # Calculate number of bins if not specified
+        if nbins is None:
+            nbins = int((bin_range.max - bin_range.min) / nominal_width)
+            # Ensure at least 1 bin
+            nbins = max(1, nbins)
+
+        return Binning(bins=nbins, bin_range=bin_range)
                                 
     @classmethod
     def create(cls, name:str, title:Optional[str]=None,

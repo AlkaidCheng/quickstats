@@ -7,7 +7,7 @@ from matplotlib.axes import Axes
 
 from quickstats.core import mappings as mp
 from quickstats.core.typing import is_indexable_sequence
-from quickstats.utils.string_utils import get_field_names
+from quickstats.utils.string_utils import get_field_names, remove_format_spec
 from quickstats.maths.numerics import get_subsequences
 from quickstats.maths.histograms import HistComparisonMode
 from quickstats.concepts import Histogram1D, StackedHistogram
@@ -1024,7 +1024,9 @@ class HistogramPlot(MultiDataPlot):
             raise PlottingError(f"Failed to get reference histogram: {str(e)}") from e
     
         if not all(h.uniform_binning for h in histograms):
-            return ylabel.format(unit=unit, bin_width='bin', space=space)
+            return remove_format_spec(ylabel, 'bin_width').format(
+                unit=unit, bin_width='bin', space=space
+            )
     
         first_hist = histograms[0]
         if all(first_hist.binning == h.binning for h in histograms[1:]):

@@ -30,7 +30,7 @@ class BinningConfig:
     min_bins: int = 1
     min_edges: int = 2
     rtol: float = 1e-05  # Relative tolerance for float comparisons
-    atol: float = 1e-08  # Absolute tolerance for float comparisons
+    atol: float = 1e-07  # Absolute tolerance for float comparisons
 
 class Binning:
     """

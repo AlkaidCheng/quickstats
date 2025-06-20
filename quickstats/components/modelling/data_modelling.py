@@ -402,7 +402,7 @@ class DataModelling(ROOTObject):
         data: Union[np.ndarray, "ROOT.RooDataSet", "ROOT.TTree", DataSource],
         weights: Optional[np.ndarray]=None,
         reset_parameters: bool = False,
-        data_error: str = 'poisson',
+        data_error: str = 'auto',
     ):
         with timer() as t:
             data_source = self.create_data_source(data, weights=weights)

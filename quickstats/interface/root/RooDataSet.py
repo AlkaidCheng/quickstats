@@ -473,7 +473,7 @@ class RooDataSet(AbstractObject):
         else:
             dataset = ROOT.RooDataSet(name, title, _variables,
                                       ROOT.RooFit.Index(cat_var),
-                                      ROOT.RooFit.Import(dataset_map))
+                                      ROOT.RooFit.Import(c_dataset_map))
         return dataset
     
     @staticmethod

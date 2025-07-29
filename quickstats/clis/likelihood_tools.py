@@ -163,11 +163,10 @@ def likelihood_fit(**kwargs):
     pulls_dir = _kwargs['save_pulls']
     if pulls_dir:
         os.makedirs(pulls_dir, exist_ok=True)
-        nuis_df = df[key]['combined'].drop(['min', 'max', 'is_constant', 'error_prefit'], axis=1)
-        nuis_df = nuis_df.rename(columns={"value_prefit":"nuis_nom", "name":"nuisance", 
+        nuis_df = df[key]['combined'].drop(['min', 'max', 'is_constant'], axis=1)
+        nuis_df = nuis_df.rename(columns={"value_prefit":"nuis_nom", "name":"nuisance", "error_prefit":"nuis_prefit",
                                           "value_postfit":"nuis_hat", "error_postfit":"nuis_hi"})
         nuis_df["nuis_lo"] = nuis_df["nuis_hi"]
-        nuis_df["nuis_prefit"] = 1.0
         nuis_df = nuis_df.set_index(['nuisance'])
         constrained_np = [i.GetName() for i in analysis.model.get_constrained_nuisance_parameters()]
         nuis_df = nuis_df.loc[constrained_np].reset_index()

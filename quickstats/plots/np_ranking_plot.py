@@ -235,6 +235,10 @@ class NPRankingPlot(AbstractObject):
             result['nuis_up']     = nuis_data['nuis_hi']
             result['nuis_down']   = nuis_data['nuis_lo']
             result['nuis_prefit'] = nuis_data['nuis_prefit']
+            result['nuis_val']    /= nuis_data['nuis_prefit']
+            result['nuis_up']     /= nuis_data['nuis_prefit']
+            result['nuis_down']   /= nuis_data['nuis_prefit']
+            result['nuis_prefit'] /= nuis_data['nuis_prefit']
             if poi:
                 poi_data = data['pois'].get(poi, None)
                 if not poi_data:

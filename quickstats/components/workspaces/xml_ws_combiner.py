@@ -574,6 +574,8 @@ class XMLWSCombiner(XMLWSBase):
         pdfs = workspace.allPdfs()
         functions = workspace.allFunctions()
         pdf_temp = model.pdf
+        
+        rename_map = channel_config["rename_map"]
 
         if self.use_cms_opt_pdf:
             constrpdf_list_old = model.get_all_constraints(pdf_temp)
@@ -581,11 +583,16 @@ class XMLWSCombiner(XMLWSBase):
             for constrpdf in constrpdf_list_old:
                 pdfs.remove(constrpdf)
                 constr_name = constrpdf.GetName()
+                # rename constrpdf here
+                if constr_name in rename_map["pdf"].keys():
+                    self.stdout.debug(f'Renamed pdf from "{constr_name}" to "{rename_map["pdf"][constr_name]}"')
+                    constr_name = rename_map["pdf"][constr_name]
                 constr_class = constrpdf.ClassName()
                 if constr_class == "RooGaussian" and self.use_cms_gaussian:
-                    constrpdf = ROOT.SimpleGaussianConstraint(constrpdf, constrpdf.GetName())
+                    constrpdf = ROOT.SimpleGaussianConstraint(constrpdf, constr_name)
                 elif constr_class == "SimpleGaussianConstraint" and not self.use_cms_gaussian:
-                    constrpdf = ROOT.RooGaussian(constrpdf, constrpdf.GetName())
+                    constrpdf = ROOT.RooGaussian(constrpdf, constr_name)
+                constrpdf.SetName(constr_name)
                 constrpdf_list.add(constrpdf)
                 self.constrpdf_list_all.add(constrpdf)
                 ROOT.SetOwnership(constrpdf, False) # prevent memory leak
@@ -614,15 +621,17 @@ class XMLWSCombiner(XMLWSBase):
         # define observables
         observables = ROOT.RooArgSet(model.observables)
         observables.remove(pdf.indexCat())
-        
+
         ignore_list = []
         # let global observables fixed, and nuisances parameters float
         ROOT.RooStats.SetAllConstant(model.nuisance_parameters, False)
         ROOT.RooStats.SetAllConstant(model.global_observables, True)
-        rename_map = channel_config["rename_map"]
+        
         # rename pdf
         for old_name, new_name in rename_map["pdf"].items():
             old_pdf = workspace.pdf(old_name)
+            if not old_pdf:
+                continue
             if not simplified_import:
                 pdfs.remove(old_pdf)
             if old_name == new_name:
@@ -701,9 +710,6 @@ class XMLWSCombiner(XMLWSBase):
             self.stdout.debug(f'All PDFs in channel "{channel}" have been renamed')
             self._append_channel_suffix_to_args(channel, variables, "variable")
             self.stdout.debug(f'All variables in channel "{channel}" have been renamed')
-            if constrpdf_list.getSize() > 0:
-                self._append_channel_suffix_to_args(channel, constrpdf_list, "PDF")
-                self.stdout.debug(f'All extra constraint PDFs in channel "{channel}" have been renamed')
         
         # rename key objects
         if constrpdf_list.getSize() > 0 and not self.use_cms_add_extraconst:

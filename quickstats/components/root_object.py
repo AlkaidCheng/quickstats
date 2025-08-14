@@ -36,21 +36,39 @@ class ROOTObject(AbstractObject):
         self._roofit_config = combine_dict(self._DEFAULT_ROOFIT_CONFIG_, roofit_config)
         
         self._initialize()
+
+    def remove_message_topic_from_stream(
+        self,
+        streams: Optional[List["ROOT.RooMsgService.Stream"]] = None,
+        topic_names: Optional[List[str]] = None
+    ) -> None:
+        ROOT = cached_import("ROOT")
+        if streams is None:
+            nstream = ROOT.RooMsgService.instance().numStreams()
+            streams = [ROOT.RooMsgService.instance().getStream(i) for i in range(nstream)]
+        if topic_names is None:
+            topic_names = [topic_name for topic_name, do_remove in 
+                           self._roofit_config["RemoveMessage"].items()
+                           if do_remove]
+        topics = []
+        for topic_name in topic_names:
+            if not hasattr(ROOT.RooFit.MsgTopic, topic_name):
+                self.stdout.warning(f'Invalid RooFit message topic "{topic_name}".')
+            topic = getattr(ROOT.RooFit.MsgTopic, topic_name)
+            topics.append(topic)
+        for stream in streams:
+            for topic in topics:
+                try:
+                    stream.removeTopic(topic)
+                except Exception:
+                    self.stdout.warning(f'Failed to remove message topic "{topic}" from stream.')
     
     def configure_roofit(self):
         ROOT = cached_import("ROOT")
         if "MinimizerPrintLevel" in  self._roofit_config:
             ROOT.Math.MinimizerOptions.SetDefaultPrintLevel(self._roofit_config["MinimizerPrintLevel"])
         if "RemoveMessage" in self._roofit_config:
-            stream = ROOT.RooMsgService.instance().getStream(1)
-            for topic, do_remove in self._roofit_config["RemoveMessage"].items():
-                if not do_remove:
-                    continue
-                try:
-                    roofit_topic = getattr(ROOT.RooFit, topic)
-                    stream.removeTopic(roofit_topic)
-                except Exception:
-                    self.stdout.warning(f'Failed to remove RooFit message topic "{topic}".')
+            self.remove_message_topic_from_stream()
         if "GlobalKillBelow" in self._roofit_config:
             try:
                 kill_level = self._roofit_config["GlobalKillBelow"]

@@ -66,6 +66,14 @@ EXTRA_COLORS = {
         "amber": "#FFAA00",
         "green": "#00B000"
     },
+    "lbnl": {
+        "red" : "#E04E38",
+        "darkblue": "#007681",
+        "orange": "#D57800",
+        "green": "#74AA50",
+        "lightblue": "#4198B5",
+        "yellow": "#EAAA00"
+    },
     "transparent": "#ffffff00",
     "khaki": "#deba87",
     "celadon": "#85c2a3",
@@ -116,6 +124,10 @@ QUICKSTATS_PALETTES = {
     "atlas_hh": [
         "hh:darkpink", "hh:medturquoise", "hh:darkyellow", "hh:darkgreen",
         "hh:darkblue", "hh:lightturquoise", "hh:offwhite"
+    ],
+    "lbnl": [
+        "lbnl:red", "lbnl:darkblue", "lbnl:green", "lbnl:orange", 
+        "lbnl:lightblue", "lbnl:yellow"
     ],
     "qualitative": [
         "#FF1F5B", "#00CD6C", "#009ADE", "#AF58BA", "#FF6C1E", "#F28522"

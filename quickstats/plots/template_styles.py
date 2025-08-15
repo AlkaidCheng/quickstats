@@ -99,7 +99,8 @@ REGISTRY['default'] = {
     'legend':{
         "fontsize": 20,
         "columnspacing": 0.8,
-        "borderaxespad": 1
+        "borderaxespad": 1,
+        "handleheight": 1
     },
     'ratio_frame':{
         'height_ratios': (3, 1),

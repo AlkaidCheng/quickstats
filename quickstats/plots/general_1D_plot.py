@@ -122,6 +122,8 @@ class General1DPlot(MultiDataPlot):
         yattrib: str,
         yerrloattrib: Optional[str] = None,
         yerrhiattrib: Optional[str] = None,
+        xerrloattrib: Optional[str] = None,
+        xerrhiattrib: Optional[str] = None
     ):
         if target not in self.data_map:
             raise ValueError(f'Target dataset does not exist: {target}')
@@ -130,6 +132,14 @@ class General1DPlot(MultiDataPlot):
         indices = np.argsort(x)
         x, y = x[indices], y[indices]
 
+        if ((xerrloattrib and xerrloattrib in data) and 
+            (xerrhiattrib and xerrhiattrib in data)):
+            xerrlo = data[xerrloattrib].values[indices]
+            xerrhi = data[xerrhiattrib].values[indices]
+            xerr = (xerrlo, xerrhi)
+        else:
+            xerr = None        
+
         if ((yerrloattrib and yerrloattrib in data) and 
             (yerrhiattrib and yerrhiattrib in data)):
             yerrlo = data[yerrloattrib].values[indices]
@@ -137,7 +147,7 @@ class General1DPlot(MultiDataPlot):
             yerr = (yerrlo, yerrhi)
         else:
             yerr = None
-        return x, y, yerr
+        return x, y, xerr, yerr
 
     def draw_single_target(
         self,
@@ -147,19 +157,23 @@ class General1DPlot(MultiDataPlot):
         yattrib: str,
         yerrloattrib: Optional[str] = None,
         yerrhiattrib: Optional[str] = None,
+        xerrloattrib: Optional[str] = None,
+        xerrhiattrib: Optional[str] = None,        
         draw_stats: bool = True,
         offset_error: bool = False,
         domain: Optional[str] = None,
         axis_index: int = 0
     ):
         
-        x, y, yerr = self.get_target_data(
+        x, y, xerr, yerr = self.get_target_data(
             target,
             xattrib=xattrib,
             yattrib=yattrib,
             yerrloattrib=yerrloattrib,
             yerrhiattrib=yerrhiattrib,
-        )
+            xerrloattrib=xerrloattrib,
+            xerrhiattrib=xerrhiattrib
+        )     
             
         handles: Dict[str, Any] = {}
         styles = self.get_target_styles('plot', target)
@@ -167,7 +181,7 @@ class General1DPlot(MultiDataPlot):
         # need to extract the first entry since we are drawing 1D data
         handles[target], = ax.plot(x, y, **styles)
 
-        if yerr is not None:
+        if (xerr is not None) or (yerr is not None):
             error_format = self.get_target_config('error_format', target)
             error_format = ErrorDisplayFormat.parse(error_format)
             error_styles = self.get_target_styles(error_format.artist, target)
@@ -188,11 +202,17 @@ class General1DPlot(MultiDataPlot):
             error_styles.setdefault('zorder', zorder + (0.1 if error_on_top else -0.1))
 
             if error_format == ErrorDisplayFormat.ERRORBAR:
-                if offset_error:
-                    error_handle = ax.errorbar(x, y, yerr, **error_styles)
-                else:
-                    error_handle = ax.errorbar(x, y, (y - yerr[0], yerr[1] - y), **error_styles)
+                if not offset_error:
+                    if xerr is not None:
+                        xerr = (x - xerr[0], xerr[1] - x)
+                    if yerr is not None:
+                        yerr = (y - yerr[0], yerr[1] - y)
+                error_handle = ax.errorbar(x, y, yerr=yerr, xerr=xerr, **error_styles)
             elif error_format == ErrorDisplayFormat.FILL:
+                if xerr is not None:
+                    raise RuntimeError('xerr does not support the fill error format')
+                if yerr is None:
+                    yerr = (y, y)
                 if offset_error:
                     error_handle = ax.fill_between(x, y - yerr[0], y + yerr[1], **error_styles)
                 else:
@@ -218,7 +238,6 @@ class General1DPlot(MultiDataPlot):
                 handles[stat_target] = stat_handle
 
         self.update_legend_handles(handles, domain=domain, ax=ax)
-        self.legend_order.extend(handles.keys())
 
     def draw(
         self,
@@ -226,6 +245,8 @@ class General1DPlot(MultiDataPlot):
         yattrib: str,
         yerrloattrib: Optional[str] = None,
         yerrhiattrib: Optional[str] = None,
+        xerrloattrib: Optional[str] = None,
+        xerrhiattrib: Optional[str] = None,        
         targets: Optional[List[str]] = None,
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = None,
@@ -254,6 +275,10 @@ class General1DPlot(MultiDataPlot):
             Column name for lower y errors
         yerrhiattrib : Optional[str], default None
             Column name for upper y errors
+        xerrloattrib : Optional[str], default None
+            Column name for lower x errors
+        xerrhiattrib : Optional[str], default None
+            Column name for upper x errors            
         targets : Optional[List[str]], default None
             Targets to plot
         xlabel : Optional[str], default None
@@ -292,6 +317,8 @@ class General1DPlot(MultiDataPlot):
                 yattrib=yattrib,
                 yerrloattrib=yerrloattrib,
                 yerrhiattrib=yerrhiattrib,
+                xerrloattrib=xerrloattrib,
+                xerrhiattrib=xerrhiattrib,                
                 draw_stats=draw_stats,
                 offset_error=offset_error,
             )

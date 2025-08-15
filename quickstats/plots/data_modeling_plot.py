@@ -61,7 +61,7 @@ class DataModelingPlot(HistogramPlot):
         },        
         'ANALYTIC.MODEL': {
             'plot_format': 'errorbar',
-            'error_format': 'shade'
+            'error_format': 'fill'
         },
         'ANALYTIC.COMPARISON': {
             'plot_format': 'errorbar',

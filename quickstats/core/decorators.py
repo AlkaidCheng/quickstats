@@ -18,15 +18,16 @@ __all__ = [
 import inspect
 import time
 import sys
-from dataclasses import dataclass, fields, MISSING
+import dataclasses
+from dataclasses import dataclass, fields, Field, MISSING
 from collections import OrderedDict
 from functools import partial, wraps
 from typing import (
-    Any, Callable, Optional, Type, TypeVar, Union,
+    Any, Callable, Optional, Dict, Type, TypeVar, Union,
     get_type_hints, cast, Generic
 )
 
-from .type_validation import check_type, get_type_hint_str
+from .type_validation import check_type, get_type_hint_str, ValidationError
 from .typing import NOTSET
 
 T = TypeVar('T')
@@ -330,68 +331,235 @@ def strongdataclass(
 
 _DEFAULT_FACTORY_PLACEHOLDER = object()
 
-def dataclass_ex(_cls=None, *, kw_only=False, **kwargs):
-    """
-    A decorator wrapping the standard dataclass.
+def enhanced_dataclass(
+    _cls=None,
+    *,
+    frozen: bool = False,
+    slots: bool = False,
+    kw_only: bool = False,
+    validate_on_init: bool = True,
+    validate_on_set: bool = True,
+    **kwargs
+):
+    """A decorator that extends the standard python dataclasses with additional features.
 
-    For Python 3.10+ (or when kw_only is False), this defers to the standard
-    dataclass decorator (which in 3.10+ supports kw_only natively).
+    The additional features include:
+    - Optional runtime type validation
+    - Enhanced docstring and help message for class attributes
+    - A backport of `kw_only` for Python versions before 3.10
 
-    On Python 3.7–3.9 with kw_only=True, we disable auto-generation of __init__
-    (to avoid a "non-default argument follows default argument" error) and create a
-    custom __init__ that accepts all fields as keyword-only.
+    It should be used as a direct replacement for `@dataclasses.dataclass`.
+
+    Parameters
+    ----------
+    frozen : bool, optional
+        If True, instances will be immutable. This uses the standard library's
+        `frozen=True` implementation. Defaults to False.
+    slots : bool, optional
+        If True, new attributes cannot be added to instances. This uses the
+        standard library's `slots=True` implementation for memory
+        optimization. Defaults to False.
+    kw_only : bool, optional
+        If True, all fields in `__init__` must be specified by keyword.
+        On Python 3.10+, this uses the native implementation. On older
+        versions, a backport is used. Defaults to False.
+    validate_on_init : bool, optional
+        If True, all fields are type-checked after the instance is
+        initialized. Defaults to True.
+    validate_on_set : bool, optional
+        If True, a field's type is checked whenever it is modified. This
+        has no effect if `frozen=True`. Defaults to True.
+    **kwargs
+        Other keyword arguments from the standard `@dataclasses.dataclass`
+        decorator (e.g., `init`, `repr`, `eq`) are also supported.
+
+    Examples
+    --------
+    >>> from dataclasses import field
+    >>>
+    >>> @enhanced_dataclass(frozen=True)
+    ... class FitResult:
+    ...     '''Holds the results of a statistical fit.'''
+    ...     status: int = field(
+    ...         metadata={'description': 'The fit status code.'}
+    ...     )
+    ...     chi2: float = field(
+    ...         metadata={'description': 'The final chi-squared value.'}
+    ...     )
+    ...
+    >>> FitResult.help()
+    Holds the results of a statistical fit.
+
+    Attributes
+    ----------
+    status : int
+        The fit status code.
+    chi2 : float
+        The final chi-squared value.
+    >>>
+    >>> result = FitResult(status=0, chi2=12.3)
+    >>> result.status = 1  # Raises dataclasses.FrozenInstanceError
     """
-    # For Python 3.10+ or when not using kw_only, simply defer to the built-in decorator.
-    if sys.version_info >= (3, 10) or not kw_only:
-        if _cls is None:
-            return lambda cls: dataclass(cls, kw_only=kw_only, **kwargs)
-        return dataclass(_cls, kw_only=kw_only, **kwargs)
-    
-    def wrap(cls):
-        # Disable auto-generation of __init__.
-        cls = dataclass(cls, init=False, **kwargs)
-        
-        # If the user already defined an __init__, don't override it.
-        if '__init__' in cls.__dict__:
-            return cls
-        
-        # Collect fields that require initialization.
-        init_fields = [f for f in fields(cls) if f.init]
-        
-        # Build a new signature with all fields as keyword-only (except 'self').
-        params = [inspect.Parameter('self', inspect.Parameter.POSITIONAL_OR_KEYWORD)]
-        for f in init_fields:
-            if f.default is not MISSING:
-                default = f.default
-            elif f.default_factory is not MISSING:
-                # Use a placeholder for default_factory; we'll invoke it later.
-                default = _DEFAULT_FACTORY_PLACEHOLDER
-            else:
-                default = inspect.Parameter.empty
-            params.append(
-                inspect.Parameter(
-                    f.name,
-                    kind=inspect.Parameter.KEYWORD_ONLY,
-                    default=default
-                )
+    def wrapper(cls):
+
+        use_kw_only_backport = sys.version_info < (3, 10) and kw_only
+
+        if use_kw_only_backport:
+
+            dataclass_cls = dataclasses.dataclass(
+                cls, init=False, frozen=frozen, slots=slots, **kwargs
             )
-        sig = inspect.Signature(params)
+            # If the user has already defined an __init__, do not override it.
+            if '__init__' not in dataclass_cls.__dict__:
+                init_fields = [f for f in dataclasses.fields(dataclass_cls) if f.init]
+
+                # Build a new signature with all fields as keyword-only (except 'self').
+                params = [inspect.Parameter('self', inspect.Parameter.POSITIONAL_OR_KEYWORD)]
+                for f in init_fields:
+                    default = f.default if f.default is not dataclasses.MISSING else \
+                              _DEFAULT_FACTORY_PLACEHOLDER if f.default_factory is not dataclasses.MISSING else \
+                              inspect.Parameter.empty
+                    
+                    params.append(inspect.Parameter(
+                        f.name,
+                        kind=inspect.Parameter.KEYWORD_ONLY,
+                        default=default,
+                        annotation=f.type
+                    ))
+                
+                sig = inspect.Signature(params)
+
+                def __init__(self, **kwargs):
+                    bound = sig.bind(self, **kwargs)
+                    bound.apply_defaults()
+                    for f in init_fields:
+                        value = bound.arguments[f.name]
+                        if value is _DEFAULT_FACTORY_PLACEHOLDER:
+                            value = f.default_factory()
+                        setattr(self, f.name, value)
+                    if hasattr(self, '__post_init__'):
+                        self.__post_init__()
+
+                __init__.__signature__ = sig
+                setattr(dataclass_cls, '__init__', __init__)
+        else:
+            dataclass_cls = dataclasses.dataclass(
+                cls, frozen=frozen, slots=slots, kw_only=kw_only, **kwargs
+            )
+
+        fields = dataclasses.fields(dataclass_cls)
+        field_names = {f.name for f in fields if f.init}
+        field_types = {f.name: f.type for f in fields if f.init}
+        field_descriptions = {}
+
+        # Docstring generation
+        attribute_docs = []
+        for f in fields:
+            description = f.metadata.get('description')
+            if description:
+                field_descriptions[f.name] = description
+            
+            doc_entry = _format_attribute_docstring(f.name, f.type, description)
+            attribute_docs.append(doc_entry)
+
+        if attribute_docs:
+            original_doc = dataclass_cls.__doc__.strip() if dataclass_cls.__doc__ else ''
+            attributes_section = '\n\nAttributes\n----------\n' + '\n'.join(attribute_docs)
+            dataclass_cls.__doc__ = original_doc + attributes_section
         
-        def __init__(self, **kwargs):
-            bound = sig.bind(self, **kwargs)
-            bound.apply_defaults()
-            # Assign values to attributes, invoking default_factory if needed.
-            for f in init_fields:
-                value = bound.arguments[f.name]
-                if value is _DEFAULT_FACTORY_PLACEHOLDER:
-                    value = f.default_factory()
-                setattr(self, f.name, value)
-            # Call __post_init__ if it's defined.
-            if hasattr(self, '__post_init__'):
-                self.__post_init__()
+        # Attach caches to the class for runtime access.
+        setattr(dataclass_cls, '_FIELD_NAMES_CACHE', field_names)
+        setattr(dataclass_cls, '_FIELD_TYPES_CACHE', field_types)
+        setattr(dataclass_cls, '_FIELD_DESCRIPTIONS_CACHE', field_descriptions)
+
+        if validate_on_set and not frozen:
+            original_setattr = getattr(dataclass_cls, '__setattr__', object.__setattr__)
+
+            def __setattr__(self, name: str, value: Any) -> None:
+                original_setattr(self, name, value)
+                if name in self.__class__._FIELD_NAMES_CACHE:
+                    field_type = self.__class__._FIELD_TYPES_CACHE.get(name)
+                    if field_type and not check_type(value, field_type, raise_error=False):
+                        raise ValidationError(
+                            f"Type mismatch for field '{name}'",
+                            expected_type=field_type,
+                            received_type=type(value),
+                            value=value
+                        )
+            
+            setattr(dataclass_cls, '__setattr__', __setattr__)
         
-        __init__.__signature__ = sig
-        cls.__init__ = __init__
-        return cls
-    
-    return wrap(_cls) if _cls is not None else wrap
+        if validate_on_init:
+            original_post_init = getattr(dataclass_cls, '__post_init__', lambda self: None)
+
+            def _validate_all_fields(self) -> None:
+                for field_name, field_type in self.__class__._FIELD_TYPES_CACHE.items():
+                    value = getattr(self, field_name)
+                    if not check_type(value, field_type, raise_error=False):
+                        raise ValidationError(
+                            f"Type mismatch for field '{field_name}'",
+                            expected_type=field_type,
+                            received_type=type(value),
+                            value=value
+                        )
+            
+            def __post_init__(self) -> None:
+                original_post_init(self)
+                _validate_all_fields(self)
+
+            setattr(dataclass_cls, '__post_init__', __post_init__)
+            setattr(dataclass_cls, '_validate_all_fields', _validate_all_fields)
+
+        # Inject helper methods
+        def update(self, **kwargs: Any) -> None:
+            """Update multiple attributes at once with validation."""
+            for name, value in kwargs.items():
+                setattr(self, name, value)
+
+        @classmethod
+        def get_field_descriptions(cls) -> Dict[str, str]:
+            """Return a copy of the cached field descriptions."""
+            return cls._FIELD_DESCRIPTIONS_CACHE.copy()
+
+        @classmethod
+        def help(cls, attribute: Optional[str] = None) -> None:
+            """Prints help documentation for the class or a specific attribute."""
+            if attribute is None:
+                if cls.__doc__:
+                    print(cls.__doc__.strip())
+                else:
+                    print(f"No docstring available for class '{cls.__name__}'.")
+                return
+
+            if attribute not in cls._FIELD_NAMES_CACHE:
+                print(f"Error: No attribute named '{attribute}' found in '{cls.__name__}'.")
+                return
+
+            description = cls._FIELD_DESCRIPTIONS_CACHE.get(attribute)
+            field_type = cls._FIELD_TYPES_CACHE[attribute]
+            doc_entry = _format_attribute_docstring(attribute, field_type, description)
+            print(doc_entry.strip())
+
+        setattr(dataclass_cls, 'update', update)
+        setattr(dataclass_cls, 'get_field_descriptions', get_field_descriptions)
+        setattr(dataclass_cls, 'help', help)
+
+        return dataclass_cls
+
+    if _cls is None:
+        return wrapper
+    return wrapper(_cls)
+
+def _format_attribute_docstring(
+    name: str,
+    type_hint: Any,
+    description: Optional[str] = None
+) -> str:
+    """Formats the docstring for a single attribute."""
+    if description is None:
+        description = "No description provided."
+    type_hint_str = get_type_hint_str(type_hint)
+    header = f"{name} : {type_hint_str}"
+    lines = description.strip().split('\n')
+    indented_desc = "\n        ".join(lines)
+    return f"    {header}\n        {indented_desc}"    

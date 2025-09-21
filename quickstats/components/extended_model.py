@@ -98,14 +98,14 @@ class ExtendedModelConfig:
         }
     )
 
-    do_discrete_nuisance : bool = field(
+    discrete_nuisance : bool = field(
         default=True,
         metadata={
             'description': 'Enable treatment of discrete nuisance from CMS.'
         }
     )
 
-    do_binned_likelihood : bool = field(
+    binned_likelihood : bool = field(
         default=True,
         metadata={
             'description': '(Deprecated) Set `BinnedLikelihood` attribute for RooRealSumPdf components.'
@@ -131,17 +131,6 @@ class ExtendedModel(AbstractObject):
     _DEFAULT_CONSTR_CLS_ = [
         "RooGaussian", "RooLognormal", "RooGamma", "RooPoisson", "RooBifurGauss"
     ]
-
-    _DEFAULT_CONFIGS_ = {
-        'filename': None,
-        'ws_name': None,
-        'mc_name': None,
-        'data_name': None,
-        'initial_snapshots': None,
-        'do_discrete_nuisance': True,
-        'do_binned_likelihood': True,
-        'tag_as_measurement': None,
-    }
 
     def __init__(
         self,
@@ -196,10 +185,10 @@ class ExtendedModel(AbstractObject):
             mc_name=mc_name,
             data_name=data_name,
             initial_snapshots=snapshot_name,
-            do_binned_likelihood=do_binned_likelihood,
+            binned_likelihood=binned_likelihood,
             tag_as_measurement=tag_as_measurement,
             tag_as_no_cache_and_track=tag_as_no_cache_and_track,
-            do_discrete_nuisance=do_discrete_nuisance
+            discrete_nuisance=discrete_nuisance
         )
 
         self.naming_scheme = WorkspaceNamingScheme()
@@ -429,7 +418,7 @@ class ExtendedModel(AbstractObject):
             raise RuntimeError(f'failed to load model config "{mc_name}"')
         self.stdout.info(f'Loaded model config "{mc_name}"')
 
-        if self.config.do_binned_likelihood:
+        if self.config.binned_likelihood:
             self.activate_binned_likelihood(ws)
 
         if self.config.tag_as_measurement:
@@ -560,7 +549,7 @@ class ExtendedModel(AbstractObject):
         self.load_snapshots(initial_snapshots)
 
         # discrete nuisance
-        if self.config.do_discrete_nuisance:
+        if self.config.discrete_nuisance:
             self._discrete_nuisance = DiscreteNuisance(ws, pdf, verbosity=self.stdout.verbosity)
         else:
             self._discrete_nuisance = DiscreteNuisance(verbosity=self.stdout.verbosity)

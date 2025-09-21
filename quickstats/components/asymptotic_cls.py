@@ -10,6 +10,7 @@ from quickstats.components import AnalysisObject
 from quickstats.utils.root_utils import load_macro
 from quickstats.maths.numerics import pretty_value
 from quickstats.components.basics import WSArgument
+from .schemes import WorkspaceNamingScheme
 
 class AsymptoticCLs(AnalysisObject):
     
@@ -23,19 +24,47 @@ class AsymptoticCLs(AnalysisObject):
         'inj': 'Injected'
     }
     
-    def __init__(self, filename:str, poi_name:str=None, data_name:str='combData',
-                 asimov_data_name:Optional[str]=None, mu_exp:float=0, mu_guess:float=1, mu_inj:Optional[float]=None,
-                 CL:float=0.95, precision:float=0.005, adjust_fit_range:bool=True,
-                 do_tilde:bool=True, do_better_bands:bool=True, predictive_fit:bool=False,
-                 better_negative_bands:bool=False, do_blind:bool=True,
-                 binned_likelihood:bool=True, fix_param:str='', profile_param:str='',
-                 ws_name:Optional[str]=None, mc_name:Optional[str]=None,
-                 snapshot_name:Optional[str]=None, constrain_nuis:bool=True, 
-                 minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', 
-                 eps:float=1.0, retry:int=2, strategy:int=1, print_level:int=-1, 
-                 num_cpu:int=1, minimizer_offset:int=1, offset:bool=True,
-                 optimize:int=2, batch_mode:bool=False, int_bin_precision:float=-1., prefit_asimov:bool=True,
-                 verbosity:Optional[Union[int, str]]="INFO", asimov_method:Optional[str]="baseline", **kwargs):
+    def __init__(
+        self,
+        filename:str,
+        poi_name:str=None,
+        data_name:str='combData',
+        asimov_data_name:Optional[str]=None,
+        mu_exp:float=0,
+        mu_guess:float=1,
+        mu_inj:Optional[float]=None,
+        CL:float=0.95,
+        precision:float=0.005,
+        adjust_fit_range:bool=True,
+        do_tilde:bool=True,
+        do_better_bands:bool=True,
+        predictive_fit:bool=False,
+        better_negative_bands:bool=False,
+        do_blind:bool=True,
+        binned_likelihood:bool=True,
+        fix_param:str='',
+        profile_param:str='',
+        ws_name:Optional[str]=None,
+        mc_name:Optional[str]=None,
+        snapshot_name:Optional[str]=None,
+        constrain_nuis:bool=True,
+        minimizer_type:str='Minuit2',
+        minimizer_algo:str='Migrad',
+        eps:float=1.0,
+        retry:int=2,
+        strategy:int=1,
+        print_level:int=-1,
+        num_cpu:int=1,
+        minimizer_offset:int=1,
+        offset:bool=True,
+        optimize:int=2,
+        batch_mode:bool=False,
+        int_bin_precision:float=-1.,
+        prefit_asimov:bool=True,
+        verbosity:Optional[Union[int, str]]="INFO",
+        asimov_method:Optional[str]="baseline",
+        **kwargs
+    ):
         """
         args:
             precision: precision in mu that defines iterative cutoff
@@ -101,11 +130,6 @@ class AsymptoticCLs(AnalysisObject):
         self.nuis = self.model.nuisance_parameters
         if not self.nuis:
             self.nuis = ROOT.RooArgSet()
-        # define names used for various objects
-        names = self.model._DEFAULT_NAMES_
-        self.nom_glob_name = names['nominal_globs']
-        self.nom_nuis_name = names['nominal_nuis']
-        self.nll_snapshot_name = names['nll_snapshot']
         self.load_extension()
         self.LimitTool = ROOT.AsymptoticCLsTool(1 - self.CL, precision, do_tilde)
 
@@ -119,6 +143,10 @@ class AsymptoticCLs(AnalysisObject):
                     self.stdout.info('Loaded extension module "AsymptoticCLsTool"')
         except Exception as e:
             print(e)
+
+    @property
+    def naming_scheme(self) -> WorkspaceNamingScheme:
+        return self.model.naming_scheme
 
     def load_asimov_data_0(self, asimov_data_name:Optional[str]=None):
         if asimov_data_name is None:
@@ -137,21 +165,35 @@ class AsymptoticCLs(AnalysisObject):
                                f"snapshots {nuis_snap_name} and {glob_snap_name} must be defined.")
         self.asimov_data_0 = asimov_data_0
         
-    def set_poi_value(self, val:float):
+    def set_poi_value(
+        self,
+        val: float
+    ) -> None:
         if math.isnan(val):
-            raise ValueError("cannot set poi to nan")
-        if ( val > 0 ) and (self.poi.getMax() < val):
-            self.poi.setMax(2 * val)
-        if ( val < 0 ) and (self.poi.getMin() > val):
-            self.poi.setMin(2 * val)
+            raise ValueError("Cannot set POI value to nan")
+        rmax, rmin = self.poi.getMax(), self.poi.getMin()
+        if (val > 0) and (rmax < val):
+            rmax_new = 2 * val
+            self.stdout.warning(
+                f'Target POI value is larger than the maximum allowed range of {rmax}. '
+                f'The maximum range will be relaxed to {rmax_new}.'
+            )
+            self.poi.setMax(rmax_new)
+        if (val < 0) and (rmin > val):
+            rmin_new = 2 * val
+            self.stdout.warning(
+                f'Target POI value is smaller than the minimum allowed range of {rmin}. '
+                f'The minimum range will be relaxed to {rmin_new}.'
+            )            
+            self.poi.setMin(rmin_new)
         self.poi.setVal(val)
             
     def save_nll_snapshot(self, nll, mu):
-        name = self.nll_snapshot_name.format(nll_name=nll.GetName(), mu=pretty_value(mu))
+        name = self.naming_scheme.NLLSnapshot.format(nll_name=nll.GetName(), mu=pretty_value(mu))
         self.save_snapshot(name, self.nuis)
         
     def load_nll_snapshot(self, nll, mu):
-        name = self.nll_snapshot_name.format(nll_name=nll.GetName(), mu=pretty_value(mu))
+        name = self.naming_scheme.NLLSnapshot.format(nll_name=nll.GetName(), mu=pretty_value(mu))
         self.load_snapshot(name) 
     
     def load_conditional_snapshot(self, mu:float, 
@@ -163,9 +205,9 @@ class AsymptoticCLs(AnalysisObject):
                                      target:Union[str, WSArgument]=WSArgument.NUISANCE_PARAMETER):
         target = WSArgument.parse(target)
         if target == WSArgument.NUISANCE_PARAMETER:
-            name = self.model._DEFAULT_NAMES_['conditional_nuis'].format(mu=pretty_value(mu))
+            name = self.naming_scheme.ConditionalNuis.format(mu=pretty_value(mu))
         elif target == WSArgument.GLOBAL_OBSERVABLE:
-            name = self.model._DEFAULT_NAMES_['conditional_globs'].format(mu=pretty_value(mu))
+            name = self.naming_scheme.ConditionalNuis.format(mu=pretty_value(mu))
         else:
             raise ValueError(f'unknown conditional snapshot target "{target}"')
         return name
@@ -183,10 +225,13 @@ class AsymptoticCLs(AnalysisObject):
             self.minimizer_calls += 1
         nll_val = nll.getVal()
         if load_snapshot:
-            self.load_snapshot(self.nom_glob_name)
+            self.load_snapshot(self.naming_scheme.NominalGlobs)
         return nll_val
     
-    def create_nll(self, dataset:"ROOT.RooDataSet"):
+    def create_nll(
+        self,
+        dataset: "ROOT.RooDataSet"
+    ) -> "ROOT.RooAbsReal":
         return self.minimizer._create_nll(dataset=dataset)
         
     def get_qmu(self, nll:"ROOT.RooNLLVar", mu:float):
@@ -471,10 +516,10 @@ class AsymptoticCLs(AnalysisObject):
         # TODO: maybe load nominal snapshot first
         self.reset()
         obs_nll = self.create_nll(self.data)
-        self.nll_maps[obs_nll] = {"dataset": self.data, "snapshot": self.nom_glob_name}
+        self.nll_maps[obs_nll] = {"dataset": self.data, "snapshot": self.naming_scheme.NominalGlobs}
         self.dataset_maps[self.data] = obs_nll
-        self.save_snapshot(self.nom_glob_name, variables=WSArgument.GLOBAL_OBSERVABLE)
-        self.save_snapshot(self.nom_nuis_name, variables=WSArgument.NUISANCE_PARAMETER)
+        self.save_snapshot(self.naming_scheme.NominalGlobs, variables=WSArgument.GLOBAL_OBSERVABLE)
+        self.save_snapshot(self.naming_scheme.NominalNuis, variables=WSArgument.NUISANCE_PARAMETER)
         
         if self.asimov_data_0 is None:
             # generate asimov dataset on the fly
@@ -566,8 +611,8 @@ class AsymptoticCLs(AnalysisObject):
     def evaluate_cls(self, poi:float):
         # TODO: maybe load nominal snapshot first
         self.reset()
-        self.save_snapshot(self.nom_glob_name, variables="globs")
-        self.save_snapshot(self.nom_nuis_name, variables="nuis")
+        self.save_snapshot(self.naming_scheme.NominalGlobs, variables="globs")
+        self.save_snapshot(self.naming_scheme.NominalNuis, variables="nuis")
         
         asimov_data_0 = self.model.generate_asimov(self.poi.GetName(), poi_val=0,
                                                    poi_profile=0, 

@@ -1,13 +1,12 @@
 import inspect
 import numbers
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import (
     Union, final, Any, TypeVar, Tuple, List, Type,
     Optional
 )
 
 import numpy as np
-from numpy.typing import ArrayLike
 
 from .modules import get_module_version
 if get_module_version('python') >= (3, 9, 0):
@@ -50,8 +49,6 @@ Scalar = Numeric
 Real = numbers.Real
 
 ArrayType = Union[np.ndarray, List[float], Tuple[float, ...]]
-
-ArrayContainer = Union[Tuple[ArrayLike, ...], List[ArrayLike], np.ndarray]
 
 @final
 class NOTSETTYPE:
@@ -172,3 +169,29 @@ def generic_args(
             return list(args) if args else None
 
     return None
+
+
+class ArrayLikeMeta(type):
+    """Metaclass for the ArrayLike protocol to enable runtime isinstance()."""
+    def __instancecheck__(cls, obj: Any) -> bool:
+        """
+        Implement the `isinstance(obj, ArrayLike)` check.
+
+        This method is called when `isinstance()` is used with the ArrayLike
+        class. It checks if an object conforms to array-like behavior.
+        """
+        if isinstance(obj, (str, bytes)):
+            return False
+        
+        return hasattr(obj, '__array__') or isinstance(obj, Sequence) or np.isscalar(obj)  
+        
+class ArrayLike(metaclass=ArrayLikeMeta):
+    """A runtime-checkable protocol for array-like objects.
+
+    This class can be used with `isinstance()` to check if an object
+    is suitable for numerical operations, similar to the static type hint
+    `numpy.typing.ArrayLike`.
+    """
+    pass
+
+ArrayContainer = Union[Tuple[ArrayLike, ...], List[ArrayLike], np.ndarray]        

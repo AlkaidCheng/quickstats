@@ -1515,12 +1515,12 @@ class ExtendedModel(AbstractObject):
                     namings.ConditionalNuis.format(mu=format_mu_str(poi_val)),
                     all_nuis
                 )
-            asimov_data_name = names['asimov'].format(
+            asimov_data_name = namings.ConditionalAsimov.format(
                 mu=format_mu_str(poi_val),
                 mu_cond=format_mu_str(poi_profile)
             )
         else:
-            asimov_data_name = names['asimov_no_poi']
+            asimov_data_name = namings.NominalAsimov
 
         weight_name = self.naming_scheme.Weight
         with switch_verbosity(RooAbsPdf.stdout, self.stdout.verbosity):

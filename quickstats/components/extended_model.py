@@ -56,30 +56,14 @@ from quickstats.interface.root.roofit_extension import get_str_data
 from quickstats.components.basics import WSArgument, SetValueMode, ConstraintType
 from .extended_minimizer import ExtendedMinimizer
 from .discrete_nuisance import DiscreteNuisance
+from .schemes import WorkspaceNamingScheme
 
 
 class ExtendedModel(AbstractObject):
+    
     _DEFAULT_CONSTR_CLS_ = [
         "RooGaussian", "RooLognormal", "RooGamma", "RooPoisson", "RooBifurGauss"
     ]
-
-    _DEFAULT_NAMES_ = {
-        'conditional_globs': 'conditionalGlobs_{mu}',
-        'conditional_nuis': 'conditionalNuis_{mu}',
-        'nominal_globs': 'nominalGlobs',
-        'nominal_nuis': 'nominalNuis',
-        'nominal_vars': 'nominalVars',
-        'nominal_pois': 'nominalPOIs',
-        'weight': 'weight',
-        'dataset_args': 'obsAndWeight',
-        'asimov': 'asimovData_{mu}',
-        'asimov_no_poi': 'asimovData',
-        'channel_asimov': 'combAsimovData_{label}',
-        'nll_snapshot': '{nll_name}_{mu}',
-        'range_sideband_low': 'SBLo',
-        'range_blind': 'Blind',
-        'range_sideband_high': 'SBHi'
-    }
 
     _DEFAULT_CONFIGS_ = {
         'filename': None,
@@ -162,6 +146,8 @@ class ExtendedModel(AbstractObject):
             'interpolation_code': interpolation_code,
             'tag_as_measurement': tag_as_measurement
         }
+
+        self.naming_scheme = WorkspaceNamingScheme()
 
         self.config = combine_dict(self._DEFAULT_CONFIGS_, config)
         # avoid copying RooWorkspace instance
@@ -1154,9 +1140,9 @@ class ExtendedModel(AbstractObject):
         """
         if len(blind_range) != 2:
             raise ValueError("invalid format for blind range, must be list of the form [xmin, xmax]")
-        range_name_SBLo = self._DEFAULT_NAMES_['range_sideband_low']
-        range_name_Blind = self._DEFAULT_NAMES_['range_blind']
-        range_name_SBHi = self._DEFAULT_NAMES_['range_sideband_high']
+        range_name_SBLo = self.naming_scheme.SidebandLoRange
+        range_name_Blind = self.naming_scheme.BlindRange
+        range_name_SBHi = self.naming_scheme.SidebandHiRange
         padding = max([len(range_name_SBLo), len(range_name_Blind), len(range_name_SBHi)]) + 2
         blind_min, blind_max = blind_range
         category_map = self.get_category_map()
@@ -1192,9 +1178,7 @@ class ExtendedModel(AbstractObject):
         str
             Comma-separated sideband range names.
         """
-        range_name_SBLo = self._DEFAULT_NAMES_['range_sideband_low']
-        range_name_SBHi = self._DEFAULT_NAMES_['range_sideband_high']
-        return f"{range_name_SBLo},{range_name_SBHi}"
+        return f"{self.naming_scheme.SidebandLoRange},{self.naming_scheme.SidebandHiRange}"
 
     def get_blind_range_name(self) -> str:
         """
@@ -1205,7 +1189,7 @@ class ExtendedModel(AbstractObject):
         str
             Blind range name.
         """
-        return self._DEFAULT_NAMES_['range_blind']
+        return self.naming_scheme.BlindRange
 
     def get_blind_range(self) -> Dict[str, List[float]]:
         """
@@ -1246,9 +1230,9 @@ class ExtendedModel(AbstractObject):
         category_map = self.get_category_map()
         if categories is None:
             categories = list(category_map)
-        range_name_SBLo = self._DEFAULT_NAMES_['range_sideband_low']
-        range_name_Blind = self._DEFAULT_NAMES_['range_blind']
-        range_name_SBHi = self._DEFAULT_NAMES_['range_sideband_high']
+        range_name_SBLo = self.naming_scheme.SidebandLoRange
+        range_name_Blind = self.naming_scheme.BlindRange
+        range_name_SBHi = self.naming_scheme.SidebandHiRange
         blind_range = self.get_blind_range()
         for category in categories:
             obs_name = category_map[category]['observable']
@@ -1410,7 +1394,7 @@ class ExtendedModel(AbstractObject):
                     ExtendedMinimizer._DEFAULT_NLL_OPTION_
                 snapshot_names: (Optional) dict
                     A dictionary containing a map of the snapshot type and the snapshot names. The default
-                    namings are stored in ExtendedModel._DEFAULT_NAMES_.
+                    namings are stored in self.naming_scheme
                 method: str, default = "baseline"
                     Method for generating asimov dataset from main pdf (Choose between "baseline" and "legacy").
 
@@ -1424,19 +1408,14 @@ class ExtendedModel(AbstractObject):
         all_globs = self.global_observables
         all_nuis = self.nuisance_parameters
 
-        names = combine_dict(self._DEFAULT_NAMES_)
+        namings = self.naming_scheme.copy()
         if snapshot_names is not None:
-            names.update(snapshot_names)
+            namings.update(**snapshot_names)
         if asimov_name is not None:
-            names['asimov'] = asimov_name
-            names['asimov_no_poi'] = asimov_name
+            namings.ConditionalAsimov = asimov_name
+            namings.NominalAsimov = asimov_name
         if channel_asimov_name is not None:
-            names['channel_asimov'] = channel_asimov_name
-        nom_vars_name = names['nominal_vars']
-        nom_glob_name = names['nominal_globs']
-        nom_nuis_name = names['nominal_nuis']
-        con_glob_name = names['conditional_globs']
-        con_nuis_name = names['conditional_nuis']
+            namings.ChannelAsimov = channel_asimov_name
 
         if poi_name is None:
             poi_set = None
@@ -1452,11 +1431,11 @@ class ExtendedModel(AbstractObject):
                     poi_const_state[poi] = poi.isConstant()
 
         mutable_vars = self.get_variables(WSArgument.MUTABLE)
-        self.save_snapshot(nom_vars_name, mutable_vars)
-        if not ws.getSnapshot(nom_glob_name):
-            self.save_snapshot(nom_glob_name, all_globs)
-        if not ws.getSnapshot(nom_nuis_name):
-            self.save_snapshot(nom_nuis_name, all_nuis)
+        self.save_snapshot(namings.NominalVars, mutable_vars)
+        if not ws.getSnapshot(namings.NominalGlobs):
+            self.save_snapshot(namings.NominalGlobs, all_globs)
+        if not ws.getSnapshot(namings.NominalNuis):
+            self.save_snapshot(namings.NominalNuis, all_nuis)
 
         if do_fit:
             if dataset is None:
@@ -1519,11 +1498,23 @@ class ExtendedModel(AbstractObject):
 
         if poi_set is not None:
             if do_fit:
-                self.save_snapshot(con_glob_name.format(mu=format_mu_str(poi_profile)), all_globs)
-                self.save_snapshot(con_nuis_name.format(mu=format_mu_str(poi_profile)), all_nuis)
+                self.save_snapshot(
+                    namings.ConditionalGlobs.format(mu=format_mu_str(poi_profile)),
+                    all_globs
+                )
+                self.save_snapshot(
+                    namings.ConditionalNuis.format(mu=format_mu_str(poi_profile)),
+                    all_nuis
+                )
             else:
-                self.save_snapshot(con_glob_name.format(mu=format_mu_str(poi_val)), all_globs)
-                self.save_snapshot(con_nuis_name.format(mu=format_mu_str(poi_val)), all_nuis)
+                self.save_snapshot(
+                    namings.ConditionalGlobs.format(mu=format_mu_str(poi_val)),
+                    all_globs
+                )
+                self.save_snapshot(
+                    namings.ConditionalNuis.format(mu=format_mu_str(poi_val)),
+                    all_nuis
+                )
             asimov_data_name = names['asimov'].format(
                 mu=format_mu_str(poi_val),
                 mu_cond=format_mu_str(poi_profile)
@@ -1531,7 +1522,7 @@ class ExtendedModel(AbstractObject):
         else:
             asimov_data_name = names['asimov_no_poi']
 
-        weight_name = self._DEFAULT_NAMES_['weight']
+        weight_name = self.naming_scheme.Weight
         with switch_verbosity(RooAbsPdf.stdout, self.stdout.verbosity):
             asimov_data = RooAbsPdf.get_asimov_dataset(
                 self.pdf,
@@ -1565,9 +1556,9 @@ class ExtendedModel(AbstractObject):
             self.save_snapshot(snapshot_name, mutable_vars)
 
         if restore_states == 0:
-            self.load_snapshot(nom_vars_name)
+            self.load_snapshot(namings.NominalVars)
         elif restore_states == 1:
-            self.load_snapshot(nom_glob_name)
+            self.load_snapshot(namings.NominalGlobs)
         elif restore_states == 2:
             pass
         else:

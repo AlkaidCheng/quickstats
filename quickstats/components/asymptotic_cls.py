@@ -207,7 +207,7 @@ class AsymptoticCLs(AnalysisObject):
         if target == WSArgument.NUISANCE_PARAMETER:
             name = self.naming_scheme.ConditionalNuis.format(mu=pretty_value(mu))
         elif target == WSArgument.GLOBAL_OBSERVABLE:
-            name = self.naming_scheme.ConditionalNuis.format(mu=pretty_value(mu))
+            name = self.naming_scheme.ConditionalGlobs.format(mu=pretty_value(mu))
         else:
             raise ValueError(f'unknown conditional snapshot target "{target}"')
         return name

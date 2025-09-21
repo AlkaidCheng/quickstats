@@ -12,11 +12,14 @@ __all__ = [
     "cls_method_timer",
     "timer",
     "type_check",
-    "strongdataclass"
+    "strongdataclass",
+    "enhanced_dataclass",
+    "is_enhanced_dataclass"
 ]
 
 import inspect
 import time
+import copy
 import sys
 import dataclasses
 from dataclasses import dataclass, fields, Field, MISSING
@@ -331,6 +334,25 @@ def strongdataclass(
 
 _DEFAULT_FACTORY_PLACEHOLDER = object()
 
+def is_enhanced_dataclass(obj: Any) -> bool:
+    """
+    Return True if obj is an enhanced_dataclass class or an instance of one.
+
+    This serves as a reliable runtime check for objects created with the
+    `@enhanced_dataclass` decorator.
+
+    Parameters
+    ----------
+    obj : Any
+        The object or class to check.
+
+    Returns
+    -------
+    bool
+        True if the object was decorated with `@enhanced_dataclass`.
+    """
+    return dataclasses.is_dataclass(obj) and getattr(obj, '_IS_ENHANCED_DATACLASS', False)
+
 def enhanced_dataclass(
     _cls=None,
     *,
@@ -471,6 +493,8 @@ def enhanced_dataclass(
         setattr(dataclass_cls, '_FIELD_NAMES_CACHE', field_names)
         setattr(dataclass_cls, '_FIELD_TYPES_CACHE', field_types)
         setattr(dataclass_cls, '_FIELD_DESCRIPTIONS_CACHE', field_descriptions)
+        
+        setattr(dataclass_cls, '_IS_ENHANCED_DATACLASS', True)
 
         if validate_on_set and not frozen:
             original_setattr = getattr(dataclass_cls, '__setattr__', object.__setattr__)
@@ -516,6 +540,73 @@ def enhanced_dataclass(
             for name, value in kwargs.items():
                 setattr(self, name, value)
 
+        def dump(self) -> Dict[str, Any]:
+            """
+            Dumps the dataclass instance to a dictionary.
+
+            This method creates a deep copy of the instance's data, recursively
+            calling `dump()` on any nested enhanced_dataclass instances.
+
+            Returns
+            -------
+            Dict[str, Any]
+                A dictionary representation of the dataclass instance.
+            """
+            def _dump_value(value: Any) -> Any:
+                if is_enhanced_dataclass(value):
+                    return value.dump()
+                elif isinstance(value, list):
+                    return [_dump_value(item) for item in value]
+                elif isinstance(value, dict):
+                    return {k: _dump_value(v) for k, v in value.items()}
+                else:
+                    return copy.deepcopy(value)
+            data = {}
+            for name in self.__class__._FIELD_NAMES_CACHE:
+                data[name] = _dump_value(getattr(self, name))
+            return data
+
+        def copy_instance(self, deep: bool = True) -> Any:
+            """
+            Creates a copy of the dataclass instance.
+
+            Parameters
+            ----------
+            deep : bool, optional
+                Whether to create a deep copy.
+
+            Returns
+            -------
+            Any
+                A new instance of the same class.
+            """
+            if deep:
+                return copy.deepcopy(self)
+            return copy.copy(self)
+
+        def __copy__(self):
+            init_data = {
+                name: getattr(self, name)
+                for name in self.__class__._FIELD_NAMES_CACHE
+            }
+            return self.__class__(**init_data)
+
+        def __deepcopy__(self, memo=None):
+            if memo is None:
+                memo = {}
+                
+            if id(self) in memo:
+                return memo[id(self)]
+                
+            new_instance = self.__class__.__new__(self.__class__)
+            memo[id(self)] = new_instance
+
+            for name in self.__class__._FIELD_NAMES_CACHE:
+                value = getattr(self, name)
+                setattr(new_instance, name, copy.deepcopy(value, memo))
+            
+            return new_instance
+
         @classmethod
         def get_field_descriptions(cls) -> Dict[str, str]:
             """Return a copy of the cached field descriptions."""
@@ -541,6 +632,10 @@ def enhanced_dataclass(
             print(doc_entry.strip())
 
         setattr(dataclass_cls, 'update', update)
+        setattr(dataclass_cls, 'dump', dump)
+        setattr(dataclass_cls, 'copy', copy_instance)
+        setattr(dataclass_cls, '__copy__', __copy__)
+        setattr(dataclass_cls, '__deepcopy__', __deepcopy__)
         setattr(dataclass_cls, 'get_field_descriptions', get_field_descriptions)
         setattr(dataclass_cls, 'help', help)
 

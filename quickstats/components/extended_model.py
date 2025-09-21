@@ -7,6 +7,7 @@
 import os
 import math
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union, Callable
+from dataclasses import field
 
 import numpy as np
 
@@ -57,7 +58,73 @@ from quickstats.components.basics import WSArgument, SetValueMode, ConstraintTyp
 from .extended_minimizer import ExtendedMinimizer
 from .discrete_nuisance import DiscreteNuisance
 from .schemes import WorkspaceNamingScheme
+from quickstats import enhanced_dataclass
 
+@enhanced_dataclass
+class ExtendedModelConfig:
+
+    source : Any = field(
+        metadata={
+            'description': 'Name of the workspace file or a RooWorkspace instance.'
+        }
+    )
+
+    ws_name : Optional[str] = field(
+        default=None,
+        metadata={
+            'description': 'Name of model config in the workspace. If None, auto-detect from workspace.'
+        }
+    )
+
+    mc_name : Optional[str] = field(
+        default=None,
+        metadata={
+            'description': 'Name of model config in the workspace. If None, first ModelConfig object is used.'
+        }
+    )
+
+    data_name : Optional[str] = field(
+        default=None,
+        metadata={
+            'description': 'Name of main dataset in the workspace. If None, first dataset is used.'
+        }
+    )
+
+    initial_snapshots : Optional[Union[List[str], str]] = field(
+        default=None,
+        metadata={
+            'description': 'Name(s) of snapshot to load when initializing model. '
+            'Multiple snapshots are separated by commas (or use list of strings).'
+        }
+    )
+
+    do_discrete_nuisance : bool = field(
+        default=True,
+        metadata={
+            'description': 'Enable treatment of discrete nuisance from CMS.'
+        }
+    )
+
+    do_binned_likelihood : bool = field(
+        default=True,
+        metadata={
+            'description': '(Deprecated) Set `BinnedLikelihood` attribute for RooRealSumPdf components.'
+        }
+    )
+
+    tag_as_measurement : Optional[str] = field(
+        default=None,
+        metadata={
+            'description': '(Deprecated) Set `MAIN_MEASUREMENT` attribute for RooAddPdf components with names starting with the given tag.'
+        }
+    )
+
+    tag_as_no_cache_and_track : Optional[str] = field(
+        default=None,
+        metadata={
+            'description': '(Deprecated) Set `NOCacheAndTrack` attribute for RooAbdPdf components with names starting with the given tag.'
+        }
+    )
 
 class ExtendedModel(AbstractObject):
     
@@ -72,10 +139,7 @@ class ExtendedModel(AbstractObject):
         'data_name': None,
         'initial_snapshots': None,
         'do_discrete_nuisance': True,
-        'do_fix_cache': True,
-        'do_fix_multi': True,
         'do_binned_likelihood': True,
-        'interpolation_code': -1,
         'tag_as_measurement': None,
     }
 
@@ -88,9 +152,7 @@ class ExtendedModel(AbstractObject):
         snapshot_name: Optional[Union[List[str], str]] = None,
         binned_likelihood: bool = True,
         tag_as_measurement: Optional[str] = None,
-        fix_cache: bool = True,
-        fix_multi: bool = True,
-        interpolation_code: int = -1,
+        tag_as_no_cache_and_track: Optional[str] = None,
         discrete_nuisance: bool = True,
         load_extension: bool = True,
         minimizer: "ExtendedMinimizer" = None,
@@ -115,12 +177,6 @@ class ExtendedModel(AbstractObject):
             Flag for binned likelihood, by default True.
         tag_as_measurement : Optional[str], optional
             Tag to use for measurement.
-        fix_cache : bool, optional
-            Whether to fix cache, by default True.
-        fix_multi : bool, optional
-            Whether to fix multiple, by default True.
-        interpolation_code : int, optional
-            Interpolation code, by default -1.
         discrete_nuisance : bool, optional
             Whether to use discrete nuisance, by default True.
         load_extension : bool, optional
@@ -134,24 +190,19 @@ class ExtendedModel(AbstractObject):
 
         self.set_minimizer(minimizer)
 
-        config: Dict[str, Any] = {
-            'ws_name': ws_name,
-            'mc_name': mc_name,
-            'data_name': data_name,
-            'initial_snapshots': snapshot_name,
-            'do_discrete_nuisance': discrete_nuisance,
-            'do_fix_cache': fix_cache,
-            'do_fix_multi': fix_multi,
-            'do_binned_likelihood': binned_likelihood,
-            'interpolation_code': interpolation_code,
-            'tag_as_measurement': tag_as_measurement
-        }
+        self.config = ExtendedModelConfig(
+            source=filename,
+            ws_name=ws_name,
+            mc_name=mc_name,
+            data_name=data_name,
+            initial_snapshots=snapshot_name,
+            do_binned_likelihood=do_binned_likelihood,
+            tag_as_measurement=tag_as_measurement,
+            tag_as_no_cache_and_track=tag_as_no_cache_and_track,
+            do_discrete_nuisance=do_discrete_nuisance
+        )
 
         self.naming_scheme = WorkspaceNamingScheme()
-
-        self.config = combine_dict(self._DEFAULT_CONFIGS_, config)
-        # avoid copying RooWorkspace instance
-        self.config['filename'] = filename
 
         quickstats.load_corelib()
         if load_extension:
@@ -246,36 +297,6 @@ class ExtendedModel(AbstractObject):
                 self.stdout.info(f'Loaded extension module "{extension}"')
 
     @semistaticmethod
-    def modify_interp_codes(self, ws: "ROOT.RooWorkspace", interp_code: int, classes: Optional[List[Any]] = None) -> None:
-        """
-        Modify interpolation codes for components in the workspace.
-
-        Parameters
-        ----------
-        ws : ROOT.RooWorkspace
-            The workspace to modify.
-        interp_code : int
-            Interpolation code to set.
-        classes : Optional[List[Any]], optional
-            List of classes to apply the change, by default None.
-        """
-        ROOT = cached_import("ROOT")
-        if classes is None:
-            classes = [
-                ROOT.RooStats.HistFactory.FlexibleInterpVar,
-                ROOT.PiecewiseInterpolation,
-            ]
-        for component in ws.components():
-            for cls in classes:
-                if component.IsA() == cls.Class():
-                    component.setAllInterpCodes(interp_code)
-                    class_name = cls.Class_Name().split('::')[-1]
-                    self.stdout.info(
-                        f'{component.GetName()} {class_name} interpolation code set to {interp_code}'
-                    )
-        return None
-
-    @semistaticmethod
     def activate_binned_likelihood(self, ws: "ROOT.RooWorkspace") -> None:
         """
         Activate binned likelihood for applicable components.
@@ -347,16 +368,17 @@ class ExtendedModel(AbstractObject):
         nuisance parameters, observables, and more.
         """
         ROOT = cached_import("ROOT")
-        filename = self.config['filename']
-        ws_name = self.config['ws_name']
-        mc_name = self.config['mc_name']
-        if isinstance(filename, str):
-            if not os.path.exists(filename):
-                raise FileNotFoundError(f'workspace file "{filename}" does not exist')
-            self.stdout.info(f'Opening file "{filename}"')
-            file = ROOT.TFile(filename)
+        
+        source = self.config.source
+        ws_name = self.config.ws_name
+        mc_name = self.config.mc_name
+        if isinstance(source, str):
+            if not os.path.exists(source):
+                raise FileNotFoundError(f'workspace file "{source}" does not exist')
+            self.stdout.info(f'Opening file "{source}"')
+            file = ROOT.TFile(source)
             if not file:
-                raise RuntimeError(f"Something went wrong while loading the root file: {filename}")
+                raise RuntimeError(f"Something went wrong while loading the root file: {source}")
             # remove read cache
             close_read_cache(file)
             # load workspace
@@ -367,24 +389,24 @@ class ExtendedModel(AbstractObject):
                     if i.GetClassName() == 'RooWorkspace'
                 ]
                 if not ws_names:
-                    raise RuntimeError(f"No workspaces found in the root file: {filename}")
+                    raise RuntimeError(f"No workspaces found in the root file: {source}")
                 if len(ws_names) > 1:
                     self.stdout.warning(
                         "Found multiple workspace instances from the root file: "
-                        f"{filename}. Available workspaces are \"{','.join(ws_names)}\". "
+                        f"{source}. Available workspaces are \"{','.join(ws_names)}\". "
                         "Will choose the first one by default"
                     )
                 ws_name = ws_names[0]
             ws = file.Get(ws_name)
-        elif isinstance(filename, ROOT.RooWorkspace):
+        elif isinstance(source, ROOT.RooWorkspace):
             file = None
-            ws = filename
+            ws = source
         else:
-            raise ValueError("Invalid type for filename")
+            raise ValueError("Invalid type for `source`")
         if not ws:
-            raise RuntimeError(f'failed to load workspace "{ws_name}"')
+            raise RuntimeError(f'Failed to load workspace "{ws_name}"')
         ws_name = ws.GetName()
-        self.config['ws_name'] = ws_name
+        self.config.ws_name = ws_name
         self.stdout.info(f'Loaded workspace "{ws_name}"')
 
 
@@ -402,35 +424,24 @@ class ExtendedModel(AbstractObject):
             mc_name = list(model_configs.keys())[0]
 
         model_config = ws.obj(mc_name)
-        self.config['mc_name'] = mc_name
+        self.mc_name = mc_name
         if not model_config:
             raise RuntimeError(f'failed to load model config "{mc_name}"')
         self.stdout.info(f'Loaded model config "{mc_name}"')
 
-        # modify interpolation code
-        interpolation_code = self.config['interpolation_code']
-        if interpolation_code != -1:
-            self.modify_interp_codes(
-                ws,
-                interpolation_code,
-                classes=[
-                    ROOT.RooStats.HistFactory.FlexibleInterpVar,
-                    ROOT.PiecewiseInterpolation,
-                ]
-            )
-
-        # activate binned likelihood
-        if self.config['do_binned_likelihood']:
+        if self.config.do_binned_likelihood:
             self.activate_binned_likelihood(ws)
 
-        # set main measurement
-        tag_as_measurement = self.config['tag_as_measurement']
-        if tag_as_measurement:
-            self.set_measurement(ws, condition=lambda name: name.startswith(tag_as_measurement))
-            # deactivate level 2 constant term optimization
+        if self.config.tag_as_measurement:
+            self.set_measurement(
+                ws,
+                condition=lambda name: name.startswith(self.config.tag_as_measurement)
+            )
+
+        if self.config.tag_as_no_cache_and_track:
             self.deactivate_lv2_const_optimization(
                 ws,
-                condition=lambda name: name.endswith('_mm') and 'mumu_atlas' in name
+                condition=lambda name: name.startswith(self.config.tag_as_no_cache_and_track)
             )
 
         # load pdf
@@ -440,7 +451,7 @@ class ExtendedModel(AbstractObject):
         self.stdout.info(f'Loaded model pdf "{pdf.GetName()}" from model config')
 
         # load dataset
-        data_name = self.config['data_name']
+        data_name = self.config.data_name
         if data_name is None:
             data_names = [i.GetName() for i in ws.allData()]
             if not data_names:
@@ -454,7 +465,7 @@ class ExtendedModel(AbstractObject):
                 raise RuntimeError(f'failed to load dataset "{data_name}"')
             data = data[0]
         data_name = data.GetName()
-        self.config['data_name'] = data_name
+        self.config.data_name = data_name
         self.stdout.info(f'Loaded dataset "{data_name}" from workspace')
 
         # load nuisance parameters
@@ -535,7 +546,7 @@ class ExtendedModel(AbstractObject):
         self.last_fit_status = None
 
         # parse initial snapshots
-        initial_snapshots = self.config['initial_snapshots']
+        initial_snapshots = self.config.initial_snapshots
         if initial_snapshots is None:
             initial_snapshots = []
         elif isinstance(initial_snapshots, str):
@@ -544,12 +555,12 @@ class ExtendedModel(AbstractObject):
             initial_snapshots = list(initial_snapshots)
         else:
             raise ValueError('"initial_snapshots" must be string or list of strings')
-        self.config['initial_snapshots'] = initial_snapshots
+        self.config.initial_snapshots = initial_snapshots
         # load snapshots
         self.load_snapshots(initial_snapshots)
 
         # discrete nuisance
-        if self.config['do_discrete_nuisance']:
+        if self.config.do_discrete_nuisance:
             self._discrete_nuisance = DiscreteNuisance(ws, pdf, verbosity=self.stdout.verbosity)
         else:
             self._discrete_nuisance = DiscreteNuisance(verbosity=self.stdout.verbosity)

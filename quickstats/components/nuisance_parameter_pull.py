@@ -81,9 +81,8 @@ class NuisanceParameterPull(AbstractObject):
                    minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', 
                    precision:float=0.001, eps:float=1.0, retry:int=0, strategy:int=0, print_level:int=1,
                    num_cpu:int=1, offset:bool=True, optimize:int=2, eigen:bool=False,
-                   fix_cache:bool=True, fix_multi:bool=True, max_calls:int=-1, 
-                   max_iters:int=-1, batch_mode:bool=False, int_bin_precision:float=-1.,
-                   outdir:str='pulls', cache=True, logfile_path=None,
+                   max_calls:int=-1, max_iters:int=-1, batch_mode:bool=False,
+                   int_bin_precision:float=-1., outdir:str='pulls', cache=True, logfile_path=None,
                    minimizer_cls=None, verbosity:str="INFO", **kwargs):
         ROOT = cached_import("ROOT")
         stdout = Logger(verbosity)
@@ -107,7 +106,6 @@ class NuisanceParameterPull(AbstractObject):
         model = ExtendedModel(filename=filename, ws_name=ws_name,
                               mc_name=mc_name, data_name=data_name, 
                               snapshot_name=snapshot_name, binned_likelihood=binned_likelihood,
-                              fix_cache=fix_cache, fix_multi=fix_multi,
                               verbosity=verbosity)
         if fix_param:
             model.fix_parameters(fix_param)
@@ -284,8 +282,8 @@ class NuisanceParameterPull(AbstractObject):
                   fix_param:Optional[str]=None, ws_name:Optional[str]=None, mc_name:Optional[str]=None,
                   minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', num_cpu:int=1, save_log:bool=True,
                   binned_likelihood:bool=True, precision:float=0.001, eps:float=1.0, retry:int=0, verbosity:str='INFO',
-                  eigen:bool=False, strategy:int=0, print_level:int=1, fix_cache:bool=True, fix_multi:bool=True,
-                  offset:bool=True, optimize:int=2, filter_expr:Optional[str]=None, max_calls:int=-1, max_iters:int=-1,
+                  eigen:bool=False, strategy:int=0, print_level:int=1, offset:bool=True, optimize:int=2,
+                  filter_expr:Optional[str]=None, max_calls:int=-1, max_iters:int=-1,
                   batch_mode:bool=False, int_bin_precision:float=-1.,parallel:int=0, cache:bool=True,
                   exclude_expr:Optional[str]=None, constrained_only:bool=True, minimizer_cls=None, **kwargs):
         if poi_name is None:
@@ -329,7 +327,7 @@ class NuisanceParameterPull(AbstractObject):
                      repeat(ws_name), repeat(mc_name), repeat(minimizer_type), 
                      repeat(minimizer_algo), repeat(precision), repeat(eps), repeat(retry),
                      repeat(strategy), repeat(print_level), repeat(num_cpu), repeat(offset),
-                     repeat(optimize), repeat(eigen), repeat(fix_cache), repeat(fix_multi),
+                     repeat(optimize), repeat(eigen),
                      repeat(max_calls), repeat(max_iters), repeat(batch_mode),
                      repeat(int_bin_precision), repeat(outdir), repeat(cache), logfile_paths,
                      repeat(minimizer_cls), repeat(verbosity))

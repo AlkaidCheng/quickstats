@@ -19,6 +19,7 @@ from .decorators import (
     type_check,
     timer,
     cls_method_timer,
+    enhanced_dataclass
 )
 from .modules import (
     cached_import,

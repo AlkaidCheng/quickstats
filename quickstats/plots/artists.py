@@ -3,7 +3,7 @@ from typing import Optional, Union, Any, Dict, Tuple, Callable
 from matplotlib.patches import Ellipse as Ellipse_mpl
 
 from quickstats.core import mappings as mp
-from quickstats.core.decorators import dataclass_ex
+from quickstats.core.decorators import enhanced_dataclass
 from quickstats.core.typing import ArrayLike
 from .template import (
     TransformType,
@@ -25,7 +25,7 @@ def select_styles(
         keys = [keys]
     return (styles_map.get(key) for key in keys)
 
-@dataclass_ex(kw_only=True)
+@enhanced_dataclass(kw_only=True)
 class LazyArtist:
 
     label: Optional[str] = None
@@ -46,7 +46,7 @@ class LazyArtist:
     ):
         raise NotImplementedError
 
-@dataclass_ex(kw_only=True)
+@enhanced_dataclass(kw_only=True)
 class SingleArtist(LazyArtist):
 
     styles: Optional[StylesType] = None
@@ -59,7 +59,7 @@ class SingleArtist(LazyArtist):
         base_components = select_styles(base_styles_map, keys)
         return self.merge_styles(*base_components, self.styles)
 
-@dataclass_ex(kw_only=True)
+@enhanced_dataclass(kw_only=True)
 class MixedArtist(LazyArtist):
     
     styles_map: Optional[StylesMapType] = None
@@ -73,7 +73,7 @@ class MixedArtist(LazyArtist):
         custom_components = select_styles(self.styles_map, keys)
         return self.merge_styles(*base_components, *custom_components)
 
-@dataclass_ex(kw_only=True)
+@enhanced_dataclass(kw_only=True)
 class Point(SingleArtist):
     """Data structure for plot points."""
     
@@ -96,7 +96,7 @@ class Point(SingleArtist):
         )[0]
         return handle
 
-@dataclass_ex(kw_only=True)
+@enhanced_dataclass(kw_only=True)
 class VLine(SingleArtist):
     
     x: float
@@ -117,7 +117,7 @@ class VLine(SingleArtist):
         )
         return handle
 
-@dataclass_ex(kw_only=True)
+@enhanced_dataclass(kw_only=True)
 class HLine(SingleArtist):
     
     y: float
@@ -138,7 +138,7 @@ class HLine(SingleArtist):
         )
         return handle
 
-@dataclass_ex(kw_only=True)
+@enhanced_dataclass(kw_only=True)
 class FillBetween(SingleArtist):
     
     x: ArrayLike
@@ -159,7 +159,7 @@ class FillBetween(SingleArtist):
         )
         return handle
 
-@dataclass_ex(kw_only=True)
+@enhanced_dataclass(kw_only=True)
 class Ellipse(SingleArtist):
     
     xy: Tuple[float, float]
@@ -183,7 +183,7 @@ class Ellipse(SingleArtist):
         ax.add_patch(handle)
         return handle
 
-@dataclass_ex(kw_only=True)
+@enhanced_dataclass(kw_only=True)
 class ErrorBand(MixedArtist):
 
     x: ArrayLike
@@ -217,9 +217,9 @@ class ErrorBand(MixedArtist):
         handle = (handle_plot, handle_fill)
         return handle
 
-@dataclass_ex(kw_only=True)
+@enhanced_dataclass(kw_only=True)
 class Annotation(SingleArtist):
-    """Data structure for plot annotations."""
+    """Data structure for creating annotations."""
     
     text: str
     xy: Tuple[float, float]
@@ -238,16 +238,16 @@ class Annotation(SingleArtist):
         # handle for annotation is not supported
         return None
 
-@dataclass_ex(kw_only=True)
+@enhanced_dataclass(kw_only=True)
 class Text(SingleArtist):
-    """Data structure for plot texts."""
+    """Data structure for creating texts."""
     
     text: str
     x: float
     y: float
     dy: float = 0.01
-    transform_x: TransformType = "axis"
-    transform_y: TransformType = "axis"
+    transform_x: Union[str, TransformType] = "axis"
+    transform_y: Union[str, TransformType]= "axis"
 
     def draw(
         self,

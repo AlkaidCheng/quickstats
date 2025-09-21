@@ -17,7 +17,7 @@ __all__ = ["compile_macros", "get_all_macros",
            "load_corelib", "load_extensions",
            "load_processor_methods"]
 
-def compile_macros(macros:Optional[Union[str, List[str]]]=None):
+def compile_macros(macros:Optional[Union[str, List[str]]]=None) -> None:
     """
     Compile ROOT macros
     
@@ -26,32 +26,32 @@ def compile_macros(macros:Optional[Union[str, List[str]]]=None):
             If str, it is a string containing comma delimited list of macro names to be compiled.
             If list of str, it is the list of macro names to be compiled.
     """
-    custom_list = True
+    from_defaults = False
     if macros is None:
         macros = get_all_macros(required_only=True)
-        custom_list = False
+        from_defaults = True
     elif isinstance(macros, str):
         from quickstats.utils.string_utils import split_str
         macros = split_str(macros, sep=',', remove_empty=True)
     from quickstats.utils.root_utils import compile_macro
     for macro in macros:
-        if ((macro == "FlexibleInterpVarMkII") and (quickstats.root_version >= (6, 26, 0))) and (not custom_list):
-            quickstats.stdout.info("INFO: Skip compiling macro \"FlexibleInterpVarMkII\" which is "
-                                    "deprecated since ROOT 6.26/00")
+        if (macro == "FlexibleInterpVarMkII") and (quickstats.root_version >= (6, 26, 0)) and from_defaults:
+            quickstats.stdout.info(
+                'Skip compiling macro "FlexibleInterpVarMkII" which is '
+                'deprecated since ROOT 6.26/00'
+            )
             continue
         compile_macro(macro)
         
-def get_all_macros(required_only:bool=False):
+def get_all_macros(required_only:bool=False) -> List[str]:
     """
     Get the list of macros names
     
     Note: Only macros ending in .cxx will be considered
     """
     
-    if required_only:
-        macro_names = ['AsymptoticCLsTool', 'QuickStatsCore']
-        macro_names.extend(get_workspace_extensions())
-        return macro_names
+    if required_only: 
+        return get_core_macros() + get_workspace_extensions()
     
     macro_dir = quickstats.macro_path
     macro_subdirs = [path for path in glob.glob(os.path.join(macro_dir, "*")) if os.path.isdir(path)]
@@ -66,10 +66,13 @@ def get_all_macros(required_only:bool=False):
 def set_verbosity(verbosity:Union[str, int]="INFO"):
     quickstats.stdout.verbosity = verbosity
 
+def get_core_macros() -> List[str]:
+    return ['AsymptoticCLsTool', 'QuickStatsCore']
+    
 def get_workspace_extensions():
     extension_config = get_workspace_extension_config()
     extensions = extension_config['required']
-    if not extension_config['strict']:
+    if not extension_config.get('strict', True):
         # deprecated extension
         if (quickstats.root_version >= (6, 26, 0)) and 'FlexibleInterpVarMkII' in extensions:
             extensions.remove('FlexibleInterpVarMkII')

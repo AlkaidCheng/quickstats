@@ -380,7 +380,8 @@ def enhanced_dataclass(
     slots : bool, optional
         If True, new attributes cannot be added to instances. This uses the
         standard library's `slots=True` implementation for memory
-        optimization. Defaults to False.
+        optimization. This option is only available on Python 3.10+.
+        Defaults to False.
     kw_only : bool, optional
         If True, all fields in `__init__` must be specified by keyword.
         On Python 3.10+, this uses the native implementation. On older
@@ -424,13 +425,19 @@ def enhanced_dataclass(
     """
     def wrapper(cls):
 
+        native_kwargs = {"frozen": frozen, **kwargs}
+
+        if sys.version_info >= (3, 10):
+            native_kwargs['slots'] = slots
+            native_kwargs['kw_only'] = kw_only
+        elif slots:
+            raise TypeError("The 'slots' argument is only supported on Python 3.10 and greater.")
+
         use_kw_only_backport = sys.version_info < (3, 10) and kw_only
 
         if use_kw_only_backport:
-
-            dataclass_cls = dataclasses.dataclass(
-                cls, init=False, frozen=frozen, slots=slots, **kwargs
-            )
+            native_kwargs['init'] = False
+            dataclass_cls = dataclasses.dataclass(cls, **native_kwargs)
             # If the user has already defined an __init__, do not override it.
             if '__init__' not in dataclass_cls.__dict__:
                 init_fields = [f for f in dataclasses.fields(dataclass_cls) if f.init]
@@ -465,9 +472,7 @@ def enhanced_dataclass(
                 __init__.__signature__ = sig
                 setattr(dataclass_cls, '__init__', __init__)
         else:
-            dataclass_cls = dataclasses.dataclass(
-                cls, frozen=frozen, slots=slots, kw_only=kw_only, **kwargs
-            )
+            dataclass_cls = dataclasses.dataclass(cls, **native_kwargs)
 
         fields = dataclasses.fields(dataclass_cls)
         field_names = {f.name for f in fields if f.init}

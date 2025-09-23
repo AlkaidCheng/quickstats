@@ -267,8 +267,7 @@ class AnalysisObject(AbstractObject):
     def setup_minimizer(self, constrain_nuis:bool=True,
                         discrete_nuisance:Optional["DiscreteNuisance"]=None,
                         runtimedef_expr:Optional[str]=None, **kwargs):
-        minimizer = self.minimizer_cls("Minimizer", self.model.pdf, self.model.data,
-                                       workspace=self.model.workspace,
+        minimizer = self.minimizer_cls(self.model.pdf, self.model.data,
                                        runtimedef_expr=runtimedef_expr,
                                        verbosity=self.stdout.verbosity,
                                        discrete_nuisance=discrete_nuisance)

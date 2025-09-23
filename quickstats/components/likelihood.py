@@ -139,9 +139,9 @@ class Likelihood(AnalysisObject):
         nll_cond   = None
         muhat      = None
         
-        tmp_do_minos = self.minimizer.config['minos']
+        tmp_do_minos = self.minimizer.config.minos
         
-        self.minimizer.config['minos'] = do_minos
+        self.minimizer.config.minos = do_minos
         if do_minos:
             self.minimizer.minos_set = pois
         
@@ -260,7 +260,7 @@ class Likelihood(AnalysisObject):
         self.roofit_result = roofit_result
         
         # finallizing
-        self.minimizer.config['minos'] = tmp_do_minos
+        self.minimizer.config.minos = tmp_do_minos
         self.minimizer.minos_set = ROOT.RooArgSet()
         
         return fit_result

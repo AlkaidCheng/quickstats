@@ -322,7 +322,10 @@ def check_type(
         If raise_error is True and validation fails
     """
     validator = ValidatorFactory.get_validator(type_hint)
-    result = validator(obj)
+    try:
+        result = validator(obj)
+    except Exception as e:
+        raise RuntimeError(f'Validation failed on object "{obj}" with type_hint "{type_hint}".') from e
     
     if not result and raise_error:
         raise ValidationError(

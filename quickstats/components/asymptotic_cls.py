@@ -232,7 +232,7 @@ class AsymptoticCLs(AnalysisObject):
         self,
         dataset: "ROOT.RooDataSet"
     ) -> "ROOT.RooAbsReal":
-        return self.minimizer._create_nll(dataset=dataset)
+        return self.minimizer.create_nll(dataset=dataset)
         
     def get_qmu(self, nll:"ROOT.RooNLLVar", mu:float):
         nll_muhat = self.nll_maps[nll].get('nll_mu_hat', None)

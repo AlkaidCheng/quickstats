@@ -4,6 +4,7 @@ dist/
 __pycache__
 gm_notebooks
 create.sh
+test.sh
 .__*
 *_cxx.d
 *_cxx.so

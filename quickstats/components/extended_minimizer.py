@@ -292,65 +292,6 @@ class ExtendedMinimizer(AbstractObject):
     """
     
     _SCAN_EXCLUDE_CONFIG_ = ['scan', 'minos', 'save']
-    
-    _NLL_COMMANDS_ = ['NumCPU', 'Constrain', 'CloneData', 'GlobalObservables', 
-                      'GlobalObservablesTag', 'OffsetLikelihood', 'Offset']
-
-    _DEFAULT_MINIMIZER_OPTION_ = {
-        'minimizer_type': 'Minuit2',
-        'minimizer_algo': 'Migrad',        
-        'optimize': 2,
-        'verbose': 0,
-        'save': 0,
-        'timer': 0,
-        'hesse': 0,
-        'minos': 0,
-        'scan': 0,
-        'improve': 0,
-        'num_ee': 5,
-        'do_ee_wall': 1,
-        'minimizer_offset': 1,
-        'retry': 1,
-        'retry_policy': 1,
-        'eigen': 0,
-        'reuse_minimizer': 0,
-        'reuse_nll': 0,
-        'eps': 1.0,
-        'max_calls': -1,
-        'max_iters': -1,
-        'n_sigma': 1,
-        'precision': 0.001,
-        'strategy': 1,
-        'print_level': -1,
-        'error_level': -1,
-        # extra configs
-        'check_boundary': 1,
-        'prefit_hesse': 0,
-        'postfit_hesse': 0,
-        'minuit2_storage_level': 0,
-        'prefit_eps': 0,
-        'prefit_strategy': 0,
-        'retry_eps_ratio': 10,
-        'retry_from_initial': 0,
-        # cms dedicated configs
-        'set_zero_point': 1, # change the reference point of the NLL to be zero during minimization
-        # discrete nuisance configs
-        'discrete_min_tol': 0.001,
-        'do_discrete_iteration': 1,
-        'freeze_disassociated_params': 1,
-        'do_short_combination': 1,
-        'max_short_combination_iteration': 15,
-        'multimin_hide_constants': 1,
-        'multimin_mask_constraints': 1,
-        'multimin_mask_channels': 2
-    }
-    
-    _DEFAULT_NLL_OPTION_ = {
-        'num_cpu': 1,
-        'offset': True,
-        'batch_mode': False,
-        'int_bin_precision': -1
-    }
 
     _DEFAULT_RUNTIMEDEF_ = {
         "OPTIMIZE_BOUNDS": 1,

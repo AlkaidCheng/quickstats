@@ -1441,12 +1441,11 @@ class ExtendedModel(AbstractObject):
             if dataset is None:
                 dataset = self.data
             if self.minimizer is None:
-                minimizer = self.minimizer_cls("Minimizer", self.pdf, dataset, workspace=self.workspace)
-                if minimizer_options is None:
-                    minimizer_options = combine_dict(minimizer._DEFAULT_MINIMIZER_OPTION_)
-                if nll_options is None:
-                    nll_options = combine_dict(minimizer._DEFAULT_NLL_OPTION_)
-                minimizer.configure(**minimizer_options)
+                minimizer = self.minimizer_cls(
+                    pdf=self.pdf,
+                    data=dataset,
+                    minimizer_options=minimizer_options
+                )
                 if constraint_option == 0:
                     pass
                 elif constraint_option == 1:
@@ -1465,6 +1464,7 @@ class ExtendedModel(AbstractObject):
                 minimizer = self.minimizer
 
             if poi_set is not None:
+                self.minimizer.set_poi(poi_set)
                 uncond_fit = poi_profile is None
                 poi_profile = RooParamSetupParser.parse(poi_set, poi_profile, fill_missing=True)
                 if uncond_fit:

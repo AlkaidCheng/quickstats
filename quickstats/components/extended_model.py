@@ -14,6 +14,7 @@ import numpy as np
 import quickstats
 from quickstats import (
     AbstractObject,
+    DescriptiveEnum,
     semistaticmethod,
     cached_import,
     switch_verbosity
@@ -59,6 +60,13 @@ from .extended_minimizer import ExtendedMinimizer
 from .discrete_nuisance import DiscreteNuisance
 from .schemes import WorkspaceNamingScheme
 from quickstats import enhanced_dataclass
+
+
+class RestoreState(DescriptiveEnum):
+    
+    ALL_VAR = (0, 'Restore state of all variables.')
+    GLOBS_ONLY = (1, 'Restore state of global observables only.')
+    NONE = (2, 'Keep current state of all variables.')
 
 @enhanced_dataclass
 class ExtendedModelConfig:
@@ -1324,7 +1332,7 @@ class ExtendedModel(AbstractObject):
         channel_asimov_name: Optional[str] = None,
         dataset: Optional["ROOT.RooDataSet"] = None,
         constraint_option: int = 0,
-        restore_states: int = 0,
+        restore_states: Union[int, RestoreState] = RestoreState.ALL_VAR,
         minimizer_options: Optional[Dict] = None,
         nll_options: Optional[Union[Dict, List]] = None,
         snapshot_names: Optional[Dict] = None,
@@ -1365,11 +1373,11 @@ class ExtendedModel(AbstractObject):
                     Case 0: All nuisance parameters are allowed to float;
                     Case 1: Constrained nuisance parameters are fixed to 0. Unconstrained nuisrance
                             parameters are allowed to float.
-                restore_states: int, default=0
+                restore_states: int or RestoreState, default = RestoreState.ALL_VAR
                     Restore variable states at the end of asimov data generation.
-                    Case 0: All variable states will be restored.
-                    Case 1: Only global observable states will be restored.
-                    Case 2: All variable states are left as is.
+                    Case 0 or RestoreState.ALL_VAR : All variable states will be restored.
+                    Case 1 or RestoreState.GLOBS_ONLY : Only global observable states will be restored.
+                    Case 2 OR RestoreState.NONE : All variable states are left as is.
                 do_import: bool, default=True
                     Import the generated asimov data to the current workspace.
                 overwrite: bool, default=False
@@ -1555,14 +1563,15 @@ class ExtendedModel(AbstractObject):
             )
             self.save_snapshot(snapshot_name, mutable_vars)
 
-        if restore_states == 0:
+        restore_states = RestoreState.parse(restore_states)
+        if restore_states == RestoreState.ALL_VAR:
             self.load_snapshot(namings.NominalVars)
-        elif restore_states == 1:
+        elif restore_states == RestoreState.GLOBS_ONLY:
             self.load_snapshot(namings.NominalGlobs)
-        elif restore_states == 2:
+        elif restore_states == RestoreState.NONE:
             pass
         else:
-            raise ValueError(f'unsupported restore state option "{restore_states}"')
+            raise ValueError(f'Unsupported restore state option "{restore_states}"')
 
         return asimov_data
 
@@ -2909,7 +2918,7 @@ class ExtendedModel(AbstractObject):
             pdf_cat, self.observables, rmin, rmax, normalize=normalize
         )
         return expected_events
-
+        
     def load_snapshots(self, snapshot_names: List[str]) -> None:
         """
         Load multiple snapshots.

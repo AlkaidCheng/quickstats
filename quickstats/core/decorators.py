@@ -475,18 +475,39 @@ def enhanced_dataclass(
             dataclass_cls = dataclasses.dataclass(cls, **native_kwargs)
 
         fields = dataclasses.fields(dataclass_cls)
-        field_names = {f.name for f in fields if f.init}
-        field_types = {f.name: f.type for f in fields if f.init}
+        field_names = {f.name for f in fields}
         field_descriptions = {}
+        fields_to_skip_validation = set()
 
-        # Docstring generation
+        try:
+            all_resolved_types = get_type_hints(dataclass_cls)
+            field_types = {
+                name: typ for name, typ in all_resolved_types.items() if name in field_names
+            }
+        except NameError as e:
+            # If get_type_hints fails, it's due to an unresolvable forward reference.
+            # Identify all string-based hints and raise an error.
+            annotations = getattr(cls, '__annotations__', {})
+            unresolved_fields = [
+                name for name, hint in annotations.items()
+                if isinstance(hint, str) and name in field_names
+            ]
+            if unresolved_fields:
+                raise RuntimeError(
+                    f"Could not resolve forward reference for fields: {', '.join(unresolved_fields)}. "
+                    "Please make the type available in the module scope or disable runtime validation."
+                )
+            raise RuntimeError('Unexpected error from `get_type_hints`.') from e
+
         attribute_docs = []
         for f in fields:
             description = f.metadata.get('description')
             if description:
                 field_descriptions[f.name] = description
-            
-            doc_entry = _format_attribute_docstring(f.name, f.type, description)
+            if f.metadata.get('type_check') is False:
+                fields_to_skip_validation.add(f.name)
+            resolved_type = field_types.get(f.name, f.type)
+            doc_entry = _format_attribute_docstring(f.name, resolved_type, description)
             attribute_docs.append(doc_entry)
 
         if attribute_docs:
@@ -498,7 +519,7 @@ def enhanced_dataclass(
         setattr(dataclass_cls, '_FIELD_NAMES_CACHE', field_names)
         setattr(dataclass_cls, '_FIELD_TYPES_CACHE', field_types)
         setattr(dataclass_cls, '_FIELD_DESCRIPTIONS_CACHE', field_descriptions)
-        
+        setattr(dataclass_cls, '_FIELDS_TO_SKIP_VALIDATION', fields_to_skip_validation)
         setattr(dataclass_cls, '_IS_ENHANCED_DATACLASS', True)
 
         if validate_on_set and not frozen:
@@ -506,7 +527,7 @@ def enhanced_dataclass(
 
             def __setattr__(self, name: str, value: Any) -> None:
                 original_setattr(self, name, value)
-                if name in self.__class__._FIELD_NAMES_CACHE:
+                if name in self.__class__._FIELD_NAMES_CACHE and name not in self.__class__._FIELDS_TO_SKIP_VALIDATION:
                     field_type = self.__class__._FIELD_TYPES_CACHE.get(name)
                     if field_type and not check_type(value, field_type, raise_error=False):
                         raise ValidationError(
@@ -523,6 +544,8 @@ def enhanced_dataclass(
 
             def _validate_all_fields(self) -> None:
                 for field_name, field_type in self.__class__._FIELD_TYPES_CACHE.items():
+                    if field_name in self.__class__._FIELDS_TO_SKIP_VALIDATION:
+                        continue
                     value = getattr(self, field_name)
                     if not check_type(value, field_type, raise_error=False):
                         raise ValidationError(
@@ -618,6 +641,23 @@ def enhanced_dataclass(
             return cls._FIELD_DESCRIPTIONS_CACHE.copy()
 
         @classmethod
+        def has_field(cls, name: str) -> bool:
+            """
+            Checks if a field with the given name is defined on the dataclass.
+
+            Parameters
+            ----------
+            name : str
+                The name of the field to check.
+
+            Returns
+            -------
+            bool
+                True if a field with the given name exists, False otherwise.
+            """
+            return name in cls._FIELD_NAMES_CACHE            
+
+        @classmethod
         def help(cls, attribute: Optional[str] = None) -> None:
             """Prints help documentation for the class or a specific attribute."""
             if attribute is None:
@@ -642,6 +682,7 @@ def enhanced_dataclass(
         setattr(dataclass_cls, '__copy__', __copy__)
         setattr(dataclass_cls, '__deepcopy__', __deepcopy__)
         setattr(dataclass_cls, 'get_field_descriptions', get_field_descriptions)
+        setattr(dataclass_cls, 'has_field', has_field)
         setattr(dataclass_cls, 'help', help)
 
         return dataclass_cls
@@ -662,4 +703,4 @@ def _format_attribute_docstring(
     header = f"{name} : {type_hint_str}"
     lines = description.strip().split('\n')
     indented_desc = "\n        ".join(lines)
-    return f"    {header}\n        {indented_desc}"    
+    return f"    {header}\n        {indented_desc}"

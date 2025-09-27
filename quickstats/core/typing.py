@@ -43,6 +43,7 @@ __all__ = ["Numeric", "Scalar", "Real", "ArrayLike", "NOTSET", "NOTSETTYPE", "T"
            "get_args"]
 
 Numeric = Union[int, float]
+BoolOrInt = Union[int, bool]
 
 Scalar = Numeric
 

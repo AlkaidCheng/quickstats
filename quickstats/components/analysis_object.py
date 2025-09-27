@@ -397,6 +397,9 @@ class AnalysisObject(AbstractObject):
         
     def load_snapshot(self, snapshot_name:Optional[str]=None):
         self.model.load_snapshot(snapshot_name)
+
+    def has_snapshot(self, snapshot_name: str) -> bool:
+        self.model.has_snapshot(snapshot_name)
         
     def save(self, filename:str, recreate:bool=True, rebuild:bool=True, float_all_nuis:bool=False, remove_fixed_nuis:bool=False):
         self.model.save(filename, recreate=recreate, rebuild=rebuild, float_all_nuis=float_all_nuis, remove_fixed_nuis=remove_fixed_nuis)

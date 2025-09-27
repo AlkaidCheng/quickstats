@@ -2918,6 +2918,24 @@ class ExtendedModel(AbstractObject):
             pdf_cat, self.observables, rmin, rmax, normalize=normalize
         )
         return expected_events
+
+    def has_snapshot(self, snapshot_name: str) -> bool:
+        """
+        Check if a snapshot exist in the workspace.
+
+        ----------
+        snapshot_name : Optional[str], optional
+            Snapshot name.
+
+        Returns
+        -------
+        bool
+            True if the given snapshot exist in the workspace.            
+        """
+        snapshot = self.workspace.getSnapshot(snapshot_name)
+        if (not snapshot) and ('0x(nil)' in snapshot.__repr__()):
+            return False
+        return True
         
     def load_snapshots(self, snapshot_names: List[str]) -> None:
         """

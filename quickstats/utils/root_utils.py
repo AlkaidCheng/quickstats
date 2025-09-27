@@ -73,11 +73,14 @@ def load_library(name:str):
     if name in dir(cppyy.gbl):
         return None
     macros_dir = os.path.join(quickstats.macro_path, name)
+    if not os.path.exists(macros_dir):
+        raise FileNotFoundError(
+            f'No macro named "{name}" was found. Possible location(s):\n{macros_dir}'
+        )
     macros_path = os.path.join(macros_dir, name + '_cxx')
     if os.path.exists(macros_path + '.so'):
         try:
-            cppyy.load_library(macros_path)
-            return None
+            return cppyy.load_library(macros_path)
         except RuntimeError:
             return load_macro(name)
     return load_macro(name)

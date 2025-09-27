@@ -4,8 +4,8 @@ require_module_version("ROOT", (6, 24, 0))
 from .basics import *
 from .root_object import ROOTObject
 from .discrete_nuisance import DiscreteNuisance
-from .extended_minimizer import ExtendedMinimizer
-from .extended_model import ExtendedModel
+from .extended_minimizer import ExtendedMinimizer, NLLConfig, MinimizerConfig
+from .extended_model import ExtendedModel, RestoreState
 from .analysis_object import AnalysisObject
 from .asimov_generator import AsimovGenerator
 from .asimov_generator import AsimovType

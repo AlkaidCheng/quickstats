@@ -328,12 +328,12 @@ class XMLWSCombiner(XMLWSBase):
         channel_config = self.channel_config[channel]
         model = self._get_channel_model(channel_config)
         strict_mode = self.combination_config["strict"]
-        ws_filename = model.config['filename']
+        ws_source = model.config.source
         renamed_pdfs = list(channel_config["rename_map"]["pdf"])
         renamed_vars = list(channel_config["rename_map"]["var"])
         renamed_pois = list(channel_config["poi_map"].values())
         renamed_constraint = channel_config["renamed_constraint"]
-        missing_obj_msg = f'{{obj_type}} "{{obj_name}}" does not exist in the workspace "{ws_filename}"'
+        missing_obj_msg = f'{{obj_type}} "{{obj_name}}" does not exist in the workspace "{ws_source}"'
         for pdf_name in renamed_pdfs:
             nuis_name = renamed_constraint[pdf_name]["nuis"]
             glob_name = renamed_constraint[pdf_name]["glob"]
@@ -373,7 +373,7 @@ class XMLWSCombiner(XMLWSBase):
                     sigma_check = True
                 server_value = server.getVal()
             if (not sigma_check) and (glob_value != 1.):
-                self.stdout.warning(f"sigma of constraint pdf \"{pdf_name}\" in the workspace \"{ws_filename}\" is not unity: {server_value}")
+                self.stdout.warning(f"sigma of constraint pdf \"{pdf_name}\" in the workspace \"{ws_source}\" is not unity: {server_value}")
         for var_name in renamed_vars:
             if not model.workspace.var(var_name):
                 msg = missing_obj_msg.format(obj_type="variable", obj_name=var_name)

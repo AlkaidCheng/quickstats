@@ -7,12 +7,14 @@
 import os
 import math
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union, Callable
+from dataclasses import field
 
 import numpy as np
 
 import quickstats
 from quickstats import (
     AbstractObject,
+    DescriptiveEnum,
     semistaticmethod,
     cached_import,
     switch_verbosity
@@ -56,44 +58,87 @@ from quickstats.interface.root.roofit_extension import get_str_data
 from quickstats.components.basics import WSArgument, SetValueMode, ConstraintType
 from .extended_minimizer import ExtendedMinimizer
 from .discrete_nuisance import DiscreteNuisance
+from .schemes import WorkspaceNamingScheme
+from quickstats import enhanced_dataclass
 
+
+class RestoreState(DescriptiveEnum):
+    
+    ALL_VAR = (0, 'Restore state of all variables.')
+    GLOBS_ONLY = (1, 'Restore state of global observables only.')
+    NONE = (2, 'Keep current state of all variables.')
+
+@enhanced_dataclass
+class ExtendedModelConfig:
+
+    source : Any = field(
+        metadata={
+            'description': 'Name of the workspace file or a RooWorkspace instance.'
+        }
+    )
+
+    ws_name : Optional[str] = field(
+        default=None,
+        metadata={
+            'description': 'Name of model config in the workspace. If None, auto-detect from workspace.'
+        }
+    )
+
+    mc_name : Optional[str] = field(
+        default=None,
+        metadata={
+            'description': 'Name of model config in the workspace. If None, first ModelConfig object is used.'
+        }
+    )
+
+    data_name : Optional[str] = field(
+        default=None,
+        metadata={
+            'description': 'Name of main dataset in the workspace. If None, first dataset is used.'
+        }
+    )
+
+    initial_snapshots : Optional[Union[List[str], str]] = field(
+        default=None,
+        metadata={
+            'description': 'Name(s) of snapshot to load when initializing model. '
+            'Multiple snapshots are separated by commas (or use list of strings).'
+        }
+    )
+
+    discrete_nuisance : bool = field(
+        default=True,
+        metadata={
+            'description': 'Enable treatment of discrete nuisance from CMS.'
+        }
+    )
+
+    binned_likelihood : bool = field(
+        default=True,
+        metadata={
+            'description': '(Deprecated) Set `BinnedLikelihood` attribute for RooRealSumPdf components.'
+        }
+    )
+
+    tag_as_measurement : Optional[str] = field(
+        default=None,
+        metadata={
+            'description': '(Deprecated) Set `MAIN_MEASUREMENT` attribute for RooAddPdf components with names starting with the given tag.'
+        }
+    )
+
+    tag_as_no_cache_and_track : Optional[str] = field(
+        default=None,
+        metadata={
+            'description': '(Deprecated) Set `NOCacheAndTrack` attribute for RooAbdPdf components with names starting with the given tag.'
+        }
+    )
 
 class ExtendedModel(AbstractObject):
+    
     _DEFAULT_CONSTR_CLS_ = [
         "RooGaussian", "RooLognormal", "RooGamma", "RooPoisson", "RooBifurGauss"
     ]
-
-    _DEFAULT_NAMES_ = {
-        'conditional_globs': 'conditionalGlobs_{mu}',
-        'conditional_nuis': 'conditionalNuis_{mu}',
-        'nominal_globs': 'nominalGlobs',
-        'nominal_nuis': 'nominalNuis',
-        'nominal_vars': 'nominalVars',
-        'nominal_pois': 'nominalPOIs',
-        'weight': 'weight',
-        'dataset_args': 'obsAndWeight',
-        'asimov': 'asimovData_{mu}',
-        'asimov_no_poi': 'asimovData',
-        'channel_asimov': 'combAsimovData_{label}',
-        'nll_snapshot': '{nll_name}_{mu}',
-        'range_sideband_low': 'SBLo',
-        'range_blind': 'Blind',
-        'range_sideband_high': 'SBHi'
-    }
-
-    _DEFAULT_CONFIGS_ = {
-        'filename': None,
-        'ws_name': None,
-        'mc_name': None,
-        'data_name': None,
-        'initial_snapshots': None,
-        'do_discrete_nuisance': True,
-        'do_fix_cache': True,
-        'do_fix_multi': True,
-        'do_binned_likelihood': True,
-        'interpolation_code': -1,
-        'tag_as_measurement': None,
-    }
 
     def __init__(
         self,
@@ -104,9 +149,7 @@ class ExtendedModel(AbstractObject):
         snapshot_name: Optional[Union[List[str], str]] = None,
         binned_likelihood: bool = True,
         tag_as_measurement: Optional[str] = None,
-        fix_cache: bool = True,
-        fix_multi: bool = True,
-        interpolation_code: int = -1,
+        tag_as_no_cache_and_track: Optional[str] = None,
         discrete_nuisance: bool = True,
         load_extension: bool = True,
         minimizer: "ExtendedMinimizer" = None,
@@ -131,12 +174,6 @@ class ExtendedModel(AbstractObject):
             Flag for binned likelihood, by default True.
         tag_as_measurement : Optional[str], optional
             Tag to use for measurement.
-        fix_cache : bool, optional
-            Whether to fix cache, by default True.
-        fix_multi : bool, optional
-            Whether to fix multiple, by default True.
-        interpolation_code : int, optional
-            Interpolation code, by default -1.
         discrete_nuisance : bool, optional
             Whether to use discrete nuisance, by default True.
         load_extension : bool, optional
@@ -150,22 +187,19 @@ class ExtendedModel(AbstractObject):
 
         self.set_minimizer(minimizer)
 
-        config: Dict[str, Any] = {
-            'ws_name': ws_name,
-            'mc_name': mc_name,
-            'data_name': data_name,
-            'initial_snapshots': snapshot_name,
-            'do_discrete_nuisance': discrete_nuisance,
-            'do_fix_cache': fix_cache,
-            'do_fix_multi': fix_multi,
-            'do_binned_likelihood': binned_likelihood,
-            'interpolation_code': interpolation_code,
-            'tag_as_measurement': tag_as_measurement
-        }
+        self.config = ExtendedModelConfig(
+            source=filename,
+            ws_name=ws_name,
+            mc_name=mc_name,
+            data_name=data_name,
+            initial_snapshots=snapshot_name,
+            binned_likelihood=binned_likelihood,
+            tag_as_measurement=tag_as_measurement,
+            tag_as_no_cache_and_track=tag_as_no_cache_and_track,
+            discrete_nuisance=discrete_nuisance
+        )
 
-        self.config = combine_dict(self._DEFAULT_CONFIGS_, config)
-        # avoid copying RooWorkspace instance
-        self.config['filename'] = filename
+        self.naming_scheme = WorkspaceNamingScheme()
 
         quickstats.load_corelib()
         if load_extension:
@@ -260,36 +294,6 @@ class ExtendedModel(AbstractObject):
                 self.stdout.info(f'Loaded extension module "{extension}"')
 
     @semistaticmethod
-    def modify_interp_codes(self, ws: "ROOT.RooWorkspace", interp_code: int, classes: Optional[List[Any]] = None) -> None:
-        """
-        Modify interpolation codes for components in the workspace.
-
-        Parameters
-        ----------
-        ws : ROOT.RooWorkspace
-            The workspace to modify.
-        interp_code : int
-            Interpolation code to set.
-        classes : Optional[List[Any]], optional
-            List of classes to apply the change, by default None.
-        """
-        ROOT = cached_import("ROOT")
-        if classes is None:
-            classes = [
-                ROOT.RooStats.HistFactory.FlexibleInterpVar,
-                ROOT.PiecewiseInterpolation,
-            ]
-        for component in ws.components():
-            for cls in classes:
-                if component.IsA() == cls.Class():
-                    component.setAllInterpCodes(interp_code)
-                    class_name = cls.Class_Name().split('::')[-1]
-                    self.stdout.info(
-                        f'{component.GetName()} {class_name} interpolation code set to {interp_code}'
-                    )
-        return None
-
-    @semistaticmethod
     def activate_binned_likelihood(self, ws: "ROOT.RooWorkspace") -> None:
         """
         Activate binned likelihood for applicable components.
@@ -361,16 +365,17 @@ class ExtendedModel(AbstractObject):
         nuisance parameters, observables, and more.
         """
         ROOT = cached_import("ROOT")
-        filename = self.config['filename']
-        ws_name = self.config['ws_name']
-        mc_name = self.config['mc_name']
-        if isinstance(filename, str):
-            if not os.path.exists(filename):
-                raise FileNotFoundError(f'workspace file "{filename}" does not exist')
-            self.stdout.info(f'Opening file "{filename}"')
-            file = ROOT.TFile(filename)
+        
+        source = self.config.source
+        ws_name = self.config.ws_name
+        mc_name = self.config.mc_name
+        if isinstance(source, str):
+            if not os.path.exists(source):
+                raise FileNotFoundError(f'workspace file "{source}" does not exist')
+            self.stdout.info(f'Opening file "{source}"')
+            file = ROOT.TFile(source)
             if not file:
-                raise RuntimeError(f"Something went wrong while loading the root file: {filename}")
+                raise RuntimeError(f"Something went wrong while loading the root file: {source}")
             # remove read cache
             close_read_cache(file)
             # load workspace
@@ -381,24 +386,24 @@ class ExtendedModel(AbstractObject):
                     if i.GetClassName() == 'RooWorkspace'
                 ]
                 if not ws_names:
-                    raise RuntimeError(f"No workspaces found in the root file: {filename}")
+                    raise RuntimeError(f"No workspaces found in the root file: {source}")
                 if len(ws_names) > 1:
                     self.stdout.warning(
                         "Found multiple workspace instances from the root file: "
-                        f"{filename}. Available workspaces are \"{','.join(ws_names)}\". "
+                        f"{source}. Available workspaces are \"{','.join(ws_names)}\". "
                         "Will choose the first one by default"
                     )
                 ws_name = ws_names[0]
             ws = file.Get(ws_name)
-        elif isinstance(filename, ROOT.RooWorkspace):
+        elif isinstance(source, ROOT.RooWorkspace):
             file = None
-            ws = filename
+            ws = source
         else:
-            raise ValueError("Invalid type for filename")
+            raise ValueError("Invalid type for `source`")
         if not ws:
-            raise RuntimeError(f'failed to load workspace "{ws_name}"')
+            raise RuntimeError(f'Failed to load workspace "{ws_name}"')
         ws_name = ws.GetName()
-        self.config['ws_name'] = ws_name
+        self.config.ws_name = ws_name
         self.stdout.info(f'Loaded workspace "{ws_name}"')
 
 
@@ -416,35 +421,24 @@ class ExtendedModel(AbstractObject):
             mc_name = list(model_configs.keys())[0]
 
         model_config = ws.obj(mc_name)
-        self.config['mc_name'] = mc_name
+        self.mc_name = mc_name
         if not model_config:
             raise RuntimeError(f'failed to load model config "{mc_name}"')
         self.stdout.info(f'Loaded model config "{mc_name}"')
 
-        # modify interpolation code
-        interpolation_code = self.config['interpolation_code']
-        if interpolation_code != -1:
-            self.modify_interp_codes(
-                ws,
-                interpolation_code,
-                classes=[
-                    ROOT.RooStats.HistFactory.FlexibleInterpVar,
-                    ROOT.PiecewiseInterpolation,
-                ]
-            )
-
-        # activate binned likelihood
-        if self.config['do_binned_likelihood']:
+        if self.config.binned_likelihood:
             self.activate_binned_likelihood(ws)
 
-        # set main measurement
-        tag_as_measurement = self.config['tag_as_measurement']
-        if tag_as_measurement:
-            self.set_measurement(ws, condition=lambda name: name.startswith(tag_as_measurement))
-            # deactivate level 2 constant term optimization
+        if self.config.tag_as_measurement:
+            self.set_measurement(
+                ws,
+                condition=lambda name: name.startswith(self.config.tag_as_measurement)
+            )
+
+        if self.config.tag_as_no_cache_and_track:
             self.deactivate_lv2_const_optimization(
                 ws,
-                condition=lambda name: name.endswith('_mm') and 'mumu_atlas' in name
+                condition=lambda name: name.startswith(self.config.tag_as_no_cache_and_track)
             )
 
         # load pdf
@@ -454,7 +448,7 @@ class ExtendedModel(AbstractObject):
         self.stdout.info(f'Loaded model pdf "{pdf.GetName()}" from model config')
 
         # load dataset
-        data_name = self.config['data_name']
+        data_name = self.config.data_name
         if data_name is None:
             data_names = [i.GetName() for i in ws.allData()]
             if not data_names:
@@ -468,7 +462,7 @@ class ExtendedModel(AbstractObject):
                 raise RuntimeError(f'failed to load dataset "{data_name}"')
             data = data[0]
         data_name = data.GetName()
-        self.config['data_name'] = data_name
+        self.config.data_name = data_name
         self.stdout.info(f'Loaded dataset "{data_name}" from workspace')
 
         # load nuisance parameters
@@ -549,7 +543,7 @@ class ExtendedModel(AbstractObject):
         self.last_fit_status = None
 
         # parse initial snapshots
-        initial_snapshots = self.config['initial_snapshots']
+        initial_snapshots = self.config.initial_snapshots
         if initial_snapshots is None:
             initial_snapshots = []
         elif isinstance(initial_snapshots, str):
@@ -558,12 +552,12 @@ class ExtendedModel(AbstractObject):
             initial_snapshots = list(initial_snapshots)
         else:
             raise ValueError('"initial_snapshots" must be string or list of strings')
-        self.config['initial_snapshots'] = initial_snapshots
+        self.config.initial_snapshots = initial_snapshots
         # load snapshots
         self.load_snapshots(initial_snapshots)
 
         # discrete nuisance
-        if self.config['do_discrete_nuisance']:
+        if self.config.discrete_nuisance:
             self._discrete_nuisance = DiscreteNuisance(ws, pdf, verbosity=self.stdout.verbosity)
         else:
             self._discrete_nuisance = DiscreteNuisance(verbosity=self.stdout.verbosity)
@@ -1154,9 +1148,9 @@ class ExtendedModel(AbstractObject):
         """
         if len(blind_range) != 2:
             raise ValueError("invalid format for blind range, must be list of the form [xmin, xmax]")
-        range_name_SBLo = self._DEFAULT_NAMES_['range_sideband_low']
-        range_name_Blind = self._DEFAULT_NAMES_['range_blind']
-        range_name_SBHi = self._DEFAULT_NAMES_['range_sideband_high']
+        range_name_SBLo = self.naming_scheme.SidebandLoRange
+        range_name_Blind = self.naming_scheme.BlindRange
+        range_name_SBHi = self.naming_scheme.SidebandHiRange
         padding = max([len(range_name_SBLo), len(range_name_Blind), len(range_name_SBHi)]) + 2
         blind_min, blind_max = blind_range
         category_map = self.get_category_map()
@@ -1192,9 +1186,7 @@ class ExtendedModel(AbstractObject):
         str
             Comma-separated sideband range names.
         """
-        range_name_SBLo = self._DEFAULT_NAMES_['range_sideband_low']
-        range_name_SBHi = self._DEFAULT_NAMES_['range_sideband_high']
-        return f"{range_name_SBLo},{range_name_SBHi}"
+        return f"{self.naming_scheme.SidebandLoRange},{self.naming_scheme.SidebandHiRange}"
 
     def get_blind_range_name(self) -> str:
         """
@@ -1205,7 +1197,7 @@ class ExtendedModel(AbstractObject):
         str
             Blind range name.
         """
-        return self._DEFAULT_NAMES_['range_blind']
+        return self.naming_scheme.BlindRange
 
     def get_blind_range(self) -> Dict[str, List[float]]:
         """
@@ -1246,9 +1238,9 @@ class ExtendedModel(AbstractObject):
         category_map = self.get_category_map()
         if categories is None:
             categories = list(category_map)
-        range_name_SBLo = self._DEFAULT_NAMES_['range_sideband_low']
-        range_name_Blind = self._DEFAULT_NAMES_['range_blind']
-        range_name_SBHi = self._DEFAULT_NAMES_['range_sideband_high']
+        range_name_SBLo = self.naming_scheme.SidebandLoRange
+        range_name_Blind = self.naming_scheme.BlindRange
+        range_name_SBHi = self.naming_scheme.SidebandHiRange
         blind_range = self.get_blind_range()
         for category in categories:
             obs_name = category_map[category]['observable']
@@ -1340,7 +1332,7 @@ class ExtendedModel(AbstractObject):
         channel_asimov_name: Optional[str] = None,
         dataset: Optional["ROOT.RooDataSet"] = None,
         constraint_option: int = 0,
-        restore_states: int = 0,
+        restore_states: Union[int, RestoreState] = RestoreState.ALL_VAR,
         minimizer_options: Optional[Dict] = None,
         nll_options: Optional[Union[Dict, List]] = None,
         snapshot_names: Optional[Dict] = None,
@@ -1381,11 +1373,11 @@ class ExtendedModel(AbstractObject):
                     Case 0: All nuisance parameters are allowed to float;
                     Case 1: Constrained nuisance parameters are fixed to 0. Unconstrained nuisrance
                             parameters are allowed to float.
-                restore_states: int, default=0
+                restore_states: int or RestoreState, default = RestoreState.ALL_VAR
                     Restore variable states at the end of asimov data generation.
-                    Case 0: All variable states will be restored.
-                    Case 1: Only global observable states will be restored.
-                    Case 2: All variable states are left as is.
+                    Case 0 or RestoreState.ALL_VAR : All variable states will be restored.
+                    Case 1 or RestoreState.GLOBS_ONLY : Only global observable states will be restored.
+                    Case 2 OR RestoreState.NONE : All variable states are left as is.
                 do_import: bool, default=True
                     Import the generated asimov data to the current workspace.
                 overwrite: bool, default=False
@@ -1410,7 +1402,7 @@ class ExtendedModel(AbstractObject):
                     ExtendedMinimizer._DEFAULT_NLL_OPTION_
                 snapshot_names: (Optional) dict
                     A dictionary containing a map of the snapshot type and the snapshot names. The default
-                    namings are stored in ExtendedModel._DEFAULT_NAMES_.
+                    namings are stored in self.naming_scheme
                 method: str, default = "baseline"
                     Method for generating asimov dataset from main pdf (Choose between "baseline" and "legacy").
 
@@ -1424,19 +1416,14 @@ class ExtendedModel(AbstractObject):
         all_globs = self.global_observables
         all_nuis = self.nuisance_parameters
 
-        names = combine_dict(self._DEFAULT_NAMES_)
+        namings = self.naming_scheme.copy()
         if snapshot_names is not None:
-            names.update(snapshot_names)
+            namings.update(**snapshot_names)
         if asimov_name is not None:
-            names['asimov'] = asimov_name
-            names['asimov_no_poi'] = asimov_name
+            namings.ConditionalAsimov = asimov_name
+            namings.NominalAsimov = asimov_name
         if channel_asimov_name is not None:
-            names['channel_asimov'] = channel_asimov_name
-        nom_vars_name = names['nominal_vars']
-        nom_glob_name = names['nominal_globs']
-        nom_nuis_name = names['nominal_nuis']
-        con_glob_name = names['conditional_globs']
-        con_nuis_name = names['conditional_nuis']
+            namings.ChannelAsimov = channel_asimov_name
 
         if poi_name is None:
             poi_set = None
@@ -1452,22 +1439,21 @@ class ExtendedModel(AbstractObject):
                     poi_const_state[poi] = poi.isConstant()
 
         mutable_vars = self.get_variables(WSArgument.MUTABLE)
-        self.save_snapshot(nom_vars_name, mutable_vars)
-        if not ws.getSnapshot(nom_glob_name):
-            self.save_snapshot(nom_glob_name, all_globs)
-        if not ws.getSnapshot(nom_nuis_name):
-            self.save_snapshot(nom_nuis_name, all_nuis)
+        self.save_snapshot(namings.NominalVars, mutable_vars)
+        if not ws.getSnapshot(namings.NominalGlobs):
+            self.save_snapshot(namings.NominalGlobs, all_globs)
+        if not ws.getSnapshot(namings.NominalNuis):
+            self.save_snapshot(namings.NominalNuis, all_nuis)
 
         if do_fit:
             if dataset is None:
                 dataset = self.data
             if self.minimizer is None:
-                minimizer = self.minimizer_cls("Minimizer", self.pdf, dataset, workspace=self.workspace)
-                if minimizer_options is None:
-                    minimizer_options = combine_dict(minimizer._DEFAULT_MINIMIZER_OPTION_)
-                if nll_options is None:
-                    nll_options = combine_dict(minimizer._DEFAULT_NLL_OPTION_)
-                minimizer.configure(**minimizer_options)
+                minimizer = self.minimizer_cls(
+                    pdf=self.pdf,
+                    data=dataset,
+                    minimizer_options=minimizer_options
+                )
                 if constraint_option == 0:
                     pass
                 elif constraint_option == 1:
@@ -1486,6 +1472,7 @@ class ExtendedModel(AbstractObject):
                 minimizer = self.minimizer
 
             if poi_set is not None:
+                self.minimizer.set_poi(poi_set)
                 uncond_fit = poi_profile is None
                 poi_profile = RooParamSetupParser.parse(poi_set, poi_profile, fill_missing=True)
                 if uncond_fit:
@@ -1519,19 +1506,31 @@ class ExtendedModel(AbstractObject):
 
         if poi_set is not None:
             if do_fit:
-                self.save_snapshot(con_glob_name.format(mu=format_mu_str(poi_profile)), all_globs)
-                self.save_snapshot(con_nuis_name.format(mu=format_mu_str(poi_profile)), all_nuis)
+                self.save_snapshot(
+                    namings.ConditionalGlobs.format(mu=format_mu_str(poi_profile)),
+                    all_globs
+                )
+                self.save_snapshot(
+                    namings.ConditionalNuis.format(mu=format_mu_str(poi_profile)),
+                    all_nuis
+                )
             else:
-                self.save_snapshot(con_glob_name.format(mu=format_mu_str(poi_val)), all_globs)
-                self.save_snapshot(con_nuis_name.format(mu=format_mu_str(poi_val)), all_nuis)
-            asimov_data_name = names['asimov'].format(
+                self.save_snapshot(
+                    namings.ConditionalGlobs.format(mu=format_mu_str(poi_val)),
+                    all_globs
+                )
+                self.save_snapshot(
+                    namings.ConditionalNuis.format(mu=format_mu_str(poi_val)),
+                    all_nuis
+                )
+            asimov_data_name = namings.ConditionalAsimov.format(
                 mu=format_mu_str(poi_val),
                 mu_cond=format_mu_str(poi_profile)
             )
         else:
-            asimov_data_name = names['asimov_no_poi']
+            asimov_data_name = namings.NominalAsimov
 
-        weight_name = self._DEFAULT_NAMES_['weight']
+        weight_name = self.naming_scheme.Weight
         with switch_verbosity(RooAbsPdf.stdout, self.stdout.verbosity):
             asimov_data = RooAbsPdf.get_asimov_dataset(
                 self.pdf,
@@ -1564,14 +1563,15 @@ class ExtendedModel(AbstractObject):
             )
             self.save_snapshot(snapshot_name, mutable_vars)
 
-        if restore_states == 0:
-            self.load_snapshot(nom_vars_name)
-        elif restore_states == 1:
-            self.load_snapshot(nom_glob_name)
-        elif restore_states == 2:
+        restore_states = RestoreState.parse(restore_states)
+        if restore_states == RestoreState.ALL_VAR:
+            self.load_snapshot(namings.NominalVars)
+        elif restore_states == RestoreState.GLOBS_ONLY:
+            self.load_snapshot(namings.NominalGlobs)
+        elif restore_states == RestoreState.NONE:
             pass
         else:
-            raise ValueError(f'unsupported restore state option "{restore_states}"')
+            raise ValueError(f'Unsupported restore state option "{restore_states}"')
 
         return asimov_data
 
@@ -2919,6 +2919,24 @@ class ExtendedModel(AbstractObject):
         )
         return expected_events
 
+    def has_snapshot(self, snapshot_name: str) -> bool:
+        """
+        Check if a snapshot exist in the workspace.
+
+        ----------
+        snapshot_name : Optional[str], optional
+            Snapshot name.
+
+        Returns
+        -------
+        bool
+            True if the given snapshot exist in the workspace.            
+        """
+        snapshot = self.workspace.getSnapshot(snapshot_name)
+        if (not snapshot) and ('0x(nil)' in snapshot.__repr__()):
+            return False
+        return True
+        
     def load_snapshots(self, snapshot_names: List[str]) -> None:
         """
         Load multiple snapshots.

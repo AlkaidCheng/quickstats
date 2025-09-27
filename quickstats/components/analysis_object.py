@@ -1,7 +1,7 @@
 from typing import Optional, Union, List, Dict, Sequence
 
 from quickstats import AbstractObject, cached_import
-from quickstats.components import ExtendedModel, ExtendedMinimizer, DiscreteNuisance
+from quickstats.components import ExtendedModel, ExtendedMinimizer, DiscreteNuisance, NLLConfig, MinimizerConfig
 from quickstats.components.basics import WSArgument, SetValueMode
 from quickstats.utils.common_utils import update_config_dict, combine_dict
 from quickstats.utils.string_utils import split_str
@@ -264,16 +264,19 @@ class AnalysisObject(AbstractObject):
                                     f"POI used in this study. This parameter will still be floated during "
                                     f"unconditional likelihood fit / limit setting.", "red")
             
-    def setup_minimizer(self, constrain_nuis:bool=True,
-                        discrete_nuisance:Optional["DiscreteNuisance"]=None,
-                        runtimedef_expr:Optional[str]=None, **kwargs):
-        minimizer = self.minimizer_cls("Minimizer", self.model.pdf, self.model.data,
-                                       workspace=self.model.workspace,
+    def setup_minimizer(
+        self,
+        constrain_nuis:bool=True,
+        discrete_nuisance:Optional["DiscreteNuisance"]=None,
+        runtimedef_expr:Optional[str]=None,
+        **kwargs
+    ):
+        minimizer = self.minimizer_cls(self.model.pdf, self.model.data,
                                        runtimedef_expr=runtimedef_expr,
                                        verbosity=self.stdout.verbosity,
                                        discrete_nuisance=discrete_nuisance)
         
-        nll_options = {k:v for k,v in kwargs.items() if k in ExtendedMinimizer._DEFAULT_NLL_OPTION_}
+        nll_options = {k:v for k,v in kwargs.items() if NLLConfig.has_field(k)}
         
         if constrain_nuis:
             nll_options['constrain'] = self.model.nuisance_parameters
@@ -283,7 +286,7 @@ class AnalysisObject(AbstractObject):
                 nll_options['conditional_observables'] = conditional_obs
             #nll_commands.append(ROOT.RooFit.ExternalConstraints(ROOT.RooArgSet()))
         
-        minimizer_options = {k:v for k,v in kwargs.items() if k in ExtendedMinimizer._DEFAULT_MINIMIZER_OPTION_}
+        minimizer_options = {k:v for k,v in kwargs.items() if MinimizerConfig.has_field(k)}
         minimizer.configure_nll(**nll_options)
         minimizer.configure(**minimizer_options)
         minimizer.stdout = self.stdout
@@ -394,6 +397,9 @@ class AnalysisObject(AbstractObject):
         
     def load_snapshot(self, snapshot_name:Optional[str]=None):
         self.model.load_snapshot(snapshot_name)
+
+    def has_snapshot(self, snapshot_name: str) -> bool:
+        self.model.has_snapshot(snapshot_name)
         
     def save(self, filename:str, recreate:bool=True, rebuild:bool=True, float_all_nuis:bool=False, remove_fixed_nuis:bool=False):
         self.model.save(filename, recreate=recreate, rebuild=rebuild, float_all_nuis=float_all_nuis, remove_fixed_nuis=remove_fixed_nuis)

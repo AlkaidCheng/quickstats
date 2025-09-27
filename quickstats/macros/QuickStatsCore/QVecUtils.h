@@ -6,6 +6,7 @@
 #include <type_traits>
 #include <sstream>
 #include <iomanip>
+#include <limits>
 
 namespace QVecUtils {
 

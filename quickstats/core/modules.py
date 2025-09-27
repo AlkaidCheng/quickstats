@@ -302,3 +302,48 @@ def require_module_version(
         )
     
     return True
+
+def resolve_fully_qualified_name(name: str) -> Any:
+    """Resolves a fully qualified name (FQN) to a Python object.
+
+    This function dynamically imports and resolves a string like
+    'module.submodule.ClassName'.
+
+    Parameters
+    ----------
+    name : str
+        The fully qualified name of the object to resolve.
+
+    Returns
+    -------
+    Any
+        The resolved Python object.
+
+    Raises
+    ------
+    ImportError
+        If the name cannot be resolved.
+    """
+    parts = name.split('.')
+
+    # Iterate backwards to find the longest valid module path
+    for i in range(len(parts), 0, -1):
+        module_path = ".".join(parts[:i])
+        object_path = parts[i:]
+
+        try:
+            module = importlib.import_module(module_path)
+        except ImportError:
+            continue
+
+        try:
+            obj = module
+            for part in object_path:
+                obj = getattr(obj, part)
+            return obj
+        except AttributeError:
+            # A module was found, but the object path was invalid.
+            # Continue in case a shorter module path is the correct one.
+            continue
+
+    raise ImportError(f"Could not resolve the name '{name}'.")

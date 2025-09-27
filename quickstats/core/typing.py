@@ -1,14 +1,15 @@
 import inspect
 import numbers
+from functools import lru_cache
 from collections.abc import Mapping, Sequence
 from typing import (
     Union, final, Any, TypeVar, Tuple, List, Type,
-    Optional
+    Optional, Dict
 )
 
 import numpy as np
 
-from .modules import get_module_version
+from .modules import get_module_version, resolve_fully_qualified_name
 if get_module_version('python') >= (3, 9, 0):
     from collections.abc import (
         Iterable,
@@ -36,11 +37,11 @@ except ImportError:                      # 3.7
         def get_args(tp):
             return getattr(tp, "__args__", ())
 
-__all__ = ["Numeric", "Scalar", "Real", "ArrayLike", "NOTSET", "NOTSETTYPE", "T",
-           "Iterable", "Mapping", "MutableMapping", "Generator",
-           "is_container", "is_hashable", "is_iterable", "is_class",
-           "is_function", "is_indexable_sequence", "get_origin",
-           "get_args"]
+__all__ = ["Numeric", "Scalar", "Real", "ArrayLike", "Array1D", "NOTSET",
+           "NOTSETTYPE", "T", "LazyType", "Iterable", "Mapping",
+           "MutableMapping", "Generator", "is_container", "is_hashable",
+           "is_iterable", "is_class", "is_function", "is_indexable_sequence",
+           "get_origin", "get_args"]
 
 Numeric = Union[int, float]
 BoolOrInt = Union[int, bool]
@@ -248,4 +249,34 @@ class Array1D(GenericProtocolMixin, metaclass=Array1DMeta):
     """
     pass
 
+class LazyTypeMeta(type):
+    """Metaclass that overrides isinstance() for our dynamic types."""
+    _resolved_cache: Dict[str, Type] = {}
+
+    def __instancecheck__(cls, instance: Any) -> bool:
+        fqn = cls._fully_qualified_name
+        if fqn not in cls._resolved_cache:
+            resolved_type = resolve_fully_qualified_name(fqn)
+            cls._resolved_cache[fqn] = resolved_type
+        
+        resolved_type = cls._resolved_cache[fqn]
+        return isinstance(instance, resolved_type)
+
+# TODO: make class final and not initializable
+class LazyType:
+    """
+    A class-based placeholder for a type that will be resolved lazily.
+    """
+    @classmethod
+    @lru_cache(maxsize=None)
+    def __class_getitem__(cls, fqn: str) -> type:
+        """
+        Creates and caches a unique type that uses LazyTypeMeta.
+        """
+        return LazyTypeMeta(
+            f"LazyType[{fqn}]",
+            (),
+            {"_fully_qualified_name": fqn}
+        )
+        
 ArrayContainer = Union[Tuple[ArrayLike, ...], List[ArrayLike], np.ndarray]

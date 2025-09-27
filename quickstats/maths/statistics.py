@@ -150,38 +150,67 @@ def pvalue_to_significance(pvalues: ArrayLike) -> np.ndarray:
         return ROOT.TMath.PValueToSignificance(pvalues)
     return np.array([ROOT.RooStats.PValueToSignificance(pvalue) for pvalue in pvalues])
 
-def significance_to_pvalue(significances: ArrayLike) -> np.ndarray:
-    """
-    Converts an array of significance values (Z-scores) into p-values.
+def significance_to_pvalue(
+    significances: ArrayLike,
+    two_tailed: bool = False
+) -> np.ndarray:
+    """Converts an array of significance values (Z-scores) into p-values.
 
-    The function attempts to use `scipy` if available. If `scipy` is not
-    available, it falls back on `ROOT` to compute the p-values.
+    This function can calculate either one-tailed or two-tailed p-values. It
+    attempts to use `scipy` if available, falling back on `ROOT` otherwise.
 
     Parameters
     ----------
     significances : ArrayLike
-        Array-like object of significance values to convert into p-values.
+        Array-like object of significance values (Z-scores) to convert.
+    two_tailed : bool, default=False
+        Specifies whether to calculate a two-tailed p-value.
+        - False (default): Calculates a one-tailed p-value (the probability
+          of observing a result this extreme or more in the upper tail).
+        - True: Calculates a two-tailed p-value (the probability of
+          observing a result this extreme or more in *either* direction).
 
     Returns
     -------
     np.ndarray
-        Array of p-values corresponding to the input significance values.
-    
+        An array of p-values corresponding to the input significances.
+
     Examples
     --------
+    >>> # One-tailed p-value (default behavior)
     >>> significance_to_pvalue([1.96, 2.33])
     array([0.0249979 , 0.00990308])
+
+    >>> # Two-tailed p-value
+    >>> significance_to_pvalue([1.96, -1.96], two_tailed=True)
+    array([0.04999579, 0.04999579])
     """
     significances = np.asarray(significances)
-    
+    is_scalar = np.ndim(significances) == 0
+
+    # For a two-tailed test, the sign doesn't matter, only the magnitude.
+    if two_tailed:
+        significances = np.abs(significances)
+
+    # Calculate the one-tailed p-value first.
     if module_exists('scipy'):
         import scipy.stats
-        return scipy.stats.norm.sf(significances)
-    
-    ROOT = cached_import('ROOT')
-    if np.ndim(significances) == 0:
-        return 1 - ROOT.Math.normal_cdf(significances, 1, 0)
-    return np.array([1 - ROOT.Math.normal_cdf(significance, 1, 0) for significance in significances])
+        p_values = scipy.stats.norm.sf(significances)
+        if is_scalar:
+            p_values = p_values.item()
+    else:
+        ROOT = cached_import('ROOT')
+        if is_scalar:
+            p_values = 1 - ROOT.Math.normal_cdf(significances, 1, 0)
+        else:
+            p_values = np.array([
+                1 - ROOT.Math.normal_cdf(sig, 1, 0) for sig in significances
+            ])
+
+    if two_tailed:
+        p_values *= 2
+
+    return p_values
 
 def sigma_to_confidence_level(nsigma: float) -> float:
     """
@@ -229,7 +258,7 @@ def confidence_level_to_chi2(q: float, k: int = 1) -> float:
     Parameters
     ----------
     q : float
-        Confidence level (quantile).
+        Confidence level (1 - alpha).
     k : int
         Degrees of freedom of the chi-squared distribution
     
@@ -465,6 +494,214 @@ def get_combined_counting_significance(s: np.ndarray, b: np.ndarray,
         Z_combined = np.sqrt(np.sum(Z2))
     
     return Z_combined
+
+def sigma_from_median_limit(
+    median_limit: float,
+    target_cls: float = 0.05,
+    dof: int = 1,
+    round_chi2: int = -1
+) -> float:
+    r"""Calculate the limit distribution sigma from the median expected limit.
+
+    This function estimates the standard deviation (`sigma`) of the upper limit
+    distribution based on the median expected limit, assuming an asymptotic
+    (large-sample) approximation for the profile likelihood test statistic.
+
+    Parameters
+    ----------
+    median_limit : float
+        The median expected upper limit on the parameter of interest (POI).
+    target_cls : float, default=0.05
+        The target confidence level size (`alpha`). For a 95% confidence level
+        (CL) limit, this value should be 0.05.
+    dof : int, default=1
+        The number of degrees of freedom (`k`) for the chi-squared
+        distribution. This is typically 1 for a single POI.
+    round_chi2 : int, default=-1
+        The number of decimal places to round the intermediate chi-squared
+        value to. If negative, no rounding is performed. This can be useful for
+        reproducing results from other tools that may use rounded values.        
+
+    Returns
+    -------
+    float
+        The estimated standard deviation (`sigma`) of the limit distribution.
+
+    Raises
+    ------
+    ValueError
+        If the calculated chi-squared value is non-positive, which can
+        occur with invalid `target_cls` or `dof` values.
+
+    Notes
+    -----
+    The derivation relies on the Wald approximation, where the test statistic
+    `q_mu` follows a chi-squared distribution in the large sample limit.
+
+    1.  The test statistic `q_mu` approximates a chi-squared distribution
+        with `k` degrees of freedom (where `k` is the number of POIs):
+
+        .. math:: q_{\mu} \sim \chi^2_k
+
+    2.  Near the maximum likelihood estimate (`mu_hat`), the profile
+        likelihood ratio behaves quadratically:
+
+        .. math:: q_{\mu} \approx \frac{(\mu - \hat{\mu})^2}{\sigma^2}
+
+    3.  For the median expected limit under the background-only hypothesis,
+        we assume the best-fit value is `mu_hat = 0`. At a confidence level
+        of `1 - alpha`, the upper limit `mu_limit` is found by setting `q_mu`
+        to the `1 - alpha` quantile of the `chi^2_k` distribution:
+
+        .. math::
+            \frac{(\mu_{\text{limit}} - 0)^2}{\sigma^2} = \chi^2_{1-\alpha, k}
+
+    4.  Solving this equation for `sigma` gives the formula used in this function:
+
+        .. math::
+            \sigma = \frac{\mu_{\text{limit}}}{\sqrt{\chi^2_{1-\alpha, k}}}
+
+    Examples
+    --------
+    Calculate sigma for a median expected 95% CL upper limit of 2.0.
+
+    >>> median_limit = 2.0
+    >>> target_cls = 0.05
+    >>> sigma = sigma_from_median_limit(median_limit, target_cls)
+    >>> print(f"{sigma=:.4f}")
+    sigma=1.0204
+    """
+    confidence_level = 1 - target_cls
+
+    # Get the chi-squared value corresponding to the confidence level.
+    # This is the (1-alpha) quantile of the chi2 distribution with `dof`.
+    q_alpha = confidence_level_to_chi2(confidence_level, k=dof)
+
+    if round_chi2 >= 0:
+        q_alpha = np.round(q_alpha, round_chi2)    
+
+    if q_alpha <= 0:
+        raise ValueError(
+            f"The derived chi-squared value ({q_alpha}) must be positive. "
+            f"Check the target_cls ({target_cls}) and dof ({dof}) values."
+        )
+
+    sigma = float(median_limit / np.sqrt(q_alpha))
+    return sigma
+
+def cls_expected_bands(
+    *,
+    median_limit: Optional[float] = None,
+    sigma: Optional[float] = None,
+    target_cls: float = 0.05,
+    n_sigma: int = 2,
+    round_chi2: int = -1,
+) -> Dict[int, float]:
+    r"""Calculate asymptotic CLs expected upper-limit bands.
+
+    This function computes the expected median and N-sigma bands for a CLs upper limit.
+    These values are often used to create "Brazil plots" in high-energy physics.
+    The calculation is based on asymptotic formulae for likelihood-based tests.
+
+    Parameters
+    ----------
+    median_limit : float, optional
+        The median expected upper limit. If provided, it is used to estimate
+        the standard deviation `sigma` of the limit distribution. One of
+        `median_limit` or `sigma` must be provided.
+    sigma : float, optional
+        The standard deviation of the limit distribution under the
+        background-only hypothesis. If provided, it is used directly. One of
+        `median_limit` or `sigma` must be provided.
+    target_cls : float, default=0.05
+        The target CLs value for the limit, corresponding to the p-value `alpha`.
+        For a 95% CL limit, this value should be 0.05.
+    n_sigma : int, default=2
+        The number of standard deviations for the bands to calculate (e.g.,
+        `n_sigma=2` calculates the -2, -1, 0, +1, and +2 sigma bands).
+    round_chi2 : int, default=-1
+        The number of decimal places to round the intermediate chi-squared
+        value to. If negative, no rounding is performed. This can be useful for
+        reproducing results from other tools that may use rounded values.
+
+    Returns
+    -------
+    dict[int, float]
+        A dictionary containing the calculated limits. The keys represent the
+        sigma value (0 for median, +/-1 for 1-sigma bands, etc.), and the values
+        are the corresponding expected upper limits.
+
+    Raises
+    ------
+    ValueError
+        If neither `median_limit` nor `sigma` is provided, or if the derived
+        chi-squared value is non-positive.
+
+    Notes
+    -----
+    The calculation relies on the asymptotic approximation where the test
+    statistic for a signal strength parameter of interest (POI) `mu` follows
+    a chi-squared distribution. The expected upper limit bands are given by the
+    formula [1]_:
+
+    .. math::
+
+        \mu_{N\sigma} = \sigma \left[ \Phi^{-1}(1 - \alpha \Phi(N)) + N \right]
+
+    where:
+    - `mu_Nsigma` is the expected limit when the background estimate fluctuates by N standard deviations.
+    - `sigma` is the standard deviation of the limit distribution.
+    - `alpha` is the target p-value (`target_cls`).
+    - `Phi` is the cumulative distribution function (CDF) of the standard normal distribution.
+    - `Phi^-1` is the quantile function (inverse CDF) of the standard normal distribution.
+    - `N` is the number of standard deviations (e.g., -2, -1, 0, 1, 2).
+
+    References
+    ----------
+    .. [1] Cowan, G., Cranmer, K., Gross, E., & Vitells, O. (2011).
+           Asymptotic formulae for likelihood-based tests of new physics.
+           The European Physical Journal C, 71(2), 1-19.
+           arXiv:1007.1727 [physics.data-an].
+
+    """
+    if median_limit is None and sigma is None:
+        raise ValueError(
+            "Either `median_limit` or `sigma` must be provided to calculate "
+            "the expected CLs limit bands."
+        )
+
+    # Use scipy if available for statistical functions, otherwise fall back to ROOT
+    if module_exists("scipy"):
+        from scipy.stats import norm
+        phi = norm.cdf
+        phi_inv = norm.ppf
+    else:
+        ROOT = cached_import("ROOT")
+        phi = ROOT.Math.gaussian_cdf
+        phi_inv = ROOT.Math.gaussian_quantile
+
+    # If sigma is not given, calculate it from the median limit.
+    if sigma is None:
+        sigma = sigma_from_median_limit(
+            median_limit=median_limit,
+            target_cls=target_cls,
+            round_chi2=round_chi2,
+            dof=1
+        )
+
+    limits = {}
+
+    # Main loop to calculate all bands from -n_sigma to +n_sigma
+    for i in range(-n_sigma, n_sigma + 1):
+        # Asymptotic formula for the N-sigma expected limit
+        limits[i] = float(sigma * (phi_inv(1 - target_cls * phi(i)) + i))
+
+    # If the median limit was the input, ensure the output for the median band
+    # exactly matches the input value to avoid floating-point discrepancies.
+    if median_limit is not None:
+        limits[0] = median_limit
+
+    return limits
 
 def bin_edge_to_bin_center(bin_edges: np.ndarray) -> np.ndarray:
     """

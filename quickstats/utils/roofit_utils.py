@@ -2,6 +2,7 @@ from typing import Union, Optional, Dict, List, Set, Tuple
 import re
 import uuid
 import fnmatch
+from contextlib import contextmanager
 
 import numpy as np
 
@@ -766,3 +767,12 @@ class switch_var_range:
             self.poi.setMin(self.orig_rmin)
         if self.new_rmax is not None:
             self.poi.setMax(self.orig_rmax)
+
+@contextmanager
+def freeze_var(var: "ROOT.RooRealVar"):
+    orig_is_const = var.isConstant()
+    try:
+        var.setConstant(1)
+        yield
+    finally:
+        var.setConstant(is_const)

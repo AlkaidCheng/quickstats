@@ -43,14 +43,13 @@ def split_lines(s: str, comment_string: Optional[str] = "#", remove_blank: bool 
         
     return lines
 
-
-def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = False, cast: Optional[Callable] = None,
+def split_str(s: str, sep: str = None, maxsplit: int = -1, strip: bool = True, remove_empty: bool = False, cast: Optional[Callable] = None,
               use_paranthesis:bool = False, empty_value:Optional[str]='') -> List:
     """
     Splits a string and applies optional transformations.
 
-    This function splits a string into a list where each element is a substring of the 
-    original string. By default, it trims leading and trailing whitespace from each substring. 
+    This function splits a string into a list where each element is a substring of the
+    original string. By default, it trims leading and trailing whitespace from each substring.
     It can also optionally remove empty substrings and apply a casting function to each substring.
 
     Parameters
@@ -58,14 +57,16 @@ def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = 
     s : str
         The string to split.
     sep : str, optional
-        The separator according to which the string is split. If not specified or None, 
+        The separator according to which the string is split. If not specified or None,
         the string is split at any whitespace. Defaults to None.
+    maxsplit : int, optional
+        Maximum number of splits to do. -1 (the default) means no limit.
     strip : bool, optional
         Whether to trim leading and trailing whitespace from each substring. Defaults to True.
     remove_empty : bool, default = False
         Whether to remove empty substrings from the list. Defaults to False.
     cast : Callable, optional
-        An optional casting function to apply to each substring. It should be a function 
+        An optional casting function to apply to each substring. It should be a function
         that takes a single string argument and returns a value. Defaults to None.
     use_paranthesis: bool, default = False
         Whether to ignore separator within paranthesis.
@@ -80,9 +81,10 @@ def split_str(s: str, sep: str = None, strip: bool = True, remove_empty: bool = 
     if use_paranthesis:
         if sep is None:
             raise ValueError('separator can not be None when "use_paranthesis" option is set to True')
-        items = re.split(sep + r'\s*(?![^()]*\))', s)
+        items = re.split(sep + r'\s*(?![^()]*\))', s, maxsplit=maxsplit)
     else:
-        items = s.split(sep)
+        items = s.split(sep, maxsplit=maxsplit)
+    
     if strip:
         items = [item.strip() for item in items]
     if remove_empty:

@@ -515,54 +515,79 @@ def enhanced_dataclass(
             attributes_section = '\n\nAttributes\n----------\n' + '\n'.join(attribute_docs)
             dataclass_cls.__doc__ = original_doc + attributes_section
         
-        # Attach caches to the class for runtime access.
         setattr(dataclass_cls, '_FIELD_NAMES_CACHE', field_names)
         setattr(dataclass_cls, '_FIELD_TYPES_CACHE', field_types)
         setattr(dataclass_cls, '_FIELD_DESCRIPTIONS_CACHE', field_descriptions)
         setattr(dataclass_cls, '_FIELDS_TO_SKIP_VALIDATION', fields_to_skip_validation)
         setattr(dataclass_cls, '_IS_ENHANCED_DATACLASS', True)
 
-        if validate_on_set and not frozen:
-            original_setattr = getattr(dataclass_cls, '__setattr__', object.__setattr__)
+        field_decoders = {f.name: f.metadata['decoder'] for f in fields if 'decoder' in f.metadata}
+        field_encoders = {f.name: f.metadata['encoder'] for f in fields if 'encoder' in f.metadata}
+        setattr(dataclass_cls, '_FIELD_DECODERS_CACHE', field_decoders)
+        setattr(dataclass_cls, '_FIELD_ENCODERS_CACHE', field_encoders)
 
-            def __setattr__(self, name: str, value: Any) -> None:
-                original_setattr(self, name, value)
-                if name in self.__class__._FIELD_NAMES_CACHE and name not in self.__class__._FIELDS_TO_SKIP_VALIDATION:
-                    field_type = self.__class__._FIELD_TYPES_CACHE.get(name)
-                    if field_type and not check_type(value, field_type, raise_error=False):
-                        raise ValidationError(
-                            f"Type mismatch for field '{name}'",
-                            expected_type=field_type,
-                            received_type=type(value),
-                            value=value
-                        )
+        if not frozen:
+            final_setattr = getattr(dataclass_cls, '__setattr__', object.__setattr__)
+
+            if validate_on_set:
+                setter_to_validate = final_setattr
+                def validate_wrapper(self, name:str, value: Any) -> None:
+                    setter_to_validate(self, name, value)
+                    if name in self.__class__._FIELD_NAMES_CACHE and name not in self.__class__._FIELDS_TO_SKIP_VALIDATION:
+                        field_type = self.__class__._FIELD_TYPES_CACHE.get(name)
+                        if field_type and not check_type(value, field_type, raise_error=False):
+                            raise ValidationError(
+                                f"Type mismatch for field '{name}'",
+                                expected_type=field_type,
+                                received_type=type(value),
+                                value=value
+                            )
+                final_setattr = validate_wrapper
+
+            if field_decoders:
+                setter_to_decode = final_setattr
+                def decode_wrapper(self, name:str, value: Any) -> None:
+                    decoders = self.__class__._FIELD_DECODERS_CACHE
+                    if name in decoders:
+                        value = decoders[name](value)
+                    setter_to_decode(self, name, value)
+                final_setattr = decode_wrapper
+
+            setattr(dataclass_cls, '__setattr__', final_setattr)
+
+        if field_decoders or validate_on_init:
             
-            setattr(dataclass_cls, '__setattr__', __setattr__)
-        
-        if validate_on_init:
-            original_post_init = getattr(dataclass_cls, '__post_init__', lambda self: None)
+            final_post_init = getattr(dataclass_cls, '__post_init__', lambda self: None)
 
-            def _validate_all_fields(self) -> None:
-                for field_name, field_type in self.__class__._FIELD_TYPES_CACHE.items():
-                    if field_name in self.__class__._FIELDS_TO_SKIP_VALIDATION:
-                        continue
-                    value = getattr(self, field_name)
-                    if not check_type(value, field_type, raise_error=False):
-                        raise ValidationError(
-                            f"Type mismatch for field '{field_name}'",
-                            expected_type=field_type,
-                            received_type=type(value),
-                            value=value
-                        )
-            
-            def __post_init__(self) -> None:
-                original_post_init(self)
-                _validate_all_fields(self)
+            if validate_on_init:
+                user_post_init = final_post_init
+                def validate_wrapper(self):
+                    user_post_init(self)
+                    for field_name, field_type in self.__class__._FIELD_TYPES_CACHE.items():
+                        if field_name in self.__class__._FIELDS_TO_SKIP_VALIDATION:
+                            continue
+                        value = getattr(self, field_name)
+                        if not check_type(value, field_type, raise_error=False):
+                            raise ValidationError(
+                                f"Type mismatch for field '{field_name}'",
+                                expected_type=field_type,
+                                received_type=type(value),
+                                value=value
+                            )
+                final_post_init = validate_wrapper
 
-            setattr(dataclass_cls, '__post_init__', __post_init__)
-            setattr(dataclass_cls, '_validate_all_fields', _validate_all_fields)
+            if field_decoders:
+                user_post_init = final_post_init
+                def decode_wrapper(self) -> None:
+                    decoders = self.__class__._FIELD_DECODERS_CACHE
+                    for name, decoder_func in decoders.items():
+                        raw_value = getattr(self, name)
+                        object.__setattr__(self, name, decoder_func(raw_value))
+                    user_post_init(self)
+                final_post_init = decode_wrapper
 
-        # Inject helper methods
+            setattr(dataclass_cls, '__post_init__', final_post_init)
+
         def update(self, **kwargs: Any) -> None:
             """Update multiple attributes at once with validation."""
             for name, value in kwargs.items():
@@ -590,9 +615,26 @@ def enhanced_dataclass(
                 else:
                     return copy.deepcopy(value)
             data = {}
+            encoders = self.__class__._FIELD_ENCODERS_CACHE
             for name in self.__class__._FIELD_NAMES_CACHE:
-                data[name] = _dump_value(getattr(self, name))
+                value = getattr(self, name)
+                if name in encoders:
+                    data[name] = encoders[name](value)
+                else:
+                    data[name] = _dump_value(value)
             return data
+
+        def dump(self) -> Dict[str, Any]:
+            """Dumps the dataclass instance to a dictionary using custom encoders."""
+            data = {}
+            encoders = self.__class__._FIELD_ENCODERS_CACHE
+            for name in self.__class__._FIELD_NAMES_CACHE:
+                value = getattr(self, name)
+                if name in encoders:
+                    data[name] = encoders[name](value)
+                else:
+                    data[name] = _dump_value(value)
+            return data            
 
         def copy_instance(self, deep: bool = True) -> Any:
             """

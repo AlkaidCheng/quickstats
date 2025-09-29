@@ -199,7 +199,7 @@ class Logger:
         """
         self._name = name
         self.verbosity = verbosity
-        self._stream = stream or sys.stdout
+        self.stream = stream
         self.set_timefmt(datefmt, msecfmt)
         self.set_format(fmt)
 

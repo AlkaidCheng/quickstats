@@ -176,8 +176,7 @@ class Logger:
         fmt: Optional[str] = None,
         name: str = '',
         msecfmt: Optional[str] = None,
-        datefmt: Optional[str] = None,
-        stream: Optional[TextIO] = None
+        datefmt: Optional[str] = None
     ):
         """
         Initialize Logger with custom configuration.
@@ -199,7 +198,6 @@ class Logger:
         """
         self._name = name
         self.verbosity = verbosity
-        self.stream = stream
         self.set_timefmt(datefmt, msecfmt)
         self.set_format(fmt)
 
@@ -216,12 +214,7 @@ class Logger:
     @property
     def stream(self) -> TextIO:
         """The output stream."""
-        return self._stream  
-
-    @stream.setter
-    def stream(self, value: Optional[TextIO]=None) -> None:
-        """Set the output stream."""
-        self._stream = value or sys.stdout
+        return sys.stdout
 
     def __call__(
         self,
@@ -364,8 +357,7 @@ class Logger:
             fmt=self._formatter._fmt,
             name=self._name,
             msecfmt=self._msecfmt,
-            datefmt=self._datefmt,
-            stream=self.stream
+            datefmt=self._datefmt
         )
 
 # global logger

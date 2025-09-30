@@ -15,7 +15,7 @@ import difflib
 import logging
 import traceback
 import threading
-from typing import Dict, Union, Optional, ClassVar, Generator, TypeVar
+from typing import Dict, Union, Optional, ClassVar, Generator, TypeVar, TextIO
 from functools import total_ordering
 from contextlib import contextmanager
 
@@ -193,9 +193,11 @@ class Logger:
             Millisecond format string, default is '%s.%03d'
         datefmt : str, optional
             Date format string (strftime format), default is '%Y-%m-%d %H:%M:%S'
+        stream : TextIO, optional
+            The output stream, by default sys.stdout            
         """
-        self._verbosity = Verbosity.parse(verbosity)
         self._name = name
+        self.verbosity = verbosity
         self.set_timefmt(datefmt, msecfmt)
         self.set_format(fmt)
 
@@ -208,6 +210,11 @@ class Logger:
     def verbosity(self, value: VerbosityLevel) -> None:
         """Set verbosity level."""
         self._verbosity = Verbosity.parse(value)
+
+    @property
+    def stream(self) -> TextIO:
+        """The output stream."""
+        return sys.stdout
 
     def __call__(
         self,
@@ -227,7 +234,7 @@ class Logger:
         if color:
             text = TextColors.colorize(text, color)
             
-        sys.stdout.write(f"{text}\n")
+        self.stream.write(f"{text}\n")
 
     def _format_message(self, text: str, level: Verbosity) -> str:
         """Format message with current configuration."""

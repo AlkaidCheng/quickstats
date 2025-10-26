@@ -209,6 +209,7 @@ def draw_sigma_lines(
 class NPRankingPlot(AbstractObject):
     def __init__(self, input_dir:str=None, poi:Optional[str]=None,
                  version:int=1, verbosity:Optional[Union[int, str]]=None):
+        super().__init__(verbosity=verbosity)
         self._data = None
         self._version = version
         if input_dir is not None:
@@ -235,6 +236,10 @@ class NPRankingPlot(AbstractObject):
             result['nuis_up']     = nuis_data['nuis_hi']
             result['nuis_down']   = nuis_data['nuis_lo']
             result['nuis_prefit'] = nuis_data['nuis_prefit']
+            result['nuis_val']    /= result['nuis_prefit']
+            result['nuis_up']     /= result['nuis_prefit']
+            result['nuis_down']   /= result['nuis_prefit']
+            result['nuis_prefit'] /= result['nuis_prefit']
             if poi:
                 poi_data = data['pois'].get(poi, None)
                 if not poi_data:
@@ -252,6 +257,10 @@ class NPRankingPlot(AbstractObject):
             result['nuis_up']     = nuis_data['theta_errhi']
             result['nuis_down']   = nuis_data['theta_errlo']
             result['nuis_prefit'] = nuis_data['theta_errprefit']
+            result['nuis_val']    /= result['nuis_prefit']
+            result['nuis_up']     /= result['nuis_prefit']
+            result['nuis_down']   /= result['nuis_prefit']
+            result['nuis_prefit'] /= result['nuis_prefit']
             if data['fit_status']['uncond_fit'] < 0:
                 
                 self.stdout.warning(f'Unconditional fit failed during the evaluation of pulls for the NP "{nuis_name}".')

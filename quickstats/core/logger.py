@@ -21,10 +21,9 @@ from contextlib import contextmanager
 
 from .enums import DescriptiveEnum
 
-__all__ = ['TextColors', 'Verbosity', 'Logger', 'set_default_log_format', 'switch_verbosity', 'set_verbosity']
+__all__ = ['TextColors', 'Verbosity', 'VerbosityLevel', 'Logger', 'set_default_log_format', 'switch_verbosity', 'set_verbosity']
 
 # Type aliases
-VerbosityLevel = Union[int, 'Verbosity', str]
 T = TypeVar('T')
 
 class TextColors:
@@ -144,6 +143,7 @@ class Verbosity(DescriptiveEnum):
                 return NotImplemented
         return NotImplemented
 
+VerbosityLevel = Union[int, str, Verbosity]
 
 class Logger:
     """

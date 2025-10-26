@@ -8,6 +8,7 @@ import pandas as pd
 from matplotlib.axes import Axes
 
 from quickstats.core import mappings as mp
+from quickstats.maths.histograms import bin_center_to_bin_width
 from .core import ErrorDisplayFormat
 from .colors import ColormapType
 from .multi_data_plot import MultiDataPlot
@@ -218,6 +219,27 @@ class General1DPlot(MultiDataPlot):
                     error_handle = ax.fill_between(x, y - yerr[0], y + yerr[1], **error_styles)
                 else:
                     error_handle = ax.fill_between(x, yerr[0], yerr[1], **error_styles)
+            elif error_format == ErrorDisplayFormat.SHADE:
+                if xerr is None:
+                    xerr = bin_center_to_bin_width(x, allow_uneven=True) / 2.
+                    if offset_error:
+                        xerr = (xerr, xerr)
+                    else:
+                        xerr = (x - xerr, x + xerr)
+                if yerr is None:
+                    yerr = (np.zeros_like(x), np.zeros_like(x))
+                if offset_error:
+                    height = yerr[0] + yerr[1]
+                    bottom = y - yerr[0]
+                    widths = xerr[0] + xerr[1]
+                    left = x - xerr[0]
+                else:
+                    height = yerr[1] - yerr[0]
+                    bottom = yerr[0]
+                    widths = xerr[1] - xerr[0]
+                    left = xerr[0]
+                error_styles['align'] = 'edge'
+                error_handle = ax.bar(left, height=height, bottom=bottom, width=widths, **error_styles)
             else:
                 raise RuntimeError(f'unsupported error format: {error_format.name}')
 

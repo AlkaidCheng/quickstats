@@ -178,6 +178,56 @@ def bin_edge_to_bin_width(bin_edges: ArrayLike) -> np.ndarray:
     bin_edges = np.asarray(bin_edges)
     return np.diff(bin_edges)
 
+def bin_center_to_bin_width(
+    bin_centers: ArrayLike,
+    allow_uneven: bool = False
+) -> np.ndarray:
+    """
+    Calculate bin widths from bin centers.
+
+    This function first converts bin centers to bin edges using
+    `bin_center_to_bin_edge` and then calculates the widths
+    from those edges.
+
+    Parameters
+    ----------
+    bin_centers : ArrayLike
+        The centers of the bins
+    allow_uneven : bool, default=False
+        If True, allows uneven bin widths. If False, raises an error
+        for uneven bins. Passed to `bin_center_to_bin_edge`.
+
+    Returns
+    -------
+    np.ndarray
+        The widths of the bins
+
+    Raises
+    ------
+    BinError
+        If `bin_center_to_bin_edge` fails (e.g., uneven bins
+        when allow_uneven=False).
+
+    Examples
+    --------
+    >>> # Even bins
+    >>> bin_centers = [0.5, 1.5, 2.5]
+    >>> bin_center_to_bin_width(bin_centers)
+    array([1., 1., 1.])
+
+    >>> # Uneven bins
+    >>> bin_centers = [0.5, 2.0, 4.5]
+    >>> bin_center_to_bin_width(bin_centers, allow_uneven=True)
+    array([1.5, 2. , 2.5])
+    """
+    try:
+        bin_edges = bin_center_to_bin_edge(
+            bin_centers, allow_uneven=allow_uneven
+        )
+        return np.diff(bin_edges)
+    except Exception as e:
+        raise BinError(f"Failed to convert centers to widths: {str(e)}") from e    
+
 def get_clipped_data(
     x: np.ndarray,
     bin_range: Optional[Sequence] = None,

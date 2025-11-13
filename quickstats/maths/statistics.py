@@ -348,7 +348,7 @@ def poisson_interval(data: ArrayLike, nsigma: int = 1, offset: bool = True) -> A
     data = np.asarray(data)
     if module_exists('scipy'):
         data_ = (data + 0.5).astype(int)
-        import scipy.stats
+        import scipy
         beta = sigma_to_confidence_level(nsigma)
         alpha = (1 - beta)
         lower = scipy.stats.gamma.ppf(alpha / 2., data_)

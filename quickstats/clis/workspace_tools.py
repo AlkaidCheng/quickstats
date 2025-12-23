@@ -71,7 +71,7 @@ def inspect_ws(input_file, ws_name=None, data_name=None, mc_name=None, output_fi
 @click.option('--offset/--no-offset', default=True, show_default=True,
               help='Offset likelihood.')
 @click.option('--use-piecewise-interp/--use-response-function', default=True, show_default=True,
-              help='Whether to use ROOT's built-in PiecewiseInterpolation or custom ResponseFunction class for systematic response.')
+              help='Whether to use ROOT\'s built-in PiecewiseInterpolation or custom ResponseFunction class for systematic response.')
 @click.option('--use-binned/--use-unbinned', default=False, show_default=True,
               help='Whether to convert unbinned dataset to binned dataset.')
 @click.option('-c', '--num_cpu', type=int, default=1, show_default=True,

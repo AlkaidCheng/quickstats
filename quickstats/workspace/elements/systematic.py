@@ -10,7 +10,7 @@ from quickstats.workspace.translation import (
     get_glob_name,
     get_constr_name
 )
-from quickstats.workspace.settings import (
+from quickstats.workspace.schema import (
     GLOBALOBS_PREFIX,
     CONSTRTERM_PREFIX,
     UNCERT_LO_PREFIX,

@@ -7,7 +7,7 @@ from pydantic import Field, ValidationInfo, model_validator, field_validator
 from quickstats.core.typing import Scalar
 from quickstats.utils.common_utils import remove_list_duplicates
 from quickstats.interface.pydantic.helpers import resolve_field_import, resolve_model_import
-from quickstats.workspace.settings import (
+from quickstats.workspace.schema import (
     AnalysisType,
     COMMON_SYST_DOMAIN_NAME,
     COMMON_SYST_DOMAIN_KEYWORD,

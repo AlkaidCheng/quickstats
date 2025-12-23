@@ -13,7 +13,7 @@ from quickstats.utils.string_utils import split_str
 from quickstats.interface.root import RooWorkspace, RooDataSet, RooDataHist
 from quickstats.interface.root.helper import get_default_print_content
 from quickstats.interface.cppyy.vectorize import list2vec
-from quickstats.workspace.settings import (
+from quickstats.workspace.schema import (
     DATA_SOURCE_COUNTING,
     DATA_SOURCE_ASCII,
     DATA_SOURCE_HISTOGRAM,

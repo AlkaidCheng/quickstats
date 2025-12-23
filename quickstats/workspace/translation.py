@@ -5,7 +5,7 @@ from quickstats import GeneralEnum
 from quickstats.maths.numerics import to_bool
 from quickstats.utils.regex_utils import varname_pattern
 from quickstats.utils.string_utils import split_str, replace_with_mapping
-from .settings import (
+from quickstats.workspace.schema import (
     RESPONSE_KEYWORD,
     RESPONSE_PREFIX,
     SHAPE_SYST_KEYWORD,

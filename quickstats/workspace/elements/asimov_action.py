@@ -2,7 +2,7 @@ from typing import Optional, List, Literal
 
 from pydantic import Field
 
-from quickstats.workspace.settings import (
+from quickstats.workspace.schema import (
     ASIMOV_ALGO_ROOSTATS,
     ASIMOV_ALGO_QUICKSTATS
 )

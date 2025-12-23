@@ -4,7 +4,7 @@ from pydantic import Field, computed_field, field_validator, ValidationInfo
 
 from quickstats.core.typing import Scalar
 from quickstats.utils.common_utils import remove_list_duplicates
-from quickstats.workspace.settings import (
+from quickstats.workspace.schema import (
     SELF_SYST_DOMAIN_KEYWORD,
     YIELD_PREFIX,
     PDF_PREFIX,

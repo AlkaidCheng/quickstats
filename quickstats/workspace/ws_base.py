@@ -6,7 +6,7 @@ from quickstats import AbstractObject, cached_import
 from quickstats.utils.root_utils import load_macro, get_macro_TClass
 from quickstats.utils.common_utils import set_unlimited_stacksize
 
-from .translation import get_object_name_type
+from quickstats.workspace.translation import get_object_name_type
 
 class WSBase(AbstractObject):
 

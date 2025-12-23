@@ -2,7 +2,7 @@ from typing import Optional, Union, List, Dict
 
 from quickstats import AbstractObject, cached_import
 from quickstats.maths.numerics import is_float
-from quickstats.workspace.settings import (
+from quickstats.workspace.schema import (
     OBS_SET,
     POI_SET,
     NUIS_SET,

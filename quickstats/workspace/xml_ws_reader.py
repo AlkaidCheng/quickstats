@@ -5,7 +5,7 @@ from quickstats import AbstractObject, PathManager
 from quickstats.maths.numerics import is_float, pretty_value
 from quickstats.utils.xml_tools import TXMLTree
 from quickstats.utils.string_utils import split_str
-from quickstats.workspace.settings import (
+from quickstats.workspace.schema import (
     DATA_SOURCE_COUNTING,
     DATA_SOURCE_ASCII,
     DATA_SOURCE_HISTOGRAM,
@@ -19,7 +19,7 @@ from quickstats.workspace.settings import (
 )
 from quickstats.workspace.elements import Workspace
 
-from .translation import (
+from quickstats.workspace.translation import (
     fetch_xml_node,
     get_xml_node_attrib,
     translate_special_keywords,

@@ -7,7 +7,7 @@ from quickstats.core.typing import Scalar
 from quickstats.utils.common_utils import remove_list_duplicates
 from quickstats.utils.string_utils import format_aligned_dict
 from quickstats.interface.pydantic.helpers import resolve_field_import
-from quickstats.workspace.settings import (
+from quickstats.workspace.schema import (
     DataStorageType,
     GEN_ASIMOV_ACTION,
     LUMI_NAME,

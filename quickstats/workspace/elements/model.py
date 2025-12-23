@@ -3,7 +3,7 @@ from typing import List, Optional, Union, Literal
 from pydantic import Field
 
 from quickstats.core.typing import Scalar
-from quickstats.workspace.settings import (
+from quickstats.workspace.schema import (
     COUNTING_MODEL,
     USERDEF_MODEL,
     HISTOGRAM_MODEL,

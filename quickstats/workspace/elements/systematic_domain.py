@@ -3,7 +3,7 @@ from typing import Optional, Union, List, Dict
 from pydantic import Field
 
 from quickstats import cached_import
-from quickstats.workspace.settings import (
+from quickstats.workspace.schema import (
     RESPONSE_PREFIX,
     GLOBALOBS_PREFIX,
     CONSTRTERM_PREFIX,

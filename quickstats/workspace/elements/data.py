@@ -12,7 +12,7 @@ from pydantic import (
 )
 
 from quickstats.core.typing import Scalar
-from quickstats.workspace.settings import (
+from quickstats.workspace.schema import (
     DATA_SOURCE_COUNTING,
     DATA_SOURCE_ASCII,
     DATA_SOURCE_HISTOGRAM,

@@ -151,18 +151,19 @@ class SystematicType(DescriptiveEnum):
         return obj
 
 class ConstraintType(DescriptiveEnum):
-    LogN  = (0, "Lognormal constraint", CONSTR_LOGN, 1)
-    Asym  = (1, "Asymmetric constraint", CONSTR_ASYM, 4)
-    Gaus  = (2, "Gaussian constraint", CONSTR_GAUSSIAN, 0)
-    DFD   = (3, "Double Fermi-Dirac", CONSTR_DFD, 0)
-    Other = (4, "Unclassified constraint type", OTHER, -1)
+    LogN  = (0, "Lognormal constraint", CONSTR_LOGN, 1, 1)
+    Asym  = (1, "Asymmetric constraint", CONSTR_ASYM, 4, 5)
+    Gaus  = (2, "Gaussian constraint", CONSTR_GAUSSIAN, 0, 0)
+    DFD   = (3, "Double Fermi-Dirac constraint", CONSTR_DFD, 0, 0)
+    Other = (4, "Unclassified constraint type", OTHER, -1, -1)
     
-    def __new__(cls, value:int, description:str, keyword:str, interp_code:int):
+    def __new__(cls, value:int, description:str, keyword:str, resp_func_interp_code:int, piecewise_interp_code:int):
         obj = object.__new__(cls)
         obj._value_ = value
         obj.description = description
         obj.keyword = keyword
-        obj.interp_code = interp_code
+        obj.resp_func_interp_code = resp_func_interp_code
+        obj.piecewise_interp_code = piecewise_interp_code
         return obj
 
 class AsimovAlgorithmType(CaseInsensitiveStrEnum):

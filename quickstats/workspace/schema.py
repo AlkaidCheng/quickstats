@@ -19,6 +19,9 @@ GE_OP = ":ge:"
 AND_OP = ":and:"
 OR_OP = ":or:"
 
+PRODTAG = "__prod"
+BETATAG = "__beta"
+
 class AnalysisType(CaseInsensitiveStrEnum):
     Shape = 'shape'
     Counting = 'counting'
@@ -164,6 +167,17 @@ class ConstraintType(DescriptiveEnum):
         obj.keyword = keyword
         obj.resp_func_interp_code = resp_func_interp_code
         obj.piecewise_interp_code = piecewise_interp_code
+        return obj
+
+class ErrorType(CaseInsensitiveStrEnum):
+    Upper = (0, "Upper Error", UNCERT_HI_PREFIX)
+    Lower = (1, "Lower Error", UNCERT_LO_PREFIX)
+    
+    def __new__(cls, value:int, description:str, prefix:str):
+        obj = object.__new__(cls)
+        obj._value_ = value
+        obj.description = description
+        obj.prefix = prefix
         return obj
 
 class AsimovAlgorithmType(CaseInsensitiveStrEnum):

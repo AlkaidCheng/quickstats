@@ -36,6 +36,7 @@ DESCRIPTIONS = {
     'data_storage_type': 'Storage type of dataset in the output root file. Please check the DataStorageType setting for more details.',
     'class_decl_import_dir': 'Directory to which the C++ class macros declarations are stored.',
     'class_impl_import_dir': 'Directory to which the C class macros implementations are stored.',
+    'use_piecewise_interp': 'Whether to implement systematic based on piecewise interpolation.',
 }
 
 class Workspace(BaseElement):
@@ -69,6 +70,7 @@ class Workspace(BaseElement):
                                                   description=DESCRIPTIONS['class_decl_import_dir'])
     class_impl_import_dir : Optional[str] = Field(default=None, alias='ClassImplImportDir',
                                                   description=DESCRIPTIONS['class_impl_import_dir'])
+    use_piecewise_interp : bool Field(default=True, 'UsePiecewiseInterp', description=DESCRIPTIONS['use_piecewise_interp'])
 
     @field_validator('categories', mode='before')
     @classmethod

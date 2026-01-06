@@ -369,7 +369,7 @@ def parse_format_str_with_regex(str_list, format_str, regex_map, mode: str = "se
     
     return results
 
-def format_delimited_dict(dictionary: dict, separator: str = '=', delimiter: str = ',') -> str:
+def format_delimited_dict(dictionary: dict, separator: str = '=', delimiter: str = ', ') -> str:
     """
     Formats a dictionary into a string, where each key-value pair is separated by the specified
     separator, and different items are separated by the specified delimiter.
@@ -381,7 +381,7 @@ def format_delimited_dict(dictionary: dict, separator: str = '=', delimiter: str
     separator : str, optional
         The string used to separate keys from values. Defaults to '='.
     delimiter : str, optional
-        The string used to separate different key-value pairs. Defaults to ','.
+        The string used to separate different key-value pairs. Defaults to ', '.
 
     Returns
     -------
@@ -391,10 +391,10 @@ def format_delimited_dict(dictionary: dict, separator: str = '=', delimiter: str
 
     Example
     -------
-    >>> format_delimited_dict({'key1': 'value1', 'key2': 'value2'}, '=', ',')
-    'key1=value1,key2=value2'
+    >>> format_delimited_dict({'key1': 'value1', 'key2': 'value2'}, separator='=', delimiter=', ')
+    'key1=value1, key2=value2'
     """
-    return delimiter.join([f"{key}{separator}{value}" for key, value in dictionary.items()])
+    return delimiter.join([f"{key}{separator}{value!r}" for key, value in dictionary.items()])
 
 def format_aligned_dict(dictionary: Dict[str, str], separator: str = " : ",
                         left_margin: int = 0, linebreak: int = 100) -> str:
@@ -723,4 +723,10 @@ def remove_format_spec(format_str: str, field_name: str) -> str:
     # Pattern to match named field with optional format spec (e.g., {bin_width:.2g})
     pattern = rf"{{\s*{re.escape(field_name)}\s*:(.*?)}}"
     # Replace with field without format spec (e.g., {bin_width})
-    return re.sub(pattern, fr"{{{field_name}}}", format_str)    
+    return re.sub(pattern, fr"{{{field_name}}}", format_str)
+
+def pascal_to_words(s: str) -> str:
+    # 1. Split before a capital followed by a lowercase
+    s = re.sub(r'(.)([A-Z][a-z]+)', r'\1 \2', s)
+    # 2. Split after a lowercase followed by a capital
+    return re.sub(r'([a-z0-9])([A-Z])', r'\1 \2', s)    

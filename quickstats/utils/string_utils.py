@@ -394,7 +394,7 @@ def format_delimited_dict(dictionary: dict, separator: str = '=', delimiter: str
     >>> format_delimited_dict({'key1': 'value1', 'key2': 'value2'}, '=', ',')
     'key1=value1,key2=value2'
     """
-    return delimiter.join([f"{key}{separator}{value}" for key, value in dictionary.items()])
+    return delimiter.join([f"{key}{separator}{value!r}" for key, value in dictionary.items()])
 
 def format_aligned_dict(dictionary: Dict[str, str], separator: str = " : ",
                         left_margin: int = 0, linebreak: int = 100) -> str:

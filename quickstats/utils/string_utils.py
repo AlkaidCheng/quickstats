@@ -723,4 +723,10 @@ def remove_format_spec(format_str: str, field_name: str) -> str:
     # Pattern to match named field with optional format spec (e.g., {bin_width:.2g})
     pattern = rf"{{\s*{re.escape(field_name)}\s*:(.*?)}}"
     # Replace with field without format spec (e.g., {bin_width})
-    return re.sub(pattern, fr"{{{field_name}}}", format_str)    
+    return re.sub(pattern, fr"{{{field_name}}}", format_str)
+
+def pascal_to_words(s: str) -> str:
+    # 1. Split before a capital followed by a lowercase
+    s = re.sub(r'(.)([A-Z][a-z]+)', r'\1 \2', s)
+    # 2. Split after a lowercase followed by a capital
+    return re.sub(r'([a-z0-9])([A-Z])', r'\1 \2', s)    

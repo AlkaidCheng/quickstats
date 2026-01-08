@@ -202,11 +202,40 @@ class Logger:
             Date format string (strftime format), default is '%Y-%m-%d %H:%M:%S'
         """
         self._name = name
-        self._context_local = threading.local()
         self._default_context = context
+        self._context_local = None
+        self._lock = None
         self.verbosity = verbosity
         self.set_timefmt(datefmt, msecfmt)
         self.set_format(fmt)
+
+    def _ensure_context_local(self):
+        if self._context_local is None:
+            self._context_local = threading.local()
+        return self._context_local
+    
+    def _ensure_lock(self):
+        if self._lock is None:
+            self._lock = threading.Lock()
+        return self._lock
+
+    @property
+    def context(self) -> Optional[Union[str, Callable[[], str]]]:
+        context_local = self._ensure_context_local()
+        return getattr(context_local, 'value', self._default_context)
+    
+    @context.setter
+    def context(self, value: Optional[Union[str, Callable[[], str]]]) -> None:
+        context_local = self._ensure_context_local()
+        context_local.value = value
+    
+    def _get_context(self) -> Optional[str]:
+        context = self.context
+        if context is None:
+            return None
+        if callable(context):
+            return context()
+        return context
 
     @property
     def context(self) -> Optional[Union[str, Callable[[], str]]]:
@@ -239,6 +268,15 @@ class Logger:
         """The output stream."""
         return sys.stdout
 
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        state['_context_local'] = None
+        state['_lock'] = None
+        return state
+        
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+    
     def __call__(
         self,
         text: str,
@@ -257,7 +295,9 @@ class Logger:
         if color:
             text = TextColors.colorize(text, color)
             
-        self.stream.write(f"{text}\n")
+        lock = self._ensure_lock()
+        with lock:
+            self.stream.write(f"{text}\n")
 
     def _format_message(self, text: str, level: Verbosity) -> str:
         """Format message with current configuration."""
@@ -269,8 +309,7 @@ class Logger:
         
         if self._needs_context:
             context = self._get_context()
-            if context is not None:
-                args['context'] = context
+            args['context'] = context if context is not None else ''
         
         if self._needs_time:
             args['asctime'] = self.format_time()
@@ -453,7 +492,23 @@ class ContextLoggerWrapper:
     
     def __getattr__(self, name):
         """Forward all other attributes to underlying logger."""
+        # Prevent recursion during unpickling
+        if name in ('_logger', '_source'):
+            raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
         return getattr(self._logger, name)
+    
+    def __getstate__(self):
+        """Prepare for pickling (multiprocessing support)."""
+        return {
+            '_logger': self._logger,
+            '_source': self._source,
+        }
+    
+    def __setstate__(self, state):
+        """Restore from pickling (multiprocessing support)."""
+        # Use object.__setattr__ to avoid triggering __getattr__
+        object.__setattr__(self, '_logger', state['_logger'])
+        object.__setattr__(self, '_source', state['_source'])
 
 @contextmanager
 def switch_verbosity(target: Logger, verbosity: VerbosityLevel) -> Generator[None, None, None]:

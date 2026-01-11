@@ -27,7 +27,7 @@ class Owned(Generic[T_Owner]):
         >>> class Task(Owned['Project']):
         ...     pass
     """
-    __slots__ = ('_owner_ref',)
+    #__slots__ = ('_owner_ref',)
 
     def __init__(self) -> None:
         self._owner_ref: Optional[weakref.ReferenceType[T_Owner]] = None

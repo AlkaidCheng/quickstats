@@ -212,6 +212,40 @@ class ManagedList(ManagedCollection[T_Item, T_Owner], MutableSequence[T_Item]):
     def __getitem__(self, index: Union[int, slice]) -> Any:
         return self._items[index]
 
+    def _attempt_add(
+        self, 
+        item: T_Item, 
+        action: Callable[[], None], 
+        rollback: Callable[[], None]
+    ) -> None:
+        """
+        Execute an add operation with automatic rollback on callback failure.
+        
+        Parameters
+        ----------
+        item : T_Item
+            The item to add.
+        action : Callable
+            The lambda function performing the list mutation (append/insert).
+        rollback : Callable
+            The lambda function to reverse the mutation if the callback fails.
+        """
+        self._validate(item)
+        
+        action()
+        
+        self._link(item)
+        
+        if self._on_add:
+            try:
+                self._on_add(item)
+            except Exception:
+                rollback()
+                self._unlink(item)
+                raise
+        
+        self._trigger_change()
+
     def __setitem__(self, index: int, item: T_Item) -> None:
         self._validate(item)
         old_item = self._items[index]
@@ -224,7 +258,14 @@ class ManagedList(ManagedCollection[T_Item, T_Owner], MutableSequence[T_Item]):
         self._link(item)
 
         if self._on_add:
-            self._on_add(item)
+            try:
+                self._on_add(item)
+            except Exception:
+                # Rollback: restore old item
+                self._items[index] = old_item
+                self._unlink(item)
+                self._link(old_item)
+                raise
         self._trigger_change()
 
     def __delitem__(self, index: int) -> None:
@@ -236,20 +277,18 @@ class ManagedList(ManagedCollection[T_Item, T_Owner], MutableSequence[T_Item]):
         self._trigger_change()
 
     def insert(self, index: int, item: T_Item) -> None:
-        self._validate(item)
-        self._items.insert(index, item)
-        self._link(item)
-        if self._on_add:
-            self._on_add(item)
-        self._trigger_change()
+        self._attempt_add(
+            item,
+            action=lambda: self._items.insert(index, item),
+            rollback=lambda: self._items.pop(index)
+        )
 
     def append(self, item: T_Item) -> None:
-        self._validate(item)
-        self._items.append(item)
-        self._link(item)
-        if self._on_add:
-            self._on_add(item)
-        self._trigger_change()
+        self._attempt_add(
+            item,
+            action=lambda: self._items.append(item),
+            rollback=lambda: self._items.pop()
+        )
 
     def extend(self, iterable: Iterable[T_Item]) -> None:
         with self.transaction():

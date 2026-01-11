@@ -31,7 +31,6 @@ from typing import (
 )
 
 from .type_validation import check_type, get_type_hint_str, ValidationError
-from .typing import NOTSET
 
 T = TypeVar('T')
 F = TypeVar('F', bound=Callable[..., Any])
@@ -244,93 +243,6 @@ def type_check(func: F) -> F:
         return func(*args, **kwargs)
         
     return cast(F, wrapper)
-
-
-def strongdataclass(
-    cls: Optional[Type[T]] = None,
-    *,
-    init: bool = True,
-    repr: bool = True,
-    eq: bool = True,
-    order: bool = False,
-    unsafe_hash: bool = False,
-    frozen: bool = False,
-) -> Union[Callable[[Type[T]], Type[T]], Type[T]]:
-    """
-    Create a dataclass with runtime type checking.
-    
-    Parameters
-    ----------
-    cls : Optional[Type]
-        Class to decorate
-    init, repr, eq, order, unsafe_hash, frozen : bool
-        Standard dataclass parameters
-        
-    Returns
-    -------
-    Union[Callable[[Type], Type], Type]
-        Decorated class with type checking
-        
-    Examples
-    --------
-    >>> @strongdataclass
-    ... class Person:
-    ...     name: str
-    ...     age: int
-    >>> p = Person("Alice", 30)  # OK
-    >>> p = Person("Alice", "30")  # Raises TypeError
-    """
-    
-    def wrap(cls: Type[T]) -> Type[T]:
-        cls = dataclass(
-            cls,
-            init=init,
-            repr=repr,
-            eq=eq,
-            order=order,
-            unsafe_hash=unsafe_hash,
-            frozen=frozen
-        )
-        
-        type_hints = get_type_hints(cls)
-        
-        for field in fields(cls):
-            private_name = f"_{field.name}"
-            public_name = field.name
-            type_hint = type_hints.get(field.name, NOTSET)
-
-            def getter(
-                self: Any,
-                private_name: str = private_name
-            ) -> Any:
-                return getattr(self, private_name)
-
-            def setter(
-                self: Any,
-                value: Any,
-                private_name: str = private_name,
-                type_hint: Any = type_hint
-            ) -> None:
-                if (
-                    type_hint is not NOTSET and
-                    not check_type(value, type_hint)
-                ):
-                    public_name = private_name.lstrip('_')
-                    type_hint_str = get_type_hint_str(type_hint)
-                    raise TypeError(
-                        f'`{public_name}` expects type {type_hint_str}, '
-                        f'got {type(value).__name__}'
-                    )
-                setattr(self, private_name, value)
-            
-            setattr(cls, public_name, property(getter, setter))
-            
-        return cls
-
-    if cls is None:
-        return wrap
-        
-    return wrap(cls)
 
 _DEFAULT_FACTORY_PLACEHOLDER = object()
 

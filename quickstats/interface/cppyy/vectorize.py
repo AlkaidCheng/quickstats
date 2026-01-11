@@ -4,8 +4,6 @@ import cppyy.ll
 import ctypes
 import numpy as np
 
-from quickstats.interface import cppyy as interface_cppyy
-
 ctype_maps = {
     np.dtype('bool'): ctypes.c_bool,
     np.dtype('byte'): ctypes.c_byte,

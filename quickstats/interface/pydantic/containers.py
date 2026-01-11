@@ -58,12 +58,12 @@ class PydanticManagedList(ManagedList[T_Item, T_Owner]):
         handler: Callable[[Any], core_schema.CoreSchema]
     ) -> core_schema.CoreSchema:
         """
-        Generates the validation schema.
+        Generates the validation and serialization schema.
         1. Validates input as a standard List[T]
         2. Converts the list into PydanticManagedList(iterable=list)
+        3. Serializes back to a standard list
         """
         # Attempt to extract the generic type arg (T_Item)
-        # source_type.__args__[0] corresponds to T_Item in List[T_Item]
         item_schema = None
         if hasattr(source_type, '__args__') and source_type.__args__:
             item_schema = handler(source_type.__args__[0])
@@ -71,7 +71,12 @@ class PydanticManagedList(ManagedList[T_Item, T_Owner]):
         return core_schema.no_info_after_validator_function(
             function=lambda x: cls(iterable=x),
             schema=core_schema.list_schema(items_schema=item_schema),
-        )
+            serialization=core_schema.plain_serializer_function_ser_schema(
+                function=lambda x: list(x),
+                info_arg=False,
+                return_schema=core_schema.list_schema(items_schema=item_schema)
+            ),
+        )        
 
 
 class PydanticManagedDict(ManagedDict[K, T_Item, T_Owner]):
@@ -135,5 +140,13 @@ class PydanticManagedDict(ManagedDict[K, T_Item, T_Owner]):
             schema=core_schema.dict_schema(
                 keys_schema=key_schema,
                 values_schema=val_schema
+            ),
+            serialization=core_schema.plain_serializer_function_ser_schema(
+                function=lambda x: dict(x),
+                info_arg=False,
+                return_schema=core_schema.dict_schema(
+                    keys_schema=key_schema, 
+                    values_schema=val_schema
+                )
             ),
         )

@@ -1,10 +1,9 @@
-from typing import Optional, Literal, Tuple, Any, Union
+from __future__ import annotations
+from typing import Optional, Literal, Tuple, Any, Union, TYPE_CHECKING
 
 import numpy as np
 from pydantic import (
-    BaseModel,
     Field,
-    ConfigDict,
     field_validator,
     field_serializer,
     ValidationInfo,
@@ -12,7 +11,8 @@ from pydantic import (
 )
 
 from quickstats.core.typing import Scalar
-from quickstats.workspace.settings import (
+from quickstats.core.datatypes import Owned
+from quickstats.workspace.schema import (
     DATA_SOURCE_COUNTING,
     DATA_SOURCE_ASCII,
     DATA_SOURCE_HISTOGRAM,
@@ -23,7 +23,9 @@ from quickstats.workspace.settings import (
 from quickstats.workspace.translation import get_object_name_type
 from .base_element import BaseElement
 
-# (python 3.10+) could use annotated with Field(discriminator='...')
+if TYPE_CHECKING:
+    from .category import Category
+    from .workspace import Workspace
 
 DESCRIPTIONS = {
     'type': 'Type of data source. Choice from "counting", "ascii", "histogram" or "root".',
@@ -34,7 +36,7 @@ DESCRIPTIONS = {
     'blind_range': 'Blind the data in the given range.',
     'counting': {
         'num_data': 'Number of data.'
-    },   
+    },
     'ascii': {
         'filename': 'Path to the input text file.',
         'has_weight': 'Whether the data is weighted.',
@@ -56,7 +58,8 @@ DESCRIPTIONS = {
     }
 }
 
-class BaseData(BaseElement):
+
+class BaseData(BaseElement, Owned['Category']):
 
     type: Literal[
     DATA_SOURCE_COUNTING, DATA_SOURCE_ASCII,
@@ -71,7 +74,7 @@ class BaseData(BaseElement):
     @property
     def combined_scale_factor(self) -> float:
         workspace = self.get_workspace()
-        if workspace.scale_lumi > 0:
+        if workspace and workspace.scale_lumi > 0:
             return workspace.scale_lumi * self.scale_data
         return self.scale_data
 
@@ -85,60 +88,46 @@ class BaseData(BaseElement):
 
     @property
     def default_hist_dataset_name(self) -> str:
-        return f"{self.default_dataset_name}hist"    
+        return f"{self.default_dataset_name}hist"
 
-    def get_category(self) -> "Category":
-        if self.parent is None:
-            raise RuntimeError('Data is not attached to a category.')
-        return self.parent
+    @property
+    def observable_name(self) -> str:
+        return get_object_name_type(self.observable)[0]
 
-    def get_workspace(self) -> "Workspace":
+    def get_category(self) -> Optional["Category"]:
+        return self.owner
+
+    def get_workspace(self) -> Optional["Workspace"]:
         category = self.get_category()
-        return category.get_workspace()
+        if category:
+            return category.get_workspace()
+        return None
+
 
 class CountingData(BaseData):
-    
+
     type: Literal[DATA_SOURCE_COUNTING] = Field(alias='Type', description=DESCRIPTIONS['type'])
     num_data: int = Field(alias='NumData', gt=0, description=DESCRIPTIONS['counting']['num_data'])
 
-    def compile(self) -> "Self":
-        if not self.attached:
-            observable_name, _ = get_object_name_type(self.observable)
-            raise RuntimeError(f'Counting data (observable = {observable_name}, '
-                               f'num_data = {num_data}) not attached to a category.')
-        return super().compile()
-                        
+
 class ASCIIData(BaseData):
-    
+
     type: Literal[DATA_SOURCE_ASCII] = Field(alias='Type', description=DESCRIPTIONS['type'])
     binning: int = Field(alias='Binning', description=DESCRIPTIONS['binning'])
     filename: str = Field(alias='FileName', description=DESCRIPTIONS['ascii']['filename'])
     has_weight: bool = Field(default=False, alias='HasWeight', description=DESCRIPTIONS['ascii']['has_weight'])
 
-    def compile(self) -> "Self":
-        if not self.attached:
-            observable_name, _ = get_object_name_type(self.observable)
-            raise RuntimeError(f'ASCII data (observable = {observable_name}, '
-                               f'filename = {self.filename}) not attached to a category.')
-        return super().compile()
 
 class HistogramData(BaseData):
-    
+
     type: Literal[DATA_SOURCE_HISTOGRAM] = Field(alias='Type', description=DESCRIPTIONS['type'])
     binning: int = Field(alias='Binning', description=DESCRIPTIONS['binning'])
     filename: str = Field(alias='FileName', description=DESCRIPTIONS['histogram']['filename'])
     histname: str = Field(alias='HistName', description=DESCRIPTIONS['histogram']['histname'])
 
-    def compile(self) -> "Self":
-        if not self.attached:
-            observable_name, _ = get_object_name_type(self.observable)
-            raise RuntimeError(f'Histogram data (observable = {observable_name}, '
-                               f'filename = {self.filename}, histname = {self.histname}) '
-                               f'not attached to a category.')
-        return super().compile()
 
 class NTupleData(BaseData):
-    
+
     type: Literal[DATA_SOURCE_NTUPLE] = Field(alias='Type', description=DESCRIPTIONS['type'])
     binning: int = Field(alias='Binning', description=DESCRIPTIONS['binning'])
     filename: str = Field(alias='FileName', description=DESCRIPTIONS['ntuple']['filename'])
@@ -147,22 +136,15 @@ class NTupleData(BaseData):
     weightname: Optional[str] = Field(default=None, alias='WeightName', description=DESCRIPTIONS['ntuple']['weightname'])
     selection: Optional[str] = Field(default=None, alias='Selection', description=DESCRIPTIONS['ntuple']['selection'])
 
-    def compile(self) -> "Self":
-        if not self.attached:
-            observable_name, _ = get_object_name_type(self.observable)
-            raise RuntimeError(f'NTuple data (observable = {observable_name}, '
-                               f'filename = {self.filename}, treename = {self.treename}, '
-                               f'varname = {self.varname}) not attached to a category.')
-        return super().compile()
 
 class ArrayData(BaseData):
-    
+
     type: Literal[DATA_SOURCE_ARRAY] = Field(alias='Type', description=DESCRIPTIONS['type'])
-    binning: int = Field(alias='Binning', description=DESCRIPTIONS['binning'])    
+    binning: int = Field(alias='Binning', description=DESCRIPTIONS['binning'])
     x: np.ndarray = Field(alias='X', description=DESCRIPTIONS['array']['x'])
     y: Optional[np.ndarray] = Field(
-        default=None, 
-        alias='Y', 
+        default=None,
+        alias='Y',
         description=DESCRIPTIONS['array']['y']
     )
 
@@ -171,25 +153,19 @@ class ArrayData(BaseData):
     def validate_data(cls, v: Any, info: ValidationInfo) -> Optional[np.ndarray]:
         if v is None:
             if info.field_name == 'x':
-                raise ValueError("x cannot be None")            
+                raise ValueError("x cannot be None")
             return None
         return np.asarray(v)
 
     @field_serializer('x', 'y')
     def serialize_array(
-        self, 
-        v: Optional[np.ndarray], 
+        self,
+        v: Optional[np.ndarray],
         _info: SerializationInfo
     ) -> Optional[list]:
         if v is None:
             return None
         return v.tolist()
-        
-    def compile(self) -> "Self":
-        if not self.attached:
-            observable_name, _ = get_object_name_type(self.observable)
-            raise RuntimeError(f'Array data (observable = {observable_name}) '
-                               f'not attached to a category.')
-        return super().compile()
+
 
 DataType = Union[CountingData, ASCIIData, HistogramData, NTupleData, ArrayData]

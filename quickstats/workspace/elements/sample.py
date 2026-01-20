@@ -1,10 +1,14 @@
-from typing import List, Union, Optional
+from __future__ import annotations
+from typing import List, Optional, Tuple, Union, TYPE_CHECKING, Set
 
-from pydantic import Field, computed_field, field_validator, ValidationInfo
+from pydantic import Field, field_validator, model_validator, ValidationInfo, PrivateAttr
 
 from quickstats.core.typing import Scalar
+from quickstats.core.datatypes import Owned
 from quickstats.utils.common_utils import remove_list_duplicates
-from quickstats.workspace.settings import (
+from quickstats.interface.pydantic.containers import PydanticManagedList
+from quickstats.interface.pydantic.helpers import resolve_model_import
+from quickstats.workspace.schema import (
     SELF_SYST_DOMAIN_KEYWORD,
     YIELD_PREFIX,
     PDF_PREFIX,
@@ -26,6 +30,10 @@ from .model import (
 )
 from .systematic import Systematic
 
+if TYPE_CHECKING:
+    from .category import Category
+    from .workspace import Workspace
+
 DESCRIPTIONS = {
     'name': 'Name of the sample / physics process.',
     'model': 'Pdf (or histogram) definition that models the sample shape. If the input is a string, it is recognized as a json/yaml file from which the model definition is imported. Optional in case of counting experiment.',
@@ -40,22 +48,42 @@ DESCRIPTIONS = {
     'correction': 'Constant factor multiplied to the sample yield. Interpreted as the sample correction term.',
     'multiply_lumi': 'Whether to multiply the luminosity to the sample yield. Its default value depends on whether the "Lumi" attribute is provided for current category. If provided, then "True" is default. Otherwise, "False" is default.',
     'norm_factors': 'List of normalization factors which are multiplied to the sampled yield. A normalization factor can define a new object in the workspace or reference an already defined object.',
-    'shape_factors': 'List of shape factors. A shape factor is a variable or function that will not be automatically multiplied to the yield. Instead the user needs to define in the config where to put it.'
+    'shape_factors': 'List of shape factors. A shape factor is a variable or function that will not be automatically multiplied to the yield. Instead the user needs to define in the config where to put it.',
+    'import_items': 'List of json/yaml file names from which additional sample definitions are defined / appended. This usually applies to "systematics".'
 }
 
-modeltypes = Union[CountingModel, UserDefinedModel, HistogramModel, ExternalModel]
+ModelTypes = Union[CountingModel, UserDefinedModel, HistogramModel, ExternalModel]
 
-class Sample(BaseElement):
-    
+
+class Sample(BaseElement, Owned['Category']):
+
     name: str = Field(alias='Name', description=DESCRIPTIONS['name'])
-    model: modeltypes = Field(alias='Model', description=DESCRIPTIONS['model'], discriminator='type')
-    import_syst: List[str] = Field(default_factory=lambda: [SELF_SYST_DOMAIN_KEYWORD], alias='ImportSyst',
-                                   description=DESCRIPTIONS['import_syst'])
+    model: ModelTypes = Field(alias='Model', description=DESCRIPTIONS['model'], discriminator='type')
+    
+    import_syst: List[str] = Field(
+        default_factory=lambda: [SELF_SYST_DOMAIN_KEYWORD],
+        alias='ImportSyst',
+        description=DESCRIPTIONS['import_syst']
+    )
+    
     multiply_lumi: Optional[bool] = Field(default=None, alias='MultiplyLumi', description=DESCRIPTIONS['multiply_lumi'])
     shared_pdf: Optional[str] = Field(default=None, alias='SharedPdf', description=DESCRIPTIONS['shared_pdf'])
-    norm_factors: List[NormFactor] = Field(default_factory=list, alias='NormFactors', description=DESCRIPTIONS['norm_factors'])
-    shape_factors: List[ShapeFactor] = Field(default_factory=list, alias='ShapeFactors', description=DESCRIPTIONS['shape_factors'])
-    systematics : List[Systematic] = Field(default_factory=list, alias='Systematics', description=DESCRIPTIONS['systematics'])
+    
+    norm_factors: PydanticManagedList[NormFactor, 'Sample'] = Field(
+        default_factory=list, alias='NormFactors', description=DESCRIPTIONS['norm_factors'],
+        frozen=True
+    )
+    
+    shape_factors: PydanticManagedList[ShapeFactor, 'Sample'] = Field(
+        default_factory=list, alias='ShapeFactors', description=DESCRIPTIONS['shape_factors'],
+        frozen=True
+    )
+    
+    systematics: PydanticManagedList[Systematic, 'Sample'] = Field(
+        default_factory=list, alias='Systematics', description=DESCRIPTIONS['systematics'],
+        frozen=True
+    )
+    
     norm: Optional[Scalar] = Field(default=None, alias='Norm', description=DESCRIPTIONS['norm'])
     xsection: Optional[Scalar] = Field(default=None, alias='XSection', description=DESCRIPTIONS['xsection'])
     selection_eff: Optional[Scalar] = Field(default=None, alias='SelectionEff', description=DESCRIPTIONS['selection_eff'])
@@ -63,13 +91,74 @@ class Sample(BaseElement):
     acceptance: Optional[Scalar] = Field(default=None, alias='Acceptance', description=DESCRIPTIONS['acceptance'])
     correction: Optional[Scalar] = Field(default=None, alias='Correction', description=DESCRIPTIONS['correction'])
 
-    _attached : bool = False
-    _has_category_lumi : bool = False
+    import_items: List[str] = Field(default_factory=list, alias='ImportItems',
+                                    description=DESCRIPTIONS['import_items'])
+
+    _has_category_lumi: PrivateAttr[bool] = False
+    
+    # Smart cache for duplicate checking: { (domain, name, process, whereto) }
+    _syst_cache: Set[Tuple[str, str, Optional[str], str]] = PrivateAttr(default_factory=set)
+
+    @model_validator(mode='before')
+    @classmethod
+    def validate_sample_imports(cls, data: Any) -> Any:
+        return resolve_model_import(data, ['import_items', 'ImportItems'])
+
+    @field_validator('norm_factors', 'shape_factors', mode='before')
+    @classmethod
+    def validate_sample_factors(cls, v: Union[List, None], info: ValidationInfo) -> List:
+        if isinstance(v, list):
+            validated = []
+            for v_i in v:
+                if isinstance(v_i, str):
+                    validated.append({'name': v_i, 'correlate': False})
+                else:
+                    validated.append(v_i)
+            return validated
+        return v or []
+
+    def reset_settings(self) -> None:
+        """
+        Recursively reset settings for this sample and its children.
+        """
+        self._has_category_lumi = False
+        
+        for systematic in self.systematics:
+            systematic.reset_settings()        
+
+    def _on_add_systematics(self, systematic: Systematic) -> None:
+        """Callback to sync systematic state when added to the sample."""
+        # 1. Set raw domain (Sample uses its own name)
+        systematic.set_raw_domain(self.name)
+        
+        # 2. Check for duplicates using smart cache
+        cache_key = (systematic.domain, systematic.name, systematic.process, systematic.whereto)
+        
+        if cache_key in self._syst_cache:
+            raise RuntimeError(
+                f'Duplicated systematic in sample "{self.name}":\n'
+                f'  Name: {systematic.name}\n'
+                f'  Domain: {systematic.domain}\n'
+                f'  Process: {systematic.process}\n'
+                f'  WhereTo: {systematic.whereto}'
+            )
+        self._syst_cache.add(cache_key)
+
+        # 3. Sync Workspace settings (if attached)
+        workspace = self.get_workspace()
+        if workspace:
+            workspace.sync(systematic)
+
+    def _on_remove_systematics(self, systematic: Systematic) -> None:
+        """Callback to clean up cache when systematic is removed."""
+        cache_key = (systematic.domain, systematic.name, systematic.process, systematic.whereto)
+        self._syst_cache.discard(cache_key)
+        systematic.reset_settings()
 
     @property
     def has_category_lumi(self) -> bool:
         return self._has_category_lumi
-    
+
     @property
     def tag_name(self) -> str:
         return self.shared_pdf or self.name
@@ -87,14 +176,13 @@ class Sample(BaseElement):
         domains = [domain for domain in self.import_syst]
         if SELF_SYST_DOMAIN_KEYWORD in domains:
             domains = []
-        # all the systematics under the process should be included in any case  
+        # all the systematics under the process should be included in any case
         if self.name not in domains:
             domains.append(self.name)
-        domains = remove_list_duplicates(domains)
-        return domains
+        return remove_list_duplicates(domains)
 
     @property
-    def resolved_norm_factors(self):
+    def resolved_norm_factors(self) -> List[str]:
         norm_factors = []
         if self.has_category_lumi and self.multiply_lumi:
             norm_factors.append(LUMI_NAME)
@@ -109,57 +197,23 @@ class Sample(BaseElement):
         if self.acceptance is not None:
             norm_factors.append(f"{ACCEPTANCE_PREFIX}_{self.name}[{self.acceptance}]")
         if self.correction is not None:
-            norm_factors.append(f"{CORRECTION_PREFIX}_{self.name}[{self.correction}]")            
+            norm_factors.append(f"{CORRECTION_PREFIX}_{self.name}[{self.correction}]")
+        
         norm_factors.extend([factor.name for factor in self.norm_factors])
         return norm_factors
 
     @property
-    def resolved_shape_factors(self):
-        shape_factors = []    
-        shape_factors.extend([factor.name for factor in self.shape_factors])
-        return shape_factors
+    def resolved_shape_factors(self) -> List[str]:
+        return [factor.name for factor in self.shape_factors]
 
-    @field_validator('norm_factors', 'shape_factors', mode='before')
-    @classmethod
-    def validate_sample_factors(cls, v, info: ValidationInfo) -> List:
-        if isinstance(v, list):
-            validated = []
-            for v_i in v:
-                if isinstance(v_i, str):
-                    validated.append({'name': v_i, 'correlate': False})
-                else:
-                    validated.append(v_i)
-            return validated
-        return v
+    def get_category(self) -> Optional["Category"]:
+        return self.owner
 
-    def update(self):
-        self._inc_count('sample_update')
-        super().update()
-        for systematic in self.systematics:
-            systematic._raw_domain = self.name
-            systematic._parent = self
-        for factor in self.norm_factors:
-            factor._parent = self
-        for factor in self.shape_factors:
-            factor._parent = self
-        self.model._parent = self
-
-    def compile(self) -> 'Self':
-        if not self.attached:
-            raise RuntimeError(f'Sample "{self.name}" is not attached to a category.')
-        for systematic in self.systematics:
-            self._compile_field(systematic)
-        for factor in self.norm_factors:
-            self._compile_field(factor)
-        for factor in self.shape_factors:
-            self._compile_field(factor)    
-        self._compile_field(self.model)
-        return super().compile()
-
-    def get_category(self) -> "Category":
-        if self.parent is None:
-            raise RuntimeError('Sample is not attached to a category.')
-        return self.parent
+    def get_workspace(self) -> Optional["Workspace"]:
+        category = self.get_category()
+        if category:
+            return category.get_workspace()
+        return None
 
     def get_norm_factor_expr(self, norm_names: List[str]) -> str:
         return f'prod::{self.norm_name}({",".join(norm_names)})'

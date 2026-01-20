@@ -218,6 +218,17 @@ ROOT_MACROS = \
     //using std::chrono::duration;
     //using std::chrono::milliseconds;
 
+    namespace {
+        inline bool starts_with(std::string_view str, std::string_view prefix) {
+    #if __cplusplus >= 202002L
+            return str.starts_with(prefix);
+    #else
+            return str.size() >= prefix.size() && 
+                   str.compare(0, prefix.size(), prefix) == 0;
+    #endif
+        }
+    }
+
     namespace RFUtils{
         struct DatasetStruct {
           std::vector<double> observable_values;
@@ -596,7 +607,7 @@ ROOT_MACROS = \
             for (const auto* arg : *args) {
                 std::string_view name = arg->GetName();
                 for (const auto& prefix : prefixes) {
-                    if (name.starts_with(prefix)) {
+                    if (starts_with(name, prefix)) {
                         result.add(*arg);
                         break;
                     }

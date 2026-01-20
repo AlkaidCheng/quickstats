@@ -1139,7 +1139,7 @@ class XMLWSModifier(XMLWSBase):
         
     def implement_flexible_interp_var(self, ws:ROOT.RooWorkspace, expr:str):
         # parse attributes
-        expr = re.sub('\s+', '', expr)
+        expr = re.sub(r'\s+', '', expr)
         program = re.compile(r"FlexibleInterpVar::(?P<name>[\w]+)\((?P<NPName>[\w,]+),"
                              r"(?P<nominal>[\w,]+),(?P<errHi>[\w,]+),(?P<errLo>[\w,]+),"
                              r"(?P<interpolation>[\w,]+)\)")
@@ -1173,7 +1173,7 @@ class XMLWSModifier(XMLWSBase):
             raise RuntimeError("ResponseFunction class undefined: may be you need to load the corresponding macro...")
         
         # parse attributes
-        expr = re.sub('\s+', '', expr)
+        expr = re.sub(r'\s+', '', expr)
         program = re.compile(r"ResponseFunction::(?P<name>[\w]+)\((?P<NPName>[\w,]+),"
                              r"(?P<nominal>[\w,]+),(?P<errLo>[\w,]+),(?P<errHi>[\w,]+),"
                              r"(?P<interpolation>[\w,]+)\)")
@@ -1208,7 +1208,7 @@ class XMLWSModifier(XMLWSBase):
     
     def implement_multi_var_gaussian(self, ws:ROOT.RooWorkspace, expr:str):
         # parse attributes
-        expr = re.sub('\s+', '', expr)
+        expr = re.sub(r'\s+', '', expr)
         program = re.compile(r"RooMultiVarGaussian::(?P<name>[\w]+)\({(?P<obsList>[\w,]+)}:"
                              r"{(?P<meanList>[\w,]+)}:{(?P<uncertList>[\w,]+)}:"
                              r"{(?P<correlationList>[\w,]+)}\)")

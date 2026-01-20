@@ -14,10 +14,12 @@ from .settings import (GEN_ASIMOV_ACTION, FLOAT_ASIMOV_ACTION, RAW_ASIMOV_ACTION
 
 class AsimovHandler(AnalysisBase):
 
-    def __init__(self, ws:ROOT.RooWorkspace, data_name:str,
-                 range_name:Optional[str]=None,
-                 minimizer_config:Optional[Dict]=None,
-                 verbosity:Optional[Union[int, str]]="INFO"):
+    def __init__(
+        self, ws:ROOT.RooWorkspace, data_name:str,
+        range_name:Optional[str]=None,
+        minimizer_config:Optional[Dict]=None,
+        verbosity:Optional[Union[int, str]]="INFO"
+    ):
         super().__init__(ws, poi_name=[], data_name=data_name,
                          config=minimizer_config, verbosity="WARNING")
         self.title_indent_str = "\t"

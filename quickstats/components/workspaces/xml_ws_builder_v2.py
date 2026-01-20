@@ -1101,7 +1101,7 @@ class XMLWSBuilder(XMLWSBase):
                                                         required=not is_counting, default="")
         syst_domains = self._translate_node_attrib(node, "ImportSyst", sample.process,
                                                    required=False, default=SELF_SYST_DOMAIN_KEYWORD)
-        syst_domains = re.sub('\s+', '', syst_domains)
+        syst_domains = re.sub(r'\s+', '', syst_domains)
         if not syst_domains:
             syst_domains = [SELF_SYST_DOMAIN_KEYWORD]
         else:

@@ -227,6 +227,7 @@ class Systematic(AbstractObject):
         err_type = ErrorType.parse(err_type)
         err_val = self.errorhi if err_type == ErrorType.Upper else self.errorlo
         uncert_prefix = f"{err_type.prefix}{self.tag_name}"
+        
         if self.use_piecewise_interp:
             interp_code = self.constr_type.piecewise_interp_code
             if interp_code not in [0, 1, 5]:

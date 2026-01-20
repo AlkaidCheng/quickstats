@@ -30,6 +30,12 @@ class RooArgSet:
     
     def get_boundary_parameters(argset:"ROOT.RooArgSet"):
         return cppyy.gbl.RFUtils.GetBoundaryParameters(argset)
+
+    def rename_with_suffix(argset:"ROOT.RooArgSet", suffix:str) -> None:
+        cppyy.gbl.RFUtils.RenameWithSuffix(argset, suffix)
+
+    def select_by_prefixes(argset:"ROOT.RooArgSet", prefixes:List[str]):
+        return cppyy.gbl.RFUtils.SelectByPrefixes(argset, prefixes)
     
     def select_by_class(argset:"ROOT.RooArgSet", classname:str):
         return cppyy.gbl.RFUtils.SelectByClass(argset, classname)

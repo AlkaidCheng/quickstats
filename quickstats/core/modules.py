@@ -190,7 +190,7 @@ def module_exists(name: ModuleName) -> bool:
         return is_kerberos_installed()
     return importlib.util.find_spec(name) is not None
 
-def get_module_version(name: ModuleName) -> Version:
+def get_module_version(name: ModuleName) -> Optional[Version]:
     """Get the version of an installed module.
     
     Parameters
@@ -200,15 +200,13 @@ def get_module_version(name: ModuleName) -> Version:
         
     Returns
     -------
-    Version
-        Version of the module
+    Version | None
+        Version of the module, or None if the version cannot be determined
         
     Raises
     ------
     ModuleNotFoundError
         If the module is not installed
-    ModuleVersionError
-        If the module version cannot be determined
     """
     if name == 'python':
         return Version(sys.version.split()[0])
@@ -221,9 +219,7 @@ def get_module_version(name: ModuleName) -> Version:
     module = cached_import(name)
     
     if not hasattr(module, '__version__'):
-        raise ModuleVersionError(
-            f'Cannot determine version for module: {name}'
-        )
+        return None
     
     return Version(module.__version__)
 
@@ -293,6 +289,9 @@ def require_module_version(
     require_module(name, checker)
     
     module_version = get_module_version(name)
+    if module_version is None:
+        return False
+        
     min_version = Version(version) if not isinstance(version, Version) else version
     
     if module_version < min_version:

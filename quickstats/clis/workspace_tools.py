@@ -43,6 +43,7 @@ def inspect_ws(input_file, ws_name=None, data_name=None, mc_name=None, output_fi
 @cli.command(name='build_xml_ws')
 @click.option('-i', '--filename', 'source', required=True, 
               help='Input xml file.')
+@click.option('-o', '--saveas', 'saveas', default=None, help='Name of the output root file (version 3 only, overrides xml definition).')
 @click.option('--data_storage_type', default="vector", show_default=True, 
               type=click.Choice(['vector', 'tree', 'composite']),
               help='Set RooAbsData StorageType. Available choices: "vector", "tree", "composite".')
@@ -87,25 +88,57 @@ def inspect_ws(input_file, ws_name=None, data_name=None, mc_name=None, output_fi
 @click.option('-v', '--verbosity', default='INFO', show_default=True,
               type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
               help='Verbosity level.')
-@click.option('--version', type=int,  default=2, show_default=True,
+@click.option('--version', type=int,  default=3, show_default=True,
               help='Version of XMLWSBuilder to use (Choose between 1 and 2).')
 def build_xml_ws(**kwargs):
     """
     Build workspace from XML config files
     """
     version = kwargs.pop("version")
-    _kwargs = {}
-    for arg_name in ["source", "use_binned", "data_storage_type",
-                     "basedir", "verbosity", "apply_fix",
-                     "use_piecewise_interp"]:
-        _kwargs[arg_name] = kwargs.pop(arg_name)
-    _kwargs['minimizer_config'] = kwargs
-    if version == 1:
-        from quickstats.components.workspaces import XMLWSBuilderV1 as XMLWSBuilder
-    else:        
-        from quickstats.components.workspaces import XMLWSBuilder
-    builder = XMLWSBuilder(**_kwargs)
-    builder.generate_workspace()
+    saveas = kwargs.pop("saveas")
+    
+    source = kwargs.pop("source")
+    use_binned = kwargs.pop("use_binned")
+    data_storage_type = kwargs.pop("data_storage_type")
+    basedir = kwargs.pop("basedir")
+    verbosity = kwargs.pop("verbosity")
+    apply_fix = kwargs.pop("apply_fix")
+    use_piecewise_interp = kwargs.pop("use_piecewise_interp")
+
+    minimizer_config = kwargs
+
+    if version == 3:
+        from quickstats.workspace import WSBuilder
+
+        builder = WSBuilder(basedir=basedir, minimizer_config=minimizer_config, verbosity=verbosity)
+        builder.read_xml(source)
+
+        builder.config.generate_binned_data = use_binned
+        builder.config.syst_convention = 'DIRECT' if apply_fix else 'ADAPTIVE'
+        builder.config.data_storage_type = data_storage_type
+        builder.config.use_piecewise_interp = use_piecewise_interp
+
+        builder.build(saveas=saveas)
+        
+    else:
+        _kwargs = {
+            "source": source,
+            "use_binned": use_binned,
+            "data_storage_type": data_storage_type,
+            "basedir": basedir,
+            "verbosity": verbosity,
+            "apply_fix": apply_fix,
+            "use_piecewise_interp": use_piecewise_interp,
+            "minimizer_config": minimizer_config
+        }
+        
+        if version == 1:
+            from quickstats.components.workspaces import XMLWSBuilderV1 as XMLWSBuilder
+        else:        
+            from quickstats.components.workspaces import XMLWSBuilder
+            
+        builder = XMLWSBuilder(**_kwargs)
+        builder.generate_workspace()
     
 @cli.command(name='modify_ws')
 @click.option('-i', '--filename', 'source', required=True, 

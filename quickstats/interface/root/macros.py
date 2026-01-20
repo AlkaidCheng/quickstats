@@ -574,12 +574,35 @@ ROOT_MACROS = \
                     result.add(*arg);
             return result;
         }
+
+        void RenameWithSuffix(RooArgSet* args, const char* suffix){
+            for (auto *arg: *args){
+                std::string newName = std::string(arg->GetName()) + "_" + suffix;
+                arg->SetName(newName.c_str());
+            }
+        }
         
         RooArgSet SelectByClass(RooArgSet* args, const char* classname){
             RooArgSet result;
             for (auto const *arg: *args)
                 if (arg->InheritsFrom(classname))
                     result.add(*arg);
+            return result;
+        }
+
+        RooArgSet SelectByPrefixes(const RooArgSet* args, const std::vector<std::string>& prefixes) {
+            RooArgSet result;
+            
+            for (const auto* arg : *args) {
+                std::string_view name = arg->GetName();
+                for (const auto& prefix : prefixes) {
+                    if (name.starts_with(prefix)) {
+                        result.add(*arg);
+                        break;
+                    }
+                }
+            }
+            
             return result;
         }
         

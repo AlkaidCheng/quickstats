@@ -725,8 +725,8 @@ class AbstractPlot(AbstractObject):
     def add_vline(
         self,
         x: float,
-        ymin:float=0,
-        ymax:float=1,
+        ymin:float=0.,
+        ymax:float=1.,
         label: Optional[str] = None,
         name: Optional[str] = None,
         axis_index: int = 0,
@@ -738,8 +738,8 @@ class AbstractPlot(AbstractObject):
     def add_hline(
         self,
         y: float,
-        xmin:float=0,
-        xmax:float=1,
+        xmin:float=0.,
+        xmax:float=1.,
         label: Optional[str] = None,
         name: Optional[str] = None,
         axis_index: int = 0,

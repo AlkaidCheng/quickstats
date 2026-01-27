@@ -144,6 +144,8 @@ class RealVariable(Variable):
         **kwargs
     ):
         self._value = NOTSET
+        # RooRealVar behavior
+        self._is_constant = range is None
         super().__init__(
             name=name,
             value=value,
@@ -293,6 +295,10 @@ class RealVariable(Variable):
         return PlainStr(f"{left_bracket}{min_value}, {max_value}{right_bracket}")
 
     @property
+    def is_constant(self) -> bool:
+        return self._is_constant
+
+    @property
     def errors(self) -> Optional[np.ndarray]:
         """The lower and upper errors of the variable."""
         if self._errors is None:
@@ -397,6 +403,9 @@ class RealVariable(Variable):
     def named_ranges(self, value: Any) -> None:
         value = value or {}
         self._named_ranges = NamedRanges.create(value)
+
+    def set_constant(self, value: bool = True):
+        self._is_constant = bool(value)
 
     def reset_range(self) -> None:
         """
@@ -564,6 +573,10 @@ class RealVariableSet(ArgumentSet):
     def data(self) -> Dict[str, Optional[Tuple[float, float]]]:
         return {name: component.data for name, component in self._components.items()}
 
+    def set_constant(self, value: bool = True) -> None:
+        for component in self._components.values():
+            component.set_constant(value)
+
     def append(
         self,
         value: Union[
@@ -631,5 +644,3 @@ class RealVariableSet(ArgumentSet):
             if parameter.name in other:
                 other_parameter = other[parameter.name]
                 parameter.set_data(**other_parameter.data)
-
-#class RandomVariables

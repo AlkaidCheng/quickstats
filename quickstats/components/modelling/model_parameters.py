@@ -67,8 +67,11 @@ class ModelParameters(RealVariableSet, metaclass=ModelParametersRegistryMeta):
         """
         if self.DEFAULT_PARAM_DATA is None:
             return RealVariableSet()
-        components = [RealVariable(name=name, **kwargs) for name, kwargs in self.DEFAULT_PARAM_DATA.items()]
-        return RealVariableSet(components=components)
+        parameters = RealVariableSet(
+            components=[RealVariable(name=name, **kwargs) for name, kwargs in self.DEFAULT_PARAM_DATA.items()]
+        )
+        parameters.set_constant(False)
+        return parameters
 
     def set_parameters(
         self,
@@ -147,12 +150,11 @@ class ModelParameters(RealVariableSet, metaclass=ModelParametersRegistryMeta):
         pass
 
     def get_model_args(self, tags: Optional[List[str]] = None) -> List[RealVariable]:
-        from quickstats.interface.root import RooRealVar
         if tags is None:
             components = self.components.values()
         else:
             components = self.select(tags=tags, to_list=True)
-        return [RooRealVar(component).to_root() for component in components]
+        return [component.to_root() for component in components]
 
 def extract_histogram_features(hist: Histogram1D) -> Dict[str, float]:
     """
@@ -239,19 +241,19 @@ class DSCBParameters(ModelParameters):
     def prefit(self, data_source: DataSource) -> None:
         hist = data_source.as_histogram()
         features = extract_histogram_features(hist)
-        
+        delta = 1e-5
         self['muCBNom'].set_data(
             value=features['pos_max'],
             range=(features['FWHM_low'], features['FWHM_high'])
         )
         self['sigmaCBNom'].set_data(
             value=features['sigma_effective'],
-            range=(0., 5 * features['sigma_effective'])
+            range=(delta, 5 * features['sigma_effective'])
         )
-        self['alphaCBLo'].set_data(value=1, range=(0., 5.))
-        self['nCBLo'].set_data(value=10., range=(0., 200.))
-        self['alphaCBHi'].set_data(value=1, range=(0., 5.))
-        self['nCBHi'].set_data(value=10., range=(0., 200.))
+        self['alphaCBLo'].set_data(value=1, range=(delta, 5.))
+        self['nCBLo'].set_data(value=10., range=(delta, 200.))
+        self['alphaCBHi'].set_data(value=1, range=(delta, 5.))
+        self['nCBHi'].set_data(value=10., range=(delta, 200.))
 
 class CrystalBallParameters(ModelParameters):
     
@@ -285,23 +287,23 @@ class CrystalBallParameters(ModelParameters):
     def prefit(self, data_source: DataSource) -> None:
         hist = data_source.as_histogram()
         features = extract_histogram_features(hist)
-
+        delta = 1e-5
         self['muNom'].set_data(
             value=features['pos_max'],
             range=(features['FWHM_low'], features['FWHM_high'])
         )
         self['sigmaL'].set_data(
             value=features['sigma_effective'],
-            range=(0., 5 * features['sigma_effective'])
+            range=(delta, 5 * features['sigma_effective'])
         )
         self['sigmaR'].set_data(
             value=features['sigma_effective'],
-            range=(0., 5 * features['sigma_effective'])
+            range=(delta, 5 * features['sigma_effective'])
         )
-        self['alphaL'].set_data(value=1, range=(0., 5.))
-        self['nL'].set_data(value=10., range=(0., 200.))
-        self['alphaR'].set_data(value=1, range=(0., 5.))
-        self['nR'].set_data(value=10., range=(0., 200.))
+        self['alphaL'].set_data(value=1, range=(delta, 5.))
+        self['nL'].set_data(value=10., range=(delta, 200.))
+        self['alphaR'].set_data(value=1, range=(delta, 5.))
+        self['nR'].set_data(value=10., range=(delta, 200.))
 
 class BukinParameters(ModelParameters):
 

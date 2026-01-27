@@ -19,10 +19,3 @@ __all__ = [
     'Systematic',
     'SystematicDomain'
 ]
-AsimovAction.PARENT_CLS = Workspace
-Category.PARENT_CLS = Workspace
-Sample.PARENT_CLS = Category
-BaseData.PARENT_CLS = Category
-SampleFactor.PARENT_CLS = Sample
-BaseModel.PARENT_CLS = Sample
-Systematic.PARENT_CLS = (Category, Sample)

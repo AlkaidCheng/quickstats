@@ -10,7 +10,15 @@ import numpy as np
 from quickstats import semistaticmethod, timer, cached_import
 from quickstats.core import mappings as mp
 from quickstats.core.typing import ArrayType
-from quickstats.concepts import Binning, RealVariable, RealVariableSet, Range, NamedRanges
+from quickstats.concepts import (
+    Binning,
+    RealVariable,
+    RealVariableSet,
+    Range,
+    NamedRanges,
+    AnalyticModel,
+    ExtendedModel
+)
 from quickstats.components import ROOTObject
 from quickstats.components.modelling import PdfFitTool
 from quickstats.interface.root import RooDataSet, RooRealVar
@@ -20,7 +28,10 @@ from quickstats.utils.common_utils import (
     in_notebook,
     dict_of_list_to_list_of_dict
 )
-from quickstats.utils.roofit_utils import dataset_to_histogram, pdf_to_histogram
+from quickstats.utils.roofit_utils import (
+    dataset_to_histogram, 
+    pdf_to_histogram
+)
 from .data_source import DataSource
 from .model_parameters import (
     ParametersType,
@@ -208,26 +219,32 @@ class DataModelling(ROOTObject):
     @property
     def plot_options(self) -> Dict[str, Any]:
         return self._plot_options
+
+    @property
+    def model(self) -> Union[AnalyticModel, ExtendedModel]:
+        return self._model
         
     @property
     def functional_form(self) -> str:
         return self._functional_form
     
     @property
-    def model_class(self) -> Callable:
-        return self._model_class
+    def pdf_type(self) -> str:
+        return self._model.pdf_type
 
     @property
     def observable(self) -> RealVariable:
-        return self._observable
+        return self._model.observable
     
     @property
     def parameters(self) -> RealVariableSet:
-        return self._parameters
+        return self._model.parameters
 
     @property
     def norm(self) -> Optional[RealVariable]:
-        return self._norm
+        if isinstance(self._model, ExtendedModel):
+            return self._model.normalization
+        return None
 
     @property
     def fit_range(self) -> NamedRanges:
@@ -237,7 +254,7 @@ class DataModelling(ROOTObject):
     def ranged_fit(self) -> bool:
         subranges = self.observable.named_ranges.to_list()
         return (len(subranges) > 1) or (len(subranges) == 0 and
-                ((subranges[0][0] != self.observable.range.min) or
+                 ((subranges[0][0] != self.observable.range.min) or
                  (subranges[0][1] != self.observable.range.max)))
 
     def __init__(
@@ -290,15 +307,29 @@ class DataModelling(ROOTObject):
         functional_form: Union[str, Callable],
         parameters: Optional[ParametersType] = None
     ) -> None:
-        self._model_class = self.get_model_class(functional_form)
+        
         if not isinstance(functional_form, str):
             functional_form = type(functional_form).__name__
+            
+        pdf_name = self._PDF_MAP_.get(functional_form, functional_form)
+        
+        if pdf_name in self._EXTERNAL_PDF_:
+            self.load_extension(pdf_name)
+
+        param_set = get_model_parameters(parameters or functional_form)
         self._functional_form = functional_form
-        self._parameters = get_model_parameters(parameters or functional_form)
+
         if self.extended:
-            self._norm = RealVariable(name=self.norm_name, value=1)
+            self._model = ExtendedModel(
+                formula=pdf_name,
+                parameters=param_set,
+                normalization=RealVariable(name=self.norm_name, value=1.0)
+            )
         else:
-            self._norm = None
+            self._model = AnalyticModel(
+                formula=pdf_name,
+                parameters=param_set
+            )
 
     def configure_observable(
         self,
@@ -310,20 +341,19 @@ class DataModelling(ROOTObject):
         if fit_range is None:
             fit_range = (-np.infty, np.infty)
         if not isinstance(fit_range, dict):
-            fit_range = {
-                'fitRange': fit_range
-            }
+            fit_range = {'fitRange': fit_range}
         if bin_range is None:
             if len(fit_range) > 1:
                 raise ValueError('`bin_range` must be given if multiple fit ranges are defined')
             bin_range = next(iter(fit_range.values()))
+            
         observable = RealVariable(
             name=name,
             range=bin_range,
             named_ranges=fit_range,
             nbins=nbins
         )
-        self._observable = observable
+        self._model.observable = observable
         
     @semistaticmethod
     def get_model_class(self, source:Union[str, Callable]):
@@ -349,27 +379,26 @@ class DataModelling(ROOTObject):
         
         raise ValueError(f'Failed to load model pdf: "{source}"')
 
-    def create_model_pdf(self, extended: bool = False) -> "ROOT.RooAbsPdf":
-        return self._create_model_pdf(extended=extended)[0]
+    def create_model_pdf(
+        self,
+        return_components: bool = False
+    ) -> Union["ROOT.RooAbsPdf", Dict[str, Any]]:
+        """
+        Create the ROOT PDF object.
 
-    def _create_model_pdf(self, extended: bool = False) -> Tuple["ROOT.RooAbsPdf", "ROOT.RooArgSet"]:
-        model_name = f"model_{self.model_class.Class_Name()}"
-        observable = RooRealVar(self.observable).to_root()
-        ROOT = cached_import("ROOT")
-        model_args = self.parameters.get_model_args()
-        base_pdf = self.model_class(model_name, model_name, observable, *model_args)
-        if not extended:
-            return base_pdf, observable, *model_args
-        norm_var = RooRealVar(self.norm).to_root()
-        ROOT.SetOwnership(norm_var, False)
-        ROOT.SetOwnership(base_pdf, False)
-        sum_pdf = ROOT.RooAddPdf(
-            f'{model_name}_extended',
-            f'{model_name}_extended',
-            ROOT.RooArgList(base_pdf),
-            ROOT.RooArgList(norm_var)
+        Parameters
+        ----------
+        return_components : bool, default=False
+            If True, returns a dictionary containing the PDF and all component 
+            ROOT objects (observable, parameters, etc).
+        """
+        
+        obs_root = self.observable.to_root()
+
+        return self._model.to_root(
+            observable=obs_root,
+            return_components=return_components
         )
-        return sum_pdf, observable, *model_args, norm_var
 
     def create_data_source(
         self,
@@ -417,7 +446,14 @@ class DataModelling(ROOTObject):
                 self.parameters.reset()
             if do_prefit:
                 self.parameters.prefit(data_source)
-            model_pdf = self.create_model_pdf(extended=self.extended)
+
+            if self.model.num_floating == 0:
+                self.stdout.warning(
+                    'Model has no floating parameters. Fit will fail. Make sure to initialize'
+                    'model parameters with range or do parameters.set_constant(False).'
+                )
+            model_pdf = self.create_model_pdf()
+            
             fit_tool = PdfFitTool(model_pdf, dataset, verbosity=self.stdout.verbosity)
             fit_kwargs = {}
             for key in get_argnames(fit_tool.mle_fit):
@@ -429,6 +465,7 @@ class DataModelling(ROOTObject):
             fit_kwargs['use_asym_error'] = self.fit_options.get('use_asym_error', True)
             fit_kwargs['data_error'] = data_error
             fit_result = fit_tool.mle_fit(**fit_kwargs)
+            
         if fit_result is not None:
             self.parameters.copy_data(fit_result.parameters)
         self.result = fit_result
@@ -458,7 +495,7 @@ class DataModelling(ROOTObject):
         return summary
 
     def create_observable(self):
-        return RooRealVar(self.observable).to_root()
+        return self.observable.to_root()
 
     def create_observables(self):
         ROOT = cached_import("ROOT")

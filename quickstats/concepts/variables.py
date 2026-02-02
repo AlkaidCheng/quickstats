@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any, Optional, Callable, List, Dict, Container, Union, Tuple
 from numbers import Real
 import math
+import re
 
 import numpy as np
 
@@ -130,6 +131,8 @@ class RealVariable(Variable, ROOTObjectMixin):
         A set of named ranges for the variable.
     """
 
+    _FACTORY_PATTERN = re.compile(r"^\s*([a-zA-Z0-9_]+)\s*\[(.*)\]\s*$")
+
     def __init__(
         self,
         name: Optional[str] = None,
@@ -160,6 +163,60 @@ class RealVariable(Variable, ROOTObjectMixin):
         self.errors = errors
         self.nbins = nbins
         self.named_ranges = named_ranges
+        self._snapshots: Dict[str, Dict[str, Any]] = {}
+
+    @classmethod
+    def from_expression(cls, expression: str) -> RealVariable:
+        """
+        Create a RealVariable from a RooFit-style factory expression.
+
+        Formats:
+        - "Name[Value]": Constant variable with fixed value.
+        - "Name[Min, Max]": Floating variable with range (Min, Max).
+        - "Name[Value, Min, Max]": Floating variable with initial Value and range (Min, Max).
+
+        Parameters
+        ----------
+        expression : str
+            The factory string expression.
+
+        Returns
+        -------
+        RealVariable
+            The constructed variable.
+        """
+        match = cls._FACTORY_PATTERN.match(expression)
+        if not match:
+            raise ValueError(f"Invalid factory expression format: '{expression}'. Expected 'Name[...]'")
+        
+        name = match.group(1)
+        args_str = match.group(2)
+        
+        try:
+            args = [float(x.strip()) for x in args_str.split(',')]
+        except ValueError:
+            raise ValueError(f"Failed to parse numeric arguments in expression: '{expression}'")
+
+        if len(args) == 1:
+            # Name[Value] -> Constant
+            # We explicitly set it as constant since a single value implies no range
+            instance = cls(name=name, value=args[0], range=None)
+            instance.set_constant(True)
+            return instance
+            
+        elif len(args) == 2:
+            # Name[Min, Max] -> Floating (default value is typically midpoint, handled by init)
+            return cls(name=name, range=(args[0], args[1]))
+            
+        elif len(args) == 3:
+            # Name[Value, Min, Max] -> Floating with init value
+            return cls(name=name, value=args[0], range=(args[1], args[2]))
+            
+        else:
+            raise ValueError(
+                f"Invalid number of arguments in expression: '{expression}'. "
+                "Expected 1 (Value), 2 (Min,Max), or 3 (Value,Min,Max)."
+            )
 
     def validate_value(self, value: Any) -> bool:
         """
@@ -271,6 +328,7 @@ class RealVariable(Variable, ROOTObjectMixin):
         """
         repr_items = super()._repr_dict_()
         repr_items.update({
+            "constant": self.is_constant,
             "range": self._format_range(),
             "errors": self.errors,
             "nbins": self.nbins
@@ -456,6 +514,43 @@ class RealVariable(Variable, ROOTObjectMixin):
         if errors is not NOTSET:
             self.errors = errors
 
+    def create_snapshot(self, name: str = "default") -> None:
+        """
+        Save the current state of the variable as a named snapshot.
+        """
+        self._snapshots[name] = {
+            'value': self.value,
+            'range': self.range,
+            'errors': self.errors,
+            'is_constant': self.is_constant
+        }
+
+    def restore_snapshot(self, name: str = "default") -> None:
+        """
+        Restore the variable state from a named snapshot.
+        
+        Raises
+        ------
+        ValueError
+            If the snapshot does not exist.
+        """
+        if name not in self._snapshots:
+            raise ValueError(f"Snapshot '{name}' not found for variable '{self.name}'.")
+            
+        state = self._snapshots[name]
+        self.value = state['value']
+        self.range = state['range']
+        self.errors = state['errors']
+        self.set_constant(state['is_constant'])
+
+    def delete_snapshot(self, name: str) -> None:
+        """Delete a specific snapshot."""
+        self._snapshots.pop(name, None)
+
+    def clear_snapshots(self) -> None:
+        """Clear all stored snapshots."""
+        self._snapshots.clear()
+
     def randomize(self, size: int = 1, seed: Optional[int] = None, code: int = 4):
         if self.errors is None:
             raise RuntimeError(
@@ -493,6 +588,10 @@ class RealVariable(Variable, ROOTObjectMixin):
         if self.errorlo is not None and self.errorhi is not None:
             var.setAsymError(self.errorlo, self.errorhi)
 
+        if self.named_ranges:
+            for name, _range in self.named_ranges:
+                var.setRange(name, _range.min, _range.max)            
+
         if self.nbins is not None:
             var.setBins(self.nbins)
             
@@ -508,12 +607,15 @@ class RealVariableSet(ArgumentSet):
     A specialized ArgumentSet for managing a collection of RealVariable objects.
     """
 
+    _VARS_PATTERN = re.compile(r"([a-zA-Z0-9_]+\s*\[[^\]]*\])")
+
     def __init__(
         self,
         components: Optional[Union[
+            str.
             RealVariable,
-            List[RealVariable],
-            Tuple[RealVariable, ...],
+            List[Union[RealVariable, str]],
+            Tuple[Union[RealVariable, str], ...],
             ArgumentSet,
             Dict[str, Union[float, ArrayLike]]
         ]] = None,
@@ -533,13 +635,49 @@ class RealVariableSet(ArgumentSet):
             **kwargs
         )
 
-    @classmethod
-    def from_dict(cls, source: Dict[str, Any], **kwargs) -> RealVariableSet:
-        components = []
-        for name, data in source.items():
-            component = RealVariable(name=name, **data)
-            components.append(component)
-        return cls(components, **kwargs)
+    def _parse_input(self, value: Any) -> Iterable[RealVariable]:
+        """
+        Helper generator that normalizes input into RealVariable objects.
+        Handles strings, lists, dicts, and existing objects.
+        """
+        # 1. Handle String Expressions (Single or Comma-Separated)
+        if isinstance(value, str):
+            # Try to split "x[10], y[20]" into ["x[10]", "y[20]"]
+            matches = self._VARS_PATTERN.findall(value)
+            
+            if matches:
+                for expr in matches:
+                    yield RealVariable.from_expression(expr)
+            else:
+                # Fallback for single expressions that might not match the list pattern perfectly
+                # or if the user passed a simple identifier (though from_expression might fail strictly)
+                yield RealVariable.from_expression(value)
+                
+        # 2. Handle Lists/Tuples (Recurse)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                yield from self._parse_input(item)
+
+        # 3. Handle Dictionary (Name -> Data mapping)
+        elif isinstance(value, dict):
+            for name, data in value.items():
+                yield self._parse_component(name, data)
+
+        # 4. Handle Single Object
+        elif isinstance(value, RealVariable):
+            yield value
+            
+        # 5. Handle ArgumentSet
+        elif isinstance(value, ArgumentSet):
+             # ArgumentSet.components is a dict {name: Argument}
+             for component in value.components.values():
+                 if isinstance(component, RealVariable):
+                     yield component
+                 else:
+                     raise TypeError(f"Cannot append component of type {type(component)} to RealVariableSet")
+
+        else:
+            raise TypeError(f"Unsupported input type for RealVariableSet: {type(value)}")
         
     def _clone(
         self,
@@ -610,35 +748,45 @@ class RealVariableSet(ArgumentSet):
         self,
         value: Union[
             RealVariable,
-            List[RealVariable],
-            Tuple[RealVariable, ...],
+            List[Union[RealVariable, str]],
+            Tuple[Union[RealVariable, str], ...],
             ArgumentSet,
-            Dict[str, Union[float, ArrayLike]]
+            Dict[str, Union[float, ArrayLike]],
+            str
         ]
     ) -> None:
         """
         Add components to the ArgumentSet.
-
-        Parameters
-        ----------
-        value : Union[RealVariable, List[RealVariable], Tuple[RealVariable, ...], ArgumentSet, Dict[str, Union[float, ArrayLike]]]
-            A single RealVariable, a list/tuple of RealVariables, a ArgumentSet or a
-            dictionary that maps the name of the variable to the data in the form 
-            <name> : <value> or <name> : (<value, min, max>)
-
-        Raises
-        ------
-        TypeError
-            If a component is not of the allowed type.
-        ValueError
-            If a component with a duplicate name is found.
+        
+        Supports:
+        - RealVariable objects
+        - Factory strings (e.g. "x[10]", "y[0,10]")
+        - Lists/Tuples of the above
+        - Comma-separated factory string (e.g. "x[10], y[5,0,10]")
+        - Dictionaries
         """
-        if isinstance(value, dict):
-            for name, data in value.items():
-                component = self._parse_component(name, data)
+        for component in self._parse_input(value):
+            self._add_component(component)
+
+    def update(self, value: Any) -> None:
+        """
+        Update existing variables or append new ones.
+        
+        If a variable with the same name exists, its data (value, range, etc.) 
+        is updated. If not, the new variable is appended.
+        """
+        for component in self._parse_input(value):
+            if component.name in self.components:
+                existing = self.components[component.name]
+                if isinstance(existing, RealVariable):
+                    existing.set_data(
+                        value=component.value,
+                        range=component.range,
+                        errors=component.errors
+                    )
+                    existing.set_constant(component.is_constant)
+            else:
                 self._add_component(component)
-        else:
-            super().append(value)
         
     def select(
         self,
@@ -665,6 +813,38 @@ class RealVariableSet(ArgumentSet):
             A new RealVariableSet containing the selected RealVariable components.
         """
         return super().select(names=names, tags=tags, new_name=new_name, to_list=to_list)
+
+    def create_snapshot(self, name: str = "default") -> None:
+        """
+        Create a snapshot for all variables in the set.
+        """
+        for var in self.components.values():
+            if hasattr(var, 'create_snapshot'):
+                var.create_snapshot(name)
+
+    def restore_snapshot(self, name: str = "default") -> None:
+        """
+        Restore a snapshot for all variables in the set.
+        """
+        missing_snapshots = []
+        for var in self.components.values():
+            if hasattr(var, 'restore_snapshot'):
+                try:
+                    var.restore_snapshot(name)
+                except ValueError:
+                    missing_snapshots.append(var.name)
+        
+        if missing_snapshots:
+            self.stdout.warning(
+                f"Snapshot '{name}' missing for variables: {missing_snapshots}. "
+                "These variables were not restored."
+            )
+
+    def clear_snapshots(self) -> None:
+        """Clear snapshots for all variables."""
+        for var in self.components.values():
+            if hasattr(var, 'clear_snapshots'):
+                var.clear_snapshots()
 
     def copy_data(self, other: RealVariableSet) -> None:
         if not isinstance(other, RealVariableSet):

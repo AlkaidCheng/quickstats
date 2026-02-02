@@ -11,7 +11,8 @@ from quickstats.concepts import (
     Range,
     NamedRanges,
     AnalyticModel,
-    ExtendedModel
+    ExtendedModel,
+    MixtureModel
 )
 from quickstats.components import ROOTObject
 from quickstats.components.modelling import PdfFitTool
@@ -46,8 +47,8 @@ class DataModelling(ROOTObject):
         The statistical model configuration.
         - **String**: Name of a built-in standard model (e.g., "Gaussian", "CrystalBall", "ExpPoly2").
           This creates a model with standard parameter defaults and prefit heuristics.
-        - **AnalyticModel**: A custom model instance created by the user (e.g., using `AnalyticModel` 
-          or a specific `PredefinedModel` subclass). Use this for full control over 
+        - **AnalyticModel**: A custom model instance created by the user (e.g., using `AnalyticModel`,  
+          `MixtureModel` or a specific `PredefinedModel` subclass). Use this for full control over 
           parameter ranges, values, and initialization.
     fit_range : Union[ArrayType, Dict[str, ArrayType]]
         The range(s) over which to perform the fit.
@@ -69,7 +70,9 @@ class DataModelling(ROOTObject):
     weight_name : Optional[str], default='weight'
         The name of the weight column in the dataset.
     extended : bool, default=False
-        If True, performs an extended maximum likelihood fit (adds a yield parameter).
+        If True, ensures the model is an extended PDF. 
+        - If the model is already extended (ExtendedModel or extended MixtureModel), it is used as-is.
+        - If the model is not extended, it is wrapped in an ExtendedModel with a yield parameter.
     verbosity : str, default='INFO'
         Logging verbosity level.
     """
@@ -224,6 +227,17 @@ class DataModelling(ROOTObject):
             nbins=nbins
         )
 
+    def _load_required_libraries(self, model: AnalyticModel) -> None:
+        """Recursively check and load external libraries for the model."""
+        if isinstance(model, ExtendedModel):
+            self._load_required_libraries(model.base_model)
+        elif isinstance(model, MixtureModel):
+            for comp in model.components:
+                self._load_required_libraries(comp)
+        else:
+            if model.pdf_type in self._EXTERNAL_PDF_:
+                self.load_extension(model.pdf_type)
+
     def configure_model(
         self,
         model: Union[str, AnalyticModel]
@@ -244,21 +258,19 @@ class DataModelling(ROOTObject):
         if self.extended:
             if isinstance(shape_model, ExtendedModel):
                 self._model = shape_model
+            elif isinstance(shape_model, MixtureModel) and shape_model.is_extended:
+                self._model = shape_model
             else:
+                norm = RealVariable(name=self.norm_name, value=1.0)
+                norm.set_constant(False)
                 self._model = ExtendedModel(
                     base_model=shape_model,
-                    normalization=RealVariable(name=self.norm_name, value=1.0)
+                    normalization=norm
                 )
         else:
             self._model = shape_model
 
-        if isinstance(self._model, ExtendedModel):
-            self._model.normalization.set_constant(False)
-            pdf_type = self._model.shape_pdf_type
-        else:
-            pdf_type = self._model.pdf_type
-        if pdf_type in self._EXTERNAL_PDF_:
-            self.load_extension(pdf_type)
+        self._load_required_libraries(self._model)
 
     def configure_observable(
         self,
@@ -355,6 +367,7 @@ class DataModelling(ROOTObject):
                     base_model = self.model.base_model
                 else:
                     base_model = self.model
+                
                 if isinstance(base_model, PredefinedModel):
                     base_model.prefit(data_source)
 

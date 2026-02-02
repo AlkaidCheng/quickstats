@@ -292,6 +292,18 @@ class ArgumentSet(NamedObject):
         if self._is_locked:
             raise RuntimeError(f'Failed to modify {self.name}: components are locked')
 
+    def lock(self) -> None:
+        """
+        Lock the set to prevent adding, removing, or setting components.
+        """
+        self._is_locked = True
+
+    def unlock(self) -> None:
+        """
+        Unlock the set to allow modifications.
+        """
+        self._is_locked = False
+
     def _validate_components(self):
         pass
 

@@ -1,10 +1,11 @@
 from typing import List, Optional, Dict, Any, Union
+import uuid
 
 from quickstats import AbstractObject, semistaticmethod, cached_import, timer, DescriptiveEnum
 from quickstats.maths.histograms import dataset_is_binned
 from quickstats.core.typing import ArrayLike
 from quickstats.utils.string_utils import split_str, unique_string
-from quickstats.interface.root import RooFitResult, RooDataSet
+from quickstats.interface.root import RooFitResult, RooDataSet, RooAbsPdf
 
 class DataErrorType(DescriptiveEnum):
     POISSON = (0, 'Poisson error')
@@ -153,9 +154,8 @@ class PdfFitTool(AbstractObject):
                          f"chi^2 = {fit_stats['chi2']}, "
                          f"p_value = {fit_stats['pvalue']}")
     
-    @staticmethod
-    def get_observable(data: "ROOT.RooAbsData") -> "ROOT.RooRealVar":
-        observables = data.get()
+    def get_observable(self, data: "ROOT.RooAbsData") -> "ROOT.RooRealVar":
+        observables = RooAbsPdf.get_observables(self.pdf, data)
         if len(observables) > 1:
             raise RuntimeError("only single-observable fit is allowed")
         observable = observables.first()
@@ -192,7 +192,7 @@ class PdfFitTool(AbstractObject):
                 vmin = observable.getMin()
                 vmax = observable.getMax()
             observable.setRange("fitRange", vmin, vmax)
-        
+
         model_name = self.pdf.GetName()
         data_name  = self.data.GetName()
         obs_name   = observable.GetName()
@@ -218,6 +218,7 @@ class PdfFitTool(AbstractObject):
 
         fit_results = []
         fit_time = 0.
+
         for i in range(1, max_fit + 1):
             with timer() as t:
                 root_fit_result = self.pdf.fitTo(self.data, *fit_args)

@@ -68,8 +68,15 @@ class BaseModel(NamedObject):
     @property
     def num_floating(self) -> int:
         return sum(not param.is_constant for param in self.parameters)
-        
 
+    def create_snapshot(self, name: str = "default") -> None:
+        """Save the current state of parameters as a snapshot."""
+        self.parameters.create_snapshot(name)
+
+    def restore_snapshot(self, name: str = "default") -> None:
+        """Restore parameters from a saved snapshot."""
+        self.parameters.restore_snapshot(name)        
+        
     def _repr_dict_(self) -> Dict[str, Any]:
         repr_items = super()._repr_dict_()
         repr_items['observable'] = self.observable
@@ -211,6 +218,15 @@ class AnalyticModel(BaseModel, ROOTObjectMixin):
         })
         return repr_items
 
+    def get_model_args(self) -> List["ROOT.RooAbsReal"]:
+        """
+        Convert parameters into the list of arguments required by the ROOT PDF constructor.
+        
+        By default, this returns a list of RooRealVar objects corresponding to the 
+        parameters in the order they define in the set.
+        """
+        return [p.to_root() for p in self.parameters]
+
     def to_root(
             self, 
             observable: Optional[Union["ROOT.RooAbsReal", RealVariable]] = None,
@@ -249,7 +265,7 @@ class AnalyticModel(BaseModel, ROOTObjectMixin):
 
         pdf_name = name or self.name
         
-        param_args = self.parameters.get_model_args()
+        param_args = self.get_model_args()
 
         if self.is_generic:
             dependents = ROOT.RooArgList(obs_var)
@@ -278,18 +294,19 @@ class AnalyticModel(BaseModel, ROOTObjectMixin):
 
 class ExtendedModel(AnalyticModel):
     """
-    An extended model defined by an analytic formula and a normalization yield.
+    An extended model combining a shape PDF with a normalization yield.
     
-    This class inherits from AnalyticModel to define the shape PDF, and adds
+    This class wraps a shape model (AnalyticModel) and adds
     a normalization parameter to construct an extended PDF (RooAddPdf).
+    
+    The `parameters` property of this class returns a combined set of the shape
+    model's parameters and the normalization parameter.
     """
     
     def __init__(
         self,
-        formula: str,
-        parameters: Optional[Union[RealVariableSet, Dict, List]] = None,
+        base_model: AnalyticModel,
         normalization: Optional[Union[RealVariable, Dict, float]] = None,
-        observable: Optional[Union[RealVariable, Dict]] = None,
         name: Optional[str] = None,
         description: Optional[str] = None,
         tags: Optional[List[str]] = None,
@@ -297,33 +314,54 @@ class ExtendedModel(AnalyticModel):
         **kwargs
     ):
         """
-        Initialize the ExtendedPDF.
+        Initialize the ExtendedModel.
 
         Parameters
         ----------
-        formula : str
-            The formula defining the shape PDF (e.g., 'RooGaussian' or 'exp(@0*@1)').
-        parameters : Optional[Union[RealVariableSet, Dict, List]]
-            The parameters for the shape PDF.
+        base_model : AnalyticModel
+            The underlying shape model (e.g., GaussianModel, ExpPolyModel).
         normalization : Optional[Union[RealVariable, Dict, float]]
-            The yield parameter. Defaults to a variable named 'norm' with value 1.0.
-        observable : Optional[Union[RealVariable, Dict]]
-            The observable variable.
+            The yield parameter. Defaults to 'norm[1]'.
+        name : Optional[str]
+            Name of the extended model.
         """
+        self._base_model = base_model
+        self.normalization = normalization
         super().__init__(
-            formula=formula,
-            parameters=parameters,
-            observable=observable,
+            formula="RooAddPdf",
+            parameters=None, 
+            observable=None,
             name=name,
             description=description,
             tags=tags,
             verbosity=verbosity,
             **kwargs
         )
-        self.normalization = normalization
+
+    @property
+    def observable(self) -> RealVariable:
+        """The observable variable (delegated to base_model)."""
+        return self.base_model.observable
+
+    @observable.setter
+    def observable(self, value: Any) -> None:
+        """Set the observable on the base model."""
+        self.base_model.observable = value
+
+    @property
+    def base_model(self) -> AnalyticModel:
+        """The underlying shape model."""
+        return self._base_model
+    
+    @base_model.setter
+    def base_model(self, value: AnalyticModel) -> None:
+        if not isinstance(value, AnalyticModel):
+            raise TypeError("base_model must be an instance of AnalyticModel")
+        self._base_model = value
 
     @property
     def normalization(self) -> RealVariable:
+        """The normalization (yield) parameter."""
         return self._normalization
         
     @normalization.setter
@@ -342,9 +380,30 @@ class ExtendedModel(AnalyticModel):
             raise TypeError(f"Invalid type for normalization: {type(value)}")
 
     @property
-    def extension_pdf_type(self) -> str:
-        """The PDF type of the top-level wrapper."""
-        return "RooAddPdf"
+    def parameters(self) -> RealVariableSet:
+        """
+        Combined parameters (Shape parameters + Normalization).
+        Returns a new RealVariableSet containing all parameters.
+        """
+        combined = RealVariableSet()
+        # Add shape parameters
+        combined.append(self.base_model.parameters)
+        # Add normalization parameter
+        combined.append(self.normalization)
+        return combined
+
+    @parameters.setter
+    def parameters(self, value: Any) -> None:
+        if value is not None:
+            raise RuntimeError(
+                "Setting parameters on ExtendedModel directly is forbidden. "
+                "Set parameters on the base_model or normalization explicitly."
+            )
+
+    @property
+    def shape_pdf_type(self) -> str:
+        """The PDF type of the underlying shape model."""
+        return self.base_model.pdf_type
 
     def to_root(
         self, 
@@ -362,17 +421,21 @@ class ExtendedModel(AnalyticModel):
         elif not self.is_autogenerated_name:
             pdf_name = self.name
         else:
-            pdf_name = f"model_{self.pdf_type}_extended"
-            
-        shape_name = f"{pdf_name}_shape"
+            base_type = self.base_model.pdf_type
+            pdf_name = f"model_{base_type}_extended"
 
-        shape_components = super().to_root(
-            observable=observable, 
-            name=shape_name, 
+        if observable is None:
+            obs_root = self.observable.to_root()
+        elif hasattr(observable, 'to_root'):
+            obs_root = observable.to_root()
+        else:
+            obs_root = observable
+
+        base_components = self.base_model.to_root(
+            observable=obs_root,
             return_components=True
         )
-        base_pdf = shape_components['pdf']
-        obs_var = shape_components['observable']
+        base_pdf = base_components['pdf']
         
         norm_var = self.normalization.to_root()
 
@@ -380,8 +443,8 @@ class ExtendedModel(AnalyticModel):
         coef_list = ROOT.RooArgList(norm_var)
         
         extended_pdf = ROOT.RooAddPdf(pdf_name, pdf_name, pdf_list, coef_list)
-
-        norm_set = ROOT.RooArgSet(obs_var)
+        
+        norm_set = ROOT.RooArgSet(obs_root)
         extended_pdf.fixCoefNormalization(norm_set)
 
         ROOT.SetOwnership(extended_pdf, False)
@@ -390,19 +453,19 @@ class ExtendedModel(AnalyticModel):
         if return_components:
             return {
                 'pdf': extended_pdf,
-                'observable': obs_var,
+                'observable': obs_root,
                 'normalization': norm_var,
                 'shape_pdf': base_pdf,
-                'parameters': shape_components['parameters']
+                'parameters': base_components['parameters']
             }
 
         return extended_pdf
 
     def _repr_dict_(self) -> Dict[str, Any]:
         repr_items = super()._repr_dict_()
-        
         repr_items.update({
+            'base_model': self.base_model,
             'normalization': self.normalization,
-            'extension_pdf_type': self.extension_pdf_type
+            'pdf_type': 'RooAddPdf'
         })
         return repr_items

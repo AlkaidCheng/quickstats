@@ -1,10 +1,4 @@
 from typing import List, Optional, Union, Dict, Callable, Tuple, Any
-from itertools import repeat
-import os
-import copy
-import json
-import uuid
-
 import numpy as np
 
 from quickstats import semistaticmethod, timer, cached_import
@@ -25,107 +19,59 @@ from quickstats.interface.root import RooDataSet, RooRealVar
 from quickstats.utils.py_utils import get_argnames
 from quickstats.utils.common_utils import (
     combine_dict,
-    in_notebook,
-    dict_of_list_to_list_of_dict
+    in_notebook
 )
 from quickstats.utils.roofit_utils import (
     dataset_to_histogram, 
     pdf_to_histogram
 )
 from .data_source import DataSource
-from .model_parameters import (
-    ParametersType,
-    ModelParameters,
+from .predefined_models import (
+    get_predefined_model,
+    PredefinedModel
 )
-from .model_parameters import get as get_model_parameters 
+
+ParametersType = Union[RealVariableSet, Dict, List, str]
 
 class DataModelling(ROOTObject):
     """
-    Class for modeling data distributions with analytic functions.
+    A unified interface for modeling, fitting, and visualizing data distributions.
     
-    The DataModelling class provides tools for fitting, evaluating, 
-    and visualizing analytic models for data distributions using ROOT's 
-    RooFit functionality. It supports various probability density functions,
-    parameter estimation, and visualization tools.
+    This class orchestrates the interaction between high-level model definitions 
+    (AnalyticModel), data sources (Arrays/ROOT datasets), and fitting engines (RooFit).
     
     Parameters
     ----------
-    functional_form : Union[str, Callable]
-        The functional form to be used for the modeling. Can be a string
-        representing a predefined model or a callable model class.
+    model : Union[str, AnalyticModel]
+        The statistical model configuration.
+        - **String**: Name of a built-in standard model (e.g., "Gaussian", "CrystalBall", "ExpPoly2").
+          This creates a model with standard parameter defaults and prefit heuristics.
+        - **AnalyticModel**: A custom model instance created by the user (e.g., using `AnalyticModel` 
+          or a specific `PredefinedModel` subclass). Use this for full control over 
+          parameter ranges, values, and initialization.
     fit_range : Union[ArrayType, Dict[str, ArrayType]]
-        Range over which the fit is performed. Can be a tuple (min, max) or
-        a dictionary of named ranges.
+        The range(s) over which to perform the fit.
+        - Tuple: `(min, max)` for a simple range.
+        - Dict: `{'name': (min, max)}` for multiple named ranges (e.g. for blinding).
     bin_range : Optional[ArrayType], default=None
-        The range for binning. If None and multiple fit ranges are defined,
-        this must be provided.
-    parameters : Optional[ParametersType], default=None
-        Model parameters specification. If None, default parameters for the
-        given functional form will be used.
+        The visualization/binning range `(min, max)`. Required if `fit_range` defines 
+        multiple disjoint ranges.
     nbins : Optional[int], default=None
-        Number of bins for the observable.
+        The number of bins used for the observable variable (affects binned fits and plotting).
     fit_options : Optional[Dict], default=None
-        Dictionary of options for the fitting procedure.
+        Configuration options passed to the fitting tool (e.g., `{'minos': True}`).
     plot_options : Optional[Dict], default=None
-        Dictionary of options for plotting.
+        Configuration options for the output plots (e.g., `{'logy': True}`).
     observable_name : str, default='observable'
-        Name of the observable variable.
+        The name of the observable variable in the dataset.
     norm_name : str, default='norm'
-        Name for the normalization parameter (used for extended fits).
+        The name of the normalization parameter (yield) when `extended=True`.
     weight_name : Optional[str], default='weight'
-        Name for the weight variable.
+        The name of the weight column in the dataset.
     extended : bool, default=False
-        Whether to use an extended likelihood fit.
+        If True, performs an extended maximum likelihood fit (adds a yield parameter).
     verbosity : str, default='INFO'
-        Verbosity level for logging.
-    
-    Attributes
-    ----------
-    plot_options : Dict[str, Any]
-        Options for plotting.
-    fit_options : Dict[str, Any]
-        Options for fitting.
-    functional_form : str
-        The functional form being used.
-    model_class : Callable
-        The model class being used.
-    observable : RealVariable
-        The observable variable.
-    parameters : RealVariableSet
-        The set of model parameters.
-    norm : Optional[RealVariable]
-        The normalization parameter (None if not extended).
-    fit_range : NamedRanges
-        The named ranges for fitting.
-    result : Optional[Any]
-        The result of the most recent fit.
-    
-    Methods
-    -------
-    configure_model(functional_form, parameters)
-        Configure the model to be used.
-    configure_observable(name, fit_range, bin_range, nbins)
-        Configure the observable variable.
-    get_model_class(source)
-        Get the model class from a source.
-    create_model_pdf(extended=False)
-        Create the model PDF.
-    create_data_source(data, weights=None)
-        Create a data source from various input formats.
-    fit(data, weights=None)
-        Fit the model to the data.
-    sample_parameters(size=1, seed=None, code=None)
-        Sample from the parameter distributions.
-    get_summary()
-        Get a summary of the model and fit results.
-    create_observable()
-        Create a ROOT RooRealVar for the observable.
-    create_observables()
-        Create a ROOT RooArgSet of observables.
-    create_histogram(bin_range=None, nbins=None)
-        Create a histogram of the model.
-    create_plot(data, weights=None, saveas=None)
-        Create a plot comparing the model to the data.
+        Logging verbosity level.
     """
     
     _DEFAULT_FIT_OPTION_ = {
@@ -177,26 +123,6 @@ class DataModelling(ROOTObject):
         },
         'extra_text_option': None,
     }
-
-    # pdf class defined in macros
-    _EXTERNAL_PDF_ = ['RooTwoSidedCBShape']
-
-    # name aliases for various pdfs
-    _PDF_MAP_ = {
-        'RooCrystalBall_DSCB' : 'RooCrystalBall',
-        'DSCB'                : 'RooTwoSidedCBShape',
-        'RooDSCB'             : 'RooCrystalBall',
-        'RooDSCBShape'        : 'RooCrystalBall',
-        'ExpGaussExp'         : 'RooExpGaussExpShape',
-        'Exp'                 : 'RooExponential',
-        'Exponential'         : 'RooExponential',
-        'Bukin'               : 'RooBukinPdf',
-        'Gaussian'            : 'RooGaussian',
-        'Gauss'               : 'RooGaussian',
-        'ExpPoly'             : 'RooLegacyExpPoly',
-        'Power'               : 'RooPowerSum',
-        'PowerSum'            : 'RooPowerSum'
-    }
     
     _DEFAULT_ROOT_CONFIG_ = {
         "SetBatch" : True,
@@ -207,6 +133,9 @@ class DataModelling(ROOTObject):
         "ROOT"  : True,
         "RooFit": True
     }
+
+    # External PDFs requiring library loading
+    _EXTERNAL_PDF_ = ['RooTwoSidedCBShape']
     
     @property
     def fit_options(self) -> Dict[str, Any]:
@@ -226,7 +155,7 @@ class DataModelling(ROOTObject):
         
     @property
     def functional_form(self) -> str:
-        return self._functional_form
+        return self._model.formula
     
     @property
     def pdf_type(self) -> str:
@@ -259,10 +188,9 @@ class DataModelling(ROOTObject):
 
     def __init__(
         self,
-        functional_form: Union[str, Callable],
+        model: Union[str, AnalyticModel],
         fit_range: Union[ArrayType, Dict[str, ArrayType]],
         bin_range: Optional[ArrayType]=None,
-        parameters: Optional[ParametersType]=None,
         nbins: Optional[int]=None,
         fit_options: Optional[Dict]=None,
         eval_options: Optional[Dict]=None,
@@ -273,13 +201,6 @@ class DataModelling(ROOTObject):
         extended: bool=False,
         verbosity: str='INFO'
     ):
-        """
-        Modelling of a data distribution by a simple analytic function.
-        
-        Parameters:
-            observable: str
-                Name of observable.
-        """
         self._fit_options  = mp.concat((self._DEFAULT_FIT_OPTION_, fit_options), copy=True)
         self._plot_options = mp.concat((self._DEFAULT_PLOT_OPTION_, plot_options), copy=True)
         self._eval_options = mp.concat((self._DEFAULT_EVAL_OPTION_, eval_options), copy=True)
@@ -294,7 +215,8 @@ class DataModelling(ROOTObject):
         self.norm_name = norm_name
         self.weight_name = weight_name
         self.result = None
-        self.configure_model(functional_form, parameters)
+        
+        self.configure_model(model)
         self.configure_observable(
             name=observable_name,
             bin_range=bin_range,
@@ -304,32 +226,39 @@ class DataModelling(ROOTObject):
 
     def configure_model(
         self,
-        functional_form: Union[str, Callable],
-        parameters: Optional[ParametersType] = None
+        model: Union[str, AnalyticModel]
     ) -> None:
-        
-        if not isinstance(functional_form, str):
-            functional_form = type(functional_form).__name__
-            
-        pdf_name = self._PDF_MAP_.get(functional_form, functional_form)
-        
-        if pdf_name in self._EXTERNAL_PDF_:
-            self.load_extension(pdf_name)
-
-        param_set = get_model_parameters(parameters or functional_form)
-        self._functional_form = functional_form
+        """
+        Configure the internal model instance and load required libraries.
+        """
+        if isinstance(model, AnalyticModel):
+            shape_model = model
+        elif isinstance(model, str):
+            try:
+                shape_model = get_predefined_model(model)
+            except ValueError:
+                shape_model = AnalyticModel(formula=model)
+        else:
+            raise TypeError("Model must be a string (name of predefined model) or an AnalyticModel instance.")
 
         if self.extended:
-            self._model = ExtendedModel(
-                formula=pdf_name,
-                parameters=param_set,
-                normalization=RealVariable(name=self.norm_name, value=1.0)
-            )
+            if isinstance(shape_model, ExtendedModel):
+                self._model = shape_model
+            else:
+                self._model = ExtendedModel(
+                    base_model=shape_model,
+                    normalization=RealVariable(name=self.norm_name, value=1.0)
+                )
         else:
-            self._model = AnalyticModel(
-                formula=pdf_name,
-                parameters=param_set
-            )
+            self._model = shape_model
+
+        if isinstance(self._model, ExtendedModel):
+            self._model.normalization.set_constant(False)
+            pdf_type = self._model.shape_pdf_type
+        else:
+            pdf_type = self._model.pdf_type
+        if pdf_type in self._EXTERNAL_PDF_:
+            self.load_extension(pdf_type)
 
     def configure_observable(
         self,
@@ -342,6 +271,7 @@ class DataModelling(ROOTObject):
             fit_range = (-np.infty, np.infty)
         if not isinstance(fit_range, dict):
             fit_range = {'fitRange': fit_range}
+            
         if bin_range is None:
             if len(fit_range) > 1:
                 raise ValueError('`bin_range` must be given if multiple fit ranges are defined')
@@ -355,30 +285,6 @@ class DataModelling(ROOTObject):
         )
         self._model.observable = observable
         
-    @semistaticmethod
-    def get_model_class(self, source:Union[str, Callable]):
-        """
-        Resolves the pdf class that describes the data model.
-
-        Parameters
-        ----------
-            source : string or callable
-                Name of the pdf or a callable representing the pdf class.
-        """
-        if isinstance(source, Callable):
-            return source
-        ROOT = cached_import("ROOT")
-        pdf_name = self._PDF_MAP_.get(source, source)
-        if hasattr(ROOT, pdf_name):
-            return getattr(ROOT, pdf_name)
-
-        if pdf_name in self._EXTERNAL_PDF_:
-            # load definition of external pdfs
-            self.load_extension(pdf_name)
-            return self.get_model_class(pdf_name)
-        
-        raise ValueError(f'Failed to load model pdf: "{source}"')
-
     def create_model_pdf(
         self,
         return_components: bool = False
@@ -392,8 +298,7 @@ class DataModelling(ROOTObject):
             If True, returns a dictionary containing the PDF and all component 
             ROOT objects (observable, parameters, etc).
         """
-        
-        obs_root = self.observable.to_root()
+        obs_root = self.create_observable()
 
         return self._model.to_root(
             observable=obs_root,
@@ -443,15 +348,22 @@ class DataModelling(ROOTObject):
             do_prefit = fit_options.pop('prefit', True)
 
             if reset_parameters:
-                self.parameters.reset()
+                self.model.restore_snapshot('initial')
+
             if do_prefit:
-                self.parameters.prefit(data_source)
+                if isinstance(self.model, ExtendedModel):
+                    base_model = self.model.base_model
+                else:
+                    base_model = self.model
+                if isinstance(base_model, PredefinedModel):
+                    base_model.prefit(data_source)
 
             if self.model.num_floating == 0:
                 self.stdout.warning(
-                    'Model has no floating parameters. Fit will fail. Make sure to initialize'
-                    'model parameters with range or do parameters.set_constant(False).'
+                    'Model has no floating parameters. Fit will fail. Make sure to initialize '
+                    'model parameters with ranges or use parameters.set_constant(False).'
                 )
+            
             model_pdf = self.create_model_pdf()
             
             fit_tool = PdfFitTool(model_pdf, dataset, verbosity=self.stdout.verbosity)
@@ -468,6 +380,7 @@ class DataModelling(ROOTObject):
             
         if fit_result is not None:
             self.parameters.copy_data(fit_result.parameters)
+            
         self.result = fit_result
         self.stdout.info(f"Task finished. Total time taken: {t.interval:.3f}s")
         return fit_result

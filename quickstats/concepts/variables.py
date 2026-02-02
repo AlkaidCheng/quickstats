@@ -358,23 +358,23 @@ class RealVariable(Variable, ROOTObjectMixin):
         return self._is_constant
 
     @property
-    def errors(self) -> Optional[np.ndarray]:
+    def errors(self) -> Optional[Tuple[float, float]]:
         """The lower and upper errors of the variable."""
         if self._errors is None:
             return None
-        return np.copy(self._errors)
+        return tuple(self._errors.tolist())
 
     @errors.setter
     def errors(self, value: Optional[ArrayLike]) -> None:
         if value is None:
             self._errors = None
         else:
-            value = np.asarray(value, dtype=float)
+            value = np.asarray(value)
             if value.ndim == 0:
-                self._errors = np.array([value, value], dtype=float)
+                self._errors = np.array([value, value])
             elif value.ndim == 1 and len(value) in (1, 2):
                 self._errors = (
-                    np.array([value[0], value[0]], dtype=float) if len(value) == 1 else value
+                    np.array([value[0], value[0]]) if len(value) == 1 else value
                 )
             else:
                 raise ValueError("`errors` must be a scalar, a 1-element array, or a 2-element array.")
@@ -382,17 +382,17 @@ class RealVariable(Variable, ROOTObjectMixin):
     @property
     def error(self) -> Optional[float]:
         """The maximum error of the variable."""
-        return None if self._errors is None else np.max(self._errors)
+        return None if self._errors is None else float(np.max(self._errors))
 
     @property
     def errorlo(self) -> Optional[float]:
         """The lower error of the variable."""
-        return None if self._errors is None else self._errors[0]
+        return None if self._errors is None else float(self._errors[0])
 
     @property
     def errorhi(self) -> Optional[float]:
         """The upper error of the variable."""
-        return None if self._errors is None else self._errors[1]
+        return None if self._errors is None else float(self._errors[1])
 
     @property
     def range(self) -> Range:

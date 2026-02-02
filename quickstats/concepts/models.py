@@ -368,14 +368,17 @@ class ExtendedModel(AnalyticModel):
     def normalization(self, value: Union[RealVariable, Dict, float, None]) -> None:
         if value is None:
             self._normalization = RealVariable(name="norm", value=1.0)
+            self._normalization.set_constant(False)
         elif isinstance(value, (float, int)):
-             self._normalization = RealVariable(name="norm", value=float(value))
+            self._normalization = RealVariable(name="norm", value=float(value))
+            self._normalization.set_constant(False)
         elif isinstance(value, RealVariable):
             self._normalization = value
         elif isinstance(value, dict):
             config = value.copy()
             name = config.pop('name', 'norm')
             self._normalization = RealVariable(name=name, **config)
+            self._normalization.set_constant(False)
         else:
             raise TypeError(f"Invalid type for normalization: {type(value)}")
 

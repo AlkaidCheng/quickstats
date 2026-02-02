@@ -1,11 +1,12 @@
-from typing import Optional, Union, List, Dict, Any, Tuple
+from typing import Optional, Union, List, Dict, Any, Tuple, final
 import re
 
-from quickstats import NamedObject, cached_import
+from quickstats import cached_import
+from .arguments import Argument, ArgumentSet
 from .variables import RealVariable, RealVariableSet
 from .mixins import ROOTObjectMixin
 
-class BaseModel(NamedObject):
+class BaseModel(Argument):
     """
     Base class for models holding a set of parameters.
     """
@@ -291,7 +292,8 @@ class AnalyticModel(BaseModel, ROOTObjectMixin):
             }
         
         return pdf
-
+        
+@final
 class ExtendedModel(AnalyticModel):
     """
     An extended model combining a shape PDF with a normalization yield.
@@ -472,3 +474,246 @@ class ExtendedModel(AnalyticModel):
             'pdf_type': 'RooAddPdf'
         })
         return repr_items
+
+@final
+class MixtureModel(AnalyticModel):
+    """
+    A model representing a sum of multiple analytic components (PDFs).
+    
+    This constructs a mixture PDF (RooAddPdf). The behavior depends on the number of
+    normalization coefficients provided relative to the number of components (N):
+    
+    1. **Extended Mode (N coefficients):**
+       Each component has an associated yield. The total PDF is the sum of yields.
+       Total_PDF = n_1 * PDF_1 + n_2 * PDF_2 + ... + n_N * PDF_N
+       
+    2. **Non-Extended Mode (N-1 coefficients):**
+       The coefficients are interpreted as recursive fractions. The last component's 
+       fraction is automatically determined to ensure the sum is 1.
+       Total_PDF = f_1 * PDF_1 + (1-f_1)(f_2 * PDF_2 + ... )
+       
+    If no normalizations are provided, the model defaults to **Extended Mode** with N floating parameters initialized to 1.0.
+    """
+    
+    def __init__(
+        self,
+        components: Union[List[AnalyticModel], ArgumentSet],
+        normalizations: Optional[Union[List[Union[float, RealVariable]], RealVariableSet]] = None,
+        observable: Optional[Union[RealVariable, Dict]] = None,
+        name: Optional[str] = None,
+        description: Optional[str] = None,
+        tags: Optional[List[str]] = None,
+        verbosity: Optional[str] = None,
+        **kwargs
+    ):
+        """
+        Parameters
+        ----------
+        components : Union[List[AnalyticModel], ArgumentSet]
+            The list of component models (N components).
+            Must not contain ExtendedModel instances.
+        normalizations : Optional[Union[List, RealVariableSet]], default=None
+            The coefficients for the mixture.
+            - If len == N: Interpreted as **Yields** (Extended PDF).
+            - If len == N-1: Interpreted as **Fractions** (Non-Extended PDF).
+            - If None: Defaults to N floating yields (Extended PDF).
+        observable : Optional[Union[RealVariable, Dict]], default=None
+            The observable variable. If not provided, it will be inferred from components.
+        """
+        super().__init__(
+            formula="RooAddPdf",
+            parameters=None, 
+            observable=observable,
+            name=name,
+            description=description,
+            tags=tags,
+            verbosity=verbosity,
+            **kwargs
+        )
+        
+        self._components = self._validate_components(components)
+        self._normalizations = self._validate_normalizations(normalizations, self._components)
+        self._components.lock()
+        self._normalizations.lock()
+        
+        n_comps = len(self._components)
+        n_norms = len(self._normalizations)
+        
+        if n_norms == n_comps:
+            self._is_extended = True
+        elif n_norms == n_comps - 1:
+            self._is_extended = False
+        else:
+            raise ValueError(
+                f"Invalid number of normalizations ({n_norms}) for {n_comps} components. "
+                "Must be N (extended yields) or N-1 (recursive fractions)."
+            )
+        
+        if self.observable is None:
+             self._validate_observables()
+
+    @property
+    def is_extended(self) -> bool:
+        """True if the model is an extended PDF (yields), False if it is a shape-only PDF (fractions)."""
+        return self._is_extended
+
+    @property
+    def components(self) -> ArgumentSet:
+        """The set of component models."""
+        return self._components
+
+    @property
+    def normalizations(self) -> RealVariableSet:
+        """The set of normalization coefficients (yields or fractions)."""
+        return self._normalizations
+
+    @property
+    def parameters(self) -> RealVariableSet:
+        """Combined parameters from all components and normalizations."""
+        combined = RealVariableSet()
+        for model in self._components:
+            combined.append(model.parameters)
+        combined.append(self.normalizations)
+        return combined
+
+    @parameters.setter
+    def parameters(self, value: Any) -> None:
+        if value is not None:
+            raise RuntimeError(
+                "Setting parameters on MixtureModel directly is not allowed. "
+                "Modify parameters via the individual components or normalizations."
+            )
+
+    def _validate_components(self, components: Union[List[AnalyticModel], ArgumentSet]) -> ArgumentSet:
+        if isinstance(components, (list, tuple)):
+            comp_set = ArgumentSet(type=AnalyticModel)
+            for i, c in enumerate(components):
+                if not c.name or c.is_autogenerated_name:
+                    c.name = f"component_{i}_{c.pdf_type}"
+                comp_set.append(c)
+        elif isinstance(components, ArgumentSet):
+            comp_set = components
+        else:
+            raise TypeError("Components must be a list, tuple, or ArgumentSet of AnalyticModels.")
+
+        for name, model in comp_set.components.items():
+            if isinstance(model, ExtendedModel):
+                raise TypeError(
+                    f"Component '{name}' is an ExtendedModel. MixtureModel components "
+                    "must be basic AnalyticModels (shapes), not extended PDFs."
+                )
+            if not isinstance(model, AnalyticModel):
+                 raise TypeError(f"Component '{name}' must be an instance of AnalyticModel.")
+                 
+        return comp_set
+
+    def _validate_normalizations(
+        self, 
+        norms: Optional[Union[List, RealVariableSet]], 
+        components: ArgumentSet
+    ) -> RealVariableSet:
+        
+        n_comps = len(components)
+        result = RealVariableSet()
+
+        if norms is None:
+            for model_name in components.names:
+                norm_name = f"norm_{model_name}"
+                var = RealVariable(name=norm_name, value=1.0)
+                var.set_constant(False)
+                result.append(var)
+        else:
+            if isinstance(norms, (list, tuple)):
+                for i, item in enumerate(norms):
+                    if i < n_comps:
+                        ref_name = components.names[i]
+                        suffix = "yield" if len(norms) == n_comps else "frac"
+                        default_name = f"{suffix}_{ref_name}"
+                    else:
+                        default_name = f"coeff_{i}"
+
+                    if isinstance(item, RealVariable):
+                        var = item
+                    elif isinstance(item, (float, int)):
+                        var = RealVariable(name=default_name, value=float(item))
+                        var.set_constant(False)
+                    else:
+                        raise TypeError(f"Invalid normalization type: {type(item)}")
+                    result.append(var)
+                    
+            elif isinstance(norms, RealVariableSet):
+                result = norms
+            else:
+                raise TypeError("Normalizations must be a list, tuple, or RealVariableSet.")
+
+        return result
+
+    def _validate_observables(self) -> None:
+        """Infer observable from first component if not set."""
+        if not self._components:
+            return
+        self.observable = list(self._components.values())[0].observable
+
+    def to_root(
+        self, 
+        observable: Optional[Union["ROOT.RooAbsReal", RealVariable]] = None,
+        name: Optional[str] = None,
+        return_components: bool = False
+    ) -> "ROOT.RooAddPdf":
+        
+        ROOT = cached_import('ROOT')
+        pdf_name = name or (self.name if not self.is_autogenerated_name else "mixture_model")
+
+        if observable is None:
+            if self.observable:
+                obs_root = self.observable.to_root()
+            else:
+                raise ValueError("Observable is not defined for the MixtureModel.")
+        elif hasattr(observable, 'to_root'):
+            obs_root = observable.to_root()
+        else:
+            obs_root = observable
+
+        pdf_list = ROOT.RooArgList()
+        coef_list = ROOT.RooArgList()
+        
+        all_params = []
+        comp_pdfs = []
+        
+        for model in self._components:
+            comp_result = model.to_root(observable=obs_root, return_components=True)
+            pdf_obj = comp_result['pdf']
+            pdf_list.add(pdf_obj)
+            comp_pdfs.append(pdf_obj)
+            all_params.extend(comp_result['parameters'])
+            
+        for norm_var in self._normalizations:
+            norm_root = norm_var.to_root()
+            coef_list.add(norm_root)
+            all_params.append(norm_root)
+            ROOT.SetOwnership(norm_root, False)
+
+        mixture_pdf = ROOT.RooAddPdf(pdf_name, pdf_name, pdf_list, coef_list)
+        
+        ROOT.SetOwnership(mixture_pdf, False)
+
+        if return_components:
+            return {
+                'pdf': mixture_pdf,
+                'observable': obs_root,
+                'parameters': all_params,
+                'components': comp_pdfs,
+                'coefficients': coef_list
+            }
+
+        return mixture_pdf
+
+    def _repr_dict_(self) -> Dict[str, Any]:
+        repr_items = super()._repr_dict_()
+        repr_items.update({
+            'components': [c.name for c in self._components.values()],
+            'normalizations': [n.name for n in self._normalizations.values()],
+            'mode': 'Extended (Yields)' if self.is_extended else 'Non-Extended (Fractions)',
+            'pdf_type': 'RooAddPdf'
+        })
+        return repr_items        

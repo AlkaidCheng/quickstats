@@ -541,8 +541,8 @@ class RooAbsPdf(AbstractObject):
         new_pdf = ROOT.RooProdPdf(pdf_name, pdf_title, base_components)
         return new_pdf
     
-    @semistaticmethod
-    def create_histogram(self, name:str, observables:"ROOT.RooArgSet", dtype:str="double"):
+    @staticmethod
+    def create_histogram(name:str, observables:"ROOT.RooArgSet", dtype:str="double"):
         ROOT = cached_import("ROOT")
         ndim = len(observables)
         if (ndim < 1) or (ndim > 3):
@@ -599,3 +599,10 @@ class RooAbsPdf(AbstractObject):
                                 binnings[2].numBins(),
                                 binnings[2].array())
         return histogram        
+
+    @staticmethod
+    def get_observables(pdf: "ROOT.RooAbsPdf", dataset: "ROOT.RooAbsData") -> "ROOT.RooArgSet":
+        ROOT = cached_import("ROOT")
+        observables = ROOT.RooArgSet()
+        pdf.getObservables(dataset.get(), observables)
+        return observables

@@ -95,7 +95,9 @@ namespace RooFitExt{
                 }
             }
             if (!isProperConstraintPdf){
-		    std::unique_ptr<const RooArgSet> allConstraints = (((RooAbsPdf *)pdf)->getAllConstraints(observables, nuisanceParams, stripDisconnected));
+		    std::unique_ptr<const RooArgSet> allConstraints(
+    ((RooAbsPdf *)pdf)->getAllConstraints(observables, nuisanceParams, stripDisconnected)
+);
                 unfoldConstraints(std::move(allConstraints), observables, nuisanceParams, unfoldedConstraintPdfs,
                                   constrPdfClsList, recursion_count + 1, recursion_limit, stripDisconnected);
             }

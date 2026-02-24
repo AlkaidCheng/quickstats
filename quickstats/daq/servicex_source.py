@@ -51,7 +51,8 @@ class ServiceXSource(RemoteDataSource):
         for i in range(nbatch):
             name = uuid.uuid1().hex
             sample_files = filenames[i * batchsize : (i + 1) * batchsize]
-            files[name] = sample_files
+            if sample_files:
+                files[name] = sample_files
         return files
 
     def deliver(self, batchsize:Optional[int]=None, retry:int=5,
@@ -61,6 +62,10 @@ class ServiceXSource(RemoteDataSource):
 
         local_paths, remote_paths = self.resolve_paths(self.data_source,
                                                        **resolve_options)
+
+        if not remote_paths:
+            self.stdout.info("No remote paths found. Returning local paths directly.")
+            return local_paths
 
         from quickstats.interface.servicex import get_template_spec, servicex_config, get_hash_path
         from servicex.servicex_client import deliver

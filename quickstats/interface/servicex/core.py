@@ -44,7 +44,7 @@ def get_template_spec(files:Dict[str, List[str]],
                       ignore_local_cache:bool=False):
     general = General(ServiceX=server,
                       Codegen="python",
-                      OutputFormat="root-file",
+                      OutputFormat="root-ttree",
                       Delivery=delivery)
     query_str = get_template_query_str(columns)
     sample_kwargs = {
@@ -54,9 +54,12 @@ def get_template_spec(files:Dict[str, List[str]],
     samples = []
     for name, sample_files in files.items():
         sample = Sample(Name=name,
-                        XRootDFiles=sample_files,
+                        Files=sample_files,
                         **sample_kwargs)
         samples.append(sample)
+    
+    if not samples:
+        raise ValueError("No valid samples with files found.")
     spec = ServiceXSpec(General=general,
                         Sample=samples)
     return spec
@@ -68,7 +71,7 @@ def clear_cache():
     cache_db_path = servicex_config.get_cache_db_path()
     if cache_db_path is None:
         return None
-    db = TinyDB(db_path)
+    db = TinyDB(cache_db_path)
     db.truncate()
     db.close()
 

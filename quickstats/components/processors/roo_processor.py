@@ -254,8 +254,7 @@ class RooProcessor(AbstractObject):
         data_source.add_files(filenames)
         filenames = data_source.deliver(**deliver_options)
         if self.data_service == DataDeliveryService.SERVICEX:
-            # TO FIX
-            self.default_treename = "servicex"
+            self.default_treename = None
         return filenames
 
     @staticmethod

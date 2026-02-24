@@ -4,7 +4,14 @@ import os
 import multiprocessing
 
 import httpx
-from servicex import ServiceXClient
+try:
+    from servicex.servicex_client import ServiceXClient
+except ImportError:
+    try:
+        from servicex import ServiceXClient
+    except ImportError:
+        ServiceXClient = None
+
 from servicex.query_cache import QueryCache
 from servicex.configuration import Configuration
 from tinydb.table import Table
@@ -73,9 +80,10 @@ class ServiceXConfig:
                                   'get_transform_by_request_id']
     
         if undo:
-            for attr in servicex_attributes:
-                if hasattr(ServiceXClient, f'_{attr}'):
-                    setattr(ServiceXClient, attr, getattr(ServiceXClient, f'_{attr}'))
+            if ServiceXClient is not None:
+                for attr in servicex_attributes:
+                    if hasattr(ServiceXClient, f'_{attr}'):
+                        setattr(ServiceXClient, attr, getattr(ServiceXClient, f'_{attr}'))
             for attr in query_cache_attributes:
                 if hasattr(QueryCache, f'_{attr}'):
                     setattr(QueryCache, attr, getattr(QueryCache, f'_{attr}'))
@@ -83,10 +91,11 @@ class ServiceXConfig:
                 Table._get_next_id = Table._original_get_next_id
                 return None
                 
-        for attr in servicex_attributes:
-            if not hasattr(ServiceXClient, f'_{attr}'):
-                setattr(ServiceXClient, f'_{attr}', getattr(ServiceXClient, attr))
-            setattr(ServiceXClient, attr, thread_safe(getattr(ServiceXClient, f'_{attr}')))
+        if ServiceXClient is not None:
+            for attr in servicex_attributes:
+                if not hasattr(ServiceXClient, f'_{attr}'):
+                    setattr(ServiceXClient, f'_{attr}', getattr(ServiceXClient, attr))
+                setattr(ServiceXClient, attr, thread_safe(getattr(ServiceXClient, f'_{attr}')))
     
         for attr in query_cache_attributes:
             if not hasattr(QueryCache, f'_{attr}'):

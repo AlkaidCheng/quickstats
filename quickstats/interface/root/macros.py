@@ -370,7 +370,190 @@ ROOT_MACROS = \
                 }
             }
         }
+
+        /**
+         * @brief Compute histogram bin values by evaluating the PDF at each bin center.
+         *
+         * This is the fastest method and equivalent to what RooAbsPdf::createHistogram does
+         * by default. It approximates the fraction of events in each bin as pdf(mid) * width
+         * (rectangle rule), which can be inaccurate if the PDF varies rapidly relative to
+         * the bin size.
+         *
+         * @param pdf       The RooAbsPdf to evaluate.
+         * @param x         The RooRealVar corresponding to the observable.
+         * @param binEdges  Vector of bin edges (size = nBins + 1). Can be non-uniform.
+         * @param nEvents   Expected total number of events. Bin values will sum to nEvents.
+         *                  Defaults to 1.0, in which case bin values are fractional (sum to 1).
+         * @return          Vector of bin values of size nBins, where each value represents
+         *                  the expected number of events (or fraction if nEvents = 1) in that bin.
+         */
+        std::vector<double> computePdfBinsCenter(RooAbsPdf& pdf,
+                                                 RooRealVar& x,
+                                                 const std::vector<double>& binEdges,
+                                                 double nEvents = 1.0)
+        {
+            if (binEdges.size() < 2)
+                throw std::invalid_argument("binEdges must have at least 2 elements.");
         
+            const std::size_t nBins = binEdges.size() - 1;
+            std::vector<double> binValues(nBins);
+        
+            const bool hadNormRange = x.hasRange("centerNormRange");
+            double savedNormLo = 0.0, savedNormHi = 0.0;
+            if (hadNormRange) {
+                savedNormLo = x.getMin("centerNormRange");
+                savedNormHi = x.getMax("centerNormRange");
+            }
+            x.setRange("centerNormRange", binEdges.front(), binEdges.back());
+        
+            RooArgSet normSet(x);
+        
+            for (std::size_t i = 0; i < nBins; ++i) {
+                const double lo    = binEdges[i];
+                const double hi    = binEdges[i + 1];
+                const double mid   = 0.5 * (lo + hi);
+                const double width = hi - lo;
+        
+                x.setVal(mid);
+                // Approximate fraction as pdf(mid) * width, analogous to a rectangle rule
+                binValues[i] = pdf.getVal(normSet) * width * nEvents;
+            }
+        
+            if (hadNormRange) {
+                x.setRange("centerNormRange", savedNormLo, savedNormHi);
+            } else {
+                x.removeRange("centerNormRange");
+            }
+        
+            return binValues;
+        }
+
+        /**
+         * @brief Compute histogram bin values using Simpson's 1/3 rule.
+         *
+         * Approximates the fraction of events in each bin by applying Simpson's 1/3 rule:
+         *   fraction ~ (width / 6) * [f(lo) + 4*f(mid) + f(hi)]
+         * This is more accurate than the bin center method for rapidly varying PDFs while
+         * being significantly faster than full numerical integration. The approximation
+         * error scales with the fourth derivative of the PDF and the fourth power of the
+         * bin width.
+         *
+         * The PDF normalization is fixed over the full range of binEdges to ensure
+         * consistent evaluation across all bins.
+         *
+         * @param pdf       The RooAbsPdf to evaluate.
+         * @param x         The RooRealVar corresponding to the observable.
+         * @param binEdges  Vector of bin edges (size = nBins + 1). Can be non-uniform.
+         * @param nEvents   Expected total number of events. Bin values will sum to nEvents.
+         *                  Defaults to 1.0, in which case bin values are fractional (sum to 1).
+         * @return          Vector of bin values of size nBins, where each value represents
+         *                  the expected number of events (or fraction if nEvents = 1) in that bin.
+         */
+        std::vector<double> computePdfBinsSimpson(RooAbsPdf& pdf,
+                                                  RooRealVar& x,
+                                                  const std::vector<double>& binEdges,
+                                                  double nEvents = 1.0)
+        {
+            if (binEdges.size() < 2)
+                throw std::invalid_argument("binEdges must have at least 2 elements.");
+        
+            const std::size_t nBins = binEdges.size() - 1;
+            std::vector<double> binValues(nBins);
+        
+            const bool hadNormRange = x.hasRange("simpsonNormRange");
+            double savedNormLo = 0.0, savedNormHi = 0.0;
+            if (hadNormRange) {
+                savedNormLo = x.getMin("simpsonNormRange");
+                savedNormHi = x.getMax("simpsonNormRange");
+            }
+            x.setRange("simpsonNormRange", binEdges.front(), binEdges.back());
+        
+            RooArgSet normSet(x);
+        
+            auto evalPdf = [&](double xVal) -> double {
+                x.setVal(xVal);
+                return pdf.getVal(normSet);
+            };
+        
+            for (std::size_t i = 0; i < nBins; ++i) {
+                const double lo    = binEdges[i];
+                const double hi    = binEdges[i + 1];
+                const double mid   = 0.5 * (lo + hi);
+                const double width = hi - lo;
+        
+                const double fLo  = evalPdf(lo);
+                const double fMid = evalPdf(mid);
+                const double fHi  = evalPdf(hi);
+        
+                const double fraction = (width / 6.0) * (fLo + 4.0 * fMid + fHi);
+                binValues[i] = fraction * nEvents;
+            }
+        
+            if (hadNormRange) {
+                x.setRange("simpsonNormRange", savedNormLo, savedNormHi);
+            } else {
+                x.removeRange("simpsonNormRange");
+            }
+        
+            return binValues;
+        }
+
+        /**
+         * @brief Compute histogram bin values by exactly integrating the PDF over each bin.
+         *
+         * Uses RooAbsPdf::createIntegral to compute the exact fraction of the PDF in each
+         * bin range, which is the most accurate method. This can be slow for PDFs with
+         * complex or expensive numerical integration, or when the number of bins is large.
+         * Prefer computePDFBinsSimpson for a faster alternative with good accuracy.
+         *
+         * @param pdf       The RooAbsPdf to evaluate.
+         * @param x         The RooRealVar corresponding to the observable.
+         * @param binEdges  Vector of bin edges (size = nBins + 1). Can be non-uniform.
+         * @param nEvents   Expected total number of events. Bin values will sum to nEvents.
+         *                  Defaults to 1.0, in which case bin values are fractional (sum to 1).
+         * @return          Vector of bin values of size nBins, where each value represents
+         *                  the expected number of events (or fraction if nEvents = 1) in that bin.
+         */
+        std::vector<double> computePdfBinsExact(RooAbsPdf& pdf,
+                                                RooRealVar& x,
+                                                const std::vector<double>& binEdges,
+                                                double nEvents = 1.0)
+        {
+            if (binEdges.size() < 2)
+                throw std::invalid_argument("binEdges must have at least 2 elements.");
+        
+            const std::size_t nBins = binEdges.size() - 1;
+            std::vector<double> binValues(nBins);
+        
+            RooArgSet normSet(x);
+        
+            const bool hadBinRange = x.hasRange("binRange");
+            double savedLo = 0.0, savedHi = 0.0;
+            if (hadBinRange) {
+                savedLo = x.getMin("binRange");
+                savedHi = x.getMax("binRange");
+            }
+        
+            for (std::size_t i = 0; i < nBins; ++i) {
+                const double lo = binEdges[i];
+                const double hi = binEdges[i + 1];
+        
+                x.setRange("binRange", lo, hi);
+                std::unique_ptr<RooAbsReal> integral(pdf.createIntegral(normSet,
+                                                                         RooFit::NormSet(normSet),
+                                                                         RooFit::Range("binRange")));
+                binValues[i] = integral->getVal() * nEvents;
+            }
+        
+            if (hadBinRange) {
+                x.setRange("binRange", savedLo, savedHi);
+            } else {
+                x.removeRange("binRange");
+            }
+        
+            return binValues;
+        }
+       
         double GetPdfExpectedEventsOverRange(RooAbsPdf* pdf, const RooArgSet* observables,
                                              double rangeLo, double rangeHi,
                                              bool normalize=false){

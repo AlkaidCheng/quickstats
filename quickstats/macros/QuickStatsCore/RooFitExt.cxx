@@ -6,6 +6,15 @@ using QVecUtils::vecNumToStr;
 
 namespace RooFitExt{
 
+    template<typename T>
+    std::unique_ptr<const T> ensureUnique(auto result) {
+        if constexpr (std::is_pointer_v<decltype(result)>) {
+            return std::unique_ptr<const T>(result);
+        } else {
+            return std::move(result);
+        }
+    }
+
     std::vector<std::string> getArgNames(const RooAbsCollection& args){
         std::vector<std::string> names;
         names.reserve(args.size());
@@ -95,7 +104,7 @@ namespace RooFitExt{
                 }
             }
             if (!isProperConstraintPdf){
-		    std::unique_ptr<const RooArgSet> allConstraints(
+		    std::unique_ptr<const RooArgSet> allConstraints = ensureUnique<RooArgSet>(
     ((RooAbsPdf *)pdf)->getAllConstraints(observables, nuisanceParams, stripDisconnected)
 );
                 unfoldConstraints(std::move(allConstraints), observables, nuisanceParams, unfoldedConstraintPdfs,

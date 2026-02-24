@@ -65,7 +65,7 @@ namespace RooFitExt{
     RooRealVar* isolateConstraint(const RooAbsPdf& pdf, const RooArgSet& constraints);
     ConstraintSet pairConstraints(const RooArgSet& constraintPdfs, const RooArgSet& nuisanceParams,
                                   const RooArgSet& globalObs);
-    void unfoldConstraints(const RooArgSet& constraintPdfs, RooArgSet& observables,
+    void unfoldConstraints(const std::unique_ptr<const RooArgSet>& constraintPdfs, RooArgSet& observables,
                            RooArgSet& nuisanceParams, RooArgSet* unfoldedConstraintPdfs,
                            const std::vector<std::string>constrPdfClsList=kConstrPdfClsList,
                            int recursion_count=0, const int& recursion_limit=50,

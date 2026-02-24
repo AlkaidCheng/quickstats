@@ -77,7 +77,7 @@ namespace RooFitExt{
         return ret;
     }
     
-    void unfoldConstraints(const RooArgSet& constraintPdfs, RooArgSet& observables,
+    void unfoldConstraints(const std::unique_ptr<const RooArgSet>& constraintPdfs, RooArgSet& observables,
                            RooArgSet& nuisanceParams, RooArgSet* unfoldedConstraintPdfs,
                            const std::vector<std::string>constrPdfClsList,
                            int recursion_count, const int& recursion_limit,
@@ -86,7 +86,7 @@ namespace RooFitExt{
         if (recursion_count >= recursion_limit)
             throw std::runtime_error( "failed to unfold constraints: recusion limit reached" );
         
-        for (const auto pdf : constraintPdfs){
+        for (const auto pdf : *constraintPdfs){
             bool isProperConstraintPdf = false;
             for (const auto class_name : constrPdfClsList){
                 if (pdf->InheritsFrom(class_name.c_str())){
@@ -95,8 +95,8 @@ namespace RooFitExt{
                 }
             }
             if (!isProperConstraintPdf){
-                RooArgSet* allConstraints = ((RooAbsPdf *)pdf)->getAllConstraints(observables, nuisanceParams, stripDisconnected);
-                unfoldConstraints(*allConstraints, observables, nuisanceParams, unfoldedConstraintPdfs,
+		    std::unique_ptr<const RooArgSet> allConstraints = (((RooAbsPdf *)pdf)->getAllConstraints(observables, nuisanceParams, stripDisconnected));
+                unfoldConstraints(std::move(allConstraints), observables, nuisanceParams, unfoldedConstraintPdfs,
                                   constrPdfClsList, recursion_count + 1, recursion_limit, stripDisconnected);
             }
             else

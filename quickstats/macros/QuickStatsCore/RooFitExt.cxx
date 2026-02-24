@@ -7,9 +7,10 @@ using QVecUtils::vecNumToStr;
 namespace RooFitExt{
 
     template<typename T>
-    std::unique_ptr<const T> ensureUnique(auto result) {
-        if constexpr (std::is_pointer_v<decltype(result)>) {
-            return std::unique_ptr<const T>(result);
+    std::unique_ptr<const T> ensureUnique(T result) {
+        if constexpr (std::is_pointer_v<T>) {
+            using ValueType = std::remove_pointer_t<T>;
+            return std::unique_ptr<const ValueType>(result);
         } else {
             return std::move(result);
         }

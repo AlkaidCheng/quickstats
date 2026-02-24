@@ -7,13 +7,13 @@ using QVecUtils::vecNumToStr;
 namespace RooFitExt{
 
     template<typename T>
-    std::unique_ptr<const T> ensureUnique(T result) {
-        if constexpr (std::is_pointer_v<T>) {
-            using ValueType = std::remove_pointer_t<T>;
-            return std::unique_ptr<const ValueType>(result);
-        } else {
-            return std::move(result);
-        }
+    std::unique_ptr<T> ensureUnique(T* result) {
+        return std::unique_ptr<T>(result);
+    }
+    
+    template<typename T>
+    std::unique_ptr<T> ensureUnique(std::unique_ptr<T>&& result) {
+        return std::move(result);
     }
 
     std::vector<std::string> getArgNames(const RooAbsCollection& args){
@@ -87,7 +87,7 @@ namespace RooFitExt{
         return ret;
     }
     
-    void unfoldConstraints(const std::unique_ptr<const RooArgSet>& constraintPdfs, RooArgSet& observables,
+    void unfoldConstraints(const RooArgSet* constraintPdfs, RooArgSet& observables,
                            RooArgSet& nuisanceParams, RooArgSet* unfoldedConstraintPdfs,
                            const std::vector<std::string>constrPdfClsList,
                            int recursion_count, const int& recursion_limit,

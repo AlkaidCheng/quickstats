@@ -6,6 +6,16 @@ using QVecUtils::vecNumToStr;
 
 namespace RooFitExt{
 
+    template<typename T>
+    std::unique_ptr<T> ensureUnique(T* result) {
+        return std::unique_ptr<T>(result);
+    }
+    
+    template<typename T>
+    std::unique_ptr<T> ensureUnique(std::unique_ptr<T>&& result) {
+        return std::move(result);
+    }
+
     std::vector<std::string> getArgNames(const RooAbsCollection& args){
         std::vector<std::string> names;
         names.reserve(args.size());
@@ -77,7 +87,7 @@ namespace RooFitExt{
         return ret;
     }
     
-    void unfoldConstraints(const std::unique_ptr<const RooArgSet>& constraintPdfs, RooArgSet& observables,
+    void unfoldConstraints(const RooArgSet* constraintPdfs, RooArgSet& observables,
                            RooArgSet& nuisanceParams, RooArgSet* unfoldedConstraintPdfs,
                            const std::vector<std::string>constrPdfClsList,
                            int recursion_count, const int& recursion_limit,
@@ -95,7 +105,9 @@ namespace RooFitExt{
                 }
             }
             if (!isProperConstraintPdf){
-		    std::unique_ptr<const RooArgSet> allConstraints = (((RooAbsPdf *)pdf)->getAllConstraints(observables, nuisanceParams, stripDisconnected));
+		    auto allConstraints = ensureUnique(
+    ((RooAbsPdf *)pdf)->getAllConstraints(observables, nuisanceParams, stripDisconnected)
+);
                 unfoldConstraints(std::move(allConstraints), observables, nuisanceParams, unfoldedConstraintPdfs,
                                   constrPdfClsList, recursion_count + 1, recursion_limit, stripDisconnected);
             }

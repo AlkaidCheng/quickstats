@@ -105,7 +105,7 @@ namespace RooFitExt{
                 }
             }
             if (!isProperConstraintPdf){
-		    std::unique_ptr<const RooArgSet> allConstraints = ensureUnique<RooArgSet>(
+		    std::unique_ptr<const RooArgSet> allConstraints = ensureUnique<RooArgSet *>(
     ((RooAbsPdf *)pdf)->getAllConstraints(observables, nuisanceParams, stripDisconnected)
 );
                 unfoldConstraints(std::move(allConstraints), observables, nuisanceParams, unfoldedConstraintPdfs,

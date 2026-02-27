@@ -306,14 +306,6 @@ ROOT_MACROS = \
              }
         }
         
-        std::vector<double> GetRooRealVarBinWidths(const RooRealVar* var){
-            const size_t nbins = var->numBins();
-            std::vector<double> result(nbins, 0);
-            for (size_t i = 0; i < nbins; i++)
-                result[i] = var->getBinWidth(i);
-            return result;
-        }
-        
         template<typename T>
         std::vector<double> GetPdfValues(const RooAbsPdf* pdf,
                                          const RooArgSet* vars,

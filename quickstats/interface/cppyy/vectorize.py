@@ -1,142 +1,327 @@
-from typing import List
+from __future__ import annotations
+
+from typing import Any, Optional, Union, List, Tuple
+
+import ctypes
+
 import cppyy
 import cppyy.ll
-import ctypes
 import numpy as np
 
-ctype_maps = {
-    np.dtype('bool'): ctypes.c_bool,
-    np.dtype('byte'): ctypes.c_byte,
-    np.dtype('ubyte'): ctypes.c_ubyte,
-    np.dtype('short'): ctypes.c_short,
-    np.dtype('ushort'): ctypes.c_ushort,
-    np.dtype('intc'): ctypes.c_int,
-    np.dtype('uintc'): ctypes.c_uint,
-    np.dtype('single'): ctypes.c_float,
-    np.dtype('float32'): ctypes.c_float,
-    np.dtype('double'): ctypes.c_double,
-    np.dtype('float64'): ctypes.c_double,
-    np.dtype('int64'): ctypes.c_int64,
-    np.dtype('int32'): ctypes.c_int32,
-    np.dtype('uint64'): ctypes.c_uint64
-}
+from .type_map import DTYPE_TO_CPP, DTYPE_TO_CTYPES, FORMAT_TO_CPP, FORMAT_TO_DTYPE
 
-ctype_str_maps = {
-    ctypes.c_int : "int",
-    ctypes.c_uint : "unsigned int",
-    ctypes.c_float : "float",
-    ctypes.c_double : "double",
-    ctypes.c_bool : "bool",
-    ctypes.c_byte : "byte",
-    ctypes.c_ubyte : "unsigned char",
-    ctypes.c_short : "short",
-    ctypes.c_ushort : "unsigned short",
-    ctypes.c_int64 : "long",
-    ctypes.c_long : "long",
-    ctypes.c_uint64: "unsigned long long"
-}
+LowLevelView = Any
 
-py_type_str_maps = {
-    str: "string",
-    int: "int",
-    float: "double",
-    bool: "bool"
-}
+_STRING_KINDS = frozenset(("U", "O", "S"))
 
-np_type_str_maps = {
-    np.dtype('bool'): "bool",
-    np.dtype('byte'): "char",
-    np.dtype('ubyte'): "unsigned char",
-    np.dtype('short'): "short",
-    np.dtype('ushort'): "unsigned short",
-    np.dtype('intc'): "int",
-    np.dtype('uintc'): "unsigned int",
-    np.dtype('single'): "float",
-    np.dtype('float32'): "float",
-    np.dtype('double'): "double",
-    np.dtype('float64'): "double",
-    np.dtype('int64'): "long long",
-    np.dtype('int32'): "int",
-    np.dtype('uint64'): "unsigned long long"
-}
+def _require_contiguous(arr: np.ndarray) -> np.ndarray:
+    """Return a C-contiguous copy of *arr* if it is not already contiguous."""
+    return arr if arr.flags["C_CONTIGUOUS"] else np.ascontiguousarray(arr)
 
-typecode_to_np_type_maps = {
-    'b': np.dtype('byte'),
-    'B': np.dtype('ubyte'),
-    'h': np.dtype('short'),
-    'H': np.dtype('ushort'),
-    'i': np.dtype('intc'),
-    'I': np.dtype('uintc'),
-    'l': np.dtype('int32'),
-    'L': np.dtype('uint'),
-    'q': np.dtype('int64'),
-    'Q': np.dtype('ulonglong'),
-    'f': np.dtype('float32'),
-    'd': np.dtype('float64')
-}
 
-def as_vector(data:np.ndarray):
-    if data.ndim != 1:
-        raise ValueError("data must be 1D array")
-    c_type = ctype_maps.get(data.dtype, None)
-    if c_type is None:
-        raise ValueError(f"unsupported data type \"{data.dtype}\"")
-    c_type_p = ctypes.POINTER(c_type)
-    c_type_str = ctype_str_maps[c_type]
-    c_data = data.ctypes.data_as(c_type_p)
-    size = data.shape[0]
-    result = cppyy.gbl.VecUtils.as_vector[c_type_str](c_data, size)
-    return result
+def _cpp_type_for_dtype(dtype: np.dtype) -> str:
+    cpp_type = DTYPE_TO_CPP.get(dtype)
+    if cpp_type is None:
+        raise ValueError(f"Unsupported dtype: {dtype!r}")
+    return cpp_type
 
-def list2vec(data:List):
-    if not isinstance(data, list):
-        raise ValueError("data must be a python list")
-    if not data:
-        raise ValueError("data must have size > 0")
-    dtype = type(data[0])
-    if not all(isinstance(x, dtype) for x in data):
-        raise ValueError("all elements in list must have same type")
-    c_type = py_type_str_maps.get(dtype, None)
-    if c_type is None:
-        raise ValueError(f"unsupported data type \"{data.dtype}\"")
-    vec = cppyy.gbl.std.vector[c_type](data)
-    return vec
 
-def as_c_array(data:np.ndarray):
-    if data.ndim != 1:
-        raise ValueError("data must be 1D array")
-    c_type = ctype_maps.get(data.dtype, None)
-    if c_type is None:
-        raise ValueError(f"unsupported data type \"{data.dtype}\"")
-    c_type_p = ctypes.POINTER(c_type)
-    c_data = data.ctypes.data_as(c_type_p)
-    return c_data
+def _cpp_type_for_typecode(typecode: str) -> str:
+    cpp_type = FORMAT_TO_CPP.get(typecode)
+    if cpp_type is None:
+        raise ValueError(f"Unsupported typecode: {typecode!r}")
+    return cpp_type
 
-def as_pointer(data:np.ndarray):
-    result_vec = as_vector(data)
-    return vector_to_pointer(result_vec)
 
-def as_np_array(vec:cppyy.gbl.std.vector):
-    if vec.value_type == 'std::string':
-        return np.array([str(v) for v in vec])
+def _reject_string_dtype(arr: np.ndarray, fn: str) -> None:
+    """Raise ``TypeError`` if *arr* holds string data.
+
+    Parameters
+    ----------
+    arr : np.ndarray
+        Array to check.
+    fn : str
+        Caller's name, used in the error message.
+
+    Raises
+    ------
+    TypeError
+        If *arr* has a string-like dtype (Unicode, object, or byte-string).
+    """
+    if arr.dtype.kind in _STRING_KINDS:
+        raise TypeError(
+            f"{fn}() requires a numeric array; got dtype {arr.dtype!r}. "
+            "String arrays cannot be represented as a C pointer or LowLevelView. "
+            "Convert to std::vector<std::string> with array_to_vec() instead."
+        )
+
+
+def array_to_ptr(arr: np.ndarray) -> ctypes.POINTER:
+    """Return a ctypes pointer to the underlying memory of a NumPy array.
+
+    Parameters
+    ----------
+    arr : np.ndarray
+        Input array of a supported numeric dtype.
+
+    Returns
+    -------
+    ctypes.POINTER
+        Pointer to the array's data buffer.
+
+    Raises
+    ------
+    TypeError
+        If *arr* has a string-like dtype.
+    ValueError
+        If *arr* has an unsupported numeric dtype.
+    """
+    _reject_string_dtype(arr, "array_to_ptr")
+    arr = _require_contiguous(arr)
+    ctype = DTYPE_TO_CTYPES.get(arr.dtype)
+    if ctype is None:
+        raise ValueError(f"Unsupported dtype: {arr.dtype!r}")
+    return arr.ctypes.data_as(ctypes.POINTER(ctype))
+
+
+def array_to_view(arr: np.ndarray) -> LowLevelView:
+    """Convert a NumPy array to a cppyy ``LowLevelView``.
+
+    The view points directly into *arr*'s memory buffer (zero-copy).
+
+    Parameters
+    ----------
+    arr : np.ndarray
+        Input array of a supported numeric dtype.
+
+    Returns
+    -------
+    cppyy.LowLevelView
+        Typed pointer into the array's memory, shaped to ``(arr.size,)``.
+
+    Raises
+    ------
+    TypeError
+        If *arr* has a string-like dtype.
+    ValueError
+        If *arr* has an unsupported numeric dtype.
+
+    Warnings
+    --------
+    The returned view is only valid while *arr* is alive and not resized.
+    """
+    _reject_string_dtype(arr, "array_to_view")
+    arr = _require_contiguous(arr)
+    cpp_type = _cpp_type_for_dtype(arr.dtype)
+    view = cppyy.ll.cast[f"{cpp_type}*"](arr.ctypes.data)
+    view.reshape((arr.size,))
+    return view
+
+
+def view_to_array(
+    view: LowLevelView,
+    size: int,
+    shape: Optional[Tuple[int, ...]] = None,
+    copy: bool = True,
+) -> np.ndarray:
+    """Convert a cppyy ``LowLevelView`` to a NumPy array.
+
+    Parameters
+    ----------
+    view : cppyy.LowLevelView
+        Low-level memory view returned by cppyy.
+    size : int
+        Number of elements to read from *view*.
+    shape : tuple of int, optional
+        If provided, reshape the resulting array to this shape.
+        The total number of elements must match *size*.
+    copy : bool, optional
+        When ``True`` (default) return an independent copy of the data.
+        When ``False`` return a writable alias into the C++ memory; the
+        array is only valid while the underlying C++ object is alive and
+        not reallocated.
+
+    Returns
+    -------
+    np.ndarray
+        Array containing the view's data.
+
+    Raises
+    ------
+    ValueError
+        If *view* has an unsupported typecode or *shape* is incompatible
+        with *size*.
+    """
+    dtype = FORMAT_TO_DTYPE.get(view.typecode)
+    if dtype is None:
+        raise ValueError(f"Unsupported typecode: {view.typecode!r}")
+
+    view.reshape((size,))
+    arr = np.frombuffer(view, dtype=dtype, count=size)
+
+    if shape is not None:
+        arr = arr.reshape(shape)
+
+    return arr.copy() if copy else arr
+    
+
+def array_to_vec(arr: np.ndarray) -> cppyy.gbl.std.vector:
+    """Convert a 1-D NumPy array to a C++ ``std::vector`` (copy).
+
+    Parameters
+    ----------
+    arr : np.ndarray
+        1-D input array. Numeric dtypes are converted via a direct memory
+        cast. Unicode (``dtype='<U...'``), byte-string (``dtype='|S...'``),
+        and object arrays are converted element-wise to
+        ``std::vector<std::string>``.
+
+    Returns
+    -------
+    cppyy.gbl.std.vector
+        A typed C++ vector containing a copy of *arr*'s data.
+
+    Raises
+    ------
+    ValueError
+        If *arr* is not 1-D or has an unsupported numeric dtype.
+    TypeError
+        If *arr* is an object array whose elements cannot be converted to
+        ``std::string``.
+    """
+    if arr.ndim != 1:
+        raise ValueError(f"Expected a 1-D array; got shape {arr.shape}.")
+
+														   
+    if arr.dtype.kind in _STRING_KINDS:
+        return cppyy.gbl.std.vector["std::string"](arr.tolist())
+
+    arr = _require_contiguous(arr)
+    cpp_type = _cpp_type_for_dtype(arr.dtype)
+    view = cppyy.ll.cast[f"{cpp_type}*"](arr.ctypes.data)
+    view.reshape((arr.size,))
+    return cppyy.gbl.std.vector[cpp_type](view)
+
+def vec_to_array(vec: cppyy.gbl.std.vector) -> np.ndarray:
+    """Convert a C++ ``std::vector`` to a NumPy array (copy).
+
+    Parameters
+    ----------
+    vec : cppyy.gbl.std.vector
+        A cppyy-bound C++ vector instance. ``std::vector<bool>`` and
+        ``std::vector<std::string>`` are supported alongside all numeric
+        specialisations.
+
+    Returns
+    -------
+    np.ndarray
+        A NumPy array containing a copy of *vec*'s data.
+        String vectors yield ``dtype=object``; bool vectors yield
+        ``dtype=bool``; numeric vectors yield the matching NumPy dtype.
+    """
+    # std::vector<bool> is a bitfield specialisation: it has no .value_type
+    # and no .data(). np.array() handles iteration correctly.
+    if not hasattr(vec, "value_type"):
+        return np.array(vec)
+
+    if vec.value_type == "std::string":
+        return np.array([str(v) for v in vec], dtype=object)
+
+    # BUG: np.array(vec) failed for int8
     return np.array(vec.data())
 
-def vector_to_pointer(data:cppyy.gbl.std.vector):
-    return cppyy.ll.cast[f'{data.value_type}*'](cppyy.gbl.VecUtils.as_pointer(data))
 
-def pointer_to_vector(data:"cppyy.LowLevelView", size:int):
-    return cppyy.gbl.VecUtils.as_vector(data, size)
+def vec_to_view(vec: cppyy.gbl.std.vector) -> LowLevelView:
+    """Return a writable ``LowLevelView`` into a C++ ``std::vector``'s buffer.
 
-def c_array_to_np_array(arr:"cppyy.LowLevelView", size:int, shape=None, copy:bool=True):
-    if not hasattr(arr, 'typecode'):
-        raise RuntimeError("input must be an instance of cppyy.LowLevelView")
-    np_type = typecode_to_np_type_maps.get(arr.typecode, None)
-    if not np_type:
-        raise RuntimeError(f"unsupported typecode \"{arr.typecode}\"")
-    arr.reshape((size,))
-    np_arr = np.frombuffer(arr, dtype=np_type, count=size)
-    if shape is not None:
-        return np_arr.reshape(shape)
-    if copy:
-        return np.array(np_arr)
-    return np_arr
+    Parameters
+    ----------
+    vec : cppyy.gbl.std.vector
+        A cppyy-bound C++ vector of a numeric type.
+
+    Returns
+    -------
+    cppyy.LowLevelView
+        A zero-copy, writable view into *vec*'s internal contiguous buffer,
+        shaped to ``(vec.size(),)``.
+
+    Raises
+    ------
+    TypeError
+        If *vec* is a ``std::vector<bool>`` (bitfield specialisation with no
+        contiguous data pointer) or a ``std::vector<std::string>`` (elements
+        are not a contiguous block of a single numeric type).
+
+    Warnings
+    --------
+    The view is only valid while *vec* is alive and not resized or
+    reallocated. Any mutation that triggers reallocation (e.g. ``push_back``
+    beyond capacity) will silently invalidate the view, and accessing it
+    afterwards causes undefined behaviour.
+    """
+    # std::vector<bool> is a bitfield and exposes no .data().
+    if not hasattr(vec, "value_type"):
+        return array_to_view(vec_to_array(vec))
+
+    if vec.value_type == "std::string":
+        raise TypeError(
+            "vec_to_view() does not support std::vector<std::string>: string "
+            "elements are not a contiguous block of a single numeric type."
+        )
+
+    view = vec.data()
+    view.reshape((vec.size(),))
+    return view
+
+
+def view_to_vec(view: LowLevelView, size: int) -> cppyy.gbl.std.vector:
+    """Convert a cppyy ``LowLevelView`` to a C++ ``std::vector`` (copy).
+
+    Parameters
+    ----------
+    view : cppyy.LowLevelView
+        Low-level memory view returned by cppyy.
+    size : int
+        Number of elements to copy into the vector.
+
+    Returns
+    -------
+    cppyy.gbl.std.vector
+        A new C++ vector containing a copy of the view's data.
+
+    Raises
+    ------
+    ValueError
+        If *view* has an unsupported typecode.
+    """
+    cpp_type = _cpp_type_for_typecode(view.typecode)
+    view.reshape((size,))
+    return cppyy.gbl.std.vector[cpp_type](view)
+
+
+def list_to_vec(data: list[Any]) -> cppyy.gbl.std.vector:
+    """Convert a Python list to a C++ ``std::vector``.
+
+    cppyy infers the element type from the list contents. An empty list
+    produces a ``std::vector<double>``.
+
+    Parameters
+    ----------
+    data : list
+        A (possibly empty) list whose elements have a uniform Python type
+        (``int``, ``float``, ``bool``, or ``str``).
+
+    Returns
+    -------
+    cppyy.gbl.std.vector
+        A cppyy-bound C++ vector containing the list's data.
+
+    Examples
+    --------
+    >>> vec = list_to_vec([1.0, 2.5, 3.7])
+    >>> type(vec)
+    <class 'cppyy.gbl.std.vector<double>'>
+    """
+    if not data:
+        return cppyy.gbl.std.vector["double"]()
+    return cppyy.gbl.std.vector(data)

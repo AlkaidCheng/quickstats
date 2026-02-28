@@ -3,7 +3,7 @@ import numpy as np
 
 from quickstats import semistaticmethod, cached_import
 from quickstats.interface.root import TObject, TArrayData
-from quickstats.interface.cppyy.vectorize import c_array_to_np_array
+from quickstats.interface.cppyy.vectorize import view_to_array
 
 class TH2(TObject):
 
@@ -51,7 +51,7 @@ class TH2(TObject):
         nbins_x = h.GetNbinsX() + 2
         nbins_y = h.GetNbinsY() + 2
         size = nbins_x * nbins_y
-        np_arr = c_array_to_np_array(arr, size=size)
+        np_arr = view_to_array(arr, size=size)
         # NB: order used to be 'F' (fortran array ordering, or column-major ordering)
         np_arr = np_arr.reshape((nbins_y, nbins_x), order='C')
         x_start = 1 if not underflow_bin else 0

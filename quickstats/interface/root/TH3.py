@@ -3,7 +3,7 @@ import numpy as np
 
 from quickstats import semistaticmethod, cached_import
 from quickstats.interface.root import TObject, TArrayData
-from quickstats.interface.cppyy.vectorize import c_array_to_np_array
+from quickstats.interface.cppyy.vectorize import view_to_array
 
 class TH3(TObject):
 
@@ -52,7 +52,7 @@ class TH3(TObject):
         nbins_y = h.GetNbinsY() + 2
         nbins_z = h.GetNbinsZ() + 2
         size = nbins_x * nbins_y * nbins_z
-        np_arr = c_array_to_np_array(arr, size=size)
+        np_arr = view_to_array(arr, size=size)
         np_arr = np_arr.reshape((nbins_z, nbins_y, nbins_x), order='C')
         x_start = 1 if not underflow_bin else 0
         y_start = x_start

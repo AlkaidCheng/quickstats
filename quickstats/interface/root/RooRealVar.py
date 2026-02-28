@@ -9,6 +9,7 @@ from quickstats.core.typing import ArrayLike
 from quickstats.concepts import Range, Binning, RealVariable
 from quickstats.maths.numerics import get_proper_ranges
 from quickstats.interface.root import TArrayData
+from quickstats.interface.cppyy.vectorize import view_to_array
 
 class RooRealVar:
     
@@ -242,9 +243,7 @@ class RooRealVar:
         binning = obj.getBinning()
         boundaries = binning.array()
         num_boundaries = binning.numBoundaries()
-        from quickstats.interface.cppyy.vectorize import c_array_to_np_array
-        from quickstats.maths.histograms import bin_edge_to_bin_center, bin_edge_to_bin_width
-        bin_low_edge = c_array_to_np_array(boundaries, num_boundaries)
+        bin_low_edge = view_to_array(boundaries, num_boundaries)
         binning = Binning(bins=bin_low_edge)
         return binning
 

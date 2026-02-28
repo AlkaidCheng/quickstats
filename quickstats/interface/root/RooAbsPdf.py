@@ -11,7 +11,8 @@ from quickstats import (
     DescriptiveEnum
 )
 
-from quickstats.interface.cppyy.vectorize import as_vector, np_type_str_maps
+from quickstats.interface.cppyy.type_map import DTYPE_TO_CPP
+from quickstats.interface.cppyy.vectorize import array_to_vec, vec_to_array
 from quickstats.utils.string_utils import unique_string
 
 from .TH1 import TH1
@@ -62,13 +63,13 @@ class RooAbsPdf(AbstractObject):
         bin_centers:np.ndarray
     ) -> np.ndarray:
         ROOT = cached_import("ROOT")
-        vec_bin_centers = as_vector(bin_centers)
-        type_str = np_type_str_maps.get(bin_centers.dtype, None)
+        vec_bin_centers = array_to_vec(bin_centers)
+        type_str = DTYPE_TO_CPP.get(bin_centers.dtype, None)
         if type_str is None:
             bin_centers = bin_centers.astype(float)
             type_str = 'double'
         vec_values = ROOT.RFUtils.GetPdfValues[type_str](pdf, observables, vec_bin_centers)
-        values = TArrayData.vec_to_array(vec_values)
+        values = vec_to_array(vec_values)
         return values
     
     @semistaticmethod
@@ -176,8 +177,7 @@ class RooAbsPdf(AbstractObject):
         toy_values = ROOT.RFUtils.GetPdfExpectedEventsOverRangeAcrossDataset(clone_func, dataset,
                                                                              observables,
                                                                              range_lo, range_hi)
-        from quickstats.interface.cppyy.vectorize import as_np_array
-        values = as_np_array(toy_values)
+        values = vec_to_array(toy_values)
         median_yield = np.median(values)
         median_curve = ROOT.RooCurve()
         median_curve.addPoint(0, median_yield)
@@ -339,7 +339,6 @@ class RooAbsPdf(AbstractObject):
         
         from quickstats.interface.root import RooRealVar
         from quickstats.interface.root import RooDataSet
-        from quickstats.interface.cppyy.vectorize import as_np_array
         
         bin_centers = {}
         bin_indices = {}
@@ -371,7 +370,7 @@ class RooAbsPdf(AbstractObject):
         else:
             ds = RooDataSet.from_numpy(data_map, observables)
             pdf_values = ROOT.RFUtils.GetPdfValuesAcrossObsDataset(pdf, ds, True)
-            pdf_values = as_np_array(pdf_values)
+            pdf_values = vec_to_array(pdf_values)
 
         # multiply by bin width(s)
         num_events = pdf_values * np.prod(bin_width_combination, axis=1)

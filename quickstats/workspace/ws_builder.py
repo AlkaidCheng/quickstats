@@ -244,7 +244,7 @@ class WSBuilder(WSBase):
                 response_function = ROOT.RooProduct(response_name, response_name, components)
 
         elif response_config['type'] == 'ResponseFunction':
-            from quickstats.interface.cppyy.vectorize import list2vec
+            from quickstats.interface.cppyy.vectorize import list_to_vec
             
             if not hasattr(ROOT, "ResponseFunction"):
                 raise RuntimeError('ResponseFunction class undefined. Please load the corresponding macro.')
@@ -259,10 +259,10 @@ class WSBuilder(WSBase):
                 response_name,
                 response_name,
                 ROOT.RooArgList(*param_list),
-                list2vec(nominal_list),
+                list_to_vec(nominal_list),
                 ROOT.RooArgList(*low_list),
                 ROOT.RooArgList(*high_list),
-                list2vec(code_list)
+                list_to_vec(code_list)
             )
         else:
             raise RuntimeError(f"Unknown response function type: {response_config['type']}")

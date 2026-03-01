@@ -56,6 +56,58 @@ def _reject_string_dtype(arr: np.ndarray, fn: str) -> None:
         )
 
 
+def _cpp_type_for_element(element: Any) -> str:
+    """Infer the C++ type string for a ``std::vector`` from a sample element.
+
+    Resolution order:
+
+    1. Python built-in scalars (``bool`` checked before ``int`` because
+       ``bool`` is a subclass of ``int``).
+    2. NumPy scalar types, looked up via ``np.dtype(type(element))``.
+
+    Parameters
+    ----------
+    element : Any
+        A representative element from the list.
+
+    Returns
+    -------
+    str
+        A C++ type string accepted by cppyy (e.g. ``"int"``,
+        ``"std::string"``).
+
+    Raises
+    ------
+    TypeError
+        If the element type cannot be mapped to any known C++ type.
+    """
+    # bool must precede int because bool is a subclass of int and
+    # isinstance(True, int) is True.
+    if isinstance(element, bool):
+        return "bool"
+    if isinstance(element, int):
+        return "int"
+    if isinstance(element, float):
+        return "double"
+    if isinstance(element, str):
+        return "std::string"
+
+    # Fall back to NumPy scalar types (e.g. np.int32, np.float64).
+    try:
+        dtype = np.dtype(type(element))
+        cpp_type = DTYPE_TO_CPP.get(dtype)
+        if cpp_type is not None:
+            return cpp_type
+    except TypeError:
+        pass
+
+    raise TypeError(
+        f"list_to_vec() cannot infer a C++ type for element of type "
+        f"{type(element).__name__!r}. Supported types are Python bool, int, "
+        f"float, str, and NumPy scalar types."
+    )    
+
+
 def array_to_ptr(arr: np.ndarray) -> ctypes.POINTER:
     """Return a ctypes pointer to the underlying memory of a NumPy array.
 
@@ -305,23 +357,46 @@ def list_to_vec(data: list[Any]) -> cppyy.gbl.std.vector:
     cppyy infers the element type from the list contents. An empty list
     produces a ``std::vector<double>``.
 
+    Note: np.uint32 and np.uint64 types will fail in cppyy version 1.x
+    due to a bug from cppyy
+
     Parameters
     ----------
     data : list
-        A (possibly empty) list whose elements have a uniform Python type
-        (``int``, ``float``, ``bool``, or ``str``).
+        A (possibly empty) list whose elements have a uniform type.
+        Supported element types are Python ``bool``, ``int``, ``float``,
+        ``str``, and any NumPy scalar type (e.g. ``np.float32``).
 
-    Returns
-    -------
-    cppyy.gbl.std.vector
-        A cppyy-bound C++ vector containing the list's data.
+    Raises
+    ------
+    TypeError
+        If the element type of the first element cannot be mapped to a known
+        C++ type, or if not all list elements share the same type.
 
     Examples
     --------
-    >>> vec = list_to_vec([1.0, 2.5, 3.7])
-    >>> type(vec)
-    <class 'cppyy.gbl.std.vector<double>'>
+    >>> list_to_vec([1.0, 2.5, 3.7])
+    <cppyy.gbl.std.vector<double> ...>
+    >>> list_to_vec([np.float32(1.0), np.float32(2.0)])
+    <cppyy.gbl.std.vector<float> ...>
     """
     if not data:
         return cppyy.gbl.std.vector["double"]()
-    return cppyy.gbl.std.vector(data)
+
+    # Modern cppyy (>= ~2.x) can infer the vector type from the list directly.
+    try:
+        return cppyy.gbl.std.vector(data)
+    except Exception:
+        pass
+
+    # Older cppyy requires an explicit type specifier: infer from first element.
+    cpp_type = _cpp_type_for_element(data[0])
+
+    try:
+        return cppyy.gbl.std.vector[cpp_type](data)
+    except Exception as exc:
+        raise TypeError(
+            f"list_to_vec() failed to construct std::vector<{cpp_type}> from "
+            f"the provided list. Ensure all elements share the same type "
+            f"({type(data[0]).__name__!r}). Original error: {exc}"
+        ) from exc

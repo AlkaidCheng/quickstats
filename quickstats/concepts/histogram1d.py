@@ -8,7 +8,8 @@ from numbers import Real
 
 import numpy as np
 
-from quickstats import stdout
+from quickstats import stdout, cached_import
+from quickstats.core.type_map import DTYPE_TO_CPP
 from quickstats.core.typing import ArrayLike, NOTSET
 from quickstats.maths.numerics import all_integers, safe_div
 from quickstats.maths.histograms import (
@@ -25,13 +26,14 @@ from quickstats.maths.histograms import (
 )
 from .binning import Binning
 from .ranges import MultiRange, Range
+from .mixins import ROOTObjectMixin
 
 # Type aliases for better type safety
 H = TypeVar('H', bound='Histogram1D')
 BinErrors = Optional[Tuple[np.ndarray, np.ndarray]]
 ComparisonMode = Union[HistComparisonMode, str, Callable[[H, H], H]]
 
-class Histogram1D:
+class Histogram1D(ROOTObjectMixin):
     """
     A class representing a one-dimensional histogram with bin contents, edges, and errors.
 
@@ -1701,3 +1703,41 @@ class Histogram1D:
         hnew._error_mode = self.error_mode
     
         return hnew
+
+    def to_root(
+        self,
+        name: str,
+        title: Optional[str] = None
+    ) -> "ROOT.TH1":
+
+        ROOT = cached_import("ROOT")
+
+        bin_edges = self.bin_edges
+        bin_content = self.bin_content
+        bin_centers = self.bin_centers
+        
+        dtype = self.bin_content.dtype
+        cpp_type = DTYPE_TO_CPP.get(dtype)
+        if cpp_type == "float":
+            h_func = ROOT.TH1F
+        elif cpp_type == "double":
+            h_func = ROOT.TH1D
+        else:
+            bin_edges = bin_edges.astype('double')
+            bin_content = bin_content.astype('double')
+            bin_centers = bin_content.astype('double')
+            h_func = ROOT.TH1D #integer or numpy types
+
+        h = h_func(name, title or name, self.nbins, bin_edges)
+        h.Fill(bin_centers, bin_content)
+
+        if self.error_mode == BinErrorMode.POISSON:
+            h.SetBinErrorOption(ROOT.TH1.EBinErrorOpt.kPoisson)
+        else:
+            h.SetBinErrorOption(ROOT.TH1.EBinErrorOpt.kNormal)
+            bin_errors = np.zeros(self.nbins) if self.bin_errors is None else self.bin_errors[0]
+            for i in range(self.nbins):
+                h.SetBinError(i + 1, bin_errors[i])
+
+        return h
+            

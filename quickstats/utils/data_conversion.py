@@ -8,6 +8,7 @@ import numpy as np
 
 import quickstats
 from quickstats import DescriptiveEnum, module_exists, cached_import
+from quickstats.core.type_map import DTYPE_TO_CPP
 
 root_datatypes = ["bool", "Bool_t", "Byte_t", "char", "char*", "Char_t", 
                   "double", "Double32_t", "Double_t", "float",
@@ -57,7 +58,6 @@ def array2root(array_data:Dict[str, np.ndarray], filename:str, treename:str,
         library = get_default_library()
     if library == "root":
         from quickstats.interface.root.helper import RMultithreadEnv
-        from quickstats.interface.cppyy.type_map import DTYPE_TO_CPP
         with RMultithreadEnv(multithread):
             columns = list(array_data.keys())
             snapshot_templates = []

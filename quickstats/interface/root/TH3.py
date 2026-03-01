@@ -10,11 +10,6 @@ class TH3(TObject):
     """
     Note: bin content are stored in row-major order with shape (nbins_z, nbins_y, nbins_x)
     """
-    DTYPE_MAP = {
-        "TH3I": "int",
-        "TH3F": "float",
-        "TH3D": "double"
-    }
     
     def __init__(self, h:"ROOT.TH3", underflow_bin:bool=False, overflow_bin:bool=False):
         ROOT = cached_import("ROOT")

@@ -5,6 +5,7 @@ import array
 import numpy as np
 
 from quickstats import cached_import
+from quickstats.core.type_map import DTYPE_TO_CPP
 from quickstats.concepts import Histogram1D
 from quickstats.maths.statistics import poisson_interval
 from quickstats.maths.histograms import (get_hist_mean, get_hist_mean_error,
@@ -12,7 +13,6 @@ from quickstats.maths.histograms import (get_hist_mean, get_hist_mean_error,
                                          bin_edge_to_bin_center,
                                          bin_center_to_bin_edge)
 from quickstats.interface.root import TObject, TArrayData
-from quickstats.interface.cppyy.type_map import DTYPE_TO_CPP
 
 class TH1(TObject):
     

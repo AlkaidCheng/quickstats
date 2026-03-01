@@ -8,7 +8,7 @@ import cppyy
 import cppyy.ll
 import numpy as np
 
-from .type_map import DTYPE_TO_CPP, DTYPE_TO_CTYPES, FORMAT_TO_CPP, FORMAT_TO_DTYPE
+from quickstats.core.type_map import DTYPE_TO_CPP, DTYPE_TO_CTYPES, FORMAT_TO_CPP, FORMAT_TO_DTYPE
 
 LowLevelView = Any
 

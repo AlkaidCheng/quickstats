@@ -11,7 +11,7 @@ from quickstats import (
     DescriptiveEnum
 )
 
-from quickstats.interface.cppyy.type_map import DTYPE_TO_CPP
+from quickstats.core.type_map import DTYPE_TO_CPP
 from quickstats.interface.cppyy.vectorize import array_to_vec, vec_to_array
 from quickstats.utils.string_utils import unique_string
 
@@ -64,7 +64,7 @@ class RooAbsPdf(AbstractObject):
     ) -> np.ndarray:
         ROOT = cached_import("ROOT")
         vec_bin_centers = array_to_vec(bin_centers)
-        type_str = DTYPE_TO_CPP.get(bin_centers.dtype, None)
+        type_str = DTYPE_TO_CPP.get(bin_centers.dtype)
         if type_str is None:
             bin_centers = bin_centers.astype(float)
             type_str = 'double'

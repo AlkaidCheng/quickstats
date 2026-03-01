@@ -2,7 +2,7 @@ from typing import Optional, Union, List, Dict
 
 import ROOT
 
-from quickstats.interface.cppyy.vectorize import list2vec
+from quickstats.interface.cppyy.vectorize import list_to_vec
 
 from .systematic import Systematic
 from .settings import RESPONSE_PREFIX, GLOBALOBS_PREFIX, CONSTRTERM_PREFIX
@@ -117,8 +117,8 @@ class SystematicsDomain:
         else:
             if not getattr(ROOT, "ResponseFunction"):
                 raise RuntimeError("ResponseFunction class undefined: may be you need to load the corresponding macro...")
-            nominal_list = list2vec(self.nominal_list)
-            interp_code_list = list2vec(self.interp_code_list)
+            nominal_list = list_to_vec(self.nominal_list)
+            interp_code_list = list_to_vec(self.interp_code_list)
             resp_func = ROOT.ResponseFunction(resp_name, resp_name, self.nuis_list, nominal_list,
                                               self.uncert_lo_list, self.uncert_hi_list,
                                               interp_code_list)

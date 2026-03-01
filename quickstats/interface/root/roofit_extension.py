@@ -2,7 +2,7 @@ from typing import Optional, Dict, List, Union, Tuple
 
 import numpy as np
 
-from quickstats.interface.cppyy.vectorize import list2vec, as_np_array
+from quickstats.interface.cppyy.vectorize import list_to_vec, vec_to_array
 from quickstats import stdout, cached_import
 
 def unfold_constraints(constraint_pdfs:"ROOT.RooArgSet", observables:"ROOT.RooArgSet",
@@ -13,8 +13,7 @@ def unfold_constraints(constraint_pdfs:"ROOT.RooArgSet", observables:"ROOT.RooAr
     if constraint_cls is None:
         constraint_cls = ROOT.RooFitExt.kConstrPdfClsList
     else:
-        
-        constraint_cls = list2vec(constraint_cls)
+        constraint_cls = list_to_vec(constraint_cls)
     ROOT.RooFitExt.unfoldConstraints(constraint_pdfs, observables, nuisance_parameters, result,
                                      constraint_cls, 0, recursion_limit, strip_disconnected)
     return result
@@ -122,14 +121,14 @@ def get_str_data(components:"ROOT.RooArgSet", fill_classes:bool=False,
     str_data = ROOT.RooFitExt.getStrData(components, fill_classes, fill_definitions,
                                          content, style, indent, correction)
     result = {
-        "name" : as_np_array(str_data.names),
+        "name" : vec_to_array(str_data.names),
     }
     
     if fill_classes:
-        result["class"] = as_np_array(str_data.classes)
+        result["class"] = vec_to_array(str_data.classes)
         
     if fill_definitions:
-        result["definition"] = as_np_array(str_data.definitions)
+        result["definition"] = vec_to_array(str_data.definitions)
         
     if fmt == "dict":
         return result

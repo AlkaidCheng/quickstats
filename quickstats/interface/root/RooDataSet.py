@@ -12,7 +12,6 @@ from quickstats.utils.data_blinder import (
     ArrayBlindConditionType,
     DataBlindConditionType
 )
-from quickstats.interface.cppyy.vectorize import as_np_array
 from quickstats.maths.histograms import (
     dataset_is_binned,
     fill_missing_bins,

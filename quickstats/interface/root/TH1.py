@@ -6,13 +6,13 @@ import numpy as np
 
 from quickstats import cached_import
 from quickstats.concepts import Histogram1D
+from quickstats.maths.statistics import poisson_interval
 from quickstats.maths.histograms import (get_hist_mean, get_hist_mean_error,
                                          get_hist_std, get_cumul_hist, histogram,
                                          bin_edge_to_bin_center,
                                          bin_center_to_bin_edge)
 from quickstats.interface.root import TObject, TArrayData
-from quickstats.interface.root import load_macro
-from quickstats.interface.cppyy.vectorize import as_vector, as_np_array, as_c_array, np_type_str_maps
+from quickstats.interface.cppyy.type_map import DTYPE_TO_CPP
 
 class TH1(TObject):
     
@@ -95,15 +95,16 @@ class TH1(TObject):
         nbins = len(bin_low_edge) - 1
         title = title or name
         dtype = bin_content.dtype
-        if np_type_str_maps[dtype] == "float":
+        cpp_type = DTYPE_TO_CPP.get(dtype)
+        if cpp_type == "float":
             h_func = ROOT.TH1F
-        elif np_type_str_maps[dtype] == "float":
+        elif cpp_type == "double":
             h_func = ROOT.TH1D
         else:
             bin_low_edge = bin_low_edge.astype('double')
             h_func = ROOT.TH1D
             
-        h = h_func(name, title, nbins, as_c_array(bin_low_edge))
+        h = h_func(name, title, nbins, bin_low_edge)
         if bin_error is None:
             bin_error = np.zeros((nbins,))
         for i in range(nbins):
@@ -248,15 +249,9 @@ class TH1(TObject):
         return TArrayData.vec_to_array(c_vector)
     
     @staticmethod
-    def GetPoissonError(data:np.ndarray, nsigma: int = 1, offset: bool = True):
-        ROOT = cached_import("ROOT")
-        data = np.array(data)
-        c_data = as_vector(data)
-        c_result  = ROOT.THistUtils.GetPoissonError(c_data, nsigma, offset)
-        result = as_np_array(c_result)
-        data_size = data.shape[0]
-        errlo, errhi = result[:data_size], result[data_size:]
-        return errlo, errhi
+    def GetPoissonError(h, nsigma: int = 1, offset: bool = True):
+        bin_content = TH1.GetBinContentArray(h)
+        return poisson_interval(bin_content, nsigma=nsigma, offset=offset)
         
     @staticmethod
     def add_ghost_weights(h:"ROOT.TH1",
@@ -308,9 +303,9 @@ class TH1(TObject):
         # specify bin edges directly
         if np.ndim(bins) == 1:
             bins = np.array(bins)
-            if np_type_str_maps[bins.dtype] not in ['float', 'double']:
+            if DTYPE_TO_CPP.get(bins.dtype) not in ['float', 'double']:
                 bins = bins.astype('double')
-            model = ROOT.RDF.TH1DModel(name, title, len(bins) - 1,  as_c_array(bins))
+            model = ROOT.RDF.TH1DModel(name, title, len(bins) - 1,  bins)
         elif bin_range is None:
             model = ROOT.RDF.TH1DModel(name, title, bins, 0., 0.)
         else:

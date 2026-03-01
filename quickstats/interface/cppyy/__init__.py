@@ -1,5 +1,5 @@
-from quickstats.core.modules import require_module
-require_module("cppyy")
+from quickstats.core.modules import require_module_version
+require_module_version("cppyy", '1.6.2')
 
 import os
 # disable precompiled header

@@ -6,7 +6,7 @@ import cppyy
 
 from quickstats import semistaticmethod, cached_import
 from quickstats.concepts import RealVariableSet
-from quickstats.interface.cppyy.vectorize import as_vector
+from quickstats.interface.cppyy.vectorize import array_to_vec
 from .RooRealVar import RooRealVar
 
 class RooArgSet:
@@ -81,7 +81,7 @@ class RooArgSet:
                                                        orig_argset_at_max,
                                                        new_argset_at_max)
     def set_category_indices(argset:"ROOT.RooArgSet", indices:np.ndarray):
-        return cppyy.gbl.RFUtils.SetCategoryIndices(argset, as_vector(indices))
+        return cppyy.gbl.RFUtils.SetCategoryIndices(argset, array_to_vec(indices))
 
     def save_data_as_txt(argset:"ROOT.RooArgSet", filename:str, precision:int=7):
         return cppyy.gbl.RFUtils.SaveRooArgSetDataAsTxt(argset, filename, precision)

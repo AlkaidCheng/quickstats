@@ -57,12 +57,12 @@ def array2root(array_data:Dict[str, np.ndarray], filename:str, treename:str,
         library = get_default_library()
     if library == "root":
         from quickstats.interface.root.helper import RMultithreadEnv
-        from quickstats.interface.cppyy.vectorize import np_type_str_maps
+        from quickstats.interface.cppyy.type_map import DTYPE_TO_CPP
         with RMultithreadEnv(multithread):
             columns = list(array_data.keys())
             snapshot_templates = []
             for column in columns:
-                template_type = np_type_str_maps.get(array_data[column].dtype, None)
+                template_type = DTYPE_TO_CPP.get(array_data[column].dtype)
                 if template_type is None:
                     raise ValueError(f"unsupported array type \"{array_data[column].dtype}\""
                                      f" from the column \"{column}\"")

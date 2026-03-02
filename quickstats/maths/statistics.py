@@ -337,6 +337,33 @@ def poisson_interval(
         Lower bounds (or downward errors if offset=True).
     upper : ArrayLike
         Upper bounds (or upward errors if offset=True).
+
+    Examples
+    --------
+    Basic usage with default settings:
+    
+    >>> data = np.array([10, 20, 30])
+    >>> lower, upper = poisson_interval(data)
+    >>> lower
+    array([3.10869444, 4.43444798, 5.44652246])
+    >>> upper
+    array([4.26694976, 5.54651923, 6.53804637])
+
+    Specifying a different confidence level (2-sigma):
+
+    >>> lower, upper = poisson_interval(data, nsigma=2)
+    >>> lower
+    array([5.28076628, 7.9112049 , 9.92675366])
+    >>> upper
+    array([ 8.57711996, 11.12559528, 13.10339964])
+
+    Without offset:
+
+    >>> lower, upper = poisson_interval(data, offset=False)
+    >>> lower
+    array([ 6.89130556, 15.56555202, 24.55347754])
+    >>> upper
+    array([14.26694976, 25.54651923, 36.53804637])        
     """
     data = np.atleast_1d(data)
     

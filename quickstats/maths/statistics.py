@@ -294,35 +294,42 @@ def sigma_to_chi2(nsigma: float, k: int = 1) -> float:
     q = sigma_to_confidence_level(nsigma)
     return confidence_level_to_chi2(q, k)
 
-def poisson_interval(data: ArrayLike, nsigma: float = 1.0, offset: bool = True, asymptotic_threshold: int = 100) -> ArrayLike:
+def poisson_interval(
+    data: ArrayLike,
+    nsigma: float = 1.0,
+    offset: bool = True,
+    asymptotic_threshold: int = -1,
+) -> Tuple[ArrayLike, ArrayLike]:
     r"""
     Calculate the Poisson error interval for binned data.
 
-    For data values below the `asymptotic_threshold`, this function uses the 
-    **Garwood (Clopper-Pearson)** method via the Gamma distribution. This is an 
-    "exact" frequentist method that guarantees the coverage probability is 
-    at least the nominal confidence level, though it is known to be **conservative** (producing slightly wider intervals).
+    For data values below the `asymptotic_threshold`, this function uses the
+    **Garwood (Clopper-Pearson)** method via the Gamma distribution. This is an
+    "exact" frequentist method that guarantees the coverage probability is
+    at least the nominal confidence level, though it is known to be **conservative**
+    (producing slightly wider intervals).
 
-    For data values above the threshold, it switches to a **Wilson-Score-style 
-    asymptotic approximation**: $\mu = n + \frac{Z^2}{2} \pm Z\sqrt{n + \frac{Z^2}{4}}$. 
-    This provides a faster calculation that is more accurate on average for large $n$ 
+    For data values above the threshold, it switches to a **Wilson-Score-style
+    asymptotic approximation**: $\mu = n + \frac{Z^2}{2} \pm Z\sqrt{n + \frac{Z^2}{4}}$.
+    This provides a faster calculation that is more accurate on average for large $n$
     without the over-coverage of the Garwood method.
 
-    See also: Agresti, A., & Coull, B. A. (1998): "Approximate is Better than 'Exact' for Interval Estimation of Binomial Proportions."
+    See also: Agresti, A., & Coull, B. A. (1998): "Approximate is Better than 'Exact'
+    for Interval Estimation of Binomial Proportions."
 
     Parameters
     ----------
     data : ArrayLike
         Array containing the event number in each bin. Must contain non-negative integers.
     nsigma : float, optional
-        Number of standard deviations (sigma) to use for the Poisson interval. 
+        Number of standard deviations (sigma) to use for the Poisson interval.
         The default is 1-sigma, corresponding to a 68.27% confidence level.
     offset : bool, optional
-        If True, returns intervals centered around the data (i.e., data - lower, 
+        If True, returns intervals centered around the data (i.e., data - lower,
         upper - data). If False, returns the direct confidence limits. Default is True.
-    asymptotic_threshold : int, default = 100
-        The value of $n$ at which to switch from exact Gamma-based calculation 
-        to the asymptotic approximation.
+    asymptotic_threshold : int, default = -1
+        The value of $n$ at which to switch from exact Gamma-based calculation
+        to the asymptotic approximation. Set to -1 to always use the exact method.
 
     Returns
     -------
@@ -330,88 +337,73 @@ def poisson_interval(data: ArrayLike, nsigma: float = 1.0, offset: bool = True, 
         Lower bounds (or downward errors if offset=True).
     upper : ArrayLike
         Upper bounds (or upward errors if offset=True).
-
-    Examples
-    --------
-    Basic usage with default settings:
-    
-    >>> data = np.array([10, 20, 30])
-    >>> lower, upper = poisson_interval(data)
-    >>> lower
-    array([3.10869444, 4.43444798, 5.44652246])
-    >>> upper
-    array([4.26694976, 5.54651923, 6.53804637])
-
-    Specifying a different confidence level (2-sigma):
-
-    >>> lower, upper = poisson_interval(data, nsigma=2)
-    >>> lower
-    array([5.28076628, 7.9112049 , 9.92675366])
-    >>> upper
-    array([ 8.57711996, 11.12559528, 13.10339964])
-
-    Without offset:
-
-    >>> lower, upper = poisson_interval(data, offset=False)
-    >>> lower
-    array([ 6.89130556, 15.56555202, 24.55347754])
-    >>> upper
-    array([14.26694976, 25.54651923, 36.53804637])
-
     """
-    data = np.asarray(data)
+    data = np.atleast_1d(data)
+    
+    if np.any(data < 0):
+        raise ValueError("Poisson interval cannot be calculated for negative counts.")
+    if not (nsigma > 0.0):
+        raise ValueError(f"nsigma must be > 0, got {nsigma}")
 
-    if module_exists('scipy'):
-        import scipy.stats
-        beta = sigma_to_confidence_level(nsigma)
-        alpha = (1 - beta)
-        
-        lower = np.zeros_like(data, dtype=float)
-        upper = np.zeros_like(data, dtype=float)
-        
-        asy_mask = data > asymptotic_threshold
-        exact_mask = ~asy_mask
-        
-        # --- 1. Exact Calculation (Garwood / Clopper-Pearson) ---
-        if np.any(exact_mask):
+    lower = np.zeros(data.shape, dtype=float)
+    upper = np.zeros(data.shape, dtype=float)
+    
+    asy_mask = (
+        (data > asymptotic_threshold)
+        if asymptotic_threshold >= 0
+        else np.zeros(data.shape, dtype=bool)
+    )
+    exact_mask = ~asy_mask
+
+    # --- 1. Exact Calculation (Garwood / Clopper-Pearson) ---
+    if np.any(exact_mask):
+        if module_exists('scipy'):
+            import scipy.stats
+            beta = sigma_to_confidence_level(nsigma)
+            alpha = (1 - beta)
+            
             d_exact = data[exact_mask]
-            d_idx = (d_exact + 0.5).astype(int)
             
-            lower[exact_mask] = scipy.stats.gamma.ppf(alpha / 2., d_idx)
-            upper[exact_mask] = scipy.stats.gamma.ppf(1. - alpha / 2., d_idx + 1)
-            
-            # treatment of Poisson interval for 0 event from https://root-forum.cern.ch/t/what-should-be-the-poisson-interval-of-0-event/60438
-            lower[exact_mask & (data == 0)] = 0
-            lower[np.isnan(lower)] = 0
+            # Lower bound (mu1): 0 for n=0, else alpha/2 tail
+            # 0.5 * chisq_quantile(alpha/2, 2n) == gamma.ppf(alpha/2, n)
+            nz_mask = (d_exact > 0)
+            if np.any(nz_mask):
+                tmp_low = lower[exact_mask]
+                tmp_low[nz_mask] = scipy.stats.gamma.ppf(alpha / 2.0, d_exact[nz_mask])
+                lower[exact_mask] = tmp_low
 
-        # --- 2. Asymptotic Calculation (Wilson-Score-style) ---
-        if np.any(asy_mask):
-            d_asy = data[asy_mask]
-            z2 = nsigma**2
-            # Formula: n + z^2/2 +/- z * sqrt(n + z^2/4)
-            center = d_asy + 0.5 * z2
-            term = nsigma * np.sqrt(d_asy + 0.25 * z2)
-            lower[asy_mask] = center - term
-            upper[asy_mask] = center + term
-
-        if offset:
-            err_lo = data - lower
-            err_hi = upper - data
-            return err_lo, err_hi
+            # Upper bound (mu2): 1-alpha if n=0, else 1-alpha/2
+            u_probs = np.full(d_exact.shape, 1.0 - (alpha / 2.0))
+            u_probs[d_exact == 0] = 1.0 - alpha
+            upper[exact_mask] = scipy.stats.gamma.ppf(u_probs, d_exact + 1)
             
-        return lower, upper
+        else:
+            import quickstats.interface.root
+            from quickstats.interface.cppyy.vectorize import array_to_vec, vec_to_array
+            ROOT = cached_import('ROOT')
+            
+            vec_data = array_to_vec(data[exact_mask])
+            vec_result = ROOT.THistUtils.GetPoissonError(vec_data, nsigma, False)
+            result = vec_to_array(vec_result)
+            
+            n_exact = np.sum(exact_mask)
+            lower[exact_mask] = result[:n_exact]
+            upper[exact_mask] = result[n_exact:]
+
+    # --- 2. Asymptotic Calculation (Wilson-score) ---
+    if np.any(asy_mask):
+        d_asy = data[asy_mask]
+        z2 = nsigma**2
+        center = d_asy + 0.5 * z2
+        term = nsigma * np.sqrt(d_asy + 0.25 * z2)
+        lower[asy_mask] = center - term
+        upper[asy_mask] = center + term
+
+    if offset:
+        return data - lower, upper - data
         
-    # lower = ROOT.Math.gamma_quantile(alpha / 2., data, 1.0)
-    # upper = ROOT.Math.gamma_quantile_c(alpha / 2., data + 1, 1.0)
-    import quickstats.interface.root
-    from quickstats.interface.cppyy.vectorize import array_to_vec, vec_to_array
-    ROOT = cached_import('ROOT')
-    vec_data = array_to_vec(data)
-    vec_result  = ROOT.THistUtils.GetPoissonError(vec_data, nsigma, offset)
-    result = vec_to_array(vec_result)
-    data_size = data.shape[0]
-    errlo, errhi = result[:data_size], result[data_size:]
-    return errlo, errhi
+    return lower, upper
+
 
 def get_counting_significance(s: float, b: float, sigma_b: float = 0.0, leading_order: bool = False) -> float:
     """

@@ -11,7 +11,10 @@ from quickstats import (
     DescriptiveEnum
 )
 
-from quickstats.core.type_map import DTYPE_TO_CPP
+from quickstats.core.typing import ArrayLike
+from quickstats.concepts import Range
+from quickstats.maths.statistics import bin_edge_to_bin_center
+from quickstats.interface.cppyy.type_map import DTYPE_TO_CPP
 from quickstats.interface.cppyy.vectorize import array_to_vec, vec_to_array
 from quickstats.utils.string_utils import unique_string
 
@@ -25,6 +28,12 @@ class AsimovGenMethod(DescriptiveEnum):
 
     LEGACY = (0, "Legacy method for Asimov generation")
     BASELINE = (1, "New baseline method for Asimov generation")
+
+class BinEvalMode(DescriptiveEnum):
+
+    CENTER = (0, "Evaluate bin value at bin center")
+    SIMPSON = (1, "Evaluate bin value with Simpson's 1/3 rule")
+    EXACT = (2, "Evaluate bin value with exact integral")
 
 class RooAbsPdf(AbstractObject):
     
@@ -63,73 +72,138 @@ class RooAbsPdf(AbstractObject):
         bin_centers:np.ndarray
     ) -> np.ndarray:
         ROOT = cached_import("ROOT")
-        vec_bin_centers = array_to_vec(bin_centers)
         type_str = DTYPE_TO_CPP.get(bin_centers.dtype)
         if type_str is None:
             bin_centers = bin_centers.astype(float)
             type_str = 'double'
+        vec_bin_centers = array_to_vec(bin_centers)
         vec_values = ROOT.RFUtils.GetPdfValues[type_str](pdf, observables, vec_bin_centers)
         values = vec_to_array(vec_values)
         return values
+
+    @semistaticmethod
+    def get_bin_values(
+        self,
+        pdf: "ROOT.RooAbsPdf",
+        obs: "ROOT.RooRealVar",
+        bin_edges: Optional[ArrayLike[float]] = None,
+        n_events: float = 1.0,
+        mode: Union[int, str, BinEvalMode] = BinEvalMode.CENTER
+    ) -> np.ndarray:
+        """
+        Computes the expected number of events in each bin of a PDF (1D only).
+    
+        Parameters
+        ----------
+        pdf : ROOT.RooAbsPdf
+            The RooAbsPdf to evaluate.
+        obs : ROOT.RooRealVar
+            The RooRealVar observable corresponding to the PDF.
+        bin_edges : ArrayLike[float], optional
+            Bin edges of size nBins + 1. Can be non-uniform. If None, the binning
+            is derived from the observable's own binning definition. In that case,
+            the observable's range must be finite on both sides.
+        n_events : float, optional
+            Expected total number of events. Bin values will sum to n_events.
+            Defaults to 1.0, in which case bin values are fractional (sum to 1).
+        mode : int, str or BinEvalMode, optional
+            Bin evaluation mode. One of:
+    
+            - ``BinEvalMode.CENTER`` : rectangle rule at bin center (fastest, least accurate)
+            - ``BinEvalMode.SIMPSON``  : Simpson's 1/3 rule (fast, good accuracy)
+            - ``BinEvalMode.EXACT``    : exact integration via RooAbsPdf::createIntegral
+              (slowest, most accurate)
+    
+            Defaults to ``BinEvalMode.CENTER``.
+    
+        Returns
+        -------
+        np.ndarray
+            Array of bin values of size nBins, where each value represents the
+            expected number of events (or fraction if n_events = 1) in that bin.
+    
+        Raises
+        ------
+        ValueError
+            If bin_edges is None and the observable's range is not finite on both sides.
+        ValueError
+            If an unknown bin evaluation mode is provided.
+        """
+        mode = BinEvalMode.parse(mode)
+    
+        if bin_edges is None:
+            bin_edges = RooRealVar.get_bin_edges(obs)
+
+        ROOT = cached_import("ROOT")
+        if mode == BinEvalMode.CENTER:
+            bin_values = ROOT.RFUtils.computePdfBinsCenter(pdf, obs, bin_edges, n_events)
+        elif mode == BinEvalMode.SIMPSON:
+            bin_values = ROOT.RFUtils.computePdfBinsSimpson(pdf, obs, bin_edges, n_events)
+        elif mode == BinEvalMode.EXACT:
+            bin_values = ROOT.RFUtils.computePdfBinsExact(pdf, obs, bin_edges, n_events)
+        else:
+            raise ValueError(f"Unknown bin evaluation mode: {mode}")
+        return bin_values
+        return np.array(bin_values)
     
     @semistaticmethod
-    def get_distribution(self, pdf:"ROOT.RooAbsPdf",
-                         observables:"ROOT.RooArgSet", 
-                         nbins:Optional[int]=None,
-                         bin_range:Optional[Tuple[float]]=None,
-                         weight_scale:Optional[float]=None):
+    def get_distribution(
+        self,
+        pdf: "ROOT.RooAbsPdf",
+        observables: "ROOT.RooArgSet",
+        nbins: Optional[int] = None,
+        bin_range: Optional[Tuple[float]] = None,
+        weight_scale: Optional[float] = None,
+        mode: Union[int, str, BinEvalMode] = BinEvalMode.CENTER
+    ):
+        mode = BinEvalMode.parse(mode)
+    
         # the observables are needed for normalization
         pdf_obs = pdf.getObservables(observables)
         target_obs = pdf_obs.first()
+    
         if nbins is None:
             nbins = target_obs.numBins()
+    
         if bin_range is None:
-            obs_name = target_obs.GetName()
-            histogram = pdf.createHistogram(obs_name, nbins)
-            py_histogram = TH1(histogram)
-            binning_class = target_obs.getBinning().ClassName()
-            if binning_class == "RooUniformBinning":
-                bin_widths = py_histogram.bin_width
-            else:
-                bin_widths = RooRealVar.get_bin_widths(target_obs)
-            x = py_histogram.bin_center
-            y = py_histogram.bin_content * bin_widths
-            # free memory to avoid memory leak
-            histogram.Delete()
+            bin_edges = RooRealVar.get_bin_edges(target_obs)
         else:
-            assert len(bin_range) == 2
-            from quickstats.maths.statistics import get_bin_centers_from_range
-            x = get_bin_centers_from_range(bin_range[0], bin_range[1], nbins)
-            y = self.get_values(pdf, observables, x)
-            # some custom pdf might not have implemented expectedEvents which will return 0
-            normalization = pdf.expectedEvents(pdf_obs) or 1
-            bin_width = round((bin_range[1] -  bin_range[0]) / nbins, 8)
-            y = y * normalization * bin_width
+            bin_range = Range.create(bin_range)
+            bin_width = (bin_range.max - bin_range.min) / nbins
+            bin_edges = [bin_range.min + i * bin_width for i in range(nbins + 1)]
+    
+        n_events = pdf.expectedEvents(pdf_obs) or 1.0
+        x = bin_edge_to_bin_center(bin_edges)
+        y = self.get_bin_values(pdf, target_obs, bin_edges, n_events=n_events, mode=mode)
+    
         if weight_scale is not None:
             y *= weight_scale
-        result = {
-            'x': x,
-            'y': y
-        }
-        return result
+    
+        return {'x': x, 'y': y}
 
     @semistaticmethod
-    def get_histogram(self, pdf:"ROOT.RooAbsPdf",
-                      observables:"ROOT.RooArgSet",
-                      histname:str='hist',
-                      histtitle:Optional[str]=None,
-                      nbins:Optional[int]=None,
-                      bin_range:Optional[Tuple[float]]=None,
-                      weight_scale:Optional[float]=None):
-        distribution = self.get_distribution(pdf, observables,
-                                             nbins=nbins,
-                                             bin_range=bin_range,
-                                             weight_scale=weight_scale)
+    def get_histogram(
+        self,
+        pdf: "ROOT.RooAbsPdf",
+        observables: "ROOT.RooArgSet",
+        histname: str = 'hist',
+        histtitle: Optional[str] = None,
+        nbins: Optional[int] = None,
+        bin_range: Optional[Tuple[float]] = None,
+        weight_scale: Optional[float] = None,
+        mode: Union[int, str, BinEvalMode] = BinEvalMode.CENTER
+    ):
+        distribution = self.get_distribution(
+            pdf, observables,
+            nbins=nbins,
+            bin_range=bin_range,
+            weight_scale=weight_scale,
+            mode=mode
+        )
         from quickstats.interface.root import TH1
         from quickstats.maths.statistics import bin_center_to_bin_edge
         bin_edges = bin_center_to_bin_edge(distribution['x'])
-        hist = TH1.from_numpy_histogram(distribution['y'],
-                                        bin_edges=bin_edges)
+        hist = TH1.from_numpy_histogram(distribution['y'], bin_edges=bin_edges)
         roohist = hist.to_ROOT(histname, histtitle)
         return roohist
     
@@ -218,7 +292,7 @@ class RooAbsPdf(AbstractObject):
             raise RuntimeError('histogram dimension must be 1, 2 or 3')
         rhist.Delete()
         return result
-                                    
+
     @semistaticmethod
     def _get_histo_values(self, pdf:"ROOT.RooAbsPdf", observables:"ROOT.RooRealVar"):
         rhist = self.create_histogram(f'{uuid.uuid4().hex}', observables, 'double')
@@ -541,7 +615,11 @@ class RooAbsPdf(AbstractObject):
         return new_pdf
     
     @staticmethod
-    def create_histogram(name:str, observables:"ROOT.RooArgSet", dtype:str="double"):
+    def create_histogram(
+        name:str,
+        observables:"ROOT.RooArgSet",
+        dtype:str="double"
+    ):
         ROOT = cached_import("ROOT")
         ndim = len(observables)
         if (ndim < 1) or (ndim > 3):

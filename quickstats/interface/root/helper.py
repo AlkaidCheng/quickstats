@@ -101,7 +101,7 @@ def load_macro(macro_name: str, macros_dir: Path) -> bool:
     cppyy = cached_import('cppyy')
     cppyy.add_include_path(str(macros_dir))
     cppyy.include(str(header_path))
-
+    print("LOADED MACRO:", header_path)
     if hasattr(cppyy.gbl, macro_name):
         return True
 
@@ -113,7 +113,9 @@ def load_macro(macro_name: str, macros_dir: Path) -> bool:
         return False
 
 def load_macros(macros_dir: Path, macro_names: Optional[List[str]] = None):
+    print("LOADING MACROS")
     if macro_names is None:
         macro_names = _get_available_macros(macros_dir)
+    print("ALL MACROS:", macro_names)
     for macro_name in macro_names:
         load_macro(macro_name, macros_dir)

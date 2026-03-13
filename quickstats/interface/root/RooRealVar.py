@@ -3,7 +3,6 @@ import copy
 import math
 
 import numpy as np
-import cppyy
 
 from quickstats import semistaticmethod, cached_import
 from quickstats.core.typing import ArrayLike
@@ -357,16 +356,20 @@ class RooRealVar:
     
     @staticmethod
     def at_boundary(obj:"ROOT.RooRealVar"):
-        return cppyy.gbl.RooFitUtils.ParameterAtBoundary(obj)
+        ROOT = cached_import('ROOT')
+        return ROOT.RooFitUtils.ParameterAtBoundary(obj)
     
     @staticmethod
     def close_to_min(obj:"ROOT.RooRealVar", threshold:float=0.1):
-        return cppyy.gbl.RooFitUtils.ParameterCloseToMin(obj, threshold)
+        ROOT = cached_import('ROOT')
+        return ROOT.RooFitUtils.ParameterCloseToMin(obj, threshold)
 
     @staticmethod
     def close_to_max(obj:"ROOT.RooRealVar", threshold:float=0.1):
-        return cppyy.gbl.RooFitUtils.ParameterCloseToMax(obj, threshold)
+        ROOT = cached_import('ROOT')
+        return ROOT.RooFitUtils.ParameterCloseToMax(obj, threshold)
     
     @staticmethod
     def close_to_boundary(obj:"ROOT.RooRealVar", threshold:float=0.1):
-        return cppyy.gbl.RooFitUtils.ParameterCloseToBoundary(obj, threshold)
+        ROOT = cached_import('ROOT')
+        return ROOT.RooFitUtils.ParameterCloseToBoundary(obj, threshold)

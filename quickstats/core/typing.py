@@ -178,6 +178,10 @@ class _GenericProtocol:
         self.__origin__ = origin
         self.__args__ = args
 
+    def __mro_entries__(self, bases):
+        """Required for typing._type_check to accept this as a valid type-like object."""
+        return (self.__origin__,)
+
     def __repr__(self):
         type_names = ', '.join(getattr(t, '__name__', str(t)) for t in self.__args__)
         return f"{self.__origin__.__name__}[{type_names}]"

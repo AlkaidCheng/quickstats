@@ -31,7 +31,7 @@ setup(
     long_description=long_description,
     long_description_content_type="text/markdown",
     packages=setuptools.find_packages(),
-    package_data={'quickstats':['macros/*/*.cxx', 'macros/*/*.h', 'resources/mpl_stylesheets/*', 'resources/*']},
+    package_data={'quickstats':['macros/*/*.cxx', 'macros/*/*.h', 'resources/mpl_stylesheets/*', 'resources/*', 'interface/root/macros/*.h']},
     exclude_package_data={'quickstats':['macros/CMSSWCore/*', 'macros/CMSSWCore_HHComb/*',
                                         'macros/ATLASSWCore/*',
                                         'resources/workspace_extensions*.json']},
@@ -51,5 +51,5 @@ setup(
           'typing_extensions',
       ],
     scripts=['bin/quickstats'],
-    python_requires='>=3.7',
+    python_requires='>=3.9',
 )

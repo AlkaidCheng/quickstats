@@ -37,8 +37,8 @@ DTYPE_TO_FORMAT = {
     np.dtype('uint16'):  'H',
     np.dtype('int32'):   'i',
     np.dtype('uint32'):  'I',
-    np.dtype('int64'):   'l', # BUGGED in cppyy
-    np.dtype('uint64'):  'L',
+    np.dtype('int64'):   'q',
+    np.dtype('uint64'):  'Q',
     np.dtype('float32'): 'f',
     np.dtype('float64'): 'd',
 }
@@ -55,8 +55,8 @@ FORMAT_TO_CPP = {
     'H': "unsigned short",
     'i': "int",
     'I': "unsigned int",
-    'l': "long long",
-    'L': "unsigned long long",
+    'q': "long long",
+    'Q': "unsigned long long",
     'f': "float",
     'd': "double",
 }

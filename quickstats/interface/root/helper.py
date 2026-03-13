@@ -64,14 +64,10 @@ def switch_error_ignore_level(level: int = 6000):
 def _get_available_macros(macros_dir: Path) -> List[str]:
     return [h.stem for h in macros_dir.glob("*.h")]
 
-def load_macro(macro_name: str, macros_dir: Path) -> bool:
+def load_macro(macro_name: str, macros_dir: Path):
     """
     Load a C++ macro header into cppyy.
 
-    Attempts to load via ``cppyy.include()`` first. If the corresponding
-    namespace is not visible in ``cppyy.gbl`` afterwards (which can happen
-    with older cppyy versions that do not automatically expose included
-    content), falls back to ``cppyy.cppdef()`` with the full header text.
 
     Parameters
     ----------
@@ -80,11 +76,6 @@ def load_macro(macro_name: str, macros_dir: Path) -> bool:
         top-level namespace name to verify successful loading.
     macros_dir : Path
         Directory containing the macro header files.
-
-    Returns
-    -------
-    bool
-        ``True`` if the macro was loaded successfully, ``False`` otherwise.
 
     Raises
     ------
@@ -101,21 +92,9 @@ def load_macro(macro_name: str, macros_dir: Path) -> bool:
     cppyy = cached_import('cppyy')
     cppyy.add_include_path(str(macros_dir))
     cppyy.include(str(header_path))
-    print("LOADED MACRO:", header_path)
-    if hasattr(cppyy.gbl, macro_name):
-        return True
-
-    try:
-        from quickstats.interface.cppyy import cpp_define
-        cpp_define(header_path.read_text(), macro_name)
-        return hasattr(cppyy.gbl, macro_name)
-    except Exception:
-        return False
 
 def load_macros(macros_dir: Path, macro_names: Optional[List[str]] = None):
-    print("LOADING MACROS")
     if macro_names is None:
         macro_names = _get_available_macros(macros_dir)
-    print("ALL MACROS:", macro_names)
     for macro_name in macro_names:
         load_macro(macro_name, macros_dir)

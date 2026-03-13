@@ -179,12 +179,22 @@ class _GenericProtocol:
         self.__args__ = args
 
     def __mro_entries__(self, bases):
-        """Required for typing._type_check to accept this as a valid type-like object."""
         return (self.__origin__,)
 
     def __repr__(self):
         type_names = ', '.join(getattr(t, '__name__', str(t)) for t in self.__args__)
         return f"{self.__origin__.__name__}[{type_names}]"
+
+    def __call__(self, *args, **kwargs):
+        return self.__origin__(*args, **kwargs)
+
+    def __hash__(self):
+        return hash((self.__origin__, self.__args__))
+
+    def __eq__(self, other):
+        if isinstance(other, _GenericProtocol):
+            return self.__origin__ == other.__origin__ and self.__args__ == other.__args__
+        return NotImplemented
 
 class GenericProtocolMixin:
     """A mixin to make a class a generic protocol."""

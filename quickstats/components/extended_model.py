@@ -1915,7 +1915,8 @@ class ExtendedModel(AbstractObject):
         category: str,
         nbins: Optional[int] = None,
         bin_range: Optional[Tuple[float]] = None,
-        weight_scale: Optional[float] = None
+        scale_by_expected: bool = True,
+        scale_factor: float = 1.0
     ) -> Any:
         """
         Get the PDF distribution for a specific category.
@@ -1928,8 +1929,12 @@ class ExtendedModel(AbstractObject):
             Number of bins.
         bin_range : Optional[Tuple[float]], optional
             Range for binning.
-        weight_scale : Optional[float], optional
-            Weight scale factor.
+        scale_by_expected : bool
+            If True and the pdf is extended, multiply all bin
+            contents by the expected number of events within the
+            binning range.
+        scale_factor : float, optional
+            Weight scale factor. Defaults to 1.
 
         Returns
         -------
@@ -1937,8 +1942,8 @@ class ExtendedModel(AbstractObject):
             Distribution for the given category.
         """
         pdf_cat = self.pdf.getPdf(category)
-        distribution = RooAbsPdf.get_distribution(
-            pdf_cat, self.observables, nbins=nbins, bin_range=bin_range, weight_scale=weight_scale
+        distribution = RooAbsPdf.get_distribution_1d(
+            pdf_cat, self.observables, nbins=nbins, bin_range=bin_range, scale_factor=scale_factor
         )
         return distribution
 
@@ -1947,7 +1952,8 @@ class ExtendedModel(AbstractObject):
         categories: Optional[List[str]] = None,
         nbins: Optional[Union[Dict[str, int], int]] = None,
         bin_range: Optional[Union[Dict[str, Tuple[float]], Tuple[float]]] = None,
-        weight_scales: Optional[Union[float, Dict[str, float]]] = None,
+        scale_by_expected: bool = True,
+        scale_factors: Union[float, Dict[str, float]] = 1.0,
         merge: bool = False
     ) -> Any:
         """
@@ -1961,8 +1967,12 @@ class ExtendedModel(AbstractObject):
             Number of bins per category.
         bin_range : Optional[Union[Dict[str, Tuple[float]], Tuple[float]]], optional
             Binning range per category.
-        weight_scales : Optional[Union[float, Dict[str, float]]], optional
-            Weight scales per category.
+        scale_by_expected : bool
+            If True and the pdf is extended, multiply all bin
+            contents by the expected number of events within the
+            binning range.            
+        scale_factors : Optional[Union[float, Dict[str, float]]], optional
+            Weight scales per category or for all categories. Defaults to 1.
         merge : bool, optional
             Whether to merge distributions, by default False.
 
@@ -1975,22 +1985,25 @@ class ExtendedModel(AbstractObject):
             categories = list(self.get_category_map())
         if weight_scales is None:
             weight_scales = {}
-        if not isinstance(weight_scales, dict):
-            weight_scales = {category: weight_scales for category in categories}
+        if not isinstance(scale_factors, dict):
+            scale_factors = {category: scale_factors for category in categories}
         if not isinstance(nbins, dict):
             nbins = {category: nbins for category in categories}
         if not isinstance(bin_range, dict):
             bin_range = {category: bin_range for category in categories}
         distributions: Dict[str, Any] = {}
         for category in categories:
-            weight_scale = weight_scales.get(category, None)
+            scale_factor = scale_factors.get(category, 1.0)
+            if scale_factor is None:
+                scale_factor = 1.0
             nbins_cat = nbins.get(category, None)
             bin_range_cat = bin_range.get(category, None)
             distributions[category] = self.get_category_pdf_distribution(
                 category=category,
                 nbins=nbins_cat,
                 bin_range=bin_range_cat,
-                weight_scale=weight_scale
+                scale_by_expected=scale_by_expected,
+                scale_factor=scale_factor
             )
         if merge:
             return RooDataSet._get_merged_distribution(distributions)

@@ -336,9 +336,9 @@ def pdf_to_histogram(
     bin_range: Optional[Tuple[float, float]] = None
 ) -> Histogram1D:
     from quickstats.interface.root import RooAbsPdf
-    distribution = RooAbsPdf.get_distribution(pdf, observables,
-                                              nbins=nbins,
-                                              bin_range=bin_range)
+    distribution = RooAbsPdf.get_distribution_1d(pdf, observables,
+                                                 nbins=nbins,
+                                                 bin_range=bin_range)
     bin_edges = bin_center_to_bin_edge(distribution['x'])
     bin_content = distribution['y']
     histogram = Histogram1D(bin_content=bin_content,

@@ -357,16 +357,16 @@ class RooRealVar:
     
     @staticmethod
     def at_boundary(obj:"ROOT.RooRealVar"):
-        return cppyy.gbl.RFUtils.ParameterAtBoundary(obj)
+        return cppyy.gbl.RooFitUtils.ParameterAtBoundary(obj)
     
     @staticmethod
     def close_to_min(obj:"ROOT.RooRealVar", threshold:float=0.1):
-        return cppyy.gbl.RFUtils.ParameterCloseToMin(obj, threshold)
+        return cppyy.gbl.RooFitUtils.ParameterCloseToMin(obj, threshold)
 
     @staticmethod
     def close_to_max(obj:"ROOT.RooRealVar", threshold:float=0.1):
-        return cppyy.gbl.RFUtils.ParameterCloseToMax(obj, threshold)
+        return cppyy.gbl.RooFitUtils.ParameterCloseToMax(obj, threshold)
     
     @staticmethod
     def close_to_boundary(obj:"ROOT.RooRealVar", threshold:float=0.1):
-        return cppyy.gbl.RFUtils.ParameterCloseToBoundary(obj, threshold)
+        return cppyy.gbl.RooFitUtils.ParameterCloseToBoundary(obj, threshold)

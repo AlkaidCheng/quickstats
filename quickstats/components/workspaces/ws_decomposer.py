@@ -135,7 +135,7 @@ class WSDecomposer(XMLWSBase):
                 pois_cat  = param_cat.selectCommon(model.pois)
                 globs_cat = param_cat.selectCommon(model.global_observables)
                 if rebuild_nuis:
-                    nuis_cat = ROOT.RFUtils.GetConstantParameters(param_cat, False)
+                    nuis_cat = ROOT.RooFitUtils.GetConstantParameters(param_cat, False)
                     nuis_cat.remove(pois_cat, False, True)
                     nuis_cat.remove(globs_cat, False, True)
                 else:

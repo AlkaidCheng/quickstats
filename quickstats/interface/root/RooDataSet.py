@@ -504,7 +504,7 @@ class RooDataSet(AbstractObject):
                 dataset_i = ROOT.RooDataSet(f"dataset_{i}", f"dataset_{i}",
                                             ROOT.RooArgSet(obs_i, w_i),
                                             ROOT.RooFit.WeightVar(w_i))
-                ROOT.RFUtils.CopyData(data_i, dataset_i, _obs_i, obs_i, w_i)
+                ROOT.RooFitUtils.AbsData.CopyData(data_i, dataset_i, _obs_i, obs_i, w_i)
                 dataset_map[cat_name] = dataset_i
                 observables.add(obs_i)
             w = ROOT.RooRealVar("weight", "weight", 1)
@@ -521,7 +521,7 @@ class RooDataSet(AbstractObject):
             w = ROOT.RooRealVar("weight", "weight", 1)
             dataset = ROOT.RooDataSet(name, name, ROOT.RooArgSet(obs, w),
                                       ROOT.RooFit.WeightVar(w))
-            ROOT.RFUtils.CopyData(source, dataset, _obs, obs, w)
+            ROOT.RooFitUtils.AbsData.CopyData(source, dataset, _obs, obs, w)
         return dataset
 
     @staticmethod
@@ -547,7 +547,7 @@ class RooDataSet(AbstractObject):
         Extract the observables from the dataset.
         """
         ROOT = cached_import("ROOT")
-        observables = ROOT.RFUtils.GetDatasetObservables(dataset)
+        observables = ROOT.RooFitUtils.AbsData.GetDatasetObservables(dataset)
         if fmt == "list":
             return [obs for obs in observables]
         elif fmt == "argset":
@@ -563,7 +563,7 @@ class RooDataSet(AbstractObject):
         Extract the category variable from the dataset.
         """
         ROOT = cached_import("ROOT")
-        category = ROOT.RFUtils.GetDatasetCategory(dataset)
+        category = ROOT.RooFitUtils.AbsData.GetDatasetCategory(dataset)
         if not category:
             return None
         return category
@@ -1191,13 +1191,13 @@ class RooDataSet(AbstractObject):
                                   ROOT.RooArgSet(observable, weight_var),
                                   ROOT.RooFit.WeightVar(weight_var))
         if (data.ndim == 1):
-            ROOT.RFUtils.FillDataSetValues(dataset, observable, data.data,
-                                           data.shape[0])
+            ROOT.RooFitUtils.AbsData.FillDataSetValues(
+            dataset, observable, data.data, data.shape[0]
+            )
         elif (data.ndim == 2) and (data.shape[1] == 2):
-            ROOT.RFUtils.FillWeightedDataSetValues(dataset, observable,
-                                                   data.flatten().data,
-                                                   data.shape[0],
-                                                   weight_var)
+            ROOT.RooFitUtils.AbsData.FillWeightedDataSetValues(
+            dataset, observable, data.flatten().data, data.shape[0], weight_var
+            )
         else:
             raise RuntimeError('invalid file format')
         """

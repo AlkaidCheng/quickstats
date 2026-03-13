@@ -1,7 +1,9 @@
 from quickstats.core.modules import require_module
 require_module("ROOT")
 
-from .macros import load_macros, load_macro
+from pathlib import Path
+
+from .helper import load_macros
 from .TObject import TObject
 from .TArrayData import TArrayData
 from .TMatrixSym import TMatrixSym
@@ -25,7 +27,8 @@ from .ModelConfig import ModelConfig
 from .RDataFrame import RDataFrame, RDataFrameBackend
 from .RooFitResult import RooFitResult
 
-load_macros()
+_MACROS_DIR = Path(__file__).parent / "macros"
+load_macros(_MACROS_DIR)
 
 from quickstats import load_corelib
 load_corelib()

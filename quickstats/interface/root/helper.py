@@ -1,4 +1,7 @@
+import os
 from contextlib import contextmanager
+from pathlib import Path
+from typing import Optional, List
 
 from quickstats import cached_import
 
@@ -57,3 +60,41 @@ def switch_error_ignore_level(level: int = 6000):
         yield
     finally:
         ROOT.gErrorIgnoreLevel = temp
+
+def _get_available_macros(macros_dir: Path) -> List[str]:
+    return [h.stem for h in macros_dir.glob("*.h")]
+
+def load_macro(macro_name: str, macros_dir: Path):
+    """
+    Load a C++ macro header into cppyy.
+
+
+    Parameters
+    ----------
+    macro_name : str
+        Name of the macro (without ``.h``). Also used as the expected
+        top-level namespace name to verify successful loading.
+    macros_dir : Path
+        Directory containing the macro header files.
+
+    Raises
+    ------
+    ValueError
+        If the requested macro header does not exist in ``macros_dir``.
+    """
+    header_path = macros_dir / f"{macro_name}.h"
+    if not header_path.exists():
+        available = ", ".join(_get_available_macros(macros_dir))
+        raise ValueError(
+            f"`{macro_name}` is not a built-in quickstats macro."
+            f" Available macros are: {available}"
+        )
+    cppyy = cached_import('cppyy')
+    cppyy.add_include_path(str(macros_dir))
+    cppyy.include(str(header_path))
+
+def load_macros(macros_dir: Path, macro_names: Optional[List[str]] = None):
+    if macro_names is None:
+        macro_names = _get_available_macros(macros_dir)
+    for macro_name in macro_names:
+        load_macro(macro_name, macros_dir)

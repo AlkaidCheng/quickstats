@@ -1,5 +1,6 @@
 from typing import Dict, Union, List, Optional
 import copy
+import math
 
 import numpy as np
 import cppyy
@@ -8,6 +9,7 @@ from quickstats import semistaticmethod, cached_import
 from quickstats.core.typing import ArrayLike
 from quickstats.concepts import Range, Binning, RealVariable
 from quickstats.maths.numerics import get_proper_ranges
+from quickstats.maths.statistics import bin_edge_to_bin_center
 from quickstats.interface.root import TArrayData
 from quickstats.interface.cppyy.vectorize import view_to_array
 
@@ -231,21 +233,119 @@ class RooRealVar:
 
     def to_root(self) -> "ROOT.RooRealVar":
         return self.new()
-        
-    @semistaticmethod
-    def get_bin_widths(self, obj:"ROOT.RooRealVar") -> np.ndarray:
-        ROOT = cached_import("ROOT")
-        c_vector = ROOT.RFUtils.GetRooRealVarBinWidths(obj)
-        return TArrayData.vec_to_array(c_vector)
+
+    @staticmethod
+    def get_bin_edges(obj: "ROOT.RooRealVar") -> np.ndarray:
+        """
+        Get the bin edges of a RooRealVar observable.
     
-    @semistaticmethod
-    def get_binning(self, obj:"ROOT.RooRealVar") -> Binning:
+        Parameters
+        ----------
+        obj : ROOT.RooRealVar
+            The RooRealVar observable to extract bin edges from.
+    
+        Returns
+        -------
+        np.ndarray
+            Array of bin edges of size nBins + 1.
+    
+        Raises
+        ------
+        ValueError
+            If the observable's lower or upper bound is not finite, which would
+            result in NaN bin edges.
+        """
+        obs_name = obj.GetName()
+        obs_min  = obj.getMin()
+        obs_max  = obj.getMax()
+    
+        if not math.isfinite(obs_min):
+            raise ValueError(
+                f"Observable '{obs_name}' has a non-finite lower bound: {obs_min}. "
+                f"Please set a finite range on the observable."
+            )
+        if not math.isfinite(obs_max):
+            raise ValueError(
+                f"Observable '{obs_name}' has a non-finite upper bound: {obs_max}. "
+                f"Please set a finite range on the observable."
+            )
+    
         binning = obj.getBinning()
         boundaries = binning.array()
         num_boundaries = binning.numBoundaries()
-        bin_low_edge = view_to_array(boundaries, num_boundaries)
-        binning = Binning(bins=bin_low_edge)
-        return binning
+        bin_edges = view_to_array(boundaries, num_boundaries)
+        return bin_edges
+
+    @staticmethod
+    def get_bin_widths(obj: "ROOT.RooRealVar") -> np.ndarray:
+        """
+        Get the bin widths of a RooRealVar observable.
+    
+        Parameters
+        ----------
+        obj : ROOT.RooRealVar
+            The RooRealVar observable to extract bin widths from.
+    
+        Returns
+        -------
+        np.ndarray
+            Array of bin widths of size nBins.
+    
+        Raises
+        ------
+        ValueError
+            If the observable's lower or upper bound is not finite.
+        """
+        bin_edges = RooRealVar.get_bin_edges(obj)
+        return np.diff(bin_edges)
+
+    @staticmethod
+    def get_bin_centers(obj: "ROOT.RooRealVar") -> np.ndarray:
+        """
+        Get the bin centers of a RooRealVar observable.
+    
+        Parameters
+        ----------
+        obj : ROOT.RooRealVar
+            The RooRealVar observable to extract bin centers from.
+    
+        Returns
+        -------
+        np.ndarray
+            Array of bin centers of size nBins, computed as the midpoint
+            between each pair of adjacent bin edges.
+    
+        Raises
+        ------
+        ValueError
+            If the observable's lower or upper bound is not finite.
+        """
+        bin_edges = RooRealVar.get_bin_edges(obj)
+        return bin_edge_to_bin_center(bin_edges)
+    
+    @staticmethod
+    def get_binning(obj: "ROOT.RooRealVar") -> Binning:
+        """
+        Get the binning of a RooRealVar observable.
+    
+        Parameters
+        ----------
+        obj : ROOT.RooRealVar
+            The RooRealVar observable to extract the binning from.
+    
+        Returns
+        -------
+        Binning
+            A Binning object constructed from the bin edges of the observable.
+    
+        Raises
+        ------
+        ValueError
+            If the observable's lower or upper bound is not finite, which would
+            result in NaN bin edges.
+        """
+        bin_edges = RooRealVar.get_bin_edges(obj)
+        return Binning(bins=bin_edges)
 
     @semistaticmethod
     def get_default_value(self, obj:"ROOT.RooRealVar") -> float:
@@ -257,16 +357,16 @@ class RooRealVar:
     
     @staticmethod
     def at_boundary(obj:"ROOT.RooRealVar"):
-        return cppyy.gbl.RFUtils.ParameterAtBoundary(obj)
+        return cppyy.gbl.RooFitUtils.ParameterAtBoundary(obj)
     
     @staticmethod
     def close_to_min(obj:"ROOT.RooRealVar", threshold:float=0.1):
-        return cppyy.gbl.RFUtils.ParameterCloseToMin(obj, threshold)
+        return cppyy.gbl.RooFitUtils.ParameterCloseToMin(obj, threshold)
 
     @staticmethod
     def close_to_max(obj:"ROOT.RooRealVar", threshold:float=0.1):
-        return cppyy.gbl.RFUtils.ParameterCloseToMax(obj, threshold)
+        return cppyy.gbl.RooFitUtils.ParameterCloseToMax(obj, threshold)
     
     @staticmethod
     def close_to_boundary(obj:"ROOT.RooRealVar", threshold:float=0.1):
-        return cppyy.gbl.RFUtils.ParameterCloseToBoundary(obj, threshold)
+        return cppyy.gbl.RooFitUtils.ParameterCloseToBoundary(obj, threshold)

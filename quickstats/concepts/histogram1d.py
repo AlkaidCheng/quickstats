@@ -1740,4 +1740,301 @@ class Histogram1D(ROOTObjectMixin):
                 h.SetBinError(i + 1, bin_errors[i])
 
         return h
-            
+
+    def find_nearest_bin(self, x: float) -> int:
+        """
+        Find the index of the bin whose centre is closest to a given x value.
+    
+        If ``x`` is outside the histogram range, the index of the nearest
+        edge bin is returned.
+    
+        Parameters
+        ----------
+        x : float
+            The x value to locate.
+    
+        Returns
+        -------
+        int
+            Zero-based index of the nearest bin.
+        """
+        idx = int(np.searchsorted(self.bin_centers, x, side="left"))
+    
+        if idx == 0:
+            return 0
+        if idx == self.nbins:
+            return self.nbins - 1
+        # x lies between bin_centers[idx-1] and bin_centers[idx]; pick the closer one
+        left_dist  = abs(self.bin_centers[idx - 1] - x)
+        right_dist = abs(self.bin_centers[idx] - x)
+        return idx - 1 if left_dist <= right_dist else idx
+    
+    
+    def _interpolate_at(
+        self,
+        x: Union[float, np.ndarray],
+        tolerance: float = 1e-10,
+    ) -> Union[float, np.ndarray]:
+        """
+        Linearly interpolate the bin content at one or more x values.
+    
+        Finds the nearest bin centre for each query point, returns its content
+        directly if within ``tolerance``, otherwise interpolates linearly between
+        the two bracketing bin centres. If a query point lies outside the
+        histogram range, the content of the nearest edge bin is returned without
+        extrapolation.
+    
+        Parameters
+        ----------
+        x : float or np.ndarray
+            The x position(s) at which to interpolate.
+        tolerance : float, optional
+            If the nearest bin centre is within this distance of ``x``, its
+            content is returned directly. Default is ``1e-10``.
+    
+        Returns
+        -------
+        float or np.ndarray
+            The interpolated bin content at each query point. Returns a scalar
+            when the input is scalar, and an array otherwise.
+        """
+        scalar_input = np.isscalar(x)
+        x_arr = np.atleast_1d(np.asarray(x, dtype=float))
+    
+        centers = self.bin_centers
+        content = self._bin_content_clean.astype(float)
+        n       = len(centers)
+    
+        idx     = np.searchsorted(centers, x_arr, side="left")
+    
+        # Candidate neighbours: idx (right) and idx-1 (left)
+        idx_lo  = np.maximum(idx - 1, 0)
+        idx_hi  = np.minimum(idx, n - 1)
+        dist_lo = np.abs(centers[idx_lo] - x_arr)
+        dist_hi = np.abs(centers[idx_hi] - x_arr)
+        ibest   = np.where((idx > 0) & (dist_lo <= dist_hi), idx_lo, idx_hi)
+    
+        x_best  = centers[ibest]
+        y_best  = content[ibest]
+    
+        # Determine the neighbour on the other side of each query point
+        go_right = x_best < x_arr
+        i_other  = np.where(go_right, np.minimum(ibest + 1, n - 1), np.maximum(ibest - 1, 0))
+        x_other  = centers[i_other]
+        y_other  = content[i_other]
+    
+        # Linear interpolation weight; guard against coincident centres
+        dx_pair = x_other - x_best
+        weight  = np.where(dx_pair != 0, (x_arr - x_best) / dx_pair, 0.0)
+    
+        # No interpolation when x_arr is at a tolerance-close point,
+        # or at/beyond an edge bin
+        at_tolerance = np.abs(x_best - x_arr) < tolerance
+        at_edge      = (go_right & (ibest == n - 1)) | (~go_right & (ibest == 0))
+        weight       = np.where(at_tolerance | at_edge, 0.0, weight)
+    
+        result = y_best + weight * (y_other - y_best)
+    
+        return float(result[0]) if scalar_input else result
+
+    def interpolate_bins(
+        self,
+        target: Union["Histogram1D", Binning, ArrayLike],
+    ) -> np.ndarray:
+        """
+        Interpolate the bin content onto a target binning.
+    
+        For each target bin, computes the average content of this histogram
+        over that bin's extent via trapezoid integration, then divides by the
+        bin width. Concretely, for a target bin ``[x_l, x_r]`` with source
+        centres ``x_0, ..., x_n`` falling inside it and interpolated edge
+        values ``y_l = f(x_l)`` and ``y_r = f(x_r)``, the average is:
+    
+        .. code-block:: none
+    
+            integral = 0.5*(x_0 - x_l)*(y_l + y_0)          # left-edge trapezoid
+                     + 0.5*sum_k((x_k - x_{k-1})*(y_k + y_{k-1}))  # interior trapezoids
+                     + 0.5*(x_r - x_n)*(y_r + y_n)          # right-edge trapezoid
+            average  = integral / (x_r - x_l)
+    
+        If no source centres fall inside a target bin, the average reduces to
+        ``0.5 * (y_l + y_r)``.
+    
+        If a target bin edge lies outside the range of this histogram, the
+        interpolated edge value is clamped to the nearest edge bin content
+        without extrapolation.
+    
+        The implementation is fully vectorised: all target bins are processed
+        in a single pass using ``np.add.reduceat`` for the interior trapezoid
+        sums, with no Python-level loop over bins.
+    
+        Parameters
+        ----------
+        target : Histogram1D or Binning or array-like
+            Defines the target bin edges. Accepted formats:
+    
+            - :class:`Histogram1D`: bin edges are taken from ``target.bin_edges``.
+            - :class:`Binning`: bin edges are taken from ``target.bin_edges``.
+            - Array-like: interpreted directly as bin edges. Must be strictly
+              increasing and contain at least two values.
+    
+        Returns
+        -------
+        np.ndarray
+            Array of interpolated bin contents, one value per target bin.
+    
+        Raises
+        ------
+        ValueError
+            If ``target`` is not a recognised type or the bin edges are invalid.
+
+        See Also
+        --------
+        interpolate_bin : Scalar convenience wrapper for a single interval.
+        """
+        if isinstance(target, Histogram1D):
+            target_edges = target.bin_edges
+        elif isinstance(target, Binning):
+            target_edges = target.bin_edges
+        else:
+            target_edges = np.asarray(target, dtype=float)
+            if target_edges.ndim != 1 or len(target_edges) < 2:
+                raise ValueError(
+                    "target bin edges must be a 1-dimensional array with at least two values."
+                )
+            if not np.all(np.diff(target_edges) > 0):
+                raise ValueError("target bin edges must be strictly increasing.")
+    
+        centers = self.bin_centers
+        content = self._bin_content_clean.astype(float)
+        n_target = len(target_edges) - 1
+        widths   = np.diff(target_edges)
+    
+        # --- Step 1: Interpolate source content at every target bin edge ---
+        # y_edges[i] is the source histogram content interpolated at target_edges[i].
+        # y_left[i] and y_right[i] are the interpolated values at the left and right
+        # boundary of target bin i respectively.
+        y_edges = self._interpolate_at(target_edges)
+        y_left  = y_edges[:-1]
+        y_right = y_edges[1:]
+    
+        # --- Step 2: Find source bin centres that fall inside each target bin ---
+        # i_first[i] is the index of the first source centre >= target_edges[i].
+        # i_last[i]  is the index one past the last source centre <= target_edges[i+1].
+        # So centers[i_first[i]:i_last[i]] gives all source centres inside target bin i.
+        i_first    = np.searchsorted(centers, target_edges[:-1], side="left")
+        i_last     = np.searchsorted(centers, target_edges[1:],  side="right")
+        n_interior = i_last - i_first   # number of interior source centres per target bin
+    
+        # --- Step 3: Handle empty bins (no source centres inside) ---
+        # For these bins there are no interior trapezoid segments, so the average
+        # reduces to a simple linear interpolation between the two edge values.
+        empty_mask = n_interior == 0
+        result     = np.where(empty_mask, 0.5 * (y_left + y_right), 0.0)
+    
+        # --- Step 4: Build a flat array of all interior source points ---
+        # Rather than looping over target bins, we pool all interior source
+        # centres and contents into one flat array for vectorised processing.
+        # Example with 3 target bins containing [2, 2, 2] interior points:
+        #   all_indices = [0, 1, 2, 3, 4, 5]
+        #   x_int       = [1, 2, 3, 4, 5, 6]
+        #   y_int       = [10, 20, 30, 40, 50, 60]
+        #                 |--bin 0--|--bin 1--|--bin 2--|
+        has_interior = ~empty_mask
+        if not np.any(has_interior):
+            return result
+    
+        all_indices = np.concatenate([
+            np.arange(i_first[i], i_last[i]) for i in np.where(has_interior)[0]
+        ])
+        x_int = centers[all_indices]
+        y_int = content[all_indices]
+    
+        # --- Step 5: Mark where each target bin's points start in the flat array ---
+        # segment_starts[i] is the position in x_int/y_int where target bin i's
+        # interior points begin. Built from the cumulative sum of interior counts:
+        #   n_interior     = [2, 2, 2]
+        #   cumsum         = [2, 4, 6]
+        #   segment_starts = [0, 2, 4]
+        # So x_int[0:2] belongs to bin 0, x_int[2:4] to bin 1, x_int[4:6] to bin 2.
+        segment_starts = np.concatenate([[0], np.cumsum(n_interior[has_interior])[:-1]])
+    
+        # --- Step 6: Left-edge trapezoid term ---
+        # Area of the trapezoid between each bin's left edge and its first interior
+        # source centre: 0.5 * (x_first - x_left) * (y_left + y_first)
+        first_idx  = segment_starts
+        left_edges = target_edges[:-1][has_interior]
+        left_trap  = 0.5 * (x_int[first_idx] - left_edges) * (y_left[has_interior] + y_int[first_idx])
+    
+        # --- Step 7: Right-edge trapezoid term ---
+        # Area of the trapezoid between the last interior source centre and each
+        # bin's right edge: 0.5 * (x_right - x_last) * (y_last + y_right)
+        last_idx    = segment_starts + n_interior[has_interior] - 1
+        right_edges = target_edges[1:][has_interior]
+        right_trap  = 0.5 * (right_edges - x_int[last_idx]) * (y_int[last_idx] + y_right[has_interior])
+    
+        # --- Step 8: Interior trapezoid terms via np.add.reduceat ---
+        # For each consecutive pair of source centres within the same target bin,
+        # the trapezoid contribution is: 0.5 * (x[k] - x[k-1]) * (y[k] + y[k-1])
+        #
+        # This is computed in one flat pass over x_int/y_int:
+        #   dx[k]              = x_int[k] - x_int[k-1]  (distance between consecutive centres)
+        #   dy[k]              = y_int[k] + y_int[k-1]  (sum of adjacent content values)
+        #   gap_contributions  = 0.5 * dx * dy
+        #
+        # Contributions at segment_starts are zeroed out because those are the first
+        # point of a new target bin — there is no valid left neighbour to pair with.
+        #
+        # np.add.reduceat then sums each bin's contributions in a single C-level pass:
+        #   gap_contribs  = [0, 15,  0, 35,  0, 55]   (after zeroing boundaries)
+        #   reduceat([0,2,4]) -> [0+15, 0+35, 0+55] = [15, 35, 55]
+        dx                            = np.diff(x_int, prepend=x_int[0])
+        dy                            = y_int + np.roll(y_int, 1)
+        gap_contributions             = 0.5 * dx * dy
+        gap_contributions[segment_starts] = 0.0
+        interior_trap                 = np.add.reduceat(gap_contributions, segment_starts)
+    
+        # --- Step 9: Combine all three trapezoid terms and divide by bin width ---
+        result[has_interior] = (left_trap + interior_trap + right_trap) / widths[has_interior]
+    
+        return result
+    
+    
+    def interpolate_bin(self, x_first: float, x_last: float) -> float:
+        """
+        Interpolate the average bin content over a single interval.
+    
+        This is a scalar convenience wrapper around :meth:`interpolate_bins`,
+        computing the trapezoid-integrated average content of this histogram
+        over the interval ``[x_first, x_last]``. See :meth:`interpolate_bins`
+        for a full description of the algorithm.
+    
+        Parameters
+        ----------
+        x_first : float
+            Lower bound of the interval.
+        x_last : float
+            Upper bound of the interval.
+    
+        Returns
+        -------
+        float
+            The average bin content over ``[x_first, x_last]``.
+    
+        Raises
+        ------
+        ValueError
+            If ``x_first > x_last``.
+    
+        See Also
+        --------
+        interpolate_bins : Vectorised version for multiple target bins.
+        """
+        if x_first > x_last:
+            raise ValueError(
+                f"Invalid interval: x_first ({x_first}) must be <= x_last ({x_last})."
+            )
+        if x_first == x_last:
+            return self._interpolate_at(x_first)
+    
+        return float(self.interpolate_bins([x_first, x_last])[0])

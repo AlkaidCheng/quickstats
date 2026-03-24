@@ -35,8 +35,6 @@ __all__ = ['cls_limit', 'limit_scan']
               help='evaluate asymptotic CLs limit for various sigma bands.')
 @click.option('--better_negative_bands/--skip_better_negative_bands', default=False, show_default=True,
               help='evaluate asymptotic CLs limit for negative sigma bands.')
-@click.option('--binned/--unbinned', 'binned_likelihood', default=True, show_default=True,
-              help='Activate binned likelihood for RooRealSumPdf.')
 @click.option('--save_summary/--skip_summary', default=True, show_default=True,
               help='sSave summary information.')
 @click.option('-z', '--profile', 'profile_param', default="", show_default=True,
@@ -161,8 +159,6 @@ def cls_limit(**kwargs):
               help='evaluate asymptotic CLs limit for various sigma bands.')
 @click.option('--better_negative_bands/--skip_better_negative_bands', default=False, show_default=True,
               help='evaluate asymptotic CLs limit for negative sigma bands.')
-@click.option('--binned/--unbinned', 'binned_likelihood', default=True, show_default=True,
-              help='Activate binned likelihood for RooRealSumPdf.')
 @click.option('--save_log/--skip_log', default=True, show_default=True,
               help='Save log file.')
 @click.option('--save_summary/--skip_summary', default=True, show_default=True,

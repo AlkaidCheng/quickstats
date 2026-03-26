@@ -35,6 +35,17 @@ class BinEvalMode(DescriptiveEnum):
     SIMPSON = (1, "Evaluate bin value with Simpson's 1/3 rule")
     EXACT = (2, "Evaluate bin value with exact integral")
 
+    __aliases__ = {"integral": "EXACT"}
+
+class ExtendedMode(DescriptiveEnum):
+    """Normalization modes for probability density functions."""
+
+    AUTO = (-1, "Automatic detection based on the PDF's internal extension capabilities.")
+    TRUE = (1, "PDF includes an extended term where normalization is a model parameter.")
+    FALSE = (0, "PDF is normalized to unity (shape-only).")
+
+    __aliases__ = {"automatic": "AUTO", "on": "TRUE", "off": "FALSE"}
+
 class RooAbsPdf(AbstractObject):
     
     @staticmethod
@@ -63,6 +74,107 @@ class RooAbsPdf(AbstractObject):
             else:
                 result[cat_name] = [i for i in pdf.getComponents() if i.dependsOn(poi)]
         return result
+
+    @staticmethod
+    def resolve_extended_mode(
+        pdf: "ROOT.RooAbsPdf", 
+        extended_mode: Union[ExtendedMode, str, int] = ExtendedMode.AUTO
+    ) -> bool:
+        """
+        Resolves the normalization mode of a PDF.
+    
+        Parameters
+        ----------
+        pdf : ROOT.RooAbsPdf
+            The PDF to inspect.
+        extended_mode : Union[ExtendedMode, str, int]
+            The requested mode (AUTO, TRUE, or FALSE).
+    
+        Returns
+        -------
+        bool
+            True if the PDF operates in extended mode.
+        """
+        mode = ExtendedMode.parse(extended_mode)
+    
+        ROOT = cached_import("ROOT")
+        if mode == ExtendedMode.AUTO:
+            return (pdf.extendMode() == ROOT.RooAbsPdf.CanBeExtended or 
+                    pdf.extendMode() == ROOT.RooAbsPdf.MustBeExtended)
+    
+        if mode == ExtendedMode.FALSE:
+            if pdf.extendMode() == ROOT.RooAbsPdf.MustBeExtended:
+                raise ValueError(f"Extended(False) is incompatible with MustBeExtended PDF '{pdf.GetName()}'.")
+            return False
+    
+        return True
+
+    @staticmethod
+    def get_common_observables(
+        pdf: "ROOT.RooAbsPdf",
+        data: "ROOT.RooAbsData",
+        *,
+        require_single: bool = False,
+    ) -> "ROOT.RooArgSet":
+        """
+        Return the observables shared between a PDF and a dataset.
+    
+        Finds the intersection of the PDF's observable set with the variables
+        present in the dataset. By default, returns whatever is found without
+        imposing any cardinality constraint.
+    
+        Parameters
+        ----------
+        pdf : ROOT.RooAbsPdf
+            The PDF to inspect.
+        data : ROOT.RooAbsData
+            The dataset to inspect.
+        require_single : bool, optional
+            If ``True``, raise ``ValueError`` when the shared observable set does
+            not contain exactly one variable. Useful for 1-D plotting and
+            chi-squared calculations that require a single axis. Default is
+            ``False``.
+    
+        Returns
+        -------
+        ROOT.RooArgSet
+            The set of observables common to both ``pdf`` and ``data``.
+            May be empty if ``require_single=False`` and no overlap exists.
+    
+        Raises
+        ------
+        ValueError
+            If ``require_single=True`` and the shared set is empty or contains
+            more than one observable.
+    
+        Examples
+        --------
+        Retrieve all shared observables without constraints:
+    
+        >>> obs = get_common_observables(pdf, data)
+    
+        Enforce a single shared observable (e.g., before calling ``observable.frame()``):
+    
+        >>> obs = get_common_observables(pdf, data, require_single=True)
+        >>> x = obs.first()
+        """
+        shared_obs = pdf.getObservables(data.get())
+    
+        if require_single:
+            n = len(shared_obs)
+            if n == 0:
+                raise ValueError(
+                    f"PDF '{pdf.GetName()}' shares no observables with "
+                    f"dataset '{data.GetName()}'."
+                )
+            if n > 1:
+                raise ValueError(
+                    f"PDF '{pdf.GetName()}' shares {n} observables with dataset "
+                    f"'{data.GetName()}', but exactly one is required. "
+                    f"Found: {[obs.GetName() for obs in shared_obs]}."
+                )
+    
+        return shared_obs
 
     @staticmethod
     def get_bin_values(

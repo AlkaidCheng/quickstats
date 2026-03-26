@@ -3,12 +3,14 @@ from typing import Union, Optional, List, Dict, Tuple, Sequence, Callable
 import math
 import numpy as np
 
-from .numerics import array_issubset, safe_div
-from quickstats import DescriptiveEnum
 from quickstats import module_exists, cached_import
+from quickstats import DescriptiveEnum
 from quickstats.core.typing import Numeric, Real, ArrayLike
+from .numerics import array_issubset, safe_div
+
 
 class BinErrorMode(DescriptiveEnum):
+    """Strategy for evaluating the PDF model within each histogram bin."""
     AUTO    = (0, "Determine bin error method from data weights")
     SUMW2   = (1, "Errors with Wald approximation: sqrt(sum of weight^2)")
     POISSON = (2, "Errors from Poisson interval at 68.3% (1 sigma)")
@@ -17,90 +19,279 @@ class HistComparisonMode(DescriptiveEnum):
     RATIO      = (0, "Ratio of data (target / reference)")
     DIFFERENCE = (1, "Difference of data (target - reference)")
 
-def calculate_nll(obs:float, exp:float):
-    import ROOT
-    return np.log(ROOT.TMath.Poisson(obs, exp))
 
-def calculate_chi2(data_obs, data_exp, error_obs=None, threshold:float=3, epsilon:float=1e-6):
-    if np.any(data_obs < 0):
-        raise RuntimeError("data observed has negative-value element(s)")
-    if np.any(data_exp < 0):
-        raise RuntimeError("data expected has negative-value element(s)")        
-    if error_obs is None:
-        error_obs = np.sqrt(data_obs)
-    data_obs = np.array(data_obs, dtype=np.float64)
-    data_exp = np.array(data_exp, dtype=np.float64)
-    error_obs = np.array(error_obs, dtype=np.float64)
-    if data_obs.shape != data_exp.shape:
-        raise RuntimeError("data observed and data expected have different shapes")
-    if data_obs.shape != error_obs.shape:
-        raise RuntimeError("data observed and error observed have different shapes")
-    if data_obs.ndim != 1:
-        raise RuntimeError("only one dimensional data is supported")
-    chi2, chi2_last, obs_aggregate, exp_aggregate, error2_aggregate = 0., 0., 0., 0., 0.
-    nbin_chi2 = 0
-    bin_last = 1
-    nbins = len(data_obs)
-    for i in range(nbins):
-        obs_aggregate += data_obs[i]
-        exp_aggregate += data_exp[i]
-        error2_aggregate += error_obs[i] ** 2
-        if (obs_aggregate / np.sqrt(error2_aggregate) < threshold) or \
-           (abs(obs_aggregate) < epsilon):
-            if i != (nbins - 1):
-                continue
-            else:
-                chi2 -= chi2_last
-                obs_aggregate = np.sum(data_obs[bin_last:])
-                exp_aggregate = np.sum(data_exp[bin_last:])
-                error2_aggregate = np.sum(error_obs[bin_last:] ** 2)
-                chi2 += ((obs_aggregate - exp_aggregate) / np.sqrt(error2_aggregate)) ** 2
-                if nbin_chi2 == 0:
-                    nbin_chi2 += 1
-        else:
-            chi2_last = ((obs_aggregate - exp_aggregate) / np.sqrt(error2_aggregate)) ** 2
-            bin_last = i
-            chi2 += chi2_last
-            nbin_chi2 += 1
-            obs_aggregate, exp_aggregate, error2_aggregate = 0., 0., 0.
-    # calculate likelihood
-    nll, nll_last, nll_sat, nll_sat_last = 0., 0., 0., 0.
-    obs_aggregate, exp_aggregate = 0., 0.
-    nbin_nll = 0
-    bin_last = 0
-    for i in range(nbins):
-        obs_aggregate += data_obs[i]
-        exp_aggregate += data_exp[i]
-        error2_aggregate += error_obs[i] ** 2
-        if (obs_aggregate < 2):
-            if i != (nbins - 1):
-                continue
-            else:
-                nll -= nll_last
-                nll_sat -= nll_sat_last
-                obs_aggregate = np.sum(data_obs[bin_last:])
-                exp_aggregate = np.sum(data_exp[bin_last:])
-                nll += -1 * self.calculate_nll(obs_aggregate, exp_aggregate)
-                # saturated
-                nll_sat += -1 * self.calculate_nll(obs_aggregate, obs_aggregate)
-                if nbin_nll == 0:
-                    nbin_nll += 1
-        else:
-            nll_last = -1 * self.calculate_nll(obs_aggregate, exp_aggregate)
-            nll_sat_last = -1 * self.calculate_nll(obs_aggregate, obs_aggregate)
-            nll += nll_last
-            nll_sat += nll_sat_last
-            bin_last = i
-            nbin_nll += 1
-            obs_aggregate, exp_aggregate = 0., 0.
-    result = {
-        'chi2': chi2,
-        'nbin_chi2': nbin_chi2,
-        'nll': nll,
-        'nll_sat': nll_sat,
-        'nbin_nll': nbin_nll
+class Chi2Method(DescriptiveEnum):
+    """Statistical estimators for the chi-squared (or likelihood-ratio) statistic."""
+    AUTO = (0, "Automatic selection: Baker-Cousins Chi2 for Poisson data, "
+               "Weighted Least-Squares for non-Poisson data.")
+    NEYMAN = (1, "Neyman Chi2: Uses a data-driven variance estimate in the denominator. "
+                 "Sensitive to downward statistical fluctuations in low-count bins.")
+    PEARSON = (2, "Pearson Chi2: Uses the model-predicted intensity as the variance estimate. "
+                  "Asymptotically unbiased for large samples but unstable if predictions approach zero.")
+    BAKERCOUSINS = (3, "Baker-Cousins Chi2: A statistic derived from the Poisson Likelihood-Ratio (2*NLL). "
+                       "Correctly preserves Poisson statistics across all regimes, including low-count bins.")
+    
+    __aliases__ = {
+        "baker-cousins": "BAKERCOUSINS",
+        "ll": "BAKERCOUSINS",
+        "likelihood": "BAKERCOUSINS",
+        "automatic": "AUTO"
     }
-    return result
+
+class PoissonVarianceType(DescriptiveEnum):
+    """Mathematical definitions for estimating the variance of Poisson-distributed data."""
+    PLUG_IN = (0, "Plug-in Estimator: Estimates variance using the observed count value (sigma^2 = y). "
+                  "Directly follows from the MLE of the Poisson variance but diverges at the zero boundary.")
+    GARWOOD = (1, "Garwood Interval: Uses the central confidence intervals of the Poisson distribution "
+                  "(derived via the Gamma distribution). Provides a frequentist treatment of uncertainty "
+                  "that remains well-defined at the zero boundary.")
+
+
+def poisson_interval(
+    data: ArrayLike,
+    nsigma: float = 1.0,
+    offset: bool = True,
+    asymptotic_threshold: int = -1,
+) -> Tuple[ArrayLike, ArrayLike]:
+    r"""
+    Calculate the Poisson error interval for binned data.
+
+    For data values below the `asymptotic_threshold`, this function uses the
+    **Garwood (Clopper-Pearson)** method via the Gamma distribution. This is an
+    "exact" frequentist method that guarantees the coverage probability is
+    at least the nominal confidence level, though it is known to be **conservative**
+    (producing slightly wider intervals).
+
+    For data values above the threshold, it switches to a **Wilson-Score-style
+    asymptotic approximation**: $\mu = n + \frac{Z^2}{2} \pm Z\sqrt{n + \frac{Z^2}{4}}$.
+    This provides a faster calculation that is more accurate on average for large $n$
+    without the over-coverage of the Garwood method.
+
+    See also: Agresti, A., & Coull, B. A. (1998): "Approximate is Better than 'Exact'
+    for Interval Estimation of Binomial Proportions."
+
+    Parameters
+    ----------
+    data : ArrayLike
+        Array containing the event number in each bin. Must contain non-negative integers.
+    nsigma : float, optional
+        Number of standard deviations (sigma) to use for the Poisson interval.
+        The default is 1-sigma, corresponding to a 68.27% confidence level.
+    offset : bool, optional
+        If True, returns intervals centered around the data (i.e., data - lower,
+        upper - data). If False, returns the direct confidence limits. Default is True.
+    asymptotic_threshold : int, default = -1
+        The value of $n$ at which to switch from exact Gamma-based calculation
+        to the asymptotic approximation. Set to -1 to always use the exact method.
+
+    Returns
+    -------
+    lower : ArrayLike
+        Lower bounds (or downward errors if offset=True).
+    upper : ArrayLike
+        Upper bounds (or upward errors if offset=True).
+
+    Examples
+    --------
+    Basic usage with default settings:
+    
+    >>> data = np.array([10, 20, 30])
+    >>> lower, upper = poisson_interval(data)
+    >>> lower
+    array([3.10869444, 4.43444798, 5.44652246])
+    >>> upper
+    array([4.26694976, 5.54651923, 6.53804637])
+
+    Specifying a different confidence level (2-sigma):
+
+    >>> lower, upper = poisson_interval(data, nsigma=2)
+    >>> lower
+    array([5.28076628, 7.9112049 , 9.92675366])
+    >>> upper
+    array([ 8.57711996, 11.12559528, 13.10339964])
+
+    Without offset:
+
+    >>> lower, upper = poisson_interval(data, offset=False)
+    >>> lower
+    array([ 6.89130556, 15.56555202, 24.55347754])
+    >>> upper
+    array([14.26694976, 25.54651923, 36.53804637])        
+    """
+    data = np.atleast_1d(data)
+    
+    if np.any(data < 0):
+        raise ValueError("Poisson interval cannot be calculated for negative counts.")
+    if not (nsigma > 0.0):
+        raise ValueError(f"nsigma must be > 0, got {nsigma}")
+
+    lower = np.zeros(data.shape, dtype=float)
+    upper = np.zeros(data.shape, dtype=float)
+    
+    asy_mask = (
+        (data > asymptotic_threshold)
+        if asymptotic_threshold >= 0
+        else np.zeros(data.shape, dtype=bool)
+    )
+    exact_mask = ~asy_mask
+
+    # --- 1. Exact Calculation (Garwood / Clopper-Pearson) ---
+    if np.any(exact_mask):
+        if module_exists('scipy'):
+            import scipy.stats
+            beta = sigma_to_confidence_level(nsigma)
+            alpha = (1 - beta)
+            
+            d_exact = data[exact_mask]
+            
+            # Lower bound (mu1): 0 for n=0, else alpha/2 tail
+            # 0.5 * chisq_quantile(alpha/2, 2n) == gamma.ppf(alpha/2, n)
+            nz_mask = (d_exact > 0)
+            if np.any(nz_mask):
+                tmp_low = lower[exact_mask]
+                tmp_low[nz_mask] = scipy.stats.gamma.ppf(alpha / 2.0, d_exact[nz_mask])
+                lower[exact_mask] = tmp_low
+
+            # Upper bound (mu2): 1-alpha if n=0, else 1-alpha/2
+            u_probs = np.full(d_exact.shape, 1.0 - (alpha / 2.0))
+            u_probs[d_exact == 0] = 1.0 - alpha
+            upper[exact_mask] = scipy.stats.gamma.ppf(u_probs, d_exact + 1)
+            
+        else:
+            import quickstats.interface.root
+            from quickstats.interface.cppyy.vectorize import array_to_vec, vec_to_array
+            ROOT = cached_import('ROOT')
+            
+            vec_data = array_to_vec(data[exact_mask])
+            vec_result = ROOT.THistUtils.GetPoissonError(vec_data, nsigma, False)
+            result = vec_to_array(vec_result)
+            
+            n_exact = np.sum(exact_mask)
+            lower[exact_mask] = result[:n_exact]
+            upper[exact_mask] = result[n_exact:]
+
+    # --- 2. Asymptotic Calculation (Wilson-score) ---
+    if np.any(asy_mask):
+        d_asy = data[asy_mask]
+        z2 = nsigma**2
+        center = d_asy + 0.5 * z2
+        term = nsigma * np.sqrt(d_asy + 0.25 * z2)
+        lower[asy_mask] = center - term
+        upper[asy_mask] = center + term
+
+    if offset:
+        return data - lower, upper - data
+        
+    return lower, upper
+
+
+def compute_chi2(
+    y: ArrayLike, 
+    f: ArrayLike, 
+    v: Optional[ArrayLike] = None,
+    method: Union[str, int, Chi2Method] = Chi2Method.AUTO,
+    variance_type: Union[str, int, PoissonVarianceType] = PoissonVarianceType.PLUG_IN
+) -> float:
+    """
+    Compute the chi-squared statistic for binned data.
+
+    This function supports standard Poisson counting statistics and weighted 
+    data (e.g., histograms with sum-of-weights-squared errors).
+
+    Parameters
+    ----------
+    y : array_like
+        Observed counts or sum of weights in each bin.
+    f : array_like
+        Predicted intensity or counts from the model. Must match the shape of `y`.
+    v : array_like, optional
+        Variance of each bin. If provided, the data is treated as non-Poisson 
+        (Weighted Least Squares). If not provided, the data is assumed to follow 
+        Poisson statistics where the variance is estimated based on the 
+        chosen estimator and variance type.
+    method : Union[str, int, Chi2Method], default=Chi2Method.AUTO
+        The statistical estimator to apply. Supported choices are defined in 
+        the `Chi2Method` enum:
+        
+        * 'AUTO': 
+            - If `v` is provided: Uses Weighted Least Squares.
+            - If `v` is None: Uses the Baker-Cousins estimator.
+        * 'Baker-Cousins': 
+            Calculates 2 * Negative Log-Likelihood Ratio. Recommended for 
+            Poisson-distributed data, particularly in the low-statistics regime.
+        * 'Pearson': 
+            Uses the model prediction `f` as the variance estimate.
+        * 'Neyman': 
+            Uses the observed data `y` (or a variant defined by `variance_type`) 
+            as the variance estimate.
+
+    variance_type : Union[str, int, PoissonVarianceType], default='PLUG_IN'
+        The definition used to calculate the denominator (variance) for Poisson 
+        data when using the Neyman estimator. Supported choices are defined 
+        in the `PoissonVarianceType` enum:
+        
+        * 'Plug-in': Variance is estimated directly as the observed count.
+        * 'Garwood': Variance is estimated using symmetrized frequentist 
+          confidence intervals.
+
+    Returns
+    -------
+    float
+        The computed statistic (Chi-squared or 2*NLL).
+
+    Raises
+    ------
+    ValueError
+        - If input arrays have mismatched shapes.
+        - If the Baker-Cousins estimator is requested for data with an 
+          explicit variance array.
+    """
+    method_enum = Chi2Method.parse(method)
+    var_type_enum = PoissonVarianceType.parse(variance_type)
+    
+    y_arr = np.asarray(y, dtype=float)
+    f_arr = np.asarray(f, dtype=float)
+    v_arr = np.asarray(v, dtype=float) if v is not None else None
+
+    if y_arr.shape != f_arr.shape:
+        raise ValueError(f"Shape mismatch: y {y_arr.shape} vs f {f_arr.shape}")
+    if v_arr is not None and v_arr.shape != y_arr.shape:
+        raise ValueError(f"Shape mismatch: variance v {v_arr.shape} must match y {y_arr.shape}")
+
+    if v_arr is not None and method_enum == Chi2Method.BAKERCOUSINS:
+        raise ValueError("The Baker-Cousins estimator requires Poisson-distributed data "
+                         "and cannot be used with an explicit variance array.")
+
+    # Weighted Least Squares — takes precedence regardless of method
+    if v_arr is not None:
+        mask = v_arr > 0
+        return float(np.sum((f_arr[mask] - y_arr[mask]) ** 2 / v_arr[mask]))
+
+    if method_enum == Chi2Method.AUTO:
+        method_enum = Chi2Method.BAKERCOUSINS
+        
+    if method_enum == Chi2Method.PEARSON:
+        mask = f_arr != 0
+        return float(np.sum((f_arr[mask] - y_arr[mask])**2 / np.abs(f_arr[mask])))
+
+    if method_enum == Chi2Method.NEYMAN:
+        if var_type_enum == PoissonVarianceType.GARWOOD:
+            el, eu = poisson_interval(y_arr, nsigma=1.0, offset=True)
+            sigma_eff = np.where(f_arr > y_arr, eu, el)
+            mask = sigma_eff > 0
+            return float(np.sum((f_arr[mask] - y_arr[mask]) ** 2 / sigma_eff[mask] ** 2))
+        else:
+            mask = y_arr != 0
+            return float(np.sum((f_arr[mask] - y_arr[mask])**2 / y_arr[mask]))
+
+    if method_enum == Chi2Method.BAKERCOUSINS:
+        valid = f_arr > 0
+        f_v, y_v = f_arr[valid], y_arr[valid]
+        term1 = f_v - y_v
+        term2 = np.where(y_v > 0, y_v * np.log(y_v / f_v), 0.0)
+        return float(2.0 * np.sum(term1 + term2))
+
+    raise ValueError(f"Unhandled method state: {method_enum}")
 
 def chi2_to_pvalue(chi2_values: ArrayLike, k: int = 1) -> np.ndarray:
     chi2_values = np.asarray(chi2_values)
@@ -293,143 +484,6 @@ def sigma_to_chi2(nsigma: float, k: int = 1) -> float:
     """
     q = sigma_to_confidence_level(nsigma)
     return confidence_level_to_chi2(q, k)
-
-def poisson_interval(
-    data: ArrayLike,
-    nsigma: float = 1.0,
-    offset: bool = True,
-    asymptotic_threshold: int = -1,
-) -> Tuple[ArrayLike, ArrayLike]:
-    r"""
-    Calculate the Poisson error interval for binned data.
-
-    For data values below the `asymptotic_threshold`, this function uses the
-    **Garwood (Clopper-Pearson)** method via the Gamma distribution. This is an
-    "exact" frequentist method that guarantees the coverage probability is
-    at least the nominal confidence level, though it is known to be **conservative**
-    (producing slightly wider intervals).
-
-    For data values above the threshold, it switches to a **Wilson-Score-style
-    asymptotic approximation**: $\mu = n + \frac{Z^2}{2} \pm Z\sqrt{n + \frac{Z^2}{4}}$.
-    This provides a faster calculation that is more accurate on average for large $n$
-    without the over-coverage of the Garwood method.
-
-    See also: Agresti, A., & Coull, B. A. (1998): "Approximate is Better than 'Exact'
-    for Interval Estimation of Binomial Proportions."
-
-    Parameters
-    ----------
-    data : ArrayLike
-        Array containing the event number in each bin. Must contain non-negative integers.
-    nsigma : float, optional
-        Number of standard deviations (sigma) to use for the Poisson interval.
-        The default is 1-sigma, corresponding to a 68.27% confidence level.
-    offset : bool, optional
-        If True, returns intervals centered around the data (i.e., data - lower,
-        upper - data). If False, returns the direct confidence limits. Default is True.
-    asymptotic_threshold : int, default = -1
-        The value of $n$ at which to switch from exact Gamma-based calculation
-        to the asymptotic approximation. Set to -1 to always use the exact method.
-
-    Returns
-    -------
-    lower : ArrayLike
-        Lower bounds (or downward errors if offset=True).
-    upper : ArrayLike
-        Upper bounds (or upward errors if offset=True).
-
-    Examples
-    --------
-    Basic usage with default settings:
-    
-    >>> data = np.array([10, 20, 30])
-    >>> lower, upper = poisson_interval(data)
-    >>> lower
-    array([3.10869444, 4.43444798, 5.44652246])
-    >>> upper
-    array([4.26694976, 5.54651923, 6.53804637])
-
-    Specifying a different confidence level (2-sigma):
-
-    >>> lower, upper = poisson_interval(data, nsigma=2)
-    >>> lower
-    array([5.28076628, 7.9112049 , 9.92675366])
-    >>> upper
-    array([ 8.57711996, 11.12559528, 13.10339964])
-
-    Without offset:
-
-    >>> lower, upper = poisson_interval(data, offset=False)
-    >>> lower
-    array([ 6.89130556, 15.56555202, 24.55347754])
-    >>> upper
-    array([14.26694976, 25.54651923, 36.53804637])        
-    """
-    data = np.atleast_1d(data)
-    
-    if np.any(data < 0):
-        raise ValueError("Poisson interval cannot be calculated for negative counts.")
-    if not (nsigma > 0.0):
-        raise ValueError(f"nsigma must be > 0, got {nsigma}")
-
-    lower = np.zeros(data.shape, dtype=float)
-    upper = np.zeros(data.shape, dtype=float)
-    
-    asy_mask = (
-        (data > asymptotic_threshold)
-        if asymptotic_threshold >= 0
-        else np.zeros(data.shape, dtype=bool)
-    )
-    exact_mask = ~asy_mask
-
-    # --- 1. Exact Calculation (Garwood / Clopper-Pearson) ---
-    if np.any(exact_mask):
-        if module_exists('scipy'):
-            import scipy.stats
-            beta = sigma_to_confidence_level(nsigma)
-            alpha = (1 - beta)
-            
-            d_exact = data[exact_mask]
-            
-            # Lower bound (mu1): 0 for n=0, else alpha/2 tail
-            # 0.5 * chisq_quantile(alpha/2, 2n) == gamma.ppf(alpha/2, n)
-            nz_mask = (d_exact > 0)
-            if np.any(nz_mask):
-                tmp_low = lower[exact_mask]
-                tmp_low[nz_mask] = scipy.stats.gamma.ppf(alpha / 2.0, d_exact[nz_mask])
-                lower[exact_mask] = tmp_low
-
-            # Upper bound (mu2): 1-alpha if n=0, else 1-alpha/2
-            u_probs = np.full(d_exact.shape, 1.0 - (alpha / 2.0))
-            u_probs[d_exact == 0] = 1.0 - alpha
-            upper[exact_mask] = scipy.stats.gamma.ppf(u_probs, d_exact + 1)
-            
-        else:
-            import quickstats.interface.root
-            from quickstats.interface.cppyy.vectorize import array_to_vec, vec_to_array
-            ROOT = cached_import('ROOT')
-            
-            vec_data = array_to_vec(data[exact_mask])
-            vec_result = ROOT.THistUtils.GetPoissonError(vec_data, nsigma, False)
-            result = vec_to_array(vec_result)
-            
-            n_exact = np.sum(exact_mask)
-            lower[exact_mask] = result[:n_exact]
-            upper[exact_mask] = result[n_exact:]
-
-    # --- 2. Asymptotic Calculation (Wilson-score) ---
-    if np.any(asy_mask):
-        d_asy = data[asy_mask]
-        z2 = nsigma**2
-        center = d_asy + 0.5 * z2
-        term = nsigma * np.sqrt(d_asy + 0.25 * z2)
-        lower[asy_mask] = center - term
-        upper[asy_mask] = center + term
-
-    if offset:
-        return data - lower, upper - data
-        
-    return lower, upper
 
 
 def get_counting_significance(s: float, b: float, sigma_b: float = 0.0, leading_order: bool = False) -> float:

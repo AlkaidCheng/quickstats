@@ -192,7 +192,7 @@ def compute_chi2(
     method: Union[str, int, Chi2Method] = Chi2Method.AUTO,
     variance_type: Union[str, int, PoissonVarianceType] = PoissonVarianceType.PLUG_IN
 ) -> float:
-    """
+    r"""
     Compute the chi-squared statistic for binned data.
 
     This function supports standard Poisson counting statistics and weighted 
@@ -210,29 +210,45 @@ def compute_chi2(
         Poisson statistics where the variance is estimated based on the 
         chosen estimator and variance type.
     method : Union[str, int, Chi2Method], default=Chi2Method.AUTO
-        The statistical estimator to apply. Supported choices are defined in 
-        the `Chi2Method` enum:
-        
-        * 'AUTO': 
-            - If `v` is provided: Uses Weighted Least Squares.
-            - If `v` is None: Uses the Baker-Cousins estimator.
-        * 'Baker-Cousins': 
-            Calculates 2 * Negative Log-Likelihood Ratio. Recommended for 
-            Poisson-distributed data, particularly in the low-statistics regime.
-        * 'Pearson': 
-            Uses the model prediction `f` as the variance estimate.
-        * 'Neyman': 
-            Uses the observed data `y` (or a variant defined by `variance_type`) 
-            as the variance estimate.
+        The statistical estimator to apply. Neyman and Pearson are both
+        Weighted Least Squares (WLS) estimators that differ only in how the
+        variance denominator is defined. Baker-Cousins is a fundamentally
+        different approach based on per-bin Poisson log-likelihood ratios and
+        is the statistically preferred choice for Poisson-distributed data,
+        particularly in the low-count regime where WLS approximations break
+        down. Supported choices:
+
+        * ``AUTO``:
+            - If `v` is provided: Weighted Least Squares.
+            - If `v` is ``None``: Baker-Cousins.
+        * ``NEYMAN`` (WLS):
+            Uses the observed count `y` as the variance estimate
+            (``sigma^2 = y``). Intuitive and computationally simple, but
+            statistically biased: bins where `y` is small (or zero) are
+            either up-weighted or excluded entirely, which can distort the
+            fit in sparse regions.
+        * ``PEARSON`` (WLS):
+            Uses the model prediction `f` as the variance estimate
+            (``sigma^2 = f``). Avoids the zero-denominator problem of
+            Neyman, but the denominator depends on the model itself, which
+            can introduce a subtle bias when the model is far from the data.
+        * ``BAKERCOUSINS`` (Poisson deviance):
+            Computes ``2 * sum(f - y + y * log(y/f))``, the Poisson
+            likelihood-ratio statistic. Unlike WLS estimators, this
+            correctly accounts for the discrete Poisson nature of count
+            data in all regimes. Asymptotically equivalent to Pearson
+            chi-squared for large counts, but far more reliable at low
+            counts. Cannot be used with an explicit variance array `v`.
 
     variance_type : Union[str, int, PoissonVarianceType], default='PLUG_IN'
-        The definition used to calculate the denominator (variance) for Poisson 
-        data when using the Neyman estimator. Supported choices are defined 
-        in the `PoissonVarianceType` enum:
-        
-        * 'Plug-in': Variance is estimated directly as the observed count.
-        * 'Garwood': Variance is estimated using symmetrized frequentist 
-          confidence intervals.
+        The definition used to calculate the denominator (variance) for
+        Poisson data when using the Neyman estimator. Supported choices:
+
+        * ``PLUG_IN``: Variance estimated directly as the observed count
+          (``sigma^2 = y``).
+        * ``GARWOOD``: Variance estimated from symmetrised frequentist
+          Poisson confidence intervals. More conservative than plug-in but
+          well-defined at the zero boundary.
 
     Returns
     -------
@@ -242,9 +258,51 @@ def compute_chi2(
     Raises
     ------
     ValueError
-        - If input arrays have mismatched shapes.
-        - If the Baker-Cousins estimator is requested for data with an 
-          explicit variance array.
+        If input arrays have mismatched shapes.
+    ValueError
+        If the Baker-Cousins estimator is requested together with an
+        explicit variance array `v`.
+
+    Notes
+    -----
+    **Weighted Least Squares (Neyman and Pearson)** treat the chi-squared
+    statistic as a sum of squared standardised residuals:
+
+    .. math::
+
+        \chi^2 = \sum_i \frac{(f_i - y_i)^2}{\sigma_i^2}
+
+    where :math:`\sigma_i^2` is estimated from either the data (Neyman) or
+    the model (Pearson). This is formally valid when each bin count is large
+    enough that the Poisson distribution is well approximated by a Gaussian.
+    In the low-count regime this assumption fails, and WLS estimators can
+    produce misleading goodness-of-fit results.
+
+    **Baker-Cousins** [1]_ replaces the Gaussian approximation with the
+    exact Poisson log-likelihood ratio:
+
+    .. math::
+
+        \chi^2_{\lambda} = 2 \sum_i \left[ f_i - y_i + y_i \ln\!\left(\frac{y_i}{f_i}\right) \right]
+
+    This statistic converges to a :math:`\chi^2` distribution asymptotically
+    (large counts), but unlike WLS it remains well-behaved at low counts
+    because it is derived directly from the correct Poisson likelihood. It
+    is therefore the recommended default for unweighted count data.
+
+    When an explicit variance array `v` is provided (weighted data), none
+    of the above Poisson arguments apply. The function falls back to plain
+    WLS regardless of `method`:
+
+    .. math::
+
+        \chi^2 = \sum_i \frac{(f_i - y_i)^2}{v_i}, \quad v_i > 0
+
+    References
+    ----------
+    .. [1] Baker, S. & Cousins, R.D. (1984). Clarification of the use of
+       chi-square and likelihood functions in fits to histograms. *Nuclear
+       Instruments and Methods in Physics Research*, 221(2), 437–442.
     """
     method_enum = Chi2Method.parse(method)
     var_type_enum = PoissonVarianceType.parse(variance_type)

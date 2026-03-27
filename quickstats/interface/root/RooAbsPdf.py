@@ -12,8 +12,11 @@ from quickstats import (
 )
 
 from quickstats.core.typing import ArrayLike
-from quickstats.concepts import Range
-from quickstats.maths.statistics import bin_edge_to_bin_center
+from quickstats.concepts import Range, Histogram1D
+from quickstats.maths.statistics import (
+    Chi2Method, BinEvalMode,
+    bin_edge_to_bin_center
+)
 from quickstats.core.type_map import DTYPE_TO_CPP
 from quickstats.interface.cppyy.vectorize import array_to_vec, array_to_view, vec_to_array
 from quickstats.utils.string_utils import unique_string
@@ -23,19 +26,13 @@ from .TH2 import TH2
 from .TH3 import TH3
 from .TArrayData import TArrayData
 from .RooRealVar import RooRealVar
+from .RooDataHist import RooDataHist
 
 class AsimovGenMethod(DescriptiveEnum):
 
     LEGACY = (0, "Legacy method for Asimov generation")
     BASELINE = (1, "New baseline method for Asimov generation")
 
-class BinEvalMode(DescriptiveEnum):
-
-    CENTER = (0, "Evaluate bin value at bin center")
-    SIMPSON = (1, "Evaluate bin value with Simpson's 1/3 rule")
-    EXACT = (2, "Evaluate bin value with exact integral")
-
-    __aliases__ = {"integral": "EXACT"}
 
 class ExtendedMode(DescriptiveEnum):
     """Normalization modes for probability density functions."""
@@ -814,3 +811,179 @@ class RooAbsPdf(AbstractObject):
         observables = ROOT.RooArgSet()
         pdf.getObservables(dataset.get(), observables)
         return observables
+
+    @semistaticmethod
+    def to_histogram1d(
+        self,
+        pdf: "ROOT.RooAbsPdf",
+        observables: Union["ROOT.RooRealVar", "ROOT.RooArgSet"],
+        bin_edges: Optional[Union[ArrayLike, str]] = None,
+        bin_eval_mode: Union[BinEvalMode, str, int] = BinEvalMode.CENTER,
+        scale_by_expected: bool = True,
+        scale_factor: float = 1.0,
+    ) -> Histogram1D:
+        """
+        Evaluate a ``RooAbsPdf`` over a binning and return a model ``Histogram1D``.
+
+        The returned histogram has ``bin_errors=None``, marking it as a model
+        with no statistical uncertainty of its own.
+
+        Parameters
+        ----------
+        pdf : ROOT.RooAbsPdf
+            The PDF to evaluate.
+        observables : ROOT.RooRealVar or ROOT.RooArgSet
+            The observable(s) defining the normalisation and binning axes.
+            Exactly one observable shared between ``pdf`` and ``observables``
+            is required.
+        bin_edges : array-like, str, or None, optional
+            Bin edges for the observable.  If ``None``, the default binning
+            set on the observable is used.  If a string, it is interpreted
+            as a named binning already set on the observable.  Default is
+            ``None``.
+        bin_eval_mode : Union[BinEvalMode, str, int], optional
+            How the PDF is evaluated within each bin.  Default is
+            ``CENTER``.
+        scale_by_expected : bool, optional
+            If ``True`` and the PDF is extended, scale bin contents by
+            ``pdf.expectedEvents()``.  Default is ``True``.
+        scale_factor : float, optional
+            Additional multiplicative scale applied after the
+            expected-events factor.  Default is ``1.0``.
+
+        Returns
+        -------
+        Histogram1D
+            A 1-D histogram whose bin content is the PDF value (or
+            integrated average) in each bin and whose ``bin_errors`` is
+            ``None``.
+
+        Raises
+        ------
+        ValueError
+            If the number of observables shared between ``pdf`` and
+            ``observables`` is not exactly one.
+        """
+        from quickstats.interface.root.RooRealVar import RooRealVar
+
+        ROOT = cached_import("ROOT")
+
+        pdf_obs = pdf.getObservables(observables)
+        if len(pdf_obs) != 1:
+            raise ValueError(
+                f"to_histogram1d requires exactly one shared observable between "
+                f"the PDF and the provided observables, but found {len(pdf_obs)}."
+            )
+        obs = pdf_obs.first()
+
+        if bin_edges is None or isinstance(bin_edges, str):
+            bin_edges_arr = RooRealVar.get_binning(obs, bin_edges).bin_edges
+        else:
+            bin_edges_arr = bin_edges
+
+        bin_content = self.get_bin_values(
+            pdf,
+            obs,
+            bin_edges=bin_edges_arr,
+            scale_by_expected=scale_by_expected,
+            scale_factor=scale_factor,
+            mode=bin_eval_mode,
+        )
+
+        return Histogram1D(
+            bin_content=bin_content,
+            bin_edges=bin_edges_arr,
+            bin_errors=None,
+        )
+
+    @semistaticmethod
+    def compute_chi2(
+        self,
+        pdf: "ROOT.RooAbsPdf",
+        data: "ROOT.RooDataHist",
+        bin_eval_mode: Union[BinEvalMode, str, int] = BinEvalMode.EXACT,
+        extended: Union[ExtendedMode, str, int] = ExtendedMode.AUTO,
+        method: Union[Chi2Method, str, int] = Chi2Method.AUTO,
+    ) -> float:
+        """
+        Compute the chi-squared statistic between a ``RooAbsPdf`` and a
+        ``RooDataHist``.
+
+        Parameters
+        ----------
+        pdf : ROOT.RooAbsPdf
+            The model PDF.
+        data : ROOT.RooDataHist
+            The binned dataset.
+        bin_eval_mode : Union[BinEvalMode, str, int], optional
+            How the PDF is evaluated within each bin when constructing the
+            model histogram.  Default is ``EXACT``.
+        extended : Union[ExtendedMode, str, int], optional
+            Controls how the PDF is normalised.  ``AUTO`` inspects
+            ``pdf.extendMode()``.  When resolved to ``True``,
+            ``scale_by_expected=True`` is used so the PDF's yield
+            parameter sets the overall normalisation.  When resolved to
+            ``False``, the PDF is scaled to ``data.sumEntries()``.
+            Default is ``AUTO``.
+        method : Union[Chi2Method, str, int], optional
+            The chi-squared estimator.  ``AUTO`` selects Baker-Cousins for
+            Poisson data and Pearson (WLS) for weighted data.  Default is
+            ``AUTO``.
+
+        Returns
+        -------
+        float
+            The chi-squared statistic.
+
+        Raises
+        ------
+        TypeError
+            If ``pdf`` is not a ``ROOT.RooAbsPdf``.
+        TypeError
+            If ``data`` is not a ``ROOT.RooDataHist``.
+        ValueError
+            If ``BAKERCOUSINS`` is requested but the dataset is weighted.
+        """
+
+        ROOT = cached_import("ROOT")
+
+        if not isinstance(pdf, ROOT.RooAbsPdf):
+            raise TypeError(
+                f"pdf must be a ROOT.RooAbsPdf, got {type(pdf).__name__}."
+            )
+        if not isinstance(data, ROOT.RooDataHist):
+            raise TypeError(
+                f"data must be a ROOT.RooDataHist, got {type(data).__name__}."
+            )
+
+        observables = self.get_common_observables(pdf, data, require_single=True)
+        is_extended = self.resolve_extended_mode(pdf, extended)
+
+        method = Chi2Method.parse(method)
+        is_weighted = data.isNonPoissonWeighted()
+
+        if method == Chi2Method.BAKERCOUSINS and is_weighted:
+            raise ValueError(
+                "Baker-Cousins chi-squared requires Poisson-distributed data "
+                "and cannot be used with a non-Poisson-weighted RooDataHist."
+            )
+        if method == Chi2Method.AUTO:
+            method = Chi2Method.PEARSON if is_weighted else Chi2Method.BAKERCOUSINS
+
+        if is_extended:
+            scale_by_expected = True
+            scale_factor = 1.0
+        else:
+            scale_by_expected = False
+            scale_factor = float(data.sumEntries())
+
+        h_data = RooDataHist.to_histogram1d(data)
+        h_model = self.to_histogram1d(
+            pdf,
+            observables,
+            bin_eval_mode=bin_eval_mode,
+            scale_by_expected=scale_by_expected,
+            scale_factor=scale_factor,
+        )
+
+        return h_model.compute_chi2(h_data, method=method)

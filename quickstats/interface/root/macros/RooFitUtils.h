@@ -780,11 +780,11 @@ namespace RooFitUtils{
             return 1.0;
     
         RooRealVar& var = *static_cast<RooRealVar*>(obs.first());
-        RangeGuard guard(var, rangeLo, rangeHi, "pdfbinner_expevt");
+        RangeGuard guard(var, rangeLo, rangeHi, "expevt");
         std::unique_ptr<RooAbsReal> fracIntg(
             pdf.createIntegral(obs,
                                RooFit::NormSet(obs),
-                               RooFit::Range("pdfbinner_expevt")));
+                               RooFit::Range("expevt")));
         return nGlobal * fracIntg->getVal();
     }
 

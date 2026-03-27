@@ -322,29 +322,40 @@ class RooRealVar:
         """
         bin_edges = RooRealVar.get_bin_edges(obj)
         return bin_edge_to_bin_center(bin_edges)
-    
+
+
     @staticmethod
-    def get_binning(obj: "ROOT.RooRealVar") -> Binning:
+    def get_binning(
+        obs: "ROOT.RooRealVar",
+        binning_name: Optional[str] = None,
+    ) -> "Binning":
         """
         Get the binning of a RooRealVar observable.
-    
+
         Parameters
         ----------
-        obj : ROOT.RooRealVar
-            The RooRealVar observable to extract the binning from.
-    
+        obs : ROOT.RooRealVar
+            The observable whose binning is to be extracted.
+        binning_name : str, optional
+            Name of the binning to retrieve.  If ``None`` or an empty
+            string, the default binning of the observable is used.
+            Default is ``None``.
+
         Returns
         -------
         Binning
-            A Binning object constructed from the bin edges of the observable.
-    
+            A ``Binning`` instance constructed from the bin edges of the
+            requested binning.
+
         Raises
         ------
         ValueError
-            If the observable's lower or upper bound is not finite, which would
-            result in NaN bin edges.
+            If the requested binning name does not exist on ``obs``.
         """
-        bin_edges = RooRealVar.get_bin_edges(obj)
+
+        name = binning_name if binning_name is not None else ""
+        binning = obs.getBinning(name)
+        bin_edges = view_to_array(binning.array(), binning.numBoundaries())
         return Binning(bins=bin_edges)
 
     @semistaticmethod

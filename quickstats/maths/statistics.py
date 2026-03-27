@@ -14,6 +14,14 @@ class BinErrorMode(DescriptiveEnum):
     AUTO    = (0, "Determine bin error method from data weights")
     SUMW2   = (1, "Errors with Wald approximation: sqrt(sum of weight^2)")
     POISSON = (2, "Errors from Poisson interval at 68.3% (1 sigma)")
+
+class BinEvalMode(DescriptiveEnum):
+
+    CENTER = (0, "Evaluate bin value at bin center")
+    SIMPSON = (1, "Evaluate bin value with Simpson's 1/3 rule")
+    EXACT = (2, "Evaluate bin value with exact integral")
+
+    __aliases__ = {"integral": "EXACT"}
     
 class HistComparisonMode(DescriptiveEnum):
     RATIO      = (0, "Ratio of data (target / reference)")

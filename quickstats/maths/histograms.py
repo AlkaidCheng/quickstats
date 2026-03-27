@@ -17,7 +17,7 @@ from quickstats import DescriptiveEnum
 from quickstats.core.typing import ArrayLike
 from quickstats.maths.numerics import all_integers
 from .numerics import array_issubset, safe_div
-from .statistics import poisson_interval
+from .statistics import poisson_interval, BinErrorMode, BinEvalMode
 
 BinType = Union[int, ArrayLike]
 RangeType = Optional[Union[Tuple[Real, Real], List[Real]]]
@@ -30,11 +30,6 @@ class HistogramError(Exception):
 class BinError(HistogramError):
     """Exception for bin-related errors."""
     pass
-    
-class BinErrorMode(DescriptiveEnum):
-    AUTO    = (0, "Determine bin error method from data weights")
-    SUMW2   = (1, "Errors with Wald approximation: sqrt(sum of weight^2)")
-    POISSON = (2, "Errors from Poisson interval at 68.3% (1 sigma)")
     
 class HistComparisonMode(DescriptiveEnum):
     RATIO      = (0, "Ratio of data (target / reference)")

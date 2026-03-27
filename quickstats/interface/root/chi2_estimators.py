@@ -5,9 +5,9 @@ from typing import Union
 import numpy as np
 
 from quickstats import cached_import, DescriptiveEnum
-from quickstats.maths.statistics import Chi2Method
+from quickstats.maths.statistics import Chi2Method, BinEvalMode
 from .RooAbsData import DataErrorType, RooAbsData
-from .RooAbsPdf import BinEvalMode, ExtendedMode, RooAbsPdf
+from .RooAbsPdf import ExtendedMode, RooAbsPdf
 
 
 def compute_RooAbsReal_chi2(

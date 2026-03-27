@@ -5,13 +5,21 @@ import array
 import numpy as np
 
 from quickstats import cached_import
+from quickstats.core.typing import NOTSET
 from quickstats.core.type_map import DTYPE_TO_CPP
 from quickstats.concepts import Histogram1D
-from quickstats.maths.statistics import poisson_interval
-from quickstats.maths.histograms import (get_hist_mean, get_hist_mean_error,
-                                         get_hist_std, get_cumul_hist, histogram,
-                                         bin_edge_to_bin_center,
-                                         bin_center_to_bin_edge)
+from quickstats.maths.statistics import (
+    poisson_interval, Chi2Method,
+    BinEvalMode, BinErrorMode
+)
+from quickstats.maths.histograms import (
+    histogram,
+    is_poisson_data,
+    get_hist_mean, get_hist_mean_error,
+    get_hist_std, get_cumul_hist,
+    bin_edge_to_bin_center,
+    bin_center_to_bin_edge
+)
 from quickstats.interface.root import TObject, TArrayData
 
 class TH1(TObject):
@@ -117,12 +125,10 @@ class TH1(TObject):
         return self._to_ROOT(name, self.bin_content, bin_low_edge=self.bin_low_edge,
                              bin_error=self.bin_error, title=title)
 
-    def to_histogram(self):
-        return Histogram1D(
-            bin_content=self.bin_content,
-            bin_edges=self.bin_low_edge,
-            bin_errors=self.bin_error
-        )
+    @staticmethod
+    def is_non_poisson_weighted(h: "ROOT.TH1") -> bool:
+        bin_content = TH1.GetBinContentArray(h)
+        return not is_poisson_data(bin_content)
     
     @staticmethod
     def find_bin_by_edge(h:"ROOT.TH1", low_edge:float, tol:float=1e-6):
@@ -312,3 +318,132 @@ class TH1(TObject):
             xlow, xhigh = bin_range
             model = ROOT.RDF.TH1DModel(name, title, bins, xlow, xhigh)
         return model
+
+    def to_histogram(
+        self,
+        error_mode: Union[BinErrorMode, str] = BinErrorMode.AUTO,
+    ) -> Histogram1D:
+        """
+        Convert this TH1 wrapper to a ``Histogram1D``.
+
+        Parameters
+        ----------
+        error_mode : Union[BinErrorMode, str], optional
+            The error mode to assign to the resulting histogram.  Controls
+            how bin uncertainties are interpreted:
+
+            * ``AUTO``: inferred from the bin content — integer content maps
+              to ``POISSON``, float content maps to ``SUMW2``.
+            * ``POISSON``: treat errors as Garwood Poisson intervals.  The
+              histogram is expected to contain unweighted integer counts.
+            * ``SUMW2``: treat errors as sum-of-weights-squared (Wald
+              approximation).  Appropriate for weighted histograms or any
+              histogram produced with ``Sumw2()``.
+
+            Default is ``BinErrorMode.AUTO``.
+
+        Returns
+        -------
+        Histogram1D
+            A ``Histogram1D`` instance with the bin content, edges, and
+            errors from this TH1.  The ``bin_errors`` attribute will be a
+            ``(lo, hi)`` tuple if errors are present, or ``None`` if all
+            bin errors are zero (i.e. the histogram carries no uncertainty
+            information).
+        """
+        
+        bin_errors = self.bin_error
+        if is_poisson_data(self.bin_content):
+            bin_errors = NOTSET
+        # errors zero or not set, assuming model data
+        elif np.all(bin_errors == 0.0):
+            bin_errors = None
+            
+        return Histogram1D(
+            bin_content=self.bin_content,
+            bin_edges=self.bin_low_edge,
+            bin_errors=bin_errors,
+            error_mode=error_mode,
+        )
+
+    def compute_chi2(
+        self,
+        model: Union["ROOT.TF1", Histogram1D],
+        method: Union[Chi2Method, str, int] = Chi2Method.AUTO,
+        error_mode: Union[BinErrorMode, str] = BinErrorMode.AUTO,
+        bin_eval_mode: Union[BinEvalMode, str, int] = BinEvalMode.CENTER,
+    ) -> float:
+        """
+        Compute the chi-squared statistic between this histogram (dataset)
+        and a model.
+
+        This histogram is always treated as the dataset.  The model is
+        either a ``ROOT.TF1`` (evaluated over this histogram's binning) or
+        a ``Histogram1D`` with no bin errors.
+
+        Parameters
+        ----------
+        model : ROOT.TF1 or Histogram1D
+            The model to compare against.  A ``ROOT.TF1`` is evaluated over
+            this histogram's binning via ``TF1.to_histogram()``.  A
+            ``Histogram1D`` is used directly and must have
+            ``bin_errors=None`` (i.e. must already be a model).
+        method : Union[Chi2Method, str, int], optional
+            The chi-squared estimator.  ``AUTO`` selects Baker-Cousins for
+            Poisson data and Pearson (WLS) for weighted data.  Default is
+            ``"auto"``.
+        error_mode : Union[BinErrorMode, str], optional
+            The error mode applied when converting this TH1 to a
+            ``Histogram1D``.  Use ``"poisson"`` for unweighted count
+            histograms and ``"sumw2"`` for weighted ones.  ``"auto"``
+            deduces the mode from the bin content type.  Only relevant when
+            ``model`` is a ``Histogram1D``; when ``model`` is a ``ROOT.TF1``
+            the conversion is handled by ``TF1.to_histogram``.
+            Default is ``"auto"``.
+        bin_eval_mode : Union[BinEvalMode, str, int], optional
+            How the ``ROOT.TF1`` is evaluated within each bin when
+            constructing the model histogram.  Ignored when ``model`` is
+            already a ``Histogram1D``.  Default is ``"center"``.
+
+        Returns
+        -------
+        float
+            The chi-squared statistic.
+
+        Raises
+        ------
+        TypeError
+            If ``model`` is not a ``ROOT.TF1`` or ``Histogram1D``.
+        ValueError
+            If a ``Histogram1D`` model has ``bin_errors`` defined (i.e. it
+            looks like a dataset rather than a model).
+        ValueError
+            If ``BAKERCOUSINS`` is requested but this histogram is weighted
+            (``error_mode == BinErrorMode.SUMW2``).
+        """
+
+        ROOT = cached_import("ROOT")
+
+        h_data = self.to_histogram(error_mode=error_mode)
+
+        if isinstance(model, ROOT.TF1):
+            from quickstats.interface.root.TF1 import TF1 as TF1Wrapper
+            h_model = TF1Wrapper(model).to_histogram(
+                binning=self.bin_low_edge,
+                bin_eval_mode=bin_eval_mode
+            )
+        elif isinstance(model, Histogram1D):
+            if model.bin_errors is not None:
+                raise ValueError(
+                    "The Histogram1D model has bin_errors defined, which "
+                    "means it would be treated as a dataset rather than a "
+                    "model.  Pass a Histogram1D with bin_errors=None."
+                )
+            h_model = model
+        else:
+            raise TypeError(
+                f"model must be a ROOT.TF1 or Histogram1D, "
+                f"got {type(model).__name__}."
+            )
+
+        return h_model.compute_chi2(h_data, method=Chi2Method.parse(method))

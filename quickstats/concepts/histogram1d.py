@@ -24,6 +24,10 @@ from quickstats.maths.histograms import (
     apply_ghost,
     has_ghost
 )
+from quickstats.maths.statistics import (
+    Chi2Method,
+    compute_chi2 as _compute_chi2,
+)
 from .binning import Binning
 from .ranges import MultiRange, Range
 from .mixins import ROOTObjectMixin
@@ -2038,3 +2042,108 @@ class Histogram1D(ROOTObjectMixin):
             return self._interpolate_at(x_first)
     
         return float(self.interpolate_bins([x_first, x_last])[0])
+
+    def compute_chi2(
+        self,
+        other: "Histogram1D",
+        method: Union[Chi2Method, str, int] = Chi2Method.AUTO,
+    ) -> float:
+        """
+        Compute the chi-squared statistic between this histogram and another.
+    
+        One histogram acts as the dataset (has bin errors) and the other as the
+        model (no bin errors). The roles are determined automatically from the
+        ``bin_errors`` attribute: a histogram with ``bin_errors is None`` is
+        treated as the model; one with errors defined is treated as the dataset.
+    
+        Parameters
+        ----------
+        other : Histogram1D
+            The histogram to compare against.
+        method : Union[Chi2Method, str, int], optional
+            The chi-squared estimator to use. ``AUTO`` selects Baker-Cousins
+            for Poisson data and Weighted Least Squares (Pearson) for weighted
+            data. Default is ``AUTO``.
+    
+        Returns
+        -------
+        float
+            The computed chi-squared statistic.
+    
+        Raises
+        ------
+        TypeError
+            If ``other`` is not a ``Histogram1D`` instance.
+        ValueError
+            If the two histograms have incompatible binnings.
+        ValueError
+            If both histograms are datasets (both have ``bin_errors`` defined).
+        ValueError
+            If both histograms are models (neither has ``bin_errors`` defined).
+        ValueError
+            If ``BAKERCOUSINS`` is requested but the dataset is weighted
+            (``error_mode == BinErrorMode.SUMW2``), since Baker-Cousins assumes
+            Poisson-distributed integer counts.
+    
+        Notes
+        -----
+        Method resolution under ``AUTO``:
+    
+        * Dataset has ``error_mode == BinErrorMode.POISSON`` → Baker-Cousins.
+        * Dataset has ``error_mode == BinErrorMode.SUMW2`` → Pearson (WLS).
+    
+        For ``NEYMAN`` with weighted data (``SUMW2``), the variance passed to
+        ``compute_chi2`` is taken from the lower bin errors of the dataset
+        (``bin_errlo``), which are symmetric for SumW2 errors. The lower error
+        is squared to recover the per-bin variance.
+        """
+    
+        if not isinstance(other, Histogram1D):
+            raise TypeError(
+                f"compute_chi2 requires a Histogram1D, got {type(other).__name__}."
+            )
+    
+        self._validate_other(other)
+    
+        self_is_data  = self.bin_errors is not None
+        other_is_data = other.bin_errors is not None
+    
+        if self_is_data and other_is_data:
+            raise ValueError(
+                "Both histograms have bin errors defined. "
+                "Exactly one must be the dataset (with errors) and "
+                "the other the model (without errors)."
+            )
+        if not self_is_data and not other_is_data:
+            raise ValueError(
+                "Neither histogram has bin errors defined. "
+                "Exactly one must be the dataset (with errors) and "
+                "the other the model (without errors)."
+            )
+    
+        data_hist:  Histogram1D = self  if self_is_data  else other
+        model_hist: Histogram1D = other if self_is_data  else self
+    
+        method = Chi2Method.parse(method)
+        is_weighted_data = data_hist.error_mode == BinErrorMode.SUMW2
+    
+        if method == Chi2Method.BAKERCOUSINS and is_weighted_data:
+            raise ValueError(
+                "Baker-Cousins chi-squared assumes Poisson-distributed integer "
+                "counts and cannot be used with a weighted dataset "
+                f"(error_mode={data_hist.error_mode.name}). "
+                "Use Chi2Method.PEARSON, Chi2Method.NEYMAN, or Chi2Method.AUTO instead."
+            )
+    
+        if method == Chi2Method.AUTO:
+            method = Chi2Method.PEARSON if is_weighted_data else Chi2Method.BAKERCOUSINS
+    
+        y = data_hist._bin_content_clean.astype(float)
+        f = model_hist._bin_content_clean.astype(float)
+
+        v: Optional[np.ndarray] = None
+        if method == Chi2Method.NEYMAN and is_weighted_data:
+            errlo = data_hist.bin_errlo
+            v = errlo ** 2
+    
+        return _compute_chi2(y, f, v=v, method=method)

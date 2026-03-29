@@ -13,13 +13,14 @@ from .TF1 import TF1
 from .TFile import TFile
 from .TTree import TTree
 from .TChain import TChain
+from .RooAbsBinning import RooAbsBinning
 from .RooAbsArg import RooAbsArg
 from .RooRealVar import RooRealVar
-from .RooAbsData import RooAbsData
+from .RooAbsData import RooAbsData, DataErrorType
 from .RooDataSet import RooDataSet
 from .RooDataHist import RooDataHist
 from .RooCategory import RooCategory
-from .RooAbsPdf import RooAbsPdf
+from .RooAbsPdf import RooAbsPdf, ExtendedMode, AsimovGenMethod
 from .RooArgSet import RooArgSet
 from .RooWorkspace import RooWorkspace
 from .RooMsgService import RooMsgService

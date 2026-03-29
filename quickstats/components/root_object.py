@@ -1,6 +1,6 @@
 from typing import Optional, Union, List, Dict
 
-from quickstats import semistaticmethod, AbstractObject, cached_import
+from quickstats import semistaticmethod, AbstractObject, cached_import, root_version
 from quickstats.utils.common_utils import combine_dict
 from quickstats.utils.root_utils import load_macro
 
@@ -50,10 +50,17 @@ class ROOTObject(AbstractObject):
             topic_names = [topic_name for topic_name, do_remove in 
                            self._roofit_config["RemoveMessage"].items()
                            if do_remove]
+        if root_version >= (6, 38, 0):
+            name_map = {
+                'NumIntegration': 'NumericIntegration'
+            }
+            topic_names = [name_map.get(name, name) for name in topic_names]
+            
         topics = []
         for topic_name in topic_names:
             if not hasattr(ROOT.RooFit.MsgTopic, topic_name):
                 self.stdout.warning(f'Invalid RooFit message topic "{topic_name}".')
+                continue
             topic = getattr(ROOT.RooFit.MsgTopic, topic_name)
             topics.append(topic)
         for stream in streams:

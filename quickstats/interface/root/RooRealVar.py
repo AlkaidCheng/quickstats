@@ -328,7 +328,7 @@ class RooRealVar:
     def get_binning(
         obs: "ROOT.RooRealVar",
         binning_name: Optional[str] = None,
-    ) -> "Binning":
+    ) -> Binning:
         """
         Get the binning of a RooRealVar observable.
 
@@ -357,6 +357,44 @@ class RooRealVar:
         binning = obs.getBinning(name)
         bin_edges = view_to_array(binning.array(), binning.numBoundaries())
         return Binning(bins=bin_edges)
+
+    @staticmethod
+    def get_range(
+        obs: "ROOT.RooRealVar",
+        range_name: Optional[str] = None,
+    ) -> "Range":
+        """Extract a named or default range from a ``RooRealVar`` as a ``Range``.
+
+        Parameters
+        ----------
+        obs : ROOT.RooRealVar
+            The observable whose range is to be extracted.
+        range_name : str, optional
+            Name of the range to retrieve.  If ``None`` or an empty string,
+            the full observable range (``getMin`` / ``getMax``) is used.
+            Default is ``None``.
+
+        Returns
+        -------
+        Range
+            A ``Range`` instance with ``min`` and ``max`` set to the
+            corresponding bounds.
+
+        Raises
+        ------
+        RuntimeError
+            If ``range_name`` is provided but not defined on ``obs``.
+        """
+
+        if range_name:
+            if not obs.hasRange(range_name):
+                raise RuntimeError(
+                    f'Observable "{obs.GetName()}" has no range named "{range_name}".'
+                )
+            obs_range = obs.getRange(range_name)
+            return Range(obs_range.first, obs_range.second)
+
+        return Range(obs.getMin(), obs.getMax())
 
     @semistaticmethod
     def get_default_value(self, obj:"ROOT.RooRealVar") -> float:

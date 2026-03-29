@@ -17,7 +17,8 @@ from quickstats import cached_import
 from quickstats.concepts import Binning
 from quickstats.maths.statistics import (
     BinEvalMode, BinErrorMode,
-    Chi2Method, compute_chi2
+    Chi2Method, compute_chi2,
+    PoissonVarianceType
 )
 from quickstats.interface.root.RooAbsData import DataErrorType
 from quickstats.interface.root.RooAbsPdf import (
@@ -1048,7 +1049,7 @@ class TestCrossMethodTH1VsComputeChi2:
         _, y, _ = _th1_to_arrays(hist)
         f = _eval_tf1_at_centers(func, hist)
         root_val  = compute_TH1_chi2(hist, func, Chi2Method.NEYMAN, BinEvalMode.CENTER)
-        numpy_val = compute_chi2(y, f, method=Chi2Method.NEYMAN)
+        numpy_val = compute_chi2(y, f, method=Chi2Method.NEYMAN, variance_type=PoissonVarianceType.WALD)
         assert root_val == pytest.approx(numpy_val, abs=ATOL, rel=RTOL)
 
     def test_wls_weighted(self, h_gauss_weighted, f_gauss):
@@ -1129,6 +1130,119 @@ class TestCrossMethodRooAbsRealVsComputeChi2:
         numpy_val = compute_chi2(y, f, v=v)
         assert root_val == pytest.approx(numpy_val, abs=ATOL, rel=RTOL)
 
+
+class TestComputeChi2VarianceType:
+    """
+    Verify compute_chi2 behaviour under both PoissonVarianceType values
+    for the Neyman estimator, and confirm that the two types produce
+    different results on the same data.
+    """
+
+    @pytest.mark.parametrize("hist_fixture, func_fixture", _HIST_FUNC_PAIRS)
+    def test_neyman_wald_matches_th1(self, request, hist_fixture, func_fixture):
+        """WALD must match ROOT's TH1::Chisquare("") which uses sigma^2 = y."""
+        hist = request.getfixturevalue(hist_fixture)
+        func = request.getfixturevalue(func_fixture)
+        _, y, _ = _th1_to_arrays(hist)
+        f = _eval_tf1_at_centers(func, hist)
+
+        root_val  = compute_TH1_chi2(hist, func, Chi2Method.NEYMAN, BinEvalMode.CENTER)
+        numpy_val = compute_chi2(
+            y, f,
+            method=Chi2Method.NEYMAN,
+            variance_type=PoissonVarianceType.WALD,
+        )
+        assert root_val == pytest.approx(numpy_val, abs=ATOL, rel=RTOL)
+
+    @pytest.mark.parametrize("hist_fixture, func_fixture", _HIST_FUNC_PAIRS)
+    def test_neyman_garwood_is_finite(self, request, hist_fixture, func_fixture):
+        """GARWOOD must produce a finite, positive chi2."""
+        hist = request.getfixturevalue(hist_fixture)
+        func = request.getfixturevalue(func_fixture)
+        _, y, _ = _th1_to_arrays(hist)
+        f = _eval_tf1_at_centers(func, hist)
+
+        val = compute_chi2(
+            y, f,
+            method=Chi2Method.NEYMAN,
+            variance_type=PoissonVarianceType.GARWOOD,
+        )
+        assert math.isfinite(val)
+        assert val > 0.0
+
+    @pytest.mark.parametrize("hist_fixture, func_fixture", _HIST_FUNC_PAIRS)
+    def test_neyman_wald_differs_from_garwood(self, request, hist_fixture, func_fixture):
+        """WALD and GARWOOD must give different chi2 values on the same data.
+
+        For Poisson data the Garwood intervals are asymmetric and generally
+        wider than the Wald sqrt(y) approximation, so the two estimators
+        produce different denominators and thus different chi2 sums.
+        """
+        hist = request.getfixturevalue(hist_fixture)
+        func = request.getfixturevalue(func_fixture)
+        _, y, _ = _th1_to_arrays(hist)
+        f = _eval_tf1_at_centers(func, hist)
+
+        val_wald = compute_chi2(
+            y, f,
+            method=Chi2Method.NEYMAN,
+            variance_type=PoissonVarianceType.WALD,
+        )
+        val_garwood = compute_chi2(
+            y, f,
+            method=Chi2Method.NEYMAN,
+            variance_type=PoissonVarianceType.GARWOOD,
+        )
+        assert val_wald != pytest.approx(val_garwood, rel=1e-3)
+
+    def test_variance_type_ignored_for_bakercousins(self):
+        """variance_type has no effect when method is BAKERCOUSINS."""
+        y = np.array(_BIN_HEIGHTS_GAUSS, dtype=float)
+        # Use a flat model so Baker-Cousins is well-defined on all non-zero bins
+        f = np.full_like(y, y.sum() / len(y))
+
+        val_wald = compute_chi2(
+            y, f,
+            method=Chi2Method.BAKERCOUSINS,
+            variance_type=PoissonVarianceType.WALD,
+        )
+        val_garwood = compute_chi2(
+            y, f,
+            method=Chi2Method.BAKERCOUSINS,
+            variance_type=PoissonVarianceType.GARWOOD,
+        )
+        assert val_wald == pytest.approx(val_garwood, abs=ATOL, rel=RTOL)
+
+    def test_variance_type_ignored_for_pearson(self):
+        """variance_type has no effect when method is PEARSON."""
+        y = np.array(_BIN_HEIGHTS_GAUSS, dtype=float)
+        f = np.full_like(y, y.sum() / len(y))
+
+        val_wald = compute_chi2(
+            y, f,
+            method=Chi2Method.PEARSON,
+            variance_type=PoissonVarianceType.WALD,
+        )
+        val_garwood = compute_chi2(
+            y, f,
+            method=Chi2Method.PEARSON,
+            variance_type=PoissonVarianceType.GARWOOD,
+        )
+        assert val_wald == pytest.approx(val_garwood, abs=ATOL, rel=RTOL)
+
+    def test_default_variance_type_is_garwood(self):
+        """The default variance_type must be GARWOOD, matching RooFit convention."""
+        y = np.array(_BIN_HEIGHTS_GAUSS, dtype=float)
+        f = np.full_like(y, y.sum() / len(y))
+
+        val_default = compute_chi2(y, f, method=Chi2Method.NEYMAN)
+        val_explicit = compute_chi2(
+            y, f,
+            method=Chi2Method.NEYMAN,
+            variance_type=PoissonVarianceType.GARWOOD,
+        )
+        assert val_default == pytest.approx(val_explicit, abs=ATOL, rel=RTOL)
+        
 
 # ---------------------------------------------------------------------------
 # Section 3a — TF1.to_histogram1d

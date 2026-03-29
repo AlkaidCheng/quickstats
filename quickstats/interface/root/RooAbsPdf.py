@@ -15,6 +15,7 @@ from quickstats.core.typing import ArrayLike
 from quickstats.concepts import Range, Histogram1D
 from quickstats.maths.statistics import (
     Chi2Method, BinEvalMode,
+    PoissonVarianceType,
     bin_edge_to_bin_center
 )
 from quickstats.core.type_map import DTYPE_TO_CPP
@@ -263,9 +264,8 @@ class RooAbsPdf(AbstractObject):
         bin_counts = ROOT.RooFitUtils.PdfBinner.binCounts(obs, binning_name)
         return vec_to_array(result).reshape(*vec_to_array(bin_counts))
         
-    @semistaticmethod
+    @staticmethod
     def get_distribution_1d(
-        self,
         pdf: "ROOT.RooAbsPdf",
         observables: Union["ROOT.RooRealVar", "ROOT.RooArgSet"],
         nbins: Optional[int] = None,
@@ -296,7 +296,7 @@ class RooAbsPdf(AbstractObject):
     
         n_events = pdf.expectedEvents(pdf_obs) or 1.0
         x = bin_edge_to_bin_center(bin_edges)
-        y = self.get_bin_values(
+        y = RooAbsPdf.get_bin_values(
             pdf, target_obs, bin_edges,
             scale_by_expected=scale_by_expected,
             scale_factor=scale_factor,
@@ -308,9 +308,8 @@ class RooAbsPdf(AbstractObject):
     
         return {'x': x, 'y': y}
 
-    @semistaticmethod
+    @staticmethod
     def get_histogram(
-        self,
         pdf: "ROOT.RooAbsPdf",
         observables: "ROOT.RooArgSet",
         histname: str = 'hist',
@@ -321,7 +320,7 @@ class RooAbsPdf(AbstractObject):
         scale_factor: Optional[float] = None,
         mode: Union[int, str, BinEvalMode] = BinEvalMode.CENTER
     ):
-        distribution = self.get_distribution_1d(
+        distribution = RooAbsPdf.get_distribution_1d(
             pdf, observables,
             nbins=nbins,
             bin_range=bin_range,
@@ -806,15 +805,17 @@ class RooAbsPdf(AbstractObject):
         return histogram        
 
     @staticmethod
-    def get_observables(pdf: "ROOT.RooAbsPdf", dataset: "ROOT.RooAbsData") -> "ROOT.RooArgSet":
+    def get_observables(
+        pdf: "ROOT.RooAbsPdf",
+        dataset: "ROOT.RooAbsData"
+    ) -> "ROOT.RooArgSet":
         ROOT = cached_import("ROOT")
         observables = ROOT.RooArgSet()
         pdf.getObservables(dataset.get(), observables)
         return observables
 
-    @semistaticmethod
+    @staticmethod
     def to_histogram1d(
-        self,
         pdf: "ROOT.RooAbsPdf",
         observables: Union["ROOT.RooRealVar", "ROOT.RooArgSet"],
         bin_edges: Optional[Union[ArrayLike, str]] = None,
@@ -881,7 +882,7 @@ class RooAbsPdf(AbstractObject):
         else:
             bin_edges_arr = bin_edges
 
-        bin_content = self.get_bin_values(
+        bin_content = RooAbsPdf.get_bin_values(
             pdf,
             obs,
             bin_edges=bin_edges_arr,
@@ -896,14 +897,14 @@ class RooAbsPdf(AbstractObject):
             bin_errors=None,
         )
 
-    @semistaticmethod
+    @staticmethod
     def compute_chi2(
-        self,
         pdf: "ROOT.RooAbsPdf",
         data: "ROOT.RooDataHist",
         bin_eval_mode: Union[BinEvalMode, str, int] = BinEvalMode.EXACT,
         extended: Union[ExtendedMode, str, int] = ExtendedMode.AUTO,
         method: Union[Chi2Method, str, int] = Chi2Method.AUTO,
+        variance_type: Union[str, int, PoissonVarianceType] = PoissonVarianceType.GARWOOD
     ) -> float:
         """
         Compute the chi-squared statistic between a ``RooAbsPdf`` and a
@@ -929,6 +930,19 @@ class RooAbsPdf(AbstractObject):
             The chi-squared estimator.  ``AUTO`` selects Baker-Cousins for
             Poisson data and Pearson (WLS) for weighted data.  Default is
             ``AUTO``.
+        variance_type : Union[str, int, PoissonVarianceType], default=PoissonVarianceType.GARWOOD
+            The variance estimator used for the Neyman chi-squared denominator.
+            Only applies when ``method=NEYMAN`` and no explicit variance array
+            ``v`` is provided. Supported choices:
+    
+            * ``WALD``: Variance estimated as the observed count (``sigma^2 = y``),
+              equivalent to the normal approximation ``y ± sqrt(y)``. Simple and
+              fast but undefined at zero counts, where those bins are skipped.
+            * ``GARWOOD``: Variance derived from the central Poisson confidence
+              intervals via the Gamma distribution. Well-defined at the zero
+              boundary and more conservative than ``WALD``, providing better
+              coverage in the low-count regime at the cost of slightly wider
+              intervals.
 
         Returns
         -------
@@ -956,8 +970,8 @@ class RooAbsPdf(AbstractObject):
                 f"data must be a ROOT.RooDataHist, got {type(data).__name__}."
             )
 
-        observables = self.get_common_observables(pdf, data, require_single=True)
-        is_extended = self.resolve_extended_mode(pdf, extended)
+        observables = RooAbsPdf.get_common_observables(pdf, data, require_single=True)
+        is_extended = RooAbsPdf.resolve_extended_mode(pdf, extended)
 
         method = Chi2Method.parse(method)
         is_weighted = data.isNonPoissonWeighted()
@@ -978,7 +992,7 @@ class RooAbsPdf(AbstractObject):
             scale_factor = float(data.sumEntries())
 
         h_data = RooDataHist.to_histogram1d(data)
-        h_model = self.to_histogram1d(
+        h_model = RooAbsPdf.to_histogram1d(
             pdf,
             observables,
             bin_eval_mode=bin_eval_mode,
@@ -986,4 +1000,4 @@ class RooAbsPdf(AbstractObject):
             scale_factor=scale_factor,
         )
 
-        return h_model.compute_chi2(h_data, method=method)
+        return h_model.compute_chi2(h_data, method=method, variance_type=variance_type)

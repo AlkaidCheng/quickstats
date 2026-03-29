@@ -26,6 +26,7 @@ from quickstats.maths.histograms import (
 )
 from quickstats.maths.statistics import (
     Chi2Method,
+    PoissonVarianceType,
     compute_chi2 as _compute_chi2,
 )
 from .binning import Binning
@@ -2047,6 +2048,7 @@ class Histogram1D(ROOTObjectMixin):
         self,
         other: "Histogram1D",
         method: Union[Chi2Method, str, int] = Chi2Method.AUTO,
+        variance_type: Union[str, int, PoissonVarianceType] = PoissonVarianceType.GARWOOD
     ) -> float:
         """
         Compute the chi-squared statistic between this histogram and another.
@@ -2064,6 +2066,19 @@ class Histogram1D(ROOTObjectMixin):
             The chi-squared estimator to use. ``AUTO`` selects Baker-Cousins
             for Poisson data and Weighted Least Squares (Pearson) for weighted
             data. Default is ``AUTO``.
+        variance_type : Union[str, int, PoissonVarianceType], default=PoissonVarianceType.GARWOOD
+            The variance estimator used for the Neyman chi-squared denominator.
+            Only applies when ``method=NEYMAN`` and no explicit variance array
+            ``v`` is provided. Supported choices:
+    
+            * ``WALD``: Variance estimated as the observed count (``sigma^2 = y``),
+              equivalent to the normal approximation ``y ± sqrt(y)``. Simple and
+              fast but undefined at zero counts, where those bins are skipped.
+            * ``GARWOOD``: Variance derived from the central Poisson confidence
+              intervals via the Gamma distribution. Well-defined at the zero
+              boundary and more conservative than ``WALD``, providing better
+              coverage in the low-count regime at the cost of slightly wider
+              intervals.
     
         Returns
         -------
@@ -2089,13 +2104,8 @@ class Histogram1D(ROOTObjectMixin):
         -----
         Method resolution under ``AUTO``:
     
-        * Dataset has ``error_mode == BinErrorMode.POISSON`` → Baker-Cousins.
-        * Dataset has ``error_mode == BinErrorMode.SUMW2`` → Pearson (WLS).
-    
-        For ``NEYMAN`` with weighted data (``SUMW2``), the variance passed to
-        ``compute_chi2`` is taken from the lower bin errors of the dataset
-        (``bin_errlo``), which are symmetric for SumW2 errors. The lower error
-        is squared to recover the per-bin variance.
+        * Dataset has ``error_mode == BinErrorMode.POISSON`` -> Baker-Cousins.
+        * Dataset has ``error_mode == BinErrorMode.SUMW2`` -> Pearson (WLS).
         """
     
         if not isinstance(other, Histogram1D):
@@ -2146,4 +2156,4 @@ class Histogram1D(ROOTObjectMixin):
             errlo = data_hist.bin_errlo
             v = errlo ** 2
     
-        return _compute_chi2(y, f, v=v, method=method)
+        return _compute_chi2(y, f, v=v, method=method, variance_type=variance_type)

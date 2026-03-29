@@ -2,7 +2,7 @@ from typing import Optional, Union
 import numpy as np
 
 from quickstats import cached_import
-from quickstats.maths.statistics import Chi2Method, BinEvalMode
+from quickstats.maths.statistics import Chi2Method, PoissonVarianceType, BinEvalMode
 from quickstats.concepts.binning import Binning
 from quickstats.concepts.histogram1d import Histogram1D
 from quickstats.interface.root import TObject
@@ -125,6 +125,7 @@ class TF1(TObject):
         data: Union["ROOT.TH1", "Histogram1D"],
         method: Union[Chi2Method, str, int] = Chi2Method.AUTO,
         bin_eval_mode: Union[BinEvalMode, str, int] = BinEvalMode.CENTER,
+        variance_type: Union[str, int, PoissonVarianceType] = PoissonVarianceType.GARWOOD
     ) -> float:
         """
         Compute the chi-squared statistic between this TF1 and a dataset.
@@ -149,6 +150,19 @@ class TF1(TObject):
             How this TF1 is evaluated within each bin when constructing the
             model histogram.  Passed directly to ``to_histogram``.
             Default is ``CENTER``.
+        variance_type : Union[str, int, PoissonVarianceType], default=PoissonVarianceType.GARWOOD
+            The variance estimator used for the Neyman chi-squared denominator.
+            Only applies when ``method=NEYMAN`` and no explicit variance array
+            ``v`` is provided. Supported choices:
+    
+            * ``WALD``: Variance estimated as the observed count (``sigma^2 = y``),
+              equivalent to the normal approximation ``y ± sqrt(y)``. Simple and
+              fast but undefined at zero counts, where those bins are skipped.
+            * ``GARWOOD``: Variance derived from the central Poisson confidence
+              intervals via the Gamma distribution. Well-defined at the zero
+              boundary and more conservative than ``WALD``, providing better
+              coverage in the low-count regime at the cost of slightly wider
+              intervals.
 
         Returns
         -------
@@ -199,4 +213,4 @@ class TF1(TObject):
             binning=h_data.binning,
             bin_eval_mode=bin_eval_mode,
         )
-        return h_model.compute_chi2(h_data, method=method)
+        return h_model.compute_chi2(h_data, method=method, variance_type=variance_type)

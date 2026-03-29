@@ -47,12 +47,23 @@ class Chi2Method(DescriptiveEnum):
     }
 
 class PoissonVarianceType(DescriptiveEnum):
-    """Mathematical definitions for estimating the variance of Poisson-distributed data."""
-    PLUG_IN = (0, "Plug-in Estimator: Estimates variance using the observed count value (sigma^2 = y). "
-                  "Directly follows from the MLE of the Poisson variance but diverges at the zero boundary.")
-    GARWOOD = (1, "Garwood Interval: Uses the central confidence intervals of the Poisson distribution "
-                  "(derived via the Gamma distribution). Provides a frequentist treatment of uncertainty "
-                  "that remains well-defined at the zero boundary.")
+    """Variance estimators for the Neyman chi-squared denominator.
+
+    These define how ``sigma^2`` is estimated for each bin when computing
+    the Neyman chi-squared statistic on Poisson-distributed count data.
+    """
+
+    WALD = (0, "Wald Approximation: Estimates variance as the observed count "
+               "(sigma^2 = y). Equivalent to the normal approximation y ± sqrt(y). "
+               "Simple and efficient but breaks down at the zero boundary where "
+               "sqrt(0) = 0 causes division by zero.")
+    GARWOOD = (1, "Garwood Interval: Derives variance from the central Poisson "
+                  "confidence intervals via the Gamma distribution. Remains "
+                  "well-defined at the zero boundary and is more conservative "
+                  "than the Wald approximation, providing better coverage in "
+                  "the low-count regime.")
+
+    __aliases__ = {"plug_in": "WALD", "plug-in": "WALD", "normal": "WALD"}
 
 
 def poisson_interval(
@@ -198,7 +209,7 @@ def compute_chi2(
     f: ArrayLike, 
     v: Optional[ArrayLike] = None,
     method: Union[str, int, Chi2Method] = Chi2Method.AUTO,
-    variance_type: Union[str, int, PoissonVarianceType] = PoissonVarianceType.PLUG_IN
+    variance_type: Union[str, int, PoissonVarianceType] = PoissonVarianceType.GARWOOD
 ) -> float:
     r"""
     Compute the chi-squared statistic for binned data.
@@ -248,15 +259,19 @@ def compute_chi2(
             chi-squared for large counts, but far more reliable at low
             counts. Cannot be used with an explicit variance array `v`.
 
-    variance_type : Union[str, int, PoissonVarianceType], default='PLUG_IN'
-        The definition used to calculate the denominator (variance) for
-        Poisson data when using the Neyman estimator. Supported choices:
+    variance_type : Union[str, int, PoissonVarianceType], default=PoissonVarianceType.GARWOOD
+        The variance estimator used for the Neyman chi-squared denominator.
+        Only applies when ``method=NEYMAN`` and no explicit variance array
+        ``v`` is provided. Supported choices:
 
-        * ``PLUG_IN``: Variance estimated directly as the observed count
-          (``sigma^2 = y``).
-        * ``GARWOOD``: Variance estimated from symmetrised frequentist
-          Poisson confidence intervals. More conservative than plug-in but
-          well-defined at the zero boundary.
+        * ``WALD``: Variance estimated as the observed count (``sigma^2 = y``),
+          equivalent to the normal approximation ``y ± sqrt(y)``. Simple and
+          fast but undefined at zero counts, where those bins are skipped.
+        * ``GARWOOD``: Variance derived from the central Poisson confidence
+          intervals via the Gamma distribution. Well-defined at the zero
+          boundary and more conservative than ``WALD``, providing better
+          coverage in the low-count regime at the cost of slightly wider
+          intervals.
 
     Returns
     -------
@@ -354,7 +369,9 @@ def compute_chi2(
         valid = f_arr > 0
         f_v, y_v = f_arr[valid], y_arr[valid]
         term1 = f_v - y_v
-        term2 = np.where(y_v > 0, y_v * np.log(y_v / f_v), 0.0)
+        log_ratio = np.zeros_like(y_v)
+        np.log(y_v / f_v, out=log_ratio, where=(y_v > 0))
+        term2 = y_v * log_ratio
         return float(2.0 * np.sum(term1 + term2))
 
     raise ValueError(f"Unhandled method state: {method_enum}")

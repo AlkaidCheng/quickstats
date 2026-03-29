@@ -10,6 +10,7 @@ from quickstats.core.type_map import DTYPE_TO_CPP
 from quickstats.concepts import Histogram1D
 from quickstats.maths.statistics import (
     poisson_interval, Chi2Method,
+    PoissonVarianceType,
     BinEvalMode, BinErrorMode
 )
 from quickstats.maths.histograms import (
@@ -372,6 +373,7 @@ class TH1(TObject):
         method: Union[Chi2Method, str, int] = Chi2Method.AUTO,
         error_mode: Union[BinErrorMode, str] = BinErrorMode.AUTO,
         bin_eval_mode: Union[BinEvalMode, str, int] = BinEvalMode.CENTER,
+        variance_type: Union[str, int, PoissonVarianceType] = PoissonVarianceType.GARWOOD
     ) -> float:
         """
         Compute the chi-squared statistic between this histogram (dataset)
@@ -404,6 +406,19 @@ class TH1(TObject):
             How the ``ROOT.TF1`` is evaluated within each bin when
             constructing the model histogram.  Ignored when ``model`` is
             already a ``Histogram1D``.  Default is ``"center"``.
+        variance_type : Union[str, int, PoissonVarianceType], default=PoissonVarianceType.GARWOOD
+            The variance estimator used for the Neyman chi-squared denominator.
+            Only applies when ``method=NEYMAN`` and no explicit variance array
+            ``v`` is provided. Supported choices:
+    
+            * ``WALD``: Variance estimated as the observed count (``sigma^2 = y``),
+              equivalent to the normal approximation ``y ± sqrt(y)``. Simple and
+              fast but undefined at zero counts, where those bins are skipped.
+            * ``GARWOOD``: Variance derived from the central Poisson confidence
+              intervals via the Gamma distribution. Well-defined at the zero
+              boundary and more conservative than ``WALD``, providing better
+              coverage in the low-count regime at the cost of slightly wider
+              intervals.
 
         Returns
         -------
@@ -446,4 +461,4 @@ class TH1(TObject):
                 f"got {type(model).__name__}."
             )
 
-        return h_model.compute_chi2(h_data, method=Chi2Method.parse(method))
+        return h_model.compute_chi2(h_data, method=Chi2Method.parse(method), variance_type=variance_type)

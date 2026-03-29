@@ -10,10 +10,12 @@ from quickstats.concepts import (
     RealVariableSet,
     Range,
     NamedRanges,
+    Histogram1D,
     AnalyticModel,
     ExtendedModel,
     MixtureModel
 )
+from quickstats.maths.statistics import BinEvalMode
 from quickstats.components import ROOTObject
 from quickstats.components.modelling import PdfFitTool
 from quickstats.interface.root import RooDataSet, RooRealVar
@@ -88,7 +90,9 @@ class DataModelling(ROOTObject):
         'asymptotic': False,
         'strategy': 1,
         'range_expand_rate': 1,
-        'use_asym_error': False
+        'use_asym_error': False,
+        'bin_eval_mode': 'exact',   # how PDF is evaluated per bin for chi2 and histogram
+        'chi2_method': 'auto',      # chi2 estimator: auto, bakercousins, pearson, neyman
     }
 
     _DEFAULT_EVAL_OPTION_ = {
@@ -319,27 +323,42 @@ class DataModelling(ROOTObject):
 
     def create_data_source(
         self,
-        data: Union[np.ndarray, "ROOT.RooDataSet", "ROOT.TTree", "DataSource"],
-        weights: Optional[np.ndarray]=None
+        data: Union[
+            np.ndarray,
+            "ROOT.RooDataSet",
+            "ROOT.RooDataHist",
+            "ROOT.TTree",
+            Histogram1D,
+            DataSource,
+        ],
+        weights: Optional[np.ndarray] = None,
     ) -> DataSource:
         ROOT = cached_import("ROOT")
- 
+
         if isinstance(data, DataSource):
             return data
+
         kwargs = {
             'observable': self.observable,
             'weight_name': self.weight_name,
-            'verbosity': self.stdout.verbosity
+            'verbosity': self.stdout.verbosity,
         }
+
         if isinstance(data, np.ndarray):
             from quickstats.components.modelling import ArrayDataSource
             return ArrayDataSource(data, weights=weights, **kwargs)
+        elif isinstance(data, ROOT.RooDataHist):
+            from quickstats.components.modelling import RooDataHistDataSource
+            return RooDataHistDataSource(data, **kwargs)
         elif isinstance(data, ROOT.RooDataSet):
             from quickstats.components.modelling import RooDataSetDataSource
             return RooDataSetDataSource(data, **kwargs)
         elif isinstance(data, ROOT.TTree):
             from quickstats.components.modelling import TreeDataSource
             return TreeDataSource(data, **kwargs)
+        elif isinstance(data, Histogram1D):
+            from quickstats.components.modelling import HistogramDataSource
+            return HistogramDataSource(data, **kwargs)
         else:
             raise ValueError(f'Unsupported data type: "{type(data).__name__}"')
         
@@ -347,8 +366,7 @@ class DataModelling(ROOTObject):
         self,
         data: Union[np.ndarray, "ROOT.RooDataSet", "ROOT.TTree", DataSource],
         weights: Optional[np.ndarray]=None,
-        reset_parameters: bool = False,
-        data_error: str = 'auto',
+        reset_parameters: bool = False
     ):
         with timer() as t:
             data_source = self.create_data_source(data, weights=weights)
@@ -388,7 +406,9 @@ class DataModelling(ROOTObject):
             fit_kwargs['eval_bin_range'] = self.eval_options.get('bin_range', None)
             fit_kwargs['eval_nbins'] = self.eval_options.get('nbins', None)
             fit_kwargs['use_asym_error'] = self.fit_options.get('use_asym_error', True)
-            fit_kwargs['data_error'] = data_error
+            fit_kwargs['bin_eval_mode'] = self.fit_options.get('bin_eval_mode', 'exact')
+            fit_kwargs['chi2_method'] = self.fit_options.get('chi2_method', 'auto')
+            fit_kwargs['extended'] = self.extended
             fit_result = fit_tool.mle_fit(**fit_kwargs)
             
         if fit_result is not None:
@@ -447,6 +467,40 @@ class DataModelling(ROOTObject):
             bin_range=bin_range
         )
         return histogram
+
+    def create_histogram(
+        self,
+        bin_range: Optional[ArrayType] = None,
+        nbins: Optional[int] = None,
+    ) -> Histogram1D:
+        from quickstats.interface.root.RooAbsPdf import RooAbsPdf
+        from quickstats.concepts.binning import Binning
+
+        pdf = self.create_model_pdf()
+        nbins = nbins or self.observable.nbins
+        if not nbins:
+            raise ValueError("`nbins` must be given when observable binning is not specified")
+
+        bin_range = Range.create(bin_range) if bin_range else self.observable.range
+        if not bin_range.is_finite():
+            raise ValueError("`bin_range` cannot be infinite")
+
+        obs_root = self.create_observable()
+        bin_edges = np.linspace(bin_range.min, bin_range.max, nbins + 1)
+        binning = Binning(bin_edges)
+
+        bin_eval_mode = BinEvalMode.parse(
+            self.fit_options.get('bin_eval_mode', 'exact')
+        )
+
+        return RooAbsPdf.to_histogram1d(
+            pdf,
+            obs_root,
+            bin_edges=bin_edges,
+            bin_eval_mode=bin_eval_mode,
+            scale_by_expected=self.extended,
+            scale_factor=1.0,
+        )
         
     def create_plot(
         self,

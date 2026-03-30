@@ -94,3 +94,22 @@ class RooAbsBinning:
             nbins,
             name,
         )
+
+    @staticmethod
+    def to_binning(binning: "ROOT.RooAbsBinning") -> Binning:
+        """Convert a ROOT ``RooAbsBinning`` to a ``Binning`` object.
+    
+        Parameters
+        ----------
+        binning : ROOT.RooAbsBinning
+            The ROOT binning to convert.
+    
+        Returns
+        -------
+        Binning
+            A ``Binning`` instance with edges extracted from the ROOT object.
+        """
+        from quickstats.interface.cppyy.vectorize import view_to_array
+    
+        bin_edges = view_to_array(binning.array(), binning.numBoundaries())
+        return Binning(bins=bin_edges)

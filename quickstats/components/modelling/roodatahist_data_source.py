@@ -1,7 +1,7 @@
 from typing import Optional, Union
 
 from quickstats import cached_import
-from quickstats.concepts import Binning, RealVariable
+from quickstats.concepts import Binning, RealVariable, Histogram1D
 from .data_source import DataSource
 
 
@@ -63,7 +63,31 @@ class RooDataHistDataSource(DataSource):
         """Return the stored ``RooDataHist`` directly."""
         return self.data
 
+    def as_histogram(
+        self,
+        binning: Optional[Binning] = None,
+    ) -> Histogram1D:
+        """Return the dataset directly as a ``Histogram1D``.
+    
+        The ``binning`` argument is ignored — the ``RooDataHist`` always carries
+        its own fixed binning which is used via ``RooDataHist.to_histogram1d``.
+    
+        Parameters
+        ----------
+        binning : Binning, optional
+            Unused; the dataset's own binning is always used.
+    
+        Returns
+        -------
+        Histogram1D
+            The converted histogram.
+        """
+        from quickstats.interface.root.RooDataHist import RooDataHist
+    
+        return RooDataHist.to_histogram1d(self.data)
+
     def as_arrays(self):
+        histogram = self.as_histogram()
         from quickstats.interface.root.RooDataHist import RooDataHist
         h = RooDataHist.to_histogram1d(self.data)
         return {

@@ -85,6 +85,27 @@ class HistogramDataSource(DataSource):
             dh.add(obs_argset, float(contents[i]), float(errlo[i]))
 
         return dh
+    
+    def as_histogram(
+        self,
+        binning: Optional[Binning] = None,
+    ) -> Histogram1D:
+        """Return the stored ``Histogram1D`` directly.
+    
+        The ``binning`` argument is ignored — the histogram already has its own
+        fixed binning.
+    
+        Parameters
+        ----------
+        binning : Binning, optional
+            Unused; the stored histogram's binning is always used.
+    
+        Returns
+        -------
+        Histogram1D
+            The stored histogram, returned unchanged.
+        """
+        return self.data
 
     def as_arrays(self):
         return {

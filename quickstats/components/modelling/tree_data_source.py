@@ -92,22 +92,6 @@ class TreeDataSource(DataSource):
         )
         return dataset
 
-    #def as_histogram(self, name:Optional[str]=None,
-    #                 title:Optional[str]=None,
-    #                 binning: Optional[Binning]=None) -> "ROOT.TH1":
-    #    from quickstats.utils.root_utils import delete_object
-    #    binning = binning or self.default_binning
-    #    name = name or self.default_histogram_name
-    #    title = title or name
-    #    delete_object(name)
-    #    histogram = self.data.get_histo1d(observable=self.observable_name,
-    #                                      weight=self.weight_name,
-    #                                      bins=binning.nbins,
-    #                                      bin_range=binning.bin_range,
-    #                                      name=name,
-    #                                      title=title)
-    #    return histogram
-
     def as_arrays(self) -> Dict[str, np.ndarray]:
         ROOT = cached_import("ROOT")
         rdf = ROOT.RDataFrame(self.data.obj)

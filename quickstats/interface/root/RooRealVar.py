@@ -11,7 +11,7 @@ from quickstats.concepts import Range, Binning, RealVariable
 from quickstats.maths.numerics import get_proper_ranges
 from quickstats.maths.statistics import bin_edge_to_bin_center
 from quickstats.interface.root import TArrayData
-from quickstats.interface.cppyy.vectorize import view_to_array
+from quickstats.interface.cppyy.vectorize import view_to_array, array_to_vec
 
 class RooRealVar:
     
@@ -352,9 +352,7 @@ class RooRealVar:
         ValueError
             If the requested binning name does not exist on ``obs``.
         """
-
-        name = binning_name if binning_name is not None else ""
-        binning = obs.getBinning(name)
+        binning = obs.getBinning() if binning_name is None else obs.getBinning(binning_name)
         bin_edges = view_to_array(binning.array(), binning.numBoundaries())
         return Binning(bins=bin_edges)
 
@@ -419,3 +417,78 @@ class RooRealVar:
     @staticmethod
     def close_to_boundary(obj:"ROOT.RooRealVar", threshold:float=0.1):
         return cppyy.gbl.RooFitUtils.ParameterCloseToBoundary(obj, threshold)
+
+
+    @staticmethod
+    def create_temp_range(
+        obs: "ROOT.RooRealVar",
+        lo: float,
+        hi: float,
+        name: str,
+    ) -> "ROOT.RooFitUtils.RangeGuard":
+        """Install a single temporary named range on ``obs``, restored on exit.
+    
+        Parameters
+        ----------
+        obs : ROOT.RooRealVar
+            The observable to modify.
+        lo : float
+            Lower bound.
+        hi : float
+            Upper bound.
+        name : str
+            Name of the range.
+    
+        Returns
+        -------
+        ROOT.RooFitUtils.RangeGuard
+            RAII guard; the range is removed when this object is destroyed.
+        """
+        ROOT = cached_import("ROOT")
+        return ROOT.RooFitUtils.RangeGuard(obs, lo, hi, name)
+    
+    
+    @staticmethod
+    def create_temp_ranges(
+        obs: "ROOT.RooRealVar",
+        lows: ArrayLike,
+        highs: ArrayLike,
+        names: List[str],
+        default_lo: Optional[float] = None,
+        default_hi: Optional[float] = None,
+    ) -> "ROOT.RooFitUtils.RangeGuards":
+        """Install multiple temporary named ranges on ``obs``, restored on exit.
+    
+        Parameters
+        ----------
+        obs : ROOT.RooRealVar
+            The observable to modify.
+        lows : array-like
+            Lower bounds, one per range.
+        highs : array-like
+            Upper bounds, one per range.
+        names : list of str
+            Range names, one per range.
+        default_lo : float, optional
+            If given together with ``default_hi``, also overrides the default
+            (unnamed) observable range for the guard's lifetime.
+        default_hi : float, optional
+            Upper bound for the default range override.
+    
+        Returns
+        -------
+        ROOT.RooFitUtils.RangeGuards
+            RAII guard; all ranges are restored when this object is destroyed.
+        """
+    
+        ROOT = cached_import("ROOT")
+    
+        lows_vec  = array_to_vec(np.asarray(lows,  dtype=float))
+        highs_vec = array_to_vec(np.asarray(highs, dtype=float))
+        names_vec = ROOT.std.vector["std::string"](names)
+    
+        nan = float("nan")
+        dlo = default_lo if default_lo is not None else nan
+        dhi = default_hi if default_hi is not None else nan
+    
+        return ROOT.RooFitUtils.RangeGuards(obs, lows_vec, highs_vec, names_vec, dlo, dhi)

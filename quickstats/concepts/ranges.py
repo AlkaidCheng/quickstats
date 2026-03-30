@@ -99,6 +99,49 @@ def sort_ranges(
         rbounds[sorted_indices],
     )
 
+def get_range_gaps(
+    min_values: ArrayLike,
+    max_values: ArrayLike,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Return the gaps between a set of ranges as ``(gap_lows, gap_highs)``.
+
+    Ranges are sorted by their lower bound before gap extraction.  A gap
+    exists between two consecutive sorted ranges when the upper bound of
+    one range is strictly less than the lower bound of the next.
+
+    Parameters
+    ----------
+    min_values : array-like
+        Lower bounds of the ranges.
+    max_values : array-like
+        Upper bounds of the ranges.
+
+    Returns
+    -------
+    gap_lows : np.ndarray
+        Left edges of each gap (upper bound of the preceding range).
+    gap_highs : np.ndarray
+        Right edges of each gap (lower bound of the following range).
+
+    Examples
+    --------
+    >>> get_range_gaps([0, 5], [3, 10])
+    (array([3.]), array([5.]))
+
+    >>> get_range_gaps([0, 3], [3, 10])   # touching ranges → no gap
+    (array([], dtype=float64), array([], dtype=float64))
+    """
+    min_values = np.asarray(min_values, dtype=float)
+    max_values = np.asarray(max_values, dtype=float)
+
+    sorted_mins, sorted_maxs, _, _ = sort_ranges(min_values, max_values)
+
+    gap_lows  = sorted_maxs[:-1]
+    gap_highs = sorted_mins[1:]
+    has_gap   = gap_lows < gap_highs
+
+    return gap_lows[has_gap], gap_highs[has_gap]
+
 
 def overlapped_ranges(
     min_values: ArrayLike,

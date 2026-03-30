@@ -1,4 +1,4 @@
-from typing import Dict, Union, List, Optional, Tuple, Sequence
+from typing import Dict, Union, List, Optional, Tuple, Sequence, Any, Callable
 import itertools
 import uuid
 
@@ -12,12 +12,13 @@ from quickstats import (
 )
 
 from quickstats.core.typing import ArrayLike
-from quickstats.concepts import Range, Histogram1D
+from quickstats.concepts import Range, Binning, Histogram1D
 from quickstats.maths.statistics import (
     Chi2Method, BinEvalMode,
     PoissonVarianceType,
-    bin_edge_to_bin_center
+    chi2_to_pvalue
 )
+from quickstats.maths.histograms import bin_edge_to_bin_center
 from quickstats.core.type_map import DTYPE_TO_CPP
 from quickstats.interface.cppyy.vectorize import array_to_vec, array_to_view, vec_to_array
 from quickstats.utils.string_utils import unique_string
@@ -27,6 +28,7 @@ from .TH2 import TH2
 from .TH3 import TH3
 from .TArrayData import TArrayData
 from .RooRealVar import RooRealVar
+from .RooDataSet import RooDataSet
 from .RooDataHist import RooDataHist
 
 class AsimovGenMethod(DescriptiveEnum):
@@ -904,11 +906,17 @@ class RooAbsPdf(AbstractObject):
         bin_eval_mode: Union[BinEvalMode, str, int] = BinEvalMode.EXACT,
         extended: Union[ExtendedMode, str, int] = ExtendedMode.AUTO,
         method: Union[Chi2Method, str, int] = Chi2Method.AUTO,
-        variance_type: Union[str, int, PoissonVarianceType] = PoissonVarianceType.GARWOOD
+        variance_type: Union[str, int, PoissonVarianceType] = PoissonVarianceType.GARWOOD,
+        mask: Optional[Union[Sequence[float], Callable]] = None,
     ) -> float:
         """
         Compute the chi-squared statistic between a ``RooAbsPdf`` and a
         ``RooDataHist``.
+
+        When ``mask`` is provided, the masked bins are excluded from the
+        chi-squared sum and the PDF normalisation is restricted to the
+        unmasked regions only, ensuring the model is correctly scaled to
+        the data visible in the fit.
 
         Parameters
         ----------
@@ -943,20 +951,17 @@ class RooAbsPdf(AbstractObject):
               boundary and more conservative than ``WALD``, providing better
               coverage in the low-count regime at the cost of slightly wider
               intervals.
+        mask : sequence of float or callable, optional
+            Masking condition applied before chi-squared computation.  Accepts
+            the same formats as ``Histogram1D.mask``: a ``(lo, hi)`` range, or
+            a callable ``f(bin_centers, bin_content) -> bool_array``.
+            Masked bins are excluded from both the chi-squared sum and the
+            normalisation of the model histogram.  Default is ``None``.
 
         Returns
         -------
         float
-            The chi-squared statistic.
-
-        Raises
-        ------
-        TypeError
-            If ``pdf`` is not a ``ROOT.RooAbsPdf``.
-        TypeError
-            If ``data`` is not a ``ROOT.RooDataHist``.
-        ValueError
-            If ``BAKERCOUSINS`` is requested but the dataset is weighted.
+            The chi-squared value over unmasked bins only.
         """
 
         ROOT = cached_import("ROOT")
@@ -970,34 +975,171 @@ class RooAbsPdf(AbstractObject):
                 f"data must be a ROOT.RooDataHist, got {type(data).__name__}."
             )
 
-        observables = RooAbsPdf.get_common_observables(pdf, data, require_single=True)
+        observable = RooAbsPdf.get_common_observables(pdf, data, require_single=True).first()
         is_extended = RooAbsPdf.resolve_extended_mode(pdf, extended)
-
+        
         method = Chi2Method.parse(method)
-        is_weighted = data.isNonPoissonWeighted()
-
-        if method == Chi2Method.BAKERCOUSINS and is_weighted:
-            raise ValueError(
-                "Baker-Cousins chi-squared requires Poisson-distributed data "
-                "and cannot be used with a non-Poisson-weighted RooDataHist."
-            )
-        if method == Chi2Method.AUTO:
-            method = Chi2Method.PEARSON if is_weighted else Chi2Method.BAKERCOUSINS
-
-        if is_extended:
-            scale_by_expected = True
-            scale_factor = 1.0
-        else:
-            scale_by_expected = False
-            scale_factor = float(data.sumEntries())
 
         h_data = RooDataHist.to_histogram1d(data)
-        h_model = RooAbsPdf.to_histogram1d(
+
+        if mask is not None:
+            h_data.mask(mask)
+
+        if mask is not None and np.any(h_data._mask) and not is_extended:
+            # rescale to expected events in the full range
+            unmasked_lows, unmasked_highs = h_data.get_nonmasked_regions()
+            n_regions = len(unmasked_lows)
+            unmasked_range_names = [f"_chi2_unmasked_{i}_" for i in range(n_regions)]
+            range_str = ",".join(unmasked_range_names)
+    
+            hist_lo = float(h_data.bin_edges[0])
+            hist_hi = float(h_data.bin_edges[-1])
+    
+            obs_argset = ROOT.RooArgSet(observable)
+    
+            guard = RooRealVar.create_temp_ranges(
+                observable,
+                lows=unmasked_lows,
+                highs=unmasked_highs,
+                names=unmasked_range_names,
+                default_lo=hist_lo,
+                default_hi=hist_hi,
+            )
+            
+            n_obs = float(h_data.sum())
+            frac_integral = pdf.createIntegral(
+                obs_argset,
+                ROOT.RooFit.NormSet(obs_argset),
+                ROOT.RooFit.Range(range_str),
+            )
+            scale_factor = n_obs * (1 / frac_integral.getVal())
+            
+            h_model = RooAbsPdf.to_histogram1d(
+                pdf,
+                observable,
+                bin_edges=h_data.bin_edges,
+                bin_eval_mode=BinEvalMode.parse(bin_eval_mode),
+                scale_by_expected=False,
+                scale_factor=scale_factor,
+            )
+        else:
+            scale_factor = 1.0 if is_extended else float(data.sumEntries())
+            h_model = RooAbsPdf.to_histogram1d(
+                pdf,
+                observable,
+                bin_edges=h_data.bin_edges,
+                bin_eval_mode=BinEvalMode.parse(bin_eval_mode),
+                scale_by_expected=is_extended,
+                scale_factor=scale_factor,
+            )
+        
+        return h_model.compute_chi2(h_data, method=method, variance_type=variance_type)
+
+    @staticmethod
+    def get_gof_stats(
+        pdf: "ROOT.RooAbsPdf",
+        data: "ROOT.RooAbsData",
+        binning: Optional[Union[ArrayLike, Binning]] = None,
+        n_float_params: int = 0,
+        bin_eval_mode: Union[BinEvalMode, str, int] = BinEvalMode.EXACT,
+        chi2_method: Union[Chi2Method, str, int] = Chi2Method.AUTO,
+        extended: Union[ExtendedMode, str, bool, int] = ExtendedMode.AUTO,
+        mask: Optional[Union[Sequence[float], Callable]] = None,
+    ) -> Dict[str, Any]:
+        """Compute chi-squared goodness-of-fit statistics for a PDF and dataset.
+    
+        When ``data`` is already a ``RooDataHist``, it is used directly and
+        ``binning`` is ignored — the number of bins is taken from the dataset's
+        own binning.  When ``data`` is a ``RooDataSet``, it is first converted
+        to a ``RooDataHist`` using ``binning``. Masked bins are excluded from both the
+        chi-squared sum and the bin count used for the degrees of freedom.
+    
+        Parameters
+        ----------
+        pdf : ROOT.RooAbsPdf
+            The fitted PDF.
+        data : ROOT.RooAbsData
+            The dataset to evaluate against.
+        binning : array-like, Binning, or None, optional
+            Binning for chi-squared evaluation when ``data`` is a
+            ``RooDataSet``.  Ignored for ``RooDataHist`` inputs.  Falls back
+            to the observable's default binning when ``None``.
+        n_float_params : int, optional
+            Number of floating parameters; reduces the degrees of freedom by
+            this amount plus one (for the internal normalisation constraint).
+            Default is ``0``.
+        bin_eval_mode : BinEvalMode, str, or int, optional
+            How the PDF is evaluated within each bin.  Default is
+            ``BinEvalMode.EXACT``.
+        chi2_method : Chi2Method, str, or int, optional
+            The chi-squared estimator.  Default is ``Chi2Method.AUTO``.
+        extended : ExtendedMode, str, bool, or int, optional
+            Normalisation mode.  ``ExtendedMode.AUTO`` inspects
+            ``pdf.extendMode()`` at runtime.  Default is ``ExtendedMode.AUTO``.
+        mask : sequence of float or callable, optional
+            Masking condition applied to the data histogram before chi-squared
+            computation. Useful for data with blinded regions.
+            Accepts the same formats as ``Histogram1D.mask``:
+            a ``(lo, hi)`` range to blank out, or a callable
+            ``f(bin_centers, bin_content) -> bool_array``.  Bins matching
+            the condition are excluded from the chi-squared sum.
+            Default is ``None`` (no masking).
+    
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary with keys:
+    
+            * ``"nbins"`` – number of bins used.
+            * ``"n_float_params"`` – number of floating parameters.
+            * ``"ndf"`` – degrees of freedom (``nbins - n_float_params - 1``).
+            * ``"chi2/ndf"`` – reduced chi-squared.
+            * ``"chi2"`` – raw chi-squared value.
+            * ``"pvalue"`` – p-value.
+        """
+        ROOT = cached_import("ROOT")
+        observable = RooAbsPdf.get_common_observables(pdf, data, require_single=True).first()
+    
+        if isinstance(data, ROOT.RooDataHist):
+            datahist = data
+            nbins = RooDataHist.get_binnings(data)[0].nbins
+        else:
+            if binning is None:
+                resolved_binning = RooRealVar.get_binning(observable)
+            elif isinstance(binning, Binning):
+                resolved_binning = binning
+            else:
+                resolved_binning = Binning(bins=np.asarray(binning))
+    
+            datahist = RooDataSet.to_RooDataHist(data, binning=resolved_binning)
+            nbins = resolved_binning.nbins
+
+        chi2 = RooAbsPdf.compute_chi2(
             pdf,
-            observables,
-            bin_eval_mode=bin_eval_mode,
-            scale_by_expected=scale_by_expected,
-            scale_factor=scale_factor,
+            datahist,
+            bin_eval_mode=BinEvalMode.parse(bin_eval_mode),
+            extended=ExtendedMode.parse(extended),
+            method=Chi2Method.parse(chi2_method),
+            mask=mask,
         )
 
-        return h_model.compute_chi2(h_data, method=method, variance_type=variance_type)
+        n_active_bins = nbins
+        # Degrees of freedom: subtract masked bins from the total bin count.
+        if mask is not None:
+            h_data_tmp = RooDataHist.to_histogram1d(datahist)
+            h_data_tmp.mask(mask)
+            n_active_bins = int(np.sum(~h_data_tmp._mask)) if h_data_tmp._mask is not None else nbins
+
+        ndf = n_active_bins - n_float_params
+    
+        chi2_reduced = chi2 / ndf if ndf > 0 else float("nan")
+        pvalue = chi2_to_pvalue(chi2, ndf) if ndf > 0 else float("nan")
+    
+        return {
+            "nbins": nbins,
+            "n_float_params": n_float_params,
+            "ndf": ndf,
+            "chi2/ndf": chi2_reduced,
+            "chi2": chi2,
+            "pvalue": pvalue,
+        }

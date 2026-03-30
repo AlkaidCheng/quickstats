@@ -1,30 +1,38 @@
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Union, Tuple, Callable
+
+import numpy as np
 
 from quickstats import AbstractObject, cached_import, semistaticmethod, timer
-from quickstats.core.typing import ArrayLike
 from quickstats.concepts import Binning
-from quickstats.interface.root import ExtendedMode, RooAbsPdf, RooDataSet, RooFitResult
+from quickstats.concepts.ranges import get_range_gaps
+from quickstats.core.typing import ArrayLike
+from quickstats.interface.root import (
+    RooRealVar, RooAbsPdf, RooDataSet,
+    RooDataHist, RooFitResult, ExtendedMode
+)
 from quickstats.maths.statistics import BinEvalMode, Chi2Method
 from quickstats.utils.string_utils import split_str
 
-
 FitStats = Dict[str, Any]
+
+_DEFAULT_FIT_RANGE_NAME = "fitRange"
 
 
 class PdfFitTool(AbstractObject):
-    """Fit a RooAbsPdf to a dataset using RooFit's maximum-likelihood engine.
+    """Maximum-likelihood fitter for a PDF against a dataset.
 
-    Wraps ``RooAbsPdf.fitTo`` with iterative re-fitting logic, convergence
-    checking, and post-fit chi-squared evaluation via
-    ``RooAbsPdf.compute_chi2``.
+    Supports iterative re-fitting with convergence checking and optional
+    fit-range expansion on failure.  Post-fit goodness-of-fit statistics
+    (chi-squared, reduced chi-squared, p-value) are computed and attached
+    to the returned result.  Both unbinned and binned datasets are accepted.
 
     Parameters
     ----------
     pdf : ROOT.RooAbsPdf
         The PDF to fit.
     data : ROOT.RooAbsData
-        The dataset to fit against.  May be a ``RooDataSet`` (unbinned) or
-        a ``RooDataHist`` (binned).
+        The dataset to fit against.  May be unbinned (``RooDataSet``) or
+        binned (``RooDataHist``).
     verbosity : str, optional
         Logging verbosity level.  Default is ``"INFO"``.
     """
@@ -38,27 +46,11 @@ class PdfFitTool(AbstractObject):
         super().__init__(verbosity=verbosity)
         self.pdf = pdf
         self.data = data
-        self.result: Optional["RooFitResult"] = None
+        self.result: Optional[RooFitResult] = None
 
     # ------------------------------------------------------------------
     # Static helpers
     # ------------------------------------------------------------------
-
-    @staticmethod
-    def is_fit_success(fit_result: "ROOT.RooFitResult") -> bool:
-        """Return ``True`` if the fit converged with a valid covariance matrix.
-
-        Parameters
-        ----------
-        fit_result : ROOT.RooFitResult
-            The ROOT fit result to inspect.
-
-        Returns
-        -------
-        bool
-            ``True`` when ``status == 0`` and ``covQual`` is ``-1`` or ``3``.
-        """
-        return fit_result.status() == 0 and fit_result.covQual() in (-1, 3)
 
     @staticmethod
     def _set_pdf_param_values(
@@ -75,9 +67,7 @@ class PdfFitTool(AbstractObject):
         observable : ROOT.RooRealVar
             Observable used to identify the PDF's parameter set.
         param_values : Dict[str, float]
-            Mapping from parameter name to the desired value.  Every
-            parameter returned by ``pdf.getParameters(observable)`` must
-            appear as a key.
+            Mapping from parameter name to the desired value.
 
         Raises
         ------
@@ -109,153 +99,16 @@ class PdfFitTool(AbstractObject):
 
         Raises
         ------
-        RuntimeError
-            If the PDF and dataset share more than one observable.
+        ValueError
+            If the PDF and dataset share zero or more than one observable.
         """
-        observables = RooAbsPdf.get_observables(self.pdf, data)
-        if len(observables) > 1:
-            raise RuntimeError("Only single-observable fits are supported.")
-        return observables.first()
-
-    # ------------------------------------------------------------------
-    # Chi-squared / fit statistics
-    # ------------------------------------------------------------------
-
-    @semistaticmethod
-    def _get_fit_stats(
-        self,
-        model: "ROOT.RooAbsPdf",
-        data: "ROOT.RooAbsData",
-        bin_range: Optional[Union[ArrayLike, str]] = None,
-        nbins: Optional[int] = None,
-        n_float_params: int = 0,
-        bin_eval_mode: Union[BinEvalMode, str, int] = BinEvalMode.EXACT,
-        chi2_method: Union[Chi2Method, str, int] = Chi2Method.AUTO,
-        extended: bool = False,
-    ) -> FitStats:
-        """Compute chi-squared goodness-of-fit statistics.
-
-        If ``data`` is a ``RooDataSet``, it is first converted to a
-        ``RooDataHist`` over the requested binning before chi-squared
-        evaluation.
-
-        Parameters
-        ----------
-        model : ROOT.RooAbsPdf
-            The fitted PDF.
-        data : ROOT.RooAbsData
-            The dataset used in the fit.
-        bin_range : array-like or str, optional
-            The ``(low, high)`` range or named range over which to evaluate
-            chi-squared.  Defaults to the full observable range.
-        nbins : int, optional
-            Number of bins for chi-squared evaluation.  Defaults to the
-            observable's current bin count.
-        n_float_params : int, optional
-            Number of floating parameters in the fit, used to compute the
-            degrees of freedom.  Default is ``0``.
-        bin_eval_mode : BinEvalMode, str, or int, optional
-            How the PDF is evaluated within each bin.  Default is
-            ``EXACT``.
-        chi2_method : Chi2Method, str, or int, optional
-            The chi-squared estimator.  Default is ``AUTO``.
-        extended : bool, optional
-            Whether the PDF is extended (normalisation from
-            ``expectedEvents``).  Default is ``False``.
-
-        Returns
-        -------
-        FitStats
-            Dictionary with keys ``nbins``, ``n_float_params``, ``ndf``,
-            ``chi2/ndf``, ``chi2``, and ``pvalue``.
-        """
-        ROOT = cached_import("ROOT")
-
-        observable = self.get_observable(data)
-        nbins = nbins or observable.numBins()
-        bin_low, bin_high = self._resolve_bin_range(observable, bin_range)
-
-        # ndf: one degree of freedom is consumed by the internal normalisation
-        ndf = nbins - (n_float_params + 1)
-
-        if isinstance(data, ROOT.RooDataHist):
-            datahist = data
-        else:
-            binning = Binning(nbins, bin_range=(bin_low, bin_high))
-            datahist = RooDataSet.to_RooDataHist(
-                data,
-                binning=binning
-            )
-
-        chi2 = RooAbsPdf.compute_chi2(
-            model,
-            datahist,
-            bin_eval_mode=BinEvalMode.parse(bin_eval_mode),
-            extended=ExtendedMode.TRUE if extended else ExtendedMode.FALSE,
-            method=Chi2Method.parse(chi2_method),
-        )
-
-        chi2_reduced = chi2 / ndf if ndf > 0 else float("nan")
-        pvalue = ROOT.TMath.Prob(chi2, ndf) if ndf > 0 else float("nan")
-
-        return {
-            "nbins": nbins,
-            "n_float_params": n_float_params,
-            "ndf": ndf,
-            "chi2/ndf": chi2_reduced,
-            "chi2": chi2,
-            "pvalue": pvalue,
-        }
-
-    def get_fit_stats(
-        self,
-        bin_range: Optional[Union[ArrayLike, str]] = None,
-        nbins: Optional[int] = None,
-        n_float_params: int = 0,
-        bin_eval_mode: Union[BinEvalMode, str, int] = BinEvalMode.EXACT,
-        chi2_method: Union[Chi2Method, str, int] = Chi2Method.AUTO,
-        extended: bool = False,
-    ) -> FitStats:
-        """Compute chi-squared goodness-of-fit statistics for the stored PDF and data.
-
-        Parameters
-        ----------
-        bin_range : array-like or str, optional
-            The ``(low, high)`` range or named range over which to evaluate
-            chi-squared.  Defaults to the full observable range.
-        nbins : int, optional
-            Number of bins for chi-squared evaluation.  Defaults to the
-            observable's current bin count.
-        n_float_params : int, optional
-            Number of floating parameters in the fit.  Default is ``0``.
-        bin_eval_mode : BinEvalMode, str, or int, optional
-            How the PDF is evaluated within each bin.  Default is
-            ``EXACT``.
-        chi2_method : Chi2Method, str, or int, optional
-            The chi-squared estimator.  Default is ``AUTO``.
-        extended : bool, optional
-            Whether the PDF is extended.  Default is ``False``.
-
-        Returns
-        -------
-        FitStats
-            Dictionary with keys ``nbins``, ``n_float_params``, ``ndf``,
-            ``chi2/ndf``, ``chi2``, and ``pvalue``.
-        """
-        return self._get_fit_stats(
-            self.pdf,
-            self.data,
-            bin_range=bin_range,
-            nbins=nbins,
-            n_float_params=n_float_params,
-            bin_eval_mode=bin_eval_mode,
-            chi2_method=chi2_method,
-            extended=extended,
-        )
+        return RooAbsPdf.get_common_observables(
+            self.pdf, data, require_single=True
+        ).first()
 
     @semistaticmethod
     def print_fit_stats(self, fit_stats: FitStats) -> None:
-        """Log the fit statistics at INFO level.
+        """Log fit statistics at INFO level.
 
         Parameters
         ----------
@@ -264,7 +117,8 @@ class PdfFitTool(AbstractObject):
         """
         self.stdout.info(
             f"chi^2/ndf = {fit_stats['chi2/ndf']}, "
-            f"Number of Floating Parameters + Normalization = {fit_stats['n_float_params'] + 1}, "
+            f"Number of Floating Parameters + Normalization = "
+            f"{fit_stats['n_float_params'] + 1}, "
             f"Number of bins = {fit_stats['nbins']}, "
             f"ndf = {fit_stats['ndf']}, "
             f"chi^2 = {fit_stats['chi2']}, "
@@ -277,92 +131,89 @@ class PdfFitTool(AbstractObject):
 
     def mle_fit(
         self,
+        fit_range: Optional[Union[ArrayLike, str]] = None,
         minos: bool = False,
         hesse: bool = True,
         sumw2: bool = True,
         asymptotic: bool = False,
-        fit_range: Optional[Union[ArrayLike, str]] = None,
         strategy: int = 1,
         min_fit: int = 2,
         max_fit: int = 3,
         range_expand_rate: Optional[float] = None,
         print_level: int = -1,
         use_asym_error: bool = True,
-        eval_bin_range: Optional[Union[ArrayLike, str]] = None,
-        eval_nbins: Optional[int] = None,
+        eval_binning: Optional[Union[ArrayLike, Binning]] = None,
         bin_eval_mode: Union[BinEvalMode, str, int] = BinEvalMode.EXACT,
         chi2_method: Union[Chi2Method, str, int] = Chi2Method.AUTO,
-        extended: bool = False,
-    ) -> Optional["RooFitResult"]:
-        """Run a maximum-likelihood fit with optional iterative re-fitting.
-
-        Calls ``RooAbsPdf.fitTo`` up to ``max_fit`` times, checking for
-        convergence after each attempt.  If convergence is not achieved and
-        ``range_expand_rate`` is set, the fit range is symmetrically widened
-        before the next attempt.  Post-fit chi-squared statistics are
-        computed via :meth:`get_fit_stats` and stored on the result.
-
+        extended: Union[ExtendedMode, str, bool, int] = ExtendedMode.AUTO,
+    ) -> Optional[RooFitResult]:
+        """Fit the PDF to the dataset by maximising the log-likelihood.
+    
+        Attempts the fit up to ``max_fit`` times, stopping early once
+        convergence is achieved.  When the fit fails and ``range_expand_rate``
+        is set, the fit range is symmetrically widened before each subsequent
+        attempt.  Post-fit goodness-of-fit statistics (chi-squared, p-value,
+        ndf) are computed and stored on the returned result.
+    
         Parameters
         ----------
+        fit_range : array-like or str, optional
+            ``(low, high)`` tuple or comma-separated named range string.
+            Defaults to the full observable range.
         minos : bool, optional
             Run MINOS error analysis.  Default is ``False``.
         hesse : bool, optional
             Run HESSE error analysis.  Default is ``True``.
         sumw2 : bool, optional
-            Use SumW2 errors (relevant for weighted datasets).  Mutually
-            exclusive with ``asymptotic``.  Default is ``True``.
+            Apply SumW2 error correction for weighted datasets.  Ignored when
+            ``asymptotic=True``.  Default is ``True``.
         asymptotic : bool, optional
-            Use asymptotic error correction.  Takes precedence over
-            ``sumw2`` when both are ``True``.  Default is ``False``.
-        fit_range : array-like or str, optional
-            The ``(low, high)`` range or comma-separated named range string
-            over which to fit.  Defaults to the full observable range.
+            Use asymptotic error correction.  Takes precedence over ``sumw2``.
+            Default is ``False``.
         strategy : int, optional
-            Minuit strategy level (0, 1, or 2).  Default is ``1``.
+            Minuit strategy level (0–2).  Default is ``1``.
         min_fit : int, optional
-            Minimum number of fit iterations before early stopping.
-            Default is ``2``.
+            Minimum number of fit iterations before early stopping on
+            convergence.  Default is ``2``.
         max_fit : int, optional
             Maximum number of fit iterations.  Default is ``3``.
         range_expand_rate : float, optional
-            If set and the fit fails, the fit range is expanded by this
-            amount on each side before the next attempt.  Default is
-            ``None`` (no expansion).
+            Amount by which the fit range is symmetrically expanded on each
+            side after a failed iteration.  ``None`` disables expansion.
+            Default is ``None``.
         print_level : int, optional
-            Minuit print level (``-1`` silences output).  Default is
+            Minimiser print level (``-1`` silences output).  Default is
             ``-1``.
         use_asym_error : bool, optional
-            Use asymmetric parameter errors in the fit result.  Default is
-            ``True``.
-        eval_bin_range : array-like or str, optional
-            Range for post-fit chi-squared evaluation.  Defaults to the
-            fit range.
-        eval_nbins : int, optional
-            Number of bins for post-fit chi-squared evaluation.  Defaults
-            to the observable's bin count.
+            Use asymmetric parameter errors in the returned result.  Default
+            is ``True``.
+        eval_binning : array-like, Binning, or None, optional
+            Binning used for post-fit goodness-of-fit evaluation.  Ignored
+            when the dataset is already binned.  Defaults to the observable's
+            current binning when ``None``.
         bin_eval_mode : BinEvalMode, str, or int, optional
-            How the PDF is evaluated per bin when computing chi-squared.
-            Default is ``EXACT``.
+            How the PDF is evaluated within each bin for goodness-of-fit
+            computation.  Default is ``BinEvalMode.EXACT``.
         chi2_method : Chi2Method, str, or int, optional
-            Chi-squared estimator for post-fit statistics.  Default is
-            ``AUTO``.
-        extended : bool, optional
-            Whether the PDF is extended.  Default is ``False``.
-
+            Chi-squared estimator used for goodness-of-fit.  Default is
+            ``Chi2Method.AUTO``.
+        extended : ExtendedMode, str, bool, or int, optional
+            Controls whether the PDF's expected yield or the observed event
+            count is used for normalisation in goodness-of-fit computation.
+            Default is ``ExtendedMode.AUTO``.
+    
         Returns
         -------
         RooFitResult or None
-            The final fit result, or ``None`` if ``fitTo`` returned a null
-            pointer.
+            The fit result containing parameter values, errors, and
+            goodness-of-fit statistics, or ``None`` if the fit failed.
         """
-        ROOT = cached_import("ROOT")
-
         observable = self.get_observable(self.data)
-        original_range = (observable.getMin(), observable.getMax())
+        original_range = RooRealVar.get_range(observable)
         range_name = self._setup_fit_range(observable, fit_range)
-
+    
         self._log_fit_header(observable)
-
+    
         fit_args = self._build_fit_args(
             range_name=range_name,
             print_level=print_level,
@@ -372,7 +223,7 @@ class PdfFitTool(AbstractObject):
             asymptotic=asymptotic,
             sumw2=sumw2,
         )
-
+    
         fit_results, total_fit_time = self._run_fit_loop(
             fit_args=fit_args,
             use_asym_error=use_asym_error,
@@ -382,103 +233,108 @@ class PdfFitTool(AbstractObject):
             range_expand_rate=range_expand_rate,
             observable=observable,
         )
-
-        self._register_custom_range(observable, fit_range, range_name)
-        observable.setRange(original_range[0], original_range[1])
-
+    
+        observable.setRange(original_range.min, original_range.max)
+    
         if not fit_results:
             self.result = None
             return None
-
+    
         final_result = fit_results[-1]
         final_result.set_time(total_fit_time)
-
+    
         if len(fit_results) > 1:
             final_result._prefit_parameters = fit_results[0]._prefit_parameters
 
-        fit_stats = self.get_fit_stats(
-            bin_range=eval_bin_range,
-            nbins=eval_nbins,
+        gof_mask = self._build_gof_mask(fit_range, self.get_observable(self.data))
+    
+        fit_stats = RooAbsPdf.get_gof_stats(
+            self.pdf,
+            self.data,
+            binning=eval_binning,
             n_float_params=final_result.parameters.size,
             bin_eval_mode=bin_eval_mode,
             chi2_method=chi2_method,
             extended=extended,
+            mask=gof_mask,
         )
         self.print_fit_stats(fit_stats)
         final_result.set_stats(fit_stats)
-
+    
         self.result = final_result
         return final_result
 
     # ------------------------------------------------------------------
-    # Private helpers for mle_fit
+    # Private helpers
     # ------------------------------------------------------------------
-
+    
     @staticmethod
-    def _resolve_bin_range(
+    def _build_gof_mask(
+        fit_range: Optional[Union[ArrayLike, str]],
         observable: "ROOT.RooRealVar",
-        bin_range: Optional[Union[ArrayLike, str]],
-    ) -> tuple:
-        """Return ``(bin_low, bin_high)`` from an observable and optional range spec.
-
+    ) -> Optional[Callable]:
+        """Return a masking callable that blanks out the gaps between fit ranges.
+    
+        For a single fit range no masking is needed and ``None`` is returned.
+        For a multi-range fit (comma-separated range names), the gaps between
+        the individual ranges correspond to blinded / excluded regions that
+        should not contribute to the chi-squared.
+    
         Parameters
         ----------
+        fit_range : array-like, str, or None
+            The fit range passed to ``mle_fit``.  A comma-separated string
+            signals a multi-range fit.
         observable : ROOT.RooRealVar
-            The observable whose range is used as a fallback.
-        bin_range : array-like or str, optional
-            Either a ``(low, high)`` tuple or a named range on the
-            observable.  ``None`` uses the full observable range.
-
+            The observable, used to resolve named ranges to numeric bounds.
+    
         Returns
         -------
-        tuple
-            ``(bin_low, bin_high)`` as floats.
-
-        Raises
-        ------
-        RuntimeError
-            If ``bin_range`` is a string and the named range is not defined
-            on the observable.
+        callable or None
+            A mask function ``f(bin_centers, bin_content) -> bool_array``
+            that returns ``True`` for bins inside a gap, or ``None`` when
+            no masking is required.
         """
-        if bin_range is None:
-            return observable.getMin(), observable.getMax()
-        if isinstance(bin_range, str):
-            if not observable.hasRange(bin_range):
-                raise RuntimeError(
-                    f'Observable "{observable.GetName()}" has no range '
-                    f'named "{bin_range}".'
+        if not isinstance(fit_range, str) or "," not in fit_range:
+            return None
+            
+        range_names = split_str(fit_range, ",")
+        mins, maxs = [], []
+        for name in range_names:
+            if not observable.hasRange(name):
+                raise ValueError(
+                    f'Observable does not have range named {name}'
                 )
-            obs_range = observable.getRange(bin_range)
-            return obs_range.first, obs_range.second
-        return bin_range[0], bin_range[1]
+            r = observable.getRange(name)
+            mins.append(r.first)
+            maxs.append(r.second)
+    
+        gap_lows, gap_highs = get_range_gaps(mins, maxs)
+
+        if len(gap_lows) == 0:
+            return None
+    
+        def _mask_condition(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+            masked = np.zeros(len(x), dtype=bool)
+            for lo, hi in zip(gap_lows, gap_highs):
+                masked |= (x >= lo) & (x <= hi)
+            return masked
+    
+        return _mask_condition
 
     @staticmethod
     def _setup_fit_range(
         observable: "ROOT.RooRealVar",
         fit_range: Optional[Union[ArrayLike, str]],
     ) -> str:
-        """Register the fit range on the observable and return its name.
-
-        Parameters
-        ----------
-        observable : ROOT.RooRealVar
-            The observable on which the range is registered.
-        fit_range : array-like or str, optional
-            ``(low, high)`` tuple, named range string, or ``None`` for the
-            full observable range.
-
-        Returns
-        -------
-        str
-            The name of the registered range (``"fitRange"`` for tuple or
-            ``None`` inputs; the string itself for named-range inputs).
-        """
+        """Register the fit range on the observable and return its name."""
         if isinstance(fit_range, str):
             return fit_range
-        vmin = observable.getMin() if fit_range is None else fit_range[0]
-        vmax = observable.getMax() if fit_range is None else fit_range[1]
-        observable.setRange("fitRange", vmin, vmax)
-        return "fitRange"
+        if fit_range is None:
+            fit_range = (observable.getMin(), observable.getMax())
+        vmin, vmax = fit_range
+        observable.setRange(_DEFAULT_FIT_RANGE_NAME, vmin, vmax)
+        return _DEFAULT_FIT_RANGE_NAME
 
     def _log_fit_header(self, observable: "ROOT.RooRealVar") -> None:
         self.stdout.info("Begin model fitting...")
@@ -513,14 +369,14 @@ class PdfFitTool(AbstractObject):
 
     def _run_fit_loop(
         self,
-        fit_args: list,
+        fit_args: List,
         use_asym_error: bool,
         min_fit: int,
         max_fit: int,
         range_name: str,
         range_expand_rate: Optional[float],
         observable: "ROOT.RooRealVar",
-    ) -> tuple[list, float]:
+    ) -> Tuple:
         """Run the iterative fit loop and return ``(results, total_time)``.
 
         Parameters
@@ -545,9 +401,9 @@ class PdfFitTool(AbstractObject):
         tuple[list, float]
             ``(fit_results, total_time)`` where ``fit_results`` is a list
             of :class:`RooFitResult` instances.
-        """
+        """        
         _STATUS = {True: "SUCCESS", False: "FAIL"}
-        fit_results: list[RooFitResult] = []
+        fit_results: List[RooFitResult] = []
         total_time = 0.0
 
         for i in range(1, max_fit + 1):
@@ -568,49 +424,13 @@ class PdfFitTool(AbstractObject):
             if i >= min_fit:
                 if converged:
                     break
-                if range_expand_rate is not None and range_name == "fitRange":
-                    lo = observable.getRange("fitRange").first  - range_expand_rate
-                    hi = observable.getRange("fitRange").second + range_expand_rate
+                if range_expand_rate is not None and range_name == _DEFAULT_FIT_RANGE_NAME:
+                    lo = observable.getRange(_DEFAULT_FIT_RANGE_NAME).first - range_expand_rate
+                    hi = observable.getRange(_DEFAULT_FIT_RANGE_NAME).second + range_expand_rate
                     self.stdout.info(
                         f"Fit failed to converge, refitting with "
                         f"expanded fit range [{lo}, {hi}]"
                     )
-                    observable.setRange("fitRange", lo, hi)
+                    observable.setRange(_DEFAULT_FIT_RANGE_NAME, lo, hi)
 
         return fit_results, total_time
-
-    def _register_custom_range(
-        self,
-        observable: "ROOT.RooRealVar",
-        fit_range: Optional[Union[ArrayLike, str]],
-        range_name: str,
-    ) -> None:
-        """Register a persistent copy of the fit range on the observable.
-
-        The NLL object created by ``fitTo`` references the range by name.
-        Registering a copy under a stable, unique name ensures the range
-        remains available for downstream calculations even after
-        ``"fitRange"`` is overwritten.
-
-        Parameters
-        ----------
-        observable : ROOT.RooRealVar
-            The observable on which to register the range.
-        fit_range : array-like or str, optional
-            The original ``fit_range`` argument passed to ``mle_fit``.
-        range_name : str
-            The active range name (``"fitRange"`` or a user-supplied string).
-        """
-        custom_name = f"fit_nll_{self.pdf.GetName()}_{self.data.GetName()}"
-        if range_name == "fitRange":
-            lo = observable.getRange("fitRange").first
-            hi = observable.getRange("fitRange").second
-            observable.setRange(custom_name, lo, hi)
-        else:
-            for sub_name in split_str(fit_range, ","):
-                obs_range = observable.getRange(sub_name)
-                observable.setRange(
-                    f"{custom_name}_{sub_name}",
-                    obs_range.first,
-                    obs_range.second,
-                )

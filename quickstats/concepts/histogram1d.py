@@ -1010,7 +1010,7 @@ class Histogram1D(ROOTObjectMixin):
         Union[float, int]
             The sum of the bin contents, preserving the integer type if unweighted.
         """
-        return self._bin_content_clean.sum()
+        return self._bin_content_clean.sum().item()
 
     def integral(self, subranges: Optional[Union[List[ArrayLike], MultiRange]] = None) -> float:
         """
@@ -1034,13 +1034,13 @@ class Histogram1D(ROOTObjectMixin):
             return np.sum(self.bin_widths * data)
         if isinstance(subranges, MultiRange):
             subranges = subranges.to_list()
-        total = 0.
+        total = np.array(0, dtype=float)
         centers = self.bin_centers
 								  
         for (vmin, vmax) in subranges:
             mask = (vmin < centers) & (centers < vmax)
             total += np.sum(self.bin_widths[mask] * data[mask])
-        return total
+        return total.item()
 
     def copy(self) -> Histogram1D:
         """
@@ -1083,8 +1083,8 @@ class Histogram1D(ROOTObjectMixin):
             
         Examples
         --------
-        >>> hist.mask([1.0, 2.0])  # Mask bins outside the range [1, 2].
-        >>> hist.mask(lambda x: x > 0)  # Mask bins where the bin center is not positive.
+        >>> hist.mask([1.0, 2.0])  # Mask bins inside the range [1, 2].
+        >>> hist.mask(lambda x: x > 0)  # Mask bins where the bin center is positive.
         """
         x = self.bin_centers
         has_errors = self.has_errors()
@@ -1128,6 +1128,73 @@ class Histogram1D(ROOTObjectMixin):
             True if a mask is applied, False otherwise.
         """
         return self._bin_content_raw is not None
+
+    def get_masked_regions(self) -> Tuple[np.ndarray, np.ndarray]:
+        """Return the bin-edge spans of all masked bins as ``(lows, highs)``.
+    
+        Consecutive masked bins are merged into a single contiguous region.
+    
+        Returns
+        -------
+        lows : np.ndarray
+            Left edge of each masked region.
+        highs : np.ndarray
+            Right edge of each masked region.
+        """
+        if self._mask is None or not np.any(self._mask):
+            return np.array([]), np.array([])
+    
+        edges = self.bin_edges
+        lows, highs = [], []
+        in_region = False
+    
+        for i, masked in enumerate(self._mask):
+            if masked and not in_region:
+                lows.append(edges[i])
+                in_region = True
+            elif not masked and in_region:
+                highs.append(edges[i])
+                in_region = False
+        if in_region:
+            highs.append(edges[len(self._mask)])
+    
+        return np.array(lows), np.array(highs)
+    
+    
+    def get_nonmasked_regions(self) -> Tuple[np.ndarray, np.ndarray]:
+        """Return the bin-edge spans of all unmasked bins as ``(lows, highs)``.
+    
+        Consecutive unmasked bins are merged into a single contiguous region.
+        When no mask is present, returns the full histogram range as a single
+        region.
+    
+        Returns
+        -------
+        lows : np.ndarray
+            Left edge of each unmasked region.
+        highs : np.ndarray
+            Right edge of each unmasked region.
+        """
+        edges = self.bin_edges
+    
+        if self._mask is None or not np.any(self._mask):
+            return np.array([edges[0]]), np.array([edges[-1]])
+    
+        active = ~self._mask
+        lows, highs = [], []
+        in_region = False
+    
+        for i, unmasked in enumerate(active):
+            if unmasked and not in_region:
+                lows.append(edges[i])
+                in_region = True
+            elif not unmasked and in_region:
+                highs.append(edges[i])
+                in_region = False
+        if in_region:
+            highs.append(edges[len(self._mask)])
+    
+        return np.array(lows), np.array(highs)
 
     def scale(
         self,
@@ -1285,7 +1352,7 @@ class Histogram1D(ROOTObjectMixin):
             The mean value.
         """
         x, y = self.bin_centers, self._bin_content_clean
-        return np.sum(x * y) / np.sum(y)
+        return (np.sum(x * y) / np.sum(y)).item()
 
     def get_std(self) -> float:
         """
@@ -1304,7 +1371,7 @@ class Histogram1D(ROOTObjectMixin):
         if total == 0.0:
             return 0.0
         var = np.max([np.sum(y * (x - mean) ** 2) / total, 0.0])
-        return np.sqrt(var)
+        return np.sqrt(var).item()
 
     def get_effective_entries(self) -> float:
         """
@@ -1340,7 +1407,7 @@ class Histogram1D(ROOTObjectMixin):
         """
         neff = self.get_effective_entries()
         if neff > 0:
-            return self.get_std() / np.sqrt(neff)
+            return (self.get_std() / np.sqrt(neff)).item()
         return 0.0
 
     def get_cumul_hist(self) -> Histogram1D:
@@ -1379,7 +1446,7 @@ class Histogram1D(ROOTObjectMixin):
         float
             The maximum value in the bin content array.
         """
-        return np.max(self._bin_content_clean)
+        return np.max(self._bin_content_clean).item()
 
     def get_minimum(self) -> float:
         """
@@ -1390,7 +1457,7 @@ class Histogram1D(ROOTObjectMixin):
         float
             The minimum value in the bin content array.
         """
-        return np.min(self._bin_content_clean)
+        return np.min(self._bin_content_clean).item()
 
     def get_maximum_bin(self) -> int:
         """
@@ -2046,17 +2113,17 @@ class Histogram1D(ROOTObjectMixin):
 
     def compute_chi2(
         self,
-        other: "Histogram1D",
+        other: Histogram1D,
         method: Union[Chi2Method, str, int] = Chi2Method.AUTO,
-        variance_type: Union[str, int, PoissonVarianceType] = PoissonVarianceType.GARWOOD
+        variance_type: Union[PoissonVarianceType, str, int] = PoissonVarianceType.GARWOOD,
     ) -> float:
-        """
-        Compute the chi-squared statistic between this histogram and another.
+        """Compute the chi-squared statistic between this histogram and another.
     
-        One histogram acts as the dataset (has bin errors) and the other as the
-        model (no bin errors). The roles are determined automatically from the
-        ``bin_errors`` attribute: a histogram with ``bin_errors is None`` is
-        treated as the model; one with errors defined is treated as the dataset.
+        The roles of dataset and model are assigned automatically: the histogram
+        with ``bin_errors`` defined is the dataset; the one with
+        ``bin_errors=None`` is the model.  Masked bins (where the dataset has
+        zero content AND zero errors due to masking) are excluded from the
+        chi-squared sum.
     
         Parameters
         ----------
@@ -2072,13 +2139,13 @@ class Histogram1D(ROOTObjectMixin):
             ``v`` is provided. Supported choices:
     
             * ``WALD``: Variance estimated as the observed count (``sigma^2 = y``),
-              equivalent to the normal approximation ``y ± sqrt(y)``. Simple and
-              fast but undefined at zero counts, where those bins are skipped.
+                equivalent to the normal approximation ``y ± sqrt(y)``. Simple and
+                fast but undefined at zero counts, where those bins are skipped.
             * ``GARWOOD``: Variance derived from the central Poisson confidence
-              intervals via the Gamma distribution. Well-defined at the zero
-              boundary and more conservative than ``WALD``, providing better
-              coverage in the low-count regime at the cost of slightly wider
-              intervals.
+                intervals via the Gamma distribution. Well-defined at the zero
+                boundary and more conservative than ``WALD``, providing better
+                coverage in the low-count regime at the cost of slightly wider
+                intervals.
     
         Returns
         -------
@@ -2099,13 +2166,6 @@ class Histogram1D(ROOTObjectMixin):
             If ``BAKERCOUSINS`` is requested but the dataset is weighted
             (``error_mode == BinErrorMode.SUMW2``), since Baker-Cousins assumes
             Poisson-distributed integer counts.
-    
-        Notes
-        -----
-        Method resolution under ``AUTO``:
-    
-        * Dataset has ``error_mode == BinErrorMode.POISSON`` -> Baker-Cousins.
-        * Dataset has ``error_mode == BinErrorMode.SUMW2`` -> Pearson (WLS).
         """
     
         if not isinstance(other, Histogram1D):
@@ -2115,27 +2175,29 @@ class Histogram1D(ROOTObjectMixin):
     
         self._validate_other(other)
     
-        self_is_data  = self.bin_errors is not None
-        other_is_data = other.bin_errors is not None
-    
-        if self_is_data and other_is_data:
+        if self.bin_errors is None and other.bin_errors is not None:
+            model, data = self, other
+        elif self.bin_errors is not None and other.bin_errors is None:
+            model, data = other, self
+        else:
             raise ValueError(
-                "Both histograms have bin errors defined. "
-                "Exactly one must be the dataset (with errors) and "
-                "the other the model (without errors)."
-            )
-        if not self_is_data and not other_is_data:
-            raise ValueError(
-                "Neither histogram has bin errors defined. "
-                "Exactly one must be the dataset (with errors) and "
-                "the other the model (without errors)."
+                "Exactly one histogram must have bin_errors=None (model) and "
+                "the other must have bin errors defined (dataset)."
             )
     
-        data_hist:  Histogram1D = self  if self_is_data  else other
-        model_hist: Histogram1D = other if self_is_data  else self
+        f_arr = model._bin_content_clean
+        y_arr = data._bin_content_clean
+    
+        if data._mask is not None:
+            active = ~data._mask
+        else:
+            active = np.ones(len(y_arr), dtype=bool)
+
+        f_arr = f_arr[active]
+        y_arr = y_arr[active]
     
         method = Chi2Method.parse(method)
-        is_weighted_data = data_hist.error_mode == BinErrorMode.SUMW2
+        is_weighted_data = data.error_mode == BinErrorMode.SUMW2
     
         if method == Chi2Method.BAKERCOUSINS and is_weighted_data:
             raise ValueError(
@@ -2148,12 +2210,14 @@ class Histogram1D(ROOTObjectMixin):
         if method == Chi2Method.AUTO:
             method = Chi2Method.PEARSON if is_weighted_data else Chi2Method.BAKERCOUSINS
     
-        y = data_hist._bin_content_clean.astype(float)
-        f = model_hist._bin_content_clean.astype(float)
-
-        v: Optional[np.ndarray] = None
+        v_arr: Optional[np.ndarray] = None
         if method == Chi2Method.NEYMAN and is_weighted_data:
-            errlo = data_hist.bin_errlo
+            errlo = data.bin_errlo
             v = errlo ** 2
     
-        return _compute_chi2(y, f, v=v, method=method, variance_type=variance_type)
+        return _compute_chi2(
+            y_arr, f_arr,
+            v=v_arr,
+            method=method,
+            variance_type=variance_type,
+        )

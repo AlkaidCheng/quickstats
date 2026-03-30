@@ -43,7 +43,7 @@ class BaseModel(Argument):
         else:
             if isinstance(value, dict):
                 self._parameters = RealVariableSet.from_dict(value)
-            elif isinstance(value, (list, tuple)):
+            elif isinstance(value, (str, list, tuple)):
                 self._parameters = RealVariableSet(components=value)
             else:
                 raise TypeError(f"Invalid type for parameters: {type(value)}")

@@ -391,17 +391,16 @@ class TH1(TObject):
             ``Histogram1D`` is used directly and must have
             ``bin_errors=None`` (i.e. must already be a model).
         method : Union[Chi2Method, str, int], optional
-            The chi-squared estimator.  ``AUTO`` selects Baker-Cousins for
-            Poisson data and Pearson (WLS) for weighted data.  Default is
-            ``"auto"``.
+            The chi-squared estimator to use. ``AUTO`` selects Baker-Cousins
+            for Poisson data and Neyman (Weighted Least Squares) for weighted
+            data with variance given by sum of square of weights squared.
+            Default is ``AUTO``.
         error_mode : Union[BinErrorMode, str], optional
             The error mode applied when converting this TH1 to a
             ``Histogram1D``.  Use ``"poisson"`` for unweighted count
-            histograms and ``"sumw2"`` for weighted ones.  ``"auto"``
-            deduces the mode from the bin content type.  Only relevant when
-            ``model`` is a ``Histogram1D``; when ``model`` is a ``ROOT.TF1``
-            the conversion is handled by ``TF1.to_histogram``.
-            Default is ``"auto"``.
+            histograms and ``"sumw2"`` for weighted ones.  ``"AUTO"``
+            deduces the mode from the TH1 bin content type. 
+            Default is ``"AUTO"``.
         bin_eval_mode : Union[BinEvalMode, str, int], optional
             How the ``ROOT.TF1`` is evaluated within each bin when
             constructing the model histogram.  Ignored when ``model`` is

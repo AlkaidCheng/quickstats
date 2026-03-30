@@ -425,3 +425,12 @@ def get_predefined_model(source: Union[str, PredefinedModel]) -> PredefinedModel
              raise ValueError(f"Unknown predefined model: '{source}'. Check registry.")
         return cls()
     raise ValueError(f"Invalid source for model: {type(source)}")
+
+
+def get_predefined_model_map() -> Dict[str, List[str]]:
+    """Return a dict mapping each registry key to its list of aliases."""
+    entries = PredefinedModelRegistry.all_entries(include_aliases=False)
+    return {
+        key: sorted(PredefinedModelRegistry._aliases.get(key, set()))
+        for key in entries
+    }

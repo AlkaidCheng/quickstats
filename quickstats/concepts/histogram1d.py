@@ -2131,8 +2131,9 @@ class Histogram1D(ROOTObjectMixin):
             The histogram to compare against.
         method : Union[Chi2Method, str, int], optional
             The chi-squared estimator to use. ``AUTO`` selects Baker-Cousins
-            for Poisson data and Weighted Least Squares (Pearson) for weighted
-            data. Default is ``AUTO``.
+            for Poisson data and Neyman (Weighted Least Squares) for weighted
+            data with variance given by sum of square of weights squared.
+            Default is ``AUTO``.
         variance_type : Union[str, int, PoissonVarianceType], default=PoissonVarianceType.GARWOOD
             The variance estimator used for the Neyman chi-squared denominator.
             Only applies when ``method=NEYMAN`` and no explicit variance array
@@ -2208,7 +2209,7 @@ class Histogram1D(ROOTObjectMixin):
             )
     
         if method == Chi2Method.AUTO:
-            method = Chi2Method.PEARSON if is_weighted_data else Chi2Method.BAKERCOUSINS
+            method = Chi2Method.NEYMAN if is_weighted_data else Chi2Method.BAKERCOUSINS
     
         v_arr: Optional[np.ndarray] = None
         if method == Chi2Method.NEYMAN and is_weighted_data:

@@ -5,7 +5,7 @@ import numpy as np
 from quickstats import AbstractObject
 from quickstats.core.typing import NOTSET
 from quickstats.maths.statistics import BinErrorMode
-from quickstats.concepts import Histogram1D
+from quickstats.concepts import Histogram1D, Binning
 from quickstats.interface.cppyy.vectorize import view_to_array
 
 
@@ -16,6 +16,24 @@ class RooDataHist(AbstractObject):
         from quickstats.interface.cppyy.basic_methods import get_std_object_map
         datahist_map = get_std_object_map(dataset_dict, 'RooDataHist')
         return datahist_map
+
+    @staticmethod
+    def get_binnings(data: "ROOT.RooDataHist") -> List[Binning]:
+        """Return the binnings of a ``RooDataHist`` as a list of ``Binning`` objects.
+    
+        Parameters
+        ----------
+        data : ROOT.RooDataHist
+            The binned dataset to inspect.
+    
+        Returns
+        -------
+        list[Binning]
+            One ``Binning`` per observable axis.
+        """
+        from quickstats.interface.root.RooAbsBinning import RooAbsBinning
+    
+        return [RooAbsBinning.to_binning(b) for b in data.getBinnings()]
 
     @staticmethod
     def to_histogram1d(data: "ROOT.RooDataHist") -> Histogram1D:

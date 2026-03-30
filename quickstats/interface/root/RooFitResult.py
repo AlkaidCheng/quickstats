@@ -180,7 +180,7 @@ class RooFitResult(AbstractObject):
         self._stats = stats
 
     def is_fit_success(self) -> bool:
-        return (self.status == 0) and (self.cov_qual in [-1, 3])
+        return self.status == 0 and self.cov_qual in (-1, 3)
 
     def get_correlation_matrix_dataframe(self) -> "pandas.DataFrame":
         return square_matrix_to_dataframe(self._correlation_matrix)

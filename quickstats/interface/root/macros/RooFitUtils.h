@@ -62,6 +62,77 @@ namespace RooFitUtils{
     };
 
     /**
+    * @struct DefaultRangeGuard
+    * @brief Saves, sets, and restores the default (unnamed) range on a RooRealVar.
+    *
+    * Calls ``observable.setRange(lo, hi)`` (no name argument) to override the
+    * default domain, and restores the original bounds on destruction.
+    */
+    struct DefaultRangeGuard {
+        RooRealVar& var;
+        double      oldMin, oldMax;
+
+        DefaultRangeGuard(RooRealVar& v, double lo, double hi)
+            : var(v), oldMin(v.getMin()), oldMax(v.getMax())
+        {
+            var.setRange(lo, hi);
+        }
+
+        ~DefaultRangeGuard() {
+            var.setRange(oldMin, oldMax);
+        }
+
+        DefaultRangeGuard(const DefaultRangeGuard&)            = delete;
+        DefaultRangeGuard& operator=(const DefaultRangeGuard&) = delete;
+        DefaultRangeGuard(DefaultRangeGuard&&)                 = default;
+        DefaultRangeGuard& operator=(DefaultRangeGuard&&)      = delete;
+    };
+
+    /**
+    * @struct RangeGuards
+    * @brief Installs and RAII-restores multiple named ranges on a single RooRealVar.
+    *
+    * Each (lo, hi, name) triple is managed by an individual RangeGuard.
+    * Optionally also overrides the default (unnamed) range via DefaultRangeGuard.
+    *
+    * @param v           The variable to modify.
+    * @param lows        Lower bounds, one per range.
+    * @param highs       Upper bounds, one per range.
+    * @param names       Range names, one per range.
+    * @param defaultLo   If finite, also sets the default range to
+    *                    [defaultLo, defaultHi].
+    * @param defaultHi   Upper bound for the default range override.
+    */
+    struct RangeGuards {
+        std::vector<RangeGuard>              guards;
+        std::unique_ptr<DefaultRangeGuard>   defaultGuard;
+
+        RangeGuards(RooRealVar&                      v,
+                    const std::vector<double>&        lows,
+                    const std::vector<double>&        highs,
+                    const std::vector<std::string>&   names,
+                    double defaultLo = std::numeric_limits<double>::quiet_NaN(),
+                    double defaultHi = std::numeric_limits<double>::quiet_NaN())
+        {
+            if (lows.size() != highs.size() || lows.size() != names.size())
+                throw std::invalid_argument(
+                    "RangeGuards: lows, highs, and names must have the same length.");
+
+            guards.reserve(lows.size());
+            for (size_t i = 0; i < lows.size(); ++i)
+                guards.emplace_back(v, lows[i], highs[i], names[i]);
+
+            if (!std::isnan(defaultLo) && !std::isnan(defaultHi))
+                defaultGuard = std::make_unique<DefaultRangeGuard>(v, defaultLo, defaultHi);
+        }
+
+        RangeGuards(const RangeGuards&)            = delete;
+        RangeGuards& operator=(const RangeGuards&) = delete;
+        RangeGuards(RangeGuards&&)                 = default;
+        RangeGuards& operator=(RangeGuards&&)      = delete;
+    };
+
+    /**
     * @struct MsgSilenceGuard
     * @brief Temporarily suppresses a configurable set of RooFit message topics
     *        on all active streams, restoring the original topic masks on destruction.

@@ -89,11 +89,11 @@ class DataSource(AbstractObject):
                    title:Optional[str]=None) -> "ROOT.RooDataSet":
         raise NotImplementedError
 
-    def as_histogram(self, name:Optional[str]=None,
-                     title:Optional[str]=None,
-                     binning: Optional[Binning]=None) -> "ROOT.TH1":
+    def as_histogram(
+        self,
+        binning: Optional[Binning]=None
+    ) -> Histogram1D:
         from quickstats.interface.root import TH1
-        from quickstats.utils.root_utils import delete_object
         binning = binning or self.default_binning
         if binning is None:
             raise RuntimeError(
@@ -108,16 +108,6 @@ class DataSource(AbstractObject):
             bins=binning.nbins,
             bin_range=binning.bin_range
         )
-
-    @contextmanager
-    def context_histogram(self, name:Optional[str]=None,
-                          title:Optional[str]=None,
-                          binning: Optional[Binning]=None) -> "ROOT.TH1":
-        histogram = self.as_histogram(name=name, title=title, binning=binning)
-        try:
-            yield histogram
-        finally:
-            histogram.Delete()
             
     def as_arrays(self) -> Dict[str, np.ndarray]:
         raise NotImplementedError

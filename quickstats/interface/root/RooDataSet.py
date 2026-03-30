@@ -5,8 +5,8 @@ import numpy as np
 
 from quickstats import semistaticmethod, AbstractObject, root_version, cached_import
 from quickstats.core.typing import ArrayLike
-from quickstats.concepts import Histogram1D
-from quickstats.utils.string_utils import split_str
+from quickstats.concepts import Histogram1D, Binning
+from quickstats.utils.string_utils import split_str, unique_string
 from quickstats.utils.data_blinder import (
     DataBlinder,
     ArrayBlindConditionType,
@@ -24,6 +24,7 @@ from .roofit_extension import (
     deduce_category_index_map,
     isolate_category_observables
 )
+from .RooAbsBinning import RooAbsBinning
 from .RooRealVar import RooRealVar
 from .RooVectorDataStore import RooVectorDataStore
 
@@ -32,6 +33,15 @@ def _get_weight_var(dataset):
     if hasattr(dataset, 'weightVar'):
         return dataset.weightVar()
     return None
+
+def _is_edge_list(obj: object) -> bool:
+    """Return True if ``obj`` is a flat list of numeric bin edges."""
+    return (
+        isinstance(obj, list)
+        and len(obj) > 0
+        and isinstance(obj[0], (int, float, np.floating, np.integer))
+    )
+
 
 class RooDataSet(AbstractObject):
 
@@ -1728,3 +1738,97 @@ class RooDataSet(AbstractObject):
             return ROOT.RooAbsData.ErrorType.SumW2
 
         return ROOT.RooAbsData.ErrorType.Poisson
+
+    @staticmethod
+    def to_RooDataHist(
+        dataset: "ROOT.RooDataSet",
+        binning: Optional[Union[str, Binning, ArrayLike, List[Binning], List[ArrayLike]]] = None,
+        name: Optional[str] = None,
+        title: Optional[str] = None,
+    ) -> "ROOT.RooDataHist":
+        """
+        Convert a ``RooDataSet`` to a ``RooDataHist``.
+
+        Parameters
+        ----------
+        dataset : ROOT.RooDataSet
+            The unbinned dataset to convert.
+        binning : str, Binning, array-like, list of Binning, or list of array-like, optional
+            The binning to apply.
+
+            * ``None``: delegate to ``dataset.binnedClone()``, which uses
+              the default binning already set on each observable.
+            * ``str``: the name of a named binning already set on the
+              observables.
+            * ``Binning`` or array-like: a single binning applied to all
+              observables.  For multi-observable datasets, the same binning
+              is used for every observable.
+            * ``list``: one ``Binning`` or array-like per observable.  The
+              list length must match the number of observables.
+
+        name : str, optional
+            Name for the returned ``RooDataHist``.  Defaults to
+            ``dataset.GetName()``.
+        title : str, optional
+            Title for the returned ``RooDataHist``.  Defaults to ``name``.
+
+        Returns
+        -------
+        ROOT.RooDataHist
+            The binned dataset.
+
+        Raises
+        ------
+        ValueError
+            If ``binning`` is a list whose length does not match the number
+            of observables.
+        """
+        ROOT = cached_import("ROOT")
+
+        name  = name  or dataset.GetName()
+        title = title or name
+
+        if binning is None:
+            return dataset.binnedClone(name, title)
+
+        obs  = dataset.get()
+        nobs = len(obs)
+
+        if isinstance(binning, str):
+            binning_name = binning
+        else:
+            # --- Normalise to a list of Binning, one per observable ---
+            if isinstance(binning, (Binning, np.ndarray)) or _is_edge_list(binning):
+                # Single specification (Binning, numpy array, or flat list of
+                # edges) — broadcast to all observables.
+                binnings = [binning] * nobs
+            else:
+                # List of per-observable specifications.
+                if len(binning) == 1:
+                    binnings = binning * nobs
+                elif len(binning) == nobs:
+                    binnings = binning
+                else:
+                    raise ValueError(
+                        f"Length of binning list ({len(binning)}) does not match "
+                        f"the number of observables ({nobs}).  Provide either a "
+                        f"single binning (broadcast to all observables) or one "
+                        f"binning per observable."
+                    )
+
+            binnings = [
+                b if isinstance(b, Binning) else Binning(np.asarray(b))
+                for b in binnings
+            ]
+
+            # --- Set binning on each observable ---
+            from quickstats.interface.root.RooAbsBinning import RooAbsBinning
+
+            binning_name = unique_string()
+            for obs_var, binning_obs in zip(obs, binnings):
+                rbinning = RooAbsBinning.create(binning_obs)
+                obs_var.setBinning(rbinning, binning_name)
+
+        datahist = ROOT.RooDataHist(name, title, obs, binning_name)
+        datahist.add(dataset)
+        return datahist

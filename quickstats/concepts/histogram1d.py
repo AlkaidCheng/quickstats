@@ -2204,7 +2204,7 @@ class Histogram1D(ROOTObjectMixin):
             raise ValueError(
                 "Baker-Cousins chi-squared assumes Poisson-distributed integer "
                 "counts and cannot be used with a weighted dataset "
-                f"(error_mode={data_hist.error_mode.name}). "
+                f"(error_mode={data.error_mode.name}). "
                 "Use Chi2Method.PEARSON, Chi2Method.NEYMAN, or Chi2Method.AUTO instead."
             )
     

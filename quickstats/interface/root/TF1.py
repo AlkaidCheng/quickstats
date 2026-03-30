@@ -142,14 +142,13 @@ class TF1(TObject):
             comparison.  The resulting histogram must have ``bin_errors``
             defined (i.e. it must be a dataset, not a model).
         method : Union[Chi2Method, str, int], optional
-            The chi-squared estimator.  ``AUTO`` selects Baker-Cousins for
-            Poisson data and Pearson (WLS) for weighted data.  See
-            ``Histogram1D.compute_chi2`` for the full description of each
-            estimator.  Default is ``AUTO``.
+            The chi-squared estimator to use. ``AUTO`` selects Baker-Cousins
+            for Poisson data and Neyman (Weighted Least Squares) for weighted
+            data with variance given by sum of square of weights squared.
+            Default is ``AUTO``.
         bin_eval_mode : Union[BinEvalMode, str, int], optional
             How this TF1 is evaluated within each bin when constructing the
-            model histogram.  Passed directly to ``to_histogram``.
-            Default is ``CENTER``.
+            model histogram.  Default is ``CENTER``.
         variance_type : Union[str, int, PoissonVarianceType], default=PoissonVarianceType.GARWOOD
             The variance estimator used for the Neyman chi-squared denominator.
             Only applies when ``method=NEYMAN`` and no explicit variance array

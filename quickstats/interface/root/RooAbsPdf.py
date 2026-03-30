@@ -930,14 +930,14 @@ class RooAbsPdf(AbstractObject):
         extended : Union[ExtendedMode, str, int], optional
             Controls how the PDF is normalised.  ``AUTO`` inspects
             ``pdf.extendMode()``.  When resolved to ``True``,
-            ``scale_by_expected=True`` is used so the PDF's yield
-            parameter sets the overall normalisation.  When resolved to
-            ``False``, the PDF is scaled to ``data.sumEntries()``.
+            the PDF's yield parameter sets the overall normalisation.
+            When resolved to  ``False``, the PDF is scaled to ``data.sumEntries()``.
             Default is ``AUTO``.
         method : Union[Chi2Method, str, int], optional
-            The chi-squared estimator.  ``AUTO`` selects Baker-Cousins for
-            Poisson data and Pearson (WLS) for weighted data.  Default is
-            ``AUTO``.
+            The chi-squared estimator to use. ``AUTO`` selects Baker-Cousins
+            for Poisson data and Neyman (Weighted Least Squares) for weighted
+            data with variance given by sum of square of weights squared.
+            Default is ``AUTO``.
         variance_type : Union[str, int, PoissonVarianceType], default=PoissonVarianceType.GARWOOD
             The variance estimator used for the Neyman chi-squared denominator.
             Only applies when ``method=NEYMAN`` and no explicit variance array

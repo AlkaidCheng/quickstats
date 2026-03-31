@@ -679,7 +679,14 @@ class DataModelling(ROOTObject):
 
     def create_plot(
         self,
-        data: Union[np.ndarray, "ROOT.RooDataSet", "ROOT.TTree", DataSource],
+        data: Union[
+            np.ndarray,
+            "ROOT.RooDataSet",
+            "ROOT.RooDataHist",
+            "ROOT.TTree",
+            Histogram1D,
+            DataSource,
+        ],
         weights: Optional[np.ndarray] = None,
         saveas: Optional[str] = None,
     ):
@@ -687,12 +694,18 @@ class DataModelling(ROOTObject):
 
         Parameters
         ----------
-        data : array-like, ROOT dataset, or DataSource
-            Input data for the plot.
+        data : array-like, ROOT dataset, Histogram1D, or DataSource
+            Input data for the plot.  Any format accepted by
+            :meth:`create_data_source` is supported.  When the data source
+            already carries its own binning (``Histogram1D`` or
+            ``RooDataHist``), the plot binning must be compatible (i.e. a
+            coarser rebinning of the source binning); an incompatible
+            ``nbins_data`` in ``plot_options`` will raise an error.
         weights : np.ndarray, optional
             Event weights; only used when ``data`` is a numpy array.
         saveas : str, optional
-            File path to save the figure.  If ``None``, the figure is not saved.
+            File path to save the figure.  If ``None``, the figure is not
+            saved.
 
         Returns
         -------
@@ -702,7 +715,11 @@ class DataModelling(ROOTObject):
         Raises
         ------
         RuntimeError
-            If no fit result is available or required plot options are missing.
+            If no fit result is available or required plot options are
+            missing.
+        ValueError
+            If the requested plot binning is incompatible with the binning
+            of a ``Histogram1D`` or ``RooDataHist`` data source.
         """
         if not self.result:
             raise RuntimeError("No fit result available. Did you perform a fit?")
@@ -710,7 +727,6 @@ class DataModelling(ROOTObject):
         from quickstats.plots import DataModelingPlot
 
         data_source = self.create_data_source(data, weights=weights)
-        dataset = data_source.as_dataset()
         plot_options = mp.concat((self.plot_options,), copy=True)
 
         if plot_options.get("nbins_data") is None:
@@ -724,12 +740,17 @@ class DataModelling(ROOTObject):
                 raise RuntimeError("`bin_range` not set in plot options.")
             plot_options["bin_range"] = (obs_range.min, obs_range.max)
 
-        data_hist = dataset_to_histogram(
-            dataset,
-            nbins=plot_options["nbins_data"],
+        # Build the plot binning from nbins_data and bin_range.
+        # For unbinned sources this drives histogram creation; for binned
+        # sources (RooDataHistDataSource, HistogramDataSource) it triggers
+        # automatic rebinning if the binning is compatible.
+        plot_binning = Binning(
+            bins=plot_options["nbins_data"],
             bin_range=plot_options["bin_range"],
-            evaluate_error=plot_options["show_bin_error"],
         )
+
+        data_hist = data_source.as_histogram(binning=plot_binning)
+
         pdf_hist = self.create_histogram(
             binning=Binning(
                 bins=plot_options["nbins_pdf"],

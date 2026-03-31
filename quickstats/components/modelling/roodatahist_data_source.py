@@ -67,24 +67,33 @@ class RooDataHistDataSource(DataSource):
         self,
         binning: Optional[Binning] = None,
     ) -> Histogram1D:
-        """Return the dataset directly as a ``Histogram1D``.
-    
-        The ``binning`` argument is ignored — the ``RooDataHist`` always carries
-        its own fixed binning which is used via ``RooDataHist.to_histogram1d``.
-    
+        """Return the dataset as a ``Histogram1D``, optionally rebinned.
+
         Parameters
         ----------
         binning : Binning, optional
-            Unused; the dataset's own binning is always used.
-    
+            Target binning.  When ``None``, the ``RooDataHist``'s own
+            binning is used.  When provided, the histogram is rebinned to
+            match — the new bin edges must be a strict superset of the
+            existing edges (i.e. compatible coarser binning).
+
         Returns
         -------
         Histogram1D
-            The converted histogram.
+            The converted (and optionally rebinned) histogram.
+
+        Raises
+        ------
+        ValueError
+            If ``binning`` is provided but is incompatible with the
+            dataset's own binning.
         """
         from quickstats.interface.root.RooDataHist import RooDataHist
-    
-        return RooDataHist.to_histogram1d(self.data)
+
+        h = RooDataHist.to_histogram1d(self.data)
+        if binning is not None:
+            h = h.rebin(bins=binning.bin_edges)
+        return h
 
     def as_arrays(self):
         histogram = self.as_histogram()

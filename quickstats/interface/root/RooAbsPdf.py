@@ -1123,20 +1123,21 @@ class RooAbsPdf(AbstractObject):
             mask=mask,
         )
 
-        n_active_bins = nbins
+        nbins_eff = nbins
         # Degrees of freedom: subtract masked bins from the total bin count.
         if mask is not None:
             h_data_tmp = RooDataHist.to_histogram1d(datahist)
             h_data_tmp.mask(mask)
-            n_active_bins = int(np.sum(~h_data_tmp._mask)) if h_data_tmp._mask is not None else nbins
+            nbins_eff = int(np.sum(~h_data_tmp._mask)) if h_data_tmp._mask is not None else nbins
 
-        ndf = n_active_bins - n_float_params
+        ndf = nbins_eff - n_float_params
     
         chi2_reduced = chi2 / ndf if ndf > 0 else float("nan")
         pvalue = chi2_to_pvalue(chi2, ndf) if ndf > 0 else float("nan")
     
         return {
             "nbins": nbins,
+            "nbins_eff": nbins_eff,
             "n_float_params": n_float_params,
             "ndf": ndf,
             "chi2/ndf": chi2_reduced,

@@ -90,22 +90,31 @@ class HistogramDataSource(DataSource):
         self,
         binning: Optional[Binning] = None,
     ) -> Histogram1D:
-        """Return the stored ``Histogram1D`` directly.
-    
-        The ``binning`` argument is ignored — the histogram already has its own
-        fixed binning.
-    
+        """Return the stored ``Histogram1D``, optionally rebinned.
+
         Parameters
         ----------
         binning : Binning, optional
-            Unused; the stored histogram's binning is always used.
-    
+            Target binning.  When ``None``, the stored histogram's own
+            binning is used unchanged.  When provided, the histogram is
+            rebinned to match — the new bin edges must be a strict superset
+            of the existing edges (i.e. compatible coarser binning).
+
         Returns
         -------
         Histogram1D
-            The stored histogram, returned unchanged.
+            The stored histogram, or a rebinned copy if ``binning`` is
+            provided.
+
+        Raises
+        ------
+        ValueError
+            If ``binning`` is provided but is incompatible with the stored
+            histogram's binning.
         """
-        return self.data
+        if binning is None:
+            return self.data
+        return self.data.rebin(bins=binning.bin_edges)
 
     def as_arrays(self):
         return {

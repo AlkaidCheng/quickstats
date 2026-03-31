@@ -108,7 +108,7 @@ class RooDataSet(AbstractObject):
     ):
         # use ROOT's built-in method if available
         if hasattr(dataset, "to_numpy"):
-            data = dataset.to_numpy(copy=copy)
+            data = dataset.to_numpy()
         # just copy the implementation from ROOT
         else:
             ROOT = cached_import("ROOT")
@@ -1832,3 +1832,54 @@ class RooDataSet(AbstractObject):
         datahist = ROOT.RooDataHist(name, title, obs, binning_name)
         datahist.add(dataset)
         return datahist
+
+    @staticmethod
+    def to_histogram1d(
+        data: "ROOT.RooDataSet",
+        binning: Optional[Union[str, Binning, ArrayLike, List[Binning], List[ArrayLike]]] = None
+    ) -> Histogram1D:
+        """
+        Convert a ``RooDataSet`` to a ``Histogram1D``.
+
+        Parameters
+        ----------
+        data : ROOT.RooDataSet
+            The 1-D unbinned dataset to convert.
+        binning : str, Binning, array-like, list of Binning, or list of array-like, optional
+            The binning to apply.
+
+            * ``None``: delegate to ``dataset.binnedClone()``, which uses
+              the default binning already set on each observable.
+            * ``str``: the name of a named binning already set on the
+              observables.
+            * ``Binning`` or array-like: a single binning applied to all
+              observables.  For multi-observable datasets, the same binning
+              is used for every observable.
+            * ``list``: one ``Binning`` or array-like per observable.  The
+              list length must match the number of observables.
+              
+        Returns
+        -------
+        Histogram1D
+            A ``Histogram1D`` with ``error_mode`` set to
+            ``BinErrorMode.POISSON`` for unweighted data and
+            ``BinErrorMode.SUMW2`` for non-Poisson-weighted data.
+
+        Raises
+        ------
+        ValueError
+            If the dataset does not have exactly one observable.
+        """
+
+        observables = data.get()
+        if len(observables) != 1:
+            raise ValueError(
+                f"to_histogram1d requires a 1-D RooDataHist, but "
+                f"'{data.GetName()}' has {len(observables)} observable(s)."
+            )
+
+        datahist = RooDataSet.to_RooDataHist(data, binning=binning)
+
+        from quickstats.interface.root import RooDataHist
+
+        return RooDataHist.to_histogram1d(datahist)

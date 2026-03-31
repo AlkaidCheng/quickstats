@@ -425,10 +425,32 @@ def get_predefined_model(source: Union[str, PredefinedModel]) -> PredefinedModel
              raise ValueError(f"Unknown predefined model: '{source}'. Check registry.")
         return cls()
     raise ValueError(f"Invalid source for model: {type(source)}")
-
-
+    
 def get_predefined_model_map() -> Dict[str, List[str]]:
-    """Return a dict mapping each registry key to its list of aliases."""
+    """Return a mapping from each built-in model's registry key to its aliases.
+
+    The registry key and all aliases are interchangeable: any of them can be
+    passed as the ``model`` argument to :class:`DataModelling` or to
+    :func:`get_predefined_model`.
+
+    Returns
+    -------
+    Dict[str, List[str]]
+        Dictionary where each key is the canonical model name and the
+        corresponding value is a sorted list of accepted aliases.  Models
+        with no aliases have an empty list.
+
+    Examples
+    --------
+    >>> model_map = get_predefined_model_map()
+    >>> model_map['Gaussian']
+    ['Gauss', 'RooGaussian']
+
+    >>> # Any of these are equivalent:
+    >>> DataModelling(model='Gaussian', ...)
+    >>> DataModelling(model='Gauss', ...)
+    >>> DataModelling(model='RooGaussian', ...)
+    """
     entries = PredefinedModelRegistry.all_entries(include_aliases=False)
     return {
         key: sorted(PredefinedModelRegistry._aliases.get(key, set()))

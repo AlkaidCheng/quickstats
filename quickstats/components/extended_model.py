@@ -892,7 +892,10 @@ class ExtendedModel(AbstractObject):
             all_constraints = pdf.getAllConstraints(obs, nuis, ROOT.kFALSE)
             if pdf.ClassName() == "RooSimultaneousOpt":
                 extra_constraints = ROOT.RooArgSet(pdf.extraConstraints())
-                all_constraints.add(extra_constraints)
+                for extra_constraint in extra_constraints:
+                    components = extra_constraint.getComponents()
+                    components.remove(extra_constraint)
+                    all_constraints.add(components)
             if not constr_cache and cache:
                 self.workspace.defineSet(cache_name, all_constraints)
         return all_constraints

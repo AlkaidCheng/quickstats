@@ -27,6 +27,11 @@ REGISTRY['default'] = {
     'annotate':{
         'fontsize': 20
     },
+    'grid': {
+        "alpha": 0.3,
+        "linestyle": "-",
+        "zorder": 0,
+    },
     'axis': {
         'major_length': 16,
         'minor_length': 8,
@@ -34,6 +39,7 @@ REGISTRY['default'] = {
         'minor_width': 1,
         'spine_width': 2,
         'labelsize': 20,
+        'direction': 'in',
         'offsetlabelsize': 20,
         'tick_bothsides': True,
         'x_axis_styles': {},

@@ -32,6 +32,7 @@ from .multi_panel_1D_plot import MultiPanel1DPlot
 from .tomography_plot import TomographyPlot
 from .bumphunt_1D_plot import BumpHunt1DPlot
 from .data_modeling_plot import DataModelingPlot
+from .embedding_2d_plot import Embedding2DPlot
 
 # Reference from https://github.com/beojan/atlas-mpl
 reload_styles()

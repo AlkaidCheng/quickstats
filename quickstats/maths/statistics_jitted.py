@@ -1,3 +1,5 @@
+import math
+
 from numba import jit, vectorize, int32, int64, float32, float64
 import numpy as np
 
@@ -19,16 +21,22 @@ def get_sys_err_rel_effect_part_corr(nom_val, common_nom_val, uncommon_nom_val,
                                      uncomon_sys_val, uncomon_sys_err):
     if nom_val == 0.:
         return 0.
-    return 100.*((1./nom_val)**2)*np.sqrt( 
-                ((uncommon_nom_val - uncomon_sys_val)**2) * (common_nom_err**2) + \
-                ((common_nom_val + uncomon_sys_val)**2) * (uncommon_nom_err**2) + \
-                (nom_val**2) * (uncomon_sys_err**2))
+    term1 = (uncommon_nom_val - uncomon_sys_val) * common_nom_err
+    term2 = (common_nom_val + uncomon_sys_val) * uncommon_nom_err
+    term3 = nom_val * uncomon_sys_err
+    srss = math.sqrt(term1**2 + term2**2 + term3**2)
+    return 100. * (1. / (nom_val**2)) * srss
 
 @vectorize(nopython=True)
-def get_sys_err_rel_effect_uncorr(nom_val, nom_err, sys_val, sys_err):
-    if nom_val == 0.:
+def get_sys_err_rel_effect_uncorr_FAST(nom_val, nom_err, sys_val, sys_err):
+    if nom_val == 0. or sys_val == 0.:
         return 0.
-    return 100.*abs(sys_val/nom_val)* np.sqrt((nom_err/nom_val)**2 +(sys_err/sys_val)**2)
+    
+    rel_nom = nom_err / nom_val
+    rel_sys = sys_err / sys_val
+    err_sum = math.sqrt(rel_nom**2 + rel_sys**2)
+    
+    return 100. * abs(sys_val / nom_val) * err_sum
 
 @jit(nopython=True)
 def get_intersection(bin_content, bin_error, bin_center, threshold):
@@ -60,12 +68,11 @@ def get_percentile_data(bin_content, bin_error, bin_center, percentile):
 
 @jit(nopython=True)
 def get_interquartile_data(bin_content, bin_error, bin_center):
-    Q1_0_25_val, Q1_0_25_err = get_percentile_data(bin_content, bin_error, bin_center, 0.25)
-    Q3_0_75_val, Q3_0_75_err = get_percentile_data(bin_content, bin_error, bin_center, 0.75)
-    IQR_val = Q3_0_75_val - Q1_0_25_val
-    IQR_err = np.sqrt(Q1_0_25_err**2 + Q3_0_75_err**2)
+    Q1_val, Q1_err = get_percentile_data(bin_content, bin_error, bin_center, 0.25)
+    Q3_val, Q3_err = get_percentile_data(bin_content, bin_error, bin_center, 0.75)
+    IQR_val = Q3_val - Q1_val
+    IQR_err = np.hypot(Q1_err, Q3_err)
     return IQR_val, IQR_err
-    
     
 def get_rounded_extremal(value, mode):
     rounded = value

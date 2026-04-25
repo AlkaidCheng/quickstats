@@ -169,7 +169,8 @@ def iterate_uproot(files:List[str], columns:Optional[Union[str, List[str], Dict]
                    cut:Optional[str]=None, iterate:bool=False, library:str='numpy',
                    downcast:bool=True):
     import uproot
-    assert library in ['numpy', 'pandas']
+    library = library.lower()
+    assert library in ['numpy', 'pandas', 'awkward']
     if columns is None:
         expressions = None
         aliases = None
@@ -199,6 +200,12 @@ def iterate_uproot(files:List[str], columns:Optional[Union[str, List[str], Dict]
                     else:
                         result[column] = np.concatenate([result[column], batch[column]])
             return result
+        elif library == 'awkward':
+            import awkward as ak
+            arrays = []
+            for batch in results:
+                arrays.append(batch)
+            return ak.concatenate(arrays)
         else:
             import pandas as pd
             result = None
@@ -211,6 +218,8 @@ def iterate_uproot(files:List[str], columns:Optional[Union[str, List[str], Dict]
                     result = pd.concat([result, batch])
             return result
     else:
+        if library == 'awkward':
+            return results
         if (library == 'pandas') and (downcast):
             return make_iter_result(results, downcast=True)
         return make_iter_result(results, downcast=False)
@@ -348,7 +357,7 @@ def root2numpy(filename:Union[str, List[str]], treename:str,
                              convert_vectors=convert_vectors,
                              mode=mode,
                              all_columns=all_columns)
-    elif library.lower() == "uproot":
+    elif library.lower() in {"uproot", "awkward"}:
         import uproot
         if not isinstance(filename, list):
             filename = [filename]
@@ -358,10 +367,12 @@ def root2numpy(filename:Union[str, List[str]], treename:str,
             filter_typename = list(uproot_datatypes)
         else:
             filter_typename = None
+        if library.lower() != "awkward":
+            library = "numpy"
         result = iterate_uproot(files, columns=columns,
                                 filter_typename=filter_typename,
                                 step_size=step_size,
-                                cut=cut, library='numpy',
+                                cut=cut, library=library,
                                 iterate=iterate,
                                 downcast=False)
         return result

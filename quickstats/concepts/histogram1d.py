@@ -501,8 +501,8 @@ class Histogram1D(ROOTObjectMixin):
                     yerr[0][self._mask] = 0.0
                     yerr[1][self._mask] = 0.0
             else:
-                errlo = np.sqrt(self._bin_errors[0] ** 2 + other._bin_errors[0] ** 2)
-                errhi = np.sqrt(self._bin_errors[1] ** 2 + other._bin_errors[1] ** 2)
+                errlo = np.hypot(self._bin_errors[0], other._bin_errors[0])
+                errhi = np.hypot(self._bin_errors[1], other._bin_errors[1])
                 yerr = (errlo, errhi)
         else:
             yerr = self._bin_errors if self._bin_errors is not None else other._bin_errors

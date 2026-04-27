@@ -94,7 +94,7 @@ class Embedding2DPlot(AbstractPlot):
             "alpha": 0.5,
             "linewidths": 0.0,
             "edgecolors": "none",
-            "rasterized": True,
+            "rasterized": False,
         },
         "contour": {
             "linewidths": 0.8,

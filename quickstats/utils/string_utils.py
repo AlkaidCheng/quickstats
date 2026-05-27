@@ -82,7 +82,8 @@ def split_str(s: str, sep: str = None, maxsplit: int = -1, strip: bool = True, r
     if use_paranthesis:
         if sep is None:
             raise ValueError('separator can not be None when "use_paranthesis" option is set to True')
-        items = re.split(sep + r'\s*(?![^()]*\))', s, maxsplit=maxsplit)
+        re_maxsplit = 0 if maxsplit == -1 else maxsplit
+        items = re.split(sep + r'\s*(?![^()]*\))', s, maxsplit=re_maxsplit)
     else:
         items = s.split(sep, maxsplit=maxsplit)
 

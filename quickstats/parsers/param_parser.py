@@ -16,19 +16,7 @@ from quickstats.maths.numerics import pretty_float, str_encode_value, str_decode
 from quickstats.utils.string_utils import remove_whitespace, split_str
 
 signature_regex = {
-    'F': r"\d+[.]?\d*",
-    'P': r"n?\d+p?\d*",
-    'S': r"\w+"
-}
-
-signature_parser = {
-    'F': pretty_float,
-    'P': str_decode_value,
-    'S': str
-}
-
-signature_regex = {
-    'F': r"\d+[.]?\d*",
+    'F': r"-?\d+[.]?\d*",
     'P': r"n?\d+p?\d*",
     'S': r"\w+"
 }
@@ -246,7 +234,7 @@ class ParamParser:
                             poi_min = float(tokens[0])
                             poi_max = float(tokens[1])
                             poi_step = float(tokens[2])
-                            values = np.arange(poi_min, poi_max + poi_step, poi_step)
+                            values = np.arange(poi_min, poi_max + poi_step * 0.5, poi_step)
                     else:
                         raise ValueError('invalid expression for parameterisation')
                     param_values[param_name] = np.concatenate([param_values[param_name], values])

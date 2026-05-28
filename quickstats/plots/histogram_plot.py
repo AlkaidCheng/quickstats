@@ -1025,7 +1025,7 @@ class HistogramPlot(MultiDataPlot):
     
         if not all(h.uniform_binning for h in histograms):
             return remove_format_spec(ylabel, 'bin_width').format(
-                unit=unit, bin_width='bin', space=space
+                unit=unit, bin_width='Bin Width', space=space
             )
     
         first_hist = histograms[0]

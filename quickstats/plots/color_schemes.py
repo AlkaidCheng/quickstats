@@ -96,7 +96,6 @@ QUICKSTATS_PALETTES = {
         "#3CAEA3", "hdbs:outrageousorange", "#BF51A0", "#F6D55C",
         "#E88EED", "#B68D40"
     ],
-    "hist_series": ["#99CCFF", "#EFCF6E", "#64CB34"],
     "shading_light": ["#FBF0D9", "#C0E7DC", "#E4C0F4", "#B3D4E8"],
     "shading_medium": ["#E0DCC5", "#C5E00C", "#E0C5D4", "#C5C5E0"],
     "shading_dark": ["#C1B98A", "#8AC199", "#C18AA9", "#8B8AC1"],

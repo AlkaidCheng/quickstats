@@ -175,6 +175,7 @@ class AbstractPlot(AbstractObject):
         "xlabellinebreak": 50,
         "ylabellinebreak": 50,
         'draw_legend': True,
+        'draw_grid': False,
         'draw_reference_line': True,
         'fill_polygon_border': False,
         'clip_legend_patch': True
@@ -1302,7 +1303,12 @@ class AbstractPlot(AbstractObject):
             )
         except Exception as e:
             raise PlottingError(f"Failed to format axis ticks: {str(e)}") from e
-
+ 
+        # Optional grid
+        if self.config.get("draw_grid", False):
+            grid_styles = combined_styles.get("grid", {}) or {}
+            ax.grid(**grid_styles)
+ 
         # Set limits and ticks
         if ylim is not None:
             ax.set_ylim(*ylim)

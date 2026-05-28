@@ -124,6 +124,7 @@ class VariableDistributionPlot(HistogramPlot):
         'error_format': 'shade',
         'comparison_mode': 'ratio',
         'error_on_top': True,
+        'show_xerr': False,
         'inherit_color': True,
         'combine_stacked_error': False,
         'box_legend_handle': False,
@@ -327,6 +328,7 @@ class VariableDistributionPlot(HistogramPlot):
             
         plot_options = plot_options or {}
         resolved_plot_options = {}
+
         for target in targets:
             options = deepcopy(plot_options.get(target, {}))
             options.setdefault('samples', [target])
@@ -340,11 +342,13 @@ class VariableDistributionPlot(HistogramPlot):
                 raise ValueError(f'No samples specified for target "{target}"')
             if len(set(options['samples'])) != len(options['samples']):
                 raise ValueError(f'Found duplicated samples for target "{target}": {options["samples"]}')
-                
-            plot_format = PlotFormat.parse(
-                options.get('plot_format', self.config['plot_format'])
-            )
-            styles = options.get('styles', {})
+
+            plot_artist = options.get('plot_format', self.config['plot_format'])
+            error_artist = options.get('error_format', self.config['error_format'])
+            base_plot_styles = self.styles.get(plot_artist, {})
+            base_error_styles = self.styles.get(error_artist, {})
+            plot_format = PlotFormat.parse(plot_artist)
+            styles = mp.concat((base_plot_styles, options.get('styles', {})))
             styles['color'] = styles.get('color') or self.color_map.get(target) or self.get_next_color()
             styles.setdefault('label', self.label_map.get(target) or target)
                 
@@ -355,7 +359,7 @@ class VariableDistributionPlot(HistogramPlot):
                 )
             )
             
-            error_styles = options.get('error_styles', {})
+            error_styles = mp.concat((base_error_styles, options.get('error_styles', {})))
             # Reuse color of the plot for the error if not specified
             error_styles['color'] = error_styles.get('color') or styles['color']
             error_target = self.label_map.format(target, 'error')

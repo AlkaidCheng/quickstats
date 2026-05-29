@@ -5,6 +5,7 @@ from typing import (
 )
 from dataclasses import dataclass
 import re
+import math
 from enum import Enum
 from itertools import repeat
 from contextlib import contextmanager
@@ -38,6 +39,7 @@ from matplotlib.ticker import (
     MaxNLocator,
     AutoLocator,
     AutoMinorLocator,
+    FixedLocator,
     ScalarFormatter,
     Formatter,
     LogFormatterSciNotation,
@@ -46,6 +48,7 @@ from matplotlib.legend_handler import (
     HandlerLineCollection,
     HandlerPathCollection,
     HandlerTuple,
+    HandlerErrorbar,
 )
 
 import quickstats
@@ -225,11 +228,119 @@ class CustomHandlerTuple(HandlerTuple):
                     
         return artists
 
+class CustomHandlerErrorbar(HandlerErrorbar):
+    """Errorbar legend handler whose tick spans track the legend handle size.
+ 
+    matplotlib's default :class:`~matplotlib.legend_handler.HandlerErrorbar`
+    uses fixed values for the error-bar tick size (``xerr_size``,
+    ``yerr_size``), which can look disproportionately small (or large)
+    whenever ``handlelength`` or ``handleheight`` is overridden in the
+    legend styles. This subclass overrides
+    :meth:`HandlerErrorbar.get_err_size` so that:
+ 
+    * ``xerr_size`` defaults to ``legend.handlelength / 2`` -- half the
+      legend handle's horizontal extent,
+    * ``yerr_size`` defaults to ``legend.handleheight / 2`` -- half the
+      legend handle's vertical extent.
+ 
+    Either may be pinned to a fixed value by passing it to the
+    constructor; only the unspecified one(s) scale dynamically.
+ 
+    Parameters
+    ----------
+    xerr_size : float, optional
+        Fixed x-direction tick size, in font-size units. When omitted
+        (the default), it is computed from ``legend.handlelength`` at
+        draw time.
+    yerr_size : float, optional
+        Fixed y-direction tick size, in font-size units. When omitted
+        (the default), it is computed from ``legend.handleheight`` at
+        draw time.
+    **kwargs : Any
+        Any further keyword arguments are forwarded to the parent
+        :class:`~matplotlib.legend_handler.HandlerErrorbar` unchanged.
+        This keeps the subclass usable across matplotlib versions that
+        may add or remove other constructor parameters
+        (``marker_pad``, ``numpoints``, etc.).
+ 
+    Notes
+    -----
+    Only the public extension point :meth:`get_err_size` is overridden;
+    the parent's private attributes (``_xerr_size``, ``_yerr_size``) are
+    never touched directly. When neither the user nor the legend can
+    provide a size (e.g. ``legend.handlelength`` is ``None``), the
+    parent's :meth:`get_err_size` value is used as-is, so the handler
+    degrades gracefully to matplotlib's default behaviour.
+ 
+    Examples
+    --------
+    Apply the handler to a single legend, with everything dynamic::
+ 
+        from matplotlib.container import ErrorbarContainer
+        from quickstats.plots.template import CustomHandlerErrorbar
+ 
+        ax.legend(handler_map={ErrorbarContainer: CustomHandlerErrorbar()})
+ 
+    Pin the x-tick size while letting the y-tick scale dynamically::
+ 
+        ax.legend(
+            handler_map={ErrorbarContainer: CustomHandlerErrorbar(xerr_size=0.8)},
+        )
+    """
+ 
+    def __init__(
+        self,
+        xerr_size: Optional[float] = None,
+        yerr_size: Optional[float] = None,
+        **kwargs: Any,
+    ) -> None:
+        # Forward xerr_size / yerr_size to the parent only when the caller
+        # supplied them explicitly. Anything left unspecified is filled in
+        # dynamically inside ``get_err_size``; the parent's own defaults
+        # for any other parameters are left untouched.
+        forwarded: Dict[str, Any] = dict(kwargs)
+        if xerr_size is not None:
+            forwarded["xerr_size"] = xerr_size
+        if yerr_size is not None:
+            forwarded["yerr_size"] = yerr_size
+        super().__init__(**forwarded)
+        self._user_xerr_size = xerr_size
+        self._user_yerr_size = yerr_size
+ 
+    def get_err_size(
+        self,
+        legend: Any,
+        xdescent: float,
+        ydescent: float,
+        width: float,
+        height: float,
+        fontsize: float,
+    ) -> Tuple[float, float]:
+        """Return ``(xerr_size, yerr_size)`` in pixels for one legend entry.
+ 
+        Falls back to the parent implementation whenever a fixed
+        override is in effect or the corresponding ``handlelength`` /
+        ``handleheight`` attribute is unavailable on the legend.
+        """
+        xerr_size, yerr_size = super().get_err_size(
+            legend, xdescent, ydescent, width, height, fontsize
+        )
+        if self._user_xerr_size is None:
+            handlelength = getattr(legend, "handlelength", None)
+            if handlelength is not None:
+                xerr_size = handlelength / 2.0 * fontsize
+        if self._user_yerr_size is None:
+            handleheight = getattr(legend, "handleheight", None)
+            if handleheight is not None:
+                yerr_size = handleheight / 2.0 * fontsize
+        return xerr_size, yerr_size
+
 # Constants
 CUSTOM_HANDLER_MAP = {
     LineCollection: CustomHandlerLineCollection(),
     PathCollection: CustomHandlerPathCollection(),
     tuple: CustomHandlerTuple(),
+    ErrorbarContainer: CustomHandlerErrorbar()
 }
 
 AXIS_LOCATOR_MAP = {

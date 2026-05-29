@@ -5,6 +5,7 @@ from typing import (
 )
 from dataclasses import dataclass
 import re
+import math
 from enum import Enum
 from itertools import repeat
 from contextlib import contextmanager
@@ -38,6 +39,7 @@ from matplotlib.ticker import (
     MaxNLocator,
     AutoLocator,
     AutoMinorLocator,
+    FixedLocator,
     ScalarFormatter,
     Formatter,
     LogFormatterSciNotation,
@@ -46,6 +48,7 @@ from matplotlib.legend_handler import (
     HandlerLineCollection,
     HandlerPathCollection,
     HandlerTuple,
+    HandlerErrorbar,
 )
 
 import quickstats
@@ -225,11 +228,119 @@ class CustomHandlerTuple(HandlerTuple):
                     
         return artists
 
+class CustomHandlerErrorbar(HandlerErrorbar):
+    """Errorbar legend handler whose tick spans track the legend handle size.
+ 
+    matplotlib's default :class:`~matplotlib.legend_handler.HandlerErrorbar`
+    uses fixed values for the error-bar tick size (``xerr_size``,
+    ``yerr_size``), which can look disproportionately small (or large)
+    whenever ``handlelength`` or ``handleheight`` is overridden in the
+    legend styles. This subclass overrides
+    :meth:`HandlerErrorbar.get_err_size` so that:
+ 
+    * ``xerr_size`` defaults to ``legend.handlelength / 2`` -- half the
+      legend handle's horizontal extent,
+    * ``yerr_size`` defaults to ``legend.handleheight / 2`` -- half the
+      legend handle's vertical extent.
+ 
+    Either may be pinned to a fixed value by passing it to the
+    constructor; only the unspecified one(s) scale dynamically.
+ 
+    Parameters
+    ----------
+    xerr_size : float, optional
+        Fixed x-direction tick size, in font-size units. When omitted
+        (the default), it is computed from ``legend.handlelength`` at
+        draw time.
+    yerr_size : float, optional
+        Fixed y-direction tick size, in font-size units. When omitted
+        (the default), it is computed from ``legend.handleheight`` at
+        draw time.
+    **kwargs : Any
+        Any further keyword arguments are forwarded to the parent
+        :class:`~matplotlib.legend_handler.HandlerErrorbar` unchanged.
+        This keeps the subclass usable across matplotlib versions that
+        may add or remove other constructor parameters
+        (``marker_pad``, ``numpoints``, etc.).
+ 
+    Notes
+    -----
+    Only the public extension point :meth:`get_err_size` is overridden;
+    the parent's private attributes (``_xerr_size``, ``_yerr_size``) are
+    never touched directly. When neither the user nor the legend can
+    provide a size (e.g. ``legend.handlelength`` is ``None``), the
+    parent's :meth:`get_err_size` value is used as-is, so the handler
+    degrades gracefully to matplotlib's default behaviour.
+ 
+    Examples
+    --------
+    Apply the handler to a single legend, with everything dynamic::
+ 
+        from matplotlib.container import ErrorbarContainer
+        from quickstats.plots.template import CustomHandlerErrorbar
+ 
+        ax.legend(handler_map={ErrorbarContainer: CustomHandlerErrorbar()})
+ 
+    Pin the x-tick size while letting the y-tick scale dynamically::
+ 
+        ax.legend(
+            handler_map={ErrorbarContainer: CustomHandlerErrorbar(xerr_size=0.8)},
+        )
+    """
+ 
+    def __init__(
+        self,
+        xerr_size: Optional[float] = None,
+        yerr_size: Optional[float] = None,
+        **kwargs: Any,
+    ) -> None:
+        # Forward xerr_size / yerr_size to the parent only when the caller
+        # supplied them explicitly. Anything left unspecified is filled in
+        # dynamically inside ``get_err_size``; the parent's own defaults
+        # for any other parameters are left untouched.
+        forwarded: Dict[str, Any] = dict(kwargs)
+        if xerr_size is not None:
+            forwarded["xerr_size"] = xerr_size
+        if yerr_size is not None:
+            forwarded["yerr_size"] = yerr_size
+        super().__init__(**forwarded)
+        self._user_xerr_size = xerr_size
+        self._user_yerr_size = yerr_size
+ 
+    def get_err_size(
+        self,
+        legend: Any,
+        xdescent: float,
+        ydescent: float,
+        width: float,
+        height: float,
+        fontsize: float,
+    ) -> Tuple[float, float]:
+        """Return ``(xerr_size, yerr_size)`` in pixels for one legend entry.
+ 
+        Falls back to the parent implementation whenever a fixed
+        override is in effect or the corresponding ``handlelength`` /
+        ``handleheight`` attribute is unavailable on the legend.
+        """
+        xerr_size, yerr_size = super().get_err_size(
+            legend, xdescent, ydescent, width, height, fontsize
+        )
+        if self._user_xerr_size is None:
+            handlelength = getattr(legend, "handlelength", None)
+            if handlelength is not None:
+                xerr_size = handlelength / 2.0 * fontsize
+        if self._user_yerr_size is None:
+            handleheight = getattr(legend, "handleheight", None)
+            if handleheight is not None:
+                yerr_size = handleheight / 2.0 * fontsize
+        return xerr_size, yerr_size
+
 # Constants
 CUSTOM_HANDLER_MAP = {
     LineCollection: CustomHandlerLineCollection(),
     PathCollection: CustomHandlerPathCollection(),
     tuple: CustomHandlerTuple(),
+    ErrorbarContainer: CustomHandlerErrorbar()
 }
 
 AXIS_LOCATOR_MAP = {
@@ -617,6 +728,181 @@ def _set_axis_locator(axis: Axis, styles: Dict[str, Any]) -> None:
         new_locator.set_params(**locator_params)
     
     axis.set_major_locator(new_locator)
+
+
+def snap_axis_ticks(
+    ax,
+    axis: str = "x",
+    *,
+    snap_lower: bool = True,
+    snap_upper: bool = True,
+    hide_edge_marks: bool = True,
+    snap_threshold: float = 0.5,
+    hide_threshold: float = 0.1,
+) -> None:
+    """Polish axis edge ticks while respecting the installed major locator.
+ 
+    Reads the major locator already on the axis — set either by
+    matplotlib's default :class:`AutoLocator`, or by
+    :func:`format_axis_ticks` from ``xtick_styles['locator']`` /
+    ``ytick_styles['locator']`` through :func:`set_axis_tick_styles` —
+    and uses *its* tick positions. Tick density, step preferences, and
+    locator type therefore stay entirely under the caller's control via
+    the existing styles plumbing; this function never installs its own
+    locator and never replaces the existing one.
+ 
+    Two thresholds shape the polish, both expressed as fractions of
+    the locator's natural tick step:
+ 
+    * ``snap_threshold`` (default ``0.5``) controls **view-extension**:
+      if a natural tick falls *just outside* a view edge, within
+      ``step × snap_threshold`` of it, the view is extended outward to
+      include that tick. If the outermost natural tick is farther out
+      than that, the view is left alone (matplotlib will clip the
+      out-of-view tick).
+    * ``hide_threshold`` (default ``0.1``) controls **mark hiding**:
+      after any snap, the tick *mark* (not label) is hidden for any
+      tick that lands within ``step × hide_threshold`` of a final view
+      edge — inside or outside. This catches both the snap-to-edge
+      case (distance ≈ 0) and the "interior tick cramming the spine"
+      case (a natural tick that fell, say, 2% of a step inside the
+      view).
+ 
+    Because the two thresholds are independent, view extension stays
+    generous (often half a step) while edge-mark hiding stays
+    conservative (only marks that visually sit on the spine corner
+    are removed). Ticks that the locator places comfortably inside
+    the view keep their marks.
+ 
+    Log scales use the same algorithm in log space; ``step`` is then
+    the median gap between consecutive ``log10`` tick positions
+    (typically 1 for decades), and ``snap_threshold`` / ``hide_threshold``
+    are fractions of that log step.
+ 
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        The axes to operate on.
+    axis : {'x', 'y'}, optional
+        Which axis to polish. Default ``'x'``.
+    snap_lower, snap_upper : bool, optional
+        Whether to consider extending the lower / upper view limit
+        outward. Pass ``False`` for any side where the caller pinned
+        the limit to a value that must be honoured exactly. Default
+        ``True`` on both sides.
+    hide_edge_marks : bool, optional
+        Whether to hide tick marks near the final view edges. Default
+        ``True``.
+    snap_threshold : float, optional
+        Maximum distance — as a fraction of the natural tick step —
+        between an out-of-view natural tick and a view edge at which
+        the view will be extended to include the tick. Default
+        ``0.5``. Set to ``0`` to disable view extension while still
+        allowing mark hiding.
+    hide_threshold : float, optional
+        Maximum distance — as a fraction of the natural tick step —
+        between a tick and a final view edge at which the tick's
+        mark will be hidden. Default ``0.1``. Set to ``0`` to hide
+        marks only when a tick lies exactly on a view edge.
+ 
+    Notes
+    -----
+    This function never modifies the orthogonal axis, never touches
+    tick *styling* attributes (lengths, widths, directions, label
+    sizes — those are :func:`format_axis_ticks`' responsibility), and
+    never installs or replaces the major locator.
+    """
+    if axis == "x":
+        ax_obj = ax.xaxis
+        view_lo, view_hi = ax.get_xlim()
+        scale = ax.get_xscale()
+        set_lim = ax.set_xlim
+        get_lim = ax.get_xlim
+    elif axis == "y":
+        ax_obj = ax.yaxis
+        view_lo, view_hi = ax.get_ylim()
+        scale = ax.get_yscale()
+        set_lim = ax.set_ylim
+        get_lim = ax.get_ylim
+    else:
+        raise ValueError(f"axis must be 'x' or 'y', got {axis!r}")
+ 
+    if view_hi <= view_lo:
+        return
+ 
+    locator = ax_obj.get_major_locator()
+    natural_raw = locator.tick_values(view_lo, view_hi)
+    if len(natural_raw) < 2:
+        return
+ 
+    is_log = (scale == "log")
+ 
+    if is_log:
+        if view_lo <= 0:
+            return
+        positive = sorted({float(t) for t in natural_raw if t > 0})
+        if len(positive) < 2:
+            return
+        logs = [math.log10(t) for t in positive]
+        step = float(np.median(np.diff(logs)))
+        snap_dist = step * snap_threshold
+        hide_dist = step * hide_threshold
+        log_lo, log_hi = math.log10(view_lo), math.log10(view_hi)
+        new_log_lo, new_log_hi = log_lo, log_hi
+        if snap_lower:
+            below = [lg for lg in logs if lg < log_lo]
+            if below:
+                outer = max(below)
+                if log_lo - outer < snap_dist:
+                    new_log_lo = outer
+        if snap_upper:
+            above = [lg for lg in logs if lg > log_hi]
+            if above:
+                outer = min(above)
+                if outer - log_hi < snap_dist:
+                    new_log_hi = outer
+        if (new_log_lo, new_log_hi) != (log_lo, log_hi):
+            set_lim(10 ** new_log_lo, 10 ** new_log_hi)
+    else:
+        ticks = sorted({float(t) for t in natural_raw})
+        step = float(np.median(np.diff(ticks)))
+        snap_dist = step * snap_threshold
+        hide_dist = step * hide_threshold
+        new_lo, new_hi = view_lo, view_hi
+        if snap_lower:
+            below = [t for t in ticks if t < view_lo]
+            if below:
+                outer = max(below)
+                if view_lo - outer < snap_dist:
+                    new_lo = outer
+        if snap_upper:
+            above = [t for t in ticks if t > view_hi]
+            if above:
+                outer = min(above)
+                if outer - view_hi < snap_dist:
+                    new_hi = outer
+        if (new_lo, new_hi) != (view_lo, view_hi):
+            set_lim(new_lo, new_hi)
+ 
+    if hide_edge_marks:
+        # Force tick computation so ``get_major_ticks`` reflects the
+        # current locator and (possibly updated) view limits.
+        ax.figure.canvas.draw_idle()
+        final_lo, final_hi = get_lim()
+        for tick in ax_obj.get_major_ticks():
+            loc = tick.get_loc()
+            if is_log and loc > 0:
+                dist_lo = abs(math.log10(loc) - math.log10(final_lo))
+                dist_hi = abs(math.log10(loc) - math.log10(final_hi))
+            else:
+                dist_lo = abs(loc - final_lo)
+                dist_hi = abs(loc - final_hi)
+            at_lower = snap_lower and dist_lo < hide_dist
+            at_upper = snap_upper and dist_hi < hide_dist
+            if at_lower or at_upper:
+                tick.tick1line.set_visible(False)
+                tick.tick2line.set_visible(False)
+
 
 def multirow_frame(
     nrows: int = 1,

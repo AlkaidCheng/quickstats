@@ -134,7 +134,7 @@ class ForestPlot(AbstractPlot):
         ``target_label_xpos``).
     config : dict, optional
         Plot configuration. See :attr:`ForestPlot.CONFIG`. Notable
-        defaults: ``show_legend=False`` (forest plots are usually
+        defaults: ``draw_legend=False`` (forest plots are usually
         self-explanatory) and ``box_legend_border=False`` (set ``True``
         to add a rectangle border around filled-band legend handles).
         The legend's error-bar tick spans track
@@ -259,7 +259,7 @@ class ForestPlot(AbstractPlot):
         # whether to draw the legend at all when ``legend_order`` is not
         # explicitly provided. The forest-plot convention is that the
         # meaning of the bars is self-evident, so the default is off.
-        "show_legend": False,
+        "draw_legend": False,
         # when True, post-process every polygon/bar legend handle by
         # appending a rectangle border (drawn from ``styles['legend_border']``).
         "box_legend_border": False,
@@ -691,8 +691,8 @@ class ForestPlot(AbstractPlot):
         legend_order : sequence of str, optional
             Ordered list of legend keys to display. Passing any value
             here forces the legend to be drawn even if
-            ``config['show_legend']`` is ``False``. When omitted, the
-            legend is drawn only if ``config['show_legend']`` is ``True``.
+            ``config['draw_legend']`` is ``False``. When omitted, the
+            legend is drawn only if ``config['draw_legend']`` is ``True``.
 
             Aliases registered for every target are ``'value'``,
             ``'unc_1'``, ``'unc_2'``, ... where the number on
@@ -1331,7 +1331,7 @@ class ForestPlot(AbstractPlot):
         """Apply combinations, set ``legend_order``, and draw the legend.
 
         The legend is drawn when either ``legend_order`` is supplied
-        explicitly or ``config['show_legend']`` is True. Otherwise the
+        explicitly or ``config['draw_legend']`` is True. Otherwise the
         plot is left clean (the forest-plot convention is that the
         meaning of the bars is self-evident).
 
@@ -1349,7 +1349,7 @@ class ForestPlot(AbstractPlot):
             self.legend_order = self._default_legend_order(
                 n_bands, legend_combinations
             )
-            if not self.config["show_legend"]:
+            if not self.config["draw_legend"]:
                 return
         else:
             self.legend_order = list(legend_order)

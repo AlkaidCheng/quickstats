@@ -30,3 +30,4 @@ from .rooproc_as_parquet import RooProcAsParquet
 from .rooproc_as_hdf import RooProcAsHDF
 from .rooproc_progressbar import RooProcProgressBar
 from .rooproc_cache import RooProcCache
+from .rooproc_as_colstore import RooProcAsColStore

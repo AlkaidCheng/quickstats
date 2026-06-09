@@ -12,7 +12,7 @@ from quickstats.utils.path_utils import (resolve_paths, is_remote_path, remote_g
                                          remote_path_exists)
 from quickstats.utils.root_utils import is_corrupt
 from quickstats.utils.common_utils import in_notebook
-from quickstats.utils.sys_utils import bytes_to_readable
+from quickstats.utils.sys_utils import format_bytes
 from .TObject import TObject
 
 class TFile(TObject):
@@ -225,9 +225,9 @@ class TFile(TObject):
         zip_bytes = tree.GetZipBytes()
         summary = {
             'total_bytes': total_bytes,
-            'total_bytes_s': bytes_to_readable(total_bytes),
+            'total_bytes_s': format_bytes(total_bytes),
             'zip_bytes': zip_bytes,
-            'zip_bytes_s': bytes_to_readable(zip_bytes),
+            'zip_bytes_s': format_bytes(zip_bytes),
             'comp_factor': total_bytes / zip_bytes
         }
         return summary

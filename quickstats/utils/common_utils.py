@@ -502,7 +502,7 @@ def reindex_dataframe(df, index_values:Union[Tuple[List], List],
     if isinstance(index_levels, (str, int)):
         index_levels = (index_levels,)
     for values, level in zip(index_values, index_levels):
-        mask = np.in1d(values, df.index.get_level_values(level))
+        mask = np.isin(values, df.index.get_level_values(level))
         df = df.reindex(np.array(values)[mask], level=level)
     return df
 

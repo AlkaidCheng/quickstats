@@ -93,7 +93,6 @@ class DataSource(AbstractObject):
         self,
         binning: Optional[Binning]=None
     ) -> Histogram1D:
-        from quickstats.interface.root import TH1
         binning = binning or self.default_binning
         if binning is None:
             raise RuntimeError(

@@ -1,11 +1,12 @@
 import json
-from typing import Optional, Union, List, Dict
+from typing import Optional, Union, List, Dict, Iterator
 from tempfile import NamedTemporaryFile
 
 import numpy as np
 
 import quickstats
 from quickstats import semistaticmethod, DescriptiveEnum, cached_import
+from quickstats.utils.sys_utils import parse_bytes
 from .TObject import TObject
 from .TChain import TChain
 from .TFile import TFile
@@ -14,6 +15,27 @@ class RDataFrameBackend(DescriptiveEnum):
     DEFAULT = (0, "Default backend")
     SPARK = (1, "Spark backend")
     DASK = (2, "Dask backend")
+
+def _row_nbytes(sample: dict[str, "np.ndarray"]) -> int:
+    """Total bytes used by a single-row ``AsNumpy`` sample.
+
+    For object-dtype columns (typically variable-length branches such
+    as ``RVec``), descend into each element and sum its ``nbytes``
+    instead of counting only the pointer table.
+    """
+    total = 0
+    for array in sample.values():
+        if array.dtype == object:
+            for item in array.flat:
+                if hasattr(item, "nbytes"):
+                    total += int(item.nbytes)
+                elif hasattr(item, "__len__"):
+                    total += len(item) * 8
+                else:
+                    total += 8
+        else:
+            total += int(array.nbytes)
+    return total
 
 class RDataFrame(TObject):
 
@@ -257,6 +279,9 @@ class RDataFrame(TObject):
             selected_columns = new_columns
         else:
             removed_columns = []
+        # cast from numpy str to python str
+        selected_columns = [str(col) for col in selected_columns]
+        removed_columns = [str(col) for col in removed_columns]
         return selected_columns, removed_columns
 
     def resolve_columns(self,
@@ -264,3 +289,108 @@ class RDataFrame(TObject):
                         exclude:Optional[List[str]]=None,
                         mode:str="ALL"):
         return self._resolve_columns(self.rdf, columns=columns, exclude=exclude, mode=mode)
+    
+    @staticmethod
+    def as_numpy_batches(
+        rdf: "ROOT.RDF.RNode",
+        *,
+        batch_size: Optional[Union[int, str]] = None,
+        columns: Optional[List[str]] = None,
+        drop_remainder: bool = False,
+    ) -> Iterator[dict[str, "np.ndarray"]]:
+        """Stream an RDataFrame to NumPy one batch at a time.
+    
+        With ``batch_size=None`` (the default), yields a single batch
+        containing every row -- equivalent to a plain ``rdf.AsNumpy()``.
+        With an ``int``, yields batches of that many rows. With a ``str``
+        like ``"100 MB"``, the row count per batch is derived from a
+        single-row sample so each batch stays under the requested byte
+        budget. If the source has no rows, an empty dict is yielded once.
+    
+        Parameters
+        ----------
+        rdf : ROOT.RDF.RNode
+            Source RDataFrame (or any RNode).
+        batch_size : int, str, or None, optional
+            Per-batch size. ``None`` (default) yields all rows in one
+            batch. An ``int`` is the number of rows per batch. A ``str``
+            is a data-size limit; see :func:`parse_data_size` for the
+            accepted formats.
+        columns : list[str] or None, optional
+            Columns to materialise. ``None`` (default) means every column
+            reported by ``rdf.GetColumnNames()``.
+        drop_remainder : bool, optional
+            If True, the final batch is dropped when ``total_rows %
+            rows_per_batch != 0``. Has no effect when ``batch_size is
+            None``. Defaults to False.
+    
+        Yields
+        ------
+        dict[str, np.ndarray]
+            One batch per iteration, in the ``{column: array}`` form
+            ``RDataFrame.AsNumpy()`` returns. ``{}`` is yielded once when
+            the source has zero rows.
+    
+        Raises
+        ------
+        ValueError
+            If ``batch_size`` is a non-positive int, an unparsable str, or
+            the column list resolves to empty.
+        TypeError
+            If ``batch_size`` is not int, str, or None.
+    
+        Notes
+        -----
+        The byte budget from a ``str`` ``batch_size`` is best-effort: the
+        row-size estimate uses ``np.ndarray.nbytes`` plus a fallback walk
+        over object-dtype columns. Variable-length branches (RVec/vector)
+        can still exceed the estimate when later rows are larger than the
+        first -- size conservatively.
+    
+        Each batch triggers a fresh RDataFrame event loop. ``Range()`` is
+        incompatible with ``ROOT.EnableImplicitMT()``; disable IMT before
+        iterating with a non-None ``batch_size``.
+        """
+        if columns is None:
+            columns = [str(name) for name in rdf.GetColumnNames()]
+        if not columns:
+            raise ValueError("No columns to read")
+    
+        max_bytes: int | None = None
+        if batch_size is None:
+            pass
+        elif isinstance(batch_size, str):
+            max_bytes = parse_bytes(batch_size)
+        elif isinstance(batch_size, int) and not isinstance(batch_size, bool):
+            if batch_size <= 0:
+                raise ValueError(f"batch_size must be positive; got {batch_size}")
+        else:
+            raise TypeError(
+                f"batch_size must be int, str, or None; got {type(batch_size).__name__}"
+            )
+    
+        if batch_size is None:
+            full = rdf.AsNumpy(columns=columns)
+            first = next(iter(full.values()), None)
+            yield full if first is not None and len(first) > 0 else {}
+            return
+    
+        total_rows = rdf.Count().GetValue()
+        if total_rows == 0:
+            yield {}
+            return
+    
+        if max_bytes is not None:
+            sample = rdf.Range(0, 1).AsNumpy(columns=columns)
+            bytes_per_row = _row_nbytes(sample)
+            if bytes_per_row <= 0:
+                raise ValueError("Could not estimate bytes per row from sample")
+            rows_per_batch = max(1, max_bytes // bytes_per_row)
+        else:
+            rows_per_batch = batch_size
+    
+        for start in range(0, total_rows, rows_per_batch):
+            end = min(start + rows_per_batch, total_rows)
+            if drop_remainder and end - start < rows_per_batch:
+                break
+            yield rdf.Range(start, end).AsNumpy(columns=columns)

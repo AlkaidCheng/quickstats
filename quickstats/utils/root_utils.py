@@ -2,6 +2,7 @@ from typing import Optional, Dict, List, Union, Sequence
 import os
 import glob
 import time
+import platform
 
 import numpy as np
 
@@ -21,6 +22,13 @@ root_type_str_maps = {
     'ULong_t'   : 'unsigned long',
     'ULong64_t' : 'unsigned long long'
 }
+
+def apply_libcpp_fix():
+    if platform.system() != "Darwin":
+        return
+    ROOT = cached_import("ROOT")
+    if "_LIBCPP_DISABLE_AVAILABILITY" not in ROOT.gSystem.GetIncludePath():
+        ROOT.gSystem.AddIncludePath("-D_LIBCPP_DISABLE_AVAILABILITY")
 
 def rtype2ctype(rtypes:List[str]):
     ctypes = []
@@ -64,6 +72,7 @@ def compile_macro(name:str, opt:str="kfOc"):
     if not os.path.exists(macros_path):
         print('ERROR: Cannot locate macro files from {}. ROOT macros will not be compiled.'.format(macros_dir))
         return -1
+    apply_libcpp_fix()
     status = ROOT.gSystem.CompileMacro(macros_path, opt)
     #status = ROOT.gROOT.LoadMacro('{}++'.format(macros_path))
     return status

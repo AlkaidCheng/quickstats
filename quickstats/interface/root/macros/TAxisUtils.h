@@ -1,3 +1,6 @@
+#ifndef __QSROOTMACROS_TAXISUTILS__
+#define __QSROOTMACROS_TAXISUTILS__
+
 namespace TAxisUtils{
 
     template<typename T>
@@ -38,3 +41,5 @@ namespace TAxisUtils{
     }
 
 };
+
+#endif

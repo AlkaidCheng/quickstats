@@ -58,8 +58,11 @@ class FrameType(DescriptiveEnum):
 
 def reload_styles():
     from matplotlib import style
-    style.core.USER_LIBRARY_PATHS.append(quickstats.stylesheet_path)
-    style.core.reload_library()
+    # USER_LIBRARY_PATHS lives on style.core (< 3.11) or style (>= 3.11);
+    # reload_library is on matplotlib.style in both.
+    user_library_paths = getattr(style, "core", style).USER_LIBRARY_PATHS
+    user_library_paths.append(quickstats.stylesheet_path)
+    style.reload_library()
 
 def use_style(name:str='quick_default'):
     from matplotlib import style

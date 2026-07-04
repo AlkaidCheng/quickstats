@@ -1,3 +1,6 @@
+#ifndef __QSROOTMACROS_THISTUTILS__
+#define __QSROOTMACROS_THISTUTILS__
+
 #include <vector>
 
 #include "RooHistError.h"
@@ -31,3 +34,5 @@ namespace THistUtils{
         return result;
     }
 };
+
+#endif

@@ -1,3 +1,6 @@
+#ifndef __QSROOTMACROS_TH1UTILS__
+#define __QSROOTMACROS_TH1UTILS__
+
 namespace TH1Utils {
 
     template<typename T>
@@ -111,3 +114,5 @@ namespace TH1Utils {
     }
 
 }; 
+
+#endif

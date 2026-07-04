@@ -1,3 +1,6 @@
+#ifndef __QSROOTMACROS_ROOFITUTILS__
+#define __QSROOTMACROS_ROOFITUTILS__
+
 #include <iostream>
 #include <fstream>
 #include <vector>
@@ -1526,3 +1529,6 @@ namespace RooFitUtils{
         }
     };
 } // namespace RooFitUtils
+
+
+#endif

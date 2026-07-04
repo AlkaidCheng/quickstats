@@ -149,7 +149,7 @@ class RemoteDataSource(AbstractObject):
             invalid_paths = list_diff(local_paths, valid_local_paths) + list_diff(remote_paths, valid_remote_paths)
             if invalid_paths:
                 self.stdout.warning("Invalid naming of root files:\n" + "\n".join(invalid_paths))
-
+        
         if strict_format and local_paths:
             from quickstats.utils.root_utils import is_corrupt
             # only check local files

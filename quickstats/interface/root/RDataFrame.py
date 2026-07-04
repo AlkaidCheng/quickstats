@@ -294,8 +294,8 @@ class RDataFrame(TObject):
     def as_numpy_batches(
         rdf: "ROOT.RDF.RNode",
         *,
-        batch_size: int | str | None = None,
-        columns: list[str] | None = None,
+        batch_size: Optional[Union[int, str]] = None,
+        columns: Optional[List[str]] = None,
         drop_remainder: bool = False,
     ) -> Iterator[dict[str, "np.ndarray"]]:
         """Stream an RDataFrame to NumPy one batch at a time.

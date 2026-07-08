@@ -1,5 +1,11 @@
-# sdist-only content: the test suite and the repo-checkout launcher used by
-# setup.sh; installs get the `quickstats` console script from [project.scripts].
+# setuptools_scm's file finder puts every git-tracked file into the sdist; prune
+# the large reference workspaces and notebooks that are not needed to build or
+# install. The test suite and the repo-checkout launcher used by setup.sh are
+# kept; installs get the `quickstats` console script from [project.scripts].
+prune .ci
+prune notebooks
+prune tutorials
+prune styles
 graft tests
 include bin/quickstats
 global-exclude __pycache__ *.py[cod]

@@ -16,6 +16,9 @@ quickstats/macros/CMSSWCore*/
 quickstats/macros/ATLASSWCore/
 quickstats/resources/workspace_extensions.json
 
+# Generated at build time by setuptools_scm (git tags are the version source)
+quickstats/_version.py
+
 # Claude
 .claude/
 CLAUDE.md

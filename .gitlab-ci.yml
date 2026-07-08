@@ -27,6 +27,9 @@ stages:
 # only cache local items.
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  # Full history + tags so setuptools_scm can derive the version at build time
+  # (a shallow clone may omit the last tag and fall back to fallback_version).
+  GIT_DEPTH: "0"
 
 # The fit-regression jobs run on branch and merge-request pipelines but never on
 # tags: a release tag should trigger only the PyPI publish job, not a full ROOT

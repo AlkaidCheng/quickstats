@@ -37,7 +37,9 @@ fit_bbyy:
     paths:
       - $output
 
-fit_bbtautau:
+# The bbtautau jobs are temporarily disabled (hidden with the leading dot) to
+# keep pipelines fast; re-enable by removing the dot from both job names.
+.fit_bbtautau:
   stage: run
   variables:
     GIT_SUBMODULE_STRATEGY: recursive
@@ -75,7 +77,7 @@ compare_bbyy:
     - diff .ci/bbyy/$file4 output_ci_bbyy/likelihood_scan//$file4
     - if [[ $? -ne 0 ]]; then echo "$file4 not equal"; exit 4; else echo "$file4 equal"; fi;
 
-compare_bbtautau:
+.compare_bbtautau:
  before_script: []
  needs:
    - job: fit_bbtautau

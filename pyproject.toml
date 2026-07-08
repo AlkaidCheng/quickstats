@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quickstats"
+dynamic = ["version"]
+description = "A tool for quick statistical analysis for HEP experiments"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Alkaid Cheng", email = "chi.lung.cheng@cern.ch" },
+]
+classifiers = [
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "numpy",
+    "matplotlib",
+    "click",
+    "pandas",
+    "tabulate",
+    "PyYAML",
+    "typing_extensions",
+]
+
+[project.urls]
+Homepage = "https://gitlab.cern.ch/clcheng/quickstats"
+Repository = "https://gitlab.cern.ch/clcheng/quickstats"
+
+[project.scripts]
+quickstats = "quickstats.clis:cli"
+
+[tool.setuptools.packages.find]
+include = ["quickstats*"]
+namespaces = false
+
+# The data directories (macros/, resources/, interface/root/macros/) have no
+# __init__.py by design; these globs are their sole inclusion mechanism.
+[tool.setuptools.package-data]
+quickstats = [
+    "macros/*/*.cxx",
+    "macros/*/*.h",
+    "resources/mpl_stylesheets/*",
+    "resources/*",
+    "interface/root/macros/*.h",
+]
+
+# Guards against user-generated state in a working copy leaking into dists:
+# add_macro() copies external macro sources under quickstats/macros/ and
+# `quickstats compile` / workspace extension edits write into the package tree.
+[tool.setuptools.exclude-package-data]
+quickstats = [
+    "macros/CMSSWCore/*",
+    "macros/CMSSWCore_HHComb/*",
+    "macros/ATLASSWCore/*",
+    "resources/workspace_extensions*.json",
+]
+
+[tool.setuptools.dynamic]
+version = { attr = "quickstats._version.__version__" }

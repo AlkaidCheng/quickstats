@@ -19,6 +19,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Support for Python 3.9. The minimum supported version is now Python 3.10, and support is advertised through Python 3.14. (!364)
 
+### Fixed
+
+- Restore RooFit object-map imports (datasets, data hists, PDFs) under ROOT 6.40: cppyy there no longer accepts constructing a `std::pair<const string, T*>` from Python, which broke `get_std_object_map` and, with it, workspace building and the CLs-limit Asimov path. The map is now populated by index assignment, which works across ROOT 6.32–6.40. (!366)
+
 ## [0.8.5] — 2026-02-24
 
 *Versions 0.8.5.0 … 0.8.5.6.*

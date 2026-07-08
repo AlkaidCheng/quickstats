@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - This changelog, backfilled across the project's release history.
+- An `all` optional-dependency extra bundling the full feature stack (`pip install quickstats[all]`: scipy, sympy, numba, pydantic, awkward, uproot, h5py, scikit-learn, xgboost, shapely, alphashape, tinydb, servicex, colstore, ipython). (!368)
 
 ### Changed
 

@@ -1,0 +1,44 @@
+# Build the quickstats CI software image (Dockerfile) and push it to the project
+# container registry, so the fit-regression jobs reuse a prebuilt image with the
+# full scientific stack instead of resolving it on every pipeline. Rebuilt only
+# when the environment definition changes; other pipelines reuse the cached tag.
+
+build_image:
+  stage: build
+  # CERN's kaniko-based image builder (no Docker daemon needed on the runner).
+  image:
+    name: gitlab-registry.cern.ch/ci-tools/docker-image-builder
+    entrypoint: [""]
+  variables:
+    GIT_SUBMODULE_STRATEGY: none
+  # This job runs in the kaniko image, not the ROOT image; skip the global
+  # before_script (pip install of quickstats), which does not apply here.
+  before_script: []
+  script:
+    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > /kaniko/.docker/config.json
+    # --force: kaniko's container self-check false-negatives on the Kubernetes
+    # runner and aborts otherwise; safe, as it only writes to the throwaway pod.
+    - /kaniko/executor
+      --force
+      --context "${CI_PROJECT_DIR}"
+      --dockerfile "${CI_PROJECT_DIR}/Dockerfile"
+      --destination "${CI_REGISTRY_IMAGE}:latest"
+  # Build when the environment definition changes: on the default branch (to
+  # refresh the shared tag) and on the merge request that introduces the change
+  # (so its own fit jobs run against the new image). Never on tags (publish only).
+  # Pipelines that do not touch these files reuse the last cached image.
+  rules:
+    - if: '$CI_COMMIT_TAG'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - Dockerfile
+        - environment.yml
+        - .gitlab/ci/build-image.yml
+        - .gitlab-ci.yml
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - Dockerfile
+        - environment.yml
+        - .gitlab/ci/build-image.yml
+        - .gitlab-ci.yml

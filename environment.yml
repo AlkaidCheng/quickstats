@@ -1,0 +1,44 @@
+# Conda environment for the quickstats CI/software image: ROOT and the full
+# scientific stack from conda-forge, so the image no longer depends on a prebuilt
+# ROOT image. Everything available on conda-forge is installed with conda; the
+# few packages that are not are pip-installed. quickstats itself is installed by
+# the CI jobs against the branch checkout, not baked here.
+name: quickstats
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  # ROOT / PyROOT and remote I/O, from conda-forge rather than a ROOT image.
+  - root
+  - xrootd
+  # Toolchain for compiling quickstats' C++ macros via ROOT ACLiC at runtime.
+  - cxx-compiler
+  - cmake
+  - make
+  # Required runtime dependencies (mirrors [project.dependencies]).
+  - numpy
+  - matplotlib-base
+  - click
+  - pandas
+  - tabulate
+  - pyyaml
+  - typing_extensions
+  # Optional feature stack (conda-forge packages).
+  - scipy
+  - sympy
+  - numba
+  - pydantic
+  - awkward
+  - uproot
+  - h5py
+  - scikit-learn
+  - xgboost
+  - shapely
+  - tinydb
+  - ipython
+  # Packages not on conda-forge.
+  - pip
+  - pip:
+      - alphashape
+      - servicex
+      - colstore

@@ -1,0 +1,14 @@
+# Keep the Docker build context lean: the image only needs pyproject.toml,
+# README.md, LICENSE and the quickstats package to install the dependency set.
+.git
+.ci
+.claude
+notebooks
+tutorials
+styles
+tests
+build
+dist
+*.egg-info
+__pycache__
+*.py[cod]

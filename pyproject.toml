@@ -31,6 +31,30 @@ dependencies = [
     "typing_extensions",
 ]
 
+# Optional dependencies enabling feature-specific code paths (workspace tooling,
+# data modelling, extended I/O, plotting extras, remote data access). Installed
+# in full into the CI Docker image via `pip install .[all]`; end users can pull a
+# subset. The XRootD python bindings are a system package (apt python3-xrootd),
+# not pip-installable here, so they are provided by the image rather than listed.
+[project.optional-dependencies]
+all = [
+    "scipy",
+    "sympy",
+    "numba",
+    "pydantic",
+    "awkward",
+    "uproot",
+    "h5py",
+    "scikit-learn",
+    "xgboost",
+    "shapely",
+    "alphashape",
+    "tinydb",
+    "servicex",
+    "colstore",
+    "ipython",
+]
+
 [project.urls]
 Homepage = "https://gitlab.cern.ch/clcheng/quickstats"
 Repository = "https://gitlab.cern.ch/clcheng/quickstats"

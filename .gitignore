@@ -16,3 +16,8 @@ quickstats/macros/CMSSWCore*/
 quickstats/macros/ATLASSWCore/
 quickstats/resources/workspace_extensions.json
 
+# Claude
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+

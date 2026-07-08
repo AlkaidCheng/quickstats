@@ -12,7 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- Packaging migrated from `setup.py` to `pyproject.toml` (PEP 621) on the setuptools backend; the `quickstats` CLI now installs via a console entry point and the version is sourced dynamically from `quickstats/_version.py`. (!358)
+- Packaging migrated from `setup.py` to `pyproject.toml` (PEP 621) on the setuptools backend; the `quickstats` CLI now installs via a console entry point. (!358)
+- Version is now derived from git tags via setuptools_scm instead of a hand-maintained `quickstats/_version.py` (which is generated at build time). Installed distributions report the tag-derived version; an uninstalled source checkout reports `0.0.0+unknown`. (!363)
 
 ## [0.8.5] — 2026-02-24
 

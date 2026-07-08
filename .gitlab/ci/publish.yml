@@ -1,11 +1,11 @@
 # Publish quickstats to PyPI when a version tag is pushed.
 #
-# Cutting a release is: bump quickstats/_version.py, then tag that commit with
-# the same version and push the tag, e.g.
+# The version is derived from the git tag by setuptools_scm, so cutting a release
+# is just tagging the release commit and pushing the tag, e.g.
 #     git tag 0.8.5.7 && git push origin 0.8.5.7
-# The job below fires on the tag, verifies the tag matches the packaged version,
-# builds the sdist + wheel, and uploads them with twine. No ROOT is needed, so it
-# runs on a slim Python image rather than the rootproject/root image.
+# The job fires on the tag, builds the sdist + wheel (whose version is the tag),
+# checks that the built version equals the tag, and uploads them with twine. No
+# ROOT is needed, so it runs on a slim Python image rather than the ROOT image.
 #
 # Authentication (one-time manual setup, see the MR description / README):
 #   * Generate a PyPI API token scoped to the `quickstats` project.
@@ -23,8 +23,8 @@
 publish_pypi:
   stage: publish
   image: python:3.12-slim
-  # Override the ROOT-image global before_script (dnf + `pip install .`); the
-  # build backend reads the version statically, so the package need not import.
+  # Override the ROOT-image global before_script (dnf + `pip install .`); only
+  # build tooling is needed to produce a pure-Python wheel.
   before_script:
     - python -m pip install --upgrade pip build twine
   rules:
@@ -40,10 +40,11 @@ publish_pypi:
     TWINE_USERNAME: __token__
     # TWINE_PASSWORD is supplied by the protected + masked CI/CD variable.
   script:
-    - PKG_VERSION=$(python -c "import runpy; print(runpy.run_path('quickstats/_version.py')['__version__'])")
-    - echo "tag=$CI_COMMIT_TAG package_version=$PKG_VERSION"
-    - if [ "$CI_COMMIT_TAG" != "$PKG_VERSION" ]; then echo "Tag $CI_COMMIT_TAG does not match packaged version $PKG_VERSION - aborting"; exit 1; fi
     - python -m build
+    - ls -1 dist/
+    # setuptools_scm must derive exactly the tag; a mismatch means tags were not
+    # fetched (shallow clone) and the fallback version was used - refuse to upload.
+    - if [ ! -f "dist/quickstats-${CI_COMMIT_TAG}.tar.gz" ]; then echo "Built version does not match tag ${CI_COMMIT_TAG} - aborting (are git tags fetched?)"; exit 1; fi
     - twine check dist/*
     - twine upload dist/*
   artifacts:

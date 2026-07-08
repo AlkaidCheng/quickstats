@@ -1,5 +1,6 @@
 # Taken from https://hub.docker.com/r/rootproject/root
-image: rootproject/root:6.30.02-alma9
+# ubuntu24.04-based tag: ships Python 3.12 (the alma9 tag is Python 3.9).
+image: rootproject/root:6.32.04-ubuntu24.04
 
 include:
   - local: '.gitlab/ci/publish.yml'
@@ -47,8 +48,12 @@ cache:
 before_script:
   - set +e
   - export PATH=${HOME}/.local/bin/:$PATH
-  - dnf install xrootd-client xrootd-server python3-xrootd -y
-  - pip install --user .
+  # ubuntu24.04 ships no pip for the system python, and quickstats requires the
+  # XRootD python bindings on import; install both from apt. PEP 668 requires
+  # --break-system-packages for the --user install into the system interpreter.
+  - export PIP_BREAK_SYSTEM_PACKAGES=1
+  - apt-get update && apt-get install -y python3-pip python3-xrootd
+  - python3 -m pip install --user .
   - python3 -c 'import quickstats as q; print(q.__version__)'
 
 fit_bbyy:
@@ -99,7 +104,6 @@ compare_bbyy:
    file3: limits_summary.json
    file4: kl.json
  script:
-    - dnf install diffutils -y
     - sed -i '/total_time/d' .ci/bbyy/$file1 output_ci_bbyy/$file1
     - diff .ci/bbyy/$file1 output_ci_bbyy/$file1
     - if [[ $? -ne 0 ]]; then echo "$file1 not equal"; exit 1; else echo "$file1 equal"; fi;
@@ -122,7 +126,6 @@ compare_bbyy:
    file3: limits_summary.json
    file4: kl.json
  script:
-    - dnf install diffutils -y
     - sed -i '/total_time/d' .ci/bbtautau/$file1 output_ci_bbtautau/$file1
     - diff .ci/bbtautau/$file1 output_ci_bbtautau/$file1
     - if [[ $? -ne 0 ]]; then echo "$file1 not equal"; exit 1; else echo "$file1 equal"; fi;

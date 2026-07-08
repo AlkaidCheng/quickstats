@@ -1,0 +1,523 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project's history predates formal changelog-keeping; entries for releases up to 0.8.5.6 were reconstructed retroactively from the merge-request and commit history and grouped by minor-version line. Every released version is tagged in the repository, and entries link the merge requests they came from.
+
+## [Unreleased]
+
+### Added
+
+- This changelog, backfilled across the project's release history.
+
+### Changed
+
+- Packaging migrated from `setup.py` to `pyproject.toml` (PEP 621) on the setuptools backend; the `quickstats` CLI now installs via a console entry point and the version is sourced dynamically from `quickstats/_version.py`. (!358)
+
+## [0.8.5] — 2026-02-24
+
+*Versions 0.8.5.0 … 0.8.5.6.*
+
+ROOT 6.38+ support, a new chi-squared/goodness-of-fit and DataModelling framework, and expanded plotting
+
+### Added
+
+- A chi-squared estimation framework: a new estimators module that cross-validates ROOT's built-in chi2 methods against manual and raw-numpy implementations, plus compute_chi2 and to_histogram / to_histogram1d conversion interfaces spanning Histogram1D, TF1, TH1, RooRealVar, RooDataHist and RooAbsPdf for a unified goodness-of-fit pipeline across numpy arrays, ROOT histograms and RooFit objects. (!321, !325, !323)
+- Interpolation for Histogram1D, including nearest-bin lookup and evaluating average bin content over arbitrary intervals or remapping onto a different binning. (!320)
+- Export of a Histogram1D to a ROOT histogram via to_root. (!314)
+- A Python interface for RooAbsBinning. (!328)
+- Awkward Array as an output format when converting ROOT file data. (!336)
+- Saving RooProcessor output in the ColStore file format. (!348)
+- Embedding2DPlot for visualizing 2D embeddings such as t-SNE and UMAP, with vector output left unrasterized by default. (!335, !338)
+- ForestPlot for displaying point estimates with uncertainty bands, for comparing measurements or parameter constraints across analyses. (!346, !347)
+- An optional axis grid in plots, toggled with the draw_grid config option and styled via the grid style entry. (!345)
+- A LaTeX matplotlib style, with math expressions rendered in italic by default in LaTeX mode. (!339, !342)
+
+### Changed
+
+- Support ROOT >= 6.38 as a new major version line, with compatibility updates for RooAbsPdf::getAllConstraints across ROOT versions, the unfoldConstraints signature, the renamed RooFit NumericIntegration message topic, and updated cppyy integer type codes. (!307, !308, !310, !316, !327)
+- More flexible Poisson interval computation: choose when the asymptotic approximation is used and fall back to exact intervals where possible. (!312, !315)
+- Overhaul the DataModelling fitting pipeline and chi-squared goodness-of-fit, correcting a bin-evaluation bias for peaked PDFs (issue #12), adding support for binned data inputs and correct goodness-of-fit for blinded and sideband fits, plus a new user-guide notebook and additions such as nbin_eff, RooDataSet.to_histogram1d, predefined model maps and automatic rebinning. (!329, !334)
+- Default the Neyman chi-squared variance estimator to Garwood intervals instead of the Wald approximation, rename PoissonVarianceType.PLUG_IN to WALD, and propagate the variance_type option through the high-level chi-squared wrappers. (!326)
+- get_binning can now retrieve a RooRealVar's named binning. (!324)
+- RDataFrame.as_numpy_batches accepts a string expression for batch_size. (!353)
+- Raise the minimum supported Python version to 3.9. (!333)
+- (internal) Restructure the ROOT C++ macro layer into per-domain headers with namespace reorganisation and new utilities, refactor the cppyy vector-conversion module, move type_map to core, and add more robust nullptr checks. (!317, !311, !313, !318, !322)
+
+### Removed
+
+- Remove the redundant 'binning' option from the limit-setting CLI. (!319)
+
+### Fixed
+
+- Decompress the extraConstraints product for RooSimultaneousOpt so constrained-nuisance-parameter inspection works again. (!280)
+- Update ServiceX file handling for the latest LCG releases. (!290)
+- Resolve Chi2Method.AUTO to the Neyman chi-squared so the custom SumW2-based variance is used for weighted data. (!331)
+- Accept model parameters given as strings. (!332)
+- Allow artist styles in VariableDistributionPlot to be customized via styles / styles_map passed at initialization. (!343)
+- Correct the default y-axis label for variable-binning histograms to 'Bin Width'. (!344)
+- Restore importability under matplotlib >= 3.11 by updating reload_styles() for the removed matplotlib.style.core submodule, and replace the deprecated numpy.in1d with numpy.isin. (!350, !351)
+- Add include guards and a macOS libc++ availability flag when compiling the ROOT macros. (!354, !356)
+
+## [0.8.4] — 2025-06-20
+
+*Versions 0.8.4.0 … 0.8.4.1.*
+
+New RooFit modeling "concept" framework and DataModelling overhaul, plus core dataclass and container infrastructure
+
+### Added
+
+- New object-model "concept" framework wrapping ROOT/RooFit objects: AnalyticModel and ExtendedModel pdf wrappers, RealVariable/RealVariableSet/ArgumentSet with constant-state awareness, factory-string construction, snapshots and locking, autogenerated-name detection, and ROOT-object conversion mixins. (!297, !298, !299, !300, !303)
+- DataModelling overhaul built on AnalyticModel, adding a library of predefined analytic shapes (Gaussian, DSCB, Crystal Ball, Bukin, exponential, exponential-polynomial, ExpGaussExp, Bernstein, power-law and more) and mixture-model (sum-of-pdfs) fitting. (!301, !304, !305)
+- enhanced_dataclass decorator superseding the earlier dataclass_ex/strongdataclass, with optional runtime type validation, richer attribute docstrings and help, a kw_only backport for Python < 3.10, copy/dump methods, and encoder/decoder serialization. (!256, !258, !260, !266, !271)
+- Owner-aware ManagedList and ManagedDict containers that link items to an owner object and fire callbacks on mutation, with Pydantic V2 validation and serialization support and rollback when an insertion callback fails. (!283, !284, !287, !289)
+- Statistics helpers for CLs limits: a two-tailed significance_to_pvalue, sigma_to_confidence_level to estimate sigma from a median limit, and cls_expected_bands to compute expected-limit bands. (!263)
+- freeze_var helper to temporarily freeze a RooRealVar. (!264)
+- RooArgSet helpers rename_with_suffix and select_by_prefixes to support workspace building. (!294)
+- Logger context support: attach a string or callable context to formatted messages, plus a ContextLoggerWrapper so multiple objects can share one logger with different contexts. (!285)
+- LBNL color scheme for plots. (!252)
+- LazyType for lazy resolution of ROOT class types without importing them until an isinstance check is performed. (!267)
+- Histogram helper bin_center_to_bin_width that converts bin centers to the corresponding bin widths. (!273)
+- String utility helpers: a maxsplit option for split_str, PascalCase-to-words conversion, and repr-aware value formatting in format_delimited_dict. (!270, !282)
+- Typing utilities: a BoolOrInt type, a generic recursive ArrayLike, and Array1DLike. (!261, !262)
+
+### Changed
+
+- Plot style enhancements to General1DPlot: x-error-bar support, a fill (instead of shade) default error style for analytic models, a shade error-style option, and a default legend handle height. (!253, !275)
+- Module version lookup now returns None when a version cannot be determined instead of erroring. (!292)
+- (internal) Macro management improvements and a QuickstatsCore build refactor that links via a LinkDef.h file. (!257, !268)
+- (internal) Workspace and model configuration refactor introducing WorkspaceNamingScheme, ExtendedModelConfig and reworked ExtendedModel/ExtendedMinimizer, plus cleanup of the pydantic-based workspace builder. (!259, !295)
+- (internal) Logger forced to use the sys.stdout streamer to keep it picklable, and forward references removed from the logger module. (!272, !274)
+- (internal) cppyy interface cleanup: use cppyy.nullptr for null-pointer checks and drop a ghost import. (!288, !293)
+
+### Removed
+
+- Removed the deprecated strongdataclass decorator, now superseded by enhanced_dataclass. (!286)
+
+### Fixed
+
+- Plotting fixes: histogram binning display, General1DPlot color inheritance from the color map, and float-typed defaults for abstract-plot reference lines. (!243, !254, !296)
+- Pulls / NP-ranking plot: show the pre-fit Poisson uncertainty variation as 1, and fix a bug in NPRankingPlot initialization. (!255)
+- ROOT message-service stream selection now inspects every available stream's topics individually instead of assuming a fixed stream. (!250)
+- load_library now checks that the library path exists before loading and returns cppyy's load result. (!265)
+- Corrected the scipy import path used by poisson_interval. (!277, !278, !279)
+- Data-modeling now deduces the data error type more reliably. (!244)
+- Increased the absolute tolerance for binning comparison to avoid false mismatches. (!245)
+- Fixed a wrong variable passed to a method in RooDataSet handling. (!248)
+- Renamed an additional constraint for the ATLAS+CMS combination. (!249)
+- Restored compatibility with newer ROOT releases. (!242)
+
+## [0.8.3] — 2025-02-17
+
+*Versions 0.8.3.0 … 0.8.3.6.*
+
+ATLAS+CMS combination support, a big DataModelling and plotting expansion, and CLs-limit/fit robustness fixes
+
+### Added
+
+- Support for combined ATLAS+CMS workspaces: selectable Asimov-generation methods, addExtraConstraints and eval_backend options when combining, and analytic Barlow-Beeston statistical uncertainties for CMS categories. (!203, !223, !241)
+- Option to relax constraint-PDF widths (constraint sigma) to model reduced uncertainties for HL-LHC projections. (!196)
+- CLs limit setting can produce pre-fit (Asimov) expected limit bands, mirroring the existing median-limit workflow. (!232)
+- Workspace building and modification handle multiple model configurations (in ExtendedModel and XMLWSModifier), workspaces without POIs, overwriting an existing dataset, PiecewiseInterpolation response functions when building XML workspaces, and adding a ResponseFunction or removing fixed nuisance parameters when modifying a workspace. (!207, !208, !214, !215)
+- DataModelling gains RooCrystalBall and RooDSCB shapes, configurable evaluation bin range and number of bins, and per-fit choice of symmetric/asymmetric and data errors. (!215, !226, !236, !240)
+- New multi-axis plotting: a MultiPanel1DPlot class, generalized multi-axes figure drawing, and horizontal-line (HLine) and ellipse artists usable across plots. (!237, !233)
+- Expanded plot styling: a nice_rainbow colormap, color brightness/gradient helpers, per-domain color cycles, significant-digit rounding, title options for General1DPlot/Likelihood1DPlot, logx for histogram plots, polygon-legend border lines, legend-handle filtering by target name, and CorrelationPlot colorbar customization with automatic or callable cell coloring. (!210, !222, !201)
+- General1DPlot can express point errors as relative or absolute effects, and 1D histograms support ghost weights and rebinning. (!202, !197)
+- Fitting can fix a parameter to its current value (target None). (!211)
+- Utility helpers: conversion between nested dictionaries of arrays and HDF5 files, 1D minimum finding, partial formatting of parameterized paths, and removal or alias-listing of registry items. (!202, !201, !206)
+
+### Changed
+
+- ATLAS+CMS combination behavior: cms_opt_pdf now defaults off and is enabled automatically only for CMS workspaces, the automatic use_cms_opt_pdf decision was dropped, and a CMS runtime flag silences CachingNLL noise. (!203, !241, !208)
+- More robust minimization: failed fits are retried with a larger tolerance (eps) under a new retry policy, the pre-fit step is folded into robust_minimize, and Asimov datasets may now contain empty (<=0) bins. (!235, !241, !232)
+- General1DPlot draws markers by default. (!202)
+- DataModelling fits default to SumW2 with symmetric errors. (!236)
+- More accurate determination of constraint-PDF types. (!221)
+- Configurable flexible dumper and optional silent parsing of Enums. (!198)
+- (internal) Enhanced NamedTreeNode, NamedObject (now supporting aliases), and ArgumentSet. (!239, !215)
+- (internal) Generalized the multi-axes figure-drawing code and made StackedHistogram inherit from Histogram1D. (!237, !238)
+- (internal) CI now builds against ROOT 6.30.02 (alma9). (!234)
+
+### Fixed
+
+- Fixed kw_only dataclass support on Python 3.7 to 3.9. (!198, !199)
+- Corrected Asimov dataset generation so PDF values are computed correctly in the new method, and the Asimov NLL is re-minimized so CLs limits use the true minimum (observed with the CMS bbyy Asimov dataset). (!204, !232)
+- Restored the broken TwoPanel1DPlot and UpperLimit2DPlot, and fixed histograms built from ExtendedModel not recognizing ghost weights. (!197)
+- Compatibility with newer ROOT and NumPy: dropped useless RooFormula dependents, fixed the ResponseFunction macro, handled legacy CMS RooFormulaVar, silenced discrete-nuisance-PDF and componentIterator warnings, and fixed float_to_str under NumPy 2.0. (!219, !236, !224, !207, !217, !202)
+- Range objects can be initialized from lists/arrays, get_intervals handles y-values exactly on the requested level, partial string formatter bugs were fixed, and an empty-list-to-dictionary edge case was corrected. (!202, !206, !209, !201)
+- Plotting fixes: the unit option now propagates in ExtendedModel.plot_distributions, nbins propagates from RealVariable to the underlying RooRealVar, legend line-artist and target-passing issues were fixed, Likelihood contour level names format correctly for integers, and plot-option propagation, comparison-option, and drawing errors in HistogramPlot/VariableDistributionPlot were resolved. (!220, !222, !201, !233, !238, !239, !240, !225)
+- DataModelling fixes: corrected distribution masking during plots, chi2 computation for binned and ranged fits, and an out-of-range warning when setting RealVariable data. (!227, !240, !215)
+
+## [0.8.2] — 2024-10-30
+
+*Versions 0.8.2.0 … 0.8.2.9.*
+
+DataModelling and piecewise-interpolation additions, a wave of plotting fixes, and newer-ROOT compatibility
+
+### Added
+
+- Expanded the DataModelling toolkit: piecewise interpolation methods, generation of randomized RealVariable values and of RooFitResult parameters via piecewise interpolation, creation of extended pdfs with an explicit normalization term, and helper methods for building pdf histograms. (!185, !187, !188, !191)
+- Ranged likelihood fits that restrict a fit to a named or explicit sub-range, selectable by range name from the CLI. (!184, !185)
+- Two additional CLs entries in the plot interval formats, for combining all scenarios at a single confidence level (68% or 95%) in limit plots. (!190)
+- Custom artists (Point, VLine, FillBetween, ErrorBand, Text, Annotation) can now be added to any plot before its draw step. (!193)
+- Saving of contour shapes from 2D plots. (!176)
+- Tutorial notebooks for the 1D upper-limit plot and the piecewise-interpolation / data-modelling workflows. (!191, !193)
+
+### Changed
+
+- Enhanced the systematics evaluation tool. (!177)
+- Renamed the plotting style key "annotation" to "annotate" for consistency. (!193)
+- (internal) Skip loading precompiled macros when importing cppyy, and rework module version checks and version handling. (!176)
+- (internal) Added a hashing utility module. (!176)
+
+### Fixed
+
+- Numerous plotting fixes: the show_error option now propagates in VariableDistributionPlot, the analysis label and empty-text placement draw correctly, a missing VariableDistributionPlot argument is supplied, and the y-axis label now shows while save_as works in ExtendedModel.plot_distributions. (!173, !174, !175, !176, !180, !184, !186)
+- Restored the broken 1D upper-limit plot (UpperLimit1DPlot, issue #4). (!193)
+- Restored workspace comparison and other compatibility under newer ROOT versions, including adapting to a renamed logger class. (!178, !181, !182)
+- Fixed a ModuleNotFoundError for quickstats.concepts.constraints by moving the constraints module back into core. (!192)
+- Corrected bugs in the histogram algorithms. (!195)
+
+## [0.8.1] — 2024-10-27
+
+*Versions 0.8.0.0 … 0.8.1.0.*
+
+Data-vs-model plotting overhaul (DataModelingPlot), array-backed workspace datasets, and a target-driven plotting framework
+
+### Added
+
+- DataModelingPlot, a new plot class for overlaying data against a fitted model — supports both binned and analytic-PDF models, separate data/model targets, region masking, and ratio/difference comparison panels; it now backs ExtendedModel.plot_distributions and the DataModelling fit plot. (!172)
+- An "array" workspace data source: a category dataset can now be built directly from in-memory NumPy arrays of observable values plus optional weights (Type "array", with X/Y fields), alongside the existing counting/ascii/histogram/ntuple sources. (!172)
+- RooFit-to-histogram conversion helpers pdf_to_histogram, dataset_to_histogram, and export_histograms in roofit_utils, turning RooAbsPdf distributions and RooDataSets into Histogram1D objects. (!172)
+- Histogram1D gains reweight() (scale one histogram to match another's integral) and remove_errors() methods. (!172)
+- bin_center_to_bin_edge accepts an allow_uneven flag to reconstruct bin edges from unevenly spaced bin centers. (!172)
+- A deferred add_text() plot method for placing multiline text with configurable axis- or data-coordinate transforms, drawn at figure finalization. (!172)
+- A partial_format string utility (PartialFormatter) that fills a subset of {placeholders} and leaves the rest intact for later formatting. (!172)
+
+### Changed
+
+- The histogram() and histogram2d() binning helpers now default to normalize=False, so histograms are no longer scaled to unit area unless explicitly requested. (!172)
+- The plotting framework moved to a target-driven model: per-target style and config maps (STYLES_MAP/CONFIG_MAP with get_target_styles/get_target_config/get_target_label), automatic per-target color assignment (get_next_color/reset_color_index), and new figure/handles/labels accessors on plots. (!172)
+- ExtendedModel.plot_distributions was reworked onto DataModelingPlot: the n_pdf_bins argument is renamed nbins_pdf, an analytic toggle selects binned vs analytic model rendering, and the ad-hoc blind/logx/logy/show_error arguments were dropped in favor of init_options/draw_options. (!172)
+- DataModelling fit and plot options were restructured — show_error split into show_fit_error and show_bin_error, options nested under init_options/draw_options, and an "Exponential" alias added for the exponential PDF. (!172)
+- VariableDistributionPlot now shows errors by default, derives its y-axis label automatically for normalized vs unnormalized histograms, and shares the reworked comparison-axis handling. (!172)
+- Histogram1D division now yields NaN for empty-denominator bins instead of zero, so ratio comparisons leave empty bins blank rather than plotting them as 0. (!172)
+
+### Removed
+
+- The immediate-draw draw_text() plot method was removed; use the deferred add_text() instead. (!172)
+
+### Fixed
+
+- Domain enumeration on the internal named-tree structure now lists any namespace that carries data, not only leaf namespaces without sub-domains, fixing incorrect domain listings for nodes holding both data and children. (!172)
+- Enum parsing (GeneralEnum.parse) now rejects a value belonging to a different Enum type instead of silently mishandling it. (!172)
+
+## [0.7] — 2024-03-24
+
+*Versions 0.7.0.0 … 0.7.0.8.*
+
+New bump-hunting toolkit and data blinder, RooProcessor overhaul, and broad plotting/ROOT/matplotlib compatibility fixes
+
+### Added
+
+- Bump-hunting toolkit: a BumpHunt1D analyzer backed by a new Histogram1D class, plus TomographyPlot and Bump1DPlot for visualizing bump-hunt scans. (!165, !167)
+- Data blinder module for blinding selected regions of a dataset. (!165)
+- Registry of common I/O formats with a helper for switching the active I/O format. (!165)
+- scipy-based Poisson confidence-interval computation. (!166)
+- RooProcessor can now source data through ServiceX. (!153)
+- MINOS error estimation can be enabled in ParameterisedSignificance. (!150)
+- General2DPlot can now draw contours. (!143)
+- VariableDistributionPlot gained on-the-fly data selection when drawing, error bars on stacked histograms, and direct editing of its config by assignment. (!152, !163)
+
+### Changed
+
+- Major updates and feature enhancements to RooProcessor and its RDataFrame utilities, including improved remote-file and data-processing support. (!143, !152, !153, !156, !160)
+- Improved the likelihood-fit command-line interface. (!153)
+- Reworked the workspace-building modules and extended RooDataSet handling. (!165)
+- Added ROOT diagnostic methods for inspecting workspaces, and improved legend handling across plots. (!152, !156)
+- (internal) Delay importing ROOT until it is needed, speeding up package import. (!165)
+- (internal) Silenced compiler warnings when building the ResponseFunction macro. (!143)
+
+### Fixed
+
+- Corrected the p-value and significance calculation for arbitrary numbers of degrees of freedom and mu hypotheses in likelihood fits. (!152)
+- Fixed histogram bin-error calculation, including a missing bin-width normalization factor, in histogram and histogram2d. (!167)
+- Corrected the Poisson interval for the zero-event case. (!167)
+- Fixed memory (axis) ordering in the TH2 interface. (!153)
+- Fixed remote-file handling and other bugs in RooProcessor. (!144, !146)
+- Restored compatibility with ROOT 6.24, fixed a formula-string error on newer ROOT versions, and fixed ROOT module detection. (!152, !167, !169)
+- Fixed compatibility with newer matplotlib versions (a deprecated method and an import error). (!165, !166)
+- Restored compatibility with Python versions older than 3.10. (!149)
+- Various plotting fixes: a value shift in the upper-limit (upperLimit1D) plot, legend drawing in the upper-limit benchmark plot, style overwriting in General2DPlot, raw string literals for LaTeX labels, and other plotting-update regressions. (!147, !151, !154, !155, !168, !171)
+
+## [0.6.9] — 2023-07-24
+
+*Versions 0.6.9.0 … 0.6.9.9.*
+
+Workspace-building and ROOT-version-compatibility fixes, ATLAS+CMS combination support, and 2D-plotting enhancements
+
+### Added
+
+- Scatter-plot support in the general 2D plot, plus the ability to overlay multiple datasets on a shared axis. (!99)
+- CMS workspace support in the XML workspace combiner, handling both RooSimultaneousOpt and RooSimultaneous models for ATLAS+CMS combinations. (!120)
+- Threshold option for the correlation matrix to suppress entries below a chosen magnitude. (!127)
+- Cache-only mode for the concurrent runner, reusing previously cached results without recomputation. (!131, !133)
+
+### Changed
+
+- Faster and improved discrete minimization: skips the redundant final fit, works with RooSimultaneous models, and speeds up logging. (!120)
+
+### Fixed
+
+- Renaming a variable in a workspace now also updates the expressions of dependent RooFormulaVar objects, so renamed variables no longer break formula evaluation. (!113)
+- Workspace modification preserves the constant state of parameters of interest and allows setting unconstrained nuisance parameters as POIs. (!117)
+- Compatibility with ROOT versions above 6.29.2, dropping the removed RooFormula dependence and correctly parsing the new root-config version format. (!118, !119)
+- Dependent objects are now renamed together with their targets when combining workspaces. (!123)
+- Several workspace-building fixes: datasets are no longer prematurely deleted, data points outside the observable range are skipped, and a missing workspace-building CLI option was restored. (!130, !136)
+- Corrected Asimov dataset generation. (!104)
+- Fixed nuisance-parameter ranking. (!126)
+- Plotting fixes: guarded 2D interpolation when fewer than four points are available, corrected rasterization in the general 2D plot, and resolved a missing method and conflicting plotting options. (!101, !121, !132, !133)
+- Input DataFrames are no longer modified in place. (!134)
+- Fixed blind sample name handling for AnalysisBase workspaces. (!135)
+- (internal) Repaired broken imports and references left by module reorganization. (!106, !108)
+
+## [0.6.8] — 2023-05-20
+
+*Versions 0.6.8.0 … 0.6.8.9.*
+
+Nuisance-parameter pulls/ranking CLI revamp, a reworked 2D upper-limit plot, and assorted plotting and statistics fixes.
+
+### Added
+
+- RooProcessor `load_macro` action for loading a compiled C++ macro from within a processor configuration. (!86)
+- `reset_parameters` option for modifying workspace parameters while leaving their value mode unchanged, so already-post-fit or pruned nuisance parameters (alpha_*, gamma_*) are not re-floated as `profile_parameter` would. (!95)
+- `logx` and `logy` axis-scale options for the 2D upper-limit plot. (!97)
+- Option to control the font size of the text beneath the analysis label in the nuisance-parameter ranking plot. (!97)
+- Direct access to theory scale factors from the upper-limit benchmark plot. (!97)
+
+### Changed
+
+- Revamped the nuisance-parameter pulls and ranking CLI and its plotting to match the reworked underlying implementation. (!90)
+- Reimplemented the 2D upper-limit plot; the previous version is retained as a deprecated variant. (!94)
+- p-value and significance calculations now handle a negative best-fit parameter of interest by default. (!97)
+- Faster selection of NaN regions. (!97)
+
+### Deprecated
+
+- Previous 2D upper-limit plot implementation, kept alongside its replacement pending removal. (!94)
+
+### Fixed
+
+- Correct the output file basename from ParamParser when the input filename contains more than one dot. (!97)
+- Fix a syntax error in the setup script. (!97)
+
+## [0.6.7] — 2023-01-09
+
+*Versions 0.6.7.0 … 0.6.7.9.*
+
+Workspace-building overhaul on a new ResponseFunction class, a systematics-evaluation framework, and broad plotting/RooFit-interface expansion
+
+### Added
+
+- Systematics evaluation framework: a new analysis.systematics subpackage covering base, Gaussian-shape and normalization systematics, a systematics-evaluation tool, and supporting statistics routines for computing per-sample systematic variations (including extracting variations from the ResponseFunction). (!75, !78, !80, !83)
+- SamplePolyParamTool for polynomial parameterization of sample yields across mass points. (!68)
+- Workspace decomposition tool (ws_decomposer) that splits a combined workspace into its component parts. (!85)
+- New plot types: a sample-purity plot and a bidirectional (two-sided) bar chart, plus multi-stacked histogram support in the variable distribution plot. (!67, !78, !84)
+- CLI option to choose which version of the XML workspace builder to use. (!67)
+- ExtendedModel can generate toy datasets from the observed data and load a RooDataSet directly from a text file. (!82)
+- Multithreaded ROOT-ntuple (root2*) conversion. (!68)
+- New ROOT interface helpers: a RooCategory interface, category filtering for RooDataSet, and macros to extract the components of a RooProdPdf and to select RooArgSet members by their constant state. (!76, !82, !85)
+- Additional color palettes and color-manipulation utilities for plotting. (!67)
+
+### Changed
+
+- Workspace-building overhaul: the workspace modules were migrated onto a new ResponseFunction class with a refactored XML workspace builder (v1/v2) and new helper methods such as ghost-weight injection for RooDataSet/TH1, member lookup by attribute value, and equality operators for the Sample and Systematic classes. (!65, !75, !82, !83)
+- ExtendedModel gains more robust snapshot loading/saving (consolidated here from AnalysisObject), presets the POIs before a likelihood fit, and can fix or profile chosen parameters. (!80, !83, !85)
+- Likelihood fit results now record the fit status in nominal mode, and FlexibleInterpVarII was dropped from the default workspace-extension list (CI reference outputs updated accordingly). (!77)
+- The variable distribution plot was reworked with histogram comparison modes, redesigned analysis labels, and numerous rendering and performance improvements. (!78, !79, !84)
+- Assorted plotting improvements: the correlation plot became more flexible with a custom-range option, the likelihood 2D scan plot now exposes its colorbar for external customization, the 2D upper-limit plot gained a draw-expected option, and general plot styling was refreshed. (!66, !78, !80, !82, !83, !85)
+- Event categorization and ntuple processing now include rejected and non-valid category yields in the yield summaries, support external cutflow information, and apply per-process scale factors during data loading. (!67, !68, !71)
+- Notebook-aware figure handling: more robust notebook-environment detection, figures shown only when running in a notebook, and a helper to close all Matplotlib figures. (!67, !70)
+- Data conversion improvements including int8 dtype support, automatic expansion of input directories, and more flexible number/string handling. (!67, !78)
+- (internal) Statistics computations consolidated into shared helpers, including a numba-jitted statistics module, histogram utilities, safe array division, and bin-center-to-bin-edge conversion. (!75, !76, !78, !84)
+- (internal) Replaced ad-hoc str.split and .format usage with shared string utilities across the CLIs. (!70)
+
+### Deprecated
+
+- The legacy XMLWSBuilder class is deprecated in favor of the new v2 builder. (!65)
+
+### Removed
+
+- Removed the deprecated processor actions module (actions_deprecated.py). (!70)
+
+### Fixed
+
+- Systematics whose magnitude is given as a formula are now handled correctly during workspace building. (!73)
+- Fixed the XML workspace builder CLI. (!69)
+- RooFit correctness fixes: constraint pairing now uses a RooArgSet, aliases combined with global variables work, POIs that are not first in the POI list are handled, and asimov type inputs are no longer required to be integers. (!72, !74, !83)
+- Fixed snapshot loading/saving and a TH2 interface bug in ExtendedModel. (!85)
+- Corrected the correlation-matrix calculation in the CLI. (!85)
+- Distribution-plot fixes: the underlying data is no longer modified when scaling is applied, and zero-value points and duplicate parameter points are removed from the pdf distribution plot. (!76, !81)
+- Histogram computation fixes covering np.histogram dtype handling and corrected bin data. (!84)
+- Fixed selection of the best-fit index from pandas results. (!75)
+- Non-adaptive datasets no longer apply the dataset condition to the data during loading. (!71)
+
+## [0.6.6] — 2022-11-28
+
+*Versions 0.6.6.1 … 0.6.6.4.*
+
+Model-inspection and systematics tooling, workspace-building enhancements, and likelihood-fit output improvements
+
+### Added
+
+- A --rebuild option for the likelihood_fit CLI that regenerates the workspace before fitting. (!54)
+- Combined conditional and unconditional results obtained from a single likelihood fit. (!57)
+- Extraction of nuisance-parameter systematic variations from a workspace, covering Gaussian, lognormal, asymmetric, and ProcessNormalization constraints. (!59)
+- Model-inspection tools on ExtendedModel: decomposition of the negative log-likelihood into components, comparison of datasets and snapshots, and extraction of Gaussian and Poisson constraint attributes. (!62)
+- Expanded ROOT interface layer with a TF1 wrapper for random-array generation, a TH1 wrapper supporting construction from NumPy data or histograms, rebinning to a variable's binning and blind-range masking, and RooDataSet helpers to fill a dataset from a TH1 histogram or from another dataset. (!62, !63)
+
+### Changed
+
+- Enhanced the XML workspace-building tools, including workspace-combination finalization, modified-workspace creation, and copying and renaming of variables and generic objects across workspaces. (!53, !58)
+- The likelihood fit now records and saves its latest fit status. (!56)
+- PdfDistributionPlot accepts a collection of dataframes as input. (!60)
+- Improved parameter filtering in the ParamParser module with configurable match modes and filter expressions. (!63, !64)
+
+### Fixed
+
+- Boundary scan now excludes non-relevant regions when applying the minimum sample-yield requirement. (!61)
+
+## [0.6.5] — 2022-11-03
+
+*Versions 0.6.5.1 … 0.6.5.9.*
+
+Workspace tooling — compiled-macro management, workspace rebuild/YAML modifier config, custom minimizers — plus plotting refinements and NLL-fit reproducibility fixes
+
+### Added
+
+- Commands to add and remove compiled C++ macros, including a force option and a --remove-files/--do-not-remove-files switch that controls whether the macro source files are deleted or only unregistered from the workspace extensions. (!44, !45, !49)
+- A custom minimizer class can be supplied to ExtendedModel and to the nuisance-parameter pulls, threaded through the shared analysis objects instead of being hard-wired to ExtendedMinimizer. (!45, !46)
+- --rebuild option for the Asimov-generation commands, which rewrites the entire workspace on save while carrying over its snapshots (snapshot preservation requires ROOT 6.26+). (!52)
+- --cachedir option to configure the cache directory (relative to the output directory) for the likelihood-scan and CLs limit-scan commands. (!40)
+- The workspace modifier can now be driven from a YAML configuration file in addition to the existing formats. (!40)
+- Likelihood/contour plots retain their contour objects after drawing, so the numeric contour values can be read back. (!36)
+- Toggle switches to hide the colorbar and legend in the 2D likelihood scan plot. (!42)
+- numpy2dataframe / array2dataframe helpers for building a pandas DataFrame from a dict of NumPy arrays, reused by the ROOT-to-DataFrame conversion path. (!35)
+
+### Changed
+
+- remove_negative_bins on histograms returns the negative bin indices directly instead of wrapping them in a tuple. (!34)
+- Fit mode can be given as a string in addition to the enum value. (!47)
+- Parameter fixing and floating now also applies to non-variable workspace objects (e.g. functions), not just RooRealVars. (!45)
+
+### Fixed
+
+- Negative-log-likelihood fit results are now reproducible run to run. (!50, !51)
+- Corrected a regression in regex-based name matching when selecting RooFit objects. (!37)
+- Labels containing LaTeX expressions are no longer split across lines. (!39)
+- Fixed the configuration system: default-value detection now handles the MISSING sentinel correctly, and the text shown when explaining a configuration was corrected. (!41, !43)
+- Corrected conversion of fixed-size vector-valued columns when reading ROOT data into arrays. (!35)
+- Workspace loading skips macros that fail to load instead of aborting the whole build. (!52)
+
+## [0.6.4] — 2022-10-18
+
+*Versions 0.6.4.1 … 0.6.4.2.*
+
+Analysis/ntuple module expansion and an enum refactor, with a CLs upper-limit plot legend overhaul
+
+### Added
+
+- Kinematic-region support in the analysis configuration, letting analyses split input datasets by kinematic region and map each channel to its region. (!31)
+- Memory-saving downcasting of converted ntuple data frames: float and integer columns are narrowed to smaller dtypes, controllable via a downcast option on the ntuple conversion tool and on root2dataframe. (!31)
+- Data-processing helpers for building ML inputs: negative-weight handling (leave unchanged, set to zero, or take absolute value), array shuffling, and class-label encoding. (!33)
+
+### Changed
+
+- Renamed the sample-configuration keys sample_name to samples and merge_sample to merge_samples, with samples now also accepting a list of input paths per sample type. (!31)
+- Rebuilt the CLs upper-limit (Brazil-band) plot legend on a named-handle system with a configurable entry order, replacing the previous brittle positional index logic. (!33)
+- (internal) Reworked GeneralEnum/DescriptiveEnum and their subclasses to construct members via __new__ so they carry proper enum values, and allowed parsing enums directly from integers. (!33)
+- (internal) Extended the config parser with optional-component declarations and an explicit unspecified sentinel, so config values that are legitimately None are no longer confused with missing values when validating and auto-filling defaults. (!33)
+
+### Removed
+
+- Dropped Python 3.6 support; the minimum supported version is now Python 3.7. (!33)
+
+### Fixed
+
+- Corrected merged-sample resolution in the ntuple processor so samples belonging to no merge group are detected properly; the auto-fill previously scanned merge-group names instead of their member sample lists. (!32)
+
+## [0.6.3] — 2022-05-13
+
+*Versions 0.6.3.0 … 0.6.3.9.*
+
+Limit/likelihood plotting refinements, a new ntuple-based analysis framework, and a CLs evaluation helper
+
+### Added
+
+- A new analysis subpackage providing an ntuple-based analysis framework, with ntuple conversion and processing tools, analysis-path management, and config templates, built on a new core module of configurable objects and centralized config handling. (!30)
+- An evaluate_cls routine for computing CLs values directly. (!11)
+- The 1D upper-limit plot can overlay reference curves such as a theory prediction with horizontal error bands via add_curve. (!25)
+- 1D upper-limit plots can display a third data column alongside the observed and expected limits. (!19)
+
+### Changed
+
+- Refinements across the limit and likelihood plots: an updated 3D limit plot, a configurable line width for 2D limit plots, and assorted improvements to the 1D/2D upper-limit and 2D likelihood plots. (!17, !18, !21, !24, !27)
+- Improved the distribution plots (plot_distributions). (!29)
+
+### Fixed
+
+- Fixed the XML workspace builder when the input dataset is supplied as a histogram (Data=HistoName mode), with a follow-up correction. (!22, !23)
+
+## [0.6.2] — 2022-02-13
+
+*Versions 0.6.2.0.1 … 0.6.2.9.0.*
+
+2D plotting support for score distributions and likelihood/limit plots, plus new annotation and axis-range controls
+
+### Added
+
+- 2D score distribution plot for visualizing classifier output across two variables. (!10)
+- 2D likelihood plot and 2D limit plot, with optional colormesh rendering for the 2D likelihood plot. (!12, !14)
+
+### Changed
+
+- Score distribution plot accepts an explicit x range, so it can be reused for variables other than the classifier score. (!9)
+- Likelihood scan plot accepts a configurable y-axis minimum. (!13)
+- Vertical-line annotations can rotate their text label to run along the line. (!7)
+
+## [0.6.1] — 2022-01-16
+
+*Versions 0.6.0.1 … 0.6.1.9.*
+
+Early plotting refinements, centered on the CLs upper-limit (Brazil band) plot
+
+### Changed
+
+- Refined the plotting utilities, most notably the CLs upper-limit (Brazil band) plot and configurable positioning of its sigma-band (±1σ/±2σ) text labels. (!3, !4, !5)
+
+## [Early development] — 2021
+
+*Versions 0.1.1 … 0.5.9.9.*
+
+Initial development: core RooFit/RooStats analysis classes, the quickstats CLI, plotting, workspace tooling, and asymptotic/toy limit methods
+
+### Added
+
+- The `quickstats` command-line interface exposing the package's core workflows — nuisance-parameter pulls and ranking (`run_pulls`), CLs limit setting, likelihood fits and scans, and workspace inspection (`inspect_ws`).
+- Core analysis classes built on RooFit/RooStats — `ExtendedModel` for loading workspaces with automatic workspace and model-config name detection, an analysis base class, and a `Likelihood` API for building NLLs, retrieving the best-fit POI, and running likelihood scans.
+- Asymptotic CLs limit calculation, including Asimov dataset generation, asymptotic limit evaluation, snapshot saving, and a predictive-fit option.
+- Toy-based limit studies with configurable test-statistic classes for computing limits from pseudo-experiments and merging hypothesis-test results.
+- Plotting suite — nuisance-parameter pulls and ranking plots, 1D and 2D upper-limit plots, and likelihood-scan plots, with sigma-band text annotations. (!2)
+- Workspace manipulation tools — nuisance-parameter renaming, nuisance-parameter harmonization across workspaces, constraint-term pairing, workspace combination, and human-readable workspace summaries.
+- `RooProcessor` for processing ROOT files (variable sums, summary reports) alongside a ROOT-file inspector supporting pattern matching across multiple files.
+- `RooTwoSidedCBShape` C++ macro providing a two-sided Crystal Ball shape.
+
+### Changed
+
+- Made the package compatible with ROOT 6.22.
+- Sped up NLL creation with a batch mode and a configurable integration bin-precision option.
+- (internal) Reworked the C++ macro loading scheme and upgraded the analysis class hierarchy.
+
+### Fixed
+
+- Improved consistency between Asimov-data generation and the asymptotic CLs calculation, and made detection of constrained nuisance parameters more robust.

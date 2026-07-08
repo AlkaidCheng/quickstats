@@ -1,0 +1,5 @@
+# sdist-only content: the test suite and the repo-checkout launcher used by
+# setup.sh; installs get the `quickstats` console script from [project.scripts].
+graft tests
+include bin/quickstats
+global-exclude __pycache__ *.py[cod]

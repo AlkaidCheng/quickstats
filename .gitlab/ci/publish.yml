@@ -1,0 +1,52 @@
+# Publish quickstats to PyPI when a version tag is pushed.
+#
+# Cutting a release is: bump quickstats/_version.py, then tag that commit with
+# the same version and push the tag, e.g.
+#     git tag 0.8.5.7 && git push origin 0.8.5.7
+# The job below fires on the tag, verifies the tag matches the packaged version,
+# builds the sdist + wheel, and uploads them with twine. No ROOT is needed, so it
+# runs on a slim Python image rather than the rootproject/root image.
+#
+# Authentication (one-time manual setup, see the MR description / README):
+#   * Generate a PyPI API token scoped to the `quickstats` project.
+#   * Add it as a MASKED + PROTECTED CI/CD variable named TWINE_PASSWORD
+#     (Settings > CI/CD > Variables).
+#   * Protect the release tags (Settings > Repository > Protected tags, e.g. the
+#     wildcard `*`) so only maintainers can create them and the protected
+#     variable is exposed to the tag pipeline. Protected tags are also what makes
+#     publishing deliberate — a random tag push cannot reach PyPI.
+#
+# PyPI Trusted Publishing (OIDC, tokenless) is intentionally NOT used: PyPI only
+# trusts GitHub and gitlab.com as OIDC issuers, not self-managed GitLab instances
+# such as gitlab.cern.ch, so a scoped API token is the correct mechanism here.
+
+publish_pypi:
+  stage: publish
+  image: python:3.12-slim
+  # Override the ROOT-image global before_script (dnf + `pip install .`); the
+  # build backend reads the version statically, so the package need not import.
+  before_script:
+    - python -m pip install --upgrade pip build twine
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^[0-9]+\.[0-9]+/'
+  # A named deployment environment (visible under Deployments > Environments) and
+  # a resource group that serialises publishes so two release tags can never
+  # upload concurrently.
+  environment:
+    name: pypi
+    url: https://pypi.org/project/quickstats/
+  resource_group: pypi
+  variables:
+    TWINE_USERNAME: __token__
+    # TWINE_PASSWORD is supplied by the protected + masked CI/CD variable.
+  script:
+    - PKG_VERSION=$(python -c "import runpy; print(runpy.run_path('quickstats/_version.py')['__version__'])")
+    - echo "tag=$CI_COMMIT_TAG package_version=$PKG_VERSION"
+    - if [ "$CI_COMMIT_TAG" != "$PKG_VERSION" ]; then echo "Tag $CI_COMMIT_TAG does not match packaged version $PKG_VERSION - aborting"; exit 1; fi
+    - python -m build
+    - twine check dist/*
+    - twine upload dist/*
+  artifacts:
+    paths:
+      - dist/*
+    expire_in: 30 days

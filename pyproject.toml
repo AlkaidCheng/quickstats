@@ -131,7 +131,6 @@ ignore = [
     "E501",  # 1524  line-too-long
     # pyflakes cleanup families.
     "F841",  #   85  unused-variable
-    "F811",  #    9  redefined-while-unused
     # pyupgrade union modernization deferred to a focused follow-up: UP007/UP045
     # (Optional[X]/Union[...] -> X | None / X | Y). The remaining cases are
     # runtime-evaluated ConfigComponent annotations ruff will not auto-convert;

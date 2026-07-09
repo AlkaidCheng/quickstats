@@ -1,4 +1,4 @@
-from typing import Optional, Union, Dict, List
+from typing import Optional, Union
 
 import numpy as np
 import matplotlib.patches as patches
@@ -71,13 +71,13 @@ class UpperLimit3DPlot(AbstractPlot):
 
     def __init__(self, data, data_sec=None,
                  num_grid_points=None,
-                 color_pallete:Optional[Dict]=None,
-                 color_pallete_sec:Optional[Dict]=None,
-                 labels:Optional[Dict]=None,
-                 labels_sec:Optional[Dict]=None,
-                 styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Union[Dict, str]]='default',
-                 config:Optional[Dict]=None):
+                 color_pallete:Optional[dict]=None,
+                 color_pallete_sec:Optional[dict]=None,
+                 labels:Optional[dict]=None,
+                 labels_sec:Optional[dict]=None,
+                 styles:Optional[Union[dict, str]]=None,
+                 analysis_label_options:Optional[Union[dict, str]]='default',
+                 config:Optional[dict]=None):
         super().__init__(color_pallete=color_pallete,
                          color_pallete_sec=color_pallete_sec,
                          styles=styles,
@@ -97,7 +97,7 @@ class UpperLimit3DPlot(AbstractPlot):
         return ['observed', 'expected', '1sigma', '2sigma', 'curve', 'highlight']
 
     def add_highlight(self, x:float, y:float, label:str="SM prediction",
-                      styles:Optional[Dict]=None):
+                      styles:Optional[dict]=None):
         highlight_data = {
             'x'     : x,
             'y'     : y,
@@ -179,8 +179,8 @@ class UpperLimit3DPlot(AbstractPlot):
 
     def draw_single_data(self, ax, df, x='klambda', y='k2v', scale_factor=None,
                          theory_grid=None,
-                         color_pallete:Optional[Dict]=None,
-                         labels:Optional[Dict]=None,
+                         color_pallete:Optional[dict]=None,
+                         labels:Optional[dict]=None,
                          draw_observed:bool=False,
                          observed_marker:Optional[str]='o',
                          alpha:float=1.,

@@ -1,4 +1,4 @@
-from typing import Dict, Any, Optional, List, Union, TYPE_CHECKING, Tuple
+from typing import Any, Optional, Union, TYPE_CHECKING
 import os
 
 import numpy as np
@@ -9,7 +9,6 @@ from quickstats.utils.common_utils import (
     remove_list_duplicates,
     format_delimiter_enclosed_text
 )
-from quickstats.utils.string_utils import split_str
 
 from quickstats.workspace.schema import (
     DATA_SOURCE_COUNTING,
@@ -71,10 +70,10 @@ class WSBuilder(WSBase):
 
     def __init__(
         self,
-        config: Optional[Union[Dict[str, Any], Workspace]] = None,
+        config: Optional[Union[dict[str, Any], Workspace]] = None,
         basedir: Optional[str] = None,
         unlimited_stack: bool = True,
-        minimizer_config: Optional[Dict[str, Any]] = None,
+        minimizer_config: Optional[dict[str, Any]] = None,
         verbosity: Optional[Union[int, str]] = "INFO"
     ):
         super().__init__(
@@ -94,7 +93,7 @@ class WSBuilder(WSBase):
         config = reader.read_xml_file(filename, basedir=self.basedir)
         self.read_config(config)
 
-    def read_config(self, config: Optional[Union[Dict[str, Any], Workspace]] = None) -> None:
+    def read_config(self, config: Optional[Union[dict[str, Any], Workspace]] = None) -> None:
         """
         Validates and loads a configuration into the Workspace Pydantic model.
         Accepts either a dictionary or an existing Workspace object.
@@ -487,7 +486,7 @@ class WSBuilder(WSBase):
         model: ExternalModel,
         ws: "ROOT.RooWorkspace",
         ws_ext: "ROOT.RooWorkspace",
-        ctx: Dict[str, Any]
+        ctx: dict[str, Any]
     ) -> None:
         """Helper to process individual external model actions."""
 
@@ -535,7 +534,7 @@ class WSBuilder(WSBase):
         self,
         ws: "ROOT.RooWorkspace",
         ws_ext: "ROOT.RooWorkspace",
-        ctx: Dict[str, Any]
+        ctx: dict[str, Any]
     ) -> SystArgSets:
         """Helper to import and rename constraints from external workspace."""
         ROOT = cached_import('ROOT')
@@ -818,7 +817,7 @@ class WSBuilder(WSBase):
         category: Category,
         ws: "ROOT.RooWorkspace",
         nuis_set: "ROOT.RooArgSet"
-    ) -> List[str]:
+    ) -> list[str]:
         """
         Collects names of all variables that should not be renamed (correlated across categories).
         """
@@ -901,7 +900,7 @@ class WSBuilder(WSBase):
         data: BaseData,
         ws: "ROOT.RooWorkspace",
         expected_type: type
-    ) -> Tuple["ROOT.RooRealVar", Optional[List[float]]]:
+    ) -> tuple["ROOT.RooRealVar", Optional[list[float]]]:
         """
         Common preamble for dataset builders: type check, retrieving observable, and blind logic.
         """
@@ -1107,7 +1106,7 @@ class WSBuilder(WSBase):
     def _build_workspace_data(
         self,
         workspace: Workspace,
-        ws_map: Dict[str, "ROOT.RooWorkspace"],
+        ws_map: dict[str, "ROOT.RooWorkspace"],
         cat_store: "ROOT.RooCategory",
         data_type: str = 'dataset'
     ) -> "ROOT.RooAbsData":

@@ -1,4 +1,4 @@
-from typing import Optional, Union, List, Dict
+from typing import Optional, Union
 
 import numpy as np
 
@@ -26,7 +26,7 @@ def shuffle_arrays(*arrays, random_state:Optional[int]=None):
     from sklearn.utils import shuffle
     return shuffle(*arrays, random_state=random_state)
 
-def get_class_label_encodings(class_labels:Union[List, np.ndarray]):
+def get_class_label_encodings(class_labels:Union[list, np.ndarray]):
     from sklearn import preprocessing
     encodings = {}
     labelencoder = preprocessing.LabelEncoder()

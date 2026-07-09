@@ -1,11 +1,9 @@
-from typing import Optional, List
-import fnmatch
+from typing import Optional
 
 from .rooproc_output_action import RooProcOutputAction
 from .auxiliary import register_action
-from .formatter import ListFormatter
 
-from quickstats.utils.common_utils import is_valid_file, filter_by_wildcards
+from quickstats.utils.common_utils import is_valid_file
 
 @register_action
 class RooProcSave(RooProcOutputAction):
@@ -13,8 +11,8 @@ class RooProcSave(RooProcOutputAction):
     NAME = "SAVE"
 
     def __init__(self, treename:str, filename:str,
-                 columns:Optional[List[str]]=None,
-                 exclude:Optional[List[str]]=None):
+                 columns:Optional[list[str]]=None,
+                 exclude:Optional[list[str]]=None):
         super().__init__(treename=treename,
                          filename=filename,
                          columns=columns,

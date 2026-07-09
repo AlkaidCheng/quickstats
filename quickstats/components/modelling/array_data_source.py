@@ -1,10 +1,9 @@
-from typing import Optional, Union, Dict
+from typing import Optional, Union
 
 import numpy as np
 
 from quickstats import cached_import
-from quickstats.core.typing import ArrayLike
-from quickstats.concepts import Binning, RealVariable
+from quickstats.concepts import RealVariable
 from .data_source import DataSource
 
 class ArrayDataSource(DataSource):
@@ -71,7 +70,7 @@ class ArrayDataSource(DataSource):
                                         name=name, title=title)
         return dataset
 
-    def as_arrays(self) -> Dict[str, np.ndarray]:
+    def as_arrays(self) -> dict[str, np.ndarray]:
         arrays = {
             self.observable_name: self.data,
             self.weight_name: self.weights

@@ -1,6 +1,6 @@
 from __future__ import annotations
 import os
-from typing import List, Optional, Union, Literal, TYPE_CHECKING
+from typing import Optional, Union, Literal
 
 from pydantic import Field, ValidationInfo, field_validator
 
@@ -59,7 +59,7 @@ class Workspace(BaseElement):
         description=DESCRIPTIONS['categories'],
         frozen=True
     )
-    pois: List[str] = Field(
+    pois: list[str] = Field(
         default_factory=list, alias='POIs',
         description=DESCRIPTIONS['pois']
     )
@@ -145,7 +145,7 @@ class Workspace(BaseElement):
 
     @field_validator('categories', mode='before')
     @classmethod
-    def validate_field_imports(cls, v: List[Union[Category, str]], info: ValidationInfo) -> List[Category]:
+    def validate_field_imports(cls, v: list[Union[Category, str]], info: ValidationInfo) -> list[Category]:
         return resolve_field_import(v, info)
 
     @field_validator('syst_convention', mode='after')
@@ -202,7 +202,7 @@ class Workspace(BaseElement):
         category.reset_settings()
 
     @property
-    def asimov_names(self) -> List[str]:
+    def asimov_names(self) -> list[str]:
         result = []
         for asimov_action in self.asimov_actions:
             if GEN_ASIMOV_ACTION in asimov_action.action:
@@ -210,7 +210,7 @@ class Workspace(BaseElement):
         return result
 
     @property
-    def category_names(self) -> List[str]:
+    def category_names(self) -> list[str]:
         return [category.name for category in self.categories]
 
     @property
@@ -269,7 +269,7 @@ class Workspace(BaseElement):
                 return category
         raise ValueError(f'No category named "{name}".')
 
-    def get_correlated_terms(self, category_name: str) -> List[str]:
+    def get_correlated_terms(self, category_name: str) -> list[str]:
         category = self.get_category(category_name)
         result = []
         result.extend(category.correlate)

@@ -1,8 +1,8 @@
-from typing import Any, List, Optional, Union
+from typing import Any, Optional, Union
 
-from pydantic import Field, BaseModel, ConfigDict, model_validator
+from pydantic import Field, BaseModel, ConfigDict
 
-from quickstats import Logger, check_type, FlexibleDumper, get_type_hint_str
+from quickstats import Logger, FlexibleDumper, get_type_hint_str
 from quickstats.utils.string_utils import format_aligned_dict
 from .alias_generators import to_pascal
 

@@ -2,19 +2,19 @@
 # Author: Alkaid Cheng
 # Email: chi.lung.cheng@cern.ch
 ##################################################################################################
-from typing import List, Optional, Union, Dict, Sequence
+from typing import Optional, Union
+from collections.abc import Sequence
 
 import numpy as np
 
 import quickstats
 from quickstats import AbstractObject, cached_import
 from quickstats.interface.root import TH1, TFile
-from quickstats.utils.root_utils import list_root_files
 from quickstats.utils.string_utils import remove_whitespace
 
 class ExtendedRFile(AbstractObject):
 
-    def __init__(self, source:Union[str, Dict[str, np.ndarray], "pandas.DataFrame"],
+    def __init__(self, source:Union[str, dict[str, np.ndarray], "pandas.DataFrame"],
                  tree_name:Optional[str]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
@@ -40,7 +40,7 @@ class ExtendedRFile(AbstractObject):
     def canvas(self):
         return self._canvas
 
-    def initialize(self, source:Union[str, Dict[str, np.ndarray]], tree_name:Optional[str]=None):
+    def initialize(self, source:Union[str, dict[str, np.ndarray]], tree_name:Optional[str]=None):
         ROOT = cached_import("ROOT")
 
         self._rdf_map = {}
@@ -163,7 +163,7 @@ class ExtendedRFile(AbstractObject):
     def clear_cache(self):
         self._cache = []
 
-    def save_components(self, filename:str, mode:str="RECREATE", components:Optional[List]=None):
+    def save_components(self, filename:str, mode:str="RECREATE", components:Optional[list]=None):
         ROOT = cached_import("ROOT")
         if components is None:
             components = self.components

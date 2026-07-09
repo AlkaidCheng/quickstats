@@ -1,5 +1,4 @@
-from typing import Dict, Any, Optional, List, Union, TYPE_CHECKING
-import os
+from typing import Any, Optional, Union, TYPE_CHECKING
 
 import quickstats
 from quickstats import AbstractObject, cached_import
@@ -22,7 +21,7 @@ class WSBase(AbstractObject):
         verbosity: Optional[Union[int, str]] = "INFO"
     ):
         super().__init__(verbosity=verbosity)
-        self.custom_classes: Dict[str, Any] = {}
+        self.custom_classes: dict[str, Any] = {}
 
         if unlimited_stack:
             set_unlimited_stacksize()
@@ -192,9 +191,9 @@ class WSBase(AbstractObject):
     def import_expressions(
         self,
         ws: "ROOT.RooWorkspace",
-        object_expr_list: List[str],
+        object_expr_list: list[str],
         check_defined: bool = False
-    ) -> List[str]:
+    ) -> list[str]:
         """
         Batch processes a list of factory expressions.
 

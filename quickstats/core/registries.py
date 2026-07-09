@@ -1,4 +1,5 @@
-from typing import Dict, Type, Any, Optional, Callable, Set, List, TypeVar
+from typing import Any, Optional, TypeVar
+from collections.abc import Callable
 from abc import ABCMeta
 from collections import defaultdict
 
@@ -23,17 +24,17 @@ class Registry:
     Class registry that maintains registered classes and handles validation.
     """
     def __init__(self):
-        self._entries: Dict[str, Type] = {}
-        self._aliases: Dict[str, Set[str]] = defaultdict(set)
-        self._validators: List[Callable[[Type], bool]] = []
+        self._entries: dict[str, type] = {}
+        self._aliases: dict[str, set[str]] = defaultdict(set)
+        self._validators: list[Callable[[type], bool]] = []
 
-    def _validate_class(self, cls: Type) -> None:
+    def _validate_class(self, cls: type) -> None:
         """Run all registered validators against a class."""
         for validator in self._validators:
             if not validator(cls):
                 raise ValidationError(f"Class {cls.__name__} failed validation")
 
-    def register(self, cls: Type[T], key: Optional[str] = None, aliases: Optional[list[str]] = None) -> None:
+    def register(self, cls: type[T], key: Optional[str] = None, aliases: Optional[list[str]] = None) -> None:
         """Register a class with optional custom key and aliases."""
         reg_key = key or cls.__name__
 
@@ -51,7 +52,7 @@ class Registry:
         self._validate_class(cls)
         self._entries[reg_key] = cls
 
-    def get(self, name: str, default: Any = None) -> Optional[Type[T]]:
+    def get(self, name: str, default: Any = None) -> Optional[type[T]]:
         """Retrieve a class by name or alias."""
         if name in self._entries:
             return self._entries[name]
@@ -74,7 +75,7 @@ class Registry:
                     return
             raise RegistryError(f"Key or alias '{key}' not found in registry")
 
-    def pop(self, key: str) -> Optional[Type[T]]:
+    def pop(self, key: str) -> Optional[type[T]]:
         """Remove and return a registered class by its key or alias."""
         if key in self._entries:
             cls = self._entries.pop(key)
@@ -88,11 +89,11 @@ class Registry:
 
         return None
 
-    def add_validator(self, validator: Callable[[Type], bool]) -> None:
+    def add_validator(self, validator: Callable[[type], bool]) -> None:
         """Add a validation function for registrations."""
         self._validators.append(validator)
 
-    def all_entries(self, include_aliases: bool = False) -> Dict[str, Type[T]]:
+    def all_entries(self, include_aliases: bool = False) -> dict[str, type[T]]:
         """Get all registered entries, optionally including aliases."""
         entries = dict(self._entries)
         if include_aliases:
@@ -109,7 +110,7 @@ class Registry:
 
 
 # Global registry storage
-_registries: Dict[str, Registry] = {}
+_registries: dict[str, Registry] = {}
 
 def get_registry(name: str) -> Registry:
     """Get or create a registry with the given name."""
@@ -117,7 +118,7 @@ def get_registry(name: str) -> Registry:
         _registries[name] = Registry()
     return _registries[name]
 
-def create_registry_metaclass(registry: Registry) -> Type[ABCMeta]:
+def create_registry_metaclass(registry: Registry) -> type[ABCMeta]:
     """
     Factory function to create a metaclass for a dedicated registry.
 
@@ -135,7 +136,7 @@ def create_registry_metaclass(registry: Registry) -> Type[ABCMeta]:
     class DedicatedRegistryMeta(ABCMeta):
         _registry = registry
 
-        def __new__(mcs, name: str, bases: tuple, namespace: dict) -> Type:
+        def __new__(mcs, name: str, bases: tuple, namespace: dict) -> type:
             cls = super().__new__(mcs, name, bases, namespace)
 
             if not getattr(cls, "__abstractmethods__", False):

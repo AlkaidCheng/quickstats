@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import Any, Optional, Callable, List, Dict, Container, Union, Tuple
+from typing import Any, Optional, Union
+from collections.abc import Callable, Container
 from numbers import Real
-import math
 import re
 
 import numpy as np
@@ -45,9 +45,9 @@ class Variable(Argument):
         value: Any = None,
         unit: Optional[str] = None,
         domain: Optional[Union[Callable[[Any], bool], Container]] = None,
-        constraints: Optional[List[Callable[[Any], bool]]] = None,
+        constraints: Optional[list[Callable[[Any], bool]]] = None,
         description: Optional[str] = None,
-        tags: Optional[List[str]] = None,
+        tags: Optional[list[str]] = None,
         verbosity: Optional[str] = None,
         **kwargs
     ):
@@ -104,7 +104,7 @@ class Variable(Argument):
             raise ValueError('`value` does not satisfy one or more of the constraints of the variable')
         return value
 
-    def _repr_dict_(self) -> Dict[str, Optional[str]]:
+    def _repr_dict_(self) -> dict[str, Optional[str]]:
         repr_items = super()._repr_dict_()
         repr_items.update({
             "value": self.value,
@@ -139,11 +139,11 @@ class RealVariable(Variable, ROOTObjectMixin):
         value: Optional[Real] = None,
         errors: Optional[ArrayLike] = None,
         range: Optional[Union[Range, ArrayLike]] = None,
-        named_ranges: Optional[Union[NamedRanges, Dict[str, Any]]] = None,
+        named_ranges: Optional[Union[NamedRanges, dict[str, Any]]] = None,
         unit: Optional[str] = None,
         nbins: Optional[int] = None,
         description: Optional[str] = None,
-        tags: Optional[List[str]] = None,
+        tags: Optional[list[str]] = None,
         verbosity: Optional[str] = None,
         **kwargs
     ):
@@ -163,7 +163,7 @@ class RealVariable(Variable, ROOTObjectMixin):
         self.errors = errors
         self.nbins = nbins
         self.named_ranges = named_ranges
-        self._snapshots: Dict[str, Dict[str, Any]] = {}
+        self._snapshots: dict[str, dict[str, Any]] = {}
 
     @classmethod
     def from_expression(cls, expression: str) -> RealVariable:
@@ -315,7 +315,7 @@ class RealVariable(Variable, ROOTObjectMixin):
             return self.range.max
         return 0.0
 
-    def _repr_dict_(self) -> Dict[str, Optional[str]]:
+    def _repr_dict_(self) -> dict[str, Optional[str]]:
         """
         Returns a dictionary of attributes to be shown in the `repr`.
 
@@ -358,7 +358,7 @@ class RealVariable(Variable, ROOTObjectMixin):
         return self._is_constant
 
     @property
-    def errors(self) -> Optional[Tuple[float, float]]:
+    def errors(self) -> Optional[tuple[float, float]]:
         """The lower and upper errors of the variable."""
         if self._errors is None:
             return None
@@ -429,7 +429,7 @@ class RealVariable(Variable, ROOTObjectMixin):
         self._domain = domain
 
     @property
-    def data(self) -> Dict[str, Any]:
+    def data(self) -> dict[str, Any]:
         return {
             'value': self.value,
             'range': (self.range.min, self.range.max),
@@ -614,14 +614,14 @@ class RealVariableSet(ArgumentSet):
         components: Optional[Union[
             str.
             RealVariable,
-            List[Union[RealVariable, str]],
-            Tuple[Union[RealVariable, str], ...],
+            list[Union[RealVariable, str]],
+            tuple[Union[RealVariable, str], ...],
             ArgumentSet,
-            Dict[str, Union[float, ArrayLike]]
+            dict[str, Union[float, ArrayLike]]
         ]] = None,
         name: Optional[str] = None,
         description: Optional[str] = None,
-        tags: Optional[List[str]] = None,
+        tags: Optional[list[str]] = None,
         verbosity: Optional[str] = None,
         **kwargs
     ):
@@ -681,7 +681,7 @@ class RealVariableSet(ArgumentSet):
 
     def _clone(
         self,
-        components: Optional[Union[List[Argument], Tuple[Argument, ...], ArgumentSet]] = None,
+        components: Optional[Union[list[Argument], tuple[Argument, ...], ArgumentSet]] = None,
         name: Optional[str] = None
     ):
         return type(self)(
@@ -733,11 +733,11 @@ class RealVariableSet(ArgumentSet):
         raise TypeError('Invalid `data` format for a RealVariable')
 
     @property
-    def errors(self) -> Dict[str, Optional[Tuple[float, float]]]:
+    def errors(self) -> dict[str, Optional[tuple[float, float]]]:
         return {name: component.errors for name, component in self._components.items()}
 
     @property
-    def data(self) -> Dict[str, Optional[Tuple[float, float]]]:
+    def data(self) -> dict[str, Optional[tuple[float, float]]]:
         return {name: component.data for name, component in self._components.items()}
 
     def set_constant(self, value: bool = True) -> None:
@@ -748,10 +748,10 @@ class RealVariableSet(ArgumentSet):
         self,
         value: Union[
             RealVariable,
-            List[Union[RealVariable, str]],
-            Tuple[Union[RealVariable, str], ...],
+            list[Union[RealVariable, str]],
+            tuple[Union[RealVariable, str], ...],
             ArgumentSet,
-            Dict[str, Union[float, ArrayLike]],
+            dict[str, Union[float, ArrayLike]],
             str
         ]
     ) -> None:
@@ -790,8 +790,8 @@ class RealVariableSet(ArgumentSet):
 
     def select(
         self,
-        names: Optional[List[str]] = None,
-        tags: Optional[List[str]] = None,
+        names: Optional[list[str]] = None,
+        tags: Optional[list[str]] = None,
         new_name: Optional[str] = None,
         to_list: bool = False
     ) -> RealVariableSet:

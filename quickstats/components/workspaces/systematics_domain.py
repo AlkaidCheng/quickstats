@@ -1,10 +1,9 @@
-from typing import Optional, Union, List, Dict
+from typing import Optional
 
 import ROOT
 
 from quickstats.interface.cppyy.vectorize import list_to_vec
 
-from .systematic import Systematic
 from .settings import RESPONSE_PREFIX, GLOBALOBS_PREFIX, CONSTRTERM_PREFIX
 
 # basic data structure for systematic domain

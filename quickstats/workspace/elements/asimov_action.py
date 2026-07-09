@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import Optional, Literal, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
 
 from pydantic import Field
 
@@ -7,7 +7,7 @@ from quickstats.core.datatypes import Owned
 from .base_element import BaseElement
 
 if TYPE_CHECKING:
-    from .workspace import Workspace
+    pass
 
 DESCRIPTIONS = {
     'name': 'Name for the Asimov dataset if it is to be created (otherwise it does not affect anything in the workspace and is only used for bookkeeping).',

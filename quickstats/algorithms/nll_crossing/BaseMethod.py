@@ -1,4 +1,4 @@
-from typing import Optional, Union, List, Dict
+from typing import Optional, Union
 
 import numpy as np
 
@@ -30,41 +30,41 @@ class RootFindingAlgorithm(AbstractObject):
         self.precision = precision
         self.expansion_rate = expansion_rate
 
-    def update(self, kwargs:Dict):
+    def update(self, kwargs:dict):
         raise NotImplementedError
 
-    def exit_criteria(self, kwargs:Dict):
+    def exit_criteria(self, kwargs:dict):
         mu_guess, mu_err = kwargs['mu_guess'], kwargs['mu_err']
         criteria =  mu_err <= np.max(self.rel_accuracy * mu_guess, self.abs_accuracy)
         return criteria
 
-    def convergence_criteria(self, kwargs:Dict):
+    def convergence_criteria(self, kwargs:dict):
         dnll_ref, eps = kwargs['dnll_ref'], kwargs['eps']
         criteria = np.abs(dnll_ref) < self.precision * eps
         return criteria
 
-    def on_loop_begin(self, kwargs:Dict):
+    def on_loop_begin(self, kwargs:dict):
         vmin, vmax = kwargs['vmin'], kwargs['vmax']
         kwargs.update({
             'mu_guess' : 0.5 * (vmin + vmax),
             'mu_err'   : 0.5 * (vmax - vmin)
         })
 
-    def on_loop_end(self, kwargs:Dict):
+    def on_loop_end(self, kwargs:dict):
         pass
 
-    def on_step_begin(self, kwargs:Dict):
+    def on_step_begin(self, kwargs:dict):
         mu_guess = kwargs['mu_guess']
         self.expand_range(mu_guess)
 
-    def on_step_end(self, kwargs:Dict):
+    def on_step_end(self, kwargs:dict):
         pass
 
     def expand_range(self, mu:float):
         if (mu >= self.poi.getMax()):
             self.poi.setMax(mu * (1 + self.expansion_rate))
 
-    def run_step(self, kwargs:Dict):
+    def run_step(self, kwargs:dict):
         mu_guess = kwargs['mu_guess']
         self.poi.setVal(mu_guess)
         status = self.minimizer.minimize()
@@ -116,7 +116,7 @@ class RootFindingAlgorithm(AbstractObject):
             self.on_loop_end(kwargs)
         return kwargs
 
-    def print_iteration_summary(self, attributes:List, kwargs:Dict):
+    def print_iteration_summary(self, attributes:list, kwargs:dict):
         pass
         #self.stdout.info(f'Iteration {i}: \n'
         #                 f'\t{self.poi.GetName()} = {mu_guess}\n'

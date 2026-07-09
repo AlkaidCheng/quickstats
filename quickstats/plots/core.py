@@ -1,8 +1,5 @@
-from typing import List, Dict, Optional, Union
 
-import numpy as np
 
-from matplotlib.colors import ListedColormap, LinearSegmentedColormap
 
 import quickstats
 from quickstats import DescriptiveEnum

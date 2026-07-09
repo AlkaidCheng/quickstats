@@ -1,4 +1,4 @@
-from typing import List, Dict, Union, Optional, Any
+from typing import Union, Optional, Any
 import os
 from itertools import chain
 
@@ -20,7 +20,7 @@ class DataTransformer(ConfigurableObject):
                         ["sample_transformation",
                          "dataset_transformation"])
 
-    def __init__(self, sample_weight_scales:Optional[Dict]=None,
+    def __init__(self, sample_weight_scales:Optional[dict]=None,
                  **kwargs):
         super().__init__(**kwargs)
         self.set_sample_weight_scales(sample_weight_scales)
@@ -70,7 +70,7 @@ class DataTransformer(ConfigurableObject):
             x, y, weight = shuffle_arrays(x, y, weight, random_state=random_state)
         return x, y, weight
 
-    def transform_and_merge(self, sample_data:Dict, **kwargs):
+    def transform_and_merge(self, sample_data:dict, **kwargs):
         transformed_data = {}
         for sample, data in sample_data.items():
             x, y, weight = self.transform_sample_data(**data, sample=sample, **kwargs)
@@ -87,7 +87,7 @@ class DataTransformer(ConfigurableObject):
         x, y, weight = self.transform_dataset_data(x, y, weight, **kwargs)
         return x, y, weight
 
-    def set_sample_weight_scales(self, sample_weight_scales:Optional[Dict]=None):
+    def set_sample_weight_scales(self, sample_weight_scales:Optional[dict]=None):
         if sample_weight_scales is None:
             self.sample_weight_scales = {}
         else:
@@ -95,18 +95,18 @@ class DataTransformer(ConfigurableObject):
 
 class SplitAlgoBase(ConfigurableObject):
 
-    def __init__(self, source:Dict, **kwargs):
+    def __init__(self, source:dict, **kwargs):
         super().__init__(**kwargs)
         self.config.load(source)
 
-    def get_analysis_dataset_names(self) -> List[str]:
+    def get_analysis_dataset_names(self) -> list[str]:
         # use the full dataset by default
         return None
 
     def get_extra_variables(self):
         return []
 
-    def train_val_test_split(self, analysis_datasets:Dict,
+    def train_val_test_split(self, analysis_datasets:dict,
                              data_transformer:DataTransformer,
                              **kwargs):
         raise NotImplementedError
@@ -114,7 +114,7 @@ class SplitAlgoBase(ConfigurableObject):
     def set_random_state(self, random_state:Optional[int]=-1):
         self.config["random_state"] = random_state
 
-    def combine_analysis_datasets(self, analysis_datasets:List[Dict]):
+    def combine_analysis_datasets(self, analysis_datasets:list[dict]):
         combined_dataset = {}
         for dataset in analysis_datasets:
             for sample in dataset:
@@ -132,8 +132,8 @@ class SplitAlgoBase(ConfigurableObject):
         return combined_dataset
 
     def get_dataset_split(self, data_transformer:DataTransformer,
-                         dataset_type:str, sample_data:Dict,
-                         sample_index:Optional[Dict]=None):
+                         dataset_type:str, sample_data:dict,
+                         sample_index:Optional[dict]=None):
         x, y, weight = data_transformer.transform_and_merge(sample_data)
         extra_variables = self.get_extra_variables()
         if len(extra_variables) > 0:
@@ -149,7 +149,7 @@ class SplitAlgoBase(ConfigurableObject):
 
 class KFoldSplitConfig(ConfigScheme):
 
-    datasets : ConfigComponent(Optional[List[str]], default=None,
+    datasets : ConfigComponent(Optional[list[str]], default=None,
                                description="dataset(s) that should be used in kfold splitting; if none, the "
                                            "full dataset will be used")
 
@@ -174,7 +174,7 @@ class KFoldSplitAlgo(SplitAlgoBase):
 
     config : ConfigUnit(KFoldSplitConfig)
 
-    def get_analysis_dataset_names(self) -> List[str]:
+    def get_analysis_dataset_names(self) -> list[str]:
         dataset_config = self.config.get("datasets", None)
         if dataset_config is not None:
             dataset_names = list(dataset_config)
@@ -188,7 +188,7 @@ class KFoldSplitAlgo(SplitAlgoBase):
             return [index_variable]
         return []
 
-    def train_val_test_split(self, analysis_datasets:Dict,
+    def train_val_test_split(self, analysis_datasets:dict,
                              data_transformer:DataTransformer,
                              **kwargs):
 
@@ -243,14 +243,14 @@ class KFoldSplitAlgo(SplitAlgoBase):
 
 class CustomSplitDatasetConfig(ConfigScheme):
 
-    train : ConfigComponent(List[str], required=True,
+    train : ConfigComponent(list[str], required=True,
                             description="dataset(s) that should be used as the train dataset")
 
-    validation : ConfigComponent(Optional[List[str]], default=None,
+    validation : ConfigComponent(Optional[list[str]], default=None,
                                  description="dataset(s) that should be used as the validation dataset; "
                                              "if none, no validation dataset will be loaded")
 
-    test : ConfigComponent(Optional[List[str]], default=None,
+    test : ConfigComponent(Optional[list[str]], default=None,
                            description="dataset(s) that should be used as the test dataset; "
                                        "if none, no test dataset will be loaded")
 
@@ -272,12 +272,12 @@ class CustomSplitAlgo(SplitAlgoBase):
             dataset_map["test"] = list(datasets_config["test"])
         return dataset_map
 
-    def get_analysis_dataset_names(self) -> List[str]:
+    def get_analysis_dataset_names(self) -> list[str]:
         dataset_map = self.get_train_val_test_map()
         dataset_names = list(chain.from_iterable(dataset_map.values()))
         return dataset_names
 
-    def train_val_test_split(self, analysis_datasets:Dict, data_transformer:DataTransformer):
+    def train_val_test_split(self, analysis_datasets:dict, data_transformer:DataTransformer):
         dataset_map = self.get_train_val_test_map()
         self.stdout.info("Data will be split using custom analysis datasets.")
         self.stdout.info(f'        Train dataset: {dataset_map["train"]}', bare=True)
@@ -292,18 +292,18 @@ class CustomSplitAlgo(SplitAlgoBase):
 
 class IndexSplitSubConfig(ConfigScheme):
 
-    train : ConfigComponent(Dict, required=True, default_factory=dict,
+    train : ConfigComponent(dict, required=True, default_factory=dict,
                             description="a dictionary containing that maps the sample to the corresponding "
                                         "selection indices for the train dataset in the form "
                                         "{<sample_name>: <array of index values>}")
 
-    validation : ConfigComponent(Optional[Dict], default=None,
+    validation : ConfigComponent(Optional[dict], default=None,
                                  description="a dictionary containing that maps the sample to the corresponding "
                                              "selection indices for the validation dataset in the form "
                                              "{<sample_name>: <array of index values>}; if none, no validation "
                                              "dataset will be loaded")
 
-    test : ConfigComponent(Optional[Dict], default=None,
+    test : ConfigComponent(Optional[dict], default=None,
                            description="a dictionary containing that maps the sample to the corresponding "
                                        "selection indices for the test dataset in the form "
                                        "{<sample_name>: <array of index values>}; if none, no test "
@@ -333,7 +333,7 @@ class IndexSplitAlgo(SplitAlgoBase):
             split_indices["test"] = self.config["indices"]["test"]
         return split_indices
 
-    def train_val_test_split(self, analysis_datasets:Dict, data_transformer:DataTransformer):
+    def train_val_test_split(self, analysis_datasets:dict, data_transformer:DataTransformer):
 
         index_variable = self.config["index_variable"]
         self.stdout.info("Data will be split using custom event indices.")
@@ -386,7 +386,7 @@ class IndexSplitAlgo(SplitAlgoBase):
 
 class ManualSplitConfig(ConfigScheme):
 
-    datasets : ConfigComponent(Optional[List[str]], default=None,
+    datasets : ConfigComponent(Optional[list[str]], default=None,
                                description="dataset(s) that should be used in the manual splitting; if none, the "
                                            "full dataset will be used")
 
@@ -394,14 +394,14 @@ class ManualSplitConfig(ConfigScheme):
                                  description="A callable with signature (x, y, weight, **kwargs) -> "
                                              "{<dataset_name>: (x, y, weight)}")
 
-    extra_variables : ConfigComponent(List[str], default_factory=list,
+    extra_variables : ConfigComponent(list[str], default_factory=list,
                                       description="extra variables needed for the manual split method")
 
 class ManualSplitAlgo(SplitAlgoBase):
 
     config = ConfigUnit(ManualSplitConfig)
 
-    def get_analysis_dataset_names(self) -> List[str]:
+    def get_analysis_dataset_names(self) -> list[str]:
         dataset_config = self.config.get("datasets", None)
         if dataset_config is not None:
             dataset_names = list(dataset_config)
@@ -412,7 +412,7 @@ class ManualSplitAlgo(SplitAlgoBase):
     def get_extra_variables(self):
         return self.config.get("extra_variables", [])
 
-    def train_val_test_split(self, analysis_datasets:Dict, data_transformer:DataTransformer):
+    def train_val_test_split(self, analysis_datasets:dict, data_transformer:DataTransformer):
 
         self.stdout.info("Data will be split using a user-defined function.")
 
@@ -465,7 +465,7 @@ class DataLoader(AnalysisBase):
         }
     }
 
-    def __init__(self, analysis_config:Union[Dict, str],
+    def __init__(self, analysis_config:Union[dict, str],
                  array_dir:Optional[str]=None,
                  verbosity:Optional[Union[int, str]]="INFO",
                  **kwargs):
@@ -482,7 +482,7 @@ class DataLoader(AnalysisBase):
         sample_weight_scales = self.config.get("rescale_weights", {}).get("data_loading", None)
         self.set_weight_scales(sample_scales=sample_weight_scales)
 
-    def set_weight_scales(self, sample_scales:Optional[Dict]=None,
+    def set_weight_scales(self, sample_scales:Optional[dict]=None,
                           lumi_scale:Optional[float]=None):
         if (sample_scales is not None):
             self.sample_weight_scales = combine_dict(sample_scales)
@@ -514,9 +514,9 @@ class DataLoader(AnalysisBase):
         self.data_transformer.set_random_state(random_state)
         self.split_algo.set_random_state(random_state)
 
-    def _format_selection(self, samples:List[str],
-                          old_selection:Optional[Union[Dict, str]]=None,
-                          new_selection:Optional[Union[Dict, str]]=None):
+    def _format_selection(self, samples:list[str],
+                          old_selection:Optional[Union[dict, str]]=None,
+                          new_selection:Optional[Union[dict, str]]=None):
         if old_selection is None:
             selection = {sample: None for sample in samples}
         elif isinstance(old_selection, str):
@@ -545,7 +545,7 @@ class DataLoader(AnalysisBase):
 
     @semistaticmethod
     def _read_data_from_file(self, filename:str, key:Optional[str]=None,
-                             columns:Optional[List[str]]=None,
+                             columns:Optional[list[str]]=None,
                              selection:Optional[str]=None) -> pd.DataFrame:
         """
             Load array data from a file (csv, h5 or parquet).
@@ -573,7 +573,7 @@ class DataLoader(AnalysisBase):
         return df
 
     def get_sample_df(self, sample:str, key:Optional[str]=None,
-                      columns:Optional[List[str]]=None,
+                      columns:Optional[list[str]]=None,
                       selection:Optional[str]=None,
                       kinematic_region:Optional[str]=None)->pd.DataFrame:
         if kinematic_region is not None:
@@ -599,9 +599,9 @@ class DataLoader(AnalysisBase):
                 df[self.weight_variable] = df[self.weight_variable] * sample_weight_scale
         return df
 
-    def get_sample_dfs(self, samples:List[str], key:Optional[str]=None,
-                       columns:Optional[List[str]]=None,
-                       selection:Optional[Union[Dict, str]]=None,
+    def get_sample_dfs(self, samples:list[str], key:Optional[str]=None,
+                       columns:Optional[list[str]]=None,
+                       selection:Optional[Union[dict, str]]=None,
                        kinematic_region:Optional[str]=None)->pd.DataFrame:
         dfs = {}
         selection = self._format_selection(samples, selection)
@@ -614,13 +614,13 @@ class DataLoader(AnalysisBase):
             dfs[sample] = df
         return dfs
 
-    def get_analysis_datasets(self, samples:List[str], train_variables:List[str],
-                              class_label_map:Dict,
-                              dataset_names:Optional[List[str]]=None,
+    def get_analysis_datasets(self, samples:list[str], train_variables:list[str],
+                              class_label_map:dict,
+                              dataset_names:Optional[list[str]]=None,
                               key:Optional[str]=None,
                               weight_variable:Optional[str]=None,
-                              selection_variables:Optional[List[str]]=None,
-                              selection:Optional[Union[Dict, str]]=None,
+                              selection_variables:Optional[list[str]]=None,
+                              selection:Optional[Union[dict, str]]=None,
                               kinematic_region:Optional[str]=None):
         for sample in samples:
             if sample not in class_label_map:
@@ -677,12 +677,12 @@ class DataLoader(AnalysisBase):
                     datasets[dataset_name][sample]["weight"] = sample_df[[weight_variable]]
         return datasets
 
-    def load_train_data(self, samples:List[str],
-                        train_variables:List[str],
-                        class_label_map:Dict,
+    def load_train_data(self, samples:list[str],
+                        train_variables:list[str],
+                        class_label_map:dict,
                         weight_variable:Optional[str]=None,
-                        selection_variables:Optional[List[str]]=None,
-                        selection:Optional[Union[Dict, str]]=None,
+                        selection_variables:Optional[list[str]]=None,
+                        selection:Optional[Union[dict, str]]=None,
                         kinematic_region:Optional[str]=None,
                         split_algo:Optional[SplitAlgoBase]=None):
         kwargs = {
@@ -710,7 +710,7 @@ class DataLoader(AnalysisBase):
 
         return train_data
 
-    def get_class_label_map(self, class_labels:Dict):
+    def get_class_label_map(self, class_labels:dict):
         labels = list(class_labels.keys())
         encodings = get_class_label_encodings(labels)
         class_label_map = {}
@@ -722,8 +722,8 @@ class DataLoader(AnalysisBase):
                 class_label_map[sample] = encodings[label]
         return class_label_map
 
-    def load_channel_train_data(self, channel:str, scale_factors:Optional[Dict]=None,
-                               custom_indices:Optional[Dict[str, Dict[str, np.ndarray]]]=None,
+    def load_channel_train_data(self, channel:str, scale_factors:Optional[dict]=None,
+                               custom_indices:Optional[dict[str, dict[str, np.ndarray]]]=None,
                                index_variable:Optional[str]=None):
         if channel not in self.all_channels:
             raise ValueError(f"Unknown channel: {channel}")
@@ -761,7 +761,7 @@ class DataLoader(AnalysisBase):
         self.stdout.info(f"Loading data for the channel: {channel}")
         return self.load_train_data(**kwargs)
 
-    def print_channel_summary(self, channels:Optional[Union[List[str],str]]=None):
+    def print_channel_summary(self, channels:Optional[Union[list[str],str]]=None):
         if channels is None:
             channels = self.all_channels
         elif isinstance(channels, str):
@@ -798,9 +798,9 @@ class DataLoader(AnalysisBase):
 
 
 def index_modularity_split(index_variable:str, modulo:int,
-                           train_remainders:List[int],
-                           val_remainders:Optional[List[int]]=None,
-                           test_remainders:Optional[List[int]]=None):
+                           train_remainders:list[int],
+                           val_remainders:Optional[list[int]]=None,
+                           test_remainders:Optional[list[int]]=None):
     def split_func(x, y, weight=None, **kwargs):
         masks = {}
         masks["train"] = (x[index_variable] % modulo).isin(train_remainders)

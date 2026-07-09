@@ -1,10 +1,9 @@
-from typing import Optional, Union, List, Dict
+from typing import Optional, Union
 
 import numpy as np
 
 from quickstats import cached_import
-from quickstats.core.typing import ArrayLike
-from quickstats.concepts import Binning, RealVariable
+from quickstats.concepts import RealVariable
 from quickstats.interface.root import RooRealVar
 from .data_source import DataSource
 
@@ -48,7 +47,7 @@ class TreeDataSource(DataSource):
     @classmethod
     def from_files(
         cls,
-        filenames: Union[str, List[str], Dict[str, str]],
+        filenames: Union[str, list[str], dict[str, str]],
         observable: Union[str, RealVariable],
         weight_name: str = 'weight',
         default_treename: Optional[str] = None,
@@ -92,7 +91,7 @@ class TreeDataSource(DataSource):
         )
         return dataset
 
-    def as_arrays(self) -> Dict[str, np.ndarray]:
+    def as_arrays(self) -> dict[str, np.ndarray]:
         ROOT = cached_import("ROOT")
         rdf = ROOT.RDataFrame(self.data.obj)
         columns = [self.observable_name]

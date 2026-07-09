@@ -19,21 +19,14 @@ __all__ = [
 from collections import abc
 from functools import lru_cache
 from typing import (
-    Any, Callable, Dict, List, Tuple, Union, Optional,
-    TypeVar, get_args, get_origin, Type, final
+    Any, Union, Optional,
+    TypeVar, get_args, get_origin, final
 )
+from collections.abc import Callable
 
-# Handle Literal type availability
-try:
-    from typing import Literal
-    HAS_LITERAL = True
-except ImportError:
-    try:
-        from typing_extensions import Literal
-        HAS_LITERAL = True
-    except ImportError:
-        Literal = None
-        HAS_LITERAL = False
+# Literal is always importable from typing on the supported Python versions (3.10+).
+from typing import Literal
+HAS_LITERAL = True
 
 # Type definitions
 ValidatorFunc = Callable[[Any], bool]
@@ -78,7 +71,7 @@ class ValidationError(TypeError):
         self,
         message: str,
         expected_type: Optional[TypeHint] = None,
-        received_type: Optional[Type] = None,
+        received_type: Optional[type] = None,
         value: Any = None
     ) -> None:
         self.expected_type = expected_type
@@ -131,7 +124,7 @@ class ValidatorFactory:
 
     @staticmethod
     @lru_cache(maxsize=CACHE_SIZE)
-    def create_union_validator(type_args: Tuple[TypeHint, ...]) -> ValidatorFunc:
+    def create_union_validator(type_args: tuple[TypeHint, ...]) -> ValidatorFunc:
         """Create an optimized validator for Union types."""
         simple_types = tuple(
             arg for arg in type_args
@@ -159,7 +152,7 @@ class ValidatorFactory:
     @lru_cache(maxsize=CACHE_SIZE)
     def create_sequence_validator(
         item_type: TypeHint,
-        accepted_types: Tuple[Type, ...] = (list, tuple)
+        accepted_types: tuple[type, ...] = (list, tuple)
     ) -> ValidatorFunc:
         """Create an optimized validator for sequence types."""
         item_validator = (
@@ -197,7 +190,7 @@ class ValidatorFactory:
 
     @staticmethod
     @lru_cache(maxsize=CACHE_SIZE)
-    def create_tuple_validator(type_args: Tuple[TypeHint, ...]) -> ValidatorFunc:
+    def create_tuple_validator(type_args: tuple[TypeHint, ...]) -> ValidatorFunc:
         """Create an optimized validator for tuple types."""
         if not type_args:
             return lambda obj: isinstance(obj, tuple)
@@ -228,7 +221,7 @@ class ValidatorFactory:
 
     @staticmethod
     @lru_cache(maxsize=CACHE_SIZE)
-    def create_literal_validator(allowed_values: Tuple[Any, ...]) -> ValidatorFunc:
+    def create_literal_validator(allowed_values: tuple[Any, ...]) -> ValidatorFunc:
         """Create an optimized validator for Literal types."""
         value_set = frozenset(allowed_values)
         return lambda obj: obj in value_set

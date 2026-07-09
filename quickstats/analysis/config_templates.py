@@ -1,4 +1,4 @@
-from typing import Union, Optional, Dict, List, Any
+from typing import Union, Optional, Any
 from quickstats import ConfigScheme, ConfigComponent
 from quickstats.core.constraints import ChoiceConstraint
 
@@ -7,26 +7,26 @@ class SampleConfig(ConfigScheme):
     sample_dir : ConfigComponent(str, default="./",
                                  description="The directory in which the input samples are located.")
 
-    sample_subdir : ConfigComponent(Dict[str, str], default_factory=dict,
+    sample_subdir : ConfigComponent(dict[str, str], default_factory=dict,
                                     description="A dictionary mapping the sample type to the sub-directory "
                                     "in which the input samples are located; examples of sample type are "
                                     "the mc campaigns and data year for mc and data samples respectively.")
 
-    samples : ConfigComponent(Dict[str, Dict[str, Union[str , List[str]]]], default_factory=dict,
+    samples : ConfigComponent(dict[str, dict[str, Union[str , list[str]]]], default_factory=dict,
                               description="A map from the sample name to the sample path in the form "
                               "{<sample_type>: <path> or <list_of_paths>}; if path is given by an absolute "
                               "path, the absolute path is used, otherwise the path "
                               "{sample_dir}/{sample_subdir}/{path} is used.")
 
-    merge_samples: ConfigComponent(Dict[str, List[str]], default_factory=dict,
+    merge_samples: ConfigComponent(dict[str, list[str]], default_factory=dict,
                                    description="Merge the given list of samples into a sample with a "
                                    "given name in the form {<merged_sample_name>: <list_of_samples_to_be_merged>}.")
 
-    systematics: ConfigComponent(Dict[str, List[str]], default_factory=dict,
+    systematics: ConfigComponent(dict[str, list[str]], default_factory=dict,
                                  description="A map to the list systematic names in the form "
                                  "<syst_theme>: [<syst_name>].")
 
-    systematic_samples: ConfigComponent(Dict[str, Dict[str, Dict[str, Union[str , List[str]]]]], default_factory=dict,
+    systematic_samples: ConfigComponent(dict[str, dict[str, dict[str, Union[str , list[str]]]]], default_factory=dict,
                                         description="A map to the systematic sample path in the form "
                                         "<syst_theme>: {<sample_name>: {<sample_type>: <path> or <list_or_paths>}}}; "
                                         "if path is given by an absolute path, the absolute path is used, "
@@ -51,24 +51,24 @@ class AnalysisPathConfig(ConfigScheme):
 
 class AnalysisSamplesConfig(ConfigScheme):
 
-    all : ConfigComponent(List[str], default_factory=list,
+    all : ConfigComponent(list[str], default_factory=list,
                           description="List of all analysis samples.")
-    extra : ConfigComponent(List[str], default_factory=list,
+    extra : ConfigComponent(list[str], default_factory=list,
                             description="List of additional analysis samples that exist only "
                                         "in the form of data arrays (i.e. not ntuples).")
-    dummy : ConfigComponent(List[str], pattern="*",
+    dummy : ConfigComponent(list[str], pattern="*",
                             description="List of analysis samples belonging to a group with the given name.")
 
 class AnalysisCorrSamplesConfig(ConfigScheme):
 
-    dummy : ConfigComponent(List[str], pattern="*", default_factory=dict,
+    dummy : ConfigComponent(list[str], pattern="*", default_factory=dict,
                             description="List of analysis samples that are statistically correlated.")
 
 class AnalysisVariablesConfig(ConfigScheme):
 
-    all : ConfigComponent(List[str], default_factory=list,
+    all : ConfigComponent(list[str], default_factory=list,
                           description="List of all variables defined in analysis data arrays.")
-    dummy : ConfigComponent(List[str], pattern="*",
+    dummy : ConfigComponent(list[str], pattern="*",
                             description="List of variables belonging to a group with the given name.")
 
 class AnalysisNamesConfig(ConfigScheme):
@@ -88,9 +88,9 @@ class AnalysisObservableConfig(ConfigScheme):
                            description="Name of discriminant variable (observable).")
     eval_expr : ConfigComponent(Optional[str], default=None,
                                 description="Expression to evaluate the discriminant from existing input variables.")
-    bin_range : ConfigComponent(List[Union[float, int]], required=True,
+    bin_range : ConfigComponent(list[Union[float, int]], required=True,
                                 description="Bin range of the observable.")
-    blind_range : ConfigComponent(Optional[List[Union[float, int]]], default=None,
+    blind_range : ConfigComponent(Optional[list[Union[float, int]]], default=None,
                                   description="Blind range of the observable.")
     n_bins : ConfigComponent(int, required=True,
                              description="Number of bins for histograming.")
@@ -100,7 +100,7 @@ class AnalysisTrainingDatasetSpecItemConfig(ConfigScheme):
     selection : ConfigComponent(str, default="1",
                                 description='Selection applied to obtain the given dataset.')
 
-    variables : ConfigComponent(List[str], default_factory=list,
+    variables : ConfigComponent(list[str], default_factory=list,
                                 description="List of variables that should be loaded on top of the "
                                 "training variables to perform the dataset selection.")
 
@@ -125,7 +125,7 @@ class AnalysisTrainingDatasetConfig(ConfigScheme):
                                    " manual = use a custom function to split data.",
                                    constraints=[ChoiceConstraint('custom', 'kfold', 'index', 'manual')])
 
-    split_options : ConfigComponent(Dict, default_factory=dict,
+    split_options : ConfigComponent(dict, default_factory=dict,
                                     description="Option specific to a given split method.")
 
 class AnalysisTrainingSampleTranformationConfig(ConfigScheme):
@@ -162,10 +162,10 @@ class AnalysisTrainingConfig(ConfigScheme):
 
 class AnalysisCategorizationBoundaryScanConfig(ConfigScheme):
 
-    selection : ConfigComponent(Dict[str, str], default_factory=dict,
+    selection : ConfigComponent(dict[str, str], default_factory=dict,
                                 description="(per-sample) Selection applied when performing boundary scan.")
 
-    datasets : ConfigComponent(Optional[List[str]], default_factory=list,
+    datasets : ConfigComponent(Optional[list[str]], default_factory=list,
                                description="Dataset(s) that should take non-zero weight when peroforming "
                                            "boundary scan; this is typically the test dataset; if empty, "
                                            "the full dataset is used.")
@@ -176,7 +176,7 @@ class AnalysisCategorizationBoundaryScanConfig(ConfigScheme):
 
 class AnalysisCategorizationEvaluationConfig(ConfigScheme):
 
-    datasets : ConfigComponent(Optional[List[str]], default_factory=list,
+    datasets : ConfigComponent(Optional[list[str]], default_factory=list,
                                description="Dataset(s) that should take the total weight when saving "
                                            "the categorized outputs; this is typically the test dataset; "
                                            "if empty, the full dataset is used.")
@@ -191,7 +191,7 @@ class AnalysisDataStorageArrayConfig(ConfigScheme):
                                     description="File format used to store the data.",
                                     constraints=[ChoiceConstraint('csv', 'h5', 'parquet')])
 
-    storage_options: ConfigComponent(Dict, default_factory=dict,
+    storage_options: ConfigComponent(dict, default_factory=dict,
                                      description="Storage options specific to a given storage format.")
 
 class AnalysisDataStorageConfig(ConfigScheme):
@@ -204,18 +204,18 @@ class AnalysisCategorizationConfig(ConfigScheme):
 
     evaluation: ConfigComponent(AnalysisCategorizationEvaluationConfig)
 
-    save_variables : ConfigComponent(List[str], default_factory=list,
+    save_variables : ConfigComponent(list[str], default_factory=list,
                                      description="Additional variables to save in the categorized outputs.")
 
 class AnalysisChannelItemCountingSignificanceConfig(ConfigScheme):
 
-    signal : ConfigComponent(List[str], default_factory=list,
+    signal : ConfigComponent(list[str], default_factory=list,
                              description='The samples designated as signals when evaluating the counting '
                              'significance in score boundary scans (group label is allowed) '
                              'example: "channel": {"LowPtRegion": {"counting_significance": '
                              '{"signal": ["ggF", "VBF"]}}}.')
 
-    background : ConfigComponent(List[str], default_factory=list,
+    background : ConfigComponent(list[str], default_factory=list,
                                  description='The samples designated as backgrounds when evaluating the '
                                  'counting significance in score boundary scans (group label is allowed). '
                                  'Example: "channel": {"LowPtRegion": {"counting_significance": '
@@ -231,7 +231,7 @@ class AnalysisChannelItemCountingSignificanceConfig(ConfigScheme):
                                    '(n_boundaries + 1) categories for the given channel  if all '
                                    'categories are kept.')
 
-    min_yield : ConfigComponent(Dict[str, Union[float, int]], default_factory=dict,
+    min_yield : ConfigComponent(dict[str, Union[float, int]], default_factory=dict,
                                 description='Minimum yield of specific samples required in all score regions. '
                                 'Example: "channel": {"LowPtRegion": {"counting_significance": '
                                 '{"min_yield": {"yy": 2}}}}')
@@ -243,47 +243,47 @@ class AnalysisChannelItemConfig(ConfigScheme):
                                 'space for the given channel. Example: '
                                 '"channel": {"LowPtRegion": {"selection": "jet_pt < 125"}}')
 
-    selection_variables : ConfigComponent(Optional[List[str]], default=None,
+    selection_variables : ConfigComponent(Optional[list[str]], default=None,
                                           description="Variables used for applying the channel selection.")
 
     kinematic_region : ConfigComponent(Optional[str], default=None,
                                        description="Kinematic region corresponding to the given channel.")
 
-    train_samples : ConfigComponent(List[str], default_factory=list,
+    train_samples : ConfigComponent(list[str], default_factory=list,
                                     description='Training samples used for the given channel (group label is allowed); '
                                     'example: "channel": {"LowPtRegion": {"train_samples": ["signal", "yj", "yy"]}}')
 
-    indirect_train_samples : ConfigComponent(List[str], default_factory=list,
+    indirect_train_samples : ConfigComponent(list[str], default_factory=list,
                                              description='Samples that are indirectly used in the training for '
                                              'the given channel (group label is allowed)')
 
-    test_samples : ConfigComponent(List[str], default_factory=list,
+    test_samples : ConfigComponent(list[str], default_factory=list,
                                    description='Test samples used for the given channel (group label is allowed); '
                                    'categorized outputs will be produced for these samples. Example: '
                                    '"channel": {"LowPtRegion": {"test_samples": ["all"]}}')
 
-    train_variables : ConfigComponent(List[str], default_factory=list,
+    train_variables : ConfigComponent(list[str], default_factory=list,
                                       description='Training variables used for the given channel (group label is allowed. '
                                       'Example: "channel": {"LowPtRegion": {"train_variables": ["jets", "pt_H", "m_H"]}}')
 
-    class_labels : ConfigComponent(Dict[str, List[str]],
+    class_labels : ConfigComponent(dict[str, list[str]],
                                    description='A dictionary that maps the class label used in training '
                                    'to the corresponding samples. Example: "channel": {"LowPtRegion": '
                                    '{"class_labels": {"0": ["yj", "yy"], "1": ["signal"]}}}')
 
-    hyperparameters : ConfigComponent(Dict[str, Any], default_factory=dict,
+    hyperparameters : ConfigComponent(dict[str, Any], default_factory=dict,
                                       description='A dictionary specifying the hyperparameters used in the training. '
                                       'Example: "channel": {"LowPtRegion": {"hyperparameters": '
                                       '{"learning_rate": 0.01, "batchsize": 100}}}')
 
-    SF : ConfigComponent(Dict[str, Union[float, int]], default_factory=dict,
+    SF : ConfigComponent(dict[str, Union[float, int]], default_factory=dict,
                          description='A dictionary that maps the scale factor applied to the weight '
                          'of a sample used in the training. Example: "channel": {"LowPtRegion": {"SF": '
                          '{"ggF": 100, "VBF": 50}}}')
 
     counting_significance : ConfigComponent(AnalysisChannelItemCountingSignificanceConfig)
 
-    exclude_categories : ConfigComponent(List[List[int]], default_factory=list,
+    exclude_categories : ConfigComponent(list[list[int]], default_factory=list,
                                          description='Remove specific categories from the analysis by their '
                                                      'category index. [0] is the first bin of a 1D (binary '
                                                      'class) boundary scan, [0, 0] is the first bin of a 2D '
@@ -303,7 +303,7 @@ class AnalysisConfig(ConfigScheme):
 
     correlated_samples : ConfigComponent(AnalysisCorrSamplesConfig)
 
-    kinematic_regions : ConfigComponent(Optional[List[str]], default=None,
+    kinematic_regions : ConfigComponent(Optional[list[str]], default=None,
                                         description="Kinematic regions of the analysis; if defined, input "
                                                     "datasets are assumed to be split according to these "
                                                     "regions; these regions typically correpond to the "
@@ -332,20 +332,20 @@ class SystematicEvalConfig(ConfigScheme):
     weight : ConfigComponent(Optional[str], default=None,
                              description="Branch name of the event weight in the root file.")
 
-    index : ConfigComponent(Union[str , List[str]], required=True,
+    index : ConfigComponent(Union[str , list[str]], required=True,
                             description="Branch name(s) used to index an event in the root file "
                                         "(e.g. event number, run number).")
 
-    category_selection: ConfigComponent(Dict[str, str], required=True,
+    category_selection: ConfigComponent(dict[str, str], required=True,
                                         description='A map from the category to the corresponding selection'
                                         'criteria. Example: "category_selection": {"cat1": "cat_index == 1", '
                                         '"cat2": "cat_index==2"}')
 
-    systematics : ConfigComponent(Dict[str, List[str]], default_factory=dict,
+    systematics : ConfigComponent(dict[str, list[str]], default_factory=dict,
                                   description="A map to the list systematic names in the form "
                                   "<syst_theme>: [<syst_name>].")
 
-    samples: ConfigComponent(List[str], default_factory=list,
+    samples: ConfigComponent(list[str], default_factory=list,
                              description="List of samples to evaluate the systematics.")
 
     prune_significative : ConfigComponent(bool, default=True,

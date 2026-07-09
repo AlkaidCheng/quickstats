@@ -3,7 +3,6 @@ Unit tests for the NamedTreeNode class.
 """
 
 import unittest
-from typing import Optional, Dict, Any, List
 import copy
 
 from quickstats.tree import NamedTreeNode

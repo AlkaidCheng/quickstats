@@ -1,10 +1,9 @@
-from typing import Optional, Union, List, Dict
+from typing import Optional, Union
 
 import numpy as np
 
 from quickstats import cached_import
-from quickstats.core.typing import ArrayLike
-from quickstats.concepts import Binning, RealVariable
+from quickstats.concepts import RealVariable
 from .data_source import DataSource
 
 class RooDataSetDataSource(DataSource):

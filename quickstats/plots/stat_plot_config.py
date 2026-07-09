@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Callable, Any, TypeVar, Union
+from typing import Optional, Any, TypeVar, Union
+from collections.abc import Callable
 
 import numpy as np
 from numpy.typing import NDArray
@@ -28,21 +29,21 @@ class StatPlotConfig:
     """Configuration for statistical plot elements."""
 
     @property
-    def stat_measures(self) -> List[StatMeasure]:
+    def stat_measures(self) -> list[StatMeasure]:
         """Get statistical measures."""
         return self._stat_measures
 
     @stat_measures.setter
-    def stat_measures(self, values: List[Union[StatMeasure, str]]) -> None:
+    def stat_measures(self, values: list[Union[StatMeasure, str]]) -> None:
         """Set statistical measures with validation."""
         self._stat_measures = [StatMeasure.parse(value) for value in values]
 
     def __init__(
         self,
-        stat_measures: List[Union[StatMeasure, str]],
+        stat_measures: list[Union[StatMeasure, str]],
         axis_method: str,
-        options: Dict[str, Any],
-        handle_options: Optional[Dict[str, Callable]] = None,
+        options: dict[str, Any],
+        handle_options: Optional[dict[str, Callable]] = None,
         handle_return_method: Optional[Callable] = None
     ) -> None:
         """
@@ -65,7 +66,7 @@ class StatPlotConfig:
         self.axis_method = axis_method
         self.options = options
         self.handle_options = handle_options or self.get_default_handle_options()
-        self.quantities: Dict[str, float] = {}
+        self.quantities: dict[str, float] = {}
         self.handle_return_method = handle_return_method
 
     def set_data(self, data: NDArray[T]) -> None:
@@ -82,7 +83,7 @@ class StatPlotConfig:
             for measure in self.stat_measures
         }
 
-    def get_default_handle_options(self) -> Dict[str, Callable]:
+    def get_default_handle_options(self) -> dict[str, Callable]:
         """Get default handle options."""
         return {}
 
@@ -131,7 +132,7 @@ class StatPlotConfig:
 class HandleMatchConfig(StatPlotConfig):
     """Base class for configurations with handle property matching."""
 
-    def get_default_handle_options(self) -> Dict[str, Callable]:
+    def get_default_handle_options(self) -> dict[str, Callable]:
         """Get default color-matching options."""
         return {"color": lambda handle: handle.get_color()}
 

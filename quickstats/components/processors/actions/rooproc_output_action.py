@@ -1,11 +1,9 @@
-from typing import Optional, List, Dict
-import fnmatch
+from typing import Optional
 
-import numpy as np
 
 from .rooproc_hybrid_action import RooProcHybridAction
 from .formatter import ListFormatter
-from quickstats.interface.root import RDataFrameBackend, RDataFrame
+from quickstats.interface.root import RDataFrame
 
 class RooProcOutputAction(RooProcHybridAction):
 
@@ -15,8 +13,8 @@ class RooProcOutputAction(RooProcHybridAction):
     }
 
     def __init__(self, filename:str,
-                 columns:Optional[List[str]]=None,
-                 exclude:Optional[List[str]]=None,
+                 columns:Optional[list[str]]=None,
+                 exclude:Optional[list[str]]=None,
                  **kwargs):
         super().__init__(filename=filename,
                          columns=columns,
@@ -29,8 +27,8 @@ class RooProcOutputAction(RooProcHybridAction):
         return cls._try_create(**kwargs)
 
     def resolve_columns(self, rdf, processor,
-                        columns:Optional[List[str]]=None,
-                        exclude:Optional[List[str]]=None,
+                        columns:Optional[list[str]]=None,
+                        exclude:Optional[list[str]]=None,
                         mode:str="REMOVE_NON_STANDARD_TYPE"):
         selected_columns, removed_columns = RDataFrame._resolve_columns(rdf=rdf,
                                                                         columns=columns,
@@ -42,7 +40,7 @@ class RooProcOutputAction(RooProcHybridAction):
                                      f"data types incompatible with the output format: {col_str}")
         return selected_columns
 
-    def get_referenced_columns(self, global_vars:Optional[Dict]=None):
+    def get_referenced_columns(self, global_vars:Optional[dict]=None):
         params = self.get_formatted_parameters(global_vars, strict=False)
         columns = params.get("columns", None)
         if columns is None:

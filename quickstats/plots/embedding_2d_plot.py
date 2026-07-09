@@ -10,12 +10,10 @@ from __future__ import annotations
 
 from typing import (
     Any,
-    Dict,
-    List,
     Optional,
-    Sequence,
     Union,
 )
+from collections.abc import Sequence
 
 import numpy as np
 from matplotlib.axes import Axes
@@ -26,7 +24,7 @@ from quickstats.plots.colors import ColorType, ColormapType
 
 
 # Marker cycle so that even in greyscale the classes remain distinguishable.
-_MARKER_CYCLE: List[str] = ["o", "s", "^", "D", "v", "P", "X", "p", "*", "h"]
+_MARKER_CYCLE: list[str] = ["o", "s", "^", "D", "v", "P", "X", "p", "*", "h"]
 
 
 class Embedding2DPlot(AbstractPlot):
@@ -88,7 +86,7 @@ class Embedding2DPlot(AbstractPlot):
 
     COLOR_CYCLE: ColormapType = 'default'
 
-    STYLES: Dict[str, Any] = {
+    STYLES: dict[str, Any] = {
         "scatter": {
             "s": 12,
             "alpha": 0.5,
@@ -125,7 +123,7 @@ class Embedding2DPlot(AbstractPlot):
         },
     }
 
-    CONFIG: Dict[str, Any] = {
+    CONFIG: dict[str, Any] = {
         "draw_legend": True,
         "draw_density_contours": False,
         "density_contour_levels": 5,
@@ -144,15 +142,15 @@ class Embedding2DPlot(AbstractPlot):
 
     def __init__(
         self,
-        data_map: Dict[str, np.ndarray],
-        color_map: Optional[Dict[str, ColorType]] = None,
+        data_map: dict[str, np.ndarray],
+        color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
-        label_map: Optional[Dict[str, str]] = None,
-        styles: Optional[Dict[str, Any]] = None,
-        styles_map: Optional[Dict[str, Union[Dict[str, Any], str]]] = None,
-        config: Optional[Dict[str, Any]] = None,
-        config_map: Optional[Dict[str, Dict[str, Any]]] = None,
-        analysis_label_options: Optional[Union[str, Dict[str, Any]]] = None,
+        label_map: Optional[dict[str, str]] = None,
+        styles: Optional[dict[str, Any]] = None,
+        styles_map: Optional[dict[str, Union[dict[str, Any], str]]] = None,
+        config: Optional[dict[str, Any]] = None,
+        config_map: Optional[dict[str, dict[str, Any]]] = None,
+        analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = "INFO",
     ) -> None:
@@ -175,7 +173,7 @@ class Embedding2DPlot(AbstractPlot):
     # -- Validation ----------------------------------------------------------
 
     @staticmethod
-    def _validate_data_map(data_map: Dict[str, np.ndarray]) -> None:
+    def _validate_data_map(data_map: dict[str, np.ndarray]) -> None:
         """Validate the input data mapping.
 
         Parameters
@@ -211,7 +209,7 @@ class Embedding2DPlot(AbstractPlot):
 
     # -- Legend helpers -------------------------------------------------------
 
-    def get_default_legend_order(self) -> List[str]:
+    def get_default_legend_order(self) -> list[str]:
         """Return legend order matching the data map key order.
 
         Returns
@@ -227,7 +225,7 @@ class Embedding2DPlot(AbstractPlot):
         self,
         class_name: str,
         class_index: int,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Build the merged scatter keyword arguments for *class_name*.
 
         Merges the global ``scatter`` styles with any per-class overrides from
@@ -351,7 +349,7 @@ class Embedding2DPlot(AbstractPlot):
         classes: Optional[Sequence[str]] = None,
         logx: bool = False,
         logy: bool = False,
-        legend_order: Optional[List[str]] = None,
+        legend_order: Optional[list[str]] = None,
     ) -> Axes:
         """Draw the 2D embedding scatter plot.
 
@@ -397,7 +395,7 @@ class Embedding2DPlot(AbstractPlot):
         seed = self.config.get("shuffle_seed", 42)
 
         # Track per-class scatter metadata for legend proxy construction.
-        scatter_metadata: List[Dict[str, Any]] = []
+        scatter_metadata: list[dict[str, Any]] = []
 
         for class_index, class_name in enumerate(classes):
             coords = self.data_map[class_name]
@@ -437,7 +435,7 @@ class Embedding2DPlot(AbstractPlot):
         scale = self.config.get("legend_marker_size_scale", 0.55)
         legend_marker_size = legend_fontsize * scale
 
-        legend_handles: Dict[str, Line2D] = {}
+        legend_handles: dict[str, Line2D] = {}
         for meta in scatter_metadata:
             proxy = Line2D(
                 [],

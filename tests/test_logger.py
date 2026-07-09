@@ -3,7 +3,6 @@
 import unittest
 import sys
 import io
-from unittest.mock import patch, MagicMock
 from contextlib import contextmanager
 from quickstats.core.logger import (
     TextColors,

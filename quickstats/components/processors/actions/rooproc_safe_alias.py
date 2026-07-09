@@ -1,5 +1,3 @@
-from typing import Optional, Dict
-import re
 
 from .rooproc_alias import RooProcAlias
 from .auxiliary import register_action

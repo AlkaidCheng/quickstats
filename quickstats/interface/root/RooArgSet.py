@@ -1,10 +1,10 @@
-from typing import Dict, Union, List, Optional
+from typing import Optional
 
 import numpy as np
 
 import cppyy
 
-from quickstats import semistaticmethod, cached_import
+from quickstats import cached_import
 from quickstats.concepts import RealVariableSet
 from quickstats.interface.cppyy.vectorize import array_to_vec
 from .RooRealVar import RooRealVar
@@ -12,7 +12,7 @@ from .RooRealVar import RooRealVar
 class RooArgSet:
 
     @staticmethod
-    def from_list(args:List["ROOT.RooAbsArg"]):
+    def from_list(args:list["ROOT.RooAbsArg"]):
         ROOT = cached_import("ROOT")
         return ROOT.RooArgSet(*args)
 
@@ -34,7 +34,7 @@ class RooArgSet:
     def rename_with_suffix(argset:"ROOT.RooArgSet", suffix:str) -> None:
         cppyy.gbl.RooFitUtils.ArgSet.RenameWithSuffix(argset, suffix)
 
-    def select_by_prefixes(argset:"ROOT.RooArgSet", prefixes:List[str]):
+    def select_by_prefixes(argset:"ROOT.RooArgSet", prefixes:list[str]):
         return cppyy.gbl.RooFitUtils.ArgSet.SelectByPrefixes(argset, prefixes)
 
     def select_by_class(argset:"ROOT.RooArgSet", classname:str):

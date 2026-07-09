@@ -1,7 +1,7 @@
-from typing import Optional, Union, Dict, List, Callable
+from typing import Optional
+from collections.abc import Callable
 import os
 import re
-import copy
 import glob
 import fnmatch
 import itertools
@@ -136,7 +136,7 @@ class ParamParser:
         return regex
 
     @staticmethod
-    def sort_param_points(param_points:List, attributes:Optional[List]=None):
+    def sort_param_points(param_points:list, attributes:Optional[list]=None):
         if attributes is None:
             attributes = list(param_points[0]['parameters'])
 
@@ -266,7 +266,7 @@ class ParamParser:
                     yield {k: v for k, v in zip(param_names, combination)}
 
     @staticmethod
-    def val_encode_parameters(parameters:Dict):
+    def val_encode_parameters(parameters:dict):
         tokens = []
         for param, value in parameters.items():
             if value is None:
@@ -277,7 +277,7 @@ class ParamParser:
         return ",".join(tokens)
 
     @staticmethod
-    def str_encode_parameters(parameters:Dict):
+    def str_encode_parameters(parameters:dict):
         encoded_str_list = []
         for param, value in parameters.items():
             if isinstance(value, float):
@@ -357,7 +357,7 @@ class ParamParser:
         return match_conditions
 
     @semistaticmethod
-    def get_selected_points(self, param_points: List,
+    def get_selected_points(self, param_points: list,
                             filter_expr:Optional[str]=None,
                             exclude_expr:Optional[str]=None,
                             dict_keys:Optional=None):
@@ -392,7 +392,7 @@ class ParamParser:
                 return True
         return False
 
-    def sanity_check(self, internal_param_points:Dict, external_param_points:Dict):
+    def sanity_check(self, internal_param_points:dict, external_param_points:dict):
         if not self.allow_none:
             for int_point in internal_param_points:
                 for param_name, param_value in int_point.items():

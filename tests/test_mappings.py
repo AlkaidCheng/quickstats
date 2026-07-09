@@ -2,7 +2,7 @@
 
 import unittest
 from copy import deepcopy
-from typing import Dict, Any
+from typing import Any
 
 from quickstats.core.mappings import (
     recursive_update,
@@ -215,7 +215,7 @@ class TestMergeClassAttr(unittest.TestCase):
 
     def test_custom_parser(self):
         """Test custom parser function."""
-        def parser(data: Dict[str, Any]) -> Dict[str, Any]:
+        def parser(data: dict[str, Any]) -> dict[str, Any]:
             return {k.upper(): v * 2 for k, v in data.items()}
 
         result = merge_classattr(self.Child, 'data', parse=parser)

@@ -4,8 +4,7 @@ import tempfile
 import os
 import json
 import yaml
-import sys
-from unittest.mock import MagicMock, patch, call
+from unittest.mock import MagicMock, patch
 
 # ==============================================================================
 # Environment Setup & Imports
@@ -40,18 +39,13 @@ from quickstats.workspace.schema import (
     RANGE_NAME_SB_HI,
     RANGE_NAME_BLIND,
     YIELD_PREFIX,
-    NORM_PREFIX,
-    PDF_PREFIX,
-    ErrorType
+    NORM_PREFIX
 )
 from quickstats.workspace.elements import (
     Workspace, Category, Sample,
     CountingData, CountingModel, ASCIIData,
     UserDefinedModel, Systematic,
-    NormFactor, AsimovAction, ExternalModel
-)
-from quickstats.workspace.elements.model import (
-    FixExtModelAction, RenameExtModelAction
+    NormFactor, AsimovAction
 )
 
 # ==============================================================================

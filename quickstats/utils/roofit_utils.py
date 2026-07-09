@@ -1,4 +1,4 @@
-from typing import Union, Optional, Dict, List, Set, Tuple
+from typing import Union, Optional
 import re
 import uuid
 import fnmatch
@@ -112,10 +112,10 @@ def factorize_pdf(observables:"ROOT.RooArgSet", pdf:"ROOT.RooAbsPdf", constraint
         elif len(new_factors) == 0:
             return 0
         elif len(new_factors) == 1:
-            clone_pdf = new_factors.first().Clone("{}_obsOnly".format(pdf.GetName()))
+            clone_pdf = new_factors.first().Clone(f"{pdf.GetName()}_obsOnly")
             copy_attributes(pdf, clone_pdf)
             return clone_pdf
-        factorized_pdf = ROOT.RooProdPdf("{}_obsOnly".format(pdf.GetName()), "", new_factors)
+        factorized_pdf = ROOT.RooProdPdf(f"{pdf.GetName()}_obsOnly", "", new_factors)
         factorized_pdf.addOwnedComponents(new_owned)
         copy_attributes(pdf, factorized_pdf)
         return factorized_pdf
@@ -131,7 +131,7 @@ def factorize_pdf(observables:"ROOT.RooArgSet", pdf:"ROOT.RooAbsPdf", constraint
             new_pdf = factorize_pdf(observables, pdf_i, constraints)
             factorized_pdfs.append(new_pdf)
             if new_pdf == 0:
-                raise RuntimeError("channel `{}` factorized to 0".format(cat.getLabel()))
+                raise RuntimeError(f"channel `{cat.getLabel()}` factorized to 0")
             if new_pdf is not pdf_i:
                 need_new = True
                 new_owned.add(new_pdf)
@@ -139,7 +139,7 @@ def factorize_pdf(observables:"ROOT.RooArgSet", pdf:"ROOT.RooAbsPdf", constraint
                 ROOT.SetOwnership(new_pdf, False)
         factorized_pdf = pdf
         if need_new:
-            factorized_pdf = ROOT.RooSimultaneous("{}_obsOnly".format(pdf.GetName()), "", pdf.indexCat())
+            factorized_pdf = ROOT.RooSimultaneous(f"{pdf.GetName()}_obsOnly", "", pdf.indexCat())
             for i in range(nbins):
                 cat.setBin(i)
                 new_pdf = factorized_pdfs[i]
@@ -179,7 +179,7 @@ def rebuild_simultaneous_pdf(observables:"ROOT.RooArgSet", sim_pdf:"ROOT.RooSimu
             new_owned.add(new_pdf)
             # this can be removed after version 6.28
             ROOT.SetOwnership(new_pdf, False)
-    rebuilt_pdf = ROOT.RooSimultaneous("{}_reloaded".format(sim_pdf.GetName()), "", sim_pdf.indexCat())
+    rebuilt_pdf = ROOT.RooSimultaneous(f"{sim_pdf.GetName()}_reloaded", "", sim_pdf.indexCat())
     for i in range(nbins):
         cat.setBin(i)
         new_pdf = factorized_pdfs[i]
@@ -187,7 +187,7 @@ def rebuild_simultaneous_pdf(observables:"ROOT.RooArgSet", sim_pdf:"ROOT.RooSimu
             if constraints.getSize() > 0:
                 all_factors = ROOT.RooArgList(constraints)
                 all_factors.add(new_pdf)
-                newer_pdf = ROOT.RooProdPdf("{}_plus_constr".format(new_pdf.GetName()), "",
+                newer_pdf = ROOT.RooProdPdf(f"{new_pdf.GetName()}_plus_constr", "",
                                            all_factors)
                 rebuilt_pdf.addPdf(newer_pdf, cat.getLabel())
                 copy_attributes(new_pdf, newer_pdf)
@@ -241,7 +241,7 @@ def get_correlation_matrix(roofit_result, lib:str="pandas"):
     else:
         raise ValueError(f"unsupported library: {lib} (available options: \"root\", \"pandas\")")
 
-def get_relevant_components(target, reference:Set["ROOT.RooArgSet"]):
+def get_relevant_components(target, reference:set["ROOT.RooArgSet"]):
     ROOT = cached_import("ROOT")
     result = ROOT.RooArgSet()
     if target in reference:
@@ -261,7 +261,7 @@ def get_relevant_components(target, reference:Set["ROOT.RooArgSet"]):
 def export_hist_data(data:"ROOT.RooDataSet",
                      pdf:Optional["ROOT.RooAbsPdf"]=None,
                      observable:Optional["ROOT.RooRealVar"]=None,
-                     bin_range:Optional[List]=None,
+                     bin_range:Optional[list]=None,
                      bin_error:bool=True,
                      nbins_data:Optional[int]=None,
                      nbins_pdf:Optional[int]=1000):
@@ -333,7 +333,7 @@ def pdf_to_histogram(
     pdf: "ROOT.RooAbsPdf",
     observables: "ROOT.RooArgSet",
     nbins: Optional[int]=None,
-    bin_range: Optional[Tuple[float, float]] = None
+    bin_range: Optional[tuple[float, float]] = None
 ) -> Histogram1D:
     from quickstats.interface.root import RooAbsPdf
     distribution = RooAbsPdf.get_distribution_1d(pdf, observables,
@@ -350,9 +350,9 @@ def pdf_to_histogram(
 def dataset_to_histogram(
     dataset: "ROOT.RooDataSet",
     nbins: Optional[int]=None,
-    bin_range: Optional[Tuple[float, float]] = None,
+    bin_range: Optional[tuple[float, float]] = None,
     evaluate_error: bool = True
-) -> Union[Histogram1D, Dict[str, Histogram1D]]:
+) -> Union[Histogram1D, dict[str, Histogram1D]]:
     from quickstats.interface.root import RooDataSet
     category = RooDataSet.get_dataset_category(dataset)
     if category is not None:
@@ -380,7 +380,7 @@ def dataset_to_histogram(
 def export_histograms(data:"ROOT.RooDataSet",
                       pdf:Optional["ROOT.RooAbsPdf"]=None,
                       observable:Optional["ROOT.RooRealVar"]=None,
-                      bin_range:Optional[List]=None,
+                      bin_range:Optional[list]=None,
                       bin_error:bool=True,
                       nbins_data:Optional[int]=None,
                       nbins_pdf:Optional[int]=1000):
@@ -643,7 +643,7 @@ def get_systematic_variations_from_clients(nuis: "ROOT.RooRealVar", constr_pdf: 
             result[client_name] = client_result
     return result
 
-def get_systematics_variations(nuis_set:Union[List, "ROOT.RooArgSet"], constr_set:Union[List, "ROOT.RooArgSet"],
+def get_systematics_variations(nuis_set:Union[list, "ROOT.RooArgSet"], constr_set:Union[list, "ROOT.RooArgSet"],
                                filter_name:Optional[str]=None,
                                filter_client:Optional[str]=None,
                                fmt:str="pandas"):

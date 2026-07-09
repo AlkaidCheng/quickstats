@@ -1,4 +1,4 @@
-from typing import Optional, List, Dict
+from typing import Optional
 
 from .rooproc_base_action import RooProcBaseAction
 from .auxiliary import RooProcReturnCode
@@ -11,7 +11,7 @@ class RooProcNestedAction(RooProcBaseAction):
     def _execute(self, processor:"quickstats.RooProcessor", **params):
         return RooProcReturnCode.NORMAL
 
-    def execute(self, processor:"quickstats.RooProcessor", global_vars:Optional[Dict]=None):
+    def execute(self, processor:"quickstats.RooProcessor", global_vars:Optional[dict]=None):
         params = self.get_formatted_parameters(global_vars)
         return_code = self._execute(processor, **params)
         self.executed = True

@@ -1,6 +1,6 @@
-from typing import Optional, List, Dict, Union, Callable
+from typing import Optional, Union
+from collections.abc import Callable
 import os
-import glob
 import json
 import math
 
@@ -59,17 +59,17 @@ class NTupleProcessTool(ConfigurableObject):
     def attribute_df(self):
         return self._attribute_df
 
-    def __init__(self, sample_config:Union[Dict, str],
+    def __init__(self, sample_config:Union[dict, str],
                  outdir:str='output',
                  process_config:Optional[Union["RooProcessConfig", str]]=None,
-                 process_flags:Optional[List[str]]=None,
+                 process_flags:Optional[list[str]]=None,
                  cache:bool=True,
                  use_template:bool=False,
                  multithread:bool=True,
                  data_service:Optional[str]=None,
-                 data_service_options:Optional[Dict]=None,
+                 data_service_options:Optional[dict]=None,
                  backend:Optional[str]=None,
-                 backend_options:Optional[Dict]=None,
+                 backend_options:Optional[dict]=None,
                  verbosity:Optional[Union[int, str]]="INFO",
                  **kwargs):
 
@@ -102,7 +102,7 @@ class NTupleProcessTool(ConfigurableObject):
         self.cutflow_report = None
         self.process_metadata = {}
 
-    def load_sample_config(self, config_source:Union[Dict, str]):
+    def load_sample_config(self, config_source:Union[dict, str]):
         if isinstance(config_source, str):
             if not os.path.exists(config_source):
                 raise FileNotFoundError(f'config file "{config_source}" does not exist')
@@ -195,7 +195,7 @@ class NTupleProcessTool(ConfigurableObject):
         if isinstance(config_source, str):
             self.path_manager.set_file("process_config", os.path.abspath(config_source))
 
-    def get_validated_syst_themes(self, syst_themes:Optional[List[str]]=None):
+    def get_validated_syst_themes(self, syst_themes:Optional[list[str]]=None):
         if syst_themes is None:
             return [theme for theme in list(self.syst_theme_list) if theme != 'Nominal']
         invalid_syst_themes = list(set(syst_themes) - set(self.syst_theme_list))
@@ -204,7 +204,7 @@ class NTupleProcessTool(ConfigurableObject):
                              f'{", ".join(invalid_syst_themes)}')
         return list(syst_themes)
 
-    def get_validated_samples(self, samples:Optional[List[str]]=None, merged:bool=False):
+    def get_validated_samples(self, samples:Optional[list[str]]=None, merged:bool=False):
         if merged:
             sample_list = list(self.merge_sample_map)
         else:
@@ -217,7 +217,7 @@ class NTupleProcessTool(ConfigurableObject):
                              f'{", ".join(invalid_samples)}')
         return list(samples)
 
-    def get_validated_sample_types(self, sample_types:Optional[List[str]]=None):
+    def get_validated_sample_types(self, sample_types:Optional[list[str]]=None):
         if sample_types is None:
             return list(self.sample_type_list)
         invalid_sample_types = list(set(sample_types) - set(self.sample_type_list))
@@ -226,7 +226,7 @@ class NTupleProcessTool(ConfigurableObject):
                              f'{", ".join(invalid_sample_types)}')
         return list(sample_types)
 
-    def get_validated_syst_names(self, syst_names:Optional[List[str]]=None):
+    def get_validated_syst_names(self, syst_names:Optional[list[str]]=None):
         if syst_names is None:
             return self.syst_name_list
         invalid_syst_names = list(set(syst_names) - set(self.syst_name_list))
@@ -238,9 +238,9 @@ class NTupleProcessTool(ConfigurableObject):
     def get_syst_names_from_theme(self, syst_theme:str):
         return list(self.sample_config['systematics'].get(syst_theme, []))
 
-    def get_selected_paths(self, samples:Optional[List[str]]=None,
-                           sample_types:Optional[List[str]]=None,
-                           syst_themes:Optional[List[str]]=None,
+    def get_selected_paths(self, samples:Optional[list[str]]=None,
+                           sample_types:Optional[list[str]]=None,
+                           syst_themes:Optional[list[str]]=None,
                            fullpath:bool=True,
                            fmt:str="dict"):
         samples = self.get_validated_samples(samples)
@@ -282,7 +282,7 @@ class NTupleProcessTool(ConfigurableObject):
             raise ValueError(f'unsupported format: {fmt}')
 
     @semistaticmethod
-    def get_sample_outpath(self, sample_config:Dict, outdir:str):
+    def get_sample_outpath(self, sample_config:dict, outdir:str):
         sample_name = sample_config["sample"]
         sample_type = sample_config["sample_type"]
         basename = self.DEFAULT_SAMPLE_OUTNAME.format(sample_name=sample_name,
@@ -290,7 +290,7 @@ class NTupleProcessTool(ConfigurableObject):
         return os.path.join(outdir, basename)
 
     @semistaticmethod
-    def get_syst_sample_outpath(self, sample_config:Dict, outdir:str):
+    def get_syst_sample_outpath(self, sample_config:dict, outdir:str):
         sample_name = sample_config["sample"]
         sample_type = sample_config["sample_type"]
         syst_theme = sample_config["syst_theme"]
@@ -303,13 +303,13 @@ class NTupleProcessTool(ConfigurableObject):
         return os.path.join(outdir, syst_theme, basename)
 
     @semistaticmethod
-    def get_merged_sample_outpath(self, sample_config:Dict, outdir:str):
+    def get_merged_sample_outpath(self, sample_config:dict, outdir:str):
         sample_name = sample_config["sample"]
         basename = self.DEFAULT_MERGED_SAMPLE_OUTNAME.format(sample_name=sample_name)
         return os.path.join(outdir, basename)
 
     @semistaticmethod
-    def get_merged_syst_sample_outpath(self, sample_config:Dict, outdir:str):
+    def get_merged_syst_sample_outpath(self, sample_config:dict, outdir:str):
         sample_name = sample_config["sample"]
         syst_theme = sample_config["syst_theme"]
         syst_name = sample_config["syst_name"]
@@ -320,7 +320,7 @@ class NTupleProcessTool(ConfigurableObject):
         return os.path.join(outdir, syst_theme, basename)
 
     @semistaticmethod
-    def get_cutflow_outpath(self, sample_config:Dict, outdir:str):
+    def get_cutflow_outpath(self, sample_config:dict, outdir:str):
         sample_name = sample_config["sample"]
         sample_type = sample_config["sample_type"]
         basename_cutflow = self.DEFAULT_CUTFLOW_OUTNAME.format(sample_name=sample_name,
@@ -330,18 +330,18 @@ class NTupleProcessTool(ConfigurableObject):
         return [os.path.join(outdir, basename_cutflow), os.path.join(outdir, basename_weight)]
 
     @semistaticmethod
-    def get_merged_cutflow_outpath(self, sample_config:Dict, outdir:str):
+    def get_merged_cutflow_outpath(self, sample_config:dict, outdir:str):
         sample_name = sample_config["sample"]
         basename = self.DEFAULT_MERGED_CUTFLOW_OUTNAME.format(sample_name=sample_name)
         return os.path.join(outdir, basename)
 
-    def prerun_process(self, sample_config:Dict):
+    def prerun_process(self, sample_config:dict):
         pass
 
-    def process_syst_samples(self, syst_names:Optional[List[str]]=None,
-                             syst_themes:Optional[List[str]]=None,
-                             samples:Optional[List[str]]=None,
-                             sample_types:Optional[List[str]]=None):
+    def process_syst_samples(self, syst_names:Optional[list[str]]=None,
+                             syst_themes:Optional[list[str]]=None,
+                             samples:Optional[list[str]]=None,
+                             sample_types:Optional[list[str]]=None):
         if self.processor is None:
             raise RuntimeError("processor not initialized (probably missing a process config)")
         paths = self.get_selected_paths(syst_themes=syst_themes,
@@ -371,8 +371,8 @@ class NTupleProcessTool(ConfigurableObject):
                         self.processor.run(sample_paths)
                         self.processor.clear_global_variables()
 
-    def process_samples(self, samples:Optional[Union[List[str], str]]=None,
-                        sample_types:Optional[Union[List[str], str]]=None):
+    def process_samples(self, samples:Optional[Union[list[str], str]]=None,
+                        sample_types:Optional[Union[list[str], str]]=None):
         if isinstance(samples, str):
             samples = [samples]
         if isinstance(sample_types, str):
@@ -407,7 +407,7 @@ class NTupleProcessTool(ConfigurableObject):
 
     def set_process_metadata(self, sample:str,
                              sample_type:str,
-                             metadata:Dict):
+                             metadata:dict):
         if sample not in self.process_metadata:
             self.process_metadata[sample] = {}
         self.process_metadata[sample][sample_type] = metadata
@@ -416,10 +416,10 @@ class NTupleProcessTool(ConfigurableObject):
                       target_path_func:Callable,
                       merge_func:Callable,
                       outdir:str,
-                      samples:Optional[List[str]]=None,
-                      syst_themes:Optional[List[str]]=None,
-                      syst_names:Optional[List[str]]=None,
-                      subdirs:Optional[List[str]]=None):
+                      samples:Optional[list[str]]=None,
+                      syst_themes:Optional[list[str]]=None,
+                      syst_names:Optional[list[str]]=None,
+                      subdirs:Optional[list[str]]=None):
         if subdirs is None:
             subdirs = [""]
         syst_themes = self.get_validated_syst_themes(syst_themes)
@@ -454,7 +454,7 @@ class NTupleProcessTool(ConfigurableObject):
                                          f'(systematic = "{syst_name}", variation = "{syst_var}")')
                     merge_func(source_files, target_file)
 
-    def merge_samples(self, samples:Optional[List[str]]=None, subdirs:Optional[List[str]]=None):
+    def merge_samples(self, samples:Optional[list[str]]=None, subdirs:Optional[list[str]]=None):
         outdir = self.path_manager.get_directory("ntuple")
         self.merge_outputs(self.get_sample_outpath,
                            self.get_merged_sample_outpath,
@@ -464,10 +464,10 @@ class NTupleProcessTool(ConfigurableObject):
                            syst_themes=['Nominal'],
                            subdirs=subdirs)
 
-    def merge_syst_samples(self, samples:Optional[List[str]]=None,
-                           syst_names:Optional[List[str]]=None,
-                           syst_themes:Optional[List[str]]=None,
-                           subdirs:Optional[List[str]]=None):
+    def merge_syst_samples(self, samples:Optional[list[str]]=None,
+                           syst_names:Optional[list[str]]=None,
+                           syst_themes:Optional[list[str]]=None,
+                           subdirs:Optional[list[str]]=None):
         outdir = self.path_manager.get_directory("ntuple")
         self.merge_outputs(self.get_syst_sample_outpath,
                            self.get_merged_syst_sample_outpath,
@@ -478,14 +478,14 @@ class NTupleProcessTool(ConfigurableObject):
                            syst_names=syst_names,
                            subdirs=subdirs)
 
-    def _merge_samples_with_hadd(self, filenames:List[str], outname:str):
+    def _merge_samples_with_hadd(self, filenames:list[str], outname:str):
         for filename in filenames:
             if not os.path.exists(filename):
                 raise FileNotFoundError(f'missing ntuple file "{filename}"')
         hadd_cmd = "hadd -f {} {}".format(outname, " ".join(filenames))
         os.system(hadd_cmd)
 
-    def merge_cutflows(self, samples:Optional[List[str]]=None, subdirs:Optional[List[str]]=None):
+    def merge_cutflows(self, samples:Optional[list[str]]=None, subdirs:Optional[list[str]]=None):
         outdir = self.path_manager.get_directory("cutflow")
         self.merge_outputs(self.get_cutflow_outpath,
                            self.get_merged_cutflow_outpath,
@@ -499,7 +499,7 @@ class NTupleProcessTool(ConfigurableObject):
         import pandas as pd
         if (filename is None) or (not os.path.exists(filename)):
             return df, None
-        with open(filename, 'r') as file:
+        with open(filename) as file:
             data = json.load(file)
         cutflow_names = df['name'].values
         yield_values = [data.pop(name, None) for name in cutflow_names]
@@ -545,7 +545,7 @@ class NTupleProcessTool(ConfigurableObject):
             efficiency.append(100 * (weight_values[i] / weight_values[last_idx][0]))
         return efficiency, cumul_efficiency
 
-    def _merge_cutflow_data(self, filenames:List[str], outname:str):
+    def _merge_cutflow_data(self, filenames:list[str], outname:str):
         import pandas as pd
         merged_df = None
         for filename in filenames:
@@ -584,7 +584,7 @@ class NTupleProcessTool(ConfigurableObject):
         merged_df.to_csv(outname, index=False)
         self.stdout.info(f'Saved cutflow data as "{outname}"')
 
-    def load_cutflow_report(self, samples:Optional[List[str]]=None):
+    def load_cutflow_report(self, samples:Optional[list[str]]=None):
         import pandas as pd
         samples = self.get_validated_samples(samples, merged=True)
 
@@ -606,8 +606,8 @@ class NTupleProcessTool(ConfigurableObject):
 
         self.cutflow_report = cutflow_report
 
-    def plot_cutflow_report(self, samples:Optional[List[str]]=None,
-                            label_map:Optional[Dict]=None,
+    def plot_cutflow_report(self, samples:Optional[list[str]]=None,
+                            label_map:Optional[dict]=None,
                             rotation:int=15,
                             pad:float=3.0,
                             figsize=(17,8)):
@@ -661,8 +661,8 @@ class NTupleProcessTool(ConfigurableObject):
 
             plt.show()
 
-    def copy_remote_samples(self, samples:Optional[Union[List[str], str]]=None,
-                            sample_types:Optional[Union[List[str], str]]=None,
+    def copy_remote_samples(self, samples:Optional[Union[list[str], str]]=None,
+                            sample_types:Optional[Union[list[str], str]]=None,
                             cache:bool=True,
                             cachedir:str='/tmp',
                             parallel:bool=False):

@@ -1,4 +1,5 @@
-from typing import Union, Optional, Dict, List, Sequence
+from typing import Union, Optional
+from collections.abc import Sequence
 import os
 import re
 import glob
@@ -52,7 +53,7 @@ def downcast_dataframe(df):
     df[fcols] = df[fcols].apply(pd.to_numeric, downcast='float')
     df[icols] = df[icols].apply(pd.to_numeric, downcast='integer')
 
-def array2root(array_data:Dict[str, np.ndarray], filename:str, treename:str,
+def array2root(array_data:dict[str, np.ndarray], filename:str, treename:str,
                library:str="auto", multithread:bool=True):
     if library.lower() == "auto":
         library = get_default_library()
@@ -91,7 +92,7 @@ def array2root(array_data:Dict[str, np.ndarray], filename:str, treename:str,
 
 numpy2root = array2root
 
-def dataframe2numpy(df:"pandas.DataFrame", columns:Optional[List[str]]=None):
+def dataframe2numpy(df:"pandas.DataFrame", columns:Optional[list[str]]=None):
     if columns is not None:
         arrays = dict(zip(columns, df[columns].to_numpy().T))
     else:
@@ -100,7 +101,7 @@ def dataframe2numpy(df:"pandas.DataFrame", columns:Optional[List[str]]=None):
         arrays[column] = arrays[column].astype(df[column].dtype)
     return arrays
 
-def numpy2dataframe(array_data:Dict[str, np.ndarray]):
+def numpy2dataframe(array_data:dict[str, np.ndarray]):
     array_shallow_copy = {**array_data}
     for key, array in array_data.items():
         if (array.ndim > 1) and (array.dtype != object):
@@ -112,7 +113,7 @@ def numpy2dataframe(array_data:Dict[str, np.ndarray]):
 array2dataframe = numpy2dataframe
 
 def dataframe2root(df:"pandas.DataFrame", filename:str, treename:str,
-                   columns:Optional[List[str]]=None,
+                   columns:Optional[list[str]]=None,
                    library:str="auto", multithread:bool=True):
     array_data = dataframe2numpy(df, columns)
     array2root(array_data, filename, treename, library=library,
@@ -136,7 +137,7 @@ def get_rdf_column_type(rdf, column_name:str):
         column_type = ""
     return column_type
 
-def reduce_vector_types(column_types:List[str]):
+def reduce_vector_types(column_types:list[str]):
     reduced_column_types = []
     vec_expr1 = re.compile(r"ROOT::VecOps::RVec<([ \w]+)>")
     vec_expr2 = re.compile(r"vector<([ \w]+)>")
@@ -164,7 +165,7 @@ def make_iter_result(results, downcast:bool=False):
     for result in results:
         yield result
 
-def iterate_uproot(files:List[str], columns:Optional[Union[str, List[str], Dict]]=None,
+def iterate_uproot(files:list[str], columns:Optional[Union[str, list[str], dict]]=None,
                    filter_typename=None, step_size:Union[str, int]='100 MB',
                    cut:Optional[str]=None, iterate:bool=False, library:str='numpy',
                    downcast:bool=True):
@@ -233,10 +234,10 @@ def get_columns(filename:str, treename:str):
             pass
     return None
 
-def rdf2numpy(rdf, columns:Union[Dict[str, str], List[str]]=None,
+def rdf2numpy(rdf, columns:Union[dict[str, str], list[str]]=None,
               cut:Optional[str]=None, convert_vectors:bool=True,
               mode:Union[str, int, ConversionMode]=1,
-              all_columns:Optional[List[str]]=None):
+              all_columns:Optional[list[str]]=None):
     if all_columns is None:
         all_columns = [str(name) for name in rdf.GetColumnNames()]
     if cut is not None:
@@ -334,8 +335,8 @@ def rdf2numpy(rdf, columns:Union[Dict[str, str], List[str]]=None,
         result = {column: result[column] for column in columns if column in result}
     return result
 
-def root2numpy(filename:Union[str, List[str]], treename:str,
-               columns:Union[Dict[str, str], List[str]]=None,
+def root2numpy(filename:Union[str, list[str]], treename:str,
+               columns:Union[dict[str, str], list[str]]=None,
                cut:Optional[str]=None, convert_vectors:bool=True,
                mode:Union[str, int, ConversionMode]=1,
                step_size:Union[str, int]='100 MB', iterate:bool=False,
@@ -358,7 +359,6 @@ def root2numpy(filename:Union[str, List[str]], treename:str,
                              mode=mode,
                              all_columns=all_columns)
     elif library.lower() in {"uproot", "awkward"}:
-        import uproot
         if not isinstance(filename, list):
             filename = [filename]
         # iterate over multiple files
@@ -381,8 +381,8 @@ def root2numpy(filename:Union[str, List[str]], treename:str,
 
 root2array = root2numpy
 
-def root2dataframe(filename:Union[str, List[str]], treename:str,
-                   columns:Union[Dict[str, str], List[str]]=None,
+def root2dataframe(filename:Union[str, list[str]], treename:str,
+                   columns:Union[dict[str, str], list[str]]=None,
                    cut:Optional[str]=None,
                    mode:Union[str, int, ConversionMode]=1,
                    downcast:bool=True, iterate:bool=False,
@@ -403,10 +403,8 @@ def root2dataframe(filename:Union[str, List[str]], treename:str,
         if downcast:
             downcast_dataframe(result)
     elif library.lower() == "uproot":
-        import uproot
         if not isinstance(filename, list):
             filename = [filename]
-        import pandas as pd
         # iterate over multiple files
         files = {f:treename for f in filename}
         if conversion_mode == ConversionMode.REMOVE_NON_STANDARD_TYPE:
@@ -421,7 +419,7 @@ def root2dataframe(filename:Union[str, List[str]], treename:str,
                                 downcast=False)
     return result
 
-def root2rdataset(filename:Union[str, List[str], "quickstats.PathManager"], treename:str,
+def root2rdataset(filename:Union[str, list[str], "quickstats.PathManager"], treename:str,
                   observable:Union[str, dict, "ROOT.RooRealVar",
                                    "quickstats.interface.root.RooRealVar"],
                   weight_name:Optional[str]=None,
@@ -442,6 +440,6 @@ def rdataset2dataframe(dataset:"ROOT.RooDataSet"):
 def rdataset2hist(dataset:"ROOT.RooDataSet"):
     pass
 
-def root2hist(filename:Union[str, List[str]], treename:str,
-              column:str, bins:int=10, range:List[float]=None, weight_column:Optional[str]=None):
+def root2hist(filename:Union[str, list[str]], treename:str,
+              column:str, bins:int=10, range:list[float]=None, weight_column:Optional[str]=None):
     pass

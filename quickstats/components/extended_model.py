@@ -6,7 +6,8 @@
 
 import os
 import math
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union, Callable
+from typing import Any, Optional, Union
+from collections.abc import Sequence, Callable
 from dataclasses import field
 
 import numpy as np
@@ -23,8 +24,6 @@ from quickstats.core import mappings as mp
 from quickstats.concepts import Histogram1D, Range
 from quickstats.maths.numerics import (
     pretty_value,
-    get_bins_given_edges,
-    array_issubset,
     get_rmin_rmax
 )
 from quickstats.maths.histograms import bin_center_to_bin_edge
@@ -34,19 +33,16 @@ from quickstats.utils.root_utils import load_macro, close_read_cache
 from quickstats.utils import roofit_utils
 from quickstats.utils.common_utils import (
         str_list_filter,
-        combine_dict,
         filter_by_wildcards,
         in_notebook
 )
 from quickstats.utils.string_utils import (
     split_str,
     unique_string,
-    get_field_names,
     partial_format
 )
 from quickstats.interface.cppyy import is_null_ptr
 from quickstats.interface.root import (
-    TH1,
     RooDataSet,
     RooArgSet,
     RooMsgService,
@@ -98,7 +94,7 @@ class ExtendedModelConfig:
         }
     )
 
-    initial_snapshots : Optional[Union[List[str], str]] = field(
+    initial_snapshots : Optional[Union[list[str], str]] = field(
         default=None,
         metadata={
             'description': 'Name(s) of snapshot to load when initializing model. '
@@ -146,7 +142,7 @@ class ExtendedModel(AbstractObject):
         ws_name: Optional[str] = None,
         mc_name: Optional[str] = None,
         data_name: Optional[str] = "combData",
-        snapshot_name: Optional[Union[List[str], str]] = None,
+        snapshot_name: Optional[Union[list[str], str]] = None,
         binned_likelihood: bool = True,
         tag_as_measurement: Optional[str] = None,
         tag_as_no_cache_and_track: Optional[str] = None,
@@ -220,7 +216,7 @@ class ExtendedModel(AbstractObject):
         return self._model_config
 
     @property
-    def model_configs(self) -> Dict[str, "ROOT.RooStats.ModelConfig"]:
+    def model_configs(self) -> dict[str, "ROOT.RooStats.ModelConfig"]:
         return self._model_configs
 
     @property
@@ -229,12 +225,12 @@ class ExtendedModel(AbstractObject):
         return self._pdf
 
     @property
-    def category_pdfs(self) -> Dict[str, "ROOT.RooAbsPdf"]:
+    def category_pdfs(self) -> dict[str, "ROOT.RooAbsPdf"]:
         """Return a map of category pdfs."""
         return self._category_pdfs
 
     @property
-    def category_observables(self) -> Dict[str, "ROOT.RooArgSet"]:
+    def category_observables(self) -> dict[str, "ROOT.RooArgSet"]:
         """Return a map of category observables."""
         return self._category_observables
 
@@ -501,8 +497,8 @@ class ExtendedModel(AbstractObject):
         # get categories in case pdf is RooSimultaneous
         if pdf.InheritsFrom('RooSimultaneous'):
             category = pdf.indexCat()
-            category_pdfs: Optional[Dict[str, "ROOT.RooAbsPdf"]] = {}
-            category_observables: Optional[Dict[str, "ROOT.RooArgSet"]] = {}
+            category_pdfs: Optional[dict[str, "ROOT.RooAbsPdf"]] = {}
+            category_observables: Optional[dict[str, "ROOT.RooArgSet"]] = {}
             for index_label in category:
                 label = index_label.first
                 category_pdfs[label] = pdf.getPdf(label)
@@ -571,11 +567,11 @@ class ExtendedModel(AbstractObject):
 
     def set_parameters(
         self,
-        param_setup: Optional[Union[str, Sequence, Dict]] = None,
+        param_setup: Optional[Union[str, Sequence, dict]] = None,
         params: Optional["ROOT.RooArgSet"] = None,
         mode: Union[str, SetValueMode] = SetValueMode.UNCHANGED,
         strict: bool = False
-    ) -> List["ROOT.RooRealVar"]:
+    ) -> list["ROOT.RooRealVar"]:
         """
         Sets parameters based on a given setup configuration.
 
@@ -652,7 +648,7 @@ class ExtendedModel(AbstractObject):
         self,
         param_setup_expr: Optional[str] = None,
         source: Optional["ROOT.RooArgSet"] = None
-    ) -> List["ROOT.RooRealVar"]:
+    ) -> list["ROOT.RooRealVar"]:
         """Fix parameters according to the provided setup."""
         return self.set_parameters(param_setup_expr, source, mode=SetValueMode.FIX)
 
@@ -660,7 +656,7 @@ class ExtendedModel(AbstractObject):
         self,
         param_setup_expr: Optional[str] = None,
         source: Optional["ROOT.RooArgSet"] = None
-    ) -> List["ROOT.RooRealVar"]:
+    ) -> list["ROOT.RooRealVar"]:
         """Profile parameters according to the provided setup."""
         return self.set_parameters(param_setup_expr, source, mode=SetValueMode.FREE)
 
@@ -800,7 +796,7 @@ class ExtendedModel(AbstractObject):
 
     def get_category_observables(
         self, allow_multi: bool = False
-    ) -> Dict[str, Union["ROOT.RooRealVar", List["ROOT.RooRealVar"]]]:
+    ) -> dict[str, Union["ROOT.RooRealVar", list["ROOT.RooRealVar"]]]:
         """
         Get observables for each category.
 
@@ -819,7 +815,7 @@ class ExtendedModel(AbstractObject):
         RuntimeError
             If a category with multiple observables is found and allow_multi is False.
         """
-        result: Dict[str, Union["ROOT.RooRealVar", List["ROOT.RooRealVar"]]] = {}
+        result: dict[str, Union["ROOT.RooRealVar", list["ROOT.RooRealVar"]]] = {}
         category_map = self.get_category_map()
         for category in category_map:
             observables = list(category_map[category]['observables'].keys())
@@ -882,7 +878,7 @@ class ExtendedModel(AbstractObject):
             pdf = self.pdf
         all_constraints = ROOT.RooArgSet()
         obs_str = ":".join([obs.GetName() for obs in self.observables])
-        cache_name = "CACHE_CONSTR_OF_PDF_{}_FOR_OBS_{}".format(self.pdf.GetName(), obs_str)
+        cache_name = f"CACHE_CONSTR_OF_PDF_{self.pdf.GetName()}_FOR_OBS_{obs_str}"
         constr_cache = self.workspace.set(cache_name)
         if constr_cache and cache:
             all_constraints.add(constr_cache)
@@ -902,7 +898,7 @@ class ExtendedModel(AbstractObject):
 
     def unfold_constraints(
         self,
-        constr_cls: Optional[List[str]] = None,
+        constr_cls: Optional[list[str]] = None,
         recursion_limit: int = 50,
         strip_disconnected: bool = False
     ) -> "ROOT.RooArgSet":
@@ -1013,7 +1009,7 @@ class ExtendedModel(AbstractObject):
 
     def get_unconstrained_nuisance_parameters(
         self, constrained_nuis: Optional["ROOT.RooArgSet"] = None
-    ) -> List["ROOT.RooRealVar"]:
+    ) -> list["ROOT.RooRealVar"]:
         """
         Get the list of unconstrained nuisance parameters instances.
 
@@ -1055,7 +1051,7 @@ class ExtendedModel(AbstractObject):
         if set_constant:
             constrained_nuis.setAttribAll('Constant', True)
 
-    def inspect_constrained_nuisance_parameter(self, nuis: "ROOT.RooArgSet", constraints: "ROOT.RooArgSet") -> Tuple[float, Optional[str], float]:
+    def inspect_constrained_nuisance_parameter(self, nuis: "ROOT.RooArgSet", constraints: "ROOT.RooArgSet") -> tuple[float, Optional[str], float]:
         """
         Inspect a constrained nuisance parameter.
 
@@ -1121,7 +1117,7 @@ class ExtendedModel(AbstractObject):
         rmin: float,
         rmax: float,
         index: int = 0,
-        categories: Optional[List[str]] = None
+        categories: Optional[list[str]] = None
     ) -> None:
         obs_range = Range(rmin, rmax)
         category_map = self.get_category_map()
@@ -1138,7 +1134,7 @@ class ExtendedModel(AbstractObject):
                 f'{range_name} [{obs_range.min}, {obs_range.max}]'
             )
 
-    def create_blind_range(self, blind_range: List[float], categories: Optional[List[str]] = None) -> None:
+    def create_blind_range(self, blind_range: list[float], categories: Optional[list[str]] = None) -> None:
         """
         Create blind ranges for observables.
 
@@ -1202,7 +1198,7 @@ class ExtendedModel(AbstractObject):
         """
         return self.naming_scheme.BlindRange
 
-    def get_blind_range(self) -> Dict[str, List[float]]:
+    def get_blind_range(self) -> dict[str, list[float]]:
         """
         Get the blind ranges for observables in each category.
 
@@ -1213,7 +1209,7 @@ class ExtendedModel(AbstractObject):
         """
         category_map = self.get_category_map()
         blind_range_name = self.get_blind_range_name()
-        blind_range: Dict[str, List[float]] = {}
+        blind_range: dict[str, list[float]] = {}
         for category in category_map:
             obs_name = category_map[category]['observable']
             obs = self.workspace.var(obs_name)
@@ -1229,7 +1225,7 @@ class ExtendedModel(AbstractObject):
             blind_range[obs_name] = [dummy_min, dummy_max]
         return blind_range
 
-    def remove_blind_range(self, categories: Optional[List[str]] = None) -> None:
+    def remove_blind_range(self, categories: Optional[list[str]] = None) -> None:
         """
         Remove blinding ranges from the observables.
 
@@ -1263,7 +1259,7 @@ class ExtendedModel(AbstractObject):
 
     def get_poi(
         self,
-        expr: Optional[Union[str, List[str], "ROOT.RooRealVar", "ROOT.RooArgSet"]] = None,
+        expr: Optional[Union[str, list[str], "ROOT.RooRealVar", "ROOT.RooArgSet"]] = None,
         strict: bool = False
     ) -> Union["ROOT.RooRealVar", "ROOT.RooArgSet"]:
         """
@@ -1336,9 +1332,9 @@ class ExtendedModel(AbstractObject):
         dataset: Optional["ROOT.RooDataSet"] = None,
         constraint_option: int = 0,
         restore_states: Union[int, RestoreState] = RestoreState.ALL_VAR,
-        minimizer_options: Optional[Dict] = None,
-        nll_options: Optional[Union[Dict, List]] = None,
-        snapshot_names: Optional[Dict] = None,
+        minimizer_options: Optional[dict] = None,
+        nll_options: Optional[Union[dict, list]] = None,
+        snapshot_names: Optional[dict] = None,
         method: str = "baseline"
     ) -> "ROOT.RooDataSet":
         """
@@ -1433,7 +1429,7 @@ class ExtendedModel(AbstractObject):
         else:
             poi_set = self.get_poi(poi_name)
 
-        poi_const_state: Dict[Any, bool] = {}
+        poi_const_state: dict[Any, bool] = {}
         if poi_set is not None:
             if isinstance(poi_set, ROOT.RooRealVar):
                 poi_const_state[poi_set] = poi_set.isConstant()
@@ -1583,11 +1579,11 @@ class ExtendedModel(AbstractObject):
         dataset: Optional["ROOT.RooDataSet"] = None,
         n_toys: int = 1,
         seed: Optional[int] = None,
-        event_seed: Optional[Dict] = None,
+        event_seed: Optional[dict] = None,
         add_ghost: bool = True,
         do_import: bool = True,
         name: str = "toyObsData_{index}"
-    ) -> List["ROOT.RooDataSet"]:
+    ) -> list["ROOT.RooDataSet"]:
         """
         Generate observed toy datasets.
 
@@ -1629,12 +1625,12 @@ class ExtendedModel(AbstractObject):
     def generate_toys(
         self,
         n_toys: int = 1,
-        seed: Union[int, List[int]] = 0,
+        seed: Union[int, list[int]] = 0,
         binned: bool = True,
         randomize_globs: bool = True,
         do_import: bool = True,
         name: str = "toyData_{index}_seed_{seed}"
-    ) -> List["ROOT.RooDataSet"]:
+    ) -> list["ROOT.RooDataSet"]:
         """
         Generate toy datasets.
 
@@ -1708,8 +1704,8 @@ class ExtendedModel(AbstractObject):
         rebuild: bool = True,
         float_all_nuis: bool = False,
         remove_fixed_nuis: bool = False,
-        keep_snapshots: Optional[List[str]] = None,
-        keep_datasets: Optional[List[str]] = None
+        keep_snapshots: Optional[list[str]] = None,
+        keep_datasets: Optional[list[str]] = None
     ) -> None:
         """
         Save the current workspace as a ROOT file.
@@ -1763,7 +1759,7 @@ class ExtendedModel(AbstractObject):
     @semistaticmethod
     def load_ws(
         self, filename: str, ws_name: Optional[str] = None, mc_name: Optional[str] = None
-    ) -> Tuple[str, "ROOT.RooWorkspace", "ROOT.RooStats.ModelConfig"]:
+    ) -> tuple[str, "ROOT.RooWorkspace", "ROOT.RooStats.ModelConfig"]:
         """
         Load a workspace from a ROOT file.
 
@@ -1808,7 +1804,7 @@ class ExtendedModel(AbstractObject):
             ws_name = ws_names[0]
         ws = file.Get(ws_name)
         if not ws:
-            raise RuntimeError('Failed to load workspace: "{}"'.format(ws_name))
+            raise RuntimeError(f'Failed to load workspace: "{ws_name}"')
         if mc_name is None:
             mc_names = [
                 i.GetName() for i in ws.allGenericObjects() if 'ModelConfig' in i.ClassName()
@@ -1826,7 +1822,7 @@ class ExtendedModel(AbstractObject):
             raise RuntimeError(f'failed to load model config "{mc_name}"')
         return file, ws, mc
 
-    def get_category_map(self, pdf: Optional["ROOT.RooAbsPdf"] = None) -> Dict[str, "ROOT.RooAbsPdf"]:
+    def get_category_map(self, pdf: Optional["ROOT.RooAbsPdf"] = None) -> dict[str, "ROOT.RooAbsPdf"]:
         """
         Get a mapping of categories to their associated properties.
 
@@ -1850,7 +1846,7 @@ class ExtendedModel(AbstractObject):
             pdf = self.pdf
         if not isinstance(pdf, ROOT.RooSimultaneous):
             raise ValueError("input pdf is not a simultaneous pdf")
-        category_map: Dict[str, "ROOT.RooAbsPdf"] = {}
+        category_map: dict[str, "ROOT.RooAbsPdf"] = {}
         index_cat = pdf.indexCat()
         for cat_data in index_cat:
             cat_label = cat_data.first
@@ -1871,11 +1867,11 @@ class ExtendedModel(AbstractObject):
                 }
         return category_map
 
-    def get_categories(self) -> List[str]:
+    def get_categories(self) -> list[str]:
         """Return a list of category names."""
         return list(self.get_category_map())
 
-    def _get_new_binnings(self, bins: Optional[Union[Dict, int]] = None) -> Dict[str, Any]:
+    def _get_new_binnings(self, bins: Optional[Union[dict, int]] = None) -> dict[str, Any]:
         """
         Compute new binnings for categories.
 
@@ -1890,7 +1886,7 @@ class ExtendedModel(AbstractObject):
             New binnings.
         """
         category_map = self.get_category_map()
-        binnings: Dict[str, Any] = {}
+        binnings: dict[str, Any] = {}
         for category in category_map:
             if len(category_map[category]['observables']) > 1:
                 raise RuntimeError('rebinning of multi-observable category is not supported')
@@ -1917,7 +1913,7 @@ class ExtendedModel(AbstractObject):
         self,
         category: str,
         nbins: Optional[int] = None,
-        bin_range: Optional[Tuple[float]] = None,
+        bin_range: Optional[tuple[float]] = None,
         scale_by_expected: bool = True,
         scale_factor: float = 1.0
     ) -> Any:
@@ -1952,11 +1948,11 @@ class ExtendedModel(AbstractObject):
 
     def get_category_pdf_distributions(
         self,
-        categories: Optional[List[str]] = None,
-        nbins: Optional[Union[Dict[str, int], int]] = None,
-        bin_range: Optional[Union[Dict[str, Tuple[float]], Tuple[float]]] = None,
+        categories: Optional[list[str]] = None,
+        nbins: Optional[Union[dict[str, int], int]] = None,
+        bin_range: Optional[Union[dict[str, tuple[float]], tuple[float]]] = None,
         scale_by_expected: bool = True,
-        scale_factors: Union[float, Dict[str, float]] = 1.0,
+        scale_factors: Union[float, dict[str, float]] = 1.0,
         merge: bool = False
     ) -> Any:
         """
@@ -1994,7 +1990,7 @@ class ExtendedModel(AbstractObject):
             nbins = {category: nbins for category in categories}
         if not isinstance(bin_range, dict):
             bin_range = {category: bin_range for category in categories}
-        distributions: Dict[str, Any] = {}
+        distributions: dict[str, Any] = {}
         for category in categories:
             scale_factor = scale_factors.get(category, 1.0)
             if scale_factor is None:
@@ -2029,7 +2025,7 @@ class ExtendedModel(AbstractObject):
                                           dataset:Optional[Union[str, "ROOT.RooDataSet"]]=None,
                                           remove_ghost:bool=True,
                                           nbins:Optional[int]=None,
-                                          bin_range:Optional[Tuple[float]]=None,
+                                          bin_range:Optional[tuple[float]]=None,
                                           weight_scale:Optional[float]=None):
         distributions = self.get_category_dataset_distributions([category],
                                                                 dataset=dataset,
@@ -2039,12 +2035,12 @@ class ExtendedModel(AbstractObject):
                                                                 weight_scales=weight_scale)
         return distributions[category]
 
-    def get_category_dataset_distributions(self, categories:Optional[List[str]]=None,
+    def get_category_dataset_distributions(self, categories:Optional[list[str]]=None,
                                            dataset:Optional[Union[str, "ROOT.RooDataSet"]]=None,
                                            remove_ghost:bool=True,
-                                           nbins:Optional[Union[Dict[str, int], int]]=None,
-                                           bin_range:Optional[Union[Dict[str, Tuple[float]], Tuple[float]]]=None,
-                                           weight_scales:Optional[Union[float, Dict[str, float]]]=None,
+                                           nbins:Optional[Union[dict[str, int], int]]=None,
+                                           bin_range:Optional[Union[dict[str, tuple[float]], tuple[float]]]=None,
+                                           weight_scales:Optional[Union[float, dict[str, float]]]=None,
                                            merge:bool=False):
         if categories is None:
             categories = list(self.get_category_map())
@@ -2061,16 +2057,16 @@ class ExtendedModel(AbstractObject):
 
     def get_collected_distributions(
         self,
-        categories: Optional[List[str]] = None,
+        categories: Optional[list[str]] = None,
         current_distribution: bool = True,
-        datasets: Optional[Union[List[str], List["ROOT.RooDataSet"]]] = None,
-        snapshots: Optional[List[str]] = None,
-        nbins: Optional[Union[Dict[str, int], int]] = None,
-        nbins_pdf: Optional[Union[Dict[str, int], int]] = None,
-        bin_range: Optional[Union[Dict[str, Tuple[float]], Tuple[float]]] = None,
+        datasets: Optional[Union[list[str], list["ROOT.RooDataSet"]]] = None,
+        snapshots: Optional[list[str]] = None,
+        nbins: Optional[Union[dict[str, int], int]] = None,
+        nbins_pdf: Optional[Union[dict[str, int], int]] = None,
+        bin_range: Optional[Union[dict[str, tuple[float]], tuple[float]]] = None,
         remove_ghost: bool = True,
         merge: bool = False
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Collect distributions from datasets and snapshots.
 
@@ -2102,7 +2098,7 @@ class ExtendedModel(AbstractObject):
         """
         if categories is None:
             categories = list(self.get_category_map())
-        collected_distributions: Dict[str, Any] = {"merged": {}} if merge else {category: {} for category in categories}
+        collected_distributions: dict[str, Any] = {"merged": {}} if merge else {category: {} for category in categories}
         if datasets is None:
             datasets = []
         for dataset in datasets:
@@ -2152,16 +2148,16 @@ class ExtendedModel(AbstractObject):
 
     def get_collected_histograms(
         self,
-        categories: Optional[List[str]] = None,
+        categories: Optional[list[str]] = None,
         current_distribution: bool = True,
-        datasets: Optional[Union[List[str], List["ROOT.RooDataSet"]]] = None,
-        snapshots: Optional[List[str]] = None,
-        nbins: Optional[Union[Dict[str, int], int]] = None,
-        nbins_pdf: Optional[Union[Dict[str, int], int]] = None,
-        bin_range: Optional[Union[Dict[str, Tuple[float]], Tuple[float]]] = None,
+        datasets: Optional[Union[list[str], list["ROOT.RooDataSet"]]] = None,
+        snapshots: Optional[list[str]] = None,
+        nbins: Optional[Union[dict[str, int], int]] = None,
+        nbins_pdf: Optional[Union[dict[str, int], int]] = None,
+        bin_range: Optional[Union[dict[str, tuple[float]], tuple[float]]] = None,
         remove_ghost: bool = True,
         merge: bool = False
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Convert collected distributions into histograms.
 
@@ -2209,7 +2205,7 @@ class ExtendedModel(AbstractObject):
         if snapshots:
             pdf_targets.extend(snapshots)
         binned_pdf_targets = [f'{target}_binned' for target in pdf_targets]
-        collected_histograms: Dict[str, Any] = {}
+        collected_histograms: dict[str, Any] = {}
         for category, distributions in collected_distributions.items():
             if not distributions:
                 continue
@@ -2232,23 +2228,23 @@ class ExtendedModel(AbstractObject):
 
     def plot_distributions(
         self,
-        categories: Optional[List[str]] = None,
+        categories: Optional[list[str]] = None,
         current_distribution: bool = True,
-        datasets: Optional[List[Union[str, "ROOT.RooDataSet"]]] = None,
-        snapshots: Optional[List[str]] = None,
-        nbins: Optional[Union[Dict[str, int], int]] = None,
-        nbins_pdf: Optional[Union[Dict[str, int], int]] = None,
-        bin_range: Optional[Union[Dict[str, Tuple[float]], Tuple[float]]] = None,
-        hide: Optional[Union[Tuple[float, float], Callable, Dict[str, Union[Tuple[float, float], Callable]]]] = None,
+        datasets: Optional[list[Union[str, "ROOT.RooDataSet"]]] = None,
+        snapshots: Optional[list[str]] = None,
+        nbins: Optional[Union[dict[str, int], int]] = None,
+        nbins_pdf: Optional[Union[dict[str, int], int]] = None,
+        bin_range: Optional[Union[dict[str, tuple[float]], tuple[float]]] = None,
+        hide: Optional[Union[tuple[float, float], Callable, dict[str, Union[tuple[float, float], Callable]]]] = None,
         analytic: bool = True,
         merge: bool = False,
         discriminant: Optional[str] = None,
         unit: Optional[str] = None,
-        category_label_map: Optional[Dict] = None,
-        init_options: Optional[Dict] = None,
-        draw_options: Optional[Dict] = None,
+        category_label_map: Optional[dict] = None,
+        init_options: Optional[dict] = None,
+        draw_options: Optional[dict] = None,
         save_as: Optional[str] = None
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Plot distributions using DataModelingPlot.
 
@@ -2327,7 +2323,7 @@ class ExtendedModel(AbstractObject):
             for category in collected_histograms:
                 hide_map[category] = hide
 
-        plotters: Dict[str, Any] = {}
+        plotters: dict[str, Any] = {}
         for i, (category, histograms) in enumerate(collected_histograms.items()):
             if not histograms:
                 continue
@@ -2478,12 +2474,11 @@ class ExtendedModel(AbstractObject):
             return RooArgSet.sort(variables)
         return variables
 
-    def get_default_printable_content(self) -> Dict[str, int]:
+    def get_default_printable_content(self) -> dict[str, int]:
         """Return default printable content for PDFs and functions."""
         ROOT = cached_import("ROOT")
         from ROOT.RooPrintable import (
-            kName, kClassName, kValue, kArgs, kExtras, kAddress,
-            kTitle, kCollectionHeader, kSingleLine
+            kName, kClassName, kArgs
         )
         default_content = {
             WSArgument.PDF: kClassName | kName | kArgs,
@@ -2553,7 +2548,7 @@ class ExtendedModel(AbstractObject):
         df = roofit_utils.variable_collection_to_dataframe(collection, asym_error=asym_error)
         return df
 
-    def rename_dataset(self, rename_map: Dict) -> None:
+    def rename_dataset(self, rename_map: dict) -> None:
         """
         Rename datasets in the workspace.
 
@@ -2580,7 +2575,7 @@ class ExtendedModel(AbstractObject):
             )
 
     @staticmethod
-    def _format_category_summary(category_name: str, category_map: Dict) -> str:
+    def _format_category_summary(category_name: str, category_map: dict) -> str:
         """
         Format a summary string for a category.
 
@@ -2669,11 +2664,11 @@ class ExtendedModel(AbstractObject):
 
     def print_summary(
         self,
-        items: Optional[List] = None,
+        items: Optional[list] = None,
         suppress_print: bool = False,
         detailed: bool = True,
-        include_patterns: Optional[List] = None,
-        exclude_patterns: Optional[List] = None,
+        include_patterns: Optional[list] = None,
+        exclude_patterns: Optional[list] = None,
         save_as: Optional[str] = None
     ) -> None:
         """
@@ -2909,7 +2904,7 @@ class ExtendedModel(AbstractObject):
         return pdf_cat
 
     def get_category_expected_events_over_range(
-        self, category: str, range: List[float], normalize: bool = False
+        self, category: str, range: list[float], normalize: bool = False
     ) -> float:
         """
         Get the expected number of events for a category over a specified range.
@@ -2953,7 +2948,7 @@ class ExtendedModel(AbstractObject):
             return False
         return True
 
-    def load_snapshots(self, snapshot_names: List[str]) -> None:
+    def load_snapshots(self, snapshot_names: list[str]) -> None:
         """
         Load multiple snapshots.
 

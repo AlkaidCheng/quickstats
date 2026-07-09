@@ -1,4 +1,3 @@
-import array
 import numpy as np
 
 from quickstats import semistaticmethod, cached_import

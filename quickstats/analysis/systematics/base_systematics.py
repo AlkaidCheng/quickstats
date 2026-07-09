@@ -1,4 +1,4 @@
-from typing import Optional, Union, List, Dict
+from typing import Optional, Union
 import json
 import itertools
 
@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from quickstats import DescriptiveEnum, semistaticmethod
-from quickstats import ConfigurableObject, ConfigComponent, ConfigUnit
+from quickstats import ConfigurableObject, ConfigUnit
 from quickstats.utils.common_utils import filter_dataframe_by_index_values, remove_duplicates
 from quickstats.analysis.config_templates import SystematicEvalConfig
 
@@ -46,7 +46,7 @@ class BaseSystematics(ConfigurableObject):
 
     INPUT_PATH_FMT = "{array_dir}/{syst_theme}/{sample}.h5"
 
-    def __init__(self, config_source:Optional[Union[Dict, str]]=None,
+    def __init__(self, config_source:Optional[Union[dict, str]]=None,
                  array_dir:str="arrays",
                  verbosity:Optional[Union[int, str]]="INFO",
                  **kwargs):
@@ -67,8 +67,8 @@ class BaseSystematics(ConfigurableObject):
         else:
             self.dataframe = dataframe.combine_first(self.dataframe)
 
-    def _resolve_choices(self, full_list:List,
-                         choices:Optional[List]=None,
+    def _resolve_choices(self, full_list:list,
+                         choices:Optional[list]=None,
                          name:str="choices"):
         if choices is None:
             return list(full_list)
@@ -78,7 +78,7 @@ class BaseSystematics(ConfigurableObject):
                              f'{", ".join(invalid_choices)}')
         return list(choices)
 
-    def resolve_samples(self, samples:Optional[List]=None):
+    def resolve_samples(self, samples:Optional[list]=None):
         sample_list = list(self.config['samples'])
         if self.dataframe is not None:
             df_samples = list(self.dataframe.index.get_level_values('sample').unique())
@@ -87,7 +87,7 @@ class BaseSystematics(ConfigurableObject):
         return self._resolve_choices(sample_list,
                                      samples, 'samples')
 
-    def resolve_syst_themes(self, syst_themes:Optional[List]=None):
+    def resolve_syst_themes(self, syst_themes:Optional[list]=None):
         syst_theme_list = list(self.config['systematics'])
         # to take care of merging themes
         if self.dataframe is not None:
@@ -97,7 +97,7 @@ class BaseSystematics(ConfigurableObject):
         return self._resolve_choices(syst_theme_list,
                                      syst_themes, 'systematic themes')
 
-    def resolve_syst_names(self, syst_names:Optional[List]=None):
+    def resolve_syst_names(self, syst_names:Optional[list]=None):
         syst_name_list = []
         for names in self.config['systematics'].values():
             syst_name_list.extend(names)
@@ -109,7 +109,7 @@ class BaseSystematics(ConfigurableObject):
         return self._resolve_choices(syst_name_list,
                                      syst_names, 'systematics')
 
-    def resolve_categories(self, categories:Optional[List]=None):
+    def resolve_categories(self, categories:Optional[list]=None):
         category_list = self.get_categories()
         if self.dataframe is not None:
             df_categories = list(self.dataframe.index.get_level_values('category').unique())
@@ -177,9 +177,9 @@ class BaseSystematics(ConfigurableObject):
     def get_n_toys(self):
         return None
 
-    def read_systematics_data(self, samples:Optional[List]=None,
-                              syst_themes:Optional[List]=None,
-                              syst_names:Optional[List]=None,
+    def read_systematics_data(self, samples:Optional[list]=None,
+                              syst_themes:Optional[list]=None,
+                              syst_names:Optional[list]=None,
                               append:bool=True):
         samples = self.resolve_samples(samples)
         syst_themes = self.resolve_syst_themes(syst_themes)
@@ -247,10 +247,10 @@ class BaseSystematics(ConfigurableObject):
             self.append(dataframe)
         return dataframe
 
-    def process_systematics_dataframe(self, df, variations:Optional[List]=None):
+    def process_systematics_dataframe(self, df, variations:Optional[list]=None):
         return df
 
-    def resolve_primary_keys(self, syst_types:Optional[List]=None):
+    def resolve_primary_keys(self, syst_types:Optional[list]=None):
         raw_primary_keys = list(self.PRIMARY_KEYS)
         if syst_types is None:
             return raw_primary_keys
@@ -283,10 +283,10 @@ class BaseSystematics(ConfigurableObject):
     def process_systematics_data(self, df_nom, df_sys, variation:str):
         raise NotImplementedError
 
-    def get_dataframe(self, samples:List[str]=None,
-                      syst_themes:List[str]=None,
-                      syst_names:List[str]=None,
-                      categories:List[str]=None,
+    def get_dataframe(self, samples:list[str]=None,
+                      syst_themes:list[str]=None,
+                      syst_names:list[str]=None,
+                      categories:list[str]=None,
                       simplified:bool=True,
                       remove_pruned:bool=True):
         if simplified:
@@ -316,12 +316,12 @@ class BaseSystematics(ConfigurableObject):
 
         return selected_df
 
-    def evaluate_relative_effect(self, variations:Optional[List]=None):
+    def evaluate_relative_effect(self, variations:Optional[list]=None):
         self.sanity_check(check_dataframe=True, check_rel_effect=False)
         self.dataframe = self._evaluate_relative_effect(self.dataframe, variations=variations)
 
     @semistaticmethod
-    def _evaluate_relative_effect(self, df, variations:Optional[List]=None):
+    def _evaluate_relative_effect(self, df, variations:Optional[list]=None):
         raise df
 
     @semistaticmethod
@@ -386,8 +386,8 @@ class BaseSystematics(ConfigurableObject):
         variations = list(self.DEFAULT_VARIATIONS)
         default_index = list(final_df.index.names)
         for source in source_systematics:
-            pd_smear_df = target_df_by_systematics.get("{}_PDsmear".format(source), None)
-            mc_smear_df = target_df_by_systematics.get("{}_MCsmear".format(source), None)
+            pd_smear_df = target_df_by_systematics.get(f"{source}_PDsmear", None)
+            mc_smear_df = target_df_by_systematics.get(f"{source}_MCsmear", None)
             # make sure both PDsmear and MCsmear systematics exist
             if (pd_smear_df is None) or (mc_smear_df is None):
                 continue
@@ -426,9 +426,9 @@ class BaseSystematics(ConfigurableObject):
     def merge_smear_systematics(self):
         self.dataframe = self._merge_smear_systematics(self.dataframe)
 
-    def get_merged_systematics_by_max_effect(self, df, samples:Dict[str, List[str]]=None,
-                                             syst_names:Dict[str, List[str]]=None,
-                                             categories:Dict[str, List[str]]=None):
+    def get_merged_systematics_by_max_effect(self, df, samples:dict[str, list[str]]=None,
+                                             syst_names:dict[str, list[str]]=None,
+                                             categories:dict[str, list[str]]=None):
         grouped = {
             'samples': samples,
             'categories': categories,
@@ -503,7 +503,7 @@ class BaseSystematics(ConfigurableObject):
         self.sanity_check(check_dataframe=True)
         self.dataframe = self.dataframe[self.dataframe['status'] == 1]
 
-    def post_process(self, merge_config:Optional[Dict]=None):
+    def post_process(self, merge_config:Optional[dict]=None):
         pass_check = self.sanity_check(check_dataframe=True,
                                        check_rel_effect=True,
                                        strict=False)

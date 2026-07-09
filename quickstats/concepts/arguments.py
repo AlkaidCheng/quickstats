@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from typing import List, Set, Optional, Dict, Union, Type, Tuple, Any
+from typing import Optional, Union, Any
 
 from quickstats import NamedObject
 from quickstats.core.typing import NOTSET
 from quickstats.utils.string_utils import PlainStr
+import builtins
 
 class Argument(NamedObject):
     """
@@ -14,10 +15,10 @@ class Argument(NamedObject):
     def __init__(
         self,
         name: Optional[str] = None,
-        aliases: Optional[List[str]] = None,
+        aliases: Optional[list[str]] = None,
         value: Any = None,
         description: Optional[str] = None,
-        tags: Optional[List[str]] = None,
+        tags: Optional[list[str]] = None,
         verbosity: Optional[str] = None,
         **kwargs
     ):
@@ -31,7 +32,7 @@ class Argument(NamedObject):
         )
         self.value = value
 
-    def _repr_dict_(self) -> Dict[str, Optional[str]]:
+    def _repr_dict_(self) -> dict[str, Optional[str]]:
         repr_items = super()._repr_dict_()
         repr_items["value"] = self.value
         return repr_items
@@ -77,12 +78,12 @@ class ArgumentSet(NamedObject):
 
     def __init__(
         self,
-        components: Optional[Union[List[Argument], Tuple[Argument, ...], ArgumentSet]] = None,
+        components: Optional[Union[list[Argument], tuple[Argument, ...], ArgumentSet]] = None,
         name: Optional[str] = None,
-        aliases: Optional[List[str]] = None,
-        type: Union[Type[Argument], Tuple[Type[Argument], ...]] = Argument,
+        aliases: Optional[list[str]] = None,
+        type: Union[builtins.type[Argument], tuple[builtins.type[Argument], ...]] = Argument,
         description: Optional[str] = None,
-        tags: Optional[List[str]] = None,
+        tags: Optional[list[str]] = None,
         verbosity: Optional[str] = None,
         **kwargs
     ):
@@ -91,7 +92,7 @@ class ArgumentSet(NamedObject):
         self.type = type
         self._is_locked = False
         self._components = {}
-        self._alias_to_name: Dict[str, str] = {}
+        self._alias_to_name: dict[str, str] = {}
         self.append(components or [])
 
     def _resolve_name(self, name_or_alias: str, strict: bool = True) -> Optional[str]:
@@ -179,12 +180,12 @@ class ArgumentSet(NamedObject):
         return len(self._components)
 
     @property
-    def components(self) -> Dict[str, Argument]:
+    def components(self) -> dict[str, Argument]:
         return self._components
 
     @components.setter
     def components(
-        self, values: Union[List[Argument], Tuple[Argument, ...], ArgumentSet]
+        self, values: Union[list[Argument], tuple[Argument, ...], ArgumentSet]
     ) -> None:
         """
         Set the components for the ArgumentSet.
@@ -206,11 +207,11 @@ class ArgumentSet(NamedObject):
         self.append(values)
 
     @property
-    def type(self) -> Union[Type[Argument], Tuple[Type[Argument], ...]]:
+    def type(self) -> Union[builtins.type[Argument], tuple[builtins.type[Argument], ...]]:
         return self._type
 
     @type.setter
-    def type(self, value: Union[Type[Argument], Tuple[Type[Argument], ...]]) -> None:
+    def type(self, value: Union[builtins.type[Argument], tuple[builtins.type[Argument], ...]]) -> None:
         """
         Set the type property, which can only be set once.
 
@@ -242,7 +243,7 @@ class ArgumentSet(NamedObject):
         self._type = value
 
     @property
-    def names(self) -> List[str]:
+    def names(self) -> list[str]:
         """
         Get the list of names of all components in the ArgumentSet.
 
@@ -254,7 +255,7 @@ class ArgumentSet(NamedObject):
         return list(self._components.keys())
 
     @property
-    def values(self) -> Dict[str, Any]:
+    def values(self) -> dict[str, Any]:
         """
         Get a dictionary of component names mapped to their values.
 
@@ -280,7 +281,7 @@ class ArgumentSet(NamedObject):
         """Return the last component in the ArgumentSet, or None if empty."""
         return next(reversed(self._components.values()), None)
 
-    def _repr_dict_(self) -> Dict[str, Optional[str]]:
+    def _repr_dict_(self) -> dict[str, Optional[str]]:
         repr_items = super()._repr_dict_()
         repr_items.update({
             "type": self.type.__name__ if isinstance(self.type, type) else [t.__name__ for t in self.type],
@@ -313,7 +314,7 @@ class ArgumentSet(NamedObject):
 
     def append(
         self,
-        value: Union[Argument, List[Argument], Tuple[Argument, ...], ArgumentSet]
+        value: Union[Argument, list[Argument], tuple[Argument, ...], ArgumentSet]
     ) -> None:
         """
         Add components to the ArgumentSet.
@@ -389,7 +390,7 @@ class ArgumentSet(NamedObject):
 
     def _clone(
         self,
-        components: Optional[Union[List[Argument], Tuple[Argument, ...], ArgumentSet]] = None,
+        components: Optional[Union[list[Argument], tuple[Argument, ...], ArgumentSet]] = None,
         name: Optional[str] = None
     ):
         return type(self)(
@@ -403,9 +404,9 @@ class ArgumentSet(NamedObject):
 
     def select(
         self,
-        names: Optional[List[str]] = None,
-        tags: Optional[List[str]] = None,
-        class_names: Optional[List[str]] = None,
+        names: Optional[list[str]] = None,
+        tags: Optional[list[str]] = None,
+        class_names: Optional[list[str]] = None,
         new_name: Optional[str] = None,
         to_list: bool = False
     ) -> ArgumentSet:
@@ -443,7 +444,7 @@ class ArgumentSet(NamedObject):
                 if resolved_name is not None:
                     selected_names.add(resolved_name)
 
-        selected_components: List[Argument] = []
+        selected_components: list[Argument] = []
         for name, component in self._components.items():
             if selected_names is not None and name not in selected_names:
                 continue

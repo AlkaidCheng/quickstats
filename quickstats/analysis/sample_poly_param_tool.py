@@ -1,5 +1,5 @@
 import json
-from typing import List, Dict, Optional, Union, Tuple, Any
+from typing import Optional, Union, Any
 
 from quickstats import AbstractObject, semistaticmethod
 
@@ -26,11 +26,11 @@ class SamplePolyParamTool(AbstractObject):
 
     def initialize_symbols(
         self,
-        parameters: List[str],
-        coefficients: List[str],
-        bases: List[str],
-        latex_map: Optional[Dict[str, str]] = None
-    ) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
+        parameters: list[str],
+        coefficients: list[str],
+        bases: list[str],
+        latex_map: Optional[dict[str, str]] = None
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
         """
         Initialize symbolic representations for parameters, coefficients, and bases.
 
@@ -70,9 +70,9 @@ class SamplePolyParamTool(AbstractObject):
     def initialize_formula(
         self,
         formula_str: str,
-        parameters: Dict[str, Any],
-        coefficients: Dict[str, Any],
-        latex_map: Optional[Dict[str, str]] = None
+        parameters: dict[str, Any],
+        coefficients: dict[str, Any],
+        latex_map: Optional[dict[str, str]] = None
     ) -> Any:
         """
         Initialize a symbolic formula from a string representation.
@@ -131,10 +131,10 @@ class SamplePolyParamTool(AbstractObject):
 
     def get_basis_symbol_names(
         self,
-        basis_values: List[Dict[str, float]],
-        parameters: List[str],
-        latex_map: Optional[Dict[str, str]] = None
-    ) -> List[str]:
+        basis_values: list[dict[str, float]],
+        parameters: list[str],
+        latex_map: Optional[dict[str, str]] = None
+    ) -> list[str]:
         """
         Generate symbolic names for basis elements based on their parameter values.
 
@@ -209,11 +209,11 @@ class SamplePolyParamTool(AbstractObject):
     def solve_coefficients(
         self,
         formula: Any,
-        parameter_symbols: Dict[str, Any],
-        coefficient_symbols: Dict[str, Any],
-        basis_symbols: Dict[str, Any],
-        basis_value_map: Dict[str, Dict[str, float]]
-    ) -> List[Dict[Any, Any]]:
+        parameter_symbols: dict[str, Any],
+        coefficient_symbols: dict[str, Any],
+        basis_symbols: dict[str, Any],
+        basis_value_map: dict[str, dict[str, float]]
+    ) -> list[dict[Any, Any]]:
         """
         Solve for coefficient values based on the formula and basis samples.
 
@@ -244,7 +244,7 @@ class SamplePolyParamTool(AbstractObject):
         solutions = solve(equations, list(coefficient_symbols.values()), dict=True)
         return solutions
 
-    def _get_inverse_latex_map(self, latex_map: Dict[str, str]) -> Dict[str, str]:
+    def _get_inverse_latex_map(self, latex_map: dict[str, str]) -> dict[str, str]:
         """
         Invert a LaTeX mapping.
 
@@ -263,7 +263,7 @@ class SamplePolyParamTool(AbstractObject):
     def get_delatexed_formula(
         self,
         formula: Any,
-        inverse_latex_map: Dict[str, str]
+        inverse_latex_map: dict[str, str]
     ) -> Any:
         """
         Convert a formula with LaTeX symbols back to ordinary variable names.
@@ -292,11 +292,11 @@ class SamplePolyParamTool(AbstractObject):
     def run_linear_combination(
         self,
         formula: str,
-        parameters: List[str],
-        coefficients: List[str],
-        basis_samples: Dict[str, Dict[str, float]],
-        latex_map: Optional[Dict[str, str]] = None
-    ) -> Dict[str, List[Any]]:
+        parameters: list[str],
+        coefficients: list[str],
+        basis_samples: dict[str, dict[str, float]],
+        latex_map: Optional[dict[str, str]] = None
+    ) -> dict[str, list[Any]]:
         """
         Run linear combination parameterization on basis samples.
 
@@ -396,13 +396,13 @@ class SamplePolyParamTool(AbstractObject):
     def run_parameterization(
         self,
         formula: str,
-        parameters: List[str],
-        coefficients: List[str],
-        basis_samples: Dict[str, Dict[str, float]],
+        parameters: list[str],
+        coefficients: list[str],
+        basis_samples: dict[str, dict[str, float]],
         method: str = 'linear_combination',
-        latex_map: Optional[Dict[str, str]] = None,
+        latex_map: Optional[dict[str, str]] = None,
         saveas: Optional[str] = None
-    ) -> Dict[str, List[Any]]:
+    ) -> dict[str, list[Any]]:
         """
         Run a parameterization on basis samples using the specified method.
 

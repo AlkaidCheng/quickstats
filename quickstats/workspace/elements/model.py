@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import List, Optional, Union, Literal, TYPE_CHECKING
+from typing import Optional, Union, Literal, TYPE_CHECKING
 
 from pydantic import Field
 
@@ -13,11 +13,7 @@ from quickstats.workspace.schema import (
     EXT_MODEL_ACTION_ITEM,
     EXT_MODEL_ACTION_FIX,
     EXT_MODEL_ACTION_RENAME,
-    EXT_MODEL_ACTION_EXTSYST,
-    DEFAULT_COUNTING_MODEL_NAME
-)
-from quickstats.workspace.translation import (
-    get_object_name_type
+    EXT_MODEL_ACTION_EXTSYST
 )
 from .base_element import BaseElement
 
@@ -106,7 +102,7 @@ class UserDefinedModel(BaseModel):
 
     type: Literal[USERDEF_MODEL] = Field(alias='Type', description=MODEL_DESCRIPTIONS['type'])
     modelitem: str = Field(alias='ModelItem', description=MODEL_DESCRIPTIONS['userdefined']['modelitem'])
-    items: List[str] = Field(alias='Items', default_factory=list, description=MODEL_DESCRIPTIONS['userdefined']['items'])
+    items: list[str] = Field(alias='Items', default_factory=list, description=MODEL_DESCRIPTIONS['userdefined']['items'])
     cache_binning: int = Field(alias='CacheBinning', default=-1, description=MODEL_DESCRIPTIONS['userdefined']['cache_binning'])
 
     @property
@@ -159,5 +155,5 @@ class ExternalModel(BaseModel):
     workspace_name: Optional[str] = Field(default=None, alias='WSName', description=MODEL_DESCRIPTIONS['external']['workspace'])
     ext_model_name: str = Field(alias='ModelName', description=MODEL_DESCRIPTIONS['external']['model'])
     ext_observable_name: str = Field(alias='ObservableName', description=MODEL_DESCRIPTIONS['external']['observable'])
-    actions: List[Union[ItemExtModelAction, FixExtModelAction, RenameExtModelAction,
+    actions: list[Union[ItemExtModelAction, FixExtModelAction, RenameExtModelAction,
     ExtSystExtModelAction]] = Field(default_factory=list, alias='Actions', description=MODEL_DESCRIPTIONS['external']['actions'])

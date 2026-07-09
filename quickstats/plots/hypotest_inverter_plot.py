@@ -1,7 +1,6 @@
-from typing import Optional, Union, Dict, List
+from typing import Optional, Union
 
 import matplotlib.patches as patches
-import matplotlib.lines as lines
 import pandas as pd
 
 from quickstats.plots import AbstractPlot
@@ -28,9 +27,9 @@ class HypoTestInverterPlot(AbstractPlot):
     }
 
     def __init__(self, result, nsig:int=2,
-                 color_pallete:Optional[Dict]=None,
-                 styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Dict]=None):
+                 color_pallete:Optional[dict]=None,
+                 styles:Optional[Union[dict, str]]=None,
+                 analysis_label_options:Optional[dict]=None):
         self.result = result
 
         super().__init__(color_pallete=color_pallete,

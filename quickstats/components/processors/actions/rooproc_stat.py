@@ -1,4 +1,4 @@
-from typing import Optional, Dict
+from typing import Optional
 import re
 
 from .rooproc_hybrid_action import RooProcHybridAction
@@ -26,7 +26,7 @@ class RooProcStat(RooProcHybridAction):
         processor.external_variables[ext_var_name] = self._get_func(rdf)(column_name)
         return rdf, processor
 
-    def get_referenced_columns(self, global_vars:Optional[Dict]=None):
+    def get_referenced_columns(self, global_vars:Optional[dict]=None):
         params = self.get_formatted_parameters(global_vars, strict=False)
         referenced_columns = [params['column_name']]
         return referenced_columns

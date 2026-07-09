@@ -21,13 +21,11 @@ import time
 import copy
 import sys
 import dataclasses
-from dataclasses import dataclass, fields, Field, MISSING
-from collections import OrderedDict
 from functools import partial, wraps
 from typing import (
-    Any, Callable, Optional, Dict, Type, TypeVar, Union,
-    get_type_hints, cast, Generic
+    Any, Optional, TypeVar, get_type_hints, cast, Generic
 )
+from collections.abc import Callable
 
 from .type_validation import check_type, get_type_hint_str, ValidationError
 
@@ -61,7 +59,7 @@ class semistaticmethod(Generic[F]):
     def __get__(
         self,
         obj: Optional[Any],
-        cls: Optional[Type[Any]] = None
+        cls: Optional[type[Any]] = None
     ) -> Callable[..., Any]:
         if obj is None and cls is not None:
             return partial(self.func, cls)
@@ -102,7 +100,7 @@ class hybridproperty(Generic[T]):
     def __get__(
         self,
         instance: Optional[Any],
-        cls: Optional[Type] = None
+        cls: Optional[type] = None
     ) -> T:
         if instance is None and cls is not None:
             return self.fcls(cls)
@@ -338,11 +336,8 @@ def enhanced_dataclass(
 
         native_kwargs = {"frozen": frozen, **kwargs}
 
-        if sys.version_info >= (3, 10):
-            native_kwargs['slots'] = slots
-            native_kwargs['kw_only'] = kw_only
-        elif slots:
-            raise TypeError("The 'slots' argument is only supported on Python 3.10 and greater.")
+        native_kwargs['slots'] = slots
+        native_kwargs['kw_only'] = kw_only
 
         use_kw_only_backport = sys.version_info < (3, 10) and kw_only
 
@@ -504,7 +499,7 @@ def enhanced_dataclass(
             for name, value in kwargs.items():
                 setattr(self, name, value)
 
-        def dump(self) -> Dict[str, Any]:
+        def dump(self) -> dict[str, Any]:
             """
             Dumps the dataclass instance to a dictionary.
 
@@ -535,7 +530,7 @@ def enhanced_dataclass(
                     data[name] = _dump_value(value)
             return data
 
-        def dump(self) -> Dict[str, Any]:
+        def dump(self) -> dict[str, Any]:
             """Dumps the dataclass instance to a dictionary using custom encoders."""
             data = {}
             encoders = self.__class__._FIELD_ENCODERS_CACHE
@@ -589,7 +584,7 @@ def enhanced_dataclass(
             return new_instance
 
         @classmethod
-        def get_field_descriptions(cls) -> Dict[str, str]:
+        def get_field_descriptions(cls) -> dict[str, str]:
             """Return a copy of the cached field descriptions."""
             return cls._FIELD_DESCRIPTIONS_CACHE.copy()
 

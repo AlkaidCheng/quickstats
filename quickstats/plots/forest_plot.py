@@ -8,7 +8,8 @@ stacked entry with a central marker and one or more horizontal uncertainty
 bands.
 """
 
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Optional, Union
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -23,13 +24,13 @@ from .template import create_transform, remake_handles, snap_axis_ticks
 
 # A single uncertainty band as a (lower_column, upper_column) pair.
 # Symmetric bands have ``lower_column == upper_column``.
-BandSpec = Tuple[str, str]
+BandSpec = tuple[str, str]
 
 # Accepted forms for the ``error_columns`` argument of :meth:`ForestPlot.draw`.
 ErrorColumnSpec = Union[
     str,                                      # single symmetric band
-    Tuple[str, str],                          # single asymmetric band
-    Sequence[Union[str, Tuple[str, str]]],    # one or more bands
+    tuple[str, str],                          # single asymmetric band
+    Sequence[Union[str, tuple[str, str]]],    # one or more bands
 ]
 
 # Accepted forms for the ``row_spacing`` argument of :meth:`ForestPlot.draw`.
@@ -39,12 +40,12 @@ RowSpacingSpec = Union[Real, Sequence[Real]]
 # range is inclusive on both ends and identifies a contiguous block of
 # target rows; ``label_text`` is rendered at the vertical midpoint of
 # the block.
-GroupLabelSpec = Tuple[int, int, str]
+GroupLabelSpec = tuple[int, int, str]
 
 # An x-axis blanking range: ``(xmin, xmax)`` in data coordinates. Any
 # major or minor tick whose position falls within the range has its
 # tick mark, label and gridline hidden.
-XTickBlankingSpec = Tuple[Real, Real]
+XTickBlankingSpec = tuple[Real, Real]
 
 
 class ForestPlot(AbstractPlot):
@@ -271,19 +272,19 @@ class ForestPlot(AbstractPlot):
         "default.value": "k",
     }
 
-    LABEL_MAP: Dict[str, str] = {}
+    LABEL_MAP: dict[str, str] = {}
 
     _SUPPORTED_ARTISTS = ("errorbar", "fill_between")
 
     def __init__(
         self,
         df: pd.DataFrame,
-        color_map: Optional[Dict[str, ColorType]] = None,
-        label_map: Optional[Dict[str, str]] = None,
-        styles: Optional[Dict[str, Any]] = None,
-        config: Optional[Dict[str, Any]] = None,
-        styles_map: Optional[Dict[str, Dict[str, Any]]] = None,
-        analysis_label_options: Optional[Union[Dict[str, Any], str]] = None,
+        color_map: Optional[dict[str, ColorType]] = None,
+        label_map: Optional[dict[str, str]] = None,
+        styles: Optional[dict[str, Any]] = None,
+        config: Optional[dict[str, Any]] = None,
+        styles_map: Optional[dict[str, dict[str, Any]]] = None,
+        analysis_label_options: Optional[Union[dict[str, Any], str]] = None,
     ) -> None:
         if not isinstance(df, pd.DataFrame):
             raise TypeError(
@@ -306,7 +307,7 @@ class ForestPlot(AbstractPlot):
     @staticmethod
     def normalize_error_columns(
         error_columns: ErrorColumnSpec,
-    ) -> List[BandSpec]:
+    ) -> list[BandSpec]:
         """Normalise an ``error_columns`` argument to a list of column pairs.
 
         Strict rules — no ambiguous form:
@@ -366,7 +367,7 @@ class ForestPlot(AbstractPlot):
                 f"{type(error_columns).__name__}."
             )
 
-        bands: List[BandSpec] = []
+        bands: list[BandSpec] = []
         for index, entry in enumerate(error_columns):
             if isinstance(entry, str):
                 bands.append((entry, entry))
@@ -406,7 +407,7 @@ class ForestPlot(AbstractPlot):
     def resolve_targets(
         self,
         targets: Optional[Sequence[str]] = None,
-    ) -> List[str]:
+    ) -> list[str]:
         """Validate and return the list of targets to render.
 
         Parameters
@@ -495,7 +496,7 @@ class ForestPlot(AbstractPlot):
         artist_name: str,
         target: str,
         band_index: int,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Resolve styles for one uncertainty band via hierarchical lookup.
 
         Sources are concatenated from least-specific to most-specific using
@@ -533,7 +534,7 @@ class ForestPlot(AbstractPlot):
             styles["color"] = color
         return dict(styles)
 
-    def _build_value_styles(self, target: str) -> Dict[str, Any]:
+    def _build_value_styles(self, target: str) -> dict[str, Any]:
         """Resolve styles for the central-value marker artist.
 
         The value point is drawn separately from any uncertainty band,
@@ -582,11 +583,11 @@ class ForestPlot(AbstractPlot):
         xlabel: Optional[str] = None,
         xmin: Optional[Real] = None,
         xmax: Optional[Real] = None,
-        xpad: Union[float, Tuple[float, float]] = (0.1, 0.1),
-        ypad: Union[float, Tuple[float, float]] = (0.05, 0.05),
+        xpad: Union[float, tuple[float, float]] = (0.1, 0.1),
+        ypad: Union[float, tuple[float, float]] = (0.05, 0.05),
         logx: bool = False,
         legend_order: Optional[Sequence[str]] = None,
-        legend_combinations: Optional[Dict[str, Sequence[str]]] = None,
+        legend_combinations: Optional[dict[str, Sequence[str]]] = None,
     ) -> Axes:
         """Render the forest plot.
 
@@ -783,7 +784,7 @@ class ForestPlot(AbstractPlot):
         use_inside_target_labels = target_label_xpos is not None
 
         if use_inside_target_labels:
-            yticklabels: List[str] = [""] * n_targets
+            yticklabels: list[str] = [""] * n_targets
         else:
             yticklabels = [self.label_map.get(name, name) for name in targets]
 
@@ -874,7 +875,7 @@ class ForestPlot(AbstractPlot):
         nominal_value = float(row[nominal_column])
         n_bands = len(bands)
 
-        band_handles: List[Any] = []
+        band_handles: list[Any] = []
         for band_index, (lower_col, upper_col) in enumerate(bands):
             lower_err = float(row[lower_col])
             upper_err = float(row[upper_col])
@@ -995,7 +996,7 @@ class ForestPlot(AbstractPlot):
         value_xpos: float,
     ) -> None:
         """Render the formatted value next to the row."""
-        fmt_kwargs: Dict[str, Any] = {"value": nominal_value}
+        fmt_kwargs: dict[str, Any] = {"value": nominal_value}
         for band_index, (lower_col, upper_col) in enumerate(bands):
             n = band_index + 1
             fmt_kwargs[f"lower_unc_{n}"] = float(row[lower_col])
@@ -1106,7 +1107,7 @@ class ForestPlot(AbstractPlot):
     def _normalize_group_label_xpos(
         group_label_xpos: Union[Real, Sequence[Real]],
         n_labels: int,
-    ) -> List[float]:
+    ) -> list[float]:
         """Return a list of x-positions aligned with ``group_labels``."""
         if isinstance(
             group_label_xpos, (int, float, np.integer, np.floating)
@@ -1165,7 +1166,7 @@ class ForestPlot(AbstractPlot):
         positions are paired with the parallel
         ``ax.xaxis.get_major_ticks() / get_minor_ticks()`` lists.
         """
-        normalized: List[Tuple[float, float]] = []
+        normalized: list[tuple[float, float]] = []
         for entry in ranges:
             if not isinstance(entry, (list, tuple)) or len(entry) != 2:
                 raise TypeError(
@@ -1234,7 +1235,7 @@ class ForestPlot(AbstractPlot):
         """
         axis_index = self.get_axis_index(ax)
 
-        named_handles: Dict[str, Any] = {"value": value_handle}
+        named_handles: dict[str, Any] = {"value": value_handle}
         for band_index, handle in enumerate(band_handles):
             named_handles[f"unc_{band_index + 1}"] = handle
 
@@ -1268,7 +1269,7 @@ class ForestPlot(AbstractPlot):
         self,
         *,
         ax: Axes,
-        combinations: Dict[str, Sequence[str]],
+        combinations: dict[str, Sequence[str]],
     ) -> None:
         """Post-process ``legend_data`` to add combined entries.
 
@@ -1301,7 +1302,7 @@ class ForestPlot(AbstractPlot):
                     f"legend_combinations[{new_key!r}] is empty; "
                     "supply at least one component key."
                 )
-            handles: List[Any] = []
+            handles: list[Any] = []
             for component in components:
                 entry = self.legend_data.get(component)
                 if entry is None:
@@ -1326,7 +1327,7 @@ class ForestPlot(AbstractPlot):
         ax: Axes,
         legend_order: Optional[Sequence[str]],
         n_bands: int,
-        legend_combinations: Optional[Dict[str, Sequence[str]]],
+        legend_combinations: Optional[dict[str, Sequence[str]]],
     ) -> None:
         """Apply combinations, set ``legend_order``, and draw the legend.
 
@@ -1367,8 +1368,8 @@ class ForestPlot(AbstractPlot):
     @staticmethod
     def _default_legend_order(
         n_bands: int,
-        legend_combinations: Optional[Dict[str, Sequence[str]]],
-    ) -> List[str]:
+        legend_combinations: Optional[dict[str, Sequence[str]]],
+    ) -> list[str]:
         """Return the default ordered list of legend aliases.
 
         With no combinations, the order is the isolated

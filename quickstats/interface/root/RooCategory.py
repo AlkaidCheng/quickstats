@@ -1,9 +1,7 @@
-from typing import Dict, Union, List, Optional, Tuple
 import copy
 
-import numpy as np
 
-from quickstats import semistaticmethod, cached_import
+from quickstats import cached_import
 
 class RooCategory:
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Union, Any, TypeVar
+from typing import Optional, Union, Any, TypeVar
 
 import pandas as pd
 
@@ -21,16 +21,16 @@ class MultiDataPlot(AbstractPlot):
 
     def __init__(
         self,
-        data_map: Union[T, Dict[str, T]],
-        color_map: Optional[Dict[str, ColorType]] = None,
+        data_map: Union[T, dict[str, T]],
+        color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
-        color_cycle_map: Optional[Dict[str, ColormapType]] = None,
-        label_map: Optional[Dict[str, str]] = None,
-        styles: Optional[Dict[str, Any]] = None,
-        styles_map: Optional[Dict[str, Union[Dict[str, Any], str]]] = None,
-        analysis_label_options: Optional[Union[str, Dict[str, Any]]] = None,
-        config: Optional[Dict[str, Any]] = None,
-        config_map: Optional[Dict[str, Dict[str, Any]]] = None,
+        color_cycle_map: Optional[dict[str, ColormapType]] = None,
+        label_map: Optional[dict[str, str]] = None,
+        styles: Optional[dict[str, Any]] = None,
+        styles_map: Optional[dict[str, Union[dict[str, Any], str]]] = None,
+        analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
+        config: Optional[dict[str, Any]] = None,
+        config_map: Optional[dict[str, dict[str, Any]]] = None,
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = 'INFO'
     ) -> None:
@@ -80,7 +80,7 @@ class MultiDataPlot(AbstractPlot):
             verbosity=verbosity
         )
 
-    def load_data(self, data_map: Union[T, Dict[str, T]]) -> None:
+    def load_data(self, data_map: Union[T, dict[str, T]]) -> None:
         """
         Load data into plot instance.
 
@@ -117,8 +117,8 @@ class MultiDataPlot(AbstractPlot):
 
     def resolve_targets(
         self,
-        targets: Optional[List[str]] = None
-    ) -> List[Optional[str]]:
+        targets: Optional[list[str]] = None
+    ) -> list[Optional[str]]:
         """
         Resolve target names for plotting.
 

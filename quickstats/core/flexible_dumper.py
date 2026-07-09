@@ -9,8 +9,9 @@ various formatting options and limits.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, List, Optional, Union, Sequence, Dict
-from collections.abc import Mapping, Iterable
+from typing import Any, Optional
+from collections.abc import Sequence
+from collections.abc import Mapping
 
 
 @dataclass
@@ -124,7 +125,7 @@ class FlexibleDumper:
         """Reset the internal state of the dumper."""
         self._terminate: bool = False
         self._terminate_depth: bool = False
-        self._lines: List[str] = []
+        self._lines: list[str] = []
 
     def _get_indent(self, depth: int, iteration: int = 0, list_degree: int = 0) -> str:
         """

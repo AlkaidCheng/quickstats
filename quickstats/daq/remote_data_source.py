@@ -1,16 +1,16 @@
-from typing import Union, List, Optional, Dict
+from typing import Union, Optional
 import os
 import re
 import glob
 import tempfile
-from itertools import filterfalse, compress
+from itertools import compress
 from pathlib import Path
 
 from quickstats import AbstractObject
 from quickstats.utils.common_utils import remove_duplicates as remove_duplicate_paths
 from quickstats.utils.common_utils import list_diff, combine_dict
 from quickstats.utils.path_utils import (
-    is_remote_path, split_uri, get_local_path,
+    is_remote_path, get_local_path,
     local_path_exists, remote_path_exists,
     listdir, remote_isdir, remote_listdir,
     remote_glob
@@ -29,7 +29,7 @@ class RemoteDataSource(AbstractObject):
 
     def __init__(self, cachedir: Optional[str] = None,
                  local_cache: bool = False,
-                 file_resolve_options: Optional[Dict] = None,
+                 file_resolve_options: Optional[dict] = None,
                  verbosity: Union[int, str] = "INFO"):
         super().__init__(verbosity=verbosity)
         self.cachedir = cachedir
@@ -68,7 +68,7 @@ class RemoteDataSource(AbstractObject):
         cache_path = self.get_cache_path(path)
         return cache_path and os.path.exists(cache_path)
 
-    def resolve_paths(self, paths:Union[str, List[str]],
+    def resolve_paths(self, paths:Union[str, list[str]],
                       expand_local_dir:bool=False,
                       expand_remote_dir:bool=False,
                       reduce_local:bool=True,
@@ -182,10 +182,10 @@ class RemoteDataSource(AbstractObject):
 
         return (local_paths, remote_paths) if split_local_remote else local_paths + remote_paths
 
-    def get_resolved_paths(self, paths:Union[str, List[str]]):
+    def get_resolved_paths(self, paths:Union[str, list[str]]):
         return self.resolve_paths(paths, **self.file_resolve_options)
 
-    def add_files(self, paths:Union[str, List[str]]):
+    def add_files(self, paths:Union[str, list[str]]):
         paths = [paths] if isinstance(paths, str) else paths
         self.data_source.extend(paths)
 

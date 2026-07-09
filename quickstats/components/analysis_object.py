@@ -1,4 +1,5 @@
-from typing import Optional, Union, List, Dict, Sequence
+from typing import Optional, Union
+from collections.abc import Sequence
 
 from quickstats import AbstractObject, cached_import
 from quickstats.components import ExtendedModel, ExtendedMinimizer, DiscreteNuisance, NLLConfig, MinimizerConfig
@@ -14,16 +15,16 @@ class AnalysisObject(AbstractObject):
     kCurrentSnapshotName = "currentSnapshot"
     kTempSnapshotName    = "tmpSnapshot"
 
-    def __init__(self, filename:Optional[str]=None, poi_name:Optional[Union[str, List[str]]]=None,
+    def __init__(self, filename:Optional[str]=None, poi_name:Optional[Union[str, list[str]]]=None,
                  data_name:str='combData', binned_likelihood:bool=True,
                  fix_param:str='', profile_param:str='', ws_name:Optional[str]=None,
-                 mc_name:Optional[str]=None, snapshot_name:Optional[Union[List[str], str]]=None,
+                 mc_name:Optional[str]=None, snapshot_name:Optional[Union[list[str], str]]=None,
                  minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', precision:float=0.001,
                  eps:float=1.0, retry:int=1, retry_policy:int=1, strategy:int=1, print_level:int=-1,
                  num_cpu:int=1, offset:bool=True, optimize:int=2, constrain_nuis:bool=True,
                  batch_mode:bool=False, prior_type:Optional[str]=None, runtimedef_expr:Optional[str]=None,
                  int_bin_precision:float=-1., preset_param:bool=False, minimizer_offset:int=1,
-                 extra_minimizer_options:Optional[Union[Dict, str]]=None,
+                 extra_minimizer_options:Optional[Union[dict, str]]=None,
                  minimizer_cls=None, verbosity:Optional[Union[int, str]]="INFO",
                  **kwargs):
         super().__init__(verbosity=verbosity)
@@ -162,7 +163,7 @@ class AnalysisObject(AbstractObject):
             this_kwargs = {k:v for k,v in kwargs.items() if k not in that_parameters}
             init_func(config=this_kwargs, **that_kwargs)
 
-    def set_poi(self, expr:Optional[Union[str, List[str], "ROOT.RooRealVar", "ROOT.RooArgSet"]]=None):
+    def set_poi(self, expr:Optional[Union[str, list[str], "ROOT.RooRealVar", "ROOT.RooArgSet"]]=None):
         ROOT = cached_import("ROOT")
         pois = self.get_poi(expr)
         self.minimizer.set_poi(pois)
@@ -197,12 +198,12 @@ class AnalysisObject(AbstractObject):
 
     def set_parameters(
         self,
-        param_setup: Optional[Union[str, Sequence, Dict]] = None,
+        param_setup: Optional[Union[str, Sequence, dict]] = None,
         params: Optional["ROOT.RooArgSet"] = None,
         mode: Union[str, SetValueMode] = SetValueMode.UNCHANGED,
         strict: bool = False,
         update_snapshot:bool=True
-    ) -> List["ROOT.RooRealVar"]:
+    ) -> list["ROOT.RooRealVar"]:
         modified_parameters = self.model.set_parameters(
             param_setup=param_setup,
             params=params,
@@ -216,7 +217,7 @@ class AnalysisObject(AbstractObject):
         self,
         param_setup_expr: Optional[str] = None,
         source: Optional["ROOT.RooArgSet"] = None
-    ) -> List["ROOT.RooRealVar"]:
+    ) -> list["ROOT.RooRealVar"]:
         """Fix parameters according to the provided setup."""
         return self.set_parameters(param_setup_expr, source, mode=SetValueMode.FIX)
 
@@ -224,11 +225,11 @@ class AnalysisObject(AbstractObject):
         self,
         param_setup_expr: Optional[str] = None,
         source: Optional["ROOT.RooArgSet"] = None
-    ) -> List["ROOT.RooRealVar"]:
+    ) -> list["ROOT.RooRealVar"]:
         """Profile parameters according to the provided setup."""
         return self.set_parameters(param_setup_expr, source, mode=SetValueMode.FREE)
 
-    def _update_floating_auxiliary_variables(self, fixed_parameters:List, profiled_parameters:List):
+    def _update_floating_auxiliary_variables(self, fixed_parameters:list, profiled_parameters:list):
         if self.model.floating_auxiliary_variables is None:
             self.model._load_floating_auxiliary_variables()
         fixed_parameters    = RooArgSet.from_list(fixed_parameters)
@@ -239,7 +240,7 @@ class AnalysisObject(AbstractObject):
         self.model._floating_auxiliary_variables.add(profiled_parameters)
         self.model._floating_auxiliary_variables.remove(fixed_parameters)
 
-    def _check_poi_setup(self, fixed_parameters:List, profiled_parameters:List):
+    def _check_poi_setup(self, fixed_parameters:list, profiled_parameters:list):
         ROOT = cached_import("ROOT")
         # pois defined in workspace
         ws_pois  = self.model.pois
@@ -311,7 +312,7 @@ class AnalysisObject(AbstractObject):
         name: str,
         range_min: float,
         range_max: float,
-        categories: Optional[List[str]] = None
+        categories: Optional[list[str]] = None
     ) -> None:
         category_observables = self.model.get_category_observables(allow_multi=False)
         categories = categories or list(category_observables.keys())
@@ -368,7 +369,7 @@ class AnalysisObject(AbstractObject):
             names.append(name)
         self.set_fit_range(','.join(names))
 
-    def set_blind_range(self, blind_range:List[float], categories:Optional[List[str]]=None):
+    def set_blind_range(self, blind_range:list[float], categories:Optional[list[str]]=None):
         self.model.create_blind_range(blind_range, categories)
         sideband_range_name = self.model.get_sideband_range_name()
         self.minimizer.configure_nll(range=sideband_range_name, split_range=True, update=True)

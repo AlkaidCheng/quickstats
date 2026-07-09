@@ -5,9 +5,9 @@ Enhanced histogram utilities for numerical data analysis.
 from __future__ import annotations
 
 from typing import (
-    Union, Optional, List, Tuple, Sequence, Callable,
-    TypeVar, Any, cast
+    Union, Optional
 )
+from collections.abc import Sequence, Callable
 from numbers import Real
 from dataclasses import dataclass
 
@@ -16,11 +16,11 @@ import numpy as np
 from quickstats import DescriptiveEnum
 from quickstats.core.typing import ArrayLike
 from quickstats.maths.numerics import all_integers
-from .numerics import array_issubset, safe_div
-from .statistics import poisson_interval, BinErrorMode, BinEvalMode
+from .numerics import array_issubset
+from .statistics import poisson_interval, BinErrorMode
 
 BinType = Union[int, ArrayLike]
-RangeType = Optional[Union[Tuple[Real, Real], List[Real]]]
+RangeType = Optional[Union[tuple[Real, Real], list[Real]]]
 HistoMaskType = Union[ArrayLike, Callable]
 
 class HistogramError(Exception):
@@ -262,9 +262,9 @@ def get_clipped_data(
     return np.clip(x, xmin, xmax)
 
 def normalize_range(
-    bin_range: Optional[Tuple[Optional[float], ...]] = None,
+    bin_range: Optional[tuple[Optional[float], ...]] = None,
     dimension: int = 1
-) -> Tuple[Optional[float], ...]:
+) -> tuple[Optional[float], ...]:
     """
     Normalize range for each dimension.
 
@@ -309,7 +309,7 @@ def get_histogram_bins(
     bins: BinType = 10,
     bin_range: RangeType = None,
     dimensions: int = 1
-) -> Tuple[np.ndarray, ...]:
+) -> tuple[np.ndarray, ...]:
     """
     Calculate histogram bins for given sample.
 
@@ -379,7 +379,7 @@ def get_histogram_bins(
 def _normalize_bins(
     bins: BinType,
     dimensions: int
-) -> List[Union[int, Sequence[float]]]:
+) -> list[Union[int, Sequence[float]]]:
     """Normalize bin specification to list form."""
     try:
         if isinstance(bins, (Sequence, np.ndarray)) and len(bins) == dimensions:
@@ -433,7 +433,7 @@ def _calculate_bin_errors(
     unweighted: bool,
     norm_factor: float,
     is_2d: bool = False
-) -> Union[np.ndarray, Tuple[np.ndarray, np.ndarray]]:
+) -> Union[np.ndarray, tuple[np.ndarray, np.ndarray]]:
     """Calculate bin errors for histogram."""
     error_mode = BinErrorMode.parse(error_mode)
 
@@ -498,7 +498,7 @@ def histogram(
     clip_weight: bool = False,
     evaluate_error: bool = False,
     error_mode: Union[BinErrorMode, str] = "auto"
-) -> Tuple[np.ndarray, np.ndarray, Optional[Union[np.ndarray, Tuple[np.ndarray, np.ndarray]]]]:
+) -> tuple[np.ndarray, np.ndarray, Optional[Union[np.ndarray, tuple[np.ndarray, np.ndarray]]]]:
     """
     Compute histogram of data.
 
@@ -607,7 +607,7 @@ def histogram2d(
     clip_weight: bool = False,
     evaluate_error: bool = False,
     error_mode: Union[BinErrorMode, str] = "auto"
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray, Optional[Union[np.ndarray, Tuple[np.ndarray, np.ndarray]]]]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, Optional[Union[np.ndarray, tuple[np.ndarray, np.ndarray]]]]:
     """
     Compute 2D histogram of data.
 
@@ -860,7 +860,7 @@ def get_hist_mean_error(
 def get_cumul_hist(
     y: np.ndarray,
     yerr: np.ndarray
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """
     Calculate cumulative histogram and uncertainties.
 
@@ -1019,7 +1019,7 @@ def select_binned_data(
     y: np.ndarray,
     xerr: Optional[ArrayLike] = None,
     yerr: Optional[ArrayLike] = None
-) -> Tuple[np.ndarray, np.ndarray, Optional[ArrayLike], Optional[ArrayLike]]:
+) -> tuple[np.ndarray, np.ndarray, Optional[ArrayLike], Optional[ArrayLike]]:
     """
     Select data points from binned data using mask.
 
@@ -1060,7 +1060,7 @@ def select_binned_data(
 def _select_errors(
     err: Optional[ArrayLike],
     mask: np.ndarray
-) -> Optional[Union[np.ndarray, Tuple[np.ndarray, np.ndarray]]]:
+) -> Optional[Union[np.ndarray, tuple[np.ndarray, np.ndarray]]]:
     """Select error values based on mask."""
     if err is None:
         return None
@@ -1259,7 +1259,7 @@ def fill_missing_bins(
     nbins: int,
     value: float = 0,
     bin_precision: Optional[int] = None
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """
     Fill missing bins in histogram data.
 
@@ -1422,7 +1422,7 @@ def rebin_dataset(
     y: np.ndarray,
     nbins: int,
     detect_ghost: bool = True,
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """
     Rebin histogram data to new bin count.
 

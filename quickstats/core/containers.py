@@ -4,9 +4,9 @@ import weakref
 import abc
 from collections.abc import MutableSequence, MutableMapping
 from typing import (
-    Any, Generic, TypeVar, Optional, Callable,
-    Iterator, Union, Iterable, Dict, List
+    Any, Generic, TypeVar, Optional, Union
 )
+from collections.abc import Callable, Iterator, Iterable
 
 from quickstats.core.datatypes import OwnedProtocol
 
@@ -198,7 +198,7 @@ class ManagedList(ManagedCollection[T_Item, T_Owner], MutableSequence[T_Item]):
         on_change: Optional[Callable[[], None]] = None,
     ):
         super().__init__(owner, item_type, on_add, on_remove, on_change)
-        self._items: List[T_Item] = []
+        self._items: list[T_Item] = []
 
         if iterable:
             self.extend(iterable)
@@ -369,7 +369,7 @@ class ManagedDict(ManagedCollection[T_Item, T_Owner], MutableMapping[K, T_Item])
 
     def __init__(
         self,
-        data: Union[Dict[K, T_Item], Iterable, None] = None,
+        data: Union[dict[K, T_Item], Iterable, None] = None,
         owner: Optional[T_Owner] = None,
         item_type: Optional[type] = None,
         on_add: Optional[Callable[[K, T_Item], None]] = None,
@@ -378,7 +378,7 @@ class ManagedDict(ManagedCollection[T_Item, T_Owner], MutableMapping[K, T_Item])
         **kwargs: Any
     ):
         super().__init__(owner, item_type, on_add, on_remove, on_change)
-        self._items: Dict[K, T_Item] = {}
+        self._items: dict[K, T_Item] = {}
 
         initial_data = data or {}
         if initial_data or kwargs:

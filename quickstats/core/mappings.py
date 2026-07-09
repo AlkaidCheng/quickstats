@@ -10,13 +10,10 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import (
     Any,
-    Callable,
-    Iterable,
     Optional,
-    Type,
     TypeVar,
-    Union,
 )
+from collections.abc import Callable, Iterable
 
 from .typing import Mapping, MutableMapping
 
@@ -110,7 +107,7 @@ concat = concatenate
 
 
 def merge_classattr(
-    cls: Type,
+    cls: type,
     attribute: str,
     *,
     copy: bool = False,

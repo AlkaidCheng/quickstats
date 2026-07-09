@@ -5,21 +5,19 @@
 import os
 import re
 import time
-from typing import Optional, Union, List, Dict
+from typing import Optional, Union
 
-import numpy as np
 
 import ROOT
 
-from quickstats import semistaticmethod, DescriptiveEnum, PathManager
+from quickstats import semistaticmethod, DescriptiveEnum
 from quickstats.components import ExtendedModel
 from quickstats.utils.xml_tools import TXMLTree
 from quickstats.utils.common_utils import remove_list_duplicates, format_delimiter_enclosed_text
 from quickstats.maths.numerics import is_float, pretty_value
 from quickstats.interface.root import TH1, RooDataSet
 
-from quickstats.components.workspaces import (XMLWSBase, Sample, Systematic, SystematicType,
-                                              SystematicsDomain, AsimovHandler, CoreArgumentSets)
+from quickstats.components.workspaces import (XMLWSBase, Sample, Systematic, SystematicsDomain, CoreArgumentSets)
 
 from .settings import *
 
@@ -34,7 +32,7 @@ class XMLWSBuilder(XMLWSBase):
     def __init__(self, source:str, basedir:Optional[str]=None,
                  use_binned:bool=False,
                  data_storage_type:str="vector",
-                 minimizer_config:Optional[Dict]=None,
+                 minimizer_config:Optional[dict]=None,
                  unlimited_stack:bool=True,
                  apply_fix:bool=False,
                  use_piecewise_interp:bool=True,
@@ -95,7 +93,7 @@ class XMLWSBuilder(XMLWSBase):
             self.stdout.warn(f'Set default integrator to "{integrator}"')
             ROOT.RooAbsReal.defaultIntegratorConfig().method1D().setLabel(integrator)
 
-    def parse_core_xml(self, filename:str) -> Dict:
+    def parse_core_xml(self, filename:str) -> dict:
         self.stdout.info(f'Parsing file "{filename}"')
         # load xml file
         core_xml = TXMLTree.load_as_dict(filename)
@@ -663,7 +661,7 @@ class XMLWSBuilder(XMLWSBase):
         model_expr = f"PROD::{final_pdf_name}({pdf_str})"
         self.import_expression(ws, model_expr)
 
-    def get_correlated_terms(self, ws:ROOT.RooWorkspace, nuis:ROOT.RooArgSet) -> List[str]:
+    def get_correlated_terms(self, ws:ROOT.RooWorkspace, nuis:ROOT.RooArgSet) -> list[str]:
         correlated_terms = []
         cat_config = self.get_active_category_config()
         # correlate custom variables
@@ -761,7 +759,7 @@ class XMLWSBuilder(XMLWSBase):
                 _items_highpriority.append(item)
         cat_config['items_highpriority'] = _items_highpriority
 
-    def _item_has_dependent(self, expr:str, reference_list:List[str]):
+    def _item_has_dependent(self, expr:str, reference_list:list[str]):
         _, item_type = self._get_object_name_and_type_from_expr(expr)
         self.stdout.debug(f"Item `{expr}` has type `{item_type}`")
         if item_type in ['variable', 'defined']:
@@ -829,7 +827,7 @@ class XMLWSBuilder(XMLWSBase):
         expr = expr.replace(OR_OP, "||")
         return expr
 
-    def _translate_node_attrib(self, node:Dict, attrib_name:str, process:str="",
+    def _translate_node_attrib(self, node:dict, attrib_name:str, process:str="",
                                required:bool=True, default:str=""):
         expr = self._get_node_attrib(node, attrib_name, required, default)
         expr = self._translate_keyword(expr)
@@ -894,7 +892,7 @@ class XMLWSBuilder(XMLWSBase):
                     varname = data_config['varname']
                     self.get_chain_and_branch(filename, treename, varname, check_only=True)
 
-    def fetch_node(self, nodes:List, tag:str, xml_filename:str, xml_type:str="channel",
+    def fetch_node(self, nodes:list, tag:str, xml_filename:str, xml_type:str="channel",
                    allow_missing:bool=False, allow_multiple:bool=False):
         target_node = [node for node in nodes if node['tag'] == tag]
         if (len(target_node) > 1) and (not allow_multiple):
@@ -912,7 +910,7 @@ class XMLWSBuilder(XMLWSBase):
         cat_config = self.cat_config[category_name]
         return cat_config
 
-    def read_systematics_node(self, node:Dict, domain:str):
+    def read_systematics_node(self, node:dict, domain:str):
         # Read XML config file. Domain name is also passed in some cases, and will replace the :process: keyword in case it is there
         cat_config = self.get_active_category_config()
         syst_expr = self._get_node_attrib(node, "Name")
@@ -955,7 +953,7 @@ class XMLWSBuilder(XMLWSBase):
             raise RuntimeError(f"duplicated sample `{sample.process}` in the category `{category}`")
         sample_map[process] = sample
 
-    def read_item_node(self, node:Dict):
+    def read_item_node(self, node:dict):
         cat_config = self.get_active_category_config()
         item = self._translate_node_attrib(node, "Name")
         if (RESPONSE_KEYWORD in item) or \
@@ -964,7 +962,7 @@ class XMLWSBuilder(XMLWSBase):
         else:
             cat_config['items_highpriority'].append(item)
 
-    def read_channel_import_node(self, node:Dict, ws:ROOT.RooWorkspace):
+    def read_channel_import_node(self, node:dict, ws:ROOT.RooWorkspace):
         filename = self._translate_node_attrib(node, "FileName")
         filepath = self.path_manager.get_relpath(filename)
         if not os.path.exists(filepath):
@@ -974,7 +972,7 @@ class XMLWSBuilder(XMLWSBase):
         nodes = xml_data['children']
         self.read_channel_xml_nodes(nodes, ws)
 
-    def read_sample_import_node(self, node:Dict, sample:Sample):
+    def read_sample_import_node(self, node:dict, sample:Sample):
         filename = self._translate_node_attrib(node, "FileName")
         filepath = self.path_manager.get_relpath(filename)
         if not os.path.exists(filepath):
@@ -984,7 +982,7 @@ class XMLWSBuilder(XMLWSBase):
         nodes = xml_data['children']
         self.read_sample_subnode(nodes, sample)
 
-    def read_sample_factor_node(self, node:Dict, sample:Sample):
+    def read_sample_factor_node(self, node:dict, sample:Sample):
         """Parse Norm/Shape factors from a Sample Node
 
         Example implementation:
@@ -1004,7 +1002,7 @@ class XMLWSBuilder(XMLWSBase):
             item_name, item_type = self._get_object_name_and_type_from_expr(factor)
             cat_config['correlate_items'].append(item_name)
 
-    def read_data_node(self, node:Dict, ws:ROOT.RooWorkspace):
+    def read_data_node(self, node:dict, ws:ROOT.RooWorkspace):
         cat_config = self.get_active_category_config()
         # extract observable information
         observable_expr = self._translate_node_attrib(node, "Observable")
@@ -1080,7 +1078,7 @@ class XMLWSBuilder(XMLWSBase):
 
         self.data_file_sanity_check()
 
-    def read_correlate_node(self, node:Optional[Dict]=None):
+    def read_correlate_node(self, node:Optional[dict]=None):
         cat_config = self.get_active_category_config()
         if node:
             item_str = node['text']
@@ -1092,7 +1090,7 @@ class XMLWSBuilder(XMLWSBase):
             correlate_items = []
         cat_config['correlate_items'] = correlate_items
 
-    def read_sample_node(self, node:Dict):
+    def read_sample_node(self, node:dict):
         cat_config = self.get_active_category_config()
         is_counting = cat_config['category_type'] == DATA_SOURCE_COUNTING
         sample = Sample()
@@ -1139,7 +1137,7 @@ class XMLWSBuilder(XMLWSBase):
         self.read_sample_subnode(subnodes, sample)
         self.add_sample_object(sample)
 
-    def read_sample_subnode(self, nodes:List, sample:Sample):
+    def read_sample_subnode(self, nodes:list, sample:Sample):
         for node in nodes:
             name = node['tag']
             if name == "Systematic":
@@ -1151,7 +1149,7 @@ class XMLWSBuilder(XMLWSBase):
             else:
                 raise RuntimeError(f"unsupported node `{name}`")
 
-    def read_channel_xml_nodes(self, nodes:List, ws:ROOT.RooWorkspace):
+    def read_channel_xml_nodes(self, nodes:list, ws:ROOT.RooWorkspace):
         for node in nodes:
             name = node['tag']
             if name == "Item":
@@ -1229,7 +1227,7 @@ class XMLWSBuilder(XMLWSBase):
                                f" {USERDEF_MODEL}, {EXTERNAL_MODEL}, "
                                f" {HISTOGRAM_MODEL}")
 
-    def build_userdef_model(self, root_node:Dict, ws:ROOT.RooWorkspace, sample:Sample):
+    def build_userdef_model(self, root_node:dict, ws:ROOT.RooWorkspace, sample:Sample):
         cat_config = self.get_active_category_config()
         tag_name = sample.get_tag_name()
         obs_name = cat_config['observable']['name']
@@ -1262,7 +1260,7 @@ class XMLWSBuilder(XMLWSBase):
         if not is_success:
             raise RuntimeError('missing node "ModelItem" from model xml')
 
-    def build_external_model(self, root_node:Dict, ws:ROOT.RooWorkspace, sample:Sample,
+    def build_external_model(self, root_node:dict, ws:ROOT.RooWorkspace, sample:Sample,
                              nuis:ROOT.RooArgSet, constraints:ROOT.RooArgSet, globobs:ROOT.RooArgSet):
         cat_config = self.get_active_category_config()
         _observable_name = cat_config['observable']['name']
@@ -1381,7 +1379,7 @@ class XMLWSBuilder(XMLWSBase):
             ws.var(new_np_name).setConstant(False)
             nuis.add(ws.var(new_np_name), True)
 
-    def build_histogram_model(self, root_node:Dict, ws:ROOT.RooWorkspace, sample:Sample):
+    def build_histogram_model(self, root_node:dict, ws:ROOT.RooWorkspace, sample:Sample):
         cat_config = self.get_active_category_config()
         obs_name = cat_config['observable']['name']
         filename = self._translate_node_attrib(root_node, "Input")

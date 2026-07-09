@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Dict, Optional, Union, List, Tuple, Callable, Any, cast
+from typing import Optional, Union, Any
+from collections.abc import Callable
 from collections import defaultdict
 
 import numpy as np
@@ -35,7 +36,7 @@ class General2DPlot(MultiDataPlot):
 
     COLOR_CYCLE: str = 'default'
 
-    STYLES: Dict[str, Any] = {
+    STYLES: dict[str, Any] = {
         'pcolormesh': {
             'cmap': 'plasma',
             'shading': 'auto',
@@ -74,7 +75,7 @@ class General2DPlot(MultiDataPlot):
         }
     }
 
-    CONFIG: Dict[str, Any] = {
+    CONFIG: dict[str, Any] = {
         'interpolation': 'cubic',
         'num_grid_points': 500,
         'contour_shape': False,
@@ -83,19 +84,19 @@ class General2DPlot(MultiDataPlot):
 
     def __init__(
         self,
-        data_map: Union[pd.DataFrame, Dict[str, pd.DataFrame]],
-        color_map: Optional[Dict[str, ColorType]] = None,
+        data_map: Union[pd.DataFrame, dict[str, pd.DataFrame]],
+        color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
-        label_map: Optional[Dict[str, str]] = None,
-        styles: Optional[Dict[str, Any]] = None,
-        styles_map: Optional[Dict[str, Union[Dict[str, Any], str]]] = None,
-        analysis_label_options: Optional[Union[str, Dict[str, Any]]] = None,
-        config: Optional[Dict[str, Any]] = None,
+        label_map: Optional[dict[str, str]] = None,
+        styles: Optional[dict[str, Any]] = None,
+        styles_map: Optional[dict[str, Union[dict[str, Any], str]]] = None,
+        analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
+        config: Optional[dict[str, Any]] = None,
     ) -> None:
         """Initialize General2DPlot with same parameters as MultiDataPlot."""
-        self.Z_interp: Dict[Optional[str], np.ndarray] = {}
+        self.Z_interp: dict[Optional[str], np.ndarray] = {}
         self.axis_divider: Optional[Any] = None
-        self.caxs: List[Axes] = []
+        self.caxs: list[Axes] = []
         super().__init__(
             data_map=data_map,
             color_map=color_map,
@@ -117,13 +118,13 @@ class General2DPlot(MultiDataPlot):
 
     def resolve_target_styles(
         self,
-        targets: List[Optional[str]],
+        targets: list[Optional[str]],
         norm: Optional[Normalize] = None,
         cmap: str = 'GnBu',
-        clabel_fmt: Union[str, Dict[str, Any]] = '%1.3f',
-        clabel_manual: Optional[Dict[str, Any]] = None,
-        contour_levels: Optional[List[float]] = None
-    ) -> Dict[Optional[str], Dict[str, Any]]:
+        clabel_fmt: Union[str, dict[str, Any]] = '%1.3f',
+        clabel_manual: Optional[dict[str, Any]] = None,
+        contour_levels: Optional[list[float]] = None
+    ) -> dict[Optional[str], dict[str, Any]]:
         """
         Resolve plotting styles for each target.
 
@@ -177,7 +178,7 @@ class General2DPlot(MultiDataPlot):
     def get_global_norm(
         self,
         zattrib: str,
-        targets: List[str],
+        targets: list[str],
         transform: Optional[Callable[[np.ndarray], np.ndarray]] = None
     ) -> Normalize:
         """Calculate global normalization across all targets."""
@@ -205,7 +206,7 @@ class General2DPlot(MultiDataPlot):
         y: np.ndarray,
         z: np.ndarray,
         domain: Optional[str] = None,
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """
         Get interpolated data based on configuration.
 
@@ -227,7 +228,7 @@ class General2DPlot(MultiDataPlot):
             return interpolate_2d(x, y, z, method=interp_method, n=n)
         return pivot_table(x, y, z, missing=np.nan)
 
-    def select_colorbar_target(self, handles: Dict[str, Any]) -> Optional[Any]:
+    def select_colorbar_target(self, handles: dict[str, Any]) -> Optional[Any]:
         """Select appropriate target for colorbar from available handles."""
         for key in ['pcm', 'contourf', 'contour']:
             if key in handles:
@@ -238,7 +239,7 @@ class General2DPlot(MultiDataPlot):
         self,
         ax: Axes,
         mappable: Any,
-        styles: Dict[str, Any]
+        styles: dict[str, Any]
     ) -> None:
         if self.axis_divider is None:
             self.axis_divider = make_axes_locatable(ax)
@@ -282,7 +283,7 @@ class General2DPlot(MultiDataPlot):
         draw_clabel: bool = True,
         draw_scatter: bool = False,
         draw_colorbar: bool = True,
-        styles: Optional[Dict[str, Any]] = None,
+        styles: Optional[dict[str, Any]] = None,
         domain: Optional[str] = None,
     ) -> None:
         """Draw single dataset with selected plot types."""
@@ -294,7 +295,7 @@ class General2DPlot(MultiDataPlot):
             X, Y, Z = self.get_interp_data(x, y, z)
             self.Z_interp[domain] = Z
 
-        handles: Dict[str, Any] = {}
+        handles: dict[str, Any] = {}
 
         # Draw selected plot types
         if draw_colormesh:
@@ -333,9 +334,9 @@ class General2DPlot(MultiDataPlot):
         xattrib: str,
         yattrib: str,
         zattrib: str,
-        targets: Optional[List[str]] = None,
-        colorbar_targets: Optional[List[str]] = None,
-        legend_order: Optional[List[str]] = None,
+        targets: Optional[list[str]] = None,
+        colorbar_targets: Optional[list[str]] = None,
+        legend_order: Optional[list[str]] = None,
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = None,
         zlabel: Optional[str] = None,
@@ -358,9 +359,9 @@ class General2DPlot(MultiDataPlot):
         draw_clabel: bool = True,
         draw_colorbar: bool = True,
         draw_legend: bool = True,
-        clabel_fmt: Union[str, Dict[str, Any]] = '%1.3f',
-        clabel_manual: Optional[Dict[str, Any]] = None,
-        contour_levels: Optional[List[float]] = None,
+        clabel_fmt: Union[str, dict[str, Any]] = '%1.3f',
+        clabel_manual: Optional[dict[str, Any]] = None,
+        contour_levels: Optional[list[float]] = None,
         transform: Optional[Callable[[np.ndarray], np.ndarray]] = None,
         ax: Optional[Axes] = None,
     ) -> Axes:

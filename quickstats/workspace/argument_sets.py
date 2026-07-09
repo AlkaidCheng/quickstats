@@ -2,7 +2,7 @@
 Management classes for RooArgSets used in workspace construction.
 Handles the grouping of observables, POIs, nuisance parameters, and global observables.
 """
-from typing import Dict, Optional, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
 
 from quickstats import cached_import
 from quickstats.workspace.schema import (
@@ -105,7 +105,7 @@ class CoreArgSets:
         return CONSTR_SET
 
     @property
-    def named_map(self) -> Dict[str, "ROOT.RooArgSet"]:
+    def named_map(self) -> dict[str, "ROOT.RooArgSet"]:
         """Returns a dictionary mapping standard set names to their RooArgSet objects."""
         return {
             self.obs_set_name: self.obs_set,

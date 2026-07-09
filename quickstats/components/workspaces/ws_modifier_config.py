@@ -1,8 +1,4 @@
-import os
-import re
-import json
-import time
-from typing import Optional, Union, List, Dict
+from typing import Union
 
 
 from quickstats.parsers import ConfigParser
@@ -47,10 +43,10 @@ class WSModifierConfig(ConfigParser):
         }
     }
 
-    def __init__(self, source:Union[str, Dict]):
+    def __init__(self, source:Union[str, dict]):
         pass
 
-    def parse_config(self, source:Union[str, Dict]):
+    def parse_config(self, source:Union[str, dict]):
         pass
 
     @classmethod

@@ -1,6 +1,6 @@
 from __future__ import annotations
 import math
-from typing import Optional, Union, List, Dict, Any, TYPE_CHECKING, Tuple
+from typing import Optional, Any, TYPE_CHECKING
 
 from pydantic import Field
 
@@ -15,8 +15,7 @@ from .base_element import BaseElement
 from .systematic import Systematic
 
 if TYPE_CHECKING:
-    from .category import Category
-    from .workspace import Workspace
+    pass
 
 
 class SystematicDomain(BaseElement, Owned['Category']):
@@ -28,7 +27,7 @@ class SystematicDomain(BaseElement, Owned['Category']):
 
     name: str = Field(alias='Name')
 
-    systematics: Tuple[Systematic, ...] = Field(
+    systematics: tuple[Systematic, ...] = Field(
         default_factory=tuple,
         alias='Systematics',
         frozen=True
@@ -129,7 +128,7 @@ class SystematicDomain(BaseElement, Owned['Category']):
     def get_syst_pi_name(self, syst_name: str) -> str:
         return f"{self.response_name}_{syst_name}_PI"
 
-    def get_response_config(self, use_piecewise_interp: Optional[bool] = None) -> Dict[str, Any]:
+    def get_response_config(self, use_piecewise_interp: Optional[bool] = None) -> dict[str, Any]:
         """
         Generates configuration blueprint for the response function.
 

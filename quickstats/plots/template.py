@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from typing import (
-    Optional, Union, Dict, List, Tuple, Any
+    Optional, Union, Any
 )
 from dataclasses import dataclass
 import re
@@ -35,11 +35,9 @@ from matplotlib.collections import (
     PathCollection,
 )
 from matplotlib.ticker import (
-    Locator,
     MaxNLocator,
     AutoLocator,
     AutoMinorLocator,
-    FixedLocator,
     ScalarFormatter,
     Formatter,
     LogFormatterSciNotation,
@@ -51,11 +49,10 @@ from matplotlib.legend_handler import (
     HandlerErrorbar,
 )
 
-import quickstats
 from quickstats import DescriptiveEnum
 from quickstats.core import mappings as mp
 from quickstats.core.typing import is_indexable_sequence
-from .colors import ColorType, ColormapType
+from .colors import ColorType
 from .settings import AXES_DOMAIN_FMT
 from .core import AxisType
 from . import template_styles
@@ -149,7 +146,7 @@ class CustomHandlerLineCollection(HandlerLineCollection):
         height: float,
         fontsize: float,
         trans: transforms.Transform
-    ) -> List[Line2D]:
+    ) -> list[Line2D]:
         """Create artists for legend entries with improved centering."""
         artists = super().create_artists(
             legend, orig_handle, xdescent, ydescent, width, height, fontsize, trans
@@ -176,7 +173,7 @@ class CustomHandlerPathCollection(HandlerPathCollection):
         height: float,
         fontsize: float,
         trans: transforms.Transform
-    ) -> List[Collection]:
+    ) -> list[Collection]:
         """Create artists for legend entries with improved centering."""
         artists = super().create_artists(
             legend, orig_handle, xdescent, ydescent, width, height, fontsize, trans
@@ -204,7 +201,7 @@ class CustomHandlerTuple(HandlerTuple):
         height: float,
         fontsize: float,
         trans: transforms.Transform
-    ) -> List[Collection]:
+    ) -> list[Collection]:
 
         artists = super().create_artists(
             legend, orig_handle, xdescent, ydescent, width, height, fontsize, trans
@@ -298,7 +295,7 @@ class CustomHandlerErrorbar(HandlerErrorbar):
         # supplied them explicitly. Anything left unspecified is filled in
         # dynamically inside ``get_err_size``; the parent's own defaults
         # for any other parameters are left untouched.
-        forwarded: Dict[str, Any] = dict(kwargs)
+        forwarded: dict[str, Any] = dict(kwargs)
         if xerr_size is not None:
             forwarded["xerr_size"] = xerr_size
         if yerr_size is not None:
@@ -315,7 +312,7 @@ class CustomHandlerErrorbar(HandlerErrorbar):
         width: float,
         height: float,
         fontsize: float,
-    ) -> Tuple[float, float]:
+    ) -> tuple[float, float]:
         """Return ``(xerr_size, yerr_size)`` in pixels for one legend entry.
 
         Falls back to the parent implementation whenever a fixed
@@ -503,10 +500,10 @@ def format_axis_ticks(
     tick_bothsides: bool = False,
     labelsize: Optional[int] = None,
     offsetlabelsize: Optional[int] = None,
-    x_axis_styles: Optional[Dict[str, Any]] = None,
-    y_axis_styles: Optional[Dict[str, Any]] = None,
-    xtick_styles: Optional[Dict[str, Any]] = None,
-    ytick_styles: Optional[Dict[str, Any]] = None,
+    x_axis_styles: Optional[dict[str, Any]] = None,
+    y_axis_styles: Optional[dict[str, Any]] = None,
+    xtick_styles: Optional[dict[str, Any]] = None,
+    ytick_styles: Optional[dict[str, Any]] = None,
 ) -> None:
     """Format axis ticks with comprehensive styling options."""
     try:
@@ -544,8 +541,8 @@ def _format_x_axis(
     label_bothsides: bool,
     tick_bothsides: bool,
     labelsize: Optional[int],
-    x_axis_styles: Optional[Dict[str, Any]],
-    xtick_styles: Optional[Dict[str, Any]]
+    x_axis_styles: Optional[dict[str, Any]],
+    xtick_styles: Optional[dict[str, Any]]
 ) -> None:
     """Helper function for formatting x-axis ticks."""
     if ax.get_xaxis().get_scale() != "log":
@@ -600,8 +597,8 @@ def _format_y_axis(
     label_bothsides: bool,
     tick_bothsides: bool,
     labelsize: Optional[int],
-    y_axis_styles: Optional[Dict[str, Any]],
-    ytick_styles: Optional[Dict[str, Any]]
+    y_axis_styles: Optional[dict[str, Any]],
+    ytick_styles: Optional[dict[str, Any]]
 ) -> None:
     """Helper function for formatting y-axis ticks."""
     if ax.get_yaxis().get_scale() != "log":
@@ -659,7 +656,7 @@ def _handle_offset_labels(ax: Axes, offsetlabelsize: Optional[int]) -> None:
             plt.tight_layout()
 
 
-def set_axis_tick_styles(axis: Axis, styles: Optional[Dict[str, Any]] = None) -> None:
+def set_axis_tick_styles(axis: Axis, styles: Optional[dict[str, Any]] = None) -> None:
     """
     Set advanced tick styles for an axis.
 
@@ -706,7 +703,7 @@ def _set_axis_formatter(
     axis.set_major_formatter(formatter)
 
 
-def _set_axis_locator(axis: Axis, styles: Dict[str, Any]) -> None:
+def _set_axis_locator(axis: Axis, styles: dict[str, Any]) -> None:
     """Helper function to set axis locator."""
     locator_type = styles.get("locator", "").lower()
     if not locator_type:
@@ -907,15 +904,15 @@ def snap_axis_ticks(
 def multirow_frame(
     nrows: int = 1,
     sharex: bool = True,
-    logxs: Union[bool, List[bool]] = False,
-    logys: Union[bool, List[bool]] = False,
-    main_styles: Optional[Union[Dict[str, Any], str]] = None,
-    main_prop_cycle: Optional[List[str]] = None,
-    styles_map: Optional[Dict[str, Union[Dict[str, Any], str]]] = None,
-    prop_cycle_map: Optional[Dict[str, List[str]]] = None,
-    analysis_label_options: Optional[Union[Dict[str, Any], str]] = None,
+    logxs: Union[bool, list[bool]] = False,
+    logys: Union[bool, list[bool]] = False,
+    main_styles: Optional[Union[dict[str, Any], str]] = None,
+    main_prop_cycle: Optional[list[str]] = None,
+    styles_map: Optional[dict[str, Union[dict[str, Any], str]]] = None,
+    prop_cycle_map: Optional[dict[str, list[str]]] = None,
+    analysis_label_options: Optional[Union[dict[str, Any], str]] = None,
     figure_index: Optional[int] = None
-) -> Tuple[Figure, Any]:
+) -> tuple[Figure, Any]:
     """
     Create a figure with multi-row frame.
 
@@ -973,7 +970,7 @@ def multirow_frame(
 
     def set_axes_logscale(
         axis_type: AxisType,
-        logscales: Union[bool, List[bool]] = None
+        logscales: Union[bool, list[bool]] = None
     ) -> None:
         if isinstance(logscales, bool):
             logscales = [logscales] * nrows
@@ -1023,11 +1020,11 @@ def multirow_frame(
 def single_frame(
     logx: bool = False,
     logy: bool = False,
-    styles: Optional[Union[Dict[str, Any], str]] = None,
-    analysis_label_options: Optional[Union[Dict[str, Any], str]] = None,
-    prop_cycle: Optional[List[str]] = None,
+    styles: Optional[Union[dict[str, Any], str]] = None,
+    analysis_label_options: Optional[Union[dict[str, Any], str]] = None,
+    prop_cycle: Optional[list[str]] = None,
     figure_index: Optional[int] = None,
-) -> Tuple[Figure, Axes]:
+) -> tuple[Figure, Axes]:
     """
     Create a single plot frame with enhanced options.
 
@@ -1066,13 +1063,13 @@ def ratio_frame(
     logx: bool = False,
     logy: bool = False,
     logy_lower: Optional[bool] = None,
-    styles: Optional[Union[Dict[str, Any], str]] = None,
-    styles_lower: Optional[Union[Dict[str, Any], str]] = None,
-    analysis_label_options: Optional[Union[Dict[str, Any], str]] = None,
-    prop_cycle: Optional[List[str]] = None,
-    prop_cycle_lower: Optional[List[str]] = None,
+    styles: Optional[Union[dict[str, Any], str]] = None,
+    styles_lower: Optional[Union[dict[str, Any], str]] = None,
+    analysis_label_options: Optional[Union[dict[str, Any], str]] = None,
+    prop_cycle: Optional[list[str]] = None,
+    prop_cycle_lower: Optional[list[str]] = None,
     figure_index: Optional[int] = None,
-) -> Tuple[Axes, Any]:
+) -> tuple[Axes, Any]:
     """
     Create a ratio plot frame with shared x-axis.
 
@@ -1135,7 +1132,7 @@ def ratio_frame(
 @dataclass
 class AnalysisLabelConfig:
     """Configuration for analysis labels."""
-    loc: Tuple[float, float] = (0.05, 0.95)
+    loc: tuple[float, float] = (0.05, 0.95)
     fontsize: float = 25
     status: Union[str, ResultStatus] = "int"
     energy: Optional[str] = None
@@ -1149,7 +1146,7 @@ class AnalysisLabelConfig:
     transform_y: TransformType = "axis"
     vertical_align: str = "top"
     horizontal_align: str = "left"
-    text_options: Optional[Dict[str, Any]] = None
+    text_options: Optional[dict[str, Any]] = None
 
 
 def draw_analysis_label(
@@ -1284,7 +1281,7 @@ def draw_text(
     transform_x: TransformType = "axis",
     transform_y: TransformType = "axis",
     **styles: Any
-) -> Tuple[float, float, float, float]:
+) -> tuple[float, float, float, float]:
     """
     Draw formatted text with special styles.
 
@@ -1423,7 +1420,7 @@ def centralize_axis(
 def get_artist_dimension(
     artist: Artist,
     transform: TransformType = 'axis'
-) -> Tuple[float, float, float, float]:
+) -> tuple[float, float, float, float]:
     """
     Get dimensions of an artist's bounding box.
 
@@ -1517,7 +1514,7 @@ def is_transparent_color(color: Optional[ColorType]) -> bool:
 def get_artist_colors(
     artist: Artist,
     index: int = 0
-) -> Dict[str, Optional[ColorType]]:
+) -> dict[str, Optional[ColorType]]:
     """
     Get color properties of an artist.
 
@@ -1534,7 +1531,7 @@ def get_artist_colors(
         Color properties
     """
 
-    colors: Dict[str, Optional[ColorType]] = {}
+    colors: dict[str, Optional[ColorType]] = {}
 
     if isinstance(artist, ErrorbarContainer):
         colors["color"] = artist[0].get_color()
@@ -1640,7 +1637,7 @@ def is_valid_label(label: Optional[str]):
 
 def resolve_handle_label(
     handle: Any
-) -> Tuple[Any, str]:
+) -> tuple[Any, str]:
     """
     Resolve the artist handle and label for the legend.
 
@@ -1668,12 +1665,12 @@ def resolve_handle_label(
     return handle, label
 
 def remake_handles(
-    handles: List[Any],
+    handles: list[Any],
     polygon_to_line: bool = True,
     fill_border: bool = True,
-    line2d_styles: Optional[Dict[str, Any]] = None,
-    border_styles: Optional[Dict[str, Any]] = None,
-) -> List[Any]:
+    line2d_styles: Optional[dict[str, Any]] = None,
+    border_styles: Optional[dict[str, Any]] = None,
+) -> list[Any]:
     """
     Remake legend handles for better representation.
 
@@ -1743,8 +1740,8 @@ def remake_handles(
 
 
 def isolate_contour_styles(
-    styles: Dict[str, Any]
-) -> Iterator[Dict[str, Any]]:
+    styles: dict[str, Any]
+) -> Iterator[dict[str, Any]]:
     """
     Convert contour or contourf keyword arguments to a list of styles for each level.
 
@@ -1821,11 +1818,11 @@ def get_axis_limits(
     ymax: Optional[float] = None,
     xpadlo: Optional[float] = None,
     xpadhi: Optional[float] = None,
-    xpad: Optional[Union[float, Tuple[float, float], List[float]]] = None,
+    xpad: Optional[Union[float, tuple[float, float], list[float]]] = None,
     ypadlo: Optional[float] = None,
     ypadhi: Optional[float] = None,
-    ypad: Optional[Union[float, Tuple[float, float], List[float]]] = None,
-) -> Tuple[List[float], List[float]]:
+    ypad: Optional[Union[float, tuple[float, float], list[float]]] = None,
+) -> tuple[list[float], list[float]]:
     """
     Calculate new axis limits with optional padding.
 

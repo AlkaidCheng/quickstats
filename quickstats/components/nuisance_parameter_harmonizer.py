@@ -6,7 +6,7 @@ import difflib
 
 from quickstats.utils.common_utils import timely_info
 
-class NuisanceParameterHarmonizer(object):
+class NuisanceParameterHarmonizer:
     def __init__(self, ref_list=None):
         self.ref_list = ref_list
 
@@ -21,7 +21,7 @@ class NuisanceParameterHarmonizer(object):
         elif isinstance(val, list):
             self._ref_list = val
         elif isinstance(val, str):
-            self._ref_list = json.load(open(val, 'r'))
+            self._ref_list = json.load(open(val))
         else:
             raise ValueError("invalid reference list format")
 
@@ -226,7 +226,7 @@ class NuisanceParameterHarmonizer(object):
             full_path = os.path.join(base_path, input_expr)
             ws_files = glob.glob(full_path)
             if not ws_files:
-                print('WARNING: No matching input found in {}'.format(full_path))
+                print(f'WARNING: No matching input found in {full_path}')
             return ws_files
         elif isinstance(input_expr, list):
             input_paths = []

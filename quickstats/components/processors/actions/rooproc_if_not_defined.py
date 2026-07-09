@@ -1,6 +1,5 @@
-from typing import List
 
-from .rooproc_nested_action import RooProcBaseAction, RooProcNestedAction
+from .rooproc_nested_action import RooProcNestedAction
 from .auxiliary import RooProcReturnCode, register_action
 
 @register_action

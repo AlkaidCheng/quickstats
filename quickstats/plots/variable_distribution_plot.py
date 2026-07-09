@@ -1,4 +1,5 @@
-from typing import Optional, Union, Dict, List, Sequence, Tuple, Any, Callable, TypeVar
+from typing import Optional, Union, Any, TypeVar
+from collections.abc import Sequence
 from collections import defaultdict
 from copy import deepcopy
 
@@ -14,16 +15,15 @@ from quickstats.maths.histograms import HistComparisonMode
 from quickstats.concepts import Histogram1D, StackedHistogram
 from .core import PlotFormat, ErrorDisplayFormat
 from .colors import ColorType, ColormapType
-from .template import get_artist_colors
 from .histogram_plot import HistogramPlot
 
 T = TypeVar('T')
 
 def _merge_styles(
-    styles_map: Dict[str, Dict[str, Any]],
+    styles_map: dict[str, dict[str, Any]],
     primary_key: Optional[str] = None,
     use_sequence_options: bool = True
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Merge style dictionaries from multiple targets into a single style dictionary.
 
@@ -141,15 +141,15 @@ class VariableDistributionPlot(HistogramPlot):
 
     def __init__(
         self,
-        data_map: Union[pd.DataFrame, Dict[str, pd.DataFrame]],
-        plot_options: Optional[Dict[str, Dict[str, Any]]] = None,
-        color_map: Optional[Dict[str, ColorType]] = None,
+        data_map: Union[pd.DataFrame, dict[str, pd.DataFrame]],
+        plot_options: Optional[dict[str, dict[str, Any]]] = None,
+        color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
-        label_map: Optional[Dict[str, str]] = None,
-        styles: Optional[Union[Dict[str, Any], str]] = None,
-        styles_map: Optional[Dict[str, Union[Dict[str, Any], str]]] = None,
-        analysis_label_options: Optional[Dict[str, Any]] = None,
-        config: Optional[Dict[str, Any]] = None,
+        label_map: Optional[dict[str, str]] = None,
+        styles: Optional[Union[dict[str, Any], str]] = None,
+        styles_map: Optional[dict[str, Union[dict[str, Any], str]]] = None,
+        analysis_label_options: Optional[dict[str, Any]] = None,
+        config: Optional[dict[str, Any]] = None,
         verbosity: Union[int, str] = 'INFO'
     ) -> None:
         """
@@ -245,9 +245,9 @@ class VariableDistributionPlot(HistogramPlot):
 
     def resolve_targets(
         self,
-        targets: Optional[List[str]] = None,
-        plot_options: Optional[Dict[str, Dict[str, Any]]] = None
-    ) -> List[Optional[str]]:
+        targets: Optional[list[str]] = None,
+        plot_options: Optional[dict[str, dict[str, Any]]] = None
+    ) -> list[Optional[str]]:
         """
         Resolve the targets to be plotted.
 
@@ -293,11 +293,11 @@ class VariableDistributionPlot(HistogramPlot):
 
     def resolve_plot_options(
         self,
-        plot_options: Optional[Dict[str, Dict[str, Any]]] = None,
-        targets: Optional[List[str]] = None,
+        plot_options: Optional[dict[str, dict[str, Any]]] = None,
+        targets: Optional[list[str]] = None,
         stacked: bool = False,
         show_error: bool = True,
-    ) -> Dict[str, Dict[str, Any]]:
+    ) -> dict[str, dict[str, Any]]:
         """
         Resolve plot options for the given targets.
 
@@ -450,9 +450,9 @@ class VariableDistributionPlot(HistogramPlot):
 
     def resolve_comparison_options(
         self,
-        comparison_options: Optional[Dict[str, Any]] = None,
-        plot_options: Optional[Dict[str, Dict[str, Any]]] = None
-    ) -> Optional[Dict[str, Any]]:
+        comparison_options: Optional[dict[str, Any]] = None,
+        plot_options: Optional[dict[str, dict[str, Any]]] = None
+    ) -> Optional[dict[str, Any]]:
         """
         Resolve comparison options for the plot.
 
@@ -527,8 +527,8 @@ class VariableDistributionPlot(HistogramPlot):
 
     def get_relevant_samples(
         self,
-        plot_options: Dict[str, Dict[str, Any]]
-    ) -> List[str]:
+        plot_options: dict[str, dict[str, Any]]
+    ) -> list[str]:
         """
         Get all relevant samples from the plot options.
 
@@ -550,8 +550,8 @@ class VariableDistributionPlot(HistogramPlot):
 
     def resolve_legend_order(
         self,
-        plot_options: Dict[str, Dict[str, Any]]
-    ) -> List[str]:
+        plot_options: dict[str, dict[str, Any]]
+    ) -> list[str]:
         """
         Resolve the order of legend entries.
 
@@ -586,13 +586,13 @@ class VariableDistributionPlot(HistogramPlot):
 
     def get_sample_data(
         self,
-        samples: List[str],
+        samples: list[str],
         column_name: str,
         variable_scale: Optional[float] = None,
         weight_scale: Optional[float] = None,
         weight_name: Optional[str] = None,
         selection: Optional[str] = None
-    ) -> Tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray]:
         """
         Get sample data and weights for the given samples.
 
@@ -633,10 +633,10 @@ class VariableDistributionPlot(HistogramPlot):
 
     def deduce_bin_range(
         self,
-        samples: List[str],
+        samples: list[str],
         column_name: str,
         variable_scale: Optional[float] = None
-    ) -> Tuple[float, float]:
+    ) -> tuple[float, float]:
         """
         Deduce bin range based on variable ranges from multiple samples.
 
@@ -670,15 +670,15 @@ class VariableDistributionPlot(HistogramPlot):
         self,
         ax: Axes,
         target: str,
-        components: Dict[str, Dict[str, Any]],
+        components: dict[str, dict[str, Any]],
         column_name: str,
-        hist_options: Dict[str, Any],
+        hist_options: dict[str, Any],
         plot_format: Union[str, PlotFormat] = 'hist',
         error_format: Union[str, ErrorDisplayFormat] = 'shade',
         show_error: bool = True,
-        styles: Optional[Dict[str, Any]] = None,
-        masked_styles: Optional[Dict[str, Any]] = None,
-        error_styles: Optional[Dict[str, Any]] = None,
+        styles: Optional[dict[str, Any]] = None,
+        masked_styles: Optional[dict[str, Any]] = None,
+        error_styles: Optional[dict[str, Any]] = None,
         variable_scale: Optional[float] = None,
         weight_name: Optional[str] = None,
         selection: Optional[str] = None,
@@ -713,7 +713,7 @@ class VariableDistributionPlot(HistogramPlot):
         selection : str, optional
             Selection query to filter the data, by default None.
         """
-        def get_histogram(options: Dict[str, Any]) -> Histogram1D:
+        def get_histogram(options: dict[str, Any]) -> Histogram1D:
             samples = options['samples']
             weight_scale = options.get('weight_scale')
             mask_condition = options.get('mask_condition')
@@ -769,7 +769,7 @@ class VariableDistributionPlot(HistogramPlot):
         self,
         column_name: str,
         weight_name: Optional[str] = None,
-        targets: Optional[List[str]] = None,
+        targets: Optional[list[str]] = None,
         selection: Optional[str] = None,
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = None,
@@ -791,9 +791,9 @@ class VariableDistributionPlot(HistogramPlot):
         variable_scale: Optional[float] = None,
         logx: bool = False,
         logy: bool = False,
-        comparison_options: Optional[Dict[str, Any]] = None,
-        legend_order: Optional[List[str]] = None
-    ) -> Union[Axes, Tuple[Axes, Axes]]:
+        comparison_options: Optional[dict[str, Any]] = None,
+        legend_order: Optional[list[str]] = None
+    ) -> Union[Axes, tuple[Axes, Axes]]:
         """
         Draw the plot with specified parameters.
 

@@ -1,14 +1,10 @@
-from typing import Optional, List
 
 import numpy as np
 
 from .rooproc_output_action import RooProcOutputAction
 from .auxiliary import register_action
 
-from quickstats import module_exists
 from quickstats.utils.common_utils import is_valid_file
-from quickstats.utils.data_conversion import ConversionMode
-from quickstats.interface.root import RDataFrameBackend
 
 @register_action
 class RooProcAsNumpy(RooProcOutputAction):

@@ -1,6 +1,5 @@
-from typing import Optional, Union, List, Dict
+from typing import Optional
 from inspect import getsource
-import os
 
 from tinydb import TinyDB
 from servicex import ServiceXSpec, General, Sample
@@ -11,7 +10,6 @@ from .config import servicex_config
 __all__ = ["get_template_query_str", "get_template_spec", "get_hash_path", "clear_cache", "fix_cache"]
 
 def run_query(input_filename=None):
-    import awkward as ak
     import uproot
     import fnmatch
     f = uproot.open({input_filename: None})
@@ -30,15 +28,15 @@ def run_query(input_filename=None):
             required_columns.append(column)
     return tree.arrays(required_columns)
 
-def get_template_query_str(columns:List[str]=None):
+def get_template_query_str(columns:list[str]=None):
     if columns is None:
         columns = ["*"]
     columns = sorted(columns)
     query_str = getsource(run_query).replace("_REFERENCE_COLUMNS_", str(columns))
     return query_str
 
-def get_template_spec(files:Dict[str, List[str]],
-                      columns:Optional[List[str]]=None,
+def get_template_spec(files:dict[str, list[str]],
+                      columns:Optional[list[str]]=None,
                       server:str="servicex-uc-af",
                       delivery:str="LocalCache",
                       ignore_local_cache:bool=False):

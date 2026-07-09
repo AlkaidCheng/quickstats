@@ -1,17 +1,15 @@
 import os
 import sys
-import json
-from typing import Optional, Union, Dict, List, Any
-from itertools import repeat
+from typing import Optional, Union, Any
 
 from quickstats import semistaticmethod, cached_import
 from quickstats.parsers import ParamParser
 from quickstats.concurrent import ParameterisedRunner
-from quickstats.utils.common_utils import batch_makedirs, json_load, combine_dict, save_json
+from quickstats.utils.common_utils import combine_dict, save_json
 from quickstats.components import AsymptoticCLs
 
 class ParameterisedAsymptoticCLs(ParameterisedRunner):
-    def __init__(self, input_path:str, config:Optional[Dict]=None,
+    def __init__(self, input_path:str, config:Optional[dict]=None,
                  file_expr:Optional[str]=None, param_expr:Optional[str]=None,
                  filter_expr:Optional[str]=None, exclude_expr:Optional[str]=None,
                  outdir:str="output", cachedir:str="cache", outname:str="limits.json",
@@ -34,7 +32,7 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
         })
 
     @semistaticmethod
-    def _prerun_instance(self, filename:str, parameters:Optional[Dict[str, Any]]=None, **kwargs):
+    def _prerun_instance(self, filename:str, parameters:Optional[dict[str, Any]]=None, **kwargs):
         if parameters:
             param_str = "("+ParamParser.val_encode_parameters(parameters)+")"
         else:
@@ -42,8 +40,8 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
         self.stdout.info(f"Evaluating limit {param_str} for the workspace {filename}")
 
     @semistaticmethod
-    def _run_instance(self, filename:str, config:Dict[str, Any],
-                      parameters:Dict[str, Any],
+    def _run_instance(self, filename:str, config:dict[str, Any],
+                      parameters:dict[str, Any],
                       outname:Optional[str]=None,
                       save_summary:bool=True,
                       **kwargs):
@@ -95,7 +93,7 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
             raise RuntimeError("no parameter point to scan for")
         return kwarg_set, auxiliary_args
 
-    def postprocess(self, raw_result, auxiliary_args:Optional[Dict]=None):
+    def postprocess(self, raw_result, auxiliary_args:Optional[dict]=None):
         filenames = auxiliary_args["filenames"]
         parameters = auxiliary_args["parameters"]
 

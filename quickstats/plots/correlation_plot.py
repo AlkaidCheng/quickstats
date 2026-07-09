@@ -1,6 +1,6 @@
 import os
 import yaml
-from typing import Optional, Dict, Union
+from typing import Optional, Union
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -58,9 +58,9 @@ class CorrelationPlot(AbstractPlot):
         }
     }
 
-    def __init__(self, data:pd.DataFrame, label_map:Optional[Dict]=None,
-                 styles: Optional[Union[Dict, str]] = None,
-                 config: Optional[Dict] = None):
+    def __init__(self, data:pd.DataFrame, label_map:Optional[dict]=None,
+                 styles: Optional[Union[dict, str]] = None,
+                 config: Optional[dict] = None):
 
         self.data = data
         super().__init__(label_map=label_map,
@@ -159,6 +159,6 @@ class CorrelationPlot(AbstractPlot):
             ax.set_title(title, **self.styles['title'])
         return ax
 
-    def draw_style(self, style:Optional[Dict]=None):
+    def draw_style(self, style:Optional[dict]=None):
         style = self.parse_style(style)
         return self.draw(**style)

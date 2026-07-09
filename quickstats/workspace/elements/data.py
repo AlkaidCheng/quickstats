@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import Optional, Literal, Tuple, Any, Union, TYPE_CHECKING
+from typing import Optional, Literal, Any, Union, TYPE_CHECKING
 
 import numpy as np
 from pydantic import (
@@ -69,7 +69,7 @@ class BaseData(BaseElement, Owned['Category']):
     observable: str = Field(alias='Observable', description=DESCRIPTIONS['observable'])
     inject_ghost: bool = Field(default=False, alias='InjectGhost', description=DESCRIPTIONS['inject_ghost'])
     scale_data: Scalar = Field(default=1., alias='ScaleData', description=DESCRIPTIONS['scale_data'])
-    blind_range: Optional[Tuple[float, float]] = Field(default=None, alias='BlindRange', description=DESCRIPTIONS['blind_range'])
+    blind_range: Optional[tuple[float, float]] = Field(default=None, alias='BlindRange', description=DESCRIPTIONS['blind_range'])
 
     @property
     def combined_scale_factor(self) -> float:

@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from typing import (
-    Optional, Union, Tuple, Any, Callable, Sequence,
-    cast, TypeVar, Dict
+    Optional, Union, Any,
+    TypeVar
 )
+from collections.abc import Callable, Sequence
 from numbers import Real
 
 import numpy as np
@@ -30,12 +31,12 @@ from quickstats.maths.statistics import (
     compute_chi2 as _compute_chi2,
 )
 from .binning import Binning
-from .ranges import MultiRange, Range
+from .ranges import MultiRange
 from .mixins import ROOTObjectMixin
 
 # Type aliases for better type safety
 H = TypeVar('H', bound='Histogram1D')
-BinErrors = Optional[Tuple[np.ndarray, np.ndarray]]
+BinErrors = Optional[tuple[np.ndarray, np.ndarray]]
 ComparisonMode = Union[HistComparisonMode, str, Callable[[H, H], H]]
 
 class Histogram1D(ROOTObjectMixin):
@@ -214,7 +215,7 @@ class Histogram1D(ROOTObjectMixin):
         method: str,
         other: Any,
         **kwargs
-    ) -> Tuple[Optional[np.ndarray], BinErrors]:
+    ) -> tuple[Optional[np.ndarray], BinErrors]:
         """
         Handle arithmetic operations for histograms that have an active mask.
 
@@ -388,7 +389,7 @@ class Histogram1D(ROOTObjectMixin):
     def _scale(
         self,
         val: Union[Real, ArrayLike]
-    ) -> Tuple[np.ndarray, BinErrors]:
+    ) -> tuple[np.ndarray, BinErrors]:
         """
         Scale the histogram's bin content by a scalar or array.
 
@@ -451,7 +452,7 @@ class Histogram1D(ROOTObjectMixin):
         self,
         other: Union[Histogram1D, Real],
         neg: bool = False
-    ) -> Tuple[np.ndarray, BinErrors]:
+    ) -> tuple[np.ndarray, BinErrors]:
         """
         Add or subtract another histogram or scalar from this histogram.
 
@@ -512,7 +513,7 @@ class Histogram1D(ROOTObjectMixin):
     def _sub(
         self,
         other: Union[Histogram1D, Real]
-    ) -> Tuple[np.ndarray, BinErrors]:
+    ) -> tuple[np.ndarray, BinErrors]:
         """
         Subtract another histogram or scalar from this histogram.
 
@@ -532,7 +533,7 @@ class Histogram1D(ROOTObjectMixin):
         self,
         other: Union[Histogram1D, Real, ArrayLike],
         reverse: bool = False
-    ) -> Tuple[np.ndarray, BinErrors]:
+    ) -> tuple[np.ndarray, BinErrors]:
         """
         Divide this histogram by another histogram, scalar, or array.
 
@@ -596,9 +597,9 @@ class Histogram1D(ROOTObjectMixin):
     def _calculate_division_errors(
         num: np.ndarray,
         den: np.ndarray,
-        num_errs: Tuple[np.ndarray, np.ndarray],
-        den_errs: Tuple[np.ndarray, np.ndarray]
-    ) -> Tuple[np.ndarray, np.ndarray]:
+        num_errs: tuple[np.ndarray, np.ndarray],
+        den_errs: tuple[np.ndarray, np.ndarray]
+    ) -> tuple[np.ndarray, np.ndarray]:
         """
         Calculate propagated errors for histogram division using the ratio formula.
 
@@ -876,7 +877,7 @@ class Histogram1D(ROOTObjectMixin):
         return self._binning.nbins
 
     @property
-    def bin_range(self) -> Tuple[float, float]:
+    def bin_range(self) -> tuple[float, float]:
         """Return the (min, max) range of the bins."""
         return self._binning.bin_range
 
@@ -1129,7 +1130,7 @@ class Histogram1D(ROOTObjectMixin):
         """
         return self._bin_content_raw is not None
 
-    def get_masked_regions(self) -> Tuple[np.ndarray, np.ndarray]:
+    def get_masked_regions(self) -> tuple[np.ndarray, np.ndarray]:
         """Return the bin-edge spans of all masked bins as ``(lows, highs)``.
 
         Consecutive masked bins are merged into a single contiguous region.
@@ -1161,7 +1162,7 @@ class Histogram1D(ROOTObjectMixin):
         return np.array(lows), np.array(highs)
 
 
-    def get_nonmasked_regions(self) -> Tuple[np.ndarray, np.ndarray]:
+    def get_nonmasked_regions(self) -> tuple[np.ndarray, np.ndarray]:
         """Return the bin-edge spans of all unmasked bins as ``(lows, highs)``.
 
         Consecutive unmasked bins are merged into a single contiguous region.

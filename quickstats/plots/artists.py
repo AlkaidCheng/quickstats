@@ -1,4 +1,4 @@
-from typing import Optional, Union, Any, Dict, Tuple, Callable
+from typing import Optional, Union, Any
 
 from matplotlib.patches import Ellipse as Ellipse_mpl
 
@@ -10,13 +10,13 @@ from .template import (
     draw_multiline_text
 )
 
-StylesType = Dict[str, Any]
-StylesMapType = Dict[str, StylesType]
+StylesType = dict[str, Any]
+StylesMapType = dict[str, StylesType]
 
 def select_styles(
     styles_map: Optional[StylesMapType],
-    keys: Union[str, Tuple[str, ...]]
-) -> Tuple[Optional[StylesType], ...]:
+    keys: Union[str, tuple[str, ...]]
+) -> tuple[Optional[StylesType], ...]:
     if styles_map is None:
         return (None,)
     if not keys:
@@ -54,8 +54,8 @@ class SingleArtist(LazyArtist):
     def resolve_styles(
         self,
         base_styles_map: Optional[StylesMapType],
-        keys: Union[str, Tuple[str, ...]]
-    ) -> Dict[str, Any]:
+        keys: Union[str, tuple[str, ...]]
+    ) -> dict[str, Any]:
         base_components = select_styles(base_styles_map, keys)
         return self.merge_styles(*base_components, self.styles)
 
@@ -67,8 +67,8 @@ class MixedArtist(LazyArtist):
     def resolve_styles(
         self,
         base_styles_map: Optional[StylesMapType],
-        keys: Union[str, Tuple[str, ...]]
-    ) -> Dict[str, Any]:
+        keys: Union[str, tuple[str, ...]]
+    ) -> dict[str, Any]:
         base_components = select_styles(base_styles_map, keys)
         custom_components = select_styles(self.styles_map, keys)
         return self.merge_styles(*base_components, *custom_components)
@@ -162,7 +162,7 @@ class FillBetween(SingleArtist):
 @enhanced_dataclass(kw_only=True)
 class Ellipse(SingleArtist):
 
-    xy: Tuple[float, float]
+    xy: tuple[float, float]
     width: float
     height: float
     angle: float
@@ -222,7 +222,7 @@ class Annotation(SingleArtist):
     """Data structure for creating annotations."""
 
     text: str
-    xy: Tuple[float, float]
+    xy: tuple[float, float]
 
     def draw(
         self,

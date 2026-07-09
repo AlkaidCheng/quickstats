@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-from typing import Dict, Optional, Union, List, Tuple, Any
-import copy
+from typing import Optional, Union, Any
 
-import numpy as np
 
 from quickstats import cached_import
 from quickstats.core.registries import get_registry, create_registry_metaclass
@@ -14,10 +12,10 @@ PredefinedModelRegistry = get_registry('predefined_models')
 PredefinedModelRegistryMeta = create_registry_metaclass(PredefinedModelRegistry)
 
 ParametersType = Union[
-    List[RealVariable],
-    Tuple[RealVariable, ...],
+    list[RealVariable],
+    tuple[RealVariable, ...],
     RealVariableSet,
-    Dict[str, Any]
+    dict[str, Any]
 ]
 
 class PredefinedModel(AnalyticModel, metaclass=PredefinedModelRegistryMeta):
@@ -39,11 +37,11 @@ class PredefinedModel(AnalyticModel, metaclass=PredefinedModelRegistryMeta):
 
     def __init__(
         self,
-        parameters: Optional[Union[RealVariableSet, Dict, List, str]] = None,
+        parameters: Optional[Union[RealVariableSet, dict, list, str]] = None,
         formula: Optional[str] = None,
         name: Optional[str] = None,
         description: Optional[str] = None,
-        tags: Optional[List[str]] = None,
+        tags: Optional[list[str]] = None,
         verbosity: Optional[str] = None,
         **kwargs
     ):
@@ -95,7 +93,7 @@ class PredefinedModel(AnalyticModel, metaclass=PredefinedModelRegistryMeta):
         """
         pass
 
-def extract_histogram_features(hist: Histogram1D) -> Dict[str, float]:
+def extract_histogram_features(hist: Histogram1D) -> dict[str, float]:
     """
     Extract relevant features from a histogram.
 
@@ -262,7 +260,7 @@ class ExpPolyModel(PredefinedModel):
     def __init__(
         self,
         order: Optional[int] = None,
-        coefficients: Optional[Union[RealVariableSet, List, str]] = None,
+        coefficients: Optional[Union[RealVariableSet, list, str]] = None,
         **kwargs
     ):
         if order is None:
@@ -281,7 +279,7 @@ class ExpPolyModel(PredefinedModel):
 
         super().__init__(parameters=coefficients, **kwargs)
 
-    def get_model_args(self) -> List[Any]:
+    def get_model_args(self) -> list[Any]:
         ROOT = cached_import('ROOT')
         coeffs_list = ROOT.RooArgList()
         for p in self.parameters:
@@ -301,8 +299,8 @@ class PowerSumModel(PredefinedModel):
 
     def __init__(
         self,
-        coefficients: Union[RealVariableSet, List, str],
-        exponents: Union[RealVariableSet, List, str],
+        coefficients: Union[RealVariableSet, list, str],
+        exponents: Union[RealVariableSet, list, str],
         **kwargs
     ):
         if isinstance(coefficients, RealVariableSet):
@@ -339,7 +337,7 @@ class PowerSumModel(PredefinedModel):
             components=self.exps
         )
 
-    def get_model_args(self) -> List[Any]:
+    def get_model_args(self) -> list[Any]:
         ROOT = cached_import('ROOT')
 
         coeffs_list = ROOT.RooArgList()
@@ -389,7 +387,7 @@ class Pow2Model(PredefinedModel):
 class BernsteinModel(PredefinedModel):
     DEFAULT_FORMULA = 'RooBernstein'
 
-    def get_model_args(self) -> List[Any]:
+    def get_model_args(self) -> list[Any]:
         ROOT = cached_import('ROOT')
         param_list = ROOT.RooArgList()
         for p in self.parameters:
@@ -426,7 +424,7 @@ def get_predefined_model(source: Union[str, PredefinedModel]) -> PredefinedModel
         return cls()
     raise ValueError(f"Invalid source for model: {type(source)}")
 
-def get_predefined_model_map() -> Dict[str, List[str]]:
+def get_predefined_model_map() -> dict[str, list[str]]:
     """Return a mapping from each built-in model's registry key to its aliases.
 
     The registry key and all aliases are interchangeable: any of them can be

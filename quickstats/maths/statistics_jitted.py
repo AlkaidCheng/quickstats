@@ -1,6 +1,6 @@
 import math
 
-from numba import jit, vectorize, int32, int64, float32, float64
+from numba import jit, vectorize, int64
 import numpy as np
 
 @vectorize(nopython=True)

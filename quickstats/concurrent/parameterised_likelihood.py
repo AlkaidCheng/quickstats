@@ -1,24 +1,21 @@
 import os
 import sys
-import copy
 import json
 import math
-from typing import Optional, Union, Dict, List, Any
-from itertools import repeat
+from typing import Optional, Union
 
 from quickstats import semistaticmethod, cached_import
 from quickstats.parsers import ParamParser
 from quickstats.concurrent import ParameterisedRunner
-from quickstats.utils.common_utils import batch_makedirs, save_json
+from quickstats.utils.common_utils import save_json
 from quickstats.components import Likelihood
-from quickstats.components.basics import WSArgument
 
 class ParameterisedLikelihood(ParameterisedRunner):
 
     def __init__(self, input_path:str, param_expr:str, file_expr:Optional[str]=None,
                  filter_expr:Optional[str]=None, exclude_expr:Optional[str]=None,
                  data_name:str="combData", uncond_snapshot:Optional[str]=None,
-                 config:Optional[Dict]=None, outdir:str="output", cachedir:str="cache",
+                 config:Optional[dict]=None, outdir:str="output", cachedir:str="cache",
                  outname:str="{poi_names}.json", cache:bool=True, cache_ws:bool=False,
                  save_log:bool=True, parallel:int=-1, allow_nan:bool=True,
                  verbosity:Optional[Union[int, str]]="INFO"):
@@ -49,7 +46,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
         super()._prerun_batch()
 
     @semistaticmethod
-    def _prerun_instance(self, filename:str, mode:int, poi_val:Optional[Union[float, Dict[str, float]]]=None, **kwargs):
+    def _prerun_instance(self, filename:str, mode:int, poi_val:Optional[Union[float, dict[str, float]]]=None, **kwargs):
         if mode == 2:
             param_str = "("+ParamParser.val_encode_parameters(poi_val)+")"
             self.stdout.info(f"Evaluating conditional NLL {param_str} for the workspace {filename}")
@@ -63,7 +60,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
         return True
 
     @semistaticmethod
-    def _process_result(self, result:Dict):
+    def _process_result(self, result:dict):
         if 'uncond_fit' in result:
             fit_result = result['uncond_fit']
         elif 'cond_fit' in result:
@@ -85,11 +82,11 @@ class ParameterisedLikelihood(ParameterisedRunner):
 
     @semistaticmethod
     def _run_instance(self, filename:str, mode:int,
-                      poi_name:Optional[Union[str, List[str]]]=None,
-                      poi_val:Optional[Union[float, Dict[str, float]]]=None,
+                      poi_name:Optional[Union[str, list[str]]]=None,
+                      poi_val:Optional[Union[float, dict[str, float]]]=None,
                       data_name:str="combData",
                       snapshot_name:Optional[str]=None,
-                      config:Optional[Dict]=None,
+                      config:Optional[dict]=None,
                       outname:Optional[str]=None,
                       **kwargs):
         try:
@@ -196,7 +193,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
             raise RuntimeError("no parameter point to scan for")
         return kwarg_set, auxiliary_args
 
-    def postprocess(self, raw_result, auxiliary_args:Optional[Dict]=None):
+    def postprocess(self, raw_result, auxiliary_args:Optional[dict]=None):
         points = auxiliary_args['points']
         for result, poi_values in zip(raw_result, points):
             if result is None:

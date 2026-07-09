@@ -1,6 +1,5 @@
-from typing import Dict, Optional, Union, List, Tuple
+from typing import Optional, Union
 import pandas as pd
-import numpy as np
 
 from quickstats.plots import AbstractPlot
 
@@ -12,13 +11,13 @@ class General1DPlot(AbstractPlot):
     CONFIG = {
     }
 
-    def __init__(self, data_map:Union[pd.DataFrame, Dict[str, pd.DataFrame]],
-                 label_map:Optional[Dict]=None,
-                 styles_map:Optional[Dict]=None,
+    def __init__(self, data_map:Union[pd.DataFrame, dict[str, pd.DataFrame]],
+                 label_map:Optional[dict]=None,
+                 styles_map:Optional[dict]=None,
                  color_cycle=None,
-                 styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Dict]=None,
-                 config:Optional[Dict]=None):
+                 styles:Optional[Union[dict, str]]=None,
+                 analysis_label_options:Optional[dict]=None,
+                 config:Optional[dict]=None):
 
         self.data_map = data_map
         self.styles_map = styles_map
@@ -39,14 +38,14 @@ class General1DPlot(AbstractPlot):
                          xattrib:str, yattrib:str,
                          yerrloattrib:Optional[str]=None,
                          yerrhiattrib:Optional[str]=None,
-                         stat_configs:Optional[List[StatPlotConfig]]=None,
-                         styles:Optional[Dict]=None,
+                         stat_configs:Optional[list[StatPlotConfig]]=None,
+                         styles:Optional[dict]=None,
                          label:Optional[str]=None):
         pass
 
     # issue of coloring
     def draw(self, yattrib:str, *xattribs,
-             targets:Optional[List]=None,
+             targets:Optional[list]=None,
              target_alignment:str="vertical",
              width:float=1, spacing:float=0.1,
              xlabel:Optional[str]=None, ylabel:Optional[str]=None,

@@ -1,7 +1,6 @@
-import os
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Optional, List
+from typing import Optional
 
 from quickstats import cached_import
 
@@ -12,7 +11,7 @@ def set_multithread(multithread:bool):
     elif (ROOT.IsImplicitMTEnabled()) and (not multithread):
         ROOT.DisableImplicitMT()
 
-class RMultithreadEnv(object):
+class RMultithreadEnv:
     def __init__(self, enable_multithread:bool):
         ROOT = cached_import("ROOT")
         self.original_multithread_state = ROOT.IsImplicitMTEnabled()
@@ -61,7 +60,7 @@ def switch_error_ignore_level(level: int = 6000):
     finally:
         ROOT.gErrorIgnoreLevel = temp
 
-def _get_available_macros(macros_dir: Path) -> List[str]:
+def _get_available_macros(macros_dir: Path) -> list[str]:
     return [h.stem for h in macros_dir.glob("*.h")]
 
 def load_macro(macro_name: str, macros_dir: Path):
@@ -93,7 +92,7 @@ def load_macro(macro_name: str, macros_dir: Path):
     cppyy.add_include_path(str(macros_dir))
     cppyy.include(str(header_path))
 
-def load_macros(macros_dir: Path, macro_names: Optional[List[str]] = None):
+def load_macros(macros_dir: Path, macro_names: Optional[list[str]] = None):
     if macro_names is None:
         macro_names = _get_available_macros(macros_dir)
     for macro_name in macro_names:

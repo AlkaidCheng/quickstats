@@ -1,6 +1,5 @@
-from typing import Union, Optional, List, Any, Callable, Tuple, Type
-from functools import lru_cache
-import copy
+from typing import Union, Optional, Any
+from collections.abc import Callable
 
 from quickstats.utils.string_utils import (
     format_aligned_dict,
@@ -28,9 +27,9 @@ def _format_str(name: Union[str, NOTSETTYPE] = NOTSET,
                 default: Any = NOTSET,
                 default_factory: Union[Callable, NOTSETTYPE] = NOTSET,
                 dtype: type = Any,
-                tags: Optional[Tuple[str]] = None,
+                tags: Optional[tuple[str]] = None,
                 description: Optional[str] = None,
-                constraints: Optional[Tuple[BaseConstraint]] = None,
+                constraints: Optional[tuple[BaseConstraint]] = None,
                 deprecated: Union[bool, str] = False,
                 aligned: bool = False,
                 linebreak: int = 100):
@@ -57,9 +56,9 @@ def _format_str(name: Union[str, NOTSETTYPE] = NOTSET,
 def Parameter(default: Any = NOTSET,
               *,
               default_factory: Union[Callable, NOTSETTYPE] = NOTSET,
-              tags: Optional[List[str]] = None,
+              tags: Optional[list[str]] = None,
               description: Optional[str] = None,
-              constraints: Optional[List[BaseConstraint]] = None,
+              constraints: Optional[list[BaseConstraint]] = None,
               validate_default: bool = False,
               deprecated: bool = False):
     return ParameterInfo(default=default,
@@ -87,10 +86,10 @@ class ParameterInfo:
                  *,
                  default_factory: Union[Callable, NOTSETTYPE] = NOTSET,
                  name: str = NOTSET,
-                 annotation: Type = Any,
-                 tags: Optional[Tuple[str]] = None,
+                 annotation: type = Any,
+                 tags: Optional[tuple[str]] = None,
                  description: Optional[str] = None,
-                 constraints: Optional[Tuple[BaseConstraint]] = None,
+                 constraints: Optional[tuple[BaseConstraint]] = None,
                  deprecated: Union[bool, str] = False,
                  validate_default: bool = False):
 
@@ -139,7 +138,7 @@ class ParameterInfo:
     def __set_name__(self, name:str) -> None:
         self.name = name
 
-    def __set_annotation__(self, annotation: Type) -> None:
+    def __set_annotation__(self, annotation: type) -> None:
         self.annotation = annotation
 
     @classmethod
@@ -147,9 +146,9 @@ class ParameterInfo:
               default: Any = NOTSET,
               default_factory: Union[Callable, NOTSETTYPE] = NOTSET,
               dtype: Union[type, NOTSETTYPE] = NOTSET,
-              tags: Optional[Tuple[str]] = None,
+              tags: Optional[tuple[str]] = None,
               description: Optional[str] = None,
-              constraints: Optional[Tuple[BaseConstraint]] = None,
+              constraints: Optional[tuple[BaseConstraint]] = None,
               deprecated: Union[bool, str] = False):
 
         attribs = {}

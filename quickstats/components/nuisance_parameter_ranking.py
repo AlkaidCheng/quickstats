@@ -4,22 +4,19 @@
 # Email: chi.lung.cheng@cern.ch
 ##################################################################################################
 import os
-import json
-from typing import List, Optional, Union, Dict
+from typing import Optional, Union
 
-import numpy as np
 
-import quickstats
-from quickstats import semistaticmethod, timer, cached_import
+from quickstats import timer, cached_import
 from . import AnalysisBase
-from quickstats.utils import root_utils, common_utils, string_utils
+from quickstats.utils import root_utils
 from quickstats.utils.common_utils import combine_dict
 
 class NuisanceParameterRanking(AnalysisBase):
 
     kBestFitSnapshotName = 'np_ranking_uncond_snapshot'
 
-    def __init__(self, filename:str, poi_name:Optional[Union[str, List[str]]]=None,
+    def __init__(self, filename:str, poi_name:Optional[Union[str, list[str]]]=None,
                  data_name:Optional[str]=None, preset_param:bool=True,
                  verbosity:Optional[Union[int, str]]="INFO", **kwargs):
         super().__init__(filename=filename,
@@ -128,7 +125,7 @@ class NuisanceParameterRanking(AnalysisBase):
         return result
 
     def _evaluate_poi_bestfit_with_cond_nuis(self, nuis:"ROOT.RooRealVar", nuis_val:float,
-                                             snapshot_names:Optional[List[str]]=None):
+                                             snapshot_names:Optional[list[str]]=None):
         if not isinstance(snapshot_names, list):
             snapshot_names = list(snapshot_names)
         status = -1
@@ -149,7 +146,7 @@ class NuisanceParameterRanking(AnalysisBase):
         }
         return results
 
-    def evaluate_impact(self, pulls_data:Dict, prefit_impact:bool=True, postfit_impact:bool=True):
+    def evaluate_impact(self, pulls_data:dict, prefit_impact:bool=True, postfit_impact:bool=True):
         ROOT = cached_import("ROOT")
         has_poi = isinstance(self.poi, ROOT.RooRealVar)
         if (not has_poi) or (pulls_data['poi']['name'] is None):
@@ -224,7 +221,7 @@ class NuisanceParameterRanking(AnalysisBase):
 
         return results
 
-    def _get_merged_result(self, pulls_data:Dict, impact_data:Dict):
+    def _get_merged_result(self, pulls_data:dict, impact_data:dict):
         merged_result = combine_dict(pulls_data)
         for key, label in [('sigma_up_postfit', 'up'), ('sigma_down_postfit', 'down'),
                            ('sigma_up_prefit', 'up_nom'), ('sigma_down_prefit', 'down_nom')]:
@@ -241,7 +238,7 @@ class NuisanceParameterRanking(AnalysisBase):
         merged_data = self._get_merged_result(pulls_data, impact_data)
         return merged_data
 
-    def save_as_root(self, data:Dict, outname:str, treename:str='result'):
+    def save_as_root(self, data:dict, outname:str, treename:str='result'):
         ROOT = cached_import("ROOT")
         root_data = {}
         for k, v in data.items():

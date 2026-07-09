@@ -1,4 +1,5 @@
-from typing import Optional, Callable, List, Dict
+from typing import Optional
+from collections.abc import Callable
 import re
 import ast
 import uuid
@@ -44,7 +45,7 @@ def split_lines(s: str, comment_string: Optional[str] = "#", remove_blank: bool 
     return lines
 
 def split_str(s: str, sep: str = None, maxsplit: int = -1, strip: bool = True, remove_empty: bool = False, cast: Optional[Callable] = None,
-              use_paranthesis:bool = False, empty_value:Optional[str]='') -> List:
+              use_paranthesis:bool = False, empty_value:Optional[str]='') -> list:
     """
     Splits a string and applies optional transformations.
 
@@ -267,7 +268,7 @@ def insert_breaks_preserving_words(text: str, max_width: int, indent: str) -> st
 
     return "\n".join(formatted_lines)
 
-def get_field_names(format_str: str) -> List[str]:
+def get_field_names(format_str: str) -> list[str]:
     """
     Extracts field names from a format string.
 
@@ -397,7 +398,7 @@ def format_delimited_dict(dictionary: dict, separator: str = '=', delimiter: str
     """
     return delimiter.join([f"{key}{separator}{value!r}" for key, value in dictionary.items()])
 
-def format_aligned_dict(dictionary: Dict[str, str], separator: str = " : ",
+def format_aligned_dict(dictionary: dict[str, str], separator: str = " : ",
                         left_margin: int = 0, linebreak: int = 100) -> str:
     """
     Formats a dictionary into a neatly aligned string representation, with each key-value pair on a new line.
@@ -486,7 +487,7 @@ def remove_cpp_type_casts(expression: str) -> str:
     type_cast_pattern = r'(?<![\w_])\(\s*[a-zA-Z_]\w*\s*[\*&]*\s*\)\s*(?=[a-zA-Z_]\w*|[+-]?\s*\d|\.)'
     return re.sub(type_cast_pattern, '', expression)
 
-def extract_variable_names(expression:str)->List[str]:
+def extract_variable_names(expression:str)->list[str]:
     """
     Extracts variable names from a C/C++ expression.
 
@@ -510,7 +511,7 @@ def extract_variable_names(expression:str)->List[str]:
 
     return unique_matches
 
-def replace_with_mapping(s: str, mapping: Dict[str, str]) -> str:
+def replace_with_mapping(s: str, mapping: dict[str, str]) -> str:
     """
     Replaces substrings in the input string based on a given mapping.
 

@@ -1,12 +1,10 @@
-from typing import Optional, Union, Dict, List, Tuple, Any
+from typing import Optional, Union, Any
 
-import matplotlib.patches as patches
-import matplotlib.lines as lines
 import numpy as np
 import pandas as pd
 
 from quickstats import mappings as mp
-from quickstats.core.typing import ArrayLike, Real
+from quickstats.core.typing import Real
 from quickstats.utils.string_utils import unique_string
 from .abstract_plot import AbstractPlot
 from .template import (
@@ -123,13 +121,13 @@ class UpperLimit1DPlot(AbstractPlot):
     def __init__(
         self,
         df: pd.DataFrame,
-        color_map: Optional[Dict[str, ColorType]] = None,
-        label_map: Optional[Dict[str, str]] = None,
-        column_map: Optional[Dict[str, str]] = None,
-        styles: Optional[Dict[str, Any]] = None,
-        config: Optional[Dict[str, Any]] = None,
-        styles_map: Optional[Dict[str, Dict[str, Any]]] = None,
-        analysis_label_options: Optional[Union[Dict, str]] = None
+        color_map: Optional[dict[str, ColorType]] = None,
+        label_map: Optional[dict[str, str]] = None,
+        column_map: Optional[dict[str, str]] = None,
+        styles: Optional[dict[str, Any]] = None,
+        config: Optional[dict[str, Any]] = None,
+        styles_map: Optional[dict[str, dict[str, Any]]] = None,
+        analysis_label_options: Optional[Union[dict, str]] = None
     ):
         self.df = df
         self.column_map = mp.concat((self.COLUMN_MAP, column_map), copy=True)
@@ -150,8 +148,8 @@ class UpperLimit1DPlot(AbstractPlot):
         xerrhi: Optional[Real] = None,
         label: Optional[str] = None,
         name: Optional[str] = None,
-        plot_styles: Optional[Dict[str, Any]] = None,
-        fill_styles: Optional[Dict[str, Any]] = None
+        plot_styles: Optional[dict[str, Any]] = None,
+        fill_styles: Optional[dict[str, Any]] = None
     ) -> None:
         for key, value in [('x', x), ('xerrlo', xerrlo), ('xerrhi', xerrhi)]:
             if (value is not None) and (not isinstance(value, Real)):
@@ -202,8 +200,8 @@ class UpperLimit1DPlot(AbstractPlot):
 
     def resolve_targets(
         self,
-        targets: Optional[List[str]]=None
-    ) -> List[str]:
+        targets: Optional[list[str]]=None
+    ) -> list[str]:
         if targets is None:
             return list(self.df.index)
         targets = list(targets)
@@ -216,17 +214,17 @@ class UpperLimit1DPlot(AbstractPlot):
 
     def draw(
         self,
-        targets: Optional[List[str]]=None,
-        columns: Optional[Union[Tuple[str], List[str]]] = ('observed', 'expected', '1sigma', '2sigma'),
-        value_columns: Optional[Union[Tuple[str], List[str]]] = ('observed', 'expected'),
+        targets: Optional[list[str]]=None,
+        columns: Optional[Union[tuple[str], list[str]]] = ('observed', 'expected', '1sigma', '2sigma'),
+        value_columns: Optional[Union[tuple[str], list[str]]] = ('observed', 'expected'),
         value_width:float = 0.15,
         value_fmt:str="{value:.2f}",
-        line_indices:Optional[Union[Tuple[int], List[int]]]=(0,),
+        line_indices:Optional[Union[tuple[int], list[int]]]=(0,),
         xlabel:Optional[str]=None,
-        xpad:Union[float, Tuple[float, float]]=0.3,
-        ypad:Union[float, Tuple[float, float]]=0.35,
+        xpad:Union[float, tuple[float, float]]=0.3,
+        ypad:Union[float, tuple[float, float]]=0.35,
         logx:bool=False,
-        legend_order:Optional[List[str]]=None,
+        legend_order:Optional[list[str]]=None,
     ):
         targets = self.resolve_targets(targets)
         if not targets:

@@ -3,7 +3,8 @@
 ### taken from https://github.com/scikit-hep/pyBumpHunter
 ### Original author: Louis Vaslin (main developer), Julien Donini
 ###############################################################################
-from typing import Optional, Union, Tuple, List, Dict, Any, Callable, Literal
+from typing import Optional, Union, Any, Literal
+from collections.abc import Callable
 from itertools import repeat
 from functools import cached_property
 from collections import defaultdict
@@ -13,7 +14,6 @@ from scipy.special import gammainc as Gamma
 from scipy.stats import norm
 from pydantic import Field
 
-from quickstats import semistaticmethod
 from quickstats.core.typing import ArrayLike
 from quickstats.concepts import Binning, Histogram1D
 from quickstats.interface.pydantic import DefaultModel
@@ -40,11 +40,11 @@ class BumpHuntOutput1D:
         List of `Binning` objects that define the histogram bins for each channel.
     """
 
-    def __init__(self, results: Dict[str, np.ndarray],
+    def __init__(self, results: dict[str, np.ndarray],
                  data_pval_arr: np.ndarray,
                  data_window_arr: np.ndarray,
-                 data_hists: List[Histogram1D],
-                 ref_hists: List[Histogram1D]):
+                 data_hists: list[Histogram1D],
+                 ref_hists: list[Histogram1D]):
         self._results = results
         self._data_pval_arr = data_pval_arr
         self._data_window_arr = data_window_arr
@@ -52,7 +52,7 @@ class BumpHuntOutput1D:
         self._ref_hists = ref_hists
 
     @property
-    def results(self) -> Dict[str, np.ndarray]:
+    def results(self) -> dict[str, np.ndarray]:
         """
             Returns the dictionary of results storing computed data and pseudo-experiment outcomes.
 
@@ -85,21 +85,21 @@ class BumpHuntOutput1D:
         return self._data_window_arr
 
     @property
-    def data_hists(self) -> List[Histogram1D]:
+    def data_hists(self) -> list[Histogram1D]:
         """
             Returns the list of data histograms for each channel.
         """
         return self._data_hists
 
     @property
-    def ref_hists(self) -> List[Histogram1D]:
+    def ref_hists(self) -> list[Histogram1D]:
         """
             Returns the list of reference histograms for each channel..
         """
         return self._ref_hists
 
     @property
-    def binnings(self) -> List[Binning]:
+    def binnings(self) -> list[Binning]:
         """
             Returns the list of binning for each channel.
         """
@@ -209,7 +209,7 @@ class BumpHuntOutput1D:
         low_edge, high_edge = self.bump_edge_c
         return high_edge - low_edge
 
-    def get_summary(self) -> Dict[str, Any]:
+    def get_summary(self) -> dict[str, Any]:
         """
         Generates a summary of the bump scan results, including the bump edge, significance, and p-values.
 
@@ -354,7 +354,7 @@ class BumpHuntOutput1D:
         return sig_hist
 
     def get_tomography_data(self, channel: int = 0,
-                            threshold: Optional[float] = 1.) -> Dict[str, np.ndarray]:
+                            threshold: Optional[float] = 1.) -> dict[str, np.ndarray]:
         if (channel < 0) or (channel >= self.nchannel):
             raise ValueError(f'Channel index out of bounds (min = 0, max = {self.nchannel - 1}).')
         if self.nchannel == 1:
@@ -393,8 +393,8 @@ class BumpHuntOutput1D:
                         xlabel: Optional[str] = None,
                         ylabel: Optional[str] = 'p-value',
                         logy: bool = True,
-                        init_kwargs: Optional[Dict] = None,
-                        draw_kwargs: Optional[Dict] = None):
+                        init_kwargs: Optional[dict] = None,
+                        draw_kwargs: Optional[dict] = None):
         from quickstats.plots import TomographyPlot
         import pandas as pd
 
@@ -418,8 +418,8 @@ class BumpHuntOutput1D:
                   xlabel: Optional[str] = None,
                   ylabel: Optional[str] = 'Number of Events',
                   logy: bool = False,
-                  init_kwargs: Optional[Dict] = None,
-                  draw_kwargs: Optional[Dict] = None):
+                  init_kwargs: Optional[dict] = None,
+                  draw_kwargs: Optional[dict] = None):
         from quickstats.plots import BumpHunt1DPlot
 
         data_hist = self.data_hists[channel]
@@ -447,7 +447,7 @@ class BumpHuntOutput1D:
 
 class BumpHunt1D(DefaultModel):
 
-    scan_range: Optional[Tuple[float, float]] = Field(
+    scan_range: Optional[tuple[float, float]] = Field(
         default=None,
         description="x-axis range of the histograms. Defines the range in which the scan will be performed. "
                     "Can be either None or an array-like of float with shape (2, 2). If None, the range is set "
@@ -600,7 +600,7 @@ class BumpHunt1D(DefaultModel):
         return steps
 
     @staticmethod
-    def _get_index_bounds(ref: np.ndarray, sideband_width: Optional[int] = None) -> Tuple[int, int]:
+    def _get_index_bounds(ref: np.ndarray, sideband_width: Optional[int] = None) -> tuple[int, int]:
         nonzero_indices = np.where(ref > 0)[0]
         idx_inf = np.min(nonzero_indices)
         idx_sup = np.max(nonzero_indices) + 1
@@ -610,7 +610,7 @@ class BumpHunt1D(DefaultModel):
         return idx_inf, idx_sup
 
     @staticmethod
-    def _get_sideband_norm(data: np.ndarray, ref: np.ndarray) -> Tuple[float, float]:
+    def _get_sideband_norm(data: np.ndarray, ref: np.ndarray) -> tuple[float, float]:
         idx_inf, idx_sup = BumpHunt1D._get_index_bounds(ref)
         data_total = data[idx_inf:idx_sup].sum()
         ref_total = ref[idx_inf:idx_sup].sum()
@@ -626,7 +626,7 @@ class BumpHunt1D(DefaultModel):
         use_sideband: bool = False,
         sideband_width: Optional[int] = None,
         detailed: bool = True
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Scan a distribution and compute the p-value associated to every scan window.
 
         The algorithm follows the BumpHunter algorithm. Compute also the significance for the data histogram.
@@ -712,11 +712,11 @@ class BumpHunt1D(DefaultModel):
 
     @staticmethod
     def _default_result_multi(
-        data_list: List[np.ndarray],
-        ref_list: List[np.ndarray],
+        data_list: list[np.ndarray],
+        ref_list: list[np.ndarray],
         widths: np.ndarray,
         sideband_width: Optional[int] = None
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         nchannel = len(data_list)
         data_inf_list = []
         data_sup_list = []
@@ -739,8 +739,8 @@ class BumpHunt1D(DefaultModel):
 
     @staticmethod
     def _combine_result(
-        results: List[Dict[str, Any]]
-    ) -> Dict[str, Any]:
+        results: list[dict[str, Any]]
+    ) -> dict[str, Any]:
         combined_result = defaultdict(list)
         for result in results:
             for key, value in result.items():
@@ -751,10 +751,10 @@ class BumpHunt1D(DefaultModel):
 
     @staticmethod
     def _combine_channel_result(
-        data_list: List[np.ndarray],
-        ref_list: List[np.ndarray],
-        results: List[Dict[str, Any]]
-    ) -> Dict[str, Any]:
+        data_list: list[np.ndarray],
+        ref_list: list[np.ndarray],
+        results: list[dict[str, Any]]
+    ) -> dict[str, Any]:
         combined_result = BumpHunt1D._combine_result(results)
         combined_result['signal_eval'] = []
         for data, ref, result in zip(data_list, ref_list, results):
@@ -765,16 +765,16 @@ class BumpHunt1D(DefaultModel):
 
     @staticmethod
     def _scan_hist_multi(
-        data_list: Union[np.ndarray, List[np.ndarray]],
-        ref_list: Union[np.ndarray, List[np.ndarray]],
+        data_list: Union[np.ndarray, list[np.ndarray]],
+        ref_list: Union[np.ndarray, list[np.ndarray]],
         widths: np.ndarray,
-        binning_list: List[Binning],
+        binning_list: list[Binning],
         mode: Union[str, BumpHuntMode] = 'excess',
         scan_step: Union[str, int] = 1,
         use_sideband: bool = False,
         sideband_width: Optional[int] = None,
         detailed: bool = True
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Scan a distribution in multiple channels and compute the p-value associated to every scan window.
 
@@ -822,7 +822,7 @@ class BumpHunt1D(DefaultModel):
         if not use_sideband:
             sideband_width = None
 
-        def get_loc_right(res: Dict[str, Any]) -> float:
+        def get_loc_right(res: dict[str, Any]) -> float:
             return res['min_loc'] + res['min_width']
 
         results = []
@@ -881,7 +881,7 @@ class BumpHunt1D(DefaultModel):
     @staticmethod
     def _make_binned(data: np.ndarray, ref: np.ndarray, bins: Union[int, np.ndarray],
                      bin_range: Optional[ArrayLike] = None,
-                     weights: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray, Binning]:
+                     weights: Optional[np.ndarray] = None) -> tuple[np.ndarray, np.ndarray, Binning]:
         ref_hist, edges = np.histogram(ref,
                                        bins=bins,
                                        range=bin_range,
@@ -892,9 +892,9 @@ class BumpHunt1D(DefaultModel):
         return data_hist, ref_hist, binning
 
     @staticmethod
-    def _validate_input(data: Union[np.ndarray, List[np.ndarray]],
-                        ref: Union[np.ndarray, List[np.ndarray]],
-                        weights: Optional[Union[np.ndarray, List[np.ndarray]]] = None) -> Tuple[List[np.ndarray], List[np.ndarray]]:
+    def _validate_input(data: Union[np.ndarray, list[np.ndarray]],
+                        ref: Union[np.ndarray, list[np.ndarray]],
+                        weights: Optional[Union[np.ndarray, list[np.ndarray]]] = None) -> tuple[list[np.ndarray], list[np.ndarray]]:
 
         if not len(data):
             raise ValueError('Data array is empty.')
@@ -921,9 +921,9 @@ class BumpHunt1D(DefaultModel):
 
     def bump_scan(
         self,
-        data: Union[np.ndarray, List[np.ndarray]],
-        ref: Union[np.ndarray, List[np.ndarray]],
-        weights: Optional[Union[np.ndarray, List[np.ndarray]]] = None,
+        data: Union[np.ndarray, list[np.ndarray]],
+        ref: Union[np.ndarray, list[np.ndarray]],
+        weights: Optional[Union[np.ndarray, list[np.ndarray]]] = None,
         binned: bool = False,
         do_pseudo: bool = True
     ) -> BumpHuntOutput1D:

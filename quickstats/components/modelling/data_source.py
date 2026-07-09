@@ -1,11 +1,9 @@
-from typing import Optional, Union, Dict
-from contextlib import contextmanager
+from typing import Optional, Union
 
 import numpy as np
 
 from quickstats import AbstractObject
-from quickstats.core.typing import ArrayLike
-from quickstats.concepts import Binning, NamedRanges, RealVariable, Histogram1D
+from quickstats.concepts import Binning, RealVariable, Histogram1D
 
 class DataSource(AbstractObject):
     """
@@ -74,7 +72,7 @@ class DataSource(AbstractObject):
         self.observable.domain = (bin_edges[0], bin_edges[1])
         self.observable.nbins = value.nbins
 
-    def validate_arrays(self, data: Dict[str, np.ndarray]) -> Dict[str, np.ndarray]:
+    def validate_arrays(self, data: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
         if self.observable_name not in data:
             raise RuntimeError(
                 f'Data arrays missing the observable column: {self.observable_name}'
@@ -108,5 +106,5 @@ class DataSource(AbstractObject):
             bin_range=binning.bin_range
         )
 
-    def as_arrays(self) -> Dict[str, np.ndarray]:
+    def as_arrays(self) -> dict[str, np.ndarray]:
         raise NotImplementedError

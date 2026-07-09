@@ -1,6 +1,5 @@
-import json
-from typing import Optional, Union, List, Dict, Iterator
-from tempfile import NamedTemporaryFile
+from typing import Optional, Union
+from collections.abc import Iterator
 
 import numpy as np
 
@@ -54,10 +53,10 @@ class RDataFrame(TObject):
             self.obj = ROOT.RDataFrame(*args)
 
     @semistaticmethod
-    def create_spec(self, source:Union[Dict, List[str], str],
-                    global_range:Optional[List]=None,
-                    sample_metadata:Optional[Dict]=None,
-                    select_samples:Optional[List[str]]=None,
+    def create_spec(self, source:Union[dict, list[str], str],
+                    global_range:Optional[list]=None,
+                    sample_metadata:Optional[dict]=None,
+                    select_samples:Optional[list[str]]=None,
                     default_sample:str="sample",
                     default_treename:Optional[str]=None):
         if isinstance(source, dict):
@@ -93,7 +92,7 @@ class RDataFrame(TObject):
         return spec
 
     @semistaticmethod
-    def _get_spec_files_and_trees(self, spec:Dict):
+    def _get_spec_files_and_trees(self, spec:dict):
         files = []
         trees = []
         for sample, sample_spec in spec['samples'].items():
@@ -108,10 +107,9 @@ class RDataFrame(TObject):
                  (get_cachedir() is not None))
 
     @semistaticmethod
-    def get_chain_from_spec(self, spec:Dict, multithread_safe:bool=True):
+    def get_chain_from_spec(self, spec:dict, multithread_safe:bool=True):
         ROOT = cached_import("ROOT")
         files, trees = self._get_spec_files_and_trees(spec)
-        from quickstats.utils.root_utils import get_cachedir
         # this is just to fix a bug where RDataFrame custom TChain
         # does not support remote file caching
         # https://github.com/root-project/root/issues/15028
@@ -149,7 +147,7 @@ class RDataFrame(TObject):
             return ROOT.RDF.Experimental.Distributed.Dask.RDataFrame
 
     @semistaticmethod
-    def get_dataset_spec(self, spec:Dict):
+    def get_dataset_spec(self, spec:dict):
         ROOT = cached_import("ROOT")
         ds_spec = ROOT.RDF.Experimental.RDatasetSpec()
         for sample, sample_spec in spec['samples'].items():
@@ -169,14 +167,14 @@ class RDataFrame(TObject):
         return ds_spec
 
     @semistaticmethod
-    def _awkward_array(self, rdf, columns:Optional[List[str]]=None, **kwargs):
+    def _awkward_array(self, rdf, columns:Optional[list[str]]=None, **kwargs):
         if columns is None:
             columns = list(rdf.GetColumnNames())
         import awkward as ak
         array = ak.from_rdataframe(rdf, columns=columns, **kwargs)
         return array
 
-    def awkward_array(self, columns:Optional[List[str]]=None, **kwargs):
+    def awkward_array(self, columns:Optional[list[str]]=None, **kwargs):
         rdf = self.rdf
         if rdf is None:
             RuntimeError('RDataFrame instance not initialized')
@@ -185,9 +183,9 @@ class RDataFrame(TObject):
     @semistaticmethod
     def from_files(self, *filenames_chain,
                    treename:Optional[str]=None,
-                   columns:Optional[List[str]]=None,
+                   columns:Optional[list[str]]=None,
                    backend:str=None,
-                   backend_options:Optional[Dict]=None,
+                   backend_options:Optional[dict]=None,
                    multithread_safe=True):
         """
         Create RDataFrame instance from a list of input files.
@@ -237,7 +235,7 @@ class RDataFrame(TObject):
 
     @semistaticmethod
     def from_dataset_spec(self, dataset_spec, backend:str=None,
-                          backend_options:Optional[Dict]=None):
+                          backend_options:Optional[dict]=None):
         backend = self._parse_backend(backend)
         if backend != RDataFrameBackend.DEFAULT:
             self.stdout.warning("Creating RDataFrame from DatasetSpec is not supported " +\
@@ -251,8 +249,8 @@ class RDataFrame(TObject):
 
     @staticmethod
     def _resolve_columns(rdf,
-                         columns:Optional[List[str]]=None,
-                         exclude:Optional[List[str]]=None,
+                         columns:Optional[list[str]]=None,
+                         exclude:Optional[list[str]]=None,
                          mode:str="ALL"):
         from quickstats.utils.common_utils import filter_by_wildcards, remove_duplicates
         from quickstats.utils.data_conversion import (root_datatypes, get_rdf_column_type,
@@ -285,8 +283,8 @@ class RDataFrame(TObject):
         return selected_columns, removed_columns
 
     def resolve_columns(self,
-                        columns:Optional[List[str]]=None,
-                        exclude:Optional[List[str]]=None,
+                        columns:Optional[list[str]]=None,
+                        exclude:Optional[list[str]]=None,
                         mode:str="ALL"):
         return self._resolve_columns(self.rdf, columns=columns, exclude=exclude, mode=mode)
 
@@ -295,7 +293,7 @@ class RDataFrame(TObject):
         rdf: "ROOT.RDF.RNode",
         *,
         batch_size: Optional[Union[int, str]] = None,
-        columns: Optional[List[str]] = None,
+        columns: Optional[list[str]] = None,
         drop_remainder: bool = False,
     ) -> Iterator[dict[str, "np.ndarray"]]:
         """Stream an RDataFrame to NumPy one batch at a time.

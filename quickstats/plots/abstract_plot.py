@@ -9,17 +9,16 @@ and ratio plots with comprehensive configuration capabilities.
 from __future__ import annotations
 
 from typing import (
-    Optional, Union, Dict, List, Tuple, Callable, Sequence, Any,
-    ClassVar, TypeVar, cast
+    Optional, Union, Any,
+    TypeVar, cast
 )
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from collections import defaultdict
 from itertools import cycle
-from copy import deepcopy
 
 import numpy as np
 import matplotlib.pyplot as plt
-from cycler import cycler
 from matplotlib.artist import Artist
 from matplotlib.axes import Axes
 from matplotlib.legend import Legend
@@ -32,7 +31,7 @@ from quickstats.utils.string_utils import unique_string
 from quickstats.maths.histograms import HistComparisonMode
 
 from . import template_styles, template_analysis_label_options
-from .core import PlotFormat, ErrorDisplayFormat, FrameType
+from .core import FrameType
 from .colors import (
     ColorType,
     ColormapType,
@@ -46,7 +45,6 @@ from .template import (
     format_axis_ticks,
     centralize_axis,
     remake_handles,
-    draw_multiline_text,
     resolve_handle_label,
     get_axis_limits,
     CUSTOM_HANDLER_MAP,
@@ -67,8 +65,8 @@ from .artists import (
 
 # Type variables for better type hints
 T = TypeVar('T')
-StylesType = Union[Dict[str, Any], str]
-DomainType = Union[List[str], str]
+StylesType = Union[dict[str, Any], str]
+DomainType = Union[list[str], str]
 
 class PlottingError(Exception):
     """Base exception for plotting-related errors."""
@@ -82,7 +80,7 @@ class LegendEntry:
     label: str
     axis_index: Optional[int]
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert entry to dictionary format."""
         return {
             "handle": self.handle,
@@ -90,7 +88,7 @@ class LegendEntry:
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "LegendEntry":
+    def from_dict(cls, data: dict[str, Any]) -> "LegendEntry":
         """Create entry from dictionary format."""
         return cls(
             handle=data["handle"],
@@ -161,17 +159,17 @@ class AbstractPlot(AbstractObject):
     >>> plot.draw_axis_labels(ax_main, xlabel='X', ylabel='Y')
     """
 
-    COLOR_MAP: Dict[str, ColorType] = {}
+    COLOR_MAP: dict[str, ColorType] = {}
     COLOR_CYCLE: str = "default"
-    LABEL_MAP: Dict[str, str] = {}
-    STYLES: Dict[str, Any] = {
+    LABEL_MAP: dict[str, str] = {}
+    STYLES: dict[str, Any] = {
         "reference_line": {
             "color": "gray",
             "linestyle": "--",
             "zorder": 0,
         }
     }
-    CONFIG: Dict[str, Any] = {
+    CONFIG: dict[str, Any] = {
         "xlabellinebreak": 50,
         "ylabellinebreak": 50,
         'draw_legend': True,
@@ -186,23 +184,23 @@ class AbstractPlot(AbstractObject):
 
     def __init__(
         self,
-        color_map: Optional[Dict[str, ColorType]] = None,
+        color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
-        color_cycle_map: Optional[Dict[str, ColormapType]] = None,
-        label_map: Optional[Dict[str, str]] = None,
+        color_cycle_map: Optional[dict[str, ColormapType]] = None,
+        label_map: Optional[dict[str, str]] = None,
         styles: Optional[StylesType] = None,
-        config: Optional[Dict[str, Any]] = None,
-        styles_map: Optional[Dict[str, StylesType]] = None,
-        config_map: Optional[Dict[str, Dict[str, Any]]] = None,
-        analysis_label_options: Optional[Union[str, Dict[str, Any]]] = None,
+        config: Optional[dict[str, Any]] = None,
+        styles_map: Optional[dict[str, StylesType]] = None,
+        config_map: Optional[dict[str, dict[str, Any]]] = None,
+        analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = "INFO",
     ) -> None:
         """Initialize the AbstractPlot with customization options."""
         super().__init__(verbosity=verbosity)
 
-        self._artists: Dict[str, LazyArtist] = {}
-        self._artist_axis_indices: Dict[str, int] = {}
+        self._artists: dict[str, LazyArtist] = {}
+        self._artist_axis_indices: dict[str, int] = {}
         self._figure: Optional[plt.Figure] = None
 
         # Initialize properties with validation
@@ -219,7 +217,7 @@ class AbstractPlot(AbstractObject):
 
     def _init_color_map(
         self,
-        color_map: Optional[Dict[str, ColorType]]
+        color_map: Optional[dict[str, ColorType]]
     ) -> None:
         """Initialize color map with validation."""
         try:
@@ -248,7 +246,7 @@ class AbstractPlot(AbstractObject):
     def _init_color_cycle_map(
         self,
         color_cycle: Optional[ColormapType] = None,
-        color_cycle_map: Optional[Dict[str, ColormapType]] = None,
+        color_cycle_map: Optional[dict[str, ColormapType]] = None,
     ) -> None:
         """Initialize color cycle map with validation."""
         try:
@@ -269,7 +267,7 @@ class AbstractPlot(AbstractObject):
 
     def _init_label_map(
         self,
-        label_map: Optional[Dict[str, str]] = None
+        label_map: Optional[dict[str, str]] = None
     ) -> None:
         """Initialize label map with validation."""
         try:
@@ -283,7 +281,7 @@ class AbstractPlot(AbstractObject):
     def _init_styles_map(
         self,
         styles: Optional[StylesType] = None,
-        styles_map: Optional[Dict[str, StylesType]] = None
+        styles_map: Optional[dict[str, StylesType]] = None
     ) -> None:
         """Initialize styles map with validation."""
         try:
@@ -310,8 +308,8 @@ class AbstractPlot(AbstractObject):
 
     def _init_config_map(
         self,
-        config: Optional[Dict[str, Any]] = None,
-        config_map: Optional[Dict[str, Any]] = None
+        config: Optional[dict[str, Any]] = None,
+        config_map: Optional[dict[str, Any]] = None
     ) -> None:
         """Initialize configuration map with validation."""
         try:
@@ -332,8 +330,8 @@ class AbstractPlot(AbstractObject):
 
     def _init_analysis_options(
         self,
-        options: Optional[Union[str, Dict[str, Any]]] = None
-    ) -> Optional[Dict[str, Any]]:
+        options: Optional[Union[str, dict[str, Any]]] = None
+    ) -> Optional[dict[str, Any]]:
         """Initialize analysis label options with validation."""
         if options is None:
             self._analysis_label_options = None
@@ -370,12 +368,12 @@ class AbstractPlot(AbstractObject):
         return self._label_map
 
     @property
-    def config(self) -> Dict[str, Any]:
+    def config(self) -> dict[str, Any]:
         """Get the configuration dictionary."""
         return self._config_map.data
 
     @property
-    def styles(self) -> Dict[str, Any]:
+    def styles(self) -> dict[str, Any]:
         """Get the styles dictionary."""
         return self._styles_map.data
 
@@ -388,7 +386,7 @@ class AbstractPlot(AbstractObject):
         return self._styles_map
 
     @property
-    def analysis_label_options(self) -> Optional[Dict[str, Any]]:
+    def analysis_label_options(self) -> Optional[dict[str, Any]]:
         return self._analysis_label_options
 
     @property
@@ -396,14 +394,14 @@ class AbstractPlot(AbstractObject):
         return self._color_index
 
     @property
-    def handles(self) -> Dict[str, Artist]:
+    def handles(self) -> dict[str, Artist]:
         handles = {}
         for domain in self.legend_data.domains:
             handles[domain] = self.legend_data[domain].handle
         return handles
 
     @property
-    def labels(self) -> Dict[str, Artist]:
+    def labels(self) -> dict[str, Artist]:
         labels = {}
         for domain in self.legend_data.domains:
             labels[domain] = self.legend_data[domain].label
@@ -414,22 +412,22 @@ class AbstractPlot(AbstractObject):
         return self._figure
 
     @property
-    def axes(self) -> Optional[List[Axes]]:
+    def axes(self) -> Optional[list[Axes]]:
         if self._figure is None:
             return None
         return self._figure.get_axes()
 
     @property
-    def artists(self) -> Dict[str, ArtistData]:
+    def artists(self) -> dict[str, ArtistData]:
         return self._artists
 
     @property
-    def artist_axis_indices(self) -> Dict[str, int]:
+    def artist_axis_indices(self) -> dict[str, int]:
         return self._artist_axis_indices
 
     def update_color_cycle_map(
         self,
-        data: Optional[Dict[str, ColormapType]] = None
+        data: Optional[dict[str, ColormapType]] = None
     ) -> None:
         """
         Update the color cycle map with additional color cycles.
@@ -459,7 +457,7 @@ class AbstractPlot(AbstractObject):
 
     def update_styles_map(
         self,
-        data: Optional[Dict[str, StylesType]] = None
+        data: Optional[dict[str, StylesType]] = None
     ) -> None:
         """
         Update the styles map with additional styles.
@@ -487,7 +485,7 @@ class AbstractPlot(AbstractObject):
 
     def update_config_map(
         self,
-        data: Optional[Dict[str, Dict[str, Any]]] = None
+        data: Optional[dict[str, dict[str, Any]]] = None
     ) -> None:
         """
         Update the configuration map with additional settings.
@@ -518,7 +516,7 @@ class AbstractPlot(AbstractObject):
         artist: Optional[str] = None,
         target: Optional[str] = None,
         merge: bool = True,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Get styles for a specific target.
 
@@ -549,7 +547,7 @@ class AbstractPlot(AbstractObject):
         key: str,
         target: Optional[str] = None,
         fallback: bool = True,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         config = self.config_map.get(target)
         if (config is None) or (key not in config) and fallback:
             config = self.config
@@ -691,7 +689,7 @@ class AbstractPlot(AbstractObject):
 
     def add_ellipse(
         self,
-        xy: Tuple[float, float],
+        xy: tuple[float, float],
         width: float,
         height: float,
         angle: float = 0,
@@ -712,8 +710,8 @@ class AbstractPlot(AbstractObject):
         xerr: Optional[ArrayLike] = None,
         label: Optional[str] = None,
         name: Optional[str] = None,
-        plot_styles: Optional[Dict[str, Any]]=None,
-        fill_styles: Optional[Dict[str, Any]]=None,
+        plot_styles: Optional[dict[str, Any]]=None,
+        fill_styles: Optional[dict[str, Any]]=None,
         axis_index: int = 0,
     ) -> None:
         styles_map = {
@@ -752,7 +750,7 @@ class AbstractPlot(AbstractObject):
     def add_annotation(
         self,
         text: str,
-        xy: Tuple[float, float],
+        xy: tuple[float, float],
         label: Optional[str] = None,
         name: Optional[str] = None,
         axis_index: int = 0,
@@ -822,7 +820,7 @@ class AbstractPlot(AbstractObject):
             return None
         return self.axes.index(ax)
 
-    def get_colors(self) -> List[CorlorType]:
+    def get_colors(self) -> list[CorlorType]:
         """
         Get the list of colors from the current color cycle.
 
@@ -847,7 +845,7 @@ class AbstractPlot(AbstractObject):
     def reset_color_index(self) -> None:
         self._color_index = 0
 
-    def get_default_legend_order(self) -> List[str]:
+    def get_default_legend_order(self) -> list[str]:
         """
         Get the default legend order.
 
@@ -863,7 +861,7 @@ class AbstractPlot(AbstractObject):
         self.legend_data = NamedTreeNode()
         self.legend_order = self.get_default_legend_order()
 
-    def get_labelled_legend_domains(self) -> List[str]:
+    def get_labelled_legend_domains(self) -> list[str]:
         """
         Get list of domains that have valid legend labels.
 
@@ -901,7 +899,7 @@ class AbstractPlot(AbstractObject):
 
     def update_legend_handles(
         self,
-        handles: Dict[str, Artist],
+        handles: dict[str, Artist],
         domain: Optional[str] = None,
         ax: Optional[Axes] = None,
     ) -> None:
@@ -939,9 +937,9 @@ class AbstractPlot(AbstractObject):
     def get_legend_handles_labels(
         self,
         domains: Optional[DomainType] = None,
-        targets: Optional[List[str]] = None,
+        targets: Optional[list[str]] = None,
         ax: Optional[Axes] = None
-    ) -> Tuple[List[Artist], List[str]]:
+    ) -> tuple[list[Artist], list[str]]:
         """
         Get handles and labels for legend creation.
 
@@ -967,8 +965,8 @@ class AbstractPlot(AbstractObject):
         elif isinstance(domains, str):
             domains = [domains]
 
-        handles: List[Artist] = []
-        labels: List[str] = []
+        handles: list[Artist] = []
+        labels: list[str] = []
 
         if targets is None:
             targets = self.legend_order or self.get_labelled_legend_domains()
@@ -1007,7 +1005,7 @@ class AbstractPlot(AbstractObject):
     def add_legend_decoration(
         self,
         decorator: Artist,
-        targets: List[str],
+        targets: list[str],
         domain: Optional[str] = None
     ) -> None:
         """
@@ -1064,8 +1062,8 @@ class AbstractPlot(AbstractObject):
     def draw_frame(
         self,
         frametype: Union[str, FrameType] = 'single',
-        **kwargs: Dict[str, Any]
-    ) -> Union[Axes, Tuple[Axes, ...]]:
+        **kwargs: dict[str, Any]
+    ) -> Union[Axes, tuple[Axes, ...]]:
         """
         Draw the plot frame.
 
@@ -1116,13 +1114,13 @@ class AbstractPlot(AbstractObject):
 
     def draw_legends(
         self,
-        handles: Optional[List[Artist]] = None,
-        labels: Optional[List[str]] = None,
-        handler_map: Optional[Dict[Any, Any]] = None,
+        handles: Optional[list[Artist]] = None,
+        labels: Optional[list[str]] = None,
+        handler_map: Optional[dict[Any, Any]] = None,
         domains: Optional[DomainType] = None,
-        targets: Optional[List[str]] = None,
+        targets: Optional[list[str]] = None,
         **kwargs: Any
-    ) -> List[Optional[Legend]]:
+    ) -> list[Optional[Legend]]:
         if not self.axes:
             return
         for ax in self.axes:
@@ -1139,11 +1137,11 @@ class AbstractPlot(AbstractObject):
     def draw_legend(
         self,
         ax: Axes,
-        handles: Optional[List[Artist]] = None,
-        labels: Optional[List[str]] = None,
-        handler_map: Optional[Dict[Any, Any]] = None,
+        handles: Optional[list[Artist]] = None,
+        labels: Optional[list[str]] = None,
+        handler_map: Optional[dict[Any, Any]] = None,
         domains: Optional[DomainType] = None,
-        targets: Optional[List[str]] = None,
+        targets: Optional[list[str]] = None,
         **kwargs: Any
     ) -> Optional[Legend]:
         """
@@ -1198,7 +1196,7 @@ class AbstractPlot(AbstractObject):
         ylabel: Optional[str] = None,
         xlabellinebreak: Optional[int] = None,
         ylabellinebreak: Optional[int] = None,
-        combined_styles: Optional[Dict[str, Any]] = None,
+        combined_styles: Optional[dict[str, Any]] = None,
         title: Optional[str] = None,
     ) -> None:
         """
@@ -1243,13 +1241,13 @@ class AbstractPlot(AbstractObject):
         ax: Axes,
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = None,
-        ylim: Optional[Tuple[float, float]] = None,
-        xlim: Optional[Tuple[float, float]] = None,
-        xticks: Optional[List[float]] = None,
-        yticks: Optional[List[float]] = None,
-        xticklabels: Optional[List[str]] = None,
-        yticklabels: Optional[List[str]] = None,
-        combined_styles: Optional[Dict[str, Any]] = None,
+        ylim: Optional[tuple[float, float]] = None,
+        xlim: Optional[tuple[float, float]] = None,
+        xticks: Optional[list[float]] = None,
+        yticks: Optional[list[float]] = None,
+        xticklabels: Optional[list[str]] = None,
+        yticklabels: Optional[list[str]] = None,
+        combined_styles: Optional[dict[str, Any]] = None,
         title: Optional[str] = None,
     ) -> None:
         """
@@ -1491,8 +1489,8 @@ class AbstractPlot(AbstractObject):
     def stretch_axis(
         self,
         ax: Axes,
-        xlim: Optional[Tuple[float, float]] = None,
-        ylim: Optional[Tuple[float, float]] = None,
+        xlim: Optional[tuple[float, float]] = None,
+        ylim: Optional[tuple[float, float]] = None,
     ) -> None:
         """
         Stretch axis limits to encompass new ranges.
@@ -1552,7 +1550,7 @@ class AbstractPlot(AbstractObject):
         ypad:Optional[float]=None,
         logx:bool=False,
         logy:bool=False,
-        legend_order:Optional[List[str]]=None,
+        legend_order:Optional[list[str]]=None,
     ):
         self.reset_metadata()
         ax = self.draw_frame(logx=logx, logy=logy)

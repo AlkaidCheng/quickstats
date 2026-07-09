@@ -1,4 +1,4 @@
-from typing import Optional, Dict
+from typing import Optional
 import re
 
 from .rooproc_hybrid_action import RooProcHybridAction
@@ -30,12 +30,12 @@ class RooProcAlias(RooProcHybridAction):
         rdf_next = rdf.Alias(alias, column_name)
         return rdf_next, processor
 
-    def get_referenced_columns(self, global_vars:Optional[Dict]=None):
+    def get_referenced_columns(self, global_vars:Optional[dict]=None):
         params = self.get_formatted_parameters(global_vars, strict=False)
         column = params['column_name']
         return [column]
 
-    def get_defined_columns(self, global_vars:Optional[Dict]=None):
+    def get_defined_columns(self, global_vars:Optional[dict]=None):
         params = self.get_formatted_parameters(global_vars, strict=False)
         column = params['alias']
         return [column]

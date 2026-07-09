@@ -1,12 +1,9 @@
 import os
 import sys
-import copy
 import json
 import traceback
-from typing import Optional, Union, Dict, List, Any
-from itertools import repeat
+from typing import Optional, Union
 
-import pandas as pd
 
 from quickstats import semistaticmethod, cached_import
 from quickstats.concurrent import AbstractRunner
@@ -18,7 +15,7 @@ class NuisanceParameterRankingRunner(AbstractRunner):
     def __init__(self, filename:str, filter_expr:Optional[str]=None,
                  exclude_expr:Optional[str]=None, constrained_only:bool=True,
                  poi_name:Optional[str]=None, data_name:str="combData",
-                 config:Optional[Dict]=None, cache:bool=True,
+                 config:Optional[dict]=None, cache:bool=True,
                  outdir:str="pulls", outname:str="{nuis_name}.json",
                  save_log:bool=True, parallel:int=-1,
                  verbosity:Optional[Union[int, str]]="INFO"):
@@ -90,9 +87,9 @@ class NuisanceParameterRankingRunner(AbstractRunner):
 
     @semistaticmethod
     def _run_instance(self, filename:str, nuis_name:str,
-                      poi_name:Optional[Union[str, List[str]]]=None,
+                      poi_name:Optional[Union[str, list[str]]]=None,
                       data_name:str="combData",
-                      config:Optional[Dict]=None,
+                      config:Optional[dict]=None,
                       outname:Optional[str]=None,
                       verbosity:Optional[Union[int, str]]="INFO",
                       **kwargs):

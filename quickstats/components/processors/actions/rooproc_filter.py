@@ -1,4 +1,4 @@
-from typing import Optional, Dict
+from typing import Optional
 import re
 
 from quickstats.utils.string_utils import extract_variable_names
@@ -36,7 +36,7 @@ class RooProcFilter(RooProcRDFAction):
             rdf_next = rdf.Filter(expression)
         return rdf_next
 
-    def get_referenced_columns(self, global_vars:Optional[Dict]=None):
+    def get_referenced_columns(self, global_vars:Optional[dict]=None):
         params = self.get_formatted_parameters(global_vars, strict=False)
         expr = params['expression']
         # need to remove global variables from the variable search

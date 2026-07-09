@@ -29,9 +29,9 @@ root: 'root_data'
 from __future__ import annotations
 
 from typing import (
-    Any, Optional, List, Dict, Union, Iterator, TypeVar, Generic,
-    Sequence, Mapping, ClassVar, Type
+    Any, Optional, Union, TypeVar, Generic, ClassVar
 )
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 import copy
@@ -298,7 +298,7 @@ class NamedTreeNode(Generic[NodeData]):
         """
         return self.get(domain=domain, default=None, strict=True)
 
-    def __or__(self, other: Union[NamedTreeNode[NodeData], Dict[str, Any]]) -> NamedTreeNode[NodeData]:
+    def __or__(self, other: Union[NamedTreeNode[NodeData], dict[str, Any]]) -> NamedTreeNode[NodeData]:
         """
         Combine this node with another node or dictionary.
 
@@ -330,7 +330,7 @@ class NamedTreeNode(Generic[NodeData]):
         new_node.update(other)
         return new_node
 
-    def __ior__(self, other: Union[NamedTreeNode[NodeData], Dict[str, Any]]) -> NamedTreeNode[NodeData]:
+    def __ior__(self, other: Union[NamedTreeNode[NodeData], dict[str, Any]]) -> NamedTreeNode[NodeData]:
         """
         Update this node with another node or dictionary in-place.
 
@@ -354,7 +354,7 @@ class NamedTreeNode(Generic[NodeData]):
         self.update(other)
         return self
 
-    def __ror__(self, other: Dict[str, Any]) -> NamedTreeNode[NodeData]:
+    def __ror__(self, other: dict[str, Any]) -> NamedTreeNode[NodeData]:
         """
         Combine a dictionary with this node.
 
@@ -403,7 +403,7 @@ class NamedTreeNode(Generic[NodeData]):
         new_node._children = self._children.copy()
         return new_node
 
-    def __deepcopy__(self, memo: Dict[int, Any]) -> NamedTreeNode[NodeData]:
+    def __deepcopy__(self, memo: dict[int, Any]) -> NamedTreeNode[NodeData]:
         """Create a deep copy."""
         new_node = self.create(self._name, copy.deepcopy(self._data, memo))
         new_node._children = {
@@ -463,7 +463,7 @@ class NamedTreeNode(Generic[NodeData]):
     @classmethod
     def from_dict(
         cls,
-        data: Dict[str, Any]
+        data: dict[str, Any]
     ) -> NamedTreeNode[NodeData]:
         """
         Create a new tree from a dictionary.
@@ -601,7 +601,7 @@ class NamedTreeNode(Generic[NodeData]):
         return self._separator
 
     @property
-    def data_type(self) -> Type[NodeData]:
+    def data_type(self) -> type[NodeData]:
         """
         Concrete generic parameter or ``Any`` when the node was created
         without one (``TreeData()``).
@@ -624,7 +624,7 @@ class NamedTreeNode(Generic[NodeData]):
         return self._parent
 
     @property
-    def children(self) -> Dict[str, NamedTreeNode[NodeData]]:
+    def children(self) -> dict[str, NamedTreeNode[NodeData]]:
         """
         Get the node's children.
 
@@ -700,7 +700,7 @@ class NamedTreeNode(Generic[NodeData]):
         return 1 + sum(child.size for child in self._children.values())
 
     @property
-    def namespaces(self) -> List[str]:
+    def namespaces(self) -> list[str]:
         """
         Get list of immediate child names.
 
@@ -712,7 +712,7 @@ class NamedTreeNode(Generic[NodeData]):
         return list(self._children.keys())
 
     @property
-    def domains(self) -> List[str]:
+    def domains(self) -> list[str]:
         """
         Get list of all domain paths in the tree.
 
@@ -957,7 +957,7 @@ class NamedTreeNode(Generic[NodeData]):
     def find_all(
         self,
         predicate: Callable[[NamedTreeNode[NodeData]], bool]
-    ) -> List[NamedTreeNode[NodeData]]:
+    ) -> list[NamedTreeNode[NodeData]]:
         """
         Find all nodes that match a predicate.
 
@@ -990,7 +990,7 @@ class NamedTreeNode(Generic[NodeData]):
 
         return result
 
-    def get_leaf_nodes(self) -> List[NamedTreeNode[NodeData]]:
+    def get_leaf_nodes(self) -> list[NamedTreeNode[NodeData]]:
         """
         Get all leaf nodes in the tree.
 
@@ -1236,7 +1236,7 @@ class NamedTreeNode(Generic[NodeData]):
 
     def update(
         self,
-        other: Union[NamedTreeNode[NodeData], Dict[str, Any]]
+        other: Union[NamedTreeNode[NodeData], dict[str, Any]]
     ) -> None:
         """
         Update the tree with another tree or dictionary.
@@ -1278,7 +1278,7 @@ class NamedTreeNode(Generic[NodeData]):
                 new_child._parent = self
                 self._children[name] = new_child
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """
         Convert the tree to a dictionary representation.
 

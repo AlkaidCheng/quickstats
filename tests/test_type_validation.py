@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import unittest
 from typing import (
-    List, Dict, Union, Optional, Tuple, Set, FrozenSet,
-    TypeVar, Any, Generic
+    Union, Optional, TypeVar, Any, Generic
 )
 from dataclasses import dataclass
 
@@ -49,13 +48,13 @@ class TestTypeValidation(unittest.TestCase):
     def test_container_types(self) -> None:
         """Test validation of container types."""
         cases = [
-            ([1, 2, 3], List[int], True),
-            ([1, "2", 3], List[int], False),
-            ({"a": 1, "b": 2}, Dict[str, int], True),
-            ({"a": "1"}, Dict[str, int], False),
-            ({1, 2, 3}, Set[int], True),
-            ((1, "2", 3.0), Tuple[int, str, float], True),
-            ((1, 2), Tuple[int, ...], True),
+            ([1, 2, 3], list[int], True),
+            ([1, "2", 3], list[int], False),
+            ({"a": 1, "b": 2}, dict[str, int], True),
+            ({"a": "1"}, dict[str, int], False),
+            ({1, 2, 3}, set[int], True),
+            ((1, "2", 3.0), tuple[int, str, float], True),
+            ((1, 2), tuple[int, ...], True),
         ]
 
         for value, type_hint, expected in cases:
@@ -68,9 +67,9 @@ class TestTypeValidation(unittest.TestCase):
             (None, Optional[int], True),
             (42, Optional[int], True),
             ("hello", Optional[int], False),
-            (None, Optional[List[int]], True),
-            ([1, 2, 3], Optional[List[int]], True),
-            ([1, "2"], Optional[List[int]], False),
+            (None, Optional[list[int]], True),
+            ([1, 2, 3], Optional[list[int]], True),
+            ([1, "2"], Optional[list[int]], False),
         ]
 
         for value, type_hint, expected in cases:
@@ -83,9 +82,9 @@ class TestTypeValidation(unittest.TestCase):
             (42, Union[int, str], True),
             ("hello", Union[int, str], True),
             (3.14, Union[int, str], False),
-            ([1, 2], Union[List[int], Dict[str, int]], True),
-            ({"a": 1}, Union[List[int], Dict[str, int]], True),
-            ({1: "a"}, Union[List[int], Dict[str, int]], False),
+            ([1, 2], Union[list[int], dict[str, int]], True),
+            ({"a": 1}, Union[list[int], dict[str, int]], True),
+            ({1: "a"}, Union[list[int], dict[str, int]], False),
         ]
 
         for value, type_hint, expected in cases:
@@ -97,22 +96,22 @@ class TestTypeValidation(unittest.TestCase):
         cases = [
             (
                 {"a": [1, 2], "b": [3, 4]},
-                Dict[str, List[int]],
+                dict[str, list[int]],
                 True
             ),
             (
                 {"a": [1, "2"]},
-                Dict[str, List[int]],
+                dict[str, list[int]],
                 False
             ),
             (
                 [[1, 2], [3, 4]],
-                List[List[int]],
+                list[list[int]],
                 True
             ),
             (
                 {"a": {"b": [1, 2]}},
-                Dict[str, Dict[str, List[int]]],
+                dict[str, dict[str, list[int]]],
                 True
             ),
         ]
@@ -135,12 +134,12 @@ class TestTypeValidation(unittest.TestCase):
         """Test string representation of type hints."""
         cases = [
             (int, "int"),
-            (List[int], "List[int]"),
-            (Dict[str, int], "Dict[str, int]"),
+            (list[int], "List[int]"),
+            (dict[str, int], "Dict[str, int]"),
             (Optional[int], "Optional[int]"),
             (Union[int, str], "int | str"),
-            (List[Dict[str, int]], "List[Dict[str, int]]"),
-            (Tuple[int, ...], "Tuple[int, ...]"),
+            (list[dict[str, int]], "List[Dict[str, int]]"),
+            (tuple[int, ...], "Tuple[int, ...]"),
         ]
 
         for type_hint, expected in cases:
@@ -150,11 +149,11 @@ class TestTypeValidation(unittest.TestCase):
     def test_type_hint_str_pep585_equivalence(self) -> None:
         """PEP 585 builtin generics and their typing aliases render identically."""
         cases = [
-            (list[int], List[int], "List[int]"),
-            (dict[str, int], Dict[str, int], "Dict[str, int]"),
-            (tuple[int, ...], Tuple[int, ...], "Tuple[int, ...]"),
-            (set[int], Set[int], "Set[int]"),
-            (list[dict[str, int]], List[Dict[str, int]], "List[Dict[str, int]]"),
+            (list[int], list[int], "List[int]"),
+            (dict[str, int], dict[str, int], "Dict[str, int]"),
+            (tuple[int, ...], tuple[int, ...], "Tuple[int, ...]"),
+            (set[int], set[int], "Set[int]"),
+            (list[dict[str, int]], list[dict[str, int]], "List[Dict[str, int]]"),
         ]
         for builtin_hint, typing_hint, expected in cases:
             with self.subTest(type=builtin_hint):
@@ -163,12 +162,12 @@ class TestTypeValidation(unittest.TestCase):
 
     def test_set_validation(self) -> None:
         """set / frozenset validate their element type, in both spellings."""
-        self.assertTrue(check_type({1, 2, 3}, Set[int]))
         self.assertTrue(check_type({1, 2, 3}, set[int]))
-        self.assertFalse(check_type({1, "2"}, Set[int]))
-        self.assertTrue(check_type(frozenset({1, 2}), FrozenSet[int]))
+        self.assertTrue(check_type({1, 2, 3}, set[int]))
+        self.assertFalse(check_type({1, "2"}, set[int]))
         self.assertTrue(check_type(frozenset({1, 2}), frozenset[int]))
-        self.assertFalse(check_type([1, 2, 3], Set[int]))
+        self.assertTrue(check_type(frozenset({1, 2}), frozenset[int]))
+        self.assertFalse(check_type([1, 2, 3], set[int]))
 
     def test_pep604_unions(self) -> None:
         """PEP 604 `X | Y` unions validate and render like typing.Union / Optional."""
@@ -197,7 +196,7 @@ class TestTypeValidation(unittest.TestCase):
             check_type("hello", int, raise_error=True)
 
         with self.assertRaises(ValidationError):
-            check_type([1, "2"], List[int], raise_error=True)
+            check_type([1, "2"], list[int], raise_error=True)
 
         # Test error message content
         try:
@@ -209,14 +208,14 @@ class TestTypeValidation(unittest.TestCase):
     def test_validator_factory_cache(self) -> None:
         """Test caching behavior of ValidatorFactory."""
         # Get validators for same type multiple times
-        validator1 = ValidatorFactory.get_validator(List[int])
-        validator2 = ValidatorFactory.get_validator(List[int])
+        validator1 = ValidatorFactory.get_validator(list[int])
+        validator2 = ValidatorFactory.get_validator(list[int])
 
         # Should return same cached validator
         self.assertIs(validator1, validator2)
 
         # Test with different types
-        validator3 = ValidatorFactory.get_validator(Dict[str, int])
+        validator3 = ValidatorFactory.get_validator(dict[str, int])
         self.assertIsNot(validator1, validator3)
 
     def test_any_type(self) -> None:

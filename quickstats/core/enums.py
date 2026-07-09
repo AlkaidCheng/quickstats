@@ -1,17 +1,13 @@
 from __future__ import annotations
 
-import sys
 from enum import Enum
 from typing import (
-    Any, Optional, Union, List, Dict, TypeVar, Type, ClassVar,
-    cast, NoReturn
+    Any, Optional, Union, TypeVar, ClassVar,
+    NoReturn
 )
 
 # Handle Python version differences for TypeAlias
-if sys.version_info >= (3, 10):
-    from typing import TypeAlias
-else:
-    from typing_extensions import TypeAlias
+from typing import TypeAlias
 
 __all__ = ["CaseInsensitiveStrEnum", "GeneralEnum", "DescriptiveEnum"]
 
@@ -83,7 +79,7 @@ class GeneralEnum(Enum):
     <Status.ACTIVE: 1>
     """
 
-    __aliases__: ClassVar[Dict[str, str]] = {}
+    __aliases__: ClassVar[dict[str, str]] = {}
 
     def __eq__(self, other: Any) -> bool:
         """
@@ -115,7 +111,7 @@ class GeneralEnum(Enum):
         return hash(self.value)
 
     @classmethod
-    def _missing_(cls: Type[T], value: Any) -> Optional[T]:
+    def _missing_(cls: type[T], value: Any) -> Optional[T]:
         """Handle missing enum values by attempting to parse them."""
         try:
             return cls.parse(value)
@@ -145,7 +141,7 @@ class GeneralEnum(Enum):
 
     @classmethod
     def parse(
-        cls: Type[T],
+        cls: type[T],
         value: Optional[EnumValue] = None,
         silent: bool = False
     ) -> Optional[T]:
@@ -219,7 +215,7 @@ class GeneralEnum(Enum):
         return None
 
     @classmethod
-    def get_members(cls) -> List[str]:
+    def get_members(cls) -> list[str]:
         """
         Get list of all member names in lowercase.
 
@@ -231,7 +227,7 @@ class GeneralEnum(Enum):
         return [name.lower() for name in cls.__members__]
 
     @classmethod
-    def get_members_map(cls: Type[T]) -> Dict[str, T]:
+    def get_members_map(cls: type[T]) -> dict[str, T]:
         """
         Get mapping of lowercase names to enum members.
 
@@ -246,7 +242,7 @@ class GeneralEnum(Enum):
         }
 
     @classmethod
-    def get_values_map(cls: Type[T]) -> Dict[Any, T]:
+    def get_values_map(cls: type[T]) -> dict[Any, T]:
         """
         Get mapping of enum values to members.
 
@@ -261,7 +257,7 @@ class GeneralEnum(Enum):
         }
 
     @classmethod
-    def get_aliases_map(cls) -> Dict[str, str]:
+    def get_aliases_map(cls) -> dict[str, str]:
         """
         Get mapping of lowercase aliases to member names.
 
@@ -294,7 +290,7 @@ class GeneralEnum(Enum):
 
     @classmethod
     def get_member_by_attribute(
-        cls: Type[T],
+        cls: type[T],
         attribute: str,
         value: Any
     ) -> Optional[T]:

@@ -1,17 +1,13 @@
-from typing import Optional, Union, List, Dict
+from typing import Optional, Union
 import os
 import re
-import glob
 
-import numpy as np
 
 from quickstats import semistaticmethod, cached_import
-from quickstats.utils.path_utils import (resolve_paths, is_remote_path, remote_glob,
-                                         remote_isdir, remote_listdir, listdir,
+from quickstats.utils.path_utils import (resolve_paths, is_remote_path, remote_isdir, remote_listdir, listdir,
                                          local_path_exists, split_uri,
                                          remote_path_exists)
 from quickstats.utils.root_utils import is_corrupt
-from quickstats.utils.common_utils import in_notebook
 from quickstats.utils.sys_utils import format_bytes
 from .TObject import TObject
 
@@ -71,7 +67,7 @@ class TFile(TObject):
         return "://" in filename
 
     @semistaticmethod
-    def _filter_valid_filenames(self, filenames:List[str]):
+    def _filter_valid_filenames(self, filenames:list[str]):
         filenames = [filename for filename in filenames if self._is_valid_filename(filename)]
         return filenames
 
@@ -83,7 +79,7 @@ class TFile(TObject):
         return cache_path
 
     @semistaticmethod
-    def _resolve_cached_remote_paths(self, paths:List[str],
+    def _resolve_cached_remote_paths(self, paths:list[str],
                                      strict_format:Optional[bool]=True,
                                      cached_only:bool=False):
         ROOT = cached_import("ROOT")
@@ -117,7 +113,7 @@ class TFile(TObject):
         return resolved_paths
 
     @semistaticmethod
-    def list_files(self, paths:Union[List[str], str],
+    def list_files(self, paths:Union[list[str], str],
                    strict_format:Optional[bool]=True,
                    resolve_cache:bool=False,
                    expand_remote_files:bool=True,
@@ -232,7 +228,7 @@ class TFile(TObject):
         }
         return summary
 
-    def get_compression_summary(self, treenames:Optional[List[str]]=None):
+    def get_compression_summary(self, treenames:Optional[list[str]]=None):
         file = self.obj
         comp_setting = file.GetCompressionSettings()
         summary = {}
@@ -245,7 +241,7 @@ class TFile(TObject):
         return summary
 
     @semistaticmethod
-    def copy_remote_files(self, paths:Union[str, List[str]],
+    def copy_remote_files(self, paths:Union[str, list[str]],
                           cache:bool=True,
                           cachedir:str="/tmp",
                           parallel:bool=False,

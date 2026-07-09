@@ -1,17 +1,14 @@
-from typing import Optional, Union, Dict, List
+from typing import Optional, Union
 
 import pandas as pd
 import numpy as np
 
-from matplotlib import colors
 from matplotlib.ticker import MaxNLocator
 from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon
 
 from quickstats.maths.statistics import poisson_interval
-from quickstats.utils.common_utils import combine_dict
 from quickstats.plots import AbstractPlot
-from quickstats.plots.template import create_transform, format_axis_ticks
 
 class ScoreDistributionPlot(AbstractPlot):
 
@@ -24,10 +21,10 @@ class ScoreDistributionPlot(AbstractPlot):
         }
     }
 
-    def __init__(self, data_map:Dict[str, pd.DataFrame], plot_options:Dict[str, Dict],
-                 styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Dict]=None,
-                 config:Optional[Dict]=None):
+    def __init__(self, data_map:dict[str, pd.DataFrame], plot_options:dict[str, dict],
+                 styles:Optional[Union[dict, str]]=None,
+                 analysis_label_options:Optional[dict]=None,
+                 config:Optional[dict]=None):
         """
         Arguments:
             plot_options: dicionary
@@ -47,7 +44,7 @@ class ScoreDistributionPlot(AbstractPlot):
 
     def draw(self, column_name:str="score", weight_name:Optional[str]="weight",
              xlabel:str="Score", ylabel:str="Fraction of Events / {bin_width:.2f}",
-             boundaries:Optional[List]=None, nbins:int=25, xmin:float=0, xmax:float=1,
+             boundaries:Optional[list]=None, nbins:int=25, xmin:float=0, xmax:float=1,
              ymin:float=0, ymax:float=1, logy:bool=False):
         """
 

@@ -4,14 +4,12 @@
 # Email: chi.lung.cheng@cern.ch
 ##################################################################################################
 import os
-import sys
 import time
 import json
 import fnmatch
 from itertools import repeat
-from typing import List, Optional, Union
+from typing import Optional, Union
 
-import numpy as np
 
 from quickstats import AbstractObject, cls_method_timer, Logger, cached_import
 from quickstats.components import ExtendedModel, ExtendedMinimizer
@@ -95,10 +93,10 @@ class NuisanceParameterPull(AbstractObject):
         outname_json = os.path.join(outdir, nuis_name + '.json')
         #checkpointing:
         if (os.path.exists(outname_root) and os.path.exists(outname_json)) and cache:
-            stdout.info('Jobs already finished for the NP: {}. Skipping.'.format(nuis_name))
+            stdout.info(f'Jobs already finished for the NP: {nuis_name}. Skipping.')
             return None
         else:
-            stdout.info('Evaluating pulls for the NP: {}'.format(nuis_name))
+            stdout.info(f'Evaluating pulls for the NP: {nuis_name}')
         if logfile_path is not None:
             common_utils.redirect_stdout(logfile_path)
         start_time = time.time()
@@ -114,7 +112,7 @@ class NuisanceParameterPull(AbstractObject):
         model.set_parameters_with_expression('<poi>=___0.15', mode='fix')
         for param in model.pois:
             extra_str = 'Fixing' if param.isConstant() else 'Set'
-            stdout.info('{} POI {} at value {}'.format(extra_str, param.GetName(), param.getVal()))
+            stdout.info(f'{extra_str} POI {param.GetName()} at value {param.getVal()}')
 
         # collect pois
         rank_pois = model.profile_parameters(poi_name)
@@ -132,7 +130,7 @@ class NuisanceParameterPull(AbstractObject):
             raise ValueError(f'Nuisance parameter "{nuis_name}" does not exist')
         nuip_name = nuip.GetName()
         nuip.setConstant(0)
-        stdout.info('Computing error for parameter "{}" at {}'.format(nuip.GetName(), nuip.getVal()))
+        stdout.info(f'Computing error for parameter "{nuip.GetName()}" at {nuip.getVal()}')
 
         stdout.info('Making ExtendedMinimizer for unconditional fit')
         if minimizer_cls is None:
@@ -164,7 +162,7 @@ class NuisanceParameterPull(AbstractObject):
                            scan=1, scan_set=ROOT.RooArgSet(nuip),
                            **minimize_options)
         unconditional_time = time.time() - buffer_time
-        stdout.info('Fitting time: {:.3f} s'.format(unconditional_time))
+        stdout.info(f'Fitting time: {unconditional_time:.3f} s')
         pois_hat = []
         for rank_poi in rank_pois:
             name = rank_poi.GetName()
@@ -187,7 +185,7 @@ class NuisanceParameterPull(AbstractObject):
         if not constraint_type:
             stdout.info('Not a constrained parameter. No prefit impact can be determined. Use postfit impact instead.')
         prefit_uncertainty_time = time.time() - buffer_time
-        stdout.info('Time to find prefit variation: {:.3f} s'.format(prefit_uncertainty_time))
+        stdout.info(f'Time to find prefit variation: {prefit_uncertainty_time:.3f} s')
 
         if rank_pois:
             new_minimizer_options = {
@@ -196,32 +194,32 @@ class NuisanceParameterPull(AbstractObject):
                 **minimize_options
             }
             # fix theta at the MLE value +/- postfit uncertainty and minimize again to estimate the change in the POI
-            stdout.info('Evaluating effect of moving {} up by {} + {}'.format(nuip_name, nuip_hat, nuip_errup))
+            stdout.info(f'Evaluating effect of moving {nuip_name} up by {nuip_hat} + {nuip_errup}')
             pois_up, postfit_up_impact_time = NuisanceParameterPull.evaluate_impact(model, minimizer,
                                                 nuip, nuip_hat + abs(nuip_errup), rank_pois,
                                                 new_minimizer_options,  'tmp_snapshot')
-            stdout.info('Time to find postfit up impact: {:.3f} s'.format(postfit_up_impact_time))
+            stdout.info(f'Time to find postfit up impact: {postfit_up_impact_time:.3f} s')
 
-            stdout.info('Evaluating effect of moving {} down by {} - {}'.format(nuip_name, nuip_hat, nuip_errup))
+            stdout.info(f'Evaluating effect of moving {nuip_name} down by {nuip_hat} - {nuip_errup}')
             pois_down, postfit_down_impact_time = NuisanceParameterPull.evaluate_impact(model, minimizer,
                                                     nuip, nuip_hat - abs(nuip_errdown), rank_pois,
                                                     new_minimizer_options,  'tmp_snapshot')
-            stdout.info('Time to find postfit down impact: {:.3f} s'.format(postfit_down_impact_time))
+            stdout.info(f'Time to find postfit down impact: {postfit_down_impact_time:.3f} s')
 
             # fix theta at the MLE value +/- prefit uncertainty and minimize again to estimate the change in the POI
 
             if constraint_type:
-                stdout.info('Evaluating effect of moving {} up by {} + {}'.format(nuip_name, nuip_hat, prefit_variation))
+                stdout.info(f'Evaluating effect of moving {nuip_name} up by {nuip_hat} + {prefit_variation}')
                 pois_nom_up, prefit_up_impact_time = NuisanceParameterPull.evaluate_impact(model, minimizer,
                                                         nuip, nuip_hat + prefit_variation, rank_pois,
                                                         new_minimizer_options,  'tmp_snapshot')
-                stdout.info('Time to find prefit up impact: {:.3f} s'.format(prefit_up_impact_time))
+                stdout.info(f'Time to find prefit up impact: {prefit_up_impact_time:.3f} s')
 
-                stdout.info('Evaluating effect of moving {} down by {} - {}'.format(nuip_name, nuip_hat, prefit_variation))
+                stdout.info(f'Evaluating effect of moving {nuip_name} down by {nuip_hat} - {prefit_variation}')
                 pois_nom_down, prefit_down_impact_time = NuisanceParameterPull.evaluate_impact(model, minimizer,
                                                             nuip, nuip_hat - prefit_variation, rank_pois,
                                                             new_minimizer_options,  'tmp_snapshot')
-                stdout.info('Time to find prefit down impact: {:.3f} s'.format(prefit_up_impact_time))
+                stdout.info(f'Time to find prefit down impact: {prefit_up_impact_time:.3f} s')
             else:
                 stdout.warning('Prefit impact not estimated, instead postfit impact is cloned')
                 pois_nom_up = [i for i in pois_up]
@@ -231,14 +229,13 @@ class NuisanceParameterPull(AbstractObject):
 
         end_time = time.time()
         stdout.info(bare=True)
-        stdout.info('Time to perform all fits: {:.3f} s'.format(end_time-start_time))
-        stdout.info('Unconditional minimum of NP {}: {} + {} - {}'.format(nuis_name, nuip_hat,
-              abs(nuip_errup), abs(nuip_errdown)))
-        stdout.info('Prefit uncertainy of NP {}: {} +/- {}'.format(nuis_name, nuip_hat, prefit_variation))
+        stdout.info(f'Time to perform all fits: {end_time-start_time:.3f} s')
+        stdout.info(f'Unconditional minimum of NP {nuis_name}: {nuip_hat} + {abs(nuip_errup)} - {abs(nuip_errdown)}')
+        stdout.info(f'Prefit uncertainy of NP {nuis_name}: {nuip_hat} +/- {prefit_variation}')
         for i, rank_poi in enumerate(rank_pois):
-            stdout.info('Unconditional minimum of POI {}: {}'.format(rank_poi.GetName(), pois_hat[i]))
-            stdout.info('POI when varying NP up by 1 sigma postfit (prefit): {} ({})'.format(pois_up[i], pois_nom_up[i]))
-            stdout.info('POI when varying NP down by 1 sigma postfit (prefit): {} ({})'.format(pois_down[i], pois_nom_down[i]))
+            stdout.info(f'Unconditional minimum of POI {rank_poi.GetName()}: {pois_hat[i]}')
+            stdout.info(f'POI when varying NP up by 1 sigma postfit (prefit): {pois_up[i]} ({pois_nom_up[i]})')
+            stdout.info(f'POI when varying NP down by 1 sigma postfit (prefit): {pois_down[i]} ({pois_nom_down[i]})')
 
         # store result in root file
         outname_root = os.path.join(outdir, nuis_name + '.root')
@@ -262,14 +259,14 @@ class NuisanceParameterPull(AbstractObject):
         result_for_root = {}
         result_for_root.update(result['nuis'])
         for k,v in result['pois'].items():
-            buffer = {'{}_{}'.format(k, kk): vv for kk,vv in v.items()}
+            buffer = {f'{k}_{kk}': vv for kk,vv in v.items()}
             result_for_root.update(buffer)
         r_file = ROOT.TFile(outname_root, "RECREATE")
         r_tree = ROOT.TTree("result", "result")
         root_utils.fill_branch(r_tree, result_for_root)
         r_file.Write()
         r_file.Close()
-        stdout.info('Saved output to {}'.format(outname_root))
+        stdout.info(f'Saved output to {outname_root}')
         outname_json = os.path.join(outdir, nuis_name + '.json')
         json.dump(result, open(outname_json, 'w'), indent=2)
 
@@ -317,7 +314,7 @@ class NuisanceParameterPull(AbstractObject):
         nuis_names = sorted(list(set(nuis_to_include) - set(nuis_to_exclude)))
 
         if save_log:
-            logfile_paths = [os.path.join(outdir, '{}.log'.format(nuis_name)) for nuis_name in nuis_names]
+            logfile_paths = [os.path.join(outdir, f'{nuis_name}.log') for nuis_name in nuis_names]
         else:
             logfile_paths = [None]*len(nuis_names)
 

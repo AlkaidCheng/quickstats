@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Optional, Union, List, Tuple
+from typing import Any, Optional
 
 import ctypes
 
@@ -173,7 +173,7 @@ def array_to_view(arr: np.ndarray) -> LowLevelView:
 def view_to_array(
     view: LowLevelView,
     size: int,
-    shape: Optional[Tuple[int, ...]] = None,
+    shape: Optional[tuple[int, ...]] = None,
     copy: bool = True,
 ) -> np.ndarray:
     """Convert a cppyy ``LowLevelView`` to a NumPy array.

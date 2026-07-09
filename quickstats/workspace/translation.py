@@ -2,7 +2,8 @@
 Translation module for parsing XML configurations and translating
 workspace-specific syntax into RooFit-compatible expressions.
 """
-from typing import Optional, Union, Dict, List, Any, Tuple, Pattern
+from typing import Optional, Union, Any
+from re import Pattern
 import re
 
 from quickstats import GeneralEnum
@@ -74,13 +75,13 @@ ARITHMETIC_KEYWORDS_MAP = {
 }
 
 def fetch_xml_node(
-    nodes: List[Dict],
+    nodes: list[dict],
     tag: str,
     parent_tag: str,
     filename: str,
     allow_missing: bool = False,
     allow_multiple: bool = False
-) -> Optional[Union[Dict, List[Dict]]]:
+) -> Optional[Union[dict, list[dict]]]:
     """
     Retrieves specific XML nodes by tag from a list of children nodes.
 
@@ -162,8 +163,8 @@ def translate_special_keywords(
     return expr
 
 def get_xml_node_attrib(
-    node: Dict,
-    attrib_names: Union[str, List[str]],
+    node: dict,
+    attrib_names: Union[str, list[str]],
     required: bool = True,
     default: Optional[Any] = None,
     dtype: Union[XMLAttribType, str] = 'str'
@@ -229,8 +230,8 @@ def get_xml_node_attrib(
     return converted_value
 
 def translate_xml_node_attrib(
-    node: Dict,
-    attrib_names: Union[str, List[str]],
+    node: dict,
+    attrib_names: Union[str, list[str]],
     required: bool = True,
     default: Optional[str] = None,
     category: Optional[str] = None,
@@ -252,7 +253,7 @@ def extract_observable_name(expr: str) -> str:
         raise ValueError(f'Failed to extract unique variable name from expression: "{expr}"')
     return varnames[0]
 
-def decompose_function_expr(expr: str) -> List[str]:
+def decompose_function_expr(expr: str) -> list[str]:
     """
     Extracts dependency terms from a RooFit functional expression.
     Example: "sum::model(a, b)" -> ["a", "b"]
@@ -274,7 +275,7 @@ def decompose_function_expr(expr: str) -> List[str]:
 
     return tokens
 
-def get_object_name_type(expr: str) -> Tuple[str, str]:
+def get_object_name_type(expr: str) -> tuple[str, str]:
     """
     Parses a RooFit factory expression to determine object name and type.
 
@@ -313,7 +314,7 @@ def get_object_name_type(expr: str) -> Tuple[str, str]:
 
     return object_name, object_type
 
-def item_has_dependent(expr: str, reference_list: List[str]) -> bool:
+def item_has_dependent(expr: str, reference_list: list[str]) -> bool:
     """
     Checks if a RooFit expression depends on any object in the reference list.
     """

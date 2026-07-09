@@ -1,4 +1,4 @@
-from typing import Optional, List, Dict, Union, Tuple
+from typing import Optional, Union
 import os
 import json
 
@@ -50,13 +50,13 @@ class ParameterisedRunner(AbstractRunner):
 
     @semistaticmethod
     def _cached_return(self, outname:str):
-        with open(outname, 'r') as f:
+        with open(outname) as f:
             result = json.load(f)
             processed_result = self._process_result(result)
         return processed_result
 
     @semistaticmethod
-    def _process_result(self, result:Dict):
+    def _process_result(self, result:dict):
         return result
 
     def setup_parser(self, file_expr:Optional[str]=None,
@@ -121,7 +121,7 @@ class ParameterisedRunner(AbstractRunner):
                      for t in zip(*self.param_dpd_kwargs.values())]
         return kwarg_set
 
-    def prepare_task_inputs(self)->Tuple[List, Dict]:
+    def prepare_task_inputs(self)->tuple[list, dict]:
         raise NotImplementedError
 
     def run(self, cache_only:bool=False):

@@ -7,7 +7,7 @@ from quickstats.core.datatypes import Owned
 from .base_element import BaseElement
 
 if TYPE_CHECKING:
-    from .sample import Sample
+    pass
 
 DESCRIPTIONS = {
     'name': 'Workspace declaration (usually in the form Name[Value]) of the factor.',

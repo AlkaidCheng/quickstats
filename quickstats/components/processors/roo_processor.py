@@ -1,22 +1,15 @@
-from typing import Optional, List, Dict, Union
-import os
+from typing import Optional, Union
 import copy
-import glob
-import json
-import time
 
-import numpy as np
 
 from .builtin_methods import BUILTIN_METHODS
 from .actions import *
 from .roo_process_config import RooProcessConfig
 
-from quickstats import timer, AbstractObject, GeneralEnum, module_exists, semistaticmethod, cached_import
+from quickstats import timer, AbstractObject, GeneralEnum, module_exists, cached_import
 from quickstats.interface.root import TFile, RDataFrame, RDataFrameBackend
-from quickstats.interface.xrootd import get_cachedir, set_cachedir, switch_cachedir
 from quickstats.utils.root_utils import declare_expression, close_all_root_files, set_multithread
-from quickstats.utils.path_utils import is_remote_path
-from quickstats.utils.common_utils import get_cpu_count, combine_dict
+from quickstats.utils.common_utils import combine_dict
 from quickstats.utils.string_utils import split_str
 from quickstats.daq import DEFAULT_CACHE_DIR, XRootDSource, ServiceXSource
 
@@ -73,13 +66,13 @@ class RooProcessor(AbstractObject):
         return self.backend != RDataFrameBackend.DEFAULT
 
     def __init__(self, config_source:Optional[Union[RooProcessConfig, str]]=None,
-                 flags:Optional[List[str]]=None,
+                 flags:Optional[list[str]]=None,
                  multithread:int=True,
                  cache:bool=False,
                  backend:Optional[Union[str, RDataFrameBackend]]=None,
-                 backend_options:Optional[Dict]=None,
+                 backend_options:Optional[dict]=None,
                  data_service:Optional[Union[str, DataDeliveryService]]=None,
-                 data_service_options:Optional[Dict]=None,
+                 data_service_options:Optional[dict]=None,
                  use_template:bool=False,
                  verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
@@ -109,7 +102,7 @@ class RooProcessor(AbstractObject):
             self.load_config(config_source)
 
     def set_backend(self, backend:Optional[Union[str, RDataFrameBackend]]=None,
-                    options:Optional[Dict]=None):
+                    options:Optional[dict]=None):
         if backend is None:
             self.backend = RDataFrameBackend.DEFAULT
         else:
@@ -118,7 +111,7 @@ class RooProcessor(AbstractObject):
         self.backend_options = combine_dict(options)
 
     def set_data_service(self, service:Optional[Union[str, DataDeliveryService]]=None,
-                         options:Optional[Dict]=None):
+                         options:Optional[dict]=None):
         # auto-detect by default
         if service is None:
             if module_exists("servicex"):
@@ -187,10 +180,10 @@ class RooProcessor(AbstractObject):
     def clear_global_variables(self):
         self.global_variables = {}
 
-    def add_flags(self, flags:List[str]):
+    def add_flags(self, flags:list[str]):
         self.flags += list(flags)
 
-    def set_flags(self, flags:List[str]):
+    def set_flags(self, flags:list[str]):
         self.flags = list(flags)
 
     def cleanup(self, deepclean:bool=True):
@@ -244,7 +237,7 @@ class RooProcessor(AbstractObject):
             self.stdout.warning("No actions to be performed.")
             return None
 
-    def get_source_files(self, filenames:Union[List[str], str]):
+    def get_source_files(self, filenames:Union[list[str], str]):
         data_source_cls = DATASOURCE_MAP[self.data_service]
         data_service_options = self.data_service_options.copy()
         if self.data_service == DataDeliveryService.SERVICEX:
@@ -258,7 +251,7 @@ class RooProcessor(AbstractObject):
         return filenames
 
     @staticmethod
-    def _resolve_filechains(filenames:Union[List[str], str]):
+    def _resolve_filechains(filenames:Union[list[str], str]):
         if isinstance(filenames, str):
             filenames = [filenames]
         filechains = {}
@@ -269,7 +262,7 @@ class RooProcessor(AbstractObject):
                 filechains[i].append(filename_chain)
         return filechains
 
-    def get_source_filechains(self, filechains:Dict[str, List[str]]):
+    def get_source_filechains(self, filechains:dict[str, list[str]]):
         source_filechains = {}
         nchains = len(filechains)
         for chain_index, filenames in filechains.items():
@@ -285,7 +278,7 @@ class RooProcessor(AbstractObject):
         return source_filechains
 
     def load_rdf(self,
-                 filenames:Union[List[str], str],
+                 filenames:Union[list[str], str],
                  treename:Optional[str]=None):
         filechains = self._resolve_filechains(filenames)
         filechains = self.get_source_filechains(filechains)
@@ -321,7 +314,7 @@ class RooProcessor(AbstractObject):
         self.rdf = rdf
         return self
 
-    def run(self, filenames:Optional[Union[List[str], str]]=None):
+    def run(self, filenames:Optional[Union[list[str], str]]=None):
         self.sanity_check()
         with timer() as t:
             if filenames is not None:
@@ -349,8 +342,8 @@ class RooProcessor(AbstractObject):
         return action_tree.get_referenced_columns(self.global_variables)
 
     def resolve_columns(self, frame:Optional[str]=None,
-                        columns:Optional[List[str]]=None,
-                        exclude:Optional[List[str]]=None,
+                        columns:Optional[list[str]]=None,
+                        exclude:Optional[list[str]]=None,
                         mode:str="ALL"):
         rdf = self.get_rdf(frame)
         selected_columns, _ = RDataFrame._resolve_columns(rdf=rdf,
@@ -360,13 +353,13 @@ class RooProcessor(AbstractObject):
         return selected_columns
 
     def awkward_array(self, frame:Optional[str]=None,
-                      columns:Optional[List[str]]=None):
+                      columns:Optional[list[str]]=None):
         rdf = self.get_rdf(frame)
         selected_columns = self.resolve_columns(frame, columns=columns)
         return RDataFrame._awkward_array(rdf, columns=selected_columns)
 
     def display(self, frame:Optional[str]=None,
-                columns:Union[str, List[str]]="",
+                columns:Union[str, list[str]]="",
                 n_rows:int=5, n_max_collection_elements:int=10,
                 lazy:bool=False):
         rdf = self.get_rdf(frame)

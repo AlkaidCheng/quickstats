@@ -7,8 +7,8 @@ import inspect
 import json
 from keyword import iskeyword
 import os
-from typing import Optional, Any, Callable, List, TypeVar, Union, Dict
-import types
+from typing import Optional, Any, TypeVar, Union
+from collections.abc import Callable
 import yaml
 
 from .abstract_object import AbstractObject
@@ -75,7 +75,7 @@ def _make_copy(obj: T) -> T:
         return obj
     raise ValueError(f'copying of object with type {type(obj)} is not allowed')
 
-def update_nested_dict(d: Dict, u: Dict) -> Dict:
+def update_nested_dict(d: dict, u: dict) -> dict:
     for k, v in u.items():
         if isinstance(d.get(k, None), Mapping) and isinstance(v, Mapping):
             d[k] = update_nested_dict(d.get(k, {}), v)
@@ -194,7 +194,7 @@ def _asdict_inner(obj):
 def is_mutable(obj):
     return obj.__class__.__hash__ is None
 
-def _match_components(name:str, components:Dict[str, "ConfigComponent"]):
+def _match_components(name:str, components:dict[str, "ConfigComponent"]):
     matched_components = [component for component in components.values()
                           if component.pattern is not None and
                           fnmatch.fnmatch(name, component.pattern)]
@@ -208,7 +208,7 @@ class ConfigComponent:
                  default: Optional[Any] = NOTSET,
                  default_factory: Optional[Callable] = NOTSET,
                  description: Optional[str] = None,
-                 constraints: Optional[List['BaseConstraint']] = None,
+                 constraints: Optional[list['BaseConstraint']] = None,
                  name: Optional[str] = None,
                  pattern: Optional[str] = None):
         """
@@ -392,7 +392,7 @@ class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
             self._name = value
 
     def __init__(self, name:Optional[str]=None,
-                 required_components:Optional[List[str]]=None,
+                 required_components:Optional[list[str]]=None,
                  verbosity:str="INFO"):
         super().__init__(verbosity=verbosity)
         self.name = name
@@ -431,7 +431,7 @@ class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
         components = self.get_components(remove_dummy=True)
         return iter(components)
 
-    def _create_components(self, required_components:Optional[List[str]]=None) -> None:
+    def _create_components(self, required_components:Optional[list[str]]=None) -> None:
         # create config components based on the class annotations
         annotations = _get_config_component_annotations(type(self))
         if required_components is None:
@@ -461,7 +461,7 @@ class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
         setattr(self, name, default)
 
     @semistaticmethod
-    def get_explain_text(self, components:Optional[List[str]]=None,
+    def get_explain_text(self, components:Optional[list[str]]=None,
                          indent_level: int = 0, indent_size: int = 4, linebreak: int = 100,
                          with_default:bool=True, with_description:bool=True) -> str:
         if inspect.isclass(self):
@@ -486,7 +486,7 @@ class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
         return explain_text
 
     @semistaticmethod
-    def explain(self, components:Optional[List[str]]=None,
+    def explain(self, components:Optional[list[str]]=None,
                 linebreak: int = 100,
                 with_default:bool=True,
                 with_description:bool=True) -> None:
@@ -564,12 +564,12 @@ class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
         return components.keys()
 
     @classmethod
-    def create(cls, source:Dict, strict:bool=False) -> "ConfigScheme":
+    def create(cls, source:dict, strict:bool=False) -> "ConfigScheme":
         instance = cls()
         instance.load(source, strict=strict)
         return instnace
 
-    def parse_dict(self, source:Dict, strict:bool=False) -> None:
+    def parse_dict(self, source:dict, strict:bool=False) -> None:
         if not isinstance(source, dict):
             raise ValueError('input must be a dictionary')
         components = self.get_components()
@@ -606,7 +606,7 @@ class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
         source = ConfigFile.read(filename)
         self.parse_dict(source, strict=strict)
 
-    def load(self, source:Union[str, Dict], strict:bool=False):
+    def load(self, source:Union[str, dict], strict:bool=False):
         if isinstance(source, str):
             self.parse_file(source, strict=strict)
         elif isinstance(source, dict):
@@ -640,7 +640,7 @@ class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
                 other_value = other.get_value(name)
                 self.set_value(name, other_value)
 
-    def as_dict(self) -> Dict:
+    def as_dict(self) -> dict:
         return as_dict(self)
 
 class ConfigUnit:
@@ -656,7 +656,7 @@ class ConfigUnit:
         self._scheme = value
 
     def __init__(self, scheme: type,
-                 required_components:Optional[List[str]]=None):
+                 required_components:Optional[list[str]]=None):
         self.scheme = scheme
         self.required_components = required_components
 
@@ -698,7 +698,7 @@ class ConfigurableObject(AbstractObject, metaclass=ConfigurableObjectMeta):
     def _get_configs(self):
         return getattr(self, _CONFIGOBJECTS)
 
-    def reset_config(self, names:Optional[Union[str , List[str]]]=None):
+    def reset_config(self, names:Optional[Union[str , list[str]]]=None):
         configs = self._get_configs()
         if names is None:
             names = list(configs)
@@ -710,7 +710,7 @@ class ConfigurableObject(AbstractObject, metaclass=ConfigurableObjectMeta):
             configs[name].reset_values()
 
     @semistaticmethod
-    def get_explain_text(self, names:Optional[Union[str , List[str]]]=None,
+    def get_explain_text(self, names:Optional[Union[str , list[str]]]=None,
                          linebreak: int = 100,
                          with_default:bool=True,
                          with_description:bool=True) -> str:
@@ -742,7 +742,7 @@ class ConfigurableObject(AbstractObject, metaclass=ConfigurableObjectMeta):
         return explain_text
 
     @semistaticmethod
-    def explain_config(self, names:Optional[Union[str, List[str]]]=None,
+    def explain_config(self, names:Optional[Union[str, list[str]]]=None,
                        linebreak: int = 100,
                        with_default:bool=True,
                        with_description:bool=True):
@@ -765,7 +765,7 @@ class ConfigFile:
         dirname = os.path.dirname(filename)
         _, file_extension = os.path.splitext(filename)
         try:
-            with open(filename, 'r') as file:
+            with open(filename) as file:
                 if file_extension.lower() in ConfigFile.JSON_EXT:
                     content = json.load(file)
                 elif file_extension.lower() in ConfigFile.YAML_EXT:
@@ -776,10 +776,10 @@ class ConfigFile:
                     content = ConfigFile.parse_dict(content, dirname)
                 return content
         except Exception as e:
-            raise IOError(f'Error reading file {filename}: {e}')
+            raise OSError(f'Error reading file {filename}: {e}')
 
     @staticmethod
-    def parse_dict(source: Dict, dirname: Optional[str] = None):
+    def parse_dict(source: dict, dirname: Optional[str] = None):
         if not isinstance(source, dict):
             raise ValueError('source must be a dictionary')
         if dirname is None:

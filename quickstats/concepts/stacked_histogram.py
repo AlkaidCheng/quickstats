@@ -1,30 +1,24 @@
 from __future__ import annotations
 
 from typing import (
-    Optional, Union, Tuple, Any, Callable, Dict, List,
-    TypeVar
+    Optional, Union, Any, TypeVar
 )
-try:
-    from collections.abc import Iterable
-except ImportError:
-    from typing import Iterable
+from collections.abc import Callable
 from numbers import Real
 
 import numpy as np
 
-from quickstats import stdout
 from quickstats.core.typing import ArrayLike, ArrayContainer
 from quickstats.maths.histograms import BinErrorMode
-from .binning import Binning
-from .histogram1d import Histogram1D, BinErrors
+from .histogram1d import Histogram1D
 
 T = TypeVar('T', bound='StackedHistogram')
 HistKey = Union[str, int]
-HistDict = Dict[HistKey, Histogram1D]
-HistList = Union[Dict[str, Histogram1D], List[Histogram1D]]
-ConditionType = Union[Tuple[float, ...], Callable]
+HistDict = dict[HistKey, Histogram1D]
+HistList = Union[dict[str, Histogram1D], list[Histogram1D]]
+ConditionType = Union[tuple[float, ...], Callable]
 
-def deduce_bin_range(*arrays: ArrayLike) -> Optional[Tuple[float, float]]:
+def deduce_bin_range(*arrays: ArrayLike) -> Optional[tuple[float, float]]:
     """
     Deduce the global range across multiple arrays.
 
@@ -123,8 +117,8 @@ class StackedHistogram(Histogram1D):
     @classmethod
     def create(
         cls: type[T],
-        sample: Union[Dict[str, ArrayLike], ArrayContainer],
-        weights: Optional[Union[Dict[str, ArrayLike], ArrayContainer]] = None,
+        sample: Union[dict[str, ArrayLike], ArrayContainer],
+        weights: Optional[Union[dict[str, ArrayLike], ArrayContainer]] = None,
         bins: Union[int, ArrayLike] = 10,
         bin_range: Optional[ArrayLike] = None,
         underflow: bool = False,
@@ -204,7 +198,7 @@ class StackedHistogram(Histogram1D):
             if weights is None:
                 weights = {k: None for k in keys}
 
-            histograms: Union[List[Optional[Histogram1D]], Dict[str, Histogram1D]]
+            histograms: Union[list[Optional[Histogram1D]], dict[str, Histogram1D]]
             histograms = [None] * len(keys) if indexed else {}
 
             for key in keys:
@@ -245,7 +239,7 @@ class StackedHistogram(Histogram1D):
         """Get dictionary of component histograms."""
         return self._histograms
 
-    def offset_histograms(self) -> Iterator[Tuple[HistKey, Histogram1D]]:
+    def offset_histograms(self) -> Iterator[tuple[HistKey, Histogram1D]]:
         """
         Generate histograms with cumulative offsets for stacking.
 
@@ -421,7 +415,7 @@ class StackedHistogram(Histogram1D):
     def reweight(
         self,
         other: Histogram1D,
-        subranges: Optional[Union[List[ArrayLike], MultiRange]] = None
+        subranges: Optional[Union[list[ArrayLike], MultiRange]] = None
     ) -> Histogram1D:
         if isinstance(other, StackedHistogram):
             other = other.stacked_histogram

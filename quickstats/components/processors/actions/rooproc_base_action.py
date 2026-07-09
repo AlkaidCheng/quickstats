@@ -1,4 +1,4 @@
-from typing import Optional, List, Dict
+from typing import Optional
 import os
 import re
 
@@ -6,7 +6,7 @@ from quickstats.utils.py_utils import get_argnames
 
 LITERAL_REGEX = re.compile(r"\${(\w+)}")
 
-class RooProcBaseAction(object):
+class RooProcBaseAction:
 
     NAME = None
     PARAM_FORMATS = {}
@@ -30,7 +30,7 @@ class RooProcBaseAction(object):
     def _get_literals(s:str):
         return LITERAL_REGEX.findall(s)
 
-    def get_formatted_parameters(self, global_vars:Optional[Dict]=None, strict:bool=True):
+    def get_formatted_parameters(self, global_vars:Optional[dict]=None, strict:bool=True):
         if global_vars is None:
             global_vars = {}
         formatted_parameters = {}
@@ -119,8 +119,8 @@ class RooProcBaseAction(object):
             raise ValueError(f'missing keyword argument(s) for the action "{cls.NAME}": '
                              f'{", ".join(missing_argnames)}')
 
-    def get_referenced_columns(self, global_vars:Optional[Dict]=None):
+    def get_referenced_columns(self, global_vars:Optional[dict]=None):
         return []
 
-    def get_defined_columns(self, global_vars:Optional[Dict]=None):
+    def get_defined_columns(self, global_vars:Optional[dict]=None):
         return []

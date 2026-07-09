@@ -1,4 +1,5 @@
-from typing import Optional, Union, List, Dict, Callable
+from typing import Union
+from collections.abc import Callable
 
 import numpy as np
 
@@ -6,7 +7,7 @@ from quickstats import cached_import
 from quickstats.core.typing import ArrayLike
 
 ArrayBlindConditionType = Union[ArrayLike, Callable]
-DataBlindConditionType = Union[ArrayBlindConditionType, Dict[str, ArrayBlindConditionType]]
+DataBlindConditionType = Union[ArrayBlindConditionType, dict[str, ArrayBlindConditionType]]
 
 class ArrayBlinder:
 
@@ -65,7 +66,7 @@ class DataBlinder:
             return {key : ArrayBlinder.parse_condition(value) for key, value in condition.items()}
         return ArrayBlinder.parse_condition(condition)
 
-    def get_mask(self, data: Dict[str, np.ndarray]) -> Dict[str, np.ndarray]:
+    def get_mask(self, data: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
         mask = {}
         if self.axis == 0:
             if not isinstance(self.condition, dict):
@@ -87,7 +88,7 @@ class DataBlinder:
                 raise RuntimeError(f'Mask condition for the key "{key}" gives array of non-boolean type.')
         return mask
 
-    def get_blinded_data(self, data: Dict[str, np.ndarray]) -> Dict[str, np.ndarray]:
+    def get_blinded_data(self, data: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
         mask = self.get_mask(data)
         blinded_data = {}
         for key, array in data.items():

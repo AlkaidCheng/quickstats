@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Union, Tuple, Type, TypeVar, Any
+from typing import Union, TypeVar, Any
 import re
 import numbers
 from functools import total_ordering
@@ -23,7 +23,7 @@ class VersionInfo:
             if not isinstance(component, int) or component < 0:
                 raise ValueError("Version components must be non-negative integers")
 
-    def to_tuple(self) -> Tuple[int, int, int, str, str]:
+    def to_tuple(self) -> tuple[int, int, int, str, str]:
         """Convert to tuple representation."""
         return (self.major, self.minor, self.micro, self.prerelease, self.build)
 
@@ -61,7 +61,7 @@ class BaseVersion:
     def build(self) -> str:
         return self._version_info.build
 
-    def to_tuple(self) -> Tuple[int, int, int, str, str]:
+    def to_tuple(self) -> tuple[int, int, int, str, str]:
         return self._version_info.to_tuple()
 
     def __eq__(self, other: object) -> bool:
@@ -116,7 +116,7 @@ class BaseVersion:
         return 0
 
     @classmethod
-    def cast(cls: Type[T], other: Any) -> T:
+    def cast(cls: type[T], other: Any) -> T:
         """Cast a value to a Version instance."""
         if isinstance(other, cls):
             return other
@@ -142,7 +142,7 @@ class Version(BaseVersion):
 
     def __init__(
         self,
-        version: Union[str, Tuple[Union[int, str], ...], Version, VersionInfo]
+        version: Union[str, tuple[Union[int, str], ...], Version, VersionInfo]
     ) -> None:
         """Initialize a Version instance."""
         super().__init__()
@@ -161,7 +161,7 @@ class Version(BaseVersion):
         self._version_info = VersionInfo(*parsed_tuple)
 
     @classmethod
-    def _parse_version_string(cls, version: str) -> Tuple[int, int, int, str, str]:
+    def _parse_version_string(cls, version: str) -> tuple[int, int, int, str, str]:
         """Parse a version string into a tuple."""
         if not version:
             raise ValueError("Version string cannot be empty")
@@ -181,7 +181,7 @@ class Version(BaseVersion):
         return major_val, minor_val, micro_val, prerelease or "", build or ""
 
     @classmethod
-    def _parse_version_tuple(cls, version: Tuple[Union[int, str], ...]) -> Tuple[int, int, int, str, str]:
+    def _parse_version_tuple(cls, version: tuple[Union[int, str], ...]) -> tuple[int, int, int, str, str]:
         """Validate a version tuple."""
         if not (2 <= len(version) <= 5):
             raise ValueError("Version tuple must have 2 to 5 elements")
@@ -245,7 +245,7 @@ class ROOTVersion(Version):
 
     def __init__(
         self,
-        version: Union[int, str, Tuple[int, ...], Version, VersionInfo]
+        version: Union[int, str, tuple[int, ...], Version, VersionInfo]
     ) -> None:
         """Initialize a ROOTVersion instance."""
         if isinstance(version, numbers.Integral):
@@ -253,7 +253,7 @@ class ROOTVersion(Version):
         super().__init__(version)
 
     @classmethod
-    def _parse_version_int(cls, version: int) -> Tuple[int, int, int, str, str]:
+    def _parse_version_int(cls, version: int) -> tuple[int, int, int, str, str]:
         """Parse an integer version number."""
         if version < 10000:
             raise ValueError(f"{version} is not a valid ROOT version integer")
@@ -265,7 +265,7 @@ class ROOTVersion(Version):
         return major, minor, micro, "", ""
 
     @classmethod
-    def _parse_version_string(cls, version: str) -> Tuple[int, int, int, str, str]:
+    def _parse_version_string(cls, version: str) -> tuple[int, int, int, str, str]:
         """Parse a ROOT version string."""
         if not version:
             raise ValueError("Version string cannot be empty")

@@ -1,15 +1,9 @@
-from typing import Dict, Optional, Union, List, Tuple
+from typing import Optional, Union
 import pandas as pd
-import numpy as np
-from matplotlib.axes import Axes
 
 from quickstats.plots import get_color_cycle, get_cmap
 
-from quickstats.plots import General1DPlot, StatPlotConfig
-from quickstats.plots.core import get_rgba
-from quickstats.plots.template import create_transform, handle_has_label
-from quickstats.utils.common_utils import combine_dict
-from .core import ErrorDisplayFormat
+from quickstats.plots import General1DPlot
 
 class TwoPanel1DPlot(General1DPlot):
 
@@ -27,7 +21,7 @@ class TwoPanel1DPlot(General1DPlot):
         }
     }
 
-    CONFIG: Dict[str, bool] = {
+    CONFIG: dict[str, bool] = {
         'error_format': 'fill',
         'isolate_error_legend': False,
         'inherit_color': True,
@@ -36,14 +30,14 @@ class TwoPanel1DPlot(General1DPlot):
 
     def __init__(
         self,
-        data_map:Union[pd.DataFrame, Dict[str, pd.DataFrame]],
-        label_map:Optional[Dict]=None,
-        styles_map:Optional[Dict]=None,
+        data_map:Union[pd.DataFrame, dict[str, pd.DataFrame]],
+        label_map:Optional[dict]=None,
+        styles_map:Optional[dict]=None,
         color_cycle=None,
         color_cycle_lower=None,
-        styles:Optional[Union[Dict, str]]=None,
-        analysis_label_options:Optional[Dict]=None,
-        config:Optional[Dict]=None
+        styles:Optional[Union[dict, str]]=None,
+        analysis_label_options:Optional[dict]=None,
+        config:Optional[dict]=None
     ):
 
         super().__init__(
@@ -65,8 +59,8 @@ class TwoPanel1DPlot(General1DPlot):
         xattrib:str,
         yattrib_upper:str,
         yattrib_lower:str,
-        targets_upper:Optional[List[str]],
-        targets_lower:Optional[List[str]],
+        targets_upper:Optional[list[str]],
+        targets_lower:Optional[list[str]],
         yerrloattrib_upper:Optional[str]=None,
         yerrhiattrib_upper:Optional[str]=None,
         yerrloattrib_lower:Optional[str]=None,
@@ -87,8 +81,8 @@ class TwoPanel1DPlot(General1DPlot):
         logx:bool=False,
         logy_upper:bool=False,
         logy_lower:bool=False,
-        legend_order_upper: Optional[List[str]] = None,
-        legend_order_lower: Optional[List[str]] = None
+        legend_order_upper: Optional[list[str]] = None,
+        legend_order_lower: Optional[list[str]] = None
     ):
 
         self.reset_metadata()

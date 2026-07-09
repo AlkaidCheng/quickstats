@@ -1,4 +1,3 @@
-from typing import Dict, List
 import copy
 
 from pydantic import ValidationInfo
@@ -6,7 +5,7 @@ from pydantic import ValidationInfo
 from quickstats import check_type
 from quickstats.utils.common_utils import load_json_or_yaml_file
 
-def resolve_field_import(values: List, info: ValidationInfo) -> List:
+def resolve_field_import(values: list, info: ValidationInfo) -> list:
     assert isinstance(values, list), f'{info.field_name} must be a list'
     resolved_values = []
     for value in values:
@@ -16,7 +15,7 @@ def resolve_field_import(values: List, info: ValidationInfo) -> List:
             resolved_values.append(value)
     return resolved_values
 
-def resolve_model_import(data:Dict, keywords:List[str]):
+def resolve_model_import(data:dict, keywords:list[str]):
     resolved_data = {}
     for key, value in data.items():
         value = copy.deepcopy(value)
@@ -29,7 +28,7 @@ def resolve_model_import(data:Dict, keywords:List[str]):
                 resolved_data[key].extend(value)
         else:
             filenames = value
-            if not check_type(filenames, List[str]):
+            if not check_type(filenames, list[str]):
                 raise ValueError(f'Items to import must be specified by a list of filenames, but got: '
                                  f'{filenames}')
             for filename in filenames:

@@ -1,4 +1,4 @@
-from typing import Optional, Dict, List, Union
+from typing import Optional, Union
 import copy
 
 from quickstats import DescriptiveEnum, cached_import
@@ -97,7 +97,7 @@ class AsimovGenerator(AnalysisObject):
 
     def __init__(self, filename:str, poi_name:str=None,
                  data_name:str='combData',
-                 config:Optional[Union[Dict, str]]=None,
+                 config:Optional[Union[dict, str]]=None,
                  verbosity:Optional[Union[int, str]]="INFO", **kwargs):
         config = parse_config(config)
         config['filename']  = filename
@@ -106,13 +106,13 @@ class AsimovGenerator(AnalysisObject):
         config['verbosity'] = verbosity
         if 'preset_param' not in config:
             config['preset_param'] = True
-        self._inherit_init(super(AsimovGenerator, self).__init__, **config)
+        self._inherit_init(super().__init__, **config)
 
     def generate_standard_asimov(
         self,
-        asimov_types:Optional[Union[List[AsimovType], List[int], List[str]]]=None,
-        asimov_names:Optional[Union[List[str], str]]=None,
-        asimov_snapshots:Optional[Union[List[str], str]]=None,
+        asimov_types:Optional[Union[list[AsimovType], list[int], list[str]]]=None,
+        asimov_names:Optional[Union[list[str], str]]=None,
+        asimov_snapshots:Optional[Union[list[str], str]]=None,
         poi_scale:Optional[float]=None,
         do_import:Optional[bool]=True,
         overwrite: bool = True,

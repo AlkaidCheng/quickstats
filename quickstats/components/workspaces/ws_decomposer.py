@@ -2,18 +2,14 @@
 ### This is a reimplementation of workspaceCombiner library in python
 ### original author: Hongtao Yang, Haoshuang Ji
 ###############################################################################
-import os
-import re
-import json
 import fnmatch
-from typing import Optional, Union, List, Dict, Sequence
+from typing import Optional, Union
+from collections.abc import Sequence
 
-import numpy as np
 
 import ROOT
 
-import quickstats
-from quickstats import AbstractObject, semistaticmethod, timer
+from quickstats import semistaticmethod, timer
 from quickstats.maths.numerics import is_integer
 from quickstats.utils.string_utils import split_str
 from quickstats.utils.common_utils import remove_list_duplicates
@@ -24,7 +20,7 @@ from quickstats.interface.root import RooAbsPdf, RooDataSet
 class WSDecomposer(XMLWSBase):
 
     @semistaticmethod
-    def parse_categories(self, expr:Union[List[Union[str, int]], str, int],
+    def parse_categories(self, expr:Union[list[Union[str, int]], str, int],
                          category:"ROOT.RooCategory"):
         ncat = category.size()
         if isinstance(expr, str):
@@ -76,8 +72,8 @@ class WSDecomposer(XMLWSBase):
     def parse_snapshots(
         self,
         ws:"ROOT.RooWorkspace",
-        expr:Optional[Union[List[str], str]]=None
-    ) -> List["ROOT.RooArgSet"]:
+        expr:Optional[Union[list[str], str]]=None
+    ) -> list["ROOT.RooArgSet"]:
         if expr is None:
             if hasattr(ws, 'getSnapshots'):
                 return [snapshot for snapshot in ws.getSnapshots()]
@@ -98,8 +94,8 @@ class WSDecomposer(XMLWSBase):
         self,
         infile:str,
         outfile:str,
-        category_expr:Union[List[Union[str, int]], str, int]="*",
-        snapshots_to_save:Optional[List[str]]=None,
+        category_expr:Union[list[Union[str, int]], str, int]="*",
+        snapshots_to_save:Optional[list[str]]=None,
         rebuild_nuis:bool=False,
         rebuild_pdf:bool=False,
         import_class_code:bool=True

@@ -5,7 +5,7 @@ This module provides a comprehensive set of utilities for handling colors and co
 in matplotlib, including color validation, registration, and visualization tools.
 """
 
-from typing import List, Dict, Optional, Union, Tuple, Any
+from typing import Optional, Union
 import math
 
 import numpy as np
@@ -16,21 +16,20 @@ from matplotlib.colors import (
     get_named_colors_mapping,
     Colormap,
     ListedColormap,
-    LinearSegmentedColormap,
 )
 from cycler import cycler
 
 # Type aliases for better type checking
 ColorType = Union[
     str,  # Named color, hex code, or grayscale
-    Tuple[float, float, float],  # RGB tuple
-    Tuple[float, float, float, float],  # RGBA tuple
+    tuple[float, float, float],  # RGB tuple
+    tuple[float, float, float, float],  # RGBA tuple
 ]
 
 ColormapType = Union[
     str,
     Colormap,
-    List[ColorType],
+    list[ColorType],
 ]
 
 # Custom exceptions for better error handling
@@ -159,7 +158,7 @@ def get_cmap_rgba(
 def get_rgba(
     color: ColorType,
     alpha: float = 1.0
-) -> Tuple[float, float, float, float]:
+) -> tuple[float, float, float, float]:
     """
     Convert a color specification to an RGBA tuple with a specified alpha value.
 
@@ -223,7 +222,7 @@ def validate_color(color: ColorType) -> None:
         raise ColorValidationError(f"Invalid color value: {color}") from e
 
 
-def register_colors(colors: Dict[str, Union[ColorType, Dict[str, ColorType]]]) -> None:
+def register_colors(colors: dict[str, Union[ColorType, dict[str, ColorType]]]) -> None:
     """
     Register colors to Matplotlib's color registry.
 
@@ -282,7 +281,7 @@ def register_colors(colors: Dict[str, Union[ColorType, Dict[str, ColorType]]]) -
 
 
 def register_cmaps(
-    listed_colors: Dict[str, List[ColorType]],
+    listed_colors: dict[str, list[ColorType]],
     force: bool = True,
 ) -> None:
     """
@@ -423,9 +422,9 @@ def get_color_cycle(source: ColormapType) -> cycler:
 
 
 def plot_color_gradients(
-    cmap_list: List[str],
+    cmap_list: list[str],
     size: Optional[int] = None,
-    figsize: Optional[Tuple[float, float]] = None,
+    figsize: Optional[tuple[float, float]] = None,
 ) -> None:
     """
     Plot a series of color gradients for the given list of colormap names.

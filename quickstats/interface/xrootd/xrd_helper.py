@@ -1,5 +1,5 @@
 import os
-from typing import List, Optional, Union
+from typing import Optional, Union
 from XRootD.client import CopyProcess
 
 from quickstats import AbstractObject, semistaticmethod, timer
@@ -10,12 +10,12 @@ class XRDHelper(AbstractObject):
         super().__init__(verbosity=verbosity)
 
     @staticmethod
-    def get_nbytes(paths:List[str]):
+    def get_nbytes(paths:list[str]):
         pass
 
     #https://xrootd.slac.stanford.edu/doc/python/xrootd-python-0.1.0/modules/client/copyprocess.html
     @semistaticmethod
-    def copy_files(self, src:List[str], dst:List[str], force:bool=False, **kwargs):
+    def copy_files(self, src:list[str], dst:list[str], force:bool=False, **kwargs):
         self.stdout.info('Copying remote file(s):\n' + '\n'.join(src))
         self.stdout.info('Destination(s):\n' + '\n'.join(dst))
         with timer() as t:
@@ -48,7 +48,7 @@ class XRDHelper(AbstractObject):
         os.system(cmd)
 
     @semistaticmethod
-    def copy_files_cli(self, src:List[str], dst:List[str], recursive:bool=False,
+    def copy_files_cli(self, src:list[str], dst:list[str], recursive:bool=False,
                        force:bool=False, allow_http:bool=False, pbar:bool=True,
                        retry:Optional[int]=None, silent:bool=False):
         self.stdout.info('Copying remote file(s):\n' + '\n'.join(src))

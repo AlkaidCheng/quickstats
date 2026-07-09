@@ -1,15 +1,11 @@
-from typing import Optional, Union, List, Dict
+from typing import Optional, Union
 import os
 import re
-import time
 import difflib
-from functools import partial
 
-import numpy as np
 
 import quickstats
 from quickstats import semistaticmethod, AbstractObject, GeneralEnum, PathManager
-from quickstats.utils.xml_tools import TXMLTree
 from quickstats.maths.numerics import to_bool
 from quickstats.utils.root_utils import load_macro, get_macro_TClass, get_macro_dir
 from quickstats.utils.common_utils import set_unlimited_stacksize
@@ -58,7 +54,7 @@ class XMLWSBase(AbstractObject):
 
     EPSILON = 1e-6
 
-    def __init__(self, source:Optional[Union[str, Dict]]=None, basedir:Optional[str]=None,
+    def __init__(self, source:Optional[Union[str, dict]]=None, basedir:Optional[str]=None,
                  unlimited_stack:bool=True, verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
         self.source = source
@@ -106,7 +102,7 @@ class XMLWSBase(AbstractObject):
         return os.path.exists(self.get_relpath(filename))
 
     @staticmethod
-    def _get_node_attrib(node:Dict, attrib_name:Union[str, List[str]], required:bool=True,
+    def _get_node_attrib(node:dict, attrib_name:Union[str, list[str]], required:bool=True,
                          default:Optional[str]=None,
                          dtype:Union[XMLAttribType,str]='str'):
         attrib_node = node['attrib']
@@ -204,7 +200,7 @@ class XMLWSBase(AbstractObject):
         return result
 
     @semistaticmethod
-    def get_name_mapping_str_arrays(self, rename_map:Dict):
+    def get_name_mapping_str_arrays(self, rename_map:dict):
         results = []
         if not rename_map:
             return results
@@ -221,7 +217,7 @@ class XMLWSBase(AbstractObject):
             return None
         return obs
 
-    def import_expressions(self, ws:ROOT.RooWorkspace, object_expr_list:List[str],
+    def import_expressions(self, ws:ROOT.RooWorkspace, object_expr_list:list[str],
                            check_defined:bool=False):
         object_names = []
         for object_expr in object_expr_list:
@@ -244,8 +240,8 @@ class XMLWSBase(AbstractObject):
             self.stdout.info(f"Imported class code for \"{cls.GetName()}\".")
         #ws.importClassCode()
 
-    def _generate_asimov(self, ws:ROOT.RooWorkspace, asimov_definitions:List, data_name:str,
-                         range_name:Optional[str]=None, minimizer_config:Optional[Dict]=None,
+    def _generate_asimov(self, ws:ROOT.RooWorkspace, asimov_definitions:list, data_name:str,
+                         range_name:Optional[str]=None, minimizer_config:Optional[dict]=None,
                          title_indent_str:str="\t"):
         from quickstats.components.workspaces import AsimovHandler
         n_asimov = len(asimov_definitions)

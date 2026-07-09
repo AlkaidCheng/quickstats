@@ -1,9 +1,9 @@
-from typing import Dict, List, Optional, Union, Tuple, Any
+from typing import Optional, Union, Any
 import os
 import copy
 import json
 
-from quickstats import ConfigurableObject, ConfigComponent, ConfigUnit
+from quickstats import ConfigurableObject, ConfigUnit
 from quickstats.utils.common_utils import remove_duplicates
 
 from .analysis_path_manager import AnalysisPathManager
@@ -16,15 +16,15 @@ class AnalysisBase(ConfigurableObject):
     config : ConfigUnit(AnalysisConfig)
 
     @property
-    def names(self) -> Dict[str, str]:
+    def names(self) -> dict[str, str]:
         try:
             names = self.config["names"]
         except Exception:
             names = {}
         return names
 
-    def __init__(self, analysis_config:Optional[Union[Dict, str]]=None,
-                 plot_config:Optional[Union[Dict, str]]=None,
+    def __init__(self, analysis_config:Optional[Union[dict, str]]=None,
+                 plot_config:Optional[Union[dict, str]]=None,
                  ntuple_dir:Optional[str]=None,
                  array_dir:Optional[str]=None,
                  outdir:Optional[str]=None,
@@ -61,7 +61,7 @@ class AnalysisBase(ConfigurableObject):
     def get_study_name(self) -> str:
         return self.path_manager.study_name
 
-    def load_analysis_config(self, config_source:Optional[Union[Dict, str]]=None) -> None:
+    def load_analysis_config(self, config_source:Optional[Union[dict, str]]=None) -> None:
         if isinstance(config_source, str):
             if not os.path.exists(config_source):
                 raise FileNotFoundError(f'Config file "{config_source}" does not exist')
@@ -94,7 +94,7 @@ class AnalysisBase(ConfigurableObject):
         except Exception:
             self.treename = None
 
-    def load_plot_config(self, config_source:Optional[Union[Dict, str]]=None) -> None:
+    def load_plot_config(self, config_source:Optional[Union[dict, str]]=None) -> None:
         if isinstance(config_source, str):
             if not os.path.exists(config_source):
                 raise FileNotFoundError(f'Config file "{config_source}" does not exist')
@@ -105,20 +105,20 @@ class AnalysisBase(ConfigurableObject):
             self.plot_config = {}
             return None
         elif isinstance(config_source, str):
-            with open(config_source, "r") as file:
+            with open(config_source) as file:
                 self.plot_config = json.load(file)
         elif isinstance(config_source, dict):
             self.plot_config = copy.deepcopy(config_source)
         else:
             raise RuntimeError("Invalid plot config format")
 
-    def resolve_channels(self, channels:List[str]) -> List[str]:
+    def resolve_channels(self, channels:list[str]) -> list[str]:
         for channel in channels:
             if channel not in self.all_channels:
                 raise ValueError(f"Unknown channel: {channel}")
         return channels
 
-    def resolve_samples(self, samples:Optional[List[str]]=None) -> List[str]:
+    def resolve_samples(self, samples:Optional[list[str]]=None) -> list[str]:
         if samples is None:
             return self.all_samples
         resolved_samples = []
@@ -132,7 +132,7 @@ class AnalysisBase(ConfigurableObject):
         resolved_samples = remove_duplicates(resolved_samples)
         return resolved_samples
 
-    def resolve_variables(self, variables:Optional[List[str]]=None) -> List[str]:
+    def resolve_variables(self, variables:Optional[list[str]]=None) -> list[str]:
         if variables is None:
             return self.all_variables
         resolved_variables = []
@@ -146,7 +146,7 @@ class AnalysisBase(ConfigurableObject):
         resolved_variables = remove_duplicates(resolved_variables)
         return resolved_variables
 
-    def resolve_class_labels(self, class_labels:Dict[Any, str]) -> Dict[str, Any]:
+    def resolve_class_labels(self, class_labels:dict[Any, str]) -> dict[str, Any]:
         resolved_class_labels = {}
         for label, samples in class_labels.items():
             resolved_samples = self.resolve_samples(samples)

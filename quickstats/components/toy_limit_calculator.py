@@ -1,16 +1,15 @@
-from typing import Optional, Union, List, Dict
+from typing import Optional, Union
 import os
 import time
 import math
 import json
 from itertools import repeat
 
-from quickstats import semistaticmethod, AbstractObject, cached_import
+from quickstats import AbstractObject, cached_import
 from quickstats.components import ExtendedModel
 from quickstats.maths.numerics import str_encode_value
 from quickstats.utils.common_utils import execute_multi_tasks
-from quickstats.utils.root_utils import load_macro
-from quickstats.utils.roostats_utils import process_hypotest_results, merge_toy_results
+from quickstats.utils.roostats_utils import merge_toy_results
 
 class ToyLimitCalculator(AbstractObject):
 
@@ -30,9 +29,9 @@ class ToyLimitCalculator(AbstractObject):
                  eps:float=0.05, tolerance:float=1., print_level:int=-1,
                  offset:bool=False, do_coarse_scan:bool=False,
                  fix_param:str='', profile_param:str='',
-                 snapshot_name:Optional[Union[List[str], str]]=None,
+                 snapshot_name:Optional[Union[list[str], str]]=None,
                  verbosity:Optional[Union[int, str]]=None,
-                 hypotest_options:Optional[Dict]=None,
+                 hypotest_options:Optional[dict]=None,
                  mode:str='toy'):
         super().__init__(verbosity=verbosity)
         ROOT = cached_import("ROOT")
@@ -60,9 +59,7 @@ class ToyLimitCalculator(AbstractObject):
         if poi_max is not None:
             poi_range[1] = poi_max
         self.poi.setRange(poi_range[0], poi_range[1])
-        self.stdout.info("Using POI \"{}\" with range [{}, {}]".format(self.poi.GetName(),
-                                                                       poi_range[0],
-                                                                       poi_range[1]))
+        self.stdout.info(f"Using POI \"{self.poi.GetName()}\" with range [{poi_range[0]}, {poi_range[1]}]")
         poi_toy = ROOT.RooArgSet(self.poi)
         # null hypothesis
         self.model_SB = self.model_base.model_config
@@ -290,12 +287,10 @@ class ToyLimitCalculator(AbstractObject):
         inverter.RunFixedScan(steps, start, end, use_log)
         result = inverter.GetInterval()
         result.SetInterpolationOption(ROOT.RooStats.HypoTestInverterResult.kLinear)
-        result.SetName("scan_{}_{}_{}".format(str_encode_value(scan_min, 10),
-                                              str_encode_value(scan_max, 10),
-                                              steps))
+        result.SetName(f"scan_{str_encode_value(scan_min, 10)}_{str_encode_value(scan_max, 10)}_{steps}")
         time_end = time.time()
 
-        self.stdout.info("Scan finished. Total time taken: {}s".format(time_end-time_start))
+        self.stdout.info(f"Scan finished. Total time taken: {time_end-time_start}s")
 
         self.display_limits(result)
 
@@ -394,7 +389,7 @@ def evaluate_toy_limits(filename:str, data_name:str,
                         eps:float=0.05, tolerance:float=1., offset:bool=True,
                         print_level:int=-1, do_coarse_scan:bool=False,
                         fix_param:str='', profile_param:str='',
-                        snapshot_name:Optional[Union[List[str], str]]=None,
+                        snapshot_name:Optional[Union[list[str], str]]=None,
                         verbosity:Optional[Union[int, str]]=None):
     toy_limit_calculator = ToyLimitCalculator(filename=filename,
                                               data_name=data_name,
@@ -434,7 +429,7 @@ def evaluate_batched_toy_limits(filename:str, data_name:str,
                                 offset:bool=True, print_level:int=-1,
                                 do_coarse_scan:bool=False, parallel:int=-1,
                                 fix_param:str='', profile_param:str='',
-                                snapshot_name:Optional[Union[List[str], str]]=None,
+                                snapshot_name:Optional[Union[list[str], str]]=None,
                                 verbosity:Optional[Union[int, str]]=None):
     if n_toys % batchsize == 0:
         toy_batches = [batchsize] * (n_toys // batchsize)

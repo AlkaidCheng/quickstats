@@ -1,11 +1,10 @@
-from typing import Optional, Union, Dict, List
+from typing import Optional, Union
 
 import numpy as np
 import pandas as pd
-from matplotlib import lines, patches
+from matplotlib import lines
 
 from quickstats.plots import AbstractPlot
-from quickstats.utils.common_utils import combine_dict
 
 class BidirectionalBarChart(AbstractPlot):
 
@@ -102,11 +101,11 @@ class BidirectionalBarChart(AbstractPlot):
         'xticklabel_rotation': 90
     }
 
-    def __init__(self, collective_data:Union[Dict, "pandas.DataFrame"],
-                 color_cycle:Optional[Dict]=None,
-                 styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Union[Dict, str]]=None,
-                 config:Optional[Dict]=None):
+    def __init__(self, collective_data:Union[dict, "pandas.DataFrame"],
+                 color_cycle:Optional[dict]=None,
+                 styles:Optional[Union[dict, str]]=None,
+                 analysis_label_options:Optional[Union[dict, str]]=None,
+                 config:Optional[dict]=None):
         super().__init__(color_cycle=color_cycle,
                          styles=styles,
                          label_map=label_map,
@@ -122,12 +121,12 @@ class BidirectionalBarChart(AbstractPlot):
                          x:np.ndarray,
                          yup:np.ndarray,
                          ydown:np.ndarray,
-                         yup_styles:Dict,
-                         ydown_styles:Dict,
+                         yup_styles:dict,
+                         ydown_styles:dict,
                          yuperr:Optional[np.ndarray]=None,
                          ydownerr:Optional[np.ndarray]=None,
-                         yuperr_styles:Optional[Dict]=None,
-                         ydownerr_styles:Optional[Dict]=None):
+                         yuperr_styles:Optional[dict]=None,
+                         ydownerr_styles:Optional[dict]=None):
         handle_up = ax.bar(x, yup, width=width, **yup_styles)
         handle_down = ax.bar(x, ydown, width=width, **ydown_styles)
         if (yuperr is not None) and (ydownerr is not None):
@@ -145,7 +144,7 @@ class BidirectionalBarChart(AbstractPlot):
                           yupattrib:str, ydownattrib:str,
                           yuperrattrib:Optional[str]=None,
                           ydownerrattrib:Optional[str]=None,
-                          targets:Optional[List[str]]=None,
+                          targets:Optional[list[str]]=None,
                           merge_option:str="intersection"):
         selected_data = []
         yattributes = [yupattrib, ydownattrib]
@@ -201,7 +200,7 @@ class BidirectionalBarChart(AbstractPlot):
              ylabel: Optional[str] = None,
              ymax=None, ymin=None,
              xticklabel_rotation:float=90,
-             targets:Optional[List[str]]=None,
+             targets:Optional[list[str]]=None,
              merge_option:str="intersection"):
         selected_data = self.get_selected_data(xattrib, yupattrib, ydownattrib,
                                                yuperrattrib=yuperrattrib,

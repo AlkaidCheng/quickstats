@@ -1,4 +1,4 @@
-from typing import Optional, Union, List, Dict
+from typing import Optional
 
 from quickstats import semistaticmethod, AbstractObject, cached_import, root_version
 from quickstats.utils.common_utils import combine_dict
@@ -28,8 +28,8 @@ class ROOTObject(AbstractObject):
         "RooFit": False
     }
 
-    def __init__(self, root_config:Optional[Dict]=None,
-                 roofit_config:Optional[Dict]=None,
+    def __init__(self, root_config:Optional[dict]=None,
+                 roofit_config:Optional[dict]=None,
                  verbosity:str="INFO"):
         super().__init__(verbosity=verbosity)
         self._root_config   = combine_dict(self._DEFAULT_ROOT_CONFIG_, root_config)
@@ -39,8 +39,8 @@ class ROOTObject(AbstractObject):
 
     def remove_message_topic_from_stream(
         self,
-        streams: Optional[List["ROOT.RooMsgService.Stream"]] = None,
-        topic_names: Optional[List[str]] = None
+        streams: Optional[list["ROOT.RooMsgService.Stream"]] = None,
+        topic_names: Optional[list[str]] = None
     ) -> None:
         ROOT = cached_import("ROOT")
         if streams is None:

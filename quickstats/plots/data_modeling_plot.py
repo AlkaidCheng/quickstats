@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Union, Any, TypeVar, Tuple
+from typing import Optional, Union, Any
 
-import pandas as pd
 from matplotlib.axes import Axes
 
 from quickstats.core import mappings as mp
 from .core import PlotFormat, ErrorDisplayFormat
 from .histogram_plot import HistogramPlot
-from .colors import ColorType, ColormapType
+from .colors import ColormapType
 
 class DataModelingPlot(HistogramPlot):
 
@@ -71,15 +70,15 @@ class DataModelingPlot(HistogramPlot):
 
     def __init__(
         self,
-        data_map: Union[T, Dict[str, T]],
+        data_map: Union[T, dict[str, T]],
         analytic_model: bool = False,
         color_cycle: Optional[ColormapType] = None,
-        label_map: Optional[Dict[str, str]] = None,
-        styles: Optional[Dict[str, Any]] = None,
-        styles_map: Optional[Dict[str, Union[Dict[str, Any], str]]] = None,
-        analysis_label_options: Optional[Union[str, Dict[str, Any]]] = None,
-        config: Optional[Dict[str, Any]] = None,
-        config_map: Optional[Dict[str, Dict[str, Any]]] = None,
+        label_map: Optional[dict[str, str]] = None,
+        styles: Optional[dict[str, Any]] = None,
+        styles_map: Optional[dict[str, Union[dict[str, Any], str]]] = None,
+        analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
+        config: Optional[dict[str, Any]] = None,
+        config_map: Optional[dict[str, dict[str, Any]]] = None,
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = 'INFO'
     ) -> None:
@@ -99,8 +98,8 @@ class DataModelingPlot(HistogramPlot):
 
     def resolve_plot_options(
         self,
-        targets: List[Optional[str]]
-    ) -> Dict[str, Any]:
+        targets: list[Optional[str]]
+    ) -> dict[str, Any]:
         data_targets = list(targets['DATA']) if targets['DATA'] else []
         model_targets = list(targets['MODEL']) if targets['MODEL'] else []
         if not data_targets and not model_targets:
@@ -165,9 +164,9 @@ class DataModelingPlot(HistogramPlot):
 
     def resolve_comparison_options(
         self,
-        comparison_options: Optional[Dict[str, Any]] = None,
-        plot_options: Optional[Dict[str, Dict[str, Any]]] = None
-    ) -> Optional[Dict[str, Any]]:
+        comparison_options: Optional[dict[str, Any]] = None,
+        plot_options: Optional[dict[str, dict[str, Any]]] = None
+    ) -> Optional[dict[str, Any]]:
         if comparison_options is None:
             return None
         comparison_options = mp.concat((comparison_options,), copy=True)
@@ -180,8 +179,8 @@ class DataModelingPlot(HistogramPlot):
 
     def draw(
         self,
-        data_targets: Optional[Union[str, List[str]]],
-        model_targets: Optional[Union[str, List[str]]],
+        data_targets: Optional[Union[str, list[str]]],
+        model_targets: Optional[Union[str, list[str]]],
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = None,
         unit: Optional[str] = None,
@@ -196,10 +195,10 @@ class DataModelingPlot(HistogramPlot):
         logx: bool = False,
         logy: bool = False,
         mask_condition: Optional[Union[Sequence[float], Callable]] = None,
-        comparison_options: Optional[Dict[str, Any]] = None,
-        legend_order: Optional[List[str]] = None,
-        primary_target: Optional[List[str]] = None,
-    ) -> Union[Axes, Tuple[Axes, Axes]]:
+        comparison_options: Optional[dict[str, Any]] = None,
+        legend_order: Optional[list[str]] = None,
+        primary_target: Optional[list[str]] = None,
+    ) -> Union[Axes, tuple[Axes, Axes]]:
         if isinstance(data_targets, str):
             data_targets = [data_targets]
         if isinstance(model_targets, str):

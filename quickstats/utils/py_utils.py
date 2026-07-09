@@ -1,9 +1,8 @@
 import gc
 import sys
 import inspect
-from typing import List
 
-def get_argnames(obj, required_only: bool = False) -> List[str]:
+def get_argnames(obj, required_only: bool = False) -> list[str]:
     """
     Retrieves the argument names of a given callable object.
 

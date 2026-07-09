@@ -1,15 +1,11 @@
-from typing import Optional, List, Dict, Union
-import os
-import glob
-import json
-import fnmatch
+from typing import Optional, Union
 
 from quickstats import AbstractObject, cached_import
 from quickstats.interface.root import TChain
 from quickstats.utils.common_utils import str_list_filter
 
 class RooInspector(AbstractObject):
-    def __init__(self, source:Union[str, List[str]],
+    def __init__(self, source:Union[str, list[str]],
                  treename: Optional[str]=None,
                  filter_expr:Optional[str]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
@@ -18,7 +14,7 @@ class RooInspector(AbstractObject):
                         treename=treename,
                         filter_expr=filter_expr)
 
-    def initialize(self, source: Union[str, List[str]],
+    def initialize(self, source: Union[str, list[str]],
                    treename: Optional[str]=None,
                    filter_expr:Optional[str]=None):
         ROOT = cached_import("ROOT")
@@ -27,11 +23,11 @@ class RooInspector(AbstractObject):
         if filter_expr is not None:
             self.rdf = self.rdf.Filter(filter_expr)
 
-    def get_column_names(self)->List[str]:
+    def get_column_names(self)->list[str]:
         column_names = sorted([str(i) for i in self.rdf.GetColumnNames()])
         return column_names
 
-    def get_column_types(self, column_names:List[str])->Dict[str,str]:
+    def get_column_types(self, column_names:list[str])->dict[str,str]:
         all_column_names = self.get_column_names()
         invalid_column_names = set(column_names) - set(all_column_names)
         if len(invalid_column_names) > 0:
@@ -48,7 +44,7 @@ class RooInspector(AbstractObject):
         return self.rdf.Count().GetValue()
 
     def print_summary(self, suppress_print:bool=False,
-                      include_patterns:Optional[List]=None, exclude_patterns:Optional[List]=None,
+                      include_patterns:Optional[list]=None, exclude_patterns:Optional[list]=None,
                       save_as:Optional[str]=None):
         column_names = self.get_column_names()
         if include_patterns is not None:

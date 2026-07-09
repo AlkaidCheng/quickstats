@@ -1,8 +1,7 @@
-from typing import Optional, Dict, List, Union
+from typing import Optional, Union
 import math
 import time
 
-import numpy as np
 
 from quickstats import DescriptiveEnum, cached_import
 from quickstats.maths.numerics import pretty_value
@@ -21,9 +20,9 @@ class FitMode(DescriptiveEnum):
 class Likelihood(AnalysisObject):
 
     def __init__(self, filename:str,
-                 poi_name:Optional[Union[str, List[str]]]=None,
+                 poi_name:Optional[Union[str, list[str]]]=None,
                  data_name:str='combData',
-                 config:Optional[Dict]=None,
+                 config:Optional[dict]=None,
                  verbosity:Optional[Union[int, str]]="INFO",
                  **kwargs):
         config = parse_config(config)
@@ -38,7 +37,7 @@ class Likelihood(AnalysisObject):
         self.roofit_result = None
 
     @staticmethod
-    def get_combined_fit_result(uncond_fit_result:Dict, cond_fit_result:Dict):
+    def get_combined_fit_result(uncond_fit_result:dict, cond_fit_result:dict):
         ROOT = cached_import("ROOT")
         combined_fit_result = {}
         nll_uncond = uncond_fit_result['nll']
@@ -76,7 +75,7 @@ class Likelihood(AnalysisObject):
 
     def nll_fit(
         self,
-        poi_val:Optional[Union[Dict[str, float], float]]=None,
+        poi_val:Optional[Union[dict[str, float], float]]=None,
         mode:Union[int, str, FitMode]="uncond",
         snapshot_name:Optional[str]=AnalysisObject.kCurrentSnapshotName,
         do_minos:bool=False
@@ -246,7 +245,7 @@ class Likelihood(AnalysisObject):
 
         if mode != FitMode.NOMINAL:
             self.stdout.info("time = ".rjust(15) + \
-                             "(uncond_fit) {:.3f}, (cond_fit) {:.3f}".format(fit_time_uncond, fit_time_cond), bare=True)
+                             f"(uncond_fit) {fit_time_uncond:.3f}, (cond_fit) {fit_time_cond:.3f}", bare=True)
             fit_result['total_time'] = fit_time_uncond + fit_time_cond
         else:
             self.stdout.info("prefit NLL = ".rjust(18) + f"{prefit_nll:.5f}", bare=True)
@@ -265,7 +264,7 @@ class Likelihood(AnalysisObject):
 
         return fit_result
 
-    def evaluate_nll(self, poi_val:Optional[Union[Dict[str, float], float]]=None,
+    def evaluate_nll(self, poi_val:Optional[Union[dict[str, float], float]]=None,
                      mode:Union[int, str, FitMode]="uncond",
                      snapshot_name:Optional[str]=AnalysisObject.kCurrentSnapshotName):
         """

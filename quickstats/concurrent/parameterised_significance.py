@@ -1,13 +1,12 @@
 import os
 import sys
 import json
-from typing import Optional, Union, Dict, List, Any
+from typing import Optional, Union
 
 from quickstats import semistaticmethod, cached_import
 from quickstats.parsers import ParamParser
 from quickstats.concurrent import ParameterisedRunner
-from quickstats.utils.common_utils import batch_makedirs, list_of_dict_to_dict_of_list, save_json, combine_dict
-from quickstats.maths.numerics import pretty_value
+from quickstats.utils.common_utils import list_of_dict_to_dict_of_list, save_json, combine_dict
 from quickstats.components import AnalysisBase, AsimovType, AsimovGenerator
 
 class ParameterisedSignificance(ParameterisedRunner):
@@ -22,7 +21,7 @@ class ParameterisedSignificance(ParameterisedRunner):
                  snapshot_name:Optional[str]=None,
                  mu_exp:float=0.,
                  asimov_type:Optional[int]=None,
-                 config:Optional[Dict]=None,
+                 config:Optional[dict]=None,
                  outdir:str="output", cachedir:str="cache",
                  outname:str="{param_names}.json", cache:bool=True,
                  save_log:bool=True, parallel:int=-1,
@@ -57,7 +56,7 @@ class ParameterisedSignificance(ParameterisedRunner):
         super()._prerun_batch()
 
     @semistaticmethod
-    def _prerun_instance(self, filename:str, parameters:Optional[Union[float, Dict[str, float]]]=None, **kwargs):
+    def _prerun_instance(self, filename:str, parameters:Optional[Union[float, dict[str, float]]]=None, **kwargs):
         param_str = "("+ParamParser.val_encode_parameters(parameters)+")"
         self.stdout.info(f"Evaluating significance {param_str} for the workspace {filename}")
 
@@ -65,7 +64,7 @@ class ParameterisedSignificance(ParameterisedRunner):
     def _run_instance(self, filename:str,
                       poi_name:Optional[str]=None,
                       data_name:str="combData",
-                      config:Optional[Dict]=None,
+                      config:Optional[dict]=None,
                       mu_exp:float=0.,
                       asimov_type:Optional[int]=None,
                       snapshot_name:Optional[str]=None,
@@ -139,7 +138,7 @@ class ParameterisedSignificance(ParameterisedRunner):
             raise RuntimeError("no parameter point to scan for")
         return kwarg_set, auxiliary_args
 
-    def postprocess(self, raw_result, auxiliary_args:Dict):
+    def postprocess(self, raw_result, auxiliary_args:dict):
         parameters = auxiliary_args['parameters']
         data = list_of_dict_to_dict_of_list(parameters)
         param_names = list(data.keys())

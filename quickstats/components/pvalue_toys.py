@@ -1,4 +1,4 @@
-from typing import Optional, Union, Dict
+from typing import Optional, Union
 import os
 import math
 import json
@@ -11,12 +11,12 @@ from quickstats import cached_import
 from quickstats.components import Likelihood
 from quickstats.utils.common_utils import parse_config, execute_multi_tasks, NpEncoder
 
-class PValueToys():
+class PValueToys:
 
     def __init__(self, filename:str, poi_name:Optional[str]=None,
                  poi_val:Optional[float]=0, binned:bool=True,
                  verbosity:Union[int, str]="ERROR",
-                 fit_options:Optional[Union[Dict, str]]=None):
+                 fit_options:Optional[Union[dict, str]]=None):
         self.filename = filename
         self.poi_name = poi_name
         self.poi_val = poi_val
@@ -104,7 +104,7 @@ class PValueToys():
                 for i, path in enumerate(batch_save_as):
                     if os.path.exists(path):
                         try:
-                            result = json.load(open(path, 'r'))
+                            result = json.load(open(path))
                             print(f'INFO: Cached batch toy results from "{path}"')
                             results += result
                             cached_indices.append(i)

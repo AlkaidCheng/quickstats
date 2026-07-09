@@ -1,4 +1,4 @@
-from typing import Optional, Union, List, Dict, Tuple
+from typing import Optional, Union
 import os
 import copy
 
@@ -6,7 +6,7 @@ from quickstats.utils.string_utils import partial_formatter, get_field_names
 
 __all__ = ['DynamicFilePath', 'PathManager']
 
-PathType = Union[str, 'DynamicFilePath', Tuple[Optional[str], str]]
+PathType = Union[str, 'DynamicFilePath', tuple[Optional[str], str]]
 
 class DynamicFilePath:
     """
@@ -118,14 +118,14 @@ class PathManager:
         Managed files, mapping a key to a path definition.
     """
 
-    DEFAULT_DIRECTORIES: Dict[str, DynamicFilePath] = {}
-    DEFAULT_FILES: Dict[str, DynamicFilePath] = {}
+    DEFAULT_DIRECTORIES: dict[str, DynamicFilePath] = {}
+    DEFAULT_FILES: dict[str, DynamicFilePath] = {}
 
     def __init__(
         self,
         base_path: Optional[str] = None,
-        directories: Optional[Dict[str, PathType]] = None,
-        files: Optional[Dict[str, PathType]] = None
+        directories: Optional[dict[str, PathType]] = None,
+        files: Optional[dict[str, PathType]] = None
     ) -> None:
         self.base_path = base_path
 
@@ -140,35 +140,35 @@ class PathManager:
             self.update_files(files)
 
     @property
-    def directories(self) -> Dict[str, DynamicFilePath]:
+    def directories(self) -> dict[str, DynamicFilePath]:
         """
         Accessor for the dictionary of managed directories.
         """
         return self._directories
 
     @directories.setter
-    def directories(self, values: Optional[Dict[str, PathType]]) -> None:
+    def directories(self, values: Optional[dict[str, PathType]]) -> None:
         """
         Setter for the dictionary of managed directories.
         """
         self._directories = self._parse_paths(values)
 
     @property
-    def files(self) -> Dict[str, DynamicFilePath]:
+    def files(self) -> dict[str, DynamicFilePath]:
         """
         Accessor for the dictionary of managed files.
         """
         return self._files
 
     @files.setter
-    def files(self, values: Optional[Dict[str, PathType]]) -> None:
+    def files(self, values: Optional[dict[str, PathType]]) -> None:
         """
         Setter for the dictionary of managed files.
         """
         self._files = self._parse_paths(values)
 
     @staticmethod
-    def _parse_paths(paths: Optional[Dict[str, PathType]]) -> Dict[str, DynamicFilePath]:
+    def _parse_paths(paths: Optional[dict[str, PathType]]) -> dict[str, DynamicFilePath]:
         """
         Parse a dictionary of paths into DynamicFilePath objects.
 
@@ -192,7 +192,7 @@ class PathManager:
         if not isinstance(paths, dict):
             raise TypeError("Paths must be specified in dict format")
 
-        parsed_paths: Dict[str, DynamicFilePath] = {}
+        parsed_paths: dict[str, DynamicFilePath] = {}
         for key, value in paths.items():
             if not isinstance(key, str):
                 raise TypeError("Path name must be a string")
@@ -231,7 +231,7 @@ class PathManager:
             return path
         raise TypeError("Path must be a tuple, string, or DynamicFilePath")
 
-    def update_directories(self, directories: Optional[Dict[str, PathType]] = None) -> None:
+    def update_directories(self, directories: Optional[dict[str, PathType]] = None) -> None:
         """
         Update the managed directories.
 
@@ -243,7 +243,7 @@ class PathManager:
         new_directories = self._parse_paths(directories)
         self._directories.update(new_directories)
 
-    def update_files(self, files: Optional[Dict[str, PathType]] = None) -> None:
+    def update_files(self, files: Optional[dict[str, PathType]] = None) -> None:
         """
         Update the managed files.
 
@@ -503,7 +503,7 @@ class PathManager:
         return resolved_file
 
     @staticmethod
-    def check_files(files: List[str], file_only: bool = True, check_exist: bool = True) -> None:
+    def check_files(files: list[str], file_only: bool = True, check_exist: bool = True) -> None:
         """
         Check if files exist and optionally that they are files (not directories).
 
@@ -535,11 +535,11 @@ class PathManager:
 
     def get_directories(
         self,
-        dirnames: Optional[List[str]] = None,
+        dirnames: Optional[list[str]] = None,
         partial_format: bool = False,
         check_exist: bool = False,
         **parameters
-    ) -> Dict[str, str]:
+    ) -> dict[str, str]:
         """
         Get resolved paths for multiple directories.
 
@@ -574,11 +574,11 @@ class PathManager:
 
     def get_files(
         self,
-        filenames: Optional[List[str]] = None,
+        filenames: Optional[list[str]] = None,
         partial_format: bool = False,
         check_exist: bool = False,
         **parameters
-    ) -> Dict[str, str]:
+    ) -> dict[str, str]:
         """
         Get resolved paths for multiple files.
 
@@ -705,8 +705,8 @@ class PathManager:
 
     def makedirs(
         self,
-        include_names: Optional[List[str]] = None,
-        exclude_names: Optional[List[str]] = None,
+        include_names: Optional[list[str]] = None,
+        exclude_names: Optional[list[str]] = None,
         **parameters
     ) -> None:
         """
@@ -732,7 +732,7 @@ class PathManager:
         from quickstats.utils.common_utils import batch_makedirs
         batch_makedirs(resolved_dirnames)
 
-    def makedir_for_files(self, filenames: Union[str, List[str]], **parameters) -> None:
+    def makedir_for_files(self, filenames: Union[str, list[str]], **parameters) -> None:
         """
         Create directories for the specified file names.
 

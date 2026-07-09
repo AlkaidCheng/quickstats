@@ -1,22 +1,20 @@
 from __future__ import annotations
 
-from typing import Dict, Optional, Union, List, Any
-from collections import defaultdict
+from typing import Optional, Union, Any
 
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 
-from quickstats.core import mappings as mp
 from quickstats.maths.histograms import bin_center_to_bin_width
 from .core import ErrorDisplayFormat
 from .colors import ColormapType
 from .multi_data_plot import MultiDataPlot
 from .stat_plot_config import StatPlotConfig
 
-PlotStyles = Dict[str, Any]
-StatConfigs = List[StatPlotConfig]
-TargetType = Optional[Union[str, List[Optional[str]]]]
+PlotStyles = dict[str, Any]
+StatConfigs = list[StatPlotConfig]
+TargetType = Optional[Union[str, list[Optional[str]]]]
 
 class General1DPlot(MultiDataPlot):
     """
@@ -37,7 +35,7 @@ class General1DPlot(MultiDataPlot):
         }
     }
 
-    CONFIG: Dict[str, bool] = {
+    CONFIG: dict[str, bool] = {
         'error_format': 'fill',
         'isolate_error_legend': False,
         'inherit_color': True,
@@ -46,14 +44,14 @@ class General1DPlot(MultiDataPlot):
 
     def __init__(
         self,
-        data_map: Union[pd.DataFrame, Dict[str, pd.DataFrame]],
+        data_map: Union[pd.DataFrame, dict[str, pd.DataFrame]],
         color_cycle: Optional[ColormapType] = None,
-        label_map: Optional[Dict[str, str]] = None,
+        label_map: Optional[dict[str, str]] = None,
         styles: Optional[Union[PlotStyles, str]] = None,
-        styles_map: Optional[Dict[str, Union[PlotStyles, str]]] = None,
-        analysis_label_options: Optional[Union[str, Dict[str, Any]]] = None,
-        config: Optional[Dict[str, Any]] = None,
-        config_map: Optional[Dict[str, Dict[str, Any]]] = None,
+        styles_map: Optional[dict[str, Union[PlotStyles, str]]] = None,
+        analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
+        config: Optional[dict[str, Any]] = None,
+        config_map: Optional[dict[str, dict[str, Any]]] = None,
         **kwargs
     ) -> None:
         """
@@ -76,7 +74,7 @@ class General1DPlot(MultiDataPlot):
         config : Optional[Dict[str, Any]], default None
             Plot configuration parameters
         """
-        self.stat_configs: Dict[Optional[str], StatConfigs] = {}
+        self.stat_configs: dict[Optional[str], StatConfigs] = {}
         super().__init__(
             data_map=data_map,
             color_cycle=color_cycle,
@@ -176,7 +174,7 @@ class General1DPlot(MultiDataPlot):
             xerrhiattrib=xerrhiattrib
         )
 
-        handles: Dict[str, Any] = {}
+        handles: dict[str, Any] = {}
         styles = self.get_target_styles('plot', target)
         styles['label'] = self.label_map.get(target) or target
         styles.setdefault('color', self.color_map.get(target) or None)
@@ -270,7 +268,7 @@ class General1DPlot(MultiDataPlot):
         yerrhiattrib: Optional[str] = None,
         xerrloattrib: Optional[str] = None,
         xerrhiattrib: Optional[str] = None,
-        targets: Optional[List[str]] = None,
+        targets: Optional[list[str]] = None,
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = None,
         title: Optional[str] = None,
@@ -283,7 +281,7 @@ class General1DPlot(MultiDataPlot):
         logy: bool = False,
         draw_stats: bool = True,
         offset_error: bool = False,
-        legend_order: Optional[List[str]] = None,
+        legend_order: Optional[list[str]] = None,
     ) -> Axes:
         """
         Draw complete plot with all datasets.

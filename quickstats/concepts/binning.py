@@ -8,8 +8,8 @@ supporting both uniform and non-uniform bins with comprehensive validation and e
 from __future__ import annotations
 
 from typing import (
-    Optional, Union, Tuple, ClassVar,
-    overload, cast
+    Optional, Union, ClassVar,
+    cast
 )
 from dataclasses import dataclass
 from copy import deepcopy
@@ -263,7 +263,7 @@ class Binning:
         return len(self.bin_edges) - 1
 
     @property
-    def bin_range(self) -> Tuple[Any, Any]:
+    def bin_range(self) -> tuple[Any, Any]:
         """
         Get bin range.
 

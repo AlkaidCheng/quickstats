@@ -1,15 +1,13 @@
-from typing import Optional, Union, Dict, List, Tuple, Callable
+from typing import Optional, Union
 import numbers
 
-from cycler import cycler
 import numpy as np
 
 from quickstats.utils.common_utils import combine_dict
 
 from .core import ErrorDisplayFormat
-from .color_schemes import QUICKSTATS_PALETTES
 from .abstract_plot import AbstractPlot
-from .template import suggest_markersize, centralize_axis, create_transform
+from .template import suggest_markersize, centralize_axis
 
 class PdfDistributionPlot(AbstractPlot):
 
@@ -45,14 +43,14 @@ class PdfDistributionPlot(AbstractPlot):
         }
     }
 
-    def __init__(self, collective_data:Dict,
-                 plot_options:Optional[Dict]=None,
-                 label_map:Optional[Dict]=None,
-                 color_cycle:Optional[Dict]=None,
-                 styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Union[Dict, str]]=None,
+    def __init__(self, collective_data:dict,
+                 plot_options:Optional[dict]=None,
+                 label_map:Optional[dict]=None,
+                 color_cycle:Optional[dict]=None,
+                 styles:Optional[Union[dict, str]]=None,
+                 analysis_label_options:Optional[Union[dict, str]]=None,
                  figure_index:Optional[int]=None,
-                 config:Optional[Dict]=None):
+                 config:Optional[dict]=None):
         super().__init__(color_cycle=color_cycle,
                          label_map=label_map,
                          styles=styles, figure_index=figure_index,
@@ -68,7 +66,7 @@ class PdfDistributionPlot(AbstractPlot):
 
         self.annotation = None
 
-    def set_data(self, collective_data:Dict):
+    def set_data(self, collective_data:dict):
         self.collective_data = collective_data
         for name in self.collective_data:
             if name not in self.error_options:
@@ -114,10 +112,10 @@ class PdfDistributionPlot(AbstractPlot):
             return err[mask]
 
     def draw_single_data(self, ax, data, label:str, label_blind:Optional[str]=None,
-                         blind_range:Optional[List[float]]=None,
-                         plot_options:Optional[Dict]=None, show_error:bool=True,
+                         blind_range:Optional[list[float]]=None,
+                         plot_options:Optional[dict]=None, show_error:bool=True,
                          error_format:Union[ErrorDisplayFormat, str]="error_bar",
-                         error_styles:Optional[Dict]=None,
+                         error_styles:Optional[dict]=None,
                          plot_type:str="errorbar"):
         pdata = self.process_data(data, blind_range=blind_range)
         has_errorbar = not ((pdata['xerr'] is None) and (pdata['yerr'] is None))
@@ -203,7 +201,7 @@ class PdfDistributionPlot(AbstractPlot):
                 handle = ax.stairs(x, y, align='center', width=width, **combined_options)
         return handle
 
-    def process_data(self, data, blind_range:Optional[List[float]]=None):
+    def process_data(self, data, blind_range:Optional[list[float]]=None):
         processed_data = {}
         processed_data['x'] = data['x']
         processed_data['y'] = data['y']
@@ -226,9 +224,9 @@ class PdfDistributionPlot(AbstractPlot):
     def _draw_data(self, ax, x:np.ndarray, y:np.ndarray,
                    xerr:Optional[np.ndarray]=None,
                    yerr:Optional[np.ndarray]=None,
-                   plot_options:Optional[Dict]=None,
+                   plot_options:Optional[dict]=None,
                    error_format:Optional[Union[ErrorDisplayFormat, str]]="error_bar",
-                   error_styles:Optional[Dict]=None):
+                   error_styles:Optional[dict]=None):
         combined_options = combine_dict(self.styles['errorbar'], plot_options)
         if error_format is None:
             combined_options['elinewidth'] = 0
@@ -260,10 +258,10 @@ class PdfDistributionPlot(AbstractPlot):
 
     def draw_comparison(self, ax, reference_data, target_data,
                         xlabel:str="", ylabel:str="",  mode:str="ratio",
-                        plot_options:Optional[Dict]=None, show_error:bool=True,
-                        blind_range:Optional[List[float]]=None,
+                        plot_options:Optional[dict]=None, show_error:bool=True,
+                        blind_range:Optional[list[float]]=None,
                         error_format:Union[ErrorDisplayFormat, str]="error_bar",
-                        error_styles:Optional[Dict]=None,
+                        error_styles:Optional[dict]=None,
                         draw_ratio_line:bool=True):
         pdata_ref = self.process_data(reference_data, blind_range=blind_range)
         pdata_tgt = self.process_data(target_data, blind_range=blind_range)
@@ -358,8 +356,8 @@ class PdfDistributionPlot(AbstractPlot):
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         return handle
 
-    def set_annotation(self, params:Optional[Dict]=None,
-                       stats:Optional[Dict]=None,
+    def set_annotation(self, params:Optional[dict]=None,
+                       stats:Optional[dict]=None,
                        val_fmt:str="{:.2f}",
                        **styles):
         text = ""
@@ -381,7 +379,7 @@ class PdfDistributionPlot(AbstractPlot):
 
     def set_error_options(self, target:str,
                           display_format:Optional[Union[ErrorDisplayFormat, str]]="errorbar",
-                          styles:Optional[Dict]=None):
+                          styles:Optional[dict]=None):
         if display_format is not None:
             display_format = ErrorDisplayFormat.parse(display_format)
         self.error_options[target] = {
@@ -390,12 +388,12 @@ class PdfDistributionPlot(AbstractPlot):
         }
 
     def draw(self, xlabel:str="", ylabel:str="",
-             targets:Optional[List]=None,
+             targets:Optional[list]=None,
              logx:bool=False, logy:bool=False,
-             blind_range:Optional[List[float]]=None,
+             blind_range:Optional[list[float]]=None,
              show_error:bool=True,
              plot_type:str='errorbar',
-             comparison_options:Optional[Union[Dict, List[Dict]]]=None,
+             comparison_options:Optional[Union[dict, list[dict]]]=None,
              xmin:Optional[float]=None, xmax:Optional[float]=None,
              ymin:Optional[float]=None, ymax:Optional[float]=None,
              ypad:Optional[float]=None):
@@ -506,11 +504,11 @@ class PdfDistributionPlot(AbstractPlot):
     def from_roofit_data(cls, data:"ROOT.RooDataSet",
                          pdf:Optional["ROOT.RooAbsPdf"]=None,
                          observable:Optional["ROOT.RooRealVar"]=None,
-                         bin_range:Optional[List]=None,
+                         bin_range:Optional[list]=None,
                          bin_error:bool=True,
                          nbins_data:Optional[int]=None,
                          nbins_pdf:Optional[int]=1000,
-                         blind_range:Optional[List[float]]=None,
+                         blind_range:Optional[list[float]]=None,
                          **kwargs):
         from quickstats.utils.roofit_utils import export_hist_data
         hist_data = export_hist_data(data, pdf,
@@ -523,9 +521,9 @@ class PdfDistributionPlot(AbstractPlot):
         return plotter
 
     @classmethod
-    def from_dataframes(cls, collective_df:Dict[str, "pandas.DataFrame"],
+    def from_dataframes(cls, collective_df:dict[str, "pandas.DataFrame"],
                         observable:str, weight:Optional[Union[float, str]]=None,
-                        bin_range:Optional[Union[List, Tuple]]=None,
+                        bin_range:Optional[Union[list, tuple]]=None,
                         nbins:int=10, normalize:bool=True,
                         x_scale:Optional[float]=None,
                         error_mode:str="auto", **kwargs):

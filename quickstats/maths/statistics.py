@@ -1,12 +1,12 @@
-from typing import Union, Optional, List, Dict, Tuple, Sequence, Callable
+from typing import Union, Optional
+from collections.abc import Sequence, Callable
 
-import math
 import numpy as np
 
 from quickstats import module_exists, cached_import
 from quickstats import DescriptiveEnum
-from quickstats.core.typing import Numeric, Real, ArrayLike
-from .numerics import array_issubset, safe_div
+from quickstats.core.typing import Real, ArrayLike
+from .numerics import array_issubset
 
 
 class BinErrorMode(DescriptiveEnum):
@@ -71,7 +71,7 @@ def poisson_interval(
     nsigma: float = 1.0,
     offset: bool = True,
     asymptotic_threshold: int = -1,
-) -> Tuple[ArrayLike, ArrayLike]:
+) -> tuple[ArrayLike, ArrayLike]:
     r"""
     Calculate the Poisson error interval for binned data.
 
@@ -177,7 +177,6 @@ def poisson_interval(
             upper[exact_mask] = scipy.stats.gamma.ppf(u_probs, d_exact + 1)
 
         else:
-            import quickstats.interface.root
             from quickstats.interface.cppyy.vectorize import array_to_vec, vec_to_array
             ROOT = cached_import('ROOT')
 
@@ -801,7 +800,7 @@ def cls_expected_bands(
     target_cls: float = 0.05,
     n_sigma: int = 2,
     round_chi2: int = -1,
-) -> Dict[int, float]:
+) -> dict[int, float]:
     r"""Calculate asymptotic CLs expected upper-limit bands.
 
     This function computes the expected median and N-sigma bands for a CLs upper limit.
@@ -1414,8 +1413,8 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
     return hist_data
 
 
-def get_stacked_hist_data(x:List[np.ndarray],
-                          weights:List[Optional[np.ndarray]]=None,
+def get_stacked_hist_data(x:list[np.ndarray],
+                          weights:list[Optional[np.ndarray]]=None,
                           bins:Union[int, Sequence]=10,
                           bin_range:Optional[Sequence]=None,
                           underflow:bool=False,

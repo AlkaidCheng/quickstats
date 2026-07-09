@@ -1,4 +1,4 @@
-from typing import Optional, Union, List, Dict
+from typing import Optional, Union
 
 import numpy as np
 
@@ -7,7 +7,7 @@ from quickstats.maths.numerics import is_float
 
 from .settings import (NORM_SYST_KEYWORD, SHAPE_SYST_KEYWORD, COMMON_SYST_DOMAIN_NAME,
                        CONSTR_GAUSSIAN, CONSTR_LOGN, CONSTR_ASYM, CONSTR_DFD, OTHER,
-                       UNCERT_HI_PREFIX, UNCERT_LO_PREFIX, UNCERT_SYM_PREFIX)
+                       UNCERT_HI_PREFIX, UNCERT_LO_PREFIX)
 
 class SystematicType(DescriptiveEnum):
     Norm  = (0, "Normalization systematic", NORM_SYST_KEYWORD)
@@ -154,7 +154,7 @@ class Systematic(AbstractObject):
                     self.domain = f"{self.whereto}_{self.process}"
         self.raw_domain = domain
 
-    def set_magnitudes(self, values:Union[float, str, List[float], List[str]]):
+    def set_magnitudes(self, values:Union[float, str, list[float], list[str]]):
         # for asymmetric uncertainty, we need to be careful with the relative sign between the two components
         # if both upper and lower uncertainties are numbers, the lower number will always be forced to have opposite sign of upper
         # if either uncertainty is implemented as formula, the neither component can bear sign. Users need to make sure the sign convention is consistent

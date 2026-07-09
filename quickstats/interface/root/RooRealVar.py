@@ -1,4 +1,4 @@
-from typing import Dict, Union, List, Optional
+from typing import Union, Optional
 import copy
 import math
 
@@ -10,7 +10,6 @@ from quickstats.core.typing import ArrayLike
 from quickstats.concepts import Range, Binning, RealVariable
 from quickstats.maths.numerics import get_proper_ranges
 from quickstats.maths.statistics import bin_edge_to_bin_center
-from quickstats.interface.root import TArrayData
 from quickstats.interface.cppyy.vectorize import view_to_array, array_to_vec
 
 class RooRealVar:
@@ -20,7 +19,7 @@ class RooRealVar:
         return self._range
 
     @range.setter
-    def range(self, value:Optional[List[float]]=None):
+    def range(self, value:Optional[list[float]]=None):
         self._range = self._parse_value_range(value, self.value)
 
     @property
@@ -28,10 +27,10 @@ class RooRealVar:
         return self._named_ranges
 
     @named_ranges.setter
-    def named_ranges(self, value:Optional[Dict[str, List[float]]]=None):
+    def named_ranges(self, value:Optional[dict[str, list[float]]]=None):
         self._named_ranges = self._parse_named_ranges(value)
 
-    def __init__(self, obj:Optional[Union[Dict, "ROOT.RooRealVar"]]=None):
+    def __init__(self, obj:Optional[Union[dict, "ROOT.RooRealVar"]]=None):
         self.name   = None
         self.title  = None
         self.value  = None
@@ -42,7 +41,7 @@ class RooRealVar:
         if obj is not None:
             self.parse(obj)
 
-    def parse(self, obj:Union[str, Dict, "ROOT.RooRealVar"]):
+    def parse(self, obj:Union[str, dict, "ROOT.RooRealVar"]):
         if isinstance(obj, str):
             self.parse({"name": obj})
         elif isinstance(obj, dict):
@@ -86,7 +85,7 @@ class RooRealVar:
             self.named_ranges = named_ranges
 
     @staticmethod
-    def _parse_named_ranges(named_ranges:Optional[Dict[str, List[float]]]=None):
+    def _parse_named_ranges(named_ranges:Optional[dict[str, list[float]]]=None):
         if named_ranges:
             ranges = get_proper_ranges(list(named_ranges.values()), no_overlap=False)
             result = {k:v for k, v in zip(named_ranges.keys(), ranges)}
@@ -94,7 +93,7 @@ class RooRealVar:
         return None
 
     @staticmethod
-    def _parse_value_range(value_range:Optional[List[float]]=None,
+    def _parse_value_range(value_range:Optional[list[float]]=None,
                            nominal_value:Optional[float]=None):
         if value_range is not None:
             result = get_proper_ranges(value_range, nominal_value)
@@ -180,8 +179,8 @@ class RooRealVar:
     @classmethod
     def create(cls, name:str, title:Optional[str]=None,
                value:Optional[float]=None,
-               range:Optional[List[float]]=None,
-               named_ranges:Optional[Dict[str, List[float]]]=None,
+               range:Optional[list[float]]=None,
+               named_ranges:Optional[dict[str, list[float]]]=None,
                nbins:Optional[int]=None, unit:Optional[str]=None):
         instance = cls()
         kwargs = {
@@ -453,7 +452,7 @@ class RooRealVar:
         obs: "ROOT.RooRealVar",
         lows: ArrayLike,
         highs: ArrayLike,
-        names: List[str],
+        names: list[str],
         default_lo: Optional[float] = None,
         default_hi: Optional[float] = None,
     ) -> "ROOT.RooFitUtils.RangeGuards":

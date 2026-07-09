@@ -3,26 +3,23 @@
 ### original author: Hongtao Yang, Haoshuang Ji
 ###############################################################################
 import os
-import re
 import json
-from typing import Optional, Union, List, Dict
+from typing import Optional, Union
 
 try:
     from tabulate import tabulate
 except Exception:
     tabulate = None
 
-import numpy as np
 
 import ROOT
 
-import quickstats
-from quickstats import semistaticmethod, AbstractObject, GeneralEnum, timer
+from quickstats import timer
 from quickstats.components import ExtendedModel
 from quickstats.utils.xml_tools import TXMLTree
-from quickstats.utils.root_utils import load_macro, get_macro_dir, is_corrupt
+from quickstats.utils.root_utils import is_corrupt
 from quickstats.utils.common_utils import format_delimiter_enclosed_text
-from quickstats.maths.numerics import is_float, pretty_value
+from quickstats.maths.numerics import is_float
 from quickstats.components.workspaces import XMLWSBase, WSObjectType, BracketType
 from quickstats.interface.root import RooDataSet
 from quickstats.components.discrete_nuisance import DiscreteNuisance
@@ -46,9 +43,9 @@ class XMLWSCombiner(XMLWSBase):
         "rename_comb_suffix": "combine_cache"
     }
 
-    def __init__(self, source:Union[str, Dict],
+    def __init__(self, source:Union[str, dict],
                  basedir:Optional[str]=None,
-                 minimizer_config:Optional[Dict]=None,
+                 minimizer_config:Optional[dict]=None,
                  unlimited_stack=True,
                  verbosity:Optional[Union[int, str]]="INFO",
                  use_cms_opt_pdf=False,
@@ -73,7 +70,7 @@ class XMLWSCombiner(XMLWSBase):
         self.with_nuis_pdf_suffix = "withconstr"
         self.without_nuis_pdf_suffix = "withoutconstr"
 
-    def initialize(self, source:Union[str, Dict]) -> None:
+    def initialize(self, source:Union[str, dict]) -> None:
         self.combination_config = {}
         self.channel_config     = {}
         self.asimov_actions     = []
@@ -118,15 +115,15 @@ class XMLWSCombiner(XMLWSBase):
             else:
                 raise RuntimeError(f"unknown item `{tag}`")
 
-    def parse_config_dict(self, source:Dict) -> None:
+    def parse_config_dict(self, source:dict) -> None:
         raise NotImplementedError("not implemented")
 
     def parse_config_json(self, filename:str) -> None:
-        with open(filename, 'r') as f:
+        with open(filename) as f:
             source = json.load(f)
         self.parse_config_dict(source)
 
-    def _get_channel_model(self, channel_config:Dict) -> ExtendedModel:
+    def _get_channel_model(self, channel_config:dict) -> ExtendedModel:
         input_file = channel_config["input_file"]
         ws_name    = channel_config["workspace_name"]
         mc_name    = channel_config["model_config_name"]
@@ -221,7 +218,7 @@ class XMLWSCombiner(XMLWSBase):
         self.comb_obs = ROOT.RooArgSet()
         self.comb_data_map = {}
 
-    def read_combined_poi_node(self, node:Dict) -> None:
+    def read_combined_poi_node(self, node:dict) -> None:
         poi_expressions = self._get_node_attrib(node, "Combined", required=True, dtype="str_list")
         poi_definitions = {}
         for poi_expr in poi_expressions:
@@ -262,11 +259,11 @@ class XMLWSCombiner(XMLWSBase):
             poi_definitions[poi_name] = poi_info
         self.combination_config["poi_definition"] = poi_definitions
 
-    def read_asimov_node(self, node:Dict) -> None:
+    def read_asimov_node(self, node:dict) -> None:
         asimov_action = node['attrib']
         self.asimov_actions.append(asimov_action)
 
-    def read_channel_node(self, node:Dict) -> None:
+    def read_channel_node(self, node:dict) -> None:
         channel_config = {
             'channel_name'      : self._get_node_attrib(node, "Name", required=True),
             'input_file'        : self._get_node_attrib(node, "InputFile", required=True),
@@ -302,7 +299,7 @@ class XMLWSCombiner(XMLWSBase):
                 raise RuntimeError(f"unknown item `{tag}`")
         self.stdout.info(f"Successfully validated XML input for the channel \"{channel}\".")
 
-    def read_channel_rename_node(self, channel:str, node:Dict) -> None:
+    def read_channel_rename_node(self, channel:str, node:dict) -> None:
         ext_file = self._get_node_attrib(node, "InputFile", required=False)
         if ext_file is not None:
             node = TXMLTree.load_as_dict(ext_file)
@@ -314,7 +311,7 @@ class XMLWSCombiner(XMLWSBase):
             else:
                 raise RuntimeError(f"unknown channel item `{tag}`")
 
-    def read_channel_argset_node(self, channel:str, node:Dict) -> None:
+    def read_channel_argset_node(self, channel:str, node:dict) -> None:
         argset_list = self._get_node_attrib(node, "Input", required=False,
                                             default=[], dtype="str_list")
         argset_strict = self._get_node_attrib(node, "Strict", required=False,
@@ -403,7 +400,7 @@ class XMLWSCombiner(XMLWSBase):
                 raise RuntimeError(f'Argument set "{argset}" from the channel "{channel}" is an instance of RooArgSet object')
         self.stdout.info(f"Successfully validated input workspace for the channel \"{channel}\".")
 
-    def read_rename_syst_node(self, channel:str, node:Dict) -> None:
+    def read_rename_syst_node(self, channel:str, node:dict) -> None:
         self._channel_check(channel)
         channel_config = self.channel_config[channel]
         old_name = self._get_node_attrib(node, "OldName", required=True)
@@ -447,7 +444,7 @@ class XMLWSCombiner(XMLWSBase):
                 raise ValueError(f"Old nuisance parameter \"{old_name}\" is duplicated in the channel \"{channel}\"")
             var_map[old_name] = new_name
 
-    def read_channel_poi_node(self, channel:str, node:Dict) -> None:
+    def read_channel_poi_node(self, channel:str, node:dict) -> None:
         self._channel_check(channel)
         channel_config = self.channel_config[channel]
         pois = self._get_node_attrib(node, "Input", required=True, dtype="str_list")
@@ -470,7 +467,7 @@ class XMLWSCombiner(XMLWSBase):
         channel_config["poi_map"] = poi_map
 
     def _append_channel_suffix_to_args(self, channel:str, args:ROOT.RooArgSet, arg_type:str,
-                                       ignore_list:Optional[List[str]]=None) -> None:
+                                       ignore_list:Optional[list[str]]=None) -> None:
         if ignore_list is None:
             ignore_list = []
         for arg in args:
@@ -1002,7 +999,7 @@ class XMLWSCombiner(XMLWSBase):
     def reset_combination(self):
         self.argsets = {}
 
-    def create_combined_workspace(self, infiles:Optional[Dict[str, str]]=None,
+    def create_combined_workspace(self, infiles:Optional[dict[str, str]]=None,
                                   outfile:Optional[str]=None,
                                   save_rename_ws:bool=False,
                                   save_combine_ws:bool=False,

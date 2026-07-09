@@ -6,20 +6,18 @@ import os
 import re
 import copy
 import json
-import time
 import yaml
-from typing import Optional, Union, List, Dict
+from typing import Optional, Union
 
 import numpy as np
 
 import ROOT
 
 import quickstats
-from quickstats import semistaticmethod, timer, AbstractObject, GeneralEnum
+from quickstats import semistaticmethod, timer, GeneralEnum
 from quickstats.components import ExtendedModel
 from quickstats.utils.xml_tools import TXMLTree
 from quickstats.utils.common_utils import format_delimiter_enclosed_text, remove_list_duplicates
-from quickstats.maths.numerics import is_float, pretty_value
 from quickstats.components.basics import WSArgument
 from quickstats.components.workspaces import XMLWSBase, WSObjectType, AsimovHandler
 from quickstats.interface.root import RooAbsPdf
@@ -31,8 +29,8 @@ class ModifierAction(GeneralEnum):
 
 class XMLWSModifier(XMLWSBase):
 
-    def __init__(self, source:Union[str, Dict], basedir:Optional[str]=None,
-                 minimizer_config:Optional[Dict]=None,
+    def __init__(self, source:Union[str, dict], basedir:Optional[str]=None,
+                 minimizer_config:Optional[dict]=None,
                  unlimited_stack:bool=True,
                  verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(source=source, basedir=basedir,
@@ -42,7 +40,7 @@ class XMLWSModifier(XMLWSBase):
         self.load_extension()
         self.initialize(source=source)
 
-    def initialize(self, source:Union[str, Dict]):
+    def initialize(self, source:Union[str, dict]):
         self.config = None
         self.actions = {
             'map': [],
@@ -77,7 +75,7 @@ class XMLWSModifier(XMLWSBase):
             if (quickstats.root_version < (6, 26, 0)):
                 raise RuntimeError("\"add product terms\" is only supported after ROOT 6.26")
 
-    def parse_config_dict(self, source:Dict):
+    def parse_config_dict(self, source:dict):
         source = copy.deepcopy(source)
         _actions = source.pop("actions", {})
         config = {
@@ -146,12 +144,12 @@ class XMLWSModifier(XMLWSBase):
         self.actions = actions
 
     def parse_config_json(self, filename:str):
-        with open(filename, 'r') as f:
+        with open(filename) as f:
             source = json.load(f)
         self.parse_config_dict(source)
 
     def parse_config_yaml(self, filename:str):
-        with open(filename, 'r') as f:
+        with open(filename) as f:
             source = yaml.safe_load(f)
         self.parse_config_dict(source)
 
@@ -188,7 +186,7 @@ class XMLWSModifier(XMLWSBase):
         for node in nodes:
             self.parse_action_node(node)
 
-    def parse_action_node(self, node:Dict):
+    def parse_action_node(self, node:dict):
         tag = node['tag']
         if tag == "Item":
             expr        = self._get_node_attrib(node, "Name", required=True)
@@ -226,7 +224,7 @@ class XMLWSModifier(XMLWSBase):
         else:
             raise RuntimeError(f"unknown item `{tag}`")
 
-    def parse_rename_node(self, node:Dict):
+    def parse_rename_node(self, node:dict):
         tag = node['tag']
         new_name = self._get_node_attrib(node, "New", required=True)
         if tag == 'Workspace':
@@ -248,7 +246,7 @@ class XMLWSModifier(XMLWSBase):
             raise RuntimeError(f"the {target.replace('_','')} \"{old_name}\" is renamed more than once")
         self.actions['rename'][target][old_name] = new_name
 
-    def parse_constr_expression(self, expr:str, node:Dict):
+    def parse_constr_expression(self, expr:str, node:dict):
         pdf_name, _ = self._get_object_name_and_type_from_expr(expr)
         nuis_name = self._get_node_attrib(node, "NP", required=False, default=[], dtype="str_list")
         glob_name = self._get_node_attrib(node, "GO", required=False, default=[], dtype="str_list")
@@ -589,7 +587,7 @@ class XMLWSModifier(XMLWSBase):
         copied_variable.setError(old_variable.getError())
         return copied_variable
 
-    def copy_variables(self, variables:ROOT.RooArgSet, new_ws:ROOT.RooWorkspace, rename_map:Optional[Dict]=None):
+    def copy_variables(self, variables:ROOT.RooArgSet, new_ws:ROOT.RooWorkspace, rename_map:Optional[dict]=None):
         if rename_map is None:
             rename_map = {}
         renamed_variables_old = ROOT.RooArgSet()
@@ -612,7 +610,7 @@ class XMLWSModifier(XMLWSBase):
     def copy_snapshot_variables(self, old_ws:ROOT.RooWorkspace, old_mc:ROOT.RooStats.ModelConfig,
                                 new_ws:ROOT.RooWorkspace, new_mc:ROOT.RooStats.ModelConfig,
                                 snapshot_name:str, variable_type:Optional[Union[WSArgument, str]]=None,
-                                rename_map:Optional[Dict]=None):
+                                rename_map:Optional[dict]=None):
         snapshot = old_ws.getSnapshot(snapshot_name)
         if not snapshot:
             self.stdout.warning(f"Snapshot {snapshot_name} not found in the original workspace")
@@ -649,7 +647,7 @@ class XMLWSModifier(XMLWSBase):
 
     def create_snapshots(self, old_ws:ROOT.RooWorkspace, old_mc:ROOT.RooStats.ModelConfig,
                          new_ws:ROOT.RooWorkspace, new_mc:ROOT.RooStats.ModelConfig,
-                         rename_map:Optional[Dict]=None):
+                         rename_map:Optional[dict]=None):
         # nuisance parameter snapshots
         nuis_snapshot_names = self.config['snapshot_nuis']
         for nuis_snapshot_name in nuis_snapshot_names:
@@ -677,7 +675,7 @@ class XMLWSModifier(XMLWSBase):
                                          None, rename_map)
 
     def create_generic_objects(self, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace,
-                               rename_map:Optional[Dict]=None):
+                               rename_map:Optional[dict]=None):
         generic_objects = old_ws.allGenericObjects()
         # only create objects of type RooArgSet
         generic_objects = [obj for obj in generic_objects if isinstance(obj, ROOT.RooArgSet)]
@@ -703,7 +701,7 @@ class XMLWSModifier(XMLWSBase):
             new_ws.Import(argset, name, True)
 
 
-    def recreate_argset(self, argset:ROOT.RooArgSet, ws:ROOT.RooWorkspace, rename_map:Optional[Dict]=None):
+    def recreate_argset(self, argset:ROOT.RooArgSet, ws:ROOT.RooWorkspace, rename_map:Optional[dict]=None):
         argset_name = argset.GetName()
         new_argset = ROOT.RooArgSet()
         new_argset.setName(argset_name)
@@ -725,7 +723,7 @@ class XMLWSModifier(XMLWSBase):
         self,
         old_mc: ROOT.RooStats.ModelConfig,
         new_ws: ROOT.RooWorkspace,
-        rename_map: Optional[Dict] = None,
+        rename_map: Optional[dict] = None,
         float_all_nuis: bool = False,
         remove_fixed_nuis: bool = False,
         strict: bool = True
@@ -870,7 +868,7 @@ class XMLWSModifier(XMLWSBase):
             extracted_variables.add(extracted_variable, True)
         return extracted_variables
 
-    def rename_variables(self, old_mc:ROOT.RooStats.ModelConfig, new_ws:ROOT.RooWorkspace, rename_map:Dict):
+    def rename_variables(self, old_mc:ROOT.RooStats.ModelConfig, new_ws:ROOT.RooWorkspace, rename_map:dict):
         old_var_expr = ",".join(list(rename_map.keys()))
         new_var_expr = ",".join(list(rename_map.values()))
         getattr(new_ws, "import")(old_mc.GetPdf(),
@@ -881,7 +879,7 @@ class XMLWSModifier(XMLWSBase):
             rename_table = "\n".join(self.get_name_mapping_str_arrays(rename_map))
             self.stdout.info(rename_table, bare=True)
 
-    def rename_objects(self, ws:ROOT.RooWorkspace, mc_map: Dict[str, ROOT.RooStats.ModelConfig]):
+    def rename_objects(self, ws:ROOT.RooWorkspace, mc_map: dict[str, ROOT.RooStats.ModelConfig]):
         if len(self.actions['rename']['workspace']) > 0:
             self.stdout.info("Renamed workspace\n")
             rename_map = {}
@@ -928,7 +926,7 @@ class XMLWSModifier(XMLWSBase):
                 self.stdout.info(rename_table, bare=True)
 
     def import_datasets(self, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace,
-                        dataset_names:Optional[List[str]]=None):
+                        dataset_names:Optional[list[str]]=None):
         if dataset_names is None:
             datasets = old_ws.allData()
         else:
@@ -1013,7 +1011,7 @@ class XMLWSModifier(XMLWSBase):
             raise RuntimeError(f"pdf {pdf_name} not found in the workspace loaded from {ext_rfile}")
         self.import_object(ws, pdf)
 
-    def get_actual_rename_map(self, rename_map:Dict, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace):
+    def get_actual_rename_map(self, rename_map:dict, old_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace):
         actual_rename_map = {}
         for old_name, new_name in rename_map.items():
             # if the object with the new name is already defined, it's not a renaming

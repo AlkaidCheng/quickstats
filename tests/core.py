@@ -2,7 +2,6 @@ import unittest
 
 from quickstats.tests import (
     test_binning,
-    test_version,
     test_workspace_config,
     test_flexible_dumper
 )

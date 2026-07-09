@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 import scipy.stats
 
-from quickstats.concepts import AnalyticModel, Binning, Histogram1D, MixtureModel
+from quickstats.concepts import Binning, Histogram1D, MixtureModel
 from quickstats.components.modelling import DataModelling
 from quickstats.components.modelling.predefined_models import (
     ExponentialModel,

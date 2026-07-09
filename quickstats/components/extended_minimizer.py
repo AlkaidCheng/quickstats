@@ -7,12 +7,11 @@ from __future__ import annotations
 
 import math
 from dataclasses import field
-from typing import Any, Dict, List, Optional, Union, Tuple
+from typing import Any, Optional, Union
 
 import cppyy
 import numpy as np
 
-import quickstats
 from quickstats import AbstractObject, DescriptiveEnum, enhanced_dataclass, timer, cached_import, root_version
 from quickstats.core.typing import BoolOrInt, Numeric
 from quickstats.core.type_validation import check_type
@@ -319,7 +318,7 @@ class ExtendedMinimizer(AbstractObject):
         pdf: Optional["ROOT.RooAbsPdf"] = None,
         data: Optional["ROOT.RooAbsData"] = None,
         poi: Optional["ROOT.RooArgSet"] = None,
-        minimizer_options: Optional[Dict] = None,
+        minimizer_options: Optional[dict] = None,
         runtimedef_expr: Optional[str] = None,
         discrete_nuisance: Optional[DiscreteNuisance] = None,
         verbosity: Union[int, str] = "INFO",
@@ -412,7 +411,7 @@ class ExtendedMinimizer(AbstractObject):
         return getattr(cppyy.gbl, "runtimedef", None)
 
     def set_config(
-        self, config: Optional[Union[MinimizerConfig, Dict[str, Any]]] = None
+        self, config: Optional[Union[MinimizerConfig, dict[str, Any]]] = None
     ) -> None:
         """Sets the minimizer configuration.
 
@@ -548,7 +547,7 @@ class ExtendedMinimizer(AbstractObject):
         """
         return self.discrete_nuisance.has_discrete_nuisance()
 
-    def set_cms_runtimedef_map(self, data: Dict[str, int]) -> None:
+    def set_cms_runtimedef_map(self, data: dict[str, int]) -> None:
         """Sets multiple CMS runtime definitions from a dictionary.
 
         Parameters
@@ -610,7 +609,7 @@ class ExtendedMinimizer(AbstractObject):
 
     def init_cms_runtimedef_map(
         self,
-        expr: Optional[Union[str, Dict]] = None,
+        expr: Optional[Union[str, dict]] = None,
         ignore_if_not_applicable: bool = True
     ) -> None:
         """Initializes CMS runtime definitions from a string or dictionary.
@@ -722,7 +721,7 @@ class ExtendedMinimizer(AbstractObject):
 
         self.nll = None
 
-    def set_nll_commands(self, nll_commands: List["ROOT.RooCmdArg"]) -> None:
+    def set_nll_commands(self, nll_commands: list["ROOT.RooCmdArg"]) -> None:
         """Sets the NLL creation commands from a list.
 
         Parameters
@@ -739,7 +738,7 @@ class ExtendedMinimizer(AbstractObject):
         global_observables: Optional["ROOT.RooArgSet"] = None,
         conditional_observables: Optional["ROOT.RooArgSet"] = None,
         **kwargs: Any
-    ) -> Dict[str, "ROOT.RooCmdArg"]:
+    ) -> dict[str, "ROOT.RooCmdArg"]:
         """Creates a dictionary of RooFit commands for NLL construction.
 
         Parameters
@@ -790,7 +789,7 @@ class ExtendedMinimizer(AbstractObject):
 
     def create_nll(
         self,
-        nll_commands: Optional[List["ROOT.RooCmdArg"]] = None,
+        nll_commands: Optional[list["ROOT.RooCmdArg"]] = None,
         dataset: Optional["ROOT.RooAbsData"] = None
     ) -> "ROOT.RooAbsReal":
         """Creates the Negative Log-Likelihood (NLL) variable.
@@ -853,8 +852,8 @@ class ExtendedMinimizer(AbstractObject):
     def _process_nll_commands(
         self,
         dataset: "ROOT.RooAbsData",
-        nll_commands: List["ROOT.RooCmdArg"]
-    ) -> List["ROOT.RooCmdArg"]:
+        nll_commands: list["ROOT.RooCmdArg"]
+    ) -> list["ROOT.RooCmdArg"]:
         """Internal helper to process NLL commands for backward compatibility.
 
         Parameters
@@ -1479,7 +1478,7 @@ class ExtendedMinimizer(AbstractObject):
         clean_snapshot: "ROOT.RooArgSet",
         cascade: bool = True,
         mode: int = 0,
-        contributing_indices: Optional[List[np.ndarray]] = None
+        contributing_indices: Optional[list[np.ndarray]] = None
     ) -> bool:
         """Performs minimization over multiple combinations of discrete parameters."""
         if not self.has_discrete_nuisance():
@@ -1656,7 +1655,7 @@ class ExtendedMinimizer(AbstractObject):
     # by Aaron Armbruster <aaron.james.armbruster@cern.ch> and adopted by Tim Adye <T.J.Adye@rl.ac.uk>.
     def _find_sigma(
         self, nll_min: float, val_guess: float, val_mle: float,
-        par: "ROOT.RooRealVar", scan_options: Dict, n_sigma: float,
+        par: "ROOT.RooRealVar", scan_options: dict, n_sigma: float,
         precision: float, fit_tol: float
     ) -> float:
         """(Internal) Iteratively finds the parameter value at a given sigma."""
@@ -1722,20 +1721,18 @@ class ExtendedMinimizer(AbstractObject):
             rel_precision = precision * abs(val_guess - val_mle)
             delta = val_guess - val_pre
 
-            self.stdout.info('{} {} {:.3f} (MLE {:.3f}) -> {:.3f} (MLE {:.3f}), '
-                             'change {:.3f}, precision {:.3f}, -2lnL {:.4f}, sigma(guess) {:.3f})'.format(
-                                 front_str, param_name, val_pre, val_pre - val_mle, val_guess, val_guess - val_mle,
-                                 delta, rel_precision, t_mu, sigma_guess), bare=True)
-            self.stdout.info('{} NLL:                 {}'.format(front_str, nll), bare=True)
-            self.stdout.info('{} delta(NLL):          {}'.format(front_str, nll - nll_min), bare=True)
-            self.stdout.info('{} nsigma*sigma(pre):   {}'.format(front_str, abs(val_pre - val_mle)), bare=True)
-            self.stdout.info('{} sigma(guess):        {}'.format(front_str, sigma_guess), bare=True)
-            self.stdout.info('{} par(guess):          {}'.format(front_str, val_guess + corr), bare=True)
-            self.stdout.info('{} best-fit val:        {}'.format(front_str, val_mle), bare=True)
-            self.stdout.info('{} tmu:                 {}'.format(front_str, t_mu), bare=True)
-            self.stdout.info('{} Precision:           {}'.format(front_str, direction*val_guess*precision), bare=True)
-            self.stdout.info('{} Correction:          {}'.format(front_str, -corr), bare=True)
-            self.stdout.info('{} nsigma*sigma(guess): {}'.format(front_str, abs(val_guess-val_mle)), bare=True)
+            self.stdout.info(f'{front_str} {param_name} {val_pre:.3f} (MLE {val_pre - val_mle:.3f}) -> {val_guess:.3f} (MLE {val_guess - val_mle:.3f}), '
+                             f'change {delta:.3f}, precision {rel_precision:.3f}, -2lnL {t_mu:.4f}, sigma(guess) {sigma_guess:.3f})', bare=True)
+            self.stdout.info(f'{front_str} NLL:                 {nll}', bare=True)
+            self.stdout.info(f'{front_str} delta(NLL):          {nll - nll_min}', bare=True)
+            self.stdout.info(f'{front_str} nsigma*sigma(pre):   {abs(val_pre - val_mle)}', bare=True)
+            self.stdout.info(f'{front_str} sigma(guess):        {sigma_guess}', bare=True)
+            self.stdout.info(f'{front_str} par(guess):          {val_guess + corr}', bare=True)
+            self.stdout.info(f'{front_str} best-fit val:        {val_mle}', bare=True)
+            self.stdout.info(f'{front_str} tmu:                 {t_mu}', bare=True)
+            self.stdout.info(f'{front_str} Precision:           {direction*val_guess*precision}', bare=True)
+            self.stdout.info(f'{front_str} Correction:          {-corr}', bare=True)
+            self.stdout.info(f'{front_str} nsigma*sigma(guess): {abs(val_guess-val_mle)}', bare=True)
 
             if abs(delta) <= rel_precision:
                 break
@@ -1780,7 +1777,7 @@ class ExtendedMinimizer(AbstractObject):
 
     def create_profile(
         self, var: "ROOT.RooRealVar", lo: float, hi: float, nbins: int
-    ) -> Tuple["ROOT.TGraph", "ROOT.TGraph"]:
+    ) -> tuple["ROOT.TGraph", "ROOT.TGraph"]:
         """Creates a profiled likelihood scan for a given variable.
 
         Parameters
@@ -1827,7 +1824,7 @@ class ExtendedMinimizer(AbstractObject):
         return self.prepare_profile(map_poi2nll, nbins)
 
     def prepare_profile(
-        self, map_poi2nll: Dict[float, float], nbins: int
+        self, map_poi2nll: dict[float, float], nbins: int
     ) -> tuple["ROOT.TGraph", "ROOT.TGraph"]:
         """Processes scan results into TGraph objects.
 

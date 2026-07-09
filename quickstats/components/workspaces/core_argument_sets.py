@@ -1,9 +1,7 @@
-from typing import Optional, Union, List, Dict
 
 import ROOT
 
-from quickstats import DescriptiveEnum, AbstractObject
-from quickstats.maths.numerics import is_float
+from quickstats import AbstractObject
 
 from .settings import (OBS_SET, POI_SET, NUIS_SET, GLOB_SET)
 
@@ -17,7 +15,7 @@ class CoreArgumentSets(AbstractObject):
         self.glob_set   = ROOT.RooArgSet()
         self.constr_set = ROOT.RooArgSet()
 
-    def get_argset_by_names(self, ws:ROOT.RooWorkspace, var_names:[str, List[str]], strict:bool=False):
+    def get_argset_by_names(self, ws:ROOT.RooWorkspace, var_names:[str, list[str]], strict:bool=False):
         if isinstance(var_names, str):
             var_names = [var_names]
         argset = ROOT.RooArgSet()

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import unittest
-from typing import Any, Set
 
 from quickstats.core.constraints import (
     BaseConstraint,

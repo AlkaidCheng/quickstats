@@ -1,7 +1,6 @@
-import array
 import numpy as np
 
-from quickstats import semistaticmethod, cached_import
+from quickstats import cached_import
 from quickstats.interface.root import TObject, TArrayData
 from quickstats.interface.cppyy.vectorize import view_to_array
 

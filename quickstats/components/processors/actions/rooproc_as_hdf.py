@@ -1,13 +1,10 @@
-from typing import Optional, List
+from typing import Optional
 
-import numpy as np
 
 from .rooproc_output_action import RooProcOutputAction
 from .auxiliary import register_action
 
-from quickstats import module_exists
 from quickstats.utils.common_utils import is_valid_file
-from quickstats.interface.root import RDataFrameBackend
 
 @register_action
 class RooProcAsHDF(RooProcOutputAction):
@@ -15,8 +12,8 @@ class RooProcAsHDF(RooProcOutputAction):
     NAME = "AS_HDF"
 
     def __init__(self, filename:str, key:str,
-                 columns:Optional[List[str]],
-                 exclude:Optional[List[str]]=None,
+                 columns:Optional[list[str]],
+                 exclude:Optional[list[str]]=None,
                  **kwargs):
         super().__init__(filename=filename,
                          columns=columns,
@@ -29,7 +26,6 @@ class RooProcAsHDF(RooProcOutputAction):
             processor.stdout.info(f'Cached output from "{filename}".')
             return rdf, processor
         processor.stdout.info(f'Writing output to "{filename}".')
-        import awkward as ak
         import pandas as pd
         columns = params.get('columns', None)
         exclude = params.get('exclude', None)

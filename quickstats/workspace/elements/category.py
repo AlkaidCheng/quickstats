@@ -2,15 +2,15 @@ from __future__ import annotations
 import os
 import json
 from functools import cached_property
-from typing import List, Optional, Dict, Tuple, Any, TYPE_CHECKING, Set
+from typing import Optional, Any, TYPE_CHECKING
 from collections import defaultdict
 
-from pydantic import Field, ValidationInfo, model_validator, field_validator, PrivateAttr
+from pydantic import Field, model_validator, PrivateAttr
 
 from quickstats.core.typing import Scalar
 from quickstats.core.datatypes import Owned
 from quickstats.utils.common_utils import remove_duplicates
-from quickstats.interface.pydantic.helpers import resolve_field_import, resolve_model_import
+from quickstats.interface.pydantic.helpers import resolve_model_import
 from quickstats.interface.pydantic.containers import PydanticManagedList
 from quickstats.workspace.schema import (
     AnalysisType,
@@ -70,15 +70,15 @@ class Category(BaseElement, Owned['Workspace']):
         frozen=True
     )
 
-    correlate: List[str] = Field(default_factory=list, alias='Correlate',
+    correlate: list[str] = Field(default_factory=list, alias='Correlate',
                                  description=DESCRIPTIONS['correlate'])
-    items: List[str] = Field(default_factory=list, alias='Items',
+    items: list[str] = Field(default_factory=list, alias='Items',
                              description=DESCRIPTIONS['items'])
-    import_items: List[str] = Field(default_factory=list, alias='ImportItems',
+    import_items: list[str] = Field(default_factory=list, alias='ImportItems',
                                     description=DESCRIPTIONS['import_items'])
 
     # Smart cache for duplicate checking: { (domain, name, process, whereto) }
-    _syst_cache: Set[Tuple[str, str, Optional[str], str]] = PrivateAttr(default_factory=set)
+    _syst_cache: set[tuple[str, str, Optional[str], str]] = PrivateAttr(default_factory=set)
 
     @model_validator(mode='before')
     @classmethod
@@ -173,7 +173,7 @@ class Category(BaseElement, Owned['Workspace']):
         return f"{FINAL_PDF_NAME}_{self.name}"
 
     @property
-    def resolved_correlate_terms(self) -> List[str]:
+    def resolved_correlate_terms(self) -> list[str]:
         result = []
         result.extend(self.correlate)
         for sample in self.samples:
@@ -186,7 +186,7 @@ class Category(BaseElement, Owned['Workspace']):
         return result
 
     @property
-    def item_priority_map(self) -> Dict[str, List[str]]:
+    def item_priority_map(self) -> dict[str, list[str]]:
         result = {
             'high_priority': [],
             'low_priority': []
@@ -205,7 +205,7 @@ class Category(BaseElement, Owned['Workspace']):
         return result
 
     @cached_property
-    def systematic_domains(self) -> List[SystematicDomain]:
+    def systematic_domains(self) -> list[SystematicDomain]:
         buffer = defaultdict(list)
 
         for systematic in self.get_systematics():
@@ -219,7 +219,7 @@ class Category(BaseElement, Owned['Workspace']):
         return result
 
     @property
-    def response_function_map(self) -> Dict[str, str]:
+    def response_function_map(self) -> dict[str, str]:
         result = {}
         for systematic_domain in self.systematic_domains:
             if not systematic_domain.is_shape:
@@ -327,10 +327,10 @@ class Category(BaseElement, Owned['Workspace']):
 
     def get_systematics(
         self,
-        sample_names: Optional[List[str]] = None,
-        syst_types: Optional[List[str]] = None,
-        constr_types: Optional[List[str]] = None
-    ) -> List[Systematic]:
+        sample_names: Optional[list[str]] = None,
+        syst_types: Optional[list[str]] = None,
+        constr_types: Optional[list[str]] = None
+    ) -> list[Systematic]:
 
         valid_syst_types = {SystematicType.parse(s) for s in syst_types} if syst_types else None
         valid_constr_types = {ConstraintType.parse(c) for c in constr_types} if constr_types else None
@@ -368,10 +368,10 @@ class Category(BaseElement, Owned['Workspace']):
 
     def get_systematic_names(
         self,
-        sample_names: Optional[List[str]] = None,
-        syst_types: Optional[List[str]] = None,
-        constr_types: Optional[List[str]] = None
-    ) -> List[str]:
+        sample_names: Optional[list[str]] = None,
+        syst_types: Optional[list[str]] = None,
+        constr_types: Optional[list[str]] = None
+    ) -> list[str]:
         systematics = self.get_systematics(
             sample_names=sample_names,
             syst_types=syst_types,
@@ -379,10 +379,10 @@ class Category(BaseElement, Owned['Workspace']):
         )
         return remove_duplicates([syst.name for syst in systematics])
 
-    def get_common_systematics(self) -> List[Systematic]:
+    def get_common_systematics(self) -> list[Systematic]:
         return [syst for syst in self.systematics if syst.is_common_domain]
 
-    def get_final_pdf_expr(self, constr_names: Optional[List[str]] = None) -> str:
+    def get_final_pdf_expr(self, constr_names: Optional[list[str]] = None) -> str:
         """
         Constructs the final PDF expression string.
 

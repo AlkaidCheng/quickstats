@@ -1,4 +1,4 @@
-from typing import Optional, Dict, Any, Union, Tuple, List
+from typing import Optional, Any, Union
 
 import numpy as np
 
@@ -33,7 +33,7 @@ def convert_parameters(source: "ROOT.RooArgList", name: str = "parameters", use_
 class RooFitResult(AbstractObject):
     def __init__(
         self,
-        source: Union["ROOT.RooFitResult", Dict[str, Any]],
+        source: Union["ROOT.RooFitResult", dict[str, Any]],
         use_asym_error: bool = True,
         verbosity: Optional[Union[int, str]] = "INFO",
     ):
@@ -42,7 +42,7 @@ class RooFitResult(AbstractObject):
         self._stats = None
         self.parse(source, use_asym_error=use_asym_error)
 
-    def parse(self, source: Union["ROOT.RooFitResult", Dict[str, Any]], use_asym_error: bool = True):
+    def parse(self, source: Union["ROOT.RooFitResult", dict[str, Any]], use_asym_error: bool = True):
         """
         Parse source data into the RooFitResult instance.
 
@@ -63,7 +63,7 @@ class RooFitResult(AbstractObject):
             else:
                 raise TypeError("`source` must be a dictionary or an instance of ROOT.RooFitResult")
 
-    def _parse_dict(self, source: Dict[str, Any]):
+    def _parse_dict(self, source: dict[str, Any]):
         """
         Parse dictionary data into the RooFitResult instance.
 
@@ -141,7 +141,7 @@ class RooFitResult(AbstractObject):
         return self._time
 
     @property
-    def stats(self) -> Optional[Dict[str, Any]]:
+    def stats(self) -> Optional[dict[str, Any]]:
         """Fit statistics"""
         return self._stats
 
@@ -176,7 +176,7 @@ class RooFitResult(AbstractObject):
     def set_time(self, time: float) -> None:
         self._time = time
 
-    def set_stats(self, stats: Dict[str, Any]) -> None:
+    def set_stats(self, stats: dict[str, Any]) -> None:
         self._stats = stats
 
     def is_fit_success(self) -> bool:
@@ -233,7 +233,7 @@ class RooFitResult(AbstractObject):
         else:
             raise ValueError(f'Invalid format: {fmt} (choose between "array" and "dict")')
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             'status': self.status,
             'edm': self.edm,
@@ -255,7 +255,7 @@ class RooFitResult(AbstractObject):
         show_stats:bool=True,
         show_fit_error:bool=True,
         show_header:bool=True,
-        stats_list:Optional[List[str]]=None
+        stats_list:Optional[list[str]]=None
     ) -> str:
         summary_text = ""
         indent = "    "

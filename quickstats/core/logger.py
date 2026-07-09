@@ -15,7 +15,8 @@ import difflib
 import logging
 import traceback
 import threading
-from typing import Dict, Union, Optional, ClassVar, Generator, TypeVar, TextIO, Callable
+from typing import Union, Optional, ClassVar, TypeVar, TextIO
+from collections.abc import Generator, Callable
 from functools import total_ordering
 from contextlib import contextmanager
 
@@ -29,7 +30,7 @@ T = TypeVar('T')
 class TextColors:
     """ANSI color codes for terminal output."""
 
-    CODES: ClassVar[Dict[str, str]] = {
+    CODES: ClassVar[dict[str, str]] = {
         # Standard colors
         'black': '\033[30m',
         'red': '\033[31m',
@@ -161,7 +162,7 @@ class Logger:
         Default millisecond format
     """
 
-    FORMATS: ClassVar[Dict[str, str]] = {
+    FORMATS: ClassVar[dict[str, str]] = {
         'basic': '[%(levelname)s] %(message)s',
         'context': '[%(levelname)s] (%(context)s) %(message)s',
         'detailed': '%(asctime)s | PID:%(process)d, TID:%(threadName)s | %(levelname)s | %(message)s',

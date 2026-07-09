@@ -1,4 +1,4 @@
-from typing import Optional, List
+from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -63,10 +63,10 @@ class GaussianShapeSystematics(BaseSystematics):
             return self.get_systematics_data_with_mean_IQR_estimator
         raise ValueError(f'unsupported shape estimator: {name}')
 
-    def get_dataframe(self, samples:List[str]=None,
-                      syst_themes:List[str]=None,
-                      syst_names:List[str]=None,
-                      categories:List[str]=None,
+    def get_dataframe(self, samples:list[str]=None,
+                      syst_themes:list[str]=None,
+                      syst_names:list[str]=None,
+                      categories:list[str]=None,
                       simplified:bool=True,
                       remove_position_pruned:bool=False,
                       remove_spread_pruned:bool=False):
@@ -85,10 +85,10 @@ class GaussianShapeSystematics(BaseSystematics):
             return selected_df[primary_keys]
         return selected_df
 
-    def get_position_shape_dataframe(self, samples:List[str]=None,
-                                     syst_themes:List[str]=None,
-                                     syst_names:List[str]=None,
-                                     categories:List[str]=None,
+    def get_position_shape_dataframe(self, samples:list[str]=None,
+                                     syst_themes:list[str]=None,
+                                     syst_names:list[str]=None,
+                                     categories:list[str]=None,
                                      simplified:bool=True,
                                      remove_pruned:bool=True):
         selected_df = self.get_dataframe(samples=samples,
@@ -105,10 +105,10 @@ class GaussianShapeSystematics(BaseSystematics):
         selected_df = selected_df.rename(columns=rename_map)
         return selected_df
 
-    def get_spread_shape_dataframe(self, samples:List[str]=None,
-                                   syst_themes:List[str]=None,
-                                   syst_names:List[str]=None,
-                                   categories:List[str]=None,
+    def get_spread_shape_dataframe(self, samples:list[str]=None,
+                                   syst_themes:list[str]=None,
+                                   syst_names:list[str]=None,
+                                   categories:list[str]=None,
                                    simplified:bool=True,
                                    remove_pruned:bool=True):
         selected_df = self.get_dataframe(samples=samples,

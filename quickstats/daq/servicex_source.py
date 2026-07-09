@@ -1,10 +1,8 @@
-from typing import Union, List, Optional, Dict
-import os
+from typing import Union, Optional
 import uuid
 
 from .remote_data_source import RemoteDataSource
 
-from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.numerics import get_nbatch
 
 class ServiceXSource(RemoteDataSource):
@@ -25,8 +23,8 @@ class ServiceXSource(RemoteDataSource):
 
     def __init__(self, cachedir: Optional[str] = None,
                  local_cache: bool = False,
-                 file_resolve_options: Optional[Dict] = None,
-                 columns:Optional[List[str]]=None,
+                 file_resolve_options: Optional[dict] = None,
+                 columns:Optional[list[str]]=None,
                  server:str="servicex-uc-af",
                  delivery:str="LocalCache",
                  verbosity: Union[int, str] = "INFO"):
@@ -39,7 +37,7 @@ class ServiceXSource(RemoteDataSource):
         self.delivery = delivery
 
     @staticmethod
-    def _get_batched_files(filenames:List[str], batchsize:Optional[int]=None):
+    def _get_batched_files(filenames:list[str], batchsize:Optional[int]=None):
         nfiles = len(filenames)
         if batchsize is None:
             batchsize = nfiles
@@ -56,7 +54,7 @@ class ServiceXSource(RemoteDataSource):
         return files
 
     def deliver(self, batchsize:Optional[int]=None, retry:int=5,
-                ignore_failure:bool=False) -> List[str]:
+                ignore_failure:bool=False) -> list[str]:
         resolve_options = self.file_resolve_options.copy()
         resolve_options['split_local_remote'] = True
 
@@ -67,7 +65,7 @@ class ServiceXSource(RemoteDataSource):
             self.stdout.info("No remote paths found. Returning local paths directly.")
             return local_paths
 
-        from quickstats.interface.servicex import get_template_spec, servicex_config, get_hash_path
+        from quickstats.interface.servicex import get_template_spec, servicex_config
         from servicex.servicex_client import deliver
 
         nfiles = len(remote_paths)

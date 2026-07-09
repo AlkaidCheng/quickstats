@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 from numbers import Real
-from typing import Any, Generic, TypeVar, Union
+from typing import Any, TypeVar, Union
 
 import numpy as np
 from numpy.typing import ArrayLike

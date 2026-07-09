@@ -1,5 +1,4 @@
-from typing import Optional, Dict, List
-import re
+from typing import Optional
 
 from .rooproc_output_action import RooProcOutputAction
 from .auxiliary import register_action
@@ -10,8 +9,8 @@ class RooProcCache(RooProcOutputAction):
     NAME = "CACHE"
 
     def __init__(self,
-                 columns:Optional[List[str]]=None,
-                 exclude:Optional[List[str]]=None,
+                 columns:Optional[list[str]]=None,
+                 exclude:Optional[list[str]]=None,
                  **kwargs):
         super().__init__(filename=None,
                          columns=columns,

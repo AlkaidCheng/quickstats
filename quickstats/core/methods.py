@@ -1,11 +1,8 @@
-from typing import List, Union, Optional, Dict, Callable, Any, Tuple
+from typing import Union, Optional
 import os
-import sys
 import glob
 import json
 import shutil
-import importlib
-import importlib.util
 
 import quickstats
 
@@ -17,7 +14,7 @@ __all__ = ["compile_macros", "get_all_macros",
            "load_corelib", "load_extensions",
            "load_processor_methods"]
 
-def compile_macros(macros:Optional[Union[str, List[str]]]=None) -> None:
+def compile_macros(macros:Optional[Union[str, list[str]]]=None) -> None:
     """
     Compile ROOT macros
 
@@ -43,7 +40,7 @@ def compile_macros(macros:Optional[Union[str, List[str]]]=None) -> None:
             continue
         compile_macro(macro)
 
-def get_all_macros(required_only:bool=False) -> List[str]:
+def get_all_macros(required_only:bool=False) -> list[str]:
     """
     Get the list of macros names
 
@@ -66,7 +63,7 @@ def get_all_macros(required_only:bool=False) -> List[str]:
 def set_verbosity(verbosity:Union[str, int]="INFO"):
     quickstats.stdout.verbosity = verbosity
 
-def get_core_macros() -> List[str]:
+def get_core_macros() -> list[str]:
     return ['AsymptoticCLsTool', 'QuickStatsCore']
 
 def get_workspace_extensions():
@@ -83,7 +80,7 @@ def get_workspace_extension_config():
     extension_config_file = os.path.join(resource_path, "workspace_extensions.json")
     if not os.path.exists(extension_config_file):
         extension_config_file = os.path.join(resource_path, "default_workspace_extensions.json")
-    with open(extension_config_file, "r") as file:
+    with open(extension_config_file) as file:
         extension_config = json.load(file)
     return extension_config
 

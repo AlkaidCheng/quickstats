@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Dict, Optional, Union, List, Tuple, Any
+from typing import Optional, Union, Any
 
 import numpy as np
 import pandas as pd
@@ -24,7 +24,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
 
     COLOR_CYCLE: str = 'default'
 
-    STYLES: Dict[str, Any] = {
+    STYLES: dict[str, Any] = {
         'polygon': {
             'fill': True,
             'hatch': '/',
@@ -43,7 +43,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         }
     }
 
-    COLOR_MAP: Dict[str, str] = {
+    COLOR_MAP: dict[str, str] = {
         '1_sigma': 'hh:darkblue',
         '2_sigma': '#F2385A',
         '3_sigma': '#FDC536',
@@ -56,14 +56,14 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         'contourf.2_sigma': '#FDC536',
     }
 
-    LABEL_MAP: Dict[str, str] = {
+    LABEL_MAP: dict[str, str] = {
         'confidence_level': '{level:.0%} CL',
         'sigma_level': r'{level:.0g} $\sigma$',
         'bestfit': 'Best fit ({x:.2f}, {y:.2f})',
         'polygon': 'Nan NLL region',
     }
 
-    CONFIG: Dict[str, Any] = {
+    CONFIG: dict[str, Any] = {
         'interpolation': 'cubic',
         'num_grid_points': 500,
         'level_key': {
@@ -78,14 +78,14 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
 
     def __init__(
         self,
-        data_map: Union[pd.DataFrame, Dict[str, pd.DataFrame]],
-        color_map: Optional[Dict[str, ColorType]] = None,
+        data_map: Union[pd.DataFrame, dict[str, pd.DataFrame]],
+        color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
-        label_map: Optional[Dict[str, str]] = None,
-        styles: Optional[Dict[str, Any]] = None,
-        styles_map: Optional[Dict[str, Union[Dict[str, Any], str]]] = None,
-        analysis_label_options: Optional[Union[Dict[str, Any], str]] = None,
-        config: Optional[Dict[str, Any]] = None,
+        label_map: Optional[dict[str, str]] = None,
+        styles: Optional[dict[str, Any]] = None,
+        styles_map: Optional[dict[str, Union[dict[str, Any], str]]] = None,
+        analysis_label_options: Optional[Union[dict[str, Any], str]] = None,
+        config: Optional[dict[str, Any]] = None,
     ) -> None:
         self.nan_shapes = {}
         self.contour_shapes = {}
@@ -111,10 +111,10 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         target: str,
         artist: str,
         key: str,
-        used_colors: List[str],
-        default_colors: List[str],
+        used_colors: list[str],
+        default_colors: list[str],
         color_index: int
-    ) -> Tuple[str, int]:
+    ) -> tuple[str, int]:
         """Get color for contour level."""
         for domain in [
             self.color_map.format(target, artist, key),
@@ -134,7 +134,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         color = default_colors[color_index % len(default_colors)]
         return color, color_index + 1
 
-    def resolve_target_styles(self, **kwargs) -> Dict[str, Dict[str, Any]]:
+    def resolve_target_styles(self, **kwargs) -> dict[str, dict[str, Any]]:
         """Resolve styles for targets with level-specific colors."""
         level_specs = kwargs.pop('level_specs', {})
         if level_specs:
@@ -169,7 +169,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         x: np.ndarray,
         y: np.ndarray,
         z: np.ndarray
-    ) -> Tuple[float, float, float]:
+    ) -> tuple[float, float, float]:
         """Find the point of minimum likelihood."""
         mask = (~np.isnan(z)) & (z >= 0.)
         x, y, z = x[mask], y[mask], z[mask]
@@ -183,7 +183,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         X: np.ndarray,
         Y: np.ndarray,
         Z: np.ndarray,
-        shapes: List[Any],
+        shapes: list[Any],
         distance: float
     ) -> np.ndarray:
         """Remove points within distance of NaN shapes."""
@@ -224,7 +224,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         y: np.ndarray,
         z: np.ndarray,
         domain: Optional[str] = None,
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Get interpolated data handling NaN regions."""
         X, Y, Z = super().get_interp_data(x, y, z)
 
@@ -242,7 +242,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
 
         return X, Y, Z
 
-    def select_colorbar_target(self, handles: Dict[str, Any]) -> Optional[Any]:
+    def select_colorbar_target(self, handles: dict[str, Any]) -> Optional[Any]:
         """Select target for colorbar from available handles."""
         return handles.get('pcm')
 
@@ -250,7 +250,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         self,
         domain: Optional[str],
         artist: str
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Get styles for specified contour artist."""
         handle = self.get_handle(self.legend_data.format(domain, artist))
         if handle:
@@ -265,7 +265,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
 
     def create_custom_handles(
         self,
-        level_specs: Optional[Dict[str, Dict[str, Any]]] = None,
+        level_specs: Optional[dict[str, dict[str, Any]]] = None,
         domain: Optional[str] = None
     ) -> None:
         """Create custom legend handles for contours."""
@@ -276,7 +276,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         contour_styles = self._get_contour_styles(domain, 'contour')
         contourf_styles = self._get_contour_styles(domain, 'contourf')
 
-        def get_style(style_dict: Dict[str, Any], key: str, idx: int) -> Any:
+        def get_style(style_dict: dict[str, Any], key: str, idx: int) -> Any:
             value = style_dict.get(key)
             if isinstance(value, (list, tuple, np.ndarray)):
                 return value[idx] if len(value) > idx else value[0]
@@ -318,7 +318,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         x: np.ndarray,
         y: np.ndarray,
         z: np.ndarray,
-        styles: Optional[Dict[str, Any]] = None,
+        styles: Optional[dict[str, Any]] = None,
         domain: Optional[str] = None
     ) -> None:
         """Draw best fit point (minimum likelihood)."""
@@ -337,8 +337,8 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
     def draw_nan_shapes(
         self,
         ax: Axes,
-        shapes: List[Any],
-        styles: Optional[Dict[str, Any]] = None,
+        shapes: list[Any],
+        styles: Optional[dict[str, Any]] = None,
         domain: Optional[str] = None
     ) -> None:
         """Draw shapes around NaN regions."""
@@ -375,8 +375,8 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         draw_scatter: bool = False,
         draw_colorbar: bool = True,
         draw_bestfit: bool = True,
-        styles: Optional[Dict[str, Any]] = None,
-        level_specs: Optional[Dict[str, Dict[str, Any]]] = None,
+        styles: Optional[dict[str, Any]] = None,
+        level_specs: Optional[dict[str, dict[str, Any]]] = None,
         domain: Optional[str] = None,
     ) -> None:
         """Draw single dataset with all components."""
@@ -415,9 +415,9 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         xattrib: str,
         yattrib: str,
         zattrib: str = 'qmu',
-        targets: Optional[List[str]] = None,
-        colorbar_targets: Optional[List[str]] = None,
-        legend_order: Optional[List[str]] = None,
+        targets: Optional[list[str]] = None,
+        colorbar_targets: Optional[list[str]] = None,
+        legend_order: Optional[list[str]] = None,
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = None,
         zlabel: Optional[str] = r"$-2\Delta ln(L)$",
@@ -438,8 +438,8 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         draw_clabel: bool = False,
         draw_colorbar: bool = True,
         draw_bestfit: bool = True,
-        sigma_levels: Optional[Tuple[float, ...]] = (1, 2),
-        confidence_levels: Optional[Tuple[float, ...]] = None
+        sigma_levels: Optional[tuple[float, ...]] = (1, 2),
+        confidence_levels: Optional[tuple[float, ...]] = None
     ) -> Axes:
         """
         Draw 2D likelihood plot.

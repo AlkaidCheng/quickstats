@@ -1,8 +1,7 @@
-from typing import Optional, Union, List, Dict
+from typing import Optional, Union
 
 import numpy as np
 import ctypes
-import cppyy
 from cppyy.gbl.std import vector
 
 from quickstats import DescriptiveEnum, cached_import
@@ -19,13 +18,13 @@ def get_null_distribution(htr:"ROOT.RooStats.HypoTestResult")->np.ndarray:
 def get_alt_distribution(htr:"ROOT.RooStats.HypoTestResult")->np.ndarray:
     return np.array(htr.GetAltDistribution().GetSamplingDistribution().data())
 
-def get_merged_null_distribution(htr_list:List["ROOT.RooStats.HypoTestResult"])->np.ndarray:
+def get_merged_null_distribution(htr_list:list["ROOT.RooStats.HypoTestResult"])->np.ndarray:
     return np.sort(np.concatenate(tuple([get_null_distribution(htr) for htr in htr_list])))
 
-def get_merged_alt_distribution(htr_list:List["ROOT.RooStats.HypoTestResult"])->np.ndarray:
+def get_merged_alt_distribution(htr_list:list["ROOT.RooStats.HypoTestResult"])->np.ndarray:
     return np.sort(np.concatenate(tuple([get_alt_distribution(htr) for htr in htr_list])))
 
-def process_hypotest_results(htr_list:List["ROOT.RooStats.HypoTestResult"],
+def process_hypotest_results(htr_list:list["ROOT.RooStats.HypoTestResult"],
                              remove_unconverged_toys:bool=True,
                              use_qmu:bool=False,
                              do_invert:bool=True):
@@ -61,7 +60,7 @@ def process_hypotest_results(htr_list:List["ROOT.RooStats.HypoTestResult"],
         new_htr.SetBackgroundAsAlt()
     return new_htr
 
-def merge_toy_results(results:List[Union["ROOT.RooStats.HypoTestInverterResult",
+def merge_toy_results(results:list[Union["ROOT.RooStats.HypoTestInverterResult",
                       "ROOT.RooStats.HypoTestResult"]],
                       poi:Optional["ROOT.RooRealVar"]=None,
                       interpolation_method:Optional[int]=None,
@@ -88,8 +87,7 @@ def merge_toy_results(results:List[Union["ROOT.RooStats.HypoTestInverterResult",
             poi_name    = '_'.join(base_result.GetName().split('_')[:-1])
             poi         = ROOT.RooRealVar(poi_name, poi_name, 0)
             print("WARNING: POI information not given. New POI variable will be constructed "
-                  " using name inferred from toy result (\"{}\"={}[{}, {}]).".format(
-                      poi_name, poi.getVal(), poi.getRange()[0], poi.getRange()[1]))
+                  f" using name inferred from toy result (\"{poi_name}\"={poi.getVal()}[{poi.getRange()[0]}, {poi.getRange()[1]}]).")
     merged_result = ROOT.RooStats.HypoTestInverterResult("merged_result", poi, 0.95)
     merged_result.SetConfidenceLevel(0.95)
     merged_result.UseCLs()
@@ -102,7 +100,7 @@ def merge_toy_results(results:List[Union["ROOT.RooStats.HypoTestInverterResult",
         print("INFO: Constructing HypoTestInverterResult with the following settings")
         print("                  CL: 0.95")
         print("             Use CLs: True")
-        print("Interpolation Method: {}".format(interpolation_str))
+        print(f"Interpolation Method: {interpolation_str}")
     temp_results = {}
     for result in hypotest_inverter_results:
         r_poi = result.GetParameters().first()

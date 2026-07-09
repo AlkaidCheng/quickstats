@@ -7,11 +7,8 @@ and valid choices on objects that support comparison operations.
 
 from __future__ import annotations
 
-import numbers
-from typing import (
-    Any, Set, TypeVar, Hashable, Union, Optional,
-    Collection, AbstractSet
-)
+from typing import Any, TypeVar, Union
+from collections.abc import Hashable, Set
 
 from .registries import get_registry, create_registry_metaclass
 
@@ -323,7 +320,7 @@ class ChoiceConstraint(BaseConstraint):
     """
 
     def __init__(self, *choices: T) -> None:
-        self.choices: AbstractSet[T] = frozenset(choices)
+        self.choices: Set[T] = frozenset(choices)
 
     def __call__(self, obj: T) -> bool:
         """

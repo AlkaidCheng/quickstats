@@ -1,4 +1,4 @@
-from typing import Optional, List
+from typing import Optional
 
 from .decorators import semistaticmethod
 
@@ -63,7 +63,7 @@ class TVirtualTree:
     @semistaticmethod
     def _to_diagram(self, source, indent:str=' '*4, level:int=0):
         if not isinstance(source, self.NodeClass):
-            raise TypeError("source must be ActionNode, not %s" % (source.__class__.__name__,))
+            raise TypeError(f"source must be ActionNode, not {source.__class__.__name__}")
         if source.name is not None:
             string = f"{indent * level}- {source.name}\n"
         else:

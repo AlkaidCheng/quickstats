@@ -125,12 +125,21 @@ ignore = [
     # wrapped (or `ruff format` is adopted) before this is switched on.
     "E501",  # 1524  line-too-long
     # pyflakes cleanup families.
-    "F401",  #  727  unused-import
     "F841",  #   85  unused-variable
     "F811",  #    9  redefined-while-unused
+    # pyupgrade rules deferred to a focused follow-up:
+    #  - UP007/UP045 (Optional[X]/Union[...] -> X | None / X | Y): the remaining
+    #    cases are runtime-evaluated ConfigComponent annotations ruff will not
+    #    auto-convert; safe now that check_type handles X | Y unions (!377).
+    #  - UP037 (quoted-annotation): the quotes on heavy forward refs like
+    #    "ROOT.RooArgSet" / "cppyy.gbl.*" are intentional -- unquoting them would
+    #    resolve those heavy types eagerly at import in the many modules that have
+    #    no `from __future__ import annotations`.
+    "UP007",  # non-pep604-annotation-union
+    "UP045",  # non-pep604-annotation-optional
+    "UP037",  # quoted-annotation (keep lazy heavy-type forward refs)
     # Whole categories, one follow-up MR each.
     "I",     #  341  unsorted-imports
-    "UP",    # 5984  pyupgrade (PEP 604/585 annotations, f-strings, ...)
     "B",     #  173  flake8-bugbear
     "SIM",   #  196  flake8-simplify
     "RUF",   #  362  ruff-specific
@@ -139,6 +148,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # Package __init__ files call require_module_version(...) to guard on ROOT (or an
 # optional dependency) before importing the submodules that need it, so their
-# imports deliberately follow that call. Exempt only these files from E402; the
-# rule stays enforced everywhere else.
-"quickstats/**/__init__.py" = ["E402"]
+# imports deliberately follow that call (E402); those imports are also the
+# package's public re-export surface, so "unused import" (F401) is expected there.
+# Both rules stay enforced everywhere else.
+"quickstats/**/__init__.py" = ["E402", "F401"]

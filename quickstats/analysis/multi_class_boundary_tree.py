@@ -1,5 +1,5 @@
 import json
-from typing import Union, Optional, List, Tuple, Dict
+from typing import Union, Optional
 
 from quickstats import semistaticmethod
 
@@ -32,10 +32,10 @@ class MultiClassBoundaryTree:
         return branch
 
     def load_tree(self, filename:str):
-        with open(filename, "r") as file:
+        with open(filename) as file:
             self.tree = json.load(file, object_hook=int_keys)
 
-    def get_branch(self, branch_index:Optional[Union[Tuple[int], int]]=None):
+    def get_branch(self, branch_index:Optional[Union[tuple[int], int]]=None):
         branch = self.tree
         if branch_index is not None:
             if isinstance(branch_index, int):
@@ -48,15 +48,15 @@ class MultiClassBoundaryTree:
                 branch = branch['branch'][index]
         return branch
 
-    def get_boundaries(self, branch_index:Optional[Union[Tuple[int], int]]=None):
+    def get_boundaries(self, branch_index:Optional[Union[tuple[int], int]]=None):
         branch = self.get_branch(branch_index)
         if 'boundaries' not in branch:
             raise RuntimeError("boundaries not defined")
         boundaries = branch['boundaries']
         return boundaries
 
-    def set_boundaries(self, class_label:str, boundaries:List[float],
-                       branch_index:Optional[Union[Tuple[int], int]]=None, **kwargs):
+    def set_boundaries(self, class_label:str, boundaries:list[float],
+                       branch_index:Optional[Union[tuple[int], int]]=None, **kwargs):
         leaf = {
             'class': class_label,
             'boundaries': boundaries,
@@ -67,15 +67,15 @@ class MultiClassBoundaryTree:
         target_branch.update(leaf)
 
     @staticmethod
-    def _get_score_windows(boundaries:List[float]):
+    def _get_score_windows(boundaries:list[float]):
         score_windows = []
         closed_boundaries = [0.] + boundaries + [1.]
         for i in range(len(closed_boundaries)-1):
             score_windows.append([closed_boundaries[i], closed_boundaries[i+1]])
         return score_windows
 
-    def get_branch_indices(self, current_branch:Optional[Dict]=None,
-                           current_index:Optional[List[int]]=None):
+    def get_branch_indices(self, current_branch:Optional[dict]=None,
+                           current_index:Optional[list[int]]=None):
         output = []
         if current_branch is None:
             current_branch = self.tree
@@ -91,7 +91,7 @@ class MultiClassBoundaryTree:
                 output += self.get_branch_indices(next_branch, next_index)
         return output
 
-    def get_combined_boundaries(self, branch_index:Union[int, List[int]]):
+    def get_combined_boundaries(self, branch_index:Union[int, list[int]]):
         branch = self.tree
         combined_boundaries = {}
         if isinstance(branch_index, int):
@@ -113,9 +113,9 @@ class MultiClassBoundaryTree:
             branch = branch['branch'][index]
         return combined_boundaries
 
-    def get_cut_maps(self, source:Dict=None, result:Optional[dict]=None,
-                     index:Optional[List[int]]=None,
-                     cuts:Optional[List[str]]=None):
+    def get_cut_maps(self, source:dict=None, result:Optional[dict]=None,
+                     index:Optional[list[int]]=None,
+                     cuts:Optional[list[str]]=None):
         if source is None:
             source = self.tree
             if not source:
@@ -148,7 +148,7 @@ class MultiClassBoundaryTree:
         return result
 
     @staticmethod
-    def iter_branch_sig(branch:Dict, sublabel:str=None, temp_result:Optional[Dict]=None):
+    def iter_branch_sig(branch:dict, sublabel:str=None, temp_result:Optional[dict]=None):
         if temp_result is None:
             temp_result = {}
         class_name = branch['class']
@@ -178,7 +178,7 @@ class MultiClassBoundaryTree:
         return summary
 
     @semistaticmethod
-    def _get_str_repr(self, source:Dict, level:int=0):
+    def _get_str_repr(self, source:dict, level:int=0):
         str_repr = ""
         class_name = source['class']
         if class_name is None:

@@ -1,4 +1,4 @@
-from typing import Optional, Dict, List, Union, Sequence
+from typing import Optional, Union
 import os
 import glob
 import time
@@ -30,7 +30,7 @@ def apply_libcpp_fix():
     if "_LIBCPP_DISABLE_AVAILABILITY" not in ROOT.gSystem.GetIncludePath():
         ROOT.gSystem.AddIncludePath("-D_LIBCPP_DISABLE_AVAILABILITY")
 
-def rtype2ctype(rtypes:List[str]):
+def rtype2ctype(rtypes:list[str]):
     ctypes = []
     for rtype in rtypes:
         #rtype = rtype.replace("ROOT::VecOps::RVec", "vector")
@@ -38,7 +38,7 @@ def rtype2ctype(rtypes:List[str]):
         ctypes.append(ctype)
     return ctypes
 
-def templated_rdf_snapshot(rdf:"ROOT.RDataFrame", columns:List[str]=None):
+def templated_rdf_snapshot(rdf:"ROOT.RDataFrame", columns:list[str]=None):
     if columns is None:
         columns = [str(i) for i in rdf.GetColumnNames()]
     rtypes = [rdf.GetColumnType(c) for c in columns]
@@ -68,9 +68,9 @@ def compile_macro(name:str, opt:str="kfOc"):
     ROOT = cached_import("ROOT")
     macros_dir = os.path.join(quickstats.macro_path, name)
     macros_path = os.path.join(macros_dir, name + '.cxx')
-    print('INFO: Compiling macro "{}"...'.format(name))
+    print(f'INFO: Compiling macro "{name}"...')
     if not os.path.exists(macros_path):
-        print('ERROR: Cannot locate macro files from {}. ROOT macros will not be compiled.'.format(macros_dir))
+        print(f'ERROR: Cannot locate macro files from {macros_dir}. ROOT macros will not be compiled.')
         return -1
     apply_libcpp_fix()
     status = ROOT.gSystem.CompileMacro(macros_path, opt)
@@ -144,8 +144,7 @@ def print_resource_used(start):
         return None
     cpu_time = proc_info.fCpuUser + proc_info.fCpuSys
     wall_time = time.time()-start
-    print('Resources Used: cpu_time={:.3f}s, mem={}kb, vmem={}kb, wall_time={:.3f}s'.format(
-          cpu_time, proc_info.fMemResident, proc_info.fMemVirtual, wall_time))
+    print(f'Resources Used: cpu_time={cpu_time:.3f}s, mem={proc_info.fMemResident}kb, vmem={proc_info.fMemVirtual}kb, wall_time={wall_time:.3f}s')
     return None
 
 def process_uproot_array(source):
@@ -227,7 +226,7 @@ def get_leaf_type_str(data):
     elif data_type in [np.uint8]:
         type_str = 'b'
     else:
-        raise ValueError('cannot infer leaf type for {}'.format(data_type))
+        raise ValueError(f'cannot infer leaf type for {data_type}')
     return type_str
 
 def fill_branch(tree, values_dict):
@@ -244,7 +243,7 @@ def fill_branch(tree, values_dict):
             leaf_types[k] = leaf_type_str
             if leaf_type_str is not None:
                 buffer[k] = np.array([v], dtype=type(v))
-                tree.Branch(k, buffer[k], '{}/{}'.format(k, leaf_type_str))
+                tree.Branch(k, buffer[k], f'{k}/{leaf_type_str}')
             else:
                 buffer[k] = ROOT.std.string(v)
                 tree.Branch(k, buffer[k])
@@ -255,7 +254,7 @@ def fill_branch(tree, values_dict):
             leaf_types[k] = leaf_type_str
             if leaf_type_str is not None:
                 buffer[k] = np.array([v[0]], dtype=type(v[0]))
-                tree.Branch(k, buffer[k], '{}/{}'.format(k, leaf_type_str))
+                tree.Branch(k, buffer[k], f'{k}/{leaf_type_str}')
             else:
                 buffer[k] = ROOT.std.string(v[0])
                 tree.Branch(k, buffer[k])
@@ -317,7 +316,7 @@ def get_tree_names(f:"ROOT.TFile"):
             tree_names.append(obj.GetName())
     return tree_names
 
-def merge_root_files(source_files:Union[str, List[str]], target_file:str, treename:str=None,
+def merge_root_files(source_files:Union[str, list[str]], target_file:str, treename:str=None,
                      multithread:bool=True, keep_order:bool=False, use_template:bool=True,
                      ignore_missing_columns:bool=True, verbosity:str="INFO"):
     ROOT = cached_import("ROOT")
@@ -393,7 +392,7 @@ def merge_root_files(source_files:Union[str, List[str]], target_file:str, treena
         else:
             ROOT.EnableImplicitMT()
 
-def list_root_files(paths:Union[List[str], str], strict_format:Optional[str]=None):
+def list_root_files(paths:Union[list[str], str], strict_format:Optional[str]=None):
     from quickstats.interface.root import TFile
     return TFile.list_files(paths, strict_format=strict_format)
 

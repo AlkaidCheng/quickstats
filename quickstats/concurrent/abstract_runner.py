@@ -1,5 +1,5 @@
 import os
-from typing import Optional, Union, Dict, List, Any
+from typing import Optional, Union, Any
 from quickstats import semistaticmethod, AbstractObject, timer
 from quickstats.concurrent.logging import redirect_log
 from quickstats.utils.common_utils import execute_multi_tasks, is_valid_file
@@ -40,12 +40,12 @@ class AbstractRunner(AbstractObject):
         pass
 
     @semistaticmethod
-    def get_instance_outpath(self, kwargs:Dict):
+    def get_instance_outpath(self, kwargs:dict):
         outpath = kwargs.get("outname", None)
         return outpath
 
     @semistaticmethod
-    def get_instance_logpath(self, kwargs:Dict):
+    def get_instance_logpath(self, kwargs:dict):
         outpath = self.get_instance_outpath(kwargs)
         if outpath:
             return os.path.splitext(outpath)[0] + ".log"
@@ -54,7 +54,7 @@ class AbstractRunner(AbstractObject):
     def _is_valid_cache(self, cached_result):
         return True
 
-    def run_instance(self, kwargs:Dict[str, Any]):
+    def run_instance(self, kwargs:dict[str, Any]):
         self._prerun_instance(**kwargs)
         outpath = self.get_instance_outpath(kwargs)
 
@@ -79,7 +79,7 @@ class AbstractRunner(AbstractObject):
 
         return result
 
-    def get_cached_output(self, kwargs:Dict[str, Any]):
+    def get_cached_output(self, kwargs:dict[str, Any]):
         self._prerun_instance(**kwargs)
         outpath = self.get_instance_outpath(kwargs)
 
@@ -92,7 +92,7 @@ class AbstractRunner(AbstractObject):
                 self.stdout.info(f'Broken output: {outpath}. Ignored.')
         return None
 
-    def run_batch(self, argument_list, auxiliary_args:Optional[Dict]=None, cache_only:bool=False):
+    def run_batch(self, argument_list, auxiliary_args:Optional[dict]=None, cache_only:bool=False):
         parallel = self.config['parallel']
         with timer() as t:
             self._prerun_batch()
@@ -112,5 +112,5 @@ class AbstractRunner(AbstractObject):
     def prepare_task_inputs(self):
         raise NotImplementedError
 
-    def postprocess(self, raw_result, auxiliary_args:Optional[Dict]=None):
+    def postprocess(self, raw_result, auxiliary_args:Optional[dict]=None):
         return raw_result

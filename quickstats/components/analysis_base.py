@@ -1,14 +1,13 @@
-from typing import Optional, Union, List, Dict
+from typing import Optional, Union
 
-from quickstats.concepts import Range
 from quickstats.components import Likelihood, AsimovGenerator
 from quickstats.utils.common_utils import combine_dict
 
 class AnalysisBase(Likelihood, AsimovGenerator):
 
-    def __init__(self, filename:str, poi_name:Optional[Union[str, List[str]]]=None,
+    def __init__(self, filename:str, poi_name:Optional[Union[str, list[str]]]=None,
                  data_name:str='combData',
-                 config:Optional[Union[Dict, str]]=None,
+                 config:Optional[Union[dict, str]]=None,
                  verbosity:Optional[Union[int, str]]="INFO", **kwargs):
         config = combine_dict(kwargs, config)
         super().__init__(filename=filename,
@@ -18,11 +17,11 @@ class AnalysisBase(Likelihood, AsimovGenerator):
                          verbosity=verbosity)
 
     def plot_fit_summary(self, uncond_fit:bool=True, cond_fit:bool=True,
-                         categories:Optional[List[str]]=None, nbins:int=None,
+                         categories:Optional[list[str]]=None, nbins:int=None,
                          discriminant:Optional[str]=None, unit:Optional[str]=None,
                          save_as:Optional[str]=None, label_map:Optional[str]=None,
                          comparison_plot:bool=True,
-                         comparison_options:Optional[Dict]=None,
+                         comparison_options:Optional[dict]=None,
                          **kwargs):
         data_name = self.model._data.GetName()
         snapshots = []

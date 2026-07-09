@@ -1,4 +1,4 @@
-from typing import Optional, List
+from typing import Optional
 
 import numpy as np
 
@@ -17,7 +17,7 @@ class NormalizationSystematics(BaseSystematics):
         return self.config['norm_syst_eval_options'].get('n_toys', 100)
 
     @semistaticmethod
-    def _evaluate_relative_effect(self, df, variations:Optional[List]=None):
+    def _evaluate_relative_effect(self, df, variations:Optional[list]=None):
         if variations is None:
             variations = list(self.DEFAULT_VARIATIONS)
         for variation in variations:
@@ -49,7 +49,7 @@ class NormalizationSystematics(BaseSystematics):
                 pc_uncom_nom_err, pc_uncom_sys_val, pc_uncom_sys_err)
         return df
 
-    def process_systematics_dataframe(self, df, variations:Optional[List]=None):
+    def process_systematics_dataframe(self, df, variations:Optional[list]=None):
         eval_method = self.config['norm_syst_eval_method']
         if eval_method == 'analytic':
             return self._evaluate_relative_effect(df, variations)

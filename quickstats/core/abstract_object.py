@@ -7,7 +7,7 @@ objects requiring configurable verbosity and output handling.
 
 from __future__ import annotations
 
-from typing import Any, Optional, Union, Type
+from typing import Any, Optional, Union
 from .decorators import hybridproperty
 from .logger import Verbosity, Logger, _LOGGER_
 

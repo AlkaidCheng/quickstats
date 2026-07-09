@@ -1,19 +1,19 @@
-from typing import Optional, Union, Dict, List, Any
+from typing import Optional, Union, Any
 
 from quickstats.utils.common_utils import combine_dict
 from quickstats.plots import AbstractPlot
 
 class CollectiveDataPlot(AbstractPlot):
 
-    def __init__(self, collective_data:Dict[str, Any],
-                 plot_options:Optional[Dict[str, Dict]]=None,
-                 label_map:Optional[Dict[str, str]]=None,
-                 color_pallete:Optional[Dict]=None,
-                 color_cycle:Optional[Dict]=None,
-                 styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Union[Dict, str]]=None,
+    def __init__(self, collective_data:dict[str, Any],
+                 plot_options:Optional[dict[str, dict]]=None,
+                 label_map:Optional[dict[str, str]]=None,
+                 color_pallete:Optional[dict]=None,
+                 color_cycle:Optional[dict]=None,
+                 styles:Optional[Union[dict, str]]=None,
+                 analysis_label_options:Optional[Union[dict, str]]=None,
                  figure_index:Optional[int]=None,
-                 config:Optional[Dict]=None):
+                 config:Optional[dict]=None):
 
         super().__init__(color_pallete=color_pallete,
                          color_cycle=color_cycle,
@@ -26,7 +26,7 @@ class CollectiveDataPlot(AbstractPlot):
         self.set_data(collective_data)
         self.plot_options = combine_dict({}, plot_options)
 
-    def set_data(self, collective_data:Dict[str, Any]):
+    def set_data(self, collective_data:dict[str, Any]):
         if not isinstance(collective_data, dict):
             raise ValueError("data collection must be contained in a dictionary")
         resolved_data = {}

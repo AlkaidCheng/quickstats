@@ -1,10 +1,10 @@
-from typing import Optional, Union, List, Dict
+from typing import Optional
 
 import numpy as np
 
 from quickstats.maths.numerics import get_proper_ranges
 
-def get_analysis_region_splitting_1D(value_range:List[float], signal_range:Optional[List[float]]=None,
+def get_analysis_region_splitting_1D(value_range:list[float], signal_range:Optional[list[float]]=None,
                                      nominal_value:Optional[float]=None):
     if value_range is not None:
         value_range = get_proper_ranges(value_range, nominal_value)

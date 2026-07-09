@@ -3,7 +3,7 @@
 # Author: Alkaid Cheng
 # Email: chi.lung.cheng@cern.ch
 ##################################################################################################
-from typing import List, Optional, Union, Dict
+from typing import Optional, Union
 
 import numpy as np
 
@@ -39,7 +39,7 @@ class DiscreteNuisance(AbstractObject):
 
     def __init__(self, ws:Optional["ROOT.RooWorkspace"]=None,
                  pdf:Optional["ROOT.RooWorkspace"]=None,
-                 config:Optional[Dict]=None,
+                 config:Optional[dict]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
         self.config = combine_dict(self._DEFAULT_CONFIG_, config)
@@ -181,7 +181,7 @@ class DiscreteNuisance(AbstractObject):
         pdf_sizes = self.get_pdf_sizes()
         return np.sum(pdf_sizes) - len(pdf_sizes) + 1
 
-    def get_n_combination(self, contributing_indices:Optional[List[np.ndarray]]=None):
+    def get_n_combination(self, contributing_indices:Optional[list[np.ndarray]]=None):
         if contributing_indices is None:
             return np.prod(self.get_pdf_sizes())
         return np.prod([np.sum(indices, dtype=int) for indices in contributing_indices])
@@ -196,7 +196,7 @@ class DiscreteNuisance(AbstractObject):
             start_idx += (size - 1)
         return combinations
 
-    def get_total_combinations(self, contributing_indices:Optional[List[np.ndarray]]=None):
+    def get_total_combinations(self, contributing_indices:Optional[list[np.ndarray]]=None):
         pdf_sizes = self.get_pdf_sizes()
         if contributing_indices is None:
             grid_points = [np.arange(size, dtype=np.int32) for size in pdf_sizes]
@@ -212,7 +212,7 @@ class DiscreteNuisance(AbstractObject):
     def create_contributing_indices(self):
         return [np.ones(size) for size in self.get_pdf_sizes()]
 
-    def filter_combinations(self, combinations, contributing_indices:Optional[List[np.ndarray]]=None):
+    def filter_combinations(self, combinations, contributing_indices:Optional[list[np.ndarray]]=None):
         if contributing_indices is None:
             return combinations
         if np.all(contributing_indices == 1):

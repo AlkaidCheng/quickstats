@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import List, Optional, Tuple, Union, TYPE_CHECKING, Set
+from typing import Optional, Union, TYPE_CHECKING
 
 from pydantic import Field, field_validator, model_validator, ValidationInfo, PrivateAttr
 
@@ -60,7 +60,7 @@ class Sample(BaseElement, Owned['Category']):
     name: str = Field(alias='Name', description=DESCRIPTIONS['name'])
     model: ModelTypes = Field(alias='Model', description=DESCRIPTIONS['model'], discriminator='type')
 
-    import_syst: List[str] = Field(
+    import_syst: list[str] = Field(
         default_factory=lambda: [SELF_SYST_DOMAIN_KEYWORD],
         alias='ImportSyst',
         description=DESCRIPTIONS['import_syst']
@@ -91,13 +91,13 @@ class Sample(BaseElement, Owned['Category']):
     acceptance: Optional[Scalar] = Field(default=None, alias='Acceptance', description=DESCRIPTIONS['acceptance'])
     correction: Optional[Scalar] = Field(default=None, alias='Correction', description=DESCRIPTIONS['correction'])
 
-    import_items: List[str] = Field(default_factory=list, alias='ImportItems',
+    import_items: list[str] = Field(default_factory=list, alias='ImportItems',
                                     description=DESCRIPTIONS['import_items'])
 
     _has_category_lumi: PrivateAttr[bool] = False
 
     # Smart cache for duplicate checking: { (domain, name, process, whereto) }
-    _syst_cache: Set[Tuple[str, str, Optional[str], str]] = PrivateAttr(default_factory=set)
+    _syst_cache: set[tuple[str, str, Optional[str], str]] = PrivateAttr(default_factory=set)
 
     @model_validator(mode='before')
     @classmethod
@@ -106,7 +106,7 @@ class Sample(BaseElement, Owned['Category']):
 
     @field_validator('norm_factors', 'shape_factors', mode='before')
     @classmethod
-    def validate_sample_factors(cls, v: Union[List, None], info: ValidationInfo) -> List:
+    def validate_sample_factors(cls, v: Union[list, None], info: ValidationInfo) -> list:
         if isinstance(v, list):
             validated = []
             for v_i in v:
@@ -172,7 +172,7 @@ class Sample(BaseElement, Owned['Category']):
         return f"{YIELD_PREFIX}{self.name}"
 
     @property
-    def syst_domains(self) -> List[str]:
+    def syst_domains(self) -> list[str]:
         domains = [domain for domain in self.import_syst]
         if SELF_SYST_DOMAIN_KEYWORD in domains:
             domains = []
@@ -182,7 +182,7 @@ class Sample(BaseElement, Owned['Category']):
         return remove_list_duplicates(domains)
 
     @property
-    def resolved_norm_factors(self) -> List[str]:
+    def resolved_norm_factors(self) -> list[str]:
         norm_factors = []
         if self.has_category_lumi and self.multiply_lumi:
             norm_factors.append(LUMI_NAME)
@@ -203,7 +203,7 @@ class Sample(BaseElement, Owned['Category']):
         return norm_factors
 
     @property
-    def resolved_shape_factors(self) -> List[str]:
+    def resolved_shape_factors(self) -> list[str]:
         return [factor.name for factor in self.shape_factors]
 
     def get_category(self) -> Optional["Category"]:
@@ -215,5 +215,5 @@ class Sample(BaseElement, Owned['Category']):
             return category.get_workspace()
         return None
 
-    def get_norm_factor_expr(self, norm_names: List[str]) -> str:
+    def get_norm_factor_expr(self, norm_names: list[str]) -> str:
         return f'prod::{self.norm_name}({",".join(norm_names)})'

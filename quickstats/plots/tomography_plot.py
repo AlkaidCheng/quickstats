@@ -1,11 +1,10 @@
-from typing import Dict, Optional, Union, List
+from typing import Optional, Union
 
 import pandas as pd
 import numpy as np
 from matplotlib.collections import LineCollection
 
 from quickstats.plots import AbstractPlot
-from quickstats.utils.common_utils import combine_dict
 
 class TomographyPlot(AbstractPlot):
 
@@ -17,9 +16,9 @@ class TomographyPlot(AbstractPlot):
     }
 
     def __init__(self, data: pd.DataFrame,
-                 color_cycle:Optional[Union[List, str, "ListedColorMap"]]=None,
-                 styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Dict]=None,
+                 color_cycle:Optional[Union[list, str, "ListedColorMap"]]=None,
+                 styles:Optional[Union[dict, str]]=None,
+                 analysis_label_options:Optional[dict]=None,
                  verbosity:Optional[Union[int, str]]='INFO'):
         assert isinstance(data, pd.DataFrame)
         self.data = data

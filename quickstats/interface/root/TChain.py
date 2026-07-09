@@ -1,22 +1,18 @@
-from typing import Optional, Union, List, Dict
-import numpy as np
+from typing import Optional, Union
 
-from quickstats import semistaticmethod, cached_import
-from quickstats.core.typing import ArrayLike
+from quickstats import cached_import
 from .TObject import TObject
 from .TTree import TTree
 from .TFile import TFile
-from .RooDataSet import RooDataSet
-from .TH1 import TH1
 
 class TChain(TTree):
 
-    def __init__(self, source: Optional[Union[str, List[str], Dict[str, str], "ROOT.TTree"]] = None,
+    def __init__(self, source: Optional[Union[str, list[str], dict[str, str], "ROOT.TTree"]] = None,
                  default_treename: str=None, **kwargs):
         TObject.__init__(self, source=source, default_treename=default_treename, **kwargs)
 
     @staticmethod
-    def _from_specs(specs:Dict[str, str]):
+    def _from_specs(specs:dict[str, str]):
         ROOT = cached_import("ROOT")
         chain = ROOT.TChain()
         for filename, treename in specs.items():
@@ -24,7 +20,7 @@ class TChain(TTree):
         return chain
 
     @staticmethod
-    def _get_specs(source: Optional[Union[str, List[str], Dict[str, str]]] = None,
+    def _get_specs(source: Optional[Union[str, list[str], dict[str, str]]] = None,
                    default_treename: str = None):
         if source is None:
             return {}
@@ -47,7 +43,7 @@ class TChain(TTree):
             raise TypeError(f'unsupported source type: {type(source)}')
         return specs
 
-    def initialize(self, source: Optional[Union[str, List[str], Dict[str, str]]] = None,
+    def initialize(self, source: Optional[Union[str, list[str], dict[str, str]]] = None,
                    default_treename: str = None):
         ROOT = cached_import("ROOT")
         if isinstance(source, ROOT.TTree):
@@ -57,7 +53,7 @@ class TChain(TTree):
             self.obj = self._from_specs(specs)
         self.default_treename = default_treename
 
-    def add(self, source: Union[str, List[str], Dict[str, str]]):
+    def add(self, source: Union[str, list[str], dict[str, str]]):
         ROOT = cached_import("ROOT")
         specs = self._get_specs(specs)
         chain = self.obj

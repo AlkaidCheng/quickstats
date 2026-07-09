@@ -1,8 +1,6 @@
-from typing import Optional, Union, Dict, List, Tuple
-import os
+from typing import Optional, Union
 
 from quickstats import PathManager
-from quickstats.utils.common_utils import combine_dict
 
 class AnalysisPathManager(PathManager):
 
@@ -59,8 +57,8 @@ class AnalysisPathManager(PathManager):
 
     def __init__(self, study_name : str = "base_study",
                  base_path:str = None,
-                 directories:Optional[Dict[str, str]]=None,
-                 files:Optional[Dict[str, Union[str, Tuple[Optional[str], str]]]]=None):
+                 directories:Optional[dict[str, str]]=None,
+                 files:Optional[dict[str, Union[str, tuple[Optional[str], str]]]]=None):
         super().__init__(base_path=base_path, directories=directories, files=files)
         self.set_study_name(study_name)
 

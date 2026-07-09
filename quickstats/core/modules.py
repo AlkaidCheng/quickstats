@@ -12,13 +12,14 @@ import shutil
 import subprocess
 import importlib
 import importlib.util
-from typing import Dict, Any, Callable, Optional, Union, Tuple, TypeVar, List
+from typing import Any, Optional, Union, TypeVar
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from .versions import Version, ROOTVersion
 from .root_specs import get_installed_version
 
-__all__: List[str] = [
+__all__: list[str] = [
     'cached_import',
     'get_root_version',
     'module_exists',
@@ -28,7 +29,7 @@ __all__: List[str] = [
 ]
 
 ModuleName = str
-VersionSpec = Union[str, Tuple[int, ...], Version]
+VersionSpec = Union[str, tuple[int, ...], Version]
 T = TypeVar('T')
 
 @dataclass
@@ -54,7 +55,7 @@ class ModuleRegistry:
     """Registry for managing imported modules."""
 
     def __init__(self):
-        self._modules: Dict[ModuleName, Any] = {}
+        self._modules: dict[ModuleName, Any] = {}
 
     def get(self, name: ModuleName) -> Optional[Any]:
         """Get a module from the registry."""
@@ -156,8 +157,7 @@ def is_kerberos_installed() -> bool:
     try:
         subprocess.run(
             ['klist', '--version'],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             timeout=5
         )
         return True

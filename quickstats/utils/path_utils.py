@@ -1,14 +1,9 @@
 import os
-import sys
 import glob
 
-from typing import List, Union, Optional
-from pathlib import Path
+from typing import Union, Optional
 
-if sys.version_info[0] > 2:
-    from urllib.parse import urlparse
-else:
-    from urlparse import urlparse
+from urllib.parse import urlparse
 
 from .string_utils import split_str
 
@@ -34,7 +29,7 @@ def has_scheme(uri: str) -> Optional[bool]:
 
 def split_uri(uri):
     parsed_uri = urlparse(uri)
-    domain = '{uri.scheme}://{uri.netloc}/'.format(uri=parsed_uri)
+    domain = f'{parsed_uri.scheme}://{parsed_uri.netloc}/'
     path = parsed_uri.path
     if path.startswith("//"):
         path = path[1:]
@@ -82,7 +77,7 @@ def local_path_exists(path:str):
         return local_path_exists(path)
     return False
 
-def resolve_paths(paths:Union[str, List[str]],
+def resolve_paths(paths:Union[str, list[str]],
                   sep:str=","):
     if isinstance(paths, str):
         paths = split_str(paths, sep=sep, strip=True, remove_empty=True)

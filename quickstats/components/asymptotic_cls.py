@@ -1,4 +1,4 @@
-from typing import Optional, Union, Dict
+from typing import Optional, Union
 import os
 import math
 import json
@@ -655,7 +655,7 @@ class AsymptoticCLs(AnalysisObject):
             self.stdout.info('Unresolved fit failures detected', bare=True)
             for sigma in self.summary:
                 label = self._SIGMA_LABEL_.get(sigma, sigma)
-                self.stdout.info("{}:".format(label).ljust(10) + str(self.summary[sigma].get('status', None)), bare=True)
+                self.stdout.info(f"{label}:".ljust(10) + str(self.summary[sigma].get('status', None)), bare=True)
             self.stdout.info('-----------------------------------------------', bare=True)
 
     def print_summary(self):
@@ -681,7 +681,7 @@ class AsymptoticCLs(AnalysisObject):
         self.stdout.info('Observed: {}'.format(self.limits['obs']), bare=True)
         self.stdout.info('', bare=True)
 
-    def save(self, filename:str='limits.json', parameters:Optional[Dict]=None, summary:bool=False):
+    def save(self, filename:str='limits.json', parameters:Optional[dict]=None, summary:bool=False):
         with open(filename, "w") as file:
             if parameters is None:
                 json.dump(self.limits, file, indent=2)

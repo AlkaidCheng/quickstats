@@ -1,4 +1,5 @@
-from typing import Optional, Union, Dict, Tuple, List, Any, TypeVar, Sequence, Callable
+from typing import Optional, Union, Any, TypeVar
+from collections.abc import Sequence, Callable
 
 import numpy as np
 from numpy.typing import NDArray
@@ -12,14 +13,14 @@ from quickstats.maths.numerics import get_subsequences
 from quickstats.maths.histograms import HistComparisonMode
 from quickstats.concepts import Histogram1D, StackedHistogram
 from .multi_data_plot import MultiDataPlot
-from .template import get_artist_colors, is_transparent_color, remake_handles
+from .template import get_artist_colors, is_transparent_color
 from .core import PlotFormat, ErrorDisplayFormat
 from .colors import ColorType, ColormapType
 
 T = TypeVar('T')
 NumericArray = NDArray[np.float64]
 HistogramType = TypeVar('HistogramType', Histogram1D, StackedHistogram)
-ErrorType = Optional[Union[Tuple[NumericArray, NumericArray], NumericArray]]
+ErrorType = Optional[Union[tuple[NumericArray, NumericArray], NumericArray]]
 
 def validate_arrays(y1: NumericArray, y2: NumericArray) -> None:
     """
@@ -74,7 +75,7 @@ def apply_mask_to_error(
     except IndexError as e:
         raise ValueError(f"Error array shape doesn't match mask shape: {e}") from e
 
-def has_color_specification(styles: Dict[str, Any]) -> bool:
+def has_color_specification(styles: dict[str, Any]) -> bool:
     """
     Check if style dictionary contains color-related options.
 
@@ -151,15 +152,15 @@ class HistogramPlot(MultiDataPlot):
 
     def __init__(
         self,
-        data_map: Union[T, Dict[str, T]],
-        color_map: Optional[Dict[str, ColorType]] = None,
+        data_map: Union[T, dict[str, T]],
+        color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
-        label_map: Optional[Dict[str, str]] = None,
-        styles: Optional[Dict[str, Any]] = None,
-        styles_map: Optional[Dict[str, Union[Dict[str, Any], str]]] = None,
-        analysis_label_options: Optional[Union[str, Dict[str, Any]]] = None,
-        config: Optional[Dict[str, Any]] = None,
-        config_map: Optional[Dict[str, Dict[str, Any]]] = None,
+        label_map: Optional[dict[str, str]] = None,
+        styles: Optional[dict[str, Any]] = None,
+        styles_map: Optional[dict[str, Union[dict[str, Any], str]]] = None,
+        analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
+        config: Optional[dict[str, Any]] = None,
+        config_map: Optional[dict[str, dict[str, Any]]] = None,
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = 'INFO'
     ):
@@ -206,8 +207,8 @@ class HistogramPlot(MultiDataPlot):
 
     def get_comparison_inputs(
         self,
-        comparison_options: Dict[str, Any],
-    ) -> List[str]:
+        comparison_options: dict[str, Any],
+    ) -> list[str]:
         inputs = []
         for options in comparison_options['components']:
             for key in ['reference', 'target']:
@@ -253,8 +254,8 @@ class HistogramPlot(MultiDataPlot):
 
     def resolve_plot_options(
         self,
-        targets: List[Optional[str]]
-    ) -> Dict[str, Any]:
+        targets: list[Optional[str]]
+    ) -> dict[str, Any]:
         targets = self.resolve_targets(targets)
         if not targets:
             raise RuntimeError('No targets to draw')
@@ -298,9 +299,9 @@ class HistogramPlot(MultiDataPlot):
 
     def resolve_comparison_options(
         self,
-        comparison_options: Optional[Dict[str, Any]] = None,
-        plot_options: Optional[Dict[str, Dict[str, Any]]] = None
-    ) -> Optional[Dict[str, Any]]:
+        comparison_options: Optional[dict[str, Any]] = None,
+        plot_options: Optional[dict[str, dict[str, Any]]] = None
+    ) -> Optional[dict[str, Any]]:
         """
         Resolve comparison options for the plot.
 
@@ -371,8 +372,8 @@ class HistogramPlot(MultiDataPlot):
         self,
         ax: Axes,
         histogram: HistogramType,
-        styles: Optional[Dict[str, Any]] = None,
-    ) -> List[Artist]:
+        styles: Optional[dict[str, Any]] = None,
+    ) -> list[Artist]:
         """
         Draw histogram on given axis.
 
@@ -437,10 +438,10 @@ class HistogramPlot(MultiDataPlot):
         self,
         ax: Axes,
         histogram: HistogramType,
-        styles: Optional[Dict[str, Any]] = None,
-        masked_styles: Optional[Dict[str, Any]] = None,
+        styles: Optional[dict[str, Any]] = None,
+        masked_styles: Optional[dict[str, Any]] = None,
         with_error: bool = True,
-    ) -> Union[Artist, Tuple[Artist, Artist]]:
+    ) -> Union[Artist, tuple[Artist, Artist]]:
         """
         Draw error bars for histogram data.
 
@@ -535,7 +536,7 @@ class HistogramPlot(MultiDataPlot):
         self,
         ax: Axes,
         histogram: HistogramType,
-        styles: Optional[Dict[str, Any]] = None,
+        styles: Optional[dict[str, Any]] = None,
     ) -> Artist:
         """
         Draw filled error regions on plot.
@@ -610,7 +611,7 @@ class HistogramPlot(MultiDataPlot):
         self,
         ax: Axes,
         histogram: HistogramType,
-        styles: Optional[Dict[str, Any]] = None,
+        styles: Optional[dict[str, Any]] = None,
     ) -> Artist:
         """
         Draw shaded error bars as bar plot.
@@ -660,9 +661,9 @@ class HistogramPlot(MultiDataPlot):
         histogram: HistogramType,
         plot_format: Union[PlotFormat, str] = 'hist',
         error_format: Union[ErrorDisplayFormat, str] = 'shade',
-        styles: Optional[Dict[str, Any]] = None,
-        error_styles: Optional[Dict[str, Any]] = None,
-        masked_styles: Optional[Dict[str, Any]] = None,
+        styles: Optional[dict[str, Any]] = None,
+        error_styles: Optional[dict[str, Any]] = None,
+        masked_styles: Optional[dict[str, Any]] = None,
         domain: str = 'main'
     ) -> None:
         """
@@ -697,9 +698,9 @@ class HistogramPlot(MultiDataPlot):
         plot_format = PlotFormat.parse(plot_format)
         error_format = ErrorDisplayFormat.parse(error_format)
 
-        plot_handles: List[Artist] = []
-        masked_handles: List[Artist] = []
-        error_handles: List[Artist] = []
+        plot_handles: list[Artist] = []
+        masked_handles: list[Artist] = []
+        error_handles: list[Artist] = []
 
         if plot_format == PlotFormat.HIST:
             handles = self.draw_hist(ax, histogram, styles=styles)
@@ -707,9 +708,9 @@ class HistogramPlot(MultiDataPlot):
 
         def custom_draw(
             histogram_current: HistogramType,
-            styles_current: Dict[str, Any],
-            error_styles_current: Dict[str, Any],
-            masked_styles_current: Optional[Dict[str, Any]] = None,
+            styles_current: dict[str, Any],
+            error_styles_current: dict[str, Any],
+            masked_styles_current: Optional[dict[str, Any]] = None,
         ) -> None:
             if plot_format == PlotFormat.ERRORBAR:
                 with_error = error_format == ErrorDisplayFormat.ERRORBAR
@@ -798,7 +799,7 @@ class HistogramPlot(MultiDataPlot):
                 )
             custom_draw(histogram, styles, error_styles, masked_styles)
         elif isinstance(histogram, StackedHistogram):
-            def make_list(option: Any) -> List[Any]:
+            def make_list(option: Any) -> list[Any]:
                 if option is None:
                     return [None] * histogram.count
                 if not isinstance(option, list):
@@ -901,8 +902,8 @@ class HistogramPlot(MultiDataPlot):
         mode: Union[HistComparisonMode, str] = 'ratio',
         plot_format: Union[PlotFormat, str] = 'hist',
         error_format: Union[ErrorDisplayFormat, str] = 'shade',
-        styles: Optional[Dict[str, Any]] = None,
-        error_styles: Optional[Dict[str, Any]] = None,
+        styles: Optional[dict[str, Any]] = None,
+        error_styles: Optional[dict[str, Any]] = None,
         **kwargs
     ) -> None:
         """
@@ -1042,7 +1043,7 @@ class HistogramPlot(MultiDataPlot):
 
     def draw(
         self,
-        targets: Optional[List[str]] = None,
+        targets: Optional[list[str]] = None,
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = None,
         unit: Optional[str] = None,
@@ -1057,10 +1058,10 @@ class HistogramPlot(MultiDataPlot):
         logx: bool = False,
         logy: bool = False,
         mask_condition: Optional[Union[Sequence[float], Callable]] = None,
-        comparison_options: Optional[Dict[str, Any]] = None,
-        legend_order: Optional[List[str]] = None,
-        primary_target: Optional[List[str]] = None,
-    ) -> Union[Axes, Tuple[Axes, Axes]]:
+        comparison_options: Optional[dict[str, Any]] = None,
+        legend_order: Optional[list[str]] = None,
+        primary_target: Optional[list[str]] = None,
+    ) -> Union[Axes, tuple[Axes, Axes]]:
 
         self.reset_metadata()
 

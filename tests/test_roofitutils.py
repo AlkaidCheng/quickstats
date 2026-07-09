@@ -6,7 +6,6 @@ Usage:
 """
 
 import pytest
-import math
 import tempfile
 import os
 

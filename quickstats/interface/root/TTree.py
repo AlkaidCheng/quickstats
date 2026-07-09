@@ -1,4 +1,4 @@
-from typing import Optional, Union, List, Dict
+from typing import Optional, Union
 import numpy as np
 
 from quickstats import semistaticmethod, cached_import

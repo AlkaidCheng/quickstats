@@ -1,8 +1,8 @@
-from typing import List, Any, Dict, Tuple, Union
+from typing import Any, Union
 
 import numpy as np
 
-def dict_to_tuple(d: Dict[Any, Any]) -> Tuple[Any, ...]:
+def dict_to_tuple(d: dict[Any, Any]) -> tuple[Any, ...]:
     """Convert a dictionary into a hashable tuple of sorted (key, value) pairs.
 
     This function recursively converts a dictionary and its nested structures into
@@ -53,7 +53,7 @@ def dict_to_tuple(d: Dict[Any, Any]) -> Tuple[Any, ...]:
         )
     )
 
-def array_to_tuple(arr: np.ndarray) -> Tuple[Tuple[int, ...], Union[bytes, Tuple[Any, ...]]]:
+def array_to_tuple(arr: np.ndarray) -> tuple[tuple[int, ...], Union[bytes, tuple[Any, ...]]]:
     """Convert a numpy array into a hashable tuple representation.
 
     The function captures the essential characteristics of the array
@@ -114,7 +114,7 @@ def hash_array(arr: np.ndarray) -> int:
     """
     return hash(array_to_tuple(arr))
 
-def hash_dict(d: Dict[Any, Any]) -> int:
+def hash_dict(d: dict[Any, Any]) -> int:
     """Compute a hash value for a dictionary.
 
     The function first converts the dictionary to a hashable tuple format

@@ -1,7 +1,7 @@
 from __future__ import annotations
 from typing import Optional
 
-from quickstats.core.logger import Logger, _LOGGER_, ContextLoggerWrapper
+from quickstats.core.logger import _LOGGER_, ContextLoggerWrapper
 
 __all__ = ['LoggingMixin']
 

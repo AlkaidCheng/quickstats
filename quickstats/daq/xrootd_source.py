@@ -1,10 +1,10 @@
-from typing import Union, List, Optional, Dict
+from typing import Union, Optional
 import os
 
 from .remote_data_source import RemoteDataSource
 
 from quickstats.utils.path_utils import split_uri, is_remote_path
-from quickstats.utils.common_utils import combine_dict, remove_duplicates
+from quickstats.utils.common_utils import remove_duplicates
 
 class XRootDSource(RemoteDataSource):
 
@@ -24,7 +24,7 @@ class XRootDSource(RemoteDataSource):
 
     def __init__(self, cachedir: Optional[str] = None,
                  local_cache: bool = False,
-                 file_resolve_options: Optional[Dict] = None,
+                 file_resolve_options: Optional[dict] = None,
                  localize: bool = False,
                  verbosity: Union[int, str] = "INFO"):
         super().__init__(cachedir=cachedir,
@@ -40,7 +40,7 @@ class XRootDSource(RemoteDataSource):
         filename = filename.lstrip('/.~')
         return os.path.join(self.cachedir, filename)
 
-    def deliver(self, parallel:bool=False, **options) -> List[str]:
+    def deliver(self, parallel:bool=False, **options) -> list[str]:
         resolve_options = self.file_resolve_options.copy()
         resolve_options['reduce_cache'] = self.local_cache
         resolve_options['split_local_remote'] = True

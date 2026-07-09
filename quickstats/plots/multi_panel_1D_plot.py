@@ -1,13 +1,11 @@
-from typing import Dict, Optional, Union, List, Tuple
+from typing import Optional, Union
 
-import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 
 from quickstats.core.typing import is_indexable_sequence
 from quickstats.plots import General1DPlot
 from quickstats.plots.settings import AXES_DOMAIN_FMT
-from quickstats.utils.common_utils import combine_dict
 from .colors import ColormapType
 
 class MultiPanel1DPlot(General1DPlot):
@@ -24,7 +22,7 @@ class MultiPanel1DPlot(General1DPlot):
         }
     }
 
-    CONFIG: Dict[str, bool] = {
+    CONFIG: dict[str, bool] = {
         'error_format': 'fill',
         'isolate_error_legend': False,
         'inherit_color': True,
@@ -33,15 +31,15 @@ class MultiPanel1DPlot(General1DPlot):
 
     def __init__(
         self,
-        data_map:Union[pd.DataFrame, Dict[str, pd.DataFrame]],
+        data_map:Union[pd.DataFrame, dict[str, pd.DataFrame]],
         color_cycle:Optional[ColormapType]=None,
-        color_cycle_map:Optional[Dict[str, ColormapType]]=None,
-        label_map:Optional[Dict]=None,
-        styles:Optional[Union[Dict, str]]=None,
-        styles_map:Optional[Dict]=None,
-        config:Optional[Dict]=None,
-        config_map: Optional[Dict] = None,
-        analysis_label_options:Optional[Dict]=None
+        color_cycle_map:Optional[dict[str, ColormapType]]=None,
+        label_map:Optional[dict]=None,
+        styles:Optional[Union[dict, str]]=None,
+        styles_map:Optional[dict]=None,
+        config:Optional[dict]=None,
+        config_map: Optional[dict] = None,
+        analysis_label_options:Optional[dict]=None
     ) -> None:
 
         super().__init__(
@@ -59,25 +57,25 @@ class MultiPanel1DPlot(General1DPlot):
     def draw(
         self,
         xattrib: str,
-        yattribs: Union[str, List[str]],
-        panel_targets: List[Union[str, List[str]]],
-        yerrloattribs: Optional[Union[str, List[str]]] = None,
-        yerrhiattribs: Optional[Union[str, List[str]]] = None,
+        yattribs: Union[str, list[str]],
+        panel_targets: list[Union[str, list[str]]],
+        yerrloattribs: Optional[Union[str, list[str]]] = None,
+        yerrhiattribs: Optional[Union[str, list[str]]] = None,
         offset_error: bool = False,
         xlabel: Optional[str] = None,
         xmin: Optional[float] = None,
         xmax: Optional[float] = None,
-        ylabels: Optional[Union[str, List[str]]] = None,
-        ymins: Optional[Union[float, List[float]]] = None,
-        ymaxs: Optional[Union[float, List[float]]] = None,
-        ypads: Optional[Union[float, List[float]]] = None,
+        ylabels: Optional[Union[str, list[str]]] = None,
+        ymins: Optional[Union[float, list[float]]] = None,
+        ymaxs: Optional[Union[float, list[float]]] = None,
+        ypads: Optional[Union[float, list[float]]] = None,
         title: Optional[str] = None,
         logx: bool = False,
-        logys: Union[bool, List[bool]] = False,
-        legend_order: Optional[List[str]] = None,
-        height_ratios: Optional[List[float]] = None,
+        logys: Union[bool, list[bool]] = False,
+        legend_order: Optional[list[str]] = None,
+        height_ratios: Optional[list[float]] = None,
         hspace: Optional[float] = None
-    ) -> Tuple[Axes, ...]:
+    ) -> tuple[Axes, ...]:
 
         self.reset_metadata()
 

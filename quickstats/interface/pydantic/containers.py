@@ -1,5 +1,6 @@
 from __future__ import annotations
-from typing import Any, Callable, TypeVar, Generic
+from typing import Any, TypeVar
+from collections.abc import Callable
 from pydantic_core import core_schema
 
 from quickstats.core.datatypes import OwnedProtocol

@@ -1,9 +1,5 @@
 from typing import Optional, Union
-import sys
-if sys.version_info[0] > 2:
-    from urllib.parse import urlparse
-else:
-    from urlparse import urlparse
+from urllib.parse import urlparse
 
 from quickstats import AbstractObject, timer
 from XRootD.client import FileSystem as XRootDFileSystem
@@ -16,7 +12,7 @@ __all__ = ["FileSystem", "get_filesystem"]
 
 def split_uri(uri):
     parsed_uri = urlparse(uri)
-    domain = '{uri.scheme}://{uri.netloc}/'.format(uri=parsed_uri)
+    domain = f'{parsed_uri.scheme}://{parsed_uri.netloc}/'
     path = parsed_uri.path
     if path.startswith("//"):
         path = path[1:]

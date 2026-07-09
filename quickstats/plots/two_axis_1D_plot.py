@@ -1,20 +1,19 @@
-from typing import Dict, Optional, Union, List, Tuple
+from typing import Optional, Union
 import pandas as pd
-import numpy as np
 
-from quickstats.plots import AbstractPlot, General1DPlot
+from quickstats.plots import General1DPlot
 from quickstats.utils.common_utils import combine_dict
 from quickstats.plots.template import handle_has_label
 
 class TwoAxis1DPlot(General1DPlot):
 
-    def __init__(self, data_map:Union[pd.DataFrame, Dict[str, pd.DataFrame]],
+    def __init__(self, data_map:Union[pd.DataFrame, dict[str, pd.DataFrame]],
                  **kwargs):
         super().__init__(data_map=data_map, **kwargs)
 
     def draw(self, xattrib:str, yattrib:str,
-             targets_first:List[str],
-             targets_second:List[str],
+             targets_first:list[str],
+             targets_second:list[str],
              yerrloattrib:Optional[str]=None,
              yerrhiattrib:Optional[str]=None,
              xlabel:Optional[str]=None,

@@ -1,5 +1,3 @@
-from typing import Optional
-import re
 
 from quickstats import cached_import
 from quickstats.utils.common_utils import in_notebook

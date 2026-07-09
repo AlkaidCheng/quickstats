@@ -1,4 +1,4 @@
-from typing import Optional, Union, List, Dict
+from typing import Union
 
 import ROOT
 
@@ -54,7 +54,7 @@ class Sample:
     def update_model_name(self):
         self.model_name = f"{PDF_PREFIX}{self.get_tag_name()}"
 
-    def set_syst_domains(self, syst_domains:List[str]):
+    def set_syst_domains(self, syst_domains:list[str]):
         # if the domain contains ":self:", then do not take any systematics from outside
         if SELF_SYST_DOMAIN_KEYWORD in syst_domains:
             syst_domains = []

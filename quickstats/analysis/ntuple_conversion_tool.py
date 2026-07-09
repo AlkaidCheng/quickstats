@@ -1,4 +1,4 @@
-from typing import Union, List, Optional, Dict
+from typing import Union, Optional
 from itertools import repeat
 import os
 import sys
@@ -27,7 +27,7 @@ class NTupleConversionTool(AnalysisBase):
 
     DEFAULT_H5_KEY = "analysis_data"
 
-    def __init__(self, analysis_config:Optional[Union[Dict, str]]=None,
+    def __init__(self, analysis_config:Optional[Union[dict, str]]=None,
                  ntuple_dir:Optional[str]=None,
                  array_dir:Optional[str]=None,
                  verbosity:Optional[Union[int, str]]="INFO",
@@ -68,15 +68,15 @@ class NTupleConversionTool(AnalysisBase):
 
     @semistaticmethod
     def _convert(self, filename:str, sample_name:str, treename:str,
-                 outdir:str, columns:Optional[Union[List, Dict]]=None,
-                 apply_columns:Optional[Dict]=None,
-                 drop_columns:Optional[List]=None,
+                 outdir:str, columns:Optional[Union[list, dict]]=None,
+                 apply_columns:Optional[dict]=None,
+                 drop_columns:Optional[list]=None,
                  fmt:str="csv",
                  downcast:bool=True,
                  complevel:int=None,
                  chunksize:int=100000,
                  library:str="quickstats",
-                 kwargs:Optional[Dict]=None):
+                 kwargs:Optional[dict]=None):
 
         if columns is None:
             columns = copy.deepcopy(self.DEFAULT_COLUMNS)
@@ -138,20 +138,20 @@ class NTupleConversionTool(AnalysisBase):
                            fmt=fmt, complevel=complevel, iteration=i)
 
     @semistaticmethod
-    def get_ntuple_sample_path(self, sample_name:Dict, dirname:str):
+    def get_ntuple_sample_path(self, sample_name:dict, dirname:str):
         basename = self.DEFAULT_NTUPLE_SAMPLE_BASENAME.format(sample_name=sample_name)
         return os.path.join(dirname, basename)
 
     @semistaticmethod
-    def get_array_sample_path(self, sample_name:Dict, dirname:str, fmt:str):
+    def get_array_sample_path(self, sample_name:dict, dirname:str, fmt:str):
         basename = self.DEFAULT_ARRAY_SAMPLE_BASENAME.format(sample_name=sample_name, fmt=fmt)
         return os.path.join(dirname, basename)
 
-    def convert_samples(self, samples:Optional[List[str]]=None,
-                        kinematic_regions:Optional[List]=None,
-                        columns:Optional[Union[List, Dict]]=None,
-                        apply_columns:Optional[Dict]=None,
-                        drop_columns:Optional[List]=None,
+    def convert_samples(self, samples:Optional[list[str]]=None,
+                        kinematic_regions:Optional[list]=None,
+                        columns:Optional[Union[list, dict]]=None,
+                        apply_columns:Optional[dict]=None,
+                        drop_columns:Optional[list]=None,
                         library:str="quickstats",
                         fmt:Optional[str]=None,
                         downcast:Optional[bool]=None,

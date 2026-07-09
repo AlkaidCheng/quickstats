@@ -1,4 +1,5 @@
-from typing import Dict, Union, List, Optional, Sequence
+from typing import Union, Optional
+from collections.abc import Sequence
 
 from quickstats.utils.common_utils import combine_dict
 from quickstats.utils.string_utils import remove_whitespace, split_str
@@ -62,7 +63,7 @@ class RooParamSetupParser:
 
     @staticmethod
     def parse(params: "ROOT.RooArgSet",
-              param_setup: Optional[Union[float, Dict, Sequence]] = None,
+              param_setup: Optional[Union[float, dict, Sequence]] = None,
               fill_missing: bool = False,
               strict_match: bool = True):
         """

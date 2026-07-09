@@ -1,4 +1,5 @@
-from typing import Any, Dict, List, Optional, Union, Tuple, Callable
+from typing import Any, Optional, Union
+from collections.abc import Callable
 
 import numpy as np
 
@@ -7,13 +8,12 @@ from quickstats.concepts import Binning
 from quickstats.concepts.ranges import get_range_gaps
 from quickstats.core.typing import ArrayLike
 from quickstats.interface.root import (
-    RooRealVar, RooAbsPdf, RooDataSet,
-    RooDataHist, RooFitResult, ExtendedMode
+    RooRealVar, RooAbsPdf, RooFitResult, ExtendedMode
 )
 from quickstats.maths.statistics import BinEvalMode, Chi2Method
 from quickstats.utils.string_utils import split_str
 
-FitStats = Dict[str, Any]
+FitStats = dict[str, Any]
 
 _DEFAULT_FIT_RANGE_NAME = "fitRange"
 
@@ -56,7 +56,7 @@ class PdfFitTool(AbstractObject):
     def _set_pdf_param_values(
         pdf: "ROOT.RooAbsPdf",
         observable: "ROOT.RooRealVar",
-        param_values: Dict[str, float],
+        param_values: dict[str, float],
     ) -> None:
         """Set all floating parameters of ``pdf`` from a name-to-value mapping.
 
@@ -369,14 +369,14 @@ class PdfFitTool(AbstractObject):
 
     def _run_fit_loop(
         self,
-        fit_args: List,
+        fit_args: list,
         use_asym_error: bool,
         min_fit: int,
         max_fit: int,
         range_name: str,
         range_expand_rate: Optional[float],
         observable: "ROOT.RooRealVar",
-    ) -> Tuple:
+    ) -> tuple:
         """Run the iterative fit loop and return ``(results, total_time)``.
 
         Parameters
@@ -403,7 +403,7 @@ class PdfFitTool(AbstractObject):
             of :class:`RooFitResult` instances.
         """
         _STATUS = {True: "SUCCESS", False: "FAIL"}
-        fit_results: List[RooFitResult] = []
+        fit_results: list[RooFitResult] = []
         total_time = 0.0
 
         for i in range(1, max_fit + 1):

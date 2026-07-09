@@ -1,10 +1,10 @@
-from typing import Optional, Union, Dict, List, Callable
+from typing import Optional, Union
+from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
 
 import matplotlib.patches as patches
-import matplotlib.lines as lines
 
 from quickstats.plots import AbstractPlot
 from quickstats.utils.common_utils import combine_dict
@@ -107,13 +107,13 @@ class UpperLimit2DPlot(AbstractPlot):
         return self._theory_func
 
     def __init__(self, data:pd.DataFrame,
-                 additional_data:Optional[List[Dict]]=None,
+                 additional_data:Optional[list[dict]]=None,
                  theory_func:Callable=None,
-                 color_map:Optional[Dict]=None,
-                 labels:Optional[Dict]=None,
-                 config:Optional[Dict]=None,
-                 styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Union[Dict, str]]='default'):
+                 color_map:Optional[dict]=None,
+                 labels:Optional[dict]=None,
+                 config:Optional[dict]=None,
+                 styles:Optional[Union[dict, str]]=None,
+                 analysis_label_options:Optional[Union[dict, str]]='default'):
         super().__init__(color_map=color_map,
                          config=config,
                          styles=styles,
@@ -165,8 +165,8 @@ class UpperLimit2DPlot(AbstractPlot):
                   yerrlo:Optional[np.ndarray]=None,
                   yerrhi:Optional[np.ndarray]=None,
                   label:str="Theory prediction",
-                  line_styles:Optional[Dict]=None,
-                  fill_styles:Optional[Dict]=None):
+                  line_styles:Optional[dict]=None,
+                  fill_styles:Optional[dict]=None):
         curve_data = {
             'x'     : x,
             'y'     : y,
@@ -179,7 +179,7 @@ class UpperLimit2DPlot(AbstractPlot):
         self.curve_data = curve_data
 
     def add_highlight(self, x:float, y:float, label:str="SM prediction",
-                      styles:Optional[Dict]=None):
+                      styles:Optional[dict]=None):
         highlight_data = {
             'x'     : x,
             'y'     : y,
@@ -188,7 +188,7 @@ class UpperLimit2DPlot(AbstractPlot):
         }
         self.highlight_data = highlight_data
 
-    def draw_curve(self, ax, option:Dict):
+    def draw_curve(self, ax, option:dict):
         line_styles = option['line_styles']
         fill_styles = option['fill_styles']
         if line_styles is None:
@@ -221,11 +221,11 @@ class UpperLimit2DPlot(AbstractPlot):
                          logy:bool=False,
                          draw_expected:bool=True,
                          draw_observed:bool=True,
-                         color_pallete:Optional[Dict]=None,
-                         labels:Optional[Dict]=None,
+                         color_pallete:Optional[dict]=None,
+                         labels:Optional[dict]=None,
                          sigma_band_hatch:Optional[str]=None,
                          draw_errorband:bool=True,
-                         config:Optional[Dict]=None,
+                         config:Optional[dict]=None,
                          domain:Optional[str]=None):
         if config is None:
             config = self.config
@@ -294,11 +294,11 @@ class UpperLimit2DPlot(AbstractPlot):
 
         self.update_legend_handles(handles_map, domain=domain)
 
-    def add_data(self, data:pd.DataFrame, color_pallete:Optional[Dict]=None,
-                 labels:Optional[Dict]=None, draw_expected:bool=True,
+    def add_data(self, data:pd.DataFrame, color_pallete:Optional[dict]=None,
+                 labels:Optional[dict]=None, draw_expected:bool=True,
                  draw_observed:bool=False,
                  draw_errorband:bool=False,
-                 config:Optional[Dict]=None):
+                 config:Optional[dict]=None):
         config = {
             "data": self._process_data(data),
             "color_pallete": combine_dict(self.COLOR_PALLETE_EXTRA, color_pallete),
@@ -334,7 +334,7 @@ class UpperLimit2DPlot(AbstractPlot):
                         draw_observed:bool=True,
                         draw_interval:bool=True,
                         draw_length:bool=True,
-                        option:Optional[Dict]=None):
+                        option:Optional[dict]=None):
         if option is None:
             option = self.config['constraint_options']
         decimal_place = option['decimal_place']

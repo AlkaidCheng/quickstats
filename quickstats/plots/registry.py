@@ -1,11 +1,11 @@
-from typing import Optional, Dict, Union
+from typing import Optional, Union
 import copy
 
 from quickstats import NamedTreeNode, NestedDict
 
 class Registry(NamedTreeNode[NestedDict]):
 
-    def _validate_data(self, data: Optional[Dict] = None) -> NestedDict:
+    def _validate_data(self, data: Optional[dict] = None) -> NestedDict:
         if data is None:
             return NestedDict()
         return NestedDict(copy.deepcopy(data))
@@ -20,7 +20,7 @@ class Registry(NamedTreeNode[NestedDict]):
         data = self.get(name, strict=True)
         self._data = data
 
-    def parse(self, source: Optional[Union[str, Dict]] = None) -> NestedDict:
+    def parse(self, source: Optional[Union[str, dict]] = None) -> NestedDict:
         if source is None:
             return {}
         if isinstance(source, str):

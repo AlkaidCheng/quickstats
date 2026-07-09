@@ -1,4 +1,3 @@
-from typing import Dict, Union, List, Optional, Tuple
 
 import numpy as np
 
@@ -12,13 +11,13 @@ from quickstats.interface.cppyy.vectorize import view_to_array
 class RooDataHist(AbstractObject):
 
     @staticmethod
-    def get_datahist_map(dataset_dict: Dict[str, "ROOT.RooDataHist"]):
+    def get_datahist_map(dataset_dict: dict[str, "ROOT.RooDataHist"]):
         from quickstats.interface.cppyy.basic_methods import get_std_object_map
         datahist_map = get_std_object_map(dataset_dict, 'RooDataHist')
         return datahist_map
 
     @staticmethod
-    def get_binnings(data: "ROOT.RooDataHist") -> List[Binning]:
+    def get_binnings(data: "ROOT.RooDataHist") -> list[Binning]:
         """Return the binnings of a ``RooDataHist`` as a list of ``Binning`` objects.
 
         Parameters

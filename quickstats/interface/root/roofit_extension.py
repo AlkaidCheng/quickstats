@@ -1,4 +1,4 @@
-from typing import Optional, Dict, List, Union, Tuple
+from typing import Optional
 
 import numpy as np
 
@@ -6,7 +6,7 @@ from quickstats.interface.cppyy.vectorize import list_to_vec, vec_to_array
 from quickstats import stdout, cached_import
 
 def unfold_constraints(constraint_pdfs:"ROOT.RooArgSet", observables:"ROOT.RooArgSet",
-                       nuisance_parameters:"ROOT.RooArgSet", constraint_cls:Optional[List[str]]=None,
+                       nuisance_parameters:"ROOT.RooArgSet", constraint_cls:Optional[list[str]]=None,
                        recursion_limit:int=50, strip_disconnected:bool=False):
     ROOT = cached_import("ROOT")
     result = ROOT.RooArgSet()
@@ -139,9 +139,9 @@ def get_str_data(components:"ROOT.RooArgSet", fill_classes:bool=False,
         raise ValueError(f"format '{fmt}' not supported")
 
 
-def deduce_category_index_map(data: Dict[str, np.ndarray],
+def deduce_category_index_map(data: dict[str, np.ndarray],
                               category_name: str,
-                              observable_names: List[str]):
+                              observable_names: list[str]):
     if category_name not in data:
         raise ValueError(f'Data does not contain the category key "{category_name}".')
     for observable_name in observable_names:
@@ -165,7 +165,7 @@ def deduce_category_index_map(data: Dict[str, np.ndarray],
         result[category_observable] = int(index)
     return result
 
-def isolate_category_observables(argset: "ROOT.RooArgSet") -> Tuple[Optional["ROOT.RooCategory"], List["ROOT.RooRealVar"]]:
+def isolate_category_observables(argset: "ROOT.RooArgSet") -> tuple[Optional["ROOT.RooCategory"], list["ROOT.RooRealVar"]]:
     category = None
     observables = []
     for arg in argset:

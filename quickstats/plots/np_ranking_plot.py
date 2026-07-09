@@ -1,11 +1,8 @@
 import os
 import glob
 import yaml
-import json
-from itertools import repeat
-from typing import Dict, Optional, List, Union
+from typing import Optional, Union
 
-import click
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -17,8 +14,8 @@ from matplotlib.backends.backend_pdf import PdfPages
 from quickstats import AbstractObject, semistaticmethod
 from quickstats.maths.numerics import ceildiv
 from quickstats.utils.common_utils import json_load
-from quickstats.plots.template import draw_analysis_label, format_axis_ticks, parse_transform, draw_hatches, \
-                                      get_artist_dimension, draw_text, centralize_axis
+from quickstats.plots.template import draw_analysis_label, format_axis_ticks, draw_hatches, \
+                                      get_artist_dimension, centralize_axis
 
 BASE_STYLE = {
     'pull': {
@@ -225,7 +222,7 @@ class NPRankingPlot(AbstractObject):
 
     @semistaticmethod
     def _extract_pull_result(self, filename:str, poi:str=None, version:int=1):
-        with open(filename, 'r') as file:
+        with open(filename) as file:
                 data = json_load(file)
         result = {}
         version = int(version)
@@ -243,7 +240,7 @@ class NPRankingPlot(AbstractObject):
             if poi:
                 poi_data = data['pois'].get(poi, None)
                 if not poi_data:
-                    raise ValueError("No impact evaluated for the POI \"{}\" in the file {}".format(poi, file))
+                    raise ValueError(f"No impact evaluated for the POI \"{poi}\" in the file {file}")
                 result['poi_hat']      = poi_data['hat']
                 result['impact_postfit_up']    = poi_data['up']
                 result['impact_postfit_down']  = poi_data['down']
@@ -290,7 +287,7 @@ class NPRankingPlot(AbstractObject):
     @semistaticmethod
     def extract_pull_results(self, input_dir:str, poi:str=None, version:int=1):
         if not os.path.exists(input_dir):
-            raise FileNotFoundError('input directory {} does not exist'.format(input_dir))
+            raise FileNotFoundError(f'input directory {input_dir} does not exist')
         if not os.path.isdir(input_dir):
             raise ValueError(f'{input_dir} is not a directory')
         input_files = glob.glob(os.path.join(input_dir, "*.json"))
@@ -341,9 +338,9 @@ class NPRankingPlot(AbstractObject):
             x: starting x-position in Axes coordinates
             y: starting y-position in Axes coordinates
         """
-        header = '{} Impact on {}:'.format(impact_type.title(), poi)
+        header = f'{impact_type.title()} Impact on {poi}:'
         fontsize, fontsize_minor = styles['legend']['fontsize'], styles['legend']['fontsize_minor']
-        style_type1, style_type2 = styles['{}_1'.format(impact_type)], styles['{}_2'.format(impact_type)]
+        style_type1, style_type2 = styles[f'{impact_type}_1'], styles[f'{impact_type}_2']
         text_prefit = axis.text(x, y - dy, header, fontsize=fontsize, transform=axis.transAxes,
                                 horizontalalignment='left', verticalalignment='top')
         _, _, ymin, _ = get_artist_dimension(text_prefit)
@@ -462,14 +459,14 @@ class NPRankingPlot(AbstractObject):
         #if not correlation:
         #    impact_types = impact_types[::-1]
         for it in impact_types:
-            prefix = 'impact_{}'.format(it)
+            prefix = f'impact_{it}'
             # retrieve the impact data
             if relative:
-                impact_down = data['{}_down'.format(prefix)].values / np.abs(data['poi_hat'].values)
-                impact_up = data['{}_up'.format(prefix)].values / np.abs(data['poi_hat'].values)
+                impact_down = data[f'{prefix}_down'].values / np.abs(data['poi_hat'].values)
+                impact_up = data[f'{prefix}_up'].values / np.abs(data['poi_hat'].values)
             else:
-                impact_down = data['{}_down'.format(prefix)].values
-                impact_up = data['{}_up'.format(prefix)].values
+                impact_down = data[f'{prefix}_down'].values
+                impact_up = data[f'{prefix}_up'].values
 
             if correlation:
                 # negative-valued correlated impact
@@ -498,7 +495,7 @@ class NPRankingPlot(AbstractObject):
                 x_neg_type2 = impact_down[neg_type2]
                 x_pos_type2 = impact_down[pos_type2]
 
-            style_type1, style_type2 = styles['{}_1'.format(it)], styles['{}_2'.format(it)]
+            style_type1, style_type2 = styles[f'{it}_1'], styles[f'{it}_2']
             x = np.zeros(n)
             y_type1 = np.arange(0, n*height, height) - height/2 + spacing/2
             y_type2 = y_type1.copy()
@@ -560,7 +557,7 @@ class NPRankingPlot(AbstractObject):
             extra_texts.extend(extra_text.split('//'))
 
         if ranking_label:
-            rank_text = 'Rank {} to {}'.format(r_start, r_end)
+            rank_text = f'Rank {r_start} to {r_end}'
             extra_texts.append(rank_text)
 
         draw_options = {
@@ -593,7 +590,7 @@ class NPRankingPlot(AbstractObject):
             elif style.lower() == 'trex':
                 return TREX_STYLE
             else:
-                raise ValueError('unknown style: {}'.format(style))
+                raise ValueError(f'unknown style: {style}')
         return DEFAULT_STYLE
 
     @staticmethod
@@ -601,7 +598,7 @@ class NPRankingPlot(AbstractObject):
               sigma_lines:bool=True, shade:bool=True, correlation:bool=True, onesided:bool=True, relative:bool=False,
               theta_max:float=2, padding:int=7, height:float=1, spacing:float=0, display_poi:str=r"$\mu$",
               extra_text:str=None, elumi_label:bool=True, ranking_label:bool=True, energy:str=r"13 TeV",
-              lumi:str=r"139 fb$^{-1}$", status:str='int', r_start:int=1, style:Dict=DEFAULT_STYLE):
+              lumi:str=r"139 fb$^{-1}$", status:str='int', r_start:int=1, style:dict=DEFAULT_STYLE):
         # setup figure and axes
         plt.clf()
         fig_width, fig_height = style['figure']['width'], style['figure']['height']
@@ -655,7 +652,7 @@ class NPRankingPlot(AbstractObject):
              extra_text:str=None, elumi_label:bool=True, ranking_label:bool=True, energy:str=r"13 TeV",
              lumi:str=r"139 fb$^{-1}$", label_fontsize:Optional[float]=None,
              status:str='int', n_rank=None, rank_per_plot=20, combine_pdf=True, threshold=0, ranking=True,
-             fix_axis_scale=True, outdir="ranking_plots", outname:str='ranking', style:Union[str, Dict]=DEFAULT_STYLE):
+             fix_axis_scale=True, outdir="ranking_plots", outname:str='ranking', style:Union[str, dict]=DEFAULT_STYLE):
         if isinstance(style, str):
             style = self.parse_style(style)
         if label_fontsize is not None:
@@ -674,7 +671,7 @@ class NPRankingPlot(AbstractObject):
         if not os.path.exists(outdir):
             os.makedirs(outdir)
         if combine_pdf:
-            pdf_name = os.path.join(outdir, '{}_rank_{:04d}_to_{:04d}.pdf'.format(outname, 1, num_data))
+            pdf_name = os.path.join(outdir, f'{outname}_rank_{1:04d}_to_{num_data:04d}.pdf')
             pp = PdfPages(pdf_name)
         nominal_xlim = None
         for i in range(n_plot):
@@ -690,7 +687,7 @@ class NPRankingPlot(AbstractObject):
                     nominal_xlim = fig.get_axes()[1].get_xlim()
                 else:
                     fig.get_axes()[1].set_xlim(nominal_xlim)
-            base_name = os.path.join(outdir, '{}_rank_{:04d}_to_{:04d}'.format(outname, start+1, start+len(data_slice)))
+            base_name = os.path.join(outdir, f'{outname}_rank_{start+1:04d}_to_{start+len(data_slice):04d}')
             fig.savefig(base_name+'.eps', bbox_inches='tight')
             fig.savefig(base_name+'.png', dpi=dpi, bbox_inches='tight')
             print('INFO: Saved ranking plot as {}'.format(base_name+'.eps'))
@@ -701,6 +698,6 @@ class NPRankingPlot(AbstractObject):
                 fig.savefig(base_name+'.pdf', dpi=dpi, bbox_inches='tight')
                 print('INFO: Saved ranking plot as {}'.format(base_name+'.pdf'))
         if combine_pdf:
-            print('INFO: Saved ranking plot as {}'.format(pdf_name))
+            print(f'INFO: Saved ranking plot as {pdf_name}')
             pp.close()
 

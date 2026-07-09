@@ -1,6 +1,5 @@
 import unittest
 import os
-import json
 import shutil
 import tempfile
 from unittest.mock import patch
@@ -10,12 +9,10 @@ from pydantic import ValidationError
 from quickstats.workspace.elements import (
     Workspace, Category, Sample, Systematic,
     CountingData, CountingModel, SystematicDomain,
-    ASCIIData, HistogramModel, NormFactor, ShapeFactor,
-    AsimovAction
+    ASCIIData, HistogramModel, NormFactor
 )
 from quickstats.workspace.schema import (
-    AnalysisType, SystematicConvention,
-    SystematicType, ConstraintType
+    AnalysisType, SystematicConvention
 )
 
 class TestWorkspaceElements(unittest.TestCase):

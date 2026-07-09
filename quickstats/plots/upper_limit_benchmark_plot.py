@@ -1,9 +1,8 @@
-from typing import Optional, Union, Dict, List, Callable, Sequence
+from typing import Optional, Union
+from collections.abc import Callable
 
-from matplotlib.lines import Line2D
 from matplotlib.container import ErrorbarContainer
 from matplotlib.legend_handler import HandlerErrorbar
-from matplotlib.patches import Polygon
 import numpy as np
 import pandas as pd
 
@@ -126,14 +125,14 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     def theory_func(self):
         return self._theory_func
 
-    def __init__(self, data: Union[pd.DataFrame, Dict[str, pd.DataFrame]],
+    def __init__(self, data: Union[pd.DataFrame, dict[str, pd.DataFrame]],
                  theory_func:Callable=None,
-                 color_map:Optional[Dict]=None,
-                 label_map:Optional[Dict]=None,
-                 styles:Optional[Union[Dict, str]]=None,
-                 config:Optional[Dict]=None,
-                 custom_styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Union[Dict, str]]=None):
+                 color_map:Optional[dict]=None,
+                 label_map:Optional[dict]=None,
+                 styles:Optional[Union[dict, str]]=None,
+                 config:Optional[dict]=None,
+                 custom_styles:Optional[Union[dict, str]]=None,
+                 analysis_label_options:Optional[Union[dict, str]]=None):
         """
         Parameters:
             df: pandas.DataFrame
@@ -153,7 +152,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
 
     def add_alternative_data(self, data:Optional[pd.DataFrame],
                              key:str="alt",
-                             custom_styles:Optional[Dict]=None):
+                             custom_styles:Optional[dict]=None):
         if key is None:
             raise RuntimeError('key can not be None')
         self.alt_data[key] = data
@@ -199,10 +198,10 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             self.update_legend_handles({data['label']: h})
 
     def draw_single_data(self, ax, data:pd.DataFrame,
-                         color_pallete:Dict,
-                         labels:Dict,
-                         custom_styles:Dict,
-                         shade_index:Optional[List[int]]=None,
+                         color_pallete:dict,
+                         labels:dict,
+                         custom_styles:dict,
+                         shade_index:Optional[list[int]]=None,
                          data_key:Optional[str]=None,
                          draw_expected:bool=True,
                          draw_observed:bool=True,
@@ -268,9 +267,9 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     def draw_comparison_data(self, ax,
                              reference_data:pd.DataFrame,
                              target_data:pd.DataFrame,
-                             color_pallete:Dict,
-                             labels:Dict,
-                             custom_styles:Dict,
+                             color_pallete:dict,
+                             labels:dict,
+                             custom_styles:dict,
                              mode:Union[HistComparisonMode, str]="ratio",
                              ignore_index:bool=False,
                              compare_expected:bool=True,
@@ -313,7 +312,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         ax.set_ylim(ylim)
 
     def get_theory_scale(self, df:Optional[pd.DataFrame]=None,
-                         iloc:Optional[List[int]]=None, target:Optional[str]=None):
+                         iloc:Optional[list[int]]=None, target:Optional[str]=None):
         if df is None:
             df = self.get_target_df(iloc=iloc, target=target)
         nbenchmark = len(df.index)
@@ -328,7 +327,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         df_theory['theory_errhi'] = theory_errhi
         return df_theory
 
-    def get_target_df(self, iloc:Optional[List[int]]=None, target:Optional[str]=None):
+    def get_target_df(self, iloc:Optional[list[int]]=None, target:Optional[str]=None):
         if target is None:
             df = self.data.copy()
         else:
@@ -338,12 +337,12 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         return df
 
     def draw_theory_points(self, ax, df:Optional[pd.DataFrame]=None,
-                           iloc:Optional[List[int]]=None,
+                           iloc:Optional[list[int]]=None,
                            target:Optional[str]=None,
-                           shade_index:Optional[List[int]]=None,
-                           styles:Optional[Dict]=None,
+                           shade_index:Optional[list[int]]=None,
+                           styles:Optional[dict]=None,
                            color:Optional[str]=None,
-                           unc_styles:Optional[Dict]=None,
+                           unc_styles:Optional[dict]=None,
                            unc_color:Optional[str]=None,
                            label:Optional[str]=None):
         if styles is None:
@@ -397,15 +396,15 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             handle = (handle_fill, handle_line)
         self.update_legend_handles({'theory': handle})
 
-    def draw(self, iloc:Optional[List[int]]=None,
-             shade_index:Optional[List[int]]=None,
-             xticklabels:Optional[List[str]]=None,
+    def draw(self, iloc:Optional[list[int]]=None,
+             shade_index:Optional[list[int]]=None,
+             xticklabels:Optional[list[str]]=None,
              logy:bool=False, xlabel:str="", ylabel:str="", ylim=None,
              scale_theory:bool=False, draw_expected:bool=True,
              draw_observed:bool=True, draw_errorband:bool=True,
              draw_theory:bool=False,
-             alt_draw_options:Optional[Dict]=None,
-             comparison_options:Optional[Dict]=None):
+             alt_draw_options:Optional[dict]=None,
+             comparison_options:Optional[dict]=None):
         # setup input data
         targets = [None]
         if alt_draw_options is not None:

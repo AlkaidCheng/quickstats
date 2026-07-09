@@ -1,4 +1,4 @@
-from typing import Optional, Union, List, Dict, Any, Tuple, final
+from typing import Optional, Union, Any, final
 import re
 
 from quickstats import cached_import
@@ -12,11 +12,11 @@ class BaseModel(Argument):
     """
     def __init__(
         self,
-        parameters: Optional[Union[RealVariableSet, Dict, List]] = None,
-        observable: Optional[Union[RealVariable, Dict]] = None,
+        parameters: Optional[Union[RealVariableSet, dict, list]] = None,
+        observable: Optional[Union[RealVariable, dict]] = None,
         name: Optional[str] = None,
         description: Optional[str] = None,
-        tags: Optional[List[str]] = None,
+        tags: Optional[list[str]] = None,
         verbosity: Optional[str] = None,
         **kwargs
     ):
@@ -35,7 +35,7 @@ class BaseModel(Argument):
         return self._parameters
 
     @parameters.setter
-    def parameters(self, value: Union[RealVariableSet, Dict, List, None]) -> None:
+    def parameters(self, value: Union[RealVariableSet, dict, list, None]) -> None:
         if value is None:
             self._parameters = RealVariableSet()
         elif isinstance(value, RealVariableSet):
@@ -53,7 +53,7 @@ class BaseModel(Argument):
         return self._observable
 
     @observable.setter
-    def observable(self, value: Union[RealVariable, Dict, None]) -> None:
+    def observable(self, value: Union[RealVariable, dict, None]) -> None:
         if value is None:
             # Default observable: name='observable', value=0.0
             self._observable = RealVariable(name='observable', value=0.0)
@@ -78,7 +78,7 @@ class BaseModel(Argument):
         """Restore parameters from a saved snapshot."""
         self.parameters.restore_snapshot(name)
 
-    def _repr_dict_(self) -> Dict[str, Any]:
+    def _repr_dict_(self) -> dict[str, Any]:
         repr_items = super()._repr_dict_()
         repr_items['observable'] = self.observable
         repr_items['parameters'] = self.parameters
@@ -108,11 +108,11 @@ class AnalyticModel(BaseModel, ROOTObjectMixin):
     def __init__(
         self,
         formula: str,
-        parameters: Optional[Union[RealVariableSet, Dict, List]] = None,
-        observable: Optional[Union[RealVariable, Dict]] = None,
+        parameters: Optional[Union[RealVariableSet, dict, list]] = None,
+        observable: Optional[Union[RealVariable, dict]] = None,
         name: Optional[str] = None,
         description: Optional[str] = None,
-        tags: Optional[List[str]] = None,
+        tags: Optional[list[str]] = None,
         verbosity: Optional[str] = None,
         **kwargs
     ):
@@ -210,7 +210,7 @@ class AnalyticModel(BaseModel, ROOTObjectMixin):
                 f"were provided in the argument set."
             )
 
-    def _repr_dict_(self) -> Dict[str, Any]:
+    def _repr_dict_(self) -> dict[str, Any]:
         repr_items = super()._repr_dict_()
         repr_items.update({
             'formula': self.formula,
@@ -219,7 +219,7 @@ class AnalyticModel(BaseModel, ROOTObjectMixin):
         })
         return repr_items
 
-    def get_model_args(self) -> List["ROOT.RooAbsReal"]:
+    def get_model_args(self) -> list["ROOT.RooAbsReal"]:
         """
         Convert parameters into the list of arguments required by the ROOT PDF constructor.
 
@@ -233,7 +233,7 @@ class AnalyticModel(BaseModel, ROOTObjectMixin):
             observable: Optional[Union["ROOT.RooAbsReal", RealVariable]] = None,
             name: Optional[str] = None,
             return_components: bool = False
-    )-> Union["ROOT.RooAbsPdf", Dict[str, Any]]:
+    )-> Union["ROOT.RooAbsPdf", dict[str, Any]]:
         """
         Construct the ROOT PDF object.
 
@@ -308,10 +308,10 @@ class ExtendedModel(AnalyticModel):
     def __init__(
         self,
         base_model: AnalyticModel,
-        normalization: Optional[Union[RealVariable, Dict, float]] = None,
+        normalization: Optional[Union[RealVariable, dict, float]] = None,
         name: Optional[str] = None,
         description: Optional[str] = None,
-        tags: Optional[List[str]] = None,
+        tags: Optional[list[str]] = None,
         verbosity: Optional[str] = None,
         **kwargs
     ):
@@ -367,7 +367,7 @@ class ExtendedModel(AnalyticModel):
         return self._normalization
 
     @normalization.setter
-    def normalization(self, value: Union[RealVariable, Dict, float, None]) -> None:
+    def normalization(self, value: Union[RealVariable, dict, float, None]) -> None:
         if value is None:
             self._normalization = RealVariable(name="norm", value=1.0)
             self._normalization.set_constant(False)
@@ -466,7 +466,7 @@ class ExtendedModel(AnalyticModel):
 
         return extended_pdf
 
-    def _repr_dict_(self) -> Dict[str, Any]:
+    def _repr_dict_(self) -> dict[str, Any]:
         repr_items = super()._repr_dict_()
         repr_items.update({
             'base_model': self.base_model,
@@ -497,12 +497,12 @@ class MixtureModel(AnalyticModel):
 
     def __init__(
         self,
-        components: Union[List[AnalyticModel], ArgumentSet],
-        normalizations: Optional[Union[List[Union[float, RealVariable]], RealVariableSet]] = None,
-        observable: Optional[Union[RealVariable, Dict]] = None,
+        components: Union[list[AnalyticModel], ArgumentSet],
+        normalizations: Optional[Union[list[Union[float, RealVariable]], RealVariableSet]] = None,
+        observable: Optional[Union[RealVariable, dict]] = None,
         name: Optional[str] = None,
         description: Optional[str] = None,
-        tags: Optional[List[str]] = None,
+        tags: Optional[list[str]] = None,
         verbosity: Optional[str] = None,
         **kwargs
     ):
@@ -584,7 +584,7 @@ class MixtureModel(AnalyticModel):
                 "Modify parameters via the individual components or normalizations."
             )
 
-    def _validate_components(self, components: Union[List[AnalyticModel], ArgumentSet]) -> ArgumentSet:
+    def _validate_components(self, components: Union[list[AnalyticModel], ArgumentSet]) -> ArgumentSet:
         if isinstance(components, (list, tuple)):
             comp_set = ArgumentSet(type=AnalyticModel)
             for i, c in enumerate(components):
@@ -609,7 +609,7 @@ class MixtureModel(AnalyticModel):
 
     def _validate_normalizations(
         self,
-        norms: Optional[Union[List, RealVariableSet]],
+        norms: Optional[Union[list, RealVariableSet]],
         components: ArgumentSet
     ) -> RealVariableSet:
 
@@ -708,7 +708,7 @@ class MixtureModel(AnalyticModel):
 
         return mixture_pdf
 
-    def _repr_dict_(self) -> Dict[str, Any]:
+    def _repr_dict_(self) -> dict[str, Any]:
         repr_items = super()._repr_dict_()
         repr_items.update({
             'components': [c.name for c in self._components.values()],

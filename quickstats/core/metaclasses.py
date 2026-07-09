@@ -1,4 +1,4 @@
-from typing import Dict, Type, Any, Tuple
+from typing import Any
 
 class MergeAnnotationsMeta(type):
     """
@@ -7,10 +7,10 @@ class MergeAnnotationsMeta(type):
     combined with annotations from the current class.
     """
 
-    def __new__(cls: Type['MergeAnnotationsMeta'],
+    def __new__(cls: type['MergeAnnotationsMeta'],
                 name: str,
-                bases: Tuple[Type, ...],
-                dct: Dict[str, Any]) -> 'MergeAnnotationsMeta':
+                bases: tuple[type, ...],
+                dct: dict[str, Any]) -> 'MergeAnnotationsMeta':
         """
         Create a new class with merged type annotations from its base classes.
 
@@ -24,7 +24,7 @@ class MergeAnnotationsMeta(type):
             The newly created class with merged annotations.
         """
         # Collect annotations from all base classes
-        annotations: Dict[str, Any] = {}
+        annotations: dict[str, Any] = {}
         for base in bases:
             if hasattr(base, '__annotations__'):
                 annotations.update(base.__annotations__)

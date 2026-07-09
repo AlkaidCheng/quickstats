@@ -1,9 +1,9 @@
 from __future__ import annotations
-from typing import Optional, Union, Tuple, Literal, TypeVar, List, TYPE_CHECKING, Any
+from typing import Optional, Union, Literal, TypeVar, TYPE_CHECKING, Any
 from functools import cached_property
 
 import numpy as np
-from pydantic import Field, field_validator, PrivateAttr, ConfigDict, model_validator
+from pydantic import Field, field_validator, PrivateAttr, model_validator
 
 from quickstats.core.typing import Scalar
 from quickstats.core.datatypes import Owned
@@ -48,14 +48,14 @@ DESCRIPTIONS = {
 
 ConstrTypes = Literal[CONSTR_GAUSSIAN, CONSTR_LOGN, CONSTR_ASYM, CONSTR_DFD]
 WhereToTypes = Literal[NORM_SYST_KEYWORD, SHAPE_SYST_KEYWORD]
-MagnitudeTypes = Union[float, str, Tuple[float, float], Tuple[str, str]]
+MagnitudeTypes = Union[float, str, tuple[float, float], tuple[str, str]]
 
 
 def fix_systematic_sign(
     errorhi: Scalar,
     errorlo: Scalar,
     epsilon: float = EPSILON,
-) -> Tuple[Scalar, Scalar]:
+) -> tuple[Scalar, Scalar]:
     """
     Fix relative sign of systematic error variations.
 
@@ -108,7 +108,7 @@ def normalize_systematic_variations(
     errorlo: Scalar,
     convention: SystematicConvention = SystematicConvention.DIRECT,
     epsilon: float = 1e-8,
-) -> Tuple[Scalar, Scalar]:
+) -> tuple[Scalar, Scalar]:
     """
     Normalize systematic error variations to the adaptive convention.
 

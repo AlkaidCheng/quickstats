@@ -1,6 +1,5 @@
 from typing import Optional, Union
 
-import numpy as np
 
 from quickstats import cached_import
 from quickstats.concepts import Binning, Histogram1D, RealVariable
@@ -61,7 +60,6 @@ class HistogramDataSource(DataSource):
         The observable is created from ``self.observable`` and its binning
         is taken directly from the histogram's bin edges.
         """
-        from quickstats.interface.root.RooRealVar import RooRealVar
         from quickstats.interface.root.RooAbsBinning import RooAbsBinning
         from quickstats.concepts.binning import Binning
 

@@ -7,7 +7,7 @@ retrieve configuration settings, and check ROOT features.
 import os
 import subprocess
 from functools import lru_cache
-from typing import Dict, List, Optional, Union
+from typing import Optional
 from pathlib import Path
 
 from .versions import ROOTVersion
@@ -16,7 +16,7 @@ class ROOTConfigError(Exception):
     """Raised when ROOT configuration commands fail."""
     pass
 
-def run_command(args: List[str], error_msg: Optional[str] = None) -> str:
+def run_command(args: list[str], error_msg: Optional[str] = None) -> str:
     """Execute a subprocess command and return its output.
 
     Parameters
@@ -42,8 +42,7 @@ def run_command(args: List[str], error_msg: Optional[str] = None) -> str:
     try:
         result = subprocess.run(
             args,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             check=True,
             text=True
         )
@@ -131,7 +130,7 @@ def get_runtime_version() -> ROOTVersion:
             "Failed to import ROOT. Please check if PyROOT is installed properly."
         ) from e
 
-def get_flags() -> Dict[str, List[str]]:
+def get_flags() -> dict[str, list[str]]:
     """Get compilation and linking flags for ROOT.
 
     Returns

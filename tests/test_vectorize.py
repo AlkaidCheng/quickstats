@@ -6,7 +6,6 @@ Run with:
 """
 from __future__ import annotations
 
-import ctypes
 
 import cppyy
 import cppyy.ll

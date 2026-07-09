@@ -1,4 +1,5 @@
-from typing import Dict, Union, List, Optional, Tuple, Sequence, Any, Callable
+from typing import Union, Optional, Any
+from collections.abc import Sequence, Callable
 import itertools
 import uuid
 
@@ -19,14 +20,12 @@ from quickstats.maths.statistics import (
     chi2_to_pvalue
 )
 from quickstats.maths.histograms import bin_edge_to_bin_center
-from quickstats.core.type_map import DTYPE_TO_CPP
-from quickstats.interface.cppyy.vectorize import array_to_vec, array_to_view, vec_to_array
+from quickstats.interface.cppyy.vectorize import array_to_view, vec_to_array
 from quickstats.utils.string_utils import unique_string
 
 from .TH1 import TH1
 from .TH2 import TH2
 from .TH3 import TH3
-from .TArrayData import TArrayData
 from .RooRealVar import RooRealVar
 from .RooDataSet import RooDataSet
 from .RooDataHist import RooDataHist
@@ -271,7 +270,7 @@ class RooAbsPdf(AbstractObject):
         pdf: "ROOT.RooAbsPdf",
         observables: Union["ROOT.RooRealVar", "ROOT.RooArgSet"],
         nbins: Optional[int] = None,
-        bin_range: Optional[Tuple[float]] = None,
+        bin_range: Optional[tuple[float]] = None,
         scale_by_expected: bool = True,
         scale_factor: Optional[float] = None,
         mode: Union[int, str, BinEvalMode] = BinEvalMode.CENTER
@@ -317,7 +316,7 @@ class RooAbsPdf(AbstractObject):
         histname: str = 'hist',
         histtitle: Optional[str] = None,
         nbins: Optional[int] = None,
-        bin_range: Optional[Tuple[float]] = None,
+        bin_range: Optional[tuple[float]] = None,
         scale_by_expected: bool = True,
         scale_factor: Optional[float] = None,
         mode: Union[int, str, BinEvalMode] = BinEvalMode.CENTER
@@ -355,7 +354,7 @@ class RooAbsPdf(AbstractObject):
                                                       range_hi:float,
                                                       parameters:"ROOT.RooArgSet",
                                                       fit_result,
-                                                      dataset:Optional[Dict]=None,
+                                                      dataset:Optional[dict]=None,
                                                       Z:int=1,
                                                       n_samples:Optional[int]=None,
                                                       seed:int=0):
@@ -491,8 +490,7 @@ class RooAbsPdf(AbstractObject):
                         if remove_non_positive_bins:
                             continue
                     elif (n_events > 0) and (n_events < 1e18):
-                        self.stdout.debug("pdf={}, obs_1={}, bin_1={}, obs_2={}, bin_2={}, val={}".format(
-                            pdf.GetName(), target_obs_1.GetName(), i, target_obs_2.GetName(), j, n_events))
+                        self.stdout.debug(f"pdf={pdf.GetName()}, obs_1={target_obs_1.GetName()}, bin_1={i}, obs_2={target_obs_2.GetName()}, bin_2={j}, val={n_events}")
                     else:
                         raise RuntimeError(
                             f"Detected pdf bin with nan (pdf={pdf.GetName()}, obs=[{target_obs_1.GetName()},"
@@ -508,13 +506,12 @@ class RooAbsPdf(AbstractObject):
                 norm  = pdf.getVal(observables) * target_obs.getBinWidth(i)
                 n_events = norm * expected_events
                 if n_events <= 0:
-                    self.stdout.warning("Detected bin with zero expected events ({})! Please check "
-                                        "your inputs. Obs = {}, bin = {}".format(n_events, target_obs.GetName(), i))
+                    self.stdout.warning(f"Detected bin with zero expected events ({n_events})! Please check "
+                                        f"your inputs. Obs = {target_obs.GetName()}, bin = {i}")
                     if remove_non_positive_bins:
                         continue
                 elif (n_events > 0) and (n_events < 1e18):
-                    self.stdout.debug("pdf={}, obs={}, bin={}, val={}".format(
-                        pdf.GetName(), target_obs.GetName(), i, n_events))
+                    self.stdout.debug(f"pdf={pdf.GetName()}, obs={target_obs.GetName()}, bin={i}, val={n_events}")
                 else:
                     raise RuntimeError(f"detected pdf bin with nan (pdf={pdf.GetName()},obs={target_obs.GetName()},bin={i})")
                 dataset.add(observables, n_events)
@@ -691,7 +688,7 @@ class RooAbsPdf(AbstractObject):
         return dataset
 
     @staticmethod
-    def get_pdf_map(pdf_dict:Dict):
+    def get_pdf_map(pdf_dict:dict):
         from quickstats.interface.cppyy.basic_methods import get_std_object_map
         pdf_map = get_std_object_map(pdf_dict, 'RooAbsPdf')
         return pdf_map
@@ -699,7 +696,7 @@ class RooAbsPdf(AbstractObject):
     @semistaticmethod
     def build_simultaneous_pdf(
         self,
-        pdfs:Union["ROOT.RooAbsPdf", List["ROOT.RooAbsPdf"]],
+        pdfs:Union["ROOT.RooAbsPdf", list["ROOT.RooAbsPdf"]],
         pdf_name:str="simPdf",
         cat_name:str="indexCat"
     ) -> "ROOT.RooSimultaneous":
@@ -1045,7 +1042,7 @@ class RooAbsPdf(AbstractObject):
         chi2_method: Union[Chi2Method, str, int] = Chi2Method.AUTO,
         extended: Union[ExtendedMode, str, bool, int] = ExtendedMode.AUTO,
         mask: Optional[Union[Sequence[float], Callable]] = None,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Compute chi-squared goodness-of-fit statistics for a PDF and dataset.
 
         When ``data`` is already a ``RooDataHist``, it is used directly and

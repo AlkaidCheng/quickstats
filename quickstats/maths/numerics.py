@@ -1,4 +1,4 @@
-from typing import Union, Any, List, Dict, Optional, Tuple, Callable
+from typing import Union, Any, Optional
 from fractions import Fraction
 import decimal
 import math
@@ -109,7 +109,7 @@ def approx_n_digit(val:float, default=5):
 
 def str_encode_value(val:float, n_digit=None, formatted=True):
     if n_digit is not None:
-        val_str = '{{:.{}f}}'.format(n_digit).format(val)
+        val_str = f'{{:.{n_digit}f}}'.format(val)
         #if val_str == '-{{:.{}f}}'.format(n_digit).format(0):
         #    val_str = '{{:.{}f}}'.format(n_digit).format(0)
     else:
@@ -145,7 +145,7 @@ def array_issubset(a:np.ndarray, b:np.ndarray):
     c = np.intersect1d(a, b)
     return c.size == b.size
 
-def get_proper_ranges(ranges:Union[List[float], List[List[float]]],
+def get_proper_ranges(ranges:Union[list[float], list[list[float]]],
                       reference_value:Optional[float]=None,
                       no_overlap:bool=True):
     try:
@@ -180,7 +180,7 @@ def get_proper_ranges(ranges:Union[List[float], List[List[float]]],
             raise ValueError("found overlap ranges")
     return ranges
 
-def get_rmin_rmax(range:Tuple[float], require_finite:bool=True):
+def get_rmin_rmax(range:tuple[float], require_finite:bool=True):
     try:
         rmin, rmax = range
     except Exception:
@@ -326,7 +326,7 @@ def get_subsequences(arr, mask, min_length=1):
     return sequences
 
 
-def get_max_sizes_from_fraction(size1: int, size2: int, fraction: float) -> Tuple[int, int]:
+def get_max_sizes_from_fraction(size1: int, size2: int, fraction: float) -> tuple[int, int]:
     """
     Calculate the maximum size from each sample such that their total size
     is distributed according to the given fraction.
@@ -407,7 +407,7 @@ def min_max_to_range(min_val:Optional[float]=None, max_val:Optional[float]=None)
         return (min_val, max_val)
     raise ValueError("min and max values must be all None or all float")
 
-def pivot_table(x: np.ndarray, y: np.ndarray, z: np.ndarray, missing: Any = np.nan) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+def pivot_table(x: np.ndarray, y: np.ndarray, z: np.ndarray, missing: Any = np.nan) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
     Creates a pivot table from x, y, and z arrays by aggregating z values
     based on the unique pairs of x and y coordinates.
@@ -459,7 +459,7 @@ def pivot_table(x: np.ndarray, y: np.ndarray, z: np.ndarray, missing: Any = np.n
 
     return X, Y, Z
 
-def get_nan_shapes(x: np.ndarray, y: np.ndarray, z: np.ndarray, alpha: float = 0.) -> List["Polygon"]:
+def get_nan_shapes(x: np.ndarray, y: np.ndarray, z: np.ndarray, alpha: float = 0.) -> list["Polygon"]:
     """
     Generates alpha shapes (concave hulls) for points where `z` is NaN, using the provided `x` and `y` coordinates.
 

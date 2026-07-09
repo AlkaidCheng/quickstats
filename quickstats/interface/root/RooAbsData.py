@@ -1,8 +1,7 @@
-from typing import Dict, Union, List, Optional
+from typing import Union
 
-import numpy as np
 
-from quickstats import semistaticmethod, cached_import, DescriptiveEnum
+from quickstats import cached_import, DescriptiveEnum
 
 
 class DataErrorType(DescriptiveEnum):

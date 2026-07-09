@@ -2,7 +2,6 @@ import os
 import sys
 import copy
 import fnmatch
-import time
 import json
 import yaml
 import inspect
@@ -10,7 +9,8 @@ import datetime
 import functools
 import collections.abc
 from collections import Counter
-from typing import Optional, Union, Dict, List, Tuple, Callable, Any
+from typing import Optional, Union, Any
+from collections.abc import Callable
 
 import numpy as np
 
@@ -27,7 +27,7 @@ class disable_cout:
         cppyy.gbl.std.cout.clear()
 
 def timely_info(green_text, normal_text, adjust=40):
-    print(datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'), '\033[92m[INFO]\033[0m', '\033[92m{}\033[0m'.format(green_text).rjust(40, ' '), normal_text)
+    print(datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'), '\033[92m[INFO]\033[0m', f'\033[92m{green_text}\033[0m'.rjust(40, ' '), normal_text)
 
 def get_cpu_count():
     return os.cpu_count()
@@ -136,11 +136,11 @@ def json_load(fp, *args, **kwargs):
         raise RuntimeError(f"broken json input: {fp}")
     return data
 
-def parse_config(source:Optional[Union[Dict, str]]=None):
+def parse_config(source:Optional[Union[dict, str]]=None):
     if source is None:
         return {}
     elif isinstance(source, str):
-        with open(source, 'r') as f:
+        with open(source) as f:
                 config = json.load(f)
         return config
     elif isinstance(source, dict):
@@ -188,10 +188,10 @@ class NpEncoder(json.JSONEncoder):
             return float(obj)
         if isinstance(obj, np.ndarray):
             return obj.tolist()
-        return super(NpEncoder, self).default(obj)
+        return super().default(obj)
 
 
-def update_nested_dict(d: Dict, u: Dict) -> Dict:
+def update_nested_dict(d: dict, u: dict) -> dict:
     """
     Recursively updates nested dictionaries.
 
@@ -218,7 +218,7 @@ def update_nested_dict(d: Dict, u: Dict) -> Dict:
             d[k] = v
     return d
 
-def combine_dict(d: Optional[Dict] = None, u: Optional[Dict] = None) -> Dict:
+def combine_dict(d: Optional[dict] = None, u: Optional[dict] = None) -> dict:
     """
     Creates a deep copy of two dictionaries and combines their contents.
 
@@ -242,7 +242,7 @@ def combine_dict(d: Optional[Dict] = None, u: Optional[Dict] = None) -> Dict:
     u_copy = copy.deepcopy(u)
     return update_nested_dict(d_copy, u_copy)
 
-def str_list_filter(source:List[str], patterns:List[str], inclusive:bool=True):
+def str_list_filter(source:list[str], patterns:list[str], inclusive:bool=True):
     if inclusive:
         result = [s for p in patterns for s in source if fnmatch.fnmatch(s, p)]
         return sorted(list(set(result)))
@@ -268,7 +268,7 @@ def get_class_that_defined_method(meth):
             return cls
     return getattr(meth, '__objclass__', None)
 
-def batch_makedirs(dirnames:Union[str, List[str], Dict[str, str]]) -> None:
+def batch_makedirs(dirnames:Union[str, list[str], dict[str, str]]) -> None:
     """
     Create multiple directories in a batch.
 
@@ -354,7 +354,7 @@ def is_valid_file(filename: Optional[str]) -> bool:
     # Check if the file is a regular file and has a non-zero size
     return os.path.isfile(filename) and os.path.getsize(filename) > 0
 
-def remove_list_duplicates(seq: List[Any], keep_order: bool = True) -> List[Any]:
+def remove_list_duplicates(seq: list[Any], keep_order: bool = True) -> list[Any]:
     """
     Remove duplicates from a list while optionally preserving the order of elements.
 
@@ -409,7 +409,7 @@ def format_display_string(s:str, indent:str="", linebreak:int=80, skipfirst:bool
         return indent + ss
     return ss
 
-def itemize_dict(d:Dict, separator:str=": ", leftmargin:int=0, linebreak:int=100):
+def itemize_dict(d:dict, separator:str=": ", leftmargin:int=0, linebreak:int=100):
     max_key_size = max([len(k) for k in d.keys()])
     bullet_size = max_key_size + len(separator)
     indent_size = leftmargin + bullet_size
@@ -424,7 +424,7 @@ def itemize_dict(d:Dict, separator:str=": ", leftmargin:int=0, linebreak:int=100
         texts.append(text)
     return "\n".join(texts) + "\n"
 
-def filter_by_wildcards(targets: List[str], conditions: Optional[Union[str, List[str]]] = None, exclusion: bool = False) -> List[str]:
+def filter_by_wildcards(targets: list[str], conditions: Optional[Union[str, list[str]]] = None, exclusion: bool = False) -> list[str]:
     """
     Filters a list of string targets based on wildcard conditions.
 
@@ -493,8 +493,8 @@ def in_notebook() -> bool:
         return False      # Probably standard Python interpreter
     return True
 
-def reindex_dataframe(df, index_values:Union[Tuple[List], List],
-                      index_levels:Optional[Union[Tuple[str], Tuple[int], str, int]]=None):
+def reindex_dataframe(df, index_values:Union[tuple[list], list],
+                      index_levels:Optional[Union[tuple[str], tuple[int], str, int]]=None):
     if not isinstance(index_values, tuple):
         index_values = tuple([index_values])
     if index_levels is None:
@@ -506,8 +506,8 @@ def reindex_dataframe(df, index_values:Union[Tuple[List], List],
         df = df.reindex(np.array(values)[mask], level=level)
     return df
 
-def filter_dataframe_by_index_values(df, index_values:Union[Tuple[List], List],
-                                     index_levels:Optional[Union[Tuple[str], Tuple[int], str, int]]=None):
+def filter_dataframe_by_index_values(df, index_values:Union[tuple[list], list],
+                                     index_levels:Optional[Union[tuple[str], tuple[int], str, int]]=None):
     if not isinstance(index_values, tuple):
         index_values = tuple([index_values])
     if index_levels is None:
@@ -518,7 +518,7 @@ def filter_dataframe_by_index_values(df, index_values:Union[Tuple[List], List],
         df = df.loc[df.index.get_level_values(level).isin(values)]
     return df
 
-def parse_config_dict(expr:Optional[Union[str, Dict]]=None):
+def parse_config_dict(expr:Optional[Union[str, dict]]=None):
     from .string_utils import parse_as_dict
     if expr is None:
         return {}
@@ -537,7 +537,7 @@ def update_config_dict(orig_dict, new_dict, allow_overlap_keys:bool=True):
             raise RuntimeError(f'found overlap keys between two config dict: {", ".join(overlap_keys)}')
     return combine_dict(orig_dict, new_dict)
 
-def list_of_dict_to_dict_of_list(source:List[Dict], use_first_keys:bool=True):
+def list_of_dict_to_dict_of_list(source:list[dict], use_first_keys:bool=True):
     if not source:
         return {}
     if use_first_keys:
@@ -545,10 +545,10 @@ def list_of_dict_to_dict_of_list(source:List[Dict], use_first_keys:bool=True):
     common_keys = set.intersection(*map(set, source))
     return {k: [item[k] for item in source] for k in common_keys}
 
-def dict_of_list_to_list_of_dict(source:Dict[str, List]):
+def dict_of_list_to_list_of_dict(source:dict[str, list]):
     return [dict(zip(source, t)) for t in zip(*source.values())]
 
-def save_json(data: Dict, outname: str, indent: int = 2, truncate: bool = False) -> None:
+def save_json(data: dict, outname: str, indent: int = 2, truncate: bool = False) -> None:
     """
     Serializes a dictionary to a JSON file.
 
@@ -567,14 +567,14 @@ def save_json(data: Dict, outname: str, indent: int = 2, truncate: bool = False)
         if truncate:
             file.truncate()
 
-def save_json(data:Dict, outname:str,
+def save_json(data:dict, outname:str,
                  indent:int=2, truncate:bool=True):
     with open(outname, "w") as file:
         json.dump(data, file, indent=indent)
         if truncate:
             file.truncate()
 
-def filter_dataframe_by_column_values(df:"pd.DataFrame", attributes:Dict):
+def filter_dataframe_by_column_values(df:"pd.DataFrame", attributes:dict):
     for attribute, value in attributes.items():
         if (value is None):
             continue
@@ -627,7 +627,7 @@ def remove_duplicates(lst):
     seen = set()
     return [x for x in lst if not (x in seen or seen.add(x))]
 
-def list_diff(list1: List, list2: List) -> List:
+def list_diff(list1: list, list2: list) -> list:
     """
     Computes the multiset difference between two lists, considering the frequency of elements.
 
@@ -676,7 +676,7 @@ def load_json_or_yaml_file(filepath):
         except yaml.YAMLError:
             return False
 
-    with open(filepath, 'r') as file:
+    with open(filepath) as file:
         content = file.read()
 
         # Determine file format by extension
@@ -694,7 +694,7 @@ def load_json_or_yaml_file(filepath):
                 raise ValueError("File format not recognized or content is invalid.")
 
 
-def save_dict_to_h5(h5file: Union["h5py.File", str], data: Dict[str, Any], path: str = '') -> None:
+def save_dict_to_h5(h5file: Union["h5py.File", str], data: dict[str, Any], path: str = '') -> None:
     """
     Save a nested dictionary to an HDF5 file.
 
@@ -730,7 +730,7 @@ def save_dict_to_h5(h5file: Union["h5py.File", str], data: Dict[str, Any], path:
             except Exception as e:
                 raise ValueError(f"Failed to save dataset at {current_path}: {e}") from e
 
-def load_dict_from_h5(h5file: Union["h5py.File", str], path: str = '') -> Dict[str, Any]:
+def load_dict_from_h5(h5file: Union["h5py.File", str], path: str = '') -> dict[str, Any]:
     """
     Load a nested dictionary of arrays from an HDF5 file.
 
@@ -755,7 +755,7 @@ def load_dict_from_h5(h5file: Union["h5py.File", str], path: str = '') -> Dict[s
     node = h5file[path] if path else h5file
 
     if isinstance(node, h5py.Group):
-        result: Dict[str, Any] = {}
+        result: dict[str, Any] = {}
         for key in node.keys():
             subpath = f"{path}/{key}" if path else key
             result[key] = load_dict_from_h5(h5file, subpath)

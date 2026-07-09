@@ -2,7 +2,7 @@
 XML Reader module for parsing workspace configurations.
 Converts XML structure into dictionary format suitable for Workspace Builder validation.
 """
-from typing import Dict, Any, Optional, List, Union, Callable
+from typing import Any, Optional, Union
 import os
 
 from quickstats import AbstractObject, PathManager
@@ -44,7 +44,7 @@ class XMLWSReader(AbstractObject):
         """Resolves a filename relative to the base directory."""
         return self.path_manager.get_relpath(filename)
 
-    def read_xml_file(self, filename: str, basedir: Optional[str] = None) -> Dict[str, Any]:
+    def read_xml_file(self, filename: str, basedir: Optional[str] = None) -> dict[str, Any]:
         """
         Parses the root XML file and returns the full workspace configuration.
 
@@ -104,11 +104,11 @@ class XMLWSReader(AbstractObject):
 
         return root_config
 
-    def read_poi_node(self, node: Dict[str, Any], root_config: Dict[str, Any]) -> None:
+    def read_poi_node(self, node: dict[str, Any], root_config: dict[str, Any]) -> None:
         """Parses POI node."""
         root_config['pois'] = split_str(node['text'], sep=',', remove_empty=True)
 
-    def read_asimov_action_node(self, node: Dict[str, Any], root_config: Dict[str, Any]) -> None:
+    def read_asimov_action_node(self, node: dict[str, Any], root_config: dict[str, Any]) -> None:
         """Parses Asimov action node."""
         asimov_action_config = {
             'name': get_xml_node_attrib(node, 'Name'),
@@ -122,7 +122,7 @@ class XMLWSReader(AbstractObject):
         }
         root_config['asimov_actions'].append(asimov_action_config)
 
-    def read_category_node(self, node: Dict[str, Any], root_config: Dict[str, Any]) -> None:
+    def read_category_node(self, node: dict[str, Any], root_config: dict[str, Any]) -> None:
         """
         Parses a category XML file referenced by an Input node.
         """
@@ -172,7 +172,7 @@ class XMLWSReader(AbstractObject):
 
         root_config['categories'].append(category_config)
 
-    def read_data_node(self, node: Dict[str, Any], category_config: Dict[str, Any]) -> None:
+    def read_data_node(self, node: dict[str, Any], category_config: dict[str, Any]) -> None:
         """Parses the Data node within a category."""
         category = category_config['name']
         self.stdout.debug(f'Reading data node under the category node "{category}".')
@@ -213,12 +213,12 @@ class XMLWSReader(AbstractObject):
 
         category_config['data'] = data_config
 
-    def read_correlate_node(self, node: Optional[Dict[str, Any]], category_config: Dict[str, Any]) -> None:
+    def read_correlate_node(self, node: Optional[dict[str, Any]], category_config: dict[str, Any]) -> None:
         """Parses the Correlate node."""
         if node:
             category_config['correlate'] = split_str(node['text'], sep=',', remove_empty=True)
 
-    def read_category_subnodes(self, subnodes: List[Dict[str, Any]], category_config: Dict[str, Any]) -> None:
+    def read_category_subnodes(self, subnodes: list[dict[str, Any]], category_config: dict[str, Any]) -> None:
         """Dispatcher for category sub-elements."""
         for subnode in subnodes:
             tag = subnode['tag']
@@ -233,7 +233,7 @@ class XMLWSReader(AbstractObject):
             else:
                 raise RuntimeError(f"Unknown category item: {tag}")
 
-    def read_category_import_node(self, node: Dict[str, Any], category_config: Dict[str, Any]) -> None:
+    def read_category_import_node(self, node: dict[str, Any], category_config: dict[str, Any]) -> None:
         """Reads an imported XML file into the category configuration."""
         category = category_config['name']
         observable, _ = get_object_name_type(category_config['data']['observable'])
@@ -248,12 +248,12 @@ class XMLWSReader(AbstractObject):
         root_node = TXMLTree.load_as_dict(filename)
         self.read_category_subnodes(root_node.get('children', []), category_config)
 
-    def read_item_node(self, node: Dict[str, Any], category_config: Dict[str, Any]) -> None:
+    def read_item_node(self, node: dict[str, Any], category_config: dict[str, Any]) -> None:
         """Parses a generic Item node."""
         name = get_xml_node_attrib(node, "Name")
         category_config['items'].append(name)
 
-    def read_sample_node(self, node: Dict[str, Any], category_config: Dict[str, Any]) -> None:
+    def read_sample_node(self, node: dict[str, Any], category_config: dict[str, Any]) -> None:
         """Parses a Sample node and its sub-elements."""
         category = category_config['name']
         sample_config = {
@@ -306,7 +306,7 @@ class XMLWSReader(AbstractObject):
         self.read_sample_subnodes(node.get('children', []), sample_config, **resolvers)
         category_config['samples'].append(sample_config)
 
-    def read_sample_subnodes(self, subnodes: List[Dict[str, Any]], sample_config: Dict[str, Any], **resolvers) -> None:
+    def read_sample_subnodes(self, subnodes: list[dict[str, Any]], sample_config: dict[str, Any], **resolvers) -> None:
         """Dispatcher for sample sub-elements."""
         for subnode in subnodes:
             tag = subnode['tag']
@@ -320,7 +320,7 @@ class XMLWSReader(AbstractObject):
             else:
                 raise RuntimeError(f"Unknown sample item: {tag}")
 
-    def read_sample_import_node(self, node: Dict[str, Any], sample_config: Dict[str, Any], **resolvers) -> None:
+    def read_sample_import_node(self, node: dict[str, Any], sample_config: dict[str, Any], **resolvers) -> None:
         """Reads an imported XML file into the sample configuration."""
         filename = translate_xml_node_attrib(node, "FileName", **resolvers)
         filename = self.get_relpath(filename)
@@ -332,7 +332,7 @@ class XMLWSReader(AbstractObject):
         root_node = TXMLTree.load_as_dict(filename)
         self.read_sample_subnodes(root_node.get('children', []), sample_config, **resolvers)
 
-    def read_model_node(self, node: Dict[str, Any], sample_config: Dict[str, Any]) -> None:
+    def read_model_node(self, node: dict[str, Any], sample_config: dict[str, Any]) -> None:
         """Parses the Model node."""
         model_type = get_xml_node_attrib(node, "Type").lower()
 
@@ -345,7 +345,7 @@ class XMLWSReader(AbstractObject):
         else:
             raise RuntimeError(f"Unknown model type: {model_type}")
 
-    def read_userdef_model_node(self, node: Dict[str, Any], sample_config: Dict[str, Any]) -> None:
+    def read_userdef_model_node(self, node: dict[str, Any], sample_config: dict[str, Any]) -> None:
         """Parses UserDefinedModel configuration."""
         model_config = {
             'type': USERDEF_MODEL,
@@ -370,7 +370,7 @@ class XMLWSReader(AbstractObject):
 
         sample_config['model'] = model_config
 
-    def read_external_model_node(self, node: Dict[str, Any], sample_config: Dict[str, Any]) -> None:
+    def read_external_model_node(self, node: dict[str, Any], sample_config: dict[str, Any]) -> None:
         """Parses ExternalModel configuration."""
         model_config = {
             'type': EXTERNAL_MODEL,
@@ -406,7 +406,7 @@ class XMLWSReader(AbstractObject):
 
         sample_config['model'] = model_config
 
-    def read_histogram_model_node(self, node: Dict[str, Any], sample_config: Dict[str, Any]) -> None:
+    def read_histogram_model_node(self, node: dict[str, Any], sample_config: dict[str, Any]) -> None:
         """Parses HistogramModel configuration."""
         model_config = {
             'type': HISTOGRAM_MODEL,
@@ -416,7 +416,7 @@ class XMLWSReader(AbstractObject):
         }
         sample_config['model'] = model_config
 
-    def read_systematic_node(self, node: Dict[str, Any], parent_config: Dict[str, Any], **resolvers) -> None:
+    def read_systematic_node(self, node: dict[str, Any], parent_config: dict[str, Any], **resolvers) -> None:
         """Parses a Systematic node (valid for both Categories and Samples)."""
         syst_config = {
             'name': get_xml_node_attrib(node, "Name"),
@@ -433,7 +433,7 @@ class XMLWSReader(AbstractObject):
 
         parent_config['systematics'].append(syst_config)
 
-    def read_sample_factor_node(self, node: Dict[str, Any], sample_config: Dict[str, Any], **resolvers) -> None:
+    def read_sample_factor_node(self, node: dict[str, Any], sample_config: dict[str, Any], **resolvers) -> None:
         """Parses NormFactor or ShapeFactor nodes."""
         factor_type = SampleFactorType.parse(node["tag"])
         factor_config = {

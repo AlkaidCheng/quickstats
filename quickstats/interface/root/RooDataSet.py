@@ -1,5 +1,4 @@
-from typing import Dict, Union, List, Optional, Tuple, Any
-import os
+from typing import Union, Optional, Any
 
 import numpy as np
 
@@ -15,7 +14,6 @@ from quickstats.utils.data_blinder import (
 from quickstats.maths.histograms import (
     dataset_is_binned,
     fill_missing_bins,
-    rebin_dataset,
     bin_edge_to_bin_center,
     poisson_interval,
     CONFIG
@@ -24,7 +22,6 @@ from .roofit_extension import (
     deduce_category_index_map,
     isolate_category_observables
 )
-from .RooAbsBinning import RooAbsBinning
 from .RooRealVar import RooRealVar
 from .RooVectorDataStore import RooVectorDataStore
 
@@ -83,7 +80,7 @@ class RooDataSet(AbstractObject):
     def get_category_map(
         self,
         dataset: "ROOT.RooDataSet"
-    ) -> Dict[str, Dict[str, Any]]:
+    ) -> dict[str, dict[str, Any]]:
         category_map = {}
         if not self.has_category(dataset):
             return {}
@@ -196,7 +193,7 @@ class RooDataSet(AbstractObject):
         return data
 
     @staticmethod
-    def from_numpy(data: Dict[str, np.ndarray], variables: "ROOT.RooArgSet",
+    def from_numpy(data: dict[str, np.ndarray], variables: "ROOT.RooArgSet",
                    name: Optional[str] = None,
                    title: Optional[str] = None,
                    weight_name: Optional[str] = None,
@@ -312,7 +309,6 @@ class RooDataSet(AbstractObject):
         """
         import ROOT
         import numpy as np
-        import ctypes
 
         name = "" if name is None else name
         title = "" if title is None else title
@@ -369,7 +365,7 @@ class RooDataSet(AbstractObject):
 
         if range_mask is not None:
             n_out_of_range = len(range_mask) - range_mask.sum()
-            log_warning("RooDataSet.from_numpy({0}) Ignored {1} out-of-range events".format(name, n_out_of_range))
+            log_warning(f"RooDataSet.from_numpy({name}) Ignored {n_out_of_range} out-of-range events")
 
         return dataset
 
@@ -409,7 +405,7 @@ class RooDataSet(AbstractObject):
         return dataset
 
     @staticmethod
-    def get_dataset_map(dataset_dict: Dict[str, "ROOT.RooDataSet"]):
+    def get_dataset_map(dataset_dict: dict[str, "ROOT.RooDataSet"]):
         from quickstats.interface.cppyy.basic_methods import get_std_object_map
         dataset_map = get_std_object_map(dataset_dict, 'RooDataSet')
         return dataset_map
@@ -431,7 +427,7 @@ class RooDataSet(AbstractObject):
         if title is None:
             title = name
 
-        def get_category_observable(columns:List[str], category:str):
+        def get_category_observable(columns:list[str], category:str):
             candidates = [column for column in columns if variables.find(column)]
             if weight_name is not None:
                 candidates = [column for column in columns if column != weight_name]
@@ -589,7 +585,7 @@ class RooDataSet(AbstractObject):
     def pair_category_and_observable(
         self,
         dataset: "ROOT.RooDataSet"
-    ) -> Optional[List[Dict[str, Any]]]:
+    ) -> Optional[list[dict[str, Any]]]:
         category = self.get_dataset_category(dataset)
         if category is None:
             return None
@@ -620,7 +616,7 @@ class RooDataSet(AbstractObject):
         return result
 
     @semistaticmethod
-    def create_binned_category_dataset(self, data:Dict[str, "numpy.ndarray"],
+    def create_binned_category_dataset(self, data:dict[str, "numpy.ndarray"],
                                        pdf:"ROOT.RooAbsPdf",
                                        variables:"ROOT.RooArgSet",
                                        weight_name:str="weightVar",
@@ -664,7 +660,7 @@ class RooDataSet(AbstractObject):
     @staticmethod
     def fill_from_TH1(dataset:"ROOT.RooDataSet", hist:"ROOT.TH1",
                       skip_out_of_range:bool=True,
-                      blind_range:Optional[List[float]]=None,
+                      blind_range:Optional[list[float]]=None,
                       min_bin_value:float=0,
                       weight_scale:float=1):
         ROOT = cached_import("ROOT")
@@ -708,7 +704,7 @@ class RooDataSet(AbstractObject):
 
     @staticmethod
     def to_TH1(dataset:"ROOT.RooDataSet", name:str,
-               blind_range:Optional[List[float]]=None,
+               blind_range:Optional[list[float]]=None,
                weight_scale:float=1):
         ROOT = cached_import("ROOT")
         x, weight_var = RooDataSet.get_x_and_weight(dataset)
@@ -731,7 +727,7 @@ class RooDataSet(AbstractObject):
     @staticmethod
     def add_ghost_weights(
         dataset:"ROOT.RooDataSet",
-        blind_range:Optional[List[float]]=None,
+        blind_range:Optional[list[float]]=None,
         ghost_weight:float=CONFIG.ghost_weight
     ):
         ROOT = cached_import("ROOT")
@@ -820,7 +816,7 @@ class RooDataSet(AbstractObject):
         else:
             self.weight = None
 
-    def clip_to_range(self, ranges:Optional[Union[Tuple[float], Dict[str, Tuple[float]]]]=None,
+    def clip_to_range(self, ranges:Optional[Union[tuple[float], dict[str, tuple[float]]]]=None,
                       inplace:bool=True):
         index_map = {}
 
@@ -861,7 +857,7 @@ class RooDataSet(AbstractObject):
         else:
             return result
 
-    def scale_category_weights(self, scale_factors:Union[float, Dict[str, float]]):
+    def scale_category_weights(self, scale_factors:Union[float, dict[str, float]]):
         if not isinstance(scale_factors, dict):
             scale_factors = {category: scale_factors for category in self.category_map}
         category_name = self.category.name
@@ -899,7 +895,7 @@ class RooDataSet(AbstractObject):
     def get_category_histogram(self, category:str, histname:str='hist',
                                histtitle:Optional[str]=None,
                                nbins:Optional[int]=None,
-                               bin_range:Optional[Tuple[float]]=None,
+                               bin_range:Optional[tuple[float]]=None,
                                weight_scale:Optional[float]=None,
                                include_error:bool=True,
                                remove_ghost:bool=False):
@@ -926,7 +922,7 @@ class RooDataSet(AbstractObject):
         self,
         category:str,
         nbins:Optional[int]=None,
-        bin_range:Optional[Tuple[float]]=None,
+        bin_range:Optional[tuple[float]]=None,
         weight_scale:Optional[float]=None,
         include_error:bool=True,
         remove_ghost:bool=False
@@ -1002,11 +998,11 @@ class RooDataSet(AbstractObject):
             result["yerrhi"] = yerrhi
         return result
 
-    def create_binned_dataset(self, binnings:Optional[Union[Dict[str, int], int]]=None) -> "RooDataSet":
+    def create_binned_dataset(self, binnings:Optional[Union[dict[str, int], int]]=None) -> "RooDataSet":
         raise NotImplementedError
 
     @staticmethod
-    def _get_merged_distribution(distributions:Dict[str, Dict[str, np.ndarray]]) -> Dict[str, np.ndarray]:
+    def _get_merged_distribution(distributions:dict[str, dict[str, np.ndarray]]) -> dict[str, np.ndarray]:
         x, y, yerrlo, yerrhi = None, None, None, None
         for category, distribution in distributions.items():
             if x is None:
@@ -1037,13 +1033,13 @@ class RooDataSet(AbstractObject):
             result["yerrhi"] = yerrhi
         return result
 
-    def get_category_distributions(self, categories:Optional[List[str]]=None,
-                                   nbins:Optional[Union[Dict[str, int], int]]=None,
-                                   bin_range:Optional[Union[Dict[str, Tuple[float]], Tuple[float]]]=None,
+    def get_category_distributions(self, categories:Optional[list[str]]=None,
+                                   nbins:Optional[Union[dict[str, int], int]]=None,
+                                   bin_range:Optional[Union[dict[str, tuple[float]], tuple[float]]]=None,
                                    include_error:bool=True,
-                                   weight_scales:Optional[Union[float, Dict[str, float]]]=None,
+                                   weight_scales:Optional[Union[float, dict[str, float]]]=None,
                                    remove_ghost:bool=False,
-                                   merge:bool=False) -> Dict[str, np.ndarray]:
+                                   merge:bool=False) -> dict[str, np.ndarray]:
         if categories is None:
             categories = list(self.category_map)
         if weight_scales is None:
@@ -1108,7 +1104,7 @@ class RooDataSet(AbstractObject):
     @semistaticmethod
     def _resolve_name_title(self,
                             name: Optional[str] = None,
-                            title: Optional[str] = None) -> Tuple[str, str]:
+                            title: Optional[str] = None) -> tuple[str, str]:
         name = name or self.DEFAULT_DATASET_NAME
         title = title or name
         return name, title
@@ -1214,7 +1210,7 @@ class RooDataSet(AbstractObject):
         return dataset
 
     @semistaticmethod
-    def from_ntuples(self, filenames: Union[str, List[str]],
+    def from_ntuples(self, filenames: Union[str, list[str]],
                      observable: "ROOT.RooRealVar",
                      treename: Optional[str] = None,
                      observable_branchname: Optional[str] = None,
@@ -1416,7 +1412,7 @@ class RooDataSet(AbstractObject):
                                          title=title)
         return binned_dataset
 
-    def filter_categories(self, categories:List[str]):
+    def filter_categories(self, categories:list[str]):
         cat_indices = []
         excluded_categories = []
         excluded_obs  = []
@@ -1448,7 +1444,7 @@ class RooDataSet(AbstractObject):
         self.data[cat_column] = np.vectorize(index_map.get)(self.data[cat_column])
 
     @semistaticmethod
-    def split_dataset(self, dataset: "ROOT.RooDataSet") -> List["ROOT.RooDataSet"]:
+    def split_dataset(self, dataset: "ROOT.RooDataSet") -> list["ROOT.RooDataSet"]:
         ROOT = cached_import('ROOT')
         variables = dataset.get()
         category = self.get_dataset_category(dataset)
@@ -1496,7 +1492,7 @@ class RooDataSet(AbstractObject):
 
     def generate_toy_dataset(self, n_toys:int=1,
                              seed:Optional[int]=None,
-                             event_seed:Optional[Dict]=None,
+                             event_seed:Optional[dict]=None,
                              add_ghost:bool=True,
                              name_fmt:str="{name}_toy_{index}",
                              title_fmt:str="{title}_toy_{index}"):
@@ -1742,7 +1738,7 @@ class RooDataSet(AbstractObject):
     @staticmethod
     def to_RooDataHist(
         dataset: "ROOT.RooDataSet",
-        binning: Optional[Union[str, Binning, ArrayLike, List[Binning], List[ArrayLike]]] = None,
+        binning: Optional[Union[str, Binning, ArrayLike, list[Binning], list[ArrayLike]]] = None,
         name: Optional[str] = None,
         title: Optional[str] = None,
     ) -> "ROOT.RooDataHist":
@@ -1836,7 +1832,7 @@ class RooDataSet(AbstractObject):
     @staticmethod
     def to_histogram1d(
         data: "ROOT.RooDataSet",
-        binning: Optional[Union[str, Binning, ArrayLike, List[Binning], List[ArrayLike]]] = None
+        binning: Optional[Union[str, Binning, ArrayLike, list[Binning], list[ArrayLike]]] = None
     ) -> Histogram1D:
         """
         Convert a ``RooDataSet`` to a ``Histogram1D``.

@@ -6,9 +6,6 @@ from typing import Optional, Any
 from quickstats.core.trees import (
     NodeConfig,
     NamedTreeNode,
-    TreeError,
-    InvalidNodeError,
-    DomainError,
     ValidationError
 )
 

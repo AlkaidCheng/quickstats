@@ -1,7 +1,6 @@
 import os
-from typing import Optional, Union, Dict, List, Any
-from itertools import repeat
-from functools import lru_cache
+from typing import Union, Any
+from functools import cache
 from concurrent.futures import (
     ThreadPoolExecutor,
     ProcessPoolExecutor,
@@ -14,7 +13,7 @@ class PoolType(GeneralEnum):
     THREAD = "thread"
     PROCESS = "process"
 
-@lru_cache(maxsize=None)
+@cache
 def get_executor(pool_type: Union[str, PoolType]):
     pool_type = PoolType.parse(pool_type)
     if pool_type == PoolType.THREAD:
@@ -81,7 +80,7 @@ class BaseRunner(AbstractObject):
         return result
 
     def run_task(self, task: BaseTask, /, task_input: Any,
-                 task_config: Dict) -> Any:
+                 task_config: dict) -> Any:
         with timer() as t:
             results = self._concurrent_run(task, task_config)
         self.stdout.info('Task (TaskID = ) has finished. Time Taken = ...s')

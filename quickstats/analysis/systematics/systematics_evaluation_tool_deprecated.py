@@ -1,13 +1,12 @@
-from typing import List, Union ,Optional, Dict
+from typing import Union ,Optional
 import os
 import json
 from functools import partial
 
 from .gaussian_shape_systematics import GaussianShapeSystematics
 from .normalization_systematics import NormalizationSystematics
-from .base_systematics import SystematicType
 from quickstats.utils.common_utils import execute_multi_tasks
-from quickstats import AbstractObject, DescriptiveEnum, ConfigurableObject
+from quickstats import DescriptiveEnum, ConfigurableObject
 
 from quickstats.analysis.config_format_templates import DEFAULT_SYSTEMATIC_EVAL_CONFIG
 
@@ -68,7 +67,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
     def eval_config(self):
         return self._eval_config
 
-    def __init__(self, config_source:Optional[Union[Dict, str]]=None,
+    def __init__(self, config_source:Optional[Union[dict, str]]=None,
                  disable_config_message:bool=False,
                  cache:bool=True,
                  verbosity:Optional[Union[int, str]]="INFO") -> None:
@@ -81,7 +80,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
         self.setup_shape_syst_tool()
 
 
-    def set_eval_config(self, config_source:Optional[Union[Dict, str]]=None):
+    def set_eval_config(self, config_source:Optional[Union[dict, str]]=None):
         self._eval_config = self.SampleConfigCls(config_source).config
 
     def setup_root_env(self):
@@ -101,7 +100,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
     def setup_shape_syst_tool(self):
         self.shape_syst_module = GaussianShapeSystematics()
 
-    def get_validated_syst_themes(self, syst_themes:Optional[List[str]]=None):
+    def get_validated_syst_themes(self, syst_themes:Optional[list[str]]=None):
         if syst_themes is None:
             return list(self.syst_theme_list)
         invalid_syst_themes = list(set(syst_themes) - set(self.syst_theme_list))
@@ -110,7 +109,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
                              f'{", ".join(invalid_syst_themes)}')
         return list(syst_themes)
 
-    def get_validated_samples(self, samples:Optional[List[str]]=None):
+    def get_validated_samples(self, samples:Optional[list[str]]=None):
         if samples is None:
             return list(self.sample_list)
         invalid_samples = list(set(samples) - set(self.sample_list))
@@ -119,13 +118,13 @@ class SystematicsEvaluationTool(ConfigurableObject):
                              f'{", ".join(invalid_samples)}')
         return list(samples)
 
-    def evaluate(self, samples:Optional[List[str]]=None,
-                 syst_themes:Optional[List[str]]=None,
-                 syst_types:Optional[List[str]]=None):
+    def evaluate(self, samples:Optional[list[str]]=None,
+                 syst_themes:Optional[list[str]]=None,
+                 syst_types:Optional[list[str]]=None):
         pass
 
-    def evaluate_yield_systematics(self, samples:Optional[List[str]]=None,
-                                   syst_themes:Optional[List[str]]=None):
+    def evaluate_yield_systematics(self, samples:Optional[list[str]]=None,
+                                   syst_themes:Optional[list[str]]=None):
         input_paths = self.get_selected_paths(samples=samples, syst_themes=syst_themes)
         executor = self.norm_syst_module.get_systematics_from_root_file
         for process in input_paths:
@@ -182,9 +181,9 @@ class SystematicsEvaluationTool(ConfigurableObject):
             # discard certain unwanted systematics by pattern
             if self.discard_data is not None:
                 for item in self.discard_data:
-                    self.stdout.info("Discarding `{}` from {} systematics".format(item, syst_type))
+                    self.stdout.info(f"Discarding `{item}` from {syst_type} systematics")
                     modules[syst_type].discard(**self.discard_data[item])
-            self.stdout.info("Post-processing {} systematics results".format(syst_type))
+            self.stdout.info(f"Post-processing {syst_type} systematics results")
             modules[syst_type].post_process(merge_condition=self.merge_condition)
 
     def load_result(self, syst_types=None, mode="processed"):
@@ -198,14 +197,14 @@ class SystematicsEvaluationTool(ConfigurableObject):
             elif mode == "processed":
                 basename = self.FILE_NAMES['individual_processed'].format(syst_type=syst_type)
             else:
-                raise ValueError("unknown mode: {}".format(mode))
+                raise ValueError(f"unknown mode: {mode}")
             filename = os.path.join(dirname, basename)
             if os.path.exists(filename):
                 modules[syst_type].load(filename)
-                self.stdout.info("Loaded results for {} systematics from `{}`".format(syst_type, filename))
+                self.stdout.info(f"Loaded results for {syst_type} systematics from `{filename}`")
                 modules[syst_type].processed = (mode == "processed")
             else:
-                self.stdout.error("No saved results found for {} systematics (in `{}`)".format(syst_type, filename))
+                self.stdout.error(f"No saved results found for {syst_type} systematics (in `{filename}`)")
 
     def save_result(self, syst_types=None):
         modules = {"yield": self.yield_syst_module, "shape": self.shape_syst_module}
@@ -221,7 +220,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
             if not os.path.exists(dirname):
                 os.makedirs(dirname)
             modules[syst_type].save(filename)
-            self.stdout.info("Saved results for {} systematics in `{}`".format(syst_type, filename))
+            self.stdout.info(f"Saved results for {syst_type} systematics in `{filename}`")
 
     def get_combined_summary(self):
         modules = {"yield": self.yield_syst_module, "shape": self.shape_syst_module}
@@ -242,7 +241,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
         filename = os.path.join(dirname, basename)
         with open(filename, 'w') as f:
             json.dump(combined_result, f, indent=2)
-        self.stdout.info("Saved combined summary in `{}`".format(filename))
+        self.stdout.info(f"Saved combined summary in `{filename}`")
 
     def get_dataframe(self, syst_type, simplified=True):
         if syst_type == "yield":

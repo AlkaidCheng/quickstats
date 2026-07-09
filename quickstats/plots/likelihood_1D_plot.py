@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Dict, Optional, Union, List, Tuple, Any
+from typing import Optional, Union, Any
 
 import pandas as pd
 import numpy as np
@@ -20,7 +20,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
     DOF: int = 1
     COLOR_CYCLE: str = "atlas_hdbs"
 
-    STYLES: Dict[str, Any] = {
+    STYLES: dict[str, Any] = {
         'plot': {
             'marker': 'none'
         },
@@ -62,15 +62,15 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
 
     def __init__(
         self,
-        data_map: Union[pd.DataFrame, Dict[str, pd.DataFrame]],
+        data_map: Union[pd.DataFrame, dict[str, pd.DataFrame]],
         color_cycle: Optional[ColormapType] = None,
-        label_map: Optional[Dict[str, str]] = None,
-        styles: Optional[Dict[str, Any]] = None,
-        styles_map: Optional[Dict[str, Dict[str, Any]]] = None,
-        analysis_label_options: Optional[Dict[str, Any]] = None,
-        config: Optional[Dict[str, Any]] = None
+        label_map: Optional[dict[str, str]] = None,
+        styles: Optional[dict[str, Any]] = None,
+        styles_map: Optional[dict[str, dict[str, Any]]] = None,
+        analysis_label_options: Optional[dict[str, Any]] = None,
+        config: Optional[dict[str, Any]] = None
     ) -> None:
-        self.intervals: Dict[str, List[Tuple[float, float]]] = {}
+        self.intervals: dict[str, list[tuple[float, float]]] = {}
         super().__init__(
             data_map=data_map,
             color_cycle=color_cycle,
@@ -86,13 +86,13 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         super().reset_metadata()
         self.intervals.clear()
 
-    def get_bestfit(self, x: np.ndarray, y: np.ndarray) -> Tuple[float, float]:
+    def get_bestfit(self, x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
         """Find the best fit point (minimum of likelihood)."""
         bestfit_idx = np.argmin(y)
         return x[bestfit_idx], y[bestfit_idx]
 
     def get_intervals(self, x:np.ndarray, y:np.ndarray,
-                      level_specs: Optional[List[Dict[str, Any]]] = None):
+                      level_specs: Optional[list[dict[str, Any]]] = None):
         if not level_specs:
             return
         intervals = {}
@@ -103,7 +103,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
     def draw_level_lines(
         self,
         ax: Any,
-        level_specs: Optional[Dict[str, Dict[str, Any]]] = None
+        level_specs: Optional[dict[str, dict[str, Any]]] = None
     ) -> None:
         """Draw horizontal lines indicating confidence/sigma levels."""
         if not level_specs:
@@ -128,7 +128,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         x: np.ndarray,
         y: np.ndarray,
         xlabel: str = "",
-        level_specs: Optional[Dict[str, Dict[str, Any]]] = None,
+        level_specs: Optional[dict[str, dict[str, Any]]] = None,
         domain: Optional[str] = None
     ) -> None:
         """Draw confidence/sigma interval annotations."""
@@ -165,7 +165,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
                        xycoords='axes fraction', **self.styles['annotate'])
 
     @staticmethod
-    def _format_intervals(intervals: List[Tuple[float, float]], dp: int) -> str:
+    def _format_intervals(intervals: list[tuple[float, float]], dp: int) -> str:
         """Format intervals for display."""
         parts = [f"[{lo:.{dp}f}, {hi:.{dp}f}]" for lo, hi in intervals]
         return r" \cup ".join(parts).replace('-inf', 'N.A.').replace('inf', 'N.A.')
@@ -177,15 +177,15 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = r"$-2\Delta ln(L)$",
         title: Optional[str] = None,
-        targets: Optional[List[str]] = None,
+        targets: Optional[list[str]] = None,
         ymin: float = 0,
         ymax: float = 7,
         xmin: Optional[float] = None,
         xmax: Optional[float] = None,
         draw_level_lines: bool = True,
         draw_level_intervals: bool = False,
-        sigma_levels: Optional[Tuple[float, ...]] = (1, 2),
-        confidence_levels: Optional[Tuple[float, ...]] = None
+        sigma_levels: Optional[tuple[float, ...]] = (1, 2),
+        confidence_levels: Optional[tuple[float, ...]] = None
     ) -> Any:
         """
         Draw likelihood profile plot.

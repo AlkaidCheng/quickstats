@@ -1,7 +1,5 @@
-from typing import Optional, Tuple, List, Dict, Union
+from typing import Optional, Union
 from quickstats.core.typing import ArrayLike
-import uuid
-import array
 import numpy as np
 
 from quickstats import cached_import
@@ -192,7 +190,7 @@ class TH1(TObject):
             target.SetBinError(i, bin_error)
 
     @staticmethod
-    def apply_blind_range(h:"ROOT.TH1", blind_range:List[float]):
+    def apply_blind_range(h:"ROOT.TH1", blind_range:list[float]):
         assert len(blind_range) == 2
         nbins = h.GetNbinsX()
         for i in range(1, nbins + 1):
@@ -262,7 +260,7 @@ class TH1(TObject):
 
     @staticmethod
     def add_ghost_weights(h:"ROOT.TH1",
-                          blind_range:Optional[List[float]]=None,
+                          blind_range:Optional[list[float]]=None,
                           ghost_weight:float=1e-9):
         nbins = h.GetNbinsX()
         for i in range(1, nbins + 1):

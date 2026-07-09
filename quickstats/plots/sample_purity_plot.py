@@ -1,6 +1,5 @@
-from typing import Dict, Optional, Union, List, Tuple
+from typing import Optional, Union
 import pandas as pd
-import numpy as np
 
 from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.numerics import to_string
@@ -49,11 +48,11 @@ class SamplePurityPlot(AbstractPlot):
     }
 
     def __init__(self, data:pd.DataFrame,
-                 color_cycle:Optional[Union[List, str, "ListedColorMap"]]="simple_contrast",
-                 sample_label_map:Optional[Dict]=None,
-                 category_label_map:Optional[Dict]=None,
-                 styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Dict]=None):
+                 color_cycle:Optional[Union[list, str, "ListedColorMap"]]="simple_contrast",
+                 sample_label_map:Optional[dict]=None,
+                 category_label_map:Optional[dict]=None,
+                 styles:Optional[Union[dict, str]]=None,
+                 analysis_label_options:Optional[dict]=None):
         super().__init__(color_cycle=color_cycle,
                          styles=styles,
                          analysis_label_options=analysis_label_options)
@@ -67,9 +66,9 @@ class SamplePurityPlot(AbstractPlot):
 
     def draw(self, xlabel:Optional[str]=None,
              ylabel:Optional[str]=None,
-             samples:Optional[List[str]]=None,
-             categories:Optional[List[str]]=None,
-             figsize:Optional[Union[Tuple, List, str]]='auto',
+             samples:Optional[list[str]]=None,
+             categories:Optional[list[str]]=None,
+             figsize:Optional[Union[tuple, list, str]]='auto',
              height:Optional[float]=None, add_text:bool=True,
              precision:int=1, threshold:float=2):
         df = self.data

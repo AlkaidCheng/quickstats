@@ -1,17 +1,13 @@
-from typing import Optional, Union, List, Dict
-import os
+from typing import Optional, Union
 import re
 import json
-import time
 
 import numpy as np
 
 import quickstats
-from quickstats import semistaticmethod, timer, AbstractObject, GeneralEnum
+from quickstats import timer, AbstractObject, GeneralEnum
 from quickstats.components import ExtendedModel
 from quickstats.core.logger import TextColors
-from quickstats.utils.root_utils import load_macro, get_macro_dir
-from quickstats.maths.numerics import is_float, pretty_value
 from quickstats.components.basics import WSArgument
 from quickstats.interface.root import RooDataSet
 from quickstats.interface.root.roofit_extension import get_str_data
@@ -186,7 +182,7 @@ class ComparisonData:
         self.mapping_statistics_right = statistics_right
 
     @staticmethod
-    def _get_combined_mapping_statistics(all_mappings:List[Dict]):
+    def _get_combined_mapping_statistics(all_mappings:list[dict]):
         combined_mapping = {}
         for mapping in all_mappings:
             for key, candidate_counts in mapping.items():
@@ -198,7 +194,7 @@ class ComparisonData:
                     combined_mapping[key][candidate] += count
         return combined_mapping
 
-    def process_mappings(self, mappings:Dict):
+    def process_mappings(self, mappings:dict):
         if self.df_merge is None:
             self.process()
         df = self.df_merge
@@ -213,7 +209,7 @@ class ComparisonData:
                     series_2 = df.loc[name_2]
                     definition_1 = series_1['definition_left']
                     # remove original name by the new name in the definition
-                    definition_1 = re.sub(r"\b%s\b" % name_1, name_2, definition_1)
+                    definition_1 = re.sub(rf"\b{name_1}\b", name_2, definition_1)
                     definition_2 = series_2['definition_right']
                     df.loc[name_1, ["name_alt"]] = name_2
                     df.loc[name_2, ["name_alt"]] = name_1
@@ -274,7 +270,6 @@ class ComparisonData:
                                    suffixes=('_left', '_right'), validate="one_to_one")
         df_merge['same_definition'] = df_merge['definition_left'] == df_merge['definition_right']
         columns = ["name", "definition_left", "definition_right", "class_left", "class_right"]
-        import pandas as pd
         df_merge[columns] = df_merge[columns].astype(str)
         regex = re.compile(r"([a-zA-Z_][a-zA-Z0-9_]*)")
         expression_left  = df_merge['definition_left'].str.replace(regex, "", regex=True)
@@ -375,7 +370,7 @@ class ComparisonData:
             self.factorize_definition()
             self.evaluate_possible_mappings()
 
-    def _get_content_summary_str(self, contents:List[str], title:str, title_color:str,
+    def _get_content_summary_str(self, contents:list[str], title:str, title_color:str,
                                  content_color:str, indent:str="   ", show_content:bool=True):
         summary_str = ""
         size = len(contents)
@@ -389,7 +384,7 @@ class ComparisonData:
                 summary_str += TextColors.colorize(s, content_color)
         return summary_str
 
-    def _get_mapped_content_summary_str(self, contents_1:List[str], contents_2:List[str],
+    def _get_mapped_content_summary_str(self, contents_1:list[str], contents_2:list[str],
                                         title:str, title_color:str,
                                         equal_color:Optional[str]=None,
                                         delete_color:str="red",
@@ -418,7 +413,7 @@ class ComparisonData:
         contents_2 = contents["definition_right"]
         return contents_1, contents_2
 
-    def _get_ext_mapping_contents(self, df:"pandas.DataFrame", ext_ref:Optional[Dict]=None):
+    def _get_ext_mapping_contents(self, df:"pandas.DataFrame", ext_ref:Optional[dict]=None):
         if ext_ref is None:
             ext_ref = {}
         df_1 = df[df["_merge"] == "left_only"]
@@ -467,7 +462,7 @@ class ComparisonData:
         return contents_1, contents_2
 
     def get_summary_str(self, visibility:int=0b00011, indent:str="   ",
-                        ext_ref:Optional[Dict]=None):
+                        ext_ref:Optional[dict]=None):
         """
             Arguments:
                 visibility: integer
@@ -654,19 +649,19 @@ class WSComparer(AbstractObject):
                      WSItem.GLOBAL_OBSERVABLE, WSItem.AUXILIARY]
 
     @property
-    def target_items(self) -> Union[List[str], List[WSItem]]:
+    def target_items(self) -> Union[list[str], list[WSItem]]:
         return self._target_items
 
     @target_items.setter
-    def target_items(self, other:Optional[Union[List[str], List[WSItem], WSItem, str]]=None) -> None:
+    def target_items(self, other:Optional[Union[list[str], list[WSItem], WSItem, str]]=None) -> None:
         self._target_items = self._parse_items(other)
 
     @property
-    def visibility_map(self) -> Dict[str, int]:
+    def visibility_map(self) -> dict[str, int]:
         return self._visibility_map
 
     @visibility_map.setter
-    def visibility_map(self, source:Optional[Union[str, Dict]]=None):
+    def visibility_map(self, source:Optional[Union[str, dict]]=None):
         if source is None:
             self._visibility_map = {}
         elif isinstance(source, dict):
@@ -693,8 +688,8 @@ class WSComparer(AbstractObject):
             raise ValueError("unknown argument type for setting visibility")
 
     def __init__(self, ws_path_1:Optional[str]=None, ws_path_2:Optional[str]=None,
-                 items:Optional[Union[List[str], List[WSItem], WSItem, str]]=None,
-                 visibility_map:Optional[Union[str, Dict]]=None,
+                 items:Optional[Union[list[str], list[WSItem], WSItem, str]]=None,
+                 visibility_map:Optional[Union[str, dict]]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
 
         super().__init__(verbosity=verbosity)
@@ -729,7 +724,7 @@ class WSComparer(AbstractObject):
             self.model_2 = ExtendedModel(ws_path_2, data_name=None, verbosity="WARNING")
         self.stdout.info(f'Loaded workspace (right) from "{ws_path_2}". Time taken: {t.interval:.3f}s.')
 
-    def _parse_items(self, items:Optional[Union[List[str], List[WSItem], WSItem, str]]=None) -> List[WSItem]:
+    def _parse_items(self, items:Optional[Union[list[str], list[WSItem], WSItem, str]]=None) -> list[WSItem]:
         if items is None:
             parsed_items = list(self.kDefaultItems)
         elif isinstance(items, str):
@@ -754,7 +749,7 @@ class WSComparer(AbstractObject):
     def clear_data(self):
         self.data = {}
 
-    def load_data(self, items:Optional[Union[List[str], List[WSItem], WSItem, str]]=None):
+    def load_data(self, items:Optional[Union[list[str], list[WSItem], WSItem, str]]=None):
 
         if items is None:
             items = self.target_items
@@ -885,7 +880,7 @@ class WSComparer(AbstractObject):
         return data
 
     @staticmethod
-    def _dataset_distribution_is_equal(dist_1:Dict, dist_2:Dict):
+    def _dataset_distribution_is_equal(dist_1:dict, dist_2:dict):
         categories_1 = dist_1.keys()
         categories_2 = dist_2.keys()
         if set(categories_1) != set(categories_2):
@@ -998,7 +993,7 @@ class WSComparer(AbstractObject):
                                                                                   function_mapping_statistics_right])
         return combined_mapping_left, combined_mapping_right
 
-    def _get_mappings(self, mapping_statistics_left:Dict, mapping_statistics_right:Dict):
+    def _get_mappings(self, mapping_statistics_left:dict, mapping_statistics_right:dict):
         mapping_left = {k:list(v) for k,v in mapping_statistics_left.items()}
         mapping_right = {k:list(v) for k,v in mapping_statistics_right.items()}
         mappings = {
@@ -1087,7 +1082,7 @@ class WSComparer(AbstractObject):
 
     @classmethod
     def from_json(cls, filename:str):
-        with open(filename, "r") as infile:
+        with open(filename) as infile:
             json_data = json.load(infile)
         instance = cls()
         items = []

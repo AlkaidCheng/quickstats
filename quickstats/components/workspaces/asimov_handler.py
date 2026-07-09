@@ -1,4 +1,4 @@
-from typing import Optional, Union, List, Dict
+from typing import Optional, Union
 
 import ROOT
 
@@ -17,7 +17,7 @@ class AsimovHandler(AnalysisBase):
     def __init__(
         self, ws:ROOT.RooWorkspace, data_name:str,
         range_name:Optional[str]=None,
-        minimizer_config:Optional[Dict]=None,
+        minimizer_config:Optional[dict]=None,
         verbosity:Optional[Union[int, str]]="INFO"
     ):
         super().__init__(ws, poi_name=[], data_name=data_name,
@@ -83,7 +83,7 @@ class AsimovHandler(AnalysisBase):
             return setups
         return None
 
-    def translate_xml_attributes(self, attributes:Dict):
+    def translate_xml_attributes(self, attributes:dict):
         result = {
             'name': attributes['Name'],
             'setup': attributes.get("Setup", ""),
@@ -123,7 +123,7 @@ class AsimovHandler(AnalysisBase):
         self.minimizer.nll_commands.pop("RangeWithName", None)
         self.minimizer.nll_commands.pop("SplitRange", None)
 
-    def generate_single_asimov(self, attributes:Dict, translate: bool = True):
+    def generate_single_asimov(self, attributes:dict, translate: bool = True):
         orig_snapshot = self.core_variables.snapshot()
         if translate:
             config = self.translate_xml_attributes(attributes)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Optional, Dict, Union, Tuple
+from typing import Optional, Union
 
 from quickstats.maths.numerics import str_encode_value, is_integer
 from quickstats.maths.statistics import sigma_to_chi2, confidence_level_to_chi2
@@ -16,12 +16,12 @@ class LikelihoodMixin(AbstractPlot):
 
     DOF: int = 1
 
-    LABEL_MAP: Dict[str, str] = {
+    LABEL_MAP: dict[str, str] = {
         'confidence_level': '{level:.0%} CL',
         'sigma_level': r'{level:.0g} $\sigma$',
     }
 
-    CONFIG: Dict[str, Dict[str, str]] = {
+    CONFIG: dict[str, dict[str, str]] = {
         'level_key': {
             'confidence_level': '{level_str}_CL',
             'sigma_level': '{level_str}_sigma',
@@ -50,9 +50,9 @@ class LikelihoodMixin(AbstractPlot):
 
     def get_level_specs(
         self,
-        sigma_levels: Optional[Tuple[Union[int, float], ...]] = None,
-        confidence_levels: Optional[Tuple[float, ...]] = None
-    ) -> Dict[str, Dict[str, Union[float, str]]]:
+        sigma_levels: Optional[tuple[Union[int, float], ...]] = None,
+        confidence_levels: Optional[tuple[float, ...]] = None
+    ) -> dict[str, dict[str, Union[float, str]]]:
         """
         Get specifications for all confidence/sigma levels.
 

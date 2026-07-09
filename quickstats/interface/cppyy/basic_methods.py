@@ -1,7 +1,6 @@
-from typing import Dict
 import cppyy
 
-def get_std_object_map(source:Dict, typename:str):
+def get_std_object_map(source:dict, typename:str):
     std = cppyy.gbl.std
     object_map = std.map(f"string, {typename}*")()
     object_map.keepalive = list()

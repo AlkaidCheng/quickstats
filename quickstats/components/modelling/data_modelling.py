@@ -1,9 +1,9 @@
 # data_modelling.py
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Optional, Union
 
 import numpy as np
 
-from quickstats import cached_import, semistaticmethod, timer
+from quickstats import cached_import, timer
 from quickstats.core import mappings as mp
 from quickstats.core.typing import ArrayLike, ArrayType
 from quickstats.concepts import (
@@ -13,7 +13,6 @@ from quickstats.concepts import (
     Histogram1D,
     MixtureModel,
     NamedRanges,
-    Range,
     RealVariable,
     RealVariableSet,
 )
@@ -22,12 +21,9 @@ from quickstats.components import ROOTObject
 from quickstats.interface.root import (
     ExtendedMode,
     RooAbsPdf,
-    RooDataSet,
-    RooRealVar,
 )
 from quickstats.utils.common_utils import combine_dict, in_notebook
 from quickstats.utils.py_utils import get_argnames
-from quickstats.utils.roofit_utils import dataset_to_histogram
 
 from .pdf_fit_tool import PdfFitTool
 from .data_source import DataSource
@@ -38,7 +34,7 @@ from .roodataset_data_source import RooDataSetDataSource
 from .tree_data_source import TreeDataSource
 from .predefined_models import PredefinedModel, get_predefined_model
 
-ParametersType = Union[RealVariableSet, Dict, List, str]
+ParametersType = Union[RealVariableSet, dict, list, str]
 
 
 class DataModelling(ROOTObject):
@@ -97,7 +93,7 @@ class DataModelling(ROOTObject):
         Logging verbosity level.  Default is ``"INFO"``.
     """
 
-    _DEFAULT_FIT_OPTION_: Dict[str, Any] = {
+    _DEFAULT_FIT_OPTION_: dict[str, Any] = {
         "prefit": True,
         "print_level": -1,
         "min_fit": 2,
@@ -118,7 +114,7 @@ class DataModelling(ROOTObject):
         "eval_binning": None,
     }
 
-    _DEFAULT_PLOT_OPTION_: Dict[str, Any] = {
+    _DEFAULT_PLOT_OPTION_: dict[str, Any] = {
         "bin_range": None,
         "nbins_data": None,
         "nbins_pdf": 1000,
@@ -146,28 +142,28 @@ class DataModelling(ROOTObject):
         "extra_text_option": None,
     }
 
-    _DEFAULT_ROOT_CONFIG_: Dict[str, Any] = {
+    _DEFAULT_ROOT_CONFIG_: dict[str, Any] = {
         "SetBatch": True,
         "TH1Sumw2": True,
     }
 
-    _REQUIRE_CONFIG_: Dict[str, bool] = {
+    _REQUIRE_CONFIG_: dict[str, bool] = {
         "ROOT": True,
         "RooFit": True,
     }
 
-    _EXTERNAL_PDF_: List[str] = ["RooTwoSidedCBShape"]
+    _EXTERNAL_PDF_: list[str] = ["RooTwoSidedCBShape"]
 
     # ------------------------------------------------------------------
     # Properties
     # ------------------------------------------------------------------
 
     @property
-    def fit_options(self) -> Dict[str, Any]:
+    def fit_options(self) -> dict[str, Any]:
         return self._fit_options
 
     @property
-    def plot_options(self) -> Dict[str, Any]:
+    def plot_options(self) -> dict[str, Any]:
         return self._plot_options
 
     @property
@@ -222,11 +218,11 @@ class DataModelling(ROOTObject):
     def __init__(
         self,
         model: Union[str, AnalyticModel],
-        fit_range: Union[ArrayType, Dict[str, ArrayType]],
+        fit_range: Union[ArrayType, dict[str, ArrayType]],
         bin_range: Optional[ArrayType] = None,
         nbins: Optional[int] = None,
-        fit_options: Optional[Dict] = None,
-        plot_options: Optional[Dict] = None,
+        fit_options: Optional[dict] = None,
+        plot_options: Optional[dict] = None,
         observable_name: str = "observable",
         norm_name: str = "norm",
         weight_name: Optional[str] = "weight",
@@ -347,7 +343,7 @@ class DataModelling(ROOTObject):
     def configure_observable(
         self,
         name: str = "observable",
-        fit_range: Optional[Union[ArrayType, Dict[str, ArrayType]]] = None,
+        fit_range: Optional[Union[ArrayType, dict[str, ArrayType]]] = None,
         bin_range: Optional[ArrayType] = None,
         nbins: Optional[int] = None,
     ) -> None:
@@ -396,7 +392,7 @@ class DataModelling(ROOTObject):
     def create_model_pdf(
         self,
         return_components: bool = False,
-    ) -> Union["ROOT.RooAbsPdf", Dict[str, Any]]:
+    ) -> Union["ROOT.RooAbsPdf", dict[str, Any]]:
         """Create and return the ROOT PDF object.
 
         Parameters
@@ -605,7 +601,7 @@ class DataModelling(ROOTObject):
             model_pdf = self.create_model_pdf()
             fit_tool = PdfFitTool(model_pdf, dataset, verbosity=self.stdout.verbosity)
 
-            fit_kwargs: Dict[str, Any] = {
+            fit_kwargs: dict[str, Any] = {
                 key: fit_options[key]
                 for key in get_argnames(fit_tool.mle_fit)
                 if key in fit_options
@@ -639,7 +635,7 @@ class DataModelling(ROOTObject):
         size: int = 1,
         seed: Optional[int] = None,
         code: Optional[int] = None,
-    ) -> Dict[str, np.ndarray]:
+    ) -> dict[str, np.ndarray]:
         """Sample parameters from the post-fit covariance matrix.
 
         Parameters
@@ -665,7 +661,7 @@ class DataModelling(ROOTObject):
             raise RuntimeError("No fit result available. Did you perform a fit?")
         return self.result.randomize_parameters(size=size, seed=seed, code=code, fmt="dict")
 
-    def get_summary(self) -> Dict[str, Any]:
+    def get_summary(self) -> dict[str, Any]:
         """Return a serialisable summary of the model configuration and fit result."""
         return {
             "configuration": {

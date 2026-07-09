@@ -1,5 +1,4 @@
 import unittest
-import numpy as np
 
 from quickstats.interface.root import RooDataSet
 
@@ -10,7 +9,6 @@ class TestRooDataSet(unittest.TestCase):
 
     def test_from_numpy(self):
         import ROOT
-        import pandas as pd
         import numpy as np
         from quickstats.interface.root import RooDataSet
         from quickstats.interface.root.roofit_extension import get_var_default_value

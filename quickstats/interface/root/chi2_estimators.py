@@ -4,7 +4,7 @@ from typing import Union
 
 import numpy as np
 
-from quickstats import cached_import, DescriptiveEnum
+from quickstats import cached_import
 from quickstats.maths.statistics import Chi2Method, BinEvalMode
 from .RooAbsData import DataErrorType, RooAbsData
 from .RooAbsPdf import ExtendedMode, RooAbsPdf

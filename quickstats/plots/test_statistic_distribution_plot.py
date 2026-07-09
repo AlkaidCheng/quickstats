@@ -1,10 +1,9 @@
-from typing import Optional, Union, Dict, List, Tuple
+from typing import Optional, Union
 import math
 
 import numpy as np
 
 from quickstats.plots import AbstractPlot
-from quickstats.plots.template import single_frame
 
 class TestStatisticDistributionPlot(AbstractPlot):
 
@@ -33,9 +32,9 @@ class TestStatisticDistributionPlot(AbstractPlot):
                  sec_teststat_str:str=r"\~{q}_{\mu}",
                  annotate_str:str=r"toys",
                  sec_annotate_str:str=r"toys",
-                 color_pallete:Optional[Dict]=None,
-                 styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Union[Dict, str]]='default'):
+                 color_pallete:Optional[dict]=None,
+                 styles:Optional[Union[dict, str]]=None,
+                 analysis_label_options:Optional[Union[dict, str]]='default'):
         super().__init__(color_pallete=color_pallete, styles=styles,
                          analysis_label_options=analysis_label_options)
 
@@ -166,7 +165,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
         return [h_obs, h_n2s, h_n1s, h_exp, h_p1s, h_p2s]
 
     def draw_legends(self, ax, primary_handles, secondary_handles=None, asymptotic_handles=None,
-                     leg_loc:Tuple=(1.02, 0.75), sec_leg_loc:Tuple=(1.02, 0.5)):
+                     leg_loc:tuple=(1.02, 0.75), sec_leg_loc:tuple=(1.02, 0.5)):
         handles, labels = ax.get_legend_handles_labels()
         if asymptotic_handles is not None:
             primary_handles += asymptotic_handles
@@ -186,7 +185,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
 
     def draw(self, xlabel:str=r"$\~{q}_{\mu}$",
              nbins:int=75, xmax:Optional[float]=None, ymax:float=1e3,
-             leg_loc:Tuple=(1.02, 0.7), sec_leg_loc:Tuple=(1.02, 0.45)):
+             leg_loc:tuple=(1.02, 0.7), sec_leg_loc:tuple=(1.02, 0.45)):
         if self.sec_data is not None:
             annotation_ymax = 0.9
         else:
@@ -200,7 +199,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
         binwidth = xmax / nbins
         ax = self.draw_frame(logy=True)
         ax.set_xlabel(xlabel, **self.styles['xlabel'])
-        ax.set_ylabel("Normalized Entries / {:.3f}".format(binwidth), **self.styles['ylabel'])
+        ax.set_ylabel(f"Normalized Entries / {binwidth:.3f}", **self.styles['ylabel'])
 
         # draw test statistic distribution for null hypothesis
         h_null = self.draw_distribution(ax,

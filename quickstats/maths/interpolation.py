@@ -1,4 +1,4 @@
-from typing import Optional, Union, Dict, Any, List, Tuple
+from typing import Optional, Union, Any
 import numpy as np
 
 def get_intervals(
@@ -70,7 +70,7 @@ def get_intervals(
 
     return intersections.reshape(len(intersections) // 2, 2)
 
-def get_regular_meshgrid(*xi: np.ndarray, n: int) -> List[np.ndarray]:
+def get_regular_meshgrid(*xi: np.ndarray, n: int) -> list[np.ndarray]:
     """
     Generate a regular meshgrid over the given 1D arrays.
 
@@ -95,7 +95,7 @@ def get_x_intersections(
     y1: np.ndarray,
     x2: np.ndarray,
     y2: np.ndarray
-) -> List[float]:
+) -> list[float]:
     """
     Return the x-values where the curves (x1, y1) and (x2, y2) intersect.
 
@@ -174,7 +174,7 @@ def get_minimum_1d(
     kind: str = 'cubic',
     axis: int = -1,
     **kwargs
-) -> Tuple[float, float]:
+) -> tuple[float, float]:
     """
     Find the minimum of an interpolated 1D function defined by (x, y).
 
@@ -220,7 +220,7 @@ def get_intervals_between_curves(
     y1: np.ndarray,
     x2: np.ndarray,
     y2: np.ndarray
-) -> Union[np.ndarray, List[float]]:
+) -> Union[np.ndarray, list[float]]:
     """
     Get the intersection intervals between two 1D curves (x1, y1) and (x2, y2).
 
@@ -274,7 +274,7 @@ def interpolate_2d(
     z: np.ndarray,
     method: str = 'cubic',
     n: int = 500
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
     Interpolate scattered 2D data (x, y, z) onto a regular grid.
 
@@ -496,7 +496,7 @@ def multiplicative_polynomial_linear_extrapolation(
     return mod * res
 
 
-piecewise_interp_func_map: Dict[int, Any] = {
+piecewise_interp_func_map: dict[int, Any] = {
     0: additive_piecewise_linear,
     1: multiplicative_piecewise_exponential,
     2: additive_quadratic_linear_extrapolation,

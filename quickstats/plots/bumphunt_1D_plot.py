@@ -1,7 +1,5 @@
-from typing import Dict, Optional, Union, List, Tuple
+from typing import Optional, Union
 
-import pandas as pd
-import numpy as np
 
 from quickstats.plots import AbstractPlot
 from quickstats.concepts import Histogram1D
@@ -62,10 +60,10 @@ class BumpHunt1DPlot(AbstractPlot):
                  data_hist: Histogram1D,
                  ref_hist: Histogram1D,
                  sig_hist: Optional[Histogram1D]=None,
-                 color_cycle:Optional[Union[List, str, "ListedColorMap"]]=None,
-                 label_map:Optional[Union[Dict, str]]=None,
-                 styles:Optional[Union[Dict, str]]=None,
-                 analysis_label_options:Optional[Dict]=None,
+                 color_cycle:Optional[Union[list, str, "ListedColorMap"]]=None,
+                 label_map:Optional[Union[dict, str]]=None,
+                 styles:Optional[Union[dict, str]]=None,
+                 analysis_label_options:Optional[dict]=None,
                  verbosity:Optional[Union[int, str]]='INFO'):
         self.set_input(data_hist, ref_hist, sig_hist=sig_hist)
         super().__init__(color_cycle=color_cycle,
@@ -88,7 +86,7 @@ class BumpHunt1DPlot(AbstractPlot):
         self.ref_hist = ref_hist
         self.sig_hist = sig_hist
 
-    def get_default_legend_order(self) -> List[str]:
+    def get_default_legend_order(self) -> list[str]:
         return ['data', 'ref', 'bump']
 
     def draw(self,
@@ -102,8 +100,8 @@ class BumpHunt1DPlot(AbstractPlot):
              ymax: Optional[float] = None,
              ypad: Optional[float] = None,
              normalize: bool = False,
-             bump_edge: Optional[Tuple[float, float]] = None,
-             ylim_sig: Optional[Tuple[float, float]] = None,
+             bump_edge: Optional[tuple[float, float]] = None,
+             ylim_sig: Optional[tuple[float, float]] = None,
              ypad_sig: Optional[float] = 0.2,
              show_error: bool = True,
              show_sig: bool = True,

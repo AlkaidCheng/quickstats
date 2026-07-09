@@ -1,10 +1,10 @@
-from typing import List, Optional, Dict
+from typing import Optional
 import os
 import re
 
 from quickstats import semistaticmethod, TVirtualNode, TVirtualTree, stdout
 from quickstats.utils.string_utils import split_lines, split_str
-from quickstats.utils.common_utils import combine_dict, remove_duplicates
+from quickstats.utils.common_utils import combine_dict
 from quickstats.interface.root import RDataFrameBackend
 
 from .actions import RooProcBaseAction, RooProcNestedAction, get_action, RooProcGlobalVariables
@@ -85,7 +85,7 @@ class ActionTree(TVirtualTree):
             node = self.get_next()
         self.reset()
 
-    def _get_columns(self, col_func, global_vars:Optional[Dict]=None,
+    def _get_columns(self, col_func, global_vars:Optional[dict]=None,
                      exclude_global:bool=True):
         # make a copy
         global_vars = combine_dict(global_vars)
@@ -109,7 +109,7 @@ class ActionTree(TVirtualTree):
                        if not RooProcBaseAction.has_global_var(col)]
         return columns
 
-    def get_referenced_columns(self, global_vars:Optional[Dict]=None,
+    def get_referenced_columns(self, global_vars:Optional[dict]=None,
                                exclude_defined:bool=True,
                                exclude_global:bool=True):
         def col_func(node, glob_vars_):
@@ -124,7 +124,7 @@ class ActionTree(TVirtualTree):
         referenced_columns = sorted(referenced_columns)
         return referenced_columns
 
-    def get_defined_columns(self, global_vars:Optional[Dict]=None,
+    def get_defined_columns(self, global_vars:Optional[dict]=None,
                             exclude_global:bool=True):
         def col_func(node, glob_vars_):
             return node.action.get_defined_columns(glob_vars_)
@@ -132,7 +132,7 @@ class ActionTree(TVirtualTree):
                                  exclude_global=exclude_global)
 
 
-class RooConfigLine(object):
+class RooConfigLine:
 
     def __init__(self, text:str, line_number:int):
         self.text = text
@@ -157,7 +157,7 @@ class RooConfigLine(object):
             return result.group(1)
         return result
 
-class RooProcessConfig(object):
+class RooProcessConfig:
 
     def __init__(self, content:Optional[str]=None, file:Optional[str]=None):
         self.initialize(content=content, file=file)
@@ -170,7 +170,7 @@ class RooProcessConfig(object):
         if (content is not None) and (file is not None):
             raise ValueError('either "content" or "file" should be specified')
         if file is not None:
-            with open(file, "r") as f:
+            with open(file) as f:
                 content = f.read()
             source = file
         else:

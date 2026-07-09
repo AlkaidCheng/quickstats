@@ -210,7 +210,7 @@ def _get_indices(
     elif isinstance(indices, slice):
         # Use np.arange to handle slice indices automatically, including negatives
         return np.arange(size)[indices]
-    elif isinstance(indices, (Sequence, np.ndarray)):
+    elif isinstance(indices, (list, tuple, np.ndarray)):
         indices = np.asarray(indices)
         # Convert negative indices to positive equivalents
         indices = np.where(indices < 0, indices + size, indices)

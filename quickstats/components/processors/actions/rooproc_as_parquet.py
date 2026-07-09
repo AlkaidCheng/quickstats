@@ -31,7 +31,7 @@ class RooProcAsParquet(RooProcOutputAction):
             if processor.backend in [RDataFrameBackend.DASK, RDataFrameBackend.SPARK]:
                 rdf.GetColumnType = rdf._headnode._localdf.GetColumnType
             array = ak.from_rdataframe(rdf, columns=save_columns)
-        except:
+        except Exception:
             array = ak.Array(rdf.AsNumpy(save_columns))
         self.makedirs(filename)
         ak.to_parquet(array, filename)

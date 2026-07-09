@@ -120,7 +120,7 @@ class RDataFrame(TObject):
         else:
             try:
                 chain = ROOT.Internal.TreeUtils.MakeChainForMT()
-            except:
+            except Exception:
                 chain = ROOT.TChain("", "", ROOT.TChain.kWithoutGlobalRegistration)
                 chain.ResetBit(ROOT.TObject.kMustCleanup)
         for (file, tree) in zip(files, trees):

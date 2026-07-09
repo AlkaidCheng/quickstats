@@ -229,7 +229,7 @@ def get_columns(filename:str, treename:str):
         try:
             import uproot
             return list(uproot.open(filename)[treename].keys())
-        except:
+        except Exception:
             pass
     return None
 

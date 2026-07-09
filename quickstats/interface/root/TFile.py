@@ -165,7 +165,7 @@ class TFile(TObject):
                     invalid_filenames.append(filename)
                 else:
                     valid_filenames.append(filename)
-            except:
+            except Exception:
                 invalid_filenames.append(filename)
         if invalid_filenames:
             fmt_str = "\n".join(invalid_filenames)

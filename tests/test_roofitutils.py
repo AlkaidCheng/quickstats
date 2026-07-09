@@ -72,7 +72,9 @@ class TestGetDatasetCategory:
         cat.defineType("B", 1)
         obs = ROOT.RooArgSet(x, cat)
         ds  = ROOT.RooDataSet("dsc", "dsc", obs)
-        x.setVal(1.0); cat.setIndex(0); ds.add(obs)
+        x.setVal(1.0)
+        cat.setIndex(0)
+        ds.add(obs)
         result = RFU.AbsData.GetDatasetCategory(ds)
         assert result
         assert result.GetName() == "cat"
@@ -89,7 +91,9 @@ class TestGetDatasetObservables:
         cat.defineType("A", 0)
         obs = ROOT.RooArgSet(x, cat)
         ds  = ROOT.RooDataSet("dso", "dso", obs)
-        x.setVal(0.0); cat.setIndex(0); ds.add(obs)
+        x.setVal(0.0)
+        cat.setIndex(0)
+        ds.add(obs)
         result = RFU.AbsData.GetDatasetObservables(ds)
         assert result.size() == 1
         assert result.find("xo")
@@ -99,7 +103,9 @@ class TestGetDatasetObservables:
         y = ROOT.RooRealVar("ya", "ya", 0.0, -5.0, 5.0)
         obs = ROOT.RooArgSet(x, y)
         ds  = ROOT.RooDataSet("dsa", "dsa", obs)
-        x.setVal(0.0); y.setVal(1.0); ds.add(obs)
+        x.setVal(0.0)
+        y.setVal(1.0)
+        ds.add(obs)
         result = RFU.AbsData.GetDatasetObservables(ds)
         assert result.size() == 2
 

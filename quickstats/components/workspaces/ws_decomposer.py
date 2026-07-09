@@ -10,7 +10,7 @@ from collections.abc import Sequence
 import ROOT
 
 from quickstats import semistaticmethod, timer
-from quickstats.maths.numerics import is_integer
+from quickstats.maths.numerics import is_integer_string
 from quickstats.utils.string_utils import split_str
 from quickstats.utils.common_utils import remove_list_duplicates
 from quickstats.components import ExtendedModel
@@ -41,14 +41,14 @@ class WSDecomposer(XMLWSBase):
                     selected_categories.extend(matched_categories)
                     continue
                 # handle the case where we have a string representation of index/indices
-                if is_integer(component):
+                if is_integer_string(component):
                     component = [int(component)]
                 # range of index
                 elif '-' in component:
                     tokens = split_str(component, sep='-', remove_empty=True)
                     if len(tokens) != 2:
                         raise ValueError(f'invalid range expression: {component}')
-                    if (not is_integer(tokens[0])) or (not is_integer(tokens[1])):
+                    if (not is_integer_string(tokens[0])) or (not is_integer_string(tokens[1])):
                         raise ValueError(f'start and end range must be integers: {component}')
                     ranges = list(range(int(tokens[0]), int(tokens[1]) + 1))
                     if not ranges:

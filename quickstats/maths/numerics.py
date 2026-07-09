@@ -55,11 +55,42 @@ def pretty_value(val:Union[int, float], precision:int=8)->Union[int, float]:
             return int(val)
     return val
 
-def is_integer(s:str):
+def is_integer_string(s: str) -> bool:
+    """
+    Check whether a string is an optionally signed run of digits.
+
+    A single leading sign (``+`` or ``-``) is allowed, followed by one or more
+    ``str.isdigit`` characters. This follows ``str.isdigit`` semantics rather
+    than ``int`` parsing: surrounding whitespace is rejected, and Unicode digit
+    characters (e.g. superscripts) count even though ``int`` cannot parse them.
+
+    Parameters
+    ----------
+    s : str
+        The string to test.
+
+    Returns
+    -------
+    bool
+        True if ``s`` is a bare or sign-prefixed run of ``str.isdigit`` digits,
+        otherwise False.
+
+    Examples
+    --------
+    >>> is_integer_string("42")
+    True
+
+    >>> is_integer_string("-42")
+    True
+
+    >>> is_integer_string("3.14")
+    False
+
+    >>> is_integer_string("")
+    False
+    """
     if not s:
         return False
-    if len(s) == 1:
-        return s.isdigit()
     if s[0] in ('-', '+'):
         return s[1:].isdigit()
     return s.isdigit()

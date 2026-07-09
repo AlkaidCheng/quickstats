@@ -273,6 +273,12 @@ class ValidatorFactory:
                 args[1] if len(args) > 1 else Any
             )
 
+        if origin in (set, frozenset, abc.Set, abc.MutableSet):
+            return ValidatorFactory.create_sequence_validator(
+                args[0] if args else Any,
+                accepted_types=(set, frozenset)
+            )
+
         if origin == tuple:
             return ValidatorFactory.create_tuple_validator(args)
 
@@ -337,11 +343,36 @@ def check_type(
     return result
 
 
+# Builtin generic origins are rendered with their capitalized typing spelling
+# (list -> List, dict -> Dict, ...), so a hint reads identically whether it was
+# written as `list[int]` (PEP 585) or `typing.List[int]`. Origins that are already
+# capitalized (collections.abc.*, user classes) fall through to their __name__.
+_CANONICAL_ORIGIN_NAMES = {
+    list: 'List',
+    dict: 'Dict',
+    tuple: 'Tuple',
+    set: 'Set',
+    frozenset: 'FrozenSet',
+    type: 'Type',
+}
+
+
+def _origin_name(origin: TypeHint) -> str:
+    """Canonical typing-style name for a generic origin or bare type."""
+    if isinstance(origin, type):
+        mapped = _CANONICAL_ORIGIN_NAMES.get(origin)
+        if mapped is not None:
+            return mapped
+    return getattr(origin, '__name__', str(origin))
+
+
 @lru_cache(maxsize=ValidatorFactory.CACHE_SIZE)
 def get_type_hint_str(type_hint: TypeHint) -> str:
     """Get human-readable string representation of a type hint."""
     if type_hint is type(None):
         return 'None'
+    if type_hint is Ellipsis:
+        return '...'
 
     origin = get_origin(type_hint)
     if origin is None:
@@ -354,11 +385,11 @@ def get_type_hint_str(type_hint: TypeHint) -> str:
             if type_hint.__bound__:
                 return f"{type_hint.__name__}[{get_type_hint_str(type_hint.__bound__)}]"
             return type_hint.__name__
-        return getattr(type_hint, '__name__', str(type_hint))
+        return _origin_name(type_hint)
 
     args = get_args(type_hint)
     if not args:
-        return origin.__name__
+        return _origin_name(origin)
 
     if origin is Union:
         non_none_args = tuple(arg for arg in args if arg is not type(None))
@@ -375,7 +406,7 @@ def get_type_hint_str(type_hint: TypeHint) -> str:
         return f"Literal[{values_str}]"
 
     args_str = ', '.join(map(get_type_hint_str, args))
-    return f"{origin.__name__}[{args_str}]"
+    return f"{_origin_name(origin)}[{args_str}]"
 
 
 # Alias for backward compatibility

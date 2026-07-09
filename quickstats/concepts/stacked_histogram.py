@@ -8,7 +8,7 @@ from numbers import Real
 
 import numpy as np
 
-from quickstats.core.typing import ArrayLike, ArrayContainer
+from quickstats.core.typing import ArrayLike, ArrayContainer, ARRAY_TYPES
 from quickstats.maths.histograms import BinErrorMode
 from .histogram1d import Histogram1D
 
@@ -182,7 +182,7 @@ class StackedHistogram(Histogram1D):
             if isinstance(sample, dict):
                 keys = list(sample.keys())
                 indexed = False
-            elif isinstance(sample, (tuple, list, np.ndarray)):
+            elif isinstance(sample, ARRAY_TYPES):
                 keys = list(range(len(sample)))
                 indexed = True
             else:

@@ -31,8 +31,8 @@ except ImportError:                      # 3.7
         def get_args(tp):
             return getattr(tp, "__args__", ())
 
-__all__ = ["Numeric", "Scalar", "Real", "ArrayLike", "Array1D", "NOTSET",
-           "NOTSETTYPE", "T", "LazyType", "Iterable", "Mapping",
+__all__ = ["Numeric", "Scalar", "Real", "ArrayLike", "Array1D", "ARRAY_TYPES",
+           "NOTSET", "NOTSETTYPE", "T", "LazyType", "Iterable", "Mapping",
            "MutableMapping", "Generator", "is_container", "is_hashable",
            "is_iterable", "is_class", "is_function", "is_indexable_sequence",
            "get_origin", "get_args"]
@@ -45,6 +45,11 @@ Scalar = Numeric
 Real = numbers.Real
 
 ArrayType = Union[np.ndarray, list[float], tuple[float, ...]]
+
+#: Concrete container types accepted as array-like input, for ``isinstance`` checks;
+#: the runtime companion of the ``ArrayType`` alias. Deliberately excludes ``str`` /
+#: ``bytes`` (which are sequences) and scalars.
+ARRAY_TYPES: tuple[type, ...] = (list, tuple, np.ndarray)
 
 @final
 class NOTSETTYPE:

@@ -9,6 +9,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon, Rectangle
 
 from quickstats.core import mappings as mp
+from quickstats.core.typing import ARRAY_TYPES
 from quickstats.maths.numerics import get_nan_shapes
 from quickstats.utils.string_utils import remove_neg_zero
 from .general_2D_plot import General2DPlot
@@ -278,7 +279,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
 
         def get_style(style_dict: dict[str, Any], key: str, idx: int) -> Any:
             value = style_dict.get(key)
-            if isinstance(value, (list, tuple, np.ndarray)):
+            if isinstance(value, ARRAY_TYPES):
                 return value[idx] if len(value) > idx else value[0]
             return value
 

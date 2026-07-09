@@ -5,7 +5,7 @@ import numpy as np
 
 from quickstats import module_exists, cached_import
 from quickstats import DescriptiveEnum
-from quickstats.core.typing import Real, ArrayLike
+from quickstats.core.typing import Real, ArrayLike, ARRAY_TYPES
 from .numerics import array_issubset
 
 
@@ -1533,7 +1533,7 @@ def select_binned_data(mask:np.ndarray, x:np.ndarray, y:np.ndarray,
                        yerr:Optional[ArrayLike]=None):
     x, y = np.asarray(x)[mask], np.asarray(y)[mask]
     def select_err(err):
-        if (err is None) or (not isinstance(err, (list, tuple, np.ndarray))):
+        if (err is None) or (not isinstance(err, ARRAY_TYPES)):
             return err
         if np.ndim(err, 2) and (np.shape(err)[0] == 2):
             return (select_err(err[0]), select_err(err[1]))

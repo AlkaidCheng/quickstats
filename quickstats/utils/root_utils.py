@@ -8,6 +8,7 @@ import numpy as np
 
 import quickstats
 from quickstats import cached_import
+from quickstats.core.typing import ARRAY_TYPES
 from .common_utils import get_cpu_count
 
 root_type_str_maps = {
@@ -154,7 +155,7 @@ def process_uproot_array(source):
     return result
 
 def get_data_size(data):
-    if isinstance(data, (tuple, list, np.ndarray)):
+    if isinstance(data, ARRAY_TYPES):
         return len(data)
     else:
         return 1
@@ -200,7 +201,7 @@ def get_leaf_type_str(data):
     type_str = None
     data_type = None
 
-    if isinstance(data, (tuple, list, np.ndarray)):
+    if isinstance(data, ARRAY_TYPES):
         data_type = type(data[0])
         if data_type in string_types:
             return None

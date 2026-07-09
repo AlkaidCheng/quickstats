@@ -1034,7 +1034,7 @@ class Histogram1D(ROOTObjectMixin):
         if subranges is None:
             return np.sum(self.bin_widths * data)
         if isinstance(subranges, MultiRange):
-            subranges = subranges.to_list()
+            subranges = subranges.intervals()
         total = np.array(0, dtype=float)
         centers = self.bin_centers
 
@@ -1286,7 +1286,7 @@ class Histogram1D(ROOTObjectMixin):
         if not isinstance(other, Histogram1D):
             raise ValueError("Operation only allowed between Histogram1D objects")
         if isinstance(subranges, MultiRange):
-            subranges = subranges.to_list()
+            subranges = subranges.intervals()
         scale_factor = other.integral(subranges=subranges) / self.integral(subranges=subranges)
         return self.scale(scale_factor, inplace=inplace)
 

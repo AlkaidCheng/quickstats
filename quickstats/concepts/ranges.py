@@ -313,12 +313,30 @@ class Range:
         """
         Allow unpacking of the range as a tuple (min, max).
 
+        Iteration (and therefore ``tuple(range)``) yields only the two endpoints
+        ``(min, max)``. Use :meth:`astuple` for the full
+        ``(min, max, lbound, rbound)`` record including the inclusivity flags.
+
         Returns
         -------
         iterator
             An iterator over (min, max).
         """
         return iter((self._min, self._max))
+
+    def astuple(self) -> Tuple[Real, Real, bool, bool]:
+        """
+        Return the range as a full ``(min, max, lbound, rbound)`` tuple.
+
+        This complements iteration / ``tuple(range)`` (which yields only the two
+        endpoints ``(min, max)``) by also exposing the inclusivity flags.
+
+        Returns
+        -------
+        Tuple[Real, Real, bool, bool]
+            The tuple ``(min, max, lbound, rbound)``.
+        """
+        return (self._min, self._max, self._lbound, self._rbound)
 
     def __lt__(self, other):
         if not isinstance(other, Range):
@@ -431,6 +449,54 @@ class Range:
             self._min, self._max, self._lbound, self._rbound,
             other._min, other._max, other._lbound, other._rbound,
         )
+
+class RangeView:
+    """
+    A lazy, reusable, indexable view over a projection of a MultiRange.
+
+    Like :meth:`dict.items`, the view can be iterated more than once and
+    supports ``len()``; unlike it, the view also supports integer and slice
+    indexing. Each access reads the underlying source, so the view reflects
+    later changes to the MultiRange it was created from.
+
+    Parameters
+    ----------
+    source : MultiRange
+        The MultiRange (or NamedRanges) the view reads from.
+    project : Callable[[int], Any]
+        Maps a row index to the element the view yields (a `Range`, a tuple, ...).
+    label : str
+        Name used in the view's ``repr``.
+    """
+
+    __slots__ = ('_source', '_project', '_label')
+
+    def __init__(self, source: MultiRange, project, label: str) -> None:
+        self._source = source
+        self._project = project
+        self._label = label
+
+    def __len__(self) -> int:
+        return len(self._source)
+
+    def __iter__(self):
+        project = self._project
+        return (project(i) for i in range(len(self._source)))
+
+    def __getitem__(self, index):
+        size = len(self._source)
+        if isinstance(index, slice):
+            return [self._project(i) for i in range(*index.indices(size))]
+        if index < 0:
+            index += size
+        if not 0 <= index < size:
+            raise IndexError(
+                f"{self._label} index {index} out of range for size {size}."
+            )
+        return self._project(index)
+
+    def __repr__(self) -> str:
+        return f"{self._label}({list(self)})"
 
 class MultiRange:
     """
@@ -565,33 +631,64 @@ class MultiRange:
             f"Unsupported input type: {type(data)}"
         )
 
-    def to_list(self, orient: str = "tuple") -> List[Union[Tuple, Range]]:
+    def ranges(self) -> RangeView:
         """
-        Convert the MultiRange instance to a list.
+        Return a reusable, indexable view yielding each range as a `Range`.
 
-        Parameters
-        ----------
-        orient : str, optional
-            Specifies the format of the list entries. Can be either "tuple" or "range".
-            Defaults to "tuple".
+        Equivalent to iterating the MultiRange directly (``for r in mr``); the
+        returned view additionally supports ``len()`` and integer/slice indexing
+        and can be iterated more than once.
 
         Returns
         -------
-        List[Union[Tuple, Range]]
-            A list of ranges in the specified format.
+        RangeView
+            A view over the `Range` objects.
         """
-        if orient == "tuple":
-            return [
-                (self.min_values[i], self.max_values[i], self.lbounds[i], self.rbounds[i])
-                for i in range(len(self.min_values))
-            ]
-        elif orient == "range":
-            return [
-                Range(self.min_values[i], self.max_values[i], self.lbounds[i], self.rbounds[i])
-                for i in range(len(self.min_values))
-            ]
-        else:
-            raise ValueError("Invalid orient value. Must be 'tuple' or 'range'.")
+        return RangeView(
+            self,
+            lambda i: Range(
+                self.min_values[i], self.max_values[i], self.lbounds[i], self.rbounds[i]
+            ),
+            "ranges",
+        )
+
+    def intervals(self) -> RangeView:
+        """
+        Return a reusable, indexable view yielding ``(min, max)`` tuples.
+
+        Only the two endpoints are exposed; the inclusivity flags are dropped.
+        Use :meth:`astuples` for the full ``(min, max, lbound, rbound)`` form.
+
+        Returns
+        -------
+        RangeView
+            A view over ``(min, max)`` tuples.
+        """
+        return RangeView(
+            self,
+            lambda i: (self.min_values[i], self.max_values[i]),
+            "intervals",
+        )
+
+    def astuples(self) -> RangeView:
+        """
+        Return a reusable, indexable view yielding ``(min, max, lbound, rbound)``.
+
+        The plural of :meth:`Range.astuple`; each entry is the full range record
+        including the inclusivity flags.
+
+        Returns
+        -------
+        RangeView
+            A view over ``(min, max, lbound, rbound)`` tuples.
+        """
+        return RangeView(
+            self,
+            lambda i: (
+                self.min_values[i], self.max_values[i], self.lbounds[i], self.rbounds[i]
+            ),
+            "astuples",
+        )
 
     def sort(self, sort_by_max: bool = False, sort_by_bounds: bool = False):
         """
@@ -704,9 +801,6 @@ class MultiRange:
         self.max_values = np.array([])
         self.lbounds = np.array([])
         self.rbounds = np.array([])
-
-    def to_list(self) -> List[Tuple[float, float]]:
-        return [v for v in zip(self.min_values, self.max_values)]
 
     def is_overlapping(self, ignore_boundary: bool = False) -> bool:
         """
@@ -840,19 +934,29 @@ class NamedRanges(MultiRange):
 
         self._name_to_index = {name: idx for idx, name in enumerate(self.names)}
 
-    def __iter__(self) -> Iterable[Tuple[str, Range]]:
+    def items(self) -> RangeView:
         """
-        Make NamedRanges iterable.
+        Return a reusable, indexable view yielding ``(name, Range)`` pairs.
 
-        Yields
-        ------
-        Tuple[str, Range]
-            Each range as a tuple of (name, Range object).
+        The name-preserving counterpart to iterating the NamedRanges, which (like
+        its MultiRange base) yields bare `Range` objects. Mirrors
+        :meth:`dict.items`.
+
+        Returns
+        -------
+        RangeView
+            A view over ``(name, Range)`` tuples.
         """
-        for name, min_val, max_val, lbound, rbound in zip(
-            self.names, self.min_values, self.max_values, self.lbounds, self.rbounds
-        ):
-            yield name, Range(min_val, max_val, lbound, rbound)
+        return RangeView(
+            self,
+            lambda i: (
+                self.names[i],
+                Range(
+                    self.min_values[i], self.max_values[i], self.lbounds[i], self.rbounds[i]
+                ),
+            ),
+            "items",
+        )
 
     def __getitem__(self, names: Union[str, Sequence[str], np.ndarray]) -> Union[Range, NamedRanges]:
         """
@@ -951,38 +1055,20 @@ class NamedRanges(MultiRange):
             f"Unsupported input type: {type(data)}"
         )
 
-    def to_dict(self, orient: str = "tuple") -> Dict[str, Union[Tuple, Range]]:
+    def to_dict(self) -> Dict[str, Range]:
         """
-        Convert the NamedRanges instance to a dictionary.
+        Return an eager ``{name: Range}`` dictionary snapshot.
 
-        Parameters
-        ----------
-        orient : str, optional
-            Specifies the format of the dictionary values. Can be either "tuple" or "range".
-            Defaults to "tuple".
+        The result is a plain ``dict`` (reusable, sized, keyed) and is the eager
+        counterpart of :meth:`items`. For raw tuples, project explicitly, e.g.
+        ``{name: r.astuple() for name, r in nr.items()}``.
 
         Returns
         -------
-        Dict[str, Union[Tuple, Range]]
-            A dictionary of ranges in the specified format.
+        Dict[str, Range]
+            A mapping of name to `Range`.
         """
-        if orient not in {"tuple", "range"}:
-            raise ValueError("Invalid orient value. Must be 'tuple' or 'range'.")
-
-        if orient == "tuple":
-            return {
-                name: (min_val, max_val, lbound, rbound)
-                for name, min_val, max_val, lbound, rbound in zip(
-                    self.names, self.min_values, self.max_values, self.lbounds, self.rbounds
-                )
-            }
-        elif orient == "range":
-            return {
-                name: Range(min_val, max_val, lbound, rbound)
-                for name, min_val, max_val, lbound, rbound in zip(
-                    self.names, self.min_values, self.max_values, self.lbounds, self.rbounds
-                )
-            }
+        return dict(self.items())
 
     def select(self, names: Union[str, Sequence[str], np.ndarray]) -> NamedRanges:
         """
@@ -1046,10 +1132,10 @@ class NamedRanges(MultiRange):
         Examples
         --------
         >>> nr = NamedRanges(["a", "b"], [1, 3], [2, 4])
-        >>> nr.pop("a")
-        Range(min=1, max=2, lbound=True, rbound=True)
-        >>> nr.to_dict()
-        {'b': (3, 4, True, True)}
+        >>> nr.pop("a").min == 1.0
+        True
+        >>> sorted(nr.to_dict())
+        ['b']
         """
         range_obj = self[name]
         self.delete(name)
@@ -1074,8 +1160,10 @@ class NamedRanges(MultiRange):
         --------
         >>> nr = NamedRanges(["a"], [1], [2])
         >>> nr.update({"b": (3, 4), "a": (0, 1)})
-        >>> nr.to_dict()
-        {'a': (0, 1, True, True), 'b': (3, 4, True, True)}
+        >>> sorted(nr.to_dict())
+        ['a', 'b']
+        >>> nr.to_dict()["a"].max == 1.0
+        True
         """
         if not ranges_dict:
             return

@@ -202,7 +202,7 @@ class DataModelling(ROOTObject):
 
     @property
     def ranged_fit(self) -> bool:
-        subranges = self.observable.named_ranges.to_list()
+        subranges = self.observable.named_ranges.intervals()
         return (len(subranges) > 1) or (
             len(subranges) == 1
             and (
@@ -760,7 +760,7 @@ class DataModelling(ROOTObject):
             )
         )
 
-        subranges = self.observable.named_ranges.to_list()
+        subranges = self.observable.named_ranges.intervals()
         pdf_hist.reweight(data_hist, subranges=subranges, inplace=True)
         pdf_hist_data_binning.reweight(data_hist, subranges=subranges, inplace=True)
 

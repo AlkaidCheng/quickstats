@@ -8,19 +8,19 @@ include:
   - local: '.gitlab/ci/build-image.yml'
   - local: '.gitlab/ci/publish.yml'
 
-# Create exactly one pipeline per change. Without this, a push to a branch that
-# has an open merge request spawns both a branch pipeline and a merge-request
-# pipeline (two identical runs). The rules below keep the merge-request pipeline
-# while an MR is open and suppress the redundant branch pipeline; branches with
-# no open MR still get a branch pipeline, and version tags get a release
-# (publish) pipeline.
+# Run CI only for merge requests (targeting any branch) and for release tags; a
+# plain branch push -- including to the default branch -- creates no pipeline.
+# Because a merge request is opened only after its branch is pushed, this yields
+# exactly one pipeline per MR: the push no longer spawns a second, branch-flavoured
+# run alongside the merge-request pipeline. Pushing a new commit to an open MR
+# starts a fresh pipeline and auto-cancels the superseded one (its jobs are
+# interruptible; see .skip_on_tags).
 workflow:
+  auto_cancel:
+    on_new_commit: interruptible
   rules:
     - if: '$CI_COMMIT_TAG'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
-      when: never
-    - if: '$CI_COMMIT_BRANCH'
 
 stages:
   - lint
@@ -37,10 +37,12 @@ variables:
   # (a shallow clone may omit the last tag and fall back to fallback_version).
   GIT_DEPTH: "0"
 
-# The fit-regression jobs run on branch and merge-request pipelines but never on
-# tags: a release tag should trigger only the PyPI publish job, not a full ROOT
-# rebuild. Jobs extend this to opt out of tag pipelines.
+# Shared defaults for the regression jobs. Never run on tags (a release tag
+# triggers only the PyPI publish job, not a full ROOT rebuild), and run
+# interruptible so a new commit to an open MR cancels the superseded pipeline
+# (see workflow.auto_cancel above). Jobs pull this in with `extends`.
 .skip_on_tags:
+  interruptible: true
   rules:
     - if: '$CI_COMMIT_TAG'
       when: never

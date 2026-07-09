@@ -363,7 +363,7 @@ class RooProcessor(AbstractObject):
                 n_rows:int=5, n_max_collection_elements:int=10,
                 lazy:bool=False):
         rdf = self.get_rdf(frame)
-        result = self.rdf.Display(columns, n_rows, n_max_collection_elements)
+        result = rdf.Display(columns, n_rows, n_max_collection_elements)
         if not lazy:
             result.Print()
             return None

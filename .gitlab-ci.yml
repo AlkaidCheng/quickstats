@@ -104,15 +104,14 @@ compare_bbyy:
    file3: limits_summary.json
    file4: kl.json
  script:
-    - sed -i '/total_time/d' .ci/bbyy/$file1 output_ci_bbyy/$file1
-    - diff .ci/bbyy/$file1 output_ci_bbyy/$file1
-    - if [[ $? -ne 0 ]]; then echo "$file1 not equal"; exit 1; else echo "$file1 equal"; fi;
-    - diff .ci/bbyy/$file2 output_ci_bbyy/$file2
-    - if [[ $? -ne 0 ]]; then echo "$file2 not equal"; exit 2; else echo "$file2 equal"; fi;
-    - diff .ci/bbyy/$file3 output_ci_bbyy/$file3
-    - if [[ $? -ne 0 ]]; then echo "$file3 not equal"; exit 3; else echo "$file3 equal"; fi;
-    - diff .ci/bbyy/$file4 output_ci_bbyy/likelihood_scan//$file4
-    - if [[ $? -ne 0 ]]; then echo "$file4 not equal"; exit 4; else echo "$file4 equal"; fi;
+    # Numeric-tolerance comparison (see .ci/compare_fit_outputs.py): tolerates
+    # insignificant float drift across ROOT/numpy versions and platforms while
+    # still catching real regressions and structural changes. total_time is a
+    # timing field, ignored.
+    - python3 .ci/compare_fit_outputs.py .ci/bbyy/$file1 output_ci_bbyy/$file1 --ignore total_time
+    - python3 .ci/compare_fit_outputs.py .ci/bbyy/$file2 output_ci_bbyy/$file2
+    - python3 .ci/compare_fit_outputs.py .ci/bbyy/$file3 output_ci_bbyy/$file3
+    - python3 .ci/compare_fit_outputs.py .ci/bbyy/$file4 output_ci_bbyy/likelihood_scan/$file4
 
 .compare_bbtautau:
  extends: .skip_on_tags
@@ -126,12 +125,7 @@ compare_bbyy:
    file3: limits_summary.json
    file4: kl.json
  script:
-    - sed -i '/total_time/d' .ci/bbtautau/$file1 output_ci_bbtautau/$file1
-    - diff .ci/bbtautau/$file1 output_ci_bbtautau/$file1
-    - if [[ $? -ne 0 ]]; then echo "$file1 not equal"; exit 1; else echo "$file1 equal"; fi;
-    - diff .ci/bbtautau/$file2 output_ci_bbtautau/$file2
-    - if [[ $? -ne 0 ]]; then echo "$file2 not equal"; exit 2; else echo "$file2 equal"; fi;
-    - diff .ci/bbtautau/$file3 output_ci_bbtautau/$file3
-    - if [[ $? -ne 0 ]]; then echo "$file3 not equal"; exit 3; else echo "$file3 equal"; fi;
-    - diff .ci/bbtautau/$file4 output_ci_bbtautau/likelihood_scan//$file4
-    - if [[ $? -ne 0 ]]; then echo "$file4 not equal"; exit 4; else echo "$file4 equal"; fi;
+    - python3 .ci/compare_fit_outputs.py .ci/bbtautau/$file1 output_ci_bbtautau/$file1 --ignore total_time
+    - python3 .ci/compare_fit_outputs.py .ci/bbtautau/$file2 output_ci_bbtautau/$file2
+    - python3 .ci/compare_fit_outputs.py .ci/bbtautau/$file3 output_ci_bbtautau/$file3
+    - python3 .ci/compare_fit_outputs.py .ci/bbtautau/$file4 output_ci_bbtautau/likelihood_scan/$file4

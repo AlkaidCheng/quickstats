@@ -10,7 +10,10 @@
 
 # conda-forge base (mamba + conda-forge preconfigured). :latest tracks a current
 # toolchain; the image is cached and only rebuilt when environment.yml changes.
-FROM condaforge/miniforge3:latest
+# Fully qualified (docker.io/...) so Buildah, which enforces short-name resolution
+# and cannot prompt in CI, resolves the base without a registry prompt; Docker
+# treats this identically.
+FROM docker.io/condaforge/miniforge3:latest
 
 # Create the environment from environment.yml (the single source of truth for the
 # image's software stack), then drop caches to keep the image lean.

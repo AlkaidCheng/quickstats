@@ -5,6 +5,12 @@
 
 build_image:
   stage: build
+  # Start at pipeline creation instead of waiting out the lint stage: linting and
+  # the fit-regression chain (build_image -> fit_bbyy -> compare) are independent
+  # branches and run in parallel. Without this, stage ordering gates build_image
+  # behind lint, so an environment change would serialize the whole regression run
+  # after ruff.
+  needs: []
   # CERN's kaniko-based image builder (no Docker daemon needed on the runner).
   image:
     name: gitlab-registry.cern.ch/ci-tools/docker-image-builder

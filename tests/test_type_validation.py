@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 from typing import (
-    List, Dict, Union, Optional, Tuple, Set,
+    List, Dict, Union, Optional, Tuple, Set, FrozenSet,
     TypeVar, Any, Generic
 )
 from dataclasses import dataclass
@@ -146,6 +146,29 @@ class TestTypeValidation(unittest.TestCase):
         for type_hint, expected in cases:
             with self.subTest(type=type_hint):
                 self.assertEqual(get_type_hint_str(type_hint), expected)
+
+    def test_type_hint_str_pep585_equivalence(self) -> None:
+        """PEP 585 builtin generics and their typing aliases render identically."""
+        cases = [
+            (list[int], List[int], "List[int]"),
+            (dict[str, int], Dict[str, int], "Dict[str, int]"),
+            (tuple[int, ...], Tuple[int, ...], "Tuple[int, ...]"),
+            (set[int], Set[int], "Set[int]"),
+            (list[dict[str, int]], List[Dict[str, int]], "List[Dict[str, int]]"),
+        ]
+        for builtin_hint, typing_hint, expected in cases:
+            with self.subTest(type=builtin_hint):
+                self.assertEqual(get_type_hint_str(builtin_hint), expected)
+                self.assertEqual(get_type_hint_str(typing_hint), expected)
+
+    def test_set_validation(self) -> None:
+        """set / frozenset validate their element type, in both spellings."""
+        self.assertTrue(check_type({1, 2, 3}, Set[int]))
+        self.assertTrue(check_type({1, 2, 3}, set[int]))
+        self.assertFalse(check_type({1, "2"}, Set[int]))
+        self.assertTrue(check_type(frozenset({1, 2}), FrozenSet[int]))
+        self.assertTrue(check_type(frozenset({1, 2}), frozenset[int]))
+        self.assertFalse(check_type([1, 2, 3], Set[int]))
 
     def test_validation_errors(self) -> None:
         """Test error handling during validation."""

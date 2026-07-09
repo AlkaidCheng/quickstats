@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Corrected a duplicated `green` key in the built-in `series` color scheme, where a stray bright `#00ff26` shadowed the intended muted `#9bc57f`; the palette's green now renders as designed. (!369)
 - Runtime type validation now treats PEP 585 builtin generics and their `typing` aliases identically: `get_type_hint_str` renders `list[int]` and `List[int]` both as `List[int]` (and variadic tuples as `Tuple[int, ...]` rather than `Tuple[int, Ellipsis]`), and `check_type` validates the element type of `set` / `frozenset` annotations (previously `Set[int]` fell through to an incorrect check). (!372)
 - Replaced bare `except:` clauses in the ROOT / data-processing interfaces with `except Exception:`, so `KeyboardInterrupt` and `SystemExit` propagate (Ctrl-C, in particular) instead of being silently swallowed. (!375)
+- Runtime type validation now accepts PEP 604 unions (`X | Y`, `X | None`, whose origin is `types.UnionType`), not only `typing.Union` / `Optional`: `check_type` validates them and `get_type_hint_str` renders them, matching the `typing` spelling. Previously e.g. `check_type([1.0, 2], list[float | int])` — a form the config schemas already use — wrongly returned `False`. (!377)
 
 ## [0.8.5] — 2026-02-24
 

@@ -170,6 +170,27 @@ class TestTypeValidation(unittest.TestCase):
         self.assertTrue(check_type(frozenset({1, 2}), frozenset[int]))
         self.assertFalse(check_type([1, 2, 3], Set[int]))
 
+    def test_pep604_unions(self) -> None:
+        """PEP 604 `X | Y` unions validate and render like typing.Union / Optional."""
+        # validation
+        self.assertTrue(check_type(None, str | None))
+        self.assertTrue(check_type("x", str | None))
+        self.assertFalse(check_type(5, str | None))
+        self.assertTrue(check_type(5, int | str))
+        self.assertTrue(check_type(5, float | int))
+        self.assertFalse(check_type([], int | str))
+        # nested inside a container (the config_templates.py `list[float | int]` case)
+        self.assertTrue(check_type([1.0, 2], list[float | int]))
+        self.assertFalse(check_type(["a"], list[float | int]))
+        # equivalence with the typing spelling
+        self.assertEqual(check_type(None, str | None), check_type(None, Optional[str]))
+        self.assertEqual(check_type(5, int | str), check_type(5, Union[int, str]))
+        # rendering matches the typing spelling
+        self.assertEqual(get_type_hint_str(str | None), get_type_hint_str(Optional[str]))
+        self.assertEqual(get_type_hint_str(int | str), get_type_hint_str(Union[int, str]))
+        self.assertEqual(get_type_hint_str(str | None), "Optional[str]")
+        self.assertEqual(get_type_hint_str(int | str), "int | str")
+
     def test_validation_errors(self) -> None:
         """Test error handling during validation."""
         with self.assertRaises(ValidationError):

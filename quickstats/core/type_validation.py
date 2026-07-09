@@ -40,6 +40,19 @@ ValidatorFunc = Callable[[Any], bool]
 TypeHint = Any
 T = TypeVar('T')
 
+# PEP 604 (`X | Y`) unions have origin `types.UnionType`, distinct from
+# `typing.Union`. Recognize both so `Optional[T]` / `Union[...]` and `T | None` /
+# `X | Y` behave identically in validation and rendering.
+try:
+    from types import UnionType  # Python 3.10+
+except ImportError:  # pragma: no cover - Python < 3.10
+    UnionType = None
+
+
+def _is_union_origin(origin: TypeHint) -> bool:
+    """True for both a `typing.Union` origin and a PEP 604 (`X | Y`) union origin."""
+    return origin is Union or (UnionType is not None and origin is UnionType)
+
 class ValidationError(TypeError):
     """
     Exception raised for type validation errors.
@@ -111,7 +124,7 @@ class ValidatorFactory:
     @staticmethod
     def _is_optional(type_hint: TypeHint) -> bool:
         """Check if type hint is Optional[T]."""
-        if get_origin(type_hint) is Union:
+        if _is_union_origin(get_origin(type_hint)):
             args = get_args(type_hint)
             return type(None) in args
         return False
@@ -282,7 +295,7 @@ class ValidatorFactory:
         if origin is tuple:
             return ValidatorFactory.create_tuple_validator(args)
 
-        if origin == Union:
+        if _is_union_origin(origin):
             return ValidatorFactory.create_union_validator(args)
 
         if HAS_LITERAL and origin is Literal:
@@ -391,7 +404,7 @@ def get_type_hint_str(type_hint: TypeHint) -> str:
     if not args:
         return _origin_name(origin)
 
-    if origin is Union:
+    if _is_union_origin(origin):
         non_none_args = tuple(arg for arg in args if arg is not type(None))
         args_str = ' | '.join(map(get_type_hint_str, non_none_args))
 

@@ -827,7 +827,7 @@ class XMLWSCombiner(XMLWSBase):
             self.comb_cat.defineType(new_cat_name_i)
             self.stdout.debug(f'Add pdf for category "{new_cat_name_i}"')
             if self.constrpdf_list_all.getSize() > 0 and self.tmp_ws.pdf(f"{self.nuis_pdf_prefix}_{channel}") and not self.use_cms_add_extraconst:
-                self.stdout.info(f'Adding nuisance pdf')
+                self.stdout.info('Adding nuisance pdf')
                 nuis_pdf = self.tmp_ws.pdf(f"{self.nuis_pdf_prefix}_{channel}")
                 pdf_i_new_name = f"{pdf_i.GetName()}_{self.with_nuis_pdf_suffix}"
                 pdf_i_new = ROOT.RooProdPdf(pdf_i_new_name, pdf_i_new_name, ROOT.RooArgList(nuis_pdf, pdf_i))

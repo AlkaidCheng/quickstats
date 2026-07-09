@@ -16,8 +16,8 @@ class XRDHelper(AbstractObject):
     #https://xrootd.slac.stanford.edu/doc/python/xrootd-python-0.1.0/modules/client/copyprocess.html
     @semistaticmethod
     def copy_files(self, src:List[str], dst:List[str], force:bool=False, **kwargs):
-        self.stdout.info(f'Copying remote file(s):\n' + '\n'.join(src))
-        self.stdout.info(f'Destination(s):\n' + '\n'.join(dst))
+        self.stdout.info('Copying remote file(s):\n' + '\n'.join(src))
+        self.stdout.info('Destination(s):\n' + '\n'.join(dst))
         with timer() as t:
             copy_process = CopyProcess()
             for src_i, dst_i in zip(src, dst):
@@ -51,8 +51,8 @@ class XRDHelper(AbstractObject):
     def copy_files_cli(self, src:List[str], dst:List[str], recursive:bool=False,
                        force:bool=False, allow_http:bool=False, pbar:bool=True,
                        retry:Optional[int]=None, silent:bool=False):
-        self.stdout.info(f'Copying remote file(s):\n' + '\n'.join(src))
-        self.stdout.info(f'Destination(s):\n' + '\n'.join(dst))
+        self.stdout.info('Copying remote file(s):\n' + '\n'.join(src))
+        self.stdout.info('Destination(s):\n' + '\n'.join(dst))
         with timer() as t:
             for src_i, dst_i in zip(src, dst):
                 self.copy_file_cli(src_i, dst_i, recursive=recursive,

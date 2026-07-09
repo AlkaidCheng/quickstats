@@ -1081,14 +1081,14 @@ class WSBuilder(WSBase):
         ws: "ROOT.RooWorkspace",
         argsets: CoreArgSets
     ) -> None:
-        self.stdout.debug(f'Implementing workspace argument sets.')
+        self.stdout.debug('Implementing workspace argument sets.')
         argsets.sanity_check()
         for name, argset in argsets.named_map.items():
             ws.defineSet(name, argset)
             self.stdout.debug(f'Defined argument set "{name}" for the workspace "{ws.GetName()}".')
 
     def _build_model_config(self, workspace: Workspace, ws: "ROOT.RooWorkspace") -> "ROOT.RooStats.ModelConfig":
-        self.stdout.debug(f'Implementing workspace model config.')
+        self.stdout.debug('Implementing workspace model config.')
         ROOT = cached_import('ROOT')
         
         model_config = ROOT.RooStats.ModelConfig(workspace.modelconfig_name, ws)
@@ -1175,7 +1175,7 @@ class WSBuilder(WSBase):
         """
         Executes configured Asimov dataset generation actions.
         """
-        self.stdout.debug(f'Executing asimov actions.')
+        self.stdout.debug('Executing asimov actions.')
         asimov_actions = workspace.asimov_actions
         if not asimov_actions:
             return
@@ -1205,7 +1205,7 @@ class WSBuilder(WSBase):
             asimov_handler.generate_single_asimov(action_config, translate=False)
 
     def _import_class_code(self, workspace: Workspace, ws: "ROOT.RooWorkspace") -> None:
-        self.stdout.debug(f'Importing class code.')
+        self.stdout.debug('Importing class code.')
         decl_dir = workspace.class_decl_import_dir
         impl_dir = workspace.class_impl_import_dir
         
@@ -1258,12 +1258,12 @@ class WSBuilder(WSBase):
         return summary
 
     def _save_workspace(self, ws: "ROOT.RooWorkspace", filename: str) -> None:
-        self.stdout.debug(f'Saving workspace.')
+        self.stdout.debug('Saving workspace.')
         filename = os.path.abspath(filename)
         extension = os.path.splitext(filename)[-1]
         
         if extension != '.root':
-            self.stdout.warning(f'Output filename does not contain ".root" postfix. Adding it to avoid confusion.')
+            self.stdout.warning('Output filename does not contain ".root" postfix. Adding it to avoid confusion.')
             filename = os.path.splitext(filename)[0] + '.root'
             
         dirname = os.path.dirname(filename)

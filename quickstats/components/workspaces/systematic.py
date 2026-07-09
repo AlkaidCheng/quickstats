@@ -238,7 +238,7 @@ class Systematic(AbstractObject):
             sign = -1. if (err_type == ErrorType.Lower) and linear_interp else 1.
             offset = 1. if (self.nominal != 0.) else 0.
             if self.nominal == 0. and not linear_interp:
-                raise RuntimeError(f'Central value cannot be zero for non-Gaussian constraints')
+                raise RuntimeError('Central value cannot be zero for non-Gaussian constraints')
             scale = 1. if linear_interp else self.nominal
             if is_float(err_val):
                 uncert_value = (offset + sign * abs(float(err_val)) / scale) ** exp

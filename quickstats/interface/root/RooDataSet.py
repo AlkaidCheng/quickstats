@@ -1398,7 +1398,7 @@ class RooDataSet(AbstractObject):
             binned_data[category_name] = np.array(category_indices)
         else:
             if len(observables) != 1:
-                raise RuntimeError(f'Dataset with multiple observables but no category is not supported.')
+                raise RuntimeError('Dataset with multiple observables but no category is not supported.')
             observable_name = observables[0].GetName()
             observable_data = data[observable_name]
             observable_binning = binning_map[observable_name]

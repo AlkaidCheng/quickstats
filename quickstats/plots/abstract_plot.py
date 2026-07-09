@@ -636,7 +636,7 @@ class AbstractPlot(AbstractObject):
         axis_index: int = 0
     ) -> None:
         if not isinstance(artist, LazyArtist):
-            raise TypeError(f'`artist` must be an instance of LazyArtist.')
+            raise TypeError('`artist` must be an instance of LazyArtist.')
         name = name or f'_{unique_string()}'
         if (name in self._artists):
             raise PlottingError(f"Artist redeclared with name: {name}")

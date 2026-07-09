@@ -304,7 +304,7 @@ class BumpHuntOutput1D:
             result += format_aligned_dict(table, left_margin=4) + '\n'
 
         # Combined result
-        result += f'Combined\n\n'
+        result += 'Combined\n\n'
         table = {
             'Bump edge': '[{low_edge}, {high_edge}]'.format(**summary),
             'Bump mean': summary['bump_mean'],
@@ -640,7 +640,7 @@ class BumpHunt1D(DefaultModel):
         if np.ndim(ref) != 1:
             raise ValueError(f'Reference histogram must be one-dimensional, got {np.ndim(ref)} instead.')
         if data.shape != ref.shape:
-            raise ValueError(f'Target and reference histograms must have the same shape.')
+            raise ValueError('Target and reference histograms must have the same shape.')
         if np.ndim(widths) != 1:
             raise ValueError(f'Widths array must be one-dimensional, got {np.ndim(widths)} instead.')
         if not use_sideband:
@@ -783,9 +783,9 @@ class BumpHunt1D(DefaultModel):
         widths = np.asarray(widths)
 
         if not len(data_list):
-            raise ValueError(f'Data list is empty.')
+            raise ValueError('Data list is empty.')
         if not len(ref_list):
-            raise ValueError(f'Reference list is empty.')
+            raise ValueError('Reference list is empty.')
 
         if not isinstance(data_list, (list, np.ndarray)):
             raise ValueError(f'Multi-channel data histograms must be a list of 1D arrays or 2D arrays of shape '
@@ -897,9 +897,9 @@ class BumpHunt1D(DefaultModel):
                         weights: Optional[Union[np.ndarray, List[np.ndarray]]] = None) -> Tuple[List[np.ndarray], List[np.ndarray]]:
         
         if not len(data):
-            raise ValueError(f'Data array is empty.')
+            raise ValueError('Data array is empty.')
         if not len(ref):
-            raise ValueError(f'Reference array is empty.')
+            raise ValueError('Reference array is empty.')
             
         if np.ndim(data[0]) == 0:
             nchannel = 1

@@ -12,7 +12,6 @@ __all__ = [
     "cls_method_timer",
     "timer",
     "type_check",
-    "strongdataclass",
     "enhanced_dataclass",
     "is_enhanced_dataclass"
 ]

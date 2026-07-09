@@ -36,7 +36,6 @@ EXTRA_COLORS = {
         "green": "#9bc57f",
         "pink": "#f0a1ca",
         "turquoise": "#5fcbaa",
-        "green": "#00ff26",
         "yellow": "#fbff1f",
         "red": "#a30013"
     },

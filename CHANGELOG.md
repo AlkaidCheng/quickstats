@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - Restore RooFit object-map imports (datasets, data hists, PDFs) under ROOT 6.40: cppyy there no longer accepts constructing a `std::pair<const string, T*>` from Python, which broke `get_std_object_map` and, with it, workspace building and the CLs-limit Asimov path. The map is now populated by index assignment, which works across ROOT 6.32–6.40. (!366)
+- Corrected a duplicated `green` key in the built-in `series` color scheme, where a stray bright `#00ff26` shadowed the intended muted `#9bc57f`; the palette's green now renders as designed. (!369)
 
 ## [0.8.5] — 2026-02-24
 

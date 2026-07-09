@@ -81,9 +81,9 @@ class BumpHunt1DPlot(AbstractPlot):
         assert isinstance(ref_hist, Histogram1D)
         assert (sig_hist is None) or isinstance(sig_hist, Histogram1D)
         if data_hist.binning != ref_hist.binning:
-            raise ValueError(f'`data_hist` and `ref_hist` must have the same binning')
+            raise ValueError('`data_hist` and `ref_hist` must have the same binning')
         if (sig_hist is not None) and (sig_hist.binning != data_hist.binning):
-            raise ValueError(f'`data_hist` and `sig_hist` must have the same binning')
+            raise ValueError('`data_hist` and `sig_hist` must have the same binning')
         self.data_hist = data_hist
         self.ref_hist = ref_hist
         self.sig_hist = sig_hist

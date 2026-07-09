@@ -15,7 +15,7 @@ class CoreArgumentSets(AbstractObject):
         self.glob_set   = ROOT.RooArgSet()
         self.constr_set = ROOT.RooArgSet()
 
-    def get_argset_by_names(self, ws:ROOT.RooWorkspace, var_names:[str, list[str]], strict:bool=False):
+    def get_argset_by_names(self, ws:"ROOT.RooWorkspace", var_names:[str, list[str]], strict:bool=False):
         if isinstance(var_names, str):
             var_names = [var_names]
         argset = ROOT.RooArgSet()
@@ -34,7 +34,7 @@ class CoreArgumentSets(AbstractObject):
         if self.poi_set.size() == 0:
             raise RuntimeError('POIs set not initialized')
 
-    def define_argsets(self, ws:ROOT.RooWorkspace):
+    def define_argsets(self, ws:"ROOT.RooWorkspace"):
         self.validate()
         for argset, name in [(self.obs_set, OBS_SET), (self.poi_set, POI_SET),
                              (self.nuis_set, NUIS_SET), (self.glob_set, GLOB_SET)]:

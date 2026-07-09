@@ -132,12 +132,12 @@ class SystematicsDomain:
         constr_name = f"{CONSTRTERM_PREFIX}{np_name}"
         return np_name, glob_name, constr_name
 
-    def set_nominal_var(self, var: ROOT.RooRealVar):
+    def set_nominal_var(self, var: "ROOT.RooRealVar"):
         self.nominal_var = var
 
-    def add_item(self, nuis:ROOT.RooRealVar, nominal:float, uncert_hi:ROOT.RooRealVar,
-                 uncert_lo:ROOT.RooRealVar, interp_code:int, constr_term:str,
-                 prod_nuis: Optional[ROOT.RooAbsArg] = None):
+    def add_item(self, nuis:"ROOT.RooRealVar", nominal:float, uncert_hi:"ROOT.RooRealVar",
+                 uncert_lo:"ROOT.RooRealVar", interp_code:int, constr_term:str,
+                 prod_nuis: Optional["ROOT.RooAbsArg"] = None):
         self.nuis_list.add(nuis)
         self.nominal_list.append(nominal)
         self.uncert_hi_list.add(uncert_hi)

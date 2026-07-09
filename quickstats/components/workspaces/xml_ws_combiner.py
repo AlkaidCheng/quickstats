@@ -466,7 +466,7 @@ class XMLWSCombiner(XMLWSBase):
         poi_map = dict(zip(comb_pois, pois))
         channel_config["poi_map"] = poi_map
 
-    def _append_channel_suffix_to_args(self, channel:str, args:ROOT.RooArgSet, arg_type:str,
+    def _append_channel_suffix_to_args(self, channel:str, args:"ROOT.RooArgSet", arg_type:str,
                                        ignore_list:Optional[list[str]]=None) -> None:
         if ignore_list is None:
             ignore_list = []
@@ -492,7 +492,7 @@ class XMLWSCombiner(XMLWSBase):
         weight_var = ROOT.RooRealVar(self.KEYWORDS['weight_name'], "", 1.)
         return weight_var
 
-    def _get_obs_and_weight(self, observables:ROOT.RooArgSet):
+    def _get_obs_and_weight(self, observables:"ROOT.RooArgSet"):
         weight_var = self._get_weight_var()
         obs_and_weight = ROOT.RooArgSet(observables, weight_var)
         return obs_and_weight, weight_var
@@ -744,7 +744,7 @@ class XMLWSCombiner(XMLWSBase):
         self.tmp_nuis.add(model.nuisance_parameters.snapshot(), True)
         self.tmp_glob.add(model.global_observables.snapshot(), True)
 
-    def update_channel_argset(self, channel:str, orig_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace):
+    def update_channel_argset(self, channel:str, orig_ws:"ROOT.RooWorkspace", new_ws:"ROOT.RooWorkspace"):
         channel_config = self.channel_config[channel]
         argset_map = {}
         for argset_name in channel_config["argset_list"]:
@@ -880,7 +880,7 @@ class XMLWSCombiner(XMLWSBase):
             self.stdout.info(f'Saving temporary workspace to "{filename}"')
             self.comb_ws.writeToFile(filename, True)
 
-    def define_argsets(self, ws:ROOT.RooWorkspace):
+    def define_argsets(self, ws:"ROOT.RooWorkspace"):
         for argset_name, arg_names in self.argsets.items():
             argset = ROOT.RooArgSet()
             for arg_name in arg_names:

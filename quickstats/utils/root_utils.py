@@ -304,7 +304,7 @@ def declare_expression(expression:str, name:Optional[str]=None,
             ROOT.gInterpreter.Declare(declaration)
         try:
             ROOT.RDF.Experimental.Distributed.initialize(wrapper)
-        except:
+        except Exception:
             quickstats.stdout.warning("Failed to initialize distributed code declarations. Ignored.")
     return status
 

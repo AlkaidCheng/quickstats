@@ -368,7 +368,8 @@ class XMLWSModifier(XMLWSBase):
                     formula, update_formula, actual_vars = self.correct_formula_once(component)
                     # Sometimes the input variables will be a function of other variables
                     for actual_var in actual_vars:
-                        if actual_var in tested_vars: continue
+                        if actual_var in tested_vars:
+                            continue
                         tested_vars.append(actual_var)
                         if isinstance(actual_var, ROOT.RooAddition):
                             component_list = actual_var.getComponents()
@@ -394,7 +395,8 @@ class XMLWSModifier(XMLWSBase):
                     formula, update_formula, actual_vars = self.correct_formula_once(obj)
                     # Sometimes the input variables will be a function of other variables
                     for actual_var in actual_vars:
-                        if actual_var in tested_vars: continue
+                        if actual_var in tested_vars:
+                            continue
                         tested_vars.append(actual_var)
                         if isinstance(actual_var, ROOT.RooAddition):
                             component_list = actual_var.getComponents()

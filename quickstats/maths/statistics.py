@@ -992,7 +992,7 @@ def get_clipped_data(x: np.ndarray,
     array([ 1,  5, 10, 15, 20])
 
     """
-    if (bin_range is None) or ((clip_lower == False) and (clip_upper == False)):
+    if (bin_range is None) or (not clip_lower and not clip_upper):
         return np.array(x)
     xmin = bin_range[0] if clip_lower else None
     xmax = bin_range[1] if clip_upper else None

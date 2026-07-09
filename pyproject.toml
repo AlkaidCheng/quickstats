@@ -124,14 +124,10 @@ ignore = [
     # Line length (the 100-char limit). E501 has no autofix; long lines are
     # wrapped (or `ruff format` is adopted) before this is switched on.
     "E501",  # 1524  line-too-long
-    # Other pycodestyle-error rules with a backlog (the clean E rules enforce now).
-    "E101",  #    2  mixed-spaces-and-tabs
-    "E402",  #   58  module-import-not-at-top-of-file
-    "E701",  #    2  multiple-statements-on-one-line-colon
-    "E702",  #    6  multiple-statements-on-one-line-semicolon
-    "E712",  #    2  true-false-comparison
-    "E721",  #    1  type-comparison
-    "E722",  #    7  bare-except
+    # lambda-assignment: deferred to a follow-up MR (lambda -> def conversions).
+    # The other pycodestyle-error codes are fixed and enforced now; E402 in the
+    # package __init__ files (version-guard-before-import) is scoped in
+    # per-file-ignores below rather than globally ignored.
     "E731",  #    8  lambda-assignment
     # pyflakes cleanup families.
     "F401",  #  727  unused-import
@@ -144,3 +140,10 @@ ignore = [
     "SIM",   #  196  flake8-simplify
     "RUF",   #  362  ruff-specific
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# Package __init__ files call require_module_version(...) to guard on ROOT (or an
+# optional dependency) before importing the submodules that need it, so their
+# imports deliberately follow that call. Exempt only these files from E402; the
+# rule stays enforced everywhere else.
+"quickstats/**/__init__.py" = ["E402"]

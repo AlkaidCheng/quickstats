@@ -155,7 +155,7 @@ class RooProcessor(AbstractObject):
         try:
             ROOT = cached_import("ROOT")
             Internal = ROOT.Internal
-        except:
+        except Exception:
             Internal = None
         distributed = self.distributed
         for name, definition in BUILTIN_METHODS.items():

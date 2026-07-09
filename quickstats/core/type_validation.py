@@ -279,7 +279,7 @@ class ValidatorFactory:
                 accepted_types=(set, frozenset)
             )
 
-        if origin == tuple:
+        if origin is tuple:
             return ValidatorFactory.create_tuple_validator(args)
 
         if origin == Union:

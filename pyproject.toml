@@ -118,6 +118,11 @@ ignore = [
     "F403",  # undefined-local-with-import-star
     "F405",  # may be undefined, or defined from star imports
     "F821",  # undefined-name (false positives from star imports)
+    # Quoted heavy-type forward refs ("ROOT.RooArgSet", "cppyy.gbl.*") are
+    # intentional -- unquoting them (UP037) would resolve those heavy C++ types
+    # eagerly at import in the many modules without `from __future__ import
+    # annotations`. Keeping heavy forward refs quoted is the project convention.
+    "UP037",  # quoted-annotation (heavy forward refs stay lazy)
 
     # --- Staged: each entry is enabled by a follow-up cleanup MR once its -----
     # --- violations are fixed. Trailing numbers are the current backlog. ------
@@ -127,17 +132,12 @@ ignore = [
     # pyflakes cleanup families.
     "F841",  #   85  unused-variable
     "F811",  #    9  redefined-while-unused
-    # pyupgrade rules deferred to a focused follow-up:
-    #  - UP007/UP045 (Optional[X]/Union[...] -> X | None / X | Y): the remaining
-    #    cases are runtime-evaluated ConfigComponent annotations ruff will not
-    #    auto-convert; safe now that check_type handles X | Y unions (!377).
-    #  - UP037 (quoted-annotation): the quotes on heavy forward refs like
-    #    "ROOT.RooArgSet" / "cppyy.gbl.*" are intentional -- unquoting them would
-    #    resolve those heavy types eagerly at import in the many modules that have
-    #    no `from __future__ import annotations`.
+    # pyupgrade union modernization deferred to a focused follow-up: UP007/UP045
+    # (Optional[X]/Union[...] -> X | None / X | Y). The remaining cases are
+    # runtime-evaluated ConfigComponent annotations ruff will not auto-convert;
+    # safe now that check_type handles X | Y unions (!377).
     "UP007",  # non-pep604-annotation-union
     "UP045",  # non-pep604-annotation-optional
-    "UP037",  # quoted-annotation (keep lazy heavy-type forward refs)
     # Whole categories, one follow-up MR each.
     "I",     #  341  unsorted-imports
     "B",     #  173  flake8-bugbear

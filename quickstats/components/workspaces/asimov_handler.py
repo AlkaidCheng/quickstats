@@ -15,7 +15,7 @@ from .settings import (GEN_ASIMOV_ACTION, FLOAT_ASIMOV_ACTION, RAW_ASIMOV_ACTION
 class AsimovHandler(AnalysisBase):
 
     def __init__(
-        self, ws:ROOT.RooWorkspace, data_name:str,
+        self, ws:"ROOT.RooWorkspace", data_name:str,
         range_name:Optional[str]=None,
         minimizer_config:Optional[dict]=None,
         verbosity:Optional[Union[int, str]]="INFO"

@@ -428,7 +428,7 @@ class XMLWSBuilder(XMLWSBase):
 
         return ws
 
-    def implement_sum_pdf(self, ws:ROOT.RooWorkspace):
+    def implement_sum_pdf(self, ws:"ROOT.RooWorkspace"):
         cat_config = self.get_active_category_config()
         samples = cat_config['samples']
         sum_pdf_components = [f"{sample.norm_name}*{sample.model_name}" for _, sample in samples.items()]
@@ -436,7 +436,7 @@ class XMLWSBuilder(XMLWSBase):
         self.stdout.debug(f"Sum pdf expr = {sum_pdf_str}")
         self.import_expression(ws, sum_pdf_str)
 
-    def implement_samples(self, ws:ROOT.RooWorkspace):
+    def implement_samples(self, ws:"ROOT.RooWorkspace"):
         category = self.active_category
         cat_config = self.get_active_category_config()
         resp_func_map = cat_config['resp_func_map']
@@ -472,7 +472,7 @@ class XMLWSBuilder(XMLWSBase):
 
     def implement_systematics(
         self,
-        ws:ROOT.RooWorkspace
+        ws:"ROOT.RooWorkspace"
     ) -> None:
         cat_config = self.get_active_category_config()
         systematics = cat_config['systematics']
@@ -487,7 +487,7 @@ class XMLWSBuilder(XMLWSBase):
 
     def implement_systematic(
         self,
-        ws:ROOT.RooWorkspace,
+        ws:"ROOT.RooWorkspace",
         syst_domain: SystematicsDomain,
         syst: Systematic
     ) -> None:
@@ -525,7 +525,7 @@ class XMLWSBuilder(XMLWSBase):
                              interp_code, syst.constr_term,
                              prod_nuis=prod_nuis)
 
-    def generate_dataset(self, obs:ROOT.RooRealVar, weight_var:ROOT.RooRealVar):
+    def generate_dataset(self, obs:"ROOT.RooRealVar", weight_var:"ROOT.RooRealVar"):
         category_name = self.active_category
         cat_config = self.get_active_category_config()
         data_config = cat_config['dataset']
@@ -635,7 +635,7 @@ class XMLWSBuilder(XMLWSBase):
             TH1.add_ghost_weights(datahist, blind_range=blind_range, ghost_weight=self.EPSILON / 1000.)
         return dataset, datahist
 
-    def attach_constraints(self, ws:ROOT.RooWorkspace, constraints:ROOT.RooArgSet):
+    def attach_constraints(self, ws:"ROOT.RooWorkspace", constraints:"ROOT.RooArgSet"):
         category_name = self.active_category
         self.stdout.debug(f"Attaching contraint pdfs to workspace for the category {category_name}")
         sum_pdf_name = f"{SUM_PDF_NAME}_{category_name}"
@@ -661,7 +661,7 @@ class XMLWSBuilder(XMLWSBase):
         model_expr = f"PROD::{final_pdf_name}({pdf_str})"
         self.import_expression(ws, model_expr)
 
-    def get_correlated_terms(self, ws:ROOT.RooWorkspace, nuis:ROOT.RooArgSet) -> list[str]:
+    def get_correlated_terms(self, ws:"ROOT.RooWorkspace", nuis:"ROOT.RooArgSet") -> list[str]:
         correlated_terms = []
         cat_config = self.get_active_category_config()
         # correlate custom variables
@@ -692,7 +692,7 @@ class XMLWSBuilder(XMLWSBase):
     def get_poi_names(self):
         return self.core_config['poi_names']
 
-    def get_observable(self, ws:ROOT.RooWorkspace):
+    def get_observable(self, ws:"ROOT.RooWorkspace"):
         cat_config = self.get_active_category_config()
         observable_name = cat_config['observable']['name']
         obs = ws.var(observable_name)
@@ -701,7 +701,7 @@ class XMLWSBuilder(XMLWSBase):
             raise RuntimeError(f"observable for the category `{category}` not defined in the workspace")
         return obs
 
-    def implement_blind_range(self, ws:ROOT.RooWorkspace):
+    def implement_blind_range(self, ws:"ROOT.RooWorkspace"):
         # range_name = "" : fully blinded
         # range_name = None: no blinding
         # otherwise partially blinded
@@ -739,7 +739,7 @@ class XMLWSBuilder(XMLWSBase):
             cat_config['range_name'] = None
 
     @staticmethod
-    def _generate_expr(head:str, argset:ROOT.RooArgSet, close_expr:bool=True):
+    def _generate_expr(head:str, argset:"ROOT.RooArgSet", close_expr:bool=True):
         tokens = [i.GetName() for i in argset]
         expr_str = head + ",".join(tokens)
         if close_expr:
@@ -800,7 +800,7 @@ class XMLWSBuilder(XMLWSBase):
             object_name = expr
         return object_name, object_type
 
-    def import_uncert_expr(self, ws:ROOT.RooWorkspace, expr:str, var_name:str, prefix:str):
+    def import_uncert_expr(self, ws:"ROOT.RooWorkspace", expr:str, var_name:str, prefix:str):
         if is_float(expr):
             new_expr = f"{prefix}{var_name}[{expr}]"
             return self.import_expression(ws, new_expr)
@@ -962,7 +962,7 @@ class XMLWSBuilder(XMLWSBase):
         else:
             cat_config['items_highpriority'].append(item)
 
-    def read_channel_import_node(self, node:dict, ws:ROOT.RooWorkspace):
+    def read_channel_import_node(self, node:dict, ws:"ROOT.RooWorkspace"):
         filename = self._translate_node_attrib(node, "FileName")
         filepath = self.path_manager.get_relpath(filename)
         if not os.path.exists(filepath):
@@ -1002,7 +1002,7 @@ class XMLWSBuilder(XMLWSBase):
             item_name, item_type = self._get_object_name_and_type_from_expr(factor)
             cat_config['correlate_items'].append(item_name)
 
-    def read_data_node(self, node:dict, ws:ROOT.RooWorkspace):
+    def read_data_node(self, node:dict, ws:"ROOT.RooWorkspace"):
         cat_config = self.get_active_category_config()
         # extract observable information
         observable_expr = self._translate_node_attrib(node, "Observable")
@@ -1149,7 +1149,7 @@ class XMLWSBuilder(XMLWSBase):
             else:
                 raise RuntimeError(f"unsupported node `{name}`")
 
-    def read_channel_xml_nodes(self, nodes:list, ws:ROOT.RooWorkspace):
+    def read_channel_xml_nodes(self, nodes:list, ws:"ROOT.RooWorkspace"):
         for node in nodes:
             name = node['tag']
             if name == "Item":
@@ -1163,7 +1163,7 @@ class XMLWSBuilder(XMLWSBase):
             else:
                 raise RuntimeError(f"unsupported node `{name}`")
 
-    def build_response_function(self, ws:ROOT.RooWorkspace, syst_domain:SystematicsDomain):
+    def build_response_function(self, ws:"ROOT.RooWorkspace", syst_domain:SystematicsDomain):
         cat_config = self.get_active_category_config()
         core_argsets = cat_config['core_argsets']
         resp_func_map = cat_config['resp_func_map']
@@ -1186,7 +1186,7 @@ class XMLWSBuilder(XMLWSBase):
             core_argsets.constr_set.add(ws.pdf(constr_name), True)
             self.stdout.debug(f"Finished implementing the systematic {np_name}")
 
-    def implement_sample_model(self, ws:ROOT.RooWorkspace, sample:Sample):
+    def implement_sample_model(self, ws:"ROOT.RooWorkspace", sample:Sample):
         self.stdout.debug("Getting model")
         sample.update_model_name()
         if ws.pdf(sample.model_name):
@@ -1207,7 +1207,7 @@ class XMLWSBuilder(XMLWSBase):
             filename = sample.input_file
             self.read_model_xml(filename, ws, sample)
 
-    def read_model_xml(self, filename:str, ws:ROOT.RooWorkspace, sample:Sample):
+    def read_model_xml(self, filename:str, ws:"ROOT.RooWorkspace", sample:Sample):
         cat_config = self.get_active_category_config()
         filepath = self.path_manager.get_relpath(filename)
         if not os.path.exists(filepath):
@@ -1227,7 +1227,7 @@ class XMLWSBuilder(XMLWSBase):
                                f" {USERDEF_MODEL}, {EXTERNAL_MODEL}, "
                                f" {HISTOGRAM_MODEL}")
 
-    def build_userdef_model(self, root_node:dict, ws:ROOT.RooWorkspace, sample:Sample):
+    def build_userdef_model(self, root_node:dict, ws:"ROOT.RooWorkspace", sample:Sample):
         cat_config = self.get_active_category_config()
         tag_name = sample.get_tag_name()
         obs_name = cat_config['observable']['name']
@@ -1260,8 +1260,8 @@ class XMLWSBuilder(XMLWSBase):
         if not is_success:
             raise RuntimeError('missing node "ModelItem" from model xml')
 
-    def build_external_model(self, root_node:dict, ws:ROOT.RooWorkspace, sample:Sample,
-                             nuis:ROOT.RooArgSet, constraints:ROOT.RooArgSet, globobs:ROOT.RooArgSet):
+    def build_external_model(self, root_node:dict, ws:"ROOT.RooWorkspace", sample:Sample,
+                             nuis:"ROOT.RooArgSet", constraints:"ROOT.RooArgSet", globobs:"ROOT.RooArgSet"):
         cat_config = self.get_active_category_config()
         _observable_name = cat_config['observable']['name']
         filename = self._translate_node_attrib(root_node, "Input")
@@ -1379,7 +1379,7 @@ class XMLWSBuilder(XMLWSBase):
             ws.var(new_np_name).setConstant(False)
             nuis.add(ws.var(new_np_name), True)
 
-    def build_histogram_model(self, root_node:dict, ws:ROOT.RooWorkspace, sample:Sample):
+    def build_histogram_model(self, root_node:dict, ws:"ROOT.RooWorkspace", sample:Sample):
         cat_config = self.get_active_category_config()
         obs_name = cat_config['observable']['name']
         filename = self._translate_node_attrib(root_node, "Input")
@@ -1398,7 +1398,7 @@ class XMLWSBuilder(XMLWSBase):
         ROOT.SetOwnership(h_pdf, True)
         self.import_object(ws, h_pdf)
 
-    def check_nuisance_parameters(self, model:ROOT.RooAbsPdf, nuis:ROOT.RooArgSet):
+    def check_nuisance_parameters(self, model:"ROOT.RooAbsPdf", nuis:"ROOT.RooArgSet"):
         cat_config = self.get_active_category_config()
         obs_name = cat_config['observable']['name']
         var_set = model.getVariables()
@@ -1444,8 +1444,8 @@ class XMLWSBuilder(XMLWSBase):
 
     def implement_model_config_and_sets(self, ws:"ROOT.RooWorkspace",
                                         mc:"ROOT.RooStats.ModelConfig",
-                                        obs:ROOT.RooArgSet, pois:ROOT.RooArgSet,
-                                        nuis:ROOT.RooArgSet, globs:ROOT.RooArgSet):
+                                        obs:"ROOT.RooArgSet", pois:"ROOT.RooArgSet",
+                                        nuis:"ROOT.RooArgSet", globs:"ROOT.RooArgSet"):
         ws.defineSet(OBS_SET, obs)
         ws.defineSet(POI_SET, pois)
         ws.defineSet(NUIS_SET, nuis)

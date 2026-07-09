@@ -161,13 +161,13 @@ class XMLWSBase(AbstractObject):
         else:
             return (result.group(1), result.group(2))
 
-    def import_object(self, ws:ROOT.RooWorkspace, obj, *args, silent:bool=True):
+    def import_object(self, ws:"ROOT.RooWorkspace", obj, *args, silent:bool=True):
         if silent:
             getattr(ws, "import")(obj, *args, ROOT.RooFit.Silence())
         else:
             getattr(ws, "import")(obj, *args)
 
-    def import_expression(self, ws:ROOT.RooWorkspace, object_expr:str, check_defined:bool=False):
+    def import_expression(self, ws:"ROOT.RooWorkspace", object_expr:str, check_defined:bool=False):
         object_name, object_type = self._get_object_name_and_type_from_expr(object_expr)
         # throw error when attemping to access undefined object
         if object_type == "defined":
@@ -209,7 +209,7 @@ class XMLWSBase(AbstractObject):
             results.append(self.get_name_mapping_str(old_name, new_name, width))
         return results
 
-    def get_workspace_arg(self, ws:ROOT.RooWorkspace, arg_name:str, strict:bool=True):
+    def get_workspace_arg(self, ws:"ROOT.RooWorkspace", arg_name:str, strict:bool=True):
         obs = ws.arg(arg_name)
         if not arg_name:
             if strict:
@@ -217,7 +217,7 @@ class XMLWSBase(AbstractObject):
             return None
         return obs
 
-    def import_expressions(self, ws:ROOT.RooWorkspace, object_expr_list:list[str],
+    def import_expressions(self, ws:"ROOT.RooWorkspace", object_expr_list:list[str],
                            check_defined:bool=False):
         object_names = []
         for object_expr in object_expr_list:
@@ -225,7 +225,7 @@ class XMLWSBase(AbstractObject):
             object_names.append(object_name)
         return ",".join(object_names)
 
-    def import_class_code(self, ws:ROOT.RooWorkspace):
+    def import_class_code(self, ws:"ROOT.RooWorkspace"):
         all_function_class = [i.ClassName().split("::")[-1] for i in ws.allFunctions()]
         all_pdf_class = [i.ClassName().split("::")[-1] for i in ws.allPdfs()]
         all_class = all_function_class + all_pdf_class
@@ -240,7 +240,7 @@ class XMLWSBase(AbstractObject):
             self.stdout.info(f"Imported class code for \"{cls.GetName()}\".")
         #ws.importClassCode()
 
-    def _generate_asimov(self, ws:ROOT.RooWorkspace, asimov_definitions:list, data_name:str,
+    def _generate_asimov(self, ws:"ROOT.RooWorkspace", asimov_definitions:list, data_name:str,
                          range_name:Optional[str]=None, minimizer_config:Optional[dict]=None,
                          title_indent_str:str="\t"):
         from quickstats.components.workspaces import AsimovHandler

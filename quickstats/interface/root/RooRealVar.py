@@ -61,7 +61,7 @@ class RooRealVar:
             self.range = (obj.range.min, obj.range.max)
             self.nbins = obj.nbins
             named_ranges = {}
-            for range_name, range_data in obj.named_ranges:
+            for range_name, range_data in obj.named_ranges.items():
                 named_ranges[range_name] = (range_data.min, range_data.max)
             self.named_ranges = named_ranges
             self.unit = obj.unit

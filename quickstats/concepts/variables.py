@@ -589,7 +589,7 @@ class RealVariable(Variable, ROOTObjectMixin):
             var.setAsymError(self.errorlo, self.errorhi)
 
         if self.named_ranges:
-            for name, _range in self.named_ranges:
+            for name, _range in self.named_ranges.items():
                 var.setRange(name, _range.min, _range.max)
 
         if self.nbins is not None:

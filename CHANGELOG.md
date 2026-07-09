@@ -10,15 +10,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - This changelog, backfilled across the project's release history.
 - An `all` optional-dependency extra bundling the full feature stack (`pip install quickstats[all]`: scipy, sympy, numba, pydantic, awkward, uproot, h5py, scikit-learn, xgboost, shapely, alphashape, tinydb, servicex, colstore, ipython). (!368)
+- Lazy, reusable range views on `MultiRange`: `ranges()`, `intervals()`, and `astuples()` return `RangeView` objects — re-iterable, sized (`len()`), and integer/slice-indexable — replacing the removed `to_list()`. `NamedRanges` gains a name-preserving `items()` view yielding `(name, Range)` pairs, and `Range` gains `astuple()` returning the full `(min, max, lbound, rbound)` record. (!380)
 
 ### Changed
 
 - Packaging migrated from `setup.py` to `pyproject.toml` (PEP 621) on the setuptools backend; the `quickstats` CLI now installs via a console entry point. (!358)
 - Version is now derived from git tags via setuptools_scm instead of a hand-maintained `quickstats/_version.py` (which is generated at build time). Installed distributions report the tag-derived version; an uninstalled source checkout reports `0.0.0+unknown`. (!363)
+- `NamedRanges` now iterates as bare `Range` objects, consistent with its `MultiRange` base (previously `(name, Range)` tuples); use `items()` for name-carrying iteration. `NamedRanges.to_dict()` no longer accepts an `orient` argument and always returns `{name: Range}`. (!380)
 
 ### Removed
 
 - Support for Python 3.9. The minimum supported version is now Python 3.10, and support is advertised through Python 3.14. (!364)
+- `MultiRange.to_list()` (both the `orient=` form and the endpoints-only form); use `intervals()`, `astuples()`, or `ranges()` instead. (!380)
 
 ### Fixed
 

@@ -16,7 +16,7 @@ import pandas as pd
 from matplotlib.axes import Axes
 
 from quickstats.core.mappings import concat
-from quickstats.core.typing import Real
+from quickstats.core.typing import Real, ARRAY_TYPES
 from .abstract_plot import AbstractPlot, LegendEntry
 from .colors import ColorType
 from .template import create_transform, remake_handles, snap_axis_ticks
@@ -1113,7 +1113,7 @@ class ForestPlot(AbstractPlot):
             group_label_xpos, (int, float, np.integer, np.floating)
         ):
             return [float(group_label_xpos)] * n_labels
-        if not isinstance(group_label_xpos, (list, tuple, np.ndarray)):
+        if not isinstance(group_label_xpos, ARRAY_TYPES):
             raise TypeError(
                 "`group_label_xpos` must be a number or a sequence of "
                 f"numbers; got {type(group_label_xpos).__name__}."
@@ -1416,7 +1416,7 @@ class ForestPlot(AbstractPlot):
                 )
             return np.full(n_gaps, value, dtype=float)
 
-        if not isinstance(row_spacing, (list, tuple, np.ndarray)):
+        if not isinstance(row_spacing, ARRAY_TYPES):
             raise TypeError(
                 "`row_spacing` must be a positive number or a sequence of "
                 f"positive numbers; got {type(row_spacing).__name__}."

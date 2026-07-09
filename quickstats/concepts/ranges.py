@@ -7,6 +7,8 @@ from typing import Any, TypeVar, Union
 import numpy as np
 from numpy.typing import ArrayLike
 
+from quickstats.core.typing import ARRAY_TYPES
+
 T = TypeVar('T', bound=Real)
 
 def parse_range(
@@ -14,7 +16,7 @@ def parse_range(
 ) -> Tuple[float, float, bool, bool]:
     if isinstance(value, Range):
         return value.min, value.max, value.lbound, value.rbound
-    elif isinstance(value, (tuple, list, np.ndarray)):
+    elif isinstance(value, ARRAY_TYPES):
         if isinstance(value, np.ndarray) and value.ndim != 1:
             raise ValueError(f"Invalid array format. Expected 1D array, but got {value.ndim}D array.")
         if len(value) == 2:
@@ -210,7 +212,7 @@ def _get_indices(
     elif isinstance(indices, slice):
         # Use np.arange to handle slice indices automatically, including negatives
         return np.arange(size)[indices]
-    elif isinstance(indices, (Sequence, np.ndarray)):
+    elif isinstance(indices, ARRAY_TYPES):
         indices = np.asarray(indices)
         # Convert negative indices to positive equivalents
         indices = np.where(indices < 0, indices + size, indices)
@@ -407,7 +409,7 @@ class Range:
             return cls(-math.inf, math.inf)
         if isinstance(data, Range):
             return cls(data._min, data._max, data._lbound, data._rbound)
-        if isinstance(data, (list, tuple, np.ndarray)):
+        if isinstance(data, ARRAY_TYPES):
             return cls(*data)
         if isinstance(data, dict):
             return cls(**data)

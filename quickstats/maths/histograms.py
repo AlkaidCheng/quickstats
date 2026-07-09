@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from quickstats import DescriptiveEnum
-from quickstats.core.typing import ArrayLike
+from quickstats.core.typing import ArrayLike, ARRAY_TYPES
 from quickstats.maths.numerics import all_integers
 from .numerics import array_issubset
 from .statistics import poisson_interval, BinErrorMode
@@ -1065,7 +1065,7 @@ def _select_errors(
     if err is None:
         return None
 
-    if isinstance(err, (list, tuple, np.ndarray)):
+    if isinstance(err, ARRAY_TYPES):
         if np.ndim(err) == 2 and np.shape(err)[0] == 2:
             return (_select_errors(err[0], mask),
                     _select_errors(err[1], mask))

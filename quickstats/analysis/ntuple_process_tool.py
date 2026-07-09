@@ -256,7 +256,8 @@ class NTupleProcessTool(ConfigurableObject):
             for sample_type in self.sample_type_list:
                 sample_subdir = self.sample_config['sample_subdir'].get(sample_type, '')
                 # # need to also consider friends
-                path_lambda = lambda x: ";".join([os.path.join(sample_dir, sample_subdir, path) for path in split_str(x, sep=";")])
+                def path_lambda(x):
+                    return ";".join([os.path.join(sample_dir, sample_subdir, path) for path in split_str(x, sep=";")])
                 mask = selected_df.index.get_level_values('sample_type') == sample_type
                 selected_df.loc[mask, ['filepath']] = selected_df.loc[mask, 'filepath'].apply(path_lambda)
         # reindex to the order given in the arguments

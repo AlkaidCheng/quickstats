@@ -112,7 +112,8 @@ class ActionTree(TVirtualTree):
     def get_referenced_columns(self, global_vars:Optional[Dict]=None,
                                exclude_defined:bool=True,
                                exclude_global:bool=True):
-        col_func = lambda node, glob_vars_: node.action.get_referenced_columns(glob_vars_)
+        def col_func(node, glob_vars_):
+            return node.action.get_referenced_columns(glob_vars_)
         referenced_columns = self._get_columns(col_func, global_vars,
                                                exclude_global=exclude_global)
         if exclude_defined:
@@ -125,7 +126,8 @@ class ActionTree(TVirtualTree):
 
     def get_defined_columns(self, global_vars:Optional[Dict]=None,
                             exclude_global:bool=True):
-        col_func = lambda node, glob_vars_: node.action.get_defined_columns(glob_vars_)
+        def col_func(node, glob_vars_):
+            return node.action.get_defined_columns(glob_vars_)
         return self._get_columns(col_func, global_vars,
                                  exclude_global=exclude_global)
 

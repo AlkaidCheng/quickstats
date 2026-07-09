@@ -25,7 +25,9 @@ class ArrayBlinder:
             except Exception:
                 raise ValueError(f'Invalid blind condition: {condition}. When condition is not '
                                  f'a callable, it must be an array of the form (range_min, range_max).')
-            condition = lambda x: (x >= range_min) & (x <= range_max)
+
+            def condition(x):
+                return (x >= range_min) & (x <= range_max)
         return condition
 
     def get_mask(self, array: np.ndarray) -> np.ndarray:

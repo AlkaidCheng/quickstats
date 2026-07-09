@@ -41,8 +41,12 @@ class ExtensionDataFrame(AbstractObject):
                                               axis=axis, mapper=mapper)
         # does not consider copy on write yet
         result = self._df if inplace else self._df.copy(deep=copy)
-        index_ops = lambda x: result.index.get_level_values(x)
-        column_ops = lambda x: result[x]
+
+        def index_ops(x):
+            return result.index.get_level_values(x)
+
+        def column_ops(x):
+            return result[x]
         for ops, maps in [(index_ops, index), (column_ops, columns)]:
             if maps is None:
                 continue

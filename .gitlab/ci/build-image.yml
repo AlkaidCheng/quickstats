@@ -2,33 +2,46 @@
 # container registry, so the fit-regression jobs reuse a prebuilt image with the
 # full scientific stack instead of resolving it on every pipeline. Rebuilt only
 # when the environment definition changes; other pipelines reuse the cached tag.
+#
+# Built with rootless Buildah (registry.cern.ch/quay.io/buildah/stable). The
+# previous builder, kaniko, was archived upstream and CERN's docker-image-builder
+# wrapper is deprecated; Buildah builds daemonless and unprivileged, so it needs
+# no Docker-in-Docker or privileged runner. Storage/commands mirror CERN's
+# maintained buildah CI template (ci-tools/container-image-ci-templates).
 
 build_image:
   stage: build
   # Start at pipeline creation instead of waiting out the lint stage: linting and
   # the fit-regression chain (build_image -> fit_bbyy -> compare) are independent
-  # branches and run in parallel. Without this, stage ordering gates build_image
-  # behind lint, so an environment change would serialize the whole regression run
-  # after ruff.
+  # branches and run in parallel.
   needs: []
-  # CERN's kaniko-based image builder (no Docker daemon needed on the runner).
-  image:
-    name: gitlab-registry.cern.ch/ci-tools/docker-image-builder
-    entrypoint: [""]
+  image: registry.cern.ch/quay.io/buildah/stable
   variables:
     GIT_SUBMODULE_STRATEGY: none
-  # This job runs in the kaniko image, not the ROOT image; skip the global
-  # before_script (pip install of quickstats), which does not apply here.
-  before_script: []
+    STORAGE_DRIVER: overlay
+    # Keep buildah's (multi-GB) overlay store on the build volume and OUTSIDE the
+    # build context: the default rootless graphroot is small, and a store inside
+    # CI_PROJECT_DIR would be swept into the image build context.
+    CONTAINER_STORAGE: /builds/container-storage
+    IMAGE: "${CI_REGISTRY_IMAGE}:latest"
+  # Runs in the buildah image, not the ROOT image; skip the global before_script
+  # (conda activation + pip install of quickstats), which does not apply here.
+  before_script:
+    - mkdir -p "${CONTAINER_STORAGE}" ~/.config/containers
+    - |
+      cat > ~/.config/containers/storage.conf <<EOF
+      [storage]
+      driver = "overlay"
+      runroot = "${CONTAINER_STORAGE}/run/containers/storage"
+      graphroot = "${CONTAINER_STORAGE}/.local/share/containers/storage"
+      rootless_storage_path = "${CONTAINER_STORAGE}/.local/share/containers/storage"
+      [storage.options.overlay]
+      EOF
+    - cp ~/.config/containers/storage.conf /etc/containers/storage.conf || true
+    - echo "$CI_REGISTRY_PASSWORD" | buildah login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
   script:
-    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > /kaniko/.docker/config.json
-    # --force: kaniko's container self-check false-negatives on the Kubernetes
-    # runner and aborts otherwise; safe, as it only writes to the throwaway pod.
-    - /kaniko/executor
-      --force
-      --context "${CI_PROJECT_DIR}"
-      --dockerfile "${CI_PROJECT_DIR}/Dockerfile"
-      --destination "${CI_REGISTRY_IMAGE}:latest"
+    - buildah build --layers --format docker -t "$IMAGE" --file "${CI_PROJECT_DIR}/Dockerfile" "${CI_PROJECT_DIR}"
+    - buildah push "$IMAGE"
   # Build when the environment definition changes: on the default branch (to
   # refresh the shared tag) and on the merge request that introduces the change
   # (so its own fit jobs run against the new image). Never on tags (publish only).

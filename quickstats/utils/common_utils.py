@@ -567,13 +567,6 @@ def save_json(data: dict, outname: str, indent: int = 2, truncate: bool = False)
         if truncate:
             file.truncate()
 
-def save_json(data:dict, outname:str,
-                 indent:int=2, truncate:bool=True):
-    with open(outname, "w") as file:
-        json.dump(data, file, indent=indent)
-        if truncate:
-            file.truncate()
-
 def filter_dataframe_by_column_values(df:"pd.DataFrame", attributes:dict):
     for attribute, value in attributes.items():
         if (value is None):

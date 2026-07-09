@@ -19,7 +19,6 @@ class TestRooDataSet(unittest.TestCase):
             'cat': np.random.choice([0,1,2], 300)
         }
 
-        import ROOT
         cat = ROOT.RooCategory('cat', 'cat')
         cat.defineType('cat_a', 0)
         cat.defineType('cat_b', 1)

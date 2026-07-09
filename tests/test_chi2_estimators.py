@@ -22,7 +22,6 @@ from quickstats.maths.statistics import (
 )
 from quickstats.interface.root.RooAbsData import DataErrorType
 from quickstats.interface.root.RooAbsPdf import (
-    BinEvalMode,
     ExtendedMode
 )
 from quickstats.interface.root.chi2_estimators import (

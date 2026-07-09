@@ -31,7 +31,7 @@ class MultiDataPlot(AbstractPlot):
         analysis_label_options: Optional[Union[str, Dict[str, Any]]] = None,
         config: Optional[Dict[str, Any]] = None,
         config_map: Optional[Dict[str, Dict[str, Any]]] = None,
-        figure_index: Optional[int] = None,        
+        figure_index: Optional[int] = None,
         verbosity: Union[int, str] = 'INFO'
     ) -> None:
         """
@@ -57,7 +57,7 @@ class MultiDataPlot(AbstractPlot):
         config : Optional[Dict[str, Any]], default None
             Additional configuration parameters
         config_map : Optional[Dict[str, Dict[str, Any]]], default None
-            Target-specific configuration updates            
+            Target-specific configuration updates
 
         Raises
         ------
@@ -65,7 +65,7 @@ class MultiDataPlot(AbstractPlot):
             If data_map is not a DataFrame or valid dictionary
         """
         self.load_data(data_map)
-        
+
         super().__init__(
             color_map=color_map,
             color_cycle=color_cycle,

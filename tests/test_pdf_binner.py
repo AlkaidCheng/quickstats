@@ -3,7 +3,7 @@ import pytest
 import numpy as np
 import ROOT
 
-import quickstats.interface.root 
+import quickstats.interface.root
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -265,7 +265,7 @@ class TestPdfBinner2D:
         obs = ROOT.RooArgSet(x, y)
         vals = ROOT.RooFitUtils.PdfBinner.compute(pdf, obs, "fine")
         assert len(vals) == 40 * 30
-    
+
     def test_normalization_default_binning(self, gaussian_2d):
         """2D bin sum equals nEvents for all methods."""
         pdf, x, y = gaussian_2d["pdf"], gaussian_2d["x"], gaussian_2d["y"]
@@ -631,4 +631,4 @@ class TestPdfBinnerScaleByExpected:
             ROOT.RooFitUtils.PdfBinner.Method.Simpson,
             True, k))
 
-        np.testing.assert_allclose(vals_scaled, vals_base * k, rtol=1e-6)            
+        np.testing.assert_allclose(vals_scaled, vals_base * k, rtol=1e-6)

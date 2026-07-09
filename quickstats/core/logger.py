@@ -28,7 +28,7 @@ T = TypeVar('T')
 
 class TextColors:
     """ANSI color codes for terminal output."""
-    
+
     CODES: ClassVar[Dict[str, str]] = {
         # Standard colors
         'black': '\033[30m',
@@ -60,18 +60,18 @@ class TextColors:
         """Apply color formatting to text."""
         if not color:
             return text
-        
+
         color_code = cls.CODES.get(color)
         if not color_code:
             return text
-            
+
         return f"{color_code}{text}{cls.CODES['reset']}"
 
     @classmethod
     def format_comparison(
         cls,
         text_left: str,
-        text_right: str, 
+        text_right: str,
         equal_color: Optional[str] = None,
         delete_color: str = "red",
         insert_color: str = "green"
@@ -80,7 +80,7 @@ class TextColors:
         matcher = difflib.SequenceMatcher(a=text_left, b=text_right)
         left_result = []
         right_result = []
-        
+
         for tag, i1, i2, j1, j2 in matcher.get_opcodes():
             if tag == "equal":
                 text = cls.colorize(text_left[i1:i2], equal_color)
@@ -93,14 +93,14 @@ class TextColors:
             elif tag == "replace":
                 left_result.append(cls.colorize(text_left[i1:i2], delete_color))
                 right_result.append(cls.colorize(text_right[j1:j2], insert_color))
-                
+
         return "".join(left_result), "".join(right_result)
 
 @total_ordering
 class Verbosity(DescriptiveEnum):
     """
     Verbosity levels for output control.
-    
+
     Attributes
     ----------
     SILENT : Verbosity
@@ -120,7 +120,7 @@ class Verbosity(DescriptiveEnum):
     IGNORE : Verbosity
         Process all messages (level 0)
     """
-    
+
     SILENT = (100, 'SILENT')
     CRITICAL = (50, 'CRITICAL')
     ERROR = (40, 'ERROR')
@@ -129,7 +129,7 @@ class Verbosity(DescriptiveEnum):
     INFO = (20, 'INFO')
     DEBUG = (10, 'DEBUG')
     IGNORE = (0, 'IGNORE')
-    
+
     def __lt__(self, other: Union[Verbosity, int, str]) -> bool:
         if isinstance(other, type(self)):
             return self.value < other.value
@@ -148,7 +148,7 @@ VerbosityLevel = Union[int, str, Verbosity]
 class Logger:
     """
     Configurable logger with formatting support.
-    
+
     Attributes
     ----------
     FORMATS : ClassVar[Dict[str, str]]
@@ -160,14 +160,14 @@ class Logger:
     DEFAULT_MSECFORMAT : ClassVar[str]
         Default millisecond format
     """
-    
+
     FORMATS: ClassVar[Dict[str, str]] = {
         'basic': '[%(levelname)s] %(message)s',
         'context': '[%(levelname)s] (%(context)s) %(message)s',
         'detailed': '%(asctime)s | PID:%(process)d, TID:%(threadName)s | %(levelname)s | %(message)s',
         'detailed_context': '%(asctime)s | PID:%(process)d, TID:%(threadName)s | %(levelname)s | [%(context)s] | %(message)s',
     }
-    
+
     DEFAULT_FORMAT: ClassVar[str] = FORMATS['basic']
     DEFAULT_DATEFORMAT: ClassVar[str] = '%Y-%m-%d %H:%M:%S'
     DEFAULT_MSECFORMAT: ClassVar[str] = '%s.%03d'
@@ -213,7 +213,7 @@ class Logger:
         if self._context_local is None:
             self._context_local = threading.local()
         return self._context_local
-    
+
     def _ensure_lock(self):
         if self._lock is None:
             self._lock = threading.Lock()
@@ -223,12 +223,12 @@ class Logger:
     def context(self) -> Optional[Union[str, Callable[[], str]]]:
         context_local = self._ensure_context_local()
         return getattr(context_local, 'value', self._default_context)
-    
+
     @context.setter
     def context(self, value: Optional[Union[str, Callable[[], str]]]) -> None:
         context_local = self._ensure_context_local()
         context_local.value = value
-    
+
     def _get_context(self) -> Optional[str]:
         context = self.context
         if context is None:
@@ -241,12 +241,12 @@ class Logger:
     def context(self) -> Optional[Union[str, Callable[[], str]]]:
         """Get current thread's context."""
         return getattr(self._context_local, 'value', self._default_context)
-    
+
     @context.setter
     def context(self, value: Optional[Union[str, Callable[[], str]]]) -> None:
         """Set current thread's context."""
         self._context_local.value = value
-    
+
     def _get_context(self) -> Optional[str]:
         context = self.context
         if context is None:
@@ -273,10 +273,10 @@ class Logger:
         state['_context_local'] = None
         state['_lock'] = None
         return state
-        
+
     def __setstate__(self, state):
         self.__dict__.update(state)
-    
+
     def __call__(
         self,
         text: str,
@@ -291,10 +291,10 @@ class Logger:
 
         if not bare:
             text = self._format_message(text, level)
-        
+
         if color:
             text = TextColors.colorize(text, color)
-            
+
         lock = self._ensure_lock()
         with lock:
             self.stream.write(f"{text}\n")
@@ -306,21 +306,21 @@ class Logger:
             'message': text,
             'levelname': level.description,
         }
-        
+
         if self._needs_context:
             context = self._get_context()
             args['context'] = context if context is not None else ''
-        
+
         if self._needs_time:
             args['asctime'] = self.format_time()
-        
+
         if self._needs_process:
             args['process'] = os.getpid() if hasattr(os, 'getpid') else None
-            
+
         if self._needs_thread and threading:
             args['thread'] = threading.get_ident()
             args['threadName'] = threading.current_thread().name
-                
+
         return self._formatter._fmt % args
 
     def format_time(self) -> str:
@@ -328,11 +328,11 @@ class Logger:
         current_time = time.time()
         time_struct = self._formatter.converter(current_time)
         base_time = time.strftime(self._datefmt, time_struct)
-        
+
         if self._msecfmt:
             msecs = int((current_time - int(current_time)) * 1000)
             return self._msecfmt % (base_time, msecs)
-        
+
         return base_time
 
     def set_format(self, fmt: Optional[str] = None) -> None:
@@ -344,14 +344,14 @@ class Logger:
         fmt : str, optional
             Format template or name ('basic', 'context', 'detailed', 'detailed_context').
             If None, uses DEFAULT_FORMAT.
-            
+
         Examples
         --------
         >>> logger = Logger(context="Sample[signal]")
         >>> logger.set_format('context')  # Uses: [%(levelname)s] (%(context)s) %(message)s
         >>> logger.info("Processing")
         [INFO] (Sample[signal]) Processing
-        
+
         >>> logger.set_format('[%(levelname)s] [%(context)s] %(message)s')
         >>> logger.info("Processing")
         [INFO] [Sample[signal]] Processing
@@ -360,7 +360,7 @@ class Logger:
         if fmt in self.FORMATS:
             fmt = self.FORMATS[fmt]
         self._formatter = logging.Formatter(fmt)
-        
+
         self._needs_time = '%(asctime)' in fmt
         self._needs_process = '%(process)' in fmt
         self._needs_thread = any(key in fmt for key in ('%(thread)', '%(threadName)'))
@@ -388,7 +388,7 @@ class Logger:
         >>> printer.set_timefmt(datefmt='%H:%M:%S')  # Time only
         >>> printer.info('Test')
         12:34:56.123 | PID:1234, TID:MainThread | INFO | Test
-        
+
         >>> printer.set_timefmt(msecfmt='')  # Disable milliseconds
         >>> printer.info('Test')
         12:34:56 | PID:1234, TID:MainThread | INFO | Test
@@ -432,12 +432,12 @@ class Logger:
     def copy(self, context: Optional[str] = None) -> Logger:
         """
         Create a copy of this logger.
-        
+
         Parameters
         ----------
         context : str, optional
             Context for the new logger. If None, uses same context as original.
-        
+
         Returns
         -------
         Logger
@@ -459,12 +459,12 @@ _LOGGER_: Logger = Logger(Verbosity.INFO)
 class ContextLoggerWrapper:
     """
     Wrapper that injects instance-specific context into logger calls.
-    
+
     Allows multiple objects to share a logger while each shows its own context.
     Thread-safe due to Logger's thread-local context storage - each thread
     maintains its own context independently.
     """
-    
+
     def __init__(self, logger, source):
         """
         Parameters
@@ -476,34 +476,34 @@ class ContextLoggerWrapper:
         """
         self._logger = logger
         self._source = source
-    
+
     def __call__(self, *args, **kwargs):
         """Log with instance context injected (thread-safe)."""
         original_context = self._logger.context
-        
+
         context = self._source.log_context
         if context is not None:
             self._logger.context = context
-        
+
         try:
             return self._logger(*args, **kwargs)
         finally:
             self._logger.context = original_context
-    
+
     def __getattr__(self, name):
         """Forward all other attributes to underlying logger."""
         # Prevent recursion during unpickling
         if name in ('_logger', '_source'):
             raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
         return getattr(self._logger, name)
-    
+
     def __getstate__(self):
         """Prepare for pickling (multiprocessing support)."""
         return {
             '_logger': self._logger,
             '_source': self._source,
         }
-    
+
     def __setstate__(self, state):
         """Restore from pickling (multiprocessing support)."""
         # Use object.__setattr__ to avoid triggering __getattr__
@@ -514,7 +514,7 @@ class ContextLoggerWrapper:
 def switch_verbosity(target: Logger, verbosity: VerbosityLevel) -> Generator[None, None, None]:
     """
     Temporarily change verbosity level.
-    
+
     Parameters
     ----------
     target : Logger
@@ -534,18 +534,18 @@ def switch_verbosity(target: Logger, verbosity: VerbosityLevel) -> Generator[Non
 def set_verbosity(verbosity: Union[str, VerbosityLevel] = 'INFO') -> None:
     """
     Set global logger verbosity.
-    
+
     Parameters
     ----------
     verbosity : VerbosityLevel
         New verbosity level
     """
     _LOGGER_.verbosity = verbosity
-    
+
 def set_default_log_format(fmt: str = 'basic') -> None:
     """
     Set format for global logger and default for new loggers.
-    
+
     Parameters
     ----------
     fmt : str

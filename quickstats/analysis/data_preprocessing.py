@@ -19,7 +19,7 @@ def fix_negative_weights(df, mode:Union[int, NegativeWeightMode, str]=0,
         df.loc[mask, weight_col] = 0
     elif mode == NegativeWeightMode.SETABS:
         df.loc[mask, weight_col] = abs(df[weight_col][mask])
-        
+
 def shuffle_arrays(*arrays, random_state:Optional[int]=None):
     if random_state < 0:
         return arrays

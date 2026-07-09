@@ -1,41 +1,41 @@
 BUILTIN_METHODS = \
 {
-    "Namespace_ROOT_VecOps": "using namespace ROOT::VecOps;", 
+    "Namespace_ROOT_VecOps": "using namespace ROOT::VecOps;",
     "Namespace_ROOT_Math": "using namespace ROOT::Math;",
-    "RVecExtension": 
+    "RVecExtension":
     """
-    
+
     template<typename T>
     auto SizeOf(const T &vec){
         return vec.size();
     }
-    
+
     template<typename T>
     int InStrictRange(const T &value, const T &vmin, const T &vmax){
         return (value > vmin) && (value < vmax);
     }
-    
+
     template<typename T>
     int InLooseRange(const T &value,const T &vmin,const T &vmax){
         return (value >= vmin) && (value <= vmax);
     }
-    
-    
+
+
     LorentzVector<PtEtaPhiM4D<double>> PtEtaPhiM4DVector(const float &pt, const float &eta, const float &phi, const float &M,
                                                          const float &pt_threshold=0.){
         if (pt > pt_threshold)
             return LorentzVector<PtEtaPhiM4D<double>>{pt, eta, phi, M};
         return LorentzVector<PtEtaPhiM4D<double>>{};
     }
-    
+
     LorentzVector<PtEtaPhiE4D<double>> PtEtaPhiE4DVector(const float &pt, const float &eta, const float &phi, const float &E,
                                                          const float &pt_threshold=0.){
         if (pt > pt_threshold)
             return LorentzVector<PtEtaPhiE4D<double>>{pt, eta, phi, E};
         return LorentzVector<PtEtaPhiE4D<double>>{};
     }
-    
-    RVec<LorentzVector<PtEtaPhiM4D<double>>> PtEtaPhiM4DVectorArray(const RVec<float> &pt, const RVec<float> &eta, 
+
+    RVec<LorentzVector<PtEtaPhiM4D<double>>> PtEtaPhiM4DVectorArray(const RVec<float> &pt, const RVec<float> &eta,
                                                                     const RVec<float> &phi, const RVec<float> &M){
         RVec<LorentzVector<PtEtaPhiM4D<double>>> result;
         for (size_t i=0; i < pt.size(); i++){
@@ -44,8 +44,8 @@ BUILTIN_METHODS = \
         }
         return result;
     }
-    
-    RVec<LorentzVector<PtEtaPhiM4D<double>>> PtEtaPhiM4DVectorArray(const RVec<float> &pt, const RVec<float> &eta, 
+
+    RVec<LorentzVector<PtEtaPhiM4D<double>>> PtEtaPhiM4DVectorArray(const RVec<float> &pt, const RVec<float> &eta,
                                                                     const RVec<float> &phi, const float &M){
         RVec<LorentzVector<PtEtaPhiM4D<double>>> result;
         for (size_t i=0; i < pt.size(); i++){
@@ -54,8 +54,8 @@ BUILTIN_METHODS = \
         }
         return result;
     }
-    
-    RVec<LorentzVector<PtEtaPhiE4D<double>>> PtEtaPhiE4DVectorArray(const RVec<float> &pt, const RVec<float> &eta, 
+
+    RVec<LorentzVector<PtEtaPhiE4D<double>>> PtEtaPhiE4DVectorArray(const RVec<float> &pt, const RVec<float> &eta,
                                                                     const RVec<float> &phi, const RVec<float> &E){
         RVec<LorentzVector<PtEtaPhiE4D<double>>> result;
         for (size_t i=0; i<pt.size(); i++){
@@ -65,7 +65,7 @@ BUILTIN_METHODS = \
         return result;
     }
 
-    RVec<LorentzVector<PtEtaPhiE4D<double>>> PtEtaPhiE4DVectorArray(const RVec<float> &pt, const float &eta, 
+    RVec<LorentzVector<PtEtaPhiE4D<double>>> PtEtaPhiE4DVectorArray(const RVec<float> &pt, const float &eta,
                                                                     const RVec<float> &phi, const RVec<float> &E){
         RVec<LorentzVector<PtEtaPhiE4D<double>>> result;
         for (size_t i=0; i<pt.size(); i++){
@@ -74,7 +74,7 @@ BUILTIN_METHODS = \
         }
         return result;
     }
-    
+
     template<typename T>
     T VectorSum(const RVec<T> &vec, int n=0){
         T result;
@@ -84,13 +84,13 @@ BUILTIN_METHODS = \
             result += vec[i];
         return result;
     }
-    
+
     // deprecated
     LorentzVector<PtEtaPhiM4D<double>> getLV_PtEtaPhiM(const float &pt, const float &eta, const float &phi, const float &M){
         LorentzVector<PtEtaPhiM4D<double>> result{pt, eta, phi, M};
         return result;
     }
-    
+
     // deprecated
     LorentzVector<PtEtaPhiM4D<double>> getLV_PtEtaPhiM(const float &pt, const float &eta, const float &phi, const float &M,
                                                        const float &pt_threshold){
@@ -98,13 +98,13 @@ BUILTIN_METHODS = \
             return LorentzVector<PtEtaPhiM4D<double>>{pt, eta, phi, M};
         return LorentzVector<PtEtaPhiM4D<double>>{};
     }
-    
+
     // deprecated
     LorentzVector<PtEtaPhiE4D<double>> getLV_PtEtaPhiE(const float &pt, const float &eta, const float &phi, const float &E){
         LorentzVector<PtEtaPhiE4D<double>> result{pt, eta, phi, E};
         return result;
     }
-    
+
     // deprecated
     LorentzVector<PtEtaPhiE4D<double>> getLV_PtEtaPhiE(const float &pt, const float &eta, const float &phi, const float &E,
                                                        const float &pt_threshold){
@@ -112,9 +112,9 @@ BUILTIN_METHODS = \
             return LorentzVector<PtEtaPhiE4D<double>>{pt, eta, phi, E};
         return LorentzVector<PtEtaPhiE4D<double>>{};
     }
-    
+
     // deprecated
-    RVec<LorentzVector<PtEtaPhiM4D<double>>> getLVArray_PtEtaPhiM(const RVec<float> &pt, const RVec<float> &eta, 
+    RVec<LorentzVector<PtEtaPhiM4D<double>>> getLVArray_PtEtaPhiM(const RVec<float> &pt, const RVec<float> &eta,
                                                                  const RVec<float> &phi, const RVec<float> &M){
         RVec<LorentzVector<PtEtaPhiM4D<double>>> result;
         for (size_t i=0; i<pt.size(); i++){
@@ -123,9 +123,9 @@ BUILTIN_METHODS = \
         }
         return result;
     }
-    
+
     // deprecated
-    RVec<LorentzVector<PtEtaPhiM4D<double>>> getLVArray_PtEtaPhiM(const RVec<float> &pt, const RVec<float> &eta, 
+    RVec<LorentzVector<PtEtaPhiM4D<double>>> getLVArray_PtEtaPhiM(const RVec<float> &pt, const RVec<float> &eta,
                                                                  const RVec<float> &phi, const float &M){
         RVec<LorentzVector<PtEtaPhiM4D<double>>> result;
         for (size_t i=0; i<pt.size(); i++){
@@ -134,9 +134,9 @@ BUILTIN_METHODS = \
         }
         return result;
     }
-    
+
     // deprecated
-    RVec<LorentzVector<PtEtaPhiE4D<double>>> getLVArray_PtEtaPhiE(const RVec<float> &pt, const RVec<float> &eta, 
+    RVec<LorentzVector<PtEtaPhiE4D<double>>> getLVArray_PtEtaPhiE(const RVec<float> &pt, const RVec<float> &eta,
                                                                  const RVec<float> &phi, const RVec<float> &E){
         RVec<LorentzVector<PtEtaPhiE4D<double>>> result;
         for (size_t i=0; i<pt.size(); i++){
@@ -145,9 +145,9 @@ BUILTIN_METHODS = \
         }
         return result;
     }
-    
+
     // deprecated
-    RVec<LorentzVector<PtEtaPhiE4D<double>>> getLVArray_PtEtaPhiE(const RVec<float> &pt, const float &eta, 
+    RVec<LorentzVector<PtEtaPhiE4D<double>>> getLVArray_PtEtaPhiE(const RVec<float> &pt, const float &eta,
                                                                   const RVec<float> &phi, const RVec<float> &E){
         RVec<LorentzVector<PtEtaPhiE4D<double>>> result;
         for (size_t i=0; i<pt.size(); i++){
@@ -257,33 +257,33 @@ BUILTIN_METHODS = \
             result.push_back(default_val);
         return result;
     }
-    
+
     template <typename T>
     T ProductExt(const RVec<T> &v, const T init = T(1)) // initialize with identity
     {
        return std::accumulate(v.begin(), v.end(), init, std::multiplies<T>());
     }
-    
+
     template<typename T>
     RVec<LorentzVector<T>> SortLVByPT(const RVec<LorentzVector<T>> &lv_vec, const bool descending=true){
         if (descending)
             return Sort(lv_vec, [](LorentzVector<T> x, LorentzVector<T> y){return x.Pt() > y.Pt();});
         return Sort(lv_vec, [](LorentzVector<T> x, LorentzVector<T> y){return x.Pt() < y.Pt();});
     }
-    
+
     template<typename T>
     RVec< typename RVec< T >::size_type > ArgSortLVByPT(const RVec<LorentzVector<T>> &lv_vec, const bool &descending=true){
         if (descending)
             return Argsort(lv_vec, [](LorentzVector<T> x, LorentzVector<T> y){return x.Pt() > y.Pt();});
         return Argsort(lv_vec, [](LorentzVector<T> x, LorentzVector<T> y){return x.Pt() < y.Pt();});
     }
-    
+
     template<typename T>
     RVec< typename RVec< T >::size_type > GetP4RankedByPT(const RVec<LorentzVector<T>> &p4_vec, const size_t &rank, const bool descending=true){
         auto sort_indices = ArgSortLVByPT(p4_vec, descending);
-        
+
     }
-    
+
     template<typename T>
     LorentzVector<T> GetP4RankedByPT(const RVec<LorentzVector<T>> &p4_vec, const RVec< typename RVec< T >::size_type > &sort_indices, const size_t &rank){
         if (p4_vec.size() != sort_indices.size())
@@ -298,17 +298,17 @@ BUILTIN_METHODS = \
          RVec< typename RVec< T >::size_type > sort_indices = ArgSortLVByPT(p4_vec, descending);
         return GetP4RankedByPT(p4_vec, sort_indices, rank);
     }
-    
+
     template<typename T1, typename T2>
     T1 PairFirst(const std::pair<T1, T2> &p){
         return p.first;
     }
-    
+
     template<typename T1, typename T2>
     T2 PairSecond(const std::pair<T1, T2> &p){
         return p.second;
     }
-    
+
     """,
     "CosineThetaStar":
     """
@@ -328,6 +328,6 @@ BUILTIN_METHODS = \
             result *= (p12.Pz()/abs(p12.Pz()));
         return result;
     }
-    
+
     """
 }

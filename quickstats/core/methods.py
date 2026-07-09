@@ -20,7 +20,7 @@ __all__ = ["compile_macros", "get_all_macros",
 def compile_macros(macros:Optional[Union[str, List[str]]]=None) -> None:
     """
     Compile ROOT macros
-    
+
     Arguments:
         macros: (Optional) str or list of str
             If str, it is a string containing comma delimited list of macro names to be compiled.
@@ -42,17 +42,17 @@ def compile_macros(macros:Optional[Union[str, List[str]]]=None) -> None:
             )
             continue
         compile_macro(macro)
-        
+
 def get_all_macros(required_only:bool=False) -> List[str]:
     """
     Get the list of macros names
-    
+
     Note: Only macros ending in .cxx will be considered
     """
-    
-    if required_only: 
+
+    if required_only:
         return get_core_macros() + get_workspace_extensions()
-    
+
     macro_dir = quickstats.macro_path
     macro_subdirs = [path for path in glob.glob(os.path.join(macro_dir, "*")) if os.path.isdir(path)]
     macro_names = []
@@ -68,7 +68,7 @@ def set_verbosity(verbosity:Union[str, int]="INFO"):
 
 def get_core_macros() -> List[str]:
     return ['AsymptoticCLsTool', 'QuickStatsCore']
-    
+
 def get_workspace_extensions():
     extension_config = get_workspace_extension_config()
     extensions = extension_config['required']
@@ -118,7 +118,7 @@ def add_macro(path:str, name:Optional[str]=None, copy_files:bool=True,
             with open(extension_config_file, "w") as file:
                 json.dump(extension_config, file, indent=2)
         quickstats.stdout.info(f'INFO: The macro "{name}" has been added to the workspace extension list.')
-        
+
 def remove_macro(name:str, remove_files:bool=True, force:bool=False):
     resource_path = quickstats.resource_path
     extension_config_file = os.path.join(resource_path, "workspace_extensions.json")
@@ -144,14 +144,14 @@ def load_corelib():
         from quickstats.utils.root_utils import load_library
         load_library("QuickStatsCore")
         quickstats.corelib_loaded = True
-        
+
 def load_extensions():
     extensions = get_workspace_extensions()
     extensions.extend(["QuickStatsCore", "AsymptoticCLsTool"])
     from quickstats.utils.root_utils import load_library
     for extension in extensions:
         load_library(extension)
-        
+
 def load_processor_methods():
     from quickstats.components.processors.builtin_methods import BUILTIN_METHODS
     from quickstats.utils.root_utils import declare_expression

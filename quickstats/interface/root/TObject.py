@@ -10,7 +10,7 @@ class TObject(AbstractObject):
         super().__init__(verbosity=verbosity)
         self.obj = None
         self.initialize(**kwargs)
-        
+
     def initialize(self, **kwargs):
         pass
 

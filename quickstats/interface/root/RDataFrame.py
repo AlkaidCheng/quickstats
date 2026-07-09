@@ -42,7 +42,7 @@ class RDataFrame(TObject):
     @property
     def rdf(self):
         return self.obj
-    
+
     def __init__(self, *args, verbosity:Optional[Union[int, str]]="INFO", **kwargs):
         super().__init__(verbosity=verbosity, **kwargs)
         ROOT = cached_import("ROOT")
@@ -52,7 +52,7 @@ class RDataFrame(TObject):
             self.obj = args[0]
         else:
             self.obj = ROOT.RDataFrame(*args)
-       
+
     @semistaticmethod
     def create_spec(self, source:Union[Dict, List[str], str],
                     global_range:Optional[List]=None,
@@ -71,7 +71,7 @@ class RDataFrame(TObject):
                 filename, treename = info['filename'], info['treename']
                 if treename is None:
                     treename = default_treename
-                spec['samples'][default_sample]['trees'].append(treename) 
+                spec['samples'][default_sample]['trees'].append(treename)
                 spec['samples'][default_sample]['files'].append(filename)
         if sample_metadata is None:
             sample_metadata = {}
@@ -100,7 +100,7 @@ class RDataFrame(TObject):
             files.extend(sample_spec['files'])
             trees.extend(sample_spec['trees'])
         return files, trees
-    
+
     @semistaticmethod
     def _requires_unsafe_tchain(self, files):
         from quickstats.utils.root_utils import get_cachedir
@@ -136,7 +136,7 @@ class RDataFrame(TObject):
         else:
             backend = RDataFrameBackend.parse(backend)
         return backend
-    
+
     @semistaticmethod
     def _get_kernel(self, backend:Optional[str]=None):
         ROOT = cached_import("ROOT")
@@ -147,7 +147,7 @@ class RDataFrame(TObject):
             return ROOT.RDF.Experimental.Distributed.Spark.RDataFrame
         elif backend == RDataFrameBackend.DASK:
             return ROOT.RDF.Experimental.Distributed.Dask.RDataFrame
-        
+
     @semistaticmethod
     def get_dataset_spec(self, spec:Dict):
         ROOT = cached_import("ROOT")
@@ -192,7 +192,7 @@ class RDataFrame(TObject):
         """
         Create RDataFrame instance from a list of input files.
 
-        It considers the generic case of files with different treenames. 
+        It considers the generic case of files with different treenames.
         """
         if not filenames_chain:
             raise ValueError('No files specified')
@@ -202,7 +202,7 @@ class RDataFrame(TObject):
         for filenames in filenames_chain:
             spec = self.create_spec(filenames, default_treename=treename)
             specs.append(spec)
-        
+
         files, trees = self._get_spec_files_and_trees(spec)
 
         if (not has_friends) and (backend == RDataFrameBackend.DEFAULT) and \
@@ -258,16 +258,16 @@ class RDataFrame(TObject):
         from quickstats.utils.data_conversion import (root_datatypes, get_rdf_column_type,
                                                       ConversionMode, reduce_vector_types)
         all_columns = list([str(col) for col in rdf.GetColumnNames()])
-        
+
         if columns is None:
             columns = list(all_columns)
         if exclude is None:
             exclude = []
-        
+
         selected_columns = filter_by_wildcards(all_columns, columns)
         selected_columns = filter_by_wildcards(selected_columns, exclude, exclusion=True)
         selected_columns = remove_duplicates(selected_columns)
-    
+
         mode = ConversionMode.parse(mode)
         if mode in [ConversionMode.REMOVE_NON_STANDARD_TYPE,
                     ConversionMode.REMOVE_NON_ARRAY_TYPE]:
@@ -289,7 +289,7 @@ class RDataFrame(TObject):
                         exclude:Optional[List[str]]=None,
                         mode:str="ALL"):
         return self._resolve_columns(self.rdf, columns=columns, exclude=exclude, mode=mode)
-    
+
     @staticmethod
     def as_numpy_batches(
         rdf: "ROOT.RDF.RNode",
@@ -299,14 +299,14 @@ class RDataFrame(TObject):
         drop_remainder: bool = False,
     ) -> Iterator[dict[str, "np.ndarray"]]:
         """Stream an RDataFrame to NumPy one batch at a time.
-    
+
         With ``batch_size=None`` (the default), yields a single batch
         containing every row -- equivalent to a plain ``rdf.AsNumpy()``.
         With an ``int``, yields batches of that many rows. With a ``str``
         like ``"100 MB"``, the row count per batch is derived from a
         single-row sample so each batch stays under the requested byte
         budget. If the source has no rows, an empty dict is yielded once.
-    
+
         Parameters
         ----------
         rdf : ROOT.RDF.RNode
@@ -323,14 +323,14 @@ class RDataFrame(TObject):
             If True, the final batch is dropped when ``total_rows %
             rows_per_batch != 0``. Has no effect when ``batch_size is
             None``. Defaults to False.
-    
+
         Yields
         ------
         dict[str, np.ndarray]
             One batch per iteration, in the ``{column: array}`` form
             ``RDataFrame.AsNumpy()`` returns. ``{}`` is yielded once when
             the source has zero rows.
-    
+
         Raises
         ------
         ValueError
@@ -338,7 +338,7 @@ class RDataFrame(TObject):
             the column list resolves to empty.
         TypeError
             If ``batch_size`` is not int, str, or None.
-    
+
         Notes
         -----
         The byte budget from a ``str`` ``batch_size`` is best-effort: the
@@ -346,7 +346,7 @@ class RDataFrame(TObject):
         over object-dtype columns. Variable-length branches (RVec/vector)
         can still exceed the estimate when later rows are larger than the
         first -- size conservatively.
-    
+
         Each batch triggers a fresh RDataFrame event loop. ``Range()`` is
         incompatible with ``ROOT.EnableImplicitMT()``; disable IMT before
         iterating with a non-None ``batch_size``.
@@ -355,7 +355,7 @@ class RDataFrame(TObject):
             columns = [str(name) for name in rdf.GetColumnNames()]
         if not columns:
             raise ValueError("No columns to read")
-    
+
         max_bytes: int | None = None
         if batch_size is None:
             pass
@@ -368,18 +368,18 @@ class RDataFrame(TObject):
             raise TypeError(
                 f"batch_size must be int, str, or None; got {type(batch_size).__name__}"
             )
-    
+
         if batch_size is None:
             full = rdf.AsNumpy(columns=columns)
             first = next(iter(full.values()), None)
             yield full if first is not None and len(first) > 0 else {}
             return
-    
+
         total_rows = rdf.Count().GetValue()
         if total_rows == 0:
             yield {}
             return
-    
+
         if max_bytes is not None:
             sample = rdf.Range(0, 1).AsNumpy(columns=columns)
             bytes_per_row = _row_nbytes(sample)
@@ -388,7 +388,7 @@ class RDataFrame(TObject):
             rows_per_batch = max(1, max_bytes // bytes_per_row)
         else:
             rows_per_batch = batch_size
-    
+
         for start in range(0, total_rows, rows_per_batch):
             end = min(start + rows_per_batch, total_rows)
             if drop_remainder and end - start < rows_per_batch:

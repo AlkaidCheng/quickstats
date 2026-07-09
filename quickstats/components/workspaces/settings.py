@@ -61,7 +61,7 @@ class ExternalModelActionType(CaseInsensitiveStrEnum):
     Fix = 'fix'
     Rename = 'rename'
     ExtSyst = 'extsyst'
-    
+
 # naming
 RESPONSE_PREFIX = "expected__"
 CONSTRTERM_PREFIX = "constr__"

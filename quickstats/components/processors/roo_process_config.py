@@ -22,7 +22,7 @@ def _format_multiline_string(s:str):
     return (s.split('\n')[0] + '...') if '\n' in s else s
 
 class ActionNode(TVirtualNode):
-    
+
     def __init__(self, name:Optional[str]=None, level:Optional[int]=0,
                  parent:Optional["DomainNode"]=None,
                  **data):
@@ -46,7 +46,7 @@ class ActionNode(TVirtualNode):
         attributes['children'] = '[...]' if self.children else '[]'
         attribute_str = ", ".join([f"{k}={v}" for k, v in attributes.items()])
         return (f"{class_name}({attribute_str})")
-        
+
     def get_context(self):
         source = self.try_get_data("source", None)
         line_number = self.try_get_data("start_line_number", None)
@@ -55,7 +55,7 @@ class ActionNode(TVirtualNode):
         else:
             context = ""
         return context
-        
+
     def construct_action(self, rdf_backend:Optional[str]=None):
         action_cls = _get_action(self.name, rdf_backend=rdf_backend)
         if action_cls is None:
@@ -67,11 +67,11 @@ class ActionNode(TVirtualNode):
         block_text = self.get_data("block_text")
         action = action_cls.parse(main_text=main_text, block_text=block_text)
         self.action = action
-        
+
 class ActionTree(TVirtualTree):
-    
+
     NodeClass = ActionNode
-    
+
     def construct_actions(self, rdf_backend:Optional[str]=None):
         self.reset()
         node = self.get_next()
@@ -96,7 +96,7 @@ class ActionTree(TVirtualTree):
         while node is not None:
             action = node.action
             if action is None:
-                raise RuntimeError(f'Action not set for the node: {node}')            
+                raise RuntimeError(f'Action not set for the node: {node}')
             if isinstance(action, RooProcGlobalVariables):
                 params = action.get_formatted_parameters(global_vars)
                 global_vars.update(params)
@@ -108,7 +108,7 @@ class ActionTree(TVirtualTree):
             columns = [col for col in columns \
                        if not RooProcBaseAction.has_global_var(col)]
         return columns
-        
+
     def get_referenced_columns(self, global_vars:Optional[Dict]=None,
                                exclude_defined:bool=True,
                                exclude_global:bool=True):
@@ -128,10 +128,10 @@ class ActionTree(TVirtualTree):
         col_func = lambda node, glob_vars_: node.action.get_defined_columns(glob_vars_)
         return self._get_columns(col_func, global_vars,
                                  exclude_global=exclude_global)
-       
+
 
 class RooConfigLine(object):
-    
+
     def __init__(self, text:str, line_number:int):
         self.text = text
         self.line_number = line_number
@@ -140,13 +140,13 @@ class RooConfigLine(object):
             self.end_tag = None
         else:
             self.end_tag = self.get_end_tag()
-    
+
     def get_start_tag(self):
         result = re.search(r"^\s*<(?!/)([^>]+)>\s*$", self.text)
         if result:
             return result.group(1)
         return result
-    
+
     def get_end_tag(self):
         result = re.search(r"^\s*</([^>]+)>\s*$", self.text)
         if result:
@@ -154,9 +154,9 @@ class RooConfigLine(object):
                 raise ValueError(f'Line {self.line_number}: invalid end tag syntax "{self.text}"')
             return result.group(1)
         return result
-    
+
 class RooProcessConfig(object):
-    
+
     def __init__(self, content:Optional[str]=None, file:Optional[str]=None):
         self.initialize(content=content, file=file)
 
@@ -264,7 +264,7 @@ class RooProcessConfig(object):
                     subtree = RooProcessConfig.open(path).get_action_tree()
                     action_tree.merge(subtree)
         return self._get_action_tree(clines_iter, action_tree, source=source)
-       
+
     def get_action_tree(self):
         iterlines = self.get_iterlines()
         action_tree = self._get_action_tree(iterlines, source=self.source)

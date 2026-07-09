@@ -17,7 +17,7 @@ class RooInspector(AbstractObject):
         self.initialize(source=source,
                         treename=treename,
                         filter_expr=filter_expr)
-    
+
     def initialize(self, source: Union[str, List[str]],
                    treename: Optional[str]=None,
                    filter_expr:Optional[str]=None):
@@ -26,11 +26,11 @@ class RooInspector(AbstractObject):
         self.rdf = ROOT.RDataFrame(self.chain.get())
         if filter_expr is not None:
             self.rdf = self.rdf.Filter(filter_expr)
-        
+
     def get_column_names(self)->List[str]:
         column_names = sorted([str(i) for i in self.rdf.GetColumnNames()])
         return column_names
-    
+
     def get_column_types(self, column_names:List[str])->Dict[str,str]:
         all_column_names = self.get_column_names()
         invalid_column_names = set(column_names) - set(all_column_names)
@@ -43,10 +43,10 @@ class RooInspector(AbstractObject):
             except Eception:
                 column_types[column_name] = "undefined"
         return column_types
-    
+
     def get_entries(self):
         return self.rdf.Count().GetValue()
-    
+
     def print_summary(self, suppress_print:bool=False,
                       include_patterns:Optional[List]=None, exclude_patterns:Optional[List]=None,
                       save_as:Optional[str]=None):
@@ -68,7 +68,6 @@ class RooInspector(AbstractObject):
         if save_as is not None:
             with open(save_as, "w") as f:
                 f.write(summary_str)
-        
-        
 
-    
+
+

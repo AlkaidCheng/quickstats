@@ -9,16 +9,16 @@ from quickstats.utils.roostats_utils import set_prior_pdf
 from quickstats.interface.root import RooArgSet, ModelConfig
 
 class AnalysisObject(AbstractObject):
-    
+
     kInitialSnapshotName = "initialSnapshot"
     kCurrentSnapshotName = "currentSnapshot"
     kTempSnapshotName    = "tmpSnapshot"
-    
+
     def __init__(self, filename:Optional[str]=None, poi_name:Optional[Union[str, List[str]]]=None,
                  data_name:str='combData', binned_likelihood:bool=True,
-                 fix_param:str='', profile_param:str='', ws_name:Optional[str]=None, 
+                 fix_param:str='', profile_param:str='', ws_name:Optional[str]=None,
                  mc_name:Optional[str]=None, snapshot_name:Optional[Union[List[str], str]]=None,
-                 minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', precision:float=0.001, 
+                 minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', precision:float=0.001,
                  eps:float=1.0, retry:int=1, retry_policy:int=1, strategy:int=1, print_level:int=-1,
                  num_cpu:int=1, offset:bool=True, optimize:int=2, constrain_nuis:bool=True,
                  batch_mode:bool=False, prior_type:Optional[str]=None, runtimedef_expr:Optional[str]=None,
@@ -71,7 +71,7 @@ class AnalysisObject(AbstractObject):
             self.setup_minimizer(discrete_nuisance=self.model._discrete_nuisance,
                                  **minimizer_options)
             self.set_poi(poi_name)
-            
+
             if preset_param:
                 self.preset_parameters()
             self.setup_parameters(fix_param, profile_param, update_snapshot=True)
@@ -79,8 +79,8 @@ class AnalysisObject(AbstractObject):
                           self.model.model_config,
                           self.poi, prior_type)
             self.sanity_check()
-            
-        
+
+
     def sanity_check(self):
         ROOT = cached_import("ROOT")
         def check_aux_vars_are_fixed():
@@ -98,11 +98,11 @@ class AnalysisObject(AbstractObject):
                                     "make sure to fix them before fitting.", "red")
             passed = len(aux_vars) == 0
             return passed
-        
+
         def check_model_config():
             passed = ModelConfig(verbosity=self.stdout.verbosity).sanity_check(self.model.model_config)
             return passed
-        
+
         for task_name, task in [('Auxiliary variable', check_aux_vars_are_fixed),
                                 ('Model config', check_model_config)]:
             passed = task()
@@ -110,7 +110,7 @@ class AnalysisObject(AbstractObject):
                 self.stdout.info(f"{task_name} sanity check: PASSED")
             else:
                 self.stdout.info(f"{task_name} sanity check: FAILED")
-            
+
     def preset_parameters(self, fix_pois:bool=True, fix_globs:bool=True, float_nuis:bool=False):
         ROOT = cached_import("ROOT")
         if fix_pois:
@@ -122,19 +122,19 @@ class AnalysisObject(AbstractObject):
         if float_nuis:
             ROOT.RooStats.SetAllConstant(self.model.nuisance_parameters, False)
             self.stdout.info("INFO: Preset nuisance parameters as floating parameters.")
-    
+
     @property
     def use_blind_range(self):
         return self._use_blind_range
-    
+
     @property
     def minimizer_options(self):
         return self.minimizer.config
-    
+
     @property
     def nll_commands(self):
         return self.minimizer.nll_commands
-    
+
     @property
     def get_poi(self):
         return self.model.get_poi
@@ -142,11 +142,11 @@ class AnalysisObject(AbstractObject):
     @property
     def poi(self):
         return self.minimizer._poi
-    
+
     @property
     def generate_asimov(self):
         return self.model.generate_asimov
-    
+
     # black magic
     def _inherit_init(self, init_func, **kwargs):
         import inspect
@@ -175,12 +175,12 @@ class AnalysisObject(AbstractObject):
         elif len(poi_names) > 1:
             text = ", ".join([f'"{name}"' for name in poi_names])
             self.stdout.info(f'POIs set to {text}')
-        
+
     def setup_model(self, **kwargs):
         model = ExtendedModel(**kwargs, verbosity=self.stdout.verbosity)
         model.stdout = self.stdout
         self.model = model
-    
+
     def setup_parameters(self, fix_param:str='', profile_param:str='', update_snapshot:bool=True):
         if not self.model:
             raise RuntimeError('uninitialized analysis object')
@@ -226,8 +226,8 @@ class AnalysisObject(AbstractObject):
         source: Optional["ROOT.RooArgSet"] = None
     ) -> List["ROOT.RooRealVar"]:
         """Profile parameters according to the provided setup."""
-        return self.set_parameters(param_setup_expr, source, mode=SetValueMode.FREE)    
-    
+        return self.set_parameters(param_setup_expr, source, mode=SetValueMode.FREE)
+
     def _update_floating_auxiliary_variables(self, fixed_parameters:List, profiled_parameters:List):
         if self.model.floating_auxiliary_variables is None:
             self.model._load_floating_auxiliary_variables()
@@ -238,7 +238,7 @@ class AnalysisObject(AbstractObject):
         profiled_parameters.remove(core_variables)
         self.model._floating_auxiliary_variables.add(profiled_parameters)
         self.model._floating_auxiliary_variables.remove(fixed_parameters)
-        
+
     def _check_poi_setup(self, fixed_parameters:List, profiled_parameters:List):
         ROOT = cached_import("ROOT")
         # pois defined in workspace
@@ -263,7 +263,7 @@ class AnalysisObject(AbstractObject):
                 self.stdout.warning(f"Attemping to fix the parameter \"{param_name}\" which is a "
                                     f"POI used in this study. This parameter will still be floated during "
                                     f"unconditional likelihood fit / limit setting.", "red")
-            
+
     def setup_minimizer(
         self,
         constrain_nuis:bool=True,
@@ -275,9 +275,9 @@ class AnalysisObject(AbstractObject):
                                        runtimedef_expr=runtimedef_expr,
                                        verbosity=self.stdout.verbosity,
                                        discrete_nuisance=discrete_nuisance)
-        
+
         nll_options = {k:v for k,v in kwargs.items() if NLLConfig.has_field(k)}
-        
+
         if constrain_nuis:
             nll_options['constrain'] = self.model.nuisance_parameters
             nll_options['global_observables'] = self.model.global_observables
@@ -285,7 +285,7 @@ class AnalysisObject(AbstractObject):
             if conditional_obs:
                 nll_options['conditional_observables'] = conditional_obs
             #nll_commands.append(ROOT.RooFit.ExternalConstraints(ROOT.RooArgSet()))
-        
+
         minimizer_options = {k:v for k,v in kwargs.items() if MinimizerConfig.has_field(k)}
         minimizer.configure_nll(**nll_options)
         minimizer.configure(**minimizer_options)
@@ -294,7 +294,7 @@ class AnalysisObject(AbstractObject):
         self.model.set_minimizer(self.minimizer)
         self.default_nll_options = nll_options
         self.default_minimizer_options = minimizer_options
-    
+
     def set_data(self, data_name:str='combData'):
         ROOT = cached_import("ROOT")
         if isinstance(data_name, ROOT.RooDataSet):
@@ -308,7 +308,7 @@ class AnalysisObject(AbstractObject):
 
     def set_observable_range(
         self,
-        name: str, 
+        name: str,
         range_min: float,
         range_max: float,
         categories: Optional[List[str]] = None
@@ -325,7 +325,7 @@ class AnalysisObject(AbstractObject):
         self,
         name: Optional[str] = None
     ) -> None:
-        
+
         if not name:
             self.minimizer.unset_fit_range
 
@@ -367,44 +367,44 @@ class AnalysisObject(AbstractObject):
             self.set_observable_range(name, range_min, range_max, categories)
             names.append(name)
         self.set_fit_range(','.join(names))
-        
+
     def set_blind_range(self, blind_range:List[float], categories:Optional[List[str]]=None):
         self.model.create_blind_range(blind_range, categories)
         sideband_range_name = self.model.get_sideband_range_name()
         self.minimizer.configure_nll(range=sideband_range_name, split_range=True, update=True)
         self._use_blind_range = True
-        
+
     def unset_blind_range(self):
         self.minimizer.nll = None
         self.minimizer.nll_commands.pop("RangeWithName", None)
         self.minimizer.nll_commands.pop("SplitRange", None)
         self.stdout.info("Blind range removed from list of  NLL commands. NLL is reset.")
         self._use_blind_range = False
-                
+
     def restore_prefit_snapshot(self):
         self.load_snapshot(self.kCurrentSnapshotName)
-        
+
     def restore_init_snapshot(self):
         self.load_snapshot(self.kInitialSnapshotName)
         self.save_snapshot(self.kCurrentSnapshotName)
-    
+
     def get_variables(self, variable_type:Union[str, WSArgument], sort:bool=True):
         return self.model.get_variables(variable_type, sort=sort)
-    
-    def save_snapshot(self, snapshot_name:Optional[str]=None, 
+
+    def save_snapshot(self, snapshot_name:Optional[str]=None,
                       variables:Optional[Union["ROOT.RooArgSet", str, WSArgument]]=None):
         self.model.save_snapshot(snapshot_name, variables=variables)
-        
+
     def load_snapshot(self, snapshot_name:Optional[str]=None):
         self.model.load_snapshot(snapshot_name)
 
     def has_snapshot(self, snapshot_name: str) -> bool:
         self.model.has_snapshot(snapshot_name)
-        
+
     def save(self, filename:str, recreate:bool=True, rebuild:bool=True, float_all_nuis:bool=False, remove_fixed_nuis:bool=False):
         self.model.save(filename, recreate=recreate, rebuild=rebuild, float_all_nuis=float_all_nuis, remove_fixed_nuis=remove_fixed_nuis)
         self.stdout.info(f'Saved workspace file as "{filename}"')
-                
+
     def decompose_nll(self, fmt:str="pandas"):
         from quickstats.utils.roofit_utils import decompose_nll
         if not self.minimizer.nll:

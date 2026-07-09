@@ -96,7 +96,7 @@ class LegendEntry:
             handle=data["handle"],
             label=data["label"]
         )
-        
+
     def has_valid_label(self) -> bool:
         """Check if entry has a valid label for legend."""
         return bool(self.label and not self.label.startswith('_'))
@@ -168,7 +168,7 @@ class AbstractPlot(AbstractObject):
         "reference_line": {
             "color": "gray",
             "linestyle": "--",
-            "zorder": 0,            
+            "zorder": 0,
         }
     }
     CONFIG: Dict[str, Any] = {
@@ -204,7 +204,7 @@ class AbstractPlot(AbstractObject):
         self._artists: Dict[str, LazyArtist] = {}
         self._artist_axis_indices: Dict[str, int] = {}
         self._figure: Optional[plt.Figure] = None
-        
+
         # Initialize properties with validation
         self._color_index = 0
         self._init_color_map(color_map)
@@ -218,7 +218,7 @@ class AbstractPlot(AbstractObject):
         self.reset()
 
     def _init_color_map(
-        self, 
+        self,
         color_map: Optional[Dict[str, ColorType]]
     ) -> None:
         """Initialize color map with validation."""
@@ -244,9 +244,9 @@ class AbstractPlot(AbstractObject):
             N = 256  # or some other appropriate number
             color_cycle = cycle(self.cmap(np.linspace(0, 1, N)))
         return cmap, color_cycle
-                
+
     def _init_color_cycle_map(
-        self, 
+        self,
         color_cycle: Optional[ColormapType] = None,
         color_cycle_map: Optional[Dict[str, ColormapType]] = None,
     ) -> None:
@@ -257,8 +257,8 @@ class AbstractPlot(AbstractObject):
             self._color_cycle_map = NamedTreeNode(data=color_cycle)
             # domain-specific coloy cycles
             domain_data = mp.merge_classattr(
-                type(self), 
-                'COLOR_CYCLE_MAP', 
+                type(self),
+                'COLOR_CYCLE_MAP',
                 copy=True,
             )
             self.update_color_cycle_map(domain_data)
@@ -268,7 +268,7 @@ class AbstractPlot(AbstractObject):
             raise PlottingError(f"Failed to set color cycle: {str(e)}") from e
 
     def _init_label_map(
-        self, 
+        self,
         label_map: Optional[Dict[str, str]] = None
     ) -> None:
         """Initialize label map with validation."""
@@ -281,7 +281,7 @@ class AbstractPlot(AbstractObject):
             raise PlottingError(f"Failed to initialize label map: {str(e)}") from e
 
     def _init_styles_map(
-        self, 
+        self,
         styles: Optional[StylesType] = None,
         styles_map: Optional[Dict[str, StylesType]] = None
     ) -> None:
@@ -290,8 +290,8 @@ class AbstractPlot(AbstractObject):
             # global styles
             data = template_styles.get()
             data &= mp.merge_classattr(
-                type(self), 
-                'STYLES', 
+                type(self),
+                'STYLES',
                 copy=True,
                 parse=template_styles.parse
             )
@@ -299,8 +299,8 @@ class AbstractPlot(AbstractObject):
             self._styles_map = NamedTreeNode(data=data)
             # domain-specific styles
             domain_data = mp.merge_classattr(
-                type(self), 
-                'STYLES_MAP', 
+                type(self),
+                'STYLES_MAP',
                 copy=True,
             )
             self.update_styles_map(domain_data)
@@ -309,7 +309,7 @@ class AbstractPlot(AbstractObject):
             raise PlottingError(f"Failed to initialize styles map: {str(e)}") from e
 
     def _init_config_map(
-        self, 
+        self,
         config: Optional[Dict[str, Any]] = None,
         config_map: Optional[Dict[str, Any]] = None
     ) -> None:
@@ -321,8 +321,8 @@ class AbstractPlot(AbstractObject):
             self._config_map = NamedTreeNode(data=data)
             # domain-specific config
             domain_data = mp.merge_classattr(
-                type(self), 
-                'CONFIG_MAP', 
+                type(self),
+                'CONFIG_MAP',
                 copy=True,
             )
             self.update_config_map(domain_data)
@@ -351,7 +351,7 @@ class AbstractPlot(AbstractObject):
 
     @property
     def cmap(self):
-        return self._cmap_map.data    
+        return self._cmap_map.data
 
     @property
     def color_cycle(self):
@@ -360,7 +360,7 @@ class AbstractPlot(AbstractObject):
     @property
     def cmap_map(self) -> NamedTreeNode:
         return self._cmap_map
-        
+
     @property
     def color_cycle_map(self) -> NamedTreeNode:
         return self._color_cycle_map
@@ -422,13 +422,13 @@ class AbstractPlot(AbstractObject):
     @property
     def artists(self) -> Dict[str, ArtistData]:
         return self._artists
-        
+
     @property
     def artist_axis_indices(self) -> Dict[str, int]:
         return self._artist_axis_indices
-        
+
     def update_color_cycle_map(
-        self, 
+        self,
         data: Optional[Dict[str, ColormapType]] = None
     ) -> None:
         """
@@ -446,7 +446,7 @@ class AbstractPlot(AbstractObject):
         """
         if not data:
             return
-            
+
         try:
             for domain, domain_data in data.items():
                 domain_cmap, domain_color_cycle = self._parse_color_cycle(domain_data)
@@ -456,9 +456,9 @@ class AbstractPlot(AbstractObject):
             raise PlottingError(
                 f"Failed to update color cycle map: {str(e)}"
             ) from e
-        
+
     def update_styles_map(
-        self, 
+        self,
         data: Optional[Dict[str, StylesType]] = None
     ) -> None:
         """
@@ -476,7 +476,7 @@ class AbstractPlot(AbstractObject):
         """
         if not data:
             return
-            
+
         try:
             for domain, domain_data in data.items():
                 self._styles_map[domain] = template_styles.parse(domain_data)
@@ -486,7 +486,7 @@ class AbstractPlot(AbstractObject):
             ) from e
 
     def update_config_map(
-        self, 
+        self,
         data: Optional[Dict[str, Dict[str, Any]]] = None
     ) -> None:
         """
@@ -504,7 +504,7 @@ class AbstractPlot(AbstractObject):
         """
         if not data:
             return
-            
+
         try:
             for domain, domain_data in data.items():
                 self._config_map[domain] = mp.concat((domain_data,), copy=True)
@@ -708,7 +708,7 @@ class AbstractPlot(AbstractObject):
         x: ArrayLike,
         y: ArrayLike,
         yerrlo: ArrayLike,
-        yerrhi: ArrayLike,        
+        yerrhi: ArrayLike,
         xerr: Optional[ArrayLike] = None,
         label: Optional[str] = None,
         name: Optional[str] = None,
@@ -750,7 +750,7 @@ class AbstractPlot(AbstractObject):
         self.add_artist(artist, name=name or label, axis_index=axis_index)
 
     def add_annotation(
-        self, 
+        self,
         text: str,
         xy: Tuple[float, float],
         label: Optional[str] = None,
@@ -789,11 +789,11 @@ class AbstractPlot(AbstractObject):
                       transform_y=transform_y,
                       label=label, styles=kwargs)
         self.add_artist(artist, name=name or label, axis_index=axis_index)
-        
+
     def set_color_cycle(self, color_cycle: Optional[ColormapType] = None) -> None:
         """
         Set the color cycle for the plot.
-    
+
         Parameters
         ----------
         color_cycle : Optional[ColormapType], default None
@@ -801,7 +801,7 @@ class AbstractPlot(AbstractObject):
             - A string name of a colormap
             - A Colormap instance
             - A list of colors
-    
+
         Raises
         ------
         PlottingError
@@ -846,7 +846,7 @@ class AbstractPlot(AbstractObject):
 
     def reset_color_index(self) -> None:
         self._color_index = 0
-        
+
     def get_default_legend_order(self) -> List[str]:
         """
         Get the default legend order.
@@ -862,11 +862,11 @@ class AbstractPlot(AbstractObject):
         """Reset legend data and order."""
         self.legend_data = NamedTreeNode()
         self.legend_order = self.get_default_legend_order()
-        
+
     def get_labelled_legend_domains(self) -> List[str]:
         """
         Get list of domains that have valid legend labels.
-    
+
         Returns
         -------
         List[str]
@@ -885,12 +885,12 @@ class AbstractPlot(AbstractObject):
     def get_handle(self, domain: str) -> Optional[Artist]:
         """
         Get legend handle for a domain.
-    
+
         Parameters
         ----------
         domain : str
             The domain to get handle for
-    
+
         Returns
         -------
         Optional[Artist]
@@ -907,14 +907,14 @@ class AbstractPlot(AbstractObject):
     ) -> None:
         """
         Update legend handles.
-    
+
         Parameters
         ----------
         handles : Dict[str, Artist]
             Mapping of names to handles
         domain : Optional[str], default None
             The domain context
-    
+
         Raises
         ------
         PlottingError
@@ -932,10 +932,10 @@ class AbstractPlot(AbstractObject):
                 handle, label = resolve_handle_label(handle)
                 entry = LegendEntry(handle=handle, label=label, axis_index=axis_index)
                 self.legend_data[key] = entry
-                
+
         except Exception as e:
             raise PlottingError(f"Failed to update legend handles: {str(e)}") from e
-            
+
     def get_legend_handles_labels(
         self,
         domains: Optional[DomainType] = None,
@@ -944,19 +944,19 @@ class AbstractPlot(AbstractObject):
     ) -> Tuple[List[Artist], List[str]]:
         """
         Get handles and labels for legend creation.
-    
+
         Parameters
         ----------
         domains : Optional[DomainType], default None
             Domains to include in the legend
         targets : Optional[List[str]], default None
             Custom targets to include in the result.
-    
+
         Returns
         -------
         Tuple[List[Artist], List[str]]
             Tuple of (handles, labels) for creating the legend
-    
+
         Notes
         -----
         If domains is None, all domains are included.
@@ -966,7 +966,7 @@ class AbstractPlot(AbstractObject):
             domains = [None]
         elif isinstance(domains, str):
             domains = [domains]
-    
+
         handles: List[Artist] = []
         labels: List[str] = []
 
@@ -985,7 +985,7 @@ class AbstractPlot(AbstractObject):
                     entry = self.legend_data.get(key)
                     if entry is None:
                         continue
-                        
+
                     if entry.label.startswith("_"):
                         continue
 
@@ -993,26 +993,26 @@ class AbstractPlot(AbstractObject):
                         (axis_index is not None) and
                         (entry.axis_index != axis_index)):
                         continue
-                        
+
                     handles.append(entry.handle)
                     labels.append(entry.label)
-                        
+
             return handles, labels
-                
+
         except Exception as e:
             raise PlottingError(
                 f"Failed to get legend handles and labels: {str(e)}"
             ) from e
 
     def add_legend_decoration(
-        self, 
+        self,
         decorator: Artist,
         targets: List[str],
         domain: Optional[str] = None
     ) -> None:
         """
         Add a decorator to specified legend entries.
-    
+
         Parameters
         ----------
         decorator : Artist
@@ -1021,7 +1021,7 @@ class AbstractPlot(AbstractObject):
             List of legend entry names to decorate
         domain : Optional[str], default None
             Domain context for the targets
-    
+
         Raises
         ------
         PlottingError
@@ -1031,38 +1031,38 @@ class AbstractPlot(AbstractObject):
         """
         if not isinstance(decorator, Artist):
             raise ValueError(f"Decorator must be an Artist, got {type(decorator)}")
-    
+
         try:
             if domain is not None:
                 targets = [
-                    self.legend_data.format(domain, target) 
+                    self.legend_data.format(domain, target)
                     for target in targets
                 ]
-                    
+
             for target in targets:
                 entry = self.legend_data.get(target)
                 if entry is None:
                     continue
-                        
+
                 handle = entry.handle
                 if isinstance(handle, (list, tuple)):
                     new_handle = (*handle, decorator)
                 else:
                     new_handle = (handle, decorator)
-                        
+
                 # Update the entry with new handle
                 self.legend_data[target] = LegendEntry(
                     handle=new_handle,
                     label=entry.label
                 )
-                    
+
         except Exception as e:
             raise PlottingError(
                 f"Failed to add legend decoration: {str(e)}"
             ) from e
 
     def draw_frame(
-        self, 
+        self,
         frametype: Union[str, FrameType] = 'single',
         **kwargs: Dict[str, Any]
     ) -> Union[Axes, Tuple[Axes, ...]]:
@@ -1135,7 +1135,7 @@ class AbstractPlot(AbstractObject):
                 targets=targets,
                 **kwargs
             )
-    
+
     def draw_legend(
         self,
         ax: Axes,
@@ -1222,19 +1222,19 @@ class AbstractPlot(AbstractObject):
             Plot title
         """
         combined_styles = combined_styles or self.styles
-        
+
         if xlabel is not None:
-            if (xlabellinebreak is not None and 
+            if (xlabellinebreak is not None and
                 xlabel.count("$") < 2):  # Don't break LaTeX
                 xlabel = insert_periodic_substr(xlabel, xlabellinebreak)
             ax.set_xlabel(xlabel, **combined_styles["xlabel"])
-            
+
         if ylabel is not None:
-            if (ylabellinebreak is not None and 
+            if (ylabellinebreak is not None and
                 ylabel.count("$") < 2):  # Don't break LaTeX
                 ylabel = insert_periodic_substr(ylabel, ylabellinebreak)
             ax.set_ylabel(ylabel, **combined_styles["ylabel"])
-            
+
         if title is not None:
             ax.set_title(title, **self.styles["title"])
 
@@ -1281,7 +1281,7 @@ class AbstractPlot(AbstractObject):
             Plot title
         """
         combined_styles = combined_styles or self.styles
-        
+
         # Draw labels
         self.draw_axis_labels(
             ax,
@@ -1303,12 +1303,12 @@ class AbstractPlot(AbstractObject):
             )
         except Exception as e:
             raise PlottingError(f"Failed to format axis ticks: {str(e)}") from e
- 
+
         # Optional grid
         if self.config.get("draw_grid", False):
             grid_styles = combined_styles.get("grid", {}) or {}
             ax.grid(**grid_styles)
- 
+
         # Set limits and ticks
         if ylim is not None:
             ax.set_ylim(*ylim)
@@ -1434,7 +1434,7 @@ class AbstractPlot(AbstractObject):
         self.draw_axis_components(ax_ratio, xlabel=xlabel, ylabel=ylabel)
         ax.set(xlabel=None)
         ax.tick_params(axis="x", labelbottom=False)
-        
+
     def reset_color_cycle(self) -> None:
         """
         Reset the color cycle to its initial state.
@@ -1487,7 +1487,7 @@ class AbstractPlot(AbstractObject):
             return
         for ax in self.axes:
             self.draw_artists(ax)
-        
+
     def stretch_axis(
         self,
         ax: Axes,
@@ -1521,18 +1521,18 @@ class AbstractPlot(AbstractObject):
                     min(xlim[0], curr_xlim[0]),
                     max(xlim[1], curr_xlim[1])
                 )
-                
+
             if ylim is not None:
                 curr_ylim = ax.get_ylim()
                 ax.set_ylim(
                     min(ylim[0], curr_ylim[0]),
                     max(ylim[1], curr_ylim[1])
                 )
-                
+
         except Exception as e:
             raise PlottingError(
                 f"Failed to stretch axis limits: {str(e)}"
-            ) from e        
+            ) from e
 
     @staticmethod
     def close_all_figures() -> None:
@@ -1560,12 +1560,12 @@ class AbstractPlot(AbstractObject):
         self.finalize()
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, xpad=xpad, ypad=ypad)
-        
+
         if legend_order is None:
             self.legend_order = list(self.handles)
         else:
             self.legend_order = list(legend_order)
-            
+
         self.draw_legend(ax, targets=legend_order)
-        
+
         return ax

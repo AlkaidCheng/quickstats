@@ -48,7 +48,7 @@ def deduce_bin_range(*arrays: ArrayLike) -> Optional[Tuple[float, float]]:
 class StackedHistogram(Histogram1D):
     """
     A class for managing stacked histograms.
-    
+
     This class provides functionality for working with multiple histograms
     that can be stacked together, supporting both named and indexed access.
 
@@ -119,7 +119,7 @@ class StackedHistogram(Histogram1D):
 
     def set_data(self):
         raise RuntimeError('Method not allowed')
-        
+
     @classmethod
     def create(
         cls: type[T],
@@ -206,7 +206,7 @@ class StackedHistogram(Histogram1D):
 
             histograms: Union[List[Optional[Histogram1D]], Dict[str, Histogram1D]]
             histograms = [None] * len(keys) if indexed else {}
-            
+
             for key in keys:
                 histograms[key] = Histogram1D.create(
                     x=sample[key],
@@ -385,11 +385,11 @@ class StackedHistogram(Histogram1D):
         count = self.count
         if count == 0:
             return result
-            
+
         for histogram in result._histograms.values():
             histogram.normalize(density=density, inplace=True)
             histogram /= count
-            
+
         result._stacked_histogram.normalize(density=density, inplace=True)
         return result
 
@@ -403,7 +403,7 @@ class StackedHistogram(Histogram1D):
             New instance with copied data
         """
         histograms = {
-            key: histogram.copy() 
+            key: histogram.copy()
             for key, histogram in self._histograms.items()
         }
         instance = type(self)()

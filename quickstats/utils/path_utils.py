@@ -17,10 +17,10 @@ FILESYSTEM_TO = {}
 def get_scheme(uri: str) -> Optional[str]:
     """
     Extracts and returns the scheme (protocol) part of a given URI.
-    
+
     Parameters:
         uri (str): The URI from which to extract the scheme.
-    
+
     Returns:
         Optional[str]: The scheme of the URI, or None if no scheme is found or input is invalid.
     """
@@ -63,7 +63,7 @@ def remote_glob(path:str):
     from quickstats.interface.xrootd.path import glob as remote_glob
     return remote_glob(path)
 
-def remote_isdir(dirname:str, timeout:int=0): 
+def remote_isdir(dirname:str, timeout:int=0):
     from quickstats.interface.xrootd.path import isdir
     return isdir(dirname, timeout=timeout)
 
@@ -81,7 +81,7 @@ def local_path_exists(path:str):
         host, path = split_uri(path)
         return local_path_exists(path)
     return False
-    
+
 def resolve_paths(paths:Union[str, List[str]],
                   sep:str=","):
     if isinstance(paths, str):

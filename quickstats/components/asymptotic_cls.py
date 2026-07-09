@@ -13,7 +13,7 @@ from quickstats.components.basics import WSArgument
 from .schemes import WorkspaceNamingScheme
 
 class AsymptoticCLs(AnalysisObject):
-    
+
     _SIGMA_LABEL_ = {
             2: '+2sigma',
             1: '+1sigma',
@@ -23,7 +23,7 @@ class AsymptoticCLs(AnalysisObject):
         'obs': 'Observed',
         'inj': 'Injected'
     }
-    
+
     def __init__(
         self,
         filename:str,
@@ -111,17 +111,17 @@ class AsymptoticCLs(AnalysisObject):
         self.direction = 1
         self.global_status = 0
         self.mu_exp = mu_exp
-        if mu_guess == mu_exp:            
+        if mu_guess == mu_exp:
             mu_guess = mu_guess + 0.1
             self.stdout.info(f"Changed mu_guess to {mu_guess} so that it is different from mu_exp")
         self.mu_guess = mu_guess
         self.mu_inj = mu_inj
         self.asimov_method = asimov_method
         self.prefit_asimov = prefit_asimov
-        
+
         # use custom bkg asimov data if specified
         self.load_asimov_data_0(asimov_data_name)
-        
+
         # define simplified names
         self.ws = self.model.workspace
         self.globs = self.model.global_observables
@@ -164,7 +164,7 @@ class AsymptoticCLs(AnalysisObject):
             raise RuntimeError("when using user-defined background-only Asimov data, "
                                f"snapshots {nuis_snap_name} and {glob_snap_name} must be defined.")
         self.asimov_data_0 = asimov_data_0
-        
+
     def set_poi_value(
         self,
         val: float
@@ -184,24 +184,24 @@ class AsymptoticCLs(AnalysisObject):
             self.stdout.warning(
                 f'Target POI value is smaller than the minimum allowed range of {rmin}. '
                 f'The minimum range will be relaxed to {rmin_new}.'
-            )            
+            )
             self.poi.setMin(rmin_new)
         self.poi.setVal(val)
-            
+
     def save_nll_snapshot(self, nll, mu):
         name = self.naming_scheme.NLLSnapshot.format(nll_name=nll.GetName(), mu=pretty_value(mu))
         self.save_snapshot(name, self.nuis)
-        
+
     def load_nll_snapshot(self, nll, mu):
         name = self.naming_scheme.NLLSnapshot.format(nll_name=nll.GetName(), mu=pretty_value(mu))
-        self.load_snapshot(name) 
-    
-    def load_conditional_snapshot(self, mu:float, 
+        self.load_snapshot(name)
+
+    def load_conditional_snapshot(self, mu:float,
                                   target:Union[str, WSArgument]=WSArgument.NUISANCE_PARAMETER):
         name = self.get_conditional_snapsot_name(mu, target)
         self.load_snapshot(name)
-    
-    def get_conditional_snapsot_name(self, mu:float, 
+
+    def get_conditional_snapsot_name(self, mu:float,
                                      target:Union[str, WSArgument]=WSArgument.NUISANCE_PARAMETER):
         target = WSArgument.parse(target)
         if target == WSArgument.NUISANCE_PARAMETER:
@@ -227,13 +227,13 @@ class AsymptoticCLs(AnalysisObject):
         if load_snapshot:
             self.load_snapshot(self.naming_scheme.NominalGlobs)
         return nll_val
-    
+
     def create_nll(
         self,
         dataset: "ROOT.RooDataSet"
     ) -> "ROOT.RooAbsReal":
         return self.minimizer.create_nll(dataset=dataset)
-        
+
     def get_qmu(self, nll:"ROOT.RooNLLVar", mu:float):
         nll_muhat = self.nll_maps[nll].get('nll_mu_hat', None)
         if nll_muhat is None:
@@ -276,7 +276,7 @@ class AsymptoticCLs(AnalysisObject):
         theta_extrap = m*mu + theta_mu2 - m*mu2
         for i, param in enumerate(self.nuis):
             param.setVal(theta_extrap[i])
-            
+
     def get_limit(self, nll:"ROOT.RooNLLVar", initial_guess:float, summary_label:Optional[int]=None):
         self.global_status = 0
         nll_name = nll.GetName()
@@ -285,11 +285,11 @@ class AsymptoticCLs(AnalysisObject):
         self.poi.setConstant(0)
         # load mu_exp asimov
         asimov_0_nll = self.summary[0]['nll']
-        
+
         if nll == asimov_0_nll:
             self.set_poi_value(self.mu_exp)
             self.poi.setConstant(1)
-            
+
         # case for observed limit
         if (nll not in self.nll_maps) or ('nll_mu_hat' not in self.nll_maps[nll]):
             nll_val = self.get_nll_val(nll)
@@ -303,12 +303,12 @@ class AsymptoticCLs(AnalysisObject):
             self.nll_maps[nll]['nll_mu_hat'] = nll_val
         else:
             mu_hat = self.nll_maps[nll]['mu_hat']
-        
+
         if (mu_hat < 0.1) or (initial_guess != 0):
             self.set_poi_value(initial_guess)
 
         mu = self.poi.getVal()
-        
+
         qmu = self.get_qmu(asimov_0_nll, mu)
         sigma_guess = self.LimitTool.getSigma(mu, self.mu_exp, qmu)
         sigma_b = sigma_guess
@@ -335,22 +335,22 @@ class AsymptoticCLs(AnalysisObject):
         n_iter = 0
         mu_pre = mu_hat
         mu_pre2 = mu_hat
-        
+
         while (abs(mu_pre-mu_guess) > self.precision*mu_guess):
             self.stdout.info('----------------------------------', bare=True)
             self.stdout.info(f'Starting iteration {n_iter} of {nll_name}', bare=True)
-            # do this to avoid comparing multiple minima in the conditional and unconditional fits           
+            # do this to avoid comparing multiple minima in the conditional and unconditional fits
             if (n_iter == 0):
                 self.load_nll_snapshot(nll, mu_hat)
             elif self.use_predictive_fit:
                 self.do_predictive_fit(nll, mu_pre2, mu_pre, mu_guess)
             else:
                 self.load_nll_snapshot(asimov_0_nll, mu_pre)
-                
+
             qmu = self.get_qmu(nll, mu_guess)
             sigma_guess = self.LimitTool.getSigma(mu_guess, mu_hat, qmu)
             self.save_nll_snapshot(nll, mu_guess)
-            
+
             if (nll != asimov_0_nll):
                 if (n_iter == 0):
                     self.load_nll_snapshot(asimov_0_nll, self.nll_maps[asimov_0_nll]['mu_hat'])
@@ -390,7 +390,7 @@ class AsymptoticCLs(AnalysisObject):
             pb = self.LimitTool.calcPb(qmu, sigma_b, mu_pre)
             CLs = self.LimitTool.calcCLs(qmu, sigma_b, mu_pre)
             qmu95 = self.LimitTool.getQmu95(sigma_b, mu_pre)
-            
+
             self.stdout.info(f"NLL:            {nll_name}", bare=True)
             self.stdout.info(f"Previous guess: {mu_pre}", bare=True)
             self.stdout.info(f"Sigma(obs):     {sigma_guess}", bare=True)
@@ -406,11 +406,11 @@ class AsymptoticCLs(AnalysisObject):
             self.stdout.info(f"Correction:     {-corr}", bare=True)
             self.stdout.info(f"New guess:      {mu_guess}", bare=True)
             self.stdout.info(f"NLL value:      {nll.getVal()}", bare=True)
-            
+
             n_iter += 1
             if (n_iter > 25):
                 raise RuntimeError('infinite loop detected in get_limit()')
-        
+
         if summary_label is not None:
             summary = {
                 'NLL_name': nll_name,
@@ -435,7 +435,7 @@ class AsymptoticCLs(AnalysisObject):
         self.stdout.info(f'Found limit for nll {nll_name}: {mu_guess}', bare=True)
         self.stdout.info(f'Finished in {n_iter} itreations', bare=True)
         return mu_guess
-    
+
     @staticmethod
     def get_approx_limits(median_limit:float, target_cls:float=0.05):
         ROOT = cached_import("ROOT")
@@ -444,24 +444,24 @@ class AsymptoticCLs(AnalysisObject):
         sigma = median_limit/math.sqrt(3.84)
         limits[0]  = median_limit
         limits[2]  = sigma*(ROOT.Math.gaussian_quantile(1 - target_cls*ROOT.Math.gaussian_cdf( 2), 1) + 2)
-        
+
         limits[1]  = sigma*(ROOT.Math.gaussian_quantile(1 - target_cls*ROOT.Math.gaussian_cdf( 1), 1) + 1)
         limits[-1] = sigma*(ROOT.Math.gaussian_quantile(1 - target_cls*ROOT.Math.gaussian_cdf(-1), 1) - 1)
         limits[-2] = sigma*(ROOT.Math.gaussian_quantile(1 - target_cls*ROOT.Math.gaussian_cdf(-2), 1) - 2)
         return limits
-    
+
     def reset(self):
         self.global_status = 0
         self.minimizer_calls = 0
         self.approx_limits = {}
         self.limits = {}
         # mapping from RooNLLVar to other objects
-        self.nll_maps = {} 
+        self.nll_maps = {}
         # mapping from RooDataSet to RooNLLVar (and other objects)
         self.dataset_maps = {}
         # summary for various sigma values
         self.summary = {}
-        
+
     def fill_mappings(self, nll:"ROOT.RooNLLVar", dataset:"ROOT.RooDataSet",
                       mu_hat:float, nll_mu_hat:float):
         snapshot_name = self.get_conditional_snapsot_name(mu_hat, target=WSArgument.GLOBAL_OBSERVABLE)
@@ -509,8 +509,8 @@ class AsymptoticCLs(AnalysisObject):
         self.LimitTool.setDirection(1)
         mu_guess = self.LimitTool.findCrossing(sigma, sigma, n_times_sigma)
         limit = self.get_limit(asimov_n_nll, mu_guess, n)
-        return limit    
-    
+        return limit
+
     @cls_method_timer
     def evaluate_limits(self):
         # TODO: maybe load nominal snapshot first
@@ -520,14 +520,14 @@ class AsymptoticCLs(AnalysisObject):
         self.dataset_maps[self.data] = obs_nll
         self.save_snapshot(self.naming_scheme.NominalGlobs, variables=WSArgument.GLOBAL_OBSERVABLE)
         self.save_snapshot(self.naming_scheme.NominalNuis, variables=WSArgument.NUISANCE_PARAMETER)
-        
+
         if self.asimov_data_0 is None:
             # generate asimov dataset on the fly
             fit_text = "postfit" if not self.do_blind else "nominal"
             self.stdout.info(f"Generating asimov dataset with mu = {pretty_value(self.mu_exp)} using {fit_text} NP values")
             asimov_data_0 = self.model.generate_asimov(self.poi.GetName(),
                                                        poi_val=self.mu_exp,
-                                                       poi_profile=self.mu_exp, 
+                                                       poi_profile=self.mu_exp,
                                                        do_fit=not self.do_blind,
                                                        modify_globs=not self.do_blind,
                                                        dataset=self.data,
@@ -538,7 +538,7 @@ class AsymptoticCLs(AnalysisObject):
         else:
             # use cutom asimov dataset
             asimov_data_0 = self.asimov_data_0
-            
+
         asimov_0_nll = self.create_nll(asimov_data_0)
         self.summary[0] = {'dataset': asimov_data_0, 'nll': asimov_0_nll}
         self.set_poi_value(self.mu_exp)
@@ -547,14 +547,14 @@ class AsymptoticCLs(AnalysisObject):
         self.load_conditional_snapshot(self.mu_exp, target=WSArgument.NUISANCE_PARAMETER)
         nll_value = self.get_nll_val(asimov_0_nll, do_fit=self.prefit_asimov, load_snapshot=False)
         self.fill_mappings(asimov_0_nll, asimov_data_0, self.mu_exp, nll_value)
-        
+
         self.LimitTool.setTargetCLs(1 - self.CL)
 
         # evaluate median expected limit
         med_limit = self.get_limit(asimov_0_nll, self.mu_guess, 0)
         approx_limits = self.get_approx_limits(med_limit, self.LimitTool.getTargetCLs())
         limits = approx_limits.copy()
-        
+
         # injection test
         if self.mu_inj is not None:
             self.stdout.info(f"Injecting signal with mu = {pretty_value(self.mu_inj)} into Asimov dataset")
@@ -573,13 +573,13 @@ class AsymptoticCLs(AnalysisObject):
             self.load_conditional_snapshot(self.mu_exp, target=WSArgument.NUISANCE_PARAMETER)
         else:
             inj_limit = 0
-        
+
         sigma = med_limit/math.sqrt(3.84)
         poi_range_tmp = self.poi.getRange()
         # restrict poi range for computing sigma bands
         self.poi.setRange(-5*sigma, 5*sigma)
-        
-        
+
+
         # compute better sigma bands
         bands_to_improve = []
         if self.do_better_bands:
@@ -587,10 +587,10 @@ class AsymptoticCLs(AnalysisObject):
                 bands_to_improve = [2, 1, -1, -2]
             else:
                 bands_to_improve = [2, 1]
-        
+
         for n in bands_to_improve:
             limits[n] = self.evaluate_limit_band(n, med_limit)
-        
+
         # compute observed limit
         self.load_conditional_snapshot(self.mu_exp, target=WSArgument.NUISANCE_PARAMETER)
         # relax the range for observed limit
@@ -599,12 +599,12 @@ class AsymptoticCLs(AnalysisObject):
         obs_limit = 0 if self.do_blind else self.get_limit(obs_nll, med_limit, 'obs')
         limits['obs'] = obs_limit
         limits['inj'] = inj_limit
-        
+
         self.limits = limits
         self.approx_limits = approx_limits
-        
+
         self.print_summary()
-        
+
         self.stdout.info(f'Finished with {self.minimizer_calls} calls to minimize(nll)')
         return limits
 
@@ -613,9 +613,9 @@ class AsymptoticCLs(AnalysisObject):
         self.reset()
         self.save_snapshot(self.naming_scheme.NominalGlobs, variables="globs")
         self.save_snapshot(self.naming_scheme.NominalNuis, variables="nuis")
-        
+
         asimov_data_0 = self.model.generate_asimov(self.poi.GetName(), poi_val=0,
-                                                   poi_profile=0, 
+                                                   poi_profile=0,
                                                    do_fit=not self.do_blind,
                                                    modify_globs=not self.do_blind,
                                                    dataset=self.data,
@@ -628,11 +628,11 @@ class AsymptoticCLs(AnalysisObject):
         self.load_conditional_snapshot(0, target="nuis")
         nll_value = asimov_0_nll.getVal()
         self.fill_mappings(asimov_0_nll, asimov_data_0, 0, nll_value)
-        
+
         nll_name = asimov_0_nll.GetName()
         self.stdout.info("----------------------------------", bare=True)
         self.stdout.info(f"Getting CLs for nll: {nll_name}", bare=True)
-        
+
         qmu = self.get_qmu(asimov_0_nll, poi)
         sigma= self.LimitTool.getSigma(poi, 0, qmu)
         pmu = self.LimitTool.calcPmu(qmu, sigma, poi)
@@ -680,7 +680,7 @@ class AsymptoticCLs(AnalysisObject):
         self.stdout.info(f'Median:   {self.limits[0]}', bare=True)
         self.stdout.info('Observed: {}'.format(self.limits['obs']), bare=True)
         self.stdout.info('', bare=True)
-        
+
     def save(self, filename:str='limits.json', parameters:Optional[Dict]=None, summary:bool=False):
         with open(filename, "w") as file:
             if parameters is None:

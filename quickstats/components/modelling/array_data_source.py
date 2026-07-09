@@ -11,7 +11,7 @@ class ArrayDataSource(DataSource):
     """
     Array representation of a one-dimensional data input
     """
-    
+
     def __init__(
         self,
         data: np.ndarray,

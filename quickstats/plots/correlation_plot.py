@@ -49,7 +49,7 @@ class CorrelationPlot(AbstractPlot):
         },
         'colorbar_axis': {}
     }
-    
+
     CONFIG = {
         'cax_kwargs': {
             'position': 'right',
@@ -57,16 +57,16 @@ class CorrelationPlot(AbstractPlot):
             'pad' : 0.05
         }
     }
-    
+
     def __init__(self, data:pd.DataFrame, label_map:Optional[Dict]=None,
                  styles: Optional[Union[Dict, str]] = None,
                  config: Optional[Dict] = None):
-        
+
         self.data = data
         super().__init__(label_map=label_map,
                          styles=styles,
-                         config=config)        
-        
+                         config=config)
+
     @staticmethod
     def parse_style(style:Optional[str]=None):
         if not style:
@@ -79,7 +79,7 @@ class CorrelationPlot(AbstractPlot):
         if not _style:
             raise ValueError(f'unknown style: {style}')
         return _style
-        
+
     def draw(self, cmap:str='seismic', xlabel_rotation:float=90, ylabel_rotation:float=0, label_size:float=25,
              figscale:int=1, show_values:bool=True, value_color:str="auto", value_size=16, value_precision:int=2,
              gridline:Optional[str]="--", gridcolor:str="black", title:Optional[str]=None,
@@ -97,9 +97,9 @@ class CorrelationPlot(AbstractPlot):
         size = np.max([len(self.data.columns), len(self.data.index)])
         figsize = size * figscale
         fig, ax = plt.subplots(nrows=1, ncols=1, figsize=(figsize, figsize), facecolor="#FFFFFF", dpi=72)
-        
+
         handle = ax.matshow(self.data, cmap=cmap, norm=norm, vmin=vmin, vmax=vmax)
-        
+
         if draw_colorbar:
             figure = plt.gcf()
             from mpl_toolkits.axes_grid1 import make_axes_locatable
@@ -109,9 +109,9 @@ class CorrelationPlot(AbstractPlot):
             if colorbar_label:
                 cbar.set_label(label=colorbar_label, **self.styles['colorbar_label'])
             format_axis_ticks(cax, **self.styles.get('colorbar_axis', {}))
-        
+
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
-        
+
         xticks = np.arange(0, len(self.data.columns), 1)
         yticks = np.arange(0, len(self.data.index), 1)
         ax.set_xticks(xticks)
@@ -126,11 +126,11 @@ class CorrelationPlot(AbstractPlot):
                            fontsize=label_size)
         if ylabelpad is not None:
             ax.tick_params(axis='y', which='major', pad=ylabelpad)
-        
+
         ax.tick_params(axis="both", which="both", length=0)
         ax.xaxis.set_ticks_position(xlabelpos)
         ax.yaxis.set_ticks_position(ylabelpos)
-        
+
         if show_values:
             fmt_str = f'{{:0.{value_precision}f}}'
             for (i, j), z in np.ndenumerate(self.data.values):
@@ -144,21 +144,21 @@ class CorrelationPlot(AbstractPlot):
                         text_color = inverse_brightness_color(brightness, 0.5)
                 else:
                     text_color = value_color
-                
-                ax.text(j, i, fmt_str.format(z), 
-                        ha='center', va='center', 
+
+                ax.text(j, i, fmt_str.format(z),
+                        ha='center', va='center',
                         color=text_color, fontsize=value_size)
-        
+
         if gridline:
             for i in range(len(yticks) - 1):
                 ax.axhline(i + 0.5, linestyle=gridline, color=gridcolor)
             for i in range(len(xticks) - 1):
                 ax.axvline(i + 0.5, linestyle=gridline, color=gridcolor)
-        
+
         if title is not None:
             ax.set_title(title, **self.styles['title'])
         return ax
-    
+
     def draw_style(self, style:Optional[Dict]=None):
         style = self.parse_style(style)
         return self.draw(**style)

@@ -37,7 +37,7 @@ class RemoteDataSource(AbstractObject):
         self.file_resolve_options = combine_dict(self.DEFAULT_RESOLVE_OPTIONS,
                                                  file_resolve_options)
         self.data_source = []
-        
+
     @property
     def cachedir(self) -> str:
         return self._cachedir
@@ -51,10 +51,10 @@ class RemoteDataSource(AbstractObject):
         """Resolve and create the cache directory."""
         if not dirname:
             dirname = DEFAULT_CACHE_DIR
-    
+
         path = os.path.expandvars(os.path.expanduser(dirname))
         p = Path(path)
-    
+
         if len(p.parts) > 1 and p.parts[1] == "tmp":
             p = Path(tempfile.gettempdir()) / Path(*p.parts[2:])
 
@@ -84,7 +84,7 @@ class RemoteDataSource(AbstractObject):
                       split_local_remote:bool=False):
         paths = [paths] if isinstance(paths, str) else paths
         if remove_duplicates:
-            paths = remove_duplicate_paths(paths)        
+            paths = remove_duplicate_paths(paths)
         local_paths = []
         remote_paths = []
 
@@ -113,14 +113,14 @@ class RemoteDataSource(AbstractObject):
             if missing_paths:
                 self.stdout.warning("Local path does not exist:\n" + "\n".join(missing_paths))
             local_paths = valid_paths
-  
+
         if check_remote_exists:
             valid_paths = list(filter(remote_path_exists, remote_paths))
             missing_paths = list_diff(remote_paths, valid_paths)
             if missing_paths:
                 self.stdout.warning("Remote path does not exist:\n" + "\n".join(missing_paths))
             remote_paths = valid_paths
-      
+
         if expand_local_dir:
             expanded_local_paths = []
             for path in local_paths:
@@ -149,7 +149,7 @@ class RemoteDataSource(AbstractObject):
             invalid_paths = list_diff(local_paths, valid_local_paths) + list_diff(remote_paths, valid_remote_paths)
             if invalid_paths:
                 self.stdout.warning("Invalid naming of root files:\n" + "\n".join(invalid_paths))
-        
+
         if strict_format and local_paths:
             from quickstats.utils.root_utils import is_corrupt
             # only check local files
@@ -161,7 +161,7 @@ class RemoteDataSource(AbstractObject):
                 else:
                     self.stdout.error(msg)
                 local_paths = list_diff(local_paths, corrupted_files)
-                
+
         if strict_format_remote and remote_paths:
             from quickstats.interface.root.helper import switch_error_ignore_level
             from quickstats.utils.common_utils import execute_multi_tasks
@@ -187,7 +187,7 @@ class RemoteDataSource(AbstractObject):
 
     def add_files(self, paths:Union[str, List[str]]):
         paths = [paths] if isinstance(paths, str) else paths
-        self.data_source.extend(paths)    
+        self.data_source.extend(paths)
 
     def clear(self):
         self.data_source = []

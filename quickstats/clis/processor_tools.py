@@ -5,7 +5,7 @@ from .core import cli
 __all__ = ['process_rfile']
 
 @cli.command(name='process_rfile')
-@click.option('-i', '--input_file', 'filename', required=True, 
+@click.option('-i', '--input_file', 'filename', required=True,
               help='Input ROOT file to process.')
 @click.option('-c', '--config', 'config_path', required=True,
               help='Path to the processor card.')

@@ -421,4 +421,4 @@ class TestRoundtrips:
         arr = np.array(["foo", "bar", "baz"])
         vec = array_to_vec(arr)
         result = vec_to_array(vec)
-        np.testing.assert_array_equal(result, arr)   
+        np.testing.assert_array_equal(result, arr)

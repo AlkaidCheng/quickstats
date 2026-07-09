@@ -30,7 +30,7 @@ class MultiPanel1DPlot(General1DPlot):
         'inherit_color': True,
         'error_on_top': True
     }
-    
+
     def __init__(
         self,
         data_map:Union[pd.DataFrame, Dict[str, pd.DataFrame]],
@@ -55,7 +55,7 @@ class MultiPanel1DPlot(General1DPlot):
             config_map=config_map,
             analysis_label_options=analysis_label_options
         )
-        
+
     def draw(
         self,
         xattrib: str,
@@ -131,11 +131,11 @@ class MultiPanel1DPlot(General1DPlot):
                     yerrloattrib=kwargs['yerrloattribs'][index],
                     yerrhiattrib=kwargs['yerrhiattribs'][index],
                     offset_error=offset_error,
-                    domain=domain                    
+                    domain=domain
                 )
 
         self.finalize()
-        
+
         for index, ax in enumerate(axes):
             ax_title = title if index == 0 else None
             self.draw_axis_components(ax, xlabel=xlabel, ylabel=kwargs['ylabels'][index], title=ax_title)
@@ -145,7 +145,7 @@ class MultiPanel1DPlot(General1DPlot):
                 ymax=kwargs['ymaxs'][index],
                 ypad=kwargs['ypads'][index]
             )
-            
+
         if self.config['draw_legend']:
             for index, ax in enumerate(axes):
                 domain = AXES_DOMAIN_FMT.format(index=index)
@@ -160,5 +160,5 @@ class MultiPanel1DPlot(General1DPlot):
                     targets=legend_order,
                     **legend_styles
                 )
-        
+
         return axes

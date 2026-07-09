@@ -39,7 +39,7 @@ def to_bool(val:Any):
                 return False
             else:
                 raise ValueError(f"invalid boolean expression: {val}")
-                
+
 def to_string(val:Any, precision:int=8) -> str:
     if isinstance(val, float):
         val = round(val, precision)
@@ -79,7 +79,7 @@ def df_array_swap(df, col1:str, col2:str, indices=None):
         df.loc[:, col1], df.loc[:, col2] = df[col2], df[col1]
     else:
         df.loc[indices, col1], df.loc[indices, col2] = df[indices][col2], df[indices][col1]
-        
+
 def reorder_arrays(*arrays, descending:bool=True):
     if descending:
         if (arrays[0].dtype.type not in [np.string_, np.str_]):
@@ -89,12 +89,12 @@ def reorder_arrays(*arrays, descending:bool=True):
     else:
         indices = np.argsort(arrays[0])
     for arr in arrays:
-        arr[:] = arr[indices]    
+        arr[:] = arr[indices]
 
 def reverse_arrays(*arrays):
     for arr in arrays:
-        arr[:] = arr[::-1] 
-        
+        arr[:] = arr[::-1]
+
 def ceildiv(a, b):
     return -(-a // b)
 
@@ -117,7 +117,7 @@ def str_encode_value(val:float, n_digit=None, formatted=True):
     # edge case of negative zero
     if val_str == '-0.0':
         val_str = '0p0'
-    
+
     if formatted:
         val_str = val_str.replace('.', 'p').replace('-', 'n')
     return val_str
@@ -152,7 +152,7 @@ def get_proper_ranges(ranges:Union[List[float], List[List[float]]],
         ranges = np.array(ranges)
     except Exception:
         ranges = None
-        
+
     if (ranges is None) or ranges.dtype == np.dtype('O'):
         raise ValueError("invalid range format")
     # single interval
@@ -165,9 +165,9 @@ def get_proper_ranges(ranges:Union[List[float], List[List[float]]],
         raise ValueError("ranges must be a 2 dimensional array")
     if ranges.shape[1] != 2:
         raise ValueError("individual range must be array of size 2")
-        
+
     ranges = ranges[ranges[:,0].argsort()]
-    
+
     if not np.all(ranges[:, 0] <= ranges[:, 1]):
         raise ValueError("minimum range can not be greater than maximum range")
     if reference_value is not None:
@@ -241,13 +241,13 @@ def get_split_slice_indices(totalsize: int, nsplits: int):
     if not ((totalsize > 0) and (nsplits > 0)):
         raise ValueError("Total size and number of partitions must be greater than zero")
     split_sizes = get_split_sizes(totalsize, nsplits)
-    
+
     start_idx = 0
     for size in split_sizes:
         end_idx = start_idx + size
         yield (start_idx, end_idx)
         start_idx = end_idx
-        
+
 def get_nbatch(totalsize: int, batchsize: int) -> int:
     """
     Calculate the number of batches needed to cover the total size with the given batch size.
@@ -268,9 +268,9 @@ def get_nbatch(totalsize: int, batchsize: int) -> int:
         raise ValueError("Total size must be greater than zero.")
     if batchsize <= 0:
         raise ValueError("Batch size must be greater than zero.")
-    
+
     return math.ceil(totalsize / batchsize)
-        
+
 def safe_div(dividend, divisor, usenan:bool=False):
     out = np.full(dividend.shape, np.nan) if usenan else np.zeros_like(dividend)
     return np.divide(dividend, divisor, out=out, where=divisor!=0)
@@ -287,48 +287,48 @@ def cartesian_product(*arrays):
 def get_subsequences(arr, mask, min_length=1):
     """
     Finds and returns continuous subsequences of an array where the mask is True.
-    
+
     Parameters:
     - arr (np.array): The array from which to extract subsequences.
     - mask (np.array): A boolean array where True indicates the elements of `arr` to consider for forming subsequences.
     - min_length (int): The minimum length of the subsequence to be returned. Default is 2.
-    
+
     Returns:
     - list of np.array: A list containing the subsequences from `arr` that meet the criteria of continuous True values in `mask` and are at least `min_length` elements long.
-    
+
     Example:
     >>> arr = np.array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     >>> mask = np.array([False, True, True, False, False, True, True, True, False, True])
     >>> get_subsequences(arr, mask, min_length=3)
     [array([6, 7, 8])]
     """
-    
+
     # Ensure mask is a boolean array
     mask = np.asarray(mask, dtype=bool)
-    
+
     # Calculate changes in the mask
     changes = np.diff(mask.astype(int))
     # Identify where sequences start (False to True transition)
     start_indices = np.where(changes == 1)[0] + 1
     # Identify where sequences end (True to False transition)
     end_indices = np.where(changes == -1)[0] + 1
-    
+
     # Handle case where mask starts with True
     if mask[0]:
         start_indices = np.insert(start_indices, 0, 0)
     # Handle case where mask ends with True
     if mask[-1]:
         end_indices = np.append(end_indices, len(mask))
-    
+
     # Gather and return sequences that meet the minimum length requirement
     sequences = [arr[start:end] for start, end in zip(start_indices, end_indices) if end - start >= min_length]
-    
+
     return sequences
 
 
 def get_max_sizes_from_fraction(size1: int, size2: int, fraction: float) -> Tuple[int, int]:
     """
-    Calculate the maximum size from each sample such that their total size 
+    Calculate the maximum size from each sample such that their total size
     is distributed according to the given fraction.
 
     Args:
@@ -346,17 +346,17 @@ def get_max_sizes_from_fraction(size1: int, size2: int, fraction: float) -> Tupl
         raise ValueError("fraction must be a number between 0 and 1.")
 
     total_size = size1 + size2
-    
+
     max_size1 = int(total_size * fraction)
     max_size2 = total_size - max_size1
-    
+
     if max_size1 > size1:
         max_size1 = size1
         max_size2 = int(size1 * (1 - fraction) / fraction)
     elif max_size2 > size2:
         max_size2 = size2
         max_size1 = int(size2 * fraction / (1 - fraction))
-    
+
     return max_size1, max_size2
 
 def sliced_sum(data: np.ndarray, slices: np.ndarray) -> np.ndarray:
@@ -409,7 +409,7 @@ def min_max_to_range(min_val:Optional[float]=None, max_val:Optional[float]=None)
 
 def pivot_table(x: np.ndarray, y: np.ndarray, z: np.ndarray, missing: Any = np.nan) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
-    Creates a pivot table from x, y, and z arrays by aggregating z values 
+    Creates a pivot table from x, y, and z arrays by aggregating z values
     based on the unique pairs of x and y coordinates.
 
     Parameters
@@ -436,7 +436,7 @@ def pivot_table(x: np.ndarray, y: np.ndarray, z: np.ndarray, missing: Any = np.n
     ------
     ValueError
         If the lengths of `x`, `y`, and `z` do not match.
-    
+
     Examples
     --------
     >>> x = np.array([1, 2, 1, 2])
@@ -456,7 +456,7 @@ def pivot_table(x: np.ndarray, y: np.ndarray, z: np.ndarray, missing: Any = np.n
 
     Z = np.full((X_unique.size, Y_unique.size), missing)
     Z[X_inv, Y_inv] = z
-    
+
     return X, Y, Z
 
 def get_nan_shapes(x: np.ndarray, y: np.ndarray, z: np.ndarray, alpha: float = 0.) -> List["Polygon"]:
@@ -534,12 +534,12 @@ def square_matrix_to_dataframe(array: np.ndarray, labels: list) -> "pd.DataFrame
 def generate_symmetric_positive_definite_matrix(n):
     """
     Generate a random symmetric positive definite matrix of size n x n.
-    
+
     Parameters
     ----------
     n : int
         The size of the matrix.
-        
+
     Returns
     -------
     C : numpy.ndarray
@@ -547,37 +547,37 @@ def generate_symmetric_positive_definite_matrix(n):
     """
     # Generate a random matrix
     A = np.random.rand(n, n)
-    
+
     # Make the matrix symmetric
     A_symmetric = (A + A.T) / 2
-    
+
     # Add n * I to ensure positive definiteness
     C = A_symmetric + n * np.eye(n)
-    
+
     return C
 
 
 def round_to_significant(number, significant_digits=2, direction='nearest'):
     """
     Round a number to a specified number of significant digits.
-    
+
     Parameters:
     number (float): The number to round
     significant_digits (int): Number of significant digits to keep
     direction (str): Direction to round ('up', 'down', or 'nearest')
-    
+
     Returns:
     float: Rounded number
     """
     import math
-    
+
     if number == 0:
         return 0
-    
+
     # Determine the scale factor
     magnitude = math.floor(math.log10(abs(number)))
     scale = 10 ** (magnitude - significant_digits + 1)
-    
+
     # Perform the rounding based on the direction
     if direction == 'up':
         return math.ceil(number / scale) * scale

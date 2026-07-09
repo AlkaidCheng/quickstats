@@ -138,7 +138,6 @@ ignore = [
     "F841",  #   85  unused-variable
     "F811",  #    9  redefined-while-unused
     # Whole categories, one follow-up MR each.
-    "W",     # 5896  pycodestyle whitespace (trailing ws / tabs / final newline / escapes)
     "I",     #  341  unsorted-imports
     "UP",    # 5984  pyupgrade (PEP 604/585 annotations, f-strings, ...)
     "B",     #  173  flake8-bugbear

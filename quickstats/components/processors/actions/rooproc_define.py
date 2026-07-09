@@ -7,12 +7,12 @@ from .auxiliary import register_action
 
 @register_action
 class RooProcDefine(RooProcRDFAction):
-    
+
     NAME = "DEFINE"
-    
+
     def __init__(self, name:str, expression:str):
         super().__init__(name=name, expression=expression)
-        
+
     @classmethod
     def parse(cls, main_text:str, block_text:Optional[str]=None):
         main_text = re.sub(' +', ' ', main_text)
@@ -21,8 +21,8 @@ class RooProcDefine(RooProcRDFAction):
             raise RuntimeError(f"invalid expression {main_text}")
         name = result.group(1)
         expression = result.group(2)
-        return cls(name=name, expression=expression)        
-        
+        return cls(name=name, expression=expression)
+
     def _execute(self, rdf:"ROOT.RDataFrame", **params):
         name = params['name']
         expression = params['expression']

@@ -30,7 +30,7 @@ def parse_range(
                 raise ValueError(f"Invalid array format. Expected 2 or 4 elements, but got: {value}")
     else:
         raise ValueError(f"Invalid range format. Expected a Range object, tuple, list, or array, but got: {type(value)}")
-        
+
 def validate_ranges(
     min_values: ArrayLike,
     max_values: ArrayLike,
@@ -405,7 +405,7 @@ class Range:
 
     def is_finite(self) -> bool:
         return self.is_finite_min() and self.is_finite_max()
-        
+
     def overlap_with(self, other: Range, ignore_boundary: bool = False) -> bool:
         """
         Check whether this range overlaps with another range.
@@ -511,7 +511,7 @@ class MultiRange:
     def from_list(cls, ranges: Iterable[Union[Tuple, List, np.ndarray, Range]]) -> MultiRange:
         """
         Create a MultiRange instance from an iterable of ranges.
-    
+
         Parameters
         ----------
         ranges : Iterable[Union[Tuple, List, np.ndarray, Range]]
@@ -519,39 +519,39 @@ class MultiRange:
             - A `Range` object
             - A 2-tuple, 2-list, or 1D NumPy array [min, max]
             - A 4-tuple, 4-list, or 1D NumPy array [min, max, lbound, rbound]
-    
+
         Returns
         -------
         MultiRange
             A new MultiRange instance containing the specified ranges.
-    
+
         Raises
         ------
         ValueError
             If any input is invalid or does not match the expected format.
-    
+
         Examples
         --------
         >>> MultiRange.from_list([(1, 2), [3, 4, False, True]])
         MultiRange(min_values=[1. 3.], max_values=[2. 4.], lbounds=[True, False], rbounds=[True, True])
-    
+
         >>> MultiRange.from_list([Range(1, 2), [3, 4]])
         MultiRange(min_values=[1. 3.], max_values=[2. 4.], lbounds=[True, True], rbounds=[True, True])
-    
+
         >>> MultiRange.from_list([[1, 2, True]])  # Invalid input
         Traceback (most recent call last):
             ...
         ValueError: Invalid list format. Expected a 2-element or 4-element list, but got: [1, 2, True]
         """
         min_values, max_values, lbounds, rbounds = [], [], [], []
-    
+
         for value in ranges:
             min_val, max_val, lbound, rbound = parse_range(value)
             min_values.append(min_val)
             max_values.append(max_val)
             lbounds.append(lbound)
             rbounds.append(rbound)
-            
+
         return cls(min_values, max_values, lbounds, rbounds)
 
     @classmethod
@@ -605,9 +605,9 @@ class MultiRange:
             Whether to sort by `lbounds` and `rbounds` in case of further ties. Defaults to False.
         """
         self.min_values, self.max_values, self.lbounds, self.rbounds = sort_ranges(
-            self.min_values, 
-            self.max_values, 
-            self.lbounds, 
+            self.min_values,
+            self.max_values,
+            self.lbounds,
             self.rbounds,
             validate=False
         )
@@ -632,12 +632,12 @@ class MultiRange:
     def delete(self, index: int = -1) -> None:
         """
         Delete a range at the specified index.
-    
+
         Parameters
         ----------
         index : int, optional
             The index of the range to delete. Defaults to -1 (last range).
-    
+
         Raises
         ------
         IndexError
@@ -645,13 +645,13 @@ class MultiRange:
         """
         if not self.min_values.size:
             raise IndexError("Cannot delete from an empty MultiRange.")
-        
+
         if index < 0:
             index += len(self.min_values)
-        
+
         if index < 0 or index >= len(self.min_values):
             raise IndexError(f"Index {index} is out of range for MultiRange with size {len(self.min_values)}.")
-        
+
         self.min_values = np.delete(self.min_values, index)
         self.max_values = np.delete(self.max_values, index)
         self.lbounds = np.delete(self.lbounds, index)
@@ -711,7 +711,7 @@ class MultiRange:
     def is_overlapping(self, ignore_boundary: bool = False) -> bool:
         """
         Check if any ranges in the MultiRange overlap.
-    
+
         Parameters
         ----------
         ignore_boundary : bool, optional
@@ -719,18 +719,18 @@ class MultiRange:
             For example, ranges [1, 2] and [2, 3] would be considered overlapping if
             `ignore_boundary` is True, even though they meet at a single point.
             Defaults to False.
-    
+
         Returns
         -------
         bool
             True if any ranges overlap, False otherwise.
-    
+
         Examples
         --------
         >>> mr = MultiRange([1, 3, 5], [2, 4, 6])
         >>> mr.is_overlapping()
         False
-    
+
         >>> mr = MultiRange([1, 2], [2, 3])
         >>> mr.is_overlapping()
         True
@@ -748,13 +748,13 @@ class MultiRange:
     ) -> bool:
         """
         Check if ranges form a continuous sequence without gaps.
-        
+
         A sequence of ranges is considered contiguous if:
         1. There are no gaps between ranges
         2. There are no overlaps between ranges
         3. A point where two ranges meet has compatible boundary conditions
            (depending on ignore_boundary and allow_double_boundary parameters)
-        
+
         Parameters
         ----------
         ignore_boundary : bool, optional
@@ -764,22 +764,22 @@ class MultiRange:
             If True, allows both bounds to be inclusive at meeting points.
             Ignored if ignore_boundary is True.
             Defaults to False.
-        
+
         Returns
         -------
         bool
             True if ranges form a continuous sequence, False otherwise.
-    
+
         Examples
         --------
         >>> mr = MultiRange([1, 3, 5], [2, 4, 6])  # Gaps between ranges
         >>> mr.is_contiguous()
         False
-        
+
         >>> mr = MultiRange([1, 2, 3], [2, 3, 4])  # Contiguous ranges
         >>> mr.is_contiguous()
         True
-        
+
         >>> mr = MultiRange([1, 2], [2, 3], [True, True], [True, True])
         >>> mr.is_contiguous()  # Double counting point 2
         False
@@ -790,17 +790,17 @@ class MultiRange:
         """
         if len(self) <= 1:
             return True
-            
+
         min_values, max_values, lbounds, rbounds = sort_ranges(
-            self.min_values, 
-            self.max_values, 
-            self.lbounds, 
+            self.min_values,
+            self.max_values,
+            self.lbounds,
             self.rbounds,
             validate=False
         )
-        
+
         diff = min_values[1:] - max_values[:-1]
-        
+
         if np.any(diff != 0):
             return False
 
@@ -811,9 +811,9 @@ class MultiRange:
             else:
                 # Only one bound should be inclusive at meeting points
                 boundary_valid = rbounds[:-1] ^ lbounds[1:]
-    
+
             return np.all(boundary_valid)
-            
+
         return True
 
 class NamedRanges(MultiRange):
@@ -839,11 +839,11 @@ class NamedRanges(MultiRange):
             raise ValueError("Names must be unique.")
 
         self._name_to_index = {name: idx for idx, name in enumerate(self.names)}
-    
+
     def __iter__(self) -> Iterable[Tuple[str, Range]]:
         """
         Make NamedRanges iterable.
-    
+
         Yields
         ------
         Tuple[str, Range]
@@ -954,13 +954,13 @@ class NamedRanges(MultiRange):
     def to_dict(self, orient: str = "tuple") -> Dict[str, Union[Tuple, Range]]:
         """
         Convert the NamedRanges instance to a dictionary.
-    
+
         Parameters
         ----------
         orient : str, optional
             Specifies the format of the dictionary values. Can be either "tuple" or "range".
             Defaults to "tuple".
-    
+
         Returns
         -------
         Dict[str, Union[Tuple, Range]]
@@ -968,7 +968,7 @@ class NamedRanges(MultiRange):
         """
         if orient not in {"tuple", "range"}:
             raise ValueError("Invalid orient value. Must be 'tuple' or 'range'.")
-    
+
         if orient == "tuple":
             return {
                 name: (min_val, max_val, lbound, rbound)

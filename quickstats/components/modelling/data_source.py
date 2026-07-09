@@ -11,7 +11,7 @@ class DataSource(AbstractObject):
     """
     Base class for representation of a one-dimensional data input.
     """
-    
+
     def __init__(
         self,
         observable: Union[str, RealVariable] = 'observable',
@@ -107,6 +107,6 @@ class DataSource(AbstractObject):
             bins=binning.nbins,
             bin_range=binning.bin_range
         )
-            
+
     def as_arrays(self) -> Dict[str, np.ndarray]:
         raise NotImplementedError

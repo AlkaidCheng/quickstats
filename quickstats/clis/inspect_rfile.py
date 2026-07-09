@@ -3,13 +3,13 @@ import click
 from .core import cli
 
 __all__ = ['inspect_rfile']
-    
+
 @cli.command(name='inspect_rfile')
 @click.option('-i', '--file_expr', required=True, help='File name expression '
               '(supports wild card, multiple files separated by commas).')
 @click.option('-t', '--treename', default=None, help='Tree name. Auto-default by default.')
 @click.option('-o', '--output_file', default=None, help='Export output to text file. If None, no output is saved.')
-@click.option('--include', 'include_patterns', default=None, 
+@click.option('--include', 'include_patterns', default=None,
               help='Match variable names with given patterns (separated by commas).')
 @click.option('--exclude', 'exclude_patterns', default=None,
               help='Exclude variable names with given patterns (separated by commas).')

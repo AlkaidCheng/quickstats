@@ -41,11 +41,11 @@ def compile_macros(macros):
     """
     import quickstats
     quickstats.compile_macros(macros)
-    
+
 @cli.command(name='add_macro')
 @click.option('-i', '--input_path', 'path', required=True,
               help='Path to the directory containing the source file for the macro.')
-@click.option('-n', '--name', default=None, 
+@click.option('-n', '--name', default=None,
               help='Name of the macro. By default, the name of the input directory is used.')
 @click.option('-f', '--force', is_flag=True,
               help='Force overwrite existing files.')
@@ -60,7 +60,7 @@ def add_macro(**kwargs):
     """
     import quickstats
     quickstats.add_macro(**kwargs)
-    
+
 @cli.command(name='remove_macro')
 @click.option('-n', '--name', required=True,
               help='Name of the macro.')
@@ -72,6 +72,6 @@ def add_macro(**kwargs):
 def remove_macro(**kwargs):
     """
     Remove a ROOT macro from the module
-    """    
+    """
     import quickstats
     quickstats.remove_macro(**kwargs)

@@ -72,12 +72,12 @@ class BaseVersion:
         other = self.__class__.cast(other)
         self_tuple = self.to_tuple()
         other_tuple = other.to_tuple()
-        
+
         # Compare major.minor.micro
         for v1, v2 in zip(self_tuple[:3], other_tuple[:3]):
             if v1 != v2:
                 return v1 < v2
-                
+
         # Compare pre-release versions
         return self._compare_prerelease(self.prerelease, other.prerelease) < 0
 
@@ -93,16 +93,16 @@ class BaseVersion:
 
         pre1_parts = pre1.split('.')
         pre2_parts = pre2.split('.')
-        
+
         for p1, p2 in zip_longest(pre1_parts, pre2_parts, fillvalue=None):
             if p1 is None:
                 return -1
             if p2 is None:
                 return 1
-                
+
             n1 = int(p1) if p1.isdigit() else None
             n2 = int(p2) if p2.isdigit() else None
-            
+
             if n1 is not None and n2 is not None:
                 if n1 != n2:
                     return -1 if n1 < n2 else 1
@@ -112,7 +112,7 @@ class BaseVersion:
                 return 1
             elif p1 != p2:
                 return -1 if p1 < p2 else 1
-        
+
         return 0
 
     @classmethod
@@ -165,11 +165,11 @@ class Version(BaseVersion):
         """Parse a version string into a tuple."""
         if not version:
             raise ValueError("Version string cannot be empty")
-            
+
         match = cls._VERSION_PATTERN.match(version)
         if not match:
             raise ValueError("Invalid version string format")
-            
+
         major, minor, micro, prerelease, build = match.groups()
         try:
             major_val = int(major)
@@ -177,7 +177,7 @@ class Version(BaseVersion):
             micro_val = int(micro) if micro else 0
         except (ValueError, TypeError) as e:
             raise ValueError("Version components must be valid integers") from e
-            
+
         return major_val, minor_val, micro_val, prerelease or "", build or ""
 
     @classmethod
@@ -207,7 +207,7 @@ class Version(BaseVersion):
                 if not isinstance(optional[1], str):
                     raise ValueError("Pre-release identifier must be a string")
                 prerelease = optional[1]
-            
+
             if len(optional) == 3:
                 if not isinstance(optional[2], str):
                     raise ValueError("Build metadata must be a string")
@@ -269,7 +269,7 @@ class ROOTVersion(Version):
         """Parse a ROOT version string."""
         if not version:
             raise ValueError("Version string cannot be empty")
-            
+
         match = cls._ROOT_VERSION_PATTERN.match(version)
         if not match:
             raise ValueError(f"'{version}' is not a valid ROOT version string")

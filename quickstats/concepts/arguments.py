@@ -34,7 +34,7 @@ class Argument(NamedObject):
     def _repr_dict_(self) -> Dict[str, Optional[str]]:
         repr_items = super()._repr_dict_()
         repr_items["value"] = self.value
-        return repr_items  
+        return repr_items
 
     @property
     def value(self) -> Any:
@@ -108,11 +108,11 @@ class ArgumentSet(NamedObject):
         """Ensure that a component with the given name exists."""
         if not self.contains(name):
             raise KeyError(f"Component with name '{name}' not found.")
-        
+
     def __getitem__(self, key: Union[str, int, slice]) -> Union[Argument, ArgumentSet]:
         """
         Retrieve a component by name, index, or slice.
-    
+
         Parameters
         ----------
         key : Union[str, int, slice]
@@ -120,13 +120,13 @@ class ArgumentSet(NamedObject):
             - A string (name of the component).
             - An integer (index of the component in insertion order).
             - A slice (range of indices).
-    
+
         Returns
         -------
         Union[Argument, ArgumentSet]
             The requested component if a single name or index is provided,
             or a new ArgumentSet if a slice is provided.
-    
+
         Raises
         ------
         KeyError
@@ -139,18 +139,18 @@ class ArgumentSet(NamedObject):
         if isinstance(key, str):
             name = self._resolve_name(key, strict=True)
             return self._components[name]
-    
+
         elif isinstance(key, int):
             try:
                 name = list(self._components.keys())[key]
                 return self._components[name]
             except IndexError:
                 raise IndexError(f"Index {key} is out of range.")
-    
+
         elif isinstance(key, slice):
             names = list(self._components.keys())[key]
             return self.select(names=names, new_name=f"{self.name}_slice")
-    
+
         else:
             raise TypeError("Key must be a string, integer, or slice.")
 
@@ -177,7 +177,7 @@ class ArgumentSet(NamedObject):
         1
         """
         return len(self._components)
-        
+
     @property
     def components(self) -> Dict[str, Argument]:
         return self._components
@@ -245,7 +245,7 @@ class ArgumentSet(NamedObject):
     def names(self) -> List[str]:
         """
         Get the list of names of all components in the ArgumentSet.
-    
+
         Returns
         -------
         List[str]
@@ -257,7 +257,7 @@ class ArgumentSet(NamedObject):
     def values(self) -> Dict[str, Any]:
         """
         Get a dictionary of component names mapped to their values.
-    
+
         Returns
         -------
         Dict[str, Any]
@@ -384,7 +384,7 @@ class ArgumentSet(NamedObject):
         self._components[arg.name] = arg
         for alias in arg.aliases:
             self._alias_to_name[alias] = arg.name
-        
+
         self._validate_components()
 
     def _clone(
@@ -422,7 +422,7 @@ class ArgumentSet(NamedObject):
             A list of class names to filter by. If None, no filtering by class names is applied.
         new_name : Optional[str], optional
             The name of the resulting ArgumentSet. Defaults to None.
-    
+
         Returns
         -------
         ArgumentSet
@@ -434,7 +434,7 @@ class ArgumentSet(NamedObject):
            (tags is not None and not tags) or \
            (class_names is not None and not class_names):
                 return self._clone(components=[], name=new_name)
-        
+
         selected_names = None
         if names is not None:
             selected_names = set()
@@ -442,7 +442,7 @@ class ArgumentSet(NamedObject):
                 resolved_name = self._resolve_name(name, strict=False)
                 if resolved_name is not None:
                     selected_names.add(resolved_name)
-                    
+
         selected_components: List[Argument] = []
         for name, component in self._components.items():
             if selected_names is not None and name not in selected_names:

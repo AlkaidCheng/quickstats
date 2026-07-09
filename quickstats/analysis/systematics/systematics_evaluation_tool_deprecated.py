@@ -10,11 +10,11 @@ from quickstats.utils.common_utils import execute_multi_tasks
 from quickstats import AbstractObject, DescriptiveEnum, ConfigurableObject
 
 from quickstats.analysis.config_format_templates import DEFAULT_SYSTEMATIC_EVAL_CONFIG
-    
+
 class SystErrorEvalMethod(DescriptiveEnum):
     ANALYTIC = (0, "Evaluate systematic error analytically"),
     BOOTSTRAP = (1, "Evaluate systematic error via bootstrap")
-    
+
 class ShapeSystEvalMethod(DescriptiveEnum):
     FIT = (0, "Evaluate shape systematic via a fit")
     MEAN_IQR = (1, "Evaluate shape systematic using the mean inter-quartile-range")
@@ -23,17 +23,17 @@ class SystPartitionMethod(DescriptiveEnum):
     INDIVIDUAL = (0, "No partition")
     BOOTSTRAP = (1, "Partition using bootstrap toys")
     JACKNIFE = (2, "Partition using the jacknife method")
-    
+
 FILE_NAMES = {
     "individual_detailed"  : "{syst_type}_systematics_detailed.json",
     "individual_processed" : "{syst_type}_systematics_processed.json",
     "individual_summary"   : "{syst_type}_systematics.json",
     "combined_summary"     : "systematics.json",
     "input_tree": "{campaign}_{process}_{syst_theme}.root"
-}    
-    
+}
+
 class SystematicsEvaluationTool(ConfigurableObject):
-    
+
     CONFIG_FORMAT = DEFAULT_SYSTEMATIC_EVAL_CONFIG
 
     @property
@@ -47,7 +47,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
     @property
     def sample_list(self):
         return self._sample_list
-    
+
     @property
     def sample_type_list(self):
         return self._sample_type_list
@@ -55,19 +55,19 @@ class SystematicsEvaluationTool(ConfigurableObject):
     @property
     def category_list(self):
         return self._category_list
-    
+
     @property
     def sample_path_df(self):
         return self._sample_path_df
-    
+
     @property
     def sample_config(self):
         return self._sample_config
-    
+
     @property
     def eval_config(self):
         return self._eval_config
-    
+
     def __init__(self, config_source:Optional[Union[Dict, str]]=None,
                  disable_config_message:bool=False,
                  cache:bool=True,
@@ -79,8 +79,8 @@ class SystematicsEvaluationTool(ConfigurableObject):
         self.set_cache(cache)
         self.setup_norm_syst_tool()
         self.setup_shape_syst_tool()
-        
-        
+
+
     def set_eval_config(self, config_source:Optional[Union[Dict, str]]=None):
         self._eval_config = self.SampleConfigCls(config_source).config
 
@@ -94,10 +94,10 @@ class SystematicsEvaluationTool(ConfigurableObject):
 
     def set_cache(self, cache:bool=True):
         self._cache = cache
-        
+
     def setup_norm_syst_tool(self):
         self.norm_syst_tool = NormalizationSystematics()
-    
+
     def setup_shape_syst_tool(self):
         self.shape_syst_module = GaussianShapeSystematics()
 
@@ -123,7 +123,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
                  syst_themes:Optional[List[str]]=None,
                  syst_types:Optional[List[str]]=None):
         pass
-    
+
     def evaluate_yield_systematics(self, samples:Optional[List[str]]=None,
                                    syst_themes:Optional[List[str]]=None):
         input_paths = self.get_selected_paths(samples=samples, syst_themes=syst_themes)
@@ -134,7 +134,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
                 syst_list = self.systematics_by_theme[syst_theme]
                 filename = input_paths[process][syst_theme]
                 executor(filename, categories, syst_list, process, append=True)
-                
+
     def create_bootstrap_trees(self, cache:Optional[bool]=None):
         if cache is None:
             cache = self.cache
@@ -157,7 +157,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
                 args_processes.append(process)
         task_args = (args_filenames, args_categories, args_syst_list, args_processes)
         execute_multi_tasks(executor, *task_args, parallel=parallel)
-                
+
     def evaluate_shape_systematics(self):
         parallel = self.config['parallel']
         save_toys = self.config['save_toys']
@@ -173,7 +173,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
                     continue
                 systematics_list += self.systematics_by_theme[syst_theme]
             executor(process_name, categories, systematics_list)
-            
+
     def post_process(self, syst_types=None):
         modules = {"yield": self.yield_syst_module, "shape": self.shape_syst_module}
         if syst_types is None:
@@ -186,7 +186,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
                     modules[syst_type].discard(**self.discard_data[item])
             self.stdout.info("Post-processing {} systematics results".format(syst_type))
             modules[syst_type].post_process(merge_condition=self.merge_condition)
-            
+
     def load_result(self, syst_types=None, mode="processed"):
         modules = {"yield": self.yield_syst_module, "shape": self.shape_syst_module}
         if syst_types is None:
@@ -206,7 +206,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
                 modules[syst_type].processed = (mode == "processed")
             else:
                 self.stdout.error("No saved results found for {} systematics (in `{}`)".format(syst_type, filename))
-                
+
     def save_result(self, syst_types=None):
         modules = {"yield": self.yield_syst_module, "shape": self.shape_syst_module}
         if syst_types is None:
@@ -222,7 +222,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
                 os.makedirs(dirname)
             modules[syst_type].save(filename)
             self.stdout.info("Saved results for {} systematics in `{}`".format(syst_type, filename))
-            
+
     def get_combined_summary(self):
         modules = {"yield": self.yield_syst_module, "shape": self.shape_syst_module}
         combined_result = {}
@@ -232,7 +232,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
             simplified_data = modules[syst_type].get_simplified_data()
             combined_result.update(simplified_data)
         return combined_result
-    
+
     def save_combined_summary(self):
         combined_result = self.get_combined_summary()
         dirname = os.path.join(self.base_path, "results")
@@ -243,7 +243,7 @@ class SystematicsEvaluationTool(ConfigurableObject):
         with open(filename, 'w') as f:
             json.dump(combined_result, f, indent=2)
         self.stdout.info("Saved combined summary in `{}`".format(filename))
-            
+
     def get_dataframe(self, syst_type, simplified=True):
         if syst_type == "yield":
             df = self.yield_syst_module.get_valid_dataframe("yield")
@@ -261,6 +261,6 @@ class SystematicsEvaluationTool(ConfigurableObject):
             if syst_type == "position_shape":
                 to_drop += [i for i in columns if isinstance(i, tuple) and "position_shape" not in i]
             elif syst_type == "spread_shape":
-                to_drop += [i for i in columns if isinstance(i, tuple) and "spread_shape" not in i]                
+                to_drop += [i for i in columns if isinstance(i, tuple) and "spread_shape" not in i]
             df = df.drop(to_drop, axis=1)
         return df

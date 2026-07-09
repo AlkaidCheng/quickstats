@@ -13,7 +13,7 @@ class NuisanceParameterHarmonizer(object):
     @property
     def ref_list(self):
         return self._ref_list
-    
+
     @ref_list.setter
     def ref_list(self, val):
         if val is None:
@@ -24,7 +24,7 @@ class NuisanceParameterHarmonizer(object):
             self._ref_list = json.load(open(val, 'r'))
         else:
             raise ValueError("invalid reference list format")
-        
+
     @staticmethod
     def get_nuiance_parameter_names_collection(ws_paths):
         from quickstats.components import ExtendedModel
@@ -34,16 +34,16 @@ class NuisanceParameterHarmonizer(object):
             nuis_names = [np.GetName() for np in model.nuisance_parameters]
             nuis_names_collection |= set(nuis_names)
         return sorted(list(nuis_names_collection))
-    
+
     @staticmethod
     def filter_nuis(source, patterns=None, excludes=None, exact=False):
         if patterns is None:
-            return []    
+            return []
         if isinstance(patterns, str):
             patterns = [patterns]
         if exact:
             return list(set(source) & set(patterns))
-        matches = []    
+        matches = []
         for pattern in patterns:
             regex = re.compile(pattern)
             matches += [s for s in source if regex.search(s)]
@@ -51,19 +51,19 @@ class NuisanceParameterHarmonizer(object):
             anti_matches = NuisanceParameterHarmonizer.filter_nuis(source, excludes)
             matches = list(set(matches) - set(anti_matches))
         return matches
-    
+
     @staticmethod
     def get_suggested_names(source, possibilities, cutoff=0.6, replace={}):
         suggested_names = {}
         for name in source:
             _name = name
             for old, new in replace.items():
-                _name = _name.replace(old, new)             
+                _name = _name.replace(old, new)
             matches = difflib.get_close_matches(_name, possibilities, n=1, cutoff=cutoff)
             if matches:
                 suggested_names[name] = matches[0]
         return suggested_names
-    
+
     @staticmethod
     def display_difference(old_name, new_name):
         sequence = difflib.SequenceMatcher(None, old_name, new_name)
@@ -89,7 +89,7 @@ class NuisanceParameterHarmonizer(object):
             else:
                 for old_name, new_name in v.items():
                     NuisanceParameterHarmonizer.display_difference(old_name, new_name)
-                
+
     @staticmethod
     def reshape_mappings(mappings, roots=[], result=None):
         if result is None:
@@ -111,17 +111,17 @@ class NuisanceParameterHarmonizer(object):
         for old_name in reshaped_mappings:
             dest = reshaped_mappings[old_name]
             if len(reshaped_mappings[old_name]) > 1:
-                raise RuntimeError('multiple mappings found for the NP: {} ({})'.format(old_name, 
+                raise RuntimeError('multiple mappings found for the NP: {} ({})'.format(old_name,
                                    ','.join([':'.join(field[0]) for field in dest])))
             flattened_mappings[old_name] = dest[0][1]
         return flattened_mappings
-    
+
     @staticmethod
     def remove_nuis(source, target):
         for t in target:
             source.remove(t)
         return source
-        
+
     @staticmethod
     def match_source(suggested_names, source):
         mappings = {s:{} for s in source}
@@ -131,7 +131,7 @@ class NuisanceParameterHarmonizer(object):
                     mappings[key][old_name] = new_name
         mappings = {k:v for k,v in mappings.items() if v != {}}
         return mappings
-    
+
     @staticmethod
     def get_mappings(nuis_names, reference):
         mappings = {}
@@ -146,10 +146,10 @@ class NuisanceParameterHarmonizer(object):
                 if temp:
                     mappings[group] = temp
                 continue
-                        
+
             selected = []
             # NPs that match a pattern with exclusion
-            selected += NuisanceParameterHarmonizer.filter_nuis(nuis_names, reference[group].get('pattern', None), 
+            selected += NuisanceParameterHarmonizer.filter_nuis(nuis_names, reference[group].get('pattern', None),
                         reference[group].get('exclude', None), exact=False)
             # NPs that match exactly
             selected += NuisanceParameterHarmonizer.filter_nuis(nuis_names, reference[group].get('match', None),
@@ -200,7 +200,7 @@ class NuisanceParameterHarmonizer(object):
         # keep name for unknown nuisance parameter
         flattened_mappings.update({np:np for np in unknown_nuis})
         return flattened_mappings
-    
+
     def harmonize(self, ws_paths, outfile=None):
         if isinstance(ws_paths, str):
             ws_paths = [ws_paths]
@@ -210,7 +210,7 @@ class NuisanceParameterHarmonizer(object):
         if outfile is not None:
             json.dump(harmonize_map, open(outfile, 'w'), indent=2, sort_keys=True)
         return harmonize_map
-    
+
     def _harmonize_multi_input(self, input_paths):
         harmonize_map = {}
         if isinstance(input_paths, (str, list)):
@@ -219,7 +219,7 @@ class NuisanceParameterHarmonizer(object):
             for k,v in input_paths.items():
                 harmonize_map[k] = self._harmonize_multi_input(v)
         return harmonize_map
-    
+
     @staticmethod
     def get_input_paths(input_expr, base_path='./'):
         if isinstance(input_expr, str):
@@ -240,7 +240,7 @@ class NuisanceParameterHarmonizer(object):
             return input_paths
         else:
             raise ValueError('invalid input expr')
-        
+
     def harmonize_multi_input(self, input_config_path, base_path='./', outfile=None):
         config = json.load(open(input_config_path))
         input_paths = NuisanceParameterHarmonizer.get_input_paths(config, base_path)

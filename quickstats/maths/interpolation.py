@@ -28,21 +28,21 @@ def get_intervals(
         where y crosses the given level, or np.inf boundaries if it extends.
         May return an empty array if no intersections exist.
     """
-    
+
     from scipy.interpolate import interp1d
-    
+
     sort_idx = np.argsort(x)
     x = x[sort_idx]
     y = y[sort_idx]
-    
+
     func_interp = interp1d(x, y, fill_value="extrapolate")
     x_interp = np.arange(min(x), max(x), delta)
     y_interp = func_interp(x_interp)
-    
+
     mask = np.argwhere(~np.isnan(y_interp))
     x_interp = x_interp[mask].ravel()
     y_interp = y_interp[mask].ravel()
-    
+
     asign = np.sign(y_interp - level)
 
     for i in range(1, len(asign)):
@@ -51,7 +51,7 @@ def get_intervals(
 
     sign_change = (np.roll(asign, 1) - asign) != 0
     sign_change[0] = False
-    
+
     intersections = x_interp[sign_change]
     sign_slope = asign[sign_change]
 

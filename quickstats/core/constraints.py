@@ -24,10 +24,10 @@ ConstraintRegistryMeta = create_registry_metaclass(ConstraintRegistry)
 class BaseConstraint(metaclass=ConstraintRegistryMeta):
     """
     Base class for all constraints.
-    
+
     Provides common functionality for constraint checking and representation.
     """
-    
+
     def __call__(self, obj: Any) -> bool:
         """
         Check if object satisfies constraint.
@@ -47,8 +47,8 @@ class BaseConstraint(metaclass=ConstraintRegistryMeta):
     def __repr__(self) -> str:
         """Generate string representation of constraint."""
         attrs = ','.join(
-            f"{k}={v!r}" 
-            for k, v in self.__dict__.items() 
+            f"{k}={v!r}"
+            for k, v in self.__dict__.items()
             if not k.startswith('_')
         )
         return f"{self.__class__.__name__}({attrs})"

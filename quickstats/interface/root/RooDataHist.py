@@ -20,19 +20,19 @@ class RooDataHist(AbstractObject):
     @staticmethod
     def get_binnings(data: "ROOT.RooDataHist") -> List[Binning]:
         """Return the binnings of a ``RooDataHist`` as a list of ``Binning`` objects.
-    
+
         Parameters
         ----------
         data : ROOT.RooDataHist
             The binned dataset to inspect.
-    
+
         Returns
         -------
         list[Binning]
             One ``Binning`` per observable axis.
         """
         from quickstats.interface.root.RooAbsBinning import RooAbsBinning
-    
+
         return [RooAbsBinning.to_binning(b) for b in data.getBinnings()]
 
     @staticmethod
@@ -59,7 +59,7 @@ class RooDataHist(AbstractObject):
         ValueError
             If the dataset does not have exactly one binning.
         """
-        
+
 
         observables = data.get()
         if len(observables) != 1:

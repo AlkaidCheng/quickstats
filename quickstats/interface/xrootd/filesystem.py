@@ -31,7 +31,7 @@ class FileSystem(AbstractObject):
         self.filesystem = XRootDFileSystem(url)
         self.triggered = False
         self.sanity_check()
-        
+
     def __getattr__(self, name:str):
         def method(*args, **kwargs):
             return self._run_query(name, *args, **kwargs)
@@ -73,7 +73,7 @@ class FileSystem(AbstractObject):
 
     def copy(self, source:str, target:str, force=False):
         return self._run_query('copy', source, target, force=force)
-        
+
     def listdir(self, path:str, timeout=0, **kwargs):
         status, result = self._run_query('dirlist', path, timeout=timeout, **kwargs)
         if status.error:
@@ -88,7 +88,7 @@ class FileSystem(AbstractObject):
         if status.error:
             return None
         return result.size
-    
+
     def exists(self, path:str, timeout=0):
         status, result = self.stat(path, timeout=timeout, suppress_error=True)
         return not status.error
@@ -124,7 +124,7 @@ class FileSystem(AbstractObject):
         if result.flags & StatInfoFlags.IS_DIR:
             return self.listdir(path, **kwargs)
         return [path]
-        
+
     def mv(self, source:str, dest:str, timeout=0, **kwargs):
         return self._run_query('mv', source, dest, timeout=timeout, **kwargs)
 
@@ -136,7 +136,7 @@ class FileSystem(AbstractObject):
 
     def rmdir(self, path:str, timeout=0, **kwargs):
         return self._run_query('rmdir', path, timeout=timeout, **kwargs)
-    
+
 def get_filesystem(url:str):
     """
     Parameters: url (string) – The URL of the server to connect with

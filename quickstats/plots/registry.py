@@ -15,8 +15,8 @@ class Registry(NamedTreeNode[NestedDict]):
         if super().data is None:
             return NestedDict()
         return copy.deepcopy(super().data)
-        
-    def use(self, name: str) -> None:   
+
+    def use(self, name: str) -> None:
         data = self.get(name, strict=True)
         self._data = data
 

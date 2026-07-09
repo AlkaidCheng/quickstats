@@ -45,7 +45,7 @@ class TestFlexibleDumper(unittest.TestCase):
         # Default initialization
         self.assertEqual(self.dumper.item_indent, '  ')
         self.assertEqual(self.dumper.list_indent, '- ')
-        
+
         # Custom initialization
         custom_dumper = FlexibleDumper(
             item_indent='    ',
@@ -74,7 +74,7 @@ class TestFlexibleDumper(unittest.TestCase):
             ({1, 2}, "{1, 2}"),
             ({'a': 1}, "a: 1")
         ]
-        
+
         for data, expected in cases:
             with self.subTest(data=data):
                 result = self.dumper.dump(data)
@@ -89,7 +89,7 @@ class TestFlexibleDumper(unittest.TestCase):
         }
         dumper = FlexibleDumper(indent_sequence_on_key=True)
         result = dumper.dump(data)
-        
+
         expected = (
             "list: \n"
             "  - 1\n"
@@ -184,7 +184,7 @@ class TestFlexibleDumper(unittest.TestCase):
             ({"": ""}, ": "),  # Empty keys/values
             ([None, None], "- None\n- None"),  # None values
         ]
-        
+
         for data, expected in cases:
             with self.subTest(data=data):
                 result = self.dumper.dump(data)
@@ -194,17 +194,17 @@ class TestFlexibleDumper(unittest.TestCase):
         """Test dynamic configuration changes."""
         dumper = FlexibleDumper()
         data = {'a': [1, 2, 3]}
-        
+
         # Default output
         default_output = dumper.dump(data)
-        
+
         # Change configuration
         dumper.configure(
             item_indent='>>',
             list_indent='*>',
             separator=' = '
         )
-        
+
         modified_output = dumper.dump(data)
         self.assertNotEqual(default_output, modified_output)
         self.assertIn('*>', modified_output)
@@ -214,7 +214,7 @@ class TestFlexibleDumper(unittest.TestCase):
         """Test handling of invalid configurations."""
         with self.assertRaises(ValueError):
             FlexibleDumper(item_indent='', list_indent='')
-        
+
         with self.assertRaises(ValueError):
             FlexibleDumper(item_indent='  ', list_indent='-')
 

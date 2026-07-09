@@ -124,7 +124,7 @@ QUICKSTATS_PALETTES = {
         "hh:darkblue", "hh:lightturquoise", "hh:offwhite"
     ],
     "lbnl": [
-        "lbnl:red", "lbnl:darkblue", "lbnl:green", "lbnl:orange", 
+        "lbnl:red", "lbnl:darkblue", "lbnl:green", "lbnl:orange",
         "lbnl:lightblue", "lbnl:yellow"
     ],
     "qualitative": [

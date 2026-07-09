@@ -82,7 +82,7 @@ class ParameterInfo:
         'deprecated',
         'validate_default',
     )
-    
+
     def __init__(self, default: Any = NOTSET,
                  *,
                  default_factory: Union[Callable, NOTSETTYPE] = NOTSET,
@@ -99,7 +99,7 @@ class ParameterInfo:
 
         if is_mutable(default):
             raise ValueError('mutable default value is not allowed')
-            
+
         self.default = default
         self.default_factory = default_factory
         self.name = name
@@ -124,7 +124,7 @@ class ParameterInfo:
                            constraints=self.constraints,
                            deprecated=self.deprecated,
                            aligned=False)
-                          
+
     def __str__(self) -> str:
         return _format_str(name=self.name,
                            default=self.default,
@@ -141,7 +141,7 @@ class ParameterInfo:
 
     def __set_annotation__(self, annotation: Type) -> None:
         self.annotation = annotation
-        
+
     @classmethod
     def _repr(cls, label: str = 'Parameter',
               default: Any = NOTSET,
@@ -151,7 +151,7 @@ class ParameterInfo:
               description: Optional[str] = None,
               constraints: Optional[Tuple[BaseConstraint]] = None,
               deprecated: Union[bool, str] = False):
-        
+
         attribs = {}
         if dtype is not NOTSET:
             attribs['dtype'] = get_annotation_str(dtype)
@@ -173,7 +173,7 @@ class ParameterInfo:
     @property
     def label(self) -> str:
         return 'Parameter'
-        
+
     @property
     def required(self) -> bool:
         return (default is NOTSET) and (default_factory is NOTSET)
@@ -184,7 +184,7 @@ class ParameterInfo:
 
     @property
     def has_default(self) -> bool:
-        return self.default is not NOTSET or self.default_factory is not NOTSET    
+        return self.default is not NOTSET or self.default_factory is not NOTSET
 
     def get_default(self, evaluate_factory: bool = True) -> Any:
         if self.default is not NOTSET:

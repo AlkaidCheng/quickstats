@@ -3,9 +3,9 @@ from .auxiliary import register_action
 
 @register_action
 class RooProcRedefine(RooProcDefine):
-    
+
     NAME = "REDEFINE"
-    
+
     def _execute(self, rdf, **params):
         name = params['name']
         expression = params['expression']

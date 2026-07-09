@@ -47,9 +47,9 @@ def convert_argsets(*argsets, fmt:str="argset", to_str:bool=False):
             result = [tuple(items) for items in zip(*argsets)]
         return result
     else:
-        raise ValueError(f"format '{fmt}' not supported")    
-            
-        
+        raise ValueError(f"format '{fmt}' not supported")
+
+
 def pair_constraints(constraint_pdfs:"ROOT.RooArgSet", nuisance_parameters:"ROOT.RooArgSet",
                      global_observables:"ROOT.RooArgSet", fmt:str="list", to_str:bool=False, sort:bool=False):
     ROOT = cached_import("ROOT")
@@ -73,7 +73,7 @@ def pair_constraints_base_component(constraint_pdfs:"ROOT.RooArgSet", nuisance_p
     paired_pdfs      = ROOT.RooArgSet("pdf")
     paired_component = ROOT.RooArgSet("base_component")
     paired_globs     = ROOT.RooArgSet("globs")
-    
+
     for pdf in constraint_pdfs:
         target_component   = None
         target_glob        = None
@@ -110,9 +110,9 @@ def pair_constraints_base_component(constraint_pdfs:"ROOT.RooArgSet", nuisance_p
         paired_pdfs.add(pdf)
         paired_component.add(target_component)
         paired_globs.add(target_glob)
-        
-    return convert_argsets(paired_pdfs, paired_component, paired_globs, fmt=fmt, to_str=to_str)      
-        
+
+    return convert_argsets(paired_pdfs, paired_component, paired_globs, fmt=fmt, to_str=to_str)
+
 def get_str_data(components:"ROOT.RooArgSet", fill_classes:bool=False,
                  fill_definitions:bool=True, content:int=-1,
                  style:int=-1, indent:str="", fmt:str="dict",
@@ -123,13 +123,13 @@ def get_str_data(components:"ROOT.RooArgSet", fill_classes:bool=False,
     result = {
         "name" : vec_to_array(str_data.names),
     }
-    
+
     if fill_classes:
         result["class"] = vec_to_array(str_data.classes)
-        
+
     if fill_definitions:
         result["definition"] = vec_to_array(str_data.definitions)
-        
+
     if fmt == "dict":
         return result
     elif fmt == "dataframe":

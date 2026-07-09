@@ -37,12 +37,12 @@ F = TypeVar('F', bound=Callable[..., Any])
 class semistaticmethod(Generic[F]):
     """
     Descriptor for static methods that can access instance when called from instance.
-    
+
     Parameters
     ----------
     func : Callable
         The function to be converted into a semi-static method
-        
+
     Examples
     --------
     >>> class MyClass:
@@ -78,7 +78,7 @@ class semistaticmethod(Generic[F]):
 class hybridproperty(Generic[T]):
     """
     Decorator for properties that work at both class and instance level.
-    
+
     This decorator allows defining different behaviors for when the property
     is accessed at the class level versus the instance level.
 
@@ -90,7 +90,7 @@ class hybridproperty(Generic[T]):
         Function to call for instance-level access
         If None, uses class-level implementation
     """
-    
+
     def __init__(
         self,
         fcls: Callable[..., T],
@@ -118,17 +118,17 @@ class hybridproperty(Generic[T]):
 def cls_method_timer(func: F) -> F:
     """
     Time execution of class methods.
-    
+
     Parameters
     ----------
     func : Callable
         The class method to time
-        
+
     Returns
     -------
     Callable
         Wrapped method that prints execution time
-        
+
     Examples
     --------
     >>> class MyClass:
@@ -136,13 +136,13 @@ def cls_method_timer(func: F) -> F:
     ...     def my_method(self):
     ...         time.sleep(1)
     """
-    
+
     @wraps(func)
     def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
         t1 = time.time()
         result = func(self, *args, **kwargs)
         t2 = time.time()
-        
+
         method_name = f"{type(self).__name__}::{func.__name__}"
         self.stdout.info(
             f'Task {method_name!r} executed in {(t2 - t1):.3f} s'
@@ -155,9 +155,9 @@ def cls_method_timer(func: F) -> F:
 class timer:
     """
     Context manager for timing code blocks.
-    
+
     Measures both real time and CPU time elapsed.
-    
+
     Examples
     --------
     >>> with timer() as t:
@@ -193,22 +193,22 @@ class timer:
 def type_check(func: F) -> F:
     """
     Decorator for runtime type checking of function arguments.
-    
+
     Parameters
     ----------
     func : Callable
         Function to add type checking to
-        
+
     Returns
     -------
     Callable
         Wrapped function that validates argument types
-        
+
     Raises
     ------
     TypeError
         If an argument's type doesn't match its annotation
-        
+
     Examples
     --------
     >>> @type_check
@@ -218,19 +218,19 @@ def type_check(func: F) -> F:
     'hihihi'
     >>> greet("hi", "3")  # Raises TypeError
     """
-    
+
     @wraps(func)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         sig = inspect.signature(func)
         bound = sig.bind(*args, **kwargs)
         bound.apply_defaults()
-        
-		# Check each argument against its type hint
+
+        # Check each argument against its type hint
         for name, value in bound.arguments.items():
             param = sig.parameters.get(name)
             if param is None or param.annotation is param.empty:
                 continue
-            
+
             if not check_type(value, param.annotation):
                 type_hint_str = get_type_hint_str(param.annotation)
                 raise TypeError(
@@ -238,9 +238,9 @@ def type_check(func: F) -> F:
                     f'Argument "{name}" must be of type {type_hint_str}, '
                     f'got {type(value).__name__}'
                 )
-                
+
         return func(*args, **kwargs)
-        
+
     return cast(F, wrapper)
 
 _DEFAULT_FACTORY_PLACEHOLDER = object()
@@ -359,14 +359,14 @@ def enhanced_dataclass(
                     default = f.default if f.default is not dataclasses.MISSING else \
                               _DEFAULT_FACTORY_PLACEHOLDER if f.default_factory is not dataclasses.MISSING else \
                               inspect.Parameter.empty
-                    
+
                     params.append(inspect.Parameter(
                         f.name,
                         kind=inspect.Parameter.KEYWORD_ONLY,
                         default=default,
                         annotation=f.type
                     ))
-                
+
                 sig = inspect.Signature(params)
 
                 def __init__(self, **kwargs):
@@ -425,7 +425,7 @@ def enhanced_dataclass(
             original_doc = dataclass_cls.__doc__.strip() if dataclass_cls.__doc__ else ''
             attributes_section = '\n\nAttributes\n----------\n' + '\n'.join(attribute_docs)
             dataclass_cls.__doc__ = original_doc + attributes_section
-        
+
         setattr(dataclass_cls, '_FIELD_NAMES_CACHE', field_names)
         setattr(dataclass_cls, '_FIELD_TYPES_CACHE', field_types)
         setattr(dataclass_cls, '_FIELD_DESCRIPTIONS_CACHE', field_descriptions)
@@ -467,7 +467,7 @@ def enhanced_dataclass(
             setattr(dataclass_cls, '__setattr__', final_setattr)
 
         if field_decoders or validate_on_init:
-            
+
             final_post_init = getattr(dataclass_cls, '__post_init__', lambda self: None)
 
             if validate_on_init:
@@ -545,7 +545,7 @@ def enhanced_dataclass(
                     data[name] = encoders[name](value)
                 else:
                     data[name] = _dump_value(value)
-            return data            
+            return data
 
         def copy_instance(self, deep: bool = True) -> Any:
             """
@@ -575,17 +575,17 @@ def enhanced_dataclass(
         def __deepcopy__(self, memo=None):
             if memo is None:
                 memo = {}
-                
+
             if id(self) in memo:
                 return memo[id(self)]
-                
+
             new_instance = self.__class__.__new__(self.__class__)
             memo[id(self)] = new_instance
 
             for name in self.__class__._FIELD_NAMES_CACHE:
                 value = getattr(self, name)
                 setattr(new_instance, name, copy.deepcopy(value, memo))
-            
+
             return new_instance
 
         @classmethod
@@ -608,7 +608,7 @@ def enhanced_dataclass(
             bool
                 True if a field with the given name exists, False otherwise.
             """
-            return name in cls._FIELD_NAMES_CACHE            
+            return name in cls._FIELD_NAMES_CACHE
 
         @classmethod
         def help(cls, attribute: Optional[str] = None) -> None:

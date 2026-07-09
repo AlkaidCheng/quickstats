@@ -5,7 +5,7 @@ from .core import cli
 __all__ = ['cls_limit', 'limit_scan']
 
 @cli.command(name='cls_limit')
-@click.option('-i', '--input_file', 'filename', required=True, 
+@click.option('-i', '--input_file', 'filename', required=True,
               help='Path to the input workspace file.')
 @click.option('-p', '--poi', 'poi_name', default=None, show_default=True,
               help='Name of the parameter of interest (POI). If not specified, the first POI from the workspace is used.')
@@ -102,9 +102,9 @@ def cls_limit(**kwargs):
     asymptotic_cls = AsymptoticCLs(**kwargs)
     asymptotic_cls.evaluate_limits()
     asymptotic_cls.save(outname, summary=save_summary)
-    
+
 @cli.command(name='limit_scan')
-@click.option('-i', '--input_path', 'input_path', required=True, 
+@click.option('-i', '--input_path', 'input_path', required=True,
               help='Input directory/path containing the workspace file(s) to process.')
 @click.option('--file_expr', default=r"[\w-]+", show_default=True,
               help='\b\n File name expression describing the external parameterisation.'
@@ -227,7 +227,7 @@ def limit_scan(**kwargs):
     Evaluate a set of parmeterised asymptotic cls limits
     """
     _kwargs = {}
-    for arg_name in ["input_path", "file_expr", "param_expr", "outdir", 
+    for arg_name in ["input_path", "file_expr", "param_expr", "outdir",
                      "filter_expr", "exclude_expr", "outname", "cache",
                      "cachedir", "save_log", "save_summary", "parallel"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)

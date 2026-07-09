@@ -116,7 +116,7 @@ class TestLogger(unittest.TestCase):
         """Test time format customization."""
         self.printer.set_format("detailed")
         self.printer.set_timefmt(datefmt="%H:%M:%S")
-        
+
         with captured_output() as out:
             self.printer.info("test")
             output = out.getvalue()
@@ -131,7 +131,7 @@ class TestLogger(unittest.TestCase):
             self.printer.info("info")    # Should not print
             self.printer.warning("warn") # Should print
             self.printer.error("error")  # Should print
-            
+
             output = out.getvalue()
             self.assertNotIn("debug", output)
             self.assertNotIn("info", output)
@@ -166,24 +166,24 @@ class TestVerbositySwitch(unittest.TestCase):
     def test_switch_verbosity(self):
         """Test temporary verbosity switching."""
         printer = Logger(verbosity=Verbosity.INFO)
-        
+
         self.assertEqual(printer.verbosity, Verbosity.INFO)
-        
+
         with switch_verbosity(printer, Verbosity.DEBUG):
             self.assertEqual(printer.verbosity, Verbosity.DEBUG)
-            
+
         self.assertEqual(printer.verbosity, Verbosity.INFO)
 
     def test_switch_verbosity_with_exception(self):
         """Test verbosity restoration after exception."""
         printer = Logger(verbosity=Verbosity.INFO)
-        
+
         try:
             with switch_verbosity(printer, Verbosity.DEBUG):
                 raise Exception("test error")
         except Exception:
             pass
-            
+
         self.assertEqual(printer.verbosity, Verbosity.INFO)
 
 class TestDefaultFormat(unittest.TestCase):

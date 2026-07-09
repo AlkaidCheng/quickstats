@@ -7,7 +7,7 @@ from quickstats.utils.py_utils import get_argnames
 LITERAL_REGEX = re.compile(r"\${(\w+)}")
 
 class RooProcBaseAction(object):
-    
+
     NAME = None
     PARAM_FORMATS = {}
 
@@ -15,7 +15,7 @@ class RooProcBaseAction(object):
         self._params = params
         self.executed = False
         self.status   = None
-    
+
     @staticmethod
     def allow_multiline():
         return False
@@ -29,7 +29,7 @@ class RooProcBaseAction(object):
     @staticmethod
     def _get_literals(s:str):
         return LITERAL_REGEX.findall(s)
-    
+
     def get_formatted_parameters(self, global_vars:Optional[Dict]=None, strict:bool=True):
         if global_vars is None:
             global_vars = {}
@@ -58,7 +58,7 @@ class RooProcBaseAction(object):
                 k = k.replace("${" + literal + "}", str(substitute))
             for literal in v_literals:
                 if literal not in global_vars:
-                    continue                
+                    continue
                 substitute = global_vars[literal]
                 v = v.replace("${" + literal + "}", str(substitute))
             if is_list:
@@ -71,15 +71,15 @@ class RooProcBaseAction(object):
                 formatter = self.PARAM_FORMATS[key]
                 formatted_parameters[key] = formatter(value)
         return formatted_parameters
-    
+
     def makedirs(self, filename:str):
         dirname = os.path.dirname(filename)
         if dirname and (not os.path.exists(dirname)):
             os.makedirs(dirname)
-    
+
     def execute(self, **params):
         raise NotImplementedError
-    
+
     @classmethod
     def parse_as_list(cls, text:str):
         match = re.match(r"\[([^\[\]]+)\]", text)
@@ -87,7 +87,7 @@ class RooProcBaseAction(object):
             return [text]
         else:
             return match.group(1).split(",")
-    
+
     @classmethod
     def parse_as_kwargs(cls, text:str):
         kwargs = {}
@@ -104,11 +104,11 @@ class RooProcBaseAction(object):
                 formatter = cls.PARAM_FORMATS[key]
                 kwargs[key] = formatter(value)
         return kwargs
-    
+
     @classmethod
     def parse(cls, main_text:str, block_text:Optional[str]=None):
         return cls()
-        
+
     @classmethod
     def _try_create(cls, **kwargs):
         try:

@@ -16,9 +16,9 @@ from quickstats.utils import root_utils, common_utils, string_utils
 from quickstats.utils.common_utils import combine_dict
 
 class NuisanceParameterRanking(AnalysisBase):
-    
+
     kBestFitSnapshotName = 'np_ranking_uncond_snapshot'
-    
+
     def __init__(self, filename:str, poi_name:Optional[Union[str, List[str]]]=None,
                  data_name:Optional[str]=None, preset_param:bool=True,
                  verbosity:Optional[Union[int, str]]="INFO", **kwargs):
@@ -28,22 +28,22 @@ class NuisanceParameterRanking(AnalysisBase):
                          verbosity=verbosity,
                          preset_param=preset_param,
                          **kwargs)
-        
+
     def preset_parameters(self):
         super().preset_parameters(fix_pois=False)
         self.model.set_parameters('<poi>=___0.15', mode='fix')
-        
+
     def sanity_check(self):
         ROOT = cached_import("ROOT")
         if isinstance(self.poi, ROOT.RooArgSet) and len(self.poi) > 1:
             raise RuntimeError('Only single poi is allowed when evaluating pulls/ranking')
-    
+
     def evaluate_pulls(self, nuis_name:str):
         ROOT = cached_import("ROOT")
         self.sanity_check()
-        
+
         self.save_snapshot(self.kTempSnapshotName)
-        
+
         has_poi = isinstance(self.poi, ROOT.RooRealVar)
         if has_poi:
             poi_name = self.poi.GetName()
@@ -52,13 +52,13 @@ class NuisanceParameterRanking(AnalysisBase):
         else:
             poi_name = None,
             poi_nom  = None
-        
+
         nuis = self.model.get_var(nuis_name)
         nuis_name = nuis.GetName()
         nuis.setConstant(0)
         nuis_init = nuis.getVal()
         scan_set = ROOT.RooArgSet(nuis)
-        
+
         self.stdout.info(f'Computing error for the NP "{nuis_name}" at {nuis_init}')
         self.stdout.info("Begin minimization")
 
@@ -67,7 +67,7 @@ class NuisanceParameterRanking(AnalysisBase):
             status = self.minimizer.minimize(scan=1, scan_set=scan_set)
         time_uncond_fit = t.interval
         self.stdout.info(f'Minimization finished. Total time taken: {time_uncond_fit:.3f}s.')
-           
+
         nuis_hat     = nuis.getVal()
         nuis_errhi   = nuis.getErrorHi()
         nuis_errlo   = nuis.getErrorLo()
@@ -75,16 +75,16 @@ class NuisanceParameterRanking(AnalysisBase):
             poi_hat  = self.poi.getVal()
         else:
             poi_hat  = None
-        
+
         # evaluate prefit variation
         with timer() as t:
             all_constraints = self.model.get_all_constraints()
             prefit_variation, _, nuis_nom = self.model.inspect_constrained_nuisance_parameter(nuis, all_constraints)
         time_prefit_variation = t.interval
         self.stdout.info(f'Prefit variation extracted. Total time taken: {time_prefit_variation:.3f}s.')
-            
+
         self.save_snapshot(self.kBestFitSnapshotName)
-        
+
         summary_str = ""
         summary_str += f"         NP name : {nuis_name}\n"
         summary_str += f"   Nominal value : {nuis_nom:.5f}\n"
@@ -99,7 +99,7 @@ class NuisanceParameterRanking(AnalysisBase):
         summary_str += f"      Fit status : {status}"
         self.stdout.info('Pull summary')
         self.stdout.info(summary_str, bare=True)
-        
+
         result = {
             'nuis': {
                 'name'            : nuis_name,
@@ -122,11 +122,11 @@ class NuisanceParameterRanking(AnalysisBase):
                 'prefit_variation': time_prefit_variation
             }
         }
-        
+
         self.load_snapshot(self.kTempSnapshotName)
-        
+
         return result
-    
+
     def _evaluate_poi_bestfit_with_cond_nuis(self, nuis:"ROOT.RooRealVar", nuis_val:float,
                                              snapshot_names:Optional[List[str]]=None):
         if not isinstance(snapshot_names, list):
@@ -148,7 +148,7 @@ class NuisanceParameterRanking(AnalysisBase):
             'time'        : t.interval
         }
         return results
-    
+
     def evaluate_impact(self, pulls_data:Dict, prefit_impact:bool=True, postfit_impact:bool=True):
         ROOT = cached_import("ROOT")
         has_poi = isinstance(self.poi, ROOT.RooRealVar)
@@ -166,12 +166,12 @@ class NuisanceParameterRanking(AnalysisBase):
         nuis_sigma_down   = pulls_data['nuis']['theta_errlo']
         nuis_sigma_prefit = pulls_data['nuis']['theta_errprefit']
         nuis = self.model.get_var(nuis_name)
-        
+
         self.save_snapshot(self.kTempSnapshotName)
-        
+
         results = {}
         snapshot_names = [self.kTempSnapshotName, self.kBestFitSnapshotName]
-        
+
         if postfit_impact:
             # fix theta at the MLE value +/- postfit uncertainty and minimize again to estimate the change in the POI
             self.stdout.info(f'Evaluating impact of moving NP up by one sigma postfit ({nuis_hat:.5f} + {abs(nuis_sigma_up):.5f})')
@@ -182,7 +182,7 @@ class NuisanceParameterRanking(AnalysisBase):
             result = self._evaluate_poi_bestfit_with_cond_nuis(nuis, nuis_hat - abs(nuis_sigma_down), snapshot_names)
             results['sigma_down_postfit'] = result
             self.stdout.info(f'Time to find postfit down impact: {result["time"]:.3f}s')
-        
+
         if prefit_impact:
             # check if variable is a constrained NP
             constrained_nuis = self.model.get_constrained_nuisance_parameters(fmt='argset')
@@ -205,25 +205,25 @@ class NuisanceParameterRanking(AnalysisBase):
                     results['sigma_down_prefit'] = combine_dict(results['sigma_down_postfit'])
         for key in results:
             results[key]['delta'] = results[key]['mu_hat'] - poi_hat
-            
+
         values = {}
         for key in ['sigma_up_postfit', 'sigma_down_postfit', 'sigma_up_prefit', 'sigma_down_prefit']:
             if key in results:
                 values[key] = results[key]['mu_hat']
             else:
                 values[key] = '--'
-                
+
         if results:
             self.stdout.info(f'Unconditional minimum of POI "{poi_name}": {poi_hat}')
             self.stdout.info(f'POI when varying NP up by one sigma postfit (prefit): {values["sigma_up_postfit"]:.5f} '
                              f'({values["sigma_up_prefit"]:.5f})')
             self.stdout.info(f'POI when varying NP down by one sigma postfit (prefit): {values["sigma_down_postfit"]:.5f} '
                              f'({values["sigma_down_prefit"]:.5f})')
-        
+
         self.load_snapshot(self.kTempSnapshotName)
-        
+
         return results
-    
+
     def _get_merged_result(self, pulls_data:Dict, impact_data:Dict):
         merged_result = combine_dict(pulls_data)
         for key, label in [('sigma_up_postfit', 'up'), ('sigma_down_postfit', 'down'),
@@ -233,14 +233,14 @@ class NuisanceParameterRanking(AnalysisBase):
                 merged_result['fit_status'][key] = impact_data[key]['fit_status']
                 merged_result['time'][key] = impact_data[key]['time']
         return merged_result
-    
+
     def evaluate_pulls_and_impact(self, nuis_name:str, prefit_impact:bool=True, postfit_impact:bool=True):
         pulls_data = self.evaluate_pulls(nuis_name)
         impact_data = self.evaluate_impact(pulls_data, prefit_impact=prefit_impact,
                                            postfit_impact=postfit_impact)
         merged_data = self._get_merged_result(pulls_data, impact_data)
         return merged_data
-            
+
     def save_as_root(self, data:Dict, outname:str, treename:str='result'):
         ROOT = cached_import("ROOT")
         root_data = {}
@@ -256,7 +256,7 @@ class NuisanceParameterRanking(AnalysisBase):
         r_file.Write()
         r_file.Close()
         self.stdout(f'INFO: Saved NP pulls and impact output to {outname}')
-        
+
     @staticmethod
     def parse_root_result(filename):
         import uproot

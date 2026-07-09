@@ -29,15 +29,15 @@ def harmonize_np(ws_files, reference, input_config_path, base_path, outfile):
         harmonizer.harmonize_multi_input(input_config_path, base_path, outfile=outfile)
 
 @cli.command(name='run_pulls')
-@click.option('-i', '--input_file', 'filename', required=True, 
+@click.option('-i', '--input_file', 'filename', required=True,
               help='Path to the input workspace file.')
 @click.option('-x', '--poi', 'poi_name', default=None,
               help='POI to measure NP impact on.')
 @click.option('-o', '--outdir', default="pulls", show_default=True,
               help='Output directory.')
-@click.option('-w', '--workspace', 'ws_name', default=None, 
+@click.option('-w', '--workspace', 'ws_name', default=None,
               help='Name of workspace. Auto-detect by default.')
-@click.option('-m', '--model_config', 'mc_name', default=None, 
+@click.option('-m', '--model_config', 'mc_name', default=None,
               help='Name of model config. Auto-detect by default.')
 @click.option('-d', '--data', 'data_name', default='combData', show_default=True,
               help='Name of dataset.')
@@ -126,7 +126,7 @@ def run_pulls(**kwargs):
         init_kwargs['config'] = kwargs
         runner = NuisanceParameterRankingRunner(**init_kwargs)
         runner.run()
-    
+
 @cli.command(name='plot_pulls')
 @click.option('-i', '--inputdir', required=True, help='Path to directory containing pull results')
 @click.option('-p', '--poi', default=None, help='Parameter of interest for plotting impact')
@@ -175,11 +175,11 @@ def run_pulls(**kwargs):
               help='Show energy and luminosity labels.')
 @click.option('--ranking_label/--no_ranking_label', default=True, show_default=True,
               help='Show ranking label.')
-@click.option('--energy', default="13 TeV", show_default=True, 
+@click.option('--energy', default="13 TeV", show_default=True,
               help='Beam energy.')
-@click.option('--lumi', default="140 fb$^{-1}$", show_default=True, 
+@click.option('--lumi', default="140 fb$^{-1}$", show_default=True,
               help='Luminosity.')
-@click.option('--status', default="int", show_default=True, 
+@click.option('--status', default="int", show_default=True,
               help='\b\n Analysis status. Choose from'
                    '\b\n            int : Internal'
                    '\b\n            wip : Work in Progress'
@@ -202,7 +202,7 @@ def run_pulls(**kwargs):
 def plot_pulls(**kwargs):
     """
     Tool for plotting NP pulls and impact rankings
-    """    
+    """
     from quickstats.plots.np_ranking_plot import NPRankingPlot
     inputdir, poi = kwargs.pop('inputdir'), kwargs.pop('poi')
     version = kwargs.pop('version')
@@ -210,7 +210,7 @@ def plot_pulls(**kwargs):
     ranking_plot.plot(**kwargs)
 
 @cli.command(name='np_correlation')
-@click.option('-i', '--input_file', "filename", required=True, 
+@click.option('-i', '--input_file', "filename", required=True,
               help='Path to the input workspace file.')
 @click.option('-o', '--basename', default='NP_correlation_matrix', show_default=True,
               help='Base name of the output.')
@@ -296,7 +296,7 @@ def np_correlation(**kwargs):
         _init_kwargs[arg_name] = kwargs.pop(arg_name)
     _init_kwargs['config'] = kwargs
     _init_kwargs['poi_name'] = []
-    from quickstats.components import AnalysisBase   
+    from quickstats.components import AnalysisBase
     analysis = AnalysisBase(**_init_kwargs)
     analysis.minimizer.configure(hesse=True)
     analysis.nll_fit(mode=3)

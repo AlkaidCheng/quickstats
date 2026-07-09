@@ -1,7 +1,7 @@
 import numpy as np
 
 class RooVectorDataStore:
-    
+
     @staticmethod
     def to_numpy(
         store:"ROOT.RooVectorDataStore",

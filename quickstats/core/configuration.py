@@ -5,7 +5,7 @@ import fnmatch
 import functools
 import inspect
 import json
-from keyword import iskeyword 
+from keyword import iskeyword
 import os
 from typing import Optional, Any, Callable, List, TypeVar, Union, Dict
 import types
@@ -222,10 +222,10 @@ class ConfigComponent:
             name: Name of the component.
             pattern: Name pattern for component with undetermined name.
         """
-        
+
         if default is not NOTSET and default_factory is not NOTSET:
             raise ValueError('Cannot specify both default and default_factory.')
-            
+
         self.name = name
         self.pattern = pattern
         self._dtype = dtype
@@ -244,7 +244,7 @@ class ConfigComponent:
             dtype=self._dtype,
             required=self.required,
             default=self._default,
-            default_factory=self._default_factory, 
+            default_factory=self._default_factory,
             description=self.description,
             constraints=copy.copy(self.constraints),
             name=self.name,
@@ -256,7 +256,7 @@ class ConfigComponent:
         if not isinstance(other, ConfigComponent):
             return False
         return self.__dict__ == other.__dict__
-    
+
     @property
     def dtype(self) -> Union[type, str]:
         return self._dtype
@@ -268,7 +268,7 @@ class ConfigComponent:
     @property
     def default(self) -> Any:
         return self._default
-    
+
     @default.setter
     def default(self, value):
         if value is not NOTSET:
@@ -276,11 +276,11 @@ class ConfigComponent:
                 raise ValueError(f'mutable default {type(value)} is not allowed: use default_factory instead')
             self._validator(value)
         self._default = value
-            
+
     @property
     def default_factory(self) -> Optional[Callable]:
         return self._default_factory
-    
+
     @default_factory.setter
     def default_factory(self, factory: Callable):
         if factory is not NOTSET:
@@ -309,23 +309,23 @@ class ConfigComponent:
             name_str = f' "{self.pattern}"'
         else:
             name_str = f' "{self.name}"' if self.name else ""
-        
+
         if value is NOTSET:
             if self.required:
                 raise ValueError(f'Missing value for the required config component{name_str}.')
             return None
-        
+
         if not self.type_check(value):
             type_hint_str = get_type_hint_str(self._dtype)
             raise ValueError(f'Type check failed for the config component{name_str}. Allowed type: {type_hint_str}')
-        
+
         if not self.constraint_check(value):
             constr_str = ', '.join(repr(constr) for constr in self.constraints)
             raise ValueError(f'Constraint check failed for the config component{name_str}. Required constraints: {constr_str}')
-            
+
     def has_default(self) -> bool:
         return self._default is not NOTSET or self._default_factory is not NOTSET
-    
+
     def get_explain_text(self, indent_level: int = 0, indent_size: int = 4, linebreak: int = 100,
                          with_default:bool=True, with_description:bool=True) -> str:
         """Generates and returns help text for the configuration component."""
@@ -423,14 +423,14 @@ class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
 
     def __getitem__(self, key:str):
         return self.get_value(key)
-    
+
     def __setitem__(self, key:str, value: Any):
         self.set_value(key, value)
 
     def __iter__(self):
         components = self.get_components(remove_dummy=True)
         return iter(components)
-        
+
     def _create_components(self, required_components:Optional[List[str]]=None) -> None:
         # create config components based on the class annotations
         annotations = _get_config_component_annotations(type(self))
@@ -459,7 +459,7 @@ class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
         if isinstance(default, ConfigScheme):
             default.name = name
         setattr(self, name, default)
-            
+
     @semistaticmethod
     def get_explain_text(self, components:Optional[List[str]]=None,
                          indent_level: int = 0, indent_size: int = 4, linebreak: int = 100,
@@ -562,7 +562,7 @@ class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
     def keys(self):
         components = self.get_components(remove_dummy=True)
         return components.keys()
-        
+
     @classmethod
     def create(cls, source:Dict, strict:bool=False) -> "ConfigScheme":
         instance = cls()
@@ -654,7 +654,7 @@ class ConfigUnit:
         if not _is_configscheme_class(value):
             raise ValueError(f'not a subclass of ConfigScheme: {value}')
         self._scheme = value
-        
+
     def __init__(self, scheme: type,
                  required_components:Optional[List[str]]=None):
         self.scheme = scheme
@@ -677,7 +677,7 @@ class ConfigurableObjectMeta(MergeAnnotationsMeta):
         return super().__new__(cls, name, bases, dct)
 
 class ConfigurableObject(AbstractObject, metaclass=ConfigurableObjectMeta):
-    
+
     def __init__(self, verbosity:str="INFO"):
         super().__init__(verbosity=verbosity)
         self._create_configs()
@@ -740,13 +740,13 @@ class ConfigurableObject(AbstractObject, metaclass=ConfigurableObjectMeta):
                                                     with_default=with_default,
                                                     with_description=with_description)
         return explain_text
-        
+
     @semistaticmethod
     def explain_config(self, names:Optional[Union[str, List[str]]]=None,
                        linebreak: int = 100,
                        with_default:bool=True,
                        with_description:bool=True):
-        
+
         print(self.get_explain_text(names,
                                     linebreak=linebreak,
                                     with_default=with_default,
@@ -759,7 +759,7 @@ class ConfigFile:
     YAML_EXT = ('.yaml', '.yml')
 
     INCLUDE_SYNTAX = "+include"
-    
+
     @staticmethod
     def read(filename:str):
         dirname = os.path.dirname(filename)

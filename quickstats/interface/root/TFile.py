@@ -25,7 +25,7 @@ class TFile(TObject):
 
     def initialize(self, source:Union[str, "ROOT.TFile"]):
         self.obj = self._open(source)
-        
+
     @staticmethod
     def is_corrupt(f:Union["ROOT.TFile", str]):
         return is_corrupt(f)
@@ -60,12 +60,12 @@ class TFile(TObject):
         elif len(main_trees) > 1:
             raise RuntimeError('Found multiple trees with entries > 1 : {names}'.format(
                 names=", ".join(main_treenames)))
-        return main_treenames[0]           
+        return main_treenames[0]
 
     @semistaticmethod
     def _is_valid_filename(self, filename:str):
         return self.FILE_PATTERN.match(filename) is not None
-    
+
     @semistaticmethod
     def _requires_protocol(self, filename:str):
         return "://" in filename
@@ -81,7 +81,7 @@ class TFile(TObject):
         filename = filename.lstrip('/.~')
         cache_path = os.path.join(cachedir, filename)
         return cache_path
-    
+
     @semistaticmethod
     def _resolve_cached_remote_paths(self, paths:List[str],
                                      strict_format:Optional[bool]=True,
@@ -115,7 +115,7 @@ class TFile(TObject):
             elif not cached_only:
                 resolved_paths.append(path)
         return resolved_paths
-                
+
     @semistaticmethod
     def list_files(self, paths:Union[List[str], str],
                    strict_format:Optional[bool]=True,
@@ -124,10 +124,10 @@ class TFile(TObject):
                    raise_on_error:bool=True):
         paths = resolve_paths(paths)
         filenames = []
-        
+
         if resolve_cache:
             paths = self._resolve_cached_remote_paths(paths)
-            
+
         # expand directories if necessary
         for path in paths:
             if is_remote_path(path):
@@ -174,24 +174,24 @@ class TFile(TObject):
             else:
                 self.stdout.warning(f'Found empty/currupted file(s):\n{fmt_str}')
         return valid_filenames
-    
+
     @staticmethod
     def _open(source:Union[str, "ROOT.TFile"]):
         # source is path to a root file
         if isinstance(source, str):
             ROOT = cached_import("ROOT")
             source = ROOT.TFile(source)
-            
+
         if TFile.is_corrupt(source):
             raise RuntimeError(f'empty or currupted root file: "{source.GetName()}"')
-            
+
         return source
-        
+
     """
     def make_branches(self, branch_data):
         branches = {}
         return branches
-    
+
     def fill_branches(self, treename:str, branch_data):
         if self.obj is None:
             raise RuntimeError("no active ROOT file instance defined")
@@ -199,15 +199,15 @@ class TFile(TObject):
         if not tree:
             raise RuntimeError(f"the ROOT file does not contain the tree named \"{treename}\"")
         n_entries = tree.GetEntriesFast()
-        
+
         for i in range(n_entries):
             for branch in branches:
-                
+
         tree.SetDirectory(self.obj)
         # save only the new version of the tree
         tree.GetCurrentFile().Write("", ROOT.TObject.kOverwrite)
     """
-    
+
     def get_tree(self, name:str, strict:bool=True):
         tree = self.obj.Get(name)
         if not tree:
@@ -243,7 +243,7 @@ class TFile(TObject):
         for treename in treenames:
             summary["trees"][treename] = self.get_tree_compression_summary(treename)
         return summary
-        
+
     @semistaticmethod
     def copy_remote_files(self, paths:Union[str, List[str]],
                           cache:bool=True,

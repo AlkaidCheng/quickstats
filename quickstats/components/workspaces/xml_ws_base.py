@@ -37,13 +37,13 @@ class BracketType(GeneralEnum):
     SQUARE = (2, r"(.+)\[(.+)\]")
     CURLY  = (3, r"(.+){(.+)}")
     ANGLE  = (4, r"(.+)<(.+)>")
-    
+
     def __new__(cls, value:int, regex:str):
         obj = object.__new__(cls)
         obj._value_ = value
         obj.regex = re.compile(regex)
         return obj
-    
+
 ConversionOperators = {
     XMLAttribType.STR: str,
     XMLAttribType.BOOL: to_bool,
@@ -55,9 +55,9 @@ ConversionOperators = {
 }
 
 class XMLWSBase(AbstractObject):
-    
+
     EPSILON = 1e-6
-    
+
     def __init__(self, source:Optional[Union[str, Dict]]=None, basedir:Optional[str]=None,
                  unlimited_stack:bool=True, verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
@@ -87,7 +87,7 @@ class XMLWSBase(AbstractObject):
             except Exception:
                 continue
             self.custom_classes[extension] = cls
-    
+
     @staticmethod
     def suppress_roofit_message():
         ROOT.RooMsgService.instance().getStream(1).removeTopic(ROOT.RooFit.NumIntegration)
@@ -96,15 +96,15 @@ class XMLWSBase(AbstractObject):
         ROOT.RooMsgService.instance().getStream(1).removeTopic(ROOT.RooFit.InputArguments)
         ROOT.RooMsgService.instance().getStream(1).removeTopic(ROOT.RooFit.Eval)
         ROOT.RooMsgService.instance().setGlobalKillBelow(ROOT.RooFit.ERROR)
-        
+
     def get_relpath(self, filename:str):
         if filename.startswith("/") or filename.startswith("~"):
             return filename
         return os.path.join(self.basedir, filename)
-    
+
     def check_file_exist(self, filename:str):
         return os.path.exists(self.get_relpath(filename))
-    
+
     @staticmethod
     def _get_node_attrib(node:Dict, attrib_name:Union[str, List[str]], required:bool=True,
                          default:Optional[str]=None,
@@ -129,11 +129,11 @@ class XMLWSBase(AbstractObject):
                 attrib_val = default
         if not isinstance(attrib_val, str):
             return attrib_val
-        attrib_val = re.sub('\s+', '', attrib_val)
+        attrib_val = re.sub(r'\s+', '', attrib_val)
         dtype = XMLAttribType.parse(dtype)
         attrib_val = ConversionOperators[dtype](attrib_val)
         return attrib_val
-    
+
     @staticmethod
     def _get_object_name_and_type_from_expr(expr:str):
         if ("::" in expr) and ("(" in expr):
@@ -151,7 +151,7 @@ class XMLWSBase(AbstractObject):
             object_type = WSObjectType.DEFINED
             object_name = expr
         return object_name, object_type
-    
+
     @staticmethod
     def _extract_bracket_expr(expr:str, bracket_type:Union[str, BracketType]=BracketType.ROUND,
                               match:bool=True):
@@ -164,13 +164,13 @@ class XMLWSBase(AbstractObject):
             return (None, None)
         else:
             return (result.group(1), result.group(2))
-    
+
     def import_object(self, ws:ROOT.RooWorkspace, obj, *args, silent:bool=True):
         if silent:
-            getattr(ws, "import")(obj, *args, ROOT.RooFit.Silence())        
+            getattr(ws, "import")(obj, *args, ROOT.RooFit.Silence())
         else:
-            getattr(ws, "import")(obj, *args)    
-    
+            getattr(ws, "import")(obj, *args)
+
     def import_expression(self, ws:ROOT.RooWorkspace, object_expr:str, check_defined:bool=False):
         object_name, object_type = self._get_object_name_and_type_from_expr(object_expr)
         # throw error when attemping to access undefined object
@@ -189,7 +189,7 @@ class XMLWSBase(AbstractObject):
         if not status:
             raise RuntimeError(f"object creation from expression `{object_expr}` had failed")
         return object_name
-    
+
     @semistaticmethod
     def get_name_mapping_str(self, old_name:str, new_name:str, width:int=40):
         sequence = difflib.SequenceMatcher(None, old_name, new_name)
@@ -202,17 +202,17 @@ class XMLWSBase(AbstractObject):
         common2 = new_name[match.b : match.b+match.size]
         result = f'{ahead}\033[91m{common1}\033[0m{atail}'.rjust(width, ' ') + ' -> ' + f'{bhead}\033[92m{common1}\033[0m{btail}'
         return result
-    
+
     @semistaticmethod
     def get_name_mapping_str_arrays(self, rename_map:Dict):
         results = []
         if not rename_map:
-            return results        
+            return results
         width = max([len(i) for i in list(rename_map)]) + 20
         for old_name, new_name in rename_map.items():
             results.append(self.get_name_mapping_str(old_name, new_name, width))
         return results
-    
+
     def get_workspace_arg(self, ws:ROOT.RooWorkspace, arg_name:str, strict:bool=True):
         obs = ws.arg(arg_name)
         if not arg_name:
@@ -220,7 +220,7 @@ class XMLWSBase(AbstractObject):
                 raise RuntimeError(f"variable {arg_name} does not exist in workspace")
             return None
         return obs
-    
+
     def import_expressions(self, ws:ROOT.RooWorkspace, object_expr_list:List[str],
                            check_defined:bool=False):
         object_names = []
@@ -228,7 +228,7 @@ class XMLWSBase(AbstractObject):
             object_name = self.import_expression(ws, object_expr, check_defined=check_defined)
             object_names.append(object_name)
         return ",".join(object_names)
-    
+
     def import_class_code(self, ws:ROOT.RooWorkspace):
         all_function_class = [i.ClassName().split("::")[-1] for i in ws.allFunctions()]
         all_pdf_class = [i.ClassName().split("::")[-1] for i in ws.allPdfs()]
@@ -242,8 +242,8 @@ class XMLWSBase(AbstractObject):
             ws.addClassImplImportDir(macro_dir)
             ws.importClassCode(cls)
             self.stdout.info(f"Imported class code for \"{cls.GetName()}\".")
-        #ws.importClassCode()    
-    
+        #ws.importClassCode()
+
     def _generate_asimov(self, ws:ROOT.RooWorkspace, asimov_definitions:List, data_name:str,
                          range_name:Optional[str]=None, minimizer_config:Optional[Dict]=None,
                          title_indent_str:str="\t"):

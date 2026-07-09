@@ -22,7 +22,7 @@ class NamedObject(AbstractObject):
         self,
         name: Optional[str] = None,
         aliases: Optional[List[str]] = None,
-        description: Optional[str] = None,        
+        description: Optional[str] = None,
         tags: Optional[List[str]] = None,
         verbosity: str = 'INFO',
         **kwargs
@@ -145,7 +145,7 @@ class NamedObject(AbstractObject):
     def class_name(self) -> str:
         """
         The name of the class.
-    
+
         Returns
         -------
         str

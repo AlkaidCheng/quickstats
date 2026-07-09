@@ -3,7 +3,7 @@ from typing import Optional, List
 from .decorators import semistaticmethod
 
 class TVirtualNode:
-    
+
     def __init__(self, name:Optional[str]=None, level:Optional[int]=0,
                  parent:Optional["TVirtualNode"]=None,
                  **data):
@@ -14,42 +14,42 @@ class TVirtualNode:
         self.next_sibling = None
         self.children = []
         self.data     = {**data}
-        
+
     def get_number_of_children(self):
         return len(self.children)
-    
+
     def get_data(self, key:str):
         if key not in self.data:
             raise RuntimeError(f'missing data attribute "{key}"')
         return self.data[key]
-    
+
     def try_get_data(self, key:str, default=None):
-        return self.data.get(key, default)   
-    
+        return self.data.get(key, default)
+
     @property
     def has_child(self):
         return self.get_number_of_children() > 0
-    
+
     @property
     def first_child(self):
         if self.has_child:
             return self.children[0]
         return None
-    
+
     @property
     def last_child(self):
         if self.has_child:
             return self.children[-1]
         return None
-        
+
 class TVirtualTree:
-    
+
     NodeClass = TVirtualNode
-    
+
     def __init__(self):
         self.root_node    = self.NodeClass()
         self.current_node = self.root_node
-    
+
     def add_child(self, name:str, **data):
         child_node = self.NodeClass(name, level=self.current_node.level + 1,
                                     parent=self.current_node, **data)
@@ -59,7 +59,7 @@ class TVirtualTree:
             last_child.next_sibling = child_node
         self.current_node.children.append(child_node)
         return child_node
-    
+
     @semistaticmethod
     def _to_diagram(self, source, indent:str=' '*4, level:int=0):
         if not isinstance(source, self.NodeClass):
@@ -72,13 +72,13 @@ class TVirtualTree:
         for child_node in source.children:
             string += self._to_diagram(child_node, indent=indent, level=level + 1)
         return string
-    
+
     def __str__(self):
         return self._to_diagram(self.root_node)
-    
+
     def reset(self):
         self.current_node = self.root_node
-    
+
     def get_next(self, consider_child:bool=True):
         node = self.current_node
         if consider_child and node.has_child:
@@ -95,12 +95,12 @@ class TVirtualTree:
                     break
         self.current_node = node
         return node
-    
+
     def _add_level_offset(self, node, offset:int):
         node.level += offset
         for child in node.children:
             self._add_level_offset(child, offset)
-            
+
     def merge(self, tree):
         if not tree.root_node.has_child:
             return None

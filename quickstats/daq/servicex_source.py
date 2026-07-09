@@ -8,7 +8,7 @@ from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.numerics import get_nbatch
 
 class ServiceXSource(RemoteDataSource):
-    
+
     DEFAULT_RESOLVE_OPTIONS = {
         "expand_local_dir" : True,
         "expand_remote_dir" : True,
@@ -69,7 +69,7 @@ class ServiceXSource(RemoteDataSource):
 
         from quickstats.interface.servicex import get_template_spec, servicex_config, get_hash_path
         from servicex.servicex_client import deliver
-        
+
         nfiles = len(remote_paths)
         files = self._get_batched_files(remote_paths, batchsize)
         kwargs = {
@@ -79,7 +79,7 @@ class ServiceXSource(RemoteDataSource):
             "delivery": self.delivery,
             "ignore_local_cache": not self.local_cache
         }
-        
+
         cache_path_backup = servicex_config.cache_path
         servicex_config.set_cache_path(self.cachedir)
 
@@ -100,7 +100,7 @@ class ServiceXSource(RemoteDataSource):
                 continue
             raise RuntimeError("Failed to deliver all outputs. Maximum retry reached.")
         servicex_config.set_cache_path(cache_path_backup)
-        
+
         paths = local_paths + delivered_files
         return paths
 

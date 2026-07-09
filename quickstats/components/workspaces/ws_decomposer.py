@@ -7,7 +7,7 @@ import re
 import json
 import fnmatch
 from typing import Optional, Union, List, Dict, Sequence
-    
+
 import numpy as np
 
 import ROOT
@@ -22,7 +22,7 @@ from quickstats.components.workspaces import XMLWSBase
 from quickstats.interface.root import RooAbsPdf, RooDataSet
 
 class WSDecomposer(XMLWSBase):
-    
+
     @semistaticmethod
     def parse_categories(self, expr:Union[List[Union[str, int]], str, int],
                          category:"ROOT.RooCategory"):
@@ -71,7 +71,7 @@ class WSDecomposer(XMLWSBase):
                 selected_categories.append(category_idx_label_map[subcomponent])
         selected_categories = remove_list_duplicates(selected_categories)
         return selected_categories
-    
+
     @semistaticmethod
     def parse_snapshots(
         self,
@@ -93,7 +93,7 @@ class WSDecomposer(XMLWSBase):
                 continue
             snapshots.append(snapshot)
         return snapshots
-    
+
     def create_decomposed_workspace(
         self,
         infile:str,
@@ -180,7 +180,7 @@ class WSDecomposer(XMLWSBase):
 
             if import_class_code:
                 self.import_class_code(new_ws)
-                
+
             if outfile is not None:
                 self.stdout.info(f'Saving decomposed workspace to "{outfile}"')
                 new_ws.writeToFile(outfile, True)

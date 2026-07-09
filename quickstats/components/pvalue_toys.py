@@ -12,7 +12,7 @@ from quickstats.components import Likelihood
 from quickstats.utils.common_utils import parse_config, execute_multi_tasks, NpEncoder
 
 class PValueToys():
-    
+
     def __init__(self, filename:str, poi_name:Optional[str]=None,
                  poi_val:Optional[float]=0, binned:bool=True,
                  verbosity:Union[int, str]="ERROR",
@@ -23,7 +23,7 @@ class PValueToys():
         self.binned = binned
         self.fit_options = parse_config(fit_options)
         self.fit_options['verbosity'] = verbosity
-        
+
     def get_properties(self, nll_mufix:float, nll_muhat:float):
         ROOT = cached_import("ROOT")
         q_mu = 2*(nll_mufix - nll_muhat)
@@ -37,7 +37,7 @@ class PValueToys():
             'significance': significance
         }
         return properties
-    
+
     def _get_toy_results(self, n_toys:int, seed:int=0, batch_index:Optional[int]=None,
                          save_as:Optional[str]=None):
         if (batch_index is not None) and (save_as is not None):
@@ -46,7 +46,7 @@ class PValueToys():
                                 poi_name=self.poi_name,
                                 data_name=None,
                                 config=self.fit_options)
-        
+
         toys = likelihood.model.generate_toys(n_toys=n_toys,
                                               seed=seed,
                                               binned=self.binned,
@@ -62,7 +62,7 @@ class PValueToys():
             properties = self.get_properties(nll_mufix, nll_muhat)
             result = {
                 'toy_index': i,
-                'muhat': muhat, 
+                'muhat': muhat,
                 'mufix': self.poi_val,
                 'nll_muhat': nll_muhat,
                 'nll_mufix': nll_mufix,
@@ -77,8 +77,8 @@ class PValueToys():
             with open(save_as, 'w') as f:
                 json.dump(results, f, indent=2, cls=NpEncoder)
         return results
-        
-        
+
+
     def get_toy_results(self, n_toys:int=1000, seed:int=0, batchsize:int=100,
                         save_as:Optional[str]="toy_results.json", cache:bool=True,
                         parallel:int=-1):
@@ -89,9 +89,9 @@ class PValueToys():
         else:
             batches = np.array([batchsize] * n_batches)
         batch_indices = np.array(range(len(batches)))
-        
+
         results = []
-        
+
         if save_as:
             base_dir = os.path.dirname(save_as)
             if base_dir and (not os.path.exists(base_dir)):
@@ -115,19 +115,19 @@ class PValueToys():
             batch_indices = np.delete(batch_indices, cached_indices)
         else:
             batch_save_as = [None]*len(batches)
-            
+
         arguments = (batches, repeat(seed), batch_indices, batch_save_as)
-        
-        
+
+
         tmp_verbosity = quickstats.stdout.verbosity
 
         batch_results = execute_multi_tasks(self._get_toy_results, *arguments, parallel=parallel)
-        
+
         quickstats.set_verbosity(tmp_verbosity)
-        
+
         for batch_result in batch_results:
             results += batch_result
-        
+
         if save_as is not None:
             with open(save_as, 'w') as f:
                 json.dump(results, f, indent=2, cls=NpEncoder)

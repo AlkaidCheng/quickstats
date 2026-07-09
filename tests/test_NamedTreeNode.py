@@ -32,15 +32,15 @@ class TestNamedTreeNodeInit(unittest.TestCase):
         # Invalid name types
         with self.assertRaises(ValueError):
             NamedTreeNode[str](123)  # type: ignore
-        
+
         # Empty name
         with self.assertRaises(ValueError):
             NamedTreeNode[str]("")
-            
+
         # Invalid name characters
         with self.assertRaises(ValueError):
             NamedTreeNode[str]("invalid name")
-        
+
         # Invalid separator
         with self.assertRaises(ValueError):
             NamedTreeNode[str]("valid", separator="")
@@ -58,7 +58,7 @@ class TestNamedTreeNodeProperties(unittest.TestCase):
     def test_name_property(self) -> None:
         """Test name property access."""
         self.assertEqual(self.node.name, "root")
-        
+
         # Name should be read-only
         with self.assertRaises(AttributeError):
             self.node.name = "new_name"  # type: ignore
@@ -66,7 +66,7 @@ class TestNamedTreeNodeProperties(unittest.TestCase):
     def test_data_property(self) -> None:
         """Test data property access and modification."""
         self.assertEqual(self.node.data, "root_data")
-        
+
         # Data should be read-only through property
         with self.assertRaises(AttributeError):
             self.node.data = "new_data"  # type: ignore
@@ -74,7 +74,7 @@ class TestNamedTreeNodeProperties(unittest.TestCase):
     def test_namespaces_property(self) -> None:
         """Test namespaces property."""
         self.assertEqual(set(self.node.namespaces), {"child1", "child2"})
-        
+
         # Empty node
         empty_node = NamedTreeNode[str]()
         self.assertEqual(empty_node.namespaces, [])
@@ -83,7 +83,7 @@ class TestNamedTreeNodeProperties(unittest.TestCase):
         """Test domains property."""
         expected_domains = {"child1", "child2.grandchild"}
         self.assertEqual(set(self.node.domains), expected_domains)
-        
+
         # Test nested domains
         self.node["a.b.c.d"] = "nested"
         self.assertIn("a.b.c.d", self.node.domains)
@@ -102,15 +102,15 @@ class TestNamedTreeNodeOperations(unittest.TestCase):
         child = NamedTreeNode[str]("child", "data")
         self.node.add_child(child)
         self.assertEqual(self.node["child"], "data")
-        
+
         # Add with existing name
         with self.assertRaises(ValueError):
             self.node.add_child(child)
-        
+
         # Add invalid type
         with self.assertRaises(TypeError):
             self.node.add_child("not_a_node")  # type: ignore
-            
+
         # Add child with invalid name
         invalid_child = NamedTreeNode[str]("invalid.name", "data")
         with self.assertRaises(ValueError):
@@ -120,13 +120,13 @@ class TestNamedTreeNodeOperations(unittest.TestCase):
         """Test getting child nodes."""
         child = NamedTreeNode[str]("child", "data")
         self.node.add_child(child)
-        
+
         # Get existing child
         self.assertEqual(self.node.get_child("child"), child)
-        
+
         # Get non-existent child
         self.assertIsNone(self.node.get_child("missing"))
-        
+
         # Get with custom default
         default = NamedTreeNode[str]("default")
         self.assertEqual(
@@ -137,12 +137,12 @@ class TestNamedTreeNodeOperations(unittest.TestCase):
     def test_remove_child(self) -> None:
         """Test removing child nodes."""
         self.node["child"] = "data"
-        
+
         # Remove existing child
         removed = self.node.remove_child("child")
         self.assertEqual(removed.data, "data")
         self.assertNotIn("child", self.node)
-        
+
         # Remove non-existent child
         self.assertIsNone(self.node.remove_child("missing"))
 
@@ -162,15 +162,15 @@ class TestNamedTreeNodeTraversal(unittest.TestCase):
         # Traverse existing path
         node = self.node.traverse("a", "b", "c")
         self.assertEqual(node.data, "abc_data")
-        
+
         # Traverse non-existent path without creation
         self.assertIsNone(self.node.traverse("a", "b", "missing"))
-        
+
         # Traverse with path creation
         node = self.node.traverse("new", "path", create=True)
         self.assertIsNotNone(node)
         self.assertEqual(node.name, "path")
-        
+
         # Traverse with empty components
         self.assertEqual(
             self.node.traverse("a", "", "b", "c"),
@@ -182,12 +182,12 @@ class TestNamedTreeNodeTraversal(unittest.TestCase):
         # Traverse existing domain
         node = self.node.traverse_domain("a.b.c")
         self.assertEqual(node.data, "abc_data")
-        
+
         # Traverse with different separator
         node_pipe = NamedTreeNode[str]("root", separator="|")
         node_pipe["a|b|c"] = "data"
         self.assertEqual(node_pipe.traverse_domain("a|b|c").data, "data")
-        
+
         # Invalid domain type
         with self.assertRaises(TypeError):
             self.node.traverse_domain(123)  # type: ignore
@@ -204,14 +204,14 @@ class TestNamedTreeNodeDataAccess(unittest.TestCase):
         """Test get method."""
         # Get root data
         self.assertEqual(self.node.get(), "root_data")
-        
+
         # Get with domain
         self.node["a.b"] = "ab_data"
         self.assertEqual(self.node.get("a.b"), "ab_data")
-        
+
         # Get non-existent with default
         self.assertEqual(self.node.get("missing", default="default"), "default")
-        
+
         # Get with strict mode
         with self.assertRaises(KeyError):
             self.node.get("missing", strict=True)
@@ -221,11 +221,11 @@ class TestNamedTreeNodeDataAccess(unittest.TestCase):
         # Set root data
         self.node.set("new_data")
         self.assertEqual(self.node.data, "new_data")
-        
+
         # Set with domain
         self.node.set("domain_data", "a.b.c")
         self.assertEqual(self.node.get("a.b.c"), "domain_data")
-        
+
         # Set with validation
         with self.assertRaises(ValueError):
             self.node.set({"invalid": "data"})  # type: ignore
@@ -235,11 +235,11 @@ class TestNamedTreeNodeDataAccess(unittest.TestCase):
         # Set and get
         self.node["a.b"] = "ab_data"
         self.assertEqual(self.node["a.b"], "ab_data")
-        
+
         # Delete
         del self.node["a.b"]
         self.assertNotIn("a.b", self.node)
-        
+
         # Get non-existent
         with self.assertRaises(KeyError):
             _ = self.node["missing"]
@@ -265,7 +265,7 @@ class TestNamedTreeNodeUpdate(unittest.TestCase):
             }
         }
         self.node.update(update_dict)
-        
+
         self.assertEqual(self.node.data, "new_data")
         self.assertEqual(self.node["a"], "new_a_data")
         self.assertEqual(self.node["d"], "d_data")
@@ -276,9 +276,9 @@ class TestNamedTreeNodeUpdate(unittest.TestCase):
         other = NamedTreeNode[str]("root", "other_data")
         other["a"] = "other_a_data"
         other["x"] = "x_data"
-        
+
         self.node.update(other)
-        
+
         self.assertEqual(self.node.data, "other_data")
         self.assertEqual(self.node["a"], "other_a_data")
         self.assertEqual(self.node["x"], "x_data")
@@ -289,19 +289,19 @@ class TestNamedTreeNodeUpdate(unittest.TestCase):
         other = NamedTreeNode[str]("root", "other_data")
         other["a"] = "other_a_data"
         other["b.d"] = "bd_data"
-        
+
         # Test replace strategy
         self.node.merge(other, strategy='replace')
         self.assertEqual(self.node.data, "other_data")
         self.assertEqual(self.node["a"], "other_a_data")
         self.assertEqual(self.node["b.c"], "bc_data")
         self.assertEqual(self.node["b.d"], "bd_data")
-        
+
         # Test keep strategy
         node2 = NamedTreeNode[str]("root", "keep_data")
         node2.merge(other, strategy='keep')
         self.assertEqual(node2.data, "keep_data")
-        
+
         # Test invalid strategy
         with self.assertRaises(ValueError):
             self.node.merge(other, strategy='invalid')
@@ -319,7 +319,7 @@ class TestNamedTreeNodeSerialization(unittest.TestCase):
     def test_to_dict(self) -> None:
         """Test conversion to dictionary."""
         data = self.node.to_dict()
-        
+
         self.assertEqual(data["name"], "root")
         self.assertEqual(data["data"], "root_data")
         self.assertIn("a", data["children"])
@@ -348,7 +348,7 @@ class TestNamedTreeNodeSerialization(unittest.TestCase):
                 }
             }
         }
-        
+
         node = NamedTreeNode[str].from_dict(data)
         self.assertEqual(node.name, "root")
         self.assertEqual(node.data, "root_data")
@@ -362,7 +362,7 @@ class TestNamedTreeNodeSerialization(unittest.TestCase):
             "a": "a_data",
             "b.c": "bc_data"
         }
-        
+
         node = NamedTreeNode[str].from_mapping(data)
         self.assertEqual(node.data, "root_data")
         self.assertEqual(node["a"], "a_data")
@@ -381,11 +381,11 @@ class TestNamedTreeNodeCopy(unittest.TestCase):
     def test_shallow_copy(self) -> None:
         """Test shallow copy."""
         copied = self.node.copy(deep=False)
-        
+
         # Test independence
         copied["new"] = "new_data"
         self.assertNotIn("new", self.node)
-        
+
         # Test shared references
         copied["a"] = "modified"
         self.assertEqual(self.node["a"], "a_data")  # Original unchanged
@@ -393,15 +393,15 @@ class TestNamedTreeNodeCopy(unittest.TestCase):
     def test_deep_copy(self) -> None:
         """Test deep copy."""
         copied = self.node.copy(deep=True)
-        
+
         # Test independence of structure
         copied["new"] = "new_data"
         self.assertNotIn("new", self.node)
-        
+
         # Test independence of data
         copied.set("modified", "a")
         self.assertEqual(self.node["a"], "a_data")  # Original unchanged
-        
+
         # Test nested structures
         copied.set("modified_nested", "b.c")
         self.assertEqual(self.node["b.c"], "bc_data")  # Original unchanged
@@ -412,7 +412,7 @@ class TestNamedTreeNodeCopy(unittest.TestCase):
         copied = copy.copy(self.node)
         self.assertEqual(copied.data, self.node.data)
         self.assertEqual(copied["a"], self.node["a"])
-        
+
         # Test __deepcopy__
         deep_copied = copy.deepcopy(self.node)
         deep_copied["a"] = "modified"
@@ -435,7 +435,7 @@ class TestNamedTreeNodeOperators(unittest.TestCase):
         self.assertEqual(result.name, "new")
         self.assertEqual(result.data, "new_data")
         self.assertEqual(result["a"], "a_data")  # Preserved original data
-        
+
         # Test with another node
         other = NamedTreeNode[str]("other", "other_data")
         other["x"] = "x_data"
@@ -444,7 +444,7 @@ class TestNamedTreeNodeOperators(unittest.TestCase):
         self.assertEqual(result.data, "other_data")
         self.assertEqual(result["a"], "a_data")
         self.assertEqual(result["x"], "x_data")
-        
+
         # Test with invalid type
         with self.assertRaises(TypeError):
             _ = self.node | "invalid"  # type: ignore
@@ -457,7 +457,7 @@ class TestNamedTreeNodeOperators(unittest.TestCase):
         self.assertEqual(self.node.name, "new")
         self.assertEqual(self.node.data, "new_data")
         self.assertEqual(self.node["a"], "a_data")
-        
+
         # Test with another node
         self.node = original_node.copy(deep=True)
         other = NamedTreeNode[str]("other", "other_data")
@@ -480,7 +480,7 @@ class TestNamedTreeNodeOperators(unittest.TestCase):
         self.assertTrue("b.c" in self.node)
         self.assertFalse("missing" in self.node)
         self.assertFalse("b.missing" in self.node)
-        
+
         # Test with invalid types
         self.assertFalse(123 in self.node)  # type: ignore
         self.assertFalse(None in self.node)
@@ -489,7 +489,7 @@ class TestNamedTreeNodeOperators(unittest.TestCase):
         """Test iteration over nodes."""
         children = list(self.node)
         self.assertEqual(len(children), 2)  # 'a' and 'b' nodes
-        
+
         child_names = [child.name for child in children]
         self.assertIn("a", child_names)
         self.assertIn("b", child_names)
@@ -507,10 +507,10 @@ class TestNamedTreeNodeEdgeCases(unittest.TestCase):
         # Set with empty domain
         self.node.set("data", "")
         self.assertEqual(self.node.data, "data")
-        
+
         # Get with empty domain
         self.assertEqual(self.node.get(""), "data")
-        
+
         # Empty domain components
         self.node.set("nested", "a..b")
         self.assertEqual(self.node.get("a.b"), "nested")
@@ -520,11 +520,11 @@ class TestNamedTreeNodeEdgeCases(unittest.TestCase):
         # None domain
         self.node.set("data", None)
         self.assertEqual(self.node.data, "data")
-        
+
         # Invalid domain types
         with self.assertRaises(TypeError):
             self.node.set("data", 123)  # type: ignore
-            
+
         with self.assertRaises(TypeError):
             self.node.get(["invalid"])  # type: ignore
 
@@ -534,7 +534,7 @@ class TestNamedTreeNodeEdgeCases(unittest.TestCase):
         self.node["a"] = "data"
         with self.assertRaises(ValueError):
             self.node["a.b"] = "conflict"
-            
+
         # Try to create node that conflicts with existing domain
         self.node["x.y"] = "data"
         with self.assertRaises(ValueError):
@@ -544,7 +544,7 @@ class TestNamedTreeNodeEdgeCases(unittest.TestCase):
         """Test handling of circular references."""
         child = NamedTreeNode[str]("child", "child_data")
         self.node.add_child(child)
-        
+
         # Attempt to add parent as child of child
         with self.assertRaises(ValueError):
             child.add_child(self.node)
@@ -554,10 +554,10 @@ class TestNamedTreeNodeEdgeCases(unittest.TestCase):
         # Test with None data when not allowed
         strict_node = NamedTreeNode[str]("strict")
         strict_node.config.allow_none_data = False
-        
+
         with self.assertRaises(ValueError):
             strict_node.set(None)
-            
+
         # Test with invalid data types
         with self.assertRaises(TypeError):
             self.node.set(123)  # type: ignore
@@ -569,7 +569,7 @@ class TestNamedTreeNodePerformance(unittest.TestCase):
     def setUp(self) -> None:
         """Set up test fixtures."""
         self.node = NamedTreeNode[str]("root")
-        
+
         # Create a deep tree
         current = self.node
         for i in range(100):
@@ -589,10 +589,10 @@ class TestNamedTreeNodePerformance(unittest.TestCase):
         # Create many siblings
         for i in range(1000):
             self.node[f"child{i}"] = f"data{i}"
-            
+
         # Test access time
         self.assertEqual(self.node["child999"], "data999")
-        
+
         # Test iteration
         count = sum(1 for _ in self.node)
         self.assertEqual(count, 1100)  # 1000 new + 100 from setUp

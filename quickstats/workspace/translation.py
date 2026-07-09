@@ -1,5 +1,5 @@
 """
-Translation module for parsing XML configurations and translating 
+Translation module for parsing XML configurations and translating
 workspace-specific syntax into RooFit-compatible expressions.
 """
 from typing import Optional, Union, Dict, List, Any, Tuple, Pattern
@@ -47,13 +47,13 @@ class BracketType(GeneralEnum):
     SQUARE = (2, re.compile(r"(.+)\[(.+)\]"))
     CURLY  = (3, re.compile(r"(.+){(.+)}"))
     ANGLE  = (4, re.compile(r"(.+)<(.+)>"))
-    
+
     def __new__(cls, value: int, regex: Pattern):
         obj = object.__new__(cls)
         obj._value_ = value
         obj.regex = regex
         return obj
-    
+
 CONVERSION_OPERATORS = {
     XMLAttribType.STR: str,
     XMLAttribType.BOOL: to_bool,
@@ -74,11 +74,11 @@ ARITHMETIC_KEYWORDS_MAP = {
 }
 
 def fetch_xml_node(
-    nodes: List[Dict], 
-    tag: str, 
-    parent_tag: str, 
+    nodes: List[Dict],
+    tag: str,
+    parent_tag: str,
     filename: str,
-    allow_missing: bool = False, 
+    allow_missing: bool = False,
     allow_multiple: bool = False
 ) -> Optional[Union[Dict, List[Dict]]]:
     """
@@ -97,7 +97,7 @@ def fetch_xml_node(
     allow_missing : bool, optional
         If True, returns None instead of raising an error when no node is found.
     allow_multiple : bool, optional
-        If True, returns a list of all matching nodes. 
+        If True, returns a list of all matching nodes.
         If False, ensures only one node exists and returns it.
 
     Returns
@@ -112,13 +112,13 @@ def fetch_xml_node(
         if allow_missing:
             return None
         raise RuntimeError(f'Missing "{tag}" node under root "{parent_tag}" in file "{filename}".')
-    
+
     if num_nodes > 1 and not allow_multiple:
         raise RuntimeError(f'Multiple "{tag}" nodes found under root "{parent_tag}" in file "{filename}".')
 
     if allow_multiple:
         return target_nodes
-        
+
     return target_nodes[0]
 
 def translate_arithmetic_keywords(expr: str) -> str:
@@ -126,9 +126,9 @@ def translate_arithmetic_keywords(expr: str) -> str:
     return replace_with_mapping(expr, ARITHMETIC_KEYWORDS_MAP)
 
 def translate_special_keywords(
-    expr: str, 
-    category: Optional[str] = None, 
-    process: Optional[str] = None, 
+    expr: str,
+    category: Optional[str] = None,
+    process: Optional[str] = None,
     observable: Optional[str] = None
 ) -> str:
     """
@@ -143,28 +143,28 @@ def translate_special_keywords(
     """
     expr = expr.replace(RESPONSE_KEYWORD, f"{RESPONSE_PREFIX}{SHAPE_SYST_KEYWORD}_")
     expr = expr.replace(COMMON_SYST_DOMAIN_KEYWORD, COMMON_SYST_DOMAIN_NAME)
-    
+
     if OBSERVABLE_KEYWORD in expr:
         if not observable:
             raise ValueError(f'Cannot translate "{OBSERVABLE_KEYWORD}": observable not specified.')
         expr = expr.replace(OBSERVABLE_KEYWORD, observable)
-        
+
     if CATEGORY_KEYWORD in expr:
         if not category:
             raise ValueError(f'Cannot translate "{CATEGORY_KEYWORD}": category not specified.')
         expr = expr.replace(CATEGORY_KEYWORD, category)
-        
+
     if PROCESS_KEYWORD in expr:
         if not process:
             raise ValueError(f'Cannot translate "{PROCESS_KEYWORD}": process not specified.')
         expr = expr.replace(PROCESS_KEYWORD, process)
-        
+
     return expr
 
 def get_xml_node_attrib(
-    node: Dict, 
+    node: Dict,
     attrib_names: Union[str, List[str]],
-    required: bool = True, 
+    required: bool = True,
     default: Optional[Any] = None,
     dtype: Union[XMLAttribType, str] = 'str'
 ) -> Any:
@@ -196,7 +196,7 @@ def get_xml_node_attrib(
     # Find first matching attribute alias
     attrib_value = default
     attrib_found = False
-    
+
     for name in attrib_names:
         if name in attributes:
             if attrib_found:
@@ -225,16 +225,16 @@ def get_xml_node_attrib(
     # Post-process strings for arithmetic keywords
     if isinstance(converted_value, str):
         return translate_arithmetic_keywords(converted_value)
-        
+
     return converted_value
 
 def translate_xml_node_attrib(
-    node: Dict, 
+    node: Dict,
     attrib_names: Union[str, List[str]],
-    required: bool = True, 
+    required: bool = True,
     default: Optional[str] = None,
-    category: Optional[str] = None, 
-    process: Optional[str] = None, 
+    category: Optional[str] = None,
+    process: Optional[str] = None,
     observable: Optional[str] = None
 ) -> Optional[str]:
     """
@@ -259,21 +259,21 @@ def decompose_function_expr(expr: str) -> List[str]:
     """
     start = expr.find("(")
     end = expr.rfind(")")
-    
+
     if start < 0 or end < 0 or end <= start:
         raise RuntimeError(f'Invalid function expression format: "{expr}"')
-        
+
     inner_content = expr[start + 1 : end]
     tokens = split_str(inner_content, sep=',', remove_empty=True)
-    
+
     # Handle EXPR::name(...) special case where first arg is formula string
     lower_expr = expr.lower()
     if lower_expr.startswith("expr::"):
         # Skip the first token (the formula string)
         return tokens[1:] if len(tokens) > 1 else []
-        
+
     return tokens
-    
+
 def get_object_name_type(expr: str) -> Tuple[str, str]:
     """
     Parses a RooFit factory expression to determine object name and type.
@@ -310,7 +310,7 @@ def get_object_name_type(expr: str) -> Tuple[str, str]:
     # Validation
     if len(VARNAME_REGEX.findall(object_name)) != 1:
         raise RuntimeError(f'Invalid object name extracted: "{object_name}" from "{expr}"')
-        
+
     return object_name, object_type
 
 def item_has_dependent(expr: str, reference_list: List[str]) -> bool:
@@ -318,19 +318,19 @@ def item_has_dependent(expr: str, reference_list: List[str]) -> bool:
     Checks if a RooFit expression depends on any object in the reference list.
     """
     _, item_type = get_object_name_type(expr)
-    
+
     # Variables and simple definitions don't have dependents in this context
     if item_type in ['variable', 'defined']:
         return False
-        
+
     dependencies = decompose_function_expr(expr)
-    
+
     for dep_name in dependencies:
         for ref_expr in reference_list:
             ref_name, _ = get_object_name_type(ref_expr)
             if dep_name == ref_name:
                 return True
-                
+
     return False
 
 def get_glob_name(nuis_name: str) -> str:

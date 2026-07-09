@@ -9,7 +9,7 @@ from .systematic import Systematic
 from .systematic_domain import SystematicDomain
 
 __all__ = [
-    'AsimovAction', 
+    'AsimovAction',
     'UserDefinedModel', 'HistogramModel', 'ExternalModel', 'CountingModel',
     'CountingData', 'ASCIIData', 'HistogramData', 'NTupleData', 'ArrayData',
     'NormFactor', 'ShapeFactor',

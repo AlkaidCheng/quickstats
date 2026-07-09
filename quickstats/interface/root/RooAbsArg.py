@@ -1,7 +1,7 @@
 from typing import Dict, Union, List, Optional, Sequence
 
 class RooAbsArg:
-    
+
     @staticmethod
     def set_parameter_attributes(parameter:"ROOT.RooAbsArg",
                                  vnom:Optional[float]=None,

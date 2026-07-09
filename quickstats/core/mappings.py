@@ -59,8 +59,8 @@ def recursive_update(
 
     for key, value in source.items():
         if (
-            isinstance(value, Mapping) 
-            and key in target 
+            isinstance(value, Mapping)
+            and key in target
             and isinstance(target[key], MutableMapping)
         ):
             recursive_update(target[key], value)
@@ -71,7 +71,7 @@ def recursive_update(
 
 def concatenate(
     mappings: Iterable[Optional[Mapping[str, Any]]],
-    *, 
+    *,
     copy: bool = False
 ) -> NestedDict:
     """
@@ -153,7 +153,7 @@ def merge_classattr(
     {'a': 1, 'b': 2}
     """
     result = NestedDict()
-    
+
     for base_cls in reversed(cls.__mro__):
         try:
             base_data = getattr(base_cls, attribute)
@@ -176,9 +176,9 @@ def merge_classattr(
 
         if copy:
             base_data = deepcopy(base_data)
-        
+
         recursive_update(result, base_data)
-    
+
     return result
 
 
@@ -226,7 +226,7 @@ class NestedDict(dict):
             raise TypeError(
                 f"Expected Mapping, got {type(other).__name__}"
             )
-        
+
         recursive_update(self, other)
 
     def __and__(self, other: Optional[Mapping[str, Any]]) -> NestedDict:

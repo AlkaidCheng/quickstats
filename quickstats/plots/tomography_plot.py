@@ -15,7 +15,7 @@ class TomographyPlot(AbstractPlot):
             'colors': 'r'
         }
     }
-    
+
     def __init__(self, data: pd.DataFrame,
                  color_cycle:Optional[Union[List, str, "ListedColorMap"]]=None,
                  styles:Optional[Union[Dict, str]]=None,
@@ -27,7 +27,7 @@ class TomographyPlot(AbstractPlot):
                          styles=styles,
                          analysis_label_options=analysis_label_options,
                          verbosity=verbosity)
-        
+
     def draw(self,
              xloattrib: str,
              xhiattrib: str,
@@ -41,7 +41,7 @@ class TomographyPlot(AbstractPlot):
              ypadlo: Optional[float] = 0.05,
              ypadhi: Optional[float] = 0.05,
              logy:  bool = False):
-        
+
         ax = self.draw_frame(logy=logy)
 
         xlo_arr = self.data[xloattrib].values
@@ -62,10 +62,10 @@ class TomographyPlot(AbstractPlot):
         ax.set_ylim(data_ymin, data_ymax)
 
         ax.add_collection(line_collection)
-            
+
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax,
                             ymin=ymin, ymax=ymax,
                             ypadlo=ypadlo, ypadhi=ypadhi)
-        
+
         return ax

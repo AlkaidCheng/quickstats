@@ -18,7 +18,7 @@ class MultiClassBoundaryTree:
         self.tree = {}
         self.current_node = None
         self.score_base_name = score_base_name
-    
+
     @semistaticmethod
     def iter_branch(self, branch):
         if not branch:
@@ -30,11 +30,11 @@ class MultiClassBoundaryTree:
                 branch['branch'].pop(key)
             branch['branch'][int(key)] = self.iter_branch(sub_branch)
         return branch
-    
+
     def load_tree(self, filename:str):
         with open(filename, "r") as file:
             self.tree = json.load(file, object_hook=int_keys)
-        
+
     def get_branch(self, branch_index:Optional[Union[Tuple[int], int]]=None):
         branch = self.tree
         if branch_index is not None:
@@ -46,15 +46,15 @@ class MultiClassBoundaryTree:
                 if index not in branch['branch']:
                     raise ValueError("tree index out of bounds")
                 branch = branch['branch'][index]
-        return branch   
-    
+        return branch
+
     def get_boundaries(self, branch_index:Optional[Union[Tuple[int], int]]=None):
         branch = self.get_branch(branch_index)
         if 'boundaries' not in branch:
             raise RuntimeError("boundaries not defined")
         boundaries = branch['boundaries']
         return boundaries
-    
+
     def set_boundaries(self, class_label:str, boundaries:List[float],
                        branch_index:Optional[Union[Tuple[int], int]]=None, **kwargs):
         leaf = {
@@ -64,8 +64,8 @@ class MultiClassBoundaryTree:
             **kwargs
         }
         target_branch = self.get_branch(branch_index)
-        target_branch.update(leaf)      
-        
+        target_branch.update(leaf)
+
     @staticmethod
     def _get_score_windows(boundaries:List[float]):
         score_windows = []
@@ -84,13 +84,13 @@ class MultiClassBoundaryTree:
                 next_branch = current_branch["branch"][branch_index]
                 if current_index is None:
                     next_index = [branch_index]
-                    
+
                 else:
                     next_index = list(current_index) + [branch_index]
                 output.append(next_index)
                 output += self.get_branch_indices(next_branch, next_index)
-        return output    
-    
+        return output
+
     def get_combined_boundaries(self, branch_index:Union[int, List[int]]):
         branch = self.tree
         combined_boundaries = {}
@@ -114,7 +114,7 @@ class MultiClassBoundaryTree:
         return combined_boundaries
 
     def get_cut_maps(self, source:Dict=None, result:Optional[dict]=None,
-                     index:Optional[List[int]]=None, 
+                     index:Optional[List[int]]=None,
                      cuts:Optional[List[str]]=None):
         if source is None:
             source = self.tree
@@ -146,7 +146,7 @@ class MultiClassBoundaryTree:
             else:
                 self.get_cut_maps(branch, result, index_i, cuts_i)
         return result
-    
+
     @staticmethod
     def iter_branch_sig(branch:Dict, sublabel:str=None, temp_result:Optional[Dict]=None):
         if temp_result is None:
@@ -165,10 +165,10 @@ class MultiClassBoundaryTree:
                 if sublabel is None:
                     _sublabel = f"{class_name}_{branch_index}"
                 else:
-                    _sublabel = f"{sublabel}_{class_name}_{branch_index}"            
+                    _sublabel = f"{sublabel}_{class_name}_{branch_index}"
                 MultiClassBoundaryTree.iter_branch_sig(sub_branch, _sublabel, temp_result)
         return temp_result
-    
+
     def get_significance_summary(self):
         summary = self.iter_branch_sig(self.tree)
         # just report the significance value in case of binary class
@@ -176,7 +176,7 @@ class MultiClassBoundaryTree:
             key = list(summary)[0]
             return summary[key]
         return summary
-    
+
     @semistaticmethod
     def _get_str_repr(self, source:Dict, level:int=0):
         str_repr = ""
@@ -197,6 +197,6 @@ class MultiClassBoundaryTree:
                 continue
             str_repr += self._get_str_repr(branch, level+1)
         return str_repr
-    
+
     def __repr__(self):
         return self._get_str_repr(self.tree)

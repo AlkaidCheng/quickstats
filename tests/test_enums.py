@@ -9,7 +9,7 @@ from quickstats.core.enums import (
 
 class TestCaseInsensitiveStrEnum(unittest.TestCase):
     """Test CaseInsensitiveStrEnum functionality."""
-    
+
     def setUp(self):
         class Format(CaseInsensitiveStrEnum):
             JSON = "json"

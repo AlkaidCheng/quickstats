@@ -13,7 +13,7 @@ class SystematicType(DescriptiveEnum):
     Norm  = (0, "Normalization systematic", NORM_SYST_KEYWORD)
     Shape = (1, "Shape systematic", SHAPE_SYST_KEYWORD)
     Other = (2, "Unclassified systematic type", OTHER)
-    
+
     def __new__(cls, value:int, description:str, keyword:str):
         obj = object.__new__(cls)
         obj._value_ = value
@@ -24,21 +24,21 @@ class SystematicType(DescriptiveEnum):
 class ErrorType(DescriptiveEnum):
     Upper = (0, "Upper Error", UNCERT_HI_PREFIX)
     Lower = (1, "Lower Error", UNCERT_LO_PREFIX)
-    
+
     def __new__(cls, value:int, description:str, prefix:str):
         obj = object.__new__(cls)
         obj._value_ = value
         obj.description = description
         obj.prefix = prefix
         return obj
-        
+
 class ConstraintType(DescriptiveEnum):
     LogN  = (0, "Lognormal constraint", CONSTR_LOGN, 1, 1)
     Asym  = (1, "Asymmetric constraint", CONSTR_ASYM, 4, 5)
     Gaus  = (2, "Gaussian constraint", CONSTR_GAUSSIAN, 0, 0)
     DFD   = (3, "Double Fermi-Dirac constraint", CONSTR_DFD, 0, 0)
     Other = (4, "Unclassified constraint type", OTHER, -1, -1)
-    
+
     def __new__(cls, value:int, description:str, keyword:str,
                 resp_func_interp_code:int, piecewise_interp_code: int):
         obj = object.__new__(cls)
@@ -50,7 +50,7 @@ class ConstraintType(DescriptiveEnum):
         return obj
 
 class Systematic(AbstractObject):
-    
+
     def __init__(
         self,
         apply_fix: bool = False,
@@ -70,14 +70,14 @@ class Systematic(AbstractObject):
         self.errorhi = None
         self.apply_fix = apply_fix
         self.use_piecewise_interp = use_piecewise_interp
-    
+
     def __eq__(self, other:"Systematic"):
         return (self.name == other.name) and (self.process == other.process) and (self.whereto == other.whereto)
-    
+
     @staticmethod
     def default_domain():
         return COMMON_SYST_DOMAIN_NAME
-    
+
     @staticmethod
     def common_domain():
         return COMMON_SYST_DOMAIN_NAME
@@ -93,10 +93,10 @@ class Systematic(AbstractObject):
     @property
     def tag_name(self) -> str:
         return self.get_tag_name()
-    
+
     def is_equal(self, other:"Systematic"):
         return self.__eq__(other)
-    
+
     def is_shape_syst(self):
         return self.get_syst_type() == SystematicType.Shape
 
@@ -105,21 +105,21 @@ class Systematic(AbstractObject):
         if result is None:
             return SystematicType.Other
         return result
-    
+
     def get_constr_type(self):
         result = ConstraintType.get_member_by_attribute("keyword", self.constr_term)
         if result is None:
             raise ValueError(f'unknown constraint type: {self.constr_term}')
         return result
-    
+
     def is_common_domain(self):
         return self.domain == COMMON_SYST_DOMAIN_NAME
-    
+
     def set_domain(self, domain:str):
         syst_type = self.get_syst_type()
         # systematics defined in the common domain
         if domain == self.common_domain():
-            # if a process name is specified, use it as domain name and 
+            # if a process name is specified, use it as domain name and
             # remove it from common systematic
             if self.process != "":
                 if syst_type == SystematicType.Shape:
@@ -153,7 +153,7 @@ class Systematic(AbstractObject):
                 if syst_type == SystematicType.Shape:
                     self.domain = f"{self.whereto}_{self.process}"
         self.raw_domain = domain
-        
+
     def set_magnitudes(self, values:Union[float, str, List[float], List[str]]):
         # for asymmetric uncertainty, we need to be careful with the relative sign between the two components
         # if both upper and lower uncertainties are numbers, the lower number will always be forced to have opposite sign of upper
@@ -194,7 +194,7 @@ class Systematic(AbstractObject):
                     self.errorlo = abs(errlo)
                 else:
                     self.errorhi = errhi
-                    self.errorlo = -abs(errlo)                   
+                    self.errorlo = -abs(errlo)
             else:
                 self.errorhi = errhi
                 self.errorlo = errlo
@@ -211,13 +211,13 @@ class Systematic(AbstractObject):
         if is_float(self.errorhi):
             # default to positive sign if error is zero
             self.beta = np.sign(float(self.errorhi)) or 1
-    
+
     def get_tag_name(self) -> str:
         tag_name = f"{self.whereto}_{self.name}"
         if not self.is_common_domain():
             tag_name += f"_{self.process}"
         return tag_name
-            
+
     def get_interp_code(self) -> int:
         if self.use_piecewise_interp:
             return self.constr_type.piecewise_interp_code
@@ -227,7 +227,7 @@ class Systematic(AbstractObject):
         err_type = ErrorType.parse(err_type)
         err_val = self.errorhi if err_type == ErrorType.Upper else self.errorlo
         uncert_prefix = f"{err_type.prefix}{self.tag_name}"
-        
+
         if self.use_piecewise_interp:
             interp_code = self.constr_type.piecewise_interp_code
             if interp_code not in [0, 1, 5]:
@@ -272,6 +272,5 @@ class Systematic(AbstractObject):
                 f'Received non-unit or non-zero central value (={self.nominal}) '
                 f'for the systematic {self.name}. Will force it to unity during implementation.'
             )
-        
 
-        
+

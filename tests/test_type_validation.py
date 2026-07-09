@@ -25,7 +25,7 @@ class MockGeneric(Generic[T]):
 
 class TestTypeValidation(unittest.TestCase):
     """Test suite for type validation functionality."""
-    
+
     def test_basic_types(self) -> None:
         """Test validation of basic Python types."""
         cases = [
@@ -37,7 +37,7 @@ class TestTypeValidation(unittest.TestCase):
             ("42", int, False),
             (3.14, int, False),
         ]
-        
+
         for value, type_hint, expected in cases:
             with self.subTest(value=value, type=type_hint):
                 self.assertEqual(
@@ -57,7 +57,7 @@ class TestTypeValidation(unittest.TestCase):
             ((1, "2", 3.0), Tuple[int, str, float], True),
             ((1, 2), Tuple[int, ...], True),
         ]
-        
+
         for value, type_hint, expected in cases:
             with self.subTest(value=value, type=type_hint):
                 self.assertEqual(check_type(value, type_hint), expected)
@@ -72,7 +72,7 @@ class TestTypeValidation(unittest.TestCase):
             ([1, 2, 3], Optional[List[int]], True),
             ([1, "2"], Optional[List[int]], False),
         ]
-        
+
         for value, type_hint, expected in cases:
             with self.subTest(value=value, type=type_hint):
                 self.assertEqual(check_type(value, type_hint), expected)
@@ -87,7 +87,7 @@ class TestTypeValidation(unittest.TestCase):
             ({"a": 1}, Union[List[int], Dict[str, int]], True),
             ({1: "a"}, Union[List[int], Dict[str, int]], False),
         ]
-        
+
         for value, type_hint, expected in cases:
             with self.subTest(value=value, type=type_hint):
                 self.assertEqual(check_type(value, type_hint), expected)
@@ -116,7 +116,7 @@ class TestTypeValidation(unittest.TestCase):
                 True
             ),
         ]
-        
+
         for value, type_hint, expected in cases:
             with self.subTest(value=value, type=type_hint):
                 self.assertEqual(check_type(value, type_hint), expected)
@@ -125,7 +125,7 @@ class TestTypeValidation(unittest.TestCase):
         """Test validation of generic types."""
         int_generic = MockGeneric[int](42)
         str_generic = MockGeneric[str]("hello")
-        
+
         self.assertTrue(check_type(int_generic.value, int))
         self.assertTrue(check_type(str_generic.value, str))
         self.assertFalse(check_type(int_generic.value, str))
@@ -142,7 +142,7 @@ class TestTypeValidation(unittest.TestCase):
             (List[Dict[str, int]], "List[Dict[str, int]]"),
             (Tuple[int, ...], "Tuple[int, ...]"),
         ]
-        
+
         for type_hint, expected in cases:
             with self.subTest(type=type_hint):
                 self.assertEqual(get_type_hint_str(type_hint), expected)
@@ -151,10 +151,10 @@ class TestTypeValidation(unittest.TestCase):
         """Test error handling during validation."""
         with self.assertRaises(ValidationError):
             check_type("hello", int, raise_error=True)
-            
+
         with self.assertRaises(ValidationError):
             check_type([1, "2"], List[int], raise_error=True)
-            
+
         # Test error message content
         try:
             check_type(42, str, raise_error=True)
@@ -167,10 +167,10 @@ class TestTypeValidation(unittest.TestCase):
         # Get validators for same type multiple times
         validator1 = ValidatorFactory.get_validator(List[int])
         validator2 = ValidatorFactory.get_validator(List[int])
-        
+
         # Should return same cached validator
         self.assertIs(validator1, validator2)
-        
+
         # Test with different types
         validator3 = ValidatorFactory.get_validator(Dict[str, int])
         self.assertIsNot(validator1, validator3)
@@ -178,7 +178,7 @@ class TestTypeValidation(unittest.TestCase):
     def test_any_type(self) -> None:
         """Test validation with Any type."""
         cases = [42, "hello", [1, 2], {"a": 1}, {1, 2}, (1, 2), None]
-        
+
         for value in cases:
             with self.subTest(value=value):
                 self.assertTrue(check_type(value, Any))

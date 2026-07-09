@@ -188,10 +188,10 @@ class RealVariable(Variable, ROOTObjectMixin):
         match = cls._FACTORY_PATTERN.match(expression)
         if not match:
             raise ValueError(f"Invalid factory expression format: '{expression}'. Expected 'Name[...]'")
-        
+
         name = match.group(1)
         args_str = match.group(2)
-        
+
         try:
             args = [float(x.strip()) for x in args_str.split(',')]
         except ValueError:
@@ -203,15 +203,15 @@ class RealVariable(Variable, ROOTObjectMixin):
             instance = cls(name=name, value=args[0], range=None)
             instance.set_constant(True)
             return instance
-            
+
         elif len(args) == 2:
             # Name[Min, Max] -> Floating (default value is typically midpoint, handled by init)
             return cls(name=name, range=(args[0], args[1]))
-            
+
         elif len(args) == 3:
             # Name[Value, Min, Max] -> Floating with init value
             return cls(name=name, value=args[0], range=(args[1], args[2]))
-            
+
         else:
             raise ValueError(
                 f"Invalid number of arguments in expression: '{expression}'. "
@@ -222,17 +222,17 @@ class RealVariable(Variable, ROOTObjectMixin):
         """
         Validate the value against the domain and constraints. If the value is None,
         assign a default value based on the range.
-    
+
         Parameters
         ----------
         value : Any
             The value to validate.
-    
+
         Returns
         -------
         bool
             True if the value is valid.
-    
+
         Raises
         ------
         TypeError
@@ -242,44 +242,44 @@ class RealVariable(Variable, ROOTObjectMixin):
         """
         if value is None:
             value = self.default_value()
-    
+
         if not isinstance(value, Real):
             raise TypeError('`value` of a RealVariable must be a real number')
-    
+
         if not self.satisfy_domain(value):
             fallback = self.fallback_value(self.domain, value)
             self.stdout.warning(
                 f"The value {value} is outside the domain {self.domain}. Adjusting to fallback value: {fallback}."
             )
             value = fallback
-    
+
         if not self.satisfy_constraints(value):
             raise ValueError('`value` does not satisfy one or more of the constraints of the variable')
-    
+
         return value
 
     def fallback_value(self, range: Range, value: Real) -> Real:
         """
         Adjust the given value to the nearest valid value within the specified range.
-    
+
         Parameters
         ----------
         range : Range
             The range object that defines the valid bounds (min and max).
         value : Real
             The value to adjust if it falls outside the range.
-    
+
         Returns
         -------
         Real
             The adjusted value within the valid bounds of the range.
-    
+
         Notes
         -----
-        If the provided value is greater than the upper bound (`range.max`), 
-        it is clamped to the maximum value of the range. Similarly, if the 
-        value is less than the lower bound (`range.min`), it is clamped to 
-        the minimum value of the range. If the value is already within the 
+        If the provided value is greater than the upper bound (`range.max`),
+        it is clamped to the maximum value of the range. Similarly, if the
+        value is less than the lower bound (`range.min`), it is clamped to
+        the minimum value of the range. If the value is already within the
         range, it is returned unchanged.
 
         Override this method to customize the behavior of fallback value adjustment.
@@ -293,12 +293,12 @@ class RealVariable(Variable, ROOTObjectMixin):
     def default_value(self) -> Real:
         """
         Compute the default value for the variable based on the range.
-    
+
         Returns
         -------
         Real
             The default value.
-    
+
         Notes
         -----
         The default value is determined as:
@@ -412,12 +412,12 @@ class RealVariable(Variable, ROOTObjectMixin):
         """
         Set the domain of the variable. If the current value falls outside the new domain,
         adjust the value using the `fallback_value` method.
-    
+
         Parameters
         ----------
         value : Optional[Union[Range, ArrayLike]]
             The new domain to set. Can be a Range object or an array-like representation.
-    
+
         """
         domain = Range.create(value)
         if self.value is not NOTSET and self.value not in domain:
@@ -469,10 +469,10 @@ class RealVariable(Variable, ROOTObjectMixin):
     def reset_range(self) -> None:
         """
         Reset the range of the variable to the default range [-inf, inf].
-    
-        This method sets the range of the variable to its default, which allows 
+
+        This method sets the range of the variable to its default, which allows
         the variable to take any real value without restrictions.
-    
+
         Examples
         --------
         >>> var = RealVariable(name="x", value=10, range=(0, 20))
@@ -492,16 +492,16 @@ class RealVariable(Variable, ROOTObjectMixin):
     ):
         """
         Update the data properties of the RealVariable.
-    
+
         Parameters
         ----------
         value : Optional[Real], default=NOTSET
             The new value for the variable. Must be a real number.
         range : Optional[Union[Range, ArrayLike]], default=NOTSET
-            The new range for the variable. Can be a Range object or an array-like 
+            The new range for the variable. Can be a Range object or an array-like
             object specifying [min, max] or (min, max).
         errors : Optional[ArrayLike], default=NOTSET
-            The new errors for the variable. Can be a scalar, 1-element array, 
+            The new errors for the variable. Can be a scalar, 1-element array,
             or 2-element array specifying lower and upper errors.
         """
         # bypass range check
@@ -528,7 +528,7 @@ class RealVariable(Variable, ROOTObjectMixin):
     def restore_snapshot(self, name: str = "default") -> None:
         """
         Restore the variable state from a named snapshot.
-        
+
         Raises
         ------
         ValueError
@@ -536,7 +536,7 @@ class RealVariable(Variable, ROOTObjectMixin):
         """
         if name not in self._snapshots:
             raise ValueError(f"Snapshot '{name}' not found for variable '{self.name}'.")
-            
+
         state = self._snapshots[name]
         self.value = state['value']
         self.range = state['range']
@@ -590,11 +590,11 @@ class RealVariable(Variable, ROOTObjectMixin):
 
         if self.named_ranges:
             for name, _range in self.named_ranges:
-                var.setRange(name, _range.min, _range.max)            
+                var.setRange(name, _range.min, _range.max)
 
         if self.nbins is not None:
             var.setBins(self.nbins)
-            
+
         if self.unit is not None:
             var.setUnit(self.unit)
 
@@ -644,7 +644,7 @@ class RealVariableSet(ArgumentSet):
         if isinstance(value, str):
             # Try to split "x[10], y[20]" into ["x[10]", "y[20]"]
             matches = self._VARS_PATTERN.findall(value)
-            
+
             if matches:
                 for expr in matches:
                     yield RealVariable.from_expression(expr)
@@ -652,7 +652,7 @@ class RealVariableSet(ArgumentSet):
                 # Fallback for single expressions that might not match the list pattern perfectly
                 # or if the user passed a simple identifier (though from_expression might fail strictly)
                 yield RealVariable.from_expression(value)
-                
+
         # 2. Handle Lists/Tuples (Recurse)
         elif isinstance(value, (list, tuple)):
             for item in value:
@@ -666,7 +666,7 @@ class RealVariableSet(ArgumentSet):
         # 4. Handle Single Object
         elif isinstance(value, RealVariable):
             yield value
-            
+
         # 5. Handle ArgumentSet
         elif isinstance(value, ArgumentSet):
              # ArgumentSet.components is a dict {name: Argument}
@@ -678,7 +678,7 @@ class RealVariableSet(ArgumentSet):
 
         else:
             raise TypeError(f"Unsupported input type for RealVariableSet: {type(value)}")
-        
+
     def _clone(
         self,
         components: Optional[Union[List[Argument], Tuple[Argument, ...], ArgumentSet]] = None,
@@ -699,7 +699,7 @@ class RealVariableSet(ArgumentSet):
     ) -> RealVariable:
         """
         Parse input data into a RealVariable.
-    
+
         Parameters
         ----------
         name : str
@@ -708,7 +708,7 @@ class RealVariableSet(ArgumentSet):
             The value of the variable, which can be:
             - A single float value.
             - A 1D numpy array or list/tuple of size 3 in the format [value, min, max].
-    
+
         Returns
         -------
         RealVariable
@@ -757,7 +757,7 @@ class RealVariableSet(ArgumentSet):
     ) -> None:
         """
         Add components to the ArgumentSet.
-        
+
         Supports:
         - RealVariable objects
         - Factory strings (e.g. "x[10]", "y[0,10]")
@@ -771,8 +771,8 @@ class RealVariableSet(ArgumentSet):
     def update(self, value: Any) -> None:
         """
         Update existing variables or append new ones.
-        
-        If a variable with the same name exists, its data (value, range, etc.) 
+
+        If a variable with the same name exists, its data (value, range, etc.)
         is updated. If not, the new variable is appended.
         """
         for component in self._parse_input(value):
@@ -787,7 +787,7 @@ class RealVariableSet(ArgumentSet):
                     existing.set_constant(component.is_constant)
             else:
                 self._add_component(component)
-        
+
     def select(
         self,
         names: Optional[List[str]] = None,
@@ -833,7 +833,7 @@ class RealVariableSet(ArgumentSet):
                     var.restore_snapshot(name)
                 except ValueError:
                     missing_snapshots.append(var.name)
-        
+
         if missing_snapshots:
             self.stdout.warning(
                 f"Snapshot '{name}' missing for variables: {missing_snapshots}. "
@@ -856,7 +856,7 @@ class RealVariableSet(ArgumentSet):
 
     def to_root(self) -> "ROOT.RooArgSet":
         ROOT = cached_import('ROOT')
-        
+
         if not self.is_autogenerated_name:
             arg_set = ROOT.RooArgSet(self.name)
         else:
@@ -865,5 +865,5 @@ class RealVariableSet(ArgumentSet):
         for component in self:
             var = component.to_root()
             arg_set.add(var)
-            
+
         return arg_set

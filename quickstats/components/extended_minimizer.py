@@ -268,7 +268,7 @@ def configure_default_minimizer_options(
     minimizer_options.SetDefaultMinimizer(minimizer_type, minimizer_algo)
     minimizer_options.SetDefaultStrategy(strategy)
     minimizer_options.SetDefaultPrintLevel(print_level)
-    
+
     if print_level < 0:
         ROOT.RooMsgService.instance().setGlobalKillBelow(ROOT.RooFit.FATAL)
 
@@ -290,7 +290,7 @@ class ExtendedMinimizer(AbstractObject):
     config : MinimizerConfig
         Configuration object for minimizer settings.
     """
-    
+
     _SCAN_EXCLUDE_CONFIG_ = ['scan', 'minos', 'save']
 
     _DEFAULT_RUNTIMEDEF_ = {
@@ -312,8 +312,8 @@ class ExtendedMinimizer(AbstractObject):
         "SILENT_CACHENLL": 1,
         "FAST_VERTICAL_MORPH": 1,
         "MINIMIZER_no_analytic": 0,
-    }    
-    
+    }
+
     def __init__(
         self,
         pdf: Optional["ROOT.RooAbsPdf"] = None,
@@ -368,7 +368,7 @@ class ExtendedMinimizer(AbstractObject):
             self.discrete_backend = DiscreteBackend.CMS
         elif self.has_discrete_nuisance():
             self.discrete_backend = DiscreteBackend.ROOFIT
-        
+
         self.stdout.info('Created ExtendedMinimizer instance.')
 
     @property
@@ -405,7 +405,7 @@ class ExtendedMinimizer(AbstractObject):
     def max_bounds_pois(self) -> "ROOT.RooArgSet":
         """Parameters of interest with automatically expanding maximum bounds."""
         return self._max_bounds_pois
-    
+
     @property
     def cms_runtimedef(self) -> Optional["cppyy.gbl.namespace"]:
         """The CMS-specific runtime definition namespace."""
@@ -537,7 +537,7 @@ class ExtendedMinimizer(AbstractObject):
         self.Hessian_matrix = None
         self.eigen_values = ROOT.TVectorD()
         self.eigen_vectors = ROOT.TMatrixD()
-     
+
     def has_discrete_nuisance(self) -> bool:
         """Checks if discrete nuisance parameters are defined.
 
@@ -1118,7 +1118,7 @@ class ExtendedMinimizer(AbstractObject):
         if fit_result:
             ROOT.SetOwnership(fit_result, True)
         self.fit_result = fit_result
-        
+
     def minimize(
         self,
         nll: Optional["ROOT.RooAbsReal"] = None,
@@ -1152,13 +1152,13 @@ class ExtendedMinimizer(AbstractObject):
             self.config.optimize = 0
             self.stdout.info(
                 'Set optimize to 0 for RooFit PDF with discrete nuisances.')
-  
+
         self.nll = nll or self.create_nll()
         self.nom_nll = self.get_nll_val()
         self.min_nll = None
         self.discrete_nuisance.set_freeze_flag(
             self.config.freeze_disassociated_params)
-            
+
         if self.cond_set:
             nll_variables = self.nll.getVariables()
             selected_variables = nll_variables.selectCommon(self.cond_set)
@@ -1425,7 +1425,7 @@ class ExtendedMinimizer(AbstractObject):
         final_combination = self.discrete_nuisance.get_current_pdf_indices()
         self.stdout.info(f'Final index combination: {list(final_combination)}')
         return status
-        
+
     # taken from https://github.com/cms-analysis/HiggsAnalysis-CombinedLimit/blob/main/src/CascadeMinimizer.cc
     def iterative_minimize(self, cascade: bool = True) -> int:
         """Performs one iteration of discrete nuisance parameter minimization."""
@@ -1472,7 +1472,7 @@ class ExtendedMinimizer(AbstractObject):
             self.discrete_nuisance.freeze_discrete_params(False)
         self.stdout.info(f'Finished iteration in {t.interval:.3f} s.')
         return status
-        
+
     # taken from https://github.com/cms-analysis/HiggsAnalysis-CombinedLimit/blob/main/src/CascadeMinimizer.cc
     def multiple_minimize(
         self,
@@ -1501,7 +1501,7 @@ class ExtendedMinimizer(AbstractObject):
         if mode == 0 or contributing_indices is None:
             contributing_indices = self.discrete_nuisance.create_contributing_indices()
 
-		# keep hold of best fitted parameters
+        # keep hold of best fitted parameters
         nll_params = self.nll.getParameters(self.data.get())
         nll_params.remove(self.discrete_nuisance.multipdf_cats)
         nll_params_snapshot = nll_params.snapshot()
@@ -1526,10 +1526,10 @@ class ExtendedMinimizer(AbstractObject):
             combinations = self.discrete_nuisance.get_total_combinations(
                 contributing_indices)
 
-		# reorder combinations starting from indices closest to the best indices
+        # reorder combinations starting from indices closest to the best indices
         combinations = self.discrete_nuisance.reorder_combinations(
             combinations, best_indices)
-		# filter combinations that are not contributing
+        # filter combinations that are not contributing
         combinations = self.discrete_nuisance.filter_combinations(
             combinations, contributing_indices)
         self.stdout.info(
@@ -1612,7 +1612,7 @@ class ExtendedMinimizer(AbstractObject):
             self.minimizer = None
 
         return new_discrete_minimum
-    
+
     def find_sigma(self) -> None:
         """(Deprecated) Finds the N-sigma uncertainty for parameters."""
         ROOT = cached_import("ROOT")
@@ -1777,7 +1777,7 @@ class ExtendedMinimizer(AbstractObject):
             )
             return max_val
         return value
-    
+
     def create_profile(
         self, var: "ROOT.RooRealVar", lo: float, hi: float, nbins: int
     ) -> Tuple["ROOT.TGraph", "ROOT.TGraph"]:
@@ -1825,7 +1825,7 @@ class ExtendedMinimizer(AbstractObject):
 
         variables.assign(snapshot)
         return self.prepare_profile(map_poi2nll, nbins)
-    
+
     def prepare_profile(
         self, map_poi2nll: Dict[float, float], nbins: int
     ) -> tuple["ROOT.TGraph", "ROOT.TGraph"]:

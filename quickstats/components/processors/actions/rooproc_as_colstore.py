@@ -10,9 +10,9 @@ from quickstats.interface.root import RDataFrameBackend
 
 @register_action
 class RooProcAsColStore(RooProcOutputAction):
-    
+
     NAME = "AS_COLSTORE"
-    
+
     def _execute(self, rdf:"ROOT.RDataFrame", processor:"quickstats.RooProcessor", **params):
         import colstore as cs
         filename = params['filename']

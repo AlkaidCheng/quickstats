@@ -7,7 +7,7 @@ from quickstats.maths.numerics import to_string
 from quickstats.plots import AbstractPlot, get_cmap_rgba
 
 class SamplePurityPlot(AbstractPlot):
-    
+
     STYLES = {
         'figure':{
             'figsize': (15.111, 20.333),
@@ -42,12 +42,12 @@ class SamplePurityPlot(AbstractPlot):
             'fontsize': 10
         }
     }
-    
+
     CONFIG = {
         'fig_bar_width': 12,
         'fig_bar_height': 0.5
     }
-    
+
     def __init__(self, data:pd.DataFrame,
                  color_cycle:Optional[Union[List, str, "ListedColorMap"]]="simple_contrast",
                  sample_label_map:Optional[Dict]=None,
@@ -61,10 +61,10 @@ class SamplePurityPlot(AbstractPlot):
         self.data = data
         self.sample_label_map = sample_label_map
         self.category_label_map = category_label_map
-        
+
     def get_text_color(self, r:float, g:float, b:float, a:float):
         return 'white' if r * g * b < 0.5 else 'darkgrey'
-        
+
     def draw(self, xlabel:Optional[str]=None,
              ylabel:Optional[str]=None,
              samples:Optional[List[str]]=None,
@@ -125,8 +125,7 @@ class SamplePurityPlot(AbstractPlot):
             legend_styles = {"ncol": len(categories)}
         else:
             legend_styles = {}
-        
+
         self.draw_legend(ax, **legend_styles)
-        
+
         return ax
-    

@@ -24,7 +24,7 @@ from .colors import ColorType, ColormapType
 class General2DPlot(MultiDataPlot):
     """
     Class for plotting general 2D data.
-    
+
     Provides functionality for plotting 2D data with support for:
     - Colormesh plots
     - Contour plots (filled and unfilled)
@@ -33,8 +33,8 @@ class General2DPlot(MultiDataPlot):
     - Custom interpolation
     """
 
-    COLOR_CYCLE: str = 'default'    
-    
+    COLOR_CYCLE: str = 'default'
+
     STYLES: Dict[str, Any] = {
         'pcolormesh': {
             'cmap': 'plasma',
@@ -50,7 +50,7 @@ class General2DPlot(MultiDataPlot):
         },
         'contourf': {
             'alpha': 0.5,
-            'zorder': 0 
+            'zorder': 0
         },
         'scatter': {
             'c': 'hh:darkpink',
@@ -73,13 +73,13 @@ class General2DPlot(MultiDataPlot):
             'pad': 0.1
         }
     }
-    
+
     CONFIG: Dict[str, Any] = {
         'interpolation': 'cubic',
         'num_grid_points': 500,
         'contour_shape': False,
         'alphashape_alpha': 2
-    }    
+    }
 
     def __init__(
         self,
@@ -114,7 +114,7 @@ class General2DPlot(MultiDataPlot):
         self.contour_shapes = {}
         self.axis_divider = None
         self.caxs = []
-        
+
     def resolve_target_styles(
         self,
         targets: List[Optional[str]],
@@ -150,7 +150,7 @@ class General2DPlot(MultiDataPlot):
         target_styles = {}
         for target in targets:
             styles = self.get_target_styles(target=target)
-            
+
             # Set pcolormesh styles
             styles['pcolormesh'].setdefault('norm', norm)
             styles['pcolormesh'].setdefault('cmap', cmap)
@@ -183,20 +183,20 @@ class General2DPlot(MultiDataPlot):
         """Calculate global normalization across all targets."""
         if not targets:
             raise ValueError('No targets specified')
-                
+
         z = self.data_map[targets[0]][zattrib].values
         if transform is not None:
             z = transform(z)
         vmin = np.min(z)
         vmax = np.max(z)
-        
+
         for target in targets[1:]:
             z = self.data_map[target][zattrib].values
             if transform is not None:
                 z = transform(z)
             vmin = min(vmin, np.min(z))
             vmax = max(vmax, np.max(z))
-                
+
         return Normalize(vmin=vmin, vmax=vmax)
 
     def get_interp_data(
@@ -242,11 +242,11 @@ class General2DPlot(MultiDataPlot):
     ) -> None:
         if self.axis_divider is None:
             self.axis_divider = make_axes_locatable(ax)
-            
+
         pad = styles['axis_divider'].get('pad', 0.05)
         if isinstance(pad, str):
             pad = convert_size(pad)
-            
+
         orig_pad = pad
         for cax_i in self.caxs[-1:]:
             # Adjust padding based on existing colorbars
@@ -259,14 +259,14 @@ class General2DPlot(MultiDataPlot):
 
         axis_divider_styles = mp.concat((styles['axis_divider'], {'pad': pad}))
         cax = self.axis_divider.append_axes(**axis_divider_styles)
-        
+
         cbar = plt.colorbar(mappable, cax=cax, **styles['colorbar'])
         if styles['colorbar_label'].get('label'):
             cbar.set_label(**styles['colorbar_label'])
-            
+
         format_axis_ticks(cax, **styles['colorbar_axis'])
         self.caxs.append(cax)
-        
+
         return cbar
 
     def draw_single_data(
@@ -288,14 +288,14 @@ class General2DPlot(MultiDataPlot):
         """Draw single dataset with selected plot types."""
         styles = mp.concat((self.styles, styles), copy=True)
         styles = defaultdict(dict, styles)
-        
+
         # Get interpolated data if needed
         if draw_colormesh or draw_contour or draw_contourf:
             X, Y, Z = self.get_interp_data(x, y, z)
             self.Z_interp[domain] = Z
-        
+
         handles: Dict[str, Any] = {}
-        
+
         # Draw selected plot types
         if draw_colormesh:
             handles['pcm'] = ax.pcolormesh(X, Y, Z, **styles['pcolormesh'])
@@ -307,7 +307,7 @@ class General2DPlot(MultiDataPlot):
             if draw_clabel:
                 handles['clabel'] = ax.clabel(contour, **styles['clabel'])
             contour_handle = contour
-                
+
         if draw_contourf:
             contourf = ax.contourf(X, Y, Z, **styles['contourf'])
             handles['contourf'] = contourf
@@ -316,10 +316,10 @@ class General2DPlot(MultiDataPlot):
         if self.config['contour_shape'] and (contour_handle is not None):
             alpha = self.config['alphashape_alpha']
             self.contour_shapes[domain] = contour_to_shapes(contour_handle, alpha)
-            
+
         if draw_scatter:
             handles['scatter'] = ax.scatter(x, y, **styles['scatter'])
-        
+
         if draw_colorbar:
             mappable = self.select_colorbar_target(handles)
             if mappable:
@@ -443,16 +443,16 @@ class General2DPlot(MultiDataPlot):
         - The transform function is applied to z values before any normalization
         """
         self.reset_metadata()
-        
+
         if ax is None:
             ax = self.draw_frame(logx=logx, logy=logy)
-            
+
         targets = self.resolve_targets(targets)
         if not targets:
             raise RuntimeError('No targets to draw')
-            
+
         colorbar_targets = colorbar_targets or list(targets)
-        
+
         if zmin is not None and zmax is not None:
             if norm is not None:
                 raise ValueError('Cannot specify both (zmin, zmax) and norm')
@@ -460,25 +460,25 @@ class General2DPlot(MultiDataPlot):
                 vmin=zmin, vmax=zmax)
         elif norm is None:
             norm = self.get_global_norm(zattrib, targets, transform)
-            
+
         target_styles = self.resolve_target_styles(
             targets=targets,
-            norm=norm,              
+            norm=norm,
             cmap=cmap,
             clabel_fmt=clabel_fmt,
             clabel_manual=clabel_manual,
             contour_levels=contour_levels
         )
-            
+
         for target in targets:
             data = self.data_map[target]
             x = data[xattrib].values
             y = data[yattrib].values
             z = data[zattrib].values
-            
+
             if transform is not None:
                 z = transform(z)
-                
+
             self.draw_single_data(
                 ax, x, y, z,
                 zlabel=zlabel,
@@ -499,7 +499,7 @@ class General2DPlot(MultiDataPlot):
             ylabel=ylabel,
             title=title
         )
-        
+
         self.set_axis_range(
             ax,
             xmin=xmin,
@@ -507,14 +507,14 @@ class General2DPlot(MultiDataPlot):
             ymin=ymin,
             ymax=ymax
         )
-        
+
         self.finalize()
-        
+
         if legend_order is not None:
             self.legend_order = legend_order
         else:
             self.legend_order = self.get_labelled_legend_domains()
-            
+
         if self.config['draw_legend']:
             self.draw_legend(ax)
 

@@ -62,10 +62,10 @@ class BaseElement(BaseModel, Owned['BaseElement']):
         for event_type in ('add', 'remove', 'change'):
             method_name = f"_on_{event_type}_{name}"
             handler = getattr(self, method_name, None)
-            
+
             if handler:
                 setattr(collection, f"_on_{event_type}", handler)
-                
+
                 # Sync existing items immediately for 'add' events
                 if event_type == 'add':
                     for item in collection._iter_items():
@@ -118,8 +118,8 @@ class BaseElement(BaseModel, Owned['BaseElement']):
         Parameters
         ----------
         update : Optional[Dict[str, Any]]
-            A dictionary of values to change in the copy. 
-            Keys should match the internal field names (e.g., 'name', 'model') 
+            A dictionary of values to change in the copy.
+            Keys should match the internal field names (e.g., 'name', 'model')
             or aliases (e.g., 'Name', 'Model') since populate_by_name=True.
 
         Returns

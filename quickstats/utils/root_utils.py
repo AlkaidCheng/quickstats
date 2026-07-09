@@ -93,7 +93,7 @@ def load_library(name:str):
         except RuntimeError:
             return load_macro(name)
     return load_macro(name)
-        
+
 def load_macro(name:str):
     import cppyy
     if name in dir(cppyy.gbl):
@@ -123,7 +123,7 @@ def get_macro_dir(name:str):
 def get_macro_TClass(name:str):
     ROOT = cached_import("ROOT")
     if not getattr(ROOT, name):
-        raise RuntimeError(f"class {name} is not loaded into ROOT yet")    
+        raise RuntimeError(f"class {name} is not loaded into ROOT yet")
     cls = ROOT.TClass.GetClass(name)
     macro_dir = get_macro_dir(name)
     macro_decl_file = os.path.join(f"{macro_dir}/{name}.h")
@@ -131,7 +131,7 @@ def get_macro_TClass(name:str):
     if not os.path.exists(macro_decl_file):
         raise FileNotFoundError(f"decl file {macro_decl_file} for the macro \"{name}\" not found")
     if not os.path.exists(macro_impl_file):
-        raise FileNotFoundError(f"impl file {macro_impl_file} for the macro \"{name}\" not found")        
+        raise FileNotFoundError(f"impl file {macro_impl_file} for the macro \"{name}\" not found")
     cls.SetDeclFile(macro_decl_file, 0)
     cls.SetImplFileName(macro_impl_file)
     return cls
@@ -159,7 +159,7 @@ def get_data_size(data):
         return len(data)
     else:
         return 1
-    
+
 def root_to_dict(filename:str, simplify:bool=True):
     ROOT = cached_import("ROOT")
     f = ROOT.TFile(filename)
@@ -179,7 +179,7 @@ def root_to_dict(filename:str, simplify:bool=True):
             if simplify and (data[branch].shape[0] == 1):
                 data[branch] = data[branch][0]
         result[treename] = data
-    return result    
+    return result
 
 def uproot_to_dict(file):
     result = {}
@@ -192,12 +192,12 @@ def uproot_to_dict(file):
             branch_name = branch.name
             arr = process_uproot_array(branch.array())
             value = arr[0] if len(arr) == 1 else arr
-            result[tree_name][branch_name] = value    
+            result[tree_name][branch_name] = value
     return result
-    
+
 def get_leaf_type_str(data):
     from six import string_types
-    
+
     type_str = None
     data_type = None
 
@@ -209,7 +209,7 @@ def get_leaf_type_str(data):
         return None
     else:
         data_type = type(data)
-        
+
     if data_type in [float, np.float64]:
         type_str = 'D'
     elif data_type in [int, np.int64]:
@@ -217,9 +217,9 @@ def get_leaf_type_str(data):
     elif data_type in [np.int32]:
         type_str = 'I'
     elif data_type in [np.uint32]:
-        type_str = 'i'        
+        type_str = 'i'
     elif data_type in [bool, np.bool_]:
-        type_str = 'O'        
+        type_str = 'O'
     elif data_type in [np.float32]:
         type_str = 'F'
     elif data_type in [np.int8]:
@@ -266,7 +266,7 @@ def fill_branch(tree, values_dict):
                 else:
                     buffer[k].replace(0, ROOT.std.string.npos, v[i])
             tree.Fill()
-            
+
 def close_all_root_files():
     ROOT = cached_import("ROOT")
     ROOT.gROOT.CloseFiles()
@@ -279,10 +279,10 @@ def close_all_root_files2():
 
 def delete_object(name:str):
     ROOT = cached_import("ROOT")
-    obj = ROOT.gROOT.FindObject(name) 
+    obj = ROOT.gROOT.FindObject(name)
     if obj:
         obj.Delete()
-        
+
 def create_declaration(expression:str, name:Optional[str]=None):
     if name is None:
         hash_str = str(hash(expression)).replace("-", "n")
@@ -323,7 +323,7 @@ def merge_root_files(source_files:Union[str, List[str]], target_file:str, treena
     ROOT = cached_import("ROOT")
     from quickstats import Logger
     stdout = Logger(verbosity)
-    
+
     if isinstance(source_files, str):
         source_files = [source_files]
     rfiles = []
@@ -348,14 +348,14 @@ def merge_root_files(source_files:Union[str, List[str]], target_file:str, treena
         treename = treenames[0]
         stdout.info("No tree name specified for merging. Will use "
                     f"the auto-detected tree name \"{treename}\".")
-        
+
     # configure multi-threading setting
     multithread_orig_state = ROOT.IsImplicitMTEnabled()
     if multithread and (not multithread_orig_state) and (not keep_order):
         ROOT.EnableImplicitMT()
     if keep_order and multithread_orig_state:
         ROOT.DisableImplicitMT()
-    
+
     if ignore_missing_columns:
         column_map = {}
         all_columns = set()
@@ -385,14 +385,14 @@ def merge_root_files(source_files:Union[str, List[str]], target_file:str, treena
         else:
             snapshot = rdf.Snapshot
         snapshot(treename, target_file)
-   
+
     # restore multi-threading setting
     if multithread_orig_state != ROOT.IsImplicitMTEnabled():
         if multithread_orig_state:
             ROOT.DisableImplicitMT()
         else:
             ROOT.EnableImplicitMT()
-            
+
 def list_root_files(paths:Union[List[str], str], strict_format:Optional[str]=None):
     from quickstats.interface.root import TFile
     return TFile.list_files(paths, strict_format=strict_format)
@@ -401,14 +401,14 @@ def close_read_cache(rfile:"ROOT.TFile"):
     read_cache = rfile.GetCacheRead()
     if read_cache:
         read_cache.Close()
-        
+
 def set_cachedir(cachedir:str="", forcecache:bool=True):
     ROOT = cached_import("ROOT")
     if not cachedir:
         cachedir = ""
         forcecache = False
     ROOT.TFile.SetCacheFileDir(cachedir, True, forcecache)
-    
+
 def get_cachedir():
     ROOT = cached_import("ROOT")
     cachedir = ROOT.TFile.GetCacheFileDir()

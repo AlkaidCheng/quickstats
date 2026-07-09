@@ -7,11 +7,11 @@ from quickstats.utils.common_utils import combine_dict
 from quickstats.plots.template import handle_has_label
 
 class TwoAxis1DPlot(General1DPlot):
-    
+
     def __init__(self, data_map:Union[pd.DataFrame, Dict[str, pd.DataFrame]],
                  **kwargs):
         super().__init__(data_map=data_map, **kwargs)
-        
+
     def draw(self, xattrib:str, yattrib:str,
              targets_first:List[str],
              targets_second:List[str],
@@ -29,12 +29,12 @@ class TwoAxis1DPlot(General1DPlot):
              logy_first:bool=False,
              logy_second:bool=False,
              draw_stats:bool=True):
-        
+
         ax1 = self.draw_frame(logx=logx, logy=logy_first)
         ax2 = ax1.twinx()
         if logy_second:
             ax2.set_yscale('log')
-        
+
         legend_order = []
         if isinstance(self.data_map, dict):
             if self.styles_map is None:
@@ -64,7 +64,7 @@ class TwoAxis1DPlot(General1DPlot):
                         stat_configs = None
                     if ('color' not in styles):
                         styles['color'] = next(self.color_cycle)
-                    handle, stat_handles = self.draw_single_data(ax, data, 
+                    handle, stat_handles = self.draw_single_data(ax, data,
                                                                  xattrib=xattrib,
                                                                  yattrib=yattrib,
                                                                  yerrloattrib=yerrloattrib,
@@ -82,11 +82,11 @@ class TwoAxis1DPlot(General1DPlot):
             self.update_legend_handles(handles)
         else:
             raise ValueError("invalid data format")
-            
+
         self.legend_order = legend_order
         handles, labels = self.get_legend_handles_labels()
         ax1.legend(handles, labels, **self.styles['legend'])
-        
+
         tmp_styles = combine_dict(self.styles)
         self.styles['axis']['y_axis_styles']['left'] = True
         self.styles['axis']['y_axis_styles']['labelleft'] = True
@@ -101,5 +101,5 @@ class TwoAxis1DPlot(General1DPlot):
         self.styles = tmp_styles
         self.set_axis_range(ax1, xmin=xmin, xmax=xmax, ymin=ymin_first, ymax=ymax_first, ypad=ypad_first)
         self.set_axis_range(ax2, xmin=xmin, xmax=xmax, ymin=ymin_second, ymax=ymax_second, ypad=ypad_second)
-        
+
         return ax1, ax2

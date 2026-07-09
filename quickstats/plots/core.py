@@ -24,18 +24,18 @@ class ErrorDisplayFormat(DescriptiveEnum):
     ERRORBAR = (0, "Error bar", "errorbar")
     FILL     = (1, "Fill interpolated error range across bins", "fill_between")
     SHADE    = (2, "Shade error range in each bin", "bar")
-    
+
     def __new__(cls, value:int, description:str="", artist:str=""):
         obj = object.__new__(cls)
         obj._value_ = value
         obj.description = description
         obj.artist = artist
         return obj
-    
+
 class PlotFormat(DescriptiveEnum):
     ERRORBAR = (0, "Error bar", "errorbar")
     HIST     = (1, "Histogram", "hist")
-                
+
     def __new__(cls, value:int, description:str="", artist:str=""):
         obj = object.__new__(cls)
         obj._value_ = value

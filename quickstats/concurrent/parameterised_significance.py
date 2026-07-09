@@ -11,7 +11,7 @@ from quickstats.maths.numerics import pretty_value
 from quickstats.components import AnalysisBase, AsimovType, AsimovGenerator
 
 class ParameterisedSignificance(ParameterisedRunner):
-    
+
     def __init__(self, input_path:str,
                  file_expr:Optional[str]=None,
                  param_expr:Optional[str]=None,
@@ -36,7 +36,7 @@ class ParameterisedSignificance(ParameterisedRunner):
                          parallel=parallel, save_log=save_log,
                          cache=cache, verbosity=verbosity)
         ROOT = cached_import("ROOT")
-        
+
         self.attributes.update({
             'input_path': input_path,
             'poi_name': poi_name,
@@ -55,12 +55,12 @@ class ParameterisedSignificance(ParameterisedRunner):
                          "Asimov dataset generated on the fly (via the --asimov_type option) will automatically "
                          "load the internally saved snapshot so no user intervention is needed.")
         super()._prerun_batch()
-    
+
     @semistaticmethod
     def _prerun_instance(self, filename:str, parameters:Optional[Union[float, Dict[str, float]]]=None, **kwargs):
         param_str = "("+ParamParser.val_encode_parameters(parameters)+")"
         self.stdout.info(f"Evaluating significance {param_str} for the workspace {filename}")
-        
+
     @semistaticmethod
     def _run_instance(self, filename:str,
                       poi_name:Optional[str]=None,
@@ -99,7 +99,7 @@ class ParameterisedSignificance(ParameterisedRunner):
         except Exception as e:
             sys.stdout.write(f"{e}\n")
             return None
-    
+
     def prepare_task_inputs(self):
         input_path = self.attributes['input_path']
         cache_dir  = self.get_cache_dir()
@@ -128,7 +128,7 @@ class ParameterisedSignificance(ParameterisedRunner):
         for param in ['poi_name', 'data_name', 'snapshot_name',
                       'mu_exp', 'asimov_type', 'asimov_method']:
             param_ind_kwargs[param] = self.attributes[param]
-        
+
         self.set_param_ind_kwargs(**param_ind_kwargs)
         self.set_param_dpd_kwargs(**param_dpd_kwargs)
         kwarg_set = self.create_kwarg_set()
@@ -136,9 +136,9 @@ class ParameterisedSignificance(ParameterisedRunner):
             'parameters': param_data['parameters']
         }
         if not kwarg_set:
-            raise RuntimeError("no parameter point to scan for")        
+            raise RuntimeError("no parameter point to scan for")
         return kwarg_set, auxiliary_args
-    
+
     def postprocess(self, raw_result, auxiliary_args:Dict):
         parameters = auxiliary_args['parameters']
         data = list_of_dict_to_dict_of_list(parameters)

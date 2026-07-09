@@ -15,7 +15,7 @@ class SystematicType(DescriptiveEnum):
     Norm  = (0, "Normalization Systematics", "yield")
     Shape = (1, "Shape Systematics", "shape")
 
-    
+
     __aliases__ = {
         "normalization": Norm,
         "yield": Norm
@@ -33,19 +33,19 @@ class BaseSystematics(ConfigurableObject):
     config : ConfigUnit(SystematicEvalConfig)
 
     INDICES = ['sample', 'syst_theme', 'systematics', 'category']
-    
+
     PRIMARY_KEYS = ['up_rel_effect_val', 'down_rel_effect_val',
                     'up_rel_effect_err', 'down_rel_effect_err']
-    
+
     SYST_TYPES = None
-    
+
     ATOL = 1e-8
     RTOL = 1e-4
-    
+
     DEFAULT_VARIATIONS = ['up', 'down']
-    
+
     INPUT_PATH_FMT = "{array_dir}/{syst_theme}/{sample}.h5"
-    
+
     def __init__(self, config_source:Optional[Union[Dict, str]]=None,
                  array_dir:str="arrays",
                  verbosity:Optional[Union[int, str]]="INFO",
@@ -56,17 +56,17 @@ class BaseSystematics(ConfigurableObject):
         self.config.load(config_source)
         self.array_dir = array_dir
         self.reset()
-        
+
     def reset(self):
         self.dataframe = None
         self.processed = False
-        
+
     def append(self, dataframe):
         if self.dataframe is None:
             self.dataframe = dataframe
         else:
             self.dataframe = dataframe.combine_first(self.dataframe)
-    
+
     def _resolve_choices(self, full_list:List,
                          choices:Optional[List]=None,
                          name:str="choices"):
@@ -77,7 +77,7 @@ class BaseSystematics(ConfigurableObject):
             raise ValueError(f'the following {name} are not defined in the config: '
                              f'{", ".join(invalid_choices)}')
         return list(choices)
-    
+
     def resolve_samples(self, samples:Optional[List]=None):
         sample_list = list(self.config['samples'])
         if self.dataframe is not None:
@@ -86,7 +86,7 @@ class BaseSystematics(ConfigurableObject):
             sample_list = remove_duplicates(sample_list)
         return self._resolve_choices(sample_list,
                                      samples, 'samples')
-    
+
     def resolve_syst_themes(self, syst_themes:Optional[List]=None):
         syst_theme_list = list(self.config['systematics'])
         # to take care of merging themes
@@ -96,7 +96,7 @@ class BaseSystematics(ConfigurableObject):
             syst_theme_list = remove_duplicates(syst_theme_list)
         return self._resolve_choices(syst_theme_list,
                                      syst_themes, 'systematic themes')
-    
+
     def resolve_syst_names(self, syst_names:Optional[List]=None):
         syst_name_list = []
         for names in self.config['systematics'].values():
@@ -108,7 +108,7 @@ class BaseSystematics(ConfigurableObject):
         syst_name_list = remove_duplicates(syst_name_list)
         return self._resolve_choices(syst_name_list,
                                      syst_names, 'systematics')
-    
+
     def resolve_categories(self, categories:Optional[List]=None):
         category_list = self.get_categories()
         if self.dataframe is not None:
@@ -117,16 +117,16 @@ class BaseSystematics(ConfigurableObject):
             category_list = remove_duplicates(category_list)
         return self._resolve_choices(category_list,
                                      categories, 'categories')
-    
+
     def get_syst_names_from_theme(self, syst_theme:str):
         return list(self.config['systematics'].get(syst_theme, []))
-    
+
     def get_categories(self):
         return list(self.config['category_selection'])
-    
+
     def get_category_selection(self, category:str):
         return self.config['category_selection'][category]
-    
+
     def get_input_df(self, **kwargs):
         filename = self.INPUT_PATH_FMT.format(array_dir=self.array_dir, **kwargs)
         variation = kwargs['variation']
@@ -136,22 +136,22 @@ class BaseSystematics(ConfigurableObject):
             key = f"{kwargs['syst_name']}_1{kwargs['variation']}"
         df = pd.read_hdf(filename, key=key)
         return df
-    
+
     @semistaticmethod
     def get_syst_types(self):
         if self.SYST_TYPES is None:
             return ['']
         return list(self.SYST_TYPES)
-    
+
     def get_seeds(self, index_values):
         return np.sum(np.array([*index_values]), axis=1)
-    
+
     def get_nom_toy_weights(self, df, n_toys:int):
         from quickstats.maths.statistics_jitted import random_poisson_elementwise_seed
         seeds = self.get_seeds(df.index.values)
         poisson_weights = random_poisson_elementwise_seed(seeds, n_toys)
         return poisson_weights
-    
+
     def get_sys_toy_weights(self, df_nom, df_sys, n_toys:int, nom_weights:np.ndarray):
         from quickstats.maths.statistics_jitted import random_poisson_elementwise_seed
         com_idx = df_nom.index.intersection(df_sys.index)
@@ -168,15 +168,15 @@ class BaseSystematics(ConfigurableObject):
             uncom_sys_seeds = self.get_seeds(uncom_sys_idx)
             poisson_weights[:, uncom_sys_loc] = random_poisson_elementwise_seed(uncom_sys_seeds, n_toys)
         return poisson_weights
-    
+
     def format_column(self, col:str, syst_type:str):
         if not syst_type:
             return col
         return f"{syst_type}_{col}"
-    
+
     def get_n_toys(self):
         return None
-    
+
     def read_systematics_data(self, samples:Optional[List]=None,
                               syst_themes:Optional[List]=None,
                               syst_names:Optional[List]=None,
@@ -205,7 +205,7 @@ class BaseSystematics(ConfigurableObject):
                 self.stdout.info('Evaluating bootstrap weights for the nominal sample')
                 for category in categories:
                     toy_weights_nom[category] = self.get_nom_toy_weights(cat_df_nom[category], n_toys)
-                    
+
             for syst_theme in syst_themes:
                 syst_names_by_theme = self.get_syst_names_from_theme(syst_theme)
                 syst_names_by_theme = np.intersect1d(syst_names_by_theme, syst_names)
@@ -240,16 +240,16 @@ class BaseSystematics(ConfigurableObject):
                             syst_data[category].update(cat_syst_data)
                             syst_data[category]['status'] = 1
                     syst_data_list.extend(syst_data.values())
-        
+
         dataframe = pd.DataFrame(syst_data_list).set_index(self.INDICES)
         dataframe = self.process_systematics_dataframe(dataframe, variations=variations)
         if append:
             self.append(dataframe)
         return dataframe
-    
+
     def process_systematics_dataframe(self, df, variations:Optional[List]=None):
         return df
-    
+
     def resolve_primary_keys(self, syst_types:Optional[List]=None):
         raw_primary_keys = list(self.PRIMARY_KEYS)
         if syst_types is None:
@@ -259,7 +259,7 @@ class BaseSystematics(ConfigurableObject):
             for primary_key in raw_primary_keys:
                 primary_keys.append(f"{syst_type}_{primary_key}")
         return primary_keys
-    
+
     def sanity_check(self, check_dataframe:bool=True,
                      check_rel_effect:bool=False,
                      strict:bool=True):
@@ -279,10 +279,10 @@ class BaseSystematics(ConfigurableObject):
                     self.stdout.warning("Systematic relative effects not evaluated. Skipping.")
                     return False
         return True
-    
+
     def process_systematics_data(self, df_nom, df_sys, variation:str):
         raise NotImplementedError
-        
+
     def get_dataframe(self, samples:List[str]=None,
                       syst_themes:List[str]=None,
                       syst_names:List[str]=None,
@@ -313,17 +313,17 @@ class BaseSystematics(ConfigurableObject):
         if simplified:
             primary_keys = self.resolve_primary_keys(self.SYST_TYPES)
             return selected_df[primary_keys]
-        
+
         return selected_df
 
     def evaluate_relative_effect(self, variations:Optional[List]=None):
         self.sanity_check(check_dataframe=True, check_rel_effect=False)
         self.dataframe = self._evaluate_relative_effect(self.dataframe, variations=variations)
-    
+
     @semistaticmethod
     def _evaluate_relative_effect(self, df, variations:Optional[List]=None):
         raise df
-   
+
     @semistaticmethod
     def _prune_systematics(self, df, prune_significative:bool=True, prune_threshold:float=0.1):
         new_df = df.copy()
@@ -358,7 +358,7 @@ class BaseSystematics(ConfigurableObject):
 
             new_df.loc[mask_all_pruned, [prune_col]] = 1
         return new_df
-            
+
     def prune_systematics(self, prune_significative:Optional[bool]=None,
                           prune_threshold:Optional[float]=None):
         self.sanity_check(check_dataframe=True,
@@ -370,7 +370,7 @@ class BaseSystematics(ConfigurableObject):
         self.dataframe = self._prune_systematics(self.dataframe,
                                                  prune_significative=prune_significative,
                                                  prune_threshold=prune_threshold)
-     
+
     @semistaticmethod
     def _merge_smear_systematics(self, df):
         systematics_values = df.index.get_level_values('systematics')
@@ -422,10 +422,10 @@ class BaseSystematics(ConfigurableObject):
             combined_df = combined_df.reset_index().set_index(default_index)
             final_df = final_df.combine_first(combined_df)
         return final_df
-    
+
     def merge_smear_systematics(self):
         self.dataframe = self._merge_smear_systematics(self.dataframe)
-   
+
     def get_merged_systematics_by_max_effect(self, df, samples:Dict[str, List[str]]=None,
                                              syst_names:Dict[str, List[str]]=None,
                                              categories:Dict[str, List[str]]=None):
@@ -471,7 +471,7 @@ class BaseSystematics(ConfigurableObject):
         merged_df = pd.concat(dfs_to_merge)
         merged_df = merged_df.set_index(index_names)
         return merged_df
-        
+
     @semistaticmethod
     def _fix_same_sign(self, df):
         fixed_df = df.copy()
@@ -491,18 +491,18 @@ class BaseSystematics(ConfigurableObject):
             -fixed_df[criteria_case_up_greater][rel_effect_up_label]
             fixed_df.loc[criteria_case_up_smaller, [rel_effect_up_label]] = \
             -fixed_df[criteria_case_up_smaller][rel_effect_down_label]
-        
+
         return fixed_df
-    
+
     def fix_same_sign(self):
         self.sanity_check(check_dataframe=True,
                           check_rel_effect=True)
         self.dataframe = self._fix_same_sign(self.dataframe)
-            
+
     def remove_failed_results(self):
         self.sanity_check(check_dataframe=True)
         self.dataframe = self.dataframe[self.dataframe['status'] == 1]
-        
+
     def post_process(self, merge_config:Optional[Dict]=None):
         pass_check = self.sanity_check(check_dataframe=True,
                                        check_rel_effect=True,
@@ -535,10 +535,10 @@ class BaseSystematics(ConfigurableObject):
         pass_check = self.sanity_check(check_dataframe=True, strict=False)
         if pass_check:
             self.dataframe.reset_index().to_csv(filename, index=False)
-        
+
     def load(self, filename):
         self.dataframe = pd.read_csv(filename).set_index(self.INDICES)
-        
+
     @classmethod
     def fill_hierarchical_data(cls, df, index_list, keys, scale=1./100):
         data = {}
@@ -554,7 +554,7 @@ class BaseSystematics(ConfigurableObject):
         for index, df_new in df.groupby(index_list[0]):
             data[index] = cls.fill_hierarchical_data(df_new, index_list[1:], keys)
         return data
-    
+
     def get_simplified_data(self, scale=1./100):
         if self.dataframe is None:
             return
@@ -564,19 +564,19 @@ class BaseSystematics(ConfigurableObject):
             keys = self.PRIMARY_KEYS[syst_type]
             data[syst_type] = self.fill_hierarchical_data(df, self.INDICES, keys, scale=scale)
         return data
-    
+
     def get_valid_dataframe(self, syst_type):
         if self.dataframe is None:
             return
         if (syst_type, "prune_status") in self.dataframe:
             return self.dataframe[self.dataframe[(syst_type, 'prune_status')] == 0]
         return self.dataframe
-    
+
     def save_simplified_data(self, filename:str):
         data = self.get_simplified_data()
         with open(filename, 'w') as f:
             json.dump(data, f, indent=2)
-    
+
     @staticmethod
     def _discard(df, **expressions):
         new_df = df.copy()
@@ -586,7 +586,7 @@ class BaseSystematics(ConfigurableObject):
             mask &= new_df.index.get_level_values(index).str.contains(expression)
         new_df = new_df[~mask]
         return new_df
-    
+
     def discard(self, **expressions):
         self.dataframe = self._discard(self.dataframe, **expressions)
 

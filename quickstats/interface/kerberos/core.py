@@ -31,7 +31,7 @@ def list_service_principals():
                 continue
             tokens = line.split()
             if len(tokens) > 3 and '@' in tokens[-1]:
-                list_service_principals.append(tokens[-1]) 
+                list_service_principals.append(tokens[-1])
     except subprocess.CalledProcessError:
         quickstats.stdout.error("Failed to list tickets - are you sure Kerberos is configured correctly?")
     except FileNotFoundError:

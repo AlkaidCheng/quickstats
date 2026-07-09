@@ -17,7 +17,7 @@ class RMultithreadEnv(object):
         ROOT = cached_import("ROOT")
         self.original_multithread_state = ROOT.IsImplicitMTEnabled()
         self.new_multithread_state = enable_multithread
-      
+
     def __enter__(self):
         ROOT = cached_import("ROOT")
         if (not self.original_multithread_state) and self.new_multithread_state:
@@ -25,7 +25,7 @@ class RMultithreadEnv(object):
         elif (self.original_multithread_state) and (not self.new_multithread_state):
             ROOT.DisableImplicitMT()
         return self
-  
+
     def __exit__(self, *args):
         ROOT = cached_import("ROOT")
         if (not self.original_multithread_state) and self.new_multithread_state:

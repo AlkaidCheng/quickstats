@@ -21,7 +21,7 @@ class NuisanceParameterPull(AbstractObject):
     @property
     def model(self):
         return self._model
-    
+
     @property
     def workspace(self):
         return self._workspace
@@ -45,8 +45,8 @@ class NuisanceParameterPull(AbstractObject):
         return self._pois
     @property
     def observables(self):
-        return self._observables  
-    
+        return self._observables
+
     def __init__(self, verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
         self._model               = None
@@ -58,7 +58,7 @@ class NuisanceParameterPull(AbstractObject):
         self._global_observables  = None
         self._pois                = None
         self._observables         = None
-    
+
     @staticmethod
     def evaluate_impact(model:ExtendedModel, minimizer:ExtendedMinimizer,
                         nuis, nominal_value, pois, minimizer_options, snapshot=None):
@@ -67,7 +67,7 @@ class NuisanceParameterPull(AbstractObject):
         if snapshot:
             model.workspace.loadSnapshot(snapshot)
         nuis.setVal(nominal_value)
-        nuis.setConstant(1)   
+        nuis.setConstant(1)
         minimizer.minimize(**minimizer_options)
         for poi in pois:
             poi_values.append(poi.getVal())
@@ -75,10 +75,10 @@ class NuisanceParameterPull(AbstractObject):
         return poi_values, elapsed_time
 
     @staticmethod
-    def _run_pulls(filename:str, data_name:str, snapshot_name:str, nuis_name:str, poi_name:str, 
+    def _run_pulls(filename:str, data_name:str, snapshot_name:str, nuis_name:str, poi_name:str,
                    fix_param:Optional[str]=None, profile_param:Optional[str]=None,
                    binned_likelihood:bool=True, ws_name:Optional[str]=None, mc_name:Optional[str]=None,
-                   minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', 
+                   minimizer_type:str='Minuit2', minimizer_algo:str='Migrad',
                    precision:float=0.001, eps:float=1.0, retry:int=0, strategy:int=0, print_level:int=1,
                    num_cpu:int=1, offset:bool=True, optimize:int=2, eigen:bool=False,
                    max_calls:int=-1, max_iters:int=-1, batch_mode:bool=False,
@@ -90,7 +90,7 @@ class NuisanceParameterPull(AbstractObject):
                        "Please switch to the NuisanceParameterRanking class instead")
         # create output directory if not exists
         if not os.path.exists(outdir):
-            os.makedirs(outdir, exist_ok=True)        
+            os.makedirs(outdir, exist_ok=True)
         outname_root = os.path.join(outdir, nuis_name + '.root')
         outname_json = os.path.join(outdir, nuis_name + '.json')
         #checkpointing:
@@ -104,36 +104,36 @@ class NuisanceParameterPull(AbstractObject):
         start_time = time.time()
         # load model
         model = ExtendedModel(filename=filename, ws_name=ws_name,
-                              mc_name=mc_name, data_name=data_name, 
+                              mc_name=mc_name, data_name=data_name,
                               snapshot_name=snapshot_name, binned_likelihood=binned_likelihood,
                               verbosity=verbosity)
         if fix_param:
             model.fix_parameters(fix_param)
-            
+
         # by default fix all POIs before floating
         model.set_parameters_with_expression('<poi>=___0.15', mode='fix')
         for param in model.pois:
             extra_str = 'Fixing' if param.isConstant() else 'Set'
             stdout.info('{} POI {} at value {}'.format(extra_str, param.GetName(), param.getVal()))
-        
+
         # collect pois
         rank_pois = model.profile_parameters(poi_name)
         model.set_parameters_with_expression(f'{poi_name}=___0.15', mode='unchanged')
-        
+
         # profile pois
         if profile_param:
             stdout.info('Profiling POIs')
             profile_pois = model.profile_parameters(profile_param)
-        
+
         buffer_time = time.time()
-    
+
         nuip = model.workspace.var(nuis_name)
         if not nuip:
             raise ValueError(f'Nuisance parameter "{nuis_name}" does not exist')
         nuip_name = nuip.GetName()
         nuip.setConstant(0)
         stdout.info('Computing error for parameter "{}" at {}'.format(nuip.GetName(), nuip.getVal()))
-        
+
         stdout.info('Making ExtendedMinimizer for unconditional fit')
         if minimizer_cls is None:
             minimizer_cls = ExtendedMinimizer
@@ -141,7 +141,7 @@ class NuisanceParameterPull(AbstractObject):
         stdout.info('Starting minimization')
         nll_commands = [ROOT.RooFit.NumCPU(num_cpu, 3),
                         #ROOT.RooFit.Constrain(model.nuisance_parameters),
-                        ROOT.RooFit.GlobalObservables(model.global_observables), 
+                        ROOT.RooFit.GlobalObservables(model.global_observables),
                         ROOT.RooFit.Offset(offset)]
         if hasattr(ROOT.RooFit, "BatchMode"):
             nll_commands.append(ROOT.RooFit.BatchMode(batch_mode))
@@ -171,13 +171,13 @@ class NuisanceParameterPull(AbstractObject):
             value = rank_poi.getVal()
             pois_hat.append(value)
             print(f'\t{name} = {value}')
-        
+
         model.workspace.saveSnapshot('tmp_snapshot', model.pdf.getParameters(model.data))
         stdout.info('Made unconditional snapshot with name tmp_snapshot')
-        
+
         # find prefit variation
         buffer_time = time.time()
-        
+
         nuip_hat = nuip.getVal()
         nuip_errup = nuip.getErrorHi()
         nuip_errdown = nuip.getErrorLo()
@@ -188,7 +188,7 @@ class NuisanceParameterPull(AbstractObject):
             stdout.info('Not a constrained parameter. No prefit impact can be determined. Use postfit impact instead.')
         prefit_uncertainty_time = time.time() - buffer_time
         stdout.info('Time to find prefit variation: {:.3f} s'.format(prefit_uncertainty_time))
-        
+
         if rank_pois:
             new_minimizer_options = {
                 'nll_commands': nll_commands,
@@ -201,22 +201,22 @@ class NuisanceParameterPull(AbstractObject):
                                                 nuip, nuip_hat + abs(nuip_errup), rank_pois,
                                                 new_minimizer_options,  'tmp_snapshot')
             stdout.info('Time to find postfit up impact: {:.3f} s'.format(postfit_up_impact_time))
-            
+
             stdout.info('Evaluating effect of moving {} down by {} - {}'.format(nuip_name, nuip_hat, nuip_errup))
             pois_down, postfit_down_impact_time = NuisanceParameterPull.evaluate_impact(model, minimizer,
                                                     nuip, nuip_hat - abs(nuip_errdown), rank_pois,
                                                     new_minimizer_options,  'tmp_snapshot')
             stdout.info('Time to find postfit down impact: {:.3f} s'.format(postfit_down_impact_time))
-            
+
             # fix theta at the MLE value +/- prefit uncertainty and minimize again to estimate the change in the POI
-            
+
             if constraint_type:
                 stdout.info('Evaluating effect of moving {} up by {} + {}'.format(nuip_name, nuip_hat, prefit_variation))
                 pois_nom_up, prefit_up_impact_time = NuisanceParameterPull.evaluate_impact(model, minimizer,
                                                         nuip, nuip_hat + prefit_variation, rank_pois,
                                                         new_minimizer_options,  'tmp_snapshot')
-                stdout.info('Time to find prefit up impact: {:.3f} s'.format(prefit_up_impact_time))      
-                
+                stdout.info('Time to find prefit up impact: {:.3f} s'.format(prefit_up_impact_time))
+
                 stdout.info('Evaluating effect of moving {} down by {} - {}'.format(nuip_name, nuip_hat, prefit_variation))
                 pois_nom_down, prefit_down_impact_time = NuisanceParameterPull.evaluate_impact(model, minimizer,
                                                             nuip, nuip_hat - prefit_variation, rank_pois,
@@ -228,21 +228,21 @@ class NuisanceParameterPull(AbstractObject):
                 pois_nom_down = [i for i in pois_down]
         else:
             pois_up, pois_down, pois_nom_up, pois_nom_down = [], [], [], []
-        
+
         end_time = time.time()
         stdout.info(bare=True)
         stdout.info('Time to perform all fits: {:.3f} s'.format(end_time-start_time))
-        stdout.info('Unconditional minimum of NP {}: {} + {} - {}'.format(nuis_name, nuip_hat, 
+        stdout.info('Unconditional minimum of NP {}: {} + {} - {}'.format(nuis_name, nuip_hat,
               abs(nuip_errup), abs(nuip_errdown)))
         stdout.info('Prefit uncertainy of NP {}: {} +/- {}'.format(nuis_name, nuip_hat, prefit_variation))
         for i, rank_poi in enumerate(rank_pois):
             stdout.info('Unconditional minimum of POI {}: {}'.format(rank_poi.GetName(), pois_hat[i]))
             stdout.info('POI when varying NP up by 1 sigma postfit (prefit): {} ({})'.format(pois_up[i], pois_nom_up[i]))
             stdout.info('POI when varying NP down by 1 sigma postfit (prefit): {} ({})'.format(pois_down[i], pois_nom_down[i]))
-            
+
         # store result in root file
         outname_root = os.path.join(outdir, nuis_name + '.root')
-        
+
         result = {}
         result['nuis'] = {  'nuisance'   : nuis_name,
                             'nuis_nom'   : nuip_nom,
@@ -258,7 +258,7 @@ class NuisanceParameterPull(AbstractObject):
                                      'down'    : pois_down[i],
                                      'up_nom'  : pois_nom_up[i],
                                      'down_nom': pois_nom_down[i]}
-            
+
         result_for_root = {}
         result_for_root.update(result['nuis'])
         for k,v in result['pois'].items():
@@ -272,12 +272,12 @@ class NuisanceParameterPull(AbstractObject):
         stdout.info('Saved output to {}'.format(outname_root))
         outname_json = os.path.join(outdir, nuis_name + '.json')
         json.dump(result, open(outname_json, 'w'), indent=2)
-        
+
         if logfile_path is not None:
             common_utils.restore_stdout()
 
     @cls_method_timer
-    def run_pulls(self, filename:str, data_name:str='combData', poi_name:str='', 
+    def run_pulls(self, filename:str, data_name:str='combData', poi_name:str='',
                   snapshot_name:Optional[str]=None, outdir:str='output', profile_param:Optional[str]=None,
                   fix_param:Optional[str]=None, ws_name:Optional[str]=None, mc_name:Optional[str]=None,
                   minimizer_type:str='Minuit2', minimizer_algo:str='Migrad', num_cpu:int=1, save_log:bool=True,
@@ -291,7 +291,7 @@ class NuisanceParameterPull(AbstractObject):
         # configure default minimizer options
         ExtendedMinimizer._configure_default_minimizer_options(minimizer_type, minimizer_algo,
             strategy, debug_mode=(verbosity=="DEBUG"))
-        
+
         model = ExtendedModel(filename, ws_name, mc_name, data_name=data_name, verbosity="WARNING")
         # include constrained NPs only
         if constrained_only:
@@ -315,16 +315,16 @@ class NuisanceParameterPull(AbstractObject):
                 if any(fnmatch.fnmatch(nuis_name, exclude_pattern) for exclude_pattern in exclude_patterns):
                     nuis_to_exclude.append(nuis_name)
         nuis_names = sorted(list(set(nuis_to_include) - set(nuis_to_exclude)))
-        
+
         if save_log:
             logfile_paths = [os.path.join(outdir, '{}.log'.format(nuis_name)) for nuis_name in nuis_names]
         else:
             logfile_paths = [None]*len(nuis_names)
-            
 
-        arguments = (repeat(filename), repeat(data_name), repeat(snapshot_name), nuis_names, 
+
+        arguments = (repeat(filename), repeat(data_name), repeat(snapshot_name), nuis_names,
                      repeat(poi_name), repeat(fix_param), repeat(profile_param), repeat(binned_likelihood),
-                     repeat(ws_name), repeat(mc_name), repeat(minimizer_type), 
+                     repeat(ws_name), repeat(mc_name), repeat(minimizer_type),
                      repeat(minimizer_algo), repeat(precision), repeat(eps), repeat(retry),
                      repeat(strategy), repeat(print_level), repeat(num_cpu), repeat(offset),
                      repeat(optimize), repeat(eigen),
@@ -333,7 +333,7 @@ class NuisanceParameterPull(AbstractObject):
                      repeat(minimizer_cls), repeat(verbosity))
         common_utils.execute_multi_tasks(self._run_pulls, *arguments, parallel=parallel)
 
-        
+
     @staticmethod
     def parse_root_result(filename:str):
         import uproot

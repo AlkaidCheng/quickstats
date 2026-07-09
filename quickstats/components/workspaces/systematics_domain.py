@@ -8,9 +8,9 @@ from .systematic import Systematic
 from .settings import RESPONSE_PREFIX, GLOBALOBS_PREFIX, CONSTRTERM_PREFIX
 
 # basic data structure for systematic domain
-# all the systematics under the same systematic domain will be merged into one response function          
+# all the systematics under the same systematic domain will be merged into one response function
 class SystematicsDomain:
-    
+
     def __init__(
         self,
         domain:str,
@@ -27,7 +27,7 @@ class SystematicsDomain:
         self.uncert_lo_list = ROOT.RooArgList()
         self.interp_code_list = []
         self.constr_term_list = []
-        
+
     def get_response_name(self) -> str:
         return f"{RESPONSE_PREFIX}{self.domain}"
 
@@ -39,7 +39,7 @@ class SystematicsDomain:
 
     def get_main_pi_name(self, response_name:str) -> str:
         return f"{response_name}_main_PI"
-        
+
     def decompose(self):
         components = {
             'linear': {
@@ -52,7 +52,7 @@ class SystematicsDomain:
                 'nuis': ROOT.RooArgList(),
                 'uncert_lo': ROOT.RooArgList(),
                 'uncert_hi': ROOT.RooArgList(),
-                'code': []                
+                'code': []
             }
         }
         nuis_list = self.nuis_list if not self.prod_nuis_list.size() else self.prod_nuis_list
@@ -66,8 +66,8 @@ class SystematicsDomain:
             component['uncert_lo'].add(self.uncert_lo_list[i])
             component['uncert_hi'].add(self.uncert_hi_list[i])
             component['code'].append(code)
-        return components                
-        
+        return components
+
     def get_response_function(self):
         resp_name = self.get_response_name()
         if self.use_piecewise_interp:
@@ -97,7 +97,7 @@ class SystematicsDomain:
                 syst_pi.setPositiveDefinite(False)
                 syst_pi.setAllInterpCodes(code)
                 resp_func.addTerm(syst_pi.Clone())
-            
+
             # construct main PiecewiseInterpolation function
             exp_components = components['exponential']
             if exp_components['nuis'].size() > 0:
@@ -123,7 +123,7 @@ class SystematicsDomain:
                                               self.uncert_lo_list, self.uncert_hi_list,
                                               interp_code_list)
         return resp_func
-    
+
     def get_np_glob_constr_names(self, idx:int):
         if idx >= self.nuis_list.size():
             raise RuntimeError("index out of range")
@@ -135,7 +135,7 @@ class SystematicsDomain:
 
     def set_nominal_var(self, var: ROOT.RooRealVar):
         self.nominal_var = var
-    
+
     def add_item(self, nuis:ROOT.RooRealVar, nominal:float, uncert_hi:ROOT.RooRealVar,
                  uncert_lo:ROOT.RooRealVar, interp_code:int, constr_term:str,
                  prod_nuis: Optional[ROOT.RooAbsArg] = None):

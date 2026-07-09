@@ -2,14 +2,14 @@ from typing import Dict, Type, Any, Tuple
 
 class MergeAnnotationsMeta(type):
     """
-    A metaclass that merges type annotations from all base classes into the 
-    derived class. If a base class has annotations, they are collected and 
+    A metaclass that merges type annotations from all base classes into the
+    derived class. If a base class has annotations, they are collected and
     combined with annotations from the current class.
     """
-    
-    def __new__(cls: Type['MergeAnnotationsMeta'], 
-                name: str, 
-                bases: Tuple[Type, ...], 
+
+    def __new__(cls: Type['MergeAnnotationsMeta'],
+                name: str,
+                bases: Tuple[Type, ...],
                 dct: Dict[str, Any]) -> 'MergeAnnotationsMeta':
         """
         Create a new class with merged type annotations from its base classes.

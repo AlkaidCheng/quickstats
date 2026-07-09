@@ -131,17 +131,17 @@ class Workspace(BaseElement):
     use_constvar: bool = Field(
         default=True, alias='UseConstVar',
         description=DESCRIPTIONS['use_constvar']
-    )    
+    )
     syst_convention: SystematicConvention = Field(
-        default=SystematicConvention.ADAPTIVE, 
-        alias='SystConvention', 
+        default=SystematicConvention.ADAPTIVE,
+        alias='SystConvention',
         description=DESCRIPTIONS['syst_convention']
     )
     asimov_algorithm: Literal[ASIMOV_ALGO_ROOSTATS, ASIMOV_ALGO_QUICKSTATS] = Field(
-        default=ASIMOV_ALGO_ROOSTATS, 
+        default=ASIMOV_ALGO_ROOSTATS,
         alias='AsimovAlgorithm',
         description=DESCRIPTIONS['asimov_algorithm']
-    )    
+    )
 
     @field_validator('categories', mode='before')
     @classmethod
@@ -156,8 +156,8 @@ class Workspace(BaseElement):
     def sync(self, element: BaseElement) -> None:
         """
         Centralized synchronization hub.
-        
-        Pushes global workspace settings (Convention, Beta, Lumi, etc.) 
+
+        Pushes global workspace settings (Convention, Beta, Lumi, etc.)
         to the target element and its children.
         """
 
@@ -168,7 +168,7 @@ class Workspace(BaseElement):
         if isinstance(element, Sample):
             for systematic in element.systematics:
                 self.sync(systematic)
-                
+
             category = element.get_category()
             if category:
                 has_lumi = (category.lumi is not None) and (category.lumi > 0)
@@ -178,23 +178,23 @@ class Workspace(BaseElement):
         if isinstance(element, Category):
             if element.lumi is None:
                 element.lumi = 1 if self.scale_lumi > 0 else -1
-            
+
             for systematic in element.systematics:
                 self.sync(systematic)
-                
+
             for sample in element.samples:
                 self.sync(sample)
             return
 
     def _on_add_categories(self, category: Category) -> None:
         """Callback when a category is added to the workspace."""
-        
+
         # Duplicate Name Check
         # Count occurrences including the one just added
         count = sum(1 for c in self.categories if c.name == category.name)
         if count > 1:
             raise RuntimeError(f'Duplicated category name: {category.name}')
-            
+
         self.sync(category)
 
     def _on_remove_categories(self, category: Category) -> None:

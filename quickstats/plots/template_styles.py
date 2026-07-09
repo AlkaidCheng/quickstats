@@ -23,7 +23,7 @@ REGISTRY['default'] = {
     'legend_border': {
         'edgecolor' : 'black',
         'linewidth' : 1
-    },        
+    },
     'annotate':{
         'fontsize': 20
     },
@@ -58,7 +58,7 @@ REGISTRY['default'] = {
         'steps': None,
         'prune': None,
         'integer': False
-    },        
+    },
     'xlabel': {
         'fontsize': 22,
         'loc' : 'right',
@@ -110,7 +110,7 @@ REGISTRY['default'] = {
     },
     'ratio_frame':{
         'height_ratios': (3, 1),
-        'hspace': 0.07            
+        'hspace': 0.07
     },
     'barh': {
         'height': 0.5
@@ -118,12 +118,12 @@ REGISTRY['default'] = {
     'bar': {
     },
     'colorbar': {
-        'fraction': 0.15, 
+        'fraction': 0.15,
         'shrink': 1.
     },
     'contour':{
         'linestyles': 'solid',
-        'linewidths': 3            
+        'linewidths': 3
     },
     'contourf':{
         'alpha': 0.5,
@@ -145,7 +145,7 @@ REGISTRY['default'] = {
     },
     'clabel': {
         'inline': True,
-        'fontsize': 10            
+        'fontsize': 10
     },
     'line': {
     },

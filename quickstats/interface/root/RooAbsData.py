@@ -25,7 +25,7 @@ class RooAbsData:
     ) -> int:
         """
         Resolve the variance estimation method for a dataset.
-    
+
         Parameters
         ----------
         data : ROOT.RooAbsData
@@ -36,7 +36,7 @@ class RooAbsData:
             When ``True``, the resolved type will be used with ``RooPlot`` /
             ``RooCurve::chiSquare`` rather than ``RooChi2Var``.  This changes
             two behaviours:
-    
+
             * ``AUTO`` resolves to ``Poisson`` instead of ``Expected``.
               ``RooPlot`` defaults to ``SumW2`` for any non-Poisson error type,
               which yields zero errors for unweighted data and causes a silent
@@ -45,14 +45,14 @@ class RooAbsData:
               divides by the plotted error bars without guarding against zeros; when
               ``Expected`` is requested ``RooHist`` falls back to ``SumW2``, producing
               zero errors and a ``NaN`` chi2 (ROOT bug, filed upstream).
-    
+
             Default is ``False``.
-    
+
         Returns
         -------
         ROOT.RooAbsData.ErrorType
             The resolved error-type enum value (SumW2, Poisson, or Expected).
-    
+
         Raises
         ------
         ValueError
@@ -61,16 +61,16 @@ class RooAbsData:
             If ``EXPECTED`` is requested and ``for_plot=True``.
         """
         etype = DataErrorType.parse(error_type)
-    
+
         ROOT = cached_import("ROOT")
-    
+
         if etype == DataErrorType.SUMW2 and not data.isNonPoissonWeighted():
             raise ValueError(
                 f"DataErrorType.SUMW2 requires a non-Poisson-weighted dataset, "
                 f"but '{data.GetName()}' is unweighted.  Use POISSON or EXPECTED "
                 f"for unweighted data, or AUTO to select automatically."
             )
-    
+
         if for_plot and etype == DataErrorType.EXPECTED:
             raise ValueError(
                 "DataErrorType.EXPECTED cannot be used with RooPlot / "
@@ -79,7 +79,7 @@ class RooAbsData:
                 "data and a NaN chi2 (known ROOT bug).  Use POISSON, SUMW2, or "
                 "AUTO instead."
             )
-    
+
         if etype == DataErrorType.AUTO:
             if for_plot:
                 # RooPlot only handles Poisson errors correctly; Expected causes NaN.
@@ -87,14 +87,14 @@ class RooAbsData:
             if data.isNonPoissonWeighted():
                 return ROOT.RooAbsData.SumW2
             return ROOT.RooAbsData.Expected
-    
+
         mapping = {
             DataErrorType.POISSON:  ROOT.RooAbsData.Poisson,
             DataErrorType.SUMW2:    ROOT.RooAbsData.SumW2,
             DataErrorType.EXPECTED: ROOT.RooAbsData.Expected,
         }
         return mapping[etype]
-    
+
     @staticmethod
     def create_histogram(data:"ROOT.RooAbsData", *args):
         ROOT = cached_import("ROOT")

@@ -10,14 +10,14 @@ from quickstats.maths.statistics_jitted import (get_sys_rel_effect,
                                                 get_interquartile_data)
 
 class GaussianShapeSystematics(BaseSystematics):
-    
+
     SYST_TYPES = ['position', 'spread']
-    
+
     def get_n_toys(self):
         if self.config['shape_syst_eval_method'] != 'bootstrap':
             return None
         return self.config['shape_syst_eval_options'].get('n_toys', 100)
-    
+
     def get_systematics_data_with_mean_IQR_estimator(self, df_nom, df_sys,
                                                      xmin:float, xmax:float, nbins:int,
                                                      observable:str, weight:str):
@@ -55,14 +55,14 @@ class GaussianShapeSystematics(BaseSystematics):
             'spread_sys_err': IQR_sys_err,
         }
         return result
-    
+
     def get_shape_estimator(self, name:Optional[str]=None):
         if name is None:
             name = self.config['shape_estimator']
         if name == 'mean_IQR':
             return self.get_systematics_data_with_mean_IQR_estimator
         raise ValueError(f'unsupported shape estimator: {name}')
-        
+
     def get_dataframe(self, samples:List[str]=None,
                       syst_themes:List[str]=None,
                       syst_names:List[str]=None,
@@ -84,7 +84,7 @@ class GaussianShapeSystematics(BaseSystematics):
             primary_keys = self.resolve_primary_keys(self.SYST_TYPES)
             return selected_df[primary_keys]
         return selected_df
-    
+
     def get_position_shape_dataframe(self, samples:List[str]=None,
                                      syst_themes:List[str]=None,
                                      syst_names:List[str]=None,
@@ -104,7 +104,7 @@ class GaussianShapeSystematics(BaseSystematics):
         rename_map = dict(zip(columns.values, columns.str.replace("position_", "")))
         selected_df = selected_df.rename(columns=rename_map)
         return selected_df
-    
+
     def get_spread_shape_dataframe(self, samples:List[str]=None,
                                    syst_themes:List[str]=None,
                                    syst_names:List[str]=None,
@@ -124,7 +124,7 @@ class GaussianShapeSystematics(BaseSystematics):
         rename_map = dict(zip(columns.values, columns.str.replace("spread_", "")))
         selected_df = selected_df.rename(columns=rename_map)
         return selected_df
-        
+
     def process_systematics_data_with_bootstrap(self, df_nom, df_sys, variation:str, n_toys:int,
                                                 toy_weights_nom:np.ndarray=None,
                                                 save_toy_as:Optional[str]=None):
@@ -160,7 +160,7 @@ class GaussianShapeSystematics(BaseSystematics):
             f'spread_{variation}_rel_effect_err': np.std(toy_result_df['spread_rel_effect'])
         }
         return final_result
-    
+
     def process_systematics_data(self, df_nom, df_sys, variation:str, **kwargs):
         eval_method = self.config['shape_syst_eval_method']
         if eval_method == 'bootstrap':
@@ -171,11 +171,11 @@ class GaussianShapeSystematics(BaseSystematics):
         return evaluator(df_nom=df_nom, df_sys=df_sys,
                          variation=variation, **eval_options,
                          **kwargs)
-    
+
     def get_position_shape_summary(self, prefix:str=''):
         return self._get_summary(prefix=prefix,
                                  get_df_func=self.get_position_shape_dataframe)
-    
+
     def get_spread_shape_summary(self, prefix:str=''):
         return self._get_summary(prefix=prefix,
                                  get_df_func=self.get_spread_shape_dataframe)

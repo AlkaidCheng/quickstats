@@ -19,7 +19,7 @@ class AsimovType(DescriptiveEnum):
                                    "(fit with mu fixed at 1 and constrained NP fixed at 0)")
     S_unconstrained_NP_Fit_muhat = (5, "S + B Asimov (mu = 1) with unconstrained NP values profiled to data "
                                    "(fit with mu floating and constrained NP fixed at 0)")
-    
+
 class AsimovGenerator(AnalysisObject):
 
     ASIMOV_SETTINGS = {
@@ -91,12 +91,12 @@ class AsimovGenerator(AnalysisObject):
             "modify_globs": True,
             "constraint_option": 1
         }
-    }    
-    
+    }
+
     DEFAULT_ASIMOV_TYPES = [AsimovType.B_NP_Fit, AsimovType.S_NP_Fit, AsimovType.S_NP_Fit_muhat]
-    
+
     def __init__(self, filename:str, poi_name:str=None,
-                 data_name:str='combData', 
+                 data_name:str='combData',
                  config:Optional[Union[Dict, str]]=None,
                  verbosity:Optional[Union[int, str]]="INFO", **kwargs):
         config = parse_config(config)
@@ -107,7 +107,7 @@ class AsimovGenerator(AnalysisObject):
         if 'preset_param' not in config:
             config['preset_param'] = True
         self._inherit_init(super(AsimovGenerator, self).__init__, **config)
-        
+
     def generate_standard_asimov(
         self,
         asimov_types:Optional[Union[List[AsimovType], List[int], List[str]]]=None,
@@ -133,16 +133,16 @@ class AsimovGenerator(AnalysisObject):
         if asimov_snapshots is not None:
             if isinstance(asimov_snapshots, str):
                 asimov_snapshots = [asimov_snapshots]
-            assert len(asimov_snapshots) == len(asimov_types)            
+            assert len(asimov_snapshots) == len(asimov_types)
         if poi_scale is None:
             poi_scale = 1.0
-            
+
         ROOT = cached_import("ROOT")
         if isinstance(self.poi, ROOT.RooArgSet):
             poi_name = [poi.GetName() for poi in self.poi]
         else:
             poi_name = self.poi.GetName()
-            
+
         self.save_snapshot(self.kTempSnapshotName, WSArgument.MUTABLE)
         asimov_datasets = []
         for i, asimov_type in enumerate(asimov_types):

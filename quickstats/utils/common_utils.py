@@ -16,7 +16,7 @@ import numpy as np
 
 from quickstats.core.typing import Iterable
 
-class disable_cout:    
+class disable_cout:
     def __enter__(self):
         import cppyy
         cppyy.gbl.std.cout.setstate(cppyy.gbl.std.ios_base.failbit)
@@ -33,9 +33,9 @@ def get_cpu_count():
     return os.cpu_count()
 
 def execute_multi_tasks(
-    func: Callable[..., Any], 
+    func: Callable[..., Any],
     *iterables: Iterable[Any],
-    parallel: int, 
+    parallel: int,
     executor: str = 'process'
 ) -> Any:
     """
@@ -90,12 +90,12 @@ def execute_multi_tasks(
         # Run tasks in parallel using the chosen executor
         with Executor(max_workers=parallel) as exec:
             results = list(exec.map(func, *iterables))
-        
+
         return results
 
 def stdout_print(msg):
     sys.__stdout__.write(msg + '\n')
-    
+
 def redirect_stdout(logfile_path):
     from quickstats import cached_import
     ROOT = cached_import("ROOT")
@@ -147,16 +147,16 @@ def parse_config(source:Optional[Union[Dict, str]]=None):
         return source
     else:
         raise ValueError("invalid config input")
-        
+
 class NpEncoder(json.JSONEncoder):
     """
     Custom JSON Encoder for handling NumPy data types in JSON serialization.
 
-    This custom JSONEncoder subclass is designed to handle NumPy data types 
-    (such as np.integer, np.floating, and np.ndarray) during JSON serialization. 
-    
+    This custom JSONEncoder subclass is designed to handle NumPy data types
+    (such as np.integer, np.floating, and np.ndarray) during JSON serialization.
+
     Note:
-        To use this custom encoder, you can pass it as the 'cls' argument when 
+        To use this custom encoder, you can pass it as the 'cls' argument when
         calling the json.dumps() function or json.dump() method.
 
     Example:
@@ -190,7 +190,7 @@ class NpEncoder(json.JSONEncoder):
             return obj.tolist()
         return super(NpEncoder, self).default(obj)
 
-    
+
 def update_nested_dict(d: Dict, u: Dict) -> Dict:
     """
     Recursively updates nested dictionaries.
@@ -227,7 +227,7 @@ def combine_dict(d: Optional[Dict] = None, u: Optional[Dict] = None) -> Dict:
     d : Dict, optional
         The primary dictionary. Default is None.
     u : Dict, optional
-        The dictionary containing updates. If `None`, the function returns a 
+        The dictionary containing updates. If `None`, the function returns a
         deep copy of `d`. Default is None.
 
     Returns
@@ -241,7 +241,7 @@ def combine_dict(d: Optional[Dict] = None, u: Optional[Dict] = None) -> Dict:
 
     u_copy = copy.deepcopy(u)
     return update_nested_dict(d_copy, u_copy)
-    
+
 def str_list_filter(source:List[str], patterns:List[str], inclusive:bool=True):
     if inclusive:
         result = [s for p in patterns for s in source if fnmatch.fnmatch(s, p)]
@@ -270,16 +270,16 @@ def get_class_that_defined_method(meth):
 
 def batch_makedirs(dirnames:Union[str, List[str], Dict[str, str]]) -> None:
     """
-    Create multiple directories in a batch. 
+    Create multiple directories in a batch.
 
-    This function accepts a single directory name as a string, a list of directory 
-    names, or a dictionary where the values are directory names. It then creates 
+    This function accepts a single directory name as a string, a list of directory
+    names, or a dictionary where the values are directory names. It then creates
     these directories if they do not already exist.
 
     Parameters
     ----------
     dirnames : Union[str, List[str], Dict[str, str]]
-        The directory name(s) to be created. 
+        The directory name(s) to be created.
         - If it's a string, a single directory will be created.
         - If it's a list, each element is treated as a directory name.
         - If it's a dictionary, each value is treated as a directory name.
@@ -311,25 +311,25 @@ def set_scripts_path(scripts_path, undo=False):
     if (scripts_path in sys.path) and undo:
         sys.path.remove(scripts_path)
         os.environ["PYTHONPATH"].replace(scripts_path+":","")
-        
+
     if (scripts_path not in sys.path) and (not undo):
         sys.path.insert(0, scripts_path)
         os.environ["PYTHONPATH"] = scripts_path + ":" + os.environ.get("PYTHONPATH", "")
-        
+
 def is_valid_file(filename: Optional[str]) -> bool:
     """
     Check if a given file is valid based on the following criteria:
-    
+
     1. The filename is not empty or None.
     2. The file exists at the specified path.
     3. In case of a ROOT file (with ".root" extension), check if the file is corrupt.
     4. For non-ROOT files, check if the file is a regular file and is not empty.
-    
+
     Parameters:
     ----------
     filename : Optional[str]
         The path to the file to validate.
-    
+
     Returns:
     -------
     bool
@@ -337,12 +337,12 @@ def is_valid_file(filename: Optional[str]) -> bool:
     """
     if not filename:
         return False
-    
+
     if not os.path.exists(filename):
         return False
-    
+
     ext = os.path.splitext(filename)[-1].lower()  # Lowercase the extension to handle case insensitivity
-    
+
     if ext == ".root":
         try:
             from quickstats.utils.root_utils import is_corrupt
@@ -350,14 +350,14 @@ def is_valid_file(filename: Optional[str]) -> bool:
         except ImportError:
             # Handle the case where the is_corrupt function or module cannot be imported
             raise ImportError("Could not import is_corrupt from quickstats.utils.root_utils")
-    
+
     # Check if the file is a regular file and has a non-zero size
     return os.path.isfile(filename) and os.path.getsize(filename) > 0
 
 def remove_list_duplicates(seq: List[Any], keep_order: bool = True) -> List[Any]:
     """
     Remove duplicates from a list while optionally preserving the order of elements.
-    
+
     Parameters:
     ----------
     seq : List[Any]
@@ -365,7 +365,7 @@ def remove_list_duplicates(seq: List[Any], keep_order: bool = True) -> List[Any]
     keep_order : bool, optional
         If True (default), the order of elements in the original list is preserved.
         If False, the order is not preserved, which may result in a faster operation.
-    
+
     Returns:
     -------
     List[Any]
@@ -382,7 +382,7 @@ def remove_list_duplicates(seq: List[Any], keep_order: bool = True) -> List[Any]
     else:
         # Convert to a set to remove duplicates, then back to a list
         return list(set(seq))
-    
+
 def format_delimiter_enclosed_text(text:str, delimiter:str, width:int=10, indent_str:str="\t",
                                    upper_margin:int=1, lower_margin:int=1):
     full_line_width = 2 * width + ( len(text) if (len(text) > 2 * width) else (2 * width) ) + 2
@@ -398,7 +398,7 @@ def format_delimiter_enclosed_text(text:str, delimiter:str, width:int=10, indent
 
 def insert_periodic_substr(s:str, every:int=64, substr:str='\n'):
     return substr.join(s[i:i+every] for i in range(0, len(s), every))
-        
+
 def format_display_string(s:str, indent:str="", linebreak:int=80, skipfirst:bool=False):
     if len(indent) >= linebreak:
         raise RuntimeError("size of indentation is greater linebreak")
@@ -439,7 +439,7 @@ def filter_by_wildcards(targets: List[str], conditions: Optional[Union[str, List
         Wildcard patterns used for filtering. If a string is provided,
         it is split by commas into individual conditions.
     exclusion : bool
-        If True, the method returns targets that do not match the 
+        If True, the method returns targets that do not match the
         conditions. If False, it returns targets that match the conditions.
         Defaults to False.
 
@@ -465,16 +465,16 @@ def filter_by_wildcards(targets: List[str], conditions: Optional[Union[str, List
 
     if isinstance(conditions, str):
         conditions = conditions.split(',')
-    
+
     if exclusion:
         return [target for target in targets if not any(fnmatch.fnmatch(target, condition) for condition in conditions)]
-    
+
     return [target for target in targets if any(fnmatch.fnmatch(target, condition) for condition in conditions)]
 
 def set_unlimited_stacksize():
     import resource
     resource.setrlimit(resource.RLIMIT_STACK, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
-    
+
 def in_notebook() -> bool:
     try:
         from IPython import get_ipython
@@ -490,7 +490,7 @@ def in_notebook() -> bool:
     except AttributeError:
         return False
     except NameError:
-        return False      # Probably standard Python interpreter    
+        return False      # Probably standard Python interpreter
     return True
 
 def reindex_dataframe(df, index_values:Union[Tuple[List], List],
@@ -573,7 +573,7 @@ def save_json(data:Dict, outname:str,
         json.dump(data, file, indent=indent)
         if truncate:
             file.truncate()
-        
+
 def filter_dataframe_by_column_values(df:"pd.DataFrame", attributes:Dict):
     for attribute, value in attributes.items():
         if (value is None):
@@ -626,15 +626,15 @@ def remove_duplicates(lst):
     """
     seen = set()
     return [x for x in lst if not (x in seen or seen.add(x))]
-    
+
 def list_diff(list1: List, list2: List) -> List:
     """
     Computes the multiset difference between two lists, considering the frequency of elements.
-    
+
     Args:
         list1 (List[int]): The primary list from which elements will be subtracted.
         list2 (List[int]): The secondary list whose elements are subtracted from the first.
-    
+
     Returns:
         List[int]: A list containing elements from list1 with the counts reduced by the elements in list2.
     """
@@ -708,13 +708,13 @@ def save_dict_to_h5(h5file: Union["h5py.File", str], data: Dict[str, Any], path:
                      stored as groups; other values will be stored as datasets.
         path (str): The current path in the HDF5 file (used internally for recursion).
     """
-    
+
     if isinstance(h5file, str):
         import h5py
         with h5py.File(h5file, 'w') as file:
             save_dict_to_h5(file, data, path)
         return
-        
+
     for key, value in data.items():
         if not isinstance(key, str):
             raise ValueError(f"Key {key} is not a string.")
@@ -746,12 +746,12 @@ def load_dict_from_h5(h5file: Union["h5py.File", str], path: str = '') -> Dict[s
               Groups are represented as dictionaries; datasets are returned as numpy arrays.
     """
     import h5py
-    
+
     if isinstance(h5file, str):
         with h5py.File(h5file, 'r') as file:
             result = load_dict_from_h5(file, path)
         return result
-    
+
     node = h5file[path] if path else h5file
 
     if isinstance(node, h5py.Group):

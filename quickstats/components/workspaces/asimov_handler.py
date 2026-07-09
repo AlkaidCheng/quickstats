@@ -31,7 +31,7 @@ class AsimovHandler(AnalysisBase):
         self.core_variables = self.get_variables("core")
         self.save_snapshot(RAW_ASIMOV_ACTION, self.core_variables)
         self.saved_snapshots = [RAW_ASIMOV_ACTION]
-        
+
     def parse_setup(self, setup_str:str):
         setup_str = remove_whitespace(setup_str)
         fix_setup = []
@@ -82,7 +82,7 @@ class AsimovHandler(AnalysisBase):
             }
             return setups
         return None
-    
+
     def translate_xml_attributes(self, attributes:Dict):
         result = {
             'name': attributes['Name'],
@@ -96,7 +96,7 @@ class AsimovHandler(AnalysisBase):
             'algorithm': attributes.get("Algorithm", "roostats")
         }
         return result
-    
+
     def profile_to_data(self, data_name:Optional[str]=None):
         tmp_data = self.model.data
         switch_data = data_name and (data_name != self.model.data.GetName())
@@ -114,15 +114,15 @@ class AsimovHandler(AnalysisBase):
             self.set_data(tmp_data)
         self.unset_range_name()
         return fit_status
-    
+
     def set_range_name(self, range_name:str):
         self.minimizer.configure_nll(range=range_name, split_range=True, update=True)
-        
+
     def unset_range_name(self):
         self.minimizer.nll = None
         self.minimizer.nll_commands.pop("RangeWithName", None)
         self.minimizer.nll_commands.pop("SplitRange", None)
-    
+
     def generate_single_asimov(self, attributes:Dict, translate: bool = True):
         orig_snapshot = self.core_variables.snapshot()
         if translate:
@@ -202,7 +202,7 @@ class AsimovHandler(AnalysisBase):
                     'nuis': self.model.nuisance_parameters,
                     'glob': self.model.global_observables,
                     'poi': self.model.pois,
-                }                
+                }
                 for param, param_str in param_str_map.items():
                     snapshot_name = config[f"snapshot_{param}"]
                     if snapshot_name != "":

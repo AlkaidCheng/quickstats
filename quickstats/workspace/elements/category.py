@@ -59,17 +59,17 @@ class Category(BaseElement, Owned['Workspace']):
                                description=DESCRIPTIONS['type'])
     data: DataType = Field(alias='Data', description=DESCRIPTIONS['data'], discriminator='type')
     lumi: Optional[Scalar] = Field(default=None, alias='Lumi', description=DESCRIPTIONS['lumi'])
-    
+
     samples: PydanticManagedList[Sample, 'Category'] = Field(
         default_factory=list, alias='Samples', description=DESCRIPTIONS['samples'],
         frozen=True
     )
-    
+
     systematics: PydanticManagedList[Systematic, 'Category'] = Field(
         default_factory=list, alias='Systematics', description=DESCRIPTIONS['systematics'],
         frozen=True
     )
-    
+
     correlate: List[str] = Field(default_factory=list, alias='Correlate',
                                  description=DESCRIPTIONS['correlate'])
     items: List[str] = Field(default_factory=list, alias='Items',
@@ -94,7 +94,7 @@ class Category(BaseElement, Owned['Workspace']):
         """
         for sample in self.samples:
             sample.reset_settings()
-            
+
         for systematic in self.systematics:
             systematic.reset_settings()
 
@@ -117,7 +117,7 @@ class Category(BaseElement, Owned['Workspace']):
         workspace = self.get_workspace()
         if workspace:
             workspace.sync(sample)
-            
+
         self._invalidate_domain_cache()
 
     def _on_remove_samples(self, sample: Sample) -> None:
@@ -129,10 +129,10 @@ class Category(BaseElement, Owned['Workspace']):
         """Callback to sync systematic state when added to the category."""
         # 1. Set raw domain (Category uses COMMON domain)
         systematic.set_raw_domain(COMMON_SYST_DOMAIN_NAME)
-        
+
         # 2. Check for duplicates using smart cache
         cache_key = (systematic.domain, systematic.name, systematic.process, systematic.whereto)
-        
+
         if cache_key in self._syst_cache:
             raise RuntimeError(
                 f'Duplicated systematic in category "{self.name}":\n'
@@ -146,14 +146,14 @@ class Category(BaseElement, Owned['Workspace']):
         workspace = self.get_workspace()
         if workspace:
             workspace.sync(systematic)
-            
+
         self._invalidate_domain_cache()
 
     def _on_remove_systematics(self, systematic: Systematic) -> None:
         """Callback to clean up cache when systematic is removed."""
         systematic.reset_settings()
         cache_key = (systematic.domain, systematic.name, systematic.process, systematic.whereto)
-        self._syst_cache.discard(cache_key)        
+        self._syst_cache.discard(cache_key)
         self._invalidate_domain_cache()
 
     @property
@@ -167,7 +167,7 @@ class Category(BaseElement, Owned['Workspace']):
     @property
     def sum_pdf_name(self) -> str:
         return f"{SUM_PDF_NAME}_{self.name}"
-        
+
     @property
     def final_pdf_name(self) -> str:
         return f"{FINAL_PDF_NAME}_{self.name}"
@@ -184,7 +184,7 @@ class Category(BaseElement, Owned['Workspace']):
                 if factor.correlate:
                     result.append(get_object_name_type(factor.name)[0])
         return result
-        
+
     @property
     def item_priority_map(self) -> Dict[str, List[str]]:
         result = {
@@ -207,10 +207,10 @@ class Category(BaseElement, Owned['Workspace']):
     @cached_property
     def systematic_domains(self) -> List[SystematicDomain]:
         buffer = defaultdict(list)
-        
+
         for systematic in self.get_systematics():
             buffer[systematic.domain].append(systematic)
-            
+
         result = []
         for domain, systematics in buffer.items():
             sd = SystematicDomain(name=domain, systematics=systematics)
@@ -230,7 +230,7 @@ class Category(BaseElement, Owned['Workspace']):
     def sum_pdf_expr(self) -> str:
         components = [f"{sample.norm_name}*{sample.model_name}" for sample in self.samples]
         return f'SUM::{SUM_PDF_NAME}({",".join(components)})'
-        
+
     @property
     def lumi_expr(self) -> Optional[str]:
         workspace = self.get_workspace()
@@ -240,7 +240,7 @@ class Category(BaseElement, Owned['Workspace']):
             else:
                 return f"{LUMI_NAME}[{self.lumi}]"
         return None
-    
+
     def _translate_data(self, basedir: str) -> None:
         if 'filename' in type(self.data).model_fields:
             self.data.filename = os.path.join(basedir, self.data.filename)
@@ -273,14 +273,14 @@ class Category(BaseElement, Owned['Workspace']):
         Category
             A new, independent Category instance with all keywords resolved and paths synchronized.
         """
-        
+
         if basedir is None:
             basedir = os.getcwd()
         basedir = os.path.abspath(basedir)
 
         # Serialize to dict to work with raw data structure
         cat_data = self.model_dump(by_alias=True)
-        
+
         resolvers = {
             'category': self.name,
             'observable': get_object_name_type(self.data.observable)[0],
@@ -293,7 +293,7 @@ class Category(BaseElement, Owned['Workspace']):
         for sample_dict in raw_samples:
             sample_name = sample_dict.get('Name', '')
             process = translate_special_keywords(sample_name, **resolvers)
-            
+
             # Serialize specific sample to string for regex replacement
             sample_json = json.dumps(sample_dict)
             translated_sample_json = translate_special_keywords(
@@ -306,7 +306,7 @@ class Category(BaseElement, Owned['Workspace']):
         # Resolve global keywords (:category:, :observable:) and re-hydrate
         cat_json = json.dumps(cat_data)
         final_json = translate_special_keywords(cat_json, **resolvers)
-        
+
         translated_category = Category.model_validate_json(final_json)
 
         # Finalize file paths
@@ -331,7 +331,7 @@ class Category(BaseElement, Owned['Workspace']):
         syst_types: Optional[List[str]] = None,
         constr_types: Optional[List[str]] = None
     ) -> List[Systematic]:
-        
+
         valid_syst_types = {SystematicType.parse(s) for s in syst_types} if syst_types else None
         valid_constr_types = {ConstraintType.parse(c) for c in constr_types} if constr_types else None
 
@@ -363,7 +363,7 @@ class Category(BaseElement, Owned['Workspace']):
 
         for sample in samples_to_scan:
             result.extend(s for s in sample.systematics if is_valid(s))
-    
+
         return result
 
     def get_systematic_names(
@@ -385,7 +385,7 @@ class Category(BaseElement, Owned['Workspace']):
     def get_final_pdf_expr(self, constr_names: Optional[List[str]] = None) -> str:
         """
         Constructs the final PDF expression string.
-        
+
         Parameters
         ----------
         constr_names : Optional[List[str]]
@@ -396,7 +396,7 @@ class Category(BaseElement, Owned['Workspace']):
             # Infer unique constraint names from all systematics in the category
             # Systematic.constr_name ensures consistent naming (e.g. constr__NPName)
             constr_names = sorted(list({syst.constr_name for syst in self.get_systematics()}))
-            
+
         pdf_components = [self.sum_pdf_name] + constr_names
         pdf_str = ",".join(pdf_components)
         return f"PROD::{self.final_pdf_name}({pdf_str})"

@@ -19,7 +19,7 @@ def copy_attributes(source:"ROOT.RooAbsArg", target:"ROOT.RooAbsArg"):
         target.setAttribute(attrib)
     for attrib in source.stringAttributes():
         target.setStringAttribute(attrib.first, attrib.second)
-        
+
 def get_variable_attributes(variable:"ROOT.RooAbsReal", asym_error:bool=False):
     ROOT = cached_import("ROOT")
     if isinstance(variable, ROOT.RooRealVar):
@@ -62,8 +62,8 @@ def variable_collection_to_dataframe(var_collection:Union[list, "ROOT.RooArgSet"
         data.append(attributes)
     df = pd.DataFrame(data)
     return df
-        
-def construct_categorized_pdf_dataset(pdf:"ROOT.RooAbsPdf", dataset:"ROOT.RooDataSet", 
+
+def construct_categorized_pdf_dataset(pdf:"ROOT.RooAbsPdf", dataset:"ROOT.RooDataSet",
                                       workspace:"ROOT.RooWorkspace", label:str,
                                       category_name:str="adhocCat"):
     ROOT = cached_import("ROOT")
@@ -82,7 +82,7 @@ def construct_categorized_pdf_dataset(pdf:"ROOT.RooAbsPdf", dataset:"ROOT.RooDat
     if not weight_var:
         raise RuntimeError("workspace does not contain the variable `weightVar`")
     obs_and_weight.add(weight_var)
-    indexed_dataset = ROOT.RooDataSet(dataset.GetName(), dataset.GetName(), obs_and_weight, 
+    indexed_dataset = ROOT.RooDataSet(dataset.GetName(), dataset.GetName(), obs_and_weight,
                                       ROOT.RooFit.Index(cat),
                                       ROOT.RooFit.Import(dataset_map),
                                       ROOT.RooFit.WeightVar(weight_var))
@@ -91,7 +91,7 @@ def construct_categorized_pdf_dataset(pdf:"ROOT.RooAbsPdf", dataset:"ROOT.RooDat
 
 def factorize_pdf(observables:"ROOT.RooArgSet", pdf:"ROOT.RooAbsPdf", constraints:"ROOT.RooArgSet"):
     ROOT = cached_import("ROOT")
-    pdf_class = pdf.ClassName()   
+    pdf_class = pdf.ClassName()
     if pdf_class.InheritsFrom("RooProdPdf"):
         new_factors = ROOT.RooArgList()
         new_owned = ROOT.RooArgSet()
@@ -129,7 +129,7 @@ def factorize_pdf(observables:"ROOT.RooArgSet", pdf:"ROOT.RooAbsPdf", constraint
             cat.setBin(i)
             pdf_i = pdf.getPdf(cat.getLabel())
             new_pdf = factorize_pdf(observables, pdf_i, constraints)
-            factorized_pdfs.append(new_pdf)     
+            factorized_pdfs.append(new_pdf)
             if new_pdf == 0:
                 raise RuntimeError("channel `{}` factorized to 0".format(cat.getLabel()))
             if new_pdf is not pdf_i:
@@ -149,14 +149,14 @@ def factorize_pdf(observables:"ROOT.RooArgSet", pdf:"ROOT.RooAbsPdf", constraint
         # has to delete persistent object
         cat.Delete()
         copy_attributes(pdf, factorized_pdf)
-        return factorized_pdf         
+        return factorized_pdf
     elif pdf.dependsOn(observables):
         return pdf
     else:
         if (not constraints.contains(pdf)) and (not pdf.getAttribute('ignoreConstraint')):
             constraints.add(pdf)
         return 0
-    
+
 def rebuild_simultaneous_pdf(observables:"ROOT.RooArgSet", sim_pdf:"ROOT.RooSimultaneous"):
     ROOT = cached_import("ROOT")
     assert sim_pdf.ClassName() == "RooSimultaneous"
@@ -171,7 +171,7 @@ def rebuild_simultaneous_pdf(observables:"ROOT.RooArgSet", sim_pdf:"ROOT.RooSimu
         if pdf_i == 0:
             factorized_pdfs.append(0)
             continue
-        new_pdf = factorize_pdf(observables, pdf_i, constraints)     
+        new_pdf = factorize_pdf(observables, pdf_i, constraints)
         factorized_pdfs.append(new_pdf)
         if new_pdf == 0:
             continue
@@ -205,7 +205,7 @@ def print_object(obj, indent=0, spacer="  ", prefix="-", show_address=False):
         print(f"{spacer*indent}{prefix}{obj.GetName()}({obj.ClassName()} @ {hex(id(obj))})")
     else:
         print(f"{spacer*indent}{prefix}{obj.GetName()}({obj.ClassName()})")
-        
+
 def print_pdf_structure(pdf:"ROOT.RooAbsPdf", level:int=0, show_address=False, max_level:int=-1):
     if (max_level >= 0) and (level > max_level):
         return None
@@ -228,7 +228,7 @@ def print_pdf_structure(pdf:"ROOT.RooAbsPdf", level:int=0, show_address=False, m
             if pdf_i == pdf:
                 continue
             print_pdf_structure(pdf_i, level+1, show_address=show_address, max_level=max_level)
-                     
+
 def get_correlation_matrix(roofit_result, lib:str="pandas"):
     correlation_hist = roofit_result.correlationHist()
     if lib.lower() == "pandas":
@@ -240,7 +240,7 @@ def get_correlation_matrix(roofit_result, lib:str="pandas"):
         return correlation_hist
     else:
         raise ValueError(f"unsupported library: {lib} (available options: \"root\", \"pandas\")")
-        
+
 def get_relevant_components(target, reference:Set["ROOT.RooArgSet"]):
     ROOT = cached_import("ROOT")
     result = ROOT.RooArgSet()
@@ -277,16 +277,16 @@ def export_hist_data(data:"ROOT.RooDataSet",
 
     if nbins_data is None:
         nbins_data = observable.getBins()
-        
+
     if nbins_pdf is None:
-        nbins_pdf = nbins_data        
-        
+        nbins_pdf = nbins_data
+
     binning_data = ROOT.RooFit.Binning(nbins_data, bin_range[0], bin_range[1])
     binning_pdf  = ROOT.RooFit.Binning(nbins_pdf, bin_range[0], bin_range[1])
 
     from quickstats.interface.root import RooAbsData
     h_data = RooAbsData.create_histogram(data, uuid.uuid4().hex, observable, binning_data)
-    
+
     if bin_error:
         # use SumW2 error if weighted, else use Poisson error
         if data.isWeighted():
@@ -306,18 +306,18 @@ def export_hist_data(data:"ROOT.RooDataSet",
             'yerrhi': errhi
         }
     }
-    
+
     if pdf is not None:
-        
+
         h_pdf = RooAbsData.create_histogram(pdf, uuid.uuid4().hex, observable, binning_pdf)
         h_pdf_data_binning = RooAbsData.create_histogram(pdf, uuid.uuid4().hex, observable,
                                                          binning_data)
-        
+
         # calculate normalization factors
         norm_data  = h_data.bin_content.sum()
         norm_pdf1  = h_pdf.bin_content.sum()
-        norm_pdf2  = h_pdf_data_binning.bin_content.sum()            
-            
+        norm_pdf2  = h_pdf_data_binning.bin_content.sum()
+
         hist_data['pdf'] = {
             'x': h_pdf.bin_center,
             'y': h_pdf.bin_content * norm_data / norm_pdf1 * (nbins_pdf / nbins_data)
@@ -326,7 +326,7 @@ def export_hist_data(data:"ROOT.RooDataSet",
             'x': h_pdf_data_binning.bin_center,
             'y': h_pdf_data_binning.bin_content * norm_data / norm_pdf2
         }
-        
+
     return hist_data
 
 def pdf_to_histogram(
@@ -370,7 +370,7 @@ def dataset_to_histogram(
     if bin_range is None:
         bin_range = observable.getRange()
         bin_range = [bin_range.first, bin_range.second]
-    
+
     histogram = Histogram1D.create(x, weights=weights,
                                    bins=nbins,
                                    bin_range=bin_range,
@@ -396,16 +396,16 @@ def export_histograms(data:"ROOT.RooDataSet",
 
     if nbins_data is None:
         nbins_data = observable.getBins()
-        
+
     if nbins_pdf is None:
-        nbins_pdf = nbins_data        
-        
+        nbins_pdf = nbins_data
+
     binning_data = ROOT.RooFit.Binning(nbins_data, bin_range[0], bin_range[1])
     binning_pdf  = ROOT.RooFit.Binning(nbins_pdf, bin_range[0], bin_range[1])
 
     from quickstats.interface.root import RooAbsData
     h_data = RooAbsData.create_histogram(data, uuid.uuid4().hex, observable, binning_data)
-    
+
     if bin_error:
         # use SumW2 error if weighted, else use Poisson error
         if data.isWeighted():
@@ -425,18 +425,18 @@ def export_histograms(data:"ROOT.RooDataSet",
             'yerrhi': errhi
         }
     }
-    
+
     if pdf is not None:
-        
+
         h_pdf = RooAbsData.create_histogram(pdf, uuid.uuid4().hex, observable, binning_pdf)
         h_pdf_data_binning = RooAbsData.create_histogram(pdf, uuid.uuid4().hex, observable,
                                                          binning_data)
-        
+
         # calculate normalization factors
         norm_data  = h_data.bin_content.sum()
         norm_pdf1  = h_pdf.bin_content.sum()
-        norm_pdf2  = h_pdf_data_binning.bin_content.sum()            
-            
+        norm_pdf2  = h_pdf_data_binning.bin_content.sum()
+
         hist_data['pdf'] = {
             'x': h_pdf.bin_center,
             'y': h_pdf.bin_content * norm_data / norm_pdf1 * (nbins_pdf / nbins_data)
@@ -445,7 +445,7 @@ def export_histograms(data:"ROOT.RooDataSet",
             'x': h_pdf_data_binning.bin_center,
             'y': h_pdf_data_binning.bin_content * norm_data / norm_pdf2
         }
-        
+
     return hist_data
 
 def translate_formula(name:str, formula:str):
@@ -526,7 +526,7 @@ def get_logn_response_variations(nuis: "ROOT.RooRealVar", client: "ROOT.RooFormu
     ROOT = cached_import("ROOT")
     result = {"nominal": None, "low": None, "high": None, "type": None}
     if not isinstance(client, ROOT.RooFormulaVar):
-        raise ValueError("lognormal response function must be an instance of RooFormulaVar")    
+        raise ValueError("lognormal response function must be an instance of RooFormulaVar")
     nuis_name = nuis.GetName()
     formula_str = _get_formula_str(client)
     formula_str = remove_whitespace(formula_str)
@@ -557,7 +557,7 @@ def get_logn_response_variations(nuis: "ROOT.RooRealVar", client: "ROOT.RooFormu
 def get_asym_response_variations(nuis: "ROOT.RooRealVar", client):
     ROOT = cached_import("ROOT")
     if not isinstance(client, ROOT.RooStats.HistFactory.FlexibleInterpVar):
-        raise ValueError("asymmetric response function must be an instance of RooFormulaVar") 
+        raise ValueError("asymmetric response function must be an instance of RooFormulaVar")
     low = client.low()
     high = client.high()
     nominal = client.nominal()
@@ -605,7 +605,7 @@ def get_response_function_variations(nuis: "ROOT.RooRealVar", client):
     else:
         result['type'] = 'unknown'
     return result
-    
+
 def get_systematic_variations_from_client(nuis: "ROOT.RooRealVar", client):
     ROOT = cached_import("ROOT")
     result = {"client": None, "nominal": None, "low": None, "high": None, "type": None}
@@ -668,7 +668,7 @@ def get_systematics_variations(nuis_set:Union[List, "ROOT.RooArgSet"], constr_se
     if fmt.lower() == "pandas":
         return df
     raise ValueError(f'invalid output format "{fmt}" (choose between "dict" or "pandas")')
-    
+
 def decompose_nll(nll: "ROOT.RooRealSum", global_observables: "ROOT.RooArgSet", fmt :str="pandas"):
     nll_main_components = [component for component in nll.list()]
     data_terms = [component for component in nll_main_components if component.ClassName() == "RooNLLVar"]
@@ -697,7 +697,7 @@ def decompose_nll(nll: "ROOT.RooRealSum", global_observables: "ROOT.RooArgSet", 
         import pandas as pd
         return pd.DataFrame(result)
     raise ValueError(f'invalid output format "{fmt}" (choose between "dict" or "pandas")')
-    
+
 def get_pdf_attributes(pdfs: "ROOT.RooArgSet", attributes, pdf_class=None, fmt:str="pandas"):
     if not (quickstats.root_version >= (6, 26, 0)):
         raise RuntimeError("this method requires ROOT version > 6.26.0")
@@ -722,14 +722,14 @@ def get_pdf_attributes(pdfs: "ROOT.RooArgSet", attributes, pdf_class=None, fmt:s
         import pandas as pd
         return pd.DataFrame(results)
     raise ValueError(f'invalid output format "{fmt}" (choose between "dict" or "pandas")')
-    
+
 def get_gaussian_pdf_attributes(pdfs:"ROOT.RooArgSet", fmt:str="pandas"):
     return get_pdf_attributes(pdfs, ["X", "Mean", "Sigma"], ROOT.RooGaussian, fmt=fmt)
 
 def get_poisson_pdf_attributes(pdfs:"ROOT.RooArgSet", fmt:str="pandas"):
     return get_pdf_attributes(pdfs, ["X", "Mean"], pdf_class=ROOT.RooPoisson, fmt=fmt)
-    
-    
+
+
 def get_sim_pdf_ndof(pdf:"ROOT.RooSimultaneous", observables:"ROOT.RooArgSet", exclude_syst:bool=True):
     ROOT = cached_import("ROOT")
     if not isinstance(pdf, ROOT.RooSimultaneous):
@@ -754,7 +754,7 @@ class switch_var_range:
         self.orig_rmax = self.poi.getMax()
         self.new_rmin = rmin
         self.new_rmax = rmax
-        
+
     def __enter__(self):
         if self.new_rmin is not None:
             self.poi.setMin(self.new_rmin)

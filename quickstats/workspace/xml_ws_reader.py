@@ -43,7 +43,7 @@ class XMLWSReader(AbstractObject):
     def get_relpath(self, filename: str) -> str:
         """Resolves a filename relative to the base directory."""
         return self.path_manager.get_relpath(filename)
-        
+
     def read_xml_file(self, filename: str, basedir: Optional[str] = None) -> Dict[str, Any]:
         """
         Parses the root XML file and returns the full workspace configuration.
@@ -89,7 +89,7 @@ class XMLWSReader(AbstractObject):
             path = get_xml_node_attrib(root_node, attrib, required=False, default=None)
             if path:
                 root_config[config_key] = self.path_manager.get_relpath(path)
-        
+
         # Child Nodes
         for child_node in root_node.get('children', []):
             tag = child_node['tag']
@@ -101,13 +101,13 @@ class XMLWSReader(AbstractObject):
                 self.read_asimov_action_node(child_node, root_config)
             else:
                 raise RuntimeError(f'Unknown XML item under root: "{tag}"')
-                
+
         return root_config
 
     def read_poi_node(self, node: Dict[str, Any], root_config: Dict[str, Any]) -> None:
         """Parses POI node."""
         root_config['pois'] = split_str(node['text'], sep=',', remove_empty=True)
-        
+
     def read_asimov_action_node(self, node: Dict[str, Any], root_config: Dict[str, Any]) -> None:
         """Parses Asimov action node."""
         asimov_action_config = {
@@ -121,7 +121,7 @@ class XMLWSReader(AbstractObject):
             'data': get_xml_node_attrib(node, 'Data', required=False, default=None)
         }
         root_config['asimov_actions'].append(asimov_action_config)
-    
+
     def read_category_node(self, node: Dict[str, Any], root_config: Dict[str, Any]) -> None:
         """
         Parses a category XML file referenced by an Input node.
@@ -129,10 +129,10 @@ class XMLWSReader(AbstractObject):
         filename = self.get_relpath(node['text'])
         if not os.path.exists(filename):
             raise FileNotFoundError(f'Category XML file "{filename}" does not exist.')
-            
+
         self.stdout.debug(f'Reading category XML file "{filename}".')
         category_node = TXMLTree.load_as_dict(filename)
-        
+
         category_name = category_node['attrib'].get("Name")
         if not category_name:
              raise RuntimeError(f'Missing "Name" attribute in category file "{filename}".')
@@ -141,10 +141,10 @@ class XMLWSReader(AbstractObject):
         for existing_cat in root_config['categories']:
             if existing_cat['name'] == category_name:
                 raise RuntimeError(f'Duplicated category name: {category_name}')
-        
+
         category_type = get_xml_node_attrib(category_node, 'Type').lower()
         luminosity = get_xml_node_attrib(category_node, "Lumi", required=False, default=1., dtype="float")
-        
+
         category_config = {
             'name': category_name,
             'type': category_type,
@@ -155,13 +155,13 @@ class XMLWSReader(AbstractObject):
             'correlate': [],
             'items': []
         }
-        
+
         child_nodes = category_node.get('children', [])
-        
+
         # 1. Parse Data (Required)
         data_node = fetch_xml_node(child_nodes, "Data", "Channel", filename, allow_multiple=False, allow_missing=False)
         self.read_data_node(data_node, category_config)
-        
+
         # 2. Parse Correlate (Optional)
         correlate_node = fetch_xml_node(child_nodes, "Correlate", "Channel", filename, allow_multiple=False, allow_missing=True)
         self.read_correlate_node(correlate_node, category_config)
@@ -169,23 +169,23 @@ class XMLWSReader(AbstractObject):
         # 3. Parse Remaining Subnodes
         remaining_nodes = [n for n in child_nodes if n['tag'] not in ["Data", "Correlate"]]
         self.read_category_subnodes(remaining_nodes, category_config)
-        
+
         root_config['categories'].append(category_config)
 
     def read_data_node(self, node: Dict[str, Any], category_config: Dict[str, Any]) -> None:
         """Parses the Data node within a category."""
         category = category_config['name']
         self.stdout.debug(f'Reading data node under the category node "{category}".')
-        
+
         data_config = {
             'observable': get_xml_node_attrib(node, "Observable"),
             'inject_ghost': get_xml_node_attrib(node, "InjectGhost", required=False, default=False, dtype="bool"),
             'scale_data': get_xml_node_attrib(node, "ScaleData", required=False, default=1, dtype="float"),
             'blind_range': get_xml_node_attrib(node, "BlindRange", required=False, default=None, dtype="float_list")
         }
-        
+
         is_counting = category_config['type'] == DATA_SOURCE_COUNTING
-        
+
         if is_counting:
             data_config.update({
                 'type': DATA_SOURCE_COUNTING,
@@ -237,13 +237,13 @@ class XMLWSReader(AbstractObject):
         """Reads an imported XML file into the category configuration."""
         category = category_config['name']
         observable, _ = get_object_name_type(category_config['data']['observable'])
-        
+
         filename = translate_xml_node_attrib(node, "FileName", category=category, observable=observable)
         filename = self.get_relpath(filename)
-        
+
         if not os.path.exists(filename):
             raise FileNotFoundError(f'Import failed: XML file "{filename}" not found.')
-            
+
         self.stdout.debug(f'Reading import XML file "{filename}".')
         root_node = TXMLTree.load_as_dict(filename)
         self.read_category_subnodes(root_node.get('children', []), category_config)
@@ -273,35 +273,35 @@ class XMLWSReader(AbstractObject):
             'acceptance': get_xml_node_attrib(node, "Acceptance", required=False, default=None, dtype="float"),
             'correction': get_xml_node_attrib(node, "Correction", required=False, default=None, dtype="float")
         }
-        
+
         sample_config['import_syst'] = split_str(sample_config['import_syst'], sep=',', remove_empty=True)
-        
+
         # Resolvers for keywords in filenames/expressions
         resolvers = {
             'category': category,
             'observable': get_object_name_type(category_config['data']['observable'])[0]
         }
-        
+
         # Translate process name now for filename resolution, but keep original in config
         process_name = translate_special_keywords(sample_config['name'], **resolvers)
         resolvers['process'] = process_name
 
         is_counting = category_config['type'] == DATA_SOURCE_COUNTING
-        
+
         # Load Model from External File
         model_filename = translate_xml_node_attrib(
             node, "InputFile", required=not is_counting, default=None, **resolvers
         )
-        
+
         if model_filename:
             model_filename = self.get_relpath(model_filename)
             if not os.path.exists(model_filename):
                 raise FileNotFoundError(f'Model XML file "{model_filename}" not found.')
-            
+
             self.stdout.debug(f'Reading model XML file "{model_filename}".')
             model_node = TXMLTree.load_as_dict(model_filename)
             self.read_model_node(model_node, sample_config)
-        
+
         # Parse Sample Subnodes
         self.read_sample_subnodes(node.get('children', []), sample_config, **resolvers)
         category_config['samples'].append(sample_config)
@@ -310,7 +310,7 @@ class XMLWSReader(AbstractObject):
         """Dispatcher for sample sub-elements."""
         for subnode in subnodes:
             tag = subnode['tag']
-            
+
             if tag == "Systematic":
                 self.read_systematic_node(subnode, sample_config, **resolvers)
             elif SampleFactorType.has_member(tag):
@@ -324,10 +324,10 @@ class XMLWSReader(AbstractObject):
         """Reads an imported XML file into the sample configuration."""
         filename = translate_xml_node_attrib(node, "FileName", **resolvers)
         filename = self.get_relpath(filename)
-        
+
         if not os.path.exists(filename):
             raise FileNotFoundError(f'Sample import XML file "{filename}" not found')
-            
+
         self.stdout.debug(f'Reading sample import XML file "{filename}".')
         root_node = TXMLTree.load_as_dict(filename)
         self.read_sample_subnodes(root_node.get('children', []), sample_config, **resolvers)
@@ -335,7 +335,7 @@ class XMLWSReader(AbstractObject):
     def read_model_node(self, node: Dict[str, Any], sample_config: Dict[str, Any]) -> None:
         """Parses the Model node."""
         model_type = get_xml_node_attrib(node, "Type").lower()
-        
+
         if model_type == USERDEF_MODEL:
             self.read_userdef_model_node(node, sample_config)
         elif model_type == EXTERNAL_MODEL:
@@ -353,7 +353,7 @@ class XMLWSReader(AbstractObject):
             'items': [],
             'cache_binning': get_xml_node_attrib(node, "CacheBinning", required=False, default=-1, dtype="int")
         }
-        
+
         for subnode in node.get('children', []):
             tag = subnode['tag']
             if tag == "Item":
@@ -364,10 +364,10 @@ class XMLWSReader(AbstractObject):
                 model_config['modelitem'] = get_xml_node_attrib(subnode, "Name")
             else:
                 raise RuntimeError(f'Unknown user-defined model node "{tag}".')
-        
+
         if model_config['modelitem'] is None:
             raise RuntimeError('Missing node "ModelItem" from model XML.')
-        
+
         sample_config['model'] = model_config
 
     def read_external_model_node(self, node: Dict[str, Any], sample_config: Dict[str, Any]) -> None:
@@ -384,7 +384,7 @@ class XMLWSReader(AbstractObject):
         for subnode in node.get('children', []):
             tag = subnode['tag']
             action = {'type': tag.lower()}
-            
+
             if tag == "Item":
                 action['name'] = get_xml_node_attrib(subnode, "Name")
             elif tag == "Fix":
@@ -401,11 +401,11 @@ class XMLWSReader(AbstractObject):
                 )
             else:
                 raise RuntimeError(f'Unknown external model action node: {tag}')
-            
+
             model_config['actions'].append(action)
-        
+
         sample_config['model'] = model_config
-        
+
     def read_histogram_model_node(self, node: Dict[str, Any], sample_config: Dict[str, Any]) -> None:
         """Parses HistogramModel configuration."""
         model_config = {
@@ -430,7 +430,7 @@ class XMLWSReader(AbstractObject):
         # Flatten magnitude if single value provided
         if len(syst_config['magnitude']) == 1:
             syst_config['magnitude'] = syst_config['magnitude'][0]
-        
+
         parent_config['systematics'].append(syst_config)
 
     def read_sample_factor_node(self, node: Dict[str, Any], sample_config: Dict[str, Any], **resolvers) -> None:

@@ -23,17 +23,17 @@ ParametersType = Union[
 class PredefinedModel(AnalyticModel, metaclass=PredefinedModelRegistryMeta):
     """
     Base class for predefined analytic models with default parameters and prefit capabilities.
-    
-    Inherits from AnalyticModel. Subclasses define a default formula and a set of 
-    default parameters. They also implement `prefit` logic to estimate initial 
+
+    Inherits from AnalyticModel. Subclasses define a default formula and a set of
+    default parameters. They also implement `prefit` logic to estimate initial
     parameter values from data.
     """
     __registry_key__ = "_base"
-    
+
     # Default parameters defined as a factory string (e.g. "mean[0], sigma[1]")
     # or a RealVariableSet.
     DEFAULT_PARAMETERS: Union[RealVariableSet, str, None] = None
-    
+
     # Default formula string (e.g., "RooGaussian")
     DEFAULT_FORMULA: Optional[str] = None
 
@@ -71,11 +71,11 @@ class PredefinedModel(AnalyticModel, metaclass=PredefinedModelRegistryMeta):
                 user_params = parameters
             else:
                 user_params = RealVariableSet(components=parameters)
-            
+
             defaults.update(user_params)
-    
+
         name = name or self.__registry_key__
-        
+
         super().__init__(
             formula=formula,
             parameters=defaults,
@@ -85,7 +85,7 @@ class PredefinedModel(AnalyticModel, metaclass=PredefinedModelRegistryMeta):
             verbosity=verbosity,
             **kwargs
         )
-        
+
         self.create_snapshot("initial")
 
     def prefit(self, data: DataSource) -> None:
@@ -127,14 +127,14 @@ def extract_histogram_features(hist: Histogram1D) -> Dict[str, float]:
 class GaussianModel(PredefinedModel):
     __registry_key__ = 'Gaussian'
     __registry_aliases__ = ['Gauss', 'RooGaussian']
-    
+
     DEFAULT_FORMULA = 'RooGaussian'
     DEFAULT_PARAMETERS = "mean[0, -inf, inf], sigma[1, 0.1, 10]"
 
     def prefit(self, data_source: DataSource) -> None:
         hist = data_source.as_histogram()
         features = extract_histogram_features(hist)
-        
+
         self.parameters['mean'].set_data(
             value=features['pos_max'],
             range=(features['FWHM_low'], features['FWHM_high'])
@@ -147,7 +147,7 @@ class GaussianModel(PredefinedModel):
 class DSCBModel(PredefinedModel):
     __registry_key__ = 'DSCB'
     __registry_aliases__ = ['RooTwoSidedCBShape', 'RooDSCB', 'RooDSCBShape']
-    
+
     DEFAULT_FORMULA = 'RooCrystalBall'
     DEFAULT_PARAMETERS = (
         "muCBNom[0, -inf, inf], sigmaCBNom[1, 0.1, 10], "
@@ -159,7 +159,7 @@ class DSCBModel(PredefinedModel):
         hist = data_source.as_histogram()
         features = extract_histogram_features(hist)
         delta = 1e-5
-        
+
         self.parameters['muCBNom'].set_data(
             value=features['pos_max'],
             range=(features['FWHM_low'], features['FWHM_high'])
@@ -172,7 +172,7 @@ class DSCBModel(PredefinedModel):
 class CrystalBallModel(PredefinedModel):
     __registry_key__ = 'RooCrystalBall'
     __registry_aliases__ = ['RooCrystalBall_DSCB']
-    
+
     DEFAULT_FORMULA = 'RooCrystalBall'
     DEFAULT_PARAMETERS = (
         "muNom[0, -inf, inf], sigmaL[1, 0.1, 10], sigmaR[1, 0.1, 10], "
@@ -184,7 +184,7 @@ class CrystalBallModel(PredefinedModel):
         hist = data_source.as_histogram()
         features = extract_histogram_features(hist)
         delta = 1e-5
-        
+
         self.parameters['muNom'].set_data(
             value=features['pos_max'],
             range=(features['FWHM_low'], features['FWHM_high'])
@@ -238,11 +238,11 @@ class ExpGaussExpModel(PredefinedModel):
         )
         self.parameters['kLo'].set_data(value=2.5, range=(0.01, 10.0))
         self.parameters['kHi'].set_data(value=2.4, range=(0.01, 10.0))
-        
+
 class ExponentialModel(PredefinedModel):
     __registry_key__ = 'Exponential'
     __registry_aliases__ = ['Exp', 'RooExponential']
-    
+
     DEFAULT_FORMULA = 'RooExponential'
     DEFAULT_PARAMETERS = "c[0, -20, 20]"
 
@@ -258,7 +258,7 @@ class ExpPolyModel(PredefinedModel):
     @property
     def order(self) -> int:
         return self._order
-    
+
     def __init__(
         self,
         order: Optional[int] = None,
@@ -271,14 +271,14 @@ class ExpPolyModel(PredefinedModel):
                 order = len(temp_params)
             else:
                  raise ValueError('Either `order` or `coefficients` must be specified')
-        
+
         self._order = order
-        
+
         if coefficients is None:
              name_fmt = "c{deg}"
              comps = [f"{name_fmt.format(deg=i+1)}[0, -10, 10]" for i in range(self.order)]
              coefficients = ", ".join(comps)
-             
+
         super().__init__(parameters=coefficients, **kwargs)
 
     def get_model_args(self) -> List[Any]:
@@ -296,9 +296,9 @@ class PowerSumModel(PredefinedModel):
     """
     __registry_key__ = 'PowerSum'
     __registry_aliases__ = ['PowerSum', 'RooPowerSum']
-    
+
     DEFAULT_FORMULA = 'RooPowerSum'
-    
+
     def __init__(
         self,
         coefficients: Union[RealVariableSet, List, str],
@@ -311,18 +311,18 @@ class PowerSumModel(PredefinedModel):
             self.coeffs = RealVariableSet(components=coefficients)
         for coeff in self.coeffs:
             coeff.add_tags("coefficient")
-            
+
         if isinstance(exponents, RealVariableSet):
             self.exps = exponents
         else:
             self.exps = RealVariableSet(components=exponents)
         for exp in self.exps:
             exp.add_tags("exponent")
-        
+
         combined = RealVariableSet()
         combined.append(self.coeffs)
         combined.append(self.exps)
-        
+
         super().__init__(parameters=combined, **kwargs)
 
     @property
@@ -337,24 +337,24 @@ class PowerSumModel(PredefinedModel):
         return RealVariableSet(
             name=f'{self.name}_exponents',
             components=self.exps
-        )        
+        )
 
     def get_model_args(self) -> List[Any]:
         ROOT = cached_import('ROOT')
-        
+
         coeffs_list = ROOT.RooArgList()
         for p in self.coefficients:
             coeffs_list.add(p.to_root())
-            
+
         exps_list = ROOT.RooArgList()
         for p in self.exponents:
             exps_list.add(p.to_root())
-            
+
         return [coeffs_list, exps_list]
 
 # ==============================================================================
 #  Generic Polynomial Models (ExpPoly2/3, Pow, Pow2)
-# ==============================================================================        
+# ==============================================================================
 
 class ExpPoly2Model(PredefinedModel):
     __registry_key__ = 'ExpPoly2'
@@ -425,7 +425,7 @@ def get_predefined_model(source: Union[str, PredefinedModel]) -> PredefinedModel
              raise ValueError(f"Unknown predefined model: '{source}'. Check registry.")
         return cls()
     raise ValueError(f"Invalid source for model: {type(source)}")
-    
+
 def get_predefined_model_map() -> Dict[str, List[str]]:
     """Return a mapping from each built-in model's registry key to its aliases.
 

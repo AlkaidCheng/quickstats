@@ -50,12 +50,12 @@ def run_tests(registry_names=None):
     """
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
-    
+
     # Determine which test modules to load
     if registry_names is None:
         # Run all tests if no specific names are provided
         registry_names = test_registry.keys()
-    
+
     # Load tests from the specified test modules
     for name in registry_names:
         if name in test_registry:
@@ -63,7 +63,7 @@ def run_tests(registry_names=None):
             suite.addTests(loader.loadTestsFromModule(test_registry[name]))
         else:
             print(f"Warning: '{name}' is not a valid test module name.")
-    
+
     runner = DetailedTestRunner(verbosity=2)
     runner.run(suite)
 

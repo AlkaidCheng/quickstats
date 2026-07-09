@@ -11,9 +11,9 @@ from quickstats.interface.root import RDataFrameBackend
 
 @register_action
 class RooProcAsHDF(RooProcOutputAction):
-    
+
     NAME = "AS_HDF"
-    
+
     def __init__(self, filename:str, key:str,
                  columns:Optional[List[str]],
                  exclude:Optional[List[str]]=None,

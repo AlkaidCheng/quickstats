@@ -36,10 +36,10 @@ from quickstats.workspace.schema import (
     SHAPE_SYST_KEYWORD,
     GLOBALOBS_PREFIX,
     CONSTRTERM_PREFIX,
-    RANGE_NAME_SB_LO, 
-    RANGE_NAME_SB_HI, 
+    RANGE_NAME_SB_LO,
+    RANGE_NAME_SB_HI,
     RANGE_NAME_BLIND,
-    YIELD_PREFIX, 
+    YIELD_PREFIX,
     NORM_PREFIX,
     PDF_PREFIX,
     ErrorType
@@ -137,7 +137,7 @@ class TestTranslation(unittest.TestCase):
     def test_item_has_dependent(self):
         """Test logic for checking if an item depends on a specific list of objects."""
         expr = "prod::func(a, b)"
-        
+
         # 'a' is in the reference list -> True
         ref_list = ["a", "c"]
         self.assertTrue(item_has_dependent(expr, ref_list))
@@ -149,7 +149,7 @@ class TestTranslation(unittest.TestCase):
     def test_standard_naming_prefixes(self):
         """Test generation of standard naming prefixes for workspace objects."""
         np_name = "Lumi"
-        
+
         glob = get_glob_name(np_name)
         self.assertEqual(glob, f"{GLOBALOBS_PREFIX}{np_name}")
 
@@ -180,7 +180,7 @@ class TestXMLReader(unittest.TestCase):
                 'WorkspaceName': 'MyWS',
                 'ModelConfigName': 'MyMC',
                 'DataName': 'MyData',
-                'Blind': '1', 
+                'Blind': '1',
                 'ScaleLumi': '10.0'
             },
             'children': [
@@ -217,16 +217,16 @@ class TestXMLReader(unittest.TestCase):
         }
 
         category_config = {'name': 'CatA', 'type': 'counting', 'data': {'observable': 'x'}, 'samples': []}
-        
+
         # Mock helper to pass internal checks
         with patch('quickstats.workspace.xml_ws_reader.get_object_name_type', return_value=('obs', 'var')):
              self.reader.read_sample_node(sample_node, category_config)
 
         sample_res = category_config['samples'][0]
-        
+
         self.assertEqual(sample_res['name'], 'ttbar')
         self.assertEqual(sample_res['xsection'], 2.5)
-        
+
         # Verify NormFactor parsing
         self.assertEqual(len(sample_res['norm_factors']), 1)
         self.assertEqual(sample_res['norm_factors'][0]['name'], 'kFactor')
@@ -248,14 +248,14 @@ class TestWSBuilderLogic(unittest.TestCase):
         # Patch ROOT import in WSBase to prevent import errors
         self.patcher = patch('quickstats.workspace.ws_base.cached_import')
         self.mock_root_import = self.patcher.start()
-        
+
         # Setup Mock ROOT.RooWorkspace
         self.mock_ws = MagicMock()
-        self.mock_ws.arg.return_value = MagicMock() 
+        self.mock_ws.arg.return_value = MagicMock()
         self.mock_ws.var.return_value = MagicMock()
         self.mock_ws.function.return_value = MagicMock()
         self.mock_ws.pdf.return_value = MagicMock()
-        
+
         # Capture calls to factory() for assertion
         self.factory_calls = []
         self.mock_ws.factory = MagicMock(side_effect=lambda x: self.factory_calls.append(x) or MagicMock())
@@ -272,7 +272,7 @@ class TestWSBuilderLogic(unittest.TestCase):
         """
         data = CountingData(Type="counting", Observable="obs[0,200]", NumData=10, BlindRange=(80, 120))
         cat = Category(Name="Cat1", Data=data)
-        
+
         # Manually wire ownership for config access
         mock_ws_element = MagicMock(spec=Workspace)
         mock_ws_element.blind = True
@@ -288,7 +288,7 @@ class TestWSBuilderLogic(unittest.TestCase):
         mock_obs.setRange.assert_any_call(f"{RANGE_NAME_SB_LO}_Cat1", 0.0, 80.0)
         mock_obs.setRange.assert_any_call(f"{RANGE_NAME_BLIND}_Cat1", 80.0, 120.0)
         mock_obs.setRange.assert_any_call(f"{RANGE_NAME_SB_HI}_Cat1", 120.0, 200.0)
-        
+
         self.assertIn(RANGE_NAME_SB_LO, range_str)
         self.assertIn(RANGE_NAME_SB_HI, range_str)
 
@@ -300,18 +300,18 @@ class TestWSBuilderLogic(unittest.TestCase):
         model = CountingModel(Type="counting")
         sample = Sample(Name="Sig", Model=model, Norm=5.0)
         sample.norm_factors.append(NormFactor(Name="kFactor[1.0]"))
-        
+
         cat = Category(Name="Cat1", Data=CountingData(Type="counting", Observable="n", NumData=1))
         cat.samples.append(sample)
-        
+
         self.builder._build_sample_norm_factors(sample, self.mock_ws)
-        
+
         # Find the factory call for the yield product
         yield_def = next((c for c in self.factory_calls if f"prod::{YIELD_PREFIX}Sig" in c), None)
         self.assertIsNotNone(yield_def)
-        
+
         # Verify component NAMES are present
-        self.assertIn(f"{NORM_PREFIX}_Sig", yield_def) 
+        self.assertIn(f"{NORM_PREFIX}_Sig", yield_def)
         self.assertNotIn(f"{NORM_PREFIX}_Sig[", yield_def)
         self.assertIn("kFactor", yield_def)
 
@@ -348,8 +348,8 @@ class TestWSBuilderIntegration(unittest.TestCase):
                     Name="SignalRegion",
                     Type="counting",
                     Data=CountingData(
-                        Type="counting", 
-                        Observable="n_obs[0,100]", 
+                        Type="counting",
+                        Observable="n_obs[0,100]",
                         NumData=10
                     ),
                     Samples=[
@@ -374,10 +374,10 @@ class TestWSBuilderIntegration(unittest.TestCase):
 
         self.assertIsInstance(ws, ROOT.RooWorkspace)
         mc = ws.obj("ModelConfig")
-        
+
         poi = mc.GetParametersOfInterest().first()
         self.assertEqual(poi.GetName(), "mu")
-        
+
         # Verify Yields: Signal=5.0 (mu=1), Background=5.0
         category_name = config.categories[0].name
         y_sig = ws.function(f"{YIELD_PREFIX}Signal_{category_name}")
@@ -405,9 +405,9 @@ class TestWSBuilderIntegration(unittest.TestCase):
                     Name="GaussCat",
                     Type="shape",
                     Data=ASCIIData(
-                        Type="ascii", 
-                        Observable="mass[100, 150]", 
-                        Binning=10, 
+                        Type="ascii",
+                        Observable="mass[100, 150]",
+                        Binning=10,
                         FileName="dummy.txt"
                     ),
                     Samples=[
@@ -435,7 +435,7 @@ class TestWSBuilderIntegration(unittest.TestCase):
         nps = mc.GetNuisanceParameters()
         self.assertEqual(nps.getSize(), 1)
         self.assertIsNotNone(nps.find("LumiUncert"))
-        
+
         # Verify Uncert Expressions were created (Result of using get_uncert_expr correctly)
         all_vars = ws.allVars()
         has_uncert = False
@@ -469,13 +469,13 @@ class TestWSBuilderIntegration(unittest.TestCase):
                 AsimovAction(Name="asimov_mu0", Setup="mu=0", Action="genasimov")
             ]
         )
-        
+
         builder = WSBuilder(config=config, basedir=self.test_dir, verbosity="WARNING")
         ws = builder.build()
 
         data_mu1 = ws.data("asimov_mu1")
         data_mu0 = ws.data("asimov_mu0")
-        
+
         self.assertIsNotNone(data_mu1)
         self.assertAlmostEqual(data_mu1.sumEntries(), 10.0, delta=0.01)
         self.assertAlmostEqual(data_mu0.sumEntries(), 0.0, delta=0.01)
@@ -500,7 +500,7 @@ class TestWSBuilderIntegration(unittest.TestCase):
                     Samples=[
                         Sample(
                             Name="Sig",
-                            Model=CountingModel(Type="counting"), 
+                            Model=CountingModel(Type="counting"),
                             Norm=10,
                             NormFactors=[NormFactor(Name="mu[1,0,10]")]
                         )
@@ -511,7 +511,7 @@ class TestWSBuilderIntegration(unittest.TestCase):
                 AsimovAction(Name="asimov_mu1", Setup="mu=1", Action="genasimov")
             ]
         )
-        
+
         builder = WSBuilder(config=config, basedir=self.test_dir, verbosity="WARNING")
         ws = builder.build()
 
@@ -541,14 +541,14 @@ class TestWSBuilderImports(unittest.TestCase):
 
     def create_external_assets(self):
         """Helper to populate the temp directory with JSON/YAML fragments."""
-        
+
         # 1. Systematic Definition (YAML)
         # To be imported by Sample via ImportItems, it must provide the 'systematics' field.
         self.syst_yaml_path = os.path.join(self.test_dir, "lumi_syst.yaml")
         syst_data = {
             'systematics': [
                 {
-                    'name': 'LumiUncert', 'constr': 'logn', 'central_value': 1.0, 
+                    'name': 'LumiUncert', 'constr': 'logn', 'central_value': 1.0,
                     'magnitude': 0.05, 'whereto': 'yield'
                 }
             ]
@@ -565,10 +565,10 @@ class TestWSBuilderImports(unittest.TestCase):
                     'name': 'Signal',
                     'model': {'type': 'userdef', 'modelitem': "RooGaussian::sigPdf(:observable:, mean[125], sigma[2])"},
                     'xsection': 1.0, 'selection_eff': 0.8,
-                    'import_syst': [':self:'], 
+                    'import_syst': [':self:'],
                     'norm_factors': [{'name': 'mu[1,0,5]'}],
                     # Sample imports the systematics file
-                    'import_items': [self.syst_yaml_path] 
+                    'import_items': [self.syst_yaml_path]
                 }
             ]
         }
@@ -591,7 +591,7 @@ class TestWSBuilderImports(unittest.TestCase):
         Chain: Config -> Category(Dict) -> ImportItems(Sample File) -> ImportItems(Syst File).
         """
         config = {
-            'WorkspaceName': 'ImportWS', 'ModelConfigName': 'ModelConfig', 
+            'WorkspaceName': 'ImportWS', 'ModelConfigName': 'ModelConfig',
             'DatasetName': 'obsData', 'POIs': ['mu'],
             # Workspace MUST contain Category Objects/Dicts (Strings not allowed)
             'Categories': [self.category_config]
@@ -603,7 +603,7 @@ class TestWSBuilderImports(unittest.TestCase):
             ws = builder.build()
 
         self.assertIsInstance(ws, ROOT.RooWorkspace)
-        
+
         # Verify Sample Import
         category_name = self.category_config['name']
         y_sig = ws.function(f"{YIELD_PREFIX}Signal_{category_name}")
@@ -635,7 +635,7 @@ class TestWSBuilderImports(unittest.TestCase):
         }
 
         builder = WSBuilder(config=config, basedir=self.test_dir, verbosity="WARNING")
-        
+
         ws = builder.build()
 
         self.assertIsNotNone(ws.function(f"{YIELD_PREFIX}Signal"))

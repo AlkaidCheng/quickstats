@@ -85,7 +85,7 @@ class HistogramDataSource(DataSource):
             dh.add(obs_argset, float(contents[i]), float(errlo[i]))
 
         return dh
-    
+
     def as_histogram(
         self,
         binning: Optional[Binning] = None,

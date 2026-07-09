@@ -39,7 +39,7 @@ def validate_arrays(y1: NumericArray, y2: NumericArray) -> None:
     """
     if y1.shape != y2.shape:
         raise ValueError(f"Arrays have different shapes: {y1.shape} vs {y2.shape}")
-    
+
     if not np.allclose(y1, y2):
         raise ValueError(
             "Histogram bin values do not match the supplied weights. Please check your inputs."
@@ -66,7 +66,7 @@ def apply_mask_to_error(
     """
     if error is None:
         return None
-    
+
     try:
         if isinstance(error, tuple):
             return error[0][mask], error[1][mask]
@@ -95,7 +95,7 @@ class HistogramPlot(MultiDataPlot):
     Enhanced histogram plotting class with support for various styles and error displays.
     """
 
-    DATA_TYPE: T = Histogram1D  
+    DATA_TYPE: T = Histogram1D
 
     COLOR_CYCLE = "default"
 
@@ -128,7 +128,7 @@ class HistogramPlot(MultiDataPlot):
     CONFIG = {
         'plot_format': 'hist',
         'error_format': 'shade',
-        'comparison_mode': 'ratio',        
+        'comparison_mode': 'ratio',
         'show_xerr': False,
         "error_on_top": True,
         "inherit_color": True,
@@ -152,7 +152,7 @@ class HistogramPlot(MultiDataPlot):
     def __init__(
         self,
         data_map: Union[T, Dict[str, T]],
-        color_map: Optional[Dict[str, ColorType]] = None,        
+        color_map: Optional[Dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
         label_map: Optional[Dict[str, str]] = None,
         styles: Optional[Dict[str, Any]] = None,
@@ -321,12 +321,12 @@ class HistogramPlot(MultiDataPlot):
         self.reset_color_index()
         plot_options = plot_options or {}
         comparison_options = mp.concat((comparison_options,), copy=True)
-    
+
         comparison_mode = comparison_options.pop('mode', self.config['comparison_mode'])
         comparison_options['mode'] = comparison_mode
         plot_format = comparison_options.pop('plot_format', self.get_target_config('plot_format', 'comparison'))
         error_format = comparison_options.pop('error_format', self.get_target_config('error_format', 'comparison'))
-        
+
         components = comparison_options['components']
         if not isinstance(components, list):
             components = [components]
@@ -364,9 +364,9 @@ class HistogramPlot(MultiDataPlot):
                     # need to avoid triggering get_target_error if color is already set
                     styles.setdefault('color', styles.get('color') or get_target_color(reference, style_type))
                     if is_indexable_sequence(styles['color']):
-                        styles.pop('color')                        
+                        styles.pop('color')
         return comparison_options
-    
+
     def draw_hist(
         self,
         ax: Axes,
@@ -411,7 +411,7 @@ class HistogramPlot(MultiDataPlot):
                     **styles,
                 )
                 handles = list(patches)
-                
+
                 y_base = 0.
                 for n_i, y_i in zip(n, y):
                     validate_arrays(n_i - y_base, y_i)
@@ -427,9 +427,9 @@ class HistogramPlot(MultiDataPlot):
                 validate_arrays(n, histogram.bin_content)
             else:
                 raise TypeError(f"Unsupported histogram type: {type(histogram)}")
-                
+
             return handles
-            
+
         except Exception as e:
             raise ValueError(f"Failed to draw histogram: {str(e)}") from e
 
@@ -471,7 +471,7 @@ class HistogramPlot(MultiDataPlot):
 
         xerr = None
         yerr = None
-        
+
         if with_error:
             xerr = histogram.bin_widths / 2 if self.config['show_xerr'] else None
             yerr = histogram.bin_errors
@@ -489,7 +489,7 @@ class HistogramPlot(MultiDataPlot):
                 unmasked_section_indices = get_subsequences(
                     indices, ~histogram.bin_mask, min_length=2
                 )
-                
+
                 if not len(unmasked_section_indices):
                     raise RuntimeError('Histogram is fully masked, nothing to draw')
 
@@ -503,7 +503,7 @@ class HistogramPlot(MultiDataPlot):
                     yerr_i = apply_mask_to_error(yerr, mask)
                     handle_i = ax.errorbar(x_i, y_i, xerr=xerr_i, yerr=yerr_i, **styles)
                     unmasked_handles.append(handle_i)
-                    
+
                 indices = np.arange(len(x))
                 masked_section_indices = get_subsequences(
                     indices, histogram.bin_mask, min_length=2
@@ -564,7 +564,7 @@ class HistogramPlot(MultiDataPlot):
         styles = mp.concat((self.styles['fill_between'], styles), copy=True)
         x = histogram.bin_centers
         rel_yerr = histogram.rel_bin_errors
-        
+
         if rel_yerr is None:
             rel_yerr = (histogram.bin_content, histogram.bin_content)
             styles['color'] = 'none'
@@ -578,31 +578,31 @@ class HistogramPlot(MultiDataPlot):
                 indices = np.arange(len(x))
                 mask = ~histogram.bin_mask
                 section_indices = get_subsequences(indices, mask, min_length=2)
-                
+
                 if not len(section_indices):
                     raise RuntimeError('Histogram is fully masked, nothing to draw')
-                    
+
                 for indices in section_indices:
                     mask = np.full(x.shape, False)
                     mask[indices] = True
                     x_i = x[mask]
                     rel_yerr_i = apply_mask_to_error(rel_yerr, mask)
-                    
+
                     # Extend to edge
                     x_i[0] = histogram.bin_edges[indices[0]]
                     x_i[-1] = histogram.bin_edges[indices[-1] + 1]
-                    
+
                     if (handle is not None) and (not has_color_specification(styles)):
                         styles['color'] = handle.get_facecolors()[0]
-                    
+
                     handle_i = ax.fill_between(x_i, rel_yerr_i[0], rel_yerr_i[1], **styles)
                     if handle is None:
                         handle = handle_i
             else:
                 handle = ax.fill_between(x, rel_yerr[0], rel_yerr[1], **styles)
-                
+
             return handle
-            
+
         except Exception as e:
             raise ValueError(f"Failed to draw filled error: {str(e)}") from e
 
@@ -730,7 +730,7 @@ class HistogramPlot(MultiDataPlot):
             # priority: edgecolor > facecolor
             if not has_color_specification(error_styles_current):
                 plot_handle = plot_handles[len(error_handles)]
-                
+
                 if plot_format == PlotFormat.HIST:
                     # take care of case histtype = 'step' or 'stepfilled'
                     plot_handle = plot_handle[0] if isinstance(plot_handle, list) else plot_handle
@@ -952,7 +952,7 @@ class HistogramPlot(MultiDataPlot):
             error_styles=error_styles,
             domain=domain,
         )
-        
+
         if histogram.has_errors():
             ylim = (
                 np.nanmin(histogram.rel_bin_errlo),
@@ -982,17 +982,17 @@ class HistogramPlot(MultiDataPlot):
         reference: Optional[str] = None,
     ) -> str:
         """Resolves the y-axis label based on provided parameters and histogram configuration.
-        
+
         Args:
             ylabel: Custom y-axis label that takes precedence if provided
             unit: Unit of measurement (optional)
             normalize: Whether the histogram is normalized
             divide_bin_width: Whether the histogram is divided by bin width
             reference: Name of reference histogram to consider the binning
-            
+
         Returns:
             Formatted y-axis label string
-            
+
         Raises:
             ValueError: If histograms aren't initialized when needed
             PlottingError: If reference histograms can't be accessed
@@ -1010,10 +1010,10 @@ class HistogramPlot(MultiDataPlot):
         space = ' ' if unit else ''
         if divide_bin_width:
             return ylabel.format(unit=unit, bin_width='' if unit else '1', space=space)
-    
+
         if not self.histograms:
             raise ValueError('Failed to deduce bin width for ylabel: histograms not initialized')
-    
+
         try:
             histograms = (
                 [self.histograms[reference]]
@@ -1022,12 +1022,12 @@ class HistogramPlot(MultiDataPlot):
             )
         except Exception as e:
             raise PlottingError(f"Failed to get reference histogram: {str(e)}") from e
-    
+
         if not all(h.uniform_binning for h in histograms):
             return remove_format_spec(ylabel, 'bin_width').format(
                 unit=unit, bin_width='Bin Width', space=space
             )
-    
+
         first_hist = histograms[0]
         if all(first_hist.binning == h.binning for h in histograms[1:]):
             return ylabel.format(unit=unit, bin_width=first_hist.bin_widths[0], space=space)
@@ -1039,7 +1039,7 @@ class HistogramPlot(MultiDataPlot):
             'histogram used for binning inference.'
         )
         return None
-        
+
     def draw(
         self,
         targets: Optional[List[str]] = None,
@@ -1061,12 +1061,12 @@ class HistogramPlot(MultiDataPlot):
         legend_order: Optional[List[str]] = None,
         primary_target: Optional[List[str]] = None,
     ) -> Union[Axes, Tuple[Axes, Axes]]:
-        
+
         self.reset_metadata()
 
         plot_options = self.resolve_plot_options(targets)
         comparison_options = self.resolve_comparison_options(comparison_options, plot_options)
-        
+
         if comparison_options is not None:
             ax, ax_ratio = self.draw_frame(frametype='ratio', logx=logx, logy=logy)
         else:
@@ -1085,7 +1085,7 @@ class HistogramPlot(MultiDataPlot):
                 **hist_options
             )
             self.draw_histogram_data(
-                ax, 
+                ax,
                 histogram=histogram,
                 domain=target,
                 **options
@@ -1102,10 +1102,10 @@ class HistogramPlot(MultiDataPlot):
             divide_bin_width=divide_bin_width,
             reference=primary_target
         )
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)        
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
         self.finalize()
-            
+
         if self.config['draw_legend']:
             if legend_order is None:
                 legend_order = self.get_labelled_legend_domains()
@@ -1125,7 +1125,7 @@ class HistogramPlot(MultiDataPlot):
                     ax_ratio,
                     **options
                 )
-        
+
             self.decorate_comparison_axis(ax, ax_ratio, **comparison_options)
             return ax, ax_ratio
 

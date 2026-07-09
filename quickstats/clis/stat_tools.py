@@ -5,14 +5,14 @@ from .core import cli
 __all__ = ['generate_standard_asimov', 'generate_asimov', 'toy_significance', 'toy_limit']
 
 @cli.command(name='generate_standard_asimov')
-@click.option('-i', '--input_file', 'filename', required=True, 
+@click.option('-i', '--input_file', 'filename', required=True,
               help='Path to the input workspace file.')
-@click.option('-o', '--output_file', 'outname', required=True, 
+@click.option('-o', '--output_file', 'outname', required=True,
               help='Name of the output workspace containing the '
                    'generated asimov dataset.')
 @click.option('-d', '--data', 'data_name', default='combData', show_default=True,
               help='Name of the dataset used in NP profiling.')
-@click.option('-p', '--poi', 'poi_name', required=True, 
+@click.option('-p', '--poi', 'poi_name', required=True,
               help='Name of the parameter of interest (POI). Multiple POIs are separated by commas.')
 @click.option('-s', '--poi_scale', type=float, default=1.0, show_default=True,
               help='Scale factor applied to the poi value.')
@@ -99,17 +99,17 @@ def generate_standard_asimov(**kwargs):
                                        do_import=True,
                                        overwrite=overwrite)
     generator.save(outname, rebuild=rebuild)
-    
-    
+
+
 @cli.command(name='generate_asimov')
-@click.option('-i', '--input_file', 'filename', required=True, 
+@click.option('-i', '--input_file', 'filename', required=True,
               help='Path to the input workspace file.')
-@click.option('-o', '--output_file', 'outname', required=True, 
+@click.option('-o', '--output_file', 'outname', required=True,
               help='Name of the output workspace containing the '
                    'generated asimov dataset.')
 @click.option('-d', '--data', 'data_name', default='combData', show_default=True,
               help='Name of the dataset used in NP profiling.')
-@click.option('-p', '--poi', 'poi_name', required=True, 
+@click.option('-p', '--poi', 'poi_name', required=True,
               help='Name of the parameter of interest (POI). Multiple POIs are separated by commas.')
 @click.option('--poi-val', default=None, show_default=True,
               help='\b\n Generate asimov data with POI(s) set at the specified value(s). '
@@ -168,7 +168,7 @@ def generate_asimov(**kwargs):
     """
     Generate customized Asimov dataset
     """
-    from quickstats.components import AnalysisBase      
+    from quickstats.components import AnalysisBase
     from quickstats.utils.string_utils import split_str
     init_kwargs = {}
     for key in ['filename', 'poi_name', 'data_name',
@@ -212,9 +212,9 @@ def generate_asimov(**kwargs):
     analysis.save(outname, rebuild=rebuild)
 
 @cli.command(name='toy_significance')
-@click.option('-i', '--input_file', 'filename', required=True, 
+@click.option('-i', '--input_file', 'filename', required=True,
               help='Path to the input workspace file.')
-@click.option('-o', '--output_file', 'outname', default="toy_study/results.json", 
+@click.option('-o', '--output_file', 'outname', default="toy_study/results.json",
               help='Name of the output file containing toy results.')
 @click.option('-n', '--n_toys', type=int,
               help='Number of the toys to use.')
@@ -254,13 +254,13 @@ def toy_significance(**kwargs):
     pvalue_toys = PValueToys(**kwargs)
     pvalue_toys.get_toy_results(n_toys=n_toys, batchsize=batchsize, seed=seed,
                                 cache=cache, save_as=outname, parallel=parallel)
-    
+
 @cli.command(name='toy_limit')
-@click.option('-i', '--input_file', 'filename', required=True, 
+@click.option('-i', '--input_file', 'filename', required=True,
               help='Path to the input workspace file.')
 @click.option('-d', '--data', 'data_name', default='combData', show_default=True,
               help='Name of the dataset used for computing observed limit.')
-@click.option('-o', '--output_file', 'outname', 
+@click.option('-o', '--output_file', 'outname',
               default="toy_study/toy_result_seed_{seed}_batch_{batch}.root",
               show_default=True,
               help='Name of the output file containing toy results.')
@@ -316,5 +316,5 @@ def toy_limit(**kwargs):
     if not (((kwargs['scan_min'] is None) and (kwargs['scan_max'] is None) and (kwargs['mu_val'] is not None)) or \
            ((kwargs['scan_min'] is not None) and (kwargs['scan_max'] is not None) and (kwargs['mu_val'] is None))):
         raise ValueError("please provide either (scan_min, scan_max, steps) for running a scan or (mu_val)"
-                         " for running a single point")        
+                         " for running a single point")
     evaluate_batched_toy_limits(**kwargs)

@@ -31,11 +31,11 @@ def get_sys_err_rel_effect_part_corr(nom_val, common_nom_val, uncommon_nom_val,
 def get_sys_err_rel_effect_uncorr_FAST(nom_val, nom_err, sys_val, sys_err):
     if nom_val == 0. or sys_val == 0.:
         return 0.
-    
+
     rel_nom = nom_err / nom_val
     rel_sys = sys_err / sys_val
     err_sum = math.sqrt(rel_nom**2 + rel_sys**2)
-    
+
     return 100. * abs(sys_val / nom_val) * err_sum
 
 @jit(nopython=True)
@@ -73,7 +73,7 @@ def get_interquartile_data(bin_content, bin_error, bin_center):
     IQR_val = Q3_val - Q1_val
     IQR_err = np.hypot(Q1_err, Q3_err)
     return IQR_val, IQR_err
-    
+
 def get_rounded_extremal(value, mode):
     rounded = value
     dummy = 0
@@ -87,7 +87,7 @@ def get_rounded_extremal(value, mode):
         elif mode == "min":
             rounded -= 1
         rounded /= np.power(10, dummy)
-    return rounded  
+    return rounded
 
 @jit(nopython=True)
 def random_poisson_elementwise_seed(seeds, size):

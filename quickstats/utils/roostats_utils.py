@@ -26,7 +26,7 @@ def get_merged_alt_distribution(htr_list:List["ROOT.RooStats.HypoTestResult"])->
     return np.sort(np.concatenate(tuple([get_alt_distribution(htr) for htr in htr_list])))
 
 def process_hypotest_results(htr_list:List["ROOT.RooStats.HypoTestResult"],
-                             remove_unconverged_toys:bool=True, 
+                             remove_unconverged_toys:bool=True,
                              use_qmu:bool=False,
                              do_invert:bool=True):
     ROOT = cached_import("ROOT")
@@ -66,7 +66,7 @@ def merge_toy_results(results:List[Union["ROOT.RooStats.HypoTestInverterResult",
                       poi:Optional["ROOT.RooRealVar"]=None,
                       interpolation_method:Optional[int]=None,
                       remove_mu_with_failed_teststat:bool=True,
-                      remove_unconverged_toys:bool=True, 
+                      remove_unconverged_toys:bool=True,
                       use_qmu:bool=True,
                       do_invert:bool=True,
                       silent:bool=False):
@@ -98,7 +98,7 @@ def merge_toy_results(results:List[Union["ROOT.RooStats.HypoTestInverterResult",
         if interpolation_method == ROOT.RooStats.HypoTestInverterResult.kLinear:
             interpolation_str = "Linear"
         elif interpolation_method == ROOT.RooStats.HypoTestInverterResult.kSpline:
-            interpolation_str = "Spline"        
+            interpolation_str = "Spline"
         print("INFO: Constructing HypoTestInverterResult with the following settings")
         print("                  CL: 0.95")
         print("             Use CLs: True")
@@ -114,7 +114,7 @@ def merge_toy_results(results:List[Union["ROOT.RooStats.HypoTestInverterResult",
             if mu not in temp_results:
                 temp_results[mu] = []
             temp_results[mu].append(htr)
-        
+
     for result in hypotest_results:
         try:
             mu = float(result.GetName().split('_')[-1])
@@ -131,7 +131,7 @@ def merge_toy_results(results:List[Union["ROOT.RooStats.HypoTestInverterResult",
             print(f"WARNING: Removed results from mu = {mu} due to negative teststat value")
             continue
         new_htr = process_hypotest_results(htr_list,
-                  remove_unconverged_toys=remove_unconverged_toys, 
+                  remove_unconverged_toys=remove_unconverged_toys,
                   use_qmu=use_qmu,
                   do_invert=do_invert)
         merged_result.Add(mu, new_htr)
@@ -186,7 +186,7 @@ def get_hypotest_data(htr):
     for dtype in data:
         dist = data[dtype]['dist']
         data[dtype]['data'] = np.array(dist.GetSamplingDistribution().data())
-        data[dtype]['weight'] = np.array(dist.GetSampleWeights().data())        
+        data[dtype]['weight'] = np.array(dist.GetSampleWeights().data())
         data[dtype]['size'] = len(data[dtype]['data'])
         data[dtype]['xmin'] = np.min(data[dtype]['data'])
         data[dtype]['xmax'] = np.max(data[dtype]['data'])
@@ -205,17 +205,17 @@ def get_hypotest_data(htr):
     data['expected']['teststat'] = get_array_quantiles(alt_data)
     qmu_exp = data['expected']['teststat'][0]
     perror = ctypes.c_double()
-    
-    data['expected']['CLsplusb'] = data['null']['dist'].IntegralAndError(perror, qmu_exp, 
-                                                                         ROOT.RooNumber.infinity(), 
+
+    data['expected']['CLsplusb'] = data['null']['dist'].IntegralAndError(perror, qmu_exp,
+                                                                         ROOT.RooNumber.infinity(),
                                                                          True, True, True)
     data['expected']['CLsplusbError'] = perror.value
-    
-    data['expected']['CLb'] = data['alt']['dist'].IntegralAndError(perror, qmu_exp, 
-                                                                   ROOT.RooNumber.infinity(), 
+
+    data['expected']['CLb'] = data['alt']['dist'].IntegralAndError(perror, qmu_exp,
+                                                                   ROOT.RooNumber.infinity(),
                                                                    True, True, True)
     data['expected']['CLbError'] = perror.value
-    
+
     if data['expected']['CLb'] == 0.:
         data['expected']['CLs'] = -1.
         data['expected']['CLsError'] = -1.
@@ -246,7 +246,7 @@ def set_prior_pdf(ws: "ROOT.RooWorkspace",
         ws.Import(prior_pdf)
         mc.SetPriorPdf(prior_pdf)
         return
-    
+
     def set_prior_from_expr(expr:str):
         if len(pois) != 1:
             raise RuntimeError('number of POIs must be 1 when using the inverse square root prior')
@@ -255,7 +255,7 @@ def set_prior_pdf(ws: "ROOT.RooWorkspace",
         ws.factory(prior_expr)
         prior_pdf = ws.pdf(prior_name)
         mc.SetPriorPdf(prior_pdf)
-        
+
     if prior_type == PriorPdfType.INV_SQRT:
         set_prior_from_expr("1/sqrt(@0)")
     elif isinstance(prior_type, str) and ("@0" in prior_type):

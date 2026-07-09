@@ -60,7 +60,7 @@ class BumpHuntOutput1D:
             Case nchannel > 1, value shape = (1 + npseudo, nchannel);
             Note for key = 'nll', value shape = (1 + npseudo) irrespective of nchannel;
             Index 0 of first dimension is the observed data, followed by the pseudo-experiments.
-            
+
         """
         return self._results
 
@@ -69,7 +69,7 @@ class BumpHuntOutput1D:
         """
             Returns the p-value array for the data.
 
-            Case nchannel = 1, shape = (nwidths, <nwindows>) 
+            Case nchannel = 1, shape = (nwidths, <nwindows>)
             Case nchannel > 1, shape = (nchannel, nwidths, <nwindows>)
         """
         return self._data_pval_arr
@@ -119,7 +119,7 @@ class BumpHuntOutput1D:
     def S(self) -> Optional[float]:
         """
         Calculates the number of pseudo-experiments with NLL greater than or equal to the data NLL.
-        
+
         Returns
         -------
         Optional[float]
@@ -136,7 +136,7 @@ class BumpHuntOutput1D:
     def global_pval(self) -> Optional[float]:
         """
         Computes the global p-value based on the number of pseudo-experiments and S.
-        
+
         Returns
         -------
         Optional[float]
@@ -150,7 +150,7 @@ class BumpHuntOutput1D:
     def significance(self) -> Optional[float]:
         """
         Computes the global significance as a z-score using the global p-value.
-        
+
         Returns
         -------
         Optional[float]
@@ -369,7 +369,7 @@ class BumpHuntOutput1D:
             'upper_bin': [],
             'pval': []
         }
-        
+
         nwidths = len(pval_arr)
         for i in range(nwidths):
             data['lower_bin'].append(window_arr[i][:, 0])
@@ -386,7 +386,7 @@ class BumpHuntOutput1D:
         bin_edges = self.binnings[channel].bin_edges
         data['lower_edge'] = bin_edges[data['lower_bin']]
         data['upper_edge'] = bin_edges[data['upper_bin']]
-            
+
         return data
 
     def plot_tomography(self, channel: int = 0,
@@ -413,7 +413,7 @@ class BumpHuntOutput1D:
         df = pd.DataFrame(data)
         plotter = TomographyPlot(df, **init_kwargs)
         return plotter.draw(**draw_kwargs)
-        
+
     def plot_bump(self, channel: int = 0,
                   xlabel: Optional[str] = None,
                   ylabel: Optional[str] = 'Number of Events',
@@ -427,7 +427,7 @@ class BumpHuntOutput1D:
         sig_hist = self.get_sig_hist(channel=channel)
         bin_range = self.binnings[channel].bin_range
         bump_edge = self.bump_edge
-        
+
         init_kwargs = combine_dict(init_kwargs)
         default_draw_kwargs = {
             'xlabel': xlabel,
@@ -444,119 +444,119 @@ class BumpHuntOutput1D:
                                  sig_hist=sig_hist,
                                  **init_kwargs)
         return plotter.draw(**draw_kwargs)
-        
+
 class BumpHunt1D(DefaultModel):
-    
+
     scan_range: Optional[Tuple[float, float]] = Field(
-        default=None, 
+        default=None,
         description="x-axis range of the histograms. Defines the range in which the scan will be performed. "
                     "Can be either None or an array-like of float with shape (2, 2). If None, the range is set "
                     "automatically to include all the data given."
     )
-    
+
     mode: BumpHuntMode = Field(
-        default=BumpHuntMode.Excess, 
+        default=BumpHuntMode.Excess,
         description="Specifies whether the algorithm should look for an excess or deficit in the data. "
                     "Can be either 'excess' or 'deficit'. Default is 'excess'."
     )
-    
+
     width_min: int = Field(
-        default=1, 
+        default=1,
         description="Minimum value of the scan window width to be tested, in number of bins. Default is 1."
     )
-    
+
     width_max: Optional[int] = Field(
-        default=None, 
+        default=None,
         description="Maximum value of the scan window width to be tested, in number of bins. "
                     "Can be either None or a positive integer. If None, it is set to the total number of bins "
                     "in the histograms divided by 2."
     )
-    
+
     width_step: int = Field(
-        default=1, 
+        default=1,
         description="Number of bins by which the scan window width is increased at each step. Default is 1."
     )
-    
+
     scan_step: Union[int, AutoScanStep] = Field(
-        default=1, 
+        default=1,
         description="Number of bins by which the position of the scan window is shifted at each step. "
                     "Can be 'full', 'half', or a positive integer. If 'full', the window is shifted by a number of bins "
                     "equal to its width. If 'half', it is shifted by max(1, width // 2)."
     )
-    
+
     npseudo: int = Field(
-        default=100, 
+        default=100,
         description="Number of pseudo-data distributions to be sampled from the reference background distribution. "
                     "Must be greater than 0. Default is 100."
     )
-    
+
     bins: Union[int, np.ndarray] = Field(
-        default=60, 
+        default=60,
         description="Defines the bins of the histograms. Can be an integer (for equal-width bins) or an array-like of "
                     "floats (for variable-width bins). For multiple channels, a list of arrays containing the bin edges "
                     "for each channel can be provided."
     )
-    
+
     sigma_limit: float = Field(
-        default=5.0, 
+        default=5.0,
         description="Minimum significance required after signal injection. Default is 5.0."
     )
-    
+
     mu_min: float = Field(
-        default=0.5, 
+        default=0.5,
         description="The minimum signal strength to inject in the background for the first iteration. Default is 0.5."
     )
-    
+
     mu_step: float = Field(
-        default=0.25, 
+        default=0.25,
         description="Increment of the signal strength injected in the background at each iteration. Default is 0.25."
     )
-    
+
     mu_scale: SignalStrengthScale = Field(
-        default=SignalStrengthScale.Linear, 
+        default=SignalStrengthScale.Linear,
         description="Specifies how the signal strength should vary. Can be 'log' (logarithmic scale) or 'lin' "
                     "(linear scale). Default is 'lin'."
     )
-    
+
     signal_exp: Optional[float] = Field(
-        default=None, 
+        default=None,
         description="Expected number of signals used to compute the signal strength. If None, signal strength is not computed."
     )
-    
+
     flip_sig: bool = Field(
-        default=True, 
+        default=True,
         description="Boolean specifying if the signal should be flipped when running in deficit mode. Ignored in excess mode. Default is True."
     )
-    
+
     npseudo_inject: int = Field(
-        default=100, 
+        default=100,
         description="Number of background+signal pseudo-experiments generated during signal injection tests. Default is 100."
     )
-    
+
     seed: Optional[int] = Field(
-        default=None, 
+        default=None,
         description="Seed for the random number generator. If None, a random seed is used."
     )
-    
+
     use_sideband: bool = Field(
-        default=False, 
+        default=False,
         description="Boolean specifying if sideband normalization should be applied. Default is False."
     )
-    
+
     sideband_width: Optional[int] = Field(
-        default=None, 
+        default=None,
         description="Number of bins to be used as sideband during the scan when sideband normalization is activated. "
                     "If None, the entire histogram range is used for both scanning and normalization."
     )
-    
+
     parallel: int = Field(
-        default=-1, 
+        default=-1,
         description="Number of parallel workers (threads or processes) to be used for the scan. "
                     "If negative, the number of workers is set to the number of CPUs. If 0, tasks are run sequentially. Default is -1."
     )
-    
+
     executor: Literal['process', 'thread'] = Field(
-        default='process', 
+        default='process',
         description="Type of executor to use for parallelism. Can be 'process' for multiprocessing or 'thread' for multithreading. Default is 'process'."
     )
 
@@ -895,12 +895,12 @@ class BumpHunt1D(DefaultModel):
     def _validate_input(data: Union[np.ndarray, List[np.ndarray]],
                         ref: Union[np.ndarray, List[np.ndarray]],
                         weights: Optional[Union[np.ndarray, List[np.ndarray]]] = None) -> Tuple[List[np.ndarray], List[np.ndarray]]:
-        
+
         if not len(data):
             raise ValueError('Data array is empty.')
         if not len(ref):
             raise ValueError('Reference array is empty.')
-            
+
         if np.ndim(data[0]) == 0:
             nchannel = 1
             data = [np.asarray(data)]
@@ -929,7 +929,7 @@ class BumpHunt1D(DefaultModel):
     ) -> BumpHuntOutput1D:
         """
         Perform the full BumpHunter algorithm presented in https://arxiv.org/pdf/1101.0390.pdf without sidebands.
-        This includes the generation of pseudo-data, the calculation of the BumpHunter p-value associated to data and to all pseudo experiment 
+        This includes the generation of pseudo-data, the calculation of the BumpHunter p-value associated to data and to all pseudo experiment
         as well as the calculation of the test statistic t.
 
         Arguments :
@@ -959,23 +959,23 @@ class BumpHunt1D(DefaultModel):
                 If there is nothing in memory, the global p-value and significance will not be computed.
                 Default to True.
         """
-        
+
         # Set the seed if required (or reset it if None)
         np.random.seed(self.seed)
 
         data, ref, weights = BumpHunt1D._validate_input(data, ref, weights)
         nchannel = len(data)
-            
+
         if binned:
             for i in range(nchannel):
                 if data[i].shape != ref[i].shape:
                     raise ValueError(f'Inconsistent shapes between data (= {data[i].shape}) and reference '
                                      f'(= {ref[i].shape}) histograms in channel {i + 1}.')
-                    
+
         default_bins = [self.bins] * nchannel
         if weights is None:
             weights = [None] * nchannel
-        
+
         self.stdout.info('Generating histograms.')
         data_list, ref_list, binning_list, pseudo_list = [], [], [], []
         for i in range(nchannel):
@@ -1001,7 +1001,7 @@ class BumpHunt1D(DefaultModel):
                 size = (ref_hist.size, self.npseudo)
                 pseudo_hist = np.random.poisson(lam=lam, size=size)
                 pseudo_list.append(pseudo_hist)
-            
+
         if pseudo_list:
             pseudo_list = np.array(pseudo_list)
             # shape = (npseudo, nchannel, nbins)

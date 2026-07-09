@@ -9,10 +9,10 @@ from .RooDataSet import RooDataSet
 from .TH1 import TH1
 
 class TTree(TObject):
-    
+
     def __init__(self, tree: "ROOT.TTree", **kwargs):
         super().__init__(tree=tree, **kwargs)
-        
+
     def initialize(self, tree: "ROOT.TTree"):
         ROOT = cached_import("ROOT")
         if not isinstance(source, ROOT.TTree):
@@ -53,14 +53,14 @@ class TTree(TObject):
         if selection:
             rdf = rdf.Filter(selection)
         arrays = rdf.AsNumpy(columns)
-        
+
         # handles renaming
         observable_name = observable.GetName()
         if observable_branchname and (observable_name != observable_branchname):
             arrays[observable_name] = arrays.pop(observable_branchname)
         if weight_branchname and (weight_name != weight_branchname):
             arrays[weight_name] = arrays.pop(weight_branchname)
-            
+
         # set all weights to one by default
         if not weight_name:
             weight_name = RooDataSet.DEFAULT_WEIGHT_NAME
@@ -72,7 +72,7 @@ class TTree(TObject):
             observable.setVal(arrays[observable_name][0])
             observable.setMin(np.min(arrays[observable_name]))
             observable.setMax(np.max(arrays[observable_name]))
-            
+
         variables = ROOT.RooArgSet(observable)
         dataset = RooDataSet.from_numpy(arrays, variables,
                                         weight_name=weight_name,
@@ -100,7 +100,7 @@ class TTree(TObject):
             histo1d = rdf.Histo1D(histo_model, observable)
         else:
             histo1d = rdf.Histo1D(histo_model, observable, weight)
-        return histo1d.GetValue()    
+        return histo1d.GetValue()
 
     def get_column_names(self):
         return [leaf.GetName() for leaf in self.obj.GetListOfLeaves()]
@@ -144,7 +144,7 @@ class TTree(TObject):
         index = filename.index(suffix)
         if index != -1:
             filename = filename[:index] + filename[index + len(suffix):]
-        
+
         # special case: [...]file.root/treename
         index = filename.rfind(".root")
         if index != -1:

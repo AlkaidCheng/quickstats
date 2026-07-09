@@ -52,18 +52,18 @@ class ModuleVersionError(ModuleError):
 
 class ModuleRegistry:
     """Registry for managing imported modules."""
-    
+
     def __init__(self):
         self._modules: Dict[ModuleName, Any] = {}
-    
+
     def get(self, name: ModuleName) -> Optional[Any]:
         """Get a module from the registry."""
         return self._modules.get(name)
-    
+
     def set(self, name: ModuleName, module: Any) -> None:
         """Add a module to the registry."""
         self._modules[name] = module
-    
+
     def __contains__(self, name: ModuleName) -> bool:
         return name in self._modules
 
@@ -72,17 +72,17 @@ REGISTRY = ModuleRegistry()
 
 def cached_import(module_name: ModuleName) -> Any:
     """Import and cache a module.
-    
+
     Parameters
     ----------
     module_name : str
         Name of the module to import
-        
+
     Returns
     -------
     Any
         The imported module
-        
+
     Raises
     ------
     ModuleNotFoundError
@@ -102,18 +102,18 @@ def cached_import(module_name: ModuleName) -> Any:
             raise ModuleError(
                 f"Unexpected error importing '{module_name}': {str(e)}"
             ) from e
-    
+
     module = REGISTRY.get(module_name)
-    
+
     # Special handling for ROOT
     if module_name == "ROOT":
         module.gROOT.SetBatch(True)
-    
+
     return module
 
 def get_root_version() -> ROOTVersion:
     """Get the installed ROOT version.
-    
+
     Returns
     -------
     ROOTVersion
@@ -126,7 +126,7 @@ def get_root_version() -> ROOTVersion:
 
 def is_root_installed() -> bool:
     """Check if ROOT is installed.
-    
+
     Returns
     -------
     bool
@@ -152,11 +152,11 @@ def is_kerberos_installed() -> bool:
     """
     if not shutil.which('klist'):
         return False
-        
+
     try:
         subprocess.run(
-            ['klist', '--version'], 
-            stdout=subprocess.PIPE, 
+            ['klist', '--version'],
+            stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             timeout=5
         )
@@ -171,12 +171,12 @@ def is_kerberos_installed() -> bool:
 
 def module_exists(name: ModuleName) -> bool:
     """Check if a module exists and can be imported.
-    
+
     Parameters
     ----------
     name : str
         Name of the module to check
-        
+
     Returns
     -------
     bool
@@ -192,17 +192,17 @@ def module_exists(name: ModuleName) -> bool:
 
 def get_module_version(name: ModuleName) -> Optional[Version]:
     """Get the version of an installed module.
-    
+
     Parameters
     ----------
     name : str
         Name of the module
-        
+
     Returns
     -------
     Version | None
         Version of the module, or None if the version cannot be determined
-        
+
     Raises
     ------
     ModuleNotFoundError
@@ -212,15 +212,15 @@ def get_module_version(name: ModuleName) -> Optional[Version]:
         return Version(sys.version.split()[0])
     elif name == 'ROOT':
         return get_root_version()
-    
+
     if not module_exists(name):
         raise ModuleNotFoundError(f'Module not installed: {name}')
-    
+
     module = cached_import(name)
-    
+
     if not hasattr(module, '__version__'):
         return None
-    
+
     return Version(module.__version__)
 
 def require_module(
@@ -228,19 +228,19 @@ def require_module(
     checker: Optional[Callable[[str], bool]] = None
 ) -> bool:
     """Verify that a required module is available.
-    
+
     Parameters
     ----------
     name : str
         Name of the module
     checker : Optional[Callable[[str], bool]]
         Custom function to check module availability
-        
+
     Returns
     -------
     bool
         True if the module is available
-        
+
     Raises
     ------
     ModuleNotFoundError
@@ -250,12 +250,12 @@ def require_module(
         return True
 
     check_fn = checker if checker is not None else module_exists
-    
+
     if not check_fn(name):
         raise ModuleNotFoundError(
             f"Required module '{name}' not found. Please install it."
         )
-    
+
     return True
 
 def require_module_version(
@@ -264,7 +264,7 @@ def require_module_version(
     checker: Optional[Callable[[str], bool]] = None
 ) -> bool:
     """Verify that a module meets version requirements.
-    
+
     Parameters
     ----------
     name : str
@@ -273,12 +273,12 @@ def require_module_version(
         Minimum required version
     checker : Optional[Callable[[str], bool]]
         Custom function to check module availability
-        
+
     Returns
     -------
     bool
         True if the module meets version requirements
-        
+
     Raises
     ------
     ModuleNotFoundError
@@ -287,19 +287,19 @@ def require_module_version(
         If the module version is insufficient
     """
     require_module(name, checker)
-    
+
     module_version = get_module_version(name)
     if module_version is None:
         return False
-        
+
     min_version = Version(version) if not isinstance(version, Version) else version
-    
+
     if module_version < min_version:
         raise ModuleVersionError(
             f'Module "{name}" requires minimum version {min_version} '
             f'but found {module_version}'
         )
-    
+
     return True
 
 def resolve_fully_qualified_name(name: str) -> Any:

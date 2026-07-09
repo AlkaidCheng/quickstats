@@ -62,7 +62,7 @@ def fix_systematic_sign(
     Ensures systematic uncertainties follow the convention where upper and lower
     variations have opposite signs.The sign of the upper variation takes
     precedence over that of the lower variation.
-    
+
     Parameters
     ----------
     errorhi : Scalar
@@ -89,7 +89,7 @@ def fix_systematic_sign(
         >>> fix_systematic_sign(0.0, 1.0)
         (-1e-8, 1.0)
         >>> fix_systematic_sign(2.0, 1.0)
-        (2.0, -1.0)        
+        (2.0, -1.0)
     """
     errorlo_sign = np.sign(errorlo)
     errorhi_sign = np.sign(errorhi)
@@ -159,24 +159,24 @@ def normalize_systematic_variations(
         >>> # Direct convention with anti-correlation -> swap then fix signs
         >>> normalize_systematic_variations(-2.0, 1.0, SystematicConvention.DIRECT)
         (2.0, -1.0)
-        
+
         >>> # Direct convention with normal correlation -> fix signs only
         >>> normalize_systematic_variations(2.0, -1.0, SystematicConvention.DIRECT)
         (2.0, -1.0)
-        
+
         >>> # Adaptive convention -> fix signs only (no swapping)
         >>> normalize_systematic_variations(1.0, 1.0, SystematicConvention.ADAPTIVE)
         (1.0, -1.0)
-        
+
         >>> # Adaptive with anti-correlation -> already swapped, just fix signs
         >>> normalize_systematic_variations(-1.0, 2.0, SystematicConvention.ADAPTIVE)
-        (-1.0, 2.0)        
+        (-1.0, 2.0)
     """
     if convention == SystematicConvention.DIRECT:
         # Anti-correlated case: swap variations so upper is negative
         if errorlo >= 0 and errorhi <= 0:
             errorlo, errorhi = abs(errorhi), -errorlo
-    
+
     return fix_systematic_sign(errorhi, errorlo, epsilon)
 
 
@@ -196,8 +196,8 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
     central_value: Scalar = Field(default=1., alias='CentralValue', description=DESCRIPTIONS['central_value'], frozen=True)
     process: Optional[str] = Field(default=None, alias='Process', description=DESCRIPTIONS['process'], frozen=True)
     convention: Optional[SystematicConvention] = Field(
-        default=None, 
-        alias='Convention', 
+        default=None,
+        alias='Convention',
         description=DESCRIPTIONS['convention']
     )
 
@@ -206,7 +206,7 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
     _raw_errorhi: PrivateAttr[Optional[Union[str, Scalar]]] = None
     _errorlo: PrivateAttr[Optional[Union[str, Scalar]]] = None
     _errorhi: PrivateAttr[Optional[Union[str, Scalar]]] = None
-    
+
     _convention: PrivateAttr[SystematicConvention] = SystematicConvention.ADAPTIVE
     _use_beta: PrivateAttr[bool] = False
 
@@ -224,10 +224,10 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
 
     def model_post_init(self, __context: Any) -> None:
         super().model_post_init(__context)
-        
+
         if self.central_value < 0:
             raise ValueError(f"Negative central value (= {self.central_value}) is not allowed")
-        
+
         if self.central_value == 0.0:
             constr_type = self.constr_type
             if constr_type in [ConstraintType.LogN, ConstraintType.Asym]:
@@ -246,7 +246,7 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
     def update_effective_settings(self, global_convention: SystematicConvention, use_beta: bool) -> None:
         """
         Update internal settings based on workspace global configuration.
-        
+
         Parameters
         ----------
         global_convention : SystematicConvention
@@ -258,7 +258,7 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
             if self._convention != global_convention:
                 self._convention = global_convention
                 self._normalize_errors()
-        
+
         self._use_beta = use_beta
 
     def reset_settings(self) -> None:
@@ -272,8 +272,8 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
         if not isinstance(other, Systematic):
             return NotImplemented
         return (
-            self.name == other.name 
-            and self.process == other.process 
+            self.name == other.name
+            and self.process == other.process
             and self.whereto == other.whereto
             and self.domain == other.domain
         )
@@ -306,7 +306,7 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
     @property
     def use_beta(self) -> bool:
         return self._use_beta
-    
+
     @cached_property
     def syst_type(self) -> SystematicType:
         syst_type = SystematicType.get_member_by_attribute("keyword", self.whereto)
@@ -349,7 +349,7 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
     def _clear_domain_caches(self) -> None:
         for attr in [
             'domain', 'tag_name', 'prod_nuis_name', 'full_process',
-            'uncert_hi_name', 'uncert_lo_name', 'syst_type', 
+            'uncert_hi_name', 'uncert_lo_name', 'syst_type',
             'constr_type', 'is_shape', 'is_common_domain'
         ]:
             self.__dict__.pop(attr, None)
@@ -363,7 +363,7 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
     def domain(self) -> str:
         """
         Determine the effective domain for this systematic.
-        
+
         Logic:
         - Common Domain (Category level):
             - If Process specified: use process name (Yield) or whereto_process (Shape)
@@ -373,7 +373,7 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
             - Yield: SampleName
         """
         syst_type = self.syst_type
-        
+
         # 1. Systematics defined in COMMON domain (Category)
         if self.is_common_raw_domain:
             if self.process:
@@ -388,13 +388,13 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
                     return self._raw_domain
                 else:
                      raise RuntimeError(f'Unknown systematic location {self.whereto}')
-        
+
         # 2. Systematics defined in SPECIFIC domain (Sample)
         else:
             # Yield systematics -> Domain is always the Sample Name (raw_domain)
             if syst_type == SystematicType.Norm:
                 return self._raw_domain
-            
+
             # Shape systematics -> Domain depends on Process specifier
             # Default: whereto_NPName_SampleName
             # With Process: whereto_SampleName_Process
@@ -434,7 +434,7 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
     @property
     def nominal(self) -> float:
         return self.central_value
-    
+
     def get_interp_code(self, use_piecewise_interp: bool = True) -> int:
         if use_piecewise_interp:
             return self.constr_type.piecewise_interp_code
@@ -452,7 +452,7 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
         constr_name = self.constr_name
         glob_name = self.glob_name
         nuis_name = self.name
-        
+
         if constr_type == ConstraintType.DFD:
             return (f"EXPR::{constr_name}('1/((1+exp(@2*(@0-@3-@1)))*(1+exp(-1*@2*(@0-@3+@1))))', "
                     f"{nuis_name}, DFD_e[1], DFD_w[500], {glob_name}[0,-5,5])")
@@ -493,7 +493,7 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
                 f'Systematic {self.name} uses asymmetric errors but has constraint type "{self.constr}". '
                 f'Consider using "{CONSTR_ASYM}".'
             )
-        
+
         if is_float(errorhi) and is_float(errorlo):
             self._raw_errorhi = float(errorhi)
             self._raw_errorlo = float(errorlo)
@@ -515,9 +515,9 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
     def get_uncert_expr(self, err_type: ErrorType, use_piecewise_interp: bool = True, use_constvar: bool = True) -> str:
         """
         Generates the factory expression for the uncertainty value.
-        
+
         Expression Logic:
-        
+
         Case error_hi:
             Case interp_code == 0 (gaussian constraint):
                 Case nominal == 0 (spurious signal):
@@ -526,7 +526,7 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
                     uncert = 1 + abs(error_val)
             Case interp_code == 1 (lognormal) or 5 (asymmetric):
                 uncert = (1 + abs(error_val / nominal))
-        
+
         Case error_lo:
             Case interp_code == 0 (gaussian constraint):
                 Case nominal == 0:
@@ -535,9 +535,9 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
                     uncert = 1 - abs(error_val)
             Case interp_code == 1 (lognormal) or 5 (asymmetric):
                 uncert = 1 / (1 + abs(error_val / nominal))
-        
+
         Note: The sign effect in asymmetric case is handled by the beta variable.
-        
+
         Parameters
         ----------
         err_type : ErrorType
@@ -546,7 +546,7 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
             Whether to generate expression suitable for PiecewiseInterpolation, by default True.
         use_constvar : bool, default = True
             Whether to implement systematic uncertainty magnitudes with RooConstantVar.
-            
+
         Returns
         -------
         str
@@ -560,24 +560,24 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
             uncert_prefix = self.uncert_lo_name
         else:
              raise ValueError(f"Unknown ErrorType: {err_type}")
-        
+
         if use_piecewise_interp:
             interp_code = self.constr_type.piecewise_interp_code
             if interp_code not in [0, 1, 5]:
                 raise RuntimeError(f'Constraint type {self.constr_type} not supported for expression generation')
-            
+
             linear_interp = (interp_code == 0)
-            
+
             # Logic for exponential interpolation sign flipping
             exp = -1. if (err_type == ErrorType.Lower) and not linear_interp else 1.
             sign = -1. if (err_type == ErrorType.Lower) and linear_interp else 1.
-            
+
             offset = 1. if (self.nominal != 0.) else 0.
             if self.nominal == 0. and not linear_interp:
                 raise RuntimeError(f'Central value cannot be zero for non-Gaussian constraints ({self.name})')
-                
+
             scale = 1. if linear_interp else self.nominal
-            
+
             # If value is numeric, compute directly
             if is_float(err_val):
                 val_float = float(err_val)
@@ -585,15 +585,15 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
                 if use_constvar:
                     return (uncert_prefix, uncert_value)
                 return f"{uncert_prefix}[{uncert_value}]"
-            
+
             # If value is a string (formula/variable), build expression
             scale_expr = "" if scale == 1. else f"/{scale}"
             sign_expr = "+" if sign > 0 else "-"
             uncert_value_expr = f"{offset}{sign_expr}abs(@0){scale_expr}"
-            
+
             if exp < 0:
                 uncert_value_expr = f"1./({uncert_value_expr})"
-                
+
             return f"expr::{uncert_prefix}('{uncert_value_expr}', {err_val})"
 
         # Fallback
@@ -604,7 +604,7 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
     def get_category(self) -> Optional["Category"]:
         from .category import Category
         from .sample import Sample
-        
+
         owner = self.owner
         if isinstance(owner, Category):
             return owner

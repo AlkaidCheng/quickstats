@@ -12,7 +12,7 @@ from .abstract_plot import AbstractPlot
 from .template import suggest_markersize, centralize_axis, create_transform
 
 class PdfDistributionPlot(AbstractPlot):
-    
+
     STYLES = {
         'errorbar': {
             "marker": 'o',
@@ -36,15 +36,15 @@ class PdfDistributionPlot(AbstractPlot):
             "height_ratios": (4, 1)
         }
     }
-    
+
     CONFIG = {
         "blind_linestyle": "--",
         'ratio_line_styles':{
             'color': 'gray',
             'linestyle': '--'
-        }        
+        }
     }
-    
+
     def __init__(self, collective_data:Dict,
                  plot_options:Optional[Dict]=None,
                  label_map:Optional[Dict]=None,
@@ -65,9 +65,9 @@ class PdfDistributionPlot(AbstractPlot):
         else:
             self.plot_options = plot_options
         self.colors = {}
-        
+
         self.annotation = None
-        
+
     def set_data(self, collective_data:Dict):
         self.collective_data = collective_data
         for name in self.collective_data:
@@ -101,8 +101,8 @@ class PdfDistributionPlot(AbstractPlot):
         else:
             error_data['yerr'] = None
         return error_data
-    
-    def _get_selected_err(self, err, mask):     
+
+    def _get_selected_err(self, err, mask):
         if err is None:
             return None
         elif isinstance(err, tuple):
@@ -112,7 +112,7 @@ class PdfDistributionPlot(AbstractPlot):
             return tuple(new_err)
         else:
             return err[mask]
-        
+
     def draw_single_data(self, ax, data, label:str, label_blind:Optional[str]=None,
                          blind_range:Optional[List[float]]=None,
                          plot_options:Optional[Dict]=None, show_error:bool=True,
@@ -128,13 +128,13 @@ class PdfDistributionPlot(AbstractPlot):
                 combined_options['label'] = label
                 if draw_blind:
                     # draw sideband low
-                    handle_sblo = ax.plot(pdata['x'][pdata['sideband_lo']], 
+                    handle_sblo = ax.plot(pdata['x'][pdata['sideband_lo']],
                                           pdata['y'][pdata['sideband_lo']],
                                           **combined_options)
                     # avoid going through internal color cycle for the three regions
                     combined_options['color'] = handle_sblo[0].get_color()
                     # draw sideband high
-                    handle_sbhi = ax.plot(pdata['x'][pdata['sideband_hi']], 
+                    handle_sbhi = ax.plot(pdata['x'][pdata['sideband_hi']],
                                           pdata['y'][pdata['sideband_hi']],
                                           **combined_options)
                     combined_options['linestyle'] = self.config['blind_linestyle']
@@ -147,8 +147,8 @@ class PdfDistributionPlot(AbstractPlot):
                                                  [pdata['x'][pdata['sideband_hi']][0]]
                     y_blind_plus_sideband_edge = [pdata['y'][pdata['sideband_lo']][-1]] + \
                                                  list(pdata['y'][pdata['blind']]) + \
-                                                 [pdata['y'][pdata['sideband_hi']][0]]                
-                    handle_blind = ax.plot(x_blind_plus_sideband_edge, 
+                                                 [pdata['y'][pdata['sideband_hi']][0]]
+                    handle_blind = ax.plot(x_blind_plus_sideband_edge,
                                            y_blind_plus_sideband_edge,
                                            **combined_options)
                     handle = [handle_sblo[0], handle_blind[0]]
@@ -202,7 +202,7 @@ class PdfDistributionPlot(AbstractPlot):
                 combined_options['label'] = label
                 handle = ax.stairs(x, y, align='center', width=width, **combined_options)
         return handle
-    
+
     def process_data(self, data, blind_range:Optional[List[float]]=None):
         processed_data = {}
         processed_data['x'] = data['x']
@@ -222,7 +222,7 @@ class PdfDistributionPlot(AbstractPlot):
             processed_data['blind'] = blind
             processed_data['sideband'] = ~blind
         return processed_data
-    
+
     def _draw_data(self, ax, x:np.ndarray, y:np.ndarray,
                    xerr:Optional[np.ndarray]=None,
                    yerr:Optional[np.ndarray]=None,
@@ -257,13 +257,13 @@ class PdfDistributionPlot(AbstractPlot):
         else:
             raise RuntimeError(f"unkown error display format: {error_format}")
         return handle
-    
-    def draw_comparison(self, ax, reference_data, target_data, 
+
+    def draw_comparison(self, ax, reference_data, target_data,
                         xlabel:str="", ylabel:str="",  mode:str="ratio",
-                        plot_options:Optional[Dict]=None, show_error:bool=True, 
+                        plot_options:Optional[Dict]=None, show_error:bool=True,
                         blind_range:Optional[List[float]]=None,
                         error_format:Union[ErrorDisplayFormat, str]="error_bar",
-                        error_styles:Optional[Dict]=None,                        
+                        error_styles:Optional[Dict]=None,
                         draw_ratio_line:bool=True):
         pdata_ref = self.process_data(reference_data, blind_range=blind_range)
         pdata_tgt = self.process_data(target_data, blind_range=blind_range)
@@ -310,12 +310,12 @@ class PdfDistributionPlot(AbstractPlot):
                 pdata_comp['yerr'] = (errlo, errhi)
             else:
                 pdata_comp['yerr'] = np.sqrt(yerr_ref**2 + yerr_tgt**2)
-            
+
         combined_options = combine_dict(plot_options)
         if combined_options.get('markersize', None) is None:
             nbins = len(pdata_comp['x'])
             combined_options['markersize'] = suggest_markersize(nbins)
-            
+
         draw_blind = blind_range is not None
         if draw_blind:
             valid_mask &= pdata_ref['sideband']
@@ -323,21 +323,21 @@ class PdfDistributionPlot(AbstractPlot):
         y = pdata_comp['y'][valid_mask]
         xerr = self._get_selected_err(pdata_comp['xerr'], valid_mask)
         yerr = self._get_selected_err(pdata_comp['yerr'], valid_mask)
-        
+
         if not show_error:
             error_format = None
         handle = self._draw_data(ax, x, y, xerr, yerr,
                                  plot_options=combined_options,
                                  error_format=error_format,
                                  error_styles=error_styles)
-            
+
         ylim = list(ax.get_ylim())
         if ylim[0] > np.min(y):
             ylim[0] = np.min(y)
         if ylim[1] < np.max(y):
             ylim[1] = np.max(y)
         ax.set_ylim(ylim)
-        
+
         if vmode == 0:
             centralize_axis(ax, which="y", ref_value=1)
             if draw_ratio_line:
@@ -357,7 +357,7 @@ class PdfDistributionPlot(AbstractPlot):
                 ylabel = ""
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         return handle
-    
+
     def set_annotation(self, params:Optional[Dict]=None,
                        stats:Optional[Dict]=None,
                        val_fmt:str="{:.2f}",
@@ -378,7 +378,7 @@ class PdfDistributionPlot(AbstractPlot):
             "text": text,
             **styles
         }
-        
+
     def set_error_options(self, target:str,
                           display_format:Optional[Union[ErrorDisplayFormat, str]]="errorbar",
                           styles:Optional[Dict]=None):
@@ -399,13 +399,13 @@ class PdfDistributionPlot(AbstractPlot):
              xmin:Optional[float]=None, xmax:Optional[float]=None,
              ymin:Optional[float]=None, ymax:Optional[float]=None,
              ypad:Optional[float]=None):
-        
+
         if comparison_options is not None:
             ax, ax_ratio = self.draw_frame(frametype='ratio', logx=logx, logy=logy)
         else:
             ax = self.draw_frame(frametype='single', logx=logx, logy=logy)
             ax_ratio = None
-        
+
         if targets is None:
             targets = list(self.collective_data)
         if not self.legend_order:
@@ -448,9 +448,9 @@ class PdfDistributionPlot(AbstractPlot):
                 self.update_legend_handles({target: handle})
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
-        self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)  
+        self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
         self.draw_legend(ax)
-        
+
         if comparison_options is not None:
             if not isinstance(comparison_options, list):
                 comparison_options = [comparison_options]
@@ -489,17 +489,17 @@ class PdfDistributionPlot(AbstractPlot):
                                      blind_range=blind_range,
                                      draw_ratio_line=draw_ratio_line)
                 if labelsize is not None:
-                    ax_ratio.yaxis.label.set_size(labelsize)                
+                    ax_ratio.yaxis.label.set_size(labelsize)
             ax.set(xlabel=None)
             ax.tick_params(axis="x", labelbottom=False)
 
         if self.annotation:
             kwargs = combine_dict(self.styles['annotate'], self.annotation)
             ax.annotate(**kwargs)
-            
+
         if comparison_options is not None:
             return ax, ax_ratio
-        
+
         return ax
 
     @classmethod
@@ -521,18 +521,18 @@ class PdfDistributionPlot(AbstractPlot):
                                      nbins_pdf=nbins_pdf)
         plotter = cls(hist_data, **kwargs)
         return plotter
-    
+
     @classmethod
     def from_dataframes(cls, collective_df:Dict[str, "pandas.DataFrame"],
                         observable:str, weight:Optional[Union[float, str]]=None,
                         bin_range:Optional[Union[List, Tuple]]=None,
                         nbins:int=10, normalize:bool=True,
-                        x_scale:Optional[float]=None,                        
+                        x_scale:Optional[float]=None,
                         error_mode:str="auto", **kwargs):
         from quickstats.maths.statistics import get_hist_data
         collective_data = {}
         for key, df in collective_df.items():
-            x = df[observable].values 
+            x = df[observable].values
             if x_scale is not None:
                 x = x * x_scale
             if weight is None:

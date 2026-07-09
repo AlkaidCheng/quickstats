@@ -6,7 +6,7 @@ from .auxiliary import register_action
 
 @register_action
 class RooProcCache(RooProcOutputAction):
-    
+
     NAME = "CACHE"
 
     def __init__(self,

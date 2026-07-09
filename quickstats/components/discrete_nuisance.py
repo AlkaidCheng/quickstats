@@ -12,15 +12,15 @@ from quickstats.interface.root import RooArgSet
 from quickstats.utils.common_utils import combine_dict
 
 class DiscreteNuisance(AbstractObject):
-    
+
     _DEFAULT_CONFIG_ = {
         "disc_set_keyword": "discreteParams"
     }
-    
+
     @property
     def multipdf_cats(self):
         return self._multipdf_cats
-    
+
     @property
     def multipdf_params(self):
         return self._multipdf_params
@@ -28,7 +28,7 @@ class DiscreteNuisance(AbstractObject):
     @property
     def all_params(self):
         return self._all_params
-    
+
     @property
     def multipdfs(self):
         return self._multipdfs
@@ -36,15 +36,15 @@ class DiscreteNuisance(AbstractObject):
     @property
     def freeze_flag(self):
         return self._freeze_flag
-    
+
     def __init__(self, ws:Optional["ROOT.RooWorkspace"]=None,
                  pdf:Optional["ROOT.RooWorkspace"]=None,
                  config:Optional[Dict]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
-        super().__init__(verbosity=verbosity)        
+        super().__init__(verbosity=verbosity)
         self.config = combine_dict(self._DEFAULT_CONFIG_, config)
         self.initialize(ws, pdf)
-    
+
     @semistaticmethod
     def extract_discrete_variables(self, ws:"ROOT.RooWorkspace", pdf:"ROOT.RooAbsPdf",
                                    keyword:Optional[str]=None):
@@ -99,7 +99,7 @@ class DiscreteNuisance(AbstractObject):
             ROOT.RooStats.RemoveConstantParameters(disc_params)
             valid_disc_params.add(disc_params)
         return valid_disc_cats, valid_disc_pdfs, valid_disc_params
-    
+
     def initialize(self, ws:"ROOT.RooWorkspace", pdf:"ROOT.RooAbsPdf"):
         ROOT = cached_import("ROOT")
         if (ws is None) and (pdf is None):
@@ -116,18 +116,18 @@ class DiscreteNuisance(AbstractObject):
             self.stdout.info(f'Found {n_disc_cats} discrete nuisances.')
         else:
             self.stdout.info('No discrete nuisances found.')
-        
+
         self._multipdf_cats = disc_cats
         self._multipdfs = disc_pdfs
         self._multipdf_params = disc_params
         self._all_params = ws.allVars()
         self._freeze_flag = True
-        
+
         self.print_active_pdf_summary()
-        
+
     def has_discrete_nuisance(self):
         return len(self.multipdfs) > 0
-    
+
     def print_active_pdf_summary(self):
         if not self.has_discrete_nuisance():
             return
@@ -138,10 +138,10 @@ class DiscreteNuisance(AbstractObject):
             current_pdf_name = current_pdf.GetName()
             current_index = multipdf_cat.getCurrentIndex()
             self.stdout.info(f'    {multipdf_name} -> {current_pdf_name} (index = {current_index})', bare=True)
-            
+
     def set_freeze_flag(self, flag:bool=True):
         self._freeze_flag = flag
-    
+
     def freeze_discrete_params(self, freeze:bool=True):
         ROOT = cached_import("ROOT")
         if (not self.has_discrete_nuisance()) or (not self.freeze_flag):
@@ -185,7 +185,7 @@ class DiscreteNuisance(AbstractObject):
         if contributing_indices is None:
             return np.prod(self.get_pdf_sizes())
         return np.prod([np.sum(indices, dtype=int) for indices in contributing_indices])
-        
+
     def get_orthogonal_combinations(self):
         pdf_sizes = self.get_pdf_sizes()
         n_pdf = len(pdf_sizes)
@@ -204,11 +204,11 @@ class DiscreteNuisance(AbstractObject):
             grid_points = [np.arange(size, dtype=np.int32)[np.array(contributing_indices[i], dtype=bool)] for i, size in enumerate(pdf_sizes)]
         combinations = np.array(np.meshgrid(*grid_points)).T.reshape(-1, len(pdf_sizes))
         return combinations
-        
+
     def reorder_combinations(self, combinations:np.ndarray, reference_indices:np.ndarray):
         pdf_sizes = self.get_pdf_sizes()
         return (combinations + reference_indices) % pdf_sizes
-        
+
     def create_contributing_indices(self):
         return [np.ones(size) for size in self.get_pdf_sizes()]
 

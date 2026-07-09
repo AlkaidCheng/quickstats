@@ -10,9 +10,9 @@ import quickstats
 from quickstats import DescriptiveEnum, module_exists, cached_import
 from quickstats.core.type_map import DTYPE_TO_CPP
 
-root_datatypes = ["bool", "Bool_t", "Byte_t", "char", "char*", "Char_t", 
+root_datatypes = ["bool", "Bool_t", "Byte_t", "char", "char*", "Char_t",
                   "double", "Double32_t", "Double_t", "float",
-                  "Float16_t", "Float_t", "int", "Int_t", 
+                  "Float16_t", "Float_t", "int", "Int_t",
                   "long", "long long", "Long_t", "Long64_t",
                   "short", "Short_t", "Size_t", "UChar_t",
                   "UInt_t", "ULong64_t", "ULong_t",
@@ -87,8 +87,8 @@ def array2root(array_data:Dict[str, np.ndarray], filename:str, treename:str,
         file[treename] = array_data
         file.close()
     else:
-        raise RuntimeError(f'unknown library "{library}" for root data conversion')            
-        
+        raise RuntimeError(f'unknown library "{library}" for root data conversion')
+
 numpy2root = array2root
 
 def dataframe2numpy(df:"pandas.DataFrame", columns:Optional[List[str]]=None):
@@ -98,7 +98,7 @@ def dataframe2numpy(df:"pandas.DataFrame", columns:Optional[List[str]]=None):
         arrays = dict(zip(df.columns.values, df.to_numpy().T))
     for column in arrays:
         arrays[column] = arrays[column].astype(df[column].dtype)
-    return arrays 
+    return arrays
 
 def numpy2dataframe(array_data:Dict[str, np.ndarray]):
     array_shallow_copy = {**array_data}
@@ -117,7 +117,7 @@ def dataframe2root(df:"pandas.DataFrame", filename:str, treename:str,
     array_data = dataframe2numpy(df, columns)
     array2root(array_data, filename, treename, library=library,
                multithread=multithread)
-    
+
 def uproot_get_standard_columns(uproot_tree):
     typenames = uproot_tree.typenames()
     columns = list(typenames.keys())
@@ -163,7 +163,7 @@ def make_iter_result(results, downcast:bool=False):
             yield result
     for result in results:
         yield result
-        
+
 def iterate_uproot(files:List[str], columns:Optional[Union[str, List[str], Dict]]=None,
                    filter_typename=None, step_size:Union[str, int]='100 MB',
                    cut:Optional[str]=None, iterate:bool=False, library:str='numpy',
@@ -232,7 +232,7 @@ def get_columns(filename:str, treename:str):
         except:
             pass
     return None
-    
+
 def rdf2numpy(rdf, columns:Union[Dict[str, str], List[str]]=None,
               cut:Optional[str]=None, convert_vectors:bool=True,
               mode:Union[str, int, ConversionMode]=1,
@@ -240,7 +240,7 @@ def rdf2numpy(rdf, columns:Union[Dict[str, str], List[str]]=None,
     if all_columns is None:
         all_columns = [str(name) for name in rdf.GetColumnNames()]
     if cut is not None:
-        rdf = rdf.Filter(cut)     
+        rdf = rdf.Filter(cut)
     rename_columns = {}
     if columns is None:
         column_names = list(all_columns)
@@ -252,7 +252,7 @@ def rdf2numpy(rdf, columns:Union[Dict[str, str], List[str]]=None,
                     columns[name_fix] = name
                 else:
                     raise RuntimeError(f'failed to rename column {name} to {name_fix}: column already exists')
-            
+
             else:
                 columns[name] = name
     if isinstance(columns, dict):
@@ -333,7 +333,7 @@ def rdf2numpy(rdf, columns:Union[Dict[str, str], List[str]]=None,
     if columns is not None:
         result = {column: result[column] for column in columns if column in result}
     return result
-    
+
 def root2numpy(filename:Union[str, List[str]], treename:str,
                columns:Union[Dict[str, str], List[str]]=None,
                cut:Optional[str]=None, convert_vectors:bool=True,
@@ -380,7 +380,7 @@ def root2numpy(filename:Union[str, List[str]], treename:str,
         raise RuntimeError(f'unknown library "{library}" for root data conversion')
 
 root2array = root2numpy
-        
+
 def root2dataframe(filename:Union[str, List[str]], treename:str,
                    columns:Union[Dict[str, str], List[str]]=None,
                    cut:Optional[str]=None,
@@ -390,7 +390,7 @@ def root2dataframe(filename:Union[str, List[str]], treename:str,
                    library:str="auto", multithread:bool=True):
     conversion_mode = ConversionMode.parse(mode)
     if conversion_mode == ConversionMode.REMOVE_NON_ARRAY_TYPE:
-        library = "root"    
+        library = "root"
     if library.lower() == "auto":
         library = get_default_library(custom_columns=isinstance(columns,dict))
     if library.lower() == "root":

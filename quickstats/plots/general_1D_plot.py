@@ -109,13 +109,13 @@ class General1DPlot(MultiDataPlot):
         """
         if not isinstance(targets, list):
             targets = [targets]
-            
+
         for target in targets:
             if extend and target in self.stat_configs:
                 self.stat_configs[target].extend(stat_configs)
             else:
                 self.stat_configs[target] = stat_configs
-        
+
     def get_target_data(
         self,
         target: Optional[str],
@@ -133,15 +133,15 @@ class General1DPlot(MultiDataPlot):
         indices = np.argsort(x)
         x, y = x[indices], y[indices]
 
-        if ((xerrloattrib and xerrloattrib in data) and 
+        if ((xerrloattrib and xerrloattrib in data) and
             (xerrhiattrib and xerrhiattrib in data)):
             xerrlo = data[xerrloattrib].values[indices]
             xerrhi = data[xerrhiattrib].values[indices]
             xerr = (xerrlo, xerrhi)
         else:
-            xerr = None        
+            xerr = None
 
-        if ((yerrloattrib and yerrloattrib in data) and 
+        if ((yerrloattrib and yerrloattrib in data) and
             (yerrhiattrib and yerrhiattrib in data)):
             yerrlo = data[yerrloattrib].values[indices]
             yerrhi = data[yerrhiattrib].values[indices]
@@ -159,13 +159,13 @@ class General1DPlot(MultiDataPlot):
         yerrloattrib: Optional[str] = None,
         yerrhiattrib: Optional[str] = None,
         xerrloattrib: Optional[str] = None,
-        xerrhiattrib: Optional[str] = None,        
+        xerrhiattrib: Optional[str] = None,
         draw_stats: bool = True,
         offset_error: bool = False,
         domain: Optional[str] = None,
         axis_index: int = 0
     ):
-        
+
         x, y, xerr, yerr = self.get_target_data(
             target,
             xattrib=xattrib,
@@ -174,8 +174,8 @@ class General1DPlot(MultiDataPlot):
             yerrhiattrib=yerrhiattrib,
             xerrloattrib=xerrloattrib,
             xerrhiattrib=xerrhiattrib
-        )     
-            
+        )
+
         handles: Dict[str, Any] = {}
         styles = self.get_target_styles('plot', target)
         styles['label'] = self.label_map.get(target) or target
@@ -193,7 +193,7 @@ class General1DPlot(MultiDataPlot):
             inherit_color = self.get_target_config('inherit_color', target)
             if inherit_color and ('facecolor' not in error_styles) and ('edgecolor' not in error_styles):
                 error_styles.setdefault('color', handles[target].get_color())
-            
+
             error_target = self.label_map.format(target, 'error')
             if (not isolate_error_legend) and (not error_on_top):
                 error_styles['label'] = styles['label']
@@ -243,7 +243,7 @@ class General1DPlot(MultiDataPlot):
             else:
                 raise RuntimeError(f'unsupported error format: {error_format.name}')
 
-            
+
             if not isolate_error_legend:
                 if error_on_top:
                     handles[target] = (handles[target], error_handle)
@@ -269,7 +269,7 @@ class General1DPlot(MultiDataPlot):
         yerrloattrib: Optional[str] = None,
         yerrhiattrib: Optional[str] = None,
         xerrloattrib: Optional[str] = None,
-        xerrhiattrib: Optional[str] = None,        
+        xerrhiattrib: Optional[str] = None,
         targets: Optional[List[str]] = None,
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = None,
@@ -301,7 +301,7 @@ class General1DPlot(MultiDataPlot):
         xerrloattrib : Optional[str], default None
             Column name for lower x errors
         xerrhiattrib : Optional[str], default None
-            Column name for upper x errors            
+            Column name for upper x errors
         targets : Optional[List[str]], default None
             Targets to plot
         xlabel : Optional[str], default None
@@ -341,7 +341,7 @@ class General1DPlot(MultiDataPlot):
                 yerrloattrib=yerrloattrib,
                 yerrhiattrib=yerrhiattrib,
                 xerrloattrib=xerrloattrib,
-                xerrhiattrib=xerrhiattrib,                
+                xerrhiattrib=xerrhiattrib,
                 draw_stats=draw_stats,
                 offset_error=offset_error,
             )
@@ -352,7 +352,7 @@ class General1DPlot(MultiDataPlot):
 
         if title is not None:
             ax.set_title(title, **self.styles['title'])
-            
+
         if self.config['draw_legend']:
             self.draw_legend(ax, targets=legend_order)
 

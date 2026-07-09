@@ -246,20 +246,20 @@ class TestInterpolateBins:
         exactly. Since only bin centres carry content, the left and right histogram
         edges fall outside the sampled range and are clamped to the nearest bin
         centre content. This causes a small deviation in the first and last bin:
-    
+
             bin edges:  [0,   1,   2, ...,  9,  10]
             y_edges:    [1.0, 1.5, 2.5, ..., 9.5, 10.0]  (clamped at 0 and 10)
-    
+
             First bin [0, 1], interior centre at x=0.5, y=1:
                 left_trap  = 0.5*(0.5-0)  *(1.0+1.0) = 0.500
                 right_trap = 0.5*(1.0-0.5)*(1.0+1.5) = 0.625
                 average    = 1.125
-    
+
             Last bin [9, 10], interior centre at x=9.5, y=10:
                 left_trap  = 0.5*(9.5-9.0) *(9.5+10.0)  = 4.875
                 right_trap = 0.5*(10.0-9.5)*(10.0+10.0) = 5.000
                 average    = 9.875
-    
+
             Interior bins recover the exact content due to symmetric trapeziods.
         """
         result   = uniform_hist.interpolate_bins(uniform_hist.bin_edges)
@@ -271,15 +271,15 @@ class TestInterpolateBins:
         Coarser target binning returns the correct trapezoid-integrated averages.
         For target edges [0, 5, 10] applied to a histogram with bin centres
         [0.5..9.5] and content [1..10]:
-    
+
             y_edges = [1.0, 5.5, 10.0]   (0 and 10 are clamped to nearest centre)
-    
+
             Bin 0 [0, 5], interior centres [0.5, 1.5, 2.5, 3.5, 4.5], content [1..5]:
                 left_trap  = 0.5*(0.5-0.0)*(1.0+1)  = 0.5
                 interior   = 0.5*(3+5+7+9)          = 12.0
                 right_trap = 0.5*(5.0-4.5)*(5+5.5)  = 2.625
                 average    = 15.125 / 5             = 3.025
-    
+
             Bin 1 [5, 10], interior centres [5.5, 6.5, 7.5, 8.5, 9.5], content [6..10]:
                 left_trap  = 0.5*(5.5-5.0)*(5.5+6)   = 2.875
                 interior   = 0.5*(13+15+17+19)       = 32.0

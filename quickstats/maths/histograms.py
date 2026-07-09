@@ -5,7 +5,7 @@ Enhanced histogram utilities for numerical data analysis.
 from __future__ import annotations
 
 from typing import (
-    Union, Optional, List, Tuple, Sequence, Callable, 
+    Union, Optional, List, Tuple, Sequence, Callable,
     TypeVar, Any, cast
 )
 from numbers import Real
@@ -30,7 +30,7 @@ class HistogramError(Exception):
 class BinError(HistogramError):
     """Exception for bin-related errors."""
     pass
-    
+
 class HistComparisonMode(DescriptiveEnum):
     RATIO      = (0, "Ratio of data (target / reference)")
     DIFFERENCE = (1, "Difference of data (target - reference)")
@@ -71,37 +71,37 @@ def bin_edge_to_bin_center(bin_edges: ArrayLike) -> np.ndarray:
     return (bin_edges[:-1] + bin_edges[1:]) / 2
 
 def bin_center_to_bin_edge(
-    bin_centers: ArrayLike, 
+    bin_centers: ArrayLike,
     allow_uneven: bool = False
 ) -> np.ndarray:
     """
     Calculate bin edges from bin centers, optionally allowing uneven bin widths.
     Uses vectorized operations for improved performance.
-    
+
     Parameters
     ----------
     bin_centers : ArrayLike
         The centers of the bins
     allow_uneven : bool, default=False
         If True, allows uneven bin widths. If False, raises an error for uneven bins.
-    
+
     Returns
     -------
     np.ndarray
         The edges of the bins
-    
+
     Raises
     ------
     BinError
         If bin centers have irregular widths and allow_uneven is False
-        
+
     Examples
     --------
     >>> # Even bins
     >>> bin_centers = [0.5, 1.5, 2.5]
     >>> bin_center_to_bin_edge(bin_centers)
     array([0., 1., 2., 3.])
-    
+
     >>> # Uneven bins
     >>> bin_centers = [0.5, 2.0, 4.5]
     >>> bin_center_to_bin_edge(bin_centers, allow_uneven=True)
@@ -111,17 +111,17 @@ def bin_center_to_bin_edge(
         bin_centers = np.asarray(bin_centers)
         if len(bin_centers) < 2:
             raise BinError("Need at least two bin centers to determine edges")
-            
+
         bin_widths = np.round(np.diff(bin_centers), CONFIG.bin_precision)
-        
+
         # Check for even bins
         is_even = np.allclose(
-            bin_widths, 
-            bin_widths[0], 
-            rtol=CONFIG.rtol, 
+            bin_widths,
+            bin_widths[0],
+            rtol=CONFIG.rtol,
             atol=CONFIG.atol
         )
-        
+
         if is_even:
             # Simple case - even bins
             bin_width = bin_widths[0]
@@ -129,24 +129,24 @@ def bin_center_to_bin_edge(
                 bin_centers - bin_width / 2,
                 [bin_centers[-1] + bin_width / 2]
             ])
-        
+
         elif not allow_uneven:
             raise BinError(
                 "Cannot deduce edges from centers with irregular widths "
                 "when allow_uneven=False"
             )
-        
+
         else:
             # Uneven bins case
             # Calculate internal edges
             internal_edges = (bin_centers[1:] + bin_centers[:-1]) / 2
-            
+
             # First and last edges using same width as nearest neighbor
             first_edge = bin_centers[0] - (internal_edges[0] - bin_centers[0])
             last_edge = bin_centers[-1] + (bin_centers[-1] - internal_edges[-1])
-            
+
             return np.concatenate([[first_edge], internal_edges, [last_edge]])
-        
+
     except Exception as e:
         raise BinError(f"Failed to convert centers to edges: {str(e)}") from e
 
@@ -221,7 +221,7 @@ def bin_center_to_bin_width(
         )
         return np.diff(bin_edges)
     except Exception as e:
-        raise BinError(f"Failed to convert centers to widths: {str(e)}") from e    
+        raise BinError(f"Failed to convert centers to widths: {str(e)}") from e
 
 def get_clipped_data(
     x: np.ndarray,
@@ -256,11 +256,11 @@ def get_clipped_data(
     """
     if bin_range is None or (not clip_lower and not clip_upper):
         return np.array(x)
-        
+
     xmin = bin_range[0] if clip_lower else None
     xmax = bin_range[1] if clip_upper else None
     return np.clip(x, xmin, xmax)
-    
+
 def normalize_range(
     bin_range: Optional[Tuple[Optional[float], ...]] = None,
     dimension: int = 1
@@ -293,14 +293,14 @@ def normalize_range(
     try:
         if bin_range is None:
             return tuple(None for _ in range(dimension))
-            
+
         if len(bin_range) != dimension:
             raise BinError(
                 f"Range must have {dimension} entries, got {len(bin_range)}"
             )
-            
+
         return tuple(bin_range)
-        
+
     except Exception as e:
         raise BinError(f"Failed to normalize range: {str(e)}") from e
 
@@ -333,7 +333,7 @@ def get_histogram_bins(
     ------
     BinError
         For invalid bin specifications or dimensions
-        
+
     Examples
     --------
     >>> sample = np.array([[1, 2], [3, 4], [5, 6]])
@@ -400,16 +400,16 @@ def _get_dimension_edges(
 ) -> np.ndarray:
     """Calculate bin edges for one dimension."""
     from numpy.lib.histograms import _get_outer_edges
-    
+
     if np.ndim(bins) == 0:
         if bins < 1:
             raise BinError(
                 f"Number of bins must be positive, got {bins} for dimension {dimension_idx}"
             )
-        
+
         min_val, max_val = _get_outer_edges(data, bin_range)
         return np.linspace(min_val, max_val, bins + 1)
-        
+
     if np.ndim(bins) == 1:
         edges = np.asarray(bins)
         if not np.all(np.diff(edges) > 0):
@@ -417,10 +417,10 @@ def _get_dimension_edges(
                 f"Bin edges must be monotonically increasing in dimension {dimension_idx}"
             )
         return edges
-        
+
     raise BinError(
         f"Invalid bin specification for dimension {dimension_idx}"
-    )        
+    )
 
 def _calculate_bin_errors(
     bin_content: np.ndarray,
@@ -436,14 +436,14 @@ def _calculate_bin_errors(
 ) -> Union[np.ndarray, Tuple[np.ndarray, np.ndarray]]:
     """Calculate bin errors for histogram."""
     error_mode = BinErrorMode.parse(error_mode)
-    
+
     if error_mode == BinErrorMode.AUTO:
         unweighted = unweighted or np.allclose(weights, np.ones_like(x))
         error_mode = (
             BinErrorMode.POISSON if unweighted
             else BinErrorMode.SUMW2
         )
-    
+
     if error_mode == BinErrorMode.POISSON:
         if is_2d:
             errlo, errhi = poisson_interval(bin_content.flatten())
@@ -543,7 +543,7 @@ def histogram(
     """
     try:
         x = get_clipped_data(
-            x, 
+            x,
             bin_range=bin_range,
             clip_lower=underflow,
             clip_upper=overflow
@@ -714,7 +714,7 @@ def histogram2d(
 
     except Exception as e:
         raise HistogramError(f"Failed to compute 2D histogram: {str(e)}") from e
-        
+
 def get_sumw2(weights: np.ndarray) -> float:
     """
     Calculate the sum of squared weights.
@@ -926,7 +926,7 @@ def get_bin_centers_from_range(
     low_center = xlow + bin_width / 2
     high_center = xhigh - bin_width / 2
     centers = np.linspace(low_center, high_center, nbins)
-    
+
     bin_precision = bin_precision or CONFIG.bin_precision
     centers = np.around(centers, bin_precision)
     return centers
@@ -975,7 +975,7 @@ def get_histogram_mask(
 
         if callable(condition):
             return _apply_callable_mask(x, y, condition)
-        
+
         return _apply_range_mask(x, y, condition)
 
     except Exception as e:
@@ -1000,15 +1000,15 @@ def _apply_range_mask(
 ) -> np.ndarray:
     """Apply range condition to create mask."""
     condition = np.asarray(condition)
-    
+
     if len(condition) == 2:
         xmin, xmax = condition
         return (x > xmin) & (x < xmax)
-        
+
     if len(condition) == 4 and y is not None:
         xmin, xmax, ymin, ymax = condition
         return (x > xmin) & (x < xmax) & (y > ymin) & (y < ymax)
-        
+
     raise ValueError(
         "Range condition must be (xmin, xmax) or (xmin, xmax, ymin, ymax)"
     )
@@ -1064,13 +1064,13 @@ def _select_errors(
     """Select error values based on mask."""
     if err is None:
         return None
-        
+
     if isinstance(err, (list, tuple, np.ndarray)):
         if np.ndim(err) == 2 and np.shape(err)[0] == 2:
             return (_select_errors(err[0], mask),
                     _select_errors(err[1], mask))
         return np.asarray(err)[mask]
-        
+
     return err
 
 def dataset_is_binned(
@@ -1124,14 +1124,14 @@ def dataset_is_binned(
         # more data than number of bins
         if len(x) > nbins:
             return False
-            
+
         bin_precision = bin_precision or CONFIG.bin_precision
-        
+
         bin_centers = get_bin_centers_from_range(
             xlow, xhigh, nbins, bin_precision
         )
         x = np.around(x, bin_precision)
-            
+
         # Check for matching bins
         if (len(x) == nbins) and np.allclose(
             bin_centers, x, rtol=CONFIG.rtol, atol=CONFIG.atol
@@ -1154,7 +1154,7 @@ def dataset_is_binned(
         y_no_ghost = y[y > ghost_threshold]
         # First check if all events have unit weight (i.e. unbinned data)
         # Second check if all events have the same scaled weight (in case of lumi scaling)
-        if (np.allclose(y_no_ghost, 1.0) or 
+        if (np.allclose(y_no_ghost, 1.0) or
             np.allclose(y_no_ghost, y_no_ghost[0])):
             return False
         """
@@ -1170,10 +1170,10 @@ def is_poisson_data(y: np.ndarray, ghost_threshold: Optional[float] = None) -> b
     """
     Determine whether the input histogram data is consistent with Poisson statistics.
 
-    By default, this function returns True if all elements in `y` are integer-valued 
-    (within a tolerance) and the array is not entirely zero. Optionally, if a 
-    ghost_threshold is provided, then even if the data are not exactly integers, 
-    they will be considered Poisson-like if all entries are less than or equal to 
+    By default, this function returns True if all elements in `y` are integer-valued
+    (within a tolerance) and the array is not entirely zero. Optionally, if a
+    ghost_threshold is provided, then even if the data are not exactly integers,
+    they will be considered Poisson-like if all entries are less than or equal to
     the ghost_threshold.
 
     Parameters
@@ -1298,16 +1298,16 @@ def fill_missing_bins(
             xlow, xhigh, nbins, bin_precision
         )
         x_rounded = np.around(x, bin_precision)
-        
+
         missing_bins = np.setdiff1d(bin_centers, x_rounded)
         missing_values = np.full_like(missing_bins, value)
-        
+
         x_filled = np.concatenate([x, missing_bins])
         y_filled = np.concatenate([y, missing_values])
-        
+
         sort_idx = np.argsort(x_filled)
         return x_filled[sort_idx], y_filled[sort_idx]
-        
+
     except Exception as e:
         raise HistogramError(
             f"Failed to fill missing bins: {str(e)}"
@@ -1451,6 +1451,6 @@ def rebin_dataset(
         hist = TH1.from_numpy_histogram(y, bin_edges=bin_edges)
         hist.rebin(nbins)
         return hist.bin_center, hist.bin_content
-        
+
     except Exception as e:
         raise HistogramError(f"Failed to rebin dataset: {str(e)}") from e

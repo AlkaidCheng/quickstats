@@ -15,17 +15,17 @@ class WSVariables(GeneralEnum):
     NON_CONSTRAINT_VARIABLES          = 10
     GAUSSIAN_CONSTRAINT_NP            = 11
     POISSON_CONSTRAINT_NP             = 12
-    
+
 class ConstraintType(GeneralEnum):
     GAUSSIAN = (0, "RooGaussian")
     POISSON  = (1, "RooPoisson")
-    
+
     def __new__(cls, value:int, classname:str):
         obj = object.__new__(cls)
         obj._value_ = value
         obj.classname = classname
         return obj
-    
+
 class WSArgument(DescriptiveEnum):
     WORKSPACE                         = (0, "Workspace", False)
     DATASET                           = (1, "Datasets", False)
@@ -47,7 +47,7 @@ class WSArgument(DescriptiveEnum):
                                              " parameters)", True)
     GAUSSIAN_CONSTRAINT_NP            = (16, "Nuisance parameters with Gaussian constraint pdf", True)
     POISSON_CONSTRAINT_NP             = (17, "Nuisance parameters with Poisson constraint Pdf", True)
-    
+
     def __new__(cls, value:int, description:str="", is_variable:bool=False):
         obj = object.__new__(cls)
         obj._value_ = value
@@ -64,7 +64,7 @@ class SetValueMode(GeneralEnum):
         'FLOAT': 'FREE',
         'PROFILE': 'FREE'
     }
-    
+
     def __new__(cls, value:int, const_state:Optional[bool]=None):
         obj = object.__new__(cls)
         obj._value_ = value

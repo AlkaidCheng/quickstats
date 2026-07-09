@@ -13,7 +13,7 @@ class RooProcOutputAction(RooProcHybridAction):
         'columns': ListFormatter,
         'exclude': ListFormatter
     }
-    
+
     def __init__(self, filename:str,
                  columns:Optional[List[str]]=None,
                  exclude:Optional[List[str]]=None,
@@ -22,12 +22,12 @@ class RooProcOutputAction(RooProcHybridAction):
                          columns=columns,
                          exclude=exclude,
                          **kwargs)
-        
+
     @classmethod
     def parse(cls, main_text:str, block_text:Optional[str]=None):
         kwargs = cls.parse_as_kwargs(main_text)
         return cls._try_create(**kwargs)
-    
+
     def resolve_columns(self, rdf, processor,
                         columns:Optional[List[str]]=None,
                         exclude:Optional[List[str]]=None,

@@ -5,9 +5,9 @@ from quickstats.components import Likelihood, AsimovGenerator
 from quickstats.utils.common_utils import combine_dict
 
 class AnalysisBase(Likelihood, AsimovGenerator):
-    
+
     def __init__(self, filename:str, poi_name:Optional[Union[str, List[str]]]=None,
-                 data_name:str='combData', 
+                 data_name:str='combData',
                  config:Optional[Union[Dict, str]]=None,
                  verbosity:Optional[Union[int, str]]="INFO", **kwargs):
         config = combine_dict(kwargs, config)
@@ -16,7 +16,7 @@ class AnalysisBase(Likelihood, AsimovGenerator):
                          data_name=data_name,
                          config=config,
                          verbosity=verbosity)
-        
+
     def plot_fit_summary(self, uncond_fit:bool=True, cond_fit:bool=True,
                          categories:Optional[List[str]]=None, nbins:int=None,
                          discriminant:Optional[str]=None, unit:Optional[str]=None,

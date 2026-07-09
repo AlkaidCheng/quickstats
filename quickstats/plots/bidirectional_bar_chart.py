@@ -8,7 +8,7 @@ from quickstats.plots import AbstractPlot
 from quickstats.utils.common_utils import combine_dict
 
 class BidirectionalBarChart(AbstractPlot):
-    
+
     STYLES = {
         'figure':{
             'figsize': (15.111, 4.333),
@@ -35,7 +35,7 @@ class BidirectionalBarChart(AbstractPlot):
             'labelpad': 10
         }
     }
-    
+
     CONFIG = {
         "primary_up": {
             "linewidth" : 2,
@@ -51,7 +51,7 @@ class BidirectionalBarChart(AbstractPlot):
             "alpha"     : 1,
             "edgecolor" : '#537FE7',
             "color"     : '#537FE7',
-            "fill"      : False        
+            "fill"      : False
         },
         "secondary_up": {
             "linewidth" : 2,
@@ -59,7 +59,7 @@ class BidirectionalBarChart(AbstractPlot):
             "alpha"     : 1,
             "edgecolor" : '#F16767',
             "color"     : '#F16767',
-            "fill"      : False        
+            "fill"      : False
         },
         "secondary_down": {
             "linewidth" : 2,
@@ -82,12 +82,12 @@ class BidirectionalBarChart(AbstractPlot):
         "secondary_errup": {
             "linewidth" : 0,
             "color"     : '#F16767',
-            "alpha"     : 0.4 
+            "alpha"     : 0.4
         },
         "secondary_errdown": {
             "linewidth" : 0,
             "color"     : '#537FE7',
-            "alpha"     : 0.4  
+            "alpha"     : 0.4
         },
         "legend_updown":{
             "colorup": '#F16767',
@@ -97,11 +97,11 @@ class BidirectionalBarChart(AbstractPlot):
             "lw": 2.5,
             "loc": "upper right",
             "fontsize": 15
-            
+
         },
         'xticklabel_rotation': 90
     }
-    
+
     def __init__(self, collective_data:Union[Dict, "pandas.DataFrame"],
                  color_cycle:Optional[Dict]=None,
                  styles:Optional[Union[Dict, str]]=None,
@@ -117,7 +117,7 @@ class BidirectionalBarChart(AbstractPlot):
             assert len(self.collective_data) > 0
         else:
             self.collective_data = collective_data.copy()
-        
+
     def draw_single_data(self, ax, width:float,
                          x:np.ndarray,
                          yup:np.ndarray,
@@ -140,11 +140,11 @@ class BidirectionalBarChart(AbstractPlot):
         else:
             handle_uperr, handle_downerr = None, None
         return handle_up, handle_down, handle_uperr, handle_downerr
-    
+
     def get_selected_data(self, xattrib:str,
                           yupattrib:str, ydownattrib:str,
                           yuperrattrib:Optional[str]=None,
-                          ydownerrattrib:Optional[str]=None,                          
+                          ydownerrattrib:Optional[str]=None,
                           targets:Optional[List[str]]=None,
                           merge_option:str="intersection"):
         selected_data = []
@@ -191,7 +191,7 @@ class BidirectionalBarChart(AbstractPlot):
             else:
                 raise ValueError(f"unknwon merge option: {merge_option}")
         return selected_data
-    
+
     def draw(self, xattrib:str,
              yupattrib:str, ydownattrib:str,
              yuperrattrib:Optional[str]=None,
@@ -213,9 +213,9 @@ class BidirectionalBarChart(AbstractPlot):
         x = np.arange(0, width * n_label, width) + width
         xmin = 0
         xmax = x[-1] + width
-        
+
         ax = self.draw_frame()
-        
+
         target_labels = []
         for i, (label, data) in enumerate(selected_data):
             yup, ydown = data[yupattrib].values, data[ydownattrib].values
@@ -238,19 +238,19 @@ class BidirectionalBarChart(AbstractPlot):
                                   yuperr_styles=yuperr_styles,
                                   ydownerr_styles=ydownerr_styles)
             target_labels.append(label)
-            
+
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
         ax.set_xticks(x)
         ax.set_xticklabels(labels, rotation=self.config['xticklabel_rotation'])
-        
+
         # legend for up down variation
         leg_config = self.config['legend_updown']
         handles_updown = [lines.Line2D([0], [0], color=leg_config['colorup'],
                                        lw=leg_config['lw']),
                           lines.Line2D([0], [0], color=leg_config['colordown'],
                                        lw=leg_config['lw'])]
-        labels_updown  = [leg_config['labelup'], leg_config['labeldown']] 
+        labels_updown  = [leg_config['labelup'], leg_config['labeldown']]
         legend_updown = ax.legend(handles_updown, labels_updown,
                                   loc=leg_config['loc'], frameon=False,
                                   fontsize=leg_config['fontsize'])

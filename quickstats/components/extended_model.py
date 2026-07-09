@@ -63,7 +63,7 @@ from quickstats import enhanced_dataclass
 
 
 class RestoreState(DescriptiveEnum):
-    
+
     ALL_VAR = (0, 'Restore state of all variables.')
     GLOBS_ONLY = (1, 'Restore state of global observables only.')
     NONE = (2, 'Keep current state of all variables.')
@@ -135,7 +135,7 @@ class ExtendedModelConfig:
     )
 
 class ExtendedModel(AbstractObject):
-    
+
     _DEFAULT_CONSTR_CLS_ = [
         "RooGaussian", "RooLognormal", "RooGamma", "RooPoisson", "RooBifurGauss"
     ]
@@ -218,7 +218,7 @@ class ExtendedModel(AbstractObject):
     @property
     def model_config(self) -> "ROOT.RooStats.ModelConfig":
         return self._model_config
-    
+
     @property
     def model_configs(self) -> Dict[str, "ROOT.RooStats.ModelConfig"]:
         return self._model_configs
@@ -365,7 +365,7 @@ class ExtendedModel(AbstractObject):
         nuisance parameters, observables, and more.
         """
         ROOT = cached_import("ROOT")
-        
+
         source = self.config.source
         ws_name = self.config.ws_name
         mc_name = self.config.mc_name
@@ -1126,7 +1126,7 @@ class ExtendedModel(AbstractObject):
         obs_range = Range(rmin, rmax)
         category_map = self.get_category_map()
         if categories is None:
-            categories = list(category_map)        
+            categories = list(category_map)
         for category in categories:
             obs_names = list(category_map[category]['observables'])
             obs_name = obs_names[index]
@@ -1137,7 +1137,7 @@ class ExtendedModel(AbstractObject):
                 f'Defined range for the observable "{obs_name}": '
                 f'{range_name} [{obs_range.min}, {obs_range.max}]'
             )
-    
+
     def create_blind_range(self, blind_range: List[float], categories: Optional[List[str]] = None) -> None:
         """
         Create blind ranges for observables.
@@ -1343,7 +1343,7 @@ class ExtendedModel(AbstractObject):
     ) -> "ROOT.RooDataSet":
         """
             Generate an Asimov dataset for the current model.
-            
+
             Note:
                 Nominal (initial values) snapshots of nuisance parameters and global are saved
                 as "nominalNuis" and "nominalGlobs" if not already exist. Conditional snapshots
@@ -1352,7 +1352,7 @@ class ExtendedModel(AbstractObject):
                 is used for the profiling. This is to faciliate the use case of Asymptotic limit
                 calculation. The names of these snahpshots can be customized via the
                 `snapshot_names` option.
-        
+
             Arguments:
                 poi_name: (optional) str, list of str
                     Name of the POI whose value will be changed during Asimov dataset generation.
@@ -1365,11 +1365,11 @@ class ExtendedModel(AbstractObject):
                     Perform nuisance parameter profiling with POI(s) set to the specified value(s).
                     This option is only effective if do_fit is set to True.
                     If None, POI(s) is set floating  (i.e. unconditional maximum likelihood estimate).
-                do_fit: bool, default=True    
+                do_fit: bool, default=True
                     Perform nuisance parameter profiling with a fit to the given dataset.
                 modify_globs: bool, default=True
                     Match the values of nuisance parameters and the corresponding global observables when
-                    generating the asimov data. This is important for making sure the asimov data has the 
+                    generating the asimov data. This is important for making sure the asimov data has the
                     (conditional) minimum NLL.
                 constraint_option: int, default=0
                     Customize the target of nuisance paramaters involved in the profiling.
@@ -1412,7 +1412,7 @@ class ExtendedModel(AbstractObject):
         Returns
         -------
         ROOT.RooDataSet
-            The generated Asimov dataset.                    
+            The generated Asimov dataset.
         """
         ROOT = cached_import("ROOT")
         ws = self.workspace
@@ -1741,13 +1741,13 @@ class ExtendedModel(AbstractObject):
                         "No snapshots will be saved in the rebuilt workspace."
                     )
                     config["snapshot_list"] = []
-                    
+
             if keep_datasets is not None:
                 config["dataset_list"] = keep_datasets
             elif len(self._deprecated_datasets):
-                config["dataset_list"] = [d.GetName() for d in self.workspace.allData() 
+                config["dataset_list"] = [d.GetName() for d in self.workspace.allData()
                                           if d.GetName() not in self._deprecated_datasets]
-                
+
             modifier = XMLWSModifier(config, verbosity="WARNING")
             modifier.create_modified_workspace(
                 self.workspace,
@@ -1973,7 +1973,7 @@ class ExtendedModel(AbstractObject):
         scale_by_expected : bool
             If True and the pdf is extended, multiply all bin
             contents by the expected number of events within the
-            binning range.            
+            binning range.
         scale_factors : Optional[Union[float, Dict[str, float]]], optional
             Weight scales per category or for all categories. Defaults to 1.
         merge : bool, optional
@@ -2946,13 +2946,13 @@ class ExtendedModel(AbstractObject):
         Returns
         -------
         bool
-            True if the given snapshot exist in the workspace.            
+            True if the given snapshot exist in the workspace.
         """
         snapshot = self.workspace.getSnapshot(snapshot_name)
         if (not snapshot) and ('0x(nil)' in snapshot.__repr__()):
             return False
         return True
-        
+
     def load_snapshots(self, snapshot_names: List[str]) -> None:
         """
         Load multiple snapshots.

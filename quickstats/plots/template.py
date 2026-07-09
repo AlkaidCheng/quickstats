@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 import matplotlib.transforms as transforms
 import matplotlib.colors as mcolors
 from matplotlib.figure import Figure
-from matplotlib.axes import Axes 
+from matplotlib.axes import Axes
 from matplotlib.axis import Axis
 from matplotlib.artist import Artist
 from matplotlib.patches import Patch, Rectangle, Polygon, Ellipse
@@ -82,7 +82,7 @@ class StyleError(PlottingError):
 class ResultStatus(DescriptiveEnum):
     """
     Enumeration for different result statuses with descriptions and display texts.
-    
+
     Attributes
     ----------
     value : int
@@ -92,7 +92,7 @@ class ResultStatus(DescriptiveEnum):
     display_text : str
         Short text for display purposes
     """
-    
+
     FINAL = (0, "Finalised results", "")
     INT = (1, "Internal results", "Internal")
     WIP = (2, "Work in progress results", "Work in Progress")
@@ -112,11 +112,11 @@ class ResultStatus(DescriptiveEnum):
 class NumericFormatter(ScalarFormatter):
     """
     Enhanced numeric formatter for matplotlib axis ticks.
-    
-    This formatter improves readability by displaying small integers without 
+
+    This formatter improves readability by displaying small integers without
     decimal places while maintaining scientific notation for large numbers.
     """
-    
+
     def __call__(self, x: float, pos: Optional[int] = None) -> str:
         original_format = self.format
         if x.is_integer() and abs(x) < 1e3:
@@ -128,7 +128,7 @@ class NumericFormatter(ScalarFormatter):
 
 class LogNumericFormatter(LogFormatterSciNotation):
     """Enhanced log formatter with improved handling of special cases."""
-    
+
     def __call__(self, x: float, pos: Optional[int] = None) -> str:
         """Format the log-scale tick value."""
         result = super().__call__(x, pos)
@@ -138,7 +138,7 @@ class LogNumericFormatter(LogFormatterSciNotation):
 
 class CustomHandlerLineCollection(HandlerLineCollection):
     """Enhanced handler for line collections in legends."""
-    
+
     def create_artists(
         self,
         legend: Any,
@@ -154,18 +154,18 @@ class CustomHandlerLineCollection(HandlerLineCollection):
         artists = super().create_artists(
             legend, orig_handle, xdescent, ydescent, width, height, fontsize, trans
         )
-        
+
         # Center lines in legend box
         for artist in artists:
             size = len(artist.get_ydata())
             artist.set_ydata([height / 2.0] * size)
-        
+
         return artists
 
 
 class CustomHandlerPathCollection(HandlerPathCollection):
     """Enhanced handler for path collections in legends."""
-    
+
     def create_artists(
         self,
         legend: Any,
@@ -181,11 +181,11 @@ class CustomHandlerPathCollection(HandlerPathCollection):
         artists = super().create_artists(
             legend, orig_handle, xdescent, ydescent, width, height, fontsize, trans
         )
-        
+
         # Center markers in legend box
         for artist in artists:
             artist.set_offsets([(width / 2.0, height / 2.0)])
-            
+
         return artists
 
 class CustomHandlerTuple(HandlerTuple):
@@ -225,27 +225,27 @@ class CustomHandlerTuple(HandlerTuple):
                     line.set_clip_path(*clip_path)
                     size = len(line.get_ydata())
                     line.set_ydata([height / 2.0 - ydescent] * size)
-                    
+
         return artists
 
 class CustomHandlerErrorbar(HandlerErrorbar):
     """Errorbar legend handler whose tick spans track the legend handle size.
- 
+
     matplotlib's default :class:`~matplotlib.legend_handler.HandlerErrorbar`
     uses fixed values for the error-bar tick size (``xerr_size``,
     ``yerr_size``), which can look disproportionately small (or large)
     whenever ``handlelength`` or ``handleheight`` is overridden in the
     legend styles. This subclass overrides
     :meth:`HandlerErrorbar.get_err_size` so that:
- 
+
     * ``xerr_size`` defaults to ``legend.handlelength / 2`` -- half the
       legend handle's horizontal extent,
     * ``yerr_size`` defaults to ``legend.handleheight / 2`` -- half the
       legend handle's vertical extent.
- 
+
     Either may be pinned to a fixed value by passing it to the
     constructor; only the unspecified one(s) scale dynamically.
- 
+
     Parameters
     ----------
     xerr_size : float, optional
@@ -262,7 +262,7 @@ class CustomHandlerErrorbar(HandlerErrorbar):
         This keeps the subclass usable across matplotlib versions that
         may add or remove other constructor parameters
         (``marker_pad``, ``numpoints``, etc.).
- 
+
     Notes
     -----
     Only the public extension point :meth:`get_err_size` is overridden;
@@ -271,23 +271,23 @@ class CustomHandlerErrorbar(HandlerErrorbar):
     provide a size (e.g. ``legend.handlelength`` is ``None``), the
     parent's :meth:`get_err_size` value is used as-is, so the handler
     degrades gracefully to matplotlib's default behaviour.
- 
+
     Examples
     --------
     Apply the handler to a single legend, with everything dynamic::
- 
+
         from matplotlib.container import ErrorbarContainer
         from quickstats.plots.template import CustomHandlerErrorbar
- 
+
         ax.legend(handler_map={ErrorbarContainer: CustomHandlerErrorbar()})
- 
+
     Pin the x-tick size while letting the y-tick scale dynamically::
- 
+
         ax.legend(
             handler_map={ErrorbarContainer: CustomHandlerErrorbar(xerr_size=0.8)},
         )
     """
- 
+
     def __init__(
         self,
         xerr_size: Optional[float] = None,
@@ -306,7 +306,7 @@ class CustomHandlerErrorbar(HandlerErrorbar):
         super().__init__(**forwarded)
         self._user_xerr_size = xerr_size
         self._user_yerr_size = yerr_size
- 
+
     def get_err_size(
         self,
         legend: Any,
@@ -317,7 +317,7 @@ class CustomHandlerErrorbar(HandlerErrorbar):
         fontsize: float,
     ) -> Tuple[float, float]:
         """Return ``(xerr_size, yerr_size)`` in pixels for one legend entry.
- 
+
         Falls back to the parent implementation whenever a fixed
         override is in effect or the corresponding ``handlelength`` /
         ``handleheight`` attribute is unavailable on the legend.
@@ -370,26 +370,26 @@ def parse_transform(
             if fig is None:
                 raise TransformError("No current figure available")
             return fig.transFigure
-            
+
         elif target == TransformType.AXIS:
             if ax is None:
                 ax = plt.gca()
             if ax is None:
                 raise TransformError("No current axes available")
             return ax.transAxes
-            
+
         elif target == TransformType.DATA:
             if ax is None:
                 ax = plt.gca()
             if ax is None:
                 raise TransformError("No current axes available")
             return ax.transData
-            
+
         elif target is None:
             return None
-            
+
         raise TransformError(f"Invalid transform target: '{target}'")
-        
+
     except Exception as e:
         raise TransformError(f"Failed to create transform: {str(e)}")
 
@@ -401,7 +401,7 @@ def create_transform(
 ) -> transforms.Transform:
     """
     Create a blended transform from x and y components.
-    
+
     Parameters
     ----------
     transform_x : TransformType
@@ -410,7 +410,7 @@ def create_transform(
         Transform for y-axis
     ax : Optional[Axes]
         Axes instance to use for transforms
-        
+
     Returns
     -------
     transforms.Transform
@@ -425,7 +425,7 @@ def create_transform(
 def change_axis(axis: Axes) -> None:
     """
     Context manager for temporarily changing the current axis.
-    
+
     Parameters
     ----------
     axis : matplotlib.axes.Axes
@@ -442,12 +442,12 @@ def change_axis(axis: Axes) -> None:
 def handle_has_label(handle: Artist) -> bool:
     """
     Check if an artist handle has a valid label.
-    
+
     Parameters
     ----------
     handle : matplotlib.artist.Artist
         Artist to check for label
-        
+
     Returns
     -------
     bool
@@ -463,12 +463,12 @@ def handle_has_label(handle: Artist) -> bool:
 def suggest_markersize(nbins: int) -> float:
     """
     Calculate suggested marker size based on number of bins.
-    
+
     Parameters
     ----------
     nbins : int
         Number of bins
-        
+
     Returns
     -------
     float
@@ -478,14 +478,14 @@ def suggest_markersize(nbins: int) -> float:
     BIN_MIN = 40
     SIZE_MAX = 8
     SIZE_MIN = 2
-    
+
     if nbins <= BIN_MIN:
         return SIZE_MAX
-    
+
     if nbins <= BIN_MAX:
         slope = (SIZE_MIN - SIZE_MAX) / (BIN_MAX - BIN_MIN)
         return slope * (nbins - BIN_MIN) + SIZE_MAX
-    
+
     return SIZE_MIN
 
 
@@ -516,20 +516,20 @@ def format_axis_ticks(
                 direction, label_bothsides, tick_bothsides, labelsize,
                 x_axis_styles, xtick_styles
             )
-        
+
         if y_axis:
             _format_y_axis(
                 ax, major_length, minor_length, major_width, minor_width,
                 direction, label_bothsides, tick_bothsides, labelsize,
                 y_axis_styles, ytick_styles
             )
-        
+
         # Format spines
         for spine in ax.spines.values():
             spine.set_linewidth(spine_width)
-        
+
         _handle_offset_labels(ax, offsetlabelsize or labelsize)
-        
+
     except Exception as e:
         warnings.warn(f"Error formatting axis ticks: {str(e)}")
 
@@ -550,7 +550,7 @@ def _format_x_axis(
     """Helper function for formatting x-axis ticks."""
     if ax.get_xaxis().get_scale() != "log":
         ax.xaxis.set_minor_locator(AutoMinorLocator())
-    
+
     x_styles = {
         "labelsize": labelsize,
         "labeltop": label_bothsides,
@@ -568,10 +568,10 @@ def _format_x_axis(
         major_width = x_axis_styles.pop('major_width')
     if 'minor_width' in x_axis_styles:
         minor_width = x_axis_styles.pop('minor_width')
-    
+
     if x_axis_styles:
         x_styles.update(x_axis_styles)
-    
+
     ax.tick_params(
         axis="x",
         which="major",
@@ -586,7 +586,7 @@ def _format_x_axis(
         width=minor_width,
         **x_styles
     )
-    
+
     set_axis_tick_styles(ax.xaxis, xtick_styles)
 
 
@@ -606,7 +606,7 @@ def _format_y_axis(
     """Helper function for formatting y-axis ticks."""
     if ax.get_yaxis().get_scale() != "log":
         ax.yaxis.set_minor_locator(AutoMinorLocator())
-    
+
     y_styles = {
         "labelsize": labelsize,
         "labelleft": True,
@@ -620,7 +620,7 @@ def _format_y_axis(
     minor_length = y_axis_styles.pop('minor_length', minor_length)
     major_width = y_axis_styles.pop('major_width', major_width)
     minor_width = y_axis_styles.pop('minor_width', minor_width)
-    
+
     if y_axis_styles:
         y_styles.update(y_axis_styles)
 
@@ -638,7 +638,7 @@ def _format_y_axis(
         width=minor_width,
         **y_styles
     )
-    
+
     set_axis_tick_styles(ax.yaxis, ytick_styles)
 
 
@@ -646,14 +646,14 @@ def _handle_offset_labels(ax: Axes, offsetlabelsize: Optional[int]) -> None:
     """Helper function for handling offset labels."""
     if offsetlabelsize is None:
         return
-    
+
     for axis in (ax.xaxis, ax.yaxis):
         offset_text = axis.get_offset_text()
         if offset_text.get_text():
             offset_text.set_fontsize(offsetlabelsize)
             axis.labelpad += offset_text.get_fontsize()
-    
-    if (ax.xaxis.get_offset_text().get_text() or 
+
+    if (ax.xaxis.get_offset_text().get_text() or
         ax.yaxis.get_offset_text().get_text()):
         if not isinstance(plt.gca(), plt.Subplot):
             plt.tight_layout()
@@ -662,7 +662,7 @@ def _handle_offset_labels(ax: Axes, offsetlabelsize: Optional[int]) -> None:
 def set_axis_tick_styles(axis: Axis, styles: Optional[Dict[str, Any]] = None) -> None:
     """
     Set advanced tick styles for an axis.
-    
+
     Parameters
     ----------
     axis : matplotlib.axis.Axis
@@ -672,7 +672,7 @@ def set_axis_tick_styles(axis: Axis, styles: Optional[Dict[str, Any]] = None) ->
     """
     if not styles:
         return
-    
+
     try:
         _set_axis_formatter(axis, styles.get("format"))
         if axis.get_scale() != "log":
@@ -682,13 +682,13 @@ def set_axis_tick_styles(axis: Axis, styles: Optional[Dict[str, Any]] = None) ->
 
 
 def _set_axis_formatter(
-    axis: Axis, 
+    axis: Axis,
     fmt: Optional[Union[str, Formatter]]
 ) -> None:
     """Helper function to set axis formatter."""
     if fmt is None:
         return
-    
+
     if isinstance(fmt, str):
         if fmt == "numeric":
             formatter = (
@@ -702,7 +702,7 @@ def _set_axis_formatter(
         formatter = fmt
     else:
         raise ValueError(f"Invalid formatter type: {type(fmt)}")
-    
+
     axis.set_major_formatter(formatter)
 
 
@@ -711,22 +711,22 @@ def _set_axis_locator(axis: Axis, styles: Dict[str, Any]) -> None:
     locator_type = styles.get("locator", "").lower()
     if not locator_type:
         return
-    
+
     new_locator_class = AXIS_LOCATOR_MAP.get(locator_type)
     if not new_locator_class:
         raise ValueError(f"Unknown locator type: {locator_type}")
-    
+
     new_locator = new_locator_class()
-    
+
     locator_params = {
         param: styles[param]
         for param in getattr(new_locator, "default_params", [])
         if param in styles
     }
-    
+
     if locator_params:
         new_locator.set_params(**locator_params)
-    
+
     axis.set_major_locator(new_locator)
 
 
@@ -741,7 +741,7 @@ def snap_axis_ticks(
     hide_threshold: float = 0.1,
 ) -> None:
     """Polish axis edge ticks while respecting the installed major locator.
- 
+
     Reads the major locator already on the axis — set either by
     matplotlib's default :class:`AutoLocator`, or by
     :func:`format_axis_ticks` from ``xtick_styles['locator']`` /
@@ -750,10 +750,10 @@ def snap_axis_ticks(
     locator type therefore stay entirely under the caller's control via
     the existing styles plumbing; this function never installs its own
     locator and never replaces the existing one.
- 
+
     Two thresholds shape the polish, both expressed as fractions of
     the locator's natural tick step:
- 
+
     * ``snap_threshold`` (default ``0.5``) controls **view-extension**:
       if a natural tick falls *just outside* a view edge, within
       ``step × snap_threshold`` of it, the view is extended outward to
@@ -767,18 +767,18 @@ def snap_axis_ticks(
       case (distance ≈ 0) and the "interior tick cramming the spine"
       case (a natural tick that fell, say, 2% of a step inside the
       view).
- 
+
     Because the two thresholds are independent, view extension stays
     generous (often half a step) while edge-mark hiding stays
     conservative (only marks that visually sit on the spine corner
     are removed). Ticks that the locator places comfortably inside
     the view keep their marks.
- 
+
     Log scales use the same algorithm in log space; ``step`` is then
     the median gap between consecutive ``log10`` tick positions
     (typically 1 for decades), and ``snap_threshold`` / ``hide_threshold``
     are fractions of that log step.
- 
+
     Parameters
     ----------
     ax : matplotlib.axes.Axes
@@ -804,7 +804,7 @@ def snap_axis_ticks(
         between a tick and a final view edge at which the tick's
         mark will be hidden. Default ``0.1``. Set to ``0`` to hide
         marks only when a tick lies exactly on a view edge.
- 
+
     Notes
     -----
     This function never modifies the orthogonal axis, never touches
@@ -826,17 +826,17 @@ def snap_axis_ticks(
         get_lim = ax.get_ylim
     else:
         raise ValueError(f"axis must be 'x' or 'y', got {axis!r}")
- 
+
     if view_hi <= view_lo:
         return
- 
+
     locator = ax_obj.get_major_locator()
     natural_raw = locator.tick_values(view_lo, view_hi)
     if len(natural_raw) < 2:
         return
- 
+
     is_log = (scale == "log")
- 
+
     if is_log:
         if view_lo <= 0:
             return
@@ -883,7 +883,7 @@ def snap_axis_ticks(
                     new_hi = outer
         if (new_lo, new_hi) != (view_lo, view_hi):
             set_lim(new_lo, new_hi)
- 
+
     if hide_edge_marks:
         # Force tick computation so ``get_major_ticks`` reflects the
         # current locator and (possibly updated) view limits.
@@ -918,7 +918,7 @@ def multirow_frame(
 ) -> Tuple[Figure, Any]:
     """
     Create a figure with multi-row frame.
-    
+
     Parameters
     ----------
     nrows: int, default = 1
@@ -948,12 +948,12 @@ def multirow_frame(
     """
     if nrows <= 0:
         raise ValueError('`nrows` must be a positive integer')
-        
+
     if figure_index is None:
         plt.clf()
     else:
         plt.figure(figure_index)
-    
+
     main_styles = template_styles.parse(main_styles)
     styles_map = styles_map or {}
     prop_cycle_map = prop_cycle_map or {}
@@ -984,7 +984,7 @@ def multirow_frame(
         for axis, logscale in zip(axes, logscales):
             if logscale:
                 getattr(axis, func_str)("log")
-    
+
     set_axes_logscale(AxisType.XAXIS, logxs)
     set_axes_logscale(AxisType.YAXIS, logys)
 
@@ -1030,7 +1030,7 @@ def single_frame(
 ) -> Tuple[Figure, Axes]:
     """
     Create a single plot frame with enhanced options.
-    
+
     Parameters
     ----------
     logx : bool
@@ -1045,7 +1045,7 @@ def single_frame(
         Color cycle
     figure_index : Optional[int]
         Figure number to use
-        
+
     Returns
     -------
     Tuple[Figure, Axes]:
@@ -1075,7 +1075,7 @@ def ratio_frame(
 ) -> Tuple[Axes, Any]:
     """
     Create a ratio plot frame with shared x-axis.
-    
+
     Parameters
     ----------
     logx : bool
@@ -1096,7 +1096,7 @@ def ratio_frame(
         Color cycle for ratio plot
     figure_index : Optional[int]
         Figure number to use
-        
+
     Returns
     -------
     Tuple[Axes, Axes]
@@ -1158,7 +1158,7 @@ def draw_analysis_label(
 ) -> None:
     """
     Draw analysis label with comprehensive options.
-    
+
     Parameters
     ----------
     axis : matplotlib.axes.Axes
@@ -1167,7 +1167,7 @@ def draw_analysis_label(
         Configuration options (see AnalysisLabelConfig)
     """
     config = AnalysisLabelConfig(**kwargs)
-    
+
     try:
         status_text = ResultStatus.parse(config.status).display_text
     except (ValueError, AttributeError):
@@ -1175,7 +1175,7 @@ def draw_analysis_label(
 
     with change_axis(axis):
         x_pos, y_pos = config.loc
-        
+
         # Draw main texts
         y_pos = _draw_main_texts(
             axis,
@@ -1186,7 +1186,7 @@ def draw_analysis_label(
             status_text,
             config
         )
-        
+
         # Draw additional texts
         _draw_additional_texts(
             axis,
@@ -1210,10 +1210,10 @@ def _draw_main_texts(
 ) -> float:
     """Helper function to draw main texts of analysis label."""
     main_texts = []
-    
+
     if main_text:
         main_texts.extend(main_text.split("//"))
-    
+
     if colab:
         colab_text = r"\bolditalic{" + colab + "}  " + status_text
         main_texts.append(colab_text)
@@ -1232,7 +1232,7 @@ def _draw_main_texts(
             verticalalignment=config.vertical_align
         )
         current_y -= config.dy_main
-    
+
     return current_y
 
 def _draw_additional_texts(
@@ -1246,25 +1246,25 @@ def _draw_additional_texts(
 ) -> None:
     """Helper function to draw additional texts of analysis label."""
     texts = []
-    
+
     # Combine energy and luminosity
     elumi_parts = []
     if energy:
         elumi_parts.append(r"$\sqrt{s} = $" + energy)
     if lumi:
         elumi_parts.append(lumi)
-    
+
     if elumi_parts:
         texts.append(", ".join(elumi_parts))
-    
+
     # Add extra text
     if extra_text:
         texts.extend(extra_text.split("//"))
-    
+
     # Draw all texts
     text_options = config.text_options or {}
     current_y = y_pos
-    
+
     for text in texts:
         _, _, current_y, _ = draw_text(
             axis,
@@ -1287,7 +1287,7 @@ def draw_text(
 ) -> Tuple[float, float, float, float]:
     """
     Draw formatted text with special styles.
-    
+
     Parameters
     ----------
     axis : matplotlib.axes.Axes
@@ -1304,7 +1304,7 @@ def draw_text(
         Y-coordinate transform
     **styles : Any
         Additional text styles
-        
+
     Returns
     -------
     Tuple[float, float, float, float]
@@ -1317,7 +1317,7 @@ def draw_text(
         xmin = None
         ymin = y
         ymax = y
-        
+
         for component in components:
             if not component:
                 continue
@@ -1349,7 +1349,7 @@ def draw_text(
                 xmin_, current_x, ymin, ymax = get_artist_dimension(text)
             if xmin is None:
                 xmin = xmin_
-        
+
         return xmin, current_x, ymin, ymax
 
 
@@ -1389,7 +1389,7 @@ def centralize_axis(
 ) -> None:
     """
     Centralize an axis around a reference value with padding.
-    
+
     Parameters
     ----------
     ax : matplotlib.axes.Axes
@@ -1403,17 +1403,17 @@ def centralize_axis(
     """
     if which not in {"x", "y"}:
         raise ValueError('Axis must be either "x" or "y"')
-    
+
     get_scale = ax.get_xscale if which == "x" else ax.get_yscale
     get_lim = ax.get_xlim if which == "x" else ax.get_ylim
     set_lim = ax.set_xlim if which == "x" else ax.set_ylim
-    
+
     if get_scale() == "log":
         raise ValueError("Cannot centralize logarithmic axis")
-    
+
     if not (0 <= padding < 1):
         raise ValueError("Padding must be between 0 and 1")
-    
+
     lim = get_lim()
     delta = max(abs(ref_value - lim[0]), abs(lim[1] - ref_value))
     pad = (lim[1] - lim[0]) * padding if padding else 0.0
@@ -1421,19 +1421,19 @@ def centralize_axis(
     set_lim(*new_lim)
 
 def get_artist_dimension(
-    artist: Artist, 
+    artist: Artist,
     transform: TransformType = 'axis'
 ) -> Tuple[float, float, float, float]:
     """
     Get dimensions of an artist's bounding box.
-    
+
     Parameters
     ----------
     artist : matplotlib.artist.Artist
         The artist to measure
     transform : TransformType
         Coordinate transform for dimensions
-        
+
     Returns
     -------
     Tuple[float, float, float, float]
@@ -1442,14 +1442,14 @@ def get_artist_dimension(
 
     axis = artist.axes or plt.gca()
     artist.figure.canvas.draw()
-    
+
     bbox = artist.get_window_extent()
-    
+
     if transform is not None:
         transform_obj = parse_transform(transform, ax=axis)
         if transform_obj is not None:
             bbox = bbox.transformed(transform_obj.inverted())
-    
+
     return bbox.xmin, bbox.xmax, bbox.ymin, bbox.ymax
 
 
@@ -1461,7 +1461,7 @@ def draw_hatches(
 ) -> None:
     """
     Draw hatched pattern on axis.
-    
+
     Parameters
     ----------
     axis : matplotlib.axes.Axes
@@ -1476,7 +1476,7 @@ def draw_hatches(
 
     y_values = np.arange(0, height * ymax, 2 * height) - height / 2
     transform = create_transform(transform_x="axis", transform_y="data")
-    
+
     for y in y_values:
         axis.add_patch(
             Rectangle(
@@ -1493,12 +1493,12 @@ def draw_hatches(
 def is_transparent_color(color: Optional[ColorType]) -> bool:
     """
     Check if a color is transparent.
-    
+
     Parameters
     ----------
     color : Optional[ColorType]
         Color to check
-        
+
     Returns
     -------
     bool
@@ -1506,7 +1506,7 @@ def is_transparent_color(color: Optional[ColorType]) -> bool:
     """
     if color is None:
         raise ValueError("Color cannot be None")
-    
+
     try:
         rgba = mcolors.to_rgba(color)
         return rgba[3] == 0
@@ -1520,22 +1520,22 @@ def get_artist_colors(
 ) -> Dict[str, Optional[ColorType]]:
     """
     Get color properties of an artist.
-    
+
     Parameters
     ----------
     artist : matplotlib.artist.Artist
         The artist to analyze
     index : int
         Index for collections
-        
+
     Returns
     -------
     Dict[str, Optional[ColorType]]
         Color properties
     """
-    
+
     colors: Dict[str, Optional[ColorType]] = {}
-    
+
     if isinstance(artist, ErrorbarContainer):
         colors["color"] = artist[0].get_color()
         if artist.has_yerr:
@@ -1551,10 +1551,10 @@ def get_artist_colors(
         if index >= len(children):
             raise IndexError("Index out of bounds")
         artist = children[index]
-    
+
     if not isinstance(artist, Artist):
         raise TypeError("Invalid artist type")
-    
+
     if isinstance(artist, Collection):
         facecolors = artist.get_facecolor()
         edgecolors = artist.get_edgecolor()
@@ -1575,31 +1575,31 @@ def get_artist_colors(
             "markerfacecolor": artist.get_markerfacecolor(),
             "markeredgecolor": artist.get_markeredgecolor()
         })
-    
+
     elif isinstance(artist, Patch):
         colors.update({
             "facecolor": artist.get_facecolor(),
             "edgecolor": artist.get_edgecolor()
         })
-    
+
     elif isinstance(artist, AxesImage):
         colors["cmap"] = artist.get_cmap()
-    
+
     elif isinstance(artist, Text):
         colors["textcolor"] = artist.get_color()
-    
+
     return colors
 
 
 def convert_size(size_str: str) -> float:
     """
     Convert size string to float value.
-    
+
     Parameters
     ----------
     size_str : str
         Size string (e.g., "50%", "0.5")
-        
+
     Returns
     -------
     float
@@ -1615,12 +1615,12 @@ def convert_size(size_str: str) -> float:
 def is_edgy_polygon(handle: Polygon) -> bool:
     """
     Check if a legend handle represents a polygon with only edges and no fill.
-    
+
     Parameters
     ----------
     handle : matplotlib.patches.Polygon
         The legend handle to be checked
-        
+
     Returns
     -------
     bool
@@ -1628,27 +1628,27 @@ def is_edgy_polygon(handle: Polygon) -> bool:
     """
     if not isinstance(handle, Polygon):
         return False
-    
+
     edgecolor = handle.get_edgecolor()
     if np.all(edgecolor == 0):
         return False
-    
+
     return not handle.get_fill()
 
 def is_valid_label(label: Optional[str]):
     return label and not label.startswith('_')
-    
+
 def resolve_handle_label(
     handle: Any
 ) -> Tuple[Any, str]:
     """
     Resolve the artist handle and label for the legend.
-    
+
     Parameters
     ----------
     handle : Any
         The artist handle
-        
+
     Returns
     -------
     Tuple[Any, str]
@@ -1676,7 +1676,7 @@ def remake_handles(
 ) -> List[Any]:
     """
     Remake legend handles for better representation.
-    
+
     Parameters
     ----------
     handles : List[Any]
@@ -1689,7 +1689,7 @@ def remake_handles(
         Styles for Line2D objects
     border_styles : Optional[Dict[str, Any]]
         Styles for border rectangles
-        
+
     Returns
     -------
     List[Any]
@@ -1722,7 +1722,7 @@ def remake_handles(
                     **border_style
                 )
                 new_subhandles.append(border_handle)
-        
+
         if isinstance(handle, Container):
             kwargs = {"label": handle.get_label()}
             if isinstance(handle, ErrorbarContainer):
@@ -1733,12 +1733,12 @@ def remake_handles(
             new_handle = type(handle)(tuple(new_subhandles), **kwargs)
         else:
             new_handle = (
-                new_subhandles[0] 
-                if len(new_subhandles) == 1 
+                new_subhandles[0]
+                if len(new_subhandles) == 1
                 else tuple(new_subhandles)
             )
         new_handles.append(new_handle)
-        
+
     return new_handles
 
 
@@ -1747,17 +1747,17 @@ def isolate_contour_styles(
 ) -> Iterator[Dict[str, Any]]:
     """
     Convert contour or contourf keyword arguments to a list of styles for each level.
-    
+
     Parameters
     ----------
     styles : Dict[str, Any]
         Dictionary of keyword arguments passed to contour or contourf
-        
+
     Returns
     -------
     Iterator[Dict[str, Any]]
         Iterator of style dictionaries, one per contour level
-        
+
     Raises
     ------
     ValueError
@@ -1771,14 +1771,14 @@ def isolate_contour_styles(
         "colors": "color",
         "alpha": "alpha",
     }
-    
+
     # Extract relevant styles
     relevant_styles = {
         new_name: styles[old_name]
         for old_name, new_name in style_key_map.items()
         if old_name in styles
     }
-    
+
     # Determine sizes
     sizes = []
     for style_value in relevant_styles.values():
@@ -1786,22 +1786,22 @@ def isolate_contour_styles(
             sizes.append(len(style_value))
         else:
             sizes.append(1)
-    
+
     if not sizes:
         return repeat({})
-    
+
     # Check for consistent sizes
     unique_sizes = np.unique([size for size in sizes if size != 1])
     if len(unique_sizes) > 1:
         raise ValueError("Contour styles have inconsistent sizes")
-    
+
     # Get maximum size
     max_size = max(sizes)
-    
+
     # Handle scalar case
     if max_size == 1:
         return repeat(relevant_styles)
-    
+
     # Create style dictionaries for each level
     list_styles = []
     for i in range(max_size):
@@ -1810,9 +1810,9 @@ def isolate_contour_styles(
             for idx, (key, value) in enumerate(relevant_styles.items())
         }
         list_styles.append(level_styles)
-    
+
     return list_styles
-    
+
 def get_axis_limits(
     ax: Axes,
     xmin: Optional[float] = None,
@@ -1978,24 +1978,24 @@ def ellipse_to_shape(
     from quickstats.core.modules import require_module
     require_module("shapely")
     from shapely.geometry import Polygon
-    
+
     t = np.linspace(0, 2 * np.pi, num_points)
-    
+
     # Ellipse parameters
     width, height = ellipse_patch.width, ellipse_patch.height
     angle_rad = np.deg2rad(ellipse_patch.angle)
     cx, cy = ellipse_patch.center
-    
+
     # Parametric equation of ellipse before rotation
     x = (width / 2) * np.cos(t)
     y = (height / 2) * np.sin(t)
-    
+
     # Rotation matrix
     R = np.array([
         [np.cos(angle_rad), -np.sin(angle_rad)],
         [np.sin(angle_rad),  np.cos(angle_rad)]
     ])
-    
+
     # Apply rotation and translation
     points = np.column_stack((x, y)) @ R.T + np.array([cx, cy])
 

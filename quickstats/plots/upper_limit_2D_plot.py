@@ -11,7 +11,7 @@ from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.interpolation import get_intervals_between_curves
 
 class UpperLimit2DPlot(AbstractPlot):
-    
+
     STYLES = {
         'axis':{
             'tick_bothsides': False
@@ -25,21 +25,21 @@ class UpperLimit2DPlot(AbstractPlot):
             "fontsize": 18
         }
     }
-    
+
     COLOR_PALLETE = {
         '2sigma': '#FDC536',
         '1sigma': '#4AD9D9',
         'expected': 'k',
         'observed': 'k'
     }
-    
+
     COLOR_PALLETE_EXTRA = {
         '2sigma': '#FDC536',
         '1sigma': '#4AD9D9',
         'expected': 'r',
         'observed': 'r'
     }
-    
+
     LABELS = {
         '2sigma': r'Expected limit $\pm 2\sigma$',
         '1sigma': r'Expected limit $\pm 1\sigma$',
@@ -47,7 +47,7 @@ class UpperLimit2DPlot(AbstractPlot):
         'observed': 'Observed limit (95% CL)',
         'theory'  : 'Theory prediction'
     }
-    
+
     LABELS_EXTRA = {
         '2sigma': r'Expected limit $\pm 2\sigma$',
         '1sigma': r'Expected limit $\pm 1\sigma$',
@@ -62,7 +62,7 @@ class UpperLimit2DPlot(AbstractPlot):
         'secondary_alpha': 0.8,
         'theory_granularity': 1000,
         'curve_line_styles': {
-            'color': 'darkred' 
+            'color': 'darkred'
         },
         'curve_fill_styles':{
             'color': 'hh:darkpink'
@@ -101,11 +101,11 @@ class UpperLimit2DPlot(AbstractPlot):
             'observed_length_fmt': r'Allowed range: {length:.{decimal_place}f}'
         }
     }
-    
+
     @property
     def theory_func(self):
         return self._theory_func
-    
+
     def __init__(self, data:pd.DataFrame,
                  additional_data:Optional[List[Dict]]=None,
                  theory_func:Callable=None,
@@ -119,28 +119,28 @@ class UpperLimit2DPlot(AbstractPlot):
                          styles=styles,
                          analysis_label_options=analysis_label_options)
         self.data = self._process_data(data)
-        
+
         self.additional_data = []
         if additional_data is not None:
             for _data in additional_data:
                 self.add_data(**_data)
-        
+
         self.labels = combine_dict(self.LABELS, labels)
- 
+
         self.set_theory_function(theory_func)
-        
+
         self.curve_data     = None
         self.highlight_data = None
-        
+
     def _process_data(self, data:pd.DataFrame):
         data = data.copy()
         data.index = data.index.astype(float)
         data = data.sort_index()
         return data
-        
+
     def get_default_legend_order(self):
         return ['observed', 'expected', '1sigma', '2sigma', 'curve', 'highlight']
-    
+
     def set_theory_function(self, func:Optional[Callable]=None):
         if func is None:
             self._theory_func = None
@@ -148,7 +148,7 @@ class UpperLimit2DPlot(AbstractPlot):
         if not isinstance(func, Callable):
             raise TypeError('theory function must be callable')
         self._theory_func = func
-        
+
     def get_theory_prediction(self, x:np.ndarray):
         if self.theory_func is None:
             raise RuntimeError('theory function not set')
@@ -160,7 +160,7 @@ class UpperLimit2DPlot(AbstractPlot):
         elif len(prediction) == 4:
             return prediction[0], prediction[1], prediction[2], prediction[3]
         raise RuntimeError('invalid return format from theory function')
-    
+
     def add_curve(self, x:np.ndarray, y:np.ndarray,
                   yerrlo:Optional[np.ndarray]=None,
                   yerrhi:Optional[np.ndarray]=None,
@@ -177,7 +177,7 @@ class UpperLimit2DPlot(AbstractPlot):
             'fill_styles': fill_styles,
         }
         self.curve_data = curve_data
-                        
+
     def add_highlight(self, x:float, y:float, label:str="SM prediction",
                       styles:Optional[Dict]=None):
         highlight_data = {
@@ -186,8 +186,8 @@ class UpperLimit2DPlot(AbstractPlot):
             'label' : label,
             'styles': styles
         }
-        self.highlight_data = highlight_data        
-    
+        self.highlight_data = highlight_data
+
     def draw_curve(self, ax, option:Dict):
         line_styles = option['line_styles']
         fill_styles = option['fill_styles']
@@ -205,7 +205,7 @@ class UpperLimit2DPlot(AbstractPlot):
             fill_handle = ax.fill_between(x, yerrlo, yerrhi, label=label, **fill_styles)
             handles = (fill_handle, line_handle[0])
         self.update_legend_handles({'curve': handles})
-        
+
     def draw_highlight(self, ax, option):
         styles = option['styles']
         if styles is None:
@@ -213,7 +213,7 @@ class UpperLimit2DPlot(AbstractPlot):
         x, y, label = option['x'], option['y'], option['label']
         handle = ax.plot(x, y, label=label, **styles)
         self.update_legend_handles({'highlight': handle[0]})
-        
+
     def draw_single_data(self, ax, data:pd.DataFrame,
                          column:Optional[str]=None,
                          scale_theory:bool=False,
@@ -231,44 +231,44 @@ class UpperLimit2DPlot(AbstractPlot):
             config = self.config
         else:
             config = combine_dict(self.config, config)
-            
+
         if color_pallete is None:
             color_pallete = self.color_pallete
-            
+
         if labels is None:
             labels = self.labels
-       
+
         if column is None:
             x = data.index.astype(float).values
         else:
             x = data[column].values
-            
+
         if (not scale_theory) or (self.theory_func is None):
             scale_factor = 1.0
         else:
             _, scale_factor, _, _ = self.get_theory_prediction(x)
 
         handles_map = {}
-        
-        # draw +- 1, 2 sigma bands 
+
+        # draw +- 1, 2 sigma bands
         if draw_errorband:
             y_n1sigma = data['-1'].values * scale_factor
             y_n2sigma = data['-2'].values * scale_factor
             y_p1sigma = data['1'].values  * scale_factor
             y_p2sigma = data['2'].values  * scale_factor
-            handle_2sigma = ax.fill_between(x, y_n2sigma, y_p2sigma, 
+            handle_2sigma = ax.fill_between(x, y_n2sigma, y_p2sigma,
                                             facecolor=color_pallete['2sigma'],
                                             label=labels['2sigma'],
                                             hatch=sigma_band_hatch,
                                             **config["errorband_plot_styles"])
-            handle_1sigma = ax.fill_between(x, y_n1sigma, y_p1sigma, 
+            handle_1sigma = ax.fill_between(x, y_n1sigma, y_p1sigma,
                                             facecolor=color_pallete['1sigma'],
                                             label=labels['1sigma'],
                                             hatch=sigma_band_hatch,
                                             **config["errorband_plot_styles"])
             handles_map['1sigma'] = handle_1sigma
             handles_map['2sigma'] = handle_2sigma
-        
+
         if (not logx) and (not logy):
             draw_fn = ax.plot
         elif logy and (not logx):
@@ -277,14 +277,14 @@ class UpperLimit2DPlot(AbstractPlot):
             draw_fn = ax.semilogx
         else:
             draw_fn = ax.loglog
- 
+
         if draw_observed:
             y_obs = data['obs'].values * scale_factor
-            handle_observed = draw_fn(x, y_obs, color=color_pallete['observed'], 
-                                      label=labels['observed'], 
+            handle_observed = draw_fn(x, y_obs, color=color_pallete['observed'],
+                                      label=labels['observed'],
                                       **config["observed_plot_styles"])
             handles_map['observed'] = handle_observed[0]
-        
+
         if draw_expected:
             y_exp = data['0'].values  * scale_factor
             handle_expected = draw_fn(x, y_exp, color=color_pallete['expected'],
@@ -293,7 +293,7 @@ class UpperLimit2DPlot(AbstractPlot):
             handles_map['expected'] = handle_expected[0]
 
         self.update_legend_handles(handles_map, domain=domain)
-        
+
     def add_data(self, data:pd.DataFrame, color_pallete:Optional[Dict]=None,
                  labels:Optional[Dict]=None, draw_expected:bool=True,
                  draw_observed:bool=False,
@@ -309,7 +309,7 @@ class UpperLimit2DPlot(AbstractPlot):
             "config": config
         }
         self.additional_data.append(config)
-            
+
     def get_interval_and_length(self, x, y, scale_theory:bool=False):
         theo_x = np.linspace(np.min(x), np.max(x), self.config['theory_granularity'])
         use_signal_strength = self.config['constraint_options']['use_signal_strength']
@@ -326,7 +326,7 @@ class UpperLimit2DPlot(AbstractPlot):
         else:
             length = None
         return interval, length
-    
+
     def draw_constraint(self, ax, data:pd.DataFrame,
                         xlabel:str="",
                         scale_theory:bool=False,
@@ -361,20 +361,20 @@ class UpperLimit2DPlot(AbstractPlot):
         for i, text in enumerate(texts):
             ax.annotate(text, (loc[0], loc[1] - i * dy), xycoords='axes fraction',
                         **self.styles['annotate'])
-    
+
     def _get_candidate_columns(self, data:pd.DataFrame):
         cols = [col for col in data.columns if col not in ['-2', '-1', '0', '1', '2', 'obs', 'inj']]
         return cols
-    
+
     def draw(self, column:Optional[str]=None, xlabel:str="", ylabel:str="",
              ylim=None, xlim=None, scale_theory:bool=False, logx:bool=False,
              logy:bool=False, draw_expected:bool=True, draw_observed:bool=True,
              draw_errorband:bool=True, draw_hatch:bool=True,
              draw_theory_curve:bool=False, draw_interval:bool=False,
              draw_length:bool=False):
-        
+
         ax = self.draw_frame()
-        
+
         if len(self.additional_data) > 0:
             if draw_hatch:
                 sigma_band_hatch = self.config['secondary_hatch']
@@ -405,7 +405,7 @@ class UpperLimit2DPlot(AbstractPlot):
         else:
             sigma_band_hatch = None
             alpha = 1.
-            
+
         self.draw_single_data(ax, self.data, column=column,
                               logx=logx, logy=logy,
                               scale_theory=scale_theory,
@@ -415,7 +415,7 @@ class UpperLimit2DPlot(AbstractPlot):
                               labels=self.labels,
                               sigma_band_hatch=sigma_band_hatch,
                               draw_errorband=draw_errorband)
-        
+
         if draw_theory_curve and (self.theory_func is not None) and (self.curve_data is None):
             x = self.data.index.values
             xmin, xmax = np.min(x), np.max(x)
@@ -423,32 +423,32 @@ class UpperLimit2DPlot(AbstractPlot):
             theo_x, theo_y, theo_yerrlo, theo_yerrhi = self.get_theory_prediction(theo_x)
             self.add_curve(theo_x, theo_y, theo_yerrlo, theo_yerrhi,
                            label=self.labels['theory'])
-            
+
         if self.curve_data is not None:
             self.draw_curve(ax, self.curve_data)
-            
+
         if self.highlight_data is not None:
             self.draw_highlight(ax, self.highlight_data)
-            
+
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
-        
+
         if ylim is not None:
             ax.set_ylim(*ylim)
         if xlim is not None:
             ax.set_xlim(*xlim)
 
         legend_domains = self.get_legend_domains()
-        
+
         # border for the legend
         border_leg = patches.Rectangle((0, 0), 1, 1, facecolor = 'none', edgecolor = 'black', linewidth = 1)
-        
+
         for domain in legend_domains:
             self.add_legend_decoration(border_leg, ['1sigma', '2sigma'], domain=domain)
 
         if self.curve_data is not None:
             if isinstance(self.get_handle('curve'), tuple):
                 self.add_legend_decoration(border_leg, ['curve'])
-        
+
         if draw_interval or draw_length:
             self.draw_constraint(ax, self.data, xlabel=xlabel,
                                  scale_theory=scale_theory,

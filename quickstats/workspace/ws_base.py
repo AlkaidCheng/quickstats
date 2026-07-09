@@ -12,18 +12,18 @@ if TYPE_CHECKING:
 
 class WSBase(AbstractObject):
     """
-    Base class for Workspace Builders, providing low-level wrappers for 
+    Base class for Workspace Builders, providing low-level wrappers for
     interacting with ROOT RooWorkspaces and managing the environment.
     """
 
     def __init__(
-        self, 
+        self,
         unlimited_stack: bool = True,
         verbosity: Optional[Union[int, str]] = "INFO"
     ):
         super().__init__(verbosity=verbosity)
         self.custom_classes: Dict[str, Any] = {}
-        
+
         if unlimited_stack:
             set_unlimited_stacksize()
             self.stdout.info("Set stack size to unlimited.")
@@ -35,14 +35,14 @@ class WSBase(AbstractObject):
         """
         ROOT = cached_import('ROOT')
         msg_service = ROOT.RooMsgService.instance()
-        
+
         # Remove standard info streams
         msg_service.getStream(1).removeTopic(ROOT.RooFit.NumIntegration)
         msg_service.getStream(1).removeTopic(ROOT.RooFit.Fitting)
         msg_service.getStream(1).removeTopic(ROOT.RooFit.Minimization)
         msg_service.getStream(1).removeTopic(ROOT.RooFit.InputArguments)
         msg_service.getStream(1).removeTopic(ROOT.RooFit.Eval)
-        
+
         # Set global kill level
         msg_service.setGlobalKillBelow(ROOT.RooFit.ERROR)
 
@@ -52,14 +52,14 @@ class WSBase(AbstractObject):
         """
         ROOT = cached_import('ROOT')
         extensions = quickstats.get_workspace_extensions()
-        
+
         for extension in extensions:
             result = load_macro(extension)
-            
+
             # Verify loading success
             if result is not None and hasattr(ROOT, extension):
                 self.stdout.info(f'Loaded extension module "{extension}"')
-                
+
             # Attempt to cache the TClass for debugging/introspection
             try:
                 cls = get_macro_TClass(extension)
@@ -68,10 +68,10 @@ class WSBase(AbstractObject):
                 continue
 
     def import_object(
-        self, 
-        ws: "ROOT.RooWorkspace", 
-        obj: Any, 
-        *args: Any, 
+        self,
+        ws: "ROOT.RooWorkspace",
+        obj: Any,
+        *args: Any,
         silent: bool = True
     ) -> None:
         """
@@ -89,18 +89,18 @@ class WSBase(AbstractObject):
             If True, adds RooFit.Silence() to arguments to suppress output.
         """
         ROOT = cached_import('ROOT')
-        
+
         # getattr is used because 'import' is a reserved keyword in Python
         importer = getattr(ws, "import")
-        
+
         if silent:
             importer(obj, *args, ROOT.RooFit.Silence())
         else:
             importer(obj, *args)
-    
+
     def import_expression(
-        self, 
-        ws: "ROOT.RooWorkspace", 
+        self,
+        ws: "ROOT.RooWorkspace",
         object_expr: str,
         check_defined: bool = False
     ) -> str:
@@ -135,21 +135,21 @@ class WSBase(AbstractObject):
             return object_name
 
         self.stdout.debug(f'Generating {object_type}: {object_expr}')
-        
+
         # Execute factory command
         status = ws.factory(object_expr)
-        
+
         # ws.factory returns NULL pointer on failure
         if not status:
             raise RuntimeError(f'Object creation failed for expression: "{object_expr}"')
-            
+
         return object_name
 
     def import_const_variable(
-        self, 
-        ws: "ROOT.RooWorkspace", 
+        self,
+        ws: "ROOT.RooWorkspace",
         name: str,
-        value: float, 
+        value: float,
         reuse: bool = True
     ) -> str:
         """
@@ -164,7 +164,7 @@ class WSBase(AbstractObject):
         value : float
             Numeric value.
         reuse : bool, optional
-            If True, recycles conflict nodes if the variable exists. 
+            If True, recycles conflict nodes if the variable exists.
             If False, raises error on duplicate.
 
         Returns
@@ -177,10 +177,10 @@ class WSBase(AbstractObject):
                 f'RooConstVar "{name}" already exists in the workspace (value={value}). '
                 'Set reuse=True to overwrite/recycle.'
             )
-            
+
         ROOT = cached_import('ROOT')
         const_var = ROOT.RooConstVar(name, name, value)
-        
+
         if reuse:
             getattr(ws, "import")(const_var, ROOT.RooFit.RecycleConflictNodes())
         else:
@@ -190,7 +190,7 @@ class WSBase(AbstractObject):
         return name
 
     def import_expressions(
-        self, 
+        self,
         ws: "ROOT.RooWorkspace",
         object_expr_list: List[str],
         check_defined: bool = False

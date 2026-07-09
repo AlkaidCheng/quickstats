@@ -8,10 +8,10 @@ class General1DPlot(AbstractPlot):
 
     STYLES = {
     }
-    
+
     CONFIG = {
     }
-    
+
     def __init__(self, data_map:Union[pd.DataFrame, Dict[str, pd.DataFrame]],
                  label_map:Optional[Dict]=None,
                  styles_map:Optional[Dict]=None,
@@ -19,22 +19,22 @@ class General1DPlot(AbstractPlot):
                  styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Dict]=None,
                  config:Optional[Dict]=None):
-        
+
         self.data_map = data_map
         self.styles_map = styles_map
-        
+
         super().__init__(color_cycle=color_cycle,
                          label_map=label_map,
                          styles=styles,
                          analysis_label_options=analysis_label_options,
                          config=config)
-        
+
     def get_default_legend_order(self):
         if not isinstance(self.data_map, dict):
             return []
         else:
             return list(self.data_map)
-        
+
     def draw_single_data(self, ax, data:pd.DataFrame,
                          xattrib:str, yattrib:str,
                          yerrloattrib:Optional[str]=None,
@@ -51,9 +51,9 @@ class General1DPlot(AbstractPlot):
              width:float=1, spacing:float=0.1,
              xlabel:Optional[str]=None, ylabel:Optional[str]=None,
              ypad:Optional[float]=0.3, logy:bool=False):
-        
+
         ax = self.draw_frame(logx=logx, logy=logy)
-        
+
         legend_order = []
         if isinstance(self.data_map, pd.DataFrame):
             if draw_stats and (None in self.stat_configs):
@@ -92,7 +92,7 @@ class General1DPlot(AbstractPlot):
                         stat_configs = None
                 else:
                     stat_configs = None
-                handle, stat_handles = self.draw_single_data(ax, data, 
+                handle, stat_handles = self.draw_single_data(ax, data,
                                                              xattrib=xattrib,
                                                              yattrib=yattrib,
                                                              yerrloattrib=yerrloattrib,
@@ -110,11 +110,11 @@ class General1DPlot(AbstractPlot):
             self.update_legend_handles(handles)
         else:
             raise ValueError("invalid data format")
-            
+
         self.legend_order = legend_order
         self.draw_legend(ax)
-        
+
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
-        
+
         return ax

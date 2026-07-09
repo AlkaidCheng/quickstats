@@ -7,13 +7,13 @@ from .auxiliary import register_action
 
 @register_action
 class RooProcFilter(RooProcRDFAction):
-    
+
     NAME = "FILTER"
-    
+
     def __init__(self, expression:str, name:Optional[str]=None):
         super().__init__(expression=expression,
                          name=name)
-        
+
     @classmethod
     def parse(cls, main_text:str, block_text:Optional[str]=None):
         name_literals = re.findall(r"@{([^{}]+)}", main_text)
@@ -26,7 +26,7 @@ class RooProcFilter(RooProcRDFAction):
         else:
             raise RuntimeError(f"multiple filter names detected in the expression `{main_text}`")
         return cls(name=name, expression=expression)
-        
+
     def _execute(self, rdf:"ROOT.RDataFrame", **params):
         expression = params['expression']
         name = params.get("name", None)

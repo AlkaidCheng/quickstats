@@ -8,13 +8,13 @@ from pydantic import ValidationError
 
 # Adjust imports based on your actual package structure
 from quickstats.workspace.elements import (
-    Workspace, Category, Sample, Systematic, 
+    Workspace, Category, Sample, Systematic,
     CountingData, CountingModel, SystematicDomain,
     ASCIIData, HistogramModel, NormFactor, ShapeFactor,
     AsimovAction
 )
 from quickstats.workspace.schema import (
-    AnalysisType, SystematicConvention, 
+    AnalysisType, SystematicConvention,
     SystematicType, ConstraintType
 )
 
@@ -23,11 +23,11 @@ class TestWorkspaceElements(unittest.TestCase):
     def setUp(self):
         # Create a temporary directory for file-based tests
         self.test_dir = tempfile.mkdtemp()
-        
+
         # Standard Reusable Objects (used as templates)
         self.valid_data = CountingData(Type="counting", Observable="n_obs", NumData=10)
         self.valid_model = CountingModel(Type="counting")
-        
+
         # NOTE: We generally create FRESH instances in tests to avoid shared-state issues,
         # but these attributes serve as convenient references for defaults.
         self.sample_def = Sample(Name="Signal", Model=self.valid_model)
@@ -65,7 +65,7 @@ class TestWorkspaceElements(unittest.TestCase):
         # Wrong type for Enum
         with self.assertRaises(ValidationError):
             Category(Name="C1", Type="NotAType", Data=self.valid_data)
-        
+
         # Missing Discriminator Field ('Type') in Data
         with self.assertRaises(ValidationError):
             Category(Name="C1", Type="shape", Data={"Observable": "x"})
@@ -84,7 +84,7 @@ class TestWorkspaceElements(unittest.TestCase):
         This ensures ownership wiring logic in model_post_init is never bypassed.
         """
         ws = Workspace()
-        
+
         # Workspace Categories
         with self.assertRaises(ValidationError) as cm:
             ws.categories = []
@@ -127,7 +127,7 @@ class TestWorkspaceElements(unittest.TestCase):
         sample = Sample(Name="S1", Model=self.valid_model)
 
         cat1.samples.append(sample)
-        
+
         # Try adding the same *instance* to another category
         with self.assertRaises(ValueError) as cm:
             cat2.samples.append(sample)
@@ -137,10 +137,10 @@ class TestWorkspaceElements(unittest.TestCase):
         """Test that removing an item clears its owner ref."""
         cat = Category(Name="C1", Data=self.valid_data)
         sample = Sample(Name="S1", Model=self.valid_model)
-        
+
         cat.samples.append(sample)
         self.assertIs(sample.owner, cat)
-        
+
         cat.samples.remove(sample)
         self.assertIsNone(sample.owner)
         self.assertFalse(sample.is_owned)
@@ -176,11 +176,11 @@ class TestWorkspaceElements(unittest.TestCase):
         cat.samples[0] = s3_prime
         self.assertIs(s3.owner, None)      # Old item detached
         self.assertIs(s3_prime.owner, cat) # New item attached
-        
+
         # Remove
         cat.samples.remove(s1)
         self.assertIs(s1.owner, None)
-        
+
         # Clear
         cat.samples.clear()
         self.assertEqual(len(cat.samples), 0)
@@ -188,7 +188,7 @@ class TestWorkspaceElements(unittest.TestCase):
 
     def test_transactional_rollback_on_duplicate(self):
         """
-        [Safety] Ensure that if adding a duplicate item fails, the list 
+        [Safety] Ensure that if adding a duplicate item fails, the list
         is rolled back to its previous state (Atomic operation).
         """
         cat = Category(Name="C1", Data=self.valid_data)
@@ -196,11 +196,11 @@ class TestWorkspaceElements(unittest.TestCase):
         s2 = Sample(Name="Signal", Model=self.valid_model) # Duplicate Name
 
         cat.samples.append(s1)
-        
+
         # Try appending duplicate
         with self.assertRaises(RuntimeError):
             cat.samples.append(s2)
-        
+
         # Verify rollback
         self.assertEqual(len(cat.samples), 1)
         self.assertEqual(cat.samples[0], s1)
@@ -221,10 +221,10 @@ class TestWorkspaceElements(unittest.TestCase):
         ws = Workspace(UsePiecewiseInterp=False)
         cat = Category(Name="C1", Data=self.valid_data)
         ws.categories.append(cat)
-        
+
         # Add syst to generate domain
         cat.systematics.append(Systematic(Name="Sys1", Constr="gaus", Magnitude=0.1, WhereTo="yield"))
-        
+
         dom = cat.systematic_domains[0]
         self.assertFalse(dom.use_piecewise_interp)
 
@@ -240,15 +240,15 @@ class TestWorkspaceElements(unittest.TestCase):
         # Scenario A: WS(Direct) -> Add Cat -> Add Syst
         ws = Workspace(SystConvention=SystematicConvention.DIRECT)
         cat = Category(Name="C1", Data=self.valid_data)
-        
+
         # Input: Hi=-2 (Down), Lo=1 (Up). This is Anti-Correlated.
         syst = Systematic(Name="S1", Constr="asym", Magnitude=(-2, 1), WhereTo="yield")
-        
+
         ws.categories.append(cat)
         cat.systematics.append(syst) # Should trigger update
-        
+
         self.assertEqual(syst._convention, SystematicConvention.DIRECT)
-        
+
         # Direct Convention Normalization Logic:
         # 1. Detect Anti-Correlation (Lo>0, Hi<0) -> Swap required.
         # 2. Swap: New Lo = abs(Old Hi) = 2.0
@@ -258,19 +258,19 @@ class TestWorkspaceElements(unittest.TestCase):
 
         # Scenario B: Syst(Adaptive) -> Add to Cat -> Add Cat to WS(Direct)
         cat2 = Category(Name="C2", Data=self.valid_data)
-        
+
         # Input: Hi=2 (Up), Lo=-1 (Down). Correlated.
         syst_anti = Systematic(Name="Anti", Constr="asym", Magnitude=(2, -1), WhereTo="yield")
-        cat2.systematics.append(syst_anti) 
-        
+        cat2.systematics.append(syst_anti)
+
         # Default Adaptive on (2, -1):
         # Lo(-1) < 0 -> No swap.
         # Fix signs -> Hi(2), Lo(-1). Correct.
         self.assertEqual(syst_anti.errorhi, 2.0)
-        
+
         # Now add Category to Direct Workspace
         ws.categories.append(cat2) # Should trigger recursive update
-        
+
         # Direct Logic on (2, -1):
         # Lo(-1) < 0 -> No swap.
         self.assertEqual(syst_anti._convention, SystematicConvention.DIRECT)
@@ -283,19 +283,19 @@ class TestWorkspaceElements(unittest.TestCase):
         ws = Workspace(ScaleLumi=1.0)
         cat = Category(Name="C1", Data=self.valid_data, Lumi=100.0)
         sample = Sample(Name="S1", Model=self.valid_model)
-        
+
         ws.categories.append(cat)
         cat.samples.append(sample)
         self.assertTrue(sample.has_category_lumi)
-        
+
         # Check expression generation logic
         self.assertIn("100.0", ws.get_lumi_expr("C1"))
 
         # Case B: Implicit No-Lumi (using default workspace settings)
-        ws_def = Workspace() 
+        ws_def = Workspace()
         cat_no_lumi = Category(Name="C2", Data=self.valid_data, Lumi=None)
         sample2 = Sample(Name="S2", Model=self.valid_model)
-        
+
         ws_def.categories.append(cat_no_lumi)
         cat_no_lumi.samples.append(sample2)
         self.assertFalse(sample2.has_category_lumi)
@@ -308,27 +308,27 @@ class TestWorkspaceElements(unittest.TestCase):
         """Test duplicate validation and cache invalidation."""
         cat = Category(Name="C1", Data=self.valid_data)
         syst1 = Systematic(Name="Sys1", Constr="gaus", Magnitude=0.1, WhereTo="yield")
-        
+
         # 1. Add first systematic
         cat.systematics.append(syst1)
-        
+
         # 2. Build cache
         domains_v1 = cat.systematic_domains
         self.assertEqual(len(domains_v1), 1)
         id_v1 = id(domains_v1)
-        
+
         # 3. Add duplicate -> Should raise Error AND NOT ADD to list
         syst1_dup = Systematic(Name="Sys1", Constr="gaus", Magnitude=0.1, WhereTo="yield")
         with self.assertRaises(RuntimeError):
             cat.systematics.append(syst1_dup)
-            
+
         # Verify list integrity (requires ManagedList rollback fix)
         self.assertEqual(len(cat.systematics), 1, "Duplicate item should not persist in list")
 
         # 4. Add new systematic -> Should invalidate cache
         syst2 = Systematic(Name="Sys2", Constr="gaus", Magnitude=0.1, WhereTo="yield")
         cat.systematics.append(syst2)
-        
+
         domains_v2 = cat.systematic_domains
         self.assertNotEqual(id_v1, id(domains_v2), "Cache should have been invalidated")
         self.assertEqual(len(domains_v2[0].systematics), 2)
@@ -359,7 +359,7 @@ class TestWorkspaceElements(unittest.TestCase):
         # Common Systematic (attached to Category)
         syst_common = Systematic(Name="CommonSys", Constr="gaus", Magnitude=0.1, WhereTo="yield")
         cat.systematics.append(syst_common)
-        
+
         # Specific Systematic (attached to Sample)
         syst_specific = Systematic(Name="SpecSys", Constr="gaus", Magnitude=0.1, WhereTo="yield")
         sample.systematics.append(syst_specific)
@@ -367,7 +367,7 @@ class TestWorkspaceElements(unittest.TestCase):
         # Check Domains
         self.assertTrue(syst_common.is_common_domain)
         self.assertFalse(syst_specific.is_common_domain)
-        
+
         # Verify internal raw domain setting
         self.assertEqual(syst_common._raw_domain, "_allproc_")
         self.assertEqual(syst_specific._raw_domain, "Samp1")
@@ -389,7 +389,7 @@ class TestWorkspaceElements(unittest.TestCase):
         self.assertEqual(len(s2.norm_factors), 1)
         self.assertEqual(s2.norm_factors[0].name, "NF1")
         self.assertIsNone(s2.owner)
-        
+
         # Verify Deep Copy (modifying s2 list shouldn't affect s1)
         s2.norm_factors.clear()
         self.assertEqual(len(s1.norm_factors), 1)
@@ -400,19 +400,19 @@ class TestWorkspaceElements(unittest.TestCase):
         # Create a realistic file structure
         sub_dir = os.path.join(self.test_dir, "inputs")
         os.makedirs(sub_dir, exist_ok=True)
-        
+
         # Model with :process: keywords
         rel_path = "inputs/data.root"
         model = HistogramModel(
-            Type="histogram", 
-            FileName=rel_path, 
+            Type="histogram",
+            FileName=rel_path,
             HistName="h_:process:"
         )
         sample = Sample(Name="Top", Model=model)
-        
+
         # Data with relative path
         data = ASCIIData(Type="ascii", Observable="obs", Binning=10, FileName="inputs/data.txt")
-        
+
         cat = Category(Name="Cat1", Data=data)
         cat.samples.append(sample)
         cat.items.append("Func::Scale(:category:)") # Test global keyword in items
@@ -435,18 +435,18 @@ class TestWorkspaceElements(unittest.TestCase):
     def test_keyword_translation_simple(self):
         """Simple test for :process: replacement in samples."""
         model = HistogramModel(
-            Type="histogram", 
-            FileName="input_:process:.root", 
+            Type="histogram",
+            FileName="input_:process:.root",
             HistName="h_:process:"
         )
         sample = Sample(Name="Top", Model=model)
-        
+
         cat = Category(Name="C1", Data=self.valid_data)
         cat.samples.append(sample)
-        
+
         translated_cat = cat.translate(basedir="/tmp")
         trans_sample = translated_cat.samples[0]
-        
+
         self.assertIn("input_Top.root", trans_sample.model.filename)
         self.assertIn("h_Top", trans_sample.model.histname)
 
@@ -458,34 +458,34 @@ class TestWorkspaceElements(unittest.TestCase):
         If Category is Counting, Samples must have CountingModel (or None/compatible).
         """
         cat = Category(Name="C1", Type=AnalysisType.Counting, Data=self.valid_data)
-        
+
         # Try adding HistogramModel sample to Counting category
         bad_sample = Sample(
-            Name="S1", 
+            Name="S1",
             Model=HistogramModel(Type="histogram", FileName="f", HistName="h")
         )
-        
+
         with self.assertRaises(RuntimeError) as cm:
             cat.samples.append(bad_sample)
         self.assertIn("counting analysis", str(cm.exception))
 
     def test_domain_consistency_validation(self):
         """
-        [Validation] Ensure SystematicDomain raises error if systematics 
+        [Validation] Ensure SystematicDomain raises error if systematics
         have mixed configurations (Shape/Yield, CentralValue, UseBeta).
         """
         # 1. Mixed Shape/Yield
         s1 = Systematic(Name="S1", Constr="gaus", Magnitude=0.1, WhereTo="yield")
         s2 = Systematic(Name="S2", Constr="gaus", Magnitude=0.1, WhereTo="shape")
-        
+
         with self.assertRaises(ValueError) as cm:
             SystematicDomain(Name="Dom1", Systematics=(s1, s2))
         self.assertIn("Inconsistent systematic types", str(cm.exception))
 
         # 2. Mixed Central Value
         s3 = Systematic(Name="S3", Constr="gaus", Magnitude=0.1, WhereTo="yield", CentralValue=1.0)
-        s4 = Systematic(Name="S4", Constr="gaus", Magnitude=0.1, WhereTo="yield", CentralValue=0.0) 
-        
+        s4 = Systematic(Name="S4", Constr="gaus", Magnitude=0.1, WhereTo="yield", CentralValue=0.0)
+
         with self.assertRaises(ValueError) as cm:
             SystematicDomain(Name="Dom2", Systematics=(s3, s4))
         self.assertIn("Inconsistent central values", str(cm.exception))
@@ -495,7 +495,7 @@ class TestWorkspaceElements(unittest.TestCase):
         s6 = Systematic(Name="S6", Constr="gaus", Magnitude=0.1, WhereTo="yield")
         s5._use_beta = True
         s6._use_beta = False
-        
+
         with self.assertRaises(ValueError) as cm:
             SystematicDomain(Name="Dom3", Systematics=(s5, s6))
         self.assertIn("Inconsistent beta factor usage", str(cm.exception))
@@ -505,10 +505,10 @@ class TestWorkspaceElements(unittest.TestCase):
         [Sync] Test that UseBeta flows from Workspace -> Systematic and resets on removal.
         """
         ws = Workspace(WorkspaceName="WS", UseBeta=True)
-        
+
         cat = Category(Name="C1", Data=CountingData(Type="counting", Observable="n", NumData=10))
         sample = Sample(Name="S1", Model=CountingModel(Type="counting"))
-        
+
         syst = Systematic(Name="Sys1", Constr="gaus", Magnitude=0.1, WhereTo="yield")
 
         ws.categories.append(cat)
@@ -524,16 +524,16 @@ class TestWorkspaceElements(unittest.TestCase):
 
     def test_swap_logic_no_beta(self):
         """
-        [Math/Config] If UseBeta=False (default) and Anti-Correlated, 
+        [Math/Config] If UseBeta=False (default) and Anti-Correlated,
         Low/High names should swap in config.
         """
         dom = SystematicDomain(Name="TestDom", Systematics=(self.syst_asym_neg,))
-        
+
         self.assertFalse(dom.use_beta)
-        
+
         config = dom.get_response_config(use_piecewise_interp=True)
         term = config['terms'][0]
-        
+
         # Expect Swap because Sign < 0 and No Beta
         self.assertEqual(term['low'][0], self.syst_asym_neg.uncert_hi_name)
         self.assertEqual(term['high'][0], self.syst_asym_neg.uncert_lo_name)
@@ -543,11 +543,11 @@ class TestWorkspaceElements(unittest.TestCase):
         [Math/Config] If UseBeta=True, Anti-Correlated systematics should NOT swap.
         """
         self.syst_asym_neg._use_beta = True
-        
+
         dom = SystematicDomain(Name="TestDom", Systematics=(self.syst_asym_neg,))
         config = dom.get_response_config(use_piecewise_interp=True)
         term = config['terms'][0]
-        
+
         # Expect Standard Order (No Swap)
         self.assertEqual(term['low'][0], self.syst_asym_neg.uncert_lo_name)
         self.assertEqual(term['high'][0], self.syst_asym_neg.uncert_hi_name)
@@ -560,7 +560,7 @@ class TestWorkspaceElements(unittest.TestCase):
         # Use symmetric gaussian -> Code 0
         dom = SystematicDomain(Name="Dom", Systematics=(self.syst_gaus,))
         config = dom.get_response_config(use_piecewise_interp=True)
-        
+
         # Expectation: 1 term with code 0 (Separate term, not grouped)
         self.assertEqual(len(config['terms']), 1)
         self.assertEqual(config['terms'][0]['code'][0], 0)
@@ -573,7 +573,7 @@ class TestWorkspaceElements(unittest.TestCase):
         # Use symmetric gaussian -> Code 0
         dom = SystematicDomain(Name="Dom", Systematics=(self.syst_gaus,))
         config = dom.get_response_config(use_piecewise_interp=True)
-        
+
         # Expectation: 1 term (main grouped term) with code 6
         self.assertEqual(len(config['terms']), 1)
         self.assertEqual(config['terms'][0]['code'][0], 6)

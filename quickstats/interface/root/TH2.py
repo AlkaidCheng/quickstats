@@ -10,7 +10,7 @@ class TH2(TObject):
     """
     Note: bin content are stored in row-major order with shape (nbins_y, nbins_x)
     """
-    
+
     def __init__(self, h:"ROOT.TH2", underflow_bin:bool=False, overflow_bin:bool=False):
         ROOT = cached_import("ROOT")
         dtype_map = {
@@ -22,11 +22,11 @@ class TH2(TObject):
         self.underflow_bin = underflow_bin
         self.overflow_bin  = overflow_bin
         self.init(h)
-        
+
     def get_fundamental_type(self):
         ROOT = cached_import("ROOT")
         return ROOT.TH2
-        
+
     def init(self, h):
         self.bin_content    = self.GetBinContentArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
         #self.x_labels       = self.GetXLabelArray(h)
@@ -36,8 +36,8 @@ class TH2(TObject):
         self.x_bin_width    = self.GetXBinWidthArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
         self.y_bin_width    = self.GetYBinWidthArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
         self.x_bin_low_edge = self.GetXBinLowEdgeArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
-        self.y_bin_low_edge = self.GetYBinLowEdgeArray(h, self.dtype, self.underflow_bin, self.overflow_bin) 
-        
+        self.y_bin_low_edge = self.GetYBinLowEdgeArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
+
     @staticmethod
     def GetBinContentArray(h, dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
         arr = h.GetArray()
@@ -54,21 +54,21 @@ class TH2(TObject):
         y_end = -1 if not overflow_bin else nbins_y
         np_arr = np_arr[y_start:y_end, x_start:x_end]
         return np_arr
-    
+
     @staticmethod
     def GetXLabelArray(h:"ROOT.TH2"):
         return np.array([str(label) for label in h.GetXaxis().GetLabels()])
-    
+
     @staticmethod
     def GetYLabelArray(h:"ROOT.TH2"):
         return np.array([str(label) for label in h.GetYaxis().GetLabels()])
-    
+
     @staticmethod
     def GetAxisBinCenterArray(ax:"ROOT.TAxis", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
         ROOT = cached_import("ROOT")
         c_vector = ROOT.TAxisUtils.GetBinCenterArray[dtype](ax, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
-    
+
     @staticmethod
     def GetAxisBinWidthArray(ax:"ROOT.TAxis", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
         ROOT = cached_import("ROOT")
@@ -84,15 +84,15 @@ class TH2(TObject):
     @staticmethod
     def GetXBinCenterArray(h:"ROOT.TH2", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
         return TH2.GetAxisBinCenterArray(h.GetXaxis(), dtype, underflow_bin, overflow_bin)
-    
+
     @staticmethod
     def GetYBinCenterArray(h:"ROOT.TH2", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
         return TH2.GetAxisBinCenterArray(h.GetYaxis(), dtype, underflow_bin, overflow_bin)
-    
+
     @staticmethod
     def GetXBinWidthArray(h:"ROOT.TH2", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
         return TH2.GetAxisBinWidthArray(h.GetXaxis(), dtype, underflow_bin, overflow_bin)
-    
+
     @staticmethod
     def GetYBinWidthArray(h:"ROOT.TH2", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
         return TH2.GetAxisBinWidthArray(h.GetYaxis(), dtype, underflow_bin, overflow_bin)
@@ -100,11 +100,11 @@ class TH2(TObject):
     @staticmethod
     def GetXBinLowEdgeArray(h:"ROOT.TH2", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
         return TH2.GetAxisBinLowEdgeArray(h.GetXaxis(), dtype, underflow_bin, overflow_bin)
-    
+
     @staticmethod
     def GetYBinLowEdgeArray(h:"ROOT.TH2", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
         return TH2.GetAxisBinLowEdgeArray(h.GetYaxis(), dtype, underflow_bin, overflow_bin)
-    
+
     @semistaticmethod
     def correlationHist_to_dataframe(self, h:"ROOT.TH2"):
         dtype = self.DTYPE_MAP.get(h.ClassName(), "double")

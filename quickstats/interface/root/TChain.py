@@ -10,11 +10,11 @@ from .RooDataSet import RooDataSet
 from .TH1 import TH1
 
 class TChain(TTree):
-    
+
     def __init__(self, source: Optional[Union[str, List[str], Dict[str, str], "ROOT.TTree"]] = None,
                  default_treename: str=None, **kwargs):
         TObject.__init__(self, source=source, default_treename=default_treename, **kwargs)
-        
+
     @staticmethod
     def _from_specs(specs:Dict[str, str]):
         ROOT = cached_import("ROOT")
@@ -33,7 +33,7 @@ class TChain(TTree):
             filename = attributes['filename']
             treename = attributes['treename'] or default_treename or TFile._get_main_treename(filename)
             return filename, treename
-                
+
         specs = {}
         if isinstance(source, str):
             source = [source]
@@ -46,7 +46,7 @@ class TChain(TTree):
         else:
             raise TypeError(f'unsupported source type: {type(source)}')
         return specs
-        
+
     def initialize(self, source: Optional[Union[str, List[str], Dict[str, str]]] = None,
                    default_treename: str = None):
         ROOT = cached_import("ROOT")

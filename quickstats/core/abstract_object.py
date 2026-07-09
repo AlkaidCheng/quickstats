@@ -15,7 +15,7 @@ from .logger import Verbosity, Logger, _LOGGER_
 class AbstractObject:
     """
     Base class with verbosity control and standardized output management.
-    
+
     This class provides a foundation for objects requiring configurable
     output verbosity and standardized logging. It supports both class-level
     and instance-level logging configurations.
@@ -69,21 +69,21 @@ class AbstractObject:
             A custom logger instance to use. If provided, verbosity must be None.
         **kwargs : Any
             Additional keyword arguments for subclasses.
-            
+
         Raises
         ------
         ValueError
             If both verbosity and logger are provided.
         """
         self._stdout: Optional[Logger] = None
-        
+
         if logger is not None:
             if verbosity is not None:
                 raise ValueError("Cannot specify both 'verbosity' and 'logger'. When 'logger' is provided, 'verbosity' must be None.")
             self._stdout = logger
         else:
             self.set_verbosity(verbosity)
-            
+
         super().__init__()
 
     @hybridproperty

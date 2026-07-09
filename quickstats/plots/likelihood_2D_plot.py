@@ -19,17 +19,17 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
     """
     Class for plotting 2D likelihood scans with confidence levels.
     """
-    
+
     DOF: int = 2
-    
-    COLOR_CYCLE: str = 'default'    
-    
+
+    COLOR_CYCLE: str = 'default'
+
     STYLES: Dict[str, Any] = {
         'polygon': {
             'fill': True,
             'hatch': '/',
             'alpha': 0.5,
-            'color': 'gray'            
+            'color': 'gray'
         },
         'bestfit': {
             'marker': '*',
@@ -53,7 +53,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         'contour.1_sigma': '#000000',
         'contour.2_sigma': '#F2385A',
         'contourf.1_sigma': '#4AD9D9',
-        'contourf.2_sigma': '#FDC536',        
+        'contourf.2_sigma': '#FDC536',
     }
 
     LABEL_MAP: Dict[str, str] = {
@@ -105,7 +105,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         super().reset_metadata()
         self.nan_shapes = {}
         self.contour_shapes = {}
-    
+
     def _get_color_for_level(
         self,
         target: str,
@@ -126,7 +126,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
                 color = self.color_map[domain]
                 if (color not in used_colors) or (not self.config['distinct_colors']):
                     return color, color_index
-                    
+
         if color_index >= len(default_colors):
             self.stdout.warning(
                 'Number of colors required exceeds available colors. Recycling colors.'
@@ -141,16 +141,16 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             contour_levels = [spec['chi2'] for spec in level_specs.values()]
         else:
             contour_levels = None
-            
+
         target_styles = super().resolve_target_styles(contour_levels=contour_levels, **kwargs)
         default_colors = self.get_colors()
         color_index = 0
-        
+
         for target, styles in target_styles.items():
             for artist in ['contour', 'contourf']:
                 if artist not in styles or 'colors' in styles[artist]:
                     continue
-                    
+
                 colors = []
                 for key in level_specs:
                     color, color_index = self._get_color_for_level(
@@ -158,12 +158,12 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
                         default_colors, color_index
                     )
                     colors.append(color)
-                    
+
                 styles[artist]['colors'] = colors
                 styles[artist].pop('cmap')
-                
+
         return target_styles
-   
+
     def get_bestfit(
         self,
         x: np.ndarray,
@@ -177,7 +177,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         X, Y, Z = X.flatten(), Y.flatten(), Z.flatten()
         bestfit_idx = np.argmin(Z)
         return X[bestfit_idx], Y[bestfit_idx], Z[bestfit_idx]
-   
+
     def _remove_points_near_shapes(
         self,
         X: np.ndarray,
@@ -188,16 +188,16 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
     ) -> np.ndarray:
         """Remove points within distance of NaN shapes."""
         from shapely import Point
-        
+
         XY = np.column_stack((X.ravel(), Y.ravel()))
         mask = np.full(XY.shape[0], False)
-        
+
         for shape in shapes:
             x_ext, y_ext = shape.exterior.coords.xy
             min_x, max_x = np.min(x_ext) - distance, np.max(x_ext) + distance
             min_y, max_y = np.min(y_ext) - distance, np.max(y_ext) + distance
             # only focus on points within the largest box formed by the convex hull + distance
-            box_mask = (((XY[:, 0] > min_x) & (XY[:, 0] < max_x)) & 
+            box_mask = (((XY[:, 0] > min_x) & (XY[:, 0] < max_x)) &
                        ((XY[:, 1] > min_y) & (XY[:, 1] < max_y)))
             points_in_box = XY[box_mask]
             # remove points inside the polygon
@@ -205,19 +205,19 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             points_outside = points_in_box[~inside_mask]
             # remove points within distance d of the polygon
             near_mask = np.array([
-                shape.exterior.distance(Point(xy)) < distance 
+                shape.exterior.distance(Point(xy)) < distance
                 for xy in points_outside
             ])
-            
+
             box_indices = np.arange(mask.shape[0])[box_mask]
             mask[box_indices[inside_mask]] = True
             outside_indices = box_indices[~inside_mask]
             mask[outside_indices[near_mask]] = True
-            
+
         Z_new = Z.copy()
         Z_new[mask.reshape(Z.shape)] = np.nan
         return Z_new
-   
+
     def get_interp_data(
         self,
         x: np.ndarray,
@@ -227,7 +227,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Get interpolated data handling NaN regions."""
         X, Y, Z = super().get_interp_data(x, y, z)
-        
+
         distance = self.config.get('remove_nan_points_within_distance')
         shade_nan_points = self.config.get('shade_nan_points', False)
         if distance or shade_nan_points:
@@ -236,16 +236,16 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             self.nan_shapes[domain] = nan_shapes
         else:
             nan_shapes = None
-            
+
         if distance and nan_shapes:
             Z = self._remove_points_near_shapes(X, Y, Z, nan_shapes, distance)
-               
+
         return X, Y, Z
-       
+
     def select_colorbar_target(self, handles: Dict[str, Any]) -> Optional[Any]:
         """Select target for colorbar from available handles."""
         return handles.get('pcm')
-   
+
     def _get_contour_styles(
         self,
         domain: Optional[str],
@@ -271,17 +271,17 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         """Create custom legend handles for contours."""
         if not level_specs:
             return
-            
+
         handles = {}
         contour_styles = self._get_contour_styles(domain, 'contour')
         contourf_styles = self._get_contour_styles(domain, 'contourf')
-        
+
         def get_style(style_dict: Dict[str, Any], key: str, idx: int) -> Any:
             value = style_dict.get(key)
             if isinstance(value, (list, tuple, np.ndarray)):
                 return value[idx] if len(value) > idx else value[0]
             return value
-   
+
         for i, (key, spec) in enumerate(level_specs.items()):
             hatch = get_style(contourf_styles, 'hatches', i)
             kwargs = {'hatch': hatch} if hatch else {}
@@ -309,7 +309,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             else:
                 continue
             handles[key] = handle
-            
+
         self.update_legend_handles(handles, domain=domain)
 
     def draw_bestfit(
@@ -325,15 +325,15 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         styles = mp.concat((self.styles.get('bestfit'), styles), copy=True)
         styles.setdefault('color', self.get_target_color('bestfit', domain))
         bestfit_x, bestfit_y, bestfit_z = self.get_bestfit(x, y, z)
-        
+
         bestfit_label_fmt = self.get_target_label('bestfit', domain)
         if bestfit_label_fmt:
             bestfit_label = bestfit_label_fmt.format(x=bestfit_x, y=bestfit_y)
             styles['label'] = remove_neg_zero(bestfit_label)
-            
+
         handle, = ax.plot(bestfit_x, bestfit_y, **styles)
         self.update_legend_handles({'bestfit': handle}, domain=domain)
-    
+
     def draw_nan_shapes(
         self,
         ax: Axes,
@@ -344,11 +344,11 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         """Draw shapes around NaN regions."""
         if not shapes:
             return
-            
+
         styles = mp.concat((self.styles.get('polygon'), styles), copy=True)
         self.get_target_label('nan_shape', target)
         styles['label'] = label
-            
+
         handle = None
         for shape in shapes:
             x, y = shape.exterior.coords.xy
@@ -357,10 +357,10 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             ax.add_patch(polygon)
             if handle is None:
                 handle = polygon
-                
+
         if handle is not None:
             self.update_legend_handles({'nan_shape': handle}, domain=domain)
-    
+
     def draw_single_data(
         self,
         ax: Axes,
@@ -396,12 +396,12 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             styles=styles,
             domain=domain
         )
-    
+
         self.create_custom_handles(level_specs=level_specs, domain=domain)
-    
+
         if draw_bestfit:
             self.draw_bestfit(ax, x, y, z, styles=styles.get('bestfit'), domain=domain)
-    
+
         if self.config['shade_nan_points']:
             self.draw_nan_shapes(
                 ax,
@@ -409,7 +409,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
                 styles=styles.get('polygon'),
                 domain=domain
             )
-            
+
     def draw(
         self,
         xattrib: str,
@@ -443,7 +443,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
     ) -> Axes:
         """
         Draw 2D likelihood plot.
-       
+
         Parameters
         ----------
         xattrib : str
@@ -492,12 +492,12 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             Sigma levels to show
         confidence_levels : Optional[Tuple[float, ...]], default None
             Confidence levels to show
-            
+
         Returns
         -------
         matplotlib.axes.Axes
             The plotted axes
-       
+
         Raises
         ------
         RuntimeError
@@ -507,26 +507,26 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         """
         self.reset_metadata()
         ax = self.draw_frame(logx=logx, logy=logy)
-            
+
         targets = self.resolve_targets(targets)
         if not targets:
             raise RuntimeError('No targets to draw')
-            
+
         colorbar_targets = colorbar_targets or list(targets)
-        
+
         if zmax is not None:
             if norm is not None:
                 raise ValueError('Cannot specify both zmax and norm')
             norm = Normalize(vmin=0, vmax=zmax)
-            
+
         if norm is None:
             norm = self.get_global_norm(zattrib, targets)
-     
+
         level_specs = self.get_level_specs(
             sigma_levels=sigma_levels,
             confidence_levels=confidence_levels
         )
-        
+
         target_styles = self.resolve_target_styles(
             targets=targets,
             norm=norm,
@@ -539,9 +539,9 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             x = data[xattrib].values
             y = data[yattrib].values
             z = data[zattrib].values
-            
+
             target_draw_colorbar = draw_colorbar and target in colorbar_targets
-            
+
             self.draw_single_data(
                 ax, x, y, z,
                 zlabel=zlabel,
@@ -556,12 +556,12 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
                 level_specs=level_specs,
                 domain=target
             )
-       
+
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
         self.finalize()
-            
+
         if self.config['draw_legend']:
             self.draw_legend(ax, targets=legend_order)
-            
+
         return ax

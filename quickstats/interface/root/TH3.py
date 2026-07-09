@@ -10,7 +10,7 @@ class TH3(TObject):
     """
     Note: bin content are stored in row-major order with shape (nbins_z, nbins_y, nbins_x)
     """
-    
+
     def __init__(self, h:"ROOT.TH3", underflow_bin:bool=False, overflow_bin:bool=False):
         ROOT = cached_import("ROOT")
         dtype_map = {
@@ -22,11 +22,11 @@ class TH3(TObject):
         self.underflow_bin = underflow_bin
         self.overflow_bin  = overflow_bin
         self.init(h)
-        
+
     def get_fundamental_type(self):
         ROOT = cached_import("ROOT")
         return ROOT.TH3
-        
+
     def init(self, h):
         self.bin_content    = self.GetBinContentArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
         self.x_bin_center   = self.GetXBinCenterArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
@@ -38,7 +38,7 @@ class TH3(TObject):
         self.x_bin_low_edge = self.GetXBinLowEdgeArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
         self.y_bin_low_edge = self.GetYBinLowEdgeArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
         self.z_bin_low_edge = self.GetZBinLowEdgeArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
-        
+
     @staticmethod
     def GetBinContentArray(h, dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
         arr = h.GetArray()
@@ -57,25 +57,25 @@ class TH3(TObject):
         z_end = -1 if not overflow_bin else nbins_z
         np_arr = np_arr[z_start:z_end, y_start:y_end, x_start:x_end]
         return np_arr
-    
+
     @staticmethod
     def GetXLabelArray(h:"ROOT.TH3"):
         return np.array(h.GetXaxis().GetLabels(), dtype=str)
-    
+
     @staticmethod
     def GetYLabelArray(h:"ROOT.TH3"):
         return np.array(h.GetYaxis().GetLabels(), dtype=str)
-    
+
     @staticmethod
     def GetZLabelArray(h:"ROOT.TH3"):
         return np.array(h.GetYaxis().GetLabels(), dtype=str)
-    
+
     @staticmethod
     def GetAxisBinCenterArray(ax:"ROOT.TAxis", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
         ROOT = cached_import("ROOT")
         c_vector = ROOT.TAxisUtils.GetBinCenterArray[dtype](ax, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
-    
+
     @staticmethod
     def GetAxisBinWidthArray(ax:"ROOT.TAxis", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
         ROOT = cached_import("ROOT")
@@ -91,23 +91,23 @@ class TH3(TObject):
     @staticmethod
     def GetXBinCenterArray(h:"ROOT.TH3", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
         return TH3.GetAxisBinCenterArray(h.GetXaxis(), dtype, underflow_bin, overflow_bin)
-    
+
     @staticmethod
     def GetYBinCenterArray(h:"ROOT.TH3", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
         return TH3.GetAxisBinCenterArray(h.GetYaxis(), dtype, underflow_bin, overflow_bin)
-    
+
     @staticmethod
     def GetZBinCenterArray(h:"ROOT.TH3", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
         return TH3.GetAxisBinCenterArray(h.GetZaxis(), dtype, underflow_bin, overflow_bin)
-    
+
     @staticmethod
     def GetXBinWidthArray(h:"ROOT.TH3", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
         return TH3.GetAxisBinWidthArray(h.GetXaxis(), dtype, underflow_bin, overflow_bin)
-    
+
     @staticmethod
     def GetYBinWidthArray(h:"ROOT.TH3", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
         return TH3.GetAxisBinWidthArray(h.GetYaxis(), dtype, underflow_bin, overflow_bin)
-    
+
     @staticmethod
     def GetZBinWidthArray(h:"ROOT.TH3", dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
         return TH3.GetAxisBinWidthArray(h.GetZaxis(), dtype, underflow_bin, overflow_bin)
@@ -115,11 +115,11 @@ class TH3(TObject):
     @staticmethod
     def GetXBinLowEdgeArray(h:"ROOT.TH3", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
         return TH3.GetAxisBinLowEdgeArray(h.GetXaxis(), dtype, underflow_bin, overflow_bin)
-    
+
     @staticmethod
     def GetYBinLowEdgeArray(h:"ROOT.TH3", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
         return TH3.GetAxisBinLowEdgeArray(h.GetYaxis(), dtype, underflow_bin, overflow_bin)
-    
+
     @staticmethod
     def GetZBinLowEdgeArray(h:"ROOT.TH3", dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
         return TH3.GetAxisBinLowEdgeArray(h.GetZaxis(), dtype, underflow_bin, overflow_bin)

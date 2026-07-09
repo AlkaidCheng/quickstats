@@ -19,7 +19,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
 
     DOF: int = 1
     COLOR_CYCLE: str = "atlas_hdbs"
-    
+
     STYLES: Dict[str, Any] = {
         'plot': {
             'marker': 'none'
@@ -37,17 +37,17 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         'level_text': {
             'x': 0.98,
             'ha': 'right',
-            'color': 'gray'            
+            'color': 'gray'
         },
         'level_interval': {
             'loc': (0.2, 0.4),
             'main_text': '',
             'interval_text': r'{level_label}: {xlabel}$\in {intervals}$',
             'dy': 0.05,
-            'decimal_place': 2            
+            'decimal_place': 2
         }
     }
-    
+
     LABEL_MAP = {
         'confidence_level': '{level:.0%} CL',
         'sigma_level': r'{level:.0g} $\sigma$',
@@ -58,7 +58,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
             'confidence_level': '{level_str}_CL',
             'sigma_level': '{level_str}_sigma',
         }
-    }    
+    }
 
     def __init__(
         self,
@@ -90,7 +90,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         """Find the best fit point (minimum of likelihood)."""
         bestfit_idx = np.argmin(y)
         return x[bestfit_idx], y[bestfit_idx]
-        
+
     def get_intervals(self, x:np.ndarray, y:np.ndarray,
                       level_specs: Optional[List[Dict[str, Any]]] = None):
         if not level_specs:
@@ -98,7 +98,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         intervals = {}
         for key, spec in level_specs.items():
             intervals[key] = get_intervals(x, y, spec['chi2'])
-        return intervals        
+        return intervals
 
     def draw_level_lines(
         self,
@@ -111,17 +111,17 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
 
         line_styles = mp.concat((self.styles['line'], self.styles['level_line']), copy=True)
         text_styles = mp.concat((self.styles['text'], self.styles['level_text']), copy=True)
-        
+
         x_pos = text_styles.get('x', 0.98)
         text_styles.setdefault('va', 'bottom' if (0 < x_pos < 1) else 'center')
         transform = create_transform(transform_x="axis", transform_y="data")
-        
+
         for spec in level_specs.values():
             ax.hlines(spec['chi2'], xmin=0, xmax=1, zorder=0,
                      transform=transform, **line_styles)
             ax.text(y=spec['chi2'], s=spec['label'],
                    transform=transform, **text_styles)
-    
+
     def draw_level_intervals(
         self,
         ax: Any,
@@ -134,12 +134,12 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         """Draw confidence/sigma interval annotations."""
         if not level_specs:
             return
-            
+
         self.intervals = self.get_intervals(x, y, level_specs)
         # do not draw when no intervals available
         if all(not len(intervals) for intervals in self.intervals.values()):
             return
-            
+
         styles = self.styles['level_interval']
         if domain is not None:
             domain_styles = self.styles_map.get(domain, {}).get('level_interval')
@@ -147,19 +147,19 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
 
         ax.annotate(styles['main_text'], styles['loc'],
                    xycoords='axes fraction', **self.styles['annotate'])
-        
+
         for i, (key, spec) in enumerate(level_specs.items()):
             intervals = self.intervals.get(key)
             if not len(intervals):
                 continue
-                
+
             interval_str = self._format_intervals(intervals, styles['decimal_place'])
             text = styles['interval_text'].format(
                 level_label=spec['label'],
                 xlabel=xlabel,
                 intervals=interval_str
             )
-            
+
             y_pos = styles['loc'][1] - (i + 1) * styles['dy']
             ax.annotate(text, (styles['loc'][0], y_pos),
                        xycoords='axes fraction', **self.styles['annotate'])
@@ -176,7 +176,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         yattrib: str = 'qmu',
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = r"$-2\Delta ln(L)$",
-        title: Optional[str] = None,            
+        title: Optional[str] = None,
         targets: Optional[List[str]] = None,
         ymin: float = 0,
         ymax: float = 7,
@@ -199,7 +199,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         xlabel, ylabel : Optional[str]
             Axis labels
         title : Optional[str], default None
-            Title            
+            Title
         targets : Optional[List[str]]
             Targets to plot
         ymin, ymax : float
@@ -215,7 +215,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         confidence_levels : Optional[Tuple[float, ...]]
             Confidence levels to indicate
         """
-        
+
         targets = self.resolve_targets(targets)
         ax = super().draw(
             xattrib=xattrib,
@@ -230,7 +230,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         )
 
         level_specs = self.get_level_specs(sigma_levels, confidence_levels)
-        
+
         if draw_level_lines:
             self.draw_level_lines(ax, level_specs)
 

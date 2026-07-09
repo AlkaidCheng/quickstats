@@ -27,7 +27,7 @@ class TestRecursiveUpdate(unittest.TestCase):
         """Test basic dictionary update."""
         update_dict = {'a': 10, 'x': 20}
         result = recursive_update(self.base_dict.copy(), update_dict)
-        
+
         self.assertEqual(result['a'], 10)
         self.assertEqual(result['x'], 20)
         self.assertEqual(result['b']['c'], 2)
@@ -41,7 +41,7 @@ class TestRecursiveUpdate(unittest.TestCase):
             }
         }
         result = recursive_update(self.base_dict.copy(), update_dict)
-        
+
         self.assertEqual(result['b']['c'], 20)
         self.assertEqual(result['b']['d']['e'], 3)
         self.assertEqual(result['b']['d']['f'], 30)
@@ -50,14 +50,14 @@ class TestRecursiveUpdate(unittest.TestCase):
         """Test update with empty dictionary."""
         original = self.base_dict.copy()
         result = recursive_update(original, {})
-        
+
         self.assertEqual(result, original)
 
     def test_none_values(self):
         """Test handling of None values."""
         update_dict = {'a': None, 'b': {'c': None}}
         result = recursive_update(self.base_dict.copy(), update_dict)
-        
+
         self.assertIsNone(result['a'])
         self.assertIsNone(result['b']['c'])
 
@@ -65,7 +65,7 @@ class TestRecursiveUpdate(unittest.TestCase):
         """Test creating new nested structures."""
         update_dict = {'new': {'nested': {'value': 42}}}
         result = recursive_update(self.base_dict.copy(), update_dict)
-        
+
         self.assertEqual(result['new']['nested']['value'], 42)
 
 class TestConcatenate(unittest.TestCase):
@@ -78,7 +78,7 @@ class TestConcatenate(unittest.TestCase):
     def test_basic_concatenation(self):
         """Test basic dictionary concatenation."""
         result = concatenate([self.dict1, self.dict2])
-        
+
         self.assertEqual(result['a'], 1)
         self.assertEqual(result['b']['c'], 2)
         self.assertEqual(result['b']['d'], 3)
@@ -99,7 +99,7 @@ class TestConcatenate(unittest.TestCase):
     def test_none_handling(self):
         """Test handling of None values in input sequence."""
         result = concatenate([self.dict1, None, self.dict2])
-        
+
         self.assertEqual(result['a'], 1)
         self.assertEqual(result['e'], 4)
 
@@ -117,7 +117,7 @@ class TestNestedDict(unittest.TestCase):
     def test_merge(self):
         """Test merge method."""
         self.nested.merge({'b': {'e': 4}, 'f': 5})
-        
+
         self.assertEqual(self.nested['b']['c'], 2)
         self.assertEqual(self.nested['b']['e'], 4)
         self.assertEqual(self.nested['f'], 5)
@@ -126,13 +126,13 @@ class TestNestedDict(unittest.TestCase):
         """Test merge with None."""
         original = deepcopy(self.nested)
         self.nested.merge(None)
-        
+
         self.assertEqual(self.nested, original)
 
     def test_and_operator(self):
         """Test & operator."""
         result = self.nested & {'b': {'e': 4}}
-        
+
         self.assertEqual(result['b']['c'], 2)
         self.assertEqual(result['b']['e'], 4)
         self.assertIsInstance(result, NestedDict)
@@ -140,14 +140,14 @@ class TestNestedDict(unittest.TestCase):
     def test_iand_operator(self):
         """Test &= operator."""
         self.nested &= {'b': {'e': 4}}
-        
+
         self.assertEqual(self.nested['b']['c'], 2)
         self.assertEqual(self.nested['b']['e'], 4)
 
     def test_ror_operator(self):
         """Test reverse or operator."""
         result = {'b': {'e': 4}} | self.nested
-        
+
         self.assertEqual(result['b']['c'], 2)
         self.assertEqual(result['b']['e'], 4)
         self.assertIsInstance(result, NestedDict)
@@ -172,13 +172,13 @@ class TestMergeClassAttr(unittest.TestCase):
     def setUp(self):
         class Base:
             data = {'a': 1}
-            
+
         class Child(Base):
             data = {'b': 2}
-            
+
         class GrandChild(Child):
             data = {'c': 3}
-            
+
         self.Base = Base
         self.Child = Child
         self.GrandChild = GrandChild
@@ -186,14 +186,14 @@ class TestMergeClassAttr(unittest.TestCase):
     def test_basic_merge(self):
         """Test basic attribute merging."""
         result = merge_classattr(self.Child, 'data')
-        
+
         self.assertEqual(result['a'], 1)
         self.assertEqual(result['b'], 2)
 
     def test_multi_level_merge(self):
         """Test multi-level inheritance merging."""
         result = merge_classattr(self.GrandChild, 'data')
-        
+
         self.assertEqual(result['a'], 1)
         self.assertEqual(result['b'], 2)
         self.assertEqual(result['c'], 3)
@@ -202,14 +202,14 @@ class TestMergeClassAttr(unittest.TestCase):
         """Test copy parameter behavior."""
         result = merge_classattr(self.Child, 'data', copy=True)
         self.Base.data['a'] = 100
-        
+
         self.assertEqual(result['a'], 1)  # Should not be affected
 
     def test_missing_attribute(self):
         """Test handling of missing attributes."""
         class Empty:
             pass
-            
+
         result = merge_classattr(Empty, 'data')
         self.assertEqual(result, {})
 
@@ -217,9 +217,9 @@ class TestMergeClassAttr(unittest.TestCase):
         """Test custom parser function."""
         def parser(data: Dict[str, Any]) -> Dict[str, Any]:
             return {k.upper(): v * 2 for k, v in data.items()}
-            
+
         result = merge_classattr(self.Child, 'data', parse=parser)
-        
+
         self.assertEqual(result['A'], 2)
         self.assertEqual(result['B'], 4)
 

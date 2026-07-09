@@ -9,13 +9,13 @@ from quickstats.interface.cppyy import is_null_ptr
 from .RooArgSet import RooArgSet
 
 class ObjectType(GeneralEnum):
-    
+
     PDF = (0, "pdf", "pdf")
     OBS = (1, "observables", "observable")
     POIS = (2, "parameters of interest", "parameter of interest")
     NUIS = (3, "nuisance parameters", "nuisane parameter")
     GLOBS = (4, "global observables", "global observable")
-    
+
     def __new__(cls, value:int, plural_str:str, singular_str:str):
         obj = object.__new__(cls)
         obj._value_ = value
@@ -24,7 +24,7 @@ class ObjectType(GeneralEnum):
         return obj
 
 class ModelConfig(AbstractObject):
-    
+
     @semistaticmethod
     def sanity_check(self, mc:"ROOT.RooStats.ModelConfig"):
         pass_check = True
@@ -83,8 +83,7 @@ class ModelConfig(AbstractObject):
         pass_check &= check_objects(mc.GetGlobalObservables(), ObjectType.GLOBS,
                                     require_nonempty=False, require_class="RooRealVar",
                                     require_dependence=pdf)
-       
+
         # check factorize pdf (needed?)
-        
+
         return pass_check
-    

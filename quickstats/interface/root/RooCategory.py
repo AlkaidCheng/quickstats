@@ -6,10 +6,10 @@ import numpy as np
 from quickstats import semistaticmethod, cached_import
 
 class RooCategory:
-    
+
     def __init__(self, category:"ROOT.RooCategory"):
         self.parse(category)
-        
+
     def parse(self, category:"ROOT.RooCategory"):
         if isinstance(category, RooCategory):
             self.__dict__ = copy.deepcopy(category.__dict__)

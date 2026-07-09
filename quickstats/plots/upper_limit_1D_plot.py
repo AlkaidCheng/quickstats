@@ -80,7 +80,7 @@ class UpperLimit1DPlot(AbstractPlot):
             'text': {
                 'fontsize': 22,
                 'verticalalignment': 'center',
-                'horizontalalignment': 'center'                
+                'horizontalalignment': 'center'
             }
         }
     }
@@ -130,14 +130,14 @@ class UpperLimit1DPlot(AbstractPlot):
         config: Optional[Dict[str, Any]] = None,
         styles_map: Optional[Dict[str, Dict[str, Any]]] = None,
         analysis_label_options: Optional[Union[Dict, str]] = None
-    ):       
+    ):
         self.df = df
         self.column_map = mp.concat((self.COLUMN_MAP, column_map), copy=True)
         self._reference_limit_artists = []
         super().__init__(
             color_map=color_map,
             label_map=label_map,
-            styles=styles,   
+            styles=styles,
             config=config,
             styles_map=styles_map,
             analysis_label_options=analysis_label_options
@@ -198,7 +198,7 @@ class UpperLimit1DPlot(AbstractPlot):
             if artist.yerrlo is not None:
                 artist.yerrlo = [0., 0.]
             if artist.yerrhi is not None:
-                artist.yerrhi = [n_targets, n_targets]            
+                artist.yerrhi = [n_targets, n_targets]
 
     def resolve_targets(
         self,
@@ -312,7 +312,7 @@ class UpperLimit1DPlot(AbstractPlot):
                 color=self.color_map.get('artist.hline'),
                 **self.styles['hline']
             )
-        
+
         self.update_legend_handles(handles)
 
         self._update_reference_limit_data(n_targets)
@@ -324,7 +324,7 @@ class UpperLimit1DPlot(AbstractPlot):
             yticks=np.arange(n_targets) + 0.5,
             yticklabels=[self.label_map.get(target, target) for target in targets]
         )
-        
+
         self.set_axis_range(ax, xpad=xpad, ypad=ypad)
 
         if legend_order is None:
@@ -336,7 +336,7 @@ class UpperLimit1DPlot(AbstractPlot):
         if self.config['box_legend_border']:
             handles = remake_handles(handles, polygon_to_line=False, fill_border=True,
                                      border_styles=self.styles['legend_border'])
-            
+
         self.draw_legend(ax, handles, labels)
-        
+
         return ax

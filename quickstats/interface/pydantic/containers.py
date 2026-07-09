@@ -76,7 +76,7 @@ class PydanticManagedList(ManagedList[T_Item, T_Owner]):
                 info_arg=False,
                 return_schema=core_schema.list_schema(items_schema=item_schema)
             ),
-        )        
+        )
 
 
 class PydanticManagedDict(ManagedDict[K, T_Item, T_Owner]):
@@ -145,7 +145,7 @@ class PydanticManagedDict(ManagedDict[K, T_Item, T_Owner]):
                 function=lambda x: dict(x),
                 info_arg=False,
                 return_schema=core_schema.dict_schema(
-                    keys_schema=key_schema, 
+                    keys_schema=key_schema,
                     values_schema=val_schema
                 )
             ),

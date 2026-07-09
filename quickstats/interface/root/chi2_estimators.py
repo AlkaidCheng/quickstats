@@ -11,26 +11,26 @@ from .RooAbsPdf import ExtendedMode, RooAbsPdf
 
 
 def compute_RooAbsReal_chi2(
-    pdf: "ROOT.RooAbsPdf", 
-    data: "ROOT.RooDataHist", 
+    pdf: "ROOT.RooAbsPdf",
+    data: "ROOT.RooDataHist",
     error_type: Union[DataErrorType, str, int] = DataErrorType.AUTO,
     extended: Union[ExtendedMode, str, int] = ExtendedMode.AUTO
 ) -> float:
     """
     Computes the chi-squared value directly using RooAbsReal::createChi2.
-    
+
     This function calculates a Neyman-style estimator: sum((nPdf - nData)^2 / error^2).
     The predicted counts (nPdf) are derived from the PDF value at the bin center.
 
     Calculation of nPdf:
     nPdf = [PDF value at bin center] * [Norm Factor] * [Bin Width]
-    
+
     The Norm Factor depends on the extended option:
-    - If extended=True: Norm Factor = pdf.expectedEvents(obs), which is the total 
+    - If extended=True: Norm Factor = pdf.expectedEvents(obs), which is the total
       number of events predicted by the model.
-    - If extended=False: Norm Factor = data.sumEntries(), which forces the 
-      model to be normalized to the actual observed data count.    
-    
+    - If extended=False: Norm Factor = data.sumEntries(), which forces the
+      model to be normalized to the actual observed data count.
+
     The error_type determines the variance (denominator) used:
     - Poisson: Uses Garwood Poisson intervals based on nData.
     - SumW2: Uses the square root of the sum of weights squared (sqrt(V)).
@@ -45,7 +45,7 @@ def compute_RooAbsReal_chi2(
     error_type : Union[DataErrorType, str, int], optional
         Determines the variance (denominator) used in the chi-squared sum.
         Supported modes:
-    
+
         * ``AUTO``: Uses ``SUMW2`` if the dataset is non-Poisson weighted
           (i.e. ``data.isNonPoissonWeighted()``), otherwise ``EXPECTED``.
         * ``POISSON``: Garwood confidence intervals based on the observed
@@ -53,11 +53,11 @@ def compute_RooAbsReal_chi2(
         * ``SUMW2``: Square root of the sum of weights squared,
           ``sqrt(sum(w_i^2))``.
         * ``EXPECTED``: Square root of the model prediction, ``sqrt(nPdf)``.
-    
+
         Default is ``AUTO``.
     extended : Union[ExtendedMode, str, int], optional
         Controls how the predicted bin count ``nPdf`` is normalised:
-    
+
         * ``AUTO``: Uses extended mode if the PDF declares itself as
           extendable or required-extended (``CanBeExtended`` or
           ``MustBeExtended``), otherwise shape-only.
@@ -65,7 +65,7 @@ def compute_RooAbsReal_chi2(
           The model sets the overall normalisation via its yield parameter.
         * ``FALSE``: ``nPdf = pdf(x_centre) * data.sumEntries() * bin_width``.
           The model is forced to integrate to the observed event count.
-    
+
         Default is ``AUTO``.
 
     Returns
@@ -94,19 +94,19 @@ def compute_RooAbsReal_chi2_impl(
 ) -> float:
     """
     Explicit implementation of a Neyman-style binned chi-square.
-    
+
     This function calculates a Neyman-style estimator: sum((nPdf - nData)^2 / error^2).
     The predicted counts (nPdf) are derived from the PDF value at the bin center.
 
     Calculation of nPdf:
     nPdf = [PDF value at bin center] * [Norm Factor] * [Bin Width]
-    
+
     The Norm Factor depends on the extended option:
-    - If extended=True: Norm Factor = pdf.expectedEvents(obs), which is the total 
+    - If extended=True: Norm Factor = pdf.expectedEvents(obs), which is the total
       number of events predicted by the model.
-    - If extended=False: Norm Factor = data.sumEntries(), which forces the 
-      model to be normalized to the actual observed data count.    
-    
+    - If extended=False: Norm Factor = data.sumEntries(), which forces the
+      model to be normalized to the actual observed data count.
+
     The error_type determines the variance (denominator) used:
     - Poisson: Uses Garwood Poisson intervals based on nData.
     - SumW2: Uses the square root of the sum of weights squared (sqrt(V)).
@@ -121,7 +121,7 @@ def compute_RooAbsReal_chi2_impl(
     error_type : Union[DataErrorType, str, int], optional
         Determines the variance (denominator) used in the chi-squared sum.
         Supported modes:
-    
+
         * ``AUTO``: Uses ``SUMW2`` if the dataset is non-Poisson weighted
           (i.e. ``data.isNonPoissonWeighted()``), otherwise ``EXPECTED``.
         * ``POISSON``: Garwood confidence intervals based on the observed
@@ -129,11 +129,11 @@ def compute_RooAbsReal_chi2_impl(
         * ``SUMW2``: Square root of the sum of weights squared,
           ``sqrt(sum(w_i^2))``.
         * ``EXPECTED``: Square root of the model prediction, ``sqrt(nPdf)``.
-    
+
         Default is ``AUTO``.
     extended : Union[ExtendedMode, str, int], optional
         Controls how the predicted bin count ``nPdf`` is normalised:
-    
+
         * ``AUTO``: Uses extended mode if the PDF declares itself as
           extendable or required-extended (``CanBeExtended`` or
           ``MustBeExtended``), otherwise shape-only.
@@ -141,7 +141,7 @@ def compute_RooAbsReal_chi2_impl(
           The model sets the overall normalisation via its yield parameter.
         * ``FALSE``: ``nPdf = pdf(x_centre) * data.sumEntries() * bin_width``.
           The model is forced to integrate to the observed event count.
-    
+
         Default is ``AUTO``.
 
     Returns
@@ -152,21 +152,21 @@ def compute_RooAbsReal_chi2_impl(
     ROOT = cached_import("ROOT")
 
     resolved_error_type = RooAbsData.resolve_data_error_type(data, error_type)
-    resolved_extended_mode = RooAbsPdf.resolve_extended_mode(pdf, extended)    
-    
+    resolved_extended_mode = RooAbsPdf.resolve_extended_mode(pdf, extended)
+
     data_obs = data.get()
     pdf_obs = pdf.getObservables(data_obs)
-    
+
     x_data = data_obs.first()
     x_pdf = pdf_obs.first()
-    
+
     n_bins = x_data.getBins()
-    
+
     if resolved_extended_mode:
         norm_factor = pdf.expectedEvents(data_obs)
     else:
         norm_factor = data.sumEntries()
-    
+
     total_chi2 = 0.0
     e_int_lo = ctypes.c_double(0)
     e_int_hi = ctypes.c_double(0)
@@ -175,24 +175,24 @@ def compute_RooAbsReal_chi2_impl(
         x_data.setBin(i)
         data.get(i)
         x_pdf.setVal(x_data.getVal())
-        
+
         n_data = data.weight(data_obs)
-        
+
         pdf_val = pdf.getVal(data_obs)
         bin_vol = x_data.getBinWidth(i)
         n_pdf = pdf_val * norm_factor * bin_vol
-        
+
         residual = n_pdf - n_data
-        
+
         if resolved_error_type == ROOT.RooAbsData.Expected:
             e_int = float(np.sqrt(n_pdf))
         else:
             data.weightError(e_int_lo, e_int_hi, resolved_error_type)
             e_int = float(e_int_hi.value) if residual > 0 else float(e_int_lo.value)
-            
+
         if e_int > 0:
             total_chi2 += (residual**2) / (e_int**2)
-            
+
     return total_chi2
 
 def compute_RooCurve_chi2(
@@ -231,7 +231,7 @@ def compute_RooCurve_chi2(
     # RooCurve::chiSquare skips bins where the data count is zero; count them
     # here to recover the un-normalized chi-squared from the reduced value.
     n_nonzero_bins = sum(1 for i in range(hist.GetN()) if y_vals[i] != 0)
-    
+
     return frame.chiSquare("p_curve", "h_data", 0) * n_nonzero_bins
 
 

@@ -29,7 +29,7 @@ def thread_safe(func):
 
 class ServiceXConfig:
     """Manage configuration patches and settings for ServiceX."""
-    
+
     def __init__(self):
         self.cache_path = None
         self.timeout = None
@@ -43,31 +43,31 @@ class ServiceXConfig:
         # backup original definition
         if not hasattr(Configuration, "_original_add_from_path"):
             Configuration._original_add_from_path = Configuration._add_from_path
-        
+
         def wrapper(cls, *args, **kwargs):
             yaml_config = cls._original_add_from_path(*args, **kwargs)
             if self.cache_path is not None:
                 yaml_config['cache_path'] = self.cache_path
             return yaml_config
-    
+
         Configuration._add_from_path = classmethod(wrapper)
 
     @lru_cache(maxsize=1)
     def patch_async_client_timeout(self, undo:bool=False):
-    
+
         if undo and hasattr(httpx, "_AsyncClient"):
             httpx.AsyncClient = httpx._AsyncClient
             return None
         # backup original definition
         if not hasattr(httpx, '_AsyncClient'):
             httpx._AsyncClient = httpx.AsyncClient
-    
+
         def wrapper(*args, **kwargs):
             if self.timeout is not None:
                 return httpx._AsyncClient(*args, **kwargs,
                                           timeout=self.timeout)
             return httpx._AsyncClient(*args, **kwargs)
-    
+
         # Patch with modified timeout settings
         httpx.AsyncClient = wrapper
 
@@ -78,7 +78,7 @@ class ServiceXConfig:
         query_cache_attributes = ['cache_transform', 'update_record',
                                   'get_transform_by_hash', 'cached_queries',
                                   'get_transform_by_request_id']
-    
+
         if undo:
             if ServiceXClient is not None:
                 for attr in servicex_attributes:
@@ -90,21 +90,21 @@ class ServiceXConfig:
             if hasattr(Table, "_original_get_next_id"):
                 Table._get_next_id = Table._original_get_next_id
                 return None
-                
+
         if ServiceXClient is not None:
             for attr in servicex_attributes:
                 if not hasattr(ServiceXClient, f'_{attr}'):
                     setattr(ServiceXClient, f'_{attr}', getattr(ServiceXClient, attr))
                 setattr(ServiceXClient, attr, thread_safe(getattr(ServiceXClient, f'_{attr}')))
-    
+
         for attr in query_cache_attributes:
             if not hasattr(QueryCache, f'_{attr}'):
                 setattr(QueryCache, f'_{attr}', getattr(QueryCache, attr))
             setattr(QueryCache, attr, thread_safe(getattr(QueryCache, f'_{attr}')))
-    
+
         if not hasattr(Table, '_original_get_next_id'):
             Table._original_get_next_id = Table._get_next_id
-            
+
         def get_next_id_wrapper(self_, *args, **kwargs):
             self_._next_id = None
             return self_._original_get_next_id(*args, **kwargs)
@@ -130,7 +130,7 @@ class ServiceXConfig:
                     write: Optional[float]=None,
                     pool: Optional[float]=None):
         self.patch_async_client_timeout()
-        timeout_spec = {k: v for k, v in [('connect', connect), 
+        timeout_spec = {k: v for k, v in [('connect', connect),
                                           ('read', read),
                                           ('write', write),
                                           ('pool', pool)] if v is not None}

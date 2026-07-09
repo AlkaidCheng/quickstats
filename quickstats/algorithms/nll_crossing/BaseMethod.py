@@ -13,7 +13,7 @@ class RootFindingAlgorithm(AbstractObject):
     @property
     def poi(self):
         return self.minimizer.poi
-        
+
     def __init__(self, name:str,
                  minimizer:"ExtendedMinimizer",
                  expansion_rate:float=0.1,

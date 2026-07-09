@@ -19,10 +19,10 @@ class FitMode(DescriptiveEnum):
     NOFIT   = (4, "Do not perform any fit")
 
 class Likelihood(AnalysisObject):
-    
+
     def __init__(self, filename:str,
                  poi_name:Optional[Union[str, List[str]]]=None,
-                 data_name:str='combData', 
+                 data_name:str='combData',
                  config:Optional[Dict]=None,
                  verbosity:Optional[Union[int, str]]="INFO",
                  **kwargs):
@@ -36,7 +36,7 @@ class Likelihood(AnalysisObject):
             config['preset_param'] = True
         self._inherit_init(super().__init__, **config)
         self.roofit_result = None
-    
+
     @staticmethod
     def get_combined_fit_result(uncond_fit_result:Dict, cond_fit_result:Dict):
         ROOT = cached_import("ROOT")
@@ -73,7 +73,7 @@ class Likelihood(AnalysisObject):
         else:
             combined_fit_result['status'] = 0
         return combined_fit_result
-        
+
     def nll_fit(
         self,
         poi_val:Optional[Union[Dict[str, float], float]]=None,
@@ -84,7 +84,7 @@ class Likelihood(AnalysisObject):
         """
         Perform a fit based on the Maximum Likelihood Estimate (MLE). In particular,
         the negative log-likelihood (NLL) is minimized.
-        
+
         Parameters
         ----------------------------------------------------------------------------
         poi_val: (optional) float or dictionary of float
@@ -112,7 +112,7 @@ class Likelihood(AnalysisObject):
             pois = ROOT.RooArgSet(self.poi)
         else:
             pois = self.poi
-            
+
         if snapshot_name is None:
             self.save_snapshot(self.kTempSnapshotName, WSArgument.MUTABLE)
             snapshot_name = self.kTempSnapshotName
@@ -138,19 +138,19 @@ class Likelihood(AnalysisObject):
         nll_uncond = None
         nll_cond   = None
         muhat      = None
-        
+
         tmp_do_minos = self.minimizer.config.minos
-        
+
         self.minimizer.config.minos = do_minos
         if do_minos:
             self.minimizer.minos_set = pois
-        
+
         start_time = time.time()
         roofit_result = {}
         muhat = {}
         muhat_errlo = {}
         muhat_errhi = {}
-        
+
         # no poi fit
         if mode == FitMode.NOMINAL:
             # restore initial parameter values after each fit
@@ -162,7 +162,7 @@ class Likelihood(AnalysisObject):
             self.save_snapshot("nllFit", WSArgument.MUTABLE)
             postfit_nll = self.minimizer.nll.getVal()
             fit_time = time.time() - start_time
-            
+
         # unconditional nll
         if mode in [FitMode.HYBRID, FitMode.UNCOND, FitMode.NOFIT]:
             # restore initial parameter values after each fit
@@ -208,7 +208,7 @@ class Likelihood(AnalysisObject):
             self.save_snapshot("condFit", WSArgument.MUTABLE)
             nll_cond = self.minimizer.nll.getVal()
         fit_time_cond = time.time() - fit_time_uncond - start_time
-        
+
         fit_result = {}
         self.stdout.info("NLL evaluation completed with")
         if mode in [FitMode.HYBRID, FitMode.UNCOND, FitMode.NOFIT]:
@@ -239,11 +239,11 @@ class Likelihood(AnalysisObject):
                 'status': fit_status_cond,
                 'time': fit_time_cond
             }
-            
+
         if mode == FitMode.HYBRID:
             hybrid_result = self.get_combined_fit_result(fit_result['uncond_fit'], fit_result['cond_fit'])
             fit_result.update(hybrid_result)
-                
+
         if mode != FitMode.NOMINAL:
             self.stdout.info("time = ".rjust(15) + \
                              "(uncond_fit) {:.3f}, (cond_fit) {:.3f}".format(fit_time_uncond, fit_time_cond), bare=True)
@@ -256,21 +256,21 @@ class Likelihood(AnalysisObject):
             fit_result['postfit_nll'] = postfit_nll
             fit_result['status'] =  fit_status
             fit_result['total_time'] = fit_time
-        
+
         self.roofit_result = roofit_result
-        
+
         # finallizing
         self.minimizer.config.minos = tmp_do_minos
         self.minimizer.minos_set = ROOT.RooArgSet()
-        
+
         return fit_result
-        
+
     def evaluate_nll(self, poi_val:Optional[Union[Dict[str, float], float]]=None,
                      mode:Union[int, str, FitMode]="uncond",
                      snapshot_name:Optional[str]=AnalysisObject.kCurrentSnapshotName):
         """
         Evalute post-fit NLL value
-        
+
         Parameters
         ------------------------------------------------------------------------------
         poi_val: (optional) float or dictionary of float

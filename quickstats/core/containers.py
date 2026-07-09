@@ -80,7 +80,7 @@ class ManagedCollection(Generic[T_Item, T_Owner], metaclass=abc.ABCMeta):
 
     def _validate(self, item: Any) -> None:
         self._type_checker(item)
-        
+
         my_owner = self._owner
         if my_owner is not None:
             current_owner = item.owner
@@ -106,7 +106,7 @@ class ManagedCollection(Generic[T_Item, T_Owner], metaclass=abc.ABCMeta):
     def set_owner(self, owner: Optional[T_Owner] = None) -> None:
         """
         Set or clear the container owner.
-        
+
         If owner is provided, links all items to it.
         If owner is None, unlinks all items from the previous owner.
         """
@@ -142,7 +142,7 @@ class ManagedList(ManagedCollection[T_Item, T_Owner], MutableSequence[T_Item]):
     Parameters
     ----------
     iterable : Iterable[T_Item], optional
-        Initial items to populate the list.    
+        Initial items to populate the list.
     owner : T_Owner, optional
         The owner of this list.
     item_type : type, optional
@@ -172,13 +172,13 @@ class ManagedList(ManagedCollection[T_Item, T_Owner], MutableSequence[T_Item]):
 
     >>> g = Graph()
     >>> n1 = Node("A")
-    >>> 
+    >>>
     >>> # Adding triggers callbacks and sets owner
     >>> g.nodes.append(n1)
     Linked A
     >>> n1.owner is g
     True
-    >>> 
+    >>>
     >>> # Removing clears owner
     >>> g.nodes.remove(n1)
     Unlinked A
@@ -213,14 +213,14 @@ class ManagedList(ManagedCollection[T_Item, T_Owner], MutableSequence[T_Item]):
         return self._items[index]
 
     def _attempt_add(
-        self, 
-        item: T_Item, 
-        action: Callable[[], None], 
+        self,
+        item: T_Item,
+        action: Callable[[], None],
         rollback: Callable[[], None]
     ) -> None:
         """
         Execute an add operation with automatic rollback on callback failure.
-        
+
         Parameters
         ----------
         item : T_Item
@@ -231,11 +231,11 @@ class ManagedList(ManagedCollection[T_Item, T_Owner], MutableSequence[T_Item]):
             The lambda function to reverse the mutation if the callback fails.
         """
         self._validate(item)
-        
+
         action()
-        
+
         self._link(item)
-        
+
         if self._on_add:
             try:
                 self._on_add(item)
@@ -243,7 +243,7 @@ class ManagedList(ManagedCollection[T_Item, T_Owner], MutableSequence[T_Item]):
                 rollback()
                 self._unlink(item)
                 raise
-        
+
         self._trigger_change()
 
     def __setitem__(self, index: int, item: T_Item) -> None:
@@ -353,12 +353,12 @@ class ManagedDict(ManagedCollection[T_Item, T_Owner], MutableMapping[K, T_Item])
 
     >>> win = Window()
     >>> btn = Button()
-    >>> 
+    >>>
     >>> # Setting item links owner
     >>> win.widgets['ok_btn'] = btn
     >>> btn.owner is win
     True
-    >>> 
+    >>>
     >>> # Popping unlinks owner
     >>> popped_btn = win.widgets.pop('ok_btn')
     >>> popped_btn.owner is None

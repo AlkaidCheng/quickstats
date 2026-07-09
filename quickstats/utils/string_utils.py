@@ -16,17 +16,17 @@ def split_lines(s: str, comment_string: Optional[str] = "#", remove_blank: bool 
     Parameters:
         s (str): The input multi-line string to be split.
         comment_string (Optional[str], optional): The string representing the start of a comment line.
-                                                  Lines starting with this string will be considered as comments 
+                                                  Lines starting with this string will be considered as comments
                                                   and removed. Defaults to "#".
         remove_blank (bool, optional): If True, remove blank lines (lines containing only whitespace).
                                        Defaults to True.
         with_line_number (bool, optional): If True, returns a list of tuples with line numbers and lines.
                                            If False, returns a list of lines. Defaults to False.
-        keepends (bool, optional): If True, the line breaks are included in each line. If False, line breaks 
+        keepends (bool, optional): If True, the line breaks are included in each line. If False, line breaks
                                    are removed. Defaults to False.
 
     Returns:
-        list or list of tuples: A list of lines from the input string. If 'with_line_number' is True, 
+        list or list of tuples: A list of lines from the input string. If 'with_line_number' is True,
                                 it returns a list of tuples with line numbers and lines.
     """
     lines = s.splitlines(keepends=keepends)
@@ -40,7 +40,7 @@ def split_lines(s: str, comment_string: Optional[str] = "#", remove_blank: bool 
         lines = [line for line in lines if line.strip()]
     elif with_line_number:
         lines = [(line, i + 1) for i, line in enumerate(lines)]
-        
+
     return lines
 
 def split_str(s: str, sep: str = None, maxsplit: int = -1, strip: bool = True, remove_empty: bool = False, cast: Optional[Callable] = None,
@@ -84,7 +84,7 @@ def split_str(s: str, sep: str = None, maxsplit: int = -1, strip: bool = True, r
         items = re.split(sep + r'\s*(?![^()]*\))', s, maxsplit=maxsplit)
     else:
         items = s.split(sep, maxsplit=maxsplit)
-    
+
     if strip:
         items = [item.strip() for item in items]
     if remove_empty:
@@ -94,7 +94,7 @@ def split_str(s: str, sep: str = None, maxsplit: int = -1, strip: bool = True, r
     items = [cast(item) if item else empty_value for item in items]
 
     return items
-    
+
 whitespace_trans = str.maketrans('', '', " \t\r\n\v")
 newline_trans = str.maketrans('', '', "\r\n")
 
@@ -102,7 +102,7 @@ def remove_whitespace(s: str) -> str:
     """
     Removes all whitespace characters from a string.
 
-    The function effectively removes characters like space, tab, carriage return, 
+    The function effectively removes characters like space, tab, carriage return,
     newline, and vertical tab from the provided string.
 
     Parameters
@@ -134,7 +134,7 @@ neg_zero_regex = re.compile(r'(?![\w\d])-(0.[0]+)(?![\w\d])')
 def remove_neg_zero(s:str):
     """
     Replaces instances of negative zero in a string with zero.
-    
+
     Parameters:
         string (str): The input string in which to replace negative zeros.
 
@@ -183,8 +183,8 @@ def parse_as_dict(s:str, item_sep:str=',', key_value_sep:str='='):
             raise RuntimeError(f'multiple values specified for the key "{key}"')
         result[key] = ast.literal_eval(value)
     return result
-    
-    
+
+
 def make_multiline_text(text: str, max_line_length: int, break_word: bool = True, indent: str = '') -> str:
     """
     Formats a given text into multiple lines with a specified maximum line length and optional indentation.
@@ -211,14 +211,14 @@ def make_multiline_text(text: str, max_line_length: int, break_word: bool = True
         if indent > 0:
             lines = [lines[0]] + [(" " * indent) + line for line in lines[1:]]
         return '\n'.join(lines)
-    
+
     # Accumulated line length
     indent_length = len(indent)
     acc_length = indent_length
     words = text.split(" ")
     formatted_text = ""
     first_line = True
-    
+
     for word in words:
         # If accumulated length plus length of word and a space is less than or equal to max line length
         if acc_length + (len(word) + 1) <= max_line_length:
@@ -231,7 +231,7 @@ def make_multiline_text(text: str, max_line_length: int, break_word: bool = True
             formatted_text += "\n" + indent + word + " "
             # Reset counter of length to the length of the word and a space
             acc_length = len(word) + indent_length + 1
-    
+
     return formatted_text.lstrip("\n")
 
 def insert_breaks_preserving_words(text: str, max_width: int, indent: str) -> str:
@@ -311,25 +311,25 @@ def parse_format_str_with_regex(str_list, format_str, regex_map, mode: str = "se
     """
     if isinstance(str_list, str):
         return parse_format_str_with_regex([str_list], format_str, regex_map)
-    
+
     if mode not in ["search", "match", "fullmatch"]:
         raise ValueError('mode must be one of "search", "match", or "fullmatch"')
-    
+
     field_names = get_field_names(format_str)
     unique_fields, counts = np.unique(field_names, return_counts=True)
     field_groupkeys = {}
     duplicate_groupkey_maps = {}
     format_pattern = str(format_str)
-    
+
     for i, field in enumerate(unique_fields):
         if field not in regex_map:
             raise ValueError(f'missing regex pattern for the field: "{field}"')
-        
+
         pattern = regex_map[field]
         groupkeys = list(re.compile(pattern).groupindex.keys())
         field_groupkeys[field] = groupkeys
         count = counts[i]
-        
+
         for j in range(count):
             pattern_ = pattern
             if j > 0:
@@ -341,32 +341,32 @@ def parse_format_str_with_regex(str_list, format_str, regex_map, mode: str = "se
                     duplicate_groupkey_maps[groupkey].append(new_groupkey)
                     pattern_ = pattern_.replace(f"(?P<{groupkey}>", f"(?P<{new_groupkey}>")
             format_pattern = format_pattern.replace(f"{{{field}}}", pattern_, 1)
-    
+
     regex = re.compile(format_pattern)
     method = getattr(regex, mode)
     results = []
-    
+
     for str_ in str_list:
         match = method(str_)
         if not match:
             continue
-        
+
         groupdict = match.groupdict()
         valid_match = True
-        
+
         for key, altkeys in duplicate_groupkey_maps.items():
             if not all(groupdict[key] == groupdict[altkey] for altkey in altkeys):
                 valid_match = False
                 break
             for altkey in altkeys:
                 groupdict.pop(altkey)
-        
+
         if not valid_match:
             continue
-        
+
         result = (str_, groupdict)
         results.append(result)
-    
+
     return results
 
 def format_delimited_dict(dictionary: dict, separator: str = '=', delimiter: str = ', ') -> str:
@@ -399,18 +399,18 @@ def format_delimited_dict(dictionary: dict, separator: str = '=', delimiter: str
 def format_aligned_dict(dictionary: Dict[str, str], separator: str = " : ",
                         left_margin: int = 0, linebreak: int = 100) -> str:
     """
-    Formats a dictionary into a neatly aligned string representation, with each key-value pair on a new line. 
+    Formats a dictionary into a neatly aligned string representation, with each key-value pair on a new line.
 
     Args:
-        dictionary: The dictionary to format. Keys should be strings, and values are expected to be strings that 
+        dictionary: The dictionary to format. Keys should be strings, and values are expected to be strings that
                     can contain multiple words.
         separator: The string used to separate keys from their values. Defaults to ": ".
         left_margin: The number of spaces to prepend to each line for indentation. Defaults to 0.
-        linebreak: The maximum allowed width of each line, in characters, before wrapping the text to a new line. 
+        linebreak: The maximum allowed width of each line, in characters, before wrapping the text to a new line.
                     Defaults to 100.
 
     Returns:
-        A string representation of the dictionary. Each key-value pair is on its own line, with lines broken such 
+        A string representation of the dictionary. Each key-value pair is on its own line, with lines broken such
         that words are not split across lines, respecting the specified `linebreak` width.
 
     Example:
@@ -421,7 +421,7 @@ def format_aligned_dict(dictionary: Dict[str, str], separator: str = " : ",
                specified line break width.
 
     Note:
-        The function removes existing newlines in values to prevent unexpected line breaks and treats the entire 
+        The function removes existing newlines in values to prevent unexpected line breaks and treats the entire
         value as a single paragraph that needs to be wrapped according to `linebreak`.
     """
     if not dictionary:
@@ -498,7 +498,7 @@ def extract_variable_names(expression:str)->List[str]:
 
     expression = remove_cpp_type_casts(expression)
 
-    # Match potential variable names which are not directly followed by a '(' which would indicate a 
+    # Match potential variable names which are not directly followed by a '(' which would indicate a
     # function call. Use negative lookaheads and positive lookbehinds to refine the match.
     pattern = r'\b[a-zA-Z_]\w*(?:\.\w+)*\b(?!\s*\()'
 
@@ -506,7 +506,7 @@ def extract_variable_names(expression:str)->List[str]:
 
     from quickstats.utils.common_utils import remove_duplicates
     unique_matches = remove_duplicates(matches)
-    
+
     return unique_matches
 
 def replace_with_mapping(s: str, mapping: Dict[str, str]) -> str:
@@ -567,28 +567,28 @@ class PartialFormatter:
 
     Example usage:
         pf = PartialFormatter()
-    
+
         # Partially format only 'name', leaving rank with its spec
         s = "Hello {name:s}, your rank is {rank:2d}!"
         partially_done = pf.format(s, name="Alice")
-        print(partially_done)  
+        print(partially_done)
         # "Hello Alice, your rank is {rank:2d}!" (still has :2d)
-    
+
         # Then finalize it, supplying the missing field
         final = pf.format(partially_done, rank=3)
         print(final)
         # "Hello Alice, your rank is  3!"   (padded to width 2)
-    
+
         # Check double braces remain intact
         test_braces = "Here is a double brace: {{should_not_change}}"
         print(pf.format(test_braces))
         # "Here is a double brace: {{should_not_change}}"
     """
-    
+
     def __init__(self, missing_key_handler=None):
         """
         Initialize the formatter.
-        
+
         Args:
             missing_key_handler (callable, optional): Function to handle missing keys.
                 If provided, it will be called with the missing key name and should
@@ -640,58 +640,58 @@ class PartialFormatter:
         Format a string with the given keyword arguments.
         Missing keys will have their placeholders preserved.
         Double braces {{}} are preserved as literal braces.
-        
+
         Args:
             format_string (str): The string to format
             **kwargs: Keyword arguments for formatting
-            
+
         Returns:
             str: The partially or fully formatted string
         """
         # Temporary markers to protect double braces
         tmp_open = "\uE000"
         tmp_close = "\uE001"
-        
+
         # Replace {{ with a marker
         format_string = format_string.replace("{{", tmp_open)
         # Replace }} with a marker
         format_string = format_string.replace("}}", tmp_close)
-        
+
         result_pieces = []
-        
+
         # Use Python's built-in formatter parsing
         for literal_text, field_name, format_spec, conversion in formatter.parse(format_string):
             # Always append the literal text first
             if literal_text:
                 result_pieces.append(literal_text)
-            
+
             # If there's a field, get the (possibly partially) formatted version
             if field_name is not None:
                 piece = self._get_field(field_name, format_spec, conversion, kwargs)
                 result_pieces.append(piece)
-        
+
         # Join all pieces
         formatted_result = "".join(result_pieces)
-        
+
         # Restore the original double braces
         formatted_result = formatted_result.replace(tmp_open, "{{")
         formatted_result = formatted_result.replace(tmp_close, "}}")
-        
+
         return formatted_result
-    
+
     def is_fully_formatted(self, string: str) -> bool:
         """
         Check if a string contains any remaining unformatted placeholders.
-        
+
         Args:
             string (str): The string to check
-            
+
         Returns:
             bool: True if the string is fully formatted, False otherwise
         """
         # Remove double-brace placeholders first
         tmp_string = string.replace("{{", "").replace("}}", "")
-        
+
         return not any(
             field_name is not None
             for _, field_name, _, _ in formatter.parse(tmp_string)
@@ -729,4 +729,4 @@ def pascal_to_words(s: str) -> str:
     # 1. Split before a capital followed by a lowercase
     s = re.sub(r'(.)([A-Z][a-z]+)', r'\1 \2', s)
     # 2. Split after a lowercase followed by a capital
-    return re.sub(r'([a-z0-9])([A-Z])', r'\1 \2', s)    
+    return re.sub(r'([a-z0-9])([A-Z])', r'\1 \2', s)

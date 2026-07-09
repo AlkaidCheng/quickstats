@@ -7,7 +7,7 @@ class TestRooDataSet(unittest.TestCase):
 
     def load_dummy_dataset(self):
         pass
-    
+
     def test_from_numpy(self):
         import ROOT
         import pandas as pd
@@ -20,7 +20,7 @@ class TestRooDataSet(unittest.TestCase):
             'c': np.random.rand(300),
             'cat': np.random.choice([0,1,2], 300)
         }
-        
+
         import ROOT
         cat = ROOT.RooCategory('cat', 'cat')
         cat.defineType('cat_a', 0)

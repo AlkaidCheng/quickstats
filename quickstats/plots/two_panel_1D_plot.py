@@ -21,7 +21,7 @@ class TwoPanel1DPlot(General1DPlot):
         },
         'ratio_frame':{
             'height_ratios': (1, 1),
-            'hspace': 0.05           
+            'hspace': 0.05
         },
         'legend_lower': {
         }
@@ -32,8 +32,8 @@ class TwoPanel1DPlot(General1DPlot):
         'isolate_error_legend': False,
         'inherit_color': True,
         'error_on_top': True
-    }    
-    
+    }
+
     def __init__(
         self,
         data_map:Union[pd.DataFrame, Dict[str, pd.DataFrame]],
@@ -131,7 +131,7 @@ class TwoPanel1DPlot(General1DPlot):
 
         if title is not None:
             ax.set_title(title, **self.styles['title'])
-            
+
         if self.config['draw_legend']:
             self.draw_legend(
                 ax_upper,

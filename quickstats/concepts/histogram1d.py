@@ -54,12 +54,12 @@ class Histogram1D(ROOTObjectMixin):
         The bin centers of the histogram.
     bin_widths : np.ndarray
         The widths of the bins.
-    nbins : int 
+    nbins : int
         The number of bins.
     error_mode : BinErrorMode
         The current error mode.
     ghost_weight : Optional[float]
-        The ghost weight (if specified, must be positive and less than 1) enabling ghost-aware processing.        
+        The ghost weight (if specified, must be positive and less than 1) enabling ghost-aware processing.
     """
 
     def __init__(
@@ -185,18 +185,18 @@ class Histogram1D(ROOTObjectMixin):
         operation = getattr(self, f"_{method}", None)
         if operation is None:
             raise ValueError(f'Invalid operation: "{method}"')
-            
+
         bin_content, bin_errors = operation(other, **kwargs)
         bin_content_raw, bin_errors_raw = self._operate_masked(method, other, **kwargs)
-        
+
         if isinstance(other, Histogram1D):
             error_mode = self._resolve_error_mode(bin_content, other._error_mode)
         else:
             error_mode = self._error_mode
-            
+
         mask = self._combine_mask(other)
         self._apply_mask(mask, bin_content, bin_errors)
-        
+
         instance = Histogram1D(
             bin_content=bin_content,
             bin_edges=self._binning._bin_edges,
@@ -232,21 +232,21 @@ class Histogram1D(ROOTObjectMixin):
         """
         self_masked = self.is_masked()
         other_masked = isinstance(other, Histogram1D) and other.is_masked()
-        
+
         if not (self_masked or other_masked):
             return None, None
-            
+
         self_copy = self.copy()
         other_copy = other.copy() if isinstance(other, Histogram1D) else other
-        
+
         if self_masked:
             self_copy.unmask()
         if other_masked:
             other_copy.unmask()
-            
+
         operation = getattr(self_copy, f"_{method}")
         return operation(other_copy, **kwargs)
-        
+
     def _ioperate(self, method: str, other: Any) -> Histogram1D:
         """
         Perform an in-place arithmetic operation on the histogram.
@@ -270,25 +270,25 @@ class Histogram1D(ROOTObjectMixin):
         """
         if not hasattr(self, f"_{method}"):
             raise ValueError(f'Invalid operation: "{method}"')
-            
+
         operation = getattr(self, f"_{method}")
         bin_content, bin_errors = operation(other)
         bin_content_raw, bin_errors_raw = self._operate_masked(method, other)
-        
+
         if isinstance(other, Histogram1D):
             self._error_mode = self._resolve_error_mode(
                 bin_content, other._error_mode
             )
-            
+
         mask = self._combine_mask(other)
         self._apply_mask(mask, bin_content, bin_errors)
-        
+
         self._bin_content = bin_content
         self._bin_errors = bin_errors
         self._bin_content_raw = bin_content_raw
         self._bin_errors_raw = bin_errors_raw
         self._mask = mask
-        
+
         return self
 
     def _combine_mask(self, other: Any) -> np.ndarray:
@@ -333,7 +333,7 @@ class Histogram1D(ROOTObjectMixin):
         """
         if mask is None:
             return
-            
+
         bin_content[mask] = 0
         if bin_errors is not None:
             bin_errors[0][mask] = 0.0
@@ -431,7 +431,7 @@ class Histogram1D(ROOTObjectMixin):
         y = self._bin_content_clean * val
 
         y_final = apply_ghost(y, ghost_weight=self._ghost_weight) if self.use_ghost else y
-            
+
         if self._bin_errors is None:
             return y_final, None
 
@@ -527,7 +527,7 @@ class Histogram1D(ROOTObjectMixin):
             The resulting bin content and bin errors after subtraction.
         """
         return self._add(other, neg=True)
-        
+
     def _div(
         self,
         other: Union[Histogram1D, Real, ArrayLike],
@@ -571,10 +571,10 @@ class Histogram1D(ROOTObjectMixin):
         y = y.astype(float)
 
         y_final = apply_ghost(y, ghost_weight=self._ghost_weight) if self.use_ghost else y
-        
+
         if self._bin_errors is None and other._bin_errors is None:
             return y_final, None
-    
+
         err_self = self._bin_errors or (np.zeros(self.nbins), np.zeros(self.nbins))
         err_other = other._bin_errors or (np.zeros(other.nbins), np.zeros(other.nbins))
         if reverse:
@@ -583,13 +583,13 @@ class Histogram1D(ROOTObjectMixin):
         else:
             err_top = err_self
             err_bot = err_other
-        
+
         errlo, errhi = self._calculate_division_errors(y_top, y_bot, err_top, err_bot)
-        
+
         if self.is_masked():
             errlo[self._mask] = 0.0
             errhi[self._mask] = 0.0
-            
+
         return y_final, (errlo, errhi)
 
     @staticmethod
@@ -667,23 +667,23 @@ class Histogram1D(ROOTObjectMixin):
             return None
 
         size = bin_content.size
-        
+
         if np.isscalar(bin_errors):
             err = np.full(size, bin_errors, dtype=float)
             return (err, err)
-            
+
         bin_errors = np.asarray(bin_errors)
-        
+
         if bin_errors.ndim == 1:
             if bin_errors.size != size:
                 raise ValueError("Error array size must match bin content size")
             return (bin_errors, bin_errors)
-            
+
         if bin_errors.ndim == 2:
             if bin_errors.shape != (2, size):
                 raise ValueError("2D error array must have shape (2, nbins)")
             return (bin_errors[0], bin_errors[1])
-            
+
         raise ValueError(f"Error array has invalid dimension: {bin_errors.ndim}")
 
     def set_data(
@@ -696,10 +696,10 @@ class Histogram1D(ROOTObjectMixin):
     ) -> None:
         """
         Set the histogram data.
-    
+
         In addition to validating the input data, if ghost processing is active, the
         bin content is processed using apply_ghost immediately.
-    
+
         Parameters
         ----------
         bin_content : np.ndarray
@@ -712,7 +712,7 @@ class Histogram1D(ROOTObjectMixin):
             The error calculation mode.
         ghost_weight : Optional[float], default None
             The ghost weight. If provided, must be positive and less than 1.
-    
+
         Raises
         ------
         ValueError
@@ -723,7 +723,7 @@ class Histogram1D(ROOTObjectMixin):
             if ghost_weight <= 0 or ghost_weight >= 1:
                 raise ValueError("ghost_weight must be positive and less than 1.")
         self._ghost_weight = ghost_weight if ghost_weight is not None else self._ghost_weight
-    
+
         bin_content = np.asarray(bin_content)
         if bin_content.ndim != 1:
             raise ValueError("Bin content must be 1-dimensional")
@@ -732,10 +732,10 @@ class Histogram1D(ROOTObjectMixin):
             raise ValueError("Bin edges must be 1-dimensional")
         if bin_content.size != (bin_edges.size - 1):
             raise ValueError("Mismatch between bin content and bin edges.")
-    
+
         if self.use_ghost:
             bin_content = remove_ghost(bin_content, ghost_threshold=self._ghost_weight)
-    
+
         binning = Binning(bins=bin_edges)
         error_mode = BinErrorMode.parse(error_mode)
 
@@ -756,7 +756,7 @@ class Histogram1D(ROOTObjectMixin):
         # should apply the ghost here after error evaluation
         if self.use_ghost:
             bin_content = apply_ghost(bin_content, ghost_weight=self._ghost_weight)
-        
+
         self._bin_content = bin_content
         self._binning = binning
         self._bin_errors = bin_errors
@@ -1036,7 +1036,7 @@ class Histogram1D(ROOTObjectMixin):
             subranges = subranges.to_list()
         total = np.array(0, dtype=float)
         centers = self.bin_centers
-								  
+
         for (vmin, vmax) in subranges:
             mask = (vmin < centers) & (centers < vmax)
             total += np.sum(self.bin_widths[mask] * data[mask])
@@ -1080,7 +1080,7 @@ class Histogram1D(ROOTObjectMixin):
         ----------
         condition : Union[Sequence[float], Callable]
             The masking condition.
-            
+
         Examples
         --------
         >>> hist.mask([1.0, 2.0])  # Mask bins inside the range [1, 2].
@@ -1131,9 +1131,9 @@ class Histogram1D(ROOTObjectMixin):
 
     def get_masked_regions(self) -> Tuple[np.ndarray, np.ndarray]:
         """Return the bin-edge spans of all masked bins as ``(lows, highs)``.
-    
+
         Consecutive masked bins are merged into a single contiguous region.
-    
+
         Returns
         -------
         lows : np.ndarray
@@ -1143,11 +1143,11 @@ class Histogram1D(ROOTObjectMixin):
         """
         if self._mask is None or not np.any(self._mask):
             return np.array([]), np.array([])
-    
+
         edges = self.bin_edges
         lows, highs = [], []
         in_region = False
-    
+
         for i, masked in enumerate(self._mask):
             if masked and not in_region:
                 lows.append(edges[i])
@@ -1157,17 +1157,17 @@ class Histogram1D(ROOTObjectMixin):
                 in_region = False
         if in_region:
             highs.append(edges[len(self._mask)])
-    
+
         return np.array(lows), np.array(highs)
-    
-    
+
+
     def get_nonmasked_regions(self) -> Tuple[np.ndarray, np.ndarray]:
         """Return the bin-edge spans of all unmasked bins as ``(lows, highs)``.
-    
+
         Consecutive unmasked bins are merged into a single contiguous region.
         When no mask is present, returns the full histogram range as a single
         region.
-    
+
         Returns
         -------
         lows : np.ndarray
@@ -1176,14 +1176,14 @@ class Histogram1D(ROOTObjectMixin):
             Right edge of each unmasked region.
         """
         edges = self.bin_edges
-    
+
         if self._mask is None or not np.any(self._mask):
             return np.array([edges[0]]), np.array([edges[-1]])
-    
+
         active = ~self._mask
         lows, highs = [], []
         in_region = False
-    
+
         for i, unmasked in enumerate(active):
             if unmasked and not in_region:
                 lows.append(edges[i])
@@ -1193,7 +1193,7 @@ class Histogram1D(ROOTObjectMixin):
                 in_region = False
         if in_region:
             highs.append(edges[len(self._mask)])
-    
+
         return np.array(lows), np.array(highs)
 
     def scale(
@@ -1318,7 +1318,7 @@ class Histogram1D(ROOTObjectMixin):
         """
         if callable(mode):
             return mode(self, reference)
-            
+
         mode = HistComparisonMode.parse(mode)
         if mode == HistComparisonMode.RATIO:
             return self / reference
@@ -1393,7 +1393,7 @@ class Histogram1D(ROOTObjectMixin):
         if sumw2 != 0:
             return (self.sum() ** 2) / sumw2
         return 0.
-        
+
     def get_mean_error(self) -> float:
         """
         Calculate the error on the histogram mean.
@@ -1676,7 +1676,7 @@ class Histogram1D(ROOTObjectMixin):
         -------
         Histogram1D
             The rebinned histogram.
-        
+
         Raises
         ------
         ValueError
@@ -1686,7 +1686,7 @@ class Histogram1D(ROOTObjectMixin):
         Examples
         --------
         The following stand-alone example demonstrates how to rebin a histogram:
-        
+
         >>> import numpy as np
         >>> # Create a histogram with 100 bins over [0,10]
         >>> bin_edges = np.linspace(0, 10, 101)
@@ -1712,14 +1712,14 @@ class Histogram1D(ROOTObjectMixin):
             binning_new = Binning(bins=bins, bin_range=self.bin_range)
         else:
             binning_new = Binning(bins=bins)
-    
+
         if not binning_new.is_compatible(self.binning):
             incompatible_edges = sorted(set(range(binning_new.nbins)) - set(binning_new.overlapped_edges(self.binning)))
             stdout.warning(
                 "The following bin edge(s) of the rebinned histogram do not match any of the original histogram. "
                 "Result can be inconsistent.\n" + ", ".join(str(i) for i in incompatible_edges)
             )
-    
+
         hnew = self if inplace else self.copy()
         if hnew.is_masked():
             stdout.warning("Mask information will be lost after histogram rebinning.")
@@ -1738,7 +1738,7 @@ class Histogram1D(ROOTObjectMixin):
             evaluate_error=False
         )
         y_rebinned = y_rebinned.astype(y.dtype)
-    
+
         if self.error_mode == BinErrorMode.POISSON:
             yerr_rebinned = poisson_interval(y_rebinned)
         elif (self.error_mode == BinErrorMode.SUMW2) and (yerr is not None):
@@ -1765,7 +1765,7 @@ class Histogram1D(ROOTObjectMixin):
                 yerr_rebinned = tuple(yerr_rebinned)
         else:
             yerr_rebinned = None
-    
+
         if keep_ghost and ghost_exist:
             y_rebinned = apply_ghost(y_rebinned, ghost_weight=self.ghost_weight)
 
@@ -1773,7 +1773,7 @@ class Histogram1D(ROOTObjectMixin):
         hnew._bin_content = y_rebinned
         hnew._bin_errors = yerr_rebinned
         hnew._error_mode = self.error_mode
-    
+
         return hnew
 
     def to_root(
@@ -1787,7 +1787,7 @@ class Histogram1D(ROOTObjectMixin):
         bin_edges = self.bin_edges
         bin_content = self.bin_content
         bin_centers = self.bin_centers
-        
+
         dtype = self.bin_content.dtype
         cpp_type = DTYPE_TO_CPP.get(dtype)
         if cpp_type == "float":
@@ -1816,22 +1816,22 @@ class Histogram1D(ROOTObjectMixin):
     def find_nearest_bin(self, x: float) -> int:
         """
         Find the index of the bin whose centre is closest to a given x value.
-    
+
         If ``x`` is outside the histogram range, the index of the nearest
         edge bin is returned.
-    
+
         Parameters
         ----------
         x : float
             The x value to locate.
-    
+
         Returns
         -------
         int
             Zero-based index of the nearest bin.
         """
         idx = int(np.searchsorted(self.bin_centers, x, side="left"))
-    
+
         if idx == 0:
             return 0
         if idx == self.nbins:
@@ -1840,8 +1840,8 @@ class Histogram1D(ROOTObjectMixin):
         left_dist  = abs(self.bin_centers[idx - 1] - x)
         right_dist = abs(self.bin_centers[idx] - x)
         return idx - 1 if left_dist <= right_dist else idx
-    
-    
+
+
     def _interpolate_at(
         self,
         x: Union[float, np.ndarray],
@@ -1849,13 +1849,13 @@ class Histogram1D(ROOTObjectMixin):
     ) -> Union[float, np.ndarray]:
         """
         Linearly interpolate the bin content at one or more x values.
-    
+
         Finds the nearest bin centre for each query point, returns its content
         directly if within ``tolerance``, otherwise interpolates linearly between
         the two bracketing bin centres. If a query point lies outside the
         histogram range, the content of the nearest edge bin is returned without
         extrapolation.
-    
+
         Parameters
         ----------
         x : float or np.ndarray
@@ -1863,7 +1863,7 @@ class Histogram1D(ROOTObjectMixin):
         tolerance : float, optional
             If the nearest bin centre is within this distance of ``x``, its
             content is returned directly. Default is ``1e-10``.
-    
+
         Returns
         -------
         float or np.ndarray
@@ -1872,41 +1872,41 @@ class Histogram1D(ROOTObjectMixin):
         """
         scalar_input = np.isscalar(x)
         x_arr = np.atleast_1d(np.asarray(x, dtype=float))
-    
+
         centers = self.bin_centers
         content = self._bin_content_clean.astype(float)
         n       = len(centers)
-    
+
         idx     = np.searchsorted(centers, x_arr, side="left")
-    
+
         # Candidate neighbours: idx (right) and idx-1 (left)
         idx_lo  = np.maximum(idx - 1, 0)
         idx_hi  = np.minimum(idx, n - 1)
         dist_lo = np.abs(centers[idx_lo] - x_arr)
         dist_hi = np.abs(centers[idx_hi] - x_arr)
         ibest   = np.where((idx > 0) & (dist_lo <= dist_hi), idx_lo, idx_hi)
-    
+
         x_best  = centers[ibest]
         y_best  = content[ibest]
-    
+
         # Determine the neighbour on the other side of each query point
         go_right = x_best < x_arr
         i_other  = np.where(go_right, np.minimum(ibest + 1, n - 1), np.maximum(ibest - 1, 0))
         x_other  = centers[i_other]
         y_other  = content[i_other]
-    
+
         # Linear interpolation weight; guard against coincident centres
         dx_pair = x_other - x_best
         weight  = np.where(dx_pair != 0, (x_arr - x_best) / dx_pair, 0.0)
-    
+
         # No interpolation when x_arr is at a tolerance-close point,
         # or at/beyond an edge bin
         at_tolerance = np.abs(x_best - x_arr) < tolerance
         at_edge      = (go_right & (ibest == n - 1)) | (~go_right & (ibest == 0))
         weight       = np.where(at_tolerance | at_edge, 0.0, weight)
-    
+
         result = y_best + weight * (y_other - y_best)
-    
+
         return float(result[0]) if scalar_input else result
 
     def interpolate_bins(
@@ -1915,46 +1915,46 @@ class Histogram1D(ROOTObjectMixin):
     ) -> np.ndarray:
         """
         Interpolate the bin content onto a target binning.
-    
+
         For each target bin, computes the average content of this histogram
         over that bin's extent via trapezoid integration, then divides by the
         bin width. Concretely, for a target bin ``[x_l, x_r]`` with source
         centres ``x_0, ..., x_n`` falling inside it and interpolated edge
         values ``y_l = f(x_l)`` and ``y_r = f(x_r)``, the average is:
-    
+
         .. code-block:: none
-    
+
             integral = 0.5*(x_0 - x_l)*(y_l + y_0)          # left-edge trapezoid
                      + 0.5*sum_k((x_k - x_{k-1})*(y_k + y_{k-1}))  # interior trapezoids
                      + 0.5*(x_r - x_n)*(y_r + y_n)          # right-edge trapezoid
             average  = integral / (x_r - x_l)
-    
+
         If no source centres fall inside a target bin, the average reduces to
         ``0.5 * (y_l + y_r)``.
-    
+
         If a target bin edge lies outside the range of this histogram, the
         interpolated edge value is clamped to the nearest edge bin content
         without extrapolation.
-    
+
         The implementation is fully vectorised: all target bins are processed
         in a single pass using ``np.add.reduceat`` for the interior trapezoid
         sums, with no Python-level loop over bins.
-    
+
         Parameters
         ----------
         target : Histogram1D or Binning or array-like
             Defines the target bin edges. Accepted formats:
-    
+
             - :class:`Histogram1D`: bin edges are taken from ``target.bin_edges``.
             - :class:`Binning`: bin edges are taken from ``target.bin_edges``.
             - Array-like: interpreted directly as bin edges. Must be strictly
               increasing and contain at least two values.
-    
+
         Returns
         -------
         np.ndarray
             Array of interpolated bin contents, one value per target bin.
-    
+
         Raises
         ------
         ValueError
@@ -1976,12 +1976,12 @@ class Histogram1D(ROOTObjectMixin):
                 )
             if not np.all(np.diff(target_edges) > 0):
                 raise ValueError("target bin edges must be strictly increasing.")
-    
+
         centers = self.bin_centers
         content = self._bin_content_clean.astype(float)
         n_target = len(target_edges) - 1
         widths   = np.diff(target_edges)
-    
+
         # --- Step 1: Interpolate source content at every target bin edge ---
         # y_edges[i] is the source histogram content interpolated at target_edges[i].
         # y_left[i] and y_right[i] are the interpolated values at the left and right
@@ -1989,7 +1989,7 @@ class Histogram1D(ROOTObjectMixin):
         y_edges = self._interpolate_at(target_edges)
         y_left  = y_edges[:-1]
         y_right = y_edges[1:]
-    
+
         # --- Step 2: Find source bin centres that fall inside each target bin ---
         # i_first[i] is the index of the first source centre >= target_edges[i].
         # i_last[i]  is the index one past the last source centre <= target_edges[i+1].
@@ -1997,13 +1997,13 @@ class Histogram1D(ROOTObjectMixin):
         i_first    = np.searchsorted(centers, target_edges[:-1], side="left")
         i_last     = np.searchsorted(centers, target_edges[1:],  side="right")
         n_interior = i_last - i_first   # number of interior source centres per target bin
-    
+
         # --- Step 3: Handle empty bins (no source centres inside) ---
         # For these bins there are no interior trapezoid segments, so the average
         # reduces to a simple linear interpolation between the two edge values.
         empty_mask = n_interior == 0
         result     = np.where(empty_mask, 0.5 * (y_left + y_right), 0.0)
-    
+
         # --- Step 4: Build a flat array of all interior source points ---
         # Rather than looping over target bins, we pool all interior source
         # centres and contents into one flat array for vectorised processing.
@@ -2015,13 +2015,13 @@ class Histogram1D(ROOTObjectMixin):
         has_interior = ~empty_mask
         if not np.any(has_interior):
             return result
-    
+
         all_indices = np.concatenate([
             np.arange(i_first[i], i_last[i]) for i in np.where(has_interior)[0]
         ])
         x_int = centers[all_indices]
         y_int = content[all_indices]
-    
+
         # --- Step 5: Mark where each target bin's points start in the flat array ---
         # segment_starts[i] is the position in x_int/y_int where target bin i's
         # interior points begin. Built from the cumulative sum of interior counts:
@@ -2030,21 +2030,21 @@ class Histogram1D(ROOTObjectMixin):
         #   segment_starts = [0, 2, 4]
         # So x_int[0:2] belongs to bin 0, x_int[2:4] to bin 1, x_int[4:6] to bin 2.
         segment_starts = np.concatenate([[0], np.cumsum(n_interior[has_interior])[:-1]])
-    
+
         # --- Step 6: Left-edge trapezoid term ---
         # Area of the trapezoid between each bin's left edge and its first interior
         # source centre: 0.5 * (x_first - x_left) * (y_left + y_first)
         first_idx  = segment_starts
         left_edges = target_edges[:-1][has_interior]
         left_trap  = 0.5 * (x_int[first_idx] - left_edges) * (y_left[has_interior] + y_int[first_idx])
-    
+
         # --- Step 7: Right-edge trapezoid term ---
         # Area of the trapezoid between the last interior source centre and each
         # bin's right edge: 0.5 * (x_right - x_last) * (y_last + y_right)
         last_idx    = segment_starts + n_interior[has_interior] - 1
         right_edges = target_edges[1:][has_interior]
         right_trap  = 0.5 * (right_edges - x_int[last_idx]) * (y_int[last_idx] + y_right[has_interior])
-    
+
         # --- Step 8: Interior trapezoid terms via np.add.reduceat ---
         # For each consecutive pair of source centres within the same target bin,
         # the trapezoid contribution is: 0.5 * (x[k] - x[k-1]) * (y[k] + y[k-1])
@@ -2065,39 +2065,39 @@ class Histogram1D(ROOTObjectMixin):
         gap_contributions             = 0.5 * dx * dy
         gap_contributions[segment_starts] = 0.0
         interior_trap                 = np.add.reduceat(gap_contributions, segment_starts)
-    
+
         # --- Step 9: Combine all three trapezoid terms and divide by bin width ---
         result[has_interior] = (left_trap + interior_trap + right_trap) / widths[has_interior]
-    
+
         return result
-    
-    
+
+
     def interpolate_bin(self, x_first: float, x_last: float) -> float:
         """
         Interpolate the average bin content over a single interval.
-    
+
         This is a scalar convenience wrapper around :meth:`interpolate_bins`,
         computing the trapezoid-integrated average content of this histogram
         over the interval ``[x_first, x_last]``. See :meth:`interpolate_bins`
         for a full description of the algorithm.
-    
+
         Parameters
         ----------
         x_first : float
             Lower bound of the interval.
         x_last : float
             Upper bound of the interval.
-    
+
         Returns
         -------
         float
             The average bin content over ``[x_first, x_last]``.
-    
+
         Raises
         ------
         ValueError
             If ``x_first > x_last``.
-    
+
         See Also
         --------
         interpolate_bins : Vectorised version for multiple target bins.
@@ -2108,7 +2108,7 @@ class Histogram1D(ROOTObjectMixin):
             )
         if x_first == x_last:
             return self._interpolate_at(x_first)
-    
+
         return float(self.interpolate_bins([x_first, x_last])[0])
 
     def compute_chi2(
@@ -2118,13 +2118,13 @@ class Histogram1D(ROOTObjectMixin):
         variance_type: Union[PoissonVarianceType, str, int] = PoissonVarianceType.GARWOOD,
     ) -> float:
         """Compute the chi-squared statistic between this histogram and another.
-    
+
         The roles of dataset and model are assigned automatically: the histogram
         with ``bin_errors`` defined is the dataset; the one with
         ``bin_errors=None`` is the model.  Masked bins (where the dataset has
         zero content AND zero errors due to masking) are excluded from the
         chi-squared sum.
-    
+
         Parameters
         ----------
         other : Histogram1D
@@ -2138,7 +2138,7 @@ class Histogram1D(ROOTObjectMixin):
             The variance estimator used for the Neyman chi-squared denominator.
             Only applies when ``method=NEYMAN`` and no explicit variance array
             ``v`` is provided. Supported choices:
-    
+
             * ``WALD``: Variance estimated as the observed count (``sigma^2 = y``),
                 equivalent to the normal approximation ``y ± sqrt(y)``. Simple and
                 fast but undefined at zero counts, where those bins are skipped.
@@ -2147,12 +2147,12 @@ class Histogram1D(ROOTObjectMixin):
                 boundary and more conservative than ``WALD``, providing better
                 coverage in the low-count regime at the cost of slightly wider
                 intervals.
-    
+
         Returns
         -------
         float
             The computed chi-squared statistic.
-    
+
         Raises
         ------
         TypeError
@@ -2168,14 +2168,14 @@ class Histogram1D(ROOTObjectMixin):
             (``error_mode == BinErrorMode.SUMW2``), since Baker-Cousins assumes
             Poisson-distributed integer counts.
         """
-    
+
         if not isinstance(other, Histogram1D):
             raise TypeError(
                 f"compute_chi2 requires a Histogram1D, got {type(other).__name__}."
             )
-    
+
         self._validate_other(other)
-    
+
         if self.bin_errors is None and other.bin_errors is not None:
             model, data = self, other
         elif self.bin_errors is not None and other.bin_errors is None:
@@ -2185,10 +2185,10 @@ class Histogram1D(ROOTObjectMixin):
                 "Exactly one histogram must have bin_errors=None (model) and "
                 "the other must have bin errors defined (dataset)."
             )
-    
+
         f_arr = model._bin_content_clean
         y_arr = data._bin_content_clean
-    
+
         if data._mask is not None:
             active = ~data._mask
         else:
@@ -2196,10 +2196,10 @@ class Histogram1D(ROOTObjectMixin):
 
         f_arr = f_arr[active]
         y_arr = y_arr[active]
-    
+
         method = Chi2Method.parse(method)
         is_weighted_data = data.error_mode == BinErrorMode.SUMW2
-    
+
         if method == Chi2Method.BAKERCOUSINS and is_weighted_data:
             raise ValueError(
                 "Baker-Cousins chi-squared assumes Poisson-distributed integer "
@@ -2207,15 +2207,15 @@ class Histogram1D(ROOTObjectMixin):
                 f"(error_mode={data.error_mode.name}). "
                 "Use Chi2Method.PEARSON, Chi2Method.NEYMAN, or Chi2Method.AUTO instead."
             )
-    
+
         if method == Chi2Method.AUTO:
             method = Chi2Method.NEYMAN if is_weighted_data else Chi2Method.BAKERCOUSINS
-    
+
         v_arr: Optional[np.ndarray] = None
         if method == Chi2Method.NEYMAN and is_weighted_data:
             errlo = data.bin_errlo
             v = errlo ** 2
-    
+
         return _compute_chi2(
             y_arr, f_arr,
             v=v_arr,

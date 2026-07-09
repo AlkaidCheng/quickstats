@@ -8,7 +8,7 @@ from quickstats.plots.template import create_transform
 from quickstats.utils.common_utils import combine_dict
 
 class UpperLimit3DPlot(AbstractPlot):
-    
+
     STYLES = {
         'axis':{
             'tick_bothsides': True
@@ -17,9 +17,9 @@ class UpperLimit3DPlot(AbstractPlot):
             "linewidth": 1,
             "markersize": 5,
             "marker": 'o',
-        }        
+        }
     }
-    
+
     COLOR_PALLETE = {
         '2sigma': '#FDC536',
         '1sigma': '#4AD9D9',
@@ -27,21 +27,21 @@ class UpperLimit3DPlot(AbstractPlot):
         'excluded': 'w',
         'observed': 'k'
     }
-    
+
     COLOR_PALLETE_SEC = {
         '2sigma': '#FDC536',
         '1sigma': '#4AD9D9',
         'expected': 'r',
         'observed': 'r'
     }
-    
+
     LABELS = {
         '2sigma': r'Expected limit $\pm 2\sigma$',
         '1sigma': r'Expected limit $\pm 1\sigma$',
         'expected': 'Expected limit (95% CL)',
         'observed': 'Observed limit (95% CL)'
     }
-    
+
     LABELS_SEC = {
         '2sigma': r'Expected limit $\pm 2\sigma$',
         '1sigma': r'Expected limit $\pm 1\sigma$',
@@ -55,7 +55,7 @@ class UpperLimit3DPlot(AbstractPlot):
         'primary_alpha'  : 0.9,
         'secondary_alpha': 0.8,
         'curve_line_styles': {
-            'color': 'darkred' 
+            'color': 'darkred'
         },
         'curve_fill_styles':{
             'color': 'hh:darkpink'
@@ -68,7 +68,7 @@ class UpperLimit3DPlot(AbstractPlot):
             'markeredgecolor' : 'black'
         }
     }
-    
+
     def __init__(self, data, data_sec=None,
                  num_grid_points=None,
                  color_pallete:Optional[Dict]=None,
@@ -86,16 +86,16 @@ class UpperLimit3DPlot(AbstractPlot):
         self.data     = data
         # secondary data
         self.data_sec = data_sec
-        
+
         self.labels = combine_dict(self.LABELS, labels)
         self.labels_sec = combine_dict(self.LABELS_SEC, labels_sec)
-        
+
         self.num_grid_points = num_grid_points
         self.highlight_data = None
-        
+
     def get_default_legend_order(self):
         return ['observed', 'expected', '1sigma', '2sigma', 'curve', 'highlight']
-    
+
     def add_highlight(self, x:float, y:float, label:str="SM prediction",
                       styles:Optional[Dict]=None):
         highlight_data = {
@@ -104,8 +104,8 @@ class UpperLimit3DPlot(AbstractPlot):
             'label' : label,
             'styles': styles
         }
-        self.highlight_data = highlight_data        
-    
+        self.highlight_data = highlight_data
+
     def draw_highlight(self, ax, data):
         styles = data['styles']
         if styles is None:
@@ -182,10 +182,10 @@ class UpperLimit3DPlot(AbstractPlot):
                          color_pallete:Optional[Dict]=None,
                          labels:Optional[Dict]=None,
                          draw_observed:bool=False,
-                         observed_marker:Optional[str]='o', 
+                         observed_marker:Optional[str]='o',
                          alpha:float=1.,
                          domain:Optional[str]=None):
-        
+
         assert(theory_grid.shape == (self.num_grid_points, self.num_grid_points)), '`theory_grid` in draw() fails to have shape of (`self.num_grid_points`, `self.num_grid_points`)'
         assert(not df.isnull().values.any()), 'input dataframe contains NAN'
         if color_pallete is None:
@@ -209,15 +209,15 @@ class UpperLimit3DPlot(AbstractPlot):
         expectation_point_list['-2sigma'] = df['-2'] * scale_factor
         if draw_observed:
             expectation_point_list['obs'] = df['obs'] * scale_factor
-        
+
         exp_grids = {}
         for i in expectation_point_list.keys():
             if i == 'points':
                 continue
             from scipy import interpolate
-            exp_grids[i] = interpolate.griddata(expectation_point_list['points'], 
+            exp_grids[i] = interpolate.griddata(expectation_point_list['points'],
                                                 expectation_point_list[i], np.stack((X_grid, Y_grid), axis=2))
-        
+
         # Create a 2D grid of Z-values for contour plot, arbitarily assign values of:
         #   0.5 within +1 sigma, 1.5 between +1 and +2 sigma, 2.5 outside of 2 sigma;
         #   -0.5 within -1 sigma, -1.5 between -1 and -2 sigma, -2.5 outside of -2 sigma
@@ -247,9 +247,9 @@ class UpperLimit3DPlot(AbstractPlot):
 
     def draw(self, x:str="", y:str="", xlabel:str="", ylabel:str="", scale_factor=None, theory_grid=None, ylim=None, xlim=None,
              draw_observed:bool=True, observed_marker:Optional[str]='o', draw_sm_line:bool=False):
-        
+
         ax = self.draw_frame()
-        
+
         if self.data_sec is not None:
             self.draw_single_data(ax, df=self.data_sec, x=x, y=y,
                                   scale_factor=scale_factor,
@@ -257,7 +257,7 @@ class UpperLimit3DPlot(AbstractPlot):
                                   draw_observed=draw_observed,
                                   color_pallete=self.color_pallete_sec,
                                   labels=self.labels_sec,
-                                  observed_marker=observed_marker, 
+                                  observed_marker=observed_marker,
                                   domain='extra_data_1')
             alpha = self.config['primary_alpha']
         else:
@@ -268,13 +268,13 @@ class UpperLimit3DPlot(AbstractPlot):
                               draw_observed=draw_observed,
                               color_pallete=self.color_pallete,
                               labels=self.labels,
-                              observed_marker=observed_marker, 
+                              observed_marker=observed_marker,
                               alpha=alpha)
         if self.highlight_data is not None:
             self.draw_highlight(ax, self.highlight_data)
-            
+
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
-        
+
         if ylim is not None:
             ax.set_ylim(*ylim)
         if xlim is not None:
@@ -296,7 +296,7 @@ class UpperLimit3DPlot(AbstractPlot):
         border_leg = patches.Rectangle((0, 0), 1, 1, facecolor = 'none', edgecolor = 'black', linewidth = 1)
         for domain in legend_domains:
             self.add_legend_decoration(border_leg, ['1sigma', '2sigma'], domain=domain)
-            
+
         self.draw_legend(ax, domains=legend_domains)
 
         return ax

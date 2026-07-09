@@ -47,7 +47,7 @@ class ExtendedMode(DescriptiveEnum):
     __aliases__ = {"automatic": "AUTO", "on": "TRUE", "off": "FALSE"}
 
 class RooAbsPdf(AbstractObject):
-    
+
     @staticmethod
     def extract_sum_pdfs_by_category(pdf:"ROOT.RooAbsPdf", poi:Optional["ROOT.RooRealVar"]=None):
         pdf_class = pdf.ClassName()
@@ -77,36 +77,36 @@ class RooAbsPdf(AbstractObject):
 
     @staticmethod
     def resolve_extended_mode(
-        pdf: "ROOT.RooAbsPdf", 
+        pdf: "ROOT.RooAbsPdf",
         extended_mode: Union[ExtendedMode, str, int] = ExtendedMode.AUTO
     ) -> bool:
         """
         Resolves the normalization mode of a PDF.
-    
+
         Parameters
         ----------
         pdf : ROOT.RooAbsPdf
             The PDF to inspect.
         extended_mode : Union[ExtendedMode, str, int]
             The requested mode (AUTO, TRUE, or FALSE).
-    
+
         Returns
         -------
         bool
             True if the PDF operates in extended mode.
         """
         mode = ExtendedMode.parse(extended_mode)
-    
+
         ROOT = cached_import("ROOT")
         if mode == ExtendedMode.AUTO:
-            return (pdf.extendMode() == ROOT.RooAbsPdf.CanBeExtended or 
+            return (pdf.extendMode() == ROOT.RooAbsPdf.CanBeExtended or
                     pdf.extendMode() == ROOT.RooAbsPdf.MustBeExtended)
-    
+
         if mode == ExtendedMode.FALSE:
             if pdf.extendMode() == ROOT.RooAbsPdf.MustBeExtended:
                 raise ValueError(f"Extended(False) is incompatible with MustBeExtended PDF '{pdf.GetName()}'.")
             return False
-    
+
         return True
 
     @staticmethod
@@ -118,11 +118,11 @@ class RooAbsPdf(AbstractObject):
     ) -> "ROOT.RooArgSet":
         """
         Return the observables shared between a PDF and a dataset.
-    
+
         Finds the intersection of the PDF's observable set with the variables
         present in the dataset. By default, returns whatever is found without
         imposing any cardinality constraint.
-    
+
         Parameters
         ----------
         pdf : ROOT.RooAbsPdf
@@ -134,32 +134,32 @@ class RooAbsPdf(AbstractObject):
             not contain exactly one variable. Useful for 1-D plotting and
             chi-squared calculations that require a single axis. Default is
             ``False``.
-    
+
         Returns
         -------
         ROOT.RooArgSet
             The set of observables common to both ``pdf`` and ``data``.
             May be empty if ``require_single=False`` and no overlap exists.
-    
+
         Raises
         ------
         ValueError
             If ``require_single=True`` and the shared set is empty or contains
             more than one observable.
-    
+
         Examples
         --------
         Retrieve all shared observables without constraints:
-    
+
         >>> obs = get_common_observables(pdf, data)
-    
+
         Enforce a single shared observable (e.g., before calling ``observable.frame()``):
-    
+
         >>> obs = get_common_observables(pdf, data, require_single=True)
         >>> x = obs.first()
         """
         shared_obs = pdf.getObservables(data.get())
-    
+
         if require_single:
             n = len(shared_obs)
             if n == 0:
@@ -173,7 +173,7 @@ class RooAbsPdf(AbstractObject):
                     f"'{data.GetName()}', but exactly one is required. "
                     f"Found: {[obs.GetName() for obs in shared_obs]}."
                 )
-    
+
         return shared_obs
 
     @staticmethod
@@ -187,7 +187,7 @@ class RooAbsPdf(AbstractObject):
     ) -> np.ndarray:
         """
         Compute expected bin contents of arbitrary dimensional histogram from a RooAbsPdf.
-    
+
         Parameters
         ----------
         pdf : ROOT.RooAbsPdf
@@ -212,13 +212,13 @@ class RooAbsPdf(AbstractObject):
         mode : int, str, or BinEvalMode, optional
             The evaluation strategy: 'CENTER', 'SIMPSON', or 'EXACT'.
             Defaults to 'SIMPSON'.
-    
+
         Returns
         -------
         np.ndarray
             Array of expected event counts per bin, shaped according to the
             per-observable bin counts.
-    
+
         Raises
         ------
         TypeError
@@ -234,10 +234,10 @@ class RooAbsPdf(AbstractObject):
             BinEvalMode.SIMPSON: ROOT.RooFitUtils.PdfBinner.Method.Simpson,
             BinEvalMode.EXACT:   ROOT.RooFitUtils.PdfBinner.Method.Exact
         }[mode]
-    
+
         if isinstance(obs, ROOT.RooRealVar):
             obs = ROOT.RooArgSet(obs)
-    
+
         if bin_edges is None:
             binning_name = ""
         elif isinstance(bin_edges, str):
@@ -260,12 +260,12 @@ class RooAbsPdf(AbstractObject):
                     )
                 binning = ROOT.RooBinning(len(edges) - 1, array_to_view(edges))
                 obs_i.setBinning(binning, binning_name)
-    
+
         result = ROOT.RooFitUtils.PdfBinner.compute(
             pdf, obs, binning_name, cpp_method, scale_by_expected, scale_factor)
         bin_counts = ROOT.RooFitUtils.PdfBinner.binCounts(obs, binning_name)
         return vec_to_array(result).reshape(*vec_to_array(bin_counts))
-        
+
     @staticmethod
     def get_distribution_1d(
         pdf: "ROOT.RooAbsPdf",
@@ -277,7 +277,7 @@ class RooAbsPdf(AbstractObject):
         mode: Union[int, str, BinEvalMode] = BinEvalMode.CENTER
     ):
         mode = BinEvalMode.parse(mode)
-    
+
         # the observables are needed for normalization
         pdf_obs = pdf.getObservables(observables)
         if len(pdf_obs) != 1:
@@ -285,17 +285,17 @@ class RooAbsPdf(AbstractObject):
                 f'pdf must depend on exactly one observable, found {len(pdf_obs)} instead.'
             )
         target_obs = pdf_obs.first()
-    
+
         if nbins is None:
             nbins = target_obs.numBins()
-    
+
         if bin_range is None:
             bin_edges = RooRealVar.get_bin_edges(target_obs)
         else:
             bin_range = Range.create(bin_range)
             bin_width = (bin_range.max - bin_range.min) / nbins
             bin_edges = [bin_range.min + i * bin_width for i in range(nbins + 1)]
-    
+
         n_events = pdf.expectedEvents(pdf_obs) or 1.0
         x = bin_edge_to_bin_center(bin_edges)
         y = RooAbsPdf.get_bin_values(
@@ -304,10 +304,10 @@ class RooAbsPdf(AbstractObject):
             scale_factor=scale_factor,
             mode=mode
         )
-    
+
         if weight_scale is not None:
             y *= weight_scale
-    
+
         return {'x': x, 'y': y}
 
     @staticmethod
@@ -336,7 +336,7 @@ class RooAbsPdf(AbstractObject):
         hist = TH1.from_numpy_histogram(distribution['y'], bin_edges=bin_edges)
         roohist = hist.to_ROOT(histname, histtitle)
         return roohist
-    
+
     @staticmethod
     def get_expected_events_over_range(pdf:"ROOT.RooAbsPdf",
                                        observables:"ROOT.RooArgSet",
@@ -347,7 +347,7 @@ class RooAbsPdf(AbstractObject):
         return ROOT.RooFitUtils.GetExpectedEventsOverRange(pdf, observables,
                                                            range_lo, range_hi,
                                                            normalize)
-    
+
     @semistaticmethod
     def get_expected_events_and_error_band_over_range(self, pdf:"ROOT.RooAbsPdf",
                                                       observables:"ROOT.RooArgSet",
@@ -470,7 +470,7 @@ class RooAbsPdf(AbstractObject):
         variables.add(weight_var)
 
         dataset = ROOT.RooDataSet(dataset_name, dataset_name, variables, ROOT.RooFit.WeightVar(weight_var))
-        
+
         if len(observables) == 2:
             target_obs_1 = observables[0]
             target_obs_2 = observables[1]
@@ -499,7 +499,7 @@ class RooAbsPdf(AbstractObject):
                             f"{target_obs_2.GetName()}], bin=[{i}, {j}])"
                         )
                     dataset.add(observables, n_events)
-                        
+
         elif len(observables) == 1:
             target_obs = observables.first()
             expected_events = pdf.expectedEvents(observables)
@@ -520,12 +520,12 @@ class RooAbsPdf(AbstractObject):
                 dataset.add(observables, n_events)
         else:
             raise RuntimeError('This method does not support more than two observables')
-                
+
         if (dataset.sumEntries() != dataset.sumEntries()):
             raise RuntimeError("Asimov data sum entries is nan")
 
         return dataset
-            
+
     @semistaticmethod
     def _get_baseline_asimov_dataset(
         self,
@@ -539,10 +539,10 @@ class RooAbsPdf(AbstractObject):
         ROOT = cached_import("ROOT")
         if isinstance(pdf, ROOT.RooSimultaneous):
             raise ValueError("This method should not be called from a simultaneous pdf")
-        
+
         from quickstats.interface.root import RooRealVar
         from quickstats.interface.root import RooDataSet
-        
+
         bin_centers = {}
         bin_indices = {}
         bin_widths  = {}
@@ -553,19 +553,19 @@ class RooAbsPdf(AbstractObject):
             bin_centers[obs_name] = obs_binning.bin_centers
             bin_widths[obs_name] = obs_binning.bin_widths
             bin_indices[obs_name] = np.arange(obs.numBins())
-            
+
         self.stdout.debug(
             f'Generating asimov dataset for the pdf {pdf.GetName()} (observables = {list(bin_centers)})'
         )
-        
+
         bin_center_combination = np.array(list(itertools.product(*bin_centers.values())), dtype=float)
         bin_width_combination = np.array(list(itertools.product(*bin_widths.values())))
         bin_index_combination = np.array(list(itertools.product(*bin_indices.values())))
-        
+
         data_map = {}
         for i, obs_name in enumerate(bin_centers):
             data_map[obs_name] = bin_center_combination[:, i]
-            
+
         nobs = len(bin_centers)
         # use histogram method for low dimensions
         if nobs in [1, 2, 3]:
@@ -578,12 +578,12 @@ class RooAbsPdf(AbstractObject):
         # multiply by bin width(s)
         num_events = pdf_values * np.prod(bin_width_combination, axis=1)
         data_map[weight_name] = num_events
-        
+
         if self.stdout.verbosity == "DEBUG":
             for bin_index, bin_center, exp_event in zip(bin_index_combination, bin_center_combination, data_map[weight_name]):
                 self.stdout.debug(f'Expected events = {exp_event}, Bin index = {bin_index}, '
                                   f' Bin value = {bin_center}')
-                
+
         if remove_non_positive_bins:
             mask = data_map[weight_name] <= 0
             if mask.sum() > 0:
@@ -598,22 +598,22 @@ class RooAbsPdf(AbstractObject):
                                         f' Bin value = {bin_center}')
                 for key in data_map:
                     data_map[key] = data_map[key][~mask]
-        
+
         variables = ROOT.RooArgSet()
         variables.add(observables)
         if weight_name not in variables:
             weight_var = ROOT.RooRealVar(weight_name, weight_name, 1)
             variables.add(weight_var)
-            
+
         dataset = RooDataSet.from_numpy(
             data_map, variables,
             name=dataset_name,
             weight_name=weight_name
         )
-        
+
         if (dataset.sumEntries() != dataset.sumEntries()):
             raise RuntimeError("Asimov data sum entries is nan")
-            
+
         return dataset
 
     @semistaticmethod
@@ -647,9 +647,9 @@ class RooAbsPdf(AbstractObject):
                 remove_non_positive_bins=remove_non_positive_bins
             )
             return dataset
-        
+
         observables = pdf.getObservables(observables)
-        
+
         dataset_map = {}
         category = pdf.indexCat()
         for cat_data in category:
@@ -673,29 +673,29 @@ class RooAbsPdf(AbstractObject):
         if category not in variables:
             variables.add(category)
 
-        # reset initial values of observables 
+        # reset initial values of observables
         for observable in variables:
             if not isinstance(observable, ROOT.RooRealVar):
                 continue
             observable.setBin(0)
-            
+
         c_dataset_map = RooDataSet.get_dataset_map(dataset_map)
         dataset = ROOT.RooDataSet(
             dataset_name,
-            dataset_name, 
+            dataset_name,
             variables,
             ROOT.RooFit.Index(category),
             ROOT.RooFit.Import(c_dataset_map),
             ROOT.RooFit.WeightVar(weight_var)
         )
         return dataset
-    
+
     @staticmethod
     def get_pdf_map(pdf_dict:Dict):
         from quickstats.interface.cppyy.basic_methods import get_std_object_map
         pdf_map = get_std_object_map(pdf_dict, 'RooAbsPdf')
         return pdf_map
-    
+
     @semistaticmethod
     def build_simultaneous_pdf(
         self,
@@ -723,7 +723,7 @@ class RooAbsPdf(AbstractObject):
         pdf_name:Optional[str]=None,
         pdf_title:Optional[str]=None
     ) -> "ROOT.RooProdPdf":
-        
+
         ROOT = cached_import("ROOT")
         assert pdf.ClassName() == "RooProdPdf"
         pdf_parameters = pdf.getParameters(data)
@@ -731,7 +731,7 @@ class RooAbsPdf(AbstractObject):
         constraints = pdf.getAllConstraints(data_parameters, pdf_parameters, True)
         disconnected_constraints = pdf.getAllConstraints(data_parameters, pdf_parameters, False)
         disconnected_constraints.remove(constraints)
-        
+
         base_components = ROOT.RooArgSet()
         ROOT.RooFitUtils.AbsPdf.GetProdPdfBaseComponents(pdf, base_components)
         # remove disconnected pdfs
@@ -742,7 +742,7 @@ class RooAbsPdf(AbstractObject):
             pdf_title = pdf.GetTitle()
         new_pdf = ROOT.RooProdPdf(pdf_name, pdf_title, base_components)
         return new_pdf
-    
+
     @staticmethod
     def create_histogram(
         name:str,
@@ -804,7 +804,7 @@ class RooAbsPdf(AbstractObject):
                                 binnings[1].array(),
                                 binnings[2].numBins(),
                                 binnings[2].array())
-        return histogram        
+        return histogram
 
     @staticmethod
     def get_observables(
@@ -942,7 +942,7 @@ class RooAbsPdf(AbstractObject):
             The variance estimator used for the Neyman chi-squared denominator.
             Only applies when ``method=NEYMAN`` and no explicit variance array
             ``v`` is provided. Supported choices:
-    
+
             * ``WALD``: Variance estimated as the observed count (``sigma^2 = y``),
               equivalent to the normal approximation ``y ± sqrt(y)``. Simple and
               fast but undefined at zero counts, where those bins are skipped.
@@ -977,7 +977,7 @@ class RooAbsPdf(AbstractObject):
 
         observable = RooAbsPdf.get_common_observables(pdf, data, require_single=True).first()
         is_extended = RooAbsPdf.resolve_extended_mode(pdf, extended)
-        
+
         method = Chi2Method.parse(method)
 
         h_data = RooDataHist.to_histogram1d(data)
@@ -991,12 +991,12 @@ class RooAbsPdf(AbstractObject):
             n_regions = len(unmasked_lows)
             unmasked_range_names = [f"_chi2_unmasked_{i}_" for i in range(n_regions)]
             range_str = ",".join(unmasked_range_names)
-    
+
             hist_lo = float(h_data.bin_edges[0])
             hist_hi = float(h_data.bin_edges[-1])
-    
+
             obs_argset = ROOT.RooArgSet(observable)
-    
+
             guard = RooRealVar.create_temp_ranges(
                 observable,
                 lows=unmasked_lows,
@@ -1005,7 +1005,7 @@ class RooAbsPdf(AbstractObject):
                 default_lo=hist_lo,
                 default_hi=hist_hi,
             )
-            
+
             n_obs = float(h_data.sum())
             frac_integral = pdf.createIntegral(
                 obs_argset,
@@ -1013,7 +1013,7 @@ class RooAbsPdf(AbstractObject):
                 ROOT.RooFit.Range(range_str),
             )
             scale_factor = n_obs * (1 / frac_integral.getVal())
-            
+
             h_model = RooAbsPdf.to_histogram1d(
                 pdf,
                 observable,
@@ -1032,7 +1032,7 @@ class RooAbsPdf(AbstractObject):
                 scale_by_expected=is_extended,
                 scale_factor=scale_factor,
             )
-        
+
         return h_model.compute_chi2(h_data, method=method, variance_type=variance_type)
 
     @staticmethod
@@ -1047,13 +1047,13 @@ class RooAbsPdf(AbstractObject):
         mask: Optional[Union[Sequence[float], Callable]] = None,
     ) -> Dict[str, Any]:
         """Compute chi-squared goodness-of-fit statistics for a PDF and dataset.
-    
+
         When ``data`` is already a ``RooDataHist``, it is used directly and
         ``binning`` is ignored — the number of bins is taken from the dataset's
         own binning.  When ``data`` is a ``RooDataSet``, it is first converted
         to a ``RooDataHist`` using ``binning``. Masked bins are excluded from both the
         chi-squared sum and the bin count used for the degrees of freedom.
-    
+
         Parameters
         ----------
         pdf : ROOT.RooAbsPdf
@@ -1084,12 +1084,12 @@ class RooAbsPdf(AbstractObject):
             ``f(bin_centers, bin_content) -> bool_array``.  Bins matching
             the condition are excluded from the chi-squared sum.
             Default is ``None`` (no masking).
-    
+
         Returns
         -------
         dict[str, Any]
             Dictionary with keys:
-    
+
             * ``"nbins"`` – number of bins used.
             * ``"n_float_params"`` – number of floating parameters.
             * ``"ndf"`` – degrees of freedom (``nbins - n_float_params - 1``).
@@ -1099,7 +1099,7 @@ class RooAbsPdf(AbstractObject):
         """
         ROOT = cached_import("ROOT")
         observable = RooAbsPdf.get_common_observables(pdf, data, require_single=True).first()
-    
+
         if isinstance(data, ROOT.RooDataHist):
             datahist = data
             nbins = RooDataHist.get_binnings(data)[0].nbins
@@ -1110,7 +1110,7 @@ class RooAbsPdf(AbstractObject):
                 resolved_binning = binning
             else:
                 resolved_binning = Binning(bins=np.asarray(binning))
-    
+
             datahist = RooDataSet.to_RooDataHist(data, binning=resolved_binning)
             nbins = resolved_binning.nbins
 
@@ -1131,10 +1131,10 @@ class RooAbsPdf(AbstractObject):
             nbins_eff = int(np.sum(~h_data_tmp._mask)) if h_data_tmp._mask is not None else nbins
 
         ndf = nbins_eff - n_float_params
-    
+
         chi2_reduced = chi2 / ndf if ndf > 0 else float("nan")
         pvalue = chi2_to_pvalue(chi2, ndf) if ndf > 0 else float("nan")
-    
+
         return {
             "nbins": nbins,
             "nbins_eff": nbins_eff,

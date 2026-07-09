@@ -42,21 +42,21 @@ kIdentical     = 0b010000
 kRegrouped     = 0b100000
 
 class WSItemType(GeneralEnum):
-    
+
     PDF      = (0, kClassName|kName|kArgs, kSingleLine)
     FUNCTION = (1, kClassName|kName|kArgs, kSingleLine)
     VARIABLE = (2, kName|kValue|kExtras, kSingleLine)
     OTHER    = (3, 0, kSingleLine)
-    
+
     def __new__(cls, value:int, default_content:int, default_style:int):
         obj = object.__new__(cls)
         obj._value_ = value
         obj.default_content = default_content
         obj.default_style = default_style
         return obj
-    
+
 class WSItem(GeneralEnum):
-    
+
     WORKSPACE                        = (0,  WSItemType.OTHER, 'Workspace', None, False, False, 0b11001)
     CATEGORY                         = (1,  WSItemType.OTHER, 'Categories', None, True, False, 0b10011)
     SNAPSHOT                         = (2,  WSItemType.OTHER, 'Snapshots', None, False, False, 0b10011)
@@ -67,14 +67,14 @@ class WSItem(GeneralEnum):
     NUISANCE_PARAMETER               = (7,  WSItemType.VARIABLE, 'Nuisance Parameters',
                                         WSArgument.NUISANCE_PARAMETER, True, False, 0b01011)
     GLOBAL_OBSERVABLE                = (8,  WSItemType.VARIABLE, 'Global Observables',
-                                        WSArgument.GLOBAL_OBSERVABLE, True, False, 0b01011)    
+                                        WSArgument.GLOBAL_OBSERVABLE, True, False, 0b01011)
     CONSTRAINED_NUISANCE_PARAMETER   = (9,  WSItemType.VARIABLE, 'Constrained Nuisance Parameters',
                                         WSArgument.CONSTRAINED_NUISANCE_PARAMETER, True, False, 0b01011)
     UNCONSTRAINED_NUISANCE_PARAMETER = (10, WSItemType.VARIABLE, 'Unconstrained Nuisance Parameters',
                                         WSArgument.UNCONSTRAINED_NUISANCE_PARAMETER, True, False, 0b01011)
     AUXILIARY                        = (11, WSItemType.VARIABLE, 'Auxiliary Variables',
                                         WSArgument.AUXILIARY, True, False, 0b01011)
-    
+
     def __new__(cls, value:int, item_type:WSItemType, title:str, var_repr:Optional[WSArgument],
                 support_definition:bool, is_composite:bool, default_visibility:int):
         obj = object.__new__(cls)
@@ -86,7 +86,7 @@ class WSItem(GeneralEnum):
         obj.is_composite = is_composite
         obj.default_visibility = default_visibility
         return obj
-            
+
 class ComparisonData:
 
     def __init__(self, title:str="", support_definition:bool=True, is_composite:bool=False):
@@ -94,7 +94,7 @@ class ComparisonData:
         self.support_definition = support_definition
         self.is_composite = is_composite
         self.reset()
-        
+
     @classmethod
     def from_WSItem(cls, item:WSItem):
         title = item.title
@@ -102,14 +102,14 @@ class ComparisonData:
         is_composite = item.is_composite
         instance = cls(title=title, support_definition=support_definition, is_composite=is_composite)
         return instance
-    
+
     @classmethod
     def from_dataframe(cls, item:WSItem, df:"pandas.DataFrame"):
         instance = cls.from_WSItem(item)
         instance.df_merge = df
         instance._restore_raw_df()
         return instance
-    
+
     def reset(self):
         import pandas as pd
         self.df_1 = pd.DataFrame({"name":[], "class":[], "definition":[]})
@@ -121,7 +121,7 @@ class ComparisonData:
 
     def set_title(self, title:str):
         self.title = title
-        
+
     def add_single(self, name_1:Optional[str]=None, name_2:Optional[str]=None,
                    definition_1:str="", definition_2:str="",
                    class_1:str="", class_2:str=""):
@@ -132,14 +132,14 @@ class ComparisonData:
         if name_2 is not None:
             df_2 = pd.DataFrame.from_records([{"name": name_2, "class": "", "definition": definition_2}])
             self.df_2 = pd.concat([self.df_2, df_2], ignore_index=True)
-        
+
     def add(self, df_1:Optional["pandas.DataFrame"]=None, df_2:Optional["pandas.DataFrame"]=None):
         import pandas as pd
         if df_1 is not None:
             self.df_1 = pd.concat([self.df_1, df_1], ignore_index=True)
         if df_2 is not None:
             self.df_2 = pd.concat([self.df_2, df_2], ignore_index=True)
-            
+
     def factorize_definition(self):
         regex = re.compile(r"([a-zA-Z_][a-zA-Z0-9_]*)")
         df = self.get_df("redefined")
@@ -152,7 +152,7 @@ class ComparisonData:
         df['nargs_right'] = df['args_right'].apply(len)
         df['same_nargs'] = df['nargs_left'] == df['nargs_right']
         self.df_factorized = df
-    
+
     def evaluate_possible_mappings(self):
         if self.df_factorized is None:
             self.factorize_definition()
@@ -184,7 +184,7 @@ class ComparisonData:
                     statistics_right[b_ij][a_ij] += 1
         self.mapping_statistics_left = statistics_left
         self.mapping_statistics_right = statistics_right
-    
+
     @staticmethod
     def _get_combined_mapping_statistics(all_mappings:List[Dict]):
         combined_mapping = {}
@@ -197,7 +197,7 @@ class ComparisonData:
                         combined_mapping[key][candidate] = 0
                     combined_mapping[key][candidate] += count
         return combined_mapping
-    
+
     def process_mappings(self, mappings:Dict):
         if self.df_merge is None:
             self.process()
@@ -266,9 +266,9 @@ class ComparisonData:
                     continue
                 df.loc[name_2, ["name_alt"]] = "::".join(names_1)
                 df.loc[name_2, ["category"]] = "merged"
-                    
+
         df.reset_index(inplace=True)
-        
+
     def process(self):
         df_merge = self.df_1.merge(self.df_2, on="name", how='outer', indicator=True, sort=True,
                                    suffixes=('_left', '_right'), validate="one_to_one")
@@ -292,7 +292,7 @@ class ComparisonData:
         if self.is_composite:
             self.factorize_definition()
             self.evaluate_possible_mappings()
-        
+
     def get_df(self, category:str="any"):
         """
             Return a copy of the core dataframe.
@@ -306,7 +306,7 @@ class ComparisonData:
                     left_only     = different name, found in left only
                     right_only    = different name, found in right only
                     unique_left   = different name, found in left only, no common server with right
-                    unique_right  = different name, found in right only, no common server with right                   
+                    unique_right  = different name, found in right only, no common server with right
                     renamed       = different name, same definition, same servers
                     remapped      = different name, different definition, same servers
                     splitted      = a single instance of left plays the role of multiple instances of right
@@ -340,7 +340,7 @@ class ComparisonData:
             elif category == "splitted":
                 df = df[df['category'] == "splitted"]
             elif category == "merged":
-                df = df[df['category'] == "merged"]                
+                df = df[df['category'] == "merged"]
         elif category == "left_only":
             df = self.df_merge[self.df_merge['_merge'] == "left_only"]
         elif category == "right_only":
@@ -360,7 +360,7 @@ class ComparisonData:
         # make a copy and reset index
         df = df.reset_index(drop=True)
         return df
-    
+
     def _restore_raw_df(self):
         if self.df_merge is None:
             raise RuntimeError("no merged dataframe to restore")
@@ -374,7 +374,7 @@ class ComparisonData:
         if self.is_composite:
             self.factorize_definition()
             self.evaluate_possible_mappings()
-            
+
     def _get_content_summary_str(self, contents:List[str], title:str, title_color:str,
                                  content_color:str, indent:str="   ", show_content:bool=True):
         summary_str = ""
@@ -388,7 +388,7 @@ class ComparisonData:
                 s = f"{indent*2}{content}\n"
                 summary_str += TextColors.colorize(s, content_color)
         return summary_str
-    
+
     def _get_mapped_content_summary_str(self, contents_1:List[str], contents_2:List[str],
                                         title:str, title_color:str,
                                         equal_color:Optional[str]=None,
@@ -411,13 +411,13 @@ class ComparisonData:
                                                                equal_color, delete_color, insert_color)
                 summary_str += f"{indent*2}{s_left} -> {s_right}\n"
         return summary_str
-    
+
     def _get_redef_mapping_contents(self, df:"pandas.DataFrame"):
         contents = df[['definition_left', 'definition_right']].to_dict('list')
         contents_1 = contents["definition_left"]
         contents_2 = contents["definition_right"]
         return contents_1, contents_2
-    
+
     def _get_ext_mapping_contents(self, df:"pandas.DataFrame", ext_ref:Optional[Dict]=None):
         if ext_ref is None:
             ext_ref = {}
@@ -458,14 +458,14 @@ class ComparisonData:
             content_components = []
             alt_names = alt_names.split("::")
             for alt_name in alt_names:
-                # left diff item type -> right same item type; 
+                # left diff item type -> right same item type;
                 if (alt_name  in ext_ref):
                     content_components.append(ext_ref[alt_name])
                 else:
                     content_components.append(f"{alt_name} [definition not inferred]")
             contents_1.append(" & ".join(content_components))
         return contents_1, contents_2
-    
+
     def get_summary_str(self, visibility:int=0b00011, indent:str="   ",
                         ext_ref:Optional[Dict]=None):
         """
@@ -529,7 +529,7 @@ class ComparisonData:
                     "show_content": visibility & kRedefined
                 }
                 summary_str += self._get_mapped_content_summary_str(**content_kwargs)
-            
+
             df = self.get_df("renamed")
             contents_1, contents_2 = self._get_ext_mapping_contents(df, ext_ref)
             content_kwargs = {
@@ -541,7 +541,7 @@ class ComparisonData:
                 "show_content": visibility & kRenamed
             }
             summary_str += self._get_mapped_content_summary_str(**content_kwargs)
-            
+
             df = self.get_df("remapped")
             contents_1, contents_2 = self._get_ext_mapping_contents(df, ext_ref)
             content_kwargs = {
@@ -553,7 +553,7 @@ class ComparisonData:
                 "show_content": visibility & kRenamed
             }
             summary_str += self._get_mapped_content_summary_str(**content_kwargs)
-            
+
             df = self.get_df("splitted")
             contents_1, contents_2 = self._get_ext_mapping_contents(df, ext_ref)
             content_kwargs = {
@@ -565,7 +565,7 @@ class ComparisonData:
                 "show_content": visibility & kRegrouped
             }
             summary_str += self._get_mapped_content_summary_str(**content_kwargs)
-            
+
             df = self.get_df("merged")
             contents_1, contents_2 = self._get_ext_mapping_contents(df, ext_ref)
             content_kwargs = {
@@ -576,8 +576,8 @@ class ComparisonData:
                 "indent": indent,
                 "show_content": visibility & kRegrouped
             }
-            summary_str += self._get_mapped_content_summary_str(**content_kwargs)            
-            
+            summary_str += self._get_mapped_content_summary_str(**content_kwargs)
+
             df = self.get_df("unique_left")
             content_kwargs = {
                 "contents": df["definition_left"].values,
@@ -587,7 +587,7 @@ class ComparisonData:
                 "indent": indent
             }
             summary_str += self._get_content_summary_str(**content_kwargs)
-            
+
             df = self.get_df("unique_right")
             content_kwargs = {
                 "contents": df["definition_right"].values,
@@ -595,7 +595,7 @@ class ComparisonData:
                 "title_color": "bright yellow",
                 "content_color": "red",
                 "indent": indent
-            }            
+            }
             summary_str += self._get_content_summary_str(**content_kwargs)
         else:
             content_kwargs = {
@@ -648,23 +648,23 @@ class ComparisonData:
         return summary_str
 
 class WSComparer(AbstractObject):
-    
+
     kDefaultItems = [WSItem.WORKSPACE, WSItem.CATEGORY, WSItem.DATASET, WSItem.POI,
                      WSItem.PDF, WSItem.FUNCTION, WSItem.NUISANCE_PARAMETER,
                      WSItem.GLOBAL_OBSERVABLE, WSItem.AUXILIARY]
-    
+
     @property
     def target_items(self) -> Union[List[str], List[WSItem]]:
         return self._target_items
-    
+
     @target_items.setter
     def target_items(self, other:Optional[Union[List[str], List[WSItem], WSItem, str]]=None) -> None:
         self._target_items = self._parse_items(other)
-        
+
     @property
     def visibility_map(self) -> Dict[str, int]:
         return self._visibility_map
-    
+
     @visibility_map.setter
     def visibility_map(self, source:Optional[Union[str, Dict]]=None):
         if source is None:
@@ -691,20 +691,20 @@ class WSComparer(AbstractObject):
             self.visibility_map = visibility_map
         else:
             raise ValueError("unknown argument type for setting visibility")
-                       
+
     def __init__(self, ws_path_1:Optional[str]=None, ws_path_2:Optional[str]=None,
                  items:Optional[Union[List[str], List[WSItem], WSItem, str]]=None,
                  visibility_map:Optional[Union[str, Dict]]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
-        
+
         super().__init__(verbosity=verbosity)
-        
+
         if (ws_path_1 is not None) and (ws_path_2 is not None):
             self.set_targets(ws_path_1, ws_path_2)
         else:
             self.model_1 = None
             self.model_2 = None
-            
+
         self.item_contents = {
             WSItemType.PDF      : WSItemType.PDF.default_content,
             WSItemType.FUNCTION : WSItemType.FUNCTION.default_content,
@@ -715,7 +715,7 @@ class WSComparer(AbstractObject):
             WSItemType.FUNCTION : WSItemType.FUNCTION.default_style,
             WSItemType.VARIABLE : WSItemType.VARIABLE.default_style,
         }
-        
+
         self.target_items = items
         self.visibility_map = visibility_map
         self.data = {}
@@ -728,7 +728,7 @@ class WSComparer(AbstractObject):
         with timer() as t:
             self.model_2 = ExtendedModel(ws_path_2, data_name=None, verbosity="WARNING")
         self.stdout.info(f'Loaded workspace (right) from "{ws_path_2}". Time taken: {t.interval:.3f}s.')
-        
+
     def _parse_items(self, items:Optional[Union[List[str], List[WSItem], WSItem, str]]=None) -> List[WSItem]:
         if items is None:
             parsed_items = list(self.kDefaultItems)
@@ -742,40 +742,40 @@ class WSComparer(AbstractObject):
         else:
             raise ValueError(f"invalid item format for workspace comparison: {items}")
         return parsed_items
-    
+
     def set_item_content(self, item_type:Union[str, WSItemType], content:int):
         item_type = WSItemType.parse(item_type)
         self.item_contents[item_type] = content
-        
+
     def set_item_style(self, item_type:Union[str, WSItemType], style:int):
         item_type = WSItemType.parse(item_type)
         self.item_styles[item_type] = style
-        
+
     def clear_data(self):
         self.data = {}
-        
+
     def load_data(self, items:Optional[Union[List[str], List[WSItem], WSItem, str]]=None):
-        
+
         if items is None:
             items = self.target_items
         else:
             items = self._parse_items(items)
             self.target_items = items
-            
+
         if any(item.item_type == WSItemType.VARIABLE for item in items):
             for _item in [WSItem.PDF, WSItem.FUNCTION]:
                 if _item not in items:
                     self.stdout.info(f'Added "{_item.title}" to the requested data pool needed for '
                                      'inferring renamed and redefined variables.')
                     items.append(_item)
-        
+
         self.clear_data()
         self.stdout.info("Loading workspace information...")
         with timer() as t:
             for item in items:
                 item_name = item.name.lower()
                 self.data[item_name] = self.get_item_data(item)
-        self.stdout.info(f"All requested data have been successfully loaded. Time taken: {t.interval:.3f}s.")        
+        self.stdout.info(f"All requested data have been successfully loaded. Time taken: {t.interval:.3f}s.")
 
     def _get_workspace_data(self):
         item = WSItem.WORKSPACE
@@ -784,7 +784,7 @@ class WSComparer(AbstractObject):
         ws_name_2 = self.model_2.workspace.GetName()
         data.add_single(name_1=ws_name_1, name_2=ws_name_2)
         return data
-    
+
     def _get_category_data(self):
         item = WSItem.CATEGORY
         data = ComparisonData.from_WSItem(item)
@@ -799,7 +799,7 @@ class WSComparer(AbstractObject):
             definition = self.model_2._format_category_summary(category, category_map)
             data.add_single(name_2=category, definition_2=definition)
         return data
-    
+
     def _get_snapshot_data(self):
         item = WSItem.SNAPSHOT
         data = ComparisonData.from_WSItem(item)
@@ -813,7 +813,7 @@ class WSComparer(AbstractObject):
         else:
             self.stdout.warning("Snapshot listing is only available after ROOT 6.26/00")
         return data
-     
+
     def _get_dataset_data(self):
         item = WSItem.DATASET
         data = ComparisonData.from_WSItem(item)
@@ -824,21 +824,21 @@ class WSComparer(AbstractObject):
         for dataset in datasets_2:
             data.add_single(name_2=dataset.GetName())
         return data
-    
+
     def _get_pdf_data(self):
         item = WSItem.PDF
         components_1 = self.model_1.workspace.allPdfs()
         components_2 = self.model_2.workspace.allPdfs()
         data = self._get_argset_item_data(item, components_1, components_2)
         return data
-    
+
     def _get_function_data(self):
         item = WSItem.FUNCTION
         components_1 = self.model_1.workspace.allFunctions()
         components_2 = self.model_2.workspace.allFunctions()
         data = self._get_argset_item_data(item, components_1, components_2)
         return data
-    
+
     def _get_variable_data(self, item:WSItem):
         if item.item_type != WSItemType.VARIABLE:
             raise ValueError("item type must be variable")
@@ -847,7 +847,7 @@ class WSComparer(AbstractObject):
         components_2 = self.model_2.get_variables(variable)
         data = self._get_argset_item_data(item, components_1, components_2)
         return data
-    
+
     def _get_argset_item_data(self, item:WSItem, components_1: "RooArgSet", components_2: "RooArgSet"):
         data = ComparisonData.from_WSItem(item)
         content = self.item_contents[item.item_type]
@@ -860,7 +860,7 @@ class WSComparer(AbstractObject):
                               content=content, style=style, fmt="dataframe")
         data.add(data_1, data_2)
         return data
-    
+
     def get_item_data(self, item:Union[str, WSItem]):
         item = WSItem.parse(item)
         title = item.title
@@ -883,7 +883,7 @@ class WSComparer(AbstractObject):
             raise RuntimeError(f"unsupported item type: {item}")
         data.process()
         return data
-  
+
     @staticmethod
     def _dataset_distribution_is_equal(dist_1:Dict, dist_2:Dict):
         categories_1 = dist_1.keys()
@@ -898,7 +898,7 @@ class WSComparer(AbstractObject):
             if (not np.allclose(x_1, x_2)) or (not np.allclose(y_1, y_2)):
                 return False
         return True
-    
+
     def _get_dataset_dist(self, name_1:Optional[str]=None, name_2:Optional[str]=None):
         if name_1 is not None:
             dataset_1 = self.model_1.workspace.data(name_1)
@@ -931,7 +931,7 @@ class WSComparer(AbstractObject):
             df.loc[index_2, ['category']] = "renamed"
             df.loc[index_1, ['name_alt']] = names_2[0]
             df.loc[index_2, ['name_alt']] = names_1[0]
-    
+
     def _process_dataset_data(self):
         item = WSItem.DATASET
         item_name = item.name.lower()
@@ -968,7 +968,7 @@ class WSComparer(AbstractObject):
                     df.loc[ds_name_2, ['name_alt']] = ds_name_1
             df.reset_index(inplace=True)
         self.stdout.info(f"Processing finished. Time taken: {t.interval:.3f}s.")
-        
+
     def _get_combined_mapping_statistics(self):
         pdf_item_name = WSItem.PDF.name.lower()
         function_item_name = WSItem.FUNCTION.name.lower()
@@ -977,7 +977,7 @@ class WSComparer(AbstractObject):
             items_to_request.append(WSItem.PDF)
         if function_item_name not in self.data:
             items_to_request.append(WSItem.FUNCTION)
-        
+
         if len(items_to_request) > 0:
             with timer() as t:
                 for item in items_to_request:
@@ -987,17 +987,17 @@ class WSComparer(AbstractObject):
                     self.data[item_name] = self.get_item_data(item)
             self.stdout.info(f"All requested data have been successfully loaded. Time taken: {t.interval:.3f}s.")
             return self._get_combined_mapping_statistics()
-        
+
         pdf_mapping_statistics_left = self.data[pdf_item_name].mapping_statistics_left
         function_mapping_statistics_left = self.data[function_item_name].mapping_statistics_left
         pdf_mapping_statistics_right = self.data[pdf_item_name].mapping_statistics_right
-        function_mapping_statistics_right = self.data[function_item_name].mapping_statistics_right        
+        function_mapping_statistics_right = self.data[function_item_name].mapping_statistics_right
         combined_mapping_left = ComparisonData._get_combined_mapping_statistics([pdf_mapping_statistics_left,
                                                                                  function_mapping_statistics_left])
         combined_mapping_right = ComparisonData._get_combined_mapping_statistics([pdf_mapping_statistics_right,
-                                                                                  function_mapping_statistics_right])        
+                                                                                  function_mapping_statistics_right])
         return combined_mapping_left, combined_mapping_right
-    
+
     def _get_mappings(self, mapping_statistics_left:Dict, mapping_statistics_right:Dict):
         mapping_left = {k:list(v) for k,v in mapping_statistics_left.items()}
         mapping_right = {k:list(v) for k,v in mapping_statistics_right.items()}
@@ -1023,7 +1023,7 @@ class WSComparer(AbstractObject):
                     continue
                 mappings['split'][key] = candidates
         return mappings
-    
+
     def _get_items_with_definition(self):
         relevant_items = []
         for item_str in self.data:
@@ -1033,9 +1033,9 @@ class WSComparer(AbstractObject):
         return relevant_items
 
     def _process_renamed_and_remapped_variables(self):
-        
+
         relevant_items = self._get_items_with_definition()
-                
+
         if len(relevant_items) > 0:
             self.stdout.info("Processing renamed and remapped variables...")
             with timer() as t:
@@ -1045,14 +1045,14 @@ class WSComparer(AbstractObject):
                     data = self.data[item_str]
                     data.process_mappings(mappings)
             self.stdout.info(f"Processing finished. Time taken: {t.interval:.3f}s")
- 
+
     def process_data(self):
         self._process_workspace_data()
         dataset_item_str = WSItem.DATASET.name.lower()
         if dataset_item_str in self.data:
             self._process_dataset_data()
         self._process_renamed_and_remapped_variables()
-    
+
     def _get_definition_map(self):
         relevant_items = self._get_items_with_definition()
         definition_map = {}
@@ -1064,7 +1064,7 @@ class WSComparer(AbstractObject):
             def_map = dict(zip(names, definitions))
             definition_map.update(def_map)
         return definition_map
-    
+
     def get_summary_str(self, indent:str="   "):
         definition_map = self._get_definition_map()
         combined_summary_str = ""
@@ -1080,11 +1080,11 @@ class WSComparer(AbstractObject):
                                                indent=indent)
             combined_summary_str += summary_str
         return combined_summary_str
-    
+
     def print_summary(self, indent:str="   "):
         summary_str = self.get_summary_str(indent=indent)
         self.stdout.info(summary_str)
-        
+
     @classmethod
     def from_json(cls, filename:str):
         with open(filename, "r") as infile:
@@ -1099,7 +1099,7 @@ class WSComparer(AbstractObject):
             instance.data[item_str] = ComparisonData.from_dataframe(item, df)
         instance.target_items = items
         return instance
-    
+
     @classmethod
     def from_excel(cls, filename:str):
         import pandas as pd
@@ -1112,7 +1112,7 @@ class WSComparer(AbstractObject):
             instance.data[item_str] = ComparisonData.from_dataframe(item, df)
         instance.target_items = items
         return instance
-    
+
     def save_json(self, filename:str):
         json_data = {}
         self.stdout.info(f'Saving comparison result in json format as "{filename}"...')
@@ -1125,7 +1125,7 @@ class WSComparer(AbstractObject):
                 json_data[item_str] = data.df_merge.to_dict('records')
         with open(filename, "w") as outfile:
             json.dump(json_data, outfile, indent=2)
-    
+
     def save_excel(self, filename:str):
         self.stdout.info(f'Saving comparison result in excel format as "{filename}"...')
         import pandas as pd

@@ -6,12 +6,12 @@ from .auxiliary import register_action
 
 @register_action
 class RooProcAlias(RooProcHybridAction):
-    
+
     NAME = "ALIAS"
-    
+
     def __init__(self, alias:str, column_name:str):
         super().__init__(alias=alias, column_name=column_name)
-        
+
     @classmethod
     def parse(cls, main_text:str, block_text:Optional[str]=None):
         result = re.search(r"^\s*(\w+)\s*=\s*([\w\.\${}]+)\s*$", main_text)

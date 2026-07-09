@@ -7,7 +7,7 @@ from .core import cli
 __all__ = ['likelihood_fit', 'likelihood_scan']
 
 @cli.command(name='likelihood_fit')
-@click.option('-i', '--input_file', "filename", required=True, 
+@click.option('-i', '--input_file', "filename", required=True,
               help='Path to the input workspace file.')
 @click.option('--display/--no-display', default=True, show_default=True,
               help='Display fit result.')
@@ -93,7 +93,7 @@ def likelihood_fit(**kwargs):
     """
     Perform likelihood fit on a workspace
     """
-    
+
     from quickstats import stdout
     from quickstats.utils.string_utils import split_str
     from quickstats.components import AnalysisBase
@@ -190,7 +190,7 @@ def likelihood_fit(**kwargs):
         stdout.info(f'Saved fitted workspace as "{ws_path}"')
 
 @cli.command(name='likelihood_scan')
-@click.option('-i', '--input_path', required=True, 
+@click.option('-i', '--input_path', required=True,
               help='Input directory/path containing the workspace file(s) to process.')
 @click.option('--file_expr', default=None, show_default=True,
               help='\b\n File name expression describing the external parameterisation.'
@@ -302,7 +302,7 @@ def likelihood_scan(**kwargs):
     runner.run()
 
 @cli.command(name='significance_scan')
-@click.option('-i', '--input_path', required=True, 
+@click.option('-i', '--input_path', required=True,
               help='Path to the input workspace file or directory containing the parameterised '
                    'input workspace files.')
 @click.option('-p', '--poi', 'poi_name', default=None,

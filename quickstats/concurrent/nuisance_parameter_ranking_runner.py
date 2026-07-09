@@ -25,7 +25,7 @@ class NuisanceParameterRankingRunner(AbstractRunner):
         super().__init__(parallel=parallel, save_log=save_log,
                          cache=cache, verbosity=verbosity)
         cached_import("ROOT")
-        
+
         self.attributes = {
             'filename': filename,
             'poi_name': poi_name,
@@ -35,7 +35,7 @@ class NuisanceParameterRankingRunner(AbstractRunner):
             'outname': outname,
             'verbosity': verbosity
         }
-        
+
         self.attributes['nuis_list'] = self.get_nuis_list(constrained_only=constrained_only,
                                                           filter_expr=filter_expr,
                                                           exclude_expr=exclude_expr)
@@ -58,13 +58,13 @@ class NuisanceParameterRankingRunner(AbstractRunner):
             exclude_patterns = split_str(exclude_expr, sep=',', remove_empty=True)
             nuis_list = str_list_filter(nuis_list, exclude_patterns, inclusive=False)
         return nuis_list
-    
+
     def prepare_task_inputs(self):
-        
+
         base_kwargs = combine_dict(self.attributes)
         outdir    = base_kwargs.pop('outdir')
         nuis_list = base_kwargs.pop('nuis_list')
-        
+
         argument_list = []
         for nuis_name in nuis_list:
             kwargs = combine_dict(base_kwargs)
@@ -79,15 +79,15 @@ class NuisanceParameterRankingRunner(AbstractRunner):
                          "global observables to their Asimov values by loading the appropriate snapshot.")
         outdir = self.attributes['outdir']
         batch_makedirs([outdir])
-        
+
     @semistaticmethod
     def _prerun_instance(self, nuis_name:str, **kwargs):
         self.stdout.info(f"Evaluating pulls and impacts for the NP: {nuis_name}")
-    
+
     @semistaticmethod
     def _cached_return(self, outname:str):
         return None
-    
+
     @semistaticmethod
     def _run_instance(self, filename:str, nuis_name:str,
                       poi_name:Optional[Union[str, List[str]]]=None,

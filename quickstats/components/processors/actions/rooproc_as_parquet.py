@@ -11,7 +11,7 @@ from quickstats.interface.root import RDataFrameBackend
 
 @register_action
 class RooProcAsParquet(RooProcOutputAction):
-    
+
     NAME = "AS_PARQUET"
 
     def _execute(self, rdf:"ROOT.RDataFrame", processor:"quickstats.RooProcessor", **params):

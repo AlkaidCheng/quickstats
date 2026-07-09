@@ -41,7 +41,7 @@ class BumpHunt1DPlot(AbstractPlot):
         'line': {
             'linewidth': 1,
             'color': 'gray',
-            'linestyle': '--'            
+            'linestyle': '--'
         }
     }
 
@@ -57,7 +57,7 @@ class BumpHunt1DPlot(AbstractPlot):
         'sigline': True,
         'box_legend_handle': False
     }
-    
+
     def __init__(self,
                  data_hist: Histogram1D,
                  ref_hist: Histogram1D,
@@ -90,7 +90,7 @@ class BumpHunt1DPlot(AbstractPlot):
 
     def get_default_legend_order(self) -> List[str]:
         return ['data', 'ref', 'bump']
-        
+
     def draw(self,
              xlabel: Optional[str] = None,
              ylabel: Optional[str] = None,
@@ -156,7 +156,7 @@ class BumpHunt1DPlot(AbstractPlot):
                                   self.styles['line_collection'])
             with change_axis(ax):
                 transform = create_transform(transform_x='data', transform_y='axis')
-                bump_lines_handle = ax.vlines(bump_edge, ymin=0, ymax=1, 
+                bump_lines_handle = ax.vlines(bump_edge, ymin=0, ymax=1,
                                               transform=transform, **styles)
                 handle_map['bump'] = bump_lines_handle
             if ax_ratio is not None:
@@ -187,12 +187,12 @@ class BumpHunt1DPlot(AbstractPlot):
             self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
 
         self.update_legend_handles(handle_map)
-            
+
         self.set_axis_range(ax, xmin=xmin, xmax=xmax,
                             ymin=ymin, ymax=ymax, ypad=ypad)
 
         self.draw_legend(ax)
-        
+
         self.reset_color_cycle()
 
         if ax_ratio is not None:

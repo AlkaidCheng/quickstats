@@ -30,13 +30,13 @@ class TestGetIntervals(unittest.TestCase):
         x = np.array([0, 1, 2])
         y = np.array([0.0, 1.0, 2.0])  # slope +1
         level = 1.5
-    
+
         intervals = get_intervals(x, y, level, delta=0.1)
         self.assertEqual(len(intervals), 1)
         # Intersection ~ x=1.5
         np.testing.assert_allclose(intervals[0, 1], 1.5, atol=0.2)
         self.assertTrue(np.isinf(intervals[0, 0]))
-    
+
     def test_one_intersection_negative_slope(self):
         """
         One intersection, slope is -1 => intervals ~ [[x_intersect, +inf]].
@@ -45,7 +45,7 @@ class TestGetIntervals(unittest.TestCase):
         x = np.array([0, 1, 2])
         y = np.array([2.0, 1.0, 0.0])  # slope -1
         level = 0.5
-    
+
         intervals = get_intervals(x, y, level, delta=0.1)
         self.assertEqual(len(intervals), 1)
         np.testing.assert_allclose(intervals[0, 0], 1.5, atol=0.2)
@@ -179,7 +179,7 @@ class TestInterpolate2D(unittest.TestCase):
 
         # Check center of the grid
         z_center = Z[1,1]
-        
+
         # Should be near 3.5 with linear interpolation
         self.assertTrue(np.isfinite(z_center), "Center point should not be NaN or Inf.")
         self.assertAlmostEqual(z_center, 3.5, places=5)

@@ -13,42 +13,42 @@ from quickstats.utils.root_utils import list_root_files
 from quickstats.utils.string_utils import remove_whitespace
 
 class ExtendedRFile(AbstractObject):
-    
+
     def __init__(self, source:Union[str, Dict[str, np.ndarray], "pandas.DataFrame"],
                  tree_name:Optional[str]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
         super().__init__(verbosity=verbosity)
         self.initialize(source, tree_name)
-    
+
     @property
     def components(self):
         return self._components
-    
+
     @property
     def rdf(self):
         return self._rdf
-    
+
     @property
     def rdf_map(self):
         return self._rdf_map
-    
+
     @property
     def cache(self):
         return self._cache
-    
+
     @property
     def canvas(self):
         return self._canvas
-        
+
     def initialize(self, source:Union[str, Dict[str, np.ndarray]], tree_name:Optional[str]=None):
         ROOT = cached_import("ROOT")
-        
+
         self._rdf_map = {}
         self._rdf     = None
         self._canvas = None
         self._cache  = []
-        self._components = []        
-        
+        self._components = []
+
         # initialize from ROOT file
         if isinstance(source, (str, list)):
             filenames = TFile.list_files(source)
@@ -70,16 +70,16 @@ class ExtendedRFile(AbstractObject):
                 self.initialize(source)
             else:
                 raise RuntimeError("invalid source")
-        
+
     def create_canvas(self):
         if not self.canvas:
             ROOT = cached_import("ROOT")
             self._canvas = ROOT.TCanvas()
-    
+
     def canvas_draw(self):
         self.create_canvas()
         self.canvas.Draw()
-    
+
     def add_tree(self, tree_name:str):
         ROOT = cached_import("ROOT")
         if tree_name in self._rdf_map:
@@ -90,17 +90,17 @@ class ExtendedRFile(AbstractObject):
             raise RuntimeError(f'failed to load tree "{tree_name}"')
         self._rdf_map[tree_name] = rdf
         self.stdout.info(f'Added tree "{tree_name}" to the rdf collection')
-        
+
     def set_tree(self, tree_name:str):
         if tree_name not in self._rdf_map:
             self.add_tree(tree_name)
         self._rdf = self._rdf_map[tree_name]
         self.stdout.info(f'Set active tree to "{tree_name}"')
-    
+
     def validate(self):
         if self._rdf is None:
             raise RuntimeError("active tree not set")
-            
+
     def _get_column(self, expr:str):
         if expr is None:
             return None
@@ -114,7 +114,7 @@ class ExtendedRFile(AbstractObject):
         # define column if not exist
         self._rdf = self.rdf.Define(column_name, expr)
         return column_name
-            
+
     def get_Histo1D(self, column:str, weight:Optional[str]=None,
                     bins:Union[int, Sequence]=128,
                     bin_range:Optional[Sequence]=None,
@@ -147,22 +147,22 @@ class ExtendedRFile(AbstractObject):
             py_th1 = TH1(r_th1)
             return py_th1
         return r_th1
-    
+
     def append(self, robject:"ROOT.TObject"):
         ROOT = cached_import("ROOT")
         if not isinstance(robject, ROOT.TObject):
             raise RuntimeError("only TObject can be added to TFile")
         self.stdout.info(f"Added object \"{robject.GetName()}\" to internal components")
         self._components.append(robject)
-    
+
     def add_cache(self, robject:"ROOT.TObject"):
         ROOT = cached_import("ROOT")
         self.stdout.info(f"Added object \"{robject.GetName()}\" to cache")
         self._cache.append(robject)
-        
+
     def clear_cache(self):
         self._cache = []
-    
+
     def save_components(self, filename:str, mode:str="RECREATE", components:Optional[List]=None):
         ROOT = cached_import("ROOT")
         if components is None:

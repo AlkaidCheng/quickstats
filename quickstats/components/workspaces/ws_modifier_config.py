@@ -6,10 +6,10 @@ from typing import Optional, Union, List, Dict
 
 
 from quickstats.parsers import ConfigParser
-    
-    
+
+
 class WSModifierConfig(ConfigParser):
-    
+
     kConfigFormat = {
         'input_file': {
             'required': True,
@@ -46,23 +46,23 @@ class WSModifierConfig(ConfigParser):
             'type':dict
         }
     }
-    
+
     def __init__(self, source:Union[str, Dict]):
         pass
-    
+
     def parse_config(self, source:Union[str, Dict]):
         pass
-    
+
     @classmethod
     def read_json(cls, filename:str):
         cls.validate_file(filename)
-    
+
     @classmethod
     def read_xml(cls, filename:str):
         cls.validate_file(filename)
-    
+
     def to_json(self, path:str):
         pass
-    
+
     def to_xml(self, path:str):
         pass

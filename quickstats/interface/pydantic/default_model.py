@@ -15,7 +15,7 @@ class DefaultModel(BaseModel):
     """Default configurable class"""
 
     verbosity : Union[int, str] = Field(default='INFO', description='The verbosity level.')
-    
+
     model_config = ConfigDict(populate_by_name=True, use_enum_values=True,
                               validate_default=True, alias_generator=to_pascal,
                               arbitrary_types_allowed=True)
@@ -71,7 +71,7 @@ class DefaultModel(BaseModel):
             field_type = get_type_hint_str(field_info.annotation)
             field_default = field_info.default if field_info.default is not None else "None"
             field_description = field_info.description if field_info.description else "No description provided."
-    
+
             attributes = {
                 'Type': field_type,
                 'Default': field_default,

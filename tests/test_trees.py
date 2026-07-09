@@ -18,7 +18,7 @@ class TestNodeConfig(unittest.TestCase):
     def test_default_config(self):
         """Test default configuration values."""
         config = NodeConfig()
-        
+
         self.assertEqual(config.separator, '.')
         self.assertTrue(config.allow_none_data)
         self.assertFalse(config.validate_names)
@@ -36,7 +36,7 @@ class TestNamedTreeNode(unittest.TestCase):
         # Add child
         child = NamedTreeNode("child1", "child1_data")
         self.root.add_child(child)
-        
+
         self.assertEqual(self.root.get("child1"), "child1_data")
         self.assertEqual(len(list(self.root)), 1)
 
@@ -50,7 +50,7 @@ class TestNamedTreeNode(unittest.TestCase):
         # Set with domain
         self.root.set("data1", "child1.grandchild1")
         self.root.set("data2", "child1.grandchild2")
-        
+
         # Get with domain
         self.assertEqual(self.root.get("child1.grandchild1"), "data1")
         self.assertEqual(self.root.get("child1.grandchild2"), "data2")
@@ -64,7 +64,7 @@ class TestNamedTreeNode(unittest.TestCase):
         # Setup tree
         self.root["a.b.c"] = "data1"
         self.root["a.b.d"] = "data2"
-        
+
         # Test traverse method
         node = self.root.traverse("a", "b")
         self.assertIsNotNone(node)
@@ -89,18 +89,18 @@ class TestNamedTreeNode(unittest.TestCase):
                 }
             }
         }
-        
+
         self.assertEqual(self.root.get("child1.grandchild1"), "gc1_data")
 
     def test_validation(self):
         """Test node validation."""
         # Enable validation
         self.root.config.validate_names = True
-        
+
         # Valid name
         valid_node = NamedTreeNode("valid_name", "data")
         self.root.add_child(valid_node)
-        
+
         # Invalid name
         with self.assertRaises(ValidationError):
             invalid_node = NamedTreeNode("123invalid", "data")
@@ -110,10 +110,10 @@ class TestNamedTreeNode(unittest.TestCase):
         """Test data type validation."""
         typed_node = NamedTreeNode[int]("numbers")
         typed_node.config.validate_data_type = True
-        
+
         # Valid type
         typed_node.set(42, "valid")
-        
+
         # Invalid type
         with self.assertRaises(ValidationError):
             typed_node.set("not a number", "invalid")
@@ -122,12 +122,12 @@ class TestNamedTreeNode(unittest.TestCase):
         """Test copy operations."""
         # Setup original
         self.root["a.b.c"] = "data1"
-        
+
         # Shallow copy
         shallow = self.root.copy()
         shallow["a.b.c"] = "changed"
         self.assertEqual(self.root["a.b.c"], "data1")
-        
+
         # Deep copy
         deep = self.root.copy(deep=True)
         deep["a.b.c"] = "changed"
@@ -138,10 +138,10 @@ class TestNamedTreeNode(unittest.TestCase):
         # Setup trees
         tree1 = NamedTreeNode[str]("root")
         tree1["a.b"] = "data1"
-        
+
         tree2 = NamedTreeNode[str]("root")
         tree2["a.c"] = "data2"
-        
+
         # Test merge
         tree1.merge(tree2)
         self.assertEqual(tree1["a.b"], "data1")
@@ -171,7 +171,7 @@ class TestTreeDataTypes(unittest.TestCase):
         tree = NamedTreeNode[int]("numbers")
         tree["a"] = 1
         tree["b"] = 2
-        
+
         self.assertEqual(tree["a"], 1)
         self.assertIsInstance(tree["a"], int)
 
@@ -180,7 +180,7 @@ class TestTreeDataTypes(unittest.TestCase):
         tree = NamedTreeNode[Optional[str]]("optional")
         tree["a"] = "data"
         tree["b"] = None
-        
+
         self.assertEqual(tree["a"], "data")
         self.assertIsNone(tree["b"])
 
@@ -190,7 +190,7 @@ class TestTreeDataTypes(unittest.TestCase):
         tree["a"] = 1
         tree["b"] = "string"
         tree["c"] = [1, 2, 3]
-        
+
         self.assertEqual(tree["a"], 1)
         self.assertEqual(tree["b"], "string")
         self.assertEqual(tree["c"], [1, 2, 3])

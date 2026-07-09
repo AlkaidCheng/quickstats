@@ -8,10 +8,10 @@ from quickstats.concepts.histogram1d import Histogram1D
 from quickstats.interface.root import TObject
 
 class TF1(TObject):
-    
+
     def __init__(self, f:"ROOT.TF1"):
         self.f = f
-        
+
     def GenerateRandomArray(
         self,
         size:int,
@@ -153,7 +153,7 @@ class TF1(TObject):
             The variance estimator used for the Neyman chi-squared denominator.
             Only applies when ``method=NEYMAN`` and no explicit variance array
             ``v`` is provided. Supported choices:
-    
+
             * ``WALD``: Variance estimated as the observed count (``sigma^2 = y``),
               equivalent to the normal approximation ``y ± sqrt(y)``. Simple and
               fast but undefined at zero counts, where those bins are skipped.

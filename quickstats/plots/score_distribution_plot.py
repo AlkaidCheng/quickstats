@@ -14,7 +14,7 @@ from quickstats.plots import AbstractPlot
 from quickstats.plots.template import create_transform, format_axis_ticks
 
 class ScoreDistributionPlot(AbstractPlot):
-    
+
     CONFIG = {
         "boundary_style": {
             "ymin": 0,
@@ -23,7 +23,7 @@ class ScoreDistributionPlot(AbstractPlot):
             "color": "k"
         }
     }
-    
+
     def __init__(self, data_map:Dict[str, pd.DataFrame], plot_options:Dict[str, Dict],
                  styles:Optional[Union[Dict, str]]=None,
                  analysis_label_options:Optional[Dict]=None,
@@ -37,20 +37,20 @@ class ScoreDistributionPlot(AbstractPlot):
                             "styles": <options in mpl.hist>},
                             "type": "hist" or "errorbar"
                           ...}
-             
+
         """
         self.data_map = data_map
         self.plot_options = plot_options
         super().__init__(styles=styles,
                          analysis_label_options=analysis_label_options,
                          config=config)
-    
+
     def draw(self, column_name:str="score", weight_name:Optional[str]="weight",
              xlabel:str="Score", ylabel:str="Fraction of Events / {bin_width:.2f}",
              boundaries:Optional[List]=None, nbins:int=25, xmin:float=0, xmax:float=1,
              ymin:float=0, ymax:float=1, logy:bool=False):
         """
-        
+
         Arguments:
             column_name: string, default = "score"
                 Name of the score variable in the dataframe.
@@ -97,18 +97,18 @@ class ScoreDistributionPlot(AbstractPlot):
                                        weights=norm_weights)
                 bin_centers  = 0.5*(bins[1:] + bins[:-1])
                 yerrlo, yerrhi = poisson_interval(y * n_data)
-                ax.errorbar(bin_centers, y, 
+                ax.errorbar(bin_centers, y,
                             yerr=(yerrlo / n_data, yerrhi / n_data),
                             **plot_style)
             else:
                 raise RuntimeError(f'unknown plot type: {plot_type}')
-                
+
         bin_width = (xmax - xmin) / nbins
         ylabel = ylabel.format(bin_width=bin_width)
-        
+
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
-        
+
         if not logy:
             ax.yaxis.set_major_locator(MaxNLocator(prune='lower', steps=[10]))
             ax.xaxis.set_major_locator(MaxNLocator(steps=[10]))

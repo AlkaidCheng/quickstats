@@ -47,7 +47,7 @@ class RooDataSet(AbstractObject):
 
     DEFAULT_WEIGHT_NAME : str = "weight"
     DEFAULT_DATASET_NAME : str = "dataset"
-    
+
     def __init__(
         self,
         dataset: "ROOT.RooDataSet",
@@ -62,7 +62,7 @@ class RooDataSet(AbstractObject):
         self.bin_precision = 8
         self.error_mode = 'poisson'
         self.parse(dataset, remove_ghost=remove_ghost)
-        
+
     def parse(self, dataset:"ROOT.RooDataSet", remove_ghost:bool=False):
         category = self.get_dataset_category(dataset)
         if not category:
@@ -94,7 +94,7 @@ class RooDataSet(AbstractObject):
                 'category_index': pairing['category_index']
             }
         return category_map
-        
+
     @semistaticmethod
     def to_numpy(
         self,
@@ -133,13 +133,13 @@ class RooDataSet(AbstractObject):
                     + dataset.store().__class__.__name__
                     + " is not supported."
                 )
-                
+
         category = self.get_dataset_category(dataset)
         if category is not None:
             category_col = category.GetName()
         else:
             category_col = None
-            
+
         weight_var = _get_weight_var(dataset)
         if weight_var:
             weight_col = weight_var.GetName()
@@ -152,7 +152,7 @@ class RooDataSet(AbstractObject):
             label_values = np.vectorize(category_map.get)(index_values)
         else:
             label_values = None
-            
+
         if rename_columns:
             if weight_col is not None:
                 data['weight'] = data.pop(weight_col)
@@ -160,15 +160,15 @@ class RooDataSet(AbstractObject):
             if category_col is not None:
                 data['category_index'] = data.pop(category_col)
                 category_col = 'category_index'
-                
+
         if label_values is not None:
             data['category_label'] = label_values
-            
+
         if remove_ghost and (weight_col is not None):
             mask = data[weight_col] > CONFIG.ghost_threshold
             for key in data:
                 data[key] = data[key][mask]
-            
+
         if split_category:
             if category is None:
                 raise RuntimeError(
@@ -192,9 +192,9 @@ class RooDataSet(AbstractObject):
                     weight_col: wt_values
                 }
             return cat_data
-            
+
         return data
-    
+
     @staticmethod
     def from_numpy(data: Dict[str, np.ndarray], variables: "ROOT.RooArgSet",
                    name: Optional[str] = None,
@@ -227,7 +227,7 @@ class RooDataSet(AbstractObject):
             else:
                 category_index_map = None
                 default_value_map = None
-                
+
             # make a copy
             data = {key: np.array(value) for key, value in data.items()}
 
@@ -260,7 +260,7 @@ class RooDataSet(AbstractObject):
                             default_value = default_value_map[other_observable_name]
                             values = np.full(len(bin_centers), default_value)
                             data[other_observable_name] = np.concatenate([data[other_observable_name], values])
-                            
+
             if blind_condition is not None:
                 blinder = DataBlinder(blind_condition)
                 obs_data = {observable_name: data[observable_name] for observable_name in observable_names}
@@ -286,7 +286,7 @@ class RooDataSet(AbstractObject):
                        name=name,
                        title=title,
                        weight_name=weight_name)
-            
+
         return dataset
 
     # copied from https://github.com/root-project/root/blob/master/bindings/pyroot/pythonizations/python/ROOT/_pythonization/_roofit/_roodataset.py
@@ -392,9 +392,9 @@ class RooDataSet(AbstractObject):
             return df_cat
         df = pd.DataFrame(numpy_data)
         return df
-    
+
     to_dataframe = to_pandas
-    
+
     @staticmethod
     def from_pandas(df, variables, name=None, title=None, weight_name=None):
         ROOT = cached_import("ROOT")
@@ -407,13 +407,13 @@ class RooDataSet(AbstractObject):
         else:
             raise NotImplementedError
         return dataset
-    
+
     @staticmethod
     def get_dataset_map(dataset_dict: Dict[str, "ROOT.RooDataSet"]):
         from quickstats.interface.cppyy.basic_methods import get_std_object_map
         dataset_map = get_std_object_map(dataset_dict, 'RooDataSet')
         return dataset_map
-    
+
     @staticmethod
     def from_category_data(
         data,
@@ -425,7 +425,7 @@ class RooDataSet(AbstractObject):
         ghost_weight:float=CONFIG.ghost_weight
     ):
         ROOT = cached_import("ROOT")
-        
+
         if name is None:
             name = "dataset"
         if title is None:
@@ -438,7 +438,7 @@ class RooDataSet(AbstractObject):
             if len(candidates) != 1:
                 raise RuntimeError(f'failed to deduce observable name for the category "{category}"')
             return variables.find(candidates[0])
-        
+
         dataset_map = {}
         for category, cat_data in data.items():
             cat_variables = ROOT.RooArgSet()
@@ -484,7 +484,7 @@ class RooDataSet(AbstractObject):
                                       ROOT.RooFit.Index(cat_var),
                                       ROOT.RooFit.Import(c_dataset_map))
         return dataset
-    
+
     @staticmethod
     def from_RooDataHist(source:"ROOT.RooDataHist", pdf:"ROOT.RooAbsPdf",
                          name:Optional[str]=None):
@@ -507,7 +507,7 @@ class RooDataSet(AbstractObject):
                 category.setBin(i)
                 cat_name = category.getLabel()
                 pdf_i = pdf.getPdf(cat_name)
-                data_i = data_cat.FindObject(cat_name)                
+                data_i = data_cat.FindObject(cat_name)
                 obs_i = pdf_i.getObservables(data_i).first()
                 _obs_i = data_i.get().find(obs_i.GetName())
                 w_i = ROOT.RooRealVar(f"weight_{i}", f"weight_{i}", 1)
@@ -550,7 +550,7 @@ class RooDataSet(AbstractObject):
         if cat_variable is None:
             raise RuntimeError("missing RooCategory instance from variables")
         return cat_variable, observables
-    
+
     @staticmethod
     def get_dataset_observables(dataset:"ROOT.RooDataSet", fmt:str="argset"):
         """
@@ -564,7 +564,7 @@ class RooDataSet(AbstractObject):
             return observables
         else:
             raise ValueError(f'unsupported output format: {fmt}')
-    
+
     @staticmethod
     def get_dataset_category(
         dataset: "ROOT.RooDataSet"
@@ -584,7 +584,7 @@ class RooDataSet(AbstractObject):
         dataset: "ROOT.RooDataSet"
     ) -> bool:
         return self.get_dataset_category(dataset) is not None
-    
+
     @semistaticmethod
     def pair_category_and_observable(
         self,
@@ -629,7 +629,7 @@ class RooDataSet(AbstractObject):
         if name is None:
             name = ""
         if title is None:
-            title = ""        
+            title = ""
         cat_variable, observables = self._get_cat_and_obs(variables)
         n_cat = cat_variable.size()
         cat_names = []
@@ -660,7 +660,7 @@ class RooDataSet(AbstractObject):
                 observable.setBin(j)
                 dataset.add(variables, data_i[j])
         return dataset
-    
+
     @staticmethod
     def fill_from_TH1(dataset:"ROOT.RooDataSet", hist:"ROOT.TH1",
                       skip_out_of_range:bool=True,
@@ -696,7 +696,7 @@ class RooDataSet(AbstractObject):
                 dataset.add(ROOT.RooArgSet(x, weight_var), weight)
             else:
                 dataset.add(ROOT.RooArgSet(x), weight)
-    
+
     @staticmethod
     def get_x_and_weight(dataset:"ROOT.RooDataSet"):
         parameters = dataset.get()
@@ -705,7 +705,7 @@ class RooDataSet(AbstractObject):
         x = parameters.first()
         weight_var = _get_weight_var(dataset)
         return x, weight_var
-    
+
     @staticmethod
     def to_TH1(dataset:"ROOT.RooDataSet", name:str,
                blind_range:Optional[List[float]]=None,
@@ -727,7 +727,7 @@ class RooDataSet(AbstractObject):
                 continue
             hist.Fill(x_val, weight)
         return hist
-    
+
     @staticmethod
     def add_ghost_weights(
         dataset:"ROOT.RooDataSet",
@@ -757,7 +757,7 @@ class RooDataSet(AbstractObject):
                 dataset.add(ROOT.RooArgSet(x, weight_var), ghost_weight)
             else:
                 dataset.add(ROOT.RooArgSet(x), ghost_weight)
-         
+
     @semistaticmethod
     def compare_category_data(self, ds1:"ROOT.RooDataSet", ds2:"ROOT.RooDataSet", rtol=1e-8):
         ds1_data = self.to_numpy(ds1, split_category=True)
@@ -790,65 +790,65 @@ class RooDataSet(AbstractObject):
         for category in common_cats:
             obs_values_1, weight_values_1 = get_sorted_obs_and_weight(ds1_data[category])
             obs_values_2, weight_values_2 = get_sorted_obs_and_weight(ds2_data[category])
-            if (np.allclose(obs_values_1, obs_values_2, rtol=rtol) and 
+            if (np.allclose(obs_values_1, obs_values_2, rtol=rtol) and
                 np.allclose(weight_values_1, weight_values_2, rtol=rtol)):
                 result['identical'].append(category)
             else:
                 result['modified'].append(category)
         return result
-    
+
     @semistaticmethod
     def dataset_equal(self, ds1:"ROOT.RooDataSet", ds2:"ROOT.RooDataSet", rtol=1e-8):
         result = self.compare_category_data(ds1, ds2)
         return (len(result['modified']) == 0) and (len(result['unique_left']) == 0) and (len(result['unique_right']) == 0)
-        
+
     def set_observable_variables(self, observables):
         _observables = []
         from .RooRealVar import RooRealVar
         for observable in observables:
             _observables.append(RooRealVar(observable))
         self.observables = _observables
-        
+
     def set_category_variable(self, category):
         from .RooCategory import RooCategory
         self.category = RooCategory(category)
-        
+
     def set_weight_variable(self, weight):
         if weight:
             from .RooRealVar import RooRealVar
             self.weight = RooRealVar(weight)
         else:
             self.weight = None
-    
+
     def clip_to_range(self, ranges:Optional[Union[Tuple[float], Dict[str, Tuple[float]]]]=None,
                       inplace:bool=True):
         index_map = {}
-        
+
         for category in self.category_map:
             category_index = self.category_map[category]['category_index']
             observable = self.category_map[category]['observable']
             if observable not in index_map:
                 index_map[observable] = []
             index_map[observable].append(category_index)
-            
+
         if ranges is None:
             ranges = {observable.name: observable.range for observable in self.observables}
         elif not isinstance(ranges, dict):
             ranges = {observable.name: ranges for observable in self.observables}
-        
+
         range_mask = np.ones_like(list(self.data.values())[0], dtype=bool)
 
         def in_range(arr, variable):
             return (arr >= ranges[variable][0]) & (arr <= ranges[variable][1])
-        
+
         def in_cat(arr, variable):
             return np.isin(arr, index_map[variable])
-        
+
         cat_name = self.category.name
         range_mask = np.logical_and.reduce([(in_range(self.data[obs], obs) | \
                                             ~in_cat(self.data[cat_name], obs)) \
                                             for obs in ranges])
-        
+
         if range_mask.all():
             if inplace:
                 return None
@@ -860,7 +860,7 @@ class RooDataSet(AbstractObject):
             return None
         else:
             return result
-    
+
     def scale_category_weights(self, scale_factors:Union[float, Dict[str, float]]):
         if not isinstance(scale_factors, dict):
             scale_factors = {category: scale_factors for category in self.category_map}
@@ -872,7 +872,7 @@ class RooDataSet(AbstractObject):
             category_index = self.category_map[category]['category_index']
             mask = self.data[category_name] == category_index
             self.data[weight_name][mask] *= scale_factor
-    
+
     def get_category_data(self, category:str, sort:bool=True,
                           remove_ghost:bool=False):
         category_name = self.category.name
@@ -895,7 +895,7 @@ class RooDataSet(AbstractObject):
             weight_name: wt_values
         }
         return category_data
-    
+
     def get_category_histogram(self, category:str, histname:str='hist',
                                histtitle:Optional[str]=None,
                                nbins:Optional[int]=None,
@@ -920,8 +920,8 @@ class RooDataSet(AbstractObject):
                                         bin_error=bin_error)
         roohist = hist.to_ROOT(histname, histtitle)
         return roohist
-        
-    
+
+
     def get_category_distribution(
         self,
         category:str,
@@ -987,7 +987,7 @@ class RooDataSet(AbstractObject):
             yerrlo, yerrhi = self.get_weight_error(y, self.error_mode)
         else:
             yerrlo, yerrhi = None, None
-            
+
         if weight_scale is not None:
             y *= weight_scale
             if (yerrlo is not None) and (yerrhi is not None):
@@ -1001,7 +1001,7 @@ class RooDataSet(AbstractObject):
             result["yerrlo"] = yerrlo
             result["yerrhi"] = yerrhi
         return result
-    
+
     def create_binned_dataset(self, binnings:Optional[Union[Dict[str, int], int]]=None) -> "RooDataSet":
         raise NotImplementedError
 
@@ -1069,7 +1069,7 @@ class RooDataSet(AbstractObject):
         if merge:
             return self._get_merged_distribution(distributions)
         return distributions
-    
+
     @semistaticmethod
     def get_weight_error(self, weight:np.ndarray, error_mode:str='sumw2'):
         if error_mode == "poisson":
@@ -1079,7 +1079,7 @@ class RooDataSet(AbstractObject):
             return weight_error, weight_error
         else:
             raise RuntimeError(f'Unknown error mode: {error_mode}')
-    
+
     def new(self) -> "ROOT.RooDataSet":
         ROOT = cached_import("ROOT")
         variables = ROOT.RooArgSet()
@@ -1135,7 +1135,7 @@ class RooDataSet(AbstractObject):
         variables = ROOT.RooArgSet(observable)
         if weight_name not in variables:
             weight_var = ROOT.RooRealVar(weight_name, weight_name, 1)
-            variables.add(weight_var)        
+            variables.add(weight_var)
         data = {
             observable_name : np.array([bin_center]),
             weight_name : np.array([count])
@@ -1149,7 +1149,7 @@ class RooDataSet(AbstractObject):
                                   name=name,
                                   title=title)
         return dataset
-    
+
     @semistaticmethod
     def from_txt(self, filename: str,
                  observable: "ROOT.RooRealVar",
@@ -1212,11 +1212,11 @@ class RooDataSet(AbstractObject):
             raise RuntimeError('invalid file format')
         """
         return dataset
-            
+
     @semistaticmethod
     def from_ntuples(self, filenames: Union[str, List[str]],
                      observable: "ROOT.RooRealVar",
-                     treename: Optional[str] = None, 
+                     treename: Optional[str] = None,
                      observable_branchname: Optional[str] = None,
                      weight_branchname: Optional[str] = None,
                      selection: Optional[str] = None,
@@ -1297,7 +1297,7 @@ class RooDataSet(AbstractObject):
         variables = ROOT.RooArgSet(observable)
         if weight_name not in variables:
             weight_var = ROOT.RooRealVar(weight_name, weight_name, 1)
-            variables.add(weight_var)        
+            variables.add(weight_var)
         data = {
             observable_name: x,
             weight_name: y
@@ -1414,8 +1414,8 @@ class RooDataSet(AbstractObject):
                                          weight_name=weight_name,
                                          name=name,
                                          title=title)
-        return binned_dataset            
-    
+        return binned_dataset
+
     def filter_categories(self, categories:List[str]):
         cat_indices = []
         excluded_categories = []
@@ -1435,7 +1435,7 @@ class RooDataSet(AbstractObject):
         # clean up observable and category information
         for key in self.data:
             self.data[key] = self.data[key][mask]
-        self.observables = [obs for obs in self.observables if obs.name not in excluded_obs]       
+        self.observables = [obs for obs in self.observables if obs.name not in excluded_obs]
         for category in excluded_categories:
             self.category_map.pop(category)
         self.category.category_labels = list(categories)
@@ -1492,8 +1492,8 @@ class RooDataSet(AbstractObject):
                                             name=name,
                                             title=title)
                 result.append(dataset_i)
-        return result        
-            
+        return result
+
     def generate_toy_dataset(self, n_toys:int=1,
                              seed:Optional[int]=None,
                              event_seed:Optional[Dict]=None,
@@ -1515,10 +1515,10 @@ class RooDataSet(AbstractObject):
         for observable in self.observables:
             variables.add(observable.new())
         variables.add(self.category.new())
-        
+
         if seed is not None:
             np.random.seed(seed)
-        
+
         for i in range(n_toys):
             toy_data = {}
             for category in self.category_map:
@@ -1582,11 +1582,11 @@ class RooDataSet(AbstractObject):
     ) -> bool:
         """
         Check if a dataset is binned by analyzing the distribution of data points.
-        
+
         For unweighted datasets, always returns False as binning analysis requires weights.
         For weighted datasets, checks if data points are consistently distributed in bins
         across all observables and categories.
-        
+
         Parameters
         ----------
         dataset : ROOT.RooDataSet
@@ -1594,7 +1594,7 @@ class RooDataSet(AbstractObject):
         observables : ROOT.RooRealVar or ROOT.RooArgSet, optional
             Observables to analyze. If None, uses all observables from dataset.
         bin_range : str or array-like, optional
-            Range specification for binning analysis. Can be a named range (str) 
+            Range specification for binning analysis. Can be a named range (str)
             or tuple/array of (min, max). If None, uses variable's default range.
         nbins : int, optional
             Number of bins for analysis. If None, calculated from nominal width.
@@ -1602,12 +1602,12 @@ class RooDataSet(AbstractObject):
             Threshold for detecting ghost bins (bins with unexpectedly low counts).
         bin_precision : int, optional
             Precision for bin boundary calculations.
-            
+
         Returns
         -------
         bool
             True if the dataset appears to be binned, False otherwise.
-            
+
         Raises
         ------
         ValueError
@@ -1616,13 +1616,13 @@ class RooDataSet(AbstractObject):
         # Unweighted datasets are not considered binned
         if not dataset.isWeighted():
             return False
-        
+
         ROOT = cached_import("ROOT")
         observables = self.select_observables(dataset, observables)
-        
+
         if len(observables) == 0:
             raise ValueError("No observables found in dataset")
-        
+
         def check_binning(x_data: np.ndarray, y_data: np.ndarray, observable: "ROOT.RooRealVar") -> bool:
             """Check if single observable data is binned."""
             binning = RooRealVar.parse_binning(
@@ -1643,7 +1643,7 @@ class RooDataSet(AbstractObject):
         split_category = (category is not None) and (category.size() > 1)
 
         arrays = self.to_numpy(dataset, rename_columns=True, split_category=split_category)
-        
+
         # Handle single category case
         if not split_category:
             observable = observables.first()
@@ -1661,7 +1661,7 @@ class RooDataSet(AbstractObject):
             x, y = category_arrays[observable_name], category_arrays['weight']
             if not check_binning(x, y, observable):
                 return False
-                
+
         return True
 
     @semistaticmethod
@@ -1672,17 +1672,17 @@ class RooDataSet(AbstractObject):
         bin_range: Optional[Union[str, ArrayLike]] = None,
         nbins: Optional[int] = None,
         ghost_threshold: Optional[float] = None,
-        bin_precision: Optional[int] = None        
+        bin_precision: Optional[int] = None
     ) -> "RooAbsData.ErrorType":
         """
         Determine the appropriate error type for a ROOT dataset.
-        
+
         The error type is determined based on dataset properties:
         - Unweighted datasets use Poisson errors
-        - Weighted binned datasets use Poisson errors  
+        - Weighted binned datasets use Poisson errors
         - Weighted unbinned datasets use SumW2 errors if non-Poisson weighted,
           otherwise Poisson errors
-        
+
         Parameters
         ----------
         dataset : ROOT.RooDataSet
@@ -1691,7 +1691,7 @@ class RooDataSet(AbstractObject):
             Observable to use for binning analysis. If None, attempts to deduce
             from dataset. For multi-observable datasets, this must be specified.
         bin_range : str or array-like, optional
-            Range specification for binning analysis. Can be a named range (str) 
+            Range specification for binning analysis. Can be a named range (str)
             or tuple/array of (min, max). If None, uses variable's default range.
         nbins : int, optional
             Number of bins for binning analysis. If None, calculated from nominal width.
@@ -1699,12 +1699,12 @@ class RooDataSet(AbstractObject):
             Threshold for detecting ghost bins in binning analysis.
         bin_precision : int, optional
             Precision for bin boundary calculations in binning analysis.
-            
+
         Returns
         -------
         RooAbsData.ErrorType
             The appropriate error type: Poisson or SumW2.
-            
+
         Raises
         ------
         RuntimeError
@@ -1713,10 +1713,10 @@ class RooDataSet(AbstractObject):
             If no observables are found in the dataset.
         """
         ROOT = cached_import("ROOT")
-        
+
         if not dataset.isWeighted():
             return ROOT.RooAbsData.ErrorType.Poisson
-            
+
         if observable is None:
             category = self.get_dataset_category(dataset)
             if (category is not None) and (category.size() > 1):
@@ -1857,7 +1857,7 @@ class RooDataSet(AbstractObject):
               is used for every observable.
             * ``list``: one ``Binning`` or array-like per observable.  The
               list length must match the number of observables.
-              
+
         Returns
         -------
         Histogram1D

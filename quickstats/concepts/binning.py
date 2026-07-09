@@ -35,7 +35,7 @@ class BinningConfig:
 class Binning:
     """
     A class for defining and manipulating binning information.
-    
+
     This class provides functionality for creating and managing bin definitions,
     supporting both uniform and non-uniform binning with comprehensive validation.
 
@@ -108,13 +108,13 @@ class Binning:
         """
         if np.ndim(bins) == 1:
             return self._init_from_edges(np.asarray(bins))
-        
+
         if np.ndim(bins) == 0:
             return self._init_from_count(
                 cast(int, bins),
                 bin_range
             )
-        
+
         raise ValueError(
             "Invalid bins parameter. Must be either bin edges array or bin count."
         )
@@ -125,10 +125,10 @@ class Binning:
             raise ValueError(
                 f"Number of bin edges must be at least {self.config.min_edges}"
             )
-        
+
         if not np.all(np.diff(edges) > 0):
             raise ValueError("Bin edges must be strictly increasing")
-            
+
         return edges
 
     def _init_from_count(
@@ -141,7 +141,7 @@ class Binning:
             raise ValueError(
                 f"Number of bins must be integer >= {self.config.min_bins}"
             )
-            
+
         if bin_range is None:
             raise ValueError("bin_range required when specifying bin count")
 
@@ -195,7 +195,7 @@ class Binning:
         """
         if not isinstance(other, Binning):
             return NotImplemented
-        
+
         return (
             self.bin_edges.shape == other.bin_edges.shape and
             np.allclose(
@@ -300,24 +300,24 @@ class Binning:
     def overlapped_edges(self, other: Union[ArrayLike, Binning]) -> ArrayLike:
         """
         Find indices of overlapping bin edges between this Binning instance and another.
-    
+
         Two bin edges are considered overlapping if the absolute difference between them
         is less than a tolerance defined as:
-    
+
             tolerance = max(1e-8 * corresponding_bin_width, 1e-16)
-            
+
         Parameters
         ----------
         other : Union[ArrayLike, Binning]
             Either a Binning instance or an array-like object representing bin edges. If an array
             is provided, it will be converted to a Binning instance.
-    
+
         Returns
         -------
         ArrayLike
             A numpy array of indices corresponding to `self.bin_edges` that have an overlapping
             edge in the `other` binning.
-    
+
         Examples
         --------
         >>> # Example 1: Total overlap (identical bin edges)
@@ -345,7 +345,7 @@ class Binning:
         """
         if not isinstance(other, Binning):
             other = Binning(bins=other)
-    
+
         edges_self = self.bin_edges
         edges_other = other.bin_edges
         centers_other = other.bin_centers
@@ -355,7 +355,7 @@ class Binning:
         last_width = widths_other[-1]
         bin_start = 0
         overlapped_indices = []
-    
+
         for i in range(nbins_self + 1):
             for j in range(bin_start, nbins_other + 1):
                 if j < nbins_other and centers_other[j] < edges_self[i]:
@@ -366,30 +366,30 @@ class Binning:
                 if abs(edges_self[i] - edges_other[j]) < tol:
                     overlapped_indices.append(i)
                 break
-    
+
         return np.array(overlapped_indices)
 
     def is_compatible(self, other: Union[ArrayLike, Binning]) -> bool:
         """
         Determine if the current binning is a subset of another binning.
-    
+
         This method checks one-sided compatibility by verifying that every bin edge in the current
         Binning instance (`self`) is present (within numerical tolerance) in the other binning. This
         ensures that the histogram defined by `self` can be directly mapped (or rebinned) into the other
         histogram without redefining or interpolating bin edges.
-    
+
         Parameters
         ----------
         other : Union[ArrayLike, Binning]
             A Binning instance or an array-like collection of bin edges. If an array-like is provided,
             it will be converted into a Binning instance.
-    
+
         Returns
         -------
         bool
             True if all of `self`'s bin edges are found in the other binning, indicating that the current
             binning is a subset of the other. Otherwise, returns False.
-    
+
         Examples
         --------
         >>> # Example 1: Identical binnings are compatible.
@@ -417,6 +417,6 @@ class Binning:
         """
         if not isinstance(other, Binning):
             other = Binning(bins=other)
-    
+
         overlapped = self.overlapped_edges(other)
         return len(overlapped) == len(self.bin_edges)

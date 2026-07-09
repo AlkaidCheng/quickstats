@@ -5,7 +5,7 @@ from quickstats import PathManager
 from quickstats.utils.common_utils import combine_dict
 
 class AnalysisPathManager(PathManager):
-    
+
     DEFAULT_DIRECTORIES = {
         "ntuple"                : "ntuples",
         "array"                 : "arrays",
@@ -30,7 +30,7 @@ class AnalysisPathManager(PathManager):
         "limit"                 : ("stat_result", "limits"),
         "likelihood"            : ("stat_result", "likelihoods")
     }
-    
+
     DEFAULT_FILES = {
         "ntuple_sample"                            : ("ntuple", "{sample}.root"),
         "train_sample"                             : ("array", "{sample}.{fmt}"),
@@ -43,7 +43,7 @@ class AnalysisPathManager(PathManager):
         "merged_yield_data"                        : ("yield", "yields.json"),
         "merged_yield_err_data"                    : ("yield", "yields_err.json"),
         "yield_data"                               : ("yield", "yields_{category}.json"),
-        "yield_err_data"                           : ("yield", "yields_err_{category}.json"),  
+        "yield_err_data"                           : ("yield", "yields_err_{category}.json"),
         "signal_modelling_plot"                    : ("plot", "modelling_{category}.pdf"),
         "signal_modelling_data"                    : ("signal_model", "model_parameters.json"),
         "signal_modelling_summary"                 : ("signal_model", "model_summary_{category}.json"),
@@ -56,7 +56,7 @@ class AnalysisPathManager(PathManager):
     @property
     def study_name(self):
         return self.directories['study'].basename
-        
+
     def __init__(self, study_name : str = "base_study",
                  base_path:str = None,
                  directories:Optional[Dict[str, str]]=None,

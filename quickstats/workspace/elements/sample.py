@@ -59,31 +59,31 @@ class Sample(BaseElement, Owned['Category']):
 
     name: str = Field(alias='Name', description=DESCRIPTIONS['name'])
     model: ModelTypes = Field(alias='Model', description=DESCRIPTIONS['model'], discriminator='type')
-    
+
     import_syst: List[str] = Field(
         default_factory=lambda: [SELF_SYST_DOMAIN_KEYWORD],
         alias='ImportSyst',
         description=DESCRIPTIONS['import_syst']
     )
-    
+
     multiply_lumi: Optional[bool] = Field(default=None, alias='MultiplyLumi', description=DESCRIPTIONS['multiply_lumi'])
     shared_pdf: Optional[str] = Field(default=None, alias='SharedPdf', description=DESCRIPTIONS['shared_pdf'])
-    
+
     norm_factors: PydanticManagedList[NormFactor, 'Sample'] = Field(
         default_factory=list, alias='NormFactors', description=DESCRIPTIONS['norm_factors'],
         frozen=True
     )
-    
+
     shape_factors: PydanticManagedList[ShapeFactor, 'Sample'] = Field(
         default_factory=list, alias='ShapeFactors', description=DESCRIPTIONS['shape_factors'],
         frozen=True
     )
-    
+
     systematics: PydanticManagedList[Systematic, 'Sample'] = Field(
         default_factory=list, alias='Systematics', description=DESCRIPTIONS['systematics'],
         frozen=True
     )
-    
+
     norm: Optional[Scalar] = Field(default=None, alias='Norm', description=DESCRIPTIONS['norm'])
     xsection: Optional[Scalar] = Field(default=None, alias='XSection', description=DESCRIPTIONS['xsection'])
     selection_eff: Optional[Scalar] = Field(default=None, alias='SelectionEff', description=DESCRIPTIONS['selection_eff'])
@@ -95,7 +95,7 @@ class Sample(BaseElement, Owned['Category']):
                                     description=DESCRIPTIONS['import_items'])
 
     _has_category_lumi: PrivateAttr[bool] = False
-    
+
     # Smart cache for duplicate checking: { (domain, name, process, whereto) }
     _syst_cache: Set[Tuple[str, str, Optional[str], str]] = PrivateAttr(default_factory=set)
 
@@ -122,18 +122,18 @@ class Sample(BaseElement, Owned['Category']):
         Recursively reset settings for this sample and its children.
         """
         self._has_category_lumi = False
-        
+
         for systematic in self.systematics:
-            systematic.reset_settings()        
+            systematic.reset_settings()
 
     def _on_add_systematics(self, systematic: Systematic) -> None:
         """Callback to sync systematic state when added to the sample."""
         # 1. Set raw domain (Sample uses its own name)
         systematic.set_raw_domain(self.name)
-        
+
         # 2. Check for duplicates using smart cache
         cache_key = (systematic.domain, systematic.name, systematic.process, systematic.whereto)
-        
+
         if cache_key in self._syst_cache:
             raise RuntimeError(
                 f'Duplicated systematic in sample "{self.name}":\n'
@@ -198,7 +198,7 @@ class Sample(BaseElement, Owned['Category']):
             norm_factors.append(f"{ACCEPTANCE_PREFIX}_{self.name}[{self.acceptance}]")
         if self.correction is not None:
             norm_factors.append(f"{CORRECTION_PREFIX}_{self.name}[{self.correction}]")
-        
+
         norm_factors.extend([factor.name for factor in self.norm_factors])
         return norm_factors
 

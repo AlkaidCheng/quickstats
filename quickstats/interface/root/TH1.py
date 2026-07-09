@@ -24,24 +24,24 @@ from quickstats.maths.histograms import (
 from quickstats.interface.root import TObject, TArrayData
 
 class TH1(TObject):
-    
-    def __init__(self, h:Optional["ROOT.TH1"]=None, dtype:str='double', 
+
+    def __init__(self, h:Optional["ROOT.TH1"]=None, dtype:str='double',
                  underflow_bin:int=0,
                  overflow_bin:int=0):
         self.dtype = dtype
         self.underflow_bin = underflow_bin
         self.overflow_bin  = overflow_bin
         self.init(h)
-        
+
     def get_fundamental_type(self):
         ROOT = cached_import("ROOT")
         return ROOT.TH1
-    
+
     def sanity_check(self):
         if any(attribute is None for attribute in [self.bin_content, self.bin_error, self.bin_center,
                                                    self.bin_width, self.bin_low_edge]):
             raise RuntimeError("histogram not initialized")
-        
+
     def init(self, h:Optional["ROOT.TH1"]=None):
         if h is not None:
             self.bin_content  = self.GetBinContentArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
@@ -55,7 +55,7 @@ class TH1(TObject):
             self.bin_center = None
             self.bin_width = None
             self.bin_low_edge = None
-    
+
     @classmethod
     def from_numpy_data(cls, x:np.ndarray, weights:Optional[np.ndarray]=None,
                         bins:ArrayLike=10,
@@ -71,7 +71,7 @@ class TH1(TObject):
                                             bin_error=bin_error,
                                             **kwargs)
         return instance
-    
+
     @classmethod
     def from_numpy_histogram(cls, bin_content:np.ndarray,
                              bin_edges:np.ndarray,
@@ -90,7 +90,7 @@ class TH1(TObject):
         instance.bin_center = bin_edge_to_bin_center(instance.bin_low_edge)
         instance.bin_width = np.diff(instance.bin_low_edge)
         return instance
-        
+
     @staticmethod
     def _to_ROOT(name:str, bin_content, bin_width=None, bin_center=None, bin_low_edge=None,
                  bin_error=None, title:str=None):
@@ -112,7 +112,7 @@ class TH1(TObject):
         else:
             bin_low_edge = bin_low_edge.astype('double')
             h_func = ROOT.TH1D
-            
+
         h = h_func(name, title, nbins, bin_low_edge)
         if bin_error is None:
             bin_error = np.zeros((nbins,))
@@ -120,7 +120,7 @@ class TH1(TObject):
             h.SetBinContent(i + 1, bin_content[i])
             h.SetBinError(i + 1, bin_error[i])
         return h
-    
+
     def to_ROOT(self, name:str, title:str=None):
         self.sanity_check()
         return self._to_ROOT(name, self.bin_content, bin_low_edge=self.bin_low_edge,
@@ -130,12 +130,12 @@ class TH1(TObject):
     def is_non_poisson_weighted(h: "ROOT.TH1") -> bool:
         bin_content = TH1.GetBinContentArray(h)
         return not is_poisson_data(bin_content)
-    
+
     @staticmethod
     def find_bin_by_edge(h:"ROOT.TH1", low_edge:float, tol:float=1e-6):
         ROOT = cached_import("ROOT")
         return ROOT.TH1Utils.FindBinIndexByBinEdge(h, low_edge, tol)
-    
+
     @staticmethod
     def find_binnings_relative_to_variable(h:"ROOT.TH1", variable:"ROOT.RooRealVar", tol:float=1e-6):
         vmin, vmax = variable.getMin(), variable.getMax()
@@ -143,8 +143,8 @@ class TH1(TObject):
         bin_high = TH1.find_bin_by_edge(h, vmax, tol=tol)
         nbins   = bin_high - bin_low
         return bin_low, bin_high, nbins
-    
-    
+
+
     @staticmethod
     def rebin_to_variable(h:"ROOT.TH1", variable:"ROOT.RooRealVar", tol:float=1e-6):
         bin_low, bin_high, nbins = TH1.find_binnings_relative_to_variable(h, variable, tol=tol)
@@ -170,7 +170,7 @@ class TH1(TObject):
                 h.Rebin(ratio)
                 return ratio
         return 1
-    
+
     @staticmethod
     def copy_histogram_in_effective_range(source:"ROOT.TH1", target:"ROOT.TH1",
                                           tol:float=1e-6, weight_scale:float=1):
@@ -178,7 +178,7 @@ class TH1(TObject):
         target_bin_edges = TH1.GetBinLowEdgeArray(target)
         idx_first = np.where(np.abs(source_bin_edges - target_bin_edges[0]) < tol)[0]
         idx_last = np.where(np.abs(source_bin_edges - target_bin_edges[-1]) < tol)[0]
-        if (((not len(idx_first)) or (not len(idx_last))) or 
+        if (((not len(idx_first)) or (not len(idx_last))) or
             (not np.allclose(source_bin_edges[idx_first[0]:idx_last[0]+1], target_bin_edges, atol=tol))):
             raise RuntimeError("binnings of the target histogram is not a subset of the "
                                "binnings of the source histogram")
@@ -190,7 +190,7 @@ class TH1(TObject):
             bin_error = source.GetBinError(bin_index) * weight_scale
             target.SetBinContent(i, bin_content)
             target.SetBinError(i, bin_error)
-    
+
     @staticmethod
     def apply_blind_range(h:"ROOT.TH1", blind_range:List[float]):
         assert len(blind_range) == 2
@@ -199,7 +199,7 @@ class TH1(TObject):
             bin_center = h.GetBinCenter(i)
             if (bin_center > blind_range[0]) and (bin_center < blind_range[1]):
                 h.SetBinContent(i, 0)
-    
+
     @staticmethod
     def remove_negative_bins(h:"ROOT.TH1"):
         py_h = TH1(h)
@@ -212,19 +212,19 @@ class TH1(TObject):
             h.SetBinContent(i, 0)
             h.SetBinError(i, 0)
         return neg_bin_indices[0], neg_bin_values
-    
+
     @staticmethod
     def GetBinContentArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
         ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinContentArray[dtype](h, underflow_bin, overflow_bin)
-        return TArrayData.vec_to_array(c_vector)        
-        
+        return TArrayData.vec_to_array(c_vector)
+
     @staticmethod
     def GetBinErrorArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
         ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinErrorArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
-                     
+
     @staticmethod
     def GetBinErrorUpArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
         ROOT = cached_import("ROOT")
@@ -235,14 +235,14 @@ class TH1(TObject):
     def GetBinErrorLowArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
         ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinErrorLowArray[dtype](h, underflow_bin, overflow_bin)
-        return TArrayData.vec_to_array(c_vector)                     
+        return TArrayData.vec_to_array(c_vector)
 
     @staticmethod
     def GetBinCenterArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
         ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinCenterArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
-    
+
     @staticmethod
     def GetBinWidthArray(h, dtype:str='double', underflow_bin:int=0, overflow_bin:int=0):
         ROOT = cached_import("ROOT")
@@ -254,12 +254,12 @@ class TH1(TObject):
         ROOT = cached_import("ROOT")
         c_vector = ROOT.TH1Utils.GetBinLowEdgeArray[dtype](h, underflow_bin, overflow_bin)
         return TArrayData.vec_to_array(c_vector)
-    
+
     @staticmethod
     def GetPoissonError(h, nsigma: int = 1, offset: bool = True):
         bin_content = TH1.GetBinContentArray(h)
         return poisson_interval(bin_content, nsigma=nsigma, offset=offset)
-        
+
     @staticmethod
     def add_ghost_weights(h:"ROOT.TH1",
                           blind_range:Optional[List[float]]=None,
@@ -272,7 +272,7 @@ class TH1(TObject):
             if blind_range and (bin_center > blind_range[0]) and (bin_center < blind_range[1]):
                 continue
             h.SetBinContent(i, ghost_weight)
-            
+
     def rebin(self, bins:Union[int, np.ndarray]=None):
         if isinstance(bins, int):
             bins = np.linspace(self.bin_low_edge[0], self.bin_low_edge[-1], bins + 1)
@@ -282,18 +282,18 @@ class TH1(TObject):
         # free memory
         h.Delete()
         h_new.Delete()
-        
+
     def GetMean(self):
         return get_hist_mean(x=self.bin_center, y=self.bin_content)
-    
+
     def GetMeanError(self):
         return get_hist_mean_error(x=self.bin_center,
                                    y=self.bin_content,
                                    yerr=self.bin_error)
-    
+
     def GetStdDev(self):
         return get_hist_std(x=self.bin_center, y=self.bin_content)
-    
+
     def GetCumulativeHist(self):
         bin_content, bin_error = get_cumul_hist(self.bin_content, self.bin_error)
         return self.from_numpy_histogram(bin_content=bin_content,
@@ -352,14 +352,14 @@ class TH1(TObject):
             bin errors are zero (i.e. the histogram carries no uncertainty
             information).
         """
-        
+
         bin_errors = self.bin_error
         if is_poisson_data(self.bin_content):
             bin_errors = NOTSET
         # errors zero or not set, assuming model data
         elif np.all(bin_errors == 0.0):
             bin_errors = None
-            
+
         return Histogram1D(
             bin_content=self.bin_content,
             bin_edges=self.bin_low_edge,
@@ -399,7 +399,7 @@ class TH1(TObject):
             The error mode applied when converting this TH1 to a
             ``Histogram1D``.  Use ``"poisson"`` for unweighted count
             histograms and ``"sumw2"`` for weighted ones.  ``"AUTO"``
-            deduces the mode from the TH1 bin content type. 
+            deduces the mode from the TH1 bin content type.
             Default is ``"AUTO"``.
         bin_eval_mode : Union[BinEvalMode, str, int], optional
             How the ``ROOT.TF1`` is evaluated within each bin when
@@ -409,7 +409,7 @@ class TH1(TObject):
             The variance estimator used for the Neyman chi-squared denominator.
             Only applies when ``method=NEYMAN`` and no explicit variance array
             ``v`` is provided. Supported choices:
-    
+
             * ``WALD``: Variance estimated as the observed count (``sigma^2 = y``),
               equivalent to the normal approximation ``y ± sqrt(y)``. Simple and
               fast but undefined at zero counts, where those bins are skipped.

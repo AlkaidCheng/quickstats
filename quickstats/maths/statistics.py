@@ -22,7 +22,7 @@ class BinEvalMode(DescriptiveEnum):
     EXACT = (2, "Evaluate bin value with exact integral")
 
     __aliases__ = {"integral": "EXACT"}
-    
+
 class HistComparisonMode(DescriptiveEnum):
     RATIO      = (0, "Ratio of data (target / reference)")
     DIFFERENCE = (1, "Difference of data (target - reference)")
@@ -38,7 +38,7 @@ class Chi2Method(DescriptiveEnum):
                   "Asymptotically unbiased for large samples but unstable if predictions approach zero.")
     BAKERCOUSINS = (3, "Baker-Cousins Chi2: A statistic derived from the Poisson Likelihood-Ratio (2*NLL). "
                        "Correctly preserves Poisson statistics across all regimes, including low-count bins.")
-    
+
     __aliases__ = {
         "baker-cousins": "BAKERCOUSINS",
         "ll": "BAKERCOUSINS",
@@ -113,7 +113,7 @@ def poisson_interval(
     Examples
     --------
     Basic usage with default settings:
-    
+
     >>> data = np.array([10, 20, 30])
     >>> lower, upper = poisson_interval(data)
     >>> lower
@@ -135,10 +135,10 @@ def poisson_interval(
     >>> lower
     array([ 6.89130556, 15.56555202, 24.55347754])
     >>> upper
-    array([14.26694976, 25.54651923, 36.53804637])        
+    array([14.26694976, 25.54651923, 36.53804637])
     """
     data = np.atleast_1d(data)
-    
+
     if np.any(data < 0):
         raise ValueError("Poisson interval cannot be calculated for negative counts.")
     if not (nsigma > 0.0):
@@ -146,7 +146,7 @@ def poisson_interval(
 
     lower = np.zeros(data.shape, dtype=float)
     upper = np.zeros(data.shape, dtype=float)
-    
+
     asy_mask = (
         (data > asymptotic_threshold)
         if asymptotic_threshold >= 0
@@ -160,9 +160,9 @@ def poisson_interval(
             import scipy.stats
             beta = sigma_to_confidence_level(nsigma)
             alpha = (1 - beta)
-            
+
             d_exact = data[exact_mask]
-            
+
             # Lower bound (mu1): 0 for n=0, else alpha/2 tail
             # 0.5 * chisq_quantile(alpha/2, 2n) == gamma.ppf(alpha/2, n)
             nz_mask = (d_exact > 0)
@@ -175,16 +175,16 @@ def poisson_interval(
             u_probs = np.full(d_exact.shape, 1.0 - (alpha / 2.0))
             u_probs[d_exact == 0] = 1.0 - alpha
             upper[exact_mask] = scipy.stats.gamma.ppf(u_probs, d_exact + 1)
-            
+
         else:
             import quickstats.interface.root
             from quickstats.interface.cppyy.vectorize import array_to_vec, vec_to_array
             ROOT = cached_import('ROOT')
-            
+
             vec_data = array_to_vec(data[exact_mask])
             vec_result = ROOT.THistUtils.GetPoissonError(vec_data, nsigma, False)
             result = vec_to_array(vec_result)
-            
+
             n_exact = np.sum(exact_mask)
             lower[exact_mask] = result[:n_exact]
             upper[exact_mask] = result[n_exact:]
@@ -200,13 +200,13 @@ def poisson_interval(
 
     if offset:
         return data - lower, upper - data
-        
+
     return lower, upper
 
 
 def compute_chi2(
-    y: ArrayLike, 
-    f: ArrayLike, 
+    y: ArrayLike,
+    f: ArrayLike,
     v: Optional[ArrayLike] = None,
     method: Union[str, int, Chi2Method] = Chi2Method.AUTO,
     variance_type: Union[str, int, PoissonVarianceType] = PoissonVarianceType.GARWOOD
@@ -214,7 +214,7 @@ def compute_chi2(
     r"""
     Compute the chi-squared statistic for binned data.
 
-    This function supports standard Poisson counting statistics and weighted 
+    This function supports standard Poisson counting statistics and weighted
     data (e.g., histograms with sum-of-weights-squared errors).
 
     Parameters
@@ -224,9 +224,9 @@ def compute_chi2(
     f : array_like
         Predicted intensity or counts from the model. Must match the shape of `y`.
     v : array_like, optional
-        Variance of each bin. If provided, the data is treated as non-Poisson 
-        (Weighted Least Squares). If not provided, the data is assumed to follow 
-        Poisson statistics where the variance is estimated based on the 
+        Variance of each bin. If provided, the data is treated as non-Poisson
+        (Weighted Least Squares). If not provided, the data is assumed to follow
+        Poisson statistics where the variance is estimated based on the
         chosen estimator and variance type.
     method : Union[str, int, Chi2Method], default=Chi2Method.AUTO
         The statistical estimator to apply. Neyman and Pearson are both
@@ -329,7 +329,7 @@ def compute_chi2(
     """
     method_enum = Chi2Method.parse(method)
     var_type_enum = PoissonVarianceType.parse(variance_type)
-    
+
     y_arr = np.asarray(y, dtype=float)
     f_arr = np.asarray(f, dtype=float)
     v_arr = np.asarray(v, dtype=float) if v is not None else None
@@ -350,7 +350,7 @@ def compute_chi2(
 
     if method_enum == Chi2Method.AUTO:
         method_enum = Chi2Method.BAKERCOUSINS
-        
+
     if method_enum == Chi2Method.PEARSON:
         mask = f_arr != 0
         return float(np.sum((f_arr[mask] - y_arr[mask])**2 / np.abs(f_arr[mask])))
@@ -378,14 +378,14 @@ def compute_chi2(
 
 def chi2_to_pvalue(chi2_values: ArrayLike, k: int = 1) -> np.ndarray:
     chi2_values = np.asarray(chi2_values)
-    
+
     if module_exists('scipy'):
         import scipy.special
         a = k / 2
         x = chi2_values / 2
         P = scipy.special.gammainc(a, x)
         return 1 - P
-    
+
     ROOT = cached_import('ROOT')
     if np.ndim(chi2_values) == 0:
         return ROOT.TMath.Prob(chi2_values, k)
@@ -395,7 +395,7 @@ def pvalue_to_significance(pvalues: ArrayLike) -> np.ndarray:
     """
     Converts an array of p-values into significance values (Z-scores).
 
-    The function attempts to use `scipy` if available. If `scipy` is not 
+    The function attempts to use `scipy` if available. If `scipy` is not
     available, it falls back on `ROOT` to compute the significance.
 
     Parameters
@@ -407,18 +407,18 @@ def pvalue_to_significance(pvalues: ArrayLike) -> np.ndarray:
     -------
     np.ndarray
         Array of significance values corresponding to the input p-values.
-    
+
     Examples
     --------
     >>> pvalue_to_significance([0.05, 0.01])
     array([1.64485363, 2.32634787])
     """
     pvalues = np.asarray(pvalues)
-    
+
     if module_exists('scipy'):
         import scipy.stats
         return scipy.stats.norm.isf(pvalues)
-    
+
     ROOT = cached_import('ROOT')
     if np.ndim(pvalues) == 0:
         return ROOT.TMath.PValueToSignificance(pvalues)
@@ -490,8 +490,8 @@ def sigma_to_confidence_level(nsigma: float) -> float:
     """
     Convert a number of standard deviations (sigma) to a confidence level.
 
-    This function computes the confidence level associated with a given number of 
-    standard deviations (sigma) assuming a normal (Gaussian) distribution. The 
+    This function computes the confidence level associated with a given number of
+    standard deviations (sigma) assuming a normal (Gaussian) distribution. The
     confidence level is the cumulative probability within ±`nsigma` of the mean.
 
     Parameters
@@ -502,8 +502,8 @@ def sigma_to_confidence_level(nsigma: float) -> float:
     Returns
     -------
     float
-        The confidence level corresponding to the given number of sigmas. This will be 
-        a value between 0 and 1 representing the probability that a measurement falls 
+        The confidence level corresponding to the given number of sigmas. This will be
+        a value between 0 and 1 representing the probability that a measurement falls
         within the interval defined by `nsigma` standard deviations.
 
     Examples
@@ -528,14 +528,14 @@ def sigma_to_confidence_level(nsigma: float) -> float:
 def confidence_level_to_chi2(q: float, k: int = 1) -> float:
     """
     Calculate a confidence level to a chi-squared value.
-    
+
     Parameters
     ----------
     q : float
         Confidence level (1 - alpha).
     k : int
         Degrees of freedom of the chi-squared distribution
-    
+
     Returns
     -------
     float
@@ -552,14 +552,14 @@ def confidence_level_to_chi2(q: float, k: int = 1) -> float:
 def sigma_to_chi2(nsigma: float, k: int = 1) -> float:
     """
     Calculate a number of standard deviation to a chi-squared value.
-    
+
     Parameters
     ----------
     nsigma : float
          The number of standard deviations (sigma) to compute the chi-squared value for.
     k : int
         Degrees of freedom of the chi-squared distribution
-    
+
     Returns
     -------
     float
@@ -573,7 +573,7 @@ def get_counting_significance(s: float, b: float, sigma_b: float = 0.0, leading_
     """
     Calculate the median significance for a counting experiment using the Asimov approximation.
 
-    This function computes the significance (Z-value) for a signal and background hypothesis in a counting 
+    This function computes the significance (Z-value) for a signal and background hypothesis in a counting
     experiment. The significance quantifies how strongly the observed signal (s) stands out from the background (b),
     considering background uncertainties.
 
@@ -584,7 +584,7 @@ def get_counting_significance(s: float, b: float, sigma_b: float = 0.0, leading_
     b : float
         Expected number of background events.
     sigma_b : float, optional, default=0.0
-        Uncertainty in the number of background events. A value of 0 indicates that the background is 
+        Uncertainty in the number of background events. A value of 0 indicates that the background is
         known exactly.
     leading_order : bool, optional, default=False
         If True, use the leading-order approximation for significance.
@@ -597,17 +597,17 @@ def get_counting_significance(s: float, b: float, sigma_b: float = 0.0, leading_
     Examples
     --------
     Basic calculation with known background (no uncertainty):
-    
+
     >>> get_counting_significance(s=10, b=20)
     2.0803621046562695
 
     Including background uncertainty:
-    
+
     >>> get_counting_significance(s=10, b=20, sigma_b=5)
     1.3329067287155736
 
     Using leading-order approximation:
-    
+
     >>> get_counting_significance(s=10, b=20, sigma_b=5, leading_order=True)
     1.4907119849998598
 
@@ -634,8 +634,8 @@ def get_combined_counting_significance(s: np.ndarray, b: np.ndarray,
     """
     Calculate the combined significance for multiple independent counting experiments.
 
-    This function computes the combined median significance (Z-value) for a set of 
-    independent counting experiments, each with its own expected signal and background 
+    This function computes the combined median significance (Z-value) for a set of
+    independent counting experiments, each with its own expected signal and background
     events, optionally considering background uncertainties.
 
     Parameters
@@ -645,8 +645,8 @@ def get_combined_counting_significance(s: np.ndarray, b: np.ndarray,
     b : np.ndarray of float
         Array of expected number of background events for each experiment.
     sigma_b : Union[np.ndarray, float], optional, default=0
-        Array of background uncertainties for each experiment. If a single float is provided, 
-        it is assumed to apply to all experiments. A value of 0 means the background is known 
+        Array of background uncertainties for each experiment. If a single float is provided,
+        it is assumed to apply to all experiments. A value of 0 means the background is known
         exactly.
     leading_order : bool, optional, default=False
         If True, use the leading-order approximation for the significance calculation.
@@ -692,12 +692,12 @@ def get_combined_counting_significance(s: np.ndarray, b: np.ndarray,
             first_term = n * np.log((n * b_plus_sigma2)/(b * b + n * sigma_b2))
             second_term = b * b / sigma_b2 * np.log(1 + (sigma_b2 * s) / (b * b_plus_sigma2))
             Z2 = 2 * (first_term - second_term)
-    
+
     if Z2.ndim > 1:
         Z_combined = np.sqrt(np.sum(Z2, axis=Z2.ndim - 1))
     else:
         Z_combined = np.sqrt(np.sum(Z2))
-    
+
     return Z_combined
 
 def sigma_from_median_limit(
@@ -725,7 +725,7 @@ def sigma_from_median_limit(
     round_chi2 : int, default=-1
         The number of decimal places to round the intermediate chi-squared
         value to. If negative, no rounding is performed. This can be useful for
-        reproducing results from other tools that may use rounded values.        
+        reproducing results from other tools that may use rounded values.
 
     Returns
     -------
@@ -783,7 +783,7 @@ def sigma_from_median_limit(
     q_alpha = confidence_level_to_chi2(confidence_level, k=dof)
 
     if round_chi2 >= 0:
-        q_alpha = np.round(q_alpha, round_chi2)    
+        q_alpha = np.round(q_alpha, round_chi2)
 
     if q_alpha <= 0:
         raise ValueError(
@@ -949,8 +949,8 @@ def get_clipped_data(x: np.ndarray,
     """
     Clip an array of data within a specified range.
 
-    This function clips the values in an array to a specified lower and/or upper bound. 
-    If no bounds are provided or if both `clip_lower` and `clip_upper` are set to False, 
+    This function clips the values in an array to a specified lower and/or upper bound.
+    If no bounds are provided or if both `clip_lower` and `clip_upper` are set to False,
     the function returns the original array without modification.
 
     Parameters
@@ -958,19 +958,19 @@ def get_clipped_data(x: np.ndarray,
     x : np.ndarray
         The data to be clipped.
     bin_range : Optional[Sequence], optional
-        A sequence (e.g., tuple or list) of two elements specifying the range `(min, max)` 
+        A sequence (e.g., tuple or list) of two elements specifying the range `(min, max)`
         for clipping. If None, no clipping is applied. Default is None.
     clip_lower : bool, optional, default=True
-        Whether to apply clipping at the lower bound. If False, the lower bound is not 
+        Whether to apply clipping at the lower bound. If False, the lower bound is not
         enforced even if `bin_range` is specified.
     clip_upper : bool, optional, default=True
-        Whether to apply clipping at the upper bound. If False, the upper bound is not 
+        Whether to apply clipping at the upper bound. If False, the upper bound is not
         enforced even if `bin_range` is specified.
 
     Returns
     -------
     np.ndarray
-        The clipped array, where values are constrained between the lower and upper bounds 
+        The clipped array, where values are constrained between the lower and upper bounds
         if specified and enabled. If no clipping is applied, the original array is returned.
 
     Examples
@@ -1018,7 +1018,7 @@ def get_histogram_bins(sample,
         # Sample is a sequence of 1D arrays.
         sample = np.atleast_2d(sample).T
         N, D = sample.shape
-    
+
     nbin = np.empty(D, np.intp)
     edges = D*[None]
     dedges = D*[None]
@@ -1041,7 +1041,7 @@ def get_histogram_bins(sample,
 
     import operator
     from numpy.lib.histograms import  _get_outer_edges
-    
+
     # Create edge arrays
     for i in range(D):
         if np.ndim(bins[i]) == 0:
@@ -1051,12 +1051,12 @@ def get_histogram_bins(sample,
             smin, smax = _get_outer_edges(sample[:,i], bin_range[i])
             try:
                 n = operator.index(bins[i])
-    
+
             except TypeError as e:
                 raise TypeError(
                     f"`bins[{i}]` must be an integer, when a scalar"
                 ) from e
-    
+
             edges[i] = np.linspace(smin, smax, n + 1)
         elif np.ndim(bins[i]) == 1:
             edges[i] = np.asarray(bins[i])
@@ -1066,7 +1066,7 @@ def get_histogram_bins(sample,
         else:
             raise ValueError(
                 f'`bins[{i}]` must be a scalar or 1d array')
-    
+
         nbin[i] = len(edges[i]) + 1  # includes an outlier on each end
         dedges[i] = np.diff(edges[i])
     return edges
@@ -1084,7 +1084,7 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
               error_mode:Union[BinErrorMode, str]="auto"):
     """
         Compute the histogram of a data array.
-        
+
         Arguments:
         -------------------------------------------------------------------------------
         x: ndarray
@@ -1098,14 +1098,14 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
             If sequence, it defines a monotonically increasing array of bin edges,
             including the rightmost edge.
        bin_range: (optional) sequence of the form (float, float)
-           The lower and upper range of the bins.  If not provided, range is simply 
+           The lower and upper range of the bins.  If not provided, range is simply
            ``(x.min(), x.max())``.  Values outside the range are ignored.
        underflow: bool, default = False
            Include undeflow data in the first bin.
        overflow: bool, default = False
            Include overflow data in the last bin.
        divide_bin_width: bool, default = False
-           Divide each bin by the bin width.           
+           Divide each bin by the bin width.
        normalize: bool, default = True
            Normalize the sum of weights to one. Weights outside the bin range will
            not be counted if ``clip_weight`` is set to false, so the sum of bin
@@ -1121,7 +1121,7 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
            "poisson", asymmetric errors from Poisson interval at one sigma is
            used. If "auto", it will use sumw2 error if data has unit weights,
            else Poisson error will be used.
-           
+
        Returns
        -------------------------------------------------------------------------------
        bin_content: np.ndarray
@@ -1140,7 +1140,7 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
     else:
         # fix overflow bugs
         weights = np.array(weights, dtype=float)
-        
+
     if normalize:
         if clip_weight and (bin_range is not None):
             first_edge, last_edge = bin_range
@@ -1155,11 +1155,11 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
         bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range)
     else:
         bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range, weights=weights)
-    
+
     if divide_bin_width:
         bin_width = bin_edge_to_bin_width(bin_edges)
         norm_factor *= bin_width
-    
+
     if evaluate_error:
         error_mode = BinErrorMode.parse(error_mode)
         if error_mode == BinErrorMode.AUTO:
@@ -1177,15 +1177,15 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
                 bin_errors /= norm_factor
     else:
         bin_errors = None
-        
+
     if norm_factor != 1:
         bin_content = bin_content.astype(float, copy=False)
         bin_content /= norm_factor
-    
+
     return bin_content, bin_edges, bin_errors
 
 
-def histogram2d(x:np.ndarray, y:np.ndarray, 
+def histogram2d(x:np.ndarray, y:np.ndarray,
                 weights:Optional[np.ndarray]=None,
                 bins:Union[int, Sequence]=10,
                 bin_range:Optional[Sequence]=None,
@@ -1198,7 +1198,7 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
                 error_mode:Union[BinErrorMode, str]="auto"):
     """
         Compute the 2d histogram of a 2d data array.
-        
+
         Arguments:
         -------------------------------------------------------------------------------
         x: ndarray
@@ -1212,13 +1212,13 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
             (same as numpy.histogram2d) The bin specification :
 
             If int, the number of bins for the two dimensions (nx=ny=bins).
-            
+
             If array_like, the bin edges for the two dimensions (x_edges=y_edges=bins).
-            
+
             If [int, int], the number of bins in each dimension (nx, ny = bins).
-            
+
             If [array, array], the bin edges in each dimension (x_edges, y_edges = bins).
-            
+
             A combination [int, array] or [array, int], where int is the number of bins and array is the bin edges.
        bin_range: (optional) sequence of the form (float, float)
            (same as numpy.histogram2d) The leftmost and rightmost edges of the bins along each dimension (if not specified explicitly in the bins parameters): [[xmin, xmax], [ymin, ymax]]. All values outside of this range will be considered outliers and not tallied in the histogram.
@@ -1227,7 +1227,7 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
        overflow: bool, default = False
            Include overflow data in the last bin.
        divide_bin_width: bool, default = False
-           Divide each bin by the bin width.           
+           Divide each bin by the bin width.
        normalize: bool, default = True
            Normalize the sum of weights to one. Weights outside the bin range will
            not be counted if ``clip_weight`` is set to false, so the sum of bin
@@ -1243,7 +1243,7 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
            "poisson", asymmetric errors from Poisson interval at one sigma is
            used. If "auto", it will use sumw2 error if data has unit weights,
            else Poisson error will be used.
-           
+
        Returns
        -------------------------------------------------------------------------------
        bin_content: np.ndarray, shape(nx, ny)
@@ -1255,24 +1255,24 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
        bin_errors: np.ndarray, shape(nx, ny)
            The bin errors of the histogram.
     """
-    
+
     if len(x) != len(y):
         raise ValueError('x and y must have the same length.')
-        
+
     bin_range = get_histogram_range(bin_range, D=2)
     x = get_clipped_data(x, bin_range=bin_range[0], clip_lower=underflow,
                          clip_upper=overflow)
     y = get_clipped_data(y, bin_range=bin_range[1], clip_lower=underflow,
                          clip_upper=overflow)
     N = len(x)
-    
+
     unweighted = weights is None
     if weights is None:
         weights = np.ones((N,))
     else:
         # fix overflow bugs
         weights = np.array(weights, dtype=float)
-        
+
     if normalize:
         if clip_weight:
             mask = None
@@ -1297,12 +1297,12 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
                                                        bins=bins,
                                                        range=bin_range,
                                                        weights=weights)
-    
+
     if divide_bin_width:
         x_bin_width = bin_edge_to_bin_width(x_edges)
         y_bin_width = bin_edge_to_bin_width(y_edges)
         norm_factor *= (x_bin_width * y_bin_width)
-    
+
     if evaluate_error:
         error_mode = BinErrorMode.parse(error_mode)
         if error_mode == BinErrorMode.AUTO:
@@ -1324,12 +1324,12 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
                 bin_errors /= norm_factor
     else:
         bin_errors = None
-        
+
     if norm_factor != 1:
         bin_content /= norm_factor
-    
+
     return bin_content, x_edges, y_edges, bin_errors
-        
+
 def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
                   bins:Union[int, Sequence]=10,
                   bin_range:Optional[Sequence]=None,
@@ -1343,7 +1343,7 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
                   error_mode:Union[BinErrorMode, str]="auto"):
     """
         Extract histogram data from a data array.
-        
+
         Arguments:
         -------------------------------------------------------------------------------
         x: ndarray
@@ -1357,7 +1357,7 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
             If sequence, it defines a monotonically increasing array of bin edges,
             including the rightmost edge.
         bin_range: (optional) sequence of the form (float, float)
-            The lower and upper range of the bins.  If not provided, range is simply 
+            The lower and upper range of the bins.  If not provided, range is simply
             ``(x.min(), x.max())``.  Values outside the range are ignored.
         underflow: bool, default = False
             Include undeflow data in the first bin.
@@ -1383,7 +1383,7 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
             "poisson", asymmetric errors from Poisson interval at one sigma is
             used. If "auto", it will use sumw2 error if data has unit weights,
             else Poisson error will be used.
-            
+
         Returns
         -------------------------------------------------------------------------------
         hist_data: dict
@@ -1507,7 +1507,7 @@ def get_hist_effective_entries(y:np.ndarray, yerr:np.ndarray):
         return (np.sum(y) ** 2) / sumw2
     else:
         return 0
-    
+
 def get_hist_mean_error(x:np.ndarray, y:np.ndarray, yerr:np.ndarray):
     # mean error = StdDev / sqrt( Neff )
     neff = get_hist_effective_entries(y, yerr)
@@ -1516,7 +1516,7 @@ def get_hist_mean_error(x:np.ndarray, y:np.ndarray, yerr:np.ndarray):
         return std / np.sqrt(neff)
     else:
         return 0.
-    
+
 def get_cumul_hist(y:np.ndarray, yerr:np.ndarray):
     y_cum = np.cumsum(y)
     yerr_cum = np.sqrt(np.cumsum(yerr ** 2))
@@ -1540,7 +1540,7 @@ def select_binned_data(mask:np.ndarray, x:np.ndarray, y:np.ndarray,
             return (select_err(err[0]), select_err(err[1]))
         return err[mask]
     xerr, yerr = select_err(xerr), select_err(yerr)
-    return x, y, xerr, yerr    
+    return x, y, xerr, yerr
 
 def dataset_is_binned(x:np.ndarray, y:np.ndarray, xlow:float, xhigh:float, nbins:int,
                       ghost_threshold:float=1e-8, bin_precision:int=8):
@@ -1562,7 +1562,7 @@ def dataset_is_binned(x:np.ndarray, y:np.ndarray, xlow:float, xhigh:float, nbins
         elif array_issubset(bin_centers, x):
             return True
     raise RuntimeError('found dataset with invalid binning')
-    
+
 def fill_missing_bins(x:np.ndarray, y:np.ndarray, xlow:float, xhigh:float, nbins:int,
                       value:float=0, bin_precision:int=8):
     bin_centers = get_bin_centers_from_range(xlow, xhigh, nbins, bin_precision=bin_precision)
@@ -1595,7 +1595,7 @@ def get_hist_comparison_data(reference_data, target_data,
         raise RuntimeError("cannot compare two distributions with different binnings")
 
     from quickstats.concepts import Histogram1D
-    
+
     h_ref = Histogram1D(bin_content=reference_data['y'],
                         bin_edges=bin_center_to_bin_edge(reference_data['x']),
                         bin_errors=reference_data.get('yerr', None))
@@ -1609,7 +1609,7 @@ def get_hist_comparison_data(reference_data, target_data,
         h_com = t_tar - h_ref
     else:
         raise ValueError(f'Unknown comparison mode: {mode}')
-    
+
     comparison_data = {
         'x': reference_data['x'],
         'y': h_com.bin_content,
@@ -1623,7 +1623,7 @@ def get_global_pvalue_significance(x:np.ndarray, pvalue_local:Optional[np.ndarra
     if (pvalue_local is None) and (Z_local is None):
         raise ValueError('either pvalue_local or Z_local must be provided')
     elif (pvalue_local is not None) and (Z_local is not None):
-        raise ValueError('can not specify both pvalue_local and Z_local')        
+        raise ValueError('can not specify both pvalue_local and Z_local')
     elif (pvalue_local is not None) and (Z_local is None):
         Z_local = pvalue_to_significance(pvalue_local)
         pvalue_local = np.array(pvalue_local)
@@ -1714,14 +1714,14 @@ def custom_median_with_tie(data, threshold=0.5):
     - Custom median (or value closest to the mean if the two middle values are too different).
     """
     data = np.sort(data)
-    
+
     median = np.median(data)
     mean = np.mean(data)
-    
+
     if len(data) % 2 == 0:
         mid_left = data[len(data)//2 - 1]
         mid_right = data[len(data)//2]
-        
+
         if abs(mid_right - mid_left) > threshold * median:
             closest_to_mean = min([mid_left, mid_right], key=lambda x: abs(x - mean))
             return closest_to_mean

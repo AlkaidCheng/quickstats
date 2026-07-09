@@ -6,9 +6,9 @@ from .auxiliary import register_action
 
 @register_action
 class RooProcSafeAlias(RooProcAlias):
-    
+
     NAME = "SAFEALIAS"
-    
+
     def _execute(self, rdf:"ROOT.RDataFrame", processor:"quickstats.RooProcessor", **params):
         alias = params['alias']
         column_name = params['column_name']

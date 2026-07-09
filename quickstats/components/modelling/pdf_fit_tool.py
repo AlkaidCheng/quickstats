@@ -148,13 +148,13 @@ class PdfFitTool(AbstractObject):
         extended: Union[ExtendedMode, str, bool, int] = ExtendedMode.AUTO,
     ) -> Optional[RooFitResult]:
         """Fit the PDF to the dataset by maximising the log-likelihood.
-    
+
         Attempts the fit up to ``max_fit`` times, stopping early once
         convergence is achieved.  When the fit fails and ``range_expand_rate``
         is set, the fit range is symmetrically widened before each subsequent
         attempt.  Post-fit goodness-of-fit statistics (chi-squared, p-value,
         ndf) are computed and stored on the returned result.
-    
+
         Parameters
         ----------
         fit_range : array-like or str, optional
@@ -201,7 +201,7 @@ class PdfFitTool(AbstractObject):
             Controls whether the PDF's expected yield or the observed event
             count is used for normalisation in goodness-of-fit computation.
             Default is ``ExtendedMode.AUTO``.
-    
+
         Returns
         -------
         RooFitResult or None
@@ -211,9 +211,9 @@ class PdfFitTool(AbstractObject):
         observable = self.get_observable(self.data)
         original_range = RooRealVar.get_range(observable)
         range_name = self._setup_fit_range(observable, fit_range)
-    
+
         self._log_fit_header(observable)
-    
+
         fit_args = self._build_fit_args(
             range_name=range_name,
             print_level=print_level,
@@ -223,7 +223,7 @@ class PdfFitTool(AbstractObject):
             asymptotic=asymptotic,
             sumw2=sumw2,
         )
-    
+
         fit_results, total_fit_time = self._run_fit_loop(
             fit_args=fit_args,
             use_asym_error=use_asym_error,
@@ -233,21 +233,21 @@ class PdfFitTool(AbstractObject):
             range_expand_rate=range_expand_rate,
             observable=observable,
         )
-    
+
         observable.setRange(original_range.min, original_range.max)
-    
+
         if not fit_results:
             self.result = None
             return None
-    
+
         final_result = fit_results[-1]
         final_result.set_time(total_fit_time)
-    
+
         if len(fit_results) > 1:
             final_result._prefit_parameters = fit_results[0]._prefit_parameters
 
         gof_mask = self._build_gof_mask(fit_range, self.get_observable(self.data))
-    
+
         fit_stats = RooAbsPdf.get_gof_stats(
             self.pdf,
             self.data,
@@ -260,26 +260,26 @@ class PdfFitTool(AbstractObject):
         )
         self.print_fit_stats(fit_stats)
         final_result.set_stats(fit_stats)
-    
+
         self.result = final_result
         return final_result
 
     # ------------------------------------------------------------------
     # Private helpers
     # ------------------------------------------------------------------
-    
+
     @staticmethod
     def _build_gof_mask(
         fit_range: Optional[Union[ArrayLike, str]],
         observable: "ROOT.RooRealVar",
     ) -> Optional[Callable]:
         """Return a masking callable that blanks out the gaps between fit ranges.
-    
+
         For a single fit range no masking is needed and ``None`` is returned.
         For a multi-range fit (comma-separated range names), the gaps between
         the individual ranges correspond to blinded / excluded regions that
         should not contribute to the chi-squared.
-    
+
         Parameters
         ----------
         fit_range : array-like, str, or None
@@ -287,7 +287,7 @@ class PdfFitTool(AbstractObject):
             signals a multi-range fit.
         observable : ROOT.RooRealVar
             The observable, used to resolve named ranges to numeric bounds.
-    
+
         Returns
         -------
         callable or None
@@ -297,7 +297,7 @@ class PdfFitTool(AbstractObject):
         """
         if not isinstance(fit_range, str) or "," not in fit_range:
             return None
-            
+
         range_names = split_str(fit_range, ",")
         mins, maxs = [], []
         for name in range_names:
@@ -308,18 +308,18 @@ class PdfFitTool(AbstractObject):
             r = observable.getRange(name)
             mins.append(r.first)
             maxs.append(r.second)
-    
+
         gap_lows, gap_highs = get_range_gaps(mins, maxs)
 
         if len(gap_lows) == 0:
             return None
-    
+
         def _mask_condition(x: np.ndarray, y: np.ndarray) -> np.ndarray:
             masked = np.zeros(len(x), dtype=bool)
             for lo, hi in zip(gap_lows, gap_highs):
                 masked |= (x >= lo) & (x <= hi)
             return masked
-    
+
         return _mask_condition
 
     @staticmethod
@@ -401,7 +401,7 @@ class PdfFitTool(AbstractObject):
         tuple[list, float]
             ``(fit_results, total_time)`` where ``fit_results`` is a list
             of :class:`RooFitResult` instances.
-        """        
+        """
         _STATUS = {True: "SUCCESS", False: "FAIL"}
         fit_results: List[RooFitResult] = []
         total_time = 0.0

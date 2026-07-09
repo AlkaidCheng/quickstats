@@ -6,22 +6,22 @@ except ImportError:
 
     def to_pascal(snake: str) -> str:
         """Convert a snake_case string to PascalCase.
-    
+
         Args:
             snake: The string to convert.
-    
+
         Returns:
             The PascalCase string.
         """
         camel = snake.title()
         return re.sub('([0-9A-Za-z])_(?=[0-9A-Z])', lambda m: m.group(1), camel)
-    
+
     def to_camel(snake: str) -> str:
         """Convert a snake_case string to camelCase.
-    
+
         Args:
             snake: The string to convert.
-    
+
         Returns:
             The converted camelCase string.
         """
@@ -30,10 +30,10 @@ except ImportError:
 
     def to_snake(camel: str) -> str:
         """Convert a PascalCase or camelCase string to snake_case.
-    
+
         Args:
             camel: The string to convert.
-    
+
         Returns:
             The converted string in snake_case.
         """

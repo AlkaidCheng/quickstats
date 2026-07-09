@@ -5,7 +5,7 @@ class ExtensionDataFrame(AbstractObject):
     @property
     def dataframe(self):
         return self._df
-        
+
     def __init__(self, df:"pandas.DataFrame", verbosity:str="INFO"):
         super().__init__(verbosity=verbosity)
         self._df = df
@@ -33,8 +33,8 @@ class ExtensionDataFrame(AbstractObject):
             else:
                 index = argval
         return index, columns
-                
-        
+
+
     def select_values(self, mapper=None, index=None, columns=None, axis=None, copy:bool=True, inplace:bool=False, invert:bool=False):
         df = self._df
         index, columns = self._parse_argument('select', index=index, columns=columns,

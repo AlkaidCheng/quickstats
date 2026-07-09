@@ -11,13 +11,13 @@ T = TypeVar('T', bound=np.number)
 
 class StatMeasure(GeneralEnum):
     """Statistical measure enumeration with associated numpy operations."""
-    
+
     MEAN = (0, np.mean)
     STD = (1, np.std)
     MIN = (2, np.min)
     MAX = (3, np.max)
     MEDIAN = (4, np.median)
-    
+
     def __new__(cls, value: int, operator: Callable[[NDArray[T]], T]) -> StatMeasure:
         obj = object.__new__(cls)
         obj._value_ = value
@@ -26,12 +26,12 @@ class StatMeasure(GeneralEnum):
 
 class StatPlotConfig:
     """Configuration for statistical plot elements."""
-    
+
     @property
     def stat_measures(self) -> List[StatMeasure]:
         """Get statistical measures."""
         return self._stat_measures
-    
+
     @stat_measures.setter
     def stat_measures(self, values: List[Union[StatMeasure, str]]) -> None:
         """Set statistical measures with validation."""

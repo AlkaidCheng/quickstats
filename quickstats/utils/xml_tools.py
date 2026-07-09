@@ -7,12 +7,12 @@ class TXMLElement(ET.Element):
         super().__init__(tag, attrib, **extra)
         self.text = text
         self.tail = tail
-    
+
     def get_attribute(self, name:str):
         if name not in self.attrib:
             raise ValueError(f'XML element "{self.tag}" does not contain the attribute "{name}"')
         return self.attrib[name]
-    
+
     @classmethod
     def from_dict(cls, source):
         if not isinstance(source, dict):
@@ -25,7 +25,7 @@ class TXMLElement(ET.Element):
         for sub_element in source['children']:
             xml_element.append(cls.from_dict(sub_element))
         return xml_element
-    
+
     @classmethod
     def from_element(cls, source):
         if not isinstance(source, ET.Element):
@@ -36,79 +36,79 @@ class TXMLElement(ET.Element):
         xml_element.tail = source.tail
         for sub_element in source:
             xml_element.append(cls.from_element(sub_element))
-        return xml_element    
-    
+        return xml_element
+
     @staticmethod
     def _to_dict(source):
         if not isinstance(source, ET.Element):
             raise TypeError("source must be ElementTree.Element, not %s" % (
-                source.__class__.__name__,))        
+                source.__class__.__name__,))
         element = {}
         element['tag'] = source.tag
         element['attrib'] = source.attrib
         element['text'] = source.text
         element['children'] = [TXMLElement._to_dict(child) for child in source]
         return element
-    
+
     @staticmethod
     def _to_diagram(source, indent=' '*4, show_attrib=False, level=0):
         if not isinstance(source, ET.Element):
             raise TypeError("source must be ElementTree.Element, not %s" % (
-                source.__class__.__name__,)) 
+                source.__class__.__name__,))
         tail = ':' if show_attrib else ''
         string = '{}- {}{}\n'.format(indent*level, source.tag, tail)
         if show_attrib:
             for attrib in source.attrib:
                 string += '{}- {}\n'.format(indent*(level+1), attrib)
         for child in source:
-            string += TXMLElement._to_diagram(child, indent=indent, 
+            string += TXMLElement._to_diagram(child, indent=indent,
                                           show_attrib=show_attrib,
                                           level=level+1)
         return string
-    
-    
+
+
     def add_node(self, tag, attrib={}, text=None, tail=None, path=None, **extra):
         element = TXMLElement(tag, attrib, text, tail, **extra)
         self.append(element)
         return element
-    
+
     def add_comment(self, text:str):
         comment = ET.Comment(text)
         self.append(comment)
         return comment
-    
+
     def to_diagram(self, indent=' '*4, show_attrib=False):
         return self._to_diagram(self, indent=indent, show_attrib=show_attrib)
-        
+
     def to_dict(self):
         return self._to_dict(self)
-    
+
     def __str__(self):
         return self.to_diagram(show_attrib=True)
-    
+
     @staticmethod
     def _format_str(source, **args):
         if not isinstance(source, ET.Element):
             raise TypeError("source must be ElementTree.Element, not %s" % (
-                source.__class__.__name__,)) 
+                source.__class__.__name__,))
         xml_str = TXMLElement._to_str(source)
         xml_formatted_str = xml_str.format(**args)
         return TXMLElement.from_str(xml_formatted_str)
-    
+
     @staticmethod
     def _format_str_old_old(source, **args):
         if not isinstance(source, ET.Element):
             raise TypeError("source must be ElementTree.Element, not %s" % (
-                source.__class__.__name__,)) 
+                source.__class__.__name__,))
         xml_str = json.dumps(TXMLElement._to_dict(source))
         xml_formatted_str = xml_str.format(**args)
         return TXMLElement.from_dict(xml_formatted_str)
-    
+
     @staticmethod
     def _format_str_old(source, **args):
         if not isinstance(source, ET.Element):
             raise TypeError("source must be ElementTree.Element, not %s" % (
-                source.__class__.__name__,)) 
+                source.__class__.__name__,))
         source.tag = source.tag.format(**args)
         if source.text:
             source.text = source.text.format(**args)
@@ -117,10 +117,10 @@ class TXMLElement(ET.Element):
         source.attrib = { key.format(**args): value.format(**args) for key,value in source.attrib.items()}
         for sub_element in source:
             TXMLElement._format_str(sub_element)
-        
+
     def format_str(self, **args):
         return self._format_str(self, **args)
-        
+
     @staticmethod
     def _iterate_append(root, source, argument_list={}):
         if not isinstance(root, ET.Element):
@@ -134,24 +134,24 @@ class TXMLElement(ET.Element):
         argnames = argument_list.keys()
         if set(fieldnames) != set(argnames):
             raise ValueError('mismatch between field names in source node and argument names in argument list')
-        
+
         arg_size = set(map(len, argument_list.values()))
         if len(arg_size) > 1:
             raise ValueError('argument lists must have the same size')
         arg_size = arg_size[0]
         args_list = [dict(zip(argument_list,t)) for t in zip(*argument_list.values())]
-        
+
         for args in args_list:
             element = ET.fromstring(element_str.format(**args))
             root.append(element)
-        
+
     def iterate_append(self, source, argument_list, path=None):
         if path is None:
             root = self
         else:
             root = self.find(path)
         self._iterate_append(root, source=source, argument_list=argument_list)
-        
+
     @staticmethod
     def _to_str(source, encoding='utf-8'):
         xml_str = ET.tostring(source)
@@ -159,10 +159,10 @@ class TXMLElement(ET.Element):
             return xml_str
         else:
             return xml_str.decode(encoding)
-    
+
     def to_str(self, encoding='utf-8'):
         return self._to_str(self, encoding=encoding)
-    
+
     @classmethod
     def from_str(cls, source, encoding='utf-8'):
         if encoding:
@@ -170,14 +170,14 @@ class TXMLElement(ET.Element):
         else:
             element = ET.fromstring(source)
         return cls.from_element(element)
-    
+
 
 class TXMLTree(ET.ElementTree):
-    
+
     @property
     def root(self):
         return self._root
-    
+
     def __init__(self, element=None, file=None,
                  version="1.0", encoding="UTF-8", doctype=None, system=None):
         super().__init__(element, file)
@@ -189,7 +189,7 @@ class TXMLTree(ET.ElementTree):
             'doctype': doctype,
             'system': system
         }
-    
+
     def new_root(self, tag, attrib={}, text=None, tail=None, **extra):
         element = TXMLElement(tag, attrib, text, tail, **extra)
         self._root = element
@@ -204,7 +204,7 @@ class TXMLTree(ET.ElementTree):
             root = self._root.find(path)
         root.append(element)
         return element
-    
+
     def add_comment(self, text:str, path=None, **extra):
         if self._root is None:
             raise RuntimeError('root node is not initialized')
@@ -213,7 +213,7 @@ class TXMLTree(ET.ElementTree):
         else:
             root = self._root.find(path)
         return root.add_comment(text)
-        
+
     def set_root(self, element):
         if not isinstance(element, ET.Element):
             raise TypeError('root node must be ElementTree.Element, not %s' % (
@@ -222,8 +222,8 @@ class TXMLTree(ET.ElementTree):
             self._root = TXMLElement.from_element(element)
         else:
             self._root = element
-        
- 
+
+
     @staticmethod
     def indent(elem, level=0):
         i = "\n" + level*"  "
@@ -239,7 +239,7 @@ class TXMLTree(ET.ElementTree):
         else:
             if level and (not elem.tail or not elem.tail.strip()):
                 elem.tail = i
-                
+
     def write(self, file_or_filename,
               encoding=None,
               xml_declaration=None,
@@ -282,7 +282,7 @@ class TXMLTree(ET.ElementTree):
                 qnames, namespaces = ET._namespaces(self._root, default_namespace)
                 _serialize_xml(write, self._root, qnames, namespaces,
                           short_empty_elements=short_empty_elements)
-                
+
     def save(self, filename, **kwargs):
         if not self._root:
             return None
@@ -292,49 +292,49 @@ class TXMLTree(ET.ElementTree):
                 f.write('<!DOCTYPE {doctype} SYSTEM "{system}">\n'.format(**self._declarations).encode('utf8'))
             self.indent(self._root)
             self.write(f, 'utf-8', **kwargs)
-            
+
     def to_dict(self):
         if self._root is None:
             return {}
         return self._root.to_dict()
-    
+
     @classmethod
     def from_dict(cls, dict_element):
         instance = cls()
         instance._root = TXMLElement.from_dict(dict_element)
         return instance
-    
+
     def load_as_dict(filename:str):
         try:
             xml_dict = TXMLTree(file=filename).to_dict()
         except Exception:
             raise RuntimeError(f'failed to load xml document "{filename}"')
         return xml_dict
-    
+
     def to_diagram(self, indent=' '*4, show_attrib=False):
         if self._root is None:
             return ''
         return self._root.to_diagram(indent=indent, show_attrib=show_attrib)
-            
+
     def __str__(self):
         if self._root is None:
             return ''
-        return self._root.to_diagram()    
-    
+        return self._root.to_diagram()
+
     @staticmethod
     def _to_str(source, encoding='utf-8'):
         return TXMLElement._to_str(source._root, encoding=encoding)
-    
+
     def to_str(self, encoding='utf-8'):
         return self._to_str(self, encoding=encoding)
-    
+
     def format_str(self, **kwargs):
         cls = TXMLTree()
         cls._declarations = self._declarations
         cls._root = self._root.format_str(**kwargs)
         return cls
-    
-    
+
+
 def _serialize_xml(write, elem, qnames, namespaces,
                    short_empty_elements, **kwargs):
     tag = elem.tag

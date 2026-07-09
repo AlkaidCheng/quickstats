@@ -18,21 +18,21 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
                  save_summary:bool=False, cache:bool=True,
                  save_log:bool=True, parallel:int=-1,
                  verbosity:Optional[Union[int, str]]="INFO"):
-        
+
         super().__init__(file_expr=file_expr, param_expr=param_expr,
                          filter_expr=filter_expr, exclude_expr=exclude_expr,
                          parallel=parallel, save_log=save_log,
                          outdir=outdir, cachedir=cachedir,
                          cache=cache, allow_none=False, verbosity=verbosity)
         cached_import("ROOT")
-        
+
         self.attributes.update({
             'input_path': input_path,
             'config': config,
             'outname': outname,
             'save_summary': save_summary
         })
-    
+
     @semistaticmethod
     def _prerun_instance(self, filename:str, parameters:Optional[Dict[str, Any]]=None, **kwargs):
         if parameters:
@@ -58,14 +58,14 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
         except Exception as e:
             sys.stdout.write(f"{e}\n")
             return {}
-        
+
     def prepare_task_inputs(self):
         input_path = self.attributes['input_path']
         cache_dir  = self.get_cache_dir()
         outname    = "{param_str}.json"
         param_points = self.get_param_points(input_path)
         param_data = self.get_serialised_param_data(param_points, outdir=cache_dir, outname=outname)
-        
+
         configs = []
         base_config = self.attributes['config']
         for param_point in param_points:
@@ -94,18 +94,18 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
         if not kwarg_set:
             raise RuntimeError("no parameter point to scan for")
         return kwarg_set, auxiliary_args
-    
+
     def postprocess(self, raw_result, auxiliary_args:Optional[Dict]=None):
         filenames = auxiliary_args["filenames"]
         parameters = auxiliary_args["parameters"]
-        
+
         final_result = []
         for filename, params, limit in zip(filenames, parameters, raw_result):
             if len(limit) == 0:
                 if params:
                     param_str = "("+ParamParser.val_encode_parameters(params)+")"
                 else:
-                    param_str = ""                
+                    param_str = ""
                 raise RuntimeError(f'Job failed for the input "{filename}" {param_str}. '
                                    'Please check the log file for more details.')
             final_result.append({**params, **limit})
@@ -115,7 +115,7 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
         poi_name   = self.attributes['config'].get('poi_name', None)
         outdir     = self.attributes['outdir']
         outname    = self.attributes['outname'].format(poi_name=poi_name)
-        
+
         if outname is not None:
             outpath = os.path.join(outdir, outname)
             save_json(final_result, outpath)

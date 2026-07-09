@@ -29,7 +29,7 @@ def run_query(input_filename=None):
         if any(fnmatch.fnmatch(column, ref_column) for ref_column in referenced_columns):
             required_columns.append(column)
     return tree.arrays(required_columns)
-    
+
 def get_template_query_str(columns:List[str]=None):
     if columns is None:
         columns = ["*"]
@@ -57,7 +57,7 @@ def get_template_spec(files:Dict[str, List[str]],
                         Files=sample_files,
                         **sample_kwargs)
         samples.append(sample)
-    
+
     if not samples:
         raise ValueError("No valid samples with files found.")
     spec = ServiceXSpec(General=general,

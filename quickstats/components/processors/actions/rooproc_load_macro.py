@@ -5,16 +5,16 @@ from .auxiliary import register_action
 
 @register_action
 class RooProcLoadMacro(RooProcHelperAction):
-    
+
     NAME = "LOAD_MACRO"
-    
+
     def __init__(self, name:str):
         super().__init__(name=name)
 
     @classmethod
     def parse(cls, main_text:str, block_text:Optional[str]=None):
         return cls(name=main_text)
-    
+
     def _execute(self, processor:"quickstats.RooProcessor", **params):
         macro_name = params['name']
         from quickstats.interface.cppyy.macros import SUPPLEMENTARY_CPP_MACROS

@@ -9,15 +9,15 @@ from quickstats.utils.common_utils import combine_dict, batch_makedirs
 from quickstats.utils.root_utils import close_all_root_files
 
 class ParameterisedRunner(AbstractRunner):
-    
+
     @property
     def parser(self):
         return self._parser
-    
+
     @property
     def param_points(self):
         return self._param_points
-    
+
     def __init__(self, file_expr:Optional[str]=None,
                  param_expr:Optional[str]=None,
                  filter_expr:Optional[str]=None,
@@ -26,7 +26,7 @@ class ParameterisedRunner(AbstractRunner):
                  save_log:bool=True, cache:bool=True,
                  allow_none:bool=True, parallel:int=-1,
                  verbosity:Optional[Union[int, str]]="INFO"):
-        
+
         super().__init__(parallel=parallel, save_log=save_log,
                          cache=cache, verbosity=verbosity)
         cached_import("ROOT")
@@ -35,7 +35,7 @@ class ParameterisedRunner(AbstractRunner):
             'cachedir' : cachedir,
             'verbosity': verbosity
         }
-        
+
         self.filter_expr = filter_expr
         self.exclude_expr = exclude_expr
         self._parser = ParamParser(file_expr, param_expr, allow_none=allow_none)
@@ -58,14 +58,14 @@ class ParameterisedRunner(AbstractRunner):
     @semistaticmethod
     def _process_result(self, result:Dict):
         return result
-        
+
     def setup_parser(self, file_expr:Optional[str]=None,
                      param_expr:Optional[str]=None):
         self._parser.setup(file_expr, param_expr)
 
     def get_cache_dir(self):
         return os.path.join(self.attributes['outdir'], self.attributes['cachedir'])
-        
+
     def get_param_points(self, input_path:str):
         param_points = self.parser.get_param_points(input_path, filter_expr=self.filter_expr,
                                                     exclude_expr=self.exclude_expr)
@@ -80,7 +80,7 @@ class ParameterisedRunner(AbstractRunner):
         param_points = self.parser.get_external_param_points(input_path, filter_expr=self.filter_expr,
                                                              exclude_expr=self.exclude_expr)
         return param_points
-        
+
     def get_serialised_param_data(self, param_points:str, outdir:str="./", outname:str="{param_str}.json"):
         filenames = []
         outnames = []
@@ -106,13 +106,13 @@ class ParameterisedRunner(AbstractRunner):
             'parameters': parameter_list
         }
         return serialised_param_data
-    
+
     def set_param_ind_kwargs(self, **kwargs):
         self.param_ind_kwargs = kwargs
-        
+
     def set_param_dpd_kwargs(self, **kwargs):
         self.param_dpd_kwargs = kwargs
-        
+
     def create_kwarg_set(self):
         n_params = [len(v) for v in self.param_dpd_kwargs.values()]
         if len(set(n_params)) != 1:
@@ -120,10 +120,10 @@ class ParameterisedRunner(AbstractRunner):
         kwarg_set = [combine_dict(self.param_ind_kwargs, dict(zip(self.param_dpd_kwargs, t))) \
                      for t in zip(*self.param_dpd_kwargs.values())]
         return kwarg_set
-    
+
     def prepare_task_inputs(self)->Tuple[List, Dict]:
         raise NotImplementedError
-    
+
     def run(self, cache_only:bool=False):
         kwarg_set, auxiliary_args = self.prepare_task_inputs()
         return self.run_batch(kwarg_set, auxiliary_args=auxiliary_args, cache_only=cache_only)

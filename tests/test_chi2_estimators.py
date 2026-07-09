@@ -753,7 +753,7 @@ class TestTH1Chi2InvalidCombinations:
     def test_option_helper_auto_unweighted_gives_ll_option(self):
         assert _chi2_method_to_root_option(Chi2Method.AUTO, is_weighted=False) == "L"
 
-        
+
 # ---------------------------------------------------------------------------
 # Section 1c — RooAbsReal: ROOT built-in vs manual implementation
 # ---------------------------------------------------------------------------
@@ -1242,7 +1242,7 @@ class TestComputeChi2VarianceType:
             variance_type=PoissonVarianceType.GARWOOD,
         )
         assert val_default == pytest.approx(val_explicit, abs=ATOL, rel=RTOL)
-        
+
 
 # ---------------------------------------------------------------------------
 # Section 3a — TF1.to_histogram1d
@@ -1482,7 +1482,7 @@ class TestRooAbsPdfToHistogram1D:
         # Total event count must agree closely regardless of eval mode
         assert abs(h_center.sum() - h_exact.sum()) / h_center.sum() < 1e-3
 
-        
+
 # ---------------------------------------------------------------------------
 # Section 4a — TF1.compute_chi2 wrapper
 # ---------------------------------------------------------------------------

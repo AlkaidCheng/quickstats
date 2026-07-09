@@ -13,7 +13,7 @@ from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.histograms import HistComparisonMode
 
 class UpperLimitBenchmarkPlot(AbstractPlot):
-    
+
     STYLES = {
         'figure':{
             'figsize': (11.111, 8.333),
@@ -30,7 +30,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             'markersize': 8
         }
     }
-    
+
     COLOR_MAP = {
         '2sigma' : 'hh:darkyellow',
         '1sigma' : 'hh:lightturquoise',
@@ -43,7 +43,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         'theory' : 'darkred',
         'theory_unc' : 'hh:darkpink'
     }
-    
+
     LABELS = {
         '2sigma': r'Expected limit $\pm 2\sigma$',
         '1sigma': r'Expected limit $\pm 1\sigma$',
@@ -56,14 +56,14 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         'theory'  : r'Theory prediction'
     }
 
-    CONFIG = {     
+    CONFIG = {
         'xmargin': 0.3,
         'sigma_width': 0.6,
         'hide_shaded_data': True,
         'shade_main_panel': True,
         'shade_comparison_panel': False
     }
-    
+
     CUSTOM_STYLES = {
         '2sigma': {
             'alpha': 1
@@ -84,7 +84,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         },
         'theory': {
             'elinestyle': 'None',
-            'elinewidth': 1,            
+            'elinewidth': 1,
             'marker': 'P'
         },
         'theory_unc': {
@@ -96,7 +96,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             'color': 'gray'
         }
     }
-        
+
     CUSTOM_STYLES_EXTRA = {
         '2sigma': {
             'alpha': 1
@@ -121,11 +121,11 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             'color': 'gray'
         }
     }
-    
+
     @property
     def theory_func(self):
-        return self._theory_func    
-    
+        return self._theory_func
+
     def __init__(self, data: Union[pd.DataFrame, Dict[str, pd.DataFrame]],
                  theory_func:Callable=None,
                  color_map:Optional[Dict]=None,
@@ -145,12 +145,12 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                          styles=styles, config=config,
                          analysis_label_options=analysis_label_options)
         self.data = data.copy()
-        self.set_theory_function(theory_func)        
+        self.set_theory_function(theory_func)
         self.custom_styles = combine_dict(self.CUSTOM_STYLES, custom_styles)
         self.alt_data = {}
         self.alt_custom_styles = {}
         self.hline_data = []
-        
+
     def add_alternative_data(self, data:Optional[pd.DataFrame],
                              key:str="alt",
                              custom_styles:Optional[Dict]=None):
@@ -158,10 +158,10 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             raise RuntimeError('key can not be None')
         self.alt_data[key] = data
         self.alt_custom_styles[key] = combine_dict(self.CUSTOM_STYLES_EXTRA, custom_styles)
-        
+
     def get_default_legend_order(self):
         return ['observed', 'expected', '1sigma', '2sigma', 'theory']
-    
+
     def set_theory_function(self, func:Optional[Callable]=None):
         if func is None:
             self._theory_func = None
@@ -169,7 +169,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         if not isinstance(func, Callable):
             raise TypeError('theory function must be callable')
         self._theory_func = func
-        
+
     def get_theory_prediction(self, *x:np.ndarray):
         if self.theory_func is None:
             raise RuntimeError('theory function not set')
@@ -180,8 +180,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             return *prediction, None, None
         elif len(prediction) == (len(x) + 3):
             return *prediction,
-        raise RuntimeError('invalid return format from theory function')        
-    
+        raise RuntimeError('invalid return format from theory function')
+
     def add_hline(self, y:float,
                   label:str="Theory prediction",
                   **styles):
@@ -192,12 +192,12 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         }
         self.hline_data.append(hline_data)
         self.legend_order.append(label)
-        
+
     def draw_hlines(self, ax):
         for data in self.hline_data:
             h = ax.axhline(data['y'], label=data['label'], **data['styles'])
             self.update_legend_handles({data['label']: h})
-            
+
     def draw_single_data(self, ax, data:pd.DataFrame,
                          color_pallete:Dict,
                          labels:Dict,
@@ -261,10 +261,10 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         if (shade_index is not None) and (shade_main_panel):
             for index, (benchmark, limit) in enumerate(df.iterrows()):
                 if index not in shade_index:
-                    continue        
+                    continue
                 ax.fill_between([index - eps, index + eps], limit['-2'] , limit['2'],
                                 **custom_styles['shade'])
-            
+
     def draw_comparison_data(self, ax,
                              reference_data:pd.DataFrame,
                              target_data:pd.DataFrame,
@@ -295,7 +295,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                               draw_observed=compare_observed,
                               draw_errorband=compare_errorband,
                               update_handle=False)
-        
+
         # expand ylim according to data range
         target_cols = []
         if compare_expected:
@@ -311,13 +311,13 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         if ylim[1] < np.max(y):
             ylim[1] = np.max(y)
         ax.set_ylim(ylim)
-        
+
     def get_theory_scale(self, df:Optional[pd.DataFrame]=None,
                          iloc:Optional[List[int]]=None, target:Optional[str]=None):
         if df is None:
             df = self.get_target_df(iloc=iloc, target=target)
         nbenchmark = len(df.index)
-        nlevel = df.index.nlevels 
+        nlevel = df.index.nlevels
         values = np.array(sum(df.index.values, ())).reshape(nbenchmark, nlevel).T
         theory_scale = self.get_theory_prediction(*values)[-3]
         theory_errlo = self.get_theory_prediction(*values)[-2]
@@ -327,7 +327,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         df_theory['theory_errlo'] = theory_errlo
         df_theory['theory_errhi'] = theory_errhi
         return df_theory
-    
+
     def get_target_df(self, iloc:Optional[List[int]]=None, target:Optional[str]=None):
         if target is None:
             df = self.data.copy()
@@ -336,7 +336,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         if iloc is not None:
             df = df.iloc[iloc]
         return df
-    
+
     def draw_theory_points(self, ax, df:Optional[pd.DataFrame]=None,
                            iloc:Optional[List[int]]=None,
                            target:Optional[str]=None,
@@ -396,7 +396,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         else:
             handle = (handle_fill, handle_line)
         self.update_legend_handles({'theory': handle})
-    
+
     def draw(self, iloc:Optional[List[int]]=None,
              shade_index:Optional[List[int]]=None,
              xticklabels:Optional[List[str]]=None,
@@ -427,7 +427,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                 draw_options = alt_draw_options[target]
                 target_kwargs[target]['color_pallete']  = self.alt_color_pallete[target]
                 target_kwargs[target]['labels']         = self.alt_labels[target]
-                target_kwargs[target]['custom_styles']  = self.alt_custom_styles[target] 
+                target_kwargs[target]['custom_styles']  = self.alt_custom_styles[target]
                 target_kwargs[target]['draw_expected']  = draw_options.get('draw_expected', draw_expected)
                 target_kwargs[target]['draw_observed']  = draw_options.get('draw_observed', draw_observed)
                 target_kwargs[target]['draw_errorband'] = draw_options.get('draw_errorband', draw_errorband)
@@ -442,7 +442,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                 cols = ['-2', '-1', '0', '1', '2', 'obs']
                 df.loc[:, cols] = df.loc[:, cols].multiply(df.loc[:, 'scale'], axis="index")
             target_kwargs[target]['data'] = df
-            
+
         if xticklabels is None:
             xticklabels = [str(i) for i in range(nbenchmark)]
         elif len(xticklabels) != nbenchmark:
@@ -455,18 +455,18 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         else:
             ax = self.draw_frame(frametype='single', logy=logy)
             ax_ratio = None
-            
+
         eps = self.config['sigma_width'] / 2
         xmargin = self.config['xmargin']
         xlim = (0 - eps - xmargin, nbenchmark - 1 + eps + xmargin)
         self.draw_axis_components(ax, ylabel=ylabel, xlabel=xlabel, ylim=ylim, xlim=xlim)
-        
+
         for data_key, kwargs in target_kwargs.items():
             self.draw_single_data(ax, **kwargs, data_key=data_key,
                                   shade_index=shade_index)
 
         self.draw_hlines(ax)
-        
+
         if comparison_options is not None:
             components = comparison_options.pop('components')
             for component in components:
@@ -482,7 +482,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                                           target_kwargs[target]['data'],
                                           **kwargs)
             self.decorate_comparison_axis(ax, ax_ratio, **comparison_options)
-            
+
             shade_comparison_panel = self.config['shade_comparison_panel']
             if (shade_index is not None) and shade_comparison_panel:
                 transform = create_transform(transform_x='data', transform_y='axis')
@@ -505,14 +505,14 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                                     unc_color=theory_unc_color)
         ax.set_xticks(np.arange(nbenchmark))
         ax.set_xticklabels(xticklabels)
-        
+
         handles, labels = self.get_legend_handles_labels()
         handles = remake_handles(handles, polygon_to_line=False, fill_border=True,
                                  border_styles=self.styles['legend_border'])
         handler_map = {ErrorbarContainer: HandlerErrorbar(xerr_size=1)}
         self.draw_legend(ax, handles, labels, handler_map=handler_map)
-        
+
         if comparison_options is not None:
             return ax, ax_ratio
-        
+
         return ax

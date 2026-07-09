@@ -18,13 +18,13 @@ REGISTRY['atlas'] = REGISTRY.data & {
 
 REGISTRY['atlas_run2'] = REGISTRY.data & {
     'colab': 'ATLAS',
-    'energy' : '13 TeV', 
-    'lumi' : "140 fb$^{-1}$",    
+    'energy' : '13 TeV',
+    'lumi' : "140 fb$^{-1}$",
 }
 
 REGISTRY['atlas_run3'] = REGISTRY.data & {
     'colab': 'ATLAS',
-    'energy' : '13.6 TeV'  
+    'energy' : '13.6 TeV'
 }
 
 REGISTRY['cms'] = REGISTRY.data & {

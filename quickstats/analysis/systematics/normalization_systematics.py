@@ -48,13 +48,13 @@ class NormalizationSystematics(BaseSystematics):
                 pc_nom_val, pc_com_nom_val, pc_uncom_nom_val , pc_com_nom_err,
                 pc_uncom_nom_err, pc_uncom_sys_val, pc_uncom_sys_err)
         return df
-    
+
     def process_systematics_dataframe(self, df, variations:Optional[List]=None):
         eval_method = self.config['norm_syst_eval_method']
         if eval_method == 'analytic':
             return self._evaluate_relative_effect(df, variations)
         return df
-    
+
     def process_systematics_data_with_bootstrap(self, df_nom, df_sys, variation:str,
                                                 n_toys:int, toy_weights_nom:np.ndarray=None,
                                                 save_toy_as:Optional[str]=None):
@@ -70,7 +70,7 @@ class NormalizationSystematics(BaseSystematics):
         result[f'{variation}_rel_effect_val'] = np.mean(rel_effect_toys)
         result[f'{variation}_rel_effect_err'] = np.std(rel_effect_toys)
         return result
-    
+
     def process_systematics_data_with_analytic(self, df_nom, df_sys, variation:str):
         weight_col = self.config['weight']
         common_events = df_nom.index.intersection(df_sys.index)
@@ -103,7 +103,7 @@ class NormalizationSystematics(BaseSystematics):
         else:
             result[f'{variation}_correlation'] = 'partial'
         return result
-    
+
     def process_systematics_data(self, df_nom, df_sys, variation:str, **kwargs):
         eval_method = self.config['norm_syst_eval_method']
         if eval_method == 'bootstrap':
@@ -116,6 +116,6 @@ class NormalizationSystematics(BaseSystematics):
         return evaluator(df_nom=df_nom, df_sys=df_sys,
                          variation=variation, **eval_options,
                          **kwargs)
-    
+
     def get_summary(self, prefix:str=''):
         return self._get_summary(prefix=prefix)

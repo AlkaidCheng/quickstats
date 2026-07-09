@@ -58,7 +58,7 @@ class DataModelingPlot(HistogramPlot):
         'ANALYTIC.DATA': {
             'plot_format': 'errorbar',
             'error_format': 'errorbar'
-        },        
+        },
         'ANALYTIC.MODEL': {
             'plot_format': 'errorbar',
             'error_format': 'fill'
@@ -66,7 +66,7 @@ class DataModelingPlot(HistogramPlot):
         'ANALYTIC.COMPARISON': {
             'plot_format': 'errorbar',
             'error_format': 'errorbar'
-        },           
+        },
     }
 
     def __init__(
@@ -96,7 +96,7 @@ class DataModelingPlot(HistogramPlot):
             verbosity=verbosity
         )
         self.analytic_model = analytic_model
-        
+
     def resolve_plot_options(
         self,
         targets: List[Optional[str]]
@@ -127,7 +127,7 @@ class DataModelingPlot(HistogramPlot):
                 styles.update(self.get_target_styles(plot_format.artist, target, merge=False))
                 styles.setdefault('label', self.label_map.get(target) or target)
                 styles.setdefault('color', styles.get('color') or self.get_next_color())
-    
+
                 error_format = ErrorDisplayFormat.parse(
                     target_config.get('error_format') or default_error_format
                 )
@@ -148,7 +148,7 @@ class DataModelingPlot(HistogramPlot):
                 masked_styles.update(self.get_target_styles(
                     f'masked_{plot_format.artist}', target, merge=False
                 ))
-                
+
                 if masked_styles:
                     masked_target = self.label_map.format(target, 'masked')
                     masked_styles.setdefault('label', self.label_map.get(masked_target))
@@ -160,7 +160,7 @@ class DataModelingPlot(HistogramPlot):
                     'masked_styles': masked_styles,
                     'error_styles': error_styles
                 }
-                
+
         return plot_options
 
     def resolve_comparison_options(
@@ -198,12 +198,12 @@ class DataModelingPlot(HistogramPlot):
         mask_condition: Optional[Union[Sequence[float], Callable]] = None,
         comparison_options: Optional[Dict[str, Any]] = None,
         legend_order: Optional[List[str]] = None,
-        primary_target: Optional[List[str]] = None,        
+        primary_target: Optional[List[str]] = None,
     ) -> Union[Axes, Tuple[Axes, Axes]]:
         if isinstance(data_targets, str):
             data_targets = [data_targets]
         if isinstance(model_targets, str):
-            model_targets = [model_targets]            
+            model_targets = [model_targets]
         targets = {
             'DATA': data_targets,
             'MODEL': model_targets

@@ -4,7 +4,7 @@ from quickstats.utils.common_utils import combine_dict
 from quickstats.utils.string_utils import remove_whitespace, split_str
 
 class RooParamSetupParser:
-    
+
     @staticmethod
     def parse_expr(param_setup_expr: str):
         """
@@ -28,8 +28,8 @@ class RooParamSetupParser:
             Returns
             -------
             dict
-                A dictionary containing parsed parameter setup. Each key is a parameter name, 
-                and its associated value can be None, a single float, or a list of floats 
+                A dictionary containing parsed parameter setup. Each key is a parameter name,
+                and its associated value can be None, a single float, or a list of floats
                 depending on the provided format.
 
             Raises
@@ -59,7 +59,7 @@ class RooParamSetupParser:
             else:
                 raise ValueError(f'invalid parameter setup expression: {param_setup_expr}')
         return param_setup
-    
+
     @staticmethod
     def parse(params: "ROOT.RooArgSet",
               param_setup: Optional[Union[float, Dict, Sequence]] = None,

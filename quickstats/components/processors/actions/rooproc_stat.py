@@ -16,10 +16,10 @@ class RooProcStat(RooProcHybridAction):
         else:
             raise RuntimeError(f"unspecified external variable name (format:@{{ext_var_name}}): {main_text}")
         return cls(ext_var_name=ext_var_name, column_name=column_name)
-    
+
     def _get_func(self, rdf:"ROOT.RDataFrame"):
         raise NotImplementedError
-        
+
     def _execute(self, rdf:"ROOT.RDataFrame", processor:"quickstats.RooProcessor", **params):
         ext_var_name = params['ext_var_name']
         column_name = params['column_name']

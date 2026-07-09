@@ -35,7 +35,7 @@ class CachingNLLWrapper(AbstractObject):
         expr = 'cacheutils::CachingSimNLL * castAsCachingSimNLL(RooAbsReal* nll){ return dynamic_cast<cacheutils::CachingSimNLL *>(nll);}'
         status = cpp_define(expr, 'CachingNLLWrapperMethod')
         return status
-        
+
     def set_nll(self, nll:Optional["ROOT.RooAbsReal"]=None):
         if (nll is None) or (not self.is_defined_class()):
             self._nll = None
@@ -91,7 +91,7 @@ class CachingNLLWrapper(AbstractObject):
         if self.nll is None:
             return None
         self.nll.setMaskConstraints(value)
-    
+
     def set_analytic_barlow_beeston(self, value:bool=True):
         if self.nll is None:
             return False

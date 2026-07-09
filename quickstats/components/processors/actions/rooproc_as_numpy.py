@@ -12,9 +12,9 @@ from quickstats.interface.root import RDataFrameBackend
 
 @register_action
 class RooProcAsNumpy(RooProcOutputAction):
-    
+
     NAME = "AS_NUMPY"
-    
+
     def _execute(self, rdf:"ROOT.RDataFrame", processor:"quickstats.RooProcessor", **params):
         filename = params['filename']
         if processor.cache and is_valid_file(filename):

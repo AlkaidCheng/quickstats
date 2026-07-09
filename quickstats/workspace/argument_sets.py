@@ -20,17 +20,17 @@ class SystArgSets:
     """
     Container for systematic-related argument sets (Constraints, NPs, Global Observables).
     """
-    
+
     def __init__(self):
         ROOT = cached_import('ROOT')
         self.constr_set = ROOT.RooArgSet()
         self.nuis_set = ROOT.RooArgSet()
         self.glob_set = ROOT.RooArgSet()
- 
+
     def add(
-        self, 
-        constr: "ROOT.RooAbsPdf", 
-        nuis: "ROOT.RooRealVar", 
+        self,
+        constr: "ROOT.RooAbsPdf",
+        nuis: "ROOT.RooRealVar",
         glob: "ROOT.RooRealVar"
     ) -> None:
         """
@@ -56,7 +56,7 @@ class SystArgSets:
             raise RuntimeError('Failed to add nuisance parameter: null pointer found')
         if not glob:
             raise RuntimeError('Failed to add global observable: null pointer found')
-            
+
         self.constr_set.add(constr, True)
         self.nuis_set.add(nuis, True)
         self.glob_set.add(glob, True)
@@ -75,7 +75,7 @@ class CoreArgSets:
     Container for core workspace argument sets (Observables, POIs, NPs, Globs, Constraints).
     Provides methods to initialize from an existing workspace and configure ModelConfig.
     """
-    
+
     def __init__(self):
         ROOT = cached_import('ROOT')
         self.obs_set = ROOT.RooArgSet()
@@ -83,7 +83,7 @@ class CoreArgSets:
         self.nuis_set = ROOT.RooArgSet()
         self.glob_set = ROOT.RooArgSet()
         self.constr_set = ROOT.RooArgSet()
-        
+
     @property
     def obs_set_name(self) -> str:
         return OBS_SET
@@ -119,7 +119,7 @@ class CoreArgSets:
     def from_workspace(cls, ws: "ROOT.RooWorkspace") -> "CoreArgSets":
         """
         Factory method to create CoreArgSets from an existing RooWorkspace.
-        
+
         Parameters
         ----------
         ws : ROOT.RooWorkspace
@@ -136,9 +136,9 @@ class CoreArgSets:
             If required sets (Observables) are missing or null.
         """
         from quickstats.interface.cppyy import is_null_ptr
-        
+
         argsets = cls()
-        
+
         # Helper to safely retrieve and validate sets
         def get_set(name: str, required: bool = False) -> Optional["ROOT.RooArgSet"]:
             arg_set = ws.set(name)
@@ -150,7 +150,7 @@ class CoreArgSets:
         argsets.poi_set = get_set(POI_SET)
         argsets.nuis_set = get_set(NUIS_SET)
         argsets.glob_set = get_set(GLOB_SET)
-        
+
         return argsets
 
     def sanity_check(self) -> None:
@@ -189,7 +189,7 @@ class CoreArgSets:
             The ModelConfig object to configure.
         """
         mapping = self.named_map
-        
+
         mc.SetObservables(mapping[self.obs_set_name])
         mc.SetParametersOfInterest(mapping[self.poi_set_name])
         mc.SetNuisanceParameters(mapping[self.nuis_set_name])

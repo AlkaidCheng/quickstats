@@ -402,7 +402,7 @@ class PathManager:
         check_exist : bool
             Whether to check if the resolved directory actually exists.
         basename_only : bool
-            Whether to return only the directory basename, by default False.            
+            Whether to return only the directory basename, by default False.
         partial_format : bool
             Whether to allow partially filled format fields.
         **parameters :

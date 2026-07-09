@@ -10,7 +10,7 @@ from quickstats.interface.cppyy.vectorize import array_to_vec
 from .RooRealVar import RooRealVar
 
 class RooArgSet:
-    
+
     @staticmethod
     def from_list(args:List["ROOT.RooAbsArg"]):
         ROOT = cached_import("ROOT")
@@ -22,12 +22,12 @@ class RooArgSet:
             raise TypeError('`data` must be an instance of RealVariableSet')
         args = [RooRealVar(variable).new() for variable in data]
         return RooArgSet.from_list(args)
-    
+
     @staticmethod
     def sort(argset:"ROOT.RooArgSet"):
         argset.sort()
         return argset
-    
+
     def get_boundary_parameters(argset:"ROOT.RooArgSet"):
         return cppyy.gbl.RooFitUtils.GetBoundaryParameters(argset)
 
@@ -36,34 +36,34 @@ class RooArgSet:
 
     def select_by_prefixes(argset:"ROOT.RooArgSet", prefixes:List[str]):
         return cppyy.gbl.RooFitUtils.ArgSet.SelectByPrefixes(argset, prefixes)
-    
+
     def select_by_class(argset:"ROOT.RooArgSet", classname:str):
         return cppyy.gbl.RooFitUtils.ArgSet.SelectByClass(argset, classname)
-    
+
     def exclude_by_class(argset:"ROOT.RooArgSet", classname:str):
         return cppyy.gbl.RooFitUtils.ArgSet.ExcludeByClass(argset, classname)
-    
+
     def select_dependent_parameters(argset:"ROOT.RooArgSet", source:"ROOT.RooAbsArg"):
         return cppyy.gbl.RooFitUtils.ArgSet.SelectDependentParameters(argset, source)
-    
+
     def get_set_difference(argset1:"ROOT.RooArgSet", argset2:"ROOT.RooArgSet"):
         return cppyy.gbl.RooFitUtils.ArgSet.GetSetDifference(argset1, argset2)
-    
+
     def set_constant_state(argset:"ROOT.RooArgSet", value:bool=True):
         argset.setAttribAll('Constant', value)
-        
+
     def select_by_constant_state(argset:"ROOT.RooArgSet", value:bool=True):
         return argset.selectByAttrib('Constant', value)
-         
+
     def get_parameters_close_to_min(argset:"ROOT.RooArgSet", threshold:float=0.1):
         return cppyy.gbl.RooFitUtils.GetParametersCloseToMin(argset, threshold)
-    
+
     def get_parameters_close_to_max(argset:"ROOT.RooArgSet", threshold:float=0.1):
         return cppyy.gbl.RooFitUtils.GetParametersCloseToMax(argset, threshold)
-    
+
     def get_parameters_close_to_boundary(argset:"ROOT.RooArgSet", threshold:float=0.1):
         return cppyy.gbl.RooFitUtils.GetParametersCloseToBoundary(argset, threshold)
-    
+
     def expand_parameters_range(argset:"ROOT.RooArgSet", threshold:float=0.1,
                                 expand_min:bool=True, expand_max:bool=True,
                                 orig_argset_at_min:Optional["ROOT.RooArgSet"]=None,

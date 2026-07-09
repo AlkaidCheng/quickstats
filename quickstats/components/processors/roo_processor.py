@@ -37,7 +37,7 @@ class RDFVerbosity(GeneralEnum):
 class DataDeliveryService(GeneralEnum):
     XROOTD   = (0, "XRootD")
     SERVICEX = (1, "ServiceX")
-    
+
     def __new__(cls, value:int, key:str):
         obj = object.__new__(cls)
         obj._value_ = value
@@ -58,7 +58,7 @@ DEFAULT_DATA_DELIVERY_OPTIONS = {
             "retry" : 5,
             "ignore_failure": True
         }
-    }    
+    }
 }
 
 DATASOURCE_MAP = {
@@ -71,7 +71,7 @@ class RooProcessor(AbstractObject):
     @property
     def distributed(self):
         return self.backend != RDataFrameBackend.DEFAULT
-        
+
     def __init__(self, config_source:Optional[Union[RooProcessConfig, str]]=None,
                  flags:Optional[List[str]]=None,
                  multithread:int=True,
@@ -104,7 +104,7 @@ class RooProcessor(AbstractObject):
         self.load_buildin_functions()
 
         self.set_multithread(multithread)
-        
+
         if config_source is not None:
             self.load_config(config_source)
 
@@ -129,7 +129,7 @@ class RooProcessor(AbstractObject):
         self.stdout.info(f"Using data delivery service: {service.key}")
         self.data_service = service
         default_options = DEFAULT_DATA_DELIVERY_OPTIONS[service]
-        self.data_service_options = combine_dict(default_options, options)    
+        self.data_service_options = combine_dict(default_options, options)
 
     def set_multithread(self, num_threads:Optional[int]=None):
         if num_threads is None:
@@ -140,7 +140,7 @@ class RooProcessor(AbstractObject):
         else:
             self.stdout.info(f"Enabled multithreading with {num_threads} threads.")
         self.multithread = num_threads
-            
+
     def set_cache(self, cache:bool=True):
         self.cache = cache
 
@@ -149,7 +149,7 @@ class RooProcessor(AbstractObject):
             "throughput": throughput
         }
         self.profile_options = profile_options
-            
+
     def load_buildin_functions(self):
         # bug of redefining module from ROOT
         try:
@@ -163,7 +163,7 @@ class RooProcessor(AbstractObject):
         if Internal is not None:
             if Internal != ROOT.Internal:
                 ROOT.Internal = Internal
-    
+
     def load_config(self, config_source:Union[RooProcessConfig, str]):
         if isinstance(config_source, RooProcessConfig):
             config = config_source
@@ -180,28 +180,28 @@ class RooProcessor(AbstractObject):
         else:
             self.default_treename = None
         self.action_tree = action_tree
-        
+
     def set_global_variables(self, **kwargs):
         self.global_variables.update(kwargs)
-        
+
     def clear_global_variables(self):
         self.global_variables = {}
-    
+
     def add_flags(self, flags:List[str]):
         self.flags += list(flags)
-        
+
     def set_flags(self, flags:List[str]):
-        self.flags = list(flags)        
-        
+        self.flags = list(flags)
+
     def cleanup(self, deepclean:bool=True):
         close_all_root_files()
         if deepclean:
             self.rdf_frames = {}
             self.rdf = None
-            
+
     def shallow_cleanup(self):
         self.cleanup(deepclean=False)
-    
+
     def run_action(self, action:RooProcBaseAction):
         if not self.rdf:
             raise RuntimeError("RDataFrame instance not initialized")
@@ -217,7 +217,7 @@ class RooProcessor(AbstractObject):
         else:
             raise RuntimeError("unknown action type")
         return RooProcReturnCode.NORMAL
-            
+
     def run_all_actions(self, consider_child:bool=True):
         if not self.action_tree:
             raise RuntimeError("action tree not initialized")
@@ -236,14 +236,14 @@ class RooProcessor(AbstractObject):
                 raise RuntimeError("unknown return code")
         else:
             self.stdout.debug('All node executed')
-            
+
     def sanity_check(self):
         if not self.action_tree:
-            raise RuntimeError("action tree not initialized")        
+            raise RuntimeError("action tree not initialized")
         if not self.action_tree.root_node.has_child:
             self.stdout.warning("No actions to be performed.")
             return None
-            
+
     def get_source_files(self, filenames:Union[List[str], str]):
         data_source_cls = DATASOURCE_MAP[self.data_service]
         data_service_options = self.data_service_options.copy()
@@ -283,7 +283,7 @@ class RooProcessor(AbstractObject):
             if (nchains > 1) and (len(source_filenames) > 1):
                 raise RuntimeError('Multiple input files with friends is not supported')
         return source_filechains
-        
+
     def load_rdf(self,
                  filenames:Union[List[str], str],
                  treename:Optional[str]=None):
@@ -292,7 +292,7 @@ class RooProcessor(AbstractObject):
         if not filechains[0]:
             self.stdout.info('No files to be processed. Skipping.')
             return None
-        
+
         if treename is None:
             treename = self.default_treename
         if treename is None:
@@ -313,14 +313,14 @@ class RooProcessor(AbstractObject):
             self.stdout.info("Processing files")
             for filename in filenames:
                 self.stdout.info(f"  {get_filename_repr(filename)}", bare=True)
-                
+
         rdf = RDataFrame.from_files(*filechains.values(), treename=treename,
                                     backend=self.backend,
                                     backend_options=self.backend_options,
                                     multithread_safe=self.multithread)
         self.rdf = rdf
         return self
-    
+
     def run(self, filenames:Optional[Union[List[str], str]]=None):
         self.sanity_check()
         with timer() as t:
@@ -358,7 +358,7 @@ class RooProcessor(AbstractObject):
                                                           exclude=exclude,
                                                           mode=mode)
         return selected_columns
-        
+
     def awkward_array(self, frame:Optional[str]=None,
                       columns:Optional[List[str]]=None):
         rdf = self.get_rdf(frame)

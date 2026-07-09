@@ -62,7 +62,7 @@ class DumperConfig:
         """Validate configuration after initialization."""
         if len(self.item_indent) != len(self.list_indent):
             raise ValueError("Length of item_indent must equal that of list_indent")
-        
+
         for limit_name in ('max_depth', 'max_iteration', 'max_item', 'max_line', 'max_len'):
             value = getattr(self, limit_name)
             if not isinstance(value, int):
@@ -118,7 +118,7 @@ class FlexibleDumper:
             if hasattr(self.config, key):
                 setattr(self.config, key, value)
             else:
-                raise ValueError(f"Unknown configuration parameter: '{key}'")    
+                raise ValueError(f"Unknown configuration parameter: '{key}'")
 
     def reset(self) -> None:
         """Reset the internal state of the dumper."""
@@ -147,11 +147,11 @@ class FlexibleDumper:
         if list_degree > 0:
             if iteration == 0:
                 return (
-                    self.config.item_indent * (depth - list_degree) + 
+                    self.config.item_indent * (depth - list_degree) +
                     self.config.list_indent * list_degree
                 )
             return (
-                self.config.item_indent * (depth - 1) + 
+                self.config.item_indent * (depth - 1) +
                 self.config.list_indent
             )
         return self.config.item_indent * depth
@@ -286,11 +286,11 @@ class FlexibleDumper:
         # Handle mappings (dict-like objects)
         if isinstance(data, Mapping) and data:
             self._dump_mapping(data, depth, iteration, list_degree)
-        
+
         # Handle sequences (list-like objects)
         elif isinstance(data, (list, tuple)) and data:
             self._dump_sequence(data, depth, iteration, list_degree)
-        
+
         # Handle primitive values
         else:
             self._add_line(f"{data}", depth, iteration, list_degree=list_degree)
@@ -322,7 +322,7 @@ class FlexibleDumper:
             if isinstance(value, (Mapping, Sequence)) and value:
                 text = f"{key}{self.config.separator}"
                 self._add_line(text, depth, iteration=iteration, list_degree=list_degree)
-                
+
                 next_depth = depth + (
                     0 if isinstance(value, (list, tuple))
                     and not self.config.indent_sequence_on_key
@@ -332,7 +332,7 @@ class FlexibleDumper:
             else:
                 text = f"{key}{self.config.separator}{value}"
                 self._add_line(text, depth, iteration=iteration, list_degree=list_degree)
-            
+
             list_degree = 0
 
     def _dump_sequence(
@@ -353,7 +353,7 @@ class FlexibleDumper:
                         list_degree=list_degree
                     )
                 break
-            
+
             self.dump(
                 item,
                 depth + 1,

@@ -14,23 +14,23 @@ from quickstats.interface.root import TArrayData
 from quickstats.interface.cppyy.vectorize import view_to_array, array_to_vec
 
 class RooRealVar:
-    
+
     @property
     def range(self):
         return self._range
-    
+
     @range.setter
     def range(self, value:Optional[List[float]]=None):
         self._range = self._parse_value_range(value, self.value)
-   
+
     @property
     def named_ranges(self):
         return self._named_ranges
-    
+
     @named_ranges.setter
     def named_ranges(self, value:Optional[Dict[str, List[float]]]=None):
         self._named_ranges = self._parse_named_ranges(value)
-        
+
     def __init__(self, obj:Optional[Union[Dict, "ROOT.RooRealVar"]]=None):
         self.name   = None
         self.title  = None
@@ -41,7 +41,7 @@ class RooRealVar:
         self.named_ranges = None
         if obj is not None:
             self.parse(obj)
-        
+
     def parse(self, obj:Union[str, Dict, "ROOT.RooRealVar"]):
         if isinstance(obj, str):
             self.parse({"name": obj})
@@ -84,7 +84,7 @@ class RooRealVar:
                 _range = obj.getRange(name)
                 named_ranges[name] = [_range[0], _range[1]]
             self.named_ranges = named_ranges
-        
+
     @staticmethod
     def _parse_named_ranges(named_ranges:Optional[Dict[str, List[float]]]=None):
         if named_ranges:
@@ -92,7 +92,7 @@ class RooRealVar:
             result = {k:v for k, v in zip(named_ranges.keys(), ranges)}
             return result
         return None
-    
+
     @staticmethod
     def _parse_value_range(value_range:Optional[List[float]]=None,
                            nominal_value:Optional[float]=None):
@@ -111,10 +111,10 @@ class RooRealVar:
     ) -> Binning:
         """
         Parse binning parameters for a ROOT RooRealVar object.
-        
-        If bin_range is not specified (None), it defaults to the variable's 
+
+        If bin_range is not specified (None), it defaults to the variable's
         default range with the variable's default number of bins.
-        
+
         Parameters
         ----------
         obj : ROOT.RooRealVar
@@ -125,12 +125,12 @@ class RooRealVar:
         nbins : int, optional
             Number of bins. If None, calculated from nominal width based on the
             variable's default binning.
-            
+
         Returns
         -------
         Binning
             Binning object with appropriate bins and range.
-            
+
         Raises
         ------
         RuntimeError
@@ -141,9 +141,9 @@ class RooRealVar:
         if bin_range is None:
             if nbins is None:
                 nbins = obj.numBins()
-            
+
             return Binning(bins=nbins, bin_range=(obj.getMin(), obj.getMax()))
-            
+
         # Calculate nominal bin width for consistent binning
         if nbins is None:
             nominal_width = (obj.getMax() - obj.getMin()) / obj.numBins()
@@ -158,7 +158,7 @@ class RooRealVar:
                 )
             range_pair = obj.getRange(bin_range)
             bin_range = (range_pair.first, range_pair.second)
-            
+
             if nbins is None:
                 # Convert to int to ensure we have integer number of bins
                 nbins = int((bin_range[1] - bin_range[0]) / nominal_width)
@@ -166,9 +166,9 @@ class RooRealVar:
                 nbins = max(1, nbins)
 
             return Binning(bins=nbins, bin_range=bin_range)
-        
+
         bin_range = Range.create(bin_range)
-        
+
         # Calculate number of bins if not specified
         if nbins is None:
             nbins = int((bin_range.max - bin_range.min) / nominal_width)
@@ -176,7 +176,7 @@ class RooRealVar:
             nbins = max(1, nbins)
 
         return Binning(bins=nbins, bin_range=bin_range)
-                                
+
     @classmethod
     def create(cls, name:str, title:Optional[str]=None,
                value:Optional[float]=None,
@@ -195,19 +195,19 @@ class RooRealVar:
         }
         instance.parse(kwargs)
         return instance
-        
+
     def new(self) -> "ROOT.RooRealVar":
-            
+
         if self.name is None:
             raise RuntimeError("object not initialized")
-            
+
         ROOT = cached_import("ROOT")
-        
+
         if self.title is not None:
             title = self.title
         else:
             title = self.name
-        
+
         if (self.value is not None) and (self.range is not None):
             variable = ROOT.RooRealVar(self.name, title, self.value,
                                        self.range[0], self.range[1])
@@ -218,14 +218,14 @@ class RooRealVar:
             variable = ROOT.RooRealVar(self.name, title, self.value)
         else:
             variable = ROOT.RooRealVar(self.name, title, 0.)
-            
+
         if self.named_ranges is not None:
             for name, _range in self.named_ranges.items():
-                variable.setRange(name, _range[0], _range[1])            
-        
+                variable.setRange(name, _range[0], _range[1])
+
         if self.nbins is not None:
             variable.setBins(self.nbins)
-            
+
         if self.unit is not None:
             variable.setUnit(self.unit)
         ROOT.SetOwnership(variable, False)
@@ -238,17 +238,17 @@ class RooRealVar:
     def get_bin_edges(obj: "ROOT.RooRealVar") -> np.ndarray:
         """
         Get the bin edges of a RooRealVar observable.
-    
+
         Parameters
         ----------
         obj : ROOT.RooRealVar
             The RooRealVar observable to extract bin edges from.
-    
+
         Returns
         -------
         np.ndarray
             Array of bin edges of size nBins + 1.
-    
+
         Raises
         ------
         ValueError
@@ -258,7 +258,7 @@ class RooRealVar:
         obs_name = obj.GetName()
         obs_min  = obj.getMin()
         obs_max  = obj.getMax()
-    
+
         if not math.isfinite(obs_min):
             raise ValueError(
                 f"Observable '{obs_name}' has a non-finite lower bound: {obs_min}. "
@@ -269,7 +269,7 @@ class RooRealVar:
                 f"Observable '{obs_name}' has a non-finite upper bound: {obs_max}. "
                 f"Please set a finite range on the observable."
             )
-    
+
         binning = obj.getBinning()
         boundaries = binning.array()
         num_boundaries = binning.numBoundaries()
@@ -280,17 +280,17 @@ class RooRealVar:
     def get_bin_widths(obj: "ROOT.RooRealVar") -> np.ndarray:
         """
         Get the bin widths of a RooRealVar observable.
-    
+
         Parameters
         ----------
         obj : ROOT.RooRealVar
             The RooRealVar observable to extract bin widths from.
-    
+
         Returns
         -------
         np.ndarray
             Array of bin widths of size nBins.
-    
+
         Raises
         ------
         ValueError
@@ -303,18 +303,18 @@ class RooRealVar:
     def get_bin_centers(obj: "ROOT.RooRealVar") -> np.ndarray:
         """
         Get the bin centers of a RooRealVar observable.
-    
+
         Parameters
         ----------
         obj : ROOT.RooRealVar
             The RooRealVar observable to extract bin centers from.
-    
+
         Returns
         -------
         np.ndarray
             Array of bin centers of size nBins, computed as the midpoint
             between each pair of adjacent bin edges.
-    
+
         Raises
         ------
         ValueError
@@ -401,11 +401,11 @@ class RooRealVar:
         result = obj.getVal()
         obj.setVal(temp)
         return result
-    
+
     @staticmethod
     def at_boundary(obj:"ROOT.RooRealVar"):
         return cppyy.gbl.RooFitUtils.ParameterAtBoundary(obj)
-    
+
     @staticmethod
     def close_to_min(obj:"ROOT.RooRealVar", threshold:float=0.1):
         return cppyy.gbl.RooFitUtils.ParameterCloseToMin(obj, threshold)
@@ -413,7 +413,7 @@ class RooRealVar:
     @staticmethod
     def close_to_max(obj:"ROOT.RooRealVar", threshold:float=0.1):
         return cppyy.gbl.RooFitUtils.ParameterCloseToMax(obj, threshold)
-    
+
     @staticmethod
     def close_to_boundary(obj:"ROOT.RooRealVar", threshold:float=0.1):
         return cppyy.gbl.RooFitUtils.ParameterCloseToBoundary(obj, threshold)
@@ -427,7 +427,7 @@ class RooRealVar:
         name: str,
     ) -> "ROOT.RooFitUtils.RangeGuard":
         """Install a single temporary named range on ``obs``, restored on exit.
-    
+
         Parameters
         ----------
         obs : ROOT.RooRealVar
@@ -438,7 +438,7 @@ class RooRealVar:
             Upper bound.
         name : str
             Name of the range.
-    
+
         Returns
         -------
         ROOT.RooFitUtils.RangeGuard
@@ -446,8 +446,8 @@ class RooRealVar:
         """
         ROOT = cached_import("ROOT")
         return ROOT.RooFitUtils.RangeGuard(obs, lo, hi, name)
-    
-    
+
+
     @staticmethod
     def create_temp_ranges(
         obs: "ROOT.RooRealVar",
@@ -458,7 +458,7 @@ class RooRealVar:
         default_hi: Optional[float] = None,
     ) -> "ROOT.RooFitUtils.RangeGuards":
         """Install multiple temporary named ranges on ``obs``, restored on exit.
-    
+
         Parameters
         ----------
         obs : ROOT.RooRealVar
@@ -474,21 +474,21 @@ class RooRealVar:
             (unnamed) observable range for the guard's lifetime.
         default_hi : float, optional
             Upper bound for the default range override.
-    
+
         Returns
         -------
         ROOT.RooFitUtils.RangeGuards
             RAII guard; all ranges are restored when this object is destroyed.
         """
-    
+
         ROOT = cached_import("ROOT")
-    
+
         lows_vec  = array_to_vec(np.asarray(lows,  dtype=float))
         highs_vec = array_to_vec(np.asarray(highs, dtype=float))
         names_vec = ROOT.std.vector["std::string"](names)
-    
+
         nan = float("nan")
         dlo = default_lo if default_lo is not None else nan
         dhi = default_hi if default_hi is not None else nan
-    
+
         return ROOT.RooFitUtils.RangeGuards(obs, lows_vec, highs_vec, names_vec, dlo, dhi)

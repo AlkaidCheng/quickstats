@@ -188,7 +188,7 @@ CONSTR_DFD = ConstrType.CONSTR_DFD.value
 class ConstraintType(DescriptiveEnum):
     """
     Complex constraint definitions mapping string keywords to interpolation codes.
-    
+
     Attributes
     ----------
     value : int
@@ -207,13 +207,13 @@ class ConstraintType(DescriptiveEnum):
     Gaus  = (2, "Gaussian constraint", CONSTR_GAUSSIAN, 0, 0)
     DFD   = (3, "Double Fermi-Dirac constraint", CONSTR_DFD, 0, 0)
     Other = (4, "Unclassified constraint type", OTHER, -1, -1)
-    
+
     def __new__(
-        cls, 
-        value: int, 
-        description: str, 
-        keyword: str, 
-        resp_func_interp_code: int, 
+        cls,
+        value: int,
+        description: str,
+        keyword: str,
+        resp_func_interp_code: int,
         piecewise_interp_code: int
     ):
         obj = object.__new__(cls)
@@ -231,7 +231,7 @@ class SystematicType(DescriptiveEnum):
     Norm  = (0, "Normalization systematic", NORM_SYST_KEYWORD)
     Shape = (1, "Shape systematic", SHAPE_SYST_KEYWORD)
     Other = (2, "Unclassified systematic type", OTHER)
-    
+
     def __new__(cls, value: int, description: str, keyword: str):
         obj = object.__new__(cls)
         obj._value_ = value
@@ -244,7 +244,7 @@ class SystematicConvention(DescriptiveEnum):
     Convention for specifying systematic variation signs.
     """
     DIRECT = (
-        1, 
+        1,
         "Variations directly represent +1sigma (upper) and -1sigma (lower) impacts "
         "without sign manipulation. Signs are preserved as specified."
     )
@@ -262,7 +262,7 @@ class ErrorType(DescriptiveEnum):
     """
     Upper = (0, "Upper Error", UNCERT_HI_PREFIX)
     Lower = (1, "Lower Error", UNCERT_LO_PREFIX)
-    
+
     def __new__(cls, value: int, description: str, prefix: str):
         obj = object.__new__(cls)
         obj._value_ = value

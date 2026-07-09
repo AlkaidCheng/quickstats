@@ -16,7 +16,7 @@ class ArrayBlinder:
     @property
     def condition(self):
         return self._condition
-        
+
     @staticmethod
     def parse_condition(condition: ArrayBlindConditionType):
         if not callable(condition):
@@ -33,7 +33,7 @@ class ArrayBlinder:
         if mask.dtype != bool:
             raise RuntimeError('Mask condition gives array of non-boolean type.')
         return mask
-        
+
     def get_blinded_array(self, array: np.ndarray) -> np.ndarray:
         mask = self.get_mask(array)
         return array[mask]
@@ -48,7 +48,7 @@ class DataBlinder:
             raise ValueError('Axis must be 0 when condition is a mapping.')
         if self.axis not in [0, 1]:
             raise ValueError('Axis must be either 0 or 1.')
-        
+
     @property
     def condition(self):
         return self._condition
@@ -56,7 +56,7 @@ class DataBlinder:
     @property
     def axis(self):
         return self._axis
-        
+
     @staticmethod
     def parse_condition(condition: DataBlindConditionType):
         if isinstance(condition, dict):
@@ -84,7 +84,7 @@ class DataBlinder:
             if mask[key].dtype != bool:
                 raise RuntimeError(f'Mask condition for the key "{key}" gives array of non-boolean type.')
         return mask
-        
+
     def get_blinded_data(self, data: Dict[str, np.ndarray]) -> Dict[str, np.ndarray]:
         mask = self.get_mask(data)
         blinded_data = {}

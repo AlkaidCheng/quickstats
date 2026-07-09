@@ -42,7 +42,7 @@ signature_parser = {
 values_regex = r"(?:\[(?P<space>[^\]]*)\])?(?P<args>.*)"
 
 class MatchMode(DescriptiveEnum):
-    
+
     Numerical = (0, "Match by value", lambda x, y: to_rounded_float(x) == to_rounded_float(y))
     Wildcard  = (1, "Match by wildcard", lambda x, y: fnmatch.fnmatch(to_string(x), to_string(y)))
 
@@ -54,15 +54,15 @@ class MatchMode(DescriptiveEnum):
         return obj
 
 class ParamParser:
-    
+
     DEFAULT_FORMAT_STR = r"[\.\w-]+"
-    
+
     DEFAULT_FILE_EXT = ".root"
-    
+
     @property
     def format_str(self):
         return self._format_str
-    
+
     @format_str.setter
     def format_str(self, val):
         if val is None:
@@ -71,11 +71,11 @@ class ParamParser:
             self._format_str = val
         self.filename_regex   = self.get_filename_regex(self._format_str, self.file_ext)
         self.attribute_parser = self.get_attribute_parser(self._format_str)
-        
+
     @property
     def file_ext(self):
         return self._file_ext
-    
+
     @file_ext.setter
     def file_ext(self, val):
         if val is None:
@@ -92,7 +92,7 @@ class ParamParser:
                  allow_none:bool=True):
         self.allow_none = allow_none
         self.setup(format_str, param_str, file_ext)
-    
+
     def setup(self, format_str:Optional[str]=None,
               param_str:Optional[str]=None,
               file_ext:Optional[str]=None):
@@ -109,7 +109,7 @@ class ParamParser:
         if set(int_param_names) & set(ext_param_names):
             raise RuntimeError("internal and external parameters are not mutually exclusive")
         return sorted(int_param_names + ext_param_names)
-            
+
     @staticmethod
     def get_signature_map(format_str:str):
         attribute_groups = re.findall(r"<(\w+)\[(\w)\]>", format_str)
@@ -118,11 +118,11 @@ class ParamParser:
             attribute, signature = group[0], group[1]
             signature_map[attribute] = signature
         return signature_map
-    
+
     @staticmethod
     def get_filename_regex(format_str:str, ext:Optional[str]=None):
         if ext is None:
-            ext = ParamParser.DEFAULT_FILE_EXT    
+            ext = ParamParser.DEFAULT_FILE_EXT
         expr = format_str
         signature_map = ParamParser.get_signature_map(format_str)
         for attribute, signature in signature_map.items():
@@ -134,14 +134,14 @@ class ParamParser:
         expr += (ext.replace('.', r'\.') + "$")
         regex = re.compile(expr)
         return regex
-   
+
     @staticmethod
     def sort_param_points(param_points:List, attributes:Optional[List]=None):
         if attributes is None:
             attributes = list(param_points[0]['parameters'])
         key = lambda d: tuple(d['parameters'][attrib] for attrib in attributes)
         return sorted(param_points, key=key)
-    
+
     @semistaticmethod
     def get_attribute_parser(self, format_str:str):
         attribute_parser = {}
@@ -152,7 +152,7 @@ class ParamParser:
                 raise ValueError(f"unknown signature `{signature}`")
             attribute_parser[attribute] = parser
         return attribute_parser
-    
+
     @staticmethod
     def _get_param_str_attributes(param_str:Optional[str]=None):
         if param_str is None:
@@ -169,7 +169,7 @@ class ParamParser:
                 if attribute not in attributes:
                     attributes.append(attribute)
         return attributes
-    
+
     @semistaticmethod
     def _get_format_str_attributes(self, format_str:Optional[str]=None):
         if format_str is None:
@@ -183,10 +183,10 @@ class ParamParser:
         if param_str is None:
             return
         seen = set() if unique else None  # Only use 'seen' set if uniqueness check is enabled
-    
+
         # components separated by ; are subject to independent conditions
         ind_components = split_str(param_str, sep=';', remove_empty=True)
-        
+
         for component in ind_components:
             param_values = {}
             param_expr_list = split_str(component, sep=',', remove_empty=True, use_paranthesis=True)
@@ -219,9 +219,9 @@ class ParamParser:
                     elif space.startswith('log'):
                         log_base = float(space.replace('log', ''))
                     else:
-                        raise ValueError(f'invalid space expression: {space}')    
+                        raise ValueError(f'invalid space expression: {space}')
                 else:
-                    log_base = None    
+                    log_base = None
                 args = match.group('args')
                 if args.startswith('(') and args.endswith(')'):
                     values_expr_list = split_str(args[1:-1], sep=',')
@@ -248,12 +248,12 @@ class ParamParser:
                     else:
                         raise ValueError('invalid expression for parameterisation')
                     param_values[param_name] = np.concatenate([param_values[param_name], values])
-    
+
             param_names = list(param_values.keys())
             combinations = [np.array(param_values[param_name]) for param_name in param_names]
             combinations = [(arr.round(decimals=8) + 0.0) if arr[0] is not None else arr for arr in combinations]
             combinations = [np.unique(arr) for arr in combinations]
-            
+
             for combination in itertools.product(*combinations):
                 param_point = tuple((k, v) for k, v in zip(param_names, combination))
                 if unique:
@@ -262,7 +262,7 @@ class ParamParser:
                         yield {k: v for k, v in zip(param_names, combination)}
                 else:
                     yield {k: v for k, v in zip(param_names, combination)}
-    
+
     @staticmethod
     def val_encode_parameters(parameters:Dict):
         tokens = []
@@ -273,7 +273,7 @@ class ParamParser:
                 token = f"{param}={round(value, 8)}"
             tokens.append(token)
         return ",".join(tokens)
-    
+
     @staticmethod
     def str_encode_parameters(parameters:Dict):
         encoded_str_list = []
@@ -311,7 +311,7 @@ class ParamParser:
         selected_param_points = self.get_selected_points(param_points, filter_expr,
                                                          exclude_expr, dict_keys="parameters")
         return selected_param_points
-    
+
     def get_internal_param_points(self,
                                   filter_expr:Optional[str]=None,
                                   exclude_expr:Optional[str]=None,
@@ -322,7 +322,7 @@ class ParamParser:
                                                          filter_expr,
                                                          exclude_expr)
         return selected_param_points
-    
+
     @staticmethod
     def parse_filter_expr(expr:str):
         if expr is None:
@@ -369,7 +369,7 @@ class ParamParser:
             if isinstance(dict_keys, list):
                 return dict(ChainMap(*[x[k] for k in dict_keys]))
             raise ValueError('invalid value for "dict_keys"')
-            
+
         selected_points = param_points
         if filter_expr is not None:
             selected_points = [point for point in selected_points \
@@ -378,7 +378,7 @@ class ParamParser:
             selected_points = [point for point in selected_points \
                                if not self.is_point_selected(get_attrib(point), exclude_conditions)]
         return selected_points
-                    
+
     @staticmethod
     def is_point_selected(param_point, conditions):
         for condition in conditions:
@@ -389,14 +389,14 @@ class ParamParser:
             if selected:
                 return True
         return False
-    
+
     def sanity_check(self, internal_param_points:Dict, external_param_points:Dict):
         if not self.allow_none:
             for int_point in internal_param_points:
                 for param_name, param_value in int_point.items():
                     if param_value is None:
                         raise RuntimeError(f"profiled parameter is not allowed ({param_name})")
-    
+
     def get_param_points(self, dirname:str="",
                          filter_expr:Optional[str]=None,
                          exclude_expr:Optional[str]=None):

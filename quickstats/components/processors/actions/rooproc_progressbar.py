@@ -8,9 +8,9 @@ from .auxiliary import register_action
 
 @register_action
 class RooProcProgressBar(RooProcHybridAction):
-    
+
     NAME = "PROGRESSBAR"
-        
+
     def _execute(self, rdf:"ROOT.RDataFrame", processor, **params):
         ROOT = cached_import("ROOT")
         if not isinstance(rdf, ROOT.RDataFrame):

@@ -42,7 +42,7 @@ class BaseRunner(AbstractObject):
     @pool_type.setter
     def pool_type(self, value: str) -> None:
         self._pool_type = PoolType.parse(value)
-    
+
     def _sequential_run(self, task, task_input):
         outputs = []
         task_params = task.create_params(task_config)
@@ -79,7 +79,7 @@ class BaseRunner(AbstractObject):
                         'output': output
                     })
         return result
-            
+
     def run_task(self, task: BaseTask, /, task_input: Any,
                  task_config: Dict) -> Any:
         with timer() as t:

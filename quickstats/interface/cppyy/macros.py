@@ -27,7 +27,7 @@ CPP_MACROS = \
             std::vector<double> result;
             double start_d = static_cast<double>(start);
             double stop_d = static_cast<double>(stop);
-            if (num == 0) { 
+            if (num == 0) {
                 return result;
             }
             else if (num == 1) {
@@ -50,7 +50,7 @@ CPP_MACROS = \
             file.close();
             return results;
         }
-        
+
         template<typename T>
         std::vector<T> make_strictly_ascending(const std::vector<T> &vec, T epsilon){
             std::vector<T> results = vec;
@@ -75,7 +75,7 @@ SUPPLEMENTARY_CPP_MACROS = \
        #include <cmath>
        #include <vector>
        #include <algorithm>
-       #include <functional> 
+       #include <functional>
        using namespace ROOT::Math;
        namespace PreprocessingUtils{
            class QuantileTransformer {
@@ -154,7 +154,7 @@ SUPPLEMENTARY_CPP_MACROS = \
            };
        };
     """,
-   "XGBoostUtils": 
+   "XGBoostUtils":
     """
     #include "xgboost/c_api.h"
     #include <vector>
@@ -163,7 +163,7 @@ SUPPLEMENTARY_CPP_MACROS = \
     namespace XGBoostUtils{
         class XGBoostHandle {
             public:
-                XGBoostHandle(const std::string &model_path, const bool &multithread=false, 
+                XGBoostHandle(const std::string &model_path, const bool &multithread=false,
                               const bool &use_best_ntree_limit=false){
                     // load xgboost model
                     m_booster = std::unique_ptr<BoosterHandle>(new BoosterHandle());
@@ -183,13 +183,13 @@ SUPPLEMENTARY_CPP_MACROS = \
                     else
                         m_bst_ntree_limit = 0;
                 }
-                
+
                 std::vector<float> getWeightsFromDMatrix(std::vector<float> &vars, const int &size=1, int option_mask=0){
                     const int nvars = vars.size();
                     std::vector<float> weights = getWeightsFromDMatrix(vars.data(), nvars, size, option_mask);
                     return weights;
                 }
-                
+
                 std::vector<float> getWeightsFromDMatrix(float* vars, const int nvars, const int &size=1, int option_mask=0){
                     DMatrixHandle dmat;
                     XGDMatrixCreateFromMat(vars, size, nvars, -1, &dmat);
@@ -201,7 +201,7 @@ SUPPLEMENTARY_CPP_MACROS = \
                     weights.assign(f, f + size);
                     return weights;
                 }
-                
+
                 std::vector<float> getWeightsFromDense(std::vector<float> &vars, const int &size=1, int option_mask=0){
                     const int nvars = vars.size();
                     std::vector<float> weights = getWeightsFromDense(vars.data(), nvars, size, option_mask);
@@ -211,7 +211,7 @@ SUPPLEMENTARY_CPP_MACROS = \
                 std::vector<float> getWeightsFromDense(float* vars, const int nvars, const int &size=1, int option_mask=0){
                     const char str_format[] = "{\\"data\\": [%lu, true], \\"shape\\": [%lu, %lu], "
                                               "\\"typestr\\": \\"<f4\\", \\"version\\": 3}";
-                    std::string config = (std::string)("{\\"type\\": " + std::to_string(option_mask) + 
+                    std::string config = (std::string)("{\\"type\\": " + std::to_string(option_mask) +
                                                        ", \\"training\\": false, \\"iteration_begin\\": 0,"
                                                        "\\"iteration_end\\": 0, \\"strict_shape\\": true,"
                                                        "\\"cache_id\\": 0, \\"missing\\": NaN}");
@@ -231,12 +231,12 @@ SUPPLEMENTARY_CPP_MACROS = \
                 std::unique_ptr<BoosterHandle> m_booster;
                 unsigned m_bst_ntree_limit;
         };
-        
+
         std::vector<float> getXGBoostWeightsFromDMatrix(XGBoostHandle & handle, std::vector<float> &vars, const int &size=1){
             std::vector<float> result = handle.getWeightsFromDMatrix(vars, size);
             return result;
         }
-        
+
         std::vector<float> getXGBoostWeightsFromDense(XGBoostHandle & handle, std::vector<float> &vars, const int &size=1){
             std::vector<float> result = handle.getWeightsFromDense(vars, size);
             return result;

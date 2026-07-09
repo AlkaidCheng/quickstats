@@ -7,7 +7,7 @@ from quickstats.plots import AbstractPlot
 from quickstats.plots.template import single_frame
 
 class TestStatisticDistributionPlot(AbstractPlot):
-    
+
     STYLES = {
         'legend': {
             'fontsize': 12
@@ -17,16 +17,16 @@ class TestStatisticDistributionPlot(AbstractPlot):
         },
         'errorbar': {
             "zorder": 999
-        }        
+        }
     }
-    
+
     COLOR_PALLETE = {
         'null': 'b',
         'alt': 'r',
         'null_sec': 'tab:cyan',
         'alt_sec': 'tab:pink'
     }
-        
+
     def __init__(self, result:"ROOT.RooStats.HypoTestResult",
                  sec_result:Optional["ROOT.RooStats.HypoTestResult"]=None,
                  teststat_str:str=r"\~{q}_{\mu}",
@@ -38,13 +38,13 @@ class TestStatisticDistributionPlot(AbstractPlot):
                  analysis_label_options:Optional[Union[Dict, str]]='default'):
         super().__init__(color_pallete=color_pallete, styles=styles,
                          analysis_label_options=analysis_label_options)
-        
+
         self.result = result
         from quickstats.utils.roostats_utils import get_hypotest_data
         self.data = get_hypotest_data(self.result)
         self.teststat_str = teststat_str
         self.annotate_str = annotate_str
-        
+
         # secondary result (for comparison plot)
         self.sec_result = sec_result
         if self.sec_result is None:
@@ -53,22 +53,22 @@ class TestStatisticDistributionPlot(AbstractPlot):
             self.sec_data = get_hypotest_data(self.sec_result)
         self.sec_teststat_str = sec_teststat_str
         self.sec_annotate_str = sec_annotate_str
-        
+
         self.asymptotic_mu = None
         self.asymptotic_sigma = None
-        
+
     def draw_distribution(self, ax, data, weight, label:str,
                           color:Optional[str]=None,
                           nbins:int=75, xmax:float=40.):
-        n, bins   = np.histogram(data, bins=nbins, range=(0, xmax), 
+        n, bins   = np.histogram(data, bins=nbins, range=(0, xmax),
                                  density=False, weights=weight/weight.sum())
         bin_centers  = 0.5*(bins[1:] + bins[:-1])
         bin_width    = bin_centers[1] - bin_centers[0]
-        h = ax.errorbar(bin_centers, n, color=color, xerr=0.5*bin_width, 
+        h = ax.errorbar(bin_centers, n, color=color, xerr=0.5*bin_width,
                         yerr = (n/weight.sum())**0.5, label=label,
                         **self.styles['errorbar'])
         return h
-    
+
     @staticmethod
     def get_qmutilde_cdf(qmutilde, mu:float, muprime:float, sigma:float, scale_factor:float=1.):
         mu2 = mu * mu
@@ -90,11 +90,11 @@ class TestStatisticDistributionPlot(AbstractPlot):
                         np.exp(-0.5 * np.power((qmutilde + mu2oversigma2) / (2. * mu / sigma), 2))
         value *= scale_factor
         return value
-    
+
     def set_asymptotic_params(self, mu:Optional[float]=None, sigma:Optional[float]=None):
         self.asymptotic_mu    = mu
         self.asymptotic_sigma = sigma
-    
+
     def draw_asymptotic(self, ax, xmax:float, nbins:int):
         if (self.asymptotic_mu is None) or (self.asymptotic_sigma is None):
             raise RuntimeError(" mu and sigma values for asymptotic results are not initialized")
@@ -105,17 +105,17 @@ class TestStatisticDistributionPlot(AbstractPlot):
         sigma = self.asymptotic_sigma
         asym_curve_null = np.array([self.get_qmutilde_cdf(i, mu, mu, sigma, bin_width) for i in bin_centers])
         asym_curve_alt  = np.array([self.get_qmutilde_cdf(i, mu, 0, sigma, bin_width) for i in bin_centers])
-        h_asym_null = ax.plot(bin_centers, asym_curve_null, 
+        h_asym_null = ax.plot(bin_centers, asym_curve_null,
                               color=self.color_pallete['null'],
                               label=fr"$f({self.teststat_str}|\mu)$ asymptotic")
-        h_asym_alt  = ax.plot(bin_centers, asym_curve_alt, 
+        h_asym_alt  = ax.plot(bin_centers, asym_curve_alt,
                               color=self.color_pallete['alt'],
                               label=fr"$f({self.teststat_str}|0)$ asymptotic")
         return h_asym_null, h_asym_alt
 
     def draw_annotation(self, ax, data, xmin:float=0.35, ymax:float=0.9):
         null_converged = data['null']['size']
-        alt_converged = data['alt']['size']        
+        alt_converged = data['alt']['size']
         obs_pmu = data['observed']['CLsplusb']
         obs_pmu_err = data['observed']['CLsplusbError']
         obs_pb = 1 - data['observed']['CLb']
@@ -136,13 +136,13 @@ class TestStatisticDistributionPlot(AbstractPlot):
                     fr'$p_{{\mu}}^{{exp}}$(toys)    = {exp_pmu:.4f} $\pm$ {exp_pmu_err:.4f}',
                     fr'$p_{{b}}^{{exp}}$(toys)    = {exp_pb:.4f} $\pm$ {exp_pb_err:.4f}',
                     fr'$CL_s^{{exp}}$(toys)  = {exp_CLs:.4f} $\pm$ {exp_CLs_err:.4f}']),
-                    (xmin, ymax), xycoords='axes fraction', 
+                    (xmin, ymax), xycoords='axes fraction',
                     horizontalalignment='left', verticalalignment='top',
                     bbox={'facecolor': 'white', 'edgecolor': 'white', 'pad': 5, 'alpha':0.8},
                     **self.styles['annotate'])
-        
 
-    def draw_quantiles(self, ax, data, teststat_str:str=r"\~{q}_{\mu}", 
+
+    def draw_quantiles(self, ax, data, teststat_str:str=r"\~{q}_{\mu}",
                        linestyle:str='-', ymax:float=0.7):
         qmu_obs = data['observed']['teststat']
         qmu_exp = data['expected']['teststat'][0]
@@ -164,7 +164,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
                            label=fr"${teststat_str}^{{exp}}(+2\sigma)$")
         # return the plot handles
         return [h_obs, h_n2s, h_n1s, h_exp, h_p1s, h_p2s]
-    
+
     def draw_legends(self, ax, primary_handles, secondary_handles=None, asymptotic_handles=None,
                      leg_loc:Tuple=(1.02, 0.75), sec_leg_loc:Tuple=(1.02, 0.5)):
         handles, labels = ax.get_legend_handles_labels()
@@ -175,15 +175,15 @@ class TestStatisticDistributionPlot(AbstractPlot):
                                        labels=primary_labels,
                                        loc=leg_loc, ncol=2)
         ax.add_artist(primary_leg)
-        
+
         if secondary_handles is not None:
             secondary_labels = [labels[handles.index(h)] for h in secondary_handles]
             primary_leg = self.draw_legend(ax, handles=secondary_handles,
-                                           labels=secondary_labels, 
+                                           labels=secondary_labels,
                                            loc=leg_loc, ncol=2)
             ax.add_artist(primary_leg)
-        
-        
+
+
     def draw(self, xlabel:str=r"$\~{q}_{\mu}$",
              nbins:int=75, xmax:Optional[float]=None, ymax:float=1e3,
              leg_loc:Tuple=(1.02, 0.7), sec_leg_loc:Tuple=(1.02, 0.45)):
@@ -201,16 +201,16 @@ class TestStatisticDistributionPlot(AbstractPlot):
         ax = self.draw_frame(logy=True)
         ax.set_xlabel(xlabel, **self.styles['xlabel'])
         ax.set_ylabel("Normalized Entries / {:.3f}".format(binwidth), **self.styles['ylabel'])
-        
+
         # draw test statistic distribution for null hypothesis
-        h_null = self.draw_distribution(ax, 
+        h_null = self.draw_distribution(ax,
                                        self.data['null']['data'],
                                        self.data['null']['weight'],
                                        label=fr"$f({self.teststat_str}|\mu)$ {self.annotate_str}",
                                        color=self.color_pallete['null'],
                                        nbins=nbins, xmax=xmax)
         # draw test statistic distribution for alternative hypothesis
-        h_alt = self.draw_distribution(ax, 
+        h_alt = self.draw_distribution(ax,
                                self.data['alt']['data'],
                                self.data['alt']['weight'],
                                label=fr"$f({self.teststat_str}|0)$ {self.annotate_str}",
@@ -219,48 +219,48 @@ class TestStatisticDistributionPlot(AbstractPlot):
         h_quantiles = self.draw_quantiles(ax, self.data, teststat_str=self.teststat_str)
         self.draw_annotation(ax, self.data, xmin=0.4, ymax=annotation_ymax)
         primary_handles = h_quantiles + [h_null, h_alt]
-        
+
         if self.sec_data is not None:
-            h_null_sec = self.draw_distribution(ax, 
+            h_null_sec = self.draw_distribution(ax,
                                            self.sec_data['null']['data'],
                                            self.sec_data['null']['weight'],
                                            label=fr"$f({self.sec_teststat_str}|\mu)$ {self.sec_annotate_str}",
                                            color=self.color_pallete['null_sec'],
                                            nbins=nbins, xmax=xmax)
-            h_alt_sec = self.draw_distribution(ax, 
+            h_alt_sec = self.draw_distribution(ax,
                                    self.sec_data['alt']['data'],
                                    self.sec_data['alt']['weight'],
                                    label=fr"$f({self.sec_teststat_str}|0)$ {self.sec_annotate_str}",
                                    color=self.color_pallete['alt_sec'],
                                    nbins=nbins, xmax=xmax)
-            h_quantiles_sec = self.draw_quantiles(ax, self.sec_data, 
+            h_quantiles_sec = self.draw_quantiles(ax, self.sec_data,
                                                   teststat_str=self.sec_teststat_str,
                                                   linestyle='--')
             self.draw_annotation(ax, self.sec_data, xmin=0.7, ymax=annotation_ymax)
             secondary_handles = h_quantiles_sec + [h_null_sec, h_alt_sec]
-            
+
             ax.annotate(f'${self.teststat_str}$ {self.annotate_str}',
-                        (0.45, 0.95), xycoords='axes fraction', verticalalignment='top', 
+                        (0.45, 0.95), xycoords='axes fraction', verticalalignment='top',
                         horizontalalignment='left', **self.styles['annotate'])
             ax.annotate(f'${self.sec_teststat_str}$ {self.sec_annotate_str}',
-                        (0.75, 0.95), xycoords = 'axes fraction', verticalalignment='top', 
+                        (0.75, 0.95), xycoords = 'axes fraction', verticalalignment='top',
                         horizontalalignment='left', **self.styles['annotate'])
         else:
             secondary_handles = None
 
         ymin = ax.get_ylim()[0]
-        
+
         # draw test statistic distribution from asymptotic approximation
         if (self.asymptotic_mu is not None) and (self.asymptotic_sigma is not None):
             h_asym_null, h_asym_alt = self.draw_asymptotic(ax, xmax, nbins)
             asymptotic_handles = [h_asym_null[0], h_asym_alt[0]]
         else:
             asymptotic_handles = None
-            
+
         ax.set_xlim([0, xmax])
         ax.set_ylim([ymin, ymax])
-        
+
         self.draw_legends(ax, primary_handles, secondary_handles, asymptotic_handles,
                           leg_loc=leg_loc, sec_leg_loc=sec_leg_loc)
-        
+
         return ax

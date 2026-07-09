@@ -19,11 +19,11 @@ def remove_non_unique_field_values(db_path:str, field_name: str):
         documents = db.search(query[field_name].exists())
         field_values = np.array([doc[field_name] for doc in documents])
         doc_ids = np.array([doc.doc_id for doc in documents])
-        
+
         unique_values, counts = np.unique(field_values, return_counts=True)
         non_unique_values = unique_values[counts > 1]
-        
+
         mask = np.isin(field_values, non_unique_values)
         ids_to_remove = doc_ids[mask]
-        
+
         db.remove(doc_ids=ids_to_remove.tolist())

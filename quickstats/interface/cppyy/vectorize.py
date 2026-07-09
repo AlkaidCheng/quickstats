@@ -105,7 +105,7 @@ def _cpp_type_for_element(element: Any) -> str:
         f"list_to_vec() cannot infer a C++ type for element of type "
         f"{type(element).__name__!r}. Supported types are Python bool, int, "
         f"float, str, and NumPy scalar types."
-    )    
+    )
 
 
 def array_to_ptr(arr: np.ndarray) -> ctypes.POINTER:
@@ -215,7 +215,7 @@ def view_to_array(
         arr = arr.reshape(shape)
 
     return arr.copy() if copy else arr
-    
+
 
 def array_to_vec(arr: np.ndarray) -> cppyy.gbl.std.vector:
     """Convert a 1-D NumPy array to a C++ ``std::vector`` (copy).
@@ -244,7 +244,7 @@ def array_to_vec(arr: np.ndarray) -> cppyy.gbl.std.vector:
     if arr.ndim != 1:
         raise ValueError(f"Expected a 1-D array; got shape {arr.shape}.")
 
-														   
+
     if arr.dtype.kind in _STRING_KINDS:
         return cppyy.gbl.std.vector["std::string"](arr.tolist())
 

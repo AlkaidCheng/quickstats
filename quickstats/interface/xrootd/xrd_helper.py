@@ -11,7 +11,7 @@ class XRDHelper(AbstractObject):
 
     @staticmethod
     def get_nbytes(paths:List[str]):
-        pass        
+        pass
 
     #https://xrootd.slac.stanford.edu/doc/python/xrootd-python-0.1.0/modules/client/copyprocess.html
     @semistaticmethod
@@ -46,7 +46,7 @@ class XRDHelper(AbstractObject):
         options = " ".join(options)
         cmd = f"xrdcp {options} {src} {dst}"
         os.system(cmd)
-            
+
     @semistaticmethod
     def copy_files_cli(self, src:List[str], dst:List[str], recursive:bool=False,
                        force:bool=False, allow_http:bool=False, pbar:bool=True,

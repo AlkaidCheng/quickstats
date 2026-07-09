@@ -9,20 +9,20 @@ T_Owner = TypeVar('T_Owner')
 @runtime_checkable
 class OwnedProtocol(Protocol):
     """Protocol for objects that have a strict single owner."""
-    
-    def set_owner(self, owner: Any) -> None: 
+
+    def set_owner(self, owner: Any) -> None:
         ...
-        
-    def unset_owner(self) -> None: 
+
+    def unset_owner(self) -> None:
         ...
 
 class Owned(Generic[T_Owner]):
     """
     Base class for objects that belong to a specific owner.
-    
+
     Enforces a single-owner relationship using weak references to prevent
     lifecycle cycles.
-    
+
     Usage:
         >>> class Task(Owned['Project']):
         ...     pass

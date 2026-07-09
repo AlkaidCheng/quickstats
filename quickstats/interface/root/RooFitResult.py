@@ -256,7 +256,7 @@ class RooFitResult(AbstractObject):
         show_fit_error:bool=True,
         show_header:bool=True,
         stats_list:Optional[List[str]]=None
-    ) -> str:      
+    ) -> str:
         summary_text = ""
         indent = "    "
         if show_params:

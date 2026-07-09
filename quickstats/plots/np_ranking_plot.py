@@ -22,26 +22,26 @@ from quickstats.plots.template import draw_analysis_label, format_axis_ticks, pa
 
 BASE_STYLE = {
     'pull': {
-        'marker'     : 'o', 
+        'marker'     : 'o',
         'markersize' :  6,
         'ls'         : 'none',
         'color'      : 'k',
         'capsize'    : 4,
-        'capthick'   : 2, 
+        'capthick'   : 2,
         'linewidth'  : 2
     },
     'one_sigma':{
-        'marker'     : None, 
+        'marker'     : None,
         'markersize' : 0,
         'ls'         : 'none',
         'color'      : 'r',
         'capsize'    : 4,
-        'capthick'   : 2, 
+        'capthick'   : 2,
         'linewidth'  : 2.5
-    },    
+    },
     'shade':{
-        'hatch' : 'xxxxx', 
-        'color' : 'gray', 
+        'hatch' : 'xxxxx',
+        'color' : 'gray',
         'alpha' : 0.1,
         'fill'  : True
     },
@@ -62,7 +62,7 @@ BASE_STYLE = {
     'logo':{
         'x': 0.02,
         'fontsize': 25
-    },    
+    },
     'label':{
         'x': 0.02,
         'dy': 0.03,
@@ -115,7 +115,7 @@ DEFAULT_STYLE = {
         'fill': True,
     }, **BASE_STYLE
 }
-        
+
 TREX_STYLE = {
     'prefit_1': {
         'linewidth': 2,
@@ -214,15 +214,15 @@ class NPRankingPlot(AbstractObject):
         self._version = version
         if input_dir is not None:
             self.load(input_dir, poi=poi)
-        
+
     @property
     def data(self):
         return self._data
-    
+
     @property
     def version(self):
         return self._version
-    
+
     @semistaticmethod
     def _extract_pull_result(self, filename:str, poi:str=None, version:int=1):
         with open(filename, 'r') as file:
@@ -245,9 +245,9 @@ class NPRankingPlot(AbstractObject):
                 if not poi_data:
                     raise ValueError("No impact evaluated for the POI \"{}\" in the file {}".format(poi, file))
                 result['poi_hat']      = poi_data['hat']
-                result['impact_postfit_up']    = poi_data['up'] 
-                result['impact_postfit_down']  = poi_data['down'] 
-                result['impact_prefit_up']   = poi_data['up_nom'] 
+                result['impact_postfit_up']    = poi_data['up']
+                result['impact_postfit_down']  = poi_data['down']
+                result['impact_prefit_up']   = poi_data['up_nom']
                 result['impact_prefit_down'] = poi_data['down_nom']
         else:
             nuis_data = data['nuis']
@@ -262,16 +262,16 @@ class NPRankingPlot(AbstractObject):
             result['nuis_down']   /= result['nuis_prefit']
             result['nuis_prefit'] /= result['nuis_prefit']
             if data['fit_status']['uncond_fit'] < 0:
-                
+
                 self.stdout.warning(f'Unconditional fit failed during the evaluation of pulls for the NP "{nuis_name}".')
             if poi:
                 poi_data = data['poi']
                 if poi_data['name'] != poi:
                     raise ValueError(f'No impact evaluated for the POI "{poi}" in the file {filename}')
                 result['poi_hat']             = poi_data['mu_hat']
-                result['impact_postfit_up']   = poi_data['up'] 
+                result['impact_postfit_up']   = poi_data['up']
                 result['impact_postfit_down'] = poi_data['down']
-                result['impact_prefit_up']    = poi_data['up_nom'] 
+                result['impact_prefit_up']    = poi_data['up_nom']
                 result['impact_prefit_down']  = poi_data['down_nom']
                 if data['fit_status']['sigma_up_postfit'] < 0:
                     self.stdout.warning(f'Fit failed during the evaluation of postfit +1 sigma impact for the '
@@ -286,7 +286,7 @@ class NPRankingPlot(AbstractObject):
                     self.stdout.warning(f'Fit failed during the evaluation of prefit -1 sigma impact for the '
                                         f'NP "{nuis_name}" on the POI "{poi}".')
         return result
-    
+
     @semistaticmethod
     def extract_pull_results(self, input_dir:str, poi:str=None, version:int=1):
         if not os.path.exists(input_dir):
@@ -307,10 +307,10 @@ class NPRankingPlot(AbstractObject):
             df['impact_postfit_total'] = abs(df['impact_postfit_up']) + abs(df['impact_postfit_down'])
             df['impact_prefit_total']  = abs(df['impact_prefit_up']) + abs(df['impact_prefit_down'])
         return df
-    
+
     def load(self, input_dir:str, poi:Optional[str]=None):
         self._data = self.extract_pull_results(input_dir, poi=poi, version=self.version)
-        
+
     @staticmethod
     def get_processed_data(df, num=None, threshold=None, ranking=True):
         processed_df = df.copy()
@@ -318,22 +318,22 @@ class NPRankingPlot(AbstractObject):
             if ranking:
                 processed_df.sort_values('impact_postfit_total', ascending=False, inplace=True)
             if threshold is not None:
-                processed_df = processed_df[processed_df['impact_postfit_total'] >= threshold]            
+                processed_df = processed_df[processed_df['impact_postfit_total'] >= threshold]
         if num is not None:
             processed_df = processed_df.head(num)
         processed_df = processed_df.iloc[::-1]
         return processed_df
-    
+
     @staticmethod
     def setup_axis(ax1, ax2, **styles):
         ax2.set_zorder(ax1.get_zorder()-1)
         ax1.patch.set_visible(False)
         ax1.tick_params(axis='y', which='both', left=False, right=False, **styles['yaxis'])
         ax1.tick_params(axis='x', direction="in", **styles['xaxis'])
-        ax2.tick_params(axis='x', direction="in", **styles['xaxis'])    
-        
+        ax2.tick_params(axis='x', direction="in", **styles['xaxis'])
+
     @staticmethod
-    def draw_impact_legend(axis, poi:str, impact_type:str, x:float, y:float, 
+    def draw_impact_legend(axis, poi:str, impact_type:str, x:float, y:float,
                            label_1:str, label_2:str, dx:float=0.01, dy:float=0.01,
                            box_width:float=0.06, box_height:float=0.025, **styles):
         """
@@ -351,24 +351,24 @@ class NPRankingPlot(AbstractObject):
         y_marker = ymin - dy - box_height
         y_label  = y_marker + box_height/2
         # draw first marker
-        axis.add_patch(Rectangle((x + dx, y_marker), box_width, 
+        axis.add_patch(Rectangle((x + dx, y_marker), box_width,
                                  box_height, transform=axis.transAxes, **style_type1))
         # draw label for first marker
-        label_box_1 = axis.text(x + 2*dx + box_width, y_label, label_1, 
+        label_box_1 = axis.text(x + 2*dx + box_width, y_label, label_1,
                                   fontsize=fontsize_minor, transform=axis.transAxes,
                                   horizontalalignment='left',
                                   verticalalignment='center')
         _, x_2, _, _ = get_artist_dimension(label_box_1)
         # draw second marker
-        axis.add_patch(Rectangle((x_2 + 2*dx, y_marker), box_width, 
+        axis.add_patch(Rectangle((x_2 + 2*dx, y_marker), box_width,
                                  box_height, transform=axis.transAxes, **style_type2))
         # draw label for second marker
-        label_box_2 = axis.text(x_2 + 3*dx + box_width, y_label, label_2, 
+        label_box_2 = axis.text(x_2 + 3*dx + box_width, y_label, label_2,
                                   fontsize=fontsize_minor, transform=axis.transAxes,
                                   horizontalalignment='left',
                                   verticalalignment='center')
         return y_marker
-    
+
     @staticmethod
     def draw_legend(axis, poi:str=r"$\mu$", x:float=0.48, y:float=-1.2, show_sigma:bool=True, show_prefit:bool=True,
                     show_postfit:bool=True, correlation:bool=True, **styles):
@@ -391,15 +391,15 @@ class NPRankingPlot(AbstractObject):
         ########################################################################################
         # draw pull legend
         pull_styles = {k:v for k,v in styles['pull'].items() if 'cap' not in k}
-        transform = transforms.blended_transform_factory(axis.transAxes, axis.transData) 
-        axis.errorbar(x_marker, y_curr, yerr=None, xerr=line_width, 
+        transform = transforms.blended_transform_factory(axis.transAxes, axis.transData)
+        axis.errorbar(x_marker, y_curr, yerr=None, xerr=line_width,
                       transform=transform, **pull_styles)
-        text_pull = axis.text(x_marker + line_width + 2*dx, y, 'Nuis. Param. Pull', 
+        text_pull = axis.text(x_marker + line_width + 2*dx, y, 'Nuis. Param. Pull',
                               fontsize=fontsize, transform=transform,
                               horizontalalignment='left',
                               verticalalignment='center')
         #########################################################################################
-        
+
         #########################################################################################
         # draw one sigma legend
         _, _, ymin, ymax = get_artist_dimension(text_pull)
@@ -407,9 +407,9 @@ class NPRankingPlot(AbstractObject):
         if show_sigma:
             height = ymax - ymin
             one_sigma_styles = {k:v for k,v in styles['one_sigma'].items() if 'cap' not in k}
-            axis.errorbar(x_marker, ymin - height, yerr=None, xerr=line_width, 
+            axis.errorbar(x_marker, ymin - height, yerr=None, xerr=line_width,
                           transform=axis.transAxes, **one_sigma_styles)
-            text_sigma = axis.text(x_marker + line_width + 2*dx, ymin - height, '1 standard deviation', 
+            text_sigma = axis.text(x_marker + line_width + 2*dx, ymin - height, '1 standard deviation',
                                    fontsize=fontsize, transform=axis.transAxes,
                                    horizontalalignment='left',
                                    verticalalignment='center')
@@ -420,7 +420,7 @@ class NPRankingPlot(AbstractObject):
             prefit_label2 = r"Anticorrelated"
             postfit_label1 = r"Correlated"
             postfit_label2 = r"Anticorrelated"
-        else:  
+        else:
             prefit_label1 = r"$\theta = \hat{\theta}+\Delta\theta$"
             prefit_label2 = r"$\theta = \hat{\theta}-\Delta\theta$"
             postfit_label1 = r"$\theta = \hat{\theta}+\Delta\hat{\theta}$"
@@ -428,32 +428,32 @@ class NPRankingPlot(AbstractObject):
         #########################################################################################
         # draw prefit impact legend
         if show_prefit:
-            y_curr = NPRankingPlot.draw_impact_legend(axis, poi, "prefit", x, y_curr, prefit_label1, 
+            y_curr = NPRankingPlot.draw_impact_legend(axis, poi, "prefit", x, y_curr, prefit_label1,
                                                       prefit_label2, dx, dy, box_width, box_height, **styles)
         #########################################################################################
         #########################################################################################
         # draw postfit impact legend
         if show_postfit:
-            y_curr = NPRankingPlot.draw_impact_legend(axis, poi, "postfit", x, y_curr, postfit_label1, 
+            y_curr = NPRankingPlot.draw_impact_legend(axis, poi, "postfit", x, y_curr, postfit_label1,
                                                       postfit_label2, dx, dy, box_width, box_height, **styles)
         #########################################################################################
-        
+
     @staticmethod
     def plot_pulls(axis, data, height=1.0, show_sigma:bool=True, **styles):
         n = len(data)
         y = np.arange(0, n*height, height)
-        axis.errorbar(data['nuis_val'], y, yerr=None, 
-                      xerr=[abs(data['nuis_down']), abs(data['nuis_up'])], 
+        axis.errorbar(data['nuis_val'], y, yerr=None,
+                      xerr=[abs(data['nuis_down']), abs(data['nuis_up'])],
                       zorder=3.1, **styles['pull'])
         if show_sigma:
-            axis.errorbar(data['nuis_val'], y, yerr=None, 
+            axis.errorbar(data['nuis_val'], y, yerr=None,
                           xerr=[abs(data['nuis_prefit']), abs(data['nuis_prefit'])],
-                          zorder=3.0, **styles['one_sigma'])        
-        
+                          zorder=3.0, **styles['one_sigma'])
+
     @staticmethod
-    def plot_impact(axis, data, show_prefit:bool=True, show_postfit:bool=True, correlation:bool=True, onesided:bool=True, 
-                    relative:bool=False, height:float=1.0, spacing:float=0., **styles):     
-        n = len(data)  
+    def plot_impact(axis, data, show_prefit:bool=True, show_postfit:bool=True, correlation:bool=True, onesided:bool=True,
+                    relative:bool=False, height:float=1.0, spacing:float=0., **styles):
+        n = len(data)
         impact_types = []
         if show_postfit:
             impact_types.append('postfit')
@@ -472,7 +472,7 @@ class NPRankingPlot(AbstractObject):
                 impact_up = data['{}_up'.format(prefix)].values
 
             if correlation:
-                # negative-valued correlated impact 
+                # negative-valued correlated impact
                 neg_type1 = (impact_down <= 0)
                 # positive-valued correlated imapact
                 pos_type1 = (impact_up >= 0)
@@ -492,10 +492,10 @@ class NPRankingPlot(AbstractObject):
                 # negative-valued -1 sigma impact
                 neg_type2 = impact_down < 0
                 # positive-valued -1 sigma impact
-                pos_type2 = impact_down > 0 
+                pos_type2 = impact_down > 0
                 x_neg_type1 = impact_up[neg_type1]
                 x_pos_type1 = impact_up[pos_type1]
-                x_neg_type2 = impact_down[neg_type2]    
+                x_neg_type2 = impact_down[neg_type2]
                 x_pos_type2 = impact_down[pos_type2]
 
             style_type1, style_type2 = styles['{}_1'.format(it)], styles['{}_2'.format(it)]
@@ -515,22 +515,22 @@ class NPRankingPlot(AbstractObject):
                 y_type1[all_pos] = y_type1[all_pos] + w/2
 
             # negative-valued type 1
-            axis.bar(x_neg_type1, height=h[neg_type1], 
-                     width=abs(x_neg_type1), bottom=y_type1[neg_type1], 
+            axis.bar(x_neg_type1, height=h[neg_type1],
+                     width=abs(x_neg_type1), bottom=y_type1[neg_type1],
                      align='edge', **style_type1)
             # positive-valued type 1
-            axis.bar(x[pos_type1], height=h[pos_type1], 
-                     width=x_pos_type1, bottom=y_type1[pos_type1], 
-                     align='edge', **style_type1)          
+            axis.bar(x[pos_type1], height=h[pos_type1],
+                     width=x_pos_type1, bottom=y_type1[pos_type1],
+                     align='edge', **style_type1)
             # negative-valued type 2
-            axis.bar(x_neg_type2, height=h[neg_type2], 
-                     width=abs(x_neg_type2), bottom=y_type2[neg_type2], 
+            axis.bar(x_neg_type2, height=h[neg_type2],
+                     width=abs(x_neg_type2), bottom=y_type2[neg_type2],
                      align='edge', **style_type2)
             # positive-valued type 2
-            axis.bar(x[pos_type2], height=h[pos_type2], 
-                     width=x_pos_type2, bottom=y_type2[pos_type2], 
+            axis.bar(x[pos_type2], height=h[pos_type2],
+                     width=x_pos_type2, bottom=y_type2[pos_type2],
                      align='edge', **style_type2)
-            
+
     @staticmethod
     def draw_np_labels(axis, data, padding:int=7, height:float=1.0):
         n = len(data)
@@ -539,26 +539,26 @@ class NPRankingPlot(AbstractObject):
         axis.set_yticks(y_ticks)
         axis.set_yticklabels(y_ticks_label)
         axis.set_ylim((-padding, n + height/2))
-    
+
     def draw_labels(axis, extra_text:str=None, elumi_label:bool=True, ranking_label:bool=True, height=1.0,
                     energy:float=13, lumi:float=139, status:str='int', r_start:int=0, r_end:int=0, **styles):
         """
             extra_text: extra labels below the ATLAS label, use "//" as newline delimiter
         """
-        
-        dy            = styles['label']['dy'] 
+
+        dy            = styles['label']['dy']
         x_logo        = styles['logo']['x']
         fontsize_logo = styles['logo']['fontsize']
-        
+
         text_options = {
             'fontsize'  : styles['label']['fontsize'],
         }
-        
+
         extra_texts = []
-        
+
         if extra_text:
             extra_texts.extend(extra_text.split('//'))
-            
+
         if ranking_label:
             rank_text = 'Rank {} to {}'.format(r_start, r_end)
             extra_texts.append(rank_text)
@@ -570,19 +570,19 @@ class NPRankingPlot(AbstractObject):
             'status': status,
             'extra_text': "//".join(extra_texts),
             'dy': dy,
-            'transform_y': 'data',            
+            'transform_y': 'data',
             'text_options': text_options,
         }
-    
+
         if not elumi_label:
             draw_options['energy'] = None
             draw_options['lumi'] = None
         else:
             draw_options['energy'] = energy
             draw_options['lumi'] = lumi
-          
+
         draw_analysis_label(**draw_options)
-        
+
     @staticmethod
     def parse_style(style:str):
         if os.path.exists(style):
@@ -595,12 +595,12 @@ class NPRankingPlot(AbstractObject):
             else:
                 raise ValueError('unknown style: {}'.format(style))
         return DEFAULT_STYLE
-    
+
     @staticmethod
     def _plot(data, show_sigma:bool=True, show_prefit:bool=True, show_postfit:bool=True, sigma_bands:bool=False,
               sigma_lines:bool=True, shade:bool=True, correlation:bool=True, onesided:bool=True, relative:bool=False,
-              theta_max:float=2, padding:int=7, height:float=1, spacing:float=0, display_poi:str=r"$\mu$", 
-              extra_text:str=None, elumi_label:bool=True, ranking_label:bool=True, energy:str=r"13 TeV", 
+              theta_max:float=2, padding:int=7, height:float=1, spacing:float=0, display_poi:str=r"$\mu$",
+              extra_text:str=None, elumi_label:bool=True, ranking_label:bool=True, energy:str=r"13 TeV",
               lumi:str=r"139 fb$^{-1}$", status:str='int', r_start:int=1, style:Dict=DEFAULT_STYLE):
         # setup figure and axes
         plt.clf()
@@ -612,7 +612,7 @@ class NPRankingPlot(AbstractObject):
         ax1.set_xlim((-theta_max, theta_max))
         ax1.set_xlabel(r"$(\hat{\theta}-\theta_0)/\Delta\theta$" , **style['xaxis_label'])
         if relative:
-            ax2.set_xlabel(r"$\Delta$ " + display_poi +"/" + display_poi, 
+            ax2.set_xlabel(r"$\Delta$ " + display_poi +"/" + display_poi,
                            **style['xaxis_label'], labelpad=10)
         else:
             ax2.set_xlabel(r"$\Delta$ " + display_poi , **style['xaxis_label'], labelpad=10)
@@ -648,13 +648,13 @@ class NPRankingPlot(AbstractObject):
             ax2.set_xlabel("")
             ax2.get_xaxis().set_visible(False)
         return fig
-    
+
     def plot(self, show_sigma:bool=True, show_prefit:bool=True, show_postfit:bool=True, sigma_bands:bool=False,
              sigma_lines:bool=True, shade:bool=True, correlation:bool=True, onesided:bool=True, relative:bool=False,
-             theta_max:float=2, padding:int=7, height:float=1, spacing:float=0, display_poi:str=r"$\mu$", 
-             extra_text:str=None, elumi_label:bool=True, ranking_label:bool=True, energy:str=r"13 TeV", 
+             theta_max:float=2, padding:int=7, height:float=1, spacing:float=0, display_poi:str=r"$\mu$",
+             extra_text:str=None, elumi_label:bool=True, ranking_label:bool=True, energy:str=r"13 TeV",
              lumi:str=r"139 fb$^{-1}$", label_fontsize:Optional[float]=None,
-             status:str='int', n_rank=None, rank_per_plot=20, combine_pdf=True, threshold=0, ranking=True, 
+             status:str='int', n_rank=None, rank_per_plot=20, combine_pdf=True, threshold=0, ranking=True,
              fix_axis_scale=True, outdir="ranking_plots", outname:str='ranking', style:Union[str, Dict]=DEFAULT_STYLE):
         if isinstance(style, str):
             style = self.parse_style(style)
@@ -664,7 +664,7 @@ class NPRankingPlot(AbstractObject):
             raise ValueError("no data to process")
         has_impact = any('impact' in i for i in self.data)
         if not has_impact:
-            ranking, threshold, show_prefit, show_postfit = False, False, False, False           
+            ranking, threshold, show_prefit, show_postfit = False, False, False, False
         processed_data = self.get_processed_data(self.data, num=n_rank, threshold=threshold, ranking=ranking)
         num_data = len(processed_data)
         if not num_data:
@@ -680,9 +680,9 @@ class NPRankingPlot(AbstractObject):
         for i in range(n_plot):
             start, end = rank_per_plot*i, rank_per_plot*(i+1)
             data_slice = processed_data[::-1][start:end][::-1]
-            fig = self._plot(data_slice, show_sigma=show_sigma, show_prefit=show_prefit, show_postfit=show_postfit, 
+            fig = self._plot(data_slice, show_sigma=show_sigma, show_prefit=show_prefit, show_postfit=show_postfit,
                              sigma_bands=sigma_bands, sigma_lines=sigma_lines, shade=shade, correlation=correlation,
-                             onesided=onesided, relative=relative, theta_max=theta_max, padding=padding, height=height, 
+                             onesided=onesided, relative=relative, theta_max=theta_max, padding=padding, height=height,
                              spacing=spacing, display_poi=display_poi, extra_text=extra_text, elumi_label=elumi_label,
                              ranking_label=ranking_label, energy=energy, lumi=lumi, status=status, r_start=start+1, style=style)
             if fix_axis_scale:

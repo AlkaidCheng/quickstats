@@ -47,7 +47,7 @@ def _merge_styles(
         If inconsistent style values or missing required options are found
     """
     sequence_options = ["color", "label"]
-    
+
     if primary_key is not None:
         merged_styles = deepcopy(styles_map[primary_key])
     else:
@@ -70,13 +70,13 @@ def _merge_styles(
             merged_styles[option] = [styles.get(option) for styles in styles_map.values()]
             if None in merged_styles[option]:
                 missing_targets = [
-                    target for target, styles in styles_map.items() 
+                    target for target, styles in styles_map.items()
                     if styles.get(option) is None
                 ]
                 raise ValueError(
                     f"Missing '{option}' for targets: {', '.join(missing_targets)}"
                 )
-    
+
     return merged_styles
 
 class VariableDistributionPlot(HistogramPlot):
@@ -141,9 +141,9 @@ class VariableDistributionPlot(HistogramPlot):
 
     def __init__(
         self,
-        data_map: Union[pd.DataFrame, Dict[str, pd.DataFrame]],        
+        data_map: Union[pd.DataFrame, Dict[str, pd.DataFrame]],
         plot_options: Optional[Dict[str, Dict[str, Any]]] = None,
-        color_map: Optional[Dict[str, ColorType]] = None,  
+        color_map: Optional[Dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
         label_map: Optional[Dict[str, str]] = None,
         styles: Optional[Union[Dict[str, Any], str]] = None,
@@ -176,14 +176,14 @@ class VariableDistributionPlot(HistogramPlot):
                 "mask_condition": <callable or tuple of 2 floats>
               }
             }
-            
+
             "styles" should match the options available in mpl.hist if
             `plot_format` = "hist" or mpl.errorbar if `plot_format` = "errorbar"
-            
+
             "error_styles" should match the options available in mpl.errorbar if
             `error_format` = "errorbar", mpl.bar if `error_format` = "shade" or
             mpl.fill_between if `error_format` = "fill"
-            
+
             (optional) "weight_scale" is used to scale the weights of the given
             group of samples by the given factor
 
@@ -196,10 +196,10 @@ class VariableDistributionPlot(HistogramPlot):
             is used to draw the error information; by default the internal
             value from config['error_format'] is used; allowed formats are
             "errorbar", "fill" or "shade"
-            
+
             (optional) "show_error" is used to specify whether to show the errorbar/
             errorbands for this particular target
-            
+
             (optional) "stack_index" is used when multiple stacked plots are made;
             sample groups with the same stack index will be stacked; this option
             is only used when `plot_format` = "hist" and the draw method is called
@@ -207,14 +207,14 @@ class VariableDistributionPlot(HistogramPlot):
             be assigned
 
             (optional) "mask_condition" defines the condition to mask portion(s)
-            of the data in the plot; in case of a 2-tuple, it specifies the 
+            of the data in the plot; in case of a 2-tuple, it specifies the
             (start, end) bin range of data that should be hidden; in case of a
             callable, it is a function that takes as input the bin_centers (x)
             and bin_content (y) of the histogram, and outputs a boolean
             array indicating the locations of the histogram that should be hidden
 
             Note: If "samples" is not given, it will default to [<sample_group>]
-            
+
             Note: If both `plot_format` and `error_format` are errorbar, "styles"
             will be used instead of "error_styles" for the error styles
         label_map : Optional[Dict[str, str]], optional
@@ -274,21 +274,21 @@ class VariableDistributionPlot(HistogramPlot):
                     'No targets should be specified if only one set of input data is given'
                 )
             return [None]
-            
+
         if targets is None:
             all_samples = list(self.data_map.keys())
             if plot_options is None:
                 return all_samples
-            
+
             targets = []
             grouped_samples = set()
             for key, options in plot_options.items():
                 targets.append(key)
                 samples = options.get("samples", [key])
                 grouped_samples |= set(samples)
-            
+
             targets.extend([sample for sample in all_samples if sample not in grouped_samples])
-        
+
         return targets
 
     def resolve_plot_options(
@@ -325,7 +325,7 @@ class VariableDistributionPlot(HistogramPlot):
         targets = self.resolve_targets(targets, plot_options)
         if not targets:
             raise RuntimeError('No targets to draw')
-            
+
         plot_options = plot_options or {}
         resolved_plot_options = {}
 
@@ -337,7 +337,7 @@ class VariableDistributionPlot(HistogramPlot):
             options.setdefault('stack_index', 0)
             options.setdefault('mask_condition', None)
             options.setdefault('show_error', show_error)
-            
+
             if not options['samples']:
                 raise ValueError(f'No samples specified for target "{target}"')
             if len(set(options['samples'])) != len(options['samples']):
@@ -351,20 +351,20 @@ class VariableDistributionPlot(HistogramPlot):
             styles = mp.concat((base_plot_styles, options.get('styles', {})))
             styles['color'] = styles.get('color') or self.color_map.get(target) or self.get_next_color()
             styles.setdefault('label', self.label_map.get(target) or target)
-                
+
             error_format = ErrorDisplayFormat.parse(
                 options.get(
                     'error_format',
                     'errorbar' if plot_format == 'errorbar' else self.config['error_format']
                 )
             )
-            
+
             error_styles = mp.concat((base_error_styles, options.get('error_styles', {})))
             # Reuse color of the plot for the error if not specified
             error_styles['color'] = error_styles.get('color') or styles['color']
             error_target = self.label_map.format(target, 'error')
             error_styles.setdefault('label', self.label_map.get(error_target) or error_target)
-                
+
             options.update({
                 'plot_format': plot_format,
                 'error_format': error_format,
@@ -392,12 +392,12 @@ class VariableDistributionPlot(HistogramPlot):
             options = {}
             components = {target: resolved_plot_options.pop(target) for target in targets_group}
             options['components'] = components
-            
+
             if len(targets_group) == 1:
                 primary_target = targets_group[0]
             else:
                 primary_target = next(
-                    (t for t in targets_group if components[t]['primary']), 
+                    (t for t in targets_group if components[t]['primary']),
                     None
                 )
 
@@ -417,7 +417,7 @@ class VariableDistributionPlot(HistogramPlot):
                     options[key] = next(iter(format_map.values()))
                 else:
                     options[key] = format_map[primary_target]
-                    
+
             # Only one target, no need to stack
             if len(components) == 1:
                 target = targets_group[0]
@@ -447,7 +447,7 @@ class VariableDistributionPlot(HistogramPlot):
             })
             final_plot_options[target] = options
         return final_plot_options
-        
+
     def resolve_comparison_options(
         self,
         comparison_options: Optional[Dict[str, Any]] = None,
@@ -470,17 +470,17 @@ class VariableDistributionPlot(HistogramPlot):
         """
         if comparison_options is None:
             return None
-            
+
         plot_options = plot_options or {}
         comparison_options = deepcopy(comparison_options)
         comparison_options.setdefault('mode', self.config['comparison_mode'])
-        
+
         if not callable(comparison_options['mode']):
             comparison_options['mode'] = HistComparisonMode.parse(comparison_options['mode'])
-            
+
         default_plot_format = comparison_options.get('plot_format', self.get_target_config('plot_format', 'comparison'))
         default_error_format = comparison_options.get('error_format', self.get_target_config('error_format', 'comparison'))
-        
+
         components = comparison_options['components']
         if not isinstance(components, list):
             components = [components]
@@ -504,7 +504,7 @@ class VariableDistributionPlot(HistogramPlot):
             component['mode'] = comparison_options['mode']
             plot_format = PlotFormat.parse(component.get('plot_format', default_plot_format))
             error_format = ErrorDisplayFormat.parse(component.get('error_format', default_error_format))
-            
+
             component.update({
                 'plot_format': plot_format,
                 'error_format': error_format
@@ -513,16 +513,16 @@ class VariableDistributionPlot(HistogramPlot):
                 raise ValueError('`plot_format` must be ERRORBAR for comparison options')
             component.setdefault('styles', {})
             component.setdefault('error_styles', {})
-            
+
             if inherit_color:
                 for key in ['styles', 'error_styles']:
                     component[key].setdefault(
-                        'color', 
+                        'color',
                         get_target_color(component['target'], key)
                     )
                     if is_indexable_sequence(component[key]['color']):
                         component[key].pop('color')
-                
+
         return comparison_options
 
     def get_relevant_samples(
@@ -568,7 +568,7 @@ class VariableDistributionPlot(HistogramPlot):
         legend_order = []
         combine_stacked_error = self.config['combine_stacked_error']
         isolate_error_legend = self.config['isolate_error_legend']
-        
+
         for target, options in plot_options.items():
             if len(options['components']) == 1:
                 legend_order.append(target)
@@ -581,7 +581,7 @@ class VariableDistributionPlot(HistogramPlot):
                         legend_order.append(f'{target}.{subtarget}.error')
                 if combine_stacked_error:
                     legend_order.append(f'{target}.error')
-                    
+
         return legend_order
 
     def get_sample_data(
@@ -617,18 +617,18 @@ class VariableDistributionPlot(HistogramPlot):
             Tuple containing the variable data and corresponding weights
         """
         df = pd.concat([self.data_map[sample] for sample in samples], ignore_index=True)
-        
+
         if selection is not None:
             df = df.query(selection)
-        
+
         x = df[column_name].values
         if variable_scale is not None:
             x = x * variable_scale
-            
+
         weights = df[weight_name].values if weight_name is not None else np.ones_like(x)
         if weight_scale is not None:
             weights = weights * weight_scale
-            
+
         return x, weights
 
     def deduce_bin_range(
@@ -655,7 +655,7 @@ class VariableDistributionPlot(HistogramPlot):
             The minimum and maximum values across all samples
         """
         xmin, xmax = np.inf, -np.inf
-        
+
         for sample in samples:
             df = self.data_map[sample]
             x = df[column_name].values
@@ -663,8 +663,8 @@ class VariableDistributionPlot(HistogramPlot):
                 x = x * variable_scale
             xmin = min(xmin, np.nanmin(x))
             xmax = max(xmax, np.nanmax(x))
-            
-        return xmin, xmax        
+
+        return xmin, xmax
 
     def draw_single_target(
         self,
@@ -734,7 +734,7 @@ class VariableDistributionPlot(HistogramPlot):
             )
             if mask_condition is not None:
                 histogram.mask(mask_condition)
-                
+
             return histogram
 
         # Handle stacked histograms
@@ -744,11 +744,11 @@ class VariableDistributionPlot(HistogramPlot):
                 for subtarget, options in components.items()
             }
             histogram = StackedHistogram(histograms)
-            
+
             if hist_options.get('normalize'):
                 density = hist_options.get('divide_bin_width', False)
                 histogram.normalize(density=density, inplace=True)
-                
+
             self.histograms.update(histograms)
         else:
             options = next(iter(components.values()))
@@ -804,7 +804,7 @@ class VariableDistributionPlot(HistogramPlot):
         weight_name : str, optional
             Name of the weight column, by default None.
         targets : List[str], optional
-            List of target inputs to be included in the plot, by default None 
+            List of target inputs to be included in the plot, by default None
             (i.e. all inputs are included).
         selection : str, optional
             Filter the data with the given selection (a boolean expression), by default None.
@@ -873,7 +873,7 @@ class VariableDistributionPlot(HistogramPlot):
             comparison_options,
             plot_options
         )
-        
+
         relevant_samples = self.get_relevant_samples(plot_options)
         if not relevant_samples:
             raise RuntimeError('No targets to draw')
@@ -903,7 +903,7 @@ class VariableDistributionPlot(HistogramPlot):
             "clip_weight": clip_weight,
             "divide_bin_width": divide_bin_width
         }
-        
+
         data_options = {
             'column_name': column_name,
             'weight_name': weight_name,

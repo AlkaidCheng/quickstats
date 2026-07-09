@@ -22,14 +22,14 @@ if TYPE_CHECKING:
 class SystematicDomain(BaseElement, Owned['Category']):
     """
     Transient grouping of systematics sharing the same domain.
-    
+
     This object is created dynamically to generate response function configurations.
     """
 
     name: str = Field(alias='Name')
-    
+
     systematics: Tuple[Systematic, ...] = Field(
-        default_factory=tuple, 
+        default_factory=tuple,
         alias='Systematics',
         frozen=True
     )
@@ -39,7 +39,7 @@ class SystematicDomain(BaseElement, Owned['Category']):
         Validate consistency of the grouped systematics.
         """
         super().model_post_init(__context)
-        
+
         if not self.systematics:
             return
 
@@ -132,7 +132,7 @@ class SystematicDomain(BaseElement, Owned['Category']):
     def get_response_config(self, use_piecewise_interp: Optional[bool] = None) -> Dict[str, Any]:
         """
         Generates configuration blueprint for the response function.
-        
+
         This method returns a dictionary of string arguments (names, variables, titles)
         needed to construct the response function in the target backend.
         """
@@ -159,7 +159,7 @@ class SystematicDomain(BaseElement, Owned['Category']):
 
         for systematic in self.systematics:
             code = systematic.get_interp_code(use_piecewise_interp)
-            
+
             nuis_name = systematic.nuis_name
             uncert_lo = systematic.uncert_lo_name
             uncert_hi = systematic.uncert_hi_name

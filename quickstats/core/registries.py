@@ -26,7 +26,7 @@ class Registry:
         self._entries: Dict[str, Type] = {}
         self._aliases: Dict[str, Set[str]] = defaultdict(set)
         self._validators: List[Callable[[Type], bool]] = []
-    
+
     def _validate_class(self, cls: Type) -> None:
         """Run all registered validators against a class."""
         for validator in self._validators:
@@ -36,10 +36,10 @@ class Registry:
     def register(self, cls: Type[T], key: Optional[str] = None, aliases: Optional[list[str]] = None) -> None:
         """Register a class with optional custom key and aliases."""
         reg_key = key or cls.__name__
-        
+
         if reg_key in self._entries:
             raise DuplicateRegistrationError(f"Key '{reg_key}' is already registered")
-        
+
         if aliases:
             for alias in aliases:
                 if alias in self._entries:
@@ -47,7 +47,7 @@ class Registry:
                         f"Alias '{alias}' conflicts with existing registration"
                     )
                 self._aliases[reg_key].add(alias)
-        
+
         self._validate_class(cls)
         self._entries[reg_key] = cls
 
@@ -55,11 +55,11 @@ class Registry:
         """Retrieve a class by name or alias."""
         if name in self._entries:
             return self._entries[name]
-        
+
         for key, aliases in self._aliases.items():
             if name in aliases:
                 return self._entries[key]
-        
+
         return default
 
     def remove(self, key: str) -> None:
@@ -80,12 +80,12 @@ class Registry:
             cls = self._entries.pop(key)
             self._aliases.pop(key, None)
             return cls
-        
+
         for reg_key, aliases in self._aliases.items():
             if key in aliases:
                 aliases.remove(key)
                 return self._entries.get(reg_key)
-        
+
         return None
 
     def add_validator(self, validator: Callable[[Type], bool]) -> None:

@@ -11,7 +11,7 @@ try:
     from tabulate import tabulate
 except Exception:
     tabulate = None
-    
+
 import numpy as np
 
 import ROOT
@@ -28,7 +28,7 @@ from quickstats.interface.root import RooDataSet
 from quickstats.components.discrete_nuisance import DiscreteNuisance
 
 class XMLWSCombiner(XMLWSBase):
-    
+
     KEYWORDS = {
         "dummy": "dummy",
         "constrterm_suffix": "_Pdf",
@@ -45,7 +45,7 @@ class XMLWSCombiner(XMLWSBase):
         "rename_save_suffix": "rename_cache",
         "rename_comb_suffix": "combine_cache"
     }
-    
+
     def __init__(self, source:Union[str, Dict],
                  basedir:Optional[str]=None,
                  minimizer_config:Optional[Dict]=None,
@@ -72,7 +72,7 @@ class XMLWSCombiner(XMLWSBase):
         self.nuis_pdf_prefix = "nuisancePdf"
         self.with_nuis_pdf_suffix = "withconstr"
         self.without_nuis_pdf_suffix = "withoutconstr"
-        
+
     def initialize(self, source:Union[str, Dict]) -> None:
         self.combination_config = {}
         self.channel_config     = {}
@@ -91,7 +91,7 @@ class XMLWSCombiner(XMLWSBase):
             raise ValueError(f"invalid input format: {source}")
         self.reset_tmp_ws()
         self.reset_comb_ws()
- 
+
     def parse_config_xml(self, filename:str) -> None:
         root = TXMLTree.load_as_dict(filename)
         combination_config = {
@@ -117,15 +117,15 @@ class XMLWSCombiner(XMLWSBase):
                 self.read_asimov_node(node)
             else:
                 raise RuntimeError(f"unknown item `{tag}`")
-    
+
     def parse_config_dict(self, source:Dict) -> None:
         raise NotImplementedError("not implemented")
-    
+
     def parse_config_json(self, filename:str) -> None:
         with open(filename, 'r') as f:
             source = json.load(f)
         self.parse_config_dict(source)
-        
+
     def _get_channel_model(self, channel_config:Dict) -> ExtendedModel:
         input_file = channel_config["input_file"]
         ws_name    = channel_config["workspace_name"]
@@ -134,27 +134,27 @@ class XMLWSCombiner(XMLWSBase):
         model = ExtendedModel(input_file, ws_name=ws_name, mc_name=mc_name,
                               data_name=data_name, verbosity="WARNING")
         return model
-    
+
     def _exception_check(self, msg:str, strict_mode:bool=False) -> None:
         if strict_mode:
             raise RuntimeError(msg)
         else:
             msg = msg[0].capitalize() + msg[1:]
             self.stdout.warning(f"{msg}. Skipped.")
-    
+
     def _channel_check(self, channel:str, check_poi_map:bool=False):
         if channel not in self.channel_config:
             raise RuntimeError(f"channel \"{channel}\" not initialized")
         if check_poi_map and ("poi_map" not in self.channel_config[channel]):
             raise RuntimeError(f'missing poi definition for the channel "{channel}"')
-            
+
     def reset_tmp_ws(self):
         workspace_name = self.combination_config["workspace_name"]
         self.tmp_file = None
         self.tmp_ws   = ROOT.RooWorkspace(workspace_name, workspace_name)
         self.tmp_nuis = ROOT.RooArgSet()
         self.tmp_glob = ROOT.RooArgSet()
-        
+
     def load_cache_ws(self, ws_type:str):
         if ws_type == "rename":
             filename = self._get_tmp_ws_path()
@@ -205,7 +205,7 @@ class XMLWSCombiner(XMLWSBase):
             if not obs_set:
                 raise RuntimeError(f'failed to load observable set "{obs_set_name}"')
             self.comb_obs = obs_set
-            
+
     def reset_comb_ws(self):
         workspace_name = self.combination_config["workspace_name"]
         self.comb_file = None
@@ -220,7 +220,7 @@ class XMLWSCombiner(XMLWSBase):
             self.comb_pdf = ROOT.RooSimultaneous(pdf_name, pdf_name, self.comb_cat)
         self.comb_obs = ROOT.RooArgSet()
         self.comb_data_map = {}
-        
+
     def read_combined_poi_node(self, node:Dict) -> None:
         poi_expressions = self._get_node_attrib(node, "Combined", required=True, dtype="str_list")
         poi_definitions = {}
@@ -261,7 +261,7 @@ class XMLWSCombiner(XMLWSBase):
                 raise ValueError(f"too many/few values to unpack from the POI expression \"{poi_expr}\"")
             poi_definitions[poi_name] = poi_info
         self.combination_config["poi_definition"] = poi_definitions
-    
+
     def read_asimov_node(self, node:Dict) -> None:
         asimov_action = node['attrib']
         self.asimov_actions.append(asimov_action)
@@ -301,7 +301,7 @@ class XMLWSCombiner(XMLWSBase):
             else:
                 raise RuntimeError(f"unknown item `{tag}`")
         self.stdout.info(f"Successfully validated XML input for the channel \"{channel}\".")
-    
+
     def read_channel_rename_node(self, channel:str, node:Dict) -> None:
         ext_file = self._get_node_attrib(node, "InputFile", required=False)
         if ext_file is not None:
@@ -313,7 +313,7 @@ class XMLWSCombiner(XMLWSBase):
                 self.read_rename_syst_node(channel, child_node)
             else:
                 raise RuntimeError(f"unknown channel item `{tag}`")
-                
+
     def read_channel_argset_node(self, channel:str, node:Dict) -> None:
         argset_list = self._get_node_attrib(node, "Input", required=False,
                                             default=[], dtype="str_list")
@@ -321,7 +321,7 @@ class XMLWSCombiner(XMLWSBase):
                                               default="True", dtype="bool")
         self.channel_config[channel]['argset_list'] = argset_list
         self.channel_config[channel]['argset_strict'] = argset_strict
-                
+
     def validate_channel_input(self, channel:str):
         self._channel_check(channel)
         self.stdout.info(f"Checking input workspace for the channel \"{channel}\".")
@@ -338,7 +338,7 @@ class XMLWSCombiner(XMLWSBase):
             nuis_name = renamed_constraint[pdf_name]["nuis"]
             glob_name = renamed_constraint[pdf_name]["glob"]
             renamed_vars.remove(nuis_name)
-            renamed_vars.remove(glob_name)            
+            renamed_vars.remove(glob_name)
             pdf = model.workspace.pdf(pdf_name)
             if not pdf:
                 msg = missing_obj_msg.format(obj_type="Constraint PDF", obj_name=pdf_name)
@@ -389,7 +389,7 @@ class XMLWSCombiner(XMLWSBase):
         channel_config['workspace_name'] = model.workspace.GetName()
         channel_config['model_config_name'] = model.model_config.GetName()
         channel_config['data_name'] = model.data.GetName()
-        
+
         argset_list = channel_config["argset_list"]
         for argset in argset_list:
             argset_obj = model.workspace.obj(argset)
@@ -402,7 +402,7 @@ class XMLWSCombiner(XMLWSBase):
             if not isinstance(argset_obj, ROOT.RooArgSet):
                 raise RuntimeError(f'Argument set "{argset}" from the channel "{channel}" is an instance of RooArgSet object')
         self.stdout.info(f"Successfully validated input workspace for the channel \"{channel}\".")
-        
+
     def read_rename_syst_node(self, channel:str, node:Dict) -> None:
         self._channel_check(channel)
         channel_config = self.channel_config[channel]
@@ -446,7 +446,7 @@ class XMLWSCombiner(XMLWSBase):
             if old_name in var_map:
                 raise ValueError(f"Old nuisance parameter \"{old_name}\" is duplicated in the channel \"{channel}\"")
             var_map[old_name] = new_name
-                
+
     def read_channel_poi_node(self, channel:str, node:Dict) -> None:
         self._channel_check(channel)
         channel_config = self.channel_config[channel]
@@ -468,7 +468,7 @@ class XMLWSCombiner(XMLWSBase):
         pois += dummy_pois
         poi_map = dict(zip(comb_pois, pois))
         channel_config["poi_map"] = poi_map
-        
+
     def _append_channel_suffix_to_args(self, channel:str, args:ROOT.RooArgSet, arg_type:str,
                                        ignore_list:Optional[List[str]]=None) -> None:
         if ignore_list is None:
@@ -480,26 +480,26 @@ class XMLWSCombiner(XMLWSBase):
             arg.SetName(f"{arg_name}_{channel}")
             self.stdout.debug(f'Appended channel suffix "{channel}" to the {arg_type} '
                               f'"{arg_name}"')
-    
+
     def _get_tmp_ws_path(self):
         basename = os.path.splitext(self.combination_config["output_file"])[0]
         filename = f"{basename}_{self.KEYWORDS['rename_save_suffix']}.root"
         return filename
-    
+
     def _get_comb_ws_path(self):
         basename = os.path.splitext(self.combination_config["output_file"])[0]
         filename = f"{basename}_{self.KEYWORDS['rename_comb_suffix']}.root"
-        return filename    
-    
+        return filename
+
     def _get_weight_var(self):
         weight_var = ROOT.RooRealVar(self.KEYWORDS['weight_name'], "", 1.)
         return weight_var
-    
+
     def _get_obs_and_weight(self, observables:ROOT.RooArgSet):
         weight_var = self._get_weight_var()
         obs_and_weight = ROOT.RooArgSet(observables, weight_var)
         return obs_and_weight, weight_var
-    
+
     def get_channel_summary(self, channel:str, indent:int=4) -> str:
         self._channel_check(channel)
         channel_config = self.channel_config[channel]
@@ -535,7 +535,7 @@ class XMLWSCombiner(XMLWSBase):
         else:
             poi_table = tabulate(df, headers='keys', tablefmt='psql', showindex=False)
         return poi_table
-    
+
     def get_summary_text(self, indent:int=4) -> None:
         summary_text = ""
         n_channel = len(self.channel_config)
@@ -553,11 +553,11 @@ class XMLWSCombiner(XMLWSBase):
         poi_table = self.get_poi_table()
         summary_text += poi_table
         return summary_text
-    
+
     def print_input_summary(self) -> None:
         summary_text = self.get_summary_text()
         self.stdout.info(summary_text, bare=True)
-        
+
     def rename_channel(self, channel:str) -> None:
         self._channel_check(channel, check_poi_map=True)
         channel_config = self.channel_config[channel]
@@ -574,7 +574,7 @@ class XMLWSCombiner(XMLWSBase):
         pdfs = workspace.allPdfs()
         functions = workspace.allFunctions()
         pdf_temp = model.pdf
-        
+
         rename_map = channel_config["rename_map"]
 
         if self.use_cms_opt_pdf:
@@ -596,7 +596,7 @@ class XMLWSCombiner(XMLWSBase):
                 constrpdf_list.add(constrpdf)
                 self.constrpdf_list_all.add(constrpdf)
                 ROOT.SetOwnership(constrpdf, False) # prevent memory leak
-            
+
             # remove the link for the constraint pdfs
             cat_pdf = pdf_temp.indexCat()
             pdf = ROOT.RooSimultaneous(pdf_temp.GetName(), pdf_temp.GetTitle(), cat_pdf)
@@ -626,7 +626,7 @@ class XMLWSCombiner(XMLWSBase):
         # let global observables fixed, and nuisances parameters float
         ROOT.RooStats.SetAllConstant(model.nuisance_parameters, False)
         ROOT.RooStats.SetAllConstant(model.global_observables, True)
-        
+
         # rename pdf
         for old_name, new_name in rename_map["pdf"].items():
             old_pdf = workspace.pdf(old_name)
@@ -702,7 +702,7 @@ class XMLWSCombiner(XMLWSBase):
         else:
             variables.remove(pdf.indexCat())
             variables.remove(observables)
-            
+
             # add channel suffix to functions
             self._append_channel_suffix_to_args(channel, functions, "function")
             self.stdout.debug(f'All functions in channel "{channel}" have been renamed')
@@ -710,7 +710,7 @@ class XMLWSCombiner(XMLWSBase):
             self.stdout.debug(f'All PDFs in channel "{channel}" have been renamed')
             self._append_channel_suffix_to_args(channel, variables, "variable")
             self.stdout.debug(f'All variables in channel "{channel}" have been renamed')
-        
+
         # rename key objects
         if constrpdf_list.getSize() > 0 and not self.use_cms_add_extraconst:
             self.stdout.info(f"Import constraint nuis pdfs to channel {channel}")
@@ -718,13 +718,13 @@ class XMLWSCombiner(XMLWSBase):
             nuis_pdf = ROOT.RooProdPdf(nuis_pdf_name, nuis_pdf_name, constrpdf_list)
             self.import_object(self.tmp_ws, nuis_pdf,
                                ROOT.RooFit.RecycleConflictNodes(), silent=True)
-        
+
         # check if discrete parameters are present
         if workspace.genobj(self.cms_disc_set_keyword):
             discrete_parameters = workspace.genobj(self.cms_disc_set_keyword)
             self.stdout.info(f"Add discrete_params from channel {channel}")
             self.discrete_params.add(discrete_parameters)
-        
+
         data = model.data
         if not isinstance(pdf, ROOT.RooSimultaneous):
             raise RuntimeError(f'main pdf of the channel "{channel}" does not belong to the RooSimultaneous class')
@@ -746,7 +746,7 @@ class XMLWSCombiner(XMLWSBase):
         self.update_channel_argset(channel, workspace, self.tmp_ws)
         self.tmp_nuis.add(model.nuisance_parameters.snapshot(), True)
         self.tmp_glob.add(model.global_observables.snapshot(), True)
-        
+
     def update_channel_argset(self, channel:str, orig_ws:ROOT.RooWorkspace, new_ws:ROOT.RooWorkspace):
         channel_config = self.channel_config[channel]
         argset_map = {}
@@ -769,7 +769,7 @@ class XMLWSCombiner(XMLWSBase):
                 raise RuntimeError(f'duplicated ArgSet object "{new_argset_name}"')
             argset_map[new_argset_name] = components
         self.argsets.update(argset_map)
-    
+
     def rename(self, save_rename_ws:bool=True) -> None:
         title = format_delimiter_enclosed_text("Rename PDFs, functions and variables",
                                                delimiter="-", indent_str="")
@@ -789,7 +789,7 @@ class XMLWSCombiner(XMLWSBase):
             filename = self._get_tmp_ws_path()
             self.stdout.info(f'Saving temporary workspace to "{filename}"')
             self.tmp_ws.writeToFile(filename, True)
-            
+
     def combine_channel(self, channel:str):
         title = format_delimiter_enclosed_text(f"Channel {channel}",
                                                delimiter="+", indent_str="")
@@ -806,7 +806,7 @@ class XMLWSCombiner(XMLWSBase):
             raise RuntimeError(f'missing data "{channel_data_name}" in the channel "{channel}"')
         # split the original dataset
         channel_data_list = channel_data.split(channel_cat, True)
-        
+
         n_cat = channel_cat.size()
         for i in range(n_cat):
             channel_cat.setBin(i)
@@ -838,18 +838,18 @@ class XMLWSCombiner(XMLWSBase):
 
             self.comb_data_map[new_cat_name_i] = new_data_i
             self.comb_obs.add(observables_i.snapshot(), True)
-            
+
     def combine(self, load_rename_ws:bool=True, save_combine_ws:bool=True) -> None:
         title = format_delimiter_enclosed_text("Create Combined Pdf and Dataset",
                                                delimiter="-", indent_str="")
         self.stdout.info(title, bare=True)
         if load_rename_ws:
             self.load_cache_ws("rename")
-        
+
         self.reset_comb_ws()
         for channel in self.channel_config:
             self.combine_channel(channel)
-        
+
         pdf_name  = self.KEYWORDS['comb_pdf_name']
         data_name = self.combination_config["data_name"]
         self.stdout.info(f'Generating combined pdf "{pdf_name}"')
@@ -882,7 +882,7 @@ class XMLWSCombiner(XMLWSBase):
             filename = self._get_comb_ws_path()
             self.stdout.info(f'Saving temporary workspace to "{filename}"')
             self.comb_ws.writeToFile(filename, True)
-            
+
     def define_argsets(self, ws:ROOT.RooWorkspace):
         for argset_name, arg_names in self.argsets.items():
             argset = ROOT.RooArgSet()
@@ -894,11 +894,11 @@ class XMLWSCombiner(XMLWSBase):
                 argset.add(arg)
             self.stdout.info(f'Defining argument set "{argset_name}"')
             ws.Import(argset, argset_name, True)
-        
+
     def get_combined_model_config(self) -> None:
         pois = ROOT.RooArgSet()
         if "poi_definition" not in self.combination_config:
-            raise RuntimeError("Combined POIs not initialized")        
+            raise RuntimeError("Combined POIs not initialized")
         poi_definitions = self.combination_config["poi_definition"]
         for poi_name, poi_info in poi_definitions.items():
             poi = self.comb_ws.var(poi_name)
@@ -922,16 +922,16 @@ class XMLWSCombiner(XMLWSBase):
         data_name = self.combination_config["data_name"]
         pdf = self.comb_ws.pdf(pdf_name)
         data = self.comb_ws.data(data_name)
-        
+
         model_config.SetPdf(pdf)
         model_config.SetProtoData(data)
         model_config.SetParametersOfInterest(pois)
         model_config.SetNuisanceParameters(self.tmp_nuis)
         model_config.SetGlobalObservables(self.tmp_glob)
         model_config.SetObservables(self.comb_obs)
-        
+
         return model_config
-    
+
     def get_model_config_summary(self, indent:int=0):
         mc_name = self.combination_config["model_config_name"]
         model_config = self.comb_ws.obj(mc_name)
@@ -943,22 +943,22 @@ class XMLWSCombiner(XMLWSBase):
         cat  = pdf.indexCat()
         nuis = model_config.GetNuisanceParameters()
         if not nuis:
-            raise RuntimeError("Nuisance parameters not defined in ModelConfig")        
+            raise RuntimeError("Nuisance parameters not defined in ModelConfig")
         glob = model_config.GetGlobalObservables()
         if not glob:
-            raise RuntimeError("Global observables not defined in ModelConfig")        
+            raise RuntimeError("Global observables not defined in ModelConfig")
         pois = model_config.GetParametersOfInterest()
         if not pois:
             raise RuntimeError("POIs not defined in ModelConfig")
-            
+
         summary_text = ""
         summary_text += " " * indent + f"Number of categories: {cat.size()}\n"
         summary_text += " " * indent + f"Number of POIs: {pois.getSize()}\n"
         summary_text += " " * indent + f"Number of nuisance parameters: {nuis.getSize()}\n"
         summary_text += " " * indent + f"Number of global observables: {glob.getSize()}\n"
-        
+
         return summary_text
-    
+
     def generate_asimov(self):
         ws = self.comb_ws
         asimov_definitions = self.asimov_actions
@@ -966,42 +966,42 @@ class XMLWSCombiner(XMLWSBase):
         self._generate_asimov(ws, asimov_definitions=asimov_definitions,
                               data_name=data_name,
                               minimizer_config=self.minimizer_config,
-                              title_indent_str="")    
-        
+                              title_indent_str="")
+
     def finalize(self, load_combine_ws:bool=True, save_final_ws:bool=True,
                  import_class_code:bool=True) -> None:
         if load_combine_ws:
             self.load_cache_ws("combine")
-        
+
         # create model config
         self.stdout.info(f'Creating ModelConfig "{self.combination_config["model_config_name"]}"')
         model_config = self.get_combined_model_config()
         self.comb_ws.Import(model_config)
         if import_class_code:
             self.import_class_code(self.comb_ws)
-        
+
         title = format_delimiter_enclosed_text("Generate Asimov Dataset",
                                                delimiter="-", indent_str="")
         self.stdout.info(title, bare=True)
-        
+
         # generate asimov dataset
         self.generate_asimov()
-            
+
         title = format_delimiter_enclosed_text("Workspace Summary",
                                                delimiter="-", indent_str="")
         self.stdout.info(title, bare=True)
-        
+
         mc_summary = self.get_model_config_summary()
         self.stdout.info(mc_summary, bare=True)
-        
+
         if save_final_ws:
             filename = self.combination_config["output_file"]
             self.stdout.info(f'Saving final combined workspace to "{filename}"')
             self.comb_ws.writeToFile(filename, True)
-            
+
     def reset_combination(self):
         self.argsets = {}
-    
+
     def create_combined_workspace(self, infiles:Optional[Dict[str, str]]=None,
                                   outfile:Optional[str]=None,
                                   save_rename_ws:bool=False,

@@ -12,9 +12,9 @@ from .config_templates import AnalysisConfig
 class AnalysisBase(ConfigurableObject):
 
     PATH_MANAGER_CLS = AnalysisPathManager
-    
+
     config : ConfigUnit(AnalysisConfig)
-    
+
     @property
     def names(self) -> Dict[str, str]:
         try:
@@ -22,7 +22,7 @@ class AnalysisBase(ConfigurableObject):
         except Exception:
             names = {}
         return names
-    
+
     def __init__(self, analysis_config:Optional[Union[Dict, str]]=None,
                  plot_config:Optional[Union[Dict, str]]=None,
                  ntuple_dir:Optional[str]=None,
@@ -30,20 +30,20 @@ class AnalysisBase(ConfigurableObject):
                  outdir:Optional[str]=None,
                  path_manager:Optional[AnalysisPathManager]=None,
                  verbosity:Optional[Union[int, str]]="INFO"):
-        
+
         super().__init__(verbosity=verbosity)
-        
+
         if path_manager is None:
             self.path_manager = self.PATH_MANAGER_CLS()
         else:
             self.path_manager = path_manager
-        
+
         self.load_analysis_config(analysis_config)
         self.load_plot_config(plot_config)
-            
+
         # setup file paths used in the analysis pipeline
         self.update_paths(ntuple_dir=ntuple_dir, array_dir=array_dir, outdir=outdir)
-                                        
+
     def update_paths(self, outdir:Optional[str]=None,
                      ntuple_dir:Optional[str]=None,
                      array_dir:Optional[str]=None) -> None:
@@ -54,13 +54,13 @@ class AnalysisBase(ConfigurableObject):
                 self.config["paths"][config_key] = path
             path = self.config["paths"][config_key]
             self.path_manager.set_directory(dirname, path, absolute=True)
-    
+
     def set_study_name(self, study_name:str) -> None:
         self.path_manager.set_study_name(study_name)
-        
+
     def get_study_name(self) -> str:
         return self.path_manager.study_name
-        
+
     def load_analysis_config(self, config_source:Optional[Union[Dict, str]]=None) -> None:
         if isinstance(config_source, str):
             if not os.path.exists(config_source):
@@ -84,7 +84,7 @@ class AnalysisBase(ConfigurableObject):
         try:
             self.extra_samples = list(self.config['samples']['extra'])
         except Exception:
-            self.extra_samples = []            
+            self.extra_samples = []
         try:
             self.all_variables = list(self.config['variables']['all'])
         except Exception:
@@ -93,7 +93,7 @@ class AnalysisBase(ConfigurableObject):
             self.treename = self.config['names']['tree_name']
         except Exception:
             self.treename = None
-        
+
     def load_plot_config(self, config_source:Optional[Union[Dict, str]]=None) -> None:
         if isinstance(config_source, str):
             if not os.path.exists(config_source):
@@ -110,14 +110,14 @@ class AnalysisBase(ConfigurableObject):
         elif isinstance(config_source, dict):
             self.plot_config = copy.deepcopy(config_source)
         else:
-            raise RuntimeError("Invalid plot config format")  
-        
+            raise RuntimeError("Invalid plot config format")
+
     def resolve_channels(self, channels:List[str]) -> List[str]:
         for channel in channels:
             if channel not in self.all_channels:
                 raise ValueError(f"Unknown channel: {channel}")
         return channels
-    
+
     def resolve_samples(self, samples:Optional[List[str]]=None) -> List[str]:
         if samples is None:
             return self.all_samples
@@ -145,7 +145,7 @@ class AnalysisBase(ConfigurableObject):
                 raise RuntimeError(f'Unknown variable "{variable_key}"')
         resolved_variables = remove_duplicates(resolved_variables)
         return resolved_variables
-    
+
     def resolve_class_labels(self, class_labels:Dict[Any, str]) -> Dict[str, Any]:
         resolved_class_labels = {}
         for label, samples in class_labels.items():
@@ -156,18 +156,18 @@ class AnalysisBase(ConfigurableObject):
                 else:
                     raise RuntimeError(f'Multiple class labels found for the sample "{sample}"')
         return resolved_class_labels
-    
+
     def get_analysis_data_format(self) -> str:
         return self.config["data_storage"]["analysis_data_arrays"]["storage_format"]
-    
+
     def get_event_index_variable(self):
         if "event_number" not in self.names:
             raise RuntimeError('No event index variable defined.')
         return self.names["event_number"]
-    
+
     def get_blind_sample_name(self, sample:str):
         return f"{sample}_blind" if self.is_data_sample(sample) else sample
-    
+
     def is_data_sample(self, sample:str):
         """Check whether a given sample is the observed data. Analysis specific, should be overridden.
         """

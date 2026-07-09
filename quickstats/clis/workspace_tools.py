@@ -4,7 +4,7 @@ from .core import DelimitedStr, cli
 
 __all__ = ['inspect_ws', 'compare_ws', 'build_xml_ws', 'modify_ws', 'combine_ws', 'decompose_ws']
 
-kItemChoices = ['workspace', 'dataset', 'snapshot', 'category', 'poi', 
+kItemChoices = ['workspace', 'dataset', 'snapshot', 'category', 'poi',
                 'detailed_nuisance_parameter', 'nuisance_parameter',
                 'global_observable', 'auxiliary']
 kDefaultItems = ",".join(['workspace', 'dataset', 'snapshot', 'category',
@@ -18,7 +18,7 @@ kDefaultItems = ",".join(['workspace', 'dataset', 'snapshot', 'category',
 @click.option('-o', '--output_file', default=None, help='Export output to a text file. If None, no output is saved.')
 @click.option('--items', cls=DelimitedStr, type=click.Choice(kItemChoices), show_default=True,
               default=kDefaultItems, help='Items to include in the summary (separated by commas).')
-@click.option('--include', 'include_patterns', default=None, 
+@click.option('--include', 'include_patterns', default=None,
               help='Match variable names with given patterns (separated by commas).')
 @click.option('--exclude', 'exclude_patterns', default=None,
               help='Exclude variable names with given patterns (separated by commas).')
@@ -41,13 +41,13 @@ def inspect_ws(input_file, ws_name=None, data_name=None, mc_name=None, output_fi
                         include_patterns=include_patterns, exclude_patterns=exclude_patterns)
 
 @cli.command(name='build_xml_ws')
-@click.option('-i', '--filename', 'source', required=True, 
+@click.option('-i', '--filename', 'source', required=True,
               help='Input xml file.')
 @click.option('-o', '--saveas', 'saveas', default=None, help='Name of the output root file (version 3 only, overrides xml definition).')
-@click.option('--data_storage_type', default="vector", show_default=True, 
+@click.option('--data_storage_type', default="vector", show_default=True,
               type=click.Choice(['vector', 'tree', 'composite']),
               help='Set RooAbsData StorageType. Available choices: "vector", "tree", "composite".')
-@click.option('-d', '--basedir', default=None, 
+@click.option('-d', '--basedir', default=None,
               help='Base directory to which files in the xmls are referenced. '
                    'By default, the directory of the input xml file is used.')
 @click.option('-t', '--minimizer_type', default="Minuit2", show_default=True,
@@ -96,7 +96,7 @@ def build_xml_ws(**kwargs):
     """
     version = kwargs.pop("version")
     saveas = kwargs.pop("saveas")
-    
+
     source = kwargs.pop("source")
     use_binned = kwargs.pop("use_binned")
     data_storage_type = kwargs.pop("data_storage_type")
@@ -119,7 +119,7 @@ def build_xml_ws(**kwargs):
         builder.config.use_piecewise_interp = use_piecewise_interp
 
         builder.build(saveas=saveas)
-        
+
     else:
         _kwargs = {
             "source": source,
@@ -131,21 +131,21 @@ def build_xml_ws(**kwargs):
             "use_piecewise_interp": use_piecewise_interp,
             "minimizer_config": minimizer_config
         }
-        
+
         if version == 1:
             from quickstats.components.workspaces import XMLWSBuilderV1 as XMLWSBuilder
-        else:        
+        else:
             from quickstats.components.workspaces import XMLWSBuilder
-            
+
         builder = XMLWSBuilder(**_kwargs)
         builder.generate_workspace()
-    
+
 @cli.command(name='modify_ws')
-@click.option('-i', '--filename', 'source', required=True, 
+@click.option('-i', '--filename', 'source', required=True,
               help='Input xml/json file.')
-@click.option('--input_workspace', 
+@click.option('--input_workspace',
               help='Override input workspace path from the xml/json file.')
-@click.option('--output_workspace', 
+@click.option('--output_workspace',
               help='Override output workspace path from the xml/json file.')
 @click.option('--import-class-code/--no-import-class-code', 'import_class_code',
               default=True, show_default=True,
@@ -207,7 +207,7 @@ def modify_ws(**kwargs):
                                        import_class_code=import_class_code,
                                        float_all_nuis=float_all_nuis,
                                        remove_fixed_nuis=remove_fixed_nuis)
-    
+
 kItemChoices = ['workspace', 'dataset', 'category', 'snapshot', 'pdf',
                 'function', 'poi', 'nuisance_parameter', 'global_observable',
                 'constrained_nuisance_parameter', 'unconstrained_nuisance_parameter',
@@ -220,9 +220,9 @@ kDefaultVisibility = ",".join(["workspace=0b11001", "category=0b10011", "snapsho
                                "nuisance_parameter=0b01011", "global_observable=0b01011", "auxiliary=0b01011"])
 
 @cli.command(name='compare_ws')
-@click.option('-l', '--left', required=True, 
+@click.option('-l', '--left', required=True,
               help='Path to the input workspace file (left of comparison).')
-@click.option('-r', '--right', required=True, 
+@click.option('-r', '--right', required=True,
               help='Path to the input workspace file (right of comparison).')
 @click.option('--items', cls=DelimitedStr, type=click.Choice(kItemChoices),
               default=kDefaultItems, show_default=True,
@@ -268,14 +268,14 @@ def compare_ws(**kwargs):
         comparer.save_json(save_json_data)
     if save_excel_data is not None:
         comparer.save_excel(save_excel_data)
-        
-        
+
+
 @cli.command(name='combine_ws')
-@click.option('-i', '--filename', 'source', required=True, 
+@click.option('-i', '--filename', 'source', required=True,
               help='Input xml file.')
-@click.option('--input_workspace', 
+@click.option('--input_workspace',
               help='Override input workspace paths from the xml file. Format: <channel>=<path>,...')
-@click.option('--output_workspace', 
+@click.option('--output_workspace',
               help='Override output workspace path from the xml file.')
 @click.option('--save_rename_ws/--skip_rename_ws', default=False, show_default=True,
               help='Save a temporary workspace after the rename step.')
@@ -349,12 +349,12 @@ def combine_ws(**kwargs):
                                        save_combine_ws=save_combine_ws,
                                        save_final_ws=True,
                                        import_class_code=import_class_code)
-    
-    
+
+
 @cli.command(name='decompose_ws')
-@click.option('-i', '--infile', required=True, 
+@click.option('-i', '--infile', required=True,
               help='Path to the input workspace file.')
-@click.option('-o', '--outfile', required=True, 
+@click.option('-o', '--outfile', required=True,
               help='Path to the output workspace file.')
 @click.option('--import-class-code/--no-import-class-code', 'import_class_code',
               default=True, show_default=True,

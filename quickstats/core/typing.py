@@ -55,10 +55,10 @@ ArrayType = Union[np.ndarray, List[float], Tuple[float, ...]]
 @final
 class NOTSETTYPE:
     """A type used as a sentinel for unspecified values."""
-    
+
     def __copy__(self):
         return self
-        
+
     def __deepcopy__(self, memo: Any):
         return self
 
@@ -203,7 +203,7 @@ class GenericProtocolMixin:
         """Makes the class generic, returning an object that `get_origin` and `get_args` understand."""
         args = (item,) if not isinstance(item, tuple) else item
         return _GenericProtocol(cls, args)
-        
+
 class ArrayLikeMeta(type):
     """Metaclass for the ArrayLike protocol to enable runtime isinstance()."""
     def __instancecheck__(cls, obj: Any) -> bool:
@@ -272,7 +272,7 @@ class LazyTypeMeta(type):
         if fqn not in cls._resolved_cache:
             resolved_type = resolve_fully_qualified_name(fqn)
             cls._resolved_cache[fqn] = resolved_type
-        
+
         resolved_type = cls._resolved_cache[fqn]
         return isinstance(instance, resolved_type)
 
@@ -292,5 +292,5 @@ class LazyType:
             (),
             {"_fully_qualified_name": fqn}
         )
-        
+
 ArrayContainer = Union[Tuple[ArrayLike, ...], List[ArrayLike], np.ndarray]

@@ -38,7 +38,7 @@ class LazyArtist:
         if self.label:
             styles.setdefault('label', self.label)
         return styles
-        
+
     def draw(
         self,
         ax,
@@ -61,7 +61,7 @@ class SingleArtist(LazyArtist):
 
 @enhanced_dataclass(kw_only=True)
 class MixedArtist(LazyArtist):
-    
+
     styles_map: Optional[StylesMapType] = None
 
     def resolve_styles(
@@ -76,7 +76,7 @@ class MixedArtist(LazyArtist):
 @enhanced_dataclass(kw_only=True)
 class Point(SingleArtist):
     """Data structure for plot points."""
-    
+
     x: float
     y: float
 
@@ -98,7 +98,7 @@ class Point(SingleArtist):
 
 @enhanced_dataclass(kw_only=True)
 class VLine(SingleArtist):
-    
+
     x: float
     ymin: float
     ymax: float
@@ -119,7 +119,7 @@ class VLine(SingleArtist):
 
 @enhanced_dataclass(kw_only=True)
 class HLine(SingleArtist):
-    
+
     y: float
     xmin: float
     xmax: float
@@ -140,7 +140,7 @@ class HLine(SingleArtist):
 
 @enhanced_dataclass(kw_only=True)
 class FillBetween(SingleArtist):
-    
+
     x: ArrayLike
     y1: ArrayLike
     y2: ArrayLike
@@ -161,7 +161,7 @@ class FillBetween(SingleArtist):
 
 @enhanced_dataclass(kw_only=True)
 class Ellipse(SingleArtist):
-    
+
     xy: Tuple[float, float]
     width: float
     height: float
@@ -204,7 +204,7 @@ class ErrorBand(MixedArtist):
             self.y,
             **plot_styles
         )[0]
-        
+
         if (self.yerrlo is None) and (self.yerrhi is None):
             return handle_plot
         xerr = self.xerr or self.x
@@ -220,7 +220,7 @@ class ErrorBand(MixedArtist):
 @enhanced_dataclass(kw_only=True)
 class Annotation(SingleArtist):
     """Data structure for creating annotations."""
-    
+
     text: str
     xy: Tuple[float, float]
 
@@ -241,7 +241,7 @@ class Annotation(SingleArtist):
 @enhanced_dataclass(kw_only=True)
 class Text(SingleArtist):
     """Data structure for creating texts."""
-    
+
     text: str
     x: float
     y: float

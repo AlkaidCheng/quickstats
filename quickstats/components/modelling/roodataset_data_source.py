@@ -32,7 +32,7 @@ class RooDataSetDataSource(DataSource):
     def set_data(self, dataset: "ROOT.RooDataSet") -> None:
         ROOT = cached_import("ROOT")
         if not isinstance(dataset, ROOT.RooDataSet):
-            raise TypeError(f'`dataset` must be an instance of ROOT.RooDataSet')
+            raise TypeError('`dataset` must be an instance of ROOT.RooDataSet')
         if dataset.numEntries() == 0:
             raise RuntimeError(f'Dataset "{dataset.GetName()}" is empty')
         observables = dataset.get()

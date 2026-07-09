@@ -95,3 +95,53 @@ quickstats = [
 [tool.setuptools_scm]
 version_file = "quickstats/_version.py"
 fallback_version = "0.0.0"
+
+# Lint-only ruff (no formatter adoption, no repo-wide reformatting sweep over the
+# existing code). The selected rule set mirrors the colstore project; the existing
+# violation backlog is staged in `ignore` and switched on one entry at a time by
+# follow-up cleanup MRs as it is fixed. What is enforced now is the clean remainder:
+# syntax errors, pyflakes, and the pycodestyle whitespace/statement rules that the
+# code already passes. `line-length` is set here so it governs E501 and `ruff format`
+# once the long-line backlog is cleared.
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = ["notebooks", "tutorials"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = [
+    # --- Permanent -----------------------------------------------------------
+    # quickstats uses `from x import *` pervasively; these rules are star-import
+    # artifacts (unresolved names / redefinitions), not real defects, and can't
+    # be cleared without a broad refactor of the import surface.
+    "F403",  # undefined-local-with-import-star
+    "F405",  # may be undefined, or defined from star imports
+    "F821",  # undefined-name (false positives from star imports)
+
+    # --- Staged: each entry is enabled by a follow-up cleanup MR once its -----
+    # --- violations are fixed. Trailing numbers are the current backlog. ------
+    # Line length (the 100-char limit). E501 has no autofix; long lines are
+    # wrapped (or `ruff format` is adopted) before this is switched on.
+    "E501",  # 1524  line-too-long
+    # Other pycodestyle-error rules with a backlog (the clean E rules enforce now).
+    "E101",  #    2  mixed-spaces-and-tabs
+    "E402",  #   58  module-import-not-at-top-of-file
+    "E701",  #    2  multiple-statements-on-one-line-colon
+    "E702",  #    6  multiple-statements-on-one-line-semicolon
+    "E712",  #    2  true-false-comparison
+    "E721",  #    1  type-comparison
+    "E722",  #    7  bare-except
+    "E731",  #    8  lambda-assignment
+    # pyflakes cleanup families.
+    "F401",  #  727  unused-import
+    "F841",  #   85  unused-variable
+    "F811",  #    9  redefined-while-unused
+    # Whole categories, one follow-up MR each.
+    "W",     # 5896  pycodestyle whitespace (trailing ws / tabs / final newline / escapes)
+    "I",     #  341  unsorted-imports
+    "UP",    # 5984  pyupgrade (PEP 604/585 annotations, f-strings, ...)
+    "B",     #  173  flake8-bugbear
+    "SIM",   #  196  flake8-simplify
+    "RUF",   #  362  ruff-specific
+]

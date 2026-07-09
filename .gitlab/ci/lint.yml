@@ -1,0 +1,15 @@
+# Lint stage: ruff on a slim Python image (no ROOT / dependency stack needed),
+# independent of the fit-regression jobs so it reports in seconds. Blocking --
+# `ruff check .` is clean at merge; a new violation fails the pipeline.
+ruff:
+  extends: .skip_on_tags
+  stage: lint
+  image: python:3.12-slim
+  # Start at pipeline creation instead of waiting for the image build.
+  needs: []
+  # Override the global (conda-activation) before_script; this runs on a stock
+  # Python image. Pin ruff so CI and local runs agree.
+  before_script:
+    - pip install ruff==0.15.17
+  script:
+    - ruff check .

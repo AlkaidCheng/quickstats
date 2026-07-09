@@ -816,7 +816,7 @@ class XMLWSModifier(XMLWSBase):
                 else:
                     self.stdout.warning(f"The nuisace parameter {nuis_name} is initialized as a constant.")
                     if remove_fixed_nuis:
-                        self.stdout.warning(f"It will be removed from the new ModelConfig.")
+                        self.stdout.warning("It will be removed from the new ModelConfig.")
                         continue
                     else:
                         self.stdout.warning("Careful!")

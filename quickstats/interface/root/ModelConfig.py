@@ -68,7 +68,7 @@ class ModelConfig(AbstractObject):
         pass_check &= check_objects(pdf, ObjectType.PDF)
         # skip subsequent checks if pdf does not exist
         if not pdf:
-            self.stdout.error(f'PDF not defined in model config.')
+            self.stdout.error('PDF not defined in model config.')
             return False
         # check observables
         pass_check &= check_objects(mc.GetObservables(), ObjectType.OBS)

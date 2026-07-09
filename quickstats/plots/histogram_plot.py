@@ -248,7 +248,7 @@ class HistogramPlot(MultiDataPlot):
         reference_hist = self.histograms[reference]
         target_hist = self.histograms[target]
         if target_hist.binning != reference_hist.binning:
-            raise ValueError(f'Reference and target histograms have different binnings')
+            raise ValueError('Reference and target histograms have different binnings')
         return target_hist.compare(reference_hist, mode=mode)
 
     def resolve_plot_options(
@@ -341,11 +341,11 @@ class HistogramPlot(MultiDataPlot):
         inherit_color = self.config['inherit_color']
         for component in components:
             if 'target' not in component:
-                raise ValueError(f'Missing specification of "target" in comparison component')
+                raise ValueError('Missing specification of "target" in comparison component')
             if 'reference' not in component:
-                raise ValueError(f'Missing specification of "reference" in comparison component')
+                raise ValueError('Missing specification of "reference" in comparison component')
             if component['target'] == component['reference']:
-                raise ValueError(f'"target" can not be same as "reference" in comparison component')
+                raise ValueError('"target" can not be same as "reference" in comparison component')
             component.setdefault('mode', comparison_mode)
             component.setdefault('plot_format', plot_format)
             component.setdefault('error_format', error_format)

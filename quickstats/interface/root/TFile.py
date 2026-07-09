@@ -268,7 +268,7 @@ class TFile(TObject):
         cached_files = [filename for filename in filenames if not is_remote_path(filename)]
         files_to_fetch = [filename for filename in filenames if is_remote_path(filename)]
         if cached_files:
-            self.stdout.info(f'Cached remote file(s):\n' + '\n'.join(cached_files))
+            self.stdout.info('Cached remote file(s):\n' + '\n'.join(cached_files))
         src, dst = [], []
         for file in files_to_fetch:
             src.append(file)

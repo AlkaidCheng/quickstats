@@ -730,7 +730,7 @@ class RealVariableSet(ArgumentSet):
                     f"Received: {data} with size {len(data)}."
                 )
             return RealVariable(name, data[0], range=(data[1], data[2]))
-        raise TypeError(f'Invalid `data` format for a RealVariable')
+        raise TypeError('Invalid `data` format for a RealVariable')
 
     @property
     def errors(self) -> Dict[str, Optional[Tuple[float, float]]]:

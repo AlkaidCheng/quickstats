@@ -90,7 +90,8 @@ def split_str(s: str, sep: str = None, maxsplit: int = -1, strip: bool = True, r
     if remove_empty:
         items = [item for item in items if item]
     if cast is None:
-        cast = lambda x: x
+        def cast(x):
+            return x
     items = [cast(item) if item else empty_value for item in items]
 
     return items

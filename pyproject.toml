@@ -124,11 +124,6 @@ ignore = [
     # Line length (the 100-char limit). E501 has no autofix; long lines are
     # wrapped (or `ruff format` is adopted) before this is switched on.
     "E501",  # 1524  line-too-long
-    # lambda-assignment: deferred to a follow-up MR (lambda -> def conversions).
-    # The other pycodestyle-error codes are fixed and enforced now; E402 in the
-    # package __init__ files (version-guard-before-import) is scoped in
-    # per-file-ignores below rather than globally ignored.
-    "E731",  #    8  lambda-assignment
     # pyflakes cleanup families.
     "F401",  #  727  unused-import
     "F841",  #   85  unused-variable

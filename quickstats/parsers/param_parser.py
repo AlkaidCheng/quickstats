@@ -139,7 +139,9 @@ class ParamParser:
     def sort_param_points(param_points:List, attributes:Optional[List]=None):
         if attributes is None:
             attributes = list(param_points[0]['parameters'])
-        key = lambda d: tuple(d['parameters'][attrib] for attrib in attributes)
+
+        def key(d):
+            return tuple(d['parameters'][attrib] for attrib in attributes)
         return sorted(param_points, key=key)
 
     @semistaticmethod

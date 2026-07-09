@@ -530,18 +530,6 @@ def enhanced_dataclass(
                     data[name] = _dump_value(value)
             return data
 
-        def dump(self) -> dict[str, Any]:
-            """Dumps the dataclass instance to a dictionary using custom encoders."""
-            data = {}
-            encoders = self.__class__._FIELD_ENCODERS_CACHE
-            for name in self.__class__._FIELD_NAMES_CACHE:
-                value = getattr(self, name)
-                if name in encoders:
-                    data[name] = encoders[name](value)
-                else:
-                    data[name] = _dump_value(value)
-            return data
-
         def copy_instance(self, deep: bool = True) -> Any:
             """
             Creates a copy of the dataclass instance.

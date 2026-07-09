@@ -2212,14 +2212,14 @@ class Histogram1D(ROOTObjectMixin):
         if method == Chi2Method.AUTO:
             method = Chi2Method.NEYMAN if is_weighted_data else Chi2Method.BAKERCOUSINS
 
-        v_arr: Optional[np.ndarray] = None
+        v: Optional[np.ndarray] = None
         if method == Chi2Method.NEYMAN and is_weighted_data:
             errlo = data.bin_errlo
-            v = errlo ** 2
+            v = errlo[active] ** 2
 
         return _compute_chi2(
             y_arr, f_arr,
-            v=v_arr,
+            v=v,
             method=method,
             variance_type=variance_type,
         )

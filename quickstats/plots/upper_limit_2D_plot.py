@@ -40,19 +40,12 @@ class UpperLimit2DPlot(AbstractPlot):
         'observed': 'r'
     }
 
-    LABELS = {
+    LABEL_MAP = {
         '2sigma': r'Expected limit $\pm 2\sigma$',
         '1sigma': r'Expected limit $\pm 1\sigma$',
         'expected': 'Expected limit (95% CL)',
         'observed': 'Observed limit (95% CL)',
         'theory'  : 'Theory prediction'
-    }
-
-    LABELS_EXTRA = {
-        '2sigma': r'Expected limit $\pm 2\sigma$',
-        '1sigma': r'Expected limit $\pm 1\sigma$',
-        'expected': 'Expected limit (95% CL)',
-        'observed': 'Observed limit (95% CL)'
     }
 
     CONFIG = {
@@ -110,11 +103,43 @@ class UpperLimit2DPlot(AbstractPlot):
                  additional_data:Optional[list[dict]]=None,
                  theory_func:Callable=None,
                  color_map:Optional[dict]=None,
-                 labels:Optional[dict]=None,
+                 label_map:Optional[dict[str, str]]=None,
                  config:Optional[dict]=None,
                  styles:Optional[Union[dict, str]]=None,
                  analysis_label_options:Optional[Union[dict, str]]='default'):
+        """
+        Parameters
+        ----------
+        data : pandas.DataFrame
+            Upper limit data indexed by the scan parameter, with the expected
+            limit in column '0', the sigma bands in columns '-2', '-1', '1',
+            '2', and the observed limit in column 'obs'.
+        additional_data : list of dict, optional
+            Additional limit datasets overlaid on the same axis; each entry
+            holds the keyword arguments of :meth:`add_data`.
+        theory_func : callable, optional
+            Theory prediction as a function of the scan parameter, used for
+            the theory curve and for scaling limits to the prediction.
+        color_map : dict, optional
+            Overrides for the standard colors, keyed by '2sigma', '1sigma',
+            'expected' and 'observed'.
+        label_map : dict, optional
+            Overrides for the standard legend labels. The standard keys are
+            '2sigma', '1sigma', 'expected', 'observed' and 'theory'. Labels
+            of an additional dataset are remapped with keys scoped to the
+            dataset's legend domain, ``'extra_data_<N>.<key>'``, where N is
+            the 1-based position of the dataset — e.g.
+            ``{'extra_data_1.expected': 'Run 2 expected'}``. A key without a
+            domain-scoped entry falls back to the standard label.
+        config : dict, optional
+            Plot configuration overrides. See :attr:`UpperLimit2DPlot.CONFIG`.
+        styles : dict or str, optional
+            Global styles for plot elements.
+        analysis_label_options : dict or str, optional
+            Options for analysis-label rendering.
+        """
         super().__init__(color_map=color_map,
+                         label_map=label_map,
                          config=config,
                          styles=styles,
                          analysis_label_options=analysis_label_options)
@@ -125,7 +150,7 @@ class UpperLimit2DPlot(AbstractPlot):
             for _data in additional_data:
                 self.add_data(**_data)
 
-        self.labels = combine_dict(self.LABELS, labels)
+        self.color_pallete = combine_dict(self.COLOR_PALLETE, color_map)
 
         self.set_theory_function(theory_func)
 
@@ -222,7 +247,6 @@ class UpperLimit2DPlot(AbstractPlot):
                          draw_expected:bool=True,
                          draw_observed:bool=True,
                          color_pallete:Optional[dict]=None,
-                         labels:Optional[dict]=None,
                          sigma_band_hatch:Optional[str]=None,
                          alpha:Optional[float]=None,
                          draw_errorband:bool=True,
@@ -235,9 +259,6 @@ class UpperLimit2DPlot(AbstractPlot):
 
         if color_pallete is None:
             color_pallete = self.color_pallete
-
-        if labels is None:
-            labels = self.labels
 
         if column is None:
             x = data.index.astype(float).values
@@ -262,12 +283,12 @@ class UpperLimit2DPlot(AbstractPlot):
             y_p2sigma = data['2'].values  * scale_factor
             handle_2sigma = ax.fill_between(x, y_n2sigma, y_p2sigma,
                                             facecolor=color_pallete['2sigma'],
-                                            label=labels['2sigma'],
+                                            label=self.get_target_label('2sigma', domain),
                                             hatch=sigma_band_hatch,
                                             **errorband_styles)
             handle_1sigma = ax.fill_between(x, y_n1sigma, y_p1sigma,
                                             facecolor=color_pallete['1sigma'],
-                                            label=labels['1sigma'],
+                                            label=self.get_target_label('1sigma', domain),
                                             hatch=sigma_band_hatch,
                                             **errorband_styles)
             handles_map['1sigma'] = handle_1sigma
@@ -285,14 +306,14 @@ class UpperLimit2DPlot(AbstractPlot):
         if draw_observed:
             y_obs = data['obs'].values * scale_factor
             handle_observed = draw_fn(x, y_obs, color=color_pallete['observed'],
-                                      label=labels['observed'],
+                                      label=self.get_target_label('observed', domain),
                                       **config["observed_plot_styles"])
             handles_map['observed'] = handle_observed[0]
 
         if draw_expected:
             y_exp = data['0'].values  * scale_factor
             handle_expected = draw_fn(x, y_exp, color=color_pallete['expected'],
-                                      label=labels['expected'],
+                                      label=self.get_target_label('expected', domain),
                                       **config["expected_plot_styles"])
             handles_map['expected'] = handle_expected[0]
 
@@ -303,10 +324,33 @@ class UpperLimit2DPlot(AbstractPlot):
                  draw_observed:bool=False,
                  draw_errorband:bool=False,
                  config:Optional[dict]=None):
+        """
+        Add an additional limit dataset to overlay on the same axis.
+
+        Parameters
+        ----------
+        data : pandas.DataFrame
+            Limit data in the same format as the primary data.
+        color_pallete : dict, optional
+            Color overrides for this dataset, keyed by '2sigma', '1sigma',
+            'expected' and 'observed'.
+        labels : dict, optional
+            Legend-label overrides for this dataset, keyed by the standard
+            label keys. They are stored in the label map under the dataset's
+            legend domain (``'extra_data_<N>.<key>'``); keys not overridden
+            fall back to the standard labels.
+        draw_expected, draw_observed, draw_errorband : bool, optional
+            Which components of this dataset to draw.
+        config : dict, optional
+            Plot configuration overrides for this dataset.
+        """
+        domain = f'extra_data_{len(self.additional_data) + 1}'
+        if labels is not None:
+            for key, label in labels.items():
+                self.label_map[self.label_map.format(domain, key)] = label
         config = {
             "data": self._process_data(data),
             "color_pallete": combine_dict(self.COLOR_PALLETE_EXTRA, color_pallete),
-            "labels": combine_dict(self.LABELS_EXTRA, labels),
             "draw_observed": draw_observed,
             "draw_expected": draw_expected,
             "draw_errorband": draw_errorband,
@@ -395,7 +439,6 @@ class UpperLimit2DPlot(AbstractPlot):
                                       draw_expected=config["draw_expected"],
                                       draw_observed=config["draw_observed"],
                                       color_pallete=config["color_pallete"],
-                                      labels=config["labels"],
                                       sigma_band_hatch=sigma_band_hatch,
                                       alpha=alpha,
                                       draw_errorband=config["draw_errorband"],
@@ -417,7 +460,6 @@ class UpperLimit2DPlot(AbstractPlot):
                               draw_expected=draw_expected,
                               draw_observed=draw_observed,
                               color_pallete=self.color_pallete,
-                              labels=self.labels,
                               sigma_band_hatch=sigma_band_hatch,
                               alpha=alpha,
                               draw_errorband=draw_errorband)
@@ -428,7 +470,7 @@ class UpperLimit2DPlot(AbstractPlot):
             theo_x = np.linspace(xmin, xmax, self.config['theory_granularity'] + 1)
             theo_x, theo_y, theo_yerrlo, theo_yerrhi = self.get_theory_prediction(theo_x)
             self.add_curve(theo_x, theo_y, theo_yerrlo, theo_yerrhi,
-                           label=self.labels['theory'])
+                           label=self.label_map.get('theory'))
 
         if self.curve_data is not None:
             self.draw_curve(ax, self.curve_data)
@@ -443,7 +485,8 @@ class UpperLimit2DPlot(AbstractPlot):
         if xlim is not None:
             ax.set_xlim(*xlim)
 
-        legend_domains = self.get_legend_domains()
+        legend_domains = [None] + [f'extra_data_{idx + 1}'
+                                   for idx in range(len(self.additional_data))]
 
         # border for the legend
         border_leg = patches.Rectangle((0, 0), 1, 1, facecolor = 'none', edgecolor = 'black', linewidth = 1)

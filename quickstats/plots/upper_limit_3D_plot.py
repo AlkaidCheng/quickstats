@@ -35,14 +35,7 @@ class UpperLimit3DPlot(AbstractPlot):
         'observed': 'r'
     }
 
-    LABELS = {
-        '2sigma': r'Expected limit $\pm 2\sigma$',
-        '1sigma': r'Expected limit $\pm 1\sigma$',
-        'expected': 'Expected limit (95% CL)',
-        'observed': 'Observed limit (95% CL)'
-    }
-
-    LABELS_SEC = {
+    LABEL_MAP = {
         '2sigma': r'Expected limit $\pm 2\sigma$',
         '1sigma': r'Expected limit $\pm 1\sigma$',
         'expected': 'Expected limit (95% CL)',
@@ -73,13 +66,40 @@ class UpperLimit3DPlot(AbstractPlot):
                  num_grid_points=None,
                  color_pallete:Optional[dict]=None,
                  color_pallete_sec:Optional[dict]=None,
-                 labels:Optional[dict]=None,
-                 labels_sec:Optional[dict]=None,
+                 label_map:Optional[dict[str, str]]=None,
                  styles:Optional[Union[dict, str]]=None,
                  analysis_label_options:Optional[Union[dict, str]]='default',
                  config:Optional[dict]=None):
-        super().__init__(color_pallete=color_pallete,
-                         color_pallete_sec=color_pallete_sec,
+        """
+        Parameters
+        ----------
+        data : pandas.DataFrame
+            Upper limit data over a 2D parameter grid, with the expected
+            limit in column '0', the sigma bands in columns '-2', '-1', '1',
+            '2', and optionally the observed limit in column 'obs'.
+        data_sec : pandas.DataFrame, optional
+            A secondary limit dataset overlaid on the same axis. Its legend
+            domain is ``'extra_data_1'``.
+        num_grid_points : int, optional
+            Number of grid points per axis used for interpolation.
+        color_pallete, color_pallete_sec : dict, optional
+            Color overrides for the primary / secondary dataset, keyed by
+            '2sigma', '1sigma', 'expected', 'excluded' and 'observed'.
+        label_map : dict, optional
+            Overrides for the standard legend labels. The standard keys are
+            '2sigma', '1sigma', 'expected' and 'observed'. Labels of the
+            secondary dataset are remapped with keys scoped to its legend
+            domain, ``'extra_data_1.<key>'`` — e.g.
+            ``{'extra_data_1.expected': 'Run 2 expected'}``. A key without a
+            domain-scoped entry falls back to the standard label.
+        styles : dict or str, optional
+            Global styles for plot elements.
+        analysis_label_options : dict or str, optional
+            Options for analysis-label rendering.
+        config : dict, optional
+            Plot configuration overrides. See :attr:`UpperLimit3DPlot.CONFIG`.
+        """
+        super().__init__(label_map=label_map,
                          styles=styles,
                          analysis_label_options=analysis_label_options,
                          config=config)
@@ -87,8 +107,8 @@ class UpperLimit3DPlot(AbstractPlot):
         # secondary data
         self.data_sec = data_sec
 
-        self.labels = combine_dict(self.LABELS, labels)
-        self.labels_sec = combine_dict(self.LABELS_SEC, labels_sec)
+        self.color_pallete = combine_dict(self.COLOR_PALLETE, color_pallete)
+        self.color_pallete_sec = combine_dict(self.COLOR_PALLETE_SEC, color_pallete_sec)
 
         self.num_grid_points = num_grid_points
         self.highlight_data = None
@@ -137,7 +157,7 @@ class UpperLimit3DPlot(AbstractPlot):
         except Exception:
             return (np.concatenate([i.vertices for i in paths]),)
 
-    def plot_bands(self, ax, cp, labels, cp_obs=None, domain:Optional[str]=None):
+    def plot_bands(self, ax, cp, cp_obs=None, domain:Optional[str]=None):
         # loop over contour curves
         # assumption: 0,4 = 2sigma outer/inner boundaries; 1,3 = 1sigma outer/inner boundaries; 2 = expectation
         inner2 = self.return_points(cp.collections[0].get_paths())
@@ -151,13 +171,13 @@ class UpperLimit3DPlot(AbstractPlot):
         # fill color from outside to inside
         handle_2sigma = ax.fill(outer2[0][:,0], outer2[0][:,1],
                                 self.color_pallete['2sigma'],
-                                label=labels['2sigma'], zorder=1)
+                                label=self.get_target_label('2sigma', domain), zorder=1)
         handle_1sigma = ax.fill(outer1[0][:,0], outer1[0][:,1],
                                 self.color_pallete['1sigma'],
-                                label=labels['1sigma'], zorder=1)
+                                label=self.get_target_label('1sigma', domain), zorder=1)
         handle_expected = ax.plot(center[0][:,0], center[0][:,1],
                                   self.color_pallete['expected'], ls='--',
-                                  label=labels['expected'], zorder=2)
+                                  label=self.get_target_label('expected', domain), zorder=2)
         ax.fill(inner1[0][:,0], inner1[0][:,1], self.color_pallete['2sigma'], zorder=1)
         ax.fill(inner2[0][:,0], inner2[0][:,1], self.color_pallete['excluded'], zorder=1)
         if len(outer2) > 1:
@@ -168,7 +188,7 @@ class UpperLimit3DPlot(AbstractPlot):
         if cp_obs:
             handle_observed = ax.plot(observ[0][:,0], observ[0][:,1],
                                       self.color_pallete['observed'],
-                                      ls='-', label=labels['observed'], zorder=2)
+                                      ls='-', label=self.get_target_label('observed', domain), zorder=2)
 
         self.update_legend_handles({'2sigma': handle_2sigma[0],
                                     '1sigma': handle_1sigma[0],
@@ -180,7 +200,6 @@ class UpperLimit3DPlot(AbstractPlot):
     def draw_single_data(self, ax, df, x='klambda', y='k2v', scale_factor=None,
                          theory_grid=None,
                          color_pallete:Optional[dict]=None,
-                         labels:Optional[dict]=None,
                          draw_observed:bool=False,
                          observed_marker:Optional[str]='o',
                          alpha:float=1.,
@@ -190,8 +209,6 @@ class UpperLimit3DPlot(AbstractPlot):
         assert(not df.isnull().values.any()), 'input dataframe contains NAN'
         if color_pallete is None:
             color_pallete = self.color_pallete
-        if labels is None:
-            labels = self.labels
         if scale_factor is None:
             scale_factor = 1.0
 
@@ -240,7 +257,7 @@ class UpperLimit3DPlot(AbstractPlot):
             contour_obs = ax.contour(X_grid, Y_grid, Z_grid_obs, levels=[0], linewidths=2, alpha=0, zorder=0)
 
         # Plot 1 and 2 sigma bands
-        self.plot_bands(ax, contour_exp, labels,
+        self.plot_bands(ax, contour_exp,
                         cp_obs=contour_obs if draw_observed else None,
                         domain=domain)
 
@@ -256,7 +273,6 @@ class UpperLimit3DPlot(AbstractPlot):
                                   theory_grid=theory_grid,
                                   draw_observed=draw_observed,
                                   color_pallete=self.color_pallete_sec,
-                                  labels=self.labels_sec,
                                   observed_marker=observed_marker,
                                   domain='extra_data_1')
             alpha = self.config['primary_alpha']
@@ -267,7 +283,6 @@ class UpperLimit3DPlot(AbstractPlot):
                               theory_grid=theory_grid,
                               draw_observed=draw_observed,
                               color_pallete=self.color_pallete,
-                              labels=self.labels,
                               observed_marker=observed_marker,
                               alpha=alpha)
         if self.highlight_data is not None:
@@ -290,7 +305,7 @@ class UpperLimit3DPlot(AbstractPlot):
             ax.hlines(sm_values[1], xmin=0, xmax=1, zorder=2, transform=transform,
                       **sm_line_styles)
 
-        legend_domains = self.get_legend_domains()
+        legend_domains = [None] + (['extra_data_1'] if self.data_sec is not None else [])
 
         # border for the legend
         border_leg = patches.Rectangle((0, 0), 1, 1, facecolor = 'none', edgecolor = 'black', linewidth = 1)

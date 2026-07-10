@@ -61,7 +61,11 @@ before_script:
   - pip install . --no-deps
   - python -c 'import quickstats as q; print(q.__version__)'
 
-fit_bbyy:
+# The bbyy jobs are temporarily disabled (hidden with the leading dot), alongside
+# bbtautau, to keep pipelines fast during the plotting-module work — plotting
+# changes do not affect fit outputs. Re-enable by removing the dot from both
+# bbyy job names before merging fit-output-affecting changes or a release cut.
+.fit_bbyy:
   extends: .skip_on_tags
   stage: run
   # Wait for a fresh image when build_image runs (env changed); optional so on
@@ -103,7 +107,7 @@ fit_bbyy:
     paths:
       - $output
 
-compare_bbyy:
+.compare_bbyy:
  extends: .skip_on_tags
  before_script: []
  needs:

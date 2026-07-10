@@ -11,12 +11,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - This changelog, backfilled across the project's release history.
 - An `all` optional-dependency extra bundling the full feature stack (`pip install quickstats[all]`: scipy, sympy, numba, pydantic, awkward, uproot, h5py, scikit-learn, xgboost, shapely, alphashape, tinydb, servicex, colstore, ipython). (!368)
 - Lazy, reusable range views on `MultiRange`: `ranges()`, `intervals()`, and `astuples()` return `RangeView` objects — re-iterable, sized (`len()`), and integer/slice-indexable — replacing the removed `to_list()`. `NamedRanges` gains a name-preserving `items()` view yielding `(name, Range)` pairs, and `Range` gains `astuple()` returning the full `(min, max, lbound, rbound)` record. (!380)
+- `BumpHunt1DPlot` registers the comparison-panel bump-edge lines as the legend handle `comp_bump`, available to custom legend orders; the default legend is unchanged. (!403)
 
 ### Changed
 
 - Packaging migrated from `setup.py` to `pyproject.toml` (PEP 621) on the setuptools backend; the `quickstats` CLI now installs via a console entry point. (!358)
 - Version is now derived from git tags via setuptools_scm instead of a hand-maintained `quickstats/_version.py` (which is generated at build time). Installed distributions report the tag-derived version; an uninstalled source checkout reports `0.0.0+unknown`. (!363)
 - `NamedRanges` now iterates as bare `Range` objects, consistent with its `MultiRange` base (previously `(name, Range)` tuples); use `items()` for name-carrying iteration. `NamedRanges.to_dict()` no longer accepts an `orient` argument and always returns `{name: Range}`. (!380)
+- `PValueToys` computes its p-value and significance through the `quickstats.maths.statistics` helpers (`significance_to_pvalue` / `pvalue_to_significance`) instead of direct ROOT calls — numerically identical, and computed via scipy when it is available. (!403)
 
 ### Removed
 
@@ -49,6 +51,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Importing `quickstats.concurrent.runners` no longer raises `NameError`: the `run_task` signature annotated a task class that was never defined; the annotation is now a quoted forward reference. (!399)
 - The `freeze_var` context manager no longer raises `NameError` on exit (masking in-context exceptions and leaving variables frozen): the `finally` block restored the variable's constness from an undefined name instead of the saved one. (!400)
 - The test suite collects again: `tests/test_NamedTreeNode.py` imported a module that never existed (its 14 tests targeting an abandoned API draft are dropped; the 22 valid ones are kept against `quickstats.core.trees`), and `tests/test_abstract_plot.py` is updated to the current `AbstractPlot` API. `LegendEntry` and `PlottingError` are now importable from `quickstats.plots`. (!401)
+- `quickstats.analysis.systematics` imports again: `gaussian_shape_systematics` imported `get_sys_err_rel_effect_uncorr`, a helper that no longer exists in `statistics_jitted`, so importing the subpackage raised `ImportError`; the dead import and the unused assignment that consumed it are removed. (!403)
+- `ExtendedModel.get_category_pdf_distributions` no longer raises `NameError`: a guard left over from the `weight_scales` → `scale_factors` parameter rename read the removed name on every call, breaking the PDF-distribution plotting path; the dead stanza is removed. (!403)
 
 ## [0.8.5] — 2026-02-24
 

@@ -4,6 +4,7 @@ import math
 import numpy as np
 
 from quickstats.plots import AbstractPlot
+from quickstats.utils.common_utils import combine_dict
 
 class TestStatisticDistributionPlot(AbstractPlot):
 
@@ -32,11 +33,32 @@ class TestStatisticDistributionPlot(AbstractPlot):
                  sec_teststat_str:str=r"\~{q}_{\mu}",
                  annotate_str:str=r"toys",
                  sec_annotate_str:str=r"toys",
-                 color_pallete:Optional[dict]=None,
+                 color_map:Optional[dict]=None,
                  styles:Optional[Union[dict, str]]=None,
                  analysis_label_options:Optional[Union[dict, str]]='default'):
-        super().__init__(color_pallete=color_pallete, styles=styles,
+        """
+        Parameters
+        ----------
+        result : ROOT.RooStats.HypoTestResult
+            The hypothesis test result to plot.
+        sec_result : ROOT.RooStats.HypoTestResult, optional
+            A secondary hypothesis test result overlaid for comparison.
+        teststat_str, sec_teststat_str : str, optional
+            LaTeX strings for the primary / secondary test statistic.
+        annotate_str, sec_annotate_str : str, optional
+            Annotation strings for the primary / secondary result.
+        color_map : dict, optional
+            Overrides for the standard colors, keyed by 'null', 'alt',
+            'null_sec' and 'alt_sec'.
+        styles : dict or str, optional
+            Global styles for plot elements.
+        analysis_label_options : dict or str, optional
+            Options for analysis-label rendering.
+        """
+        super().__init__(color_map=color_map, styles=styles,
                          analysis_label_options=analysis_label_options)
+
+        self.color_pallete = combine_dict(self.COLOR_PALLETE, color_map)
 
         self.result = result
         from quickstats.utils.roostats_utils import get_hypotest_data

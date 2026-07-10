@@ -295,7 +295,9 @@ class RooAbsPdf(AbstractObject):
             bin_width = (bin_range.max - bin_range.min) / nbins
             bin_edges = [bin_range.min + i * bin_width for i in range(nbins + 1)]
 
-        n_events = pdf.expectedEvents(pdf_obs) or 1.0  # noqa: F841 — leftover of the weight_scale removal, pending fix
+        if scale_factor is None:
+            scale_factor = 1.0
+
         x = bin_edge_to_bin_center(bin_edges)
         y = RooAbsPdf.get_bin_values(
             pdf, target_obs, bin_edges,
@@ -303,9 +305,6 @@ class RooAbsPdf(AbstractObject):
             scale_factor=scale_factor,
             mode=mode
         )
-
-        if weight_scale is not None:
-            y *= weight_scale
 
         return {'x': x, 'y': y}
 

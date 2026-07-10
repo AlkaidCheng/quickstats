@@ -82,5 +82,6 @@ class BaseRunner(AbstractObject):
     def run_task(self, task: "BaseTask", /, task_input: Any,
                  task_config: dict) -> Any:
         with timer() as t:
-            results = self._concurrent_run(task, task_config)  # noqa: F841 — missing return, pending fix
+            results = self._concurrent_run(task, task_config)
         self.stdout.info(f'Task (TaskID = ) has finished. Time Taken = {t.interval:.3f}s')
+        return results

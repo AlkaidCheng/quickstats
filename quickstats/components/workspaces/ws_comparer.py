@@ -1127,7 +1127,8 @@ class WSComparer(AbstractObject):
             if data.df_merge is None:
                 data.process()
             # only save items that are requested
-            item = WSItem.parse(item_str)  # noqa: F841 — target_items filter never applied, pending fix
-            df = data.df_merge
-            df.to_excel(writer, sheet_name=item_str, index=False)
-        writer.save()
+            item = WSItem.parse(item_str)
+            if item in self.target_items:
+                df = data.df_merge
+                df.to_excel(writer, sheet_name=item_str, index=False)
+        writer.close()

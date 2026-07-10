@@ -5,13 +5,24 @@ from quickstats.interface.root import RooDataSet
 class TestRooDataSet(unittest.TestCase):
 
     def load_dummy_dataset(self):
-        pass
+        import ROOT
+        import numpy as np
+        rng = np.random.default_rng(1234)
+        observable = ROOT.RooRealVar('myy', 'myy', 125)
+        observable.setRange(105, 160)
+        observable.setBins(55)
+        weight = ROOT.RooRealVar('weight', 'weight', 1)
+        data = {
+            'myy': rng.uniform(105, 160, 500),
+            'weight': np.ones(500)
+        }
+        variables = ROOT.RooArgSet(observable, weight)
+        return RooDataSet.from_numpy(data, variables, weight_name='weight')
 
     def test_from_numpy(self):
         import ROOT
         import numpy as np
-        from quickstats.interface.root import RooDataSet
-        from quickstats.interface.root.roofit_extension import get_var_default_value
+        from quickstats.interface.root import RooDataSet, RooRealVar
         arrays = {
             'a': np.random.rand(300),
             'b': np.random.rand(300),
@@ -33,11 +44,12 @@ class TestRooDataSet(unittest.TestCase):
         var_c.setRange(0, 1.5)
         var_c.setBins(15)
         cat_data = arrays['cat']
-        arrays['a'][cat_data != 0] = get_var_default_value(var_a)
-        arrays['b'][cat_data != 1] = get_var_default_value(var_b)
-        arrays['c'][cat_data != 2] = get_var_default_value(var_c)
+        arrays['a'][cat_data != 0] = RooRealVar.get_default_value(var_a)
+        arrays['b'][cat_data != 1] = RooRealVar.get_default_value(var_b)
+        arrays['c'][cat_data != 2] = RooRealVar.get_default_value(var_c)
         variables = ROOT.RooArgSet(var_a, var_b, var_c, cat)
-        RooDataSet.from_numpy(arrays, variables, apply_ghost=True, blind_range=[0.2, 0.8])
+        RooDataSet.from_numpy(arrays, variables, apply_ghost=True,
+                              blind_condition=lambda x: (x > 0.2) & (x < 0.8))
 
     def test_counting_dataset(self):
         import ROOT
@@ -62,8 +74,10 @@ class TestRooDataSet(unittest.TestCase):
         RooDataSet.from_ntuples(filename, observable, observable_branchname='myy', blind_condition=lambda x : x > 120)
 
     def test_bin_dataset(self):
-        dataset = self.load_dummy_dataset()  # noqa: F841 — stub dataset never wired into the call below, pending fix
-        binned_dataset = RooDataSet.bin_dataset(model.data)  # noqa: F841 — references an undefined name, pending fix
+        dataset = self.load_dummy_dataset()
+        binned_dataset = RooDataSet.bin_dataset(dataset)
+        self.assertEqual(binned_dataset.numEntries(), 55)
+        self.assertAlmostEqual(binned_dataset.sumEntries(), dataset.sumEntries())
 
 if __name__ == '__main__':
     unittest.main()

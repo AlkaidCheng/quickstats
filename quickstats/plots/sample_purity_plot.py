@@ -34,6 +34,13 @@ class SamplePurityPlot(AbstractPlot):
         'barh':{
             'height': 0.8
         },
+        # in-bar percentage labels; deliberately not 'text', which the
+        # framework reserves for the analysis-label text options
+        'purity_text':{
+            'fontsize': 10,
+            'horizontalalignment': 'center',
+            'verticalalignment': 'center'
+        },
         'legend':{
             'ncol': 'auto',
             'bbox_to_anchor': (0, 1),
@@ -71,6 +78,7 @@ class SamplePurityPlot(AbstractPlot):
              figsize:Optional[Union[tuple, list, str]]='auto',
              height:Optional[float]=None, add_text:bool=True,
              precision:int=1, threshold:float=2):
+        self.reset_metadata()
         df = self.data
         sample_label_map = self.sample_label_map if self.sample_label_map is not None else {}
         category_label_map = self.category_label_map if self.category_label_map is not None else {}
@@ -86,7 +94,13 @@ class SamplePurityPlot(AbstractPlot):
         categories = [category_label_map.get(category, category) for category in categories]
         data = df.div(df.sum(axis=1), axis=0).mul(100, axis=0).to_numpy()
         data_cumsum = data.cumsum(axis=1)
-        colors = get_cmap_rgba(self.cmap, df.shape[1], resample=False)
+        # take the first colors of the palette (the historic behavior);
+        # resample only when the palette has fewer colors than categories
+        colors = get_cmap_rgba(self.cmap)
+        if len(colors) >= df.shape[1]:
+            colors = colors[:df.shape[1]]
+        else:
+            colors = get_cmap_rgba(self.cmap, df.shape[1])
         ax = self.draw_frame()
         if figsize is not None:
             if figsize == 'auto':
@@ -106,19 +120,24 @@ class SamplePurityPlot(AbstractPlot):
         height = barh_styles['height']
         padding = 1 - height
         ax.set_ylim(0 - height / 2 - padding, len(samples) - 1 + height / 2 + padding)
+        handle_map = {}
         for i, (colname, color) in enumerate(zip(categories, colors)):
             widths = data[:, i]
             starts = data_cumsum[:, i] - widths
-            ax.barh(samples, widths, left=starts, label=colname,
-                    color=color, **barh_styles)
+            handle = ax.barh(samples, widths, left=starts, label=colname,
+                             color=color, **barh_styles)
+            handle_map[colname] = handle
             xcenters = starts + widths / 2
             text_color = self.get_text_color(*color)
             if add_text:
+                text_styles = combine_dict(self.styles['purity_text'],
+                                           {'color': text_color})
                 for y, (x, c) in enumerate(zip(xcenters, widths)):
                     if c < threshold:
                         continue
-                    ax.text(x, y, to_string(c, precision), ha='center', va='center',
-                            color=text_color)
+                    ax.text(x, y, to_string(c, precision), **text_styles)
+        self.update_legend_handles(handle_map)
+
         if (('ncol' in self.styles['legend']) and
             (self.styles['legend']['ncol'] == 'auto')):
             legend_styles = {"ncol": len(categories)}

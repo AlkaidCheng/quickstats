@@ -158,10 +158,6 @@ class PdfDistributionPlot(AbstractPlot):
         else:
             if plot_type == "errorbar":
                 combined_options = combine_dict(plot_options, {"label": label})
-                if combined_options.get('markersize', None) is None:
-                    nbins = len(pdata['x'])
-                    combined_options['markersize'] = suggest_markersize(nbins)
-
                 if draw_blind:
                     x = pdata['x'][pdata['sideband']]
                     y = pdata['y'][pdata['sideband']]
@@ -189,7 +185,8 @@ class PdfDistributionPlot(AbstractPlot):
                 handle = self._draw_data(ax, x, y, xerr, yerr,
                                          plot_options=combined_options,
                                          error_format=error_format,
-                                         error_styles=error_styles)
+                                         error_styles=error_styles,
+                                         nbins=len(pdata['x']))
             elif plot_type == "hist":
                 x = pdata['x']
                 y = pdata['y']
@@ -226,8 +223,16 @@ class PdfDistributionPlot(AbstractPlot):
                    yerr:Optional[np.ndarray]=None,
                    plot_options:Optional[dict]=None,
                    error_format:Optional[Union[ErrorDisplayFormat, str]]="error_bar",
-                   error_styles:Optional[dict]=None):
+                   error_styles:Optional[dict]=None,
+                   nbins:Optional[int]=None):
         combined_options = combine_dict(self.styles['errorbar'], plot_options)
+        # resolve the markersize suggestion only after the styles merge so that
+        # a user-specified markersize (per-target options or styles['errorbar'])
+        # takes precedence over the suggestion
+        if combined_options.get('markersize', None) is None:
+            if nbins is None:
+                nbins = len(x)
+            combined_options['markersize'] = suggest_markersize(nbins)
         if error_format is None:
             combined_options['elinewidth'] = 0
             combined_options['capsize'] = 0
@@ -311,9 +316,6 @@ class PdfDistributionPlot(AbstractPlot):
                 pdata_comp['yerr'] = np.sqrt(yerr_ref**2 + yerr_tgt**2)
 
         combined_options = combine_dict(plot_options)
-        if combined_options.get('markersize', None) is None:
-            nbins = len(pdata_comp['x'])
-            combined_options['markersize'] = suggest_markersize(nbins)
 
         draw_blind = blind_range is not None
         if draw_blind:
@@ -328,7 +330,8 @@ class PdfDistributionPlot(AbstractPlot):
         handle = self._draw_data(ax, x, y, xerr, yerr,
                                  plot_options=combined_options,
                                  error_format=error_format,
-                                 error_styles=error_styles)
+                                 error_styles=error_styles,
+                                 nbins=len(pdata_comp['x']))
 
         ylim = list(ax.get_ylim())
         if ylim[0] > np.min(y):

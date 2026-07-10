@@ -223,6 +223,7 @@ class UpperLimit2DPlot(AbstractPlot):
         x, y, label = option['x'], option['y'], option['label']
         yerrlo, yerrhi = option['yerrlo'], option['yerrhi']
         if (yerrlo is None) and (yerrhi is None):
+            line_styles = combine_dict(line_styles)
             line_styles['color'] = fill_styles['color']
         line_handle = ax.plot(x, y, label=label, **line_styles)
         handles = line_handle[0]
@@ -489,7 +490,9 @@ class UpperLimit2DPlot(AbstractPlot):
                                    for idx in range(len(self.additional_data))]
 
         # border for the legend
-        border_leg = patches.Rectangle((0, 0), 1, 1, facecolor = 'none', edgecolor = 'black', linewidth = 1)
+        border_styles = self.get_target_styles('legend_border')
+        border_styles['facecolor'] = 'none'
+        border_leg = patches.Rectangle((0, 0), 1, 1, **border_styles)
 
         for domain in legend_domains:
             self.add_legend_decoration(border_leg, ['1sigma', '2sigma'], domain=domain)

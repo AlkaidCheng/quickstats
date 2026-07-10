@@ -3,14 +3,29 @@ from typing import Optional, Union
 import pandas as pd
 import numpy as np
 
-from matplotlib.ticker import MaxNLocator
 from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon
 
+from quickstats.core import mappings as mp
 from quickstats.maths.statistics import poisson_interval
 from quickstats.plots import AbstractPlot
 
 class ScoreDistributionPlot(AbstractPlot):
+
+    STYLES = {
+        "hist": {
+            "zorder": -5
+        },
+        "xtick": {
+            "locator": "maxn",
+            "steps": [10]
+        },
+        "ytick": {
+            "locator": "maxn",
+            "steps": [10],
+            "prune": "lower"
+        }
+    }
 
     CONFIG = {
         "boundary_style": {
@@ -84,8 +99,9 @@ class ScoreDistributionPlot(AbstractPlot):
                 norm_weights = None
             plot_type = self.plot_options[key].get("type", "hist")
             if plot_type == "hist":
+                styles = mp.concat((self.styles["hist"], plot_style), copy=True)
                 y, x, _ = ax.hist(df[column_name], nbins, range=(xmin, xmax),
-                                  weights=norm_weights, **plot_style, zorder=-5)
+                                  weights=norm_weights, **styles)
             elif plot_type == "errorbar":
                 n_data = len(df[column_name])
                 norm_weights = np.ones((n_data,)) / n_data
@@ -94,9 +110,10 @@ class ScoreDistributionPlot(AbstractPlot):
                                        weights=norm_weights)
                 bin_centers  = 0.5*(bins[1:] + bins[:-1])
                 yerrlo, yerrhi = poisson_interval(y * n_data)
+                styles = mp.concat((self.styles["errorbar"], plot_style), copy=True)
                 ax.errorbar(bin_centers, y,
                             yerr=(yerrlo / n_data, yerrhi / n_data),
-                            **plot_style)
+                            **styles)
             else:
                 raise RuntimeError(f'unknown plot type: {plot_type}')
 
@@ -105,10 +122,6 @@ class ScoreDistributionPlot(AbstractPlot):
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
-
-        if not logy:
-            ax.yaxis.set_major_locator(MaxNLocator(prune='lower', steps=[10]))
-            ax.xaxis.set_major_locator(MaxNLocator(steps=[10]))
 
         handles, labels = ax.get_legend_handles_labels()
         new_handles = [Line2D([], [], c=h.get_edgecolor(), linestyle=h.get_linestyle(),

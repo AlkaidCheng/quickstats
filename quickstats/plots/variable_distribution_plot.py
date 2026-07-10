@@ -343,11 +343,8 @@ class VariableDistributionPlot(HistogramPlot):
             if len(set(options['samples'])) != len(options['samples']):
                 raise ValueError(f'Found duplicated samples for target "{target}": {options["samples"]}')
 
-            plot_artist = options.get('plot_format', self.config['plot_format'])
-            error_artist = options.get('error_format', self.config['error_format'])
-            base_plot_styles = self.styles.get(plot_artist, {})
-            base_error_styles = self.styles.get(error_artist, {})
-            plot_format = PlotFormat.parse(plot_artist)
+            plot_format = PlotFormat.parse(options.get('plot_format', self.config['plot_format']))
+            base_plot_styles = self.styles.get(plot_format.artist, {})
             styles = mp.concat((base_plot_styles, options.get('styles', {})))
             styles['color'] = styles.get('color') or self.color_map.get(target) or self.get_next_color()
             styles.setdefault('label', self.label_map.get(target) or target)
@@ -359,7 +356,10 @@ class VariableDistributionPlot(HistogramPlot):
                 )
             )
 
-            error_styles = mp.concat((base_error_styles, options.get('error_styles', {})))
+            # base error styles (styles['bar']/['fill_between']/['errorbar']) are
+            # merged underneath at the draw sites; injecting them here would trip
+            # the cross-target consistency check for stacked targets
+            error_styles = mp.concat(({}, options.get('error_styles', {})), copy=True)
             # Reuse color of the plot for the error if not specified
             error_styles['color'] = error_styles.get('color') or styles['color']
             error_target = self.label_map.format(target, 'error')

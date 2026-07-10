@@ -58,6 +58,11 @@ REGISTRY['default'] = {
         'prune': None,
         'integer': False
     },
+    # options forwarded to ax.set_xticklabels / ax.set_yticklabels
+    # (e.g. rotation, fontsize) when draw_axis_components draws
+    # explicit tick labels
+    'xticklabel': {},
+    'yticklabel': {},
     'xlabel': {
         'fontsize': 22,
         'loc' : 'right',

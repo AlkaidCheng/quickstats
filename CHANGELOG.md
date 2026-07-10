@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - An `all` optional-dependency extra bundling the full feature stack (`pip install quickstats[all]`: scipy, sympy, numba, pydantic, awkward, uproot, h5py, scikit-learn, xgboost, shapely, alphashape, tinydb, servicex, colstore, ipython). (!368)
 - Lazy, reusable range views on `MultiRange`: `ranges()`, `intervals()`, and `astuples()` return `RangeView` objects — re-iterable, sized (`len()`), and integer/slice-indexable — replacing the removed `to_list()`. `NamedRanges` gains a name-preserving `items()` view yielding `(name, Range)` pairs, and `Range` gains `astuple()` returning the full `(min, max, lbound, rbound)` record. (!380)
 - `BumpHunt1DPlot` registers the comparison-panel bump-edge lines as the legend handle `comp_bump`, available to custom legend orders; the default legend is unchanged. (!403)
+- Styles entries `xticklabel` / `yticklabel` controlling the options of `ax.set_xticklabels` / `ax.set_yticklabels` (e.g. rotation, fontsize), forwarded by `draw_axis_components`; and domain-qualified styles keys — `styles['<domain>.<artist>']` (e.g. `'secondary.legend'`, `'2sigma.fill'`) resolved by `get_target_styles` with fallback to the base artist entry. (!406)
+- `HypoTestInverterPlot` accepts a `label_map` option: all legend labels (`2sigma`, `1sigma`, `expected`, `CLs`, `CLb`, `CLsplusb`) now live in the class `LABEL_MAP` and are user-overridable. (!406)
 
 ### Changed
 
@@ -24,6 +26,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Support for Python 3.9. The minimum supported version is now Python 3.10, and support is advertised through Python 3.14. (!364)
 - `MultiRange.to_list()` (both the `orient=` form and the endpoints-only form); use `intervals()`, `astuples()`, or `ranges()` instead. (!380)
+- The `draw_legend` argument of `General2DPlot.draw` — legend drawing is toggled by the `draw_legend` config option, the single source of truth across plot classes. (!406)
+- The `leg_loc` / `sec_leg_loc` arguments of `TestStatisticDistributionPlot.draw` — the legend locations live in the `primary.legend` / `secondary.legend` styles entries, over the global `legend` entry. (!406)
+- The `xticklabel_rotation` config option of `BidirectionalBarChart` (now the `xticklabel` styles entry) and the `primary/secondary_hatch`/`_alpha` config options of `UpperLimit3DPlot` (now the `fill` styles family) — artist options belong to the styles system. (!406)
 
 ### Fixed
 
@@ -65,6 +70,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `TwoPanel1DPlot` no longer duplicates the figure title onto the lower panel through a stale loop variable. (!405)
 - `Likelihood1DPlot.draw` forwards its `title` argument, which was accepted and documented but silently dropped. (!405)
 - `NPRankingPlot.plot` no longer rewrites the module-level style presets (or the caller's style dict) in place when `label_fontsize` is given — one call permanently changed the default for every later plot in the process. (!405)
+- `UpperLimit2DPlot.draw_curve` no longer mutates the shared curve-style configuration in place, which persisted a color rewrite across draws and clobbered the caller's `add_curve` styles dict; the legend-border rectangle now follows `styles['legend_border']` instead of hardcoded values. (!406)
+- `UpperLimit3DPlot` applies the band alpha and hatching when a secondary dataset is drawn — previously configured but never reaching the fills — now styled through the `fill` styles family: the `overlaid` domain covers the primary dataset under an overlay and `extra_data_1` the secondary, overridable per band, per dataset, or both; the legend-border rectangle follows `styles['legend_border']`. (!406)
+- `HypoTestInverterPlot` honors `styles['fill_between']` for the sigma bands, `styles['plot']` for the expected-limit line (previously a hardcoded `'k--'`), and `styles['legend_border']` for the legend border; the observed-curve linestyles moved into the styles system (the dotted CLs+b line via the `CLsplusb.errorbar` entry); default rendering is unchanged, including band colors carrying their own transparency. (!406)
+- `TestStatisticDistributionPlot` sources its legend placement/columns and annotation alignment/box from the class styles (a global `legend` entry with `primary.legend` / `secondary.legend` domain overrides, and `annotate`) instead of hardcoded call-site values that unconditionally overrode — or raised on collision with — user styles. (!406)
+- `ScoreDistributionPlot` merges `styles['hist']` / `styles['errorbar']` into its draw calls (a user zorder previously raised `TypeError` against the hardcoded value) and moves its tick locators into the class styles so user tick styles apply; unset histogram/errorbar options now follow the framework template look. (!406)
+- `PdfDistributionPlot` no longer overrides a user `markersize` from `styles['errorbar']` with the automatic bin-based suggestion, which now also derives from the true bin count instead of the filtered data length. (!406)
+- `SamplePurityPlot` is drawable again: the palette call passed a keyword that no longer exists in `get_cmap_rgba` (category colors keep the historic first-`k` palette picks), and the category legend — dropped in the legend-system rework — is restored by registering the bar handles; the in-bar percentage labels are stylable via the new `purity_text` styles entry. (!406)
+- `General2DPlot.draw(cmap=...)` takes effect (an explicit value now overrides the styles entry; it was silently ignored whenever the styles carried a colormap); the contour colormap default (`'GnBu'`) lives in the class styles, and a `colors` entry in the contour styles safely drops the colormap instead of crashing matplotlib. (!406)
+- `HistogramPlot` consults the `color_map` option for target colors before falling back to the color cycle. (!406)
+- `BidirectionalBarChart.draw(xticklabel_rotation=...)` takes effect, overriding the new `xticklabel` styles entry (class default 90°). (!406)
+- `Likelihood2DPlot`'s `color_map['bestfit']` can take effect (the default color moved from the styles entry into `COLOR_MAP`), and colormesh draws honor the documented `'GnBu'` default and user `pcolormesh` styles — the dead signature default previously let the base class's `'plasma'` leak into rendering while overriding any user colormap on every draw. (!406)
+- `Likelihood1DPlot`'s confidence-interval annotations honor user and per-domain `annotate` styles without raising on an `xycoords` entry — the annotation position stays in axes fractions by construction. (!406)
 
 ## [0.8.5] — 2026-02-24
 

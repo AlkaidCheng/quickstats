@@ -9,11 +9,23 @@ from quickstats.utils.common_utils import combine_dict
 class TestStatisticDistributionPlot(AbstractPlot):
 
     STYLES = {
+        # global legend settings; the domain-qualified entries below override
+        # them for the primary/secondary legend respectively
         'legend': {
-            'fontsize': 12
+            'fontsize': 12,
+            'ncol': 2
+        },
+        'primary.legend': {
+            'loc': (1.02, 0.7)
+        },
+        'secondary.legend': {
+            'loc': (1.02, 0.45)
         },
         'annotate':{
-            'fontsize': 12
+            'fontsize': 12,
+            'horizontalalignment': 'left',
+            'verticalalignment': 'top',
+            'bbox': {'facecolor': 'white', 'edgecolor': 'white', 'pad': 5, 'alpha': 0.8}
         },
         'errorbar': {
             "zorder": 999
@@ -157,10 +169,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
                     fr'$p_{{\mu}}^{{exp}}$(toys)    = {exp_pmu:.4f} $\pm$ {exp_pmu_err:.4f}',
                     fr'$p_{{b}}^{{exp}}$(toys)    = {exp_pb:.4f} $\pm$ {exp_pb_err:.4f}',
                     fr'$CL_s^{{exp}}$(toys)  = {exp_CLs:.4f} $\pm$ {exp_CLs_err:.4f}']),
-                    (xmin, ymax), xycoords='axes fraction',
-                    horizontalalignment='left', verticalalignment='top',
-                    bbox={'facecolor': 'white', 'edgecolor': 'white', 'pad': 5, 'alpha':0.8},
-                    **self.styles['annotate'])
+                    (xmin, ymax), **self._annotate_styles())
 
 
     def draw_quantiles(self, ax, data, teststat_str:str=r"\~{q}_{\mu}",
@@ -186,28 +195,32 @@ class TestStatisticDistributionPlot(AbstractPlot):
         # return the plot handles
         return [h_obs, h_n2s, h_n1s, h_exp, h_p1s, h_p2s]
 
-    def draw_legends(self, ax, primary_handles, secondary_handles=None, asymptotic_handles=None,
-                     leg_loc:tuple=(1.02, 0.75), sec_leg_loc:tuple=(1.02, 0.5)):
+    def _annotate_styles(self) -> dict:
+        # the annotation positions are axes fractions by construction
+        styles = self.get_target_styles('annotate')
+        styles['xycoords'] = 'axes fraction'
+        return styles
+
+    def draw_legends(self, ax, primary_handles, secondary_handles=None, asymptotic_handles=None):
         handles, labels = ax.get_legend_handles_labels()
         if asymptotic_handles is not None:
             primary_handles += asymptotic_handles
         primary_labels = [labels[handles.index(h)] for h in primary_handles]
         primary_leg = self.draw_legend(ax, handles=primary_handles,
                                        labels=primary_labels,
-                                       loc=leg_loc, ncol=2)
+                                       **self.get_target_styles('legend', 'primary'))
         ax.add_artist(primary_leg)
 
         if secondary_handles is not None:
             secondary_labels = [labels[handles.index(h)] for h in secondary_handles]
             secondary_leg = self.draw_legend(ax, handles=secondary_handles,
                                              labels=secondary_labels,
-                                             loc=sec_leg_loc, ncol=2)
+                                             **self.get_target_styles('legend', 'secondary'))
             ax.add_artist(secondary_leg)
 
 
     def draw(self, xlabel:str=r"$\~{q}_{\mu}$",
-             nbins:int=75, xmax:Optional[float]=None, ymax:float=1e3,
-             leg_loc:tuple=(1.02, 0.7), sec_leg_loc:tuple=(1.02, 0.45)):
+             nbins:int=75, xmax:Optional[float]=None, ymax:float=1e3):
         if self.sec_data is not None:
             annotation_ymax = 0.9
         else:
@@ -261,11 +274,9 @@ class TestStatisticDistributionPlot(AbstractPlot):
             secondary_handles = h_quantiles_sec + [h_null_sec, h_alt_sec]
 
             ax.annotate(f'${self.teststat_str}$ {self.annotate_str}',
-                        (0.45, 0.95), xycoords='axes fraction', verticalalignment='top',
-                        horizontalalignment='left', **self.styles['annotate'])
+                        (0.45, 0.95), **self._annotate_styles())
             ax.annotate(f'${self.sec_teststat_str}$ {self.sec_annotate_str}',
-                        (0.75, 0.95), xycoords = 'axes fraction', verticalalignment='top',
-                        horizontalalignment='left', **self.styles['annotate'])
+                        (0.75, 0.95), **self._annotate_styles())
         else:
             secondary_handles = None
 
@@ -281,7 +292,6 @@ class TestStatisticDistributionPlot(AbstractPlot):
         ax.set_xlim([0, xmax])
         ax.set_ylim([ymin, ymax])
 
-        self.draw_legends(ax, primary_handles, secondary_handles, asymptotic_handles,
-                          leg_loc=leg_loc, sec_leg_loc=sec_leg_loc)
+        self.draw_legends(ax, primary_handles, secondary_handles, asymptotic_handles)
 
         return ax

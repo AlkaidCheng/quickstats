@@ -147,7 +147,6 @@ class XMLWSBuilder(XMLWSBase):
 
     def update_paths(self) -> None:
         self.path_manager.set_file("output", self.core_config["output_name"])
-        categories = []
         for category, file in self.core_config['input_categories'].items():
             self.path_manager.set_file(f"__Cat_{category}", file)
 
@@ -156,7 +155,6 @@ class XMLWSBuilder(XMLWSBase):
         # load xml file
         core_xml = TXMLTree.load_as_dict(filename)
         # parse core attributes
-        attributes = core_xml['attrib']
         core_config = {
             'base_dir'           : os.path.dirname(filename),
             'workspace_name'     : self._get_node_attrib(core_xml, 'WorkspaceName'),
@@ -235,7 +233,6 @@ class XMLWSBuilder(XMLWSBase):
         pois         = ROOT.RooArgSet()
         nuis         = ROOT.RooArgSet()
         globs        = ROOT.RooArgSet()
-        constraints  = ROOT.RooArgSet()
 
         self.reset()
 
@@ -1440,7 +1437,7 @@ class XMLWSBuilder(XMLWSBase):
                 self.import_object(ws, expected_var)
         else:
             nominal_expr = self.import_expression(ws, f"nominal_{var_name}[{syst.nominal}]")
-            np_name = self.import_expression(ws, f"{syst.name}[0, -5, 5]", True)
+            self.import_expression(ws, f"{syst.name}[0, -5, 5]", True)
             _buffer = f"prod::{var_name}_times_beta({syst.name}, beta_{var_name}[{syst.beta}])"
             nuis_times_beta_expr = self.import_expression(ws, _buffer)
             uncert_name = self.import_uncert_expr(ws, syst.errorhi, var_name, self.KEYWORDS['uncert_sym_prefix'])
@@ -1546,7 +1543,6 @@ class XMLWSBuilder(XMLWSBase):
                 factory_str = self._translate_node_attrib(node, "Name", tag_name)
                 str_start = factory_str.find("::")+2
                 str_end   = factory_str.find("(")
-                pdf_name = factory_str[str_start:str_end]
                 factory_str = factory_str[:str_start] + sample.model_name + factory_str[str_end:]
                 self.import_expression(ws, factory_str)
                 is_success = True

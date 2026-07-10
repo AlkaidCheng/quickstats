@@ -196,7 +196,7 @@ class XMLWSBase(AbstractObject):
         btail = new_name[match.b + match.size : ]
         common1 = old_name[match.a : match.a+match.size]
         common2 = new_name[match.b : match.b+match.size]
-        result = f'{ahead}\033[91m{common1}\033[0m{atail}'.rjust(width, ' ') + ' -> ' + f'{bhead}\033[92m{common1}\033[0m{btail}'
+        result = f'{ahead}\033[91m{common1}\033[0m{atail}'.rjust(width, ' ') + ' -> ' + f'{bhead}\033[92m{common2}\033[0m{btail}'
         return result
 
     @semistaticmethod

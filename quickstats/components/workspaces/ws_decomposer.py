@@ -22,7 +22,6 @@ class WSDecomposer(XMLWSBase):
     @semistaticmethod
     def parse_categories(self, expr:Union[list[Union[str, int]], str, int],
                          category:"ROOT.RooCategory"):
-        ncat = category.size()
         if isinstance(expr, str):
             components = split_str(expr, sep=',', remove_empty=True)
         elif isinstance(expr, int):

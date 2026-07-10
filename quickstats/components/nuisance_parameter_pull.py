@@ -121,7 +121,7 @@ class NuisanceParameterPull(AbstractObject):
         # profile pois
         if profile_param:
             stdout.info('Profiling POIs')
-            profile_pois = model.profile_parameters(profile_param)
+            model.profile_parameters(profile_param)
 
         buffer_time = time.time()
 

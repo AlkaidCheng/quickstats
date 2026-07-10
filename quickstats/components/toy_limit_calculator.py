@@ -168,7 +168,6 @@ class ToyLimitCalculator(AbstractObject):
         self.stdout.info("Observed : {}".format(limits["obs"]))
 
     def check_test_statistics(self, scan_min:float, scan_max:float, steps:int):
-        poi_val_0 = self.poi.getVal()
         self.stdout.info("Checking convergence of test statistics...")
         interval = (scan_max - scan_min) / (steps - 1)
         for i in range(steps):

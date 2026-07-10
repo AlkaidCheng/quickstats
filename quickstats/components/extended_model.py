@@ -1072,21 +1072,15 @@ class ExtendedModel(AbstractObject):
         self.stdout.info(f'INFO: On nuisance parameter {nuis_name}')
         nuip_nom = 0.0
         prefit_variation = 1.0
-        found_constraint = ROOT.kFALSE
-        found_gaussian_constraint = ROOT.kFALSE
         constraint_type = None
         for constraint in constraints:
             constr_name = constraint.GetName()
             if constraint.dependsOn(nuis):
-                found_constraint = ROOT.kTRUE
                 constraint_type = 'unknown'
-                found_global_observable = ROOT.kFALSE
                 for glob_obs in self.global_observables:
                     if constraint.dependsOn(glob_obs):
-                        found_global_observable = ROOT.kTRUE
                         nuip_nom = glob_obs.getVal()
                         if constraint.IsA() == ROOT.RooGaussian.Class():
-                            found_gaussian_constraint = ROOT.kTRUE
                             constraint_type = 'gaus'
                             old_sigma_value = 1.0
                             found_sigma = ROOT.kFALSE
@@ -1982,8 +1976,6 @@ class ExtendedModel(AbstractObject):
         """
         if categories is None:
             categories = list(self.get_category_map())
-        if weight_scales is None:
-            weight_scales = {}
         if not isinstance(scale_factors, dict):
             scale_factors = {category: scale_factors for category in categories}
         if not isinstance(nbins, dict):
@@ -2204,7 +2196,6 @@ class ExtendedModel(AbstractObject):
             pdf_targets.append('current')
         if snapshots:
             pdf_targets.extend(snapshots)
-        binned_pdf_targets = [f'{target}_binned' for target in pdf_targets]
         collected_histograms: dict[str, Any] = {}
         for category, distributions in collected_distributions.items():
             if not distributions:
@@ -2363,7 +2354,7 @@ class ExtendedModel(AbstractObject):
             ]
             primary_target = [target for target in histograms.keys() if target not in binned_pdf_targets][0]
             draw_options_i['primary_target'] = primary_target
-            axes = plotter.draw(
+            plotter.draw(
                 data_targets=data_targets_i,
                 model_targets=pdf_targets_i,
                 **draw_options_i,

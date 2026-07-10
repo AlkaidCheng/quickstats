@@ -36,7 +36,6 @@ class ExtensionDataFrame(AbstractObject):
 
 
     def select_values(self, mapper=None, index=None, columns=None, axis=None, copy:bool=True, inplace:bool=False, invert:bool=False):
-        df = self._df
         index, columns = self._parse_argument('select', index=index, columns=columns,
                                               axis=axis, mapper=mapper)
         # does not consider copy on write yet

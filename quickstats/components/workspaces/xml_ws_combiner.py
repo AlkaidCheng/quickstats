@@ -362,9 +362,9 @@ class XMLWSCombiner(XMLWSBase):
                     break
                 server_name = server.GetName()
                 if server_name == nuis_name:
-                    nuis_check = True
+                    nuis_check = True  # noqa: F841 — validation result never consumed, pending fix
                 elif server_name == glob_name:
-                    glob_check = True
+                    glob_check = True  # noqa: F841 — validation result never consumed, pending fix
                     glob_value = server.getVal()
                 elif abs(server.getVal() - 1) < self.EPSILON:
                     sigma_check = True

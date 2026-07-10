@@ -1099,7 +1099,6 @@ class XMLWSModifier(XMLWSBase):
             for i, item in enumerate(self.actions['constraint']):
                 pdf_name = item['pdf']
                 nuis_names = item['nuis']
-                glob_names = item['glob']
                 independent = item['independent']
                 new_pdf = new_ws.pdf(pdf_name)
                 if not new_pdf:

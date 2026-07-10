@@ -190,5 +190,5 @@ def has_feature(feature: str) -> bool:
             f"Failed to check ROOT feature: {feature}"
         )
         return result.lower() == 'yes'
-    except ROOTConfigError as e:
+    except ROOTConfigError:
         return False

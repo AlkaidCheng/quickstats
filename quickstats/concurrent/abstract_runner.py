@@ -70,7 +70,7 @@ class AbstractRunner(AbstractObject):
 
         logpath = self.get_instance_logpath(kwargs)
         if (logpath and self.config['save_log']) and (self.stdout.verbosity != 'DEBUG'):
-            with redirect_log(logpath) as logger:
+            with redirect_log(logpath):
                 result = self._run_instance(**kwargs)
         else:
             result = self._run_instance(**kwargs)

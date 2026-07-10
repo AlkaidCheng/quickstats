@@ -162,6 +162,7 @@ class BumpHunt1DPlot(AbstractPlot):
                     transform = create_transform(transform_x='data', transform_y='axis')
                     comp_bump_lines_handle = ax_ratio.vlines(bump_edge, ymin=0, ymax=1,
                                                              transform=transform, **styles)
+                    handle_map['comp_bump'] = comp_bump_lines_handle
 
         if ax_ratio is not None:
             styles = combine_dict({'color': color_map['sig'], 'label': label_map['sig']},

@@ -37,13 +37,13 @@ class TestRooDataSet(unittest.TestCase):
         arrays['b'][cat_data != 1] = get_var_default_value(var_b)
         arrays['c'][cat_data != 2] = get_var_default_value(var_c)
         variables = ROOT.RooArgSet(var_a, var_b, var_c, cat)
-        dataset = RooDataSet.from_numpy(arrays, variables, apply_ghost=True, blind_range=[0.2, 0.8])
+        RooDataSet.from_numpy(arrays, variables, apply_ghost=True, blind_range=[0.2, 0.8])
 
     def test_counting_dataset(self):
         import ROOT
         observable = ROOT.RooRealVar("myy", "myy", 1)
         observable.setRange(120, 130)
-        dataset = RooDataSet.from_counting(23, observable=observable)
+        RooDataSet.from_counting(23, observable=observable)
 
     def test_txt_dataset(self):
         import ROOT
@@ -51,7 +51,7 @@ class TestRooDataSet(unittest.TestCase):
         observable = ROOT.RooRealVar("myy", "myy", 125)
         observable.setRange(105, 160)
         observable.setBins(220)
-        dataset = RooDataSet.from_txt(filename, observable, apply_ghost=True, blind_condition=lambda x: x > 110)
+        RooDataSet.from_txt(filename, observable, apply_ghost=True, blind_condition=lambda x: x > 110)
 
     def test_ntuple_dataset(self):
         import ROOT
@@ -59,11 +59,11 @@ class TestRooDataSet(unittest.TestCase):
         observable = ROOT.RooRealVar("myy", "myy", 125)
         observable.setRange(105, 160)
         observable.setBins(220)
-        dataset = RooDataSet.from_ntuples(filename, observable, observable_branchname='myy', blind_condition=lambda x : x > 120)
+        RooDataSet.from_ntuples(filename, observable, observable_branchname='myy', blind_condition=lambda x : x > 120)
 
     def test_bin_dataset(self):
-        dataset = self.load_dummy_dataset()
-        binned_dataset = RooDataSet.bin_dataset(model.data)
+        dataset = self.load_dummy_dataset()  # noqa: F841 — stub dataset never wired into the call below, pending fix
+        binned_dataset = RooDataSet.bin_dataset(model.data)  # noqa: F841 — references an undefined name, pending fix
 
 if __name__ == '__main__':
     unittest.main()

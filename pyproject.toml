@@ -129,8 +129,6 @@ ignore = [
     # Line length (the 100-char limit). E501 has no autofix; long lines are
     # wrapped (or `ruff format` is adopted) before this is switched on.
     "E501",  # 1524  line-too-long
-    # pyflakes cleanup families.
-    "F841",  #   85  unused-variable
     # pyupgrade union modernization deferred to a focused follow-up: UP007/UP045
     # (Optional[X]/Union[...] -> X | None / X | Y). The remaining cases are
     # runtime-evaluated ConfigComponent annotations ruff will not auto-convert;

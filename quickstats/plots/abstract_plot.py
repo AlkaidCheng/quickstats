@@ -919,7 +919,6 @@ class AbstractPlot(AbstractObject):
             If handle validation fails
         """
         try:
-            resolved_handles = {}
             axis_index = self.get_axis_index(ax)
             for name, handle in handles.items():
                 key = (

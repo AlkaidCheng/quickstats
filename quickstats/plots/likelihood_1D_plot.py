@@ -222,6 +222,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
             yattrib=yattrib,
             xlabel=xlabel,
             ylabel=ylabel,
+            title=title,
             targets=targets,
             ymin=ymin,
             ymax=ymax,

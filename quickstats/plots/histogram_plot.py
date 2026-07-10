@@ -12,6 +12,7 @@ from quickstats.utils.string_utils import get_field_names, remove_format_spec
 from quickstats.maths.numerics import get_subsequences
 from quickstats.maths.histograms import HistComparisonMode
 from quickstats.concepts import Histogram1D, StackedHistogram
+from .abstract_plot import PlottingError
 from .multi_data_plot import MultiDataPlot
 from .template import get_artist_colors, is_transparent_color
 from .core import PlotFormat, ErrorDisplayFormat

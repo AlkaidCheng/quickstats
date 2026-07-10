@@ -199,10 +199,10 @@ class TestStatisticDistributionPlot(AbstractPlot):
 
         if secondary_handles is not None:
             secondary_labels = [labels[handles.index(h)] for h in secondary_handles]
-            primary_leg = self.draw_legend(ax, handles=secondary_handles,
-                                           labels=secondary_labels,
-                                           loc=leg_loc, ncol=2)
-            ax.add_artist(primary_leg)
+            secondary_leg = self.draw_legend(ax, handles=secondary_handles,
+                                             labels=secondary_labels,
+                                             loc=sec_leg_loc, ncol=2)
+            ax.add_artist(secondary_leg)
 
 
     def draw(self, xlabel:str=r"$\~{q}_{\mu}$",

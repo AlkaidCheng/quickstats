@@ -48,6 +48,11 @@ class UpperLimit3DPlot(AbstractPlot):
         'secondary_hatch': '///',
         'primary_alpha'  : 0.9,
         'secondary_alpha': 0.8,
+        'sm_values': (1.0, 1.0),
+        'sm_line_styles': {
+            'color': 'gray',
+            'linestyle': '--'
+        },
         'curve_line_styles': {
             'color': 'darkred'
         },

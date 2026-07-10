@@ -4,6 +4,7 @@ import matplotlib.patches as patches
 import pandas as pd
 
 from quickstats.plots import AbstractPlot
+from quickstats.utils.common_utils import combine_dict
 
 class HypoTestInverterPlot(AbstractPlot):
 
@@ -15,6 +16,10 @@ class HypoTestInverterPlot(AbstractPlot):
             "linewidth": 1,
             "markersize": 5,
             "marker": 'o',
+        },
+        'legend': {
+            'loc': 'upper right',
+            'frameon': False
         }
     }
 
@@ -26,15 +31,30 @@ class HypoTestInverterPlot(AbstractPlot):
         'CLsplusb': 'b'
     }
 
-    def __init__(self, result, nsig:int=2,
-                 color_pallete:Optional[dict]=None,
+    def __init__(self, result,
+                 color_map:Optional[dict]=None,
                  styles:Optional[Union[dict, str]]=None,
                  analysis_label_options:Optional[dict]=None):
+        """
+        Parameters
+        ----------
+        result : ROOT.RooStats.HypoTestInverterResult
+            The hypothesis test inversion result to plot.
+        color_map : dict, optional
+            Overrides for the standard colors, keyed by '2sigma', '1sigma',
+            'CLs', 'CLb' and 'CLsplusb'.
+        styles : dict or str, optional
+            Global styles for plot elements.
+        analysis_label_options : dict, optional
+            Options for analysis-label rendering.
+        """
         self.result = result
 
-        super().__init__(color_pallete=color_pallete,
+        super().__init__(color_map=color_map,
                          styles=styles,
                          analysis_label_options=analysis_label_options)
+
+        self.color_pallete = combine_dict(self.COLOR_PALLETE, color_map)
 
     def get_expected_CLs_data(self):
         from quickstats.utils.roostats_utils import get_array_quantiles
@@ -148,5 +168,5 @@ class HypoTestInverterPlot(AbstractPlot):
             handles[2].set_linewidth(1.0)
             handles = handles[3:] + [handles[0], handles[1], (handles[2], border_leg)]
             labels = labels[3:] + [labels[0], labels[1], labels[2]]
-        self.draw_legend(ax, handles, labels, loc=loc, frameon=frameon)
+        self.draw_legend(ax, handles, labels)
         return ax

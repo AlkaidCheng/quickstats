@@ -224,6 +224,7 @@ class UpperLimit2DPlot(AbstractPlot):
                          color_pallete:Optional[dict]=None,
                          labels:Optional[dict]=None,
                          sigma_band_hatch:Optional[str]=None,
+                         alpha:Optional[float]=None,
                          draw_errorband:bool=True,
                          config:Optional[dict]=None,
                          domain:Optional[str]=None):
@@ -252,6 +253,9 @@ class UpperLimit2DPlot(AbstractPlot):
 
         # draw +- 1, 2 sigma bands
         if draw_errorband:
+            errorband_styles = combine_dict(config["errorband_plot_styles"])
+            if alpha is not None:
+                errorband_styles['alpha'] = alpha
             y_n1sigma = data['-1'].values * scale_factor
             y_n2sigma = data['-2'].values * scale_factor
             y_p1sigma = data['1'].values  * scale_factor
@@ -260,12 +264,12 @@ class UpperLimit2DPlot(AbstractPlot):
                                             facecolor=color_pallete['2sigma'],
                                             label=labels['2sigma'],
                                             hatch=sigma_band_hatch,
-                                            **config["errorband_plot_styles"])
+                                            **errorband_styles)
             handle_1sigma = ax.fill_between(x, y_n1sigma, y_p1sigma,
                                             facecolor=color_pallete['1sigma'],
                                             label=labels['1sigma'],
                                             hatch=sigma_band_hatch,
-                                            **config["errorband_plot_styles"])
+                                            **errorband_styles)
             handles_map['1sigma'] = handle_1sigma
             handles_map['2sigma'] = handle_2sigma
 
@@ -381,7 +385,7 @@ class UpperLimit2DPlot(AbstractPlot):
                 alpha = self.config['secondary_alpha']
             else:
                 sigma_band_hatch = None
-                alpha = 1.
+                alpha = None
             for idx, config in enumerate(self.additional_data):
                 data_i = config["data"].copy().sort_index()
                 domain = f'extra_data_{idx + 1}'
@@ -393,6 +397,7 @@ class UpperLimit2DPlot(AbstractPlot):
                                       color_pallete=config["color_pallete"],
                                       labels=config["labels"],
                                       sigma_band_hatch=sigma_band_hatch,
+                                      alpha=alpha,
                                       draw_errorband=config["draw_errorband"],
                                       domain=domain,
                                       config=config["config"])
@@ -401,10 +406,10 @@ class UpperLimit2DPlot(AbstractPlot):
                 alpha = self.config['primary_alpha']
             else:
                 sigma_band_hatch = None
-                alpha = 1.
+                alpha = None
         else:
             sigma_band_hatch = None
-            alpha = 1.
+            alpha = None
 
         self.draw_single_data(ax, self.data, column=column,
                               logx=logx, logy=logy,
@@ -414,6 +419,7 @@ class UpperLimit2DPlot(AbstractPlot):
                               color_pallete=self.color_pallete,
                               labels=self.labels,
                               sigma_band_hatch=sigma_band_hatch,
+                              alpha=alpha,
                               draw_errorband=draw_errorband)
 
         if draw_theory_curve and (self.theory_func is not None) and (self.curve_data is None):

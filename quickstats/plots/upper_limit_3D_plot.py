@@ -2,6 +2,7 @@ from typing import Optional, Union
 
 import numpy as np
 import matplotlib.patches as patches
+from matplotlib.path import Path
 
 from quickstats.plots import AbstractPlot
 from quickstats.plots.template import create_transform
@@ -157,16 +158,43 @@ class UpperLimit3DPlot(AbstractPlot):
         except Exception:
             return (np.concatenate([i.vertices for i in paths]),)
 
+    @staticmethod
+    def get_level_paths(cp):
+        """Get the list of contour paths at each level of a contour set.
+
+        On matplotlib >= 3.8, ``ContourSet.get_paths`` returns a single,
+        possibly compound, path per level; split each into its subpaths at
+        MOVETO codes to recover the per-level path lists. On older
+        matplotlib, fall back to ``ContourSet.collections`` (one line
+        collection per level), which provided those lists directly before
+        its deprecation in 3.8 and removal in 3.10.
+        """
+        if not hasattr(cp, 'get_paths'):
+            # matplotlib < 3.8
+            return [list(collection.get_paths()) for collection in cp.collections]
+        level_paths = []
+        for path in cp.get_paths():
+            vertices, codes = path.vertices, path.codes
+            if codes is None:
+                level_paths.append([path] if len(vertices) else [])
+                continue
+            starts = np.flatnonzero(codes == Path.MOVETO)
+            ends = np.append(starts[1:], len(vertices))
+            level_paths.append([Path(vertices[start:end], codes[start:end])
+                                for start, end in zip(starts, ends)])
+        return level_paths
+
     def plot_bands(self, ax, cp, cp_obs=None, domain:Optional[str]=None):
         # loop over contour curves
         # assumption: 0,4 = 2sigma outer/inner boundaries; 1,3 = 1sigma outer/inner boundaries; 2 = expectation
-        inner2 = self.return_points(cp.collections[0].get_paths())
-        inner1 = self.return_points(cp.collections[1].get_paths())
-        center = self.return_points(cp.collections[2].get_paths())
-        outer1 = self.return_points(cp.collections[3].get_paths())
-        outer2 = self.return_points(cp.collections[4].get_paths())
+        level_paths = self.get_level_paths(cp)
+        inner2 = self.return_points(level_paths[0])
+        inner1 = self.return_points(level_paths[1])
+        center = self.return_points(level_paths[2])
+        outer1 = self.return_points(level_paths[3])
+        outer2 = self.return_points(level_paths[4])
         if cp_obs:
-            observ = self.return_points(cp_obs.collections[0].get_paths())
+            observ = self.return_points(self.get_level_paths(cp_obs)[0])
 
         # fill color from outside to inside
         handle_2sigma = ax.fill(outer2[0][:,0], outer2[0][:,1],

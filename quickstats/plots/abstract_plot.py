@@ -1051,7 +1051,8 @@ class AbstractPlot(AbstractObject):
                 # Update the entry with new handle
                 self.legend_data[target] = LegendEntry(
                     handle=new_handle,
-                    label=entry.label
+                    label=entry.label,
+                    axis_index=entry.axis_index
                 )
 
         except Exception as e:

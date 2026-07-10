@@ -226,9 +226,9 @@ def plot_pulls(**kwargs):
               help='Save NP correlation matrix as a json file')
 @click.option('--save_root/--no_save_root', default=False, show_default=True,
               help='Save NP correlation matrix as a 2D histogram in a root file')
-@click.option('--plot_style', default="default", show_default=True,
-              help='Plot style if save_plot is enabled. Choose between "default" and '
-                   '"viridis". Alternatively, a path to a yaml config file can be used')
+@click.option('--cmap', default=None, show_default=True,
+              help='Colormap for the correlation heatmap if save_plot is enabled. '
+                   'Uses the CorrelationPlot default when unset.')
 @click.option('--threshold', type=float, default=0., show_default=True,
               help='Require at least one correlation (except itself) to be larger than this threshold'
                     ' value, otherwise not shown in plot.')
@@ -289,7 +289,7 @@ def np_correlation(**kwargs):
     """
     _kwargs = {}
     for arg_name in ["basename", "save_plot", "save_json", "save_root",
-                     "plot_style", "select", "remove", "threshold"]:
+                     "cmap", "select", "remove", "threshold"]:
         _kwargs[arg_name] = kwargs.pop(arg_name)
     _init_kwargs = {}
     for arg_name in ["filename", "data_name", "verbosity"]:
@@ -331,7 +331,7 @@ def np_correlation(**kwargs):
                 cols_to_keep = cols_count[cols_count > 1].index # the diagonal element is always 1
                 df = df.loc[cols_to_keep, cols_to_keep]
             plotter = CorrelationPlot(df)
-            plotter.draw_style(_kwargs['plot_style'])
+            plotter.draw(cmap=_kwargs['cmap'])
             outname = basename + ".pdf"
             plt.savefig(outname, bbox_inches="tight")
             print(f"INFO: Saved correlation plot to `{outname}`")

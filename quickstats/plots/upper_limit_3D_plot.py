@@ -6,7 +6,6 @@ from matplotlib.path import Path
 
 from quickstats.plots import AbstractPlot
 from quickstats.plots.template import create_transform
-from quickstats.utils.common_utils import combine_dict
 
 class UpperLimit3DPlot(AbstractPlot):
 
@@ -18,6 +17,19 @@ class UpperLimit3DPlot(AbstractPlot):
             "linewidth": 1,
             "markersize": 5,
             "marker": 'o',
+        },
+        # expected/observed limit lines; linewidth pinned to the rc default
+        # the lines have always rendered with (the template supplies 2)
+        'plot': {
+            'linewidth': 1.5
+        },
+        'expected.plot': {
+            'linestyle': '--',
+            'zorder': 2
+        },
+        'observed.plot': {
+            'linestyle': '-',
+            'zorder': 2
         },
         # sigma-band fill options; overridable per band ('<band>.fill', e.g.
         # '2sigma.fill'), per dataset ('<domain>.fill'), or both
@@ -37,19 +49,16 @@ class UpperLimit3DPlot(AbstractPlot):
         }
     }
 
-    COLOR_PALLETE = {
+    COLOR_MAP = {
         '2sigma': '#FDC536',
         '1sigma': '#4AD9D9',
         'expected': 'k',
         'excluded': 'w',
-        'observed': 'k'
-    }
-
-    COLOR_PALLETE_SEC = {
-        '2sigma': '#FDC536',
-        '1sigma': '#4AD9D9',
-        'expected': 'r',
-        'observed': 'r'
+        'observed': 'k',
+        # secondary-dataset overrides; keys not listed fall back to the
+        # standard colors
+        'extra_data_1.expected': 'r',
+        'extra_data_1.observed': 'r'
     }
 
     LABEL_MAP = {
@@ -82,8 +91,7 @@ class UpperLimit3DPlot(AbstractPlot):
 
     def __init__(self, data, data_sec=None,
                  num_grid_points=None,
-                 color_pallete:Optional[dict]=None,
-                 color_pallete_sec:Optional[dict]=None,
+                 color_map:Optional[dict]=None,
                  label_map:Optional[dict[str, str]]=None,
                  styles:Optional[Union[dict, str]]=None,
                  analysis_label_options:Optional[Union[dict, str]]='default',
@@ -100,9 +108,12 @@ class UpperLimit3DPlot(AbstractPlot):
             domain is ``'extra_data_1'``.
         num_grid_points : int, optional
             Number of grid points per axis used for interpolation.
-        color_pallete, color_pallete_sec : dict, optional
-            Color overrides for the primary / secondary dataset, keyed by
-            '2sigma', '1sigma', 'expected', 'excluded' and 'observed'.
+        color_map : dict, optional
+            Overrides for the standard colors, keyed by '2sigma', '1sigma',
+            'expected', 'excluded' and 'observed'. Colors of the secondary
+            dataset are remapped with keys scoped to its legend domain,
+            ``'extra_data_1.<key>'``; a key without a domain-scoped entry
+            falls back to the standard color.
         label_map : dict, optional
             Overrides for the standard legend labels. The standard keys are
             '2sigma', '1sigma', 'expected' and 'observed'. Labels of the
@@ -125,16 +136,14 @@ class UpperLimit3DPlot(AbstractPlot):
         config : dict, optional
             Plot configuration overrides. See :attr:`UpperLimit3DPlot.CONFIG`.
         """
-        super().__init__(label_map=label_map,
+        super().__init__(color_map=color_map,
+                         label_map=label_map,
                          styles=styles,
                          analysis_label_options=analysis_label_options,
                          config=config)
         self.data     = data
         # secondary data
         self.data_sec = data_sec
-
-        self.color_pallete = combine_dict(self.COLOR_PALLETE, color_pallete)
-        self.color_pallete_sec = combine_dict(self.COLOR_PALLETE_SEC, color_pallete_sec)
 
         self.num_grid_points = num_grid_points
         self.highlight_data = None
@@ -242,6 +251,14 @@ class UpperLimit3DPlot(AbstractPlot):
         styles_excluded = self.resolve_fill_styles('excluded', styles_domain)
         styles_excluded.pop('hatch', None)
 
+        # band colors resolve through the color map, scoped to the dataset's
+        # legend domain with fallback to the standard keys
+        # setdefault: an explicit facecolor in the fill styles surface wins
+        # over the color map, matching the pre-migration precedence
+        styles_2sigma.setdefault('facecolor', self.get_target_color('2sigma', domain))
+        styles_1sigma.setdefault('facecolor', self.get_target_color('1sigma', domain))
+        styles_excluded.setdefault('facecolor', self.get_target_color('excluded', domain))
+
         # fill color from outside to inside; the label goes only on the
         # labeled (outer) fill of each band
         labeled_2sigma = dict(styles_2sigma)
@@ -249,28 +266,27 @@ class UpperLimit3DPlot(AbstractPlot):
         labeled_1sigma = dict(styles_1sigma)
         labeled_1sigma['label'] = self.get_target_label('1sigma', domain)
         handle_2sigma = ax.fill(outer2[0][:,0], outer2[0][:,1],
-                                self.color_pallete['2sigma'],
                                 **labeled_2sigma)
         handle_1sigma = ax.fill(outer1[0][:,0], outer1[0][:,1],
-                                self.color_pallete['1sigma'],
                                 **labeled_1sigma)
+        expected_styles = self.get_target_styles('plot', 'expected')
+        expected_styles['color'] = self.get_target_color('expected', domain)
+        expected_styles['label'] = self.get_target_label('expected', domain)
         handle_expected = ax.plot(center[0][:,0], center[0][:,1],
-                                  self.color_pallete['expected'], ls='--',
-                                  label=self.get_target_label('expected', domain), zorder=2)
-        ax.fill(inner1[0][:,0], inner1[0][:,1], self.color_pallete['2sigma'],
-                **styles_2sigma)
-        ax.fill(inner2[0][:,0], inner2[0][:,1], self.color_pallete['excluded'],
-                **styles_excluded)
+                                  **expected_styles)
+        ax.fill(inner1[0][:,0], inner1[0][:,1], **styles_2sigma)
+        ax.fill(inner2[0][:,0], inner2[0][:,1], **styles_excluded)
         if len(outer2) > 1:
-            handle_2sigma = ax.fill(outer2[1][:,0], outer2[1][:,1], self.color_pallete['excluded'],
-                                    **styles_excluded)
+            handle_2sigma = ax.fill(outer2[1][:,0], outer2[1][:,1], **styles_excluded)
         if len(outer1) + len(center) + len(inner1) + len(inner2) > 4 :
             print('WARN', len(outer1) , len(center) , len(inner1) , len(inner2))
 
         if cp_obs:
+            observed_styles = self.get_target_styles('plot', 'observed')
+            observed_styles['color'] = self.get_target_color('observed', domain)
+            observed_styles['label'] = self.get_target_label('observed', domain)
             handle_observed = ax.plot(observ[0][:,0], observ[0][:,1],
-                                      self.color_pallete['observed'],
-                                      ls='-', label=self.get_target_label('observed', domain), zorder=2)
+                                      **observed_styles)
 
         self.update_legend_handles({'2sigma': handle_2sigma[0],
                                     '1sigma': handle_1sigma[0],
@@ -281,16 +297,12 @@ class UpperLimit3DPlot(AbstractPlot):
 
     def draw_single_data(self, ax, df, x='klambda', y='k2v', scale_factor=None,
                          theory_grid=None,
-                         color_pallete:Optional[dict]=None,
                          draw_observed:bool=False,
-                         observed_marker:Optional[str]='o',
                          styles_domain:Optional[str]=None,
                          domain:Optional[str]=None):
 
         assert(theory_grid.shape == (self.num_grid_points, self.num_grid_points)), '`theory_grid` in draw() fails to have shape of (`self.num_grid_points`, `self.num_grid_points`)'
         assert(not df.isnull().values.any()), 'input dataframe contains NAN'
-        if color_pallete is None:
-            color_pallete = self.color_pallete
         if scale_factor is None:
             scale_factor = 1.0
 
@@ -346,7 +358,7 @@ class UpperLimit3DPlot(AbstractPlot):
 
 
     def draw(self, x:str="", y:str="", xlabel:str="", ylabel:str="", scale_factor=None, theory_grid=None, ylim=None, xlim=None,
-             draw_observed:bool=True, observed_marker:Optional[str]='o', draw_sm_line:bool=False):
+             draw_observed:bool=True, draw_sm_line:bool=False):
 
         ax = self.draw_frame()
 
@@ -355,8 +367,6 @@ class UpperLimit3DPlot(AbstractPlot):
                                   scale_factor=scale_factor,
                                   theory_grid=theory_grid,
                                   draw_observed=draw_observed,
-                                  color_pallete=self.color_pallete_sec,
-                                  observed_marker=observed_marker,
                                   styles_domain='extra_data_1',
                                   domain='extra_data_1')
             primary_styles_domain = 'overlaid'
@@ -366,8 +376,6 @@ class UpperLimit3DPlot(AbstractPlot):
                               scale_factor=scale_factor,
                               theory_grid=theory_grid,
                               draw_observed=draw_observed,
-                              color_pallete=self.color_pallete,
-                              observed_marker=observed_marker,
                               styles_domain=primary_styles_domain)
         if self.highlight_data is not None:
             self.draw_highlight(ax, self.highlight_data)

@@ -4,7 +4,6 @@ import matplotlib.patches as patches
 import pandas as pd
 
 from quickstats.plots import AbstractPlot
-from quickstats.utils.common_utils import combine_dict
 
 class HypoTestInverterPlot(AbstractPlot):
 
@@ -38,7 +37,7 @@ class HypoTestInverterPlot(AbstractPlot):
         }
     }
 
-    COLOR_PALLETE = {
+    COLOR_MAP = {
         '2sigma': '#FDC536',
         '1sigma': '#4AD9D9',
         'CLs': 'r',
@@ -83,8 +82,6 @@ class HypoTestInverterPlot(AbstractPlot):
                          styles=styles,
                          analysis_label_options=analysis_label_options)
 
-        self.color_pallete = combine_dict(self.COLOR_PALLETE, color_map)
-
     def get_expected_CLs_data(self):
         from quickstats.utils.roostats_utils import get_array_quantiles
         n_entries = self.result.ArraySize()
@@ -110,12 +107,12 @@ class HypoTestInverterPlot(AbstractPlot):
 
         if nsig >= 2:
             band_styles = self.get_target_styles('fill_between')
-            band_styles['facecolor'] = self.color_pallete['2sigma']
+            band_styles['facecolor'] = self.get_target_color('2sigma')
             band_styles['label'] = self.get_target_label('2sigma')
             ax.fill_between(mu_values, n2sigma, p2sigma, **band_styles)
         if nsig >= 1:
             band_styles = self.get_target_styles('fill_between')
-            band_styles['facecolor'] = self.color_pallete['1sigma']
+            band_styles['facecolor'] = self.get_target_color('1sigma')
             band_styles['label'] = self.get_target_label('1sigma')
             ax.fill_between(mu_values, n1sigma, p1sigma, **band_styles)
         line_styles = self.get_target_styles('plot')
@@ -150,17 +147,17 @@ class HypoTestInverterPlot(AbstractPlot):
         CLsplusbError = df['CLsplusbError'].values
         if draw_CLs:
             curve_styles = self.get_target_styles('errorbar', 'CLs')
-            curve_styles['color'] = self.color_pallete['CLs']
+            curve_styles['color'] = self.get_target_color('CLs')
             curve_styles['label'] = self.get_target_label('CLs')
             ax.errorbar(mu_values, CLs, yerr=CLsError, **curve_styles)
         if draw_CLb:
             curve_styles = self.get_target_styles('errorbar', 'CLb')
-            curve_styles['color'] = self.color_pallete['CLb']
+            curve_styles['color'] = self.get_target_color('CLb')
             curve_styles['label'] = self.get_target_label('CLb')
             ax.errorbar(mu_values, CLb, yerr=CLbError, **curve_styles)
         if draw_CLsplusb:
             curve_styles = self.get_target_styles('errorbar', 'CLsplusb')
-            curve_styles['color'] = self.color_pallete['CLsplusb']
+            curve_styles['color'] = self.get_target_color('CLsplusb')
             curve_styles['label'] = self.get_target_label('CLsplusb')
             ax.errorbar(mu_values, CLsplusb, yerr=CLsplusbError, **curve_styles)
 

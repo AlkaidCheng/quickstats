@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Version is now derived from git tags via setuptools_scm instead of a hand-maintained `quickstats/_version.py` (which is generated at build time). Installed distributions report the tag-derived version; an uninstalled source checkout reports `0.0.0+unknown`. (!363)
 - `NamedRanges` now iterates as bare `Range` objects, consistent with its `MultiRange` base (previously `(name, Range)` tuples); use `items()` for name-carrying iteration. `NamedRanges.to_dict()` no longer accepts an `orient` argument and always returns `{name: Range}`. (!380)
 - `PValueToys` computes its p-value and significance through the `quickstats.maths.statistics` helpers (`significance_to_pvalue` / `pvalue_to_significance`) instead of direct ROOT calls — numerically identical, and computed via scipy when it is available. (!403)
+- The limit and hypothesis-test plot family resolves colors through the canonical color map: `UpperLimit3DPlot` takes a `color_map` option (replacing `color_pallete` / `color_pallete_sec`), `UpperLimit2DPlot.add_data` takes `colors` (replacing `color_pallete`), and `TestStatisticDistributionPlot`'s secondary-overlay colors are keyed `'secondary.null'` / `'secondary.alt'` (replacing `'null_sec'` / `'alt_sec'`). Colors of secondary/additional datasets use domain-qualified keys (`'extra_data_<N>.<key>'`) with fallback to the standard colors — so a base-key override now also reaches additional datasets without a domain-specific entry. The red expected/observed defaults of the first additional dataset are ordinary domain-qualified `COLOR_MAP` entries, customizable like any other color; datasets beyond the first follow the standard colors unless overridden. (!407)
 
 ### Removed
 
@@ -29,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The `draw_legend` argument of `General2DPlot.draw` — legend drawing is toggled by the `draw_legend` config option, the single source of truth across plot classes. (!406)
 - The `leg_loc` / `sec_leg_loc` arguments of `TestStatisticDistributionPlot.draw` — the legend locations live in the `primary.legend` / `secondary.legend` styles entries, over the global `legend` entry. (!406)
 - The `xticklabel_rotation` config option of `BidirectionalBarChart` (now the `xticklabel` styles entry) and the `primary/secondary_hatch`/`_alpha` config options of `UpperLimit3DPlot` (now the `fill` styles family) — artist options belong to the styles system. (!406)
+- The `color_pallete`-based color interface: `UpperLimit3DPlot`'s `color_pallete` / `color_pallete_sec` constructor options, `UpperLimit2DPlot.add_data`'s `color_pallete` argument, the `COLOR_PALLETE*` class attributes, and `UpperLimit3DPlot`'s dead `observed_marker` draw argument. (!407)
 
 ### Fixed
 
@@ -82,6 +84,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `BidirectionalBarChart.draw(xticklabel_rotation=...)` takes effect, overriding the new `xticklabel` styles entry (class default 90°). (!406)
 - `Likelihood2DPlot`'s `color_map['bestfit']` can take effect (the default color moved from the styles entry into `COLOR_MAP`), and colormesh draws honor the documented `'GnBu'` default and user `pcolormesh` styles — the dead signature default previously let the base class's `'plasma'` leak into rendering while overriding any user colormap on every draw. (!406)
 - `Likelihood1DPlot`'s confidence-interval annotations honor user and per-domain `annotate` styles without raising on an `xycoords` entry — the annotation position stays in axes fractions by construction. (!406)
+- `UpperLimit3DPlot` draws the secondary dataset with its own colors: the secondary palette never reached the drawing code, so overlaid datasets were distinguishable only by hatching (the secondary expected/observed lines now default to red); the expected/observed lines are also stylable through the `plot` / `expected.plot` / `observed.plot` styles entries, and an explicit `facecolor` in the band fill styles keeps its pre-migration precedence over the color map. (!407)
+- `TestStatisticDistributionPlot`'s quantile marker lines take their colors from the color map ('observed', 'expected', '1sigma', '2sigma') instead of hardcoded values. (!407)
 
 ## [0.8.5] — 2026-02-24
 

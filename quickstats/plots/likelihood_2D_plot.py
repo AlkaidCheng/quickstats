@@ -5,6 +5,7 @@ from typing import Optional, Union, Any
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
+from matplotlib.colors import Normalize
 from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon, Rectangle
 
@@ -347,8 +348,9 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             return
 
         styles = mp.concat((self.styles.get('polygon'), styles), copy=True)
-        self.get_target_label('nan_shape', target)
-        styles['label'] = label
+        label = self.get_target_label('polygon', domain)
+        if label:
+            styles['label'] = label
 
         handle = None
         for shape in shapes:

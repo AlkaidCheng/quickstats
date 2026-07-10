@@ -13,7 +13,7 @@ from matplotlib.lines import Line2D
 from matplotlib.backends.backend_pdf import PdfPages
 from quickstats import AbstractObject, semistaticmethod
 from quickstats.maths.numerics import ceildiv
-from quickstats.utils.common_utils import json_load
+from quickstats.utils.common_utils import combine_dict, json_load
 from quickstats.plots.template import draw_analysis_label, format_axis_ticks, draw_hatches, \
                                       get_artist_dimension, centralize_axis
 
@@ -651,6 +651,9 @@ class NPRankingPlot(AbstractObject):
              fix_axis_scale=True, outdir="ranking_plots", outname:str='ranking', style:Union[str, dict]=DEFAULT_STYLE):
         if isinstance(style, str):
             style = self.parse_style(style)
+        # copy before mutating: the resolved style may be a module-level preset
+        # (or the caller's dict), which must not be rewritten in place
+        style = combine_dict(style)
         if label_fontsize is not None:
             style['label']['fontsize'] = label_fontsize
         if self.data is None:

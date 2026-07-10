@@ -102,6 +102,7 @@ class BidirectionalBarChart(AbstractPlot):
     }
 
     def __init__(self, collective_data:Union[dict, "pandas.DataFrame"],
+                 label_map:Optional[dict[str, str]]=None,
                  color_cycle:Optional[dict]=None,
                  styles:Optional[Union[dict, str]]=None,
                  analysis_label_options:Optional[Union[dict, str]]=None,

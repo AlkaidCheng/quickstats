@@ -123,9 +123,6 @@ class TwoPanel1DPlot(General1DPlot):
         self.set_axis_range(ax_lower, xmin=xmin, xmax=xmax,
                             ymin=ymin_lower, ymax=ymax_lower, ypad=ypad_lower)
 
-        if title is not None:
-            ax.set_title(title, **self.styles['title'])
-
         if self.config['draw_legend']:
             self.draw_legend(
                 ax_upper,

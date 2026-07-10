@@ -57,6 +57,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `WSComparer.save_excel` now honors the requested `target_items` — the filter promised by its comment was never applied, so every comparison item was exported — and finalizes the Excel writer with `close()`, as `ExcelWriter.save()` was removed in pandas 2.0. (!404)
 - Workspace combination now validates that each declared constraint PDF actually depends on its declared nuisance parameter and global observable (a warning, or an error in strict mode); the checks were computed but never consumed, so a misdeclared mapping passed silently. The validation loop also migrates from the legacy `serverIterator()` API, removed from `RooAbsArg` in recent ROOT, to `servers()`, so channel validation no longer crashes on modern ROOT. (!404)
 - `BaseRunner.run_task` returns the run results as annotated instead of discarding them. (!404)
+- `BidirectionalBarChart` is constructible again: the constructor forwarded a `label_map` option it never accepted, raising `NameError` on every instantiation. (!405)
+- `Likelihood2DPlot` no longer crashes on two draw paths: shading NaN regions (`shade_nan_points`) read two undefined names in `draw_nan_shapes` (the shape label now resolves through `get_target_label('polygon', ...)`), and `draw(zmax=...)` used `Normalize` without importing it. (!405)
+- `HistogramPlot.resolve_ylabel`'s error path raises the intended `PlottingError` instead of `NameError` — the exception class was never imported. (!405)
+- `UpperLimit3DPlot.draw(draw_sm_line=True)` no longer raises `KeyError`: the SM-line configuration it reads now has defaults (`sm_values=(1.0, 1.0)`, gray dashed `sm_line_styles`), overridable via the `config` option. (!405)
+- `TestStatisticDistributionPlot` draws the secondary legend at its own `sec_leg_loc` instead of stacking it on the primary legend's location. (!405)
+- `TwoPanel1DPlot` no longer duplicates the figure title onto the lower panel through a stale loop variable. (!405)
+- `Likelihood1DPlot.draw` forwards its `title` argument, which was accepted and documented but silently dropped. (!405)
+- `NPRankingPlot.plot` no longer rewrites the module-level style presets (or the caller's style dict) in place when `label_fontsize` is given — one call permanently changed the default for every later plot in the process. (!405)
 
 ## [0.8.5] — 2026-02-24
 

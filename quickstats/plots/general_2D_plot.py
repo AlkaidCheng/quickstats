@@ -489,7 +489,7 @@ class General2DPlot(MultiDataPlot):
                 draw_scatter=draw_scatter,
                 draw_clabel=draw_clabel,
                 draw_colorbar=draw_colorbar and target in colorbar_targets,
-                styles=self.styles_map.get(target),
+                styles=target_styles.get(target),
                 domain=target,
             )
 

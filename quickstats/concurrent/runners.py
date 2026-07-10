@@ -79,7 +79,7 @@ class BaseRunner(AbstractObject):
                     })
         return result
 
-    def run_task(self, task: BaseTask, /, task_input: Any,
+    def run_task(self, task: "BaseTask", /, task_input: Any,
                  task_config: dict) -> Any:
         with timer() as t:
             results = self._concurrent_run(task, task_config)

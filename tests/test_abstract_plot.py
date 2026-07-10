@@ -1,10 +1,11 @@
 import pytest
 import matplotlib.pyplot as plt
+from matplotlib.colors import is_color_like
 from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 
 from quickstats import AbstractObject
-from quickstats.plots import AbstractPlot, LegendEntry
+from quickstats.plots import AbstractPlot, LegendEntry, PlottingError
 
 class TestPlot(AbstractPlot):
     """Test implementation of AbstractPlot."""
@@ -12,7 +13,7 @@ class TestPlot(AbstractPlot):
     COLOR_CYCLE = 'viridis'
     LABEL_MAP = {'test': 'Test Label'}
 
-    def get_default_legend_order(self) -> List[str]:
+    def get_default_legend_order(self) -> list[str]:
         return ['test']
 
 class TestAbstractPlot:
@@ -43,7 +44,7 @@ class TestAbstractPlot:
         # Test default cycle
         colors = plot.get_colors()
         assert len(colors) > 0
-        assert all(isinstance(c, str) for c in colors)
+        assert all(is_color_like(c) for c in colors)
 
         # Test custom cycle
         plot.set_color_cycle(['red', 'blue'])
@@ -77,8 +78,8 @@ class TestAbstractPlot:
     def test_point_handling(self, plot):
         """Test point addition functionality."""
         plot.add_point(1.0, 2.0, label='test_point')
-        assert len(plot._points) == 1
-        point = plot._points[0]
+        assert len(plot._artists) == 1
+        point = plot._artists['test_point']
         assert point.x == 1.0
         assert point.y == 2.0
         assert point.label == 'test_point'
@@ -89,15 +90,15 @@ class TestAbstractPlot:
 
     def test_annotation_handling(self, plot):
         """Test annotation functionality."""
-        plot.add_annotation('test', x=0.5, y=0.5)
-        assert len(plot._annotations) == 1
-        ann = plot._annotations[0]
+        plot.add_annotation('test', (0.5, 0.5), name='test_annotation')
+        assert len(plot._artists) == 1
+        ann = plot._artists['test_annotation']
         assert ann.text == 'test'
-        assert ann.options == {'x': 0.5, 'y': 0.5}
+        assert ann.xy == (0.5, 0.5)
 
-        # Test invalid input
-        with pytest.raises(ValueError):
-            plot.add_annotation('')
+        # Test duplicate name handling
+        with pytest.raises(PlottingError):
+            plot.add_annotation('test2', (0.1, 0.1), name='test_annotation')
 
     def test_drawing(self, plot):
         """Test drawing functionality."""
@@ -106,7 +107,7 @@ class TestAbstractPlot:
         assert isinstance(ax, plt.Axes)
 
         # Test ratio frame
-        ax_main, ax_ratio = plot.draw_frame(ratio=True)
+        ax_main, ax_ratio = plot.draw_frame('double')
         assert isinstance(ax_main, plt.Axes)
         assert isinstance(ax_ratio, plt.Axes)
 
@@ -114,12 +115,11 @@ class TestAbstractPlot:
         """Test cleanup functionality."""
         ax = plot.draw_frame()
         plot.add_point(1.0, 2.0)
-        plot.add_annotation('test')
+        plot.add_annotation('test', (0.5, 0.5))
 
         plot.reset()
-        assert len(plot._points) == 0
-        assert len(plot._annotations) == 0
-        assert len(plot.legend_order) == 0
+        assert len(plot._artists) == 0
+        assert plot.legend_order == plot.get_default_legend_order()
 
         AbstractPlot.close_all_figures()
 
@@ -142,17 +142,17 @@ class TestAbstractPlot:
 
     def test_axis_range(self, plot, ax):
         """Test axis range manipulation."""
+        ax.set_ylim(0, 1)
         plot.set_axis_range(
             ax,
             xmin=0,
             xmax=1,
             ymin=0,
-            ymax=1,
             ypad=0.1
         )
 
         xlim = ax.get_xlim()
         ylim = ax.get_ylim()
         assert xlim == (0, 1)
-        assert ylim[0] < 0  # Check padding
+        assert ylim[0] == 0  # Explicit limit wins
         assert ylim[1] > 1  # Check padding

@@ -775,4 +775,4 @@ def freeze_var(var: "ROOT.RooRealVar"):
         var.setConstant(1)
         yield
     finally:
-        var.setConstant(is_const)
+        var.setConstant(orig_is_const)

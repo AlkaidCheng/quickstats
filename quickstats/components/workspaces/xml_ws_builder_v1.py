@@ -259,7 +259,7 @@ class XMLWSBuilder(XMLWSBase):
             nuis.add(ws_cat.set(NUIS_SET), True)
             globs.add(ws_cat.set(GLOB_SET), True)
             if self.debug_mode:
-                ws_i.Print()
+                ws_cat.Print()
 
         #observables.add(channel_list)
         self.import_object(self.comb_ws, combined_pdf)

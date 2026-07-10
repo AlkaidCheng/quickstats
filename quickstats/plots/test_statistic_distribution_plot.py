@@ -4,7 +4,6 @@ import math
 import numpy as np
 
 from quickstats.plots import AbstractPlot
-from quickstats.utils.common_utils import combine_dict
 
 class TestStatisticDistributionPlot(AbstractPlot):
 
@@ -32,11 +31,17 @@ class TestStatisticDistributionPlot(AbstractPlot):
         }
     }
 
-    COLOR_PALLETE = {
+    COLOR_MAP = {
         'null': 'b',
         'alt': 'r',
-        'null_sec': 'tab:cyan',
-        'alt_sec': 'tab:pink'
+        # secondary-result overlays
+        'secondary.null': 'tab:cyan',
+        'secondary.alt': 'tab:pink',
+        # quantile marker lines
+        'observed': 'k',
+        'expected': '#52ffff',
+        '1sigma': '#33ad33',
+        '2sigma': '#ffcc00'
     }
 
     def __init__(self, result:"ROOT.RooStats.HypoTestResult",
@@ -60,8 +65,11 @@ class TestStatisticDistributionPlot(AbstractPlot):
         annotate_str, sec_annotate_str : str, optional
             Annotation strings for the primary / secondary result.
         color_map : dict, optional
-            Overrides for the standard colors, keyed by 'null', 'alt',
-            'null_sec' and 'alt_sec'.
+            Overrides for the standard colors, keyed by 'null', 'alt', the
+            quantile-line keys 'observed', 'expected', '1sigma', '2sigma',
+            and the secondary-result variants under the 'secondary' domain
+            ('secondary.null', 'secondary.alt'). A key without a
+            domain-scoped entry falls back to the standard color.
         styles : dict or str, optional
             Global styles for plot elements.
         analysis_label_options : dict or str, optional
@@ -69,8 +77,6 @@ class TestStatisticDistributionPlot(AbstractPlot):
         """
         super().__init__(color_map=color_map, styles=styles,
                          analysis_label_options=analysis_label_options)
-
-        self.color_pallete = combine_dict(self.COLOR_PALLETE, color_map)
 
         self.result = result
         from quickstats.utils.roostats_utils import get_hypotest_data
@@ -139,10 +145,10 @@ class TestStatisticDistributionPlot(AbstractPlot):
         asym_curve_null = np.array([self.get_qmutilde_cdf(i, mu, mu, sigma, bin_width) for i in bin_centers])
         asym_curve_alt  = np.array([self.get_qmutilde_cdf(i, mu, 0, sigma, bin_width) for i in bin_centers])
         h_asym_null = ax.plot(bin_centers, asym_curve_null,
-                              color=self.color_pallete['null'],
+                              color=self.get_target_color('null'),
                               label=fr"$f({self.teststat_str}|\mu)$ asymptotic")
         h_asym_alt  = ax.plot(bin_centers, asym_curve_alt,
-                              color=self.color_pallete['alt'],
+                              color=self.get_target_color('alt'),
                               label=fr"$f({self.teststat_str}|0)$ asymptotic")
         return h_asym_null, h_asym_alt
 
@@ -180,17 +186,23 @@ class TestStatisticDistributionPlot(AbstractPlot):
         qmu_exp_n1s = data['expected']['teststat'][-1]
         qmu_exp_p1s = data['expected']['teststat'][1]
         qmu_exp_p2s = data['expected']['teststat'][2]
-        h_obs = ax.axvline(qmu_obs, 0, ymax, color='k', linestyle=linestyle,
+        h_obs = ax.axvline(qmu_obs, 0, ymax, color=self.get_target_color('observed'),
+                           linestyle=linestyle,
                            label=fr"${teststat_str}^{{obs}}$")
-        h_n2s = ax.axvline(qmu_exp_n2s, 0, ymax, color='#ffcc00', linestyle=linestyle,
+        h_n2s = ax.axvline(qmu_exp_n2s, 0, ymax, color=self.get_target_color('2sigma'),
+                           linestyle=linestyle,
                            label=fr"${teststat_str}^{{exp}}(-2\sigma)$", clip_on=False)
-        h_n1s = ax.axvline(qmu_exp_n1s, 0, ymax, color='#33ad33', linestyle=linestyle,
+        h_n1s = ax.axvline(qmu_exp_n1s, 0, ymax, color=self.get_target_color('1sigma'),
+                           linestyle=linestyle,
                            label=fr"${teststat_str}^{{exp}}(-1\sigma)$")
-        h_exp = ax.axvline(qmu_exp, 0, ymax, color='#52ffff', linestyle=linestyle,
+        h_exp = ax.axvline(qmu_exp, 0, ymax, color=self.get_target_color('expected'),
+                           linestyle=linestyle,
                            label=fr"${teststat_str}^{{exp}}$")
-        h_p1s = ax.axvline(qmu_exp_p1s, 0, ymax, color='#33ad33', linestyle=linestyle,
+        h_p1s = ax.axvline(qmu_exp_p1s, 0, ymax, color=self.get_target_color('1sigma'),
+                           linestyle=linestyle,
                            label=fr"${teststat_str}^{{exp}}(+1\sigma)$")
-        h_p2s = ax.axvline(qmu_exp_p2s, 0, ymax, color='#ffcc00', linestyle=linestyle,
+        h_p2s = ax.axvline(qmu_exp_p2s, 0, ymax, color=self.get_target_color('2sigma'),
+                           linestyle=linestyle,
                            label=fr"${teststat_str}^{{exp}}(+2\sigma)$")
         # return the plot handles
         return [h_obs, h_n2s, h_n1s, h_exp, h_p1s, h_p2s]
@@ -241,14 +253,14 @@ class TestStatisticDistributionPlot(AbstractPlot):
                                        self.data['null']['data'],
                                        self.data['null']['weight'],
                                        label=fr"$f({self.teststat_str}|\mu)$ {self.annotate_str}",
-                                       color=self.color_pallete['null'],
+                                       color=self.get_target_color('null'),
                                        nbins=nbins, xmax=xmax)
         # draw test statistic distribution for alternative hypothesis
         h_alt = self.draw_distribution(ax,
                                self.data['alt']['data'],
                                self.data['alt']['weight'],
                                label=fr"$f({self.teststat_str}|0)$ {self.annotate_str}",
-                               color=self.color_pallete['alt'],
+                               color=self.get_target_color('alt'),
                                nbins=nbins, xmax=xmax)
         h_quantiles = self.draw_quantiles(ax, self.data, teststat_str=self.teststat_str)
         self.draw_annotation(ax, self.data, xmin=0.4, ymax=annotation_ymax)
@@ -259,13 +271,13 @@ class TestStatisticDistributionPlot(AbstractPlot):
                                            self.sec_data['null']['data'],
                                            self.sec_data['null']['weight'],
                                            label=fr"$f({self.sec_teststat_str}|\mu)$ {self.sec_annotate_str}",
-                                           color=self.color_pallete['null_sec'],
+                                           color=self.get_target_color('null', 'secondary'),
                                            nbins=nbins, xmax=xmax)
             h_alt_sec = self.draw_distribution(ax,
                                    self.sec_data['alt']['data'],
                                    self.sec_data['alt']['weight'],
                                    label=fr"$f({self.sec_teststat_str}|0)$ {self.sec_annotate_str}",
-                                   color=self.color_pallete['alt_sec'],
+                                   color=self.get_target_color('alt', 'secondary'),
                                    nbins=nbins, xmax=xmax)
             h_quantiles_sec = self.draw_quantiles(ax, self.sec_data,
                                                   teststat_str=self.sec_teststat_str,

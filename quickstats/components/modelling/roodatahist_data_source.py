@@ -96,9 +96,7 @@ class RooDataHistDataSource(DataSource):
         return h
 
     def as_arrays(self):
-        histogram = self.as_histogram()
-        from quickstats.interface.root.RooDataHist import RooDataHist
-        h = RooDataHist.to_histogram1d(self.data)
+        h = self.as_histogram()
         return {
             self.observable_name: h.bin_centers,
             self.weight_name: h.bin_content,

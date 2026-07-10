@@ -132,9 +132,9 @@ class PdfDistributionPlot(AbstractPlot):
                     # avoid going through internal color cycle for the three regions
                     combined_options['color'] = handle_sblo[0].get_color()
                     # draw sideband high
-                    handle_sbhi = ax.plot(pdata['x'][pdata['sideband_hi']],
-                                          pdata['y'][pdata['sideband_hi']],
-                                          **combined_options)
+                    ax.plot(pdata['x'][pdata['sideband_hi']],
+                            pdata['y'][pdata['sideband_hi']],
+                            **combined_options)
                     combined_options['linestyle'] = self.config['blind_linestyle']
                     if label_blind is None:
                         combined_options['label'] = f"{label} (blind)"

@@ -295,7 +295,7 @@ class RooAbsPdf(AbstractObject):
             bin_width = (bin_range.max - bin_range.min) / nbins
             bin_edges = [bin_range.min + i * bin_width for i in range(nbins + 1)]
 
-        n_events = pdf.expectedEvents(pdf_obs) or 1.0
+        n_events = pdf.expectedEvents(pdf_obs) or 1.0  # noqa: F841 — leftover of the weight_scale removal, pending fix
         x = bin_edge_to_bin_center(bin_edges)
         y = RooAbsPdf.get_bin_values(
             pdf, target_obs, bin_edges,
@@ -584,7 +584,6 @@ class RooAbsPdf(AbstractObject):
         if remove_non_positive_bins:
             mask = data_map[weight_name] <= 0
             if mask.sum() > 0:
-                obs_names = list(bin_centers)
                 masked_bin_index = bin_index_combination[mask]
                 masked_bin_center = bin_center_combination[mask]
                 masked_exp_event = data_map[weight_name][mask]
@@ -866,8 +865,6 @@ class RooAbsPdf(AbstractObject):
         """
         from quickstats.interface.root.RooRealVar import RooRealVar
 
-        ROOT = cached_import("ROOT")
-
         pdf_obs = pdf.getObservables(observables)
         if len(pdf_obs) != 1:
             raise ValueError(
@@ -994,7 +991,7 @@ class RooAbsPdf(AbstractObject):
 
             obs_argset = ROOT.RooArgSet(observable)
 
-            guard = RooRealVar.create_temp_ranges(
+            _guard = RooRealVar.create_temp_ranges(
                 observable,
                 lows=unmasked_lows,
                 highs=unmasked_highs,

@@ -230,7 +230,7 @@ class Annotation(SingleArtist):
         base_styles_map: Optional[StylesMapType] = None
     ):
         styles = self.resolve_styles(base_styles_map, keys='annotate')
-        handle = ax.annotate(
+        ax.annotate(
             self.text,
             self.xy,
             **styles

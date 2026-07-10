@@ -138,7 +138,7 @@ class AsymptoticCLs(AnalysisObject):
         ROOT = cached_import("ROOT")
         try:
             if not hasattr(ROOT, 'AsymptoticCLsTool'):
-                result = load_macro('AsymptoticCLsTool')
+                load_macro('AsymptoticCLsTool')
                 if hasattr(ROOT, 'AsymptoticCLsTool'):
                     self.stdout.info('Loaded extension module "AsymptoticCLsTool"')
         except Exception as e:
@@ -267,7 +267,6 @@ class AsymptoticCLs(AnalysisObject):
         if not self.nuis:
             return None
         # extrapolate to mu using mu1 and mu2 assuming nuis scale linear in mu
-        n_nuis = self.nuis.getSize()
         self.load_nll_snapshot(nll, mu1)
         theta_mu1 = np.array([v.getVal() for v in self.nuis])
         self.load_nll_snapshot(nll, mu2)
@@ -482,7 +481,6 @@ class AsymptoticCLs(AnalysisObject):
         asimov_0_nll = self.summary[0]['nll']
         mu_guess = n*med_limit/math.sqrt(3.84)
         n_times_sigma = self.get_limit(asimov_0_nll, mu_guess)
-        status = self.global_status
         sigma = n_times_sigma/n
         self.stdout.info(f'Found N * sigma = {n} * {sigma}', bare=True)
         snapshot_0_name = self.nll_maps[asimov_0_nll]['snapshot']

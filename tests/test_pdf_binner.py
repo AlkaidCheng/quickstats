@@ -165,8 +165,6 @@ class TestPdfBinner1DDefaultBinning:
     def test_observable_state_restored_after_compute(self, gaussian_1d):
         """Observable value and ranges are cleaned up after compute() returns."""
         pdf, x = gaussian_1d["pdf"], gaussian_1d["x"]
-        full_min = x.getMin()
-        full_max = x.getMax()
         obs = ROOT.RooArgSet(x)
         ROOT.RooFitUtils.PdfBinner.compute(pdf, obs)
         assert np.isneginf(x.getMin("pdfbinner_norm"))
@@ -346,8 +344,6 @@ class TestPdfBinner2D:
     def test_observable_state_restored_after_2d_compute(self, gaussian_2d):
         """Observable values and norm ranges are cleaned up after 2D compute()."""
         pdf, x, y = gaussian_2d["pdf"], gaussian_2d["x"], gaussian_2d["y"]
-        x_full_min, x_full_max = x.getMin(), x.getMax()
-        y_full_min, y_full_max = y.getMin(), y.getMax()
         obs = ROOT.RooArgSet(x, y)
         ROOT.RooFitUtils.PdfBinner.compute(pdf, obs)
         assert np.isneginf(x.getMin("pdfbinner_norm"))

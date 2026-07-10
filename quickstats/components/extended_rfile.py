@@ -156,7 +156,6 @@ class ExtendedRFile(AbstractObject):
         self._components.append(robject)
 
     def add_cache(self, robject:"ROOT.TObject"):
-        ROOT = cached_import("ROOT")
         self.stdout.info(f"Added object \"{robject.GetName()}\" to cache")
         self._cache.append(robject)
 

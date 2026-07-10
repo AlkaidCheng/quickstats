@@ -971,8 +971,6 @@ def get_histogram_mask(
         if y is not None and len(x) != len(y):
             raise ValueError("x and y arrays must have same length")
 
-        mask = np.full(x.shape[:1], False)
-
         if callable(condition):
             return _apply_callable_mask(x, y, condition)
 

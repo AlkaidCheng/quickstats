@@ -219,7 +219,6 @@ def make_multiline_text(text: str, max_line_length: int, break_word: bool = True
     acc_length = indent_length
     words = text.split(" ")
     formatted_text = ""
-    first_line = True
 
     for word in words:
         # If accumulated length plus length of word and a space is less than or equal to max line length

@@ -110,7 +110,7 @@ def load_macro(name:str):
     macros_dir = os.path.join(quickstats.macro_path, name)
     macros_path = os.path.join(macros_dir, name + '_cxx')
     if not os.path.exists(macros_path + '.so'):
-        status_compile = compile_macro(name)
+        compile_macro(name)
     status_load = ROOT.gSystem.Load(macros_path)
     if (status_load != 0) and (status_load != 1):
         raise RuntimeError(f"Shared library for the macro {name} is incompatible with the current pyROOT version. "

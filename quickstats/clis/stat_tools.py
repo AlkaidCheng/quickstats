@@ -201,7 +201,6 @@ def generate_asimov(**kwargs):
             asimov_options['poi_profile'] = poi_profile
     pois = analysis.poi
     try:
-        npoi = len(pois)
         poi_names = [poi.GetName() for poi in pois]
     except Exception:
         poi_names = pois.GetName()

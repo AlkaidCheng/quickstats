@@ -6,7 +6,6 @@ import pandas as pd
 from .base_systematics import BaseSystematics
 from quickstats.interface.root import TH1
 from quickstats.maths.statistics_jitted import (get_sys_rel_effect,
-                                                get_sys_err_rel_effect_uncorr,
                                                 get_interquartile_data)
 
 class GaussianShapeSystematics(BaseSystematics):
@@ -29,13 +28,9 @@ class GaussianShapeSystematics(BaseSystematics):
                                     normalize=True, weights=weight_sys)
         nom_val, nom_err = h_nom.GetMean(), h_nom.GetMeanError()
         sys_val, sys_err = h_sys.GetMean(), h_sys.GetMeanError()
-        rel_effect_position_shape = get_sys_rel_effect(nom_val, sys_val)
-        err_rel_effect_position_shape = get_sys_err_rel_effect_uncorr(nom_val, nom_err,
-                                                                      sys_val, sys_err)
         h_cumul_nom = h_nom.GetCumulativeHist()
         h_cumul_sys = h_sys.GetCumulativeHist()
         try:
-            h_cumul_nom = h_nom.GetCumulativeHist()
             IQR_nom_val, IQR_nom_err = get_interquartile_data(h_cumul_nom.bin_content,
                                                               h_cumul_nom.bin_error,
                                                               h_cumul_nom.bin_center)

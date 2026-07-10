@@ -1980,7 +1980,6 @@ class Histogram1D(ROOTObjectMixin):
 
         centers = self.bin_centers
         content = self._bin_content_clean.astype(float)
-        n_target = len(target_edges) - 1
         widths   = np.diff(target_edges)
 
         # --- Step 1: Interpolate source content at every target bin edge ---

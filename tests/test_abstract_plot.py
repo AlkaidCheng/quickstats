@@ -113,7 +113,7 @@ class TestAbstractPlot:
 
     def test_cleanup(self, plot):
         """Test cleanup functionality."""
-        ax = plot.draw_frame()
+        plot.draw_frame()
         plot.add_point(1.0, 2.0)
         plot.add_annotation('test', (0.5, 0.5))
 

@@ -729,7 +729,6 @@ class DataLoader(AnalysisBase):
             raise ValueError(f"Unknown channel: {channel}")
 
         channel_config  = self.config["channels"][channel]
-        training_config = self.config["training"]
         class_labels = channel_config['class_labels']
         class_label_map = self.get_class_label_map(class_labels)
 

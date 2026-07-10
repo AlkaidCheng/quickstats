@@ -610,7 +610,6 @@ def get_systematic_variations_from_client(nuis: "ROOT.RooRealVar", client):
     ROOT = cached_import("ROOT")
     result = {"client": None, "nominal": None, "low": None, "high": None, "type": None}
     class_name = client.ClassName()
-    nuis_name = nuis.GetName()
     # CMS dedicated normalization response function
     if class_name == "ProcessNormalization":
         result["client"] = client.GetName()
@@ -621,7 +620,6 @@ def get_systematic_variations_from_client(nuis: "ROOT.RooRealVar", client):
             return result
         parent_client = parent_clients[0]
         result["client"] = parent_client.GetName()
-        parent_class_name = parent_client.ClassName()
         if isinstance(parent_client, ROOT.RooFormulaVar):
             result.update(get_logn_response_variations(nuis, parent_client))
         elif isinstance(parent_client, ROOT.RooAddition):

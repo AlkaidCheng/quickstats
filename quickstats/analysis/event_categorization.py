@@ -1230,7 +1230,6 @@ class EventCategorization(DataLoader):
             df[category_column_name] = categories
         else:
             cut_maps = boundary_tree.get_cut_maps()
-            class_labels = self.get_class_labels()
             for category_index, cut_expr in cut_maps.items():
                 masks = df.query(cut_expr).index
                 columns, indices = self.pair_category_columns(category_index)

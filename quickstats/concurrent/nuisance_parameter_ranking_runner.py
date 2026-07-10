@@ -110,6 +110,6 @@ class NuisanceParameterRankingRunner(AbstractRunner):
                     json.dump(result, file, indent=2)
                 tool.stdout.info(f'Saved pulls and impact results to {outname}')
             return None
-        except Exception as e:
+        except Exception:
             sys.stdout.write(traceback.format_exc())
             return None

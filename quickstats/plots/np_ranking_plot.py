@@ -360,10 +360,10 @@ class NPRankingPlot(AbstractObject):
         axis.add_patch(Rectangle((x_2 + 2*dx, y_marker), box_width,
                                  box_height, transform=axis.transAxes, **style_type2))
         # draw label for second marker
-        label_box_2 = axis.text(x_2 + 3*dx + box_width, y_label, label_2,
-                                  fontsize=fontsize_minor, transform=axis.transAxes,
-                                  horizontalalignment='left',
-                                  verticalalignment='center')
+        axis.text(x_2 + 3*dx + box_width, y_label, label_2,
+                  fontsize=fontsize_minor, transform=axis.transAxes,
+                  horizontalalignment='left',
+                  verticalalignment='center')
         return y_marker
 
     @staticmethod
@@ -380,7 +380,6 @@ class NPRankingPlot(AbstractObject):
         box_width      = styles['legend']['box_width']
         box_height     = styles['legend']['box_height']
         fontsize       = styles['legend']['fontsize']
-        fontsize_minor = styles['legend']['fontsize_minor']
         # starting x-position of pull and one sigma legend markers
         x_marker = x + dx + line_width
         # current y-position
@@ -631,9 +630,6 @@ class NPRankingPlot(AbstractObject):
         format_axis_ticks(ax1, y_axis=False, x_axis_styles=style['xaxis'])
         format_axis_ticks(ax2, y_axis=False, x_axis_styles=style['xaxis'])
         ax2.xaxis.set_ticks_position('top')
-        impact_xlim = ax2.get_xlim()
-        #if (abs(impact_xlim[0]) + abs(impact_xlim[1])) < 0.05:
-        #    ax2.xaxis.set_major_locator(plt.MaxNLocator(3))
         NPRankingPlot.draw_labels(ax1, extra_text=extra_text, height=height, elumi_label=elumi_label,
                                   ranking_label=ranking_label, energy=energy, lumi=lumi, status=status,
                                   r_start=r_start, r_end=r_start + n - 1, **style)

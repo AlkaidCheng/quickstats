@@ -70,7 +70,6 @@ class XMLWSBuilder(XMLWSBase):
 
     def update_paths(self) -> None:
         self.path_manager.set_file("output", self.core_config["output_name"])
-        categories = []
         for category, file in self.core_config['input_categories'].items():
             self.path_manager.set_file(f"__Cat_{category}", file)
 
@@ -98,7 +97,6 @@ class XMLWSBuilder(XMLWSBase):
         # load xml file
         core_xml = TXMLTree.load_as_dict(filename)
         # parse core attributes
-        attributes = core_xml['attrib']
         core_config = {
             'base_dir'           : os.path.dirname(filename),
             'workspace_name'     : self._get_node_attrib(core_xml, 'WorkspaceName'),
@@ -275,7 +273,6 @@ class XMLWSBuilder(XMLWSBase):
         """
         ws         = ROOT.RooWorkspace(f"__Cat_{category}")
         ws_factory = ROOT.RooWorkspace(f"factory_{category}")
-        resp_func_map  = {}
         # load category xml file
         filepath = self.path_manager.get_file(f"__Cat_{category}", check_exist=True)
         cat_xml = TXMLTree.load_as_dict(filepath)
@@ -912,7 +909,6 @@ class XMLWSBuilder(XMLWSBase):
 
     def read_systematics_node(self, node:dict, domain:str):
         # Read XML config file. Domain name is also passed in some cases, and will replace the :process: keyword in case it is there
-        cat_config = self.get_active_category_config()
         syst_expr = self._get_node_attrib(node, "Name")
         self.stdout.debug(f"Reading systematic `{syst_expr}`")
         syst = Systematic(
@@ -1208,7 +1204,6 @@ class XMLWSBuilder(XMLWSBase):
             self.read_model_xml(filename, ws, sample)
 
     def read_model_xml(self, filename:str, ws:"ROOT.RooWorkspace", sample:Sample):
-        cat_config = self.get_active_category_config()
         filepath = self.path_manager.get_relpath(filename)
         if not os.path.exists(filepath):
             raise FileNotFoundError(f'model xml file "{filepath}" does not exist')
@@ -1250,7 +1245,6 @@ class XMLWSBuilder(XMLWSBase):
                 factory_str = self._translate_node_attrib(node, "Name", tag_name)
                 str_start = factory_str.find("::")+2
                 str_end   = factory_str.find("(")
-                pdf_name = factory_str[str_start:str_end]
                 factory_str = factory_str[:str_start] + sample.model_name + factory_str[str_end:]
                 self.import_expression(ws, factory_str)
                 is_success = True
@@ -1467,7 +1461,6 @@ class XMLWSBuilder(XMLWSBase):
         pois         = ROOT.RooArgSet()
         nuis         = ROOT.RooArgSet()
         globs        = ROOT.RooArgSet()
-        constraints  = ROOT.RooArgSet()
 
         self.reset()
 

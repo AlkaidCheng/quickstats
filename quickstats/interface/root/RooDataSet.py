@@ -734,7 +734,6 @@ class RooDataSet(AbstractObject):
         x, weight_var = RooDataSet.get_x_and_weight(dataset)
         xmin, xmax = x.getMin(), x.getMax()
         nbins = x.getBins()
-        bin_width = (xmax - xmin) / nbins
         data = RooDataSet.to_numpy(dataset, rename_columns=True)
         x_data = data[x.GetName()]
         weight_data = data["weight"]

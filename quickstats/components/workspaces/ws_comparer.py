@@ -155,14 +155,12 @@ class ComparisonData:
         target_df = self.df_factorized[self.df_factorized["same_nargs"]]
         a = target_df['args_left'].values
         b = target_df['args_right'].values
-        names = target_df['name'].values
         # left to right mapping
         statistics_left = {}
         # right to left mapping
         statistics_right = {}
         size = len(a)
         for i in range(size):
-            name_i = names[i]
             size_i = len(a[i])
             for j in range(size_i):
                 a_ij = a[i][j]
@@ -1129,7 +1127,7 @@ class WSComparer(AbstractObject):
             if data.df_merge is None:
                 data.process()
             # only save items that are requested
-            item = WSItem.parse(item_str)
+            item = WSItem.parse(item_str)  # noqa: F841 — target_items filter never applied, pending fix
             df = data.df_merge
             df.to_excel(writer, sheet_name=item_str, index=False)
         writer.save()

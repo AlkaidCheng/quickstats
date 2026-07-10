@@ -2477,12 +2477,14 @@ class ExtendedModel(AbstractObject):
     def get_default_printable_content(self) -> dict[str, int]:
         """Return default printable content for PDFs and functions."""
         ROOT = cached_import("ROOT")
-        from ROOT.RooPrintable import (
-            kName, kClassName, kArgs
+        content = (
+            ROOT.RooPrintable.kClassName
+            | ROOT.RooPrintable.kName
+            | ROOT.RooPrintable.kArgs
         )
         default_content = {
-            WSArgument.PDF: kClassName | kName | kArgs,
-            WSArgument.FUNCTION: kClassName | kName | kArgs
+            WSArgument.PDF: content,
+            WSArgument.FUNCTION: content
         }
         return default_content
 
@@ -2539,7 +2541,7 @@ class ExtendedModel(AbstractObject):
                     raise RuntimeError("unexpected error")
                 df_1 = get_str_data(collection, fill_classes=True,
                                     fill_definitions=True, content=content,
-                                    style=kSingleLine, fmt="dataframe")
+                                    style=ROOT.RooPrintable.kSingleLine, fmt="dataframe")
                 df_2 = roofit_utils.variable_collection_to_dataframe(collection)
                 df = df_1.merge(df_2, on="name", how='outer', sort=True, validate="one_to_one")
                 return df

@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `BumpHunt1DPlot` registers the comparison-panel bump-edge lines as the legend handle `comp_bump`, available to custom legend orders; the default legend is unchanged. (!403)
 - Styles entries `xticklabel` / `yticklabel` controlling the options of `ax.set_xticklabels` / `ax.set_yticklabels` (e.g. rotation, fontsize), forwarded by `draw_axis_components`; and domain-qualified styles keys — `styles['<domain>.<artist>']` (e.g. `'secondary.legend'`, `'2sigma.fill'`) resolved by `get_target_styles` with fallback to the base artist entry. (!406)
 - `HypoTestInverterPlot` accepts a `label_map` option: all legend labels (`2sigma`, `1sigma`, `expected`, `CLs`, `CLb`, `CLsplusb`) now live in the class `LABEL_MAP` and are user-overridable. (!406)
+- Lazy plot artists (`quickstats.plots.artists`, drawn through the `add_artist` registry) resolve their styles from domain-qualified keys: an artist with a `styles_domain` also reads `styles['<domain>.<artist>']`, and `merge_base=False` makes it self-contained — drawing from its domain (and per-artist) styles only, skipping the plain `<artist>` base entry. This extends the `<domain>.<artist>` styles design into the central artist registry so plot classes can register curves, markers and bands that carry their own styling. (!408)
 
 ### Changed
 
@@ -86,6 +87,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Likelihood1DPlot`'s confidence-interval annotations honor user and per-domain `annotate` styles without raising on an `xycoords` entry — the annotation position stays in axes fractions by construction. (!406)
 - `UpperLimit3DPlot` draws the secondary dataset with its own colors: the secondary palette never reached the drawing code, so overlaid datasets were distinguishable only by hatching (the secondary expected/observed lines now default to red); the expected/observed lines are also stylable through the `plot` / `expected.plot` / `observed.plot` styles entries, and an explicit `facecolor` in the band fill styles keeps its pre-migration precedence over the color map. (!407)
 - `TestStatisticDistributionPlot`'s quantile marker lines take their colors from the color map ('observed', 'expected', '1sigma', '2sigma') instead of hardcoded values. (!407)
+- Error-band legend swatches (the `ErrorBand` artist, used by the upper-limit plots) draw the line over the band instead of behind it, so the curve remains visible in the legend when the band fill is opaque. (!408)
 
 ## [0.8.5] — 2026-02-24
 

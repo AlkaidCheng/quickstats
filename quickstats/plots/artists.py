@@ -29,6 +29,38 @@ def select_styles(
 class LazyArtist:
 
     label: Optional[str] = None
+    # when set, base styles for each key are also resolved from the
+    # domain-qualified key '<styles_domain>.<key>', mirroring how
+    # AbstractPlot.get_target_styles resolves '<domain>.<artist>' entries
+    styles_domain: Optional[str] = None
+    # include the un-domained base '<key>' entry underneath the domain and
+    # per-artist styles; set False for a self-contained artist that draws
+    # only from its domain (and its own) styles
+    merge_base: bool = True
+
+    def select_base_styles(
+        self,
+        base_styles_map: Optional[StylesMapType],
+        keys: Union[str, tuple[str, ...]]
+    ) -> tuple[Optional[StylesType], ...]:
+        """
+        Resolve the base style components for `keys`, in increasing
+        precedence: the plain '<key>' entry (when `merge_base`) then the
+        '<styles_domain>.<key>' entry (when `styles_domain` is set).
+        """
+        if base_styles_map is None:
+            return (None,)
+        if not keys:
+            raise ValueError('Failed to select styles: no keys given')
+        if isinstance(keys, str):
+            keys = (keys,)
+        components: list[Optional[StylesType]] = []
+        for key in keys:
+            if self.merge_base:
+                components.append(base_styles_map.get(key))
+            if self.styles_domain is not None:
+                components.append(base_styles_map.get(f'{self.styles_domain}.{key}'))
+        return tuple(components)
 
     def merge_styles(
         self,
@@ -56,7 +88,7 @@ class SingleArtist(LazyArtist):
         base_styles_map: Optional[StylesMapType],
         keys: Union[str, tuple[str, ...]]
     ) -> dict[str, Any]:
-        base_components = select_styles(base_styles_map, keys)
+        base_components = self.select_base_styles(base_styles_map, keys)
         return self.merge_styles(*base_components, self.styles)
 
 @enhanced_dataclass(kw_only=True)
@@ -69,7 +101,7 @@ class MixedArtist(LazyArtist):
         base_styles_map: Optional[StylesMapType],
         keys: Union[str, tuple[str, ...]]
     ) -> dict[str, Any]:
-        base_components = select_styles(base_styles_map, keys)
+        base_components = self.select_base_styles(base_styles_map, keys)
         custom_components = select_styles(self.styles_map, keys)
         return self.merge_styles(*base_components, *custom_components)
 
@@ -214,7 +246,9 @@ class ErrorBand(MixedArtist):
             self.yerrhi,
             **fill_styles
         )
-        handle = (handle_plot, handle_fill)
+        # the line handle goes last so it draws on top of the band in the
+        # legend swatch (the band is otherwise opaque and hides the line)
+        handle = (handle_fill, handle_plot)
         return handle
 
 @enhanced_dataclass(kw_only=True)

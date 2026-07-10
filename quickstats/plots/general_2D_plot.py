@@ -46,10 +46,12 @@ class General2DPlot(MultiDataPlot):
             'pad': 0.02,
         },
         'contour': {
+            'cmap': 'GnBu',
             'linestyles': 'solid',
             'linewidths': 2
         },
         'contourf': {
+            'cmap': 'GnBu',
             'alpha': 0.5,
             'zorder': 0
         },
@@ -120,7 +122,7 @@ class General2DPlot(MultiDataPlot):
         self,
         targets: list[Optional[str]],
         norm: Optional[Normalize] = None,
-        cmap: str = 'GnBu',
+        cmap: Optional[str] = None,
         clabel_fmt: Union[str, dict[str, Any]] = '%1.3f',
         clabel_manual: Optional[dict[str, Any]] = None,
         contour_levels: Optional[list[float]] = None
@@ -134,8 +136,9 @@ class General2DPlot(MultiDataPlot):
             List of targets to resolve styles for
         norm : Optional[Normalize], default None
             Normalization to apply to all plots
-        cmap : str, default 'GnBu'
-            Colormap to use for plots
+        cmap : Optional[str], default None
+            Colormap to override the styles value with. If None, the
+            styles value applies ('GnBu' fallback for contour plots)
         clabel_fmt : Union[str, Dict[str, Any]], default '%1.3f'
             Format for contour labels
         clabel_manual : Optional[Dict[str, Any]], default None
@@ -154,13 +157,19 @@ class General2DPlot(MultiDataPlot):
 
             # Set pcolormesh styles
             styles['pcolormesh'].setdefault('norm', norm)
-            styles['pcolormesh'].setdefault('cmap', cmap)
+            # an explicitly passed cmap overrides the styles value
+            if cmap is not None:
+                styles['pcolormesh']['cmap'] = cmap
 
-            # Set contour styles
+            # Set contour styles (the class styles supply the default cmap;
+            # matplotlib rejects contour calls with both colors and cmap, so
+            # a 'colors' entry takes precedence and drops the colormap)
             styles['contour'].setdefault('norm', norm)
             styles['contour'].setdefault('levels', contour_levels)
-            if 'colors' not in styles['contour']:
-                styles['contour'].setdefault('cmap', cmap)
+            if 'colors' in styles['contour']:
+                styles['contour'].pop('cmap', None)
+            elif cmap is not None:
+                styles['contour']['cmap'] = cmap
 
             # Set contour label styles
             styles['clabel'].setdefault('fmt', clabel_fmt)
@@ -169,8 +178,10 @@ class General2DPlot(MultiDataPlot):
             # Set filled contour styles
             styles['contourf'].setdefault('norm', norm)
             styles['contourf'].setdefault('levels', contour_levels)
-            if 'colors' not in styles['contourf']:
-                styles['contourf'].setdefault('cmap', cmap)
+            if 'colors' in styles['contourf']:
+                styles['contourf'].pop('cmap', None)
+            elif cmap is not None:
+                styles['contourf']['cmap'] = cmap
 
             target_styles[target] = styles
         return target_styles
@@ -287,8 +298,10 @@ class General2DPlot(MultiDataPlot):
         domain: Optional[str] = None,
     ) -> None:
         """Draw single dataset with selected plot types."""
-        styles = mp.concat((self.styles, styles), copy=True)
-        styles = defaultdict(dict, styles)
+        # `styles` arrives fully resolved from resolve_target_styles; merging
+        # self.styles underneath again would resurrect keys the resolution
+        # deliberately dropped (e.g. a cmap popped in favor of 'colors')
+        styles = defaultdict(dict, mp.concat((styles,), copy=True))
 
         # Get interpolated data if needed
         if draw_colormesh or draw_contour or draw_contourf:
@@ -351,14 +364,13 @@ class General2DPlot(MultiDataPlot):
         logy: bool = False,
         logz: bool = False,
         norm: Optional[Normalize] = None,
-        cmap: str = 'GnBu',
+        cmap: Optional[str] = None,
         draw_colormesh: bool = True,
         draw_contour: bool = False,
         draw_contourf: bool = False,
         draw_scatter: bool = False,
         draw_clabel: bool = True,
         draw_colorbar: bool = True,
-        draw_legend: bool = True,
         clabel_fmt: Union[str, dict[str, Any]] = '%1.3f',
         clabel_manual: Optional[dict[str, Any]] = None,
         contour_levels: Optional[list[float]] = None,
@@ -398,8 +410,9 @@ class General2DPlot(MultiDataPlot):
             Use logarithmic scale for colorbar
         norm : Optional[Normalize], default None
             Custom normalization for colorbar. Cannot be used with zmin/zmax
-        cmap : str, default 'GnBu'
-            Colormap name for plot
+        cmap : Optional[str], default None
+            Colormap name for plot. If None, the styles value applies
+            ('plasma' for pcolormesh, 'GnBu' for contours)
         draw_colormesh : bool, default True
             Draw pcolormesh plot
         draw_contour : bool, default False
@@ -412,8 +425,6 @@ class General2DPlot(MultiDataPlot):
             Add contour labels (if draw_contour is True)
         draw_colorbar : bool, default True
             Draw colorbar
-        draw_legend : bool, default True
-            Draw legend
         clabel_fmt : Union[str, Dict[str, Any]], default '%1.3f'
             Format for contour labels
         clabel_manual : Optional[Dict[str, Any]], default None

@@ -551,7 +551,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         if draw_theory:
             self.draw_theory_points(ax, shade_index=shade_index)
         ax.set_xticks(np.arange(nbenchmark))
-        ax.set_xticklabels(xticklabels)
+        ax.set_xticklabels(xticklabels, **self.get_target_styles('xticklabel'))
 
         handles, labels = self.get_legend_handles_labels()
         handles = remake_handles(handles, polygon_to_line=False, fill_border=True,

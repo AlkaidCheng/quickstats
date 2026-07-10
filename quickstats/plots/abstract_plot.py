@@ -518,16 +518,29 @@ class AbstractPlot(AbstractObject):
         merge: bool = True,
     ) -> dict[str, Any]:
         """
-        Get styles for a specific target.
+        Get a copy of the styles for an artist, resolved for a target.
+
+        Resolution order (later entries override earlier ones):
+        the base ``styles[artist]`` entry (when `merge` is True), the
+        domain-qualified ``styles['<target>.<artist>']`` entry, and the
+        per-target ``styles_map[target][artist]`` entry.
 
         Parameters
         ----------
-        ...
+        artist : Optional[str], default None
+            The styles key of the artist (e.g. 'plot', 'legend',
+            'fill_between'); when None, whole styles dicts are merged.
+        target : Optional[str], default None
+            The target/domain context; when None, only the base entry
+            is returned.
+        merge : bool, default True
+            Include the base ``styles[artist]`` entry underneath the
+            target-specific entries.
 
         Returns
         -------
         Dict[str, Any]
-            ...
+            A merged copy — safe to modify and splat into a draw call.
         """
         components = []
         if merge and target is not None:
@@ -535,6 +548,8 @@ class AbstractPlot(AbstractObject):
                 self.styles if artist is None
                 else self.styles.get(artist, {})
             )
+        if (target is not None) and (artist is not None):
+            components.append(self.styles.get(f'{target}.{artist}', {}))
         styles = self.styles_map.get(target, {})
         components.append(
             styles if artist is None
@@ -1317,9 +1332,9 @@ class AbstractPlot(AbstractObject):
         if yticks is not None:
             ax.set_yticks(yticks)
         if xticklabels is not None:
-            ax.set_xticklabels(xticklabels)
+            ax.set_xticklabels(xticklabels, **combined_styles.get('xticklabel', {}))
         if yticklabels is not None:
-            ax.set_yticklabels(yticklabels)
+            ax.set_yticklabels(yticklabels, **combined_styles.get('yticklabel', {}))
 
     def set_axis_range(
         self,

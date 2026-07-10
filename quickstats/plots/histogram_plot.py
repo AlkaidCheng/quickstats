@@ -268,7 +268,10 @@ class HistogramPlot(MultiDataPlot):
             )
             styles = self.get_target_styles(plot_format.artist, target, merge=False)
             styles.setdefault('label', self.label_map.get(target) or target)
-            styles.setdefault('color', styles.get('color') or self.get_next_color())
+            styles.setdefault(
+                'color',
+                styles.get('color') or self.get_target_color(target) or self.get_next_color()
+            )
 
             error_format = ErrorDisplayFormat.parse(
                 self.get_target_config('error_format', target)

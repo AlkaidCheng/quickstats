@@ -32,6 +32,9 @@ class BidirectionalBarChart(AbstractPlot):
             'fontsize': 15,
             'loc' : 'top',
             'labelpad': 10
+        },
+        'xticklabel': {
+            'rotation': 90
         }
     }
 
@@ -97,8 +100,7 @@ class BidirectionalBarChart(AbstractPlot):
             "loc": "upper right",
             "fontsize": 15
 
-        },
-        'xticklabel_rotation': 90
+        }
     }
 
     def __init__(self, collective_data:Union[dict, "pandas.DataFrame"],
@@ -200,7 +202,7 @@ class BidirectionalBarChart(AbstractPlot):
              xlabel: Optional[str] = None,
              ylabel: Optional[str] = None,
              ymax=None, ymin=None,
-             xticklabel_rotation:float=90,
+             xticklabel_rotation:Optional[float]=None,
              targets:Optional[list[str]]=None,
              merge_option:str="intersection"):
         selected_data = self.get_selected_data(xattrib, yupattrib, ydownattrib,
@@ -242,7 +244,10 @@ class BidirectionalBarChart(AbstractPlot):
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
         ax.set_xticks(x)
-        ax.set_xticklabels(labels, rotation=self.config['xticklabel_rotation'])
+        xticklabel_styles = self.get_target_styles('xticklabel')
+        if xticklabel_rotation is not None:
+            xticklabel_styles['rotation'] = xticklabel_rotation
+        ax.set_xticklabels(labels, **xticklabel_styles)
 
         # legend for up down variation
         leg_config = self.config['legend_updown']

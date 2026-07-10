@@ -16,6 +16,21 @@ class HypoTestInverterPlot(AbstractPlot):
             "linewidth": 1,
             "markersize": 5,
             "marker": 'o',
+            "linestyle": '-',
+        },
+        # the CLs+b observed curve is drawn dotted
+        'CLsplusb.errorbar': {
+            "linestyle": 'dotted',
+        },
+        # alpha None pins the artist to the band color's own alpha (the
+        # template default of 0.5 would make the bands translucent)
+        'fill_between': {
+            'alpha': None
+        },
+        'plot': {
+            'color': 'k',
+            'linestyle': '--',
+            'linewidth': 1.5
         },
         'legend': {
             'loc': 'upper right',
@@ -31,8 +46,18 @@ class HypoTestInverterPlot(AbstractPlot):
         'CLsplusb': 'b'
     }
 
+    LABEL_MAP = {
+        '2sigma': r'Expected CLs $\pm 2\sigma$',
+        '1sigma': r'Expected CLs $\pm 1\sigma$',
+        'expected': 'Expected CLs Median',
+        'CLs': 'Observed CLs',
+        'CLb': 'Observed CLb',
+        'CLsplusb': 'Observed CLs+b'
+    }
+
     def __init__(self, result,
                  color_map:Optional[dict]=None,
+                 label_map:Optional[dict[str, str]]=None,
                  styles:Optional[Union[dict, str]]=None,
                  analysis_label_options:Optional[dict]=None):
         """
@@ -43,6 +68,9 @@ class HypoTestInverterPlot(AbstractPlot):
         color_map : dict, optional
             Overrides for the standard colors, keyed by '2sigma', '1sigma',
             'CLs', 'CLb' and 'CLsplusb'.
+        label_map : dict, optional
+            Overrides for the standard legend labels, keyed by '2sigma',
+            '1sigma', 'expected', 'CLs', 'CLb' and 'CLsplusb'.
         styles : dict or str, optional
             Global styles for plot elements.
         analysis_label_options : dict, optional
@@ -51,6 +79,7 @@ class HypoTestInverterPlot(AbstractPlot):
         self.result = result
 
         super().__init__(color_map=color_map,
+                         label_map=label_map,
                          styles=styles,
                          analysis_label_options=analysis_label_options)
 
@@ -80,12 +109,18 @@ class HypoTestInverterPlot(AbstractPlot):
         p2sigma = df[2].values
 
         if nsig >= 2:
-            ax.fill_between(mu_values, n2sigma, p2sigma, facecolor=self.color_pallete['2sigma'],
-                            label=r'Expected CLs $\pm 2\sigma$')
+            band_styles = self.get_target_styles('fill_between')
+            band_styles['facecolor'] = self.color_pallete['2sigma']
+            band_styles['label'] = self.get_target_label('2sigma')
+            ax.fill_between(mu_values, n2sigma, p2sigma, **band_styles)
         if nsig >= 1:
-            ax.fill_between(mu_values, n1sigma, p1sigma, facecolor=self.color_pallete['1sigma'],
-                            label=r'Expected CLs $\pm 1\sigma$')
-        ax.plot(mu_values, median, 'k--', label='Expected CLs Median')
+            band_styles = self.get_target_styles('fill_between')
+            band_styles['facecolor'] = self.color_pallete['1sigma']
+            band_styles['label'] = self.get_target_label('1sigma')
+            ax.fill_between(mu_values, n1sigma, p1sigma, **band_styles)
+        line_styles = self.get_target_styles('plot')
+        line_styles['label'] = self.get_target_label('expected')
+        ax.plot(mu_values, median, **line_styles)
 
     def get_observed_CL_data(self):
         n_entries = self.result.ArraySize()
@@ -114,17 +149,20 @@ class HypoTestInverterPlot(AbstractPlot):
         CLbError = df['CLbError'].values
         CLsplusbError = df['CLsplusbError'].values
         if draw_CLs:
-            ax.errorbar(mu_values, CLs, yerr=CLsError, **self.styles['errorbar'],
-                        color=self.color_pallete['CLs'], linestyle='-',
-                        label='Observed CLs')
+            curve_styles = self.get_target_styles('errorbar', 'CLs')
+            curve_styles['color'] = self.color_pallete['CLs']
+            curve_styles['label'] = self.get_target_label('CLs')
+            ax.errorbar(mu_values, CLs, yerr=CLsError, **curve_styles)
         if draw_CLb:
-            ax.errorbar(mu_values, CLb, yerr=CLbError, **self.styles['errorbar'],
-                        color=self.color_pallete['CLb'], linestyle='-',
-                        label='Observed CLb')
+            curve_styles = self.get_target_styles('errorbar', 'CLb')
+            curve_styles['color'] = self.color_pallete['CLb']
+            curve_styles['label'] = self.get_target_label('CLb')
+            ax.errorbar(mu_values, CLb, yerr=CLbError, **curve_styles)
         if draw_CLsplusb:
-            ax.errorbar(mu_values, CLsplusb, yerr=CLsplusbError, **self.styles['errorbar'],
-                        color=self.color_pallete['CLsplusb'], linestyle='dotted',
-                        label='Observed CLs+b')
+            curve_styles = self.get_target_styles('errorbar', 'CLsplusb')
+            curve_styles['color'] = self.color_pallete['CLsplusb']
+            curve_styles['label'] = self.get_target_label('CLsplusb')
+            ax.errorbar(mu_values, CLsplusb, yerr=CLsplusbError, **curve_styles)
 
     def draw(self, nsig:int=2, draw_CLs:bool=True,
              draw_CLb:bool=True, draw_CLsplusb:bool=True,
@@ -153,7 +191,9 @@ class HypoTestInverterPlot(AbstractPlot):
         if draw_CL:
             ax.axhline(y=0.05, color='r', linestyle='-', linewidth=1)
         # border for the legend
-        border_leg = patches.Rectangle((0, 0), 1, 1, facecolor = 'none', edgecolor = 'black', linewidth = 1)
+        border_styles = self.get_target_styles('legend_border')
+        border_styles['facecolor'] = 'none'
+        border_leg = patches.Rectangle((0, 0), 1, 1, **border_styles)
         # reorder legends
         handles, labels = ax.get_legend_handles_labels()
         if nsig == 0:

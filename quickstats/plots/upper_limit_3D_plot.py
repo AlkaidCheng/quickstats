@@ -18,6 +18,22 @@ class UpperLimit3DPlot(AbstractPlot):
             "linewidth": 1,
             "markersize": 5,
             "marker": 'o',
+        },
+        # sigma-band fill options; overridable per band ('<band>.fill', e.g.
+        # '2sigma.fill'), per dataset ('<domain>.fill'), or both
+        # ('<domain>.<band>.fill'). The 'overlaid' domain styles the primary
+        # dataset when a secondary dataset is drawn on top of it; the
+        # secondary dataset uses its legend domain ('extra_data_1').
+        'fill': {
+            'zorder': 1
+        },
+        'overlaid.fill': {
+            'hatch': '\\\\\\',
+            'alpha': 0.9
+        },
+        'extra_data_1.fill': {
+            'hatch': '///',
+            'alpha': 0.8
         }
     }
 
@@ -44,10 +60,6 @@ class UpperLimit3DPlot(AbstractPlot):
     }
 
     CONFIG = {
-        'primary_hatch'  : '\\\\\\',
-        'secondary_hatch': '///',
-        'primary_alpha'  : 0.9,
-        'secondary_alpha': 0.8,
         'sm_values': (1.0, 1.0),
         'sm_line_styles': {
             'color': 'gray',
@@ -99,7 +111,15 @@ class UpperLimit3DPlot(AbstractPlot):
             ``{'extra_data_1.expected': 'Run 2 expected'}``. A key without a
             domain-scoped entry falls back to the standard label.
         styles : dict or str, optional
-            Global styles for plot elements.
+            Global styles for plot elements. The sigma-band fills are styled
+            through the ``'fill'`` entry, overridable per band
+            (``'<band>.fill'``, e.g. ``'2sigma.fill'``), per dataset
+            (``'<domain>.fill'``), or both (``'<domain>.<band>.fill'``) —
+            where the secondary dataset's domain is ``'extra_data_1'`` and
+            the ``'overlaid'`` domain styles the primary dataset when a
+            secondary dataset is drawn on top of it (by default hatching
+            and transparency distinguish the two overlaid datasets). See
+            :attr:`UpperLimit3DPlot.STYLES` for the defaults.
         analysis_label_options : dict or str, optional
             Options for analysis-label rendering.
         config : dict, optional
@@ -189,7 +209,22 @@ class UpperLimit3DPlot(AbstractPlot):
                                 for start, end in zip(starts, ends)])
         return level_paths
 
-    def plot_bands(self, ax, cp, cp_obs=None, domain:Optional[str]=None):
+    def resolve_fill_styles(self, band:str, styles_domain:Optional[str]=None) -> dict:
+        """
+        Resolve the fill styles of a sigma band, in increasing precedence:
+        ``fill``, ``<band>.fill``, ``<styles_domain>.fill``,
+        ``<styles_domain>.<band>.fill``.
+        """
+        styles = self.get_target_styles('fill')
+        styles.update(self.styles.get(f'{band}.fill', {}))
+        if styles_domain is not None:
+            styles.update(self.styles.get(f'{styles_domain}.fill', {}))
+            styles.update(self.styles.get(f'{styles_domain}.{band}.fill', {}))
+        return styles
+
+    def plot_bands(self, ax, cp, cp_obs=None,
+                   styles_domain:Optional[str]=None,
+                   domain:Optional[str]=None):
         # loop over contour curves
         # assumption: 0,4 = 2sigma outer/inner boundaries; 1,3 = 1sigma outer/inner boundaries; 2 = expectation
         level_paths = self.get_level_paths(cp)
@@ -201,20 +236,34 @@ class UpperLimit3DPlot(AbstractPlot):
         if cp_obs:
             observ = self.return_points(self.get_level_paths(cp_obs)[0])
 
-        # fill color from outside to inside
+        styles_2sigma = self.resolve_fill_styles('2sigma', styles_domain)
+        styles_1sigma = self.resolve_fill_styles('1sigma', styles_domain)
+        # the excluded-region masks take the band alpha but are never hatched
+        styles_excluded = self.resolve_fill_styles('excluded', styles_domain)
+        styles_excluded.pop('hatch', None)
+
+        # fill color from outside to inside; the label goes only on the
+        # labeled (outer) fill of each band
+        labeled_2sigma = dict(styles_2sigma)
+        labeled_2sigma['label'] = self.get_target_label('2sigma', domain)
+        labeled_1sigma = dict(styles_1sigma)
+        labeled_1sigma['label'] = self.get_target_label('1sigma', domain)
         handle_2sigma = ax.fill(outer2[0][:,0], outer2[0][:,1],
                                 self.color_pallete['2sigma'],
-                                label=self.get_target_label('2sigma', domain), zorder=1)
+                                **labeled_2sigma)
         handle_1sigma = ax.fill(outer1[0][:,0], outer1[0][:,1],
                                 self.color_pallete['1sigma'],
-                                label=self.get_target_label('1sigma', domain), zorder=1)
+                                **labeled_1sigma)
         handle_expected = ax.plot(center[0][:,0], center[0][:,1],
                                   self.color_pallete['expected'], ls='--',
                                   label=self.get_target_label('expected', domain), zorder=2)
-        ax.fill(inner1[0][:,0], inner1[0][:,1], self.color_pallete['2sigma'], zorder=1)
-        ax.fill(inner2[0][:,0], inner2[0][:,1], self.color_pallete['excluded'], zorder=1)
+        ax.fill(inner1[0][:,0], inner1[0][:,1], self.color_pallete['2sigma'],
+                **styles_2sigma)
+        ax.fill(inner2[0][:,0], inner2[0][:,1], self.color_pallete['excluded'],
+                **styles_excluded)
         if len(outer2) > 1:
-            handle_2sigma = ax.fill(outer2[1][:,0], outer2[1][:,1], self.color_pallete['excluded'], zorder=1)
+            handle_2sigma = ax.fill(outer2[1][:,0], outer2[1][:,1], self.color_pallete['excluded'],
+                                    **styles_excluded)
         if len(outer1) + len(center) + len(inner1) + len(inner2) > 4 :
             print('WARN', len(outer1) , len(center) , len(inner1) , len(inner2))
 
@@ -235,7 +284,7 @@ class UpperLimit3DPlot(AbstractPlot):
                          color_pallete:Optional[dict]=None,
                          draw_observed:bool=False,
                          observed_marker:Optional[str]='o',
-                         alpha:float=1.,
+                         styles_domain:Optional[str]=None,
                          domain:Optional[str]=None):
 
         assert(theory_grid.shape == (self.num_grid_points, self.num_grid_points)), '`theory_grid` in draw() fails to have shape of (`self.num_grid_points`, `self.num_grid_points`)'
@@ -292,6 +341,7 @@ class UpperLimit3DPlot(AbstractPlot):
         # Plot 1 and 2 sigma bands
         self.plot_bands(ax, contour_exp,
                         cp_obs=contour_obs if draw_observed else None,
+                        styles_domain=styles_domain,
                         domain=domain)
 
 
@@ -307,17 +357,18 @@ class UpperLimit3DPlot(AbstractPlot):
                                   draw_observed=draw_observed,
                                   color_pallete=self.color_pallete_sec,
                                   observed_marker=observed_marker,
+                                  styles_domain='extra_data_1',
                                   domain='extra_data_1')
-            alpha = self.config['primary_alpha']
+            primary_styles_domain = 'overlaid'
         else:
-            alpha = 1.
+            primary_styles_domain = None
         self.draw_single_data(ax, df=self.data, x=x, y=y,
                               scale_factor=scale_factor,
                               theory_grid=theory_grid,
                               draw_observed=draw_observed,
                               color_pallete=self.color_pallete,
                               observed_marker=observed_marker,
-                              alpha=alpha)
+                              styles_domain=primary_styles_domain)
         if self.highlight_data is not None:
             self.draw_highlight(ax, self.highlight_data)
 
@@ -341,7 +392,9 @@ class UpperLimit3DPlot(AbstractPlot):
         legend_domains = [None] + (['extra_data_1'] if self.data_sec is not None else [])
 
         # border for the legend
-        border_leg = patches.Rectangle((0, 0), 1, 1, facecolor = 'none', edgecolor = 'black', linewidth = 1)
+        border_styles = self.get_target_styles('legend_border')
+        border_styles['facecolor'] = 'none'
+        border_leg = patches.Rectangle((0, 0), 1, 1, **border_styles)
         for domain in legend_domains:
             self.add_legend_decoration(border_leg, ['1sigma', '2sigma'], domain=domain)
 

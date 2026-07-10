@@ -37,15 +37,18 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             'marker': '*',
             'linewidth': 0,
             'markersize': 20,
-            'color': '#E9F1DF',
             'markeredgecolor': 'black'
         },
         'contourf': {
             'extend': 'min'
+        },
+        'pcolormesh': {
+            'cmap': 'GnBu'
         }
     }
 
     COLOR_MAP: dict[str, str] = {
+        'bestfit': '#E9F1DF',
         '1_sigma': 'hh:darkblue',
         '2_sigma': '#F2385A',
         '3_sigma': '#FDC536',
@@ -162,7 +165,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
                     colors.append(color)
 
                 styles[artist]['colors'] = colors
-                styles[artist].pop('cmap')
+                styles[artist].pop('cmap', None)
 
         return target_styles
 
@@ -433,7 +436,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         logx: bool = False,
         logy: bool = False,
         norm: Optional[Any] = None,
-        cmap: str = 'GnBu',
+        cmap: Optional[str] = None,
         draw_colormesh: bool = False,
         draw_contour: bool = True,
         draw_contourf: bool = False,
@@ -475,8 +478,9 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             Use logarithmic scale for axes
         norm : Optional[Any], default None
             Custom normalization for colormap
-        cmap : str, default 'GnBu'
-            Colormap name
+        cmap : Optional[str], default None
+            Colormap name; an explicit value overrides the styles entry
+            (the class styles supply 'GnBu')
         draw_colormesh : bool, default False
             Draw pcolormesh plot
         draw_contour : bool, default True

@@ -43,7 +43,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         'theory_unc' : 'hh:darkpink'
     }
 
-    LABELS = {
+    LABEL_MAP = {
         '2sigma': r'Expected limit $\pm 2\sigma$',
         '1sigma': r'Expected limit $\pm 1\sigma$',
         'expected': r'Expected limit (95% CL)',
@@ -125,7 +125,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     def theory_func(self):
         return self._theory_func
 
-    def __init__(self, data: Union[pd.DataFrame, dict[str, pd.DataFrame]],
+    def __init__(self, data:pd.DataFrame,
                  theory_func:Callable=None,
                  color_map:Optional[dict]=None,
                  label_map:Optional[dict]=None,
@@ -134,10 +134,43 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                  custom_styles:Optional[Union[dict, str]]=None,
                  analysis_label_options:Optional[Union[dict, str]]=None):
         """
-        Parameters:
-            df: pandas.DataFrame
-                dataframe with columns ("-2", "-1", "0", "1", "2", "obs") representing
-                the corresponding limit level and rows indexed by the benchmark names
+        Parameters
+        ----------
+        data : pandas.DataFrame
+            Upper limit data with the expected limit in column '0', the
+            sigma bands in columns '-2', '-1', '1', '2', and the observed
+            limit in column 'obs', with rows indexed by the benchmark names.
+        theory_func : callable, optional
+            Theory prediction as a function of the benchmark parameters,
+            used for drawing theory points and scaling limits to the
+            prediction.
+        color_map : dict, optional
+            Overrides for the standard colors, keyed by '2sigma', '1sigma',
+            'expected', 'observed', 'theory' and 'theory_unc'. Colors of an
+            alternative dataset are remapped with keys scoped to the
+            dataset's domain, ``'<key>.<name>'``, where key is the name the
+            dataset is registered under in :meth:`add_alternative_data` —
+            e.g. ``{'alt.expected': 'b'}``. A name without a domain-scoped
+            entry falls back to the standard color; defaults are provided
+            for the default domain 'alt'.
+        label_map : dict, optional
+            Overrides for the standard legend labels. The standard keys are
+            '2sigma', '1sigma', 'expected', 'observed' and 'theory'. Labels
+            of an alternative dataset are remapped with keys scoped to the
+            dataset's domain, ``'<key>.<name>'`` — e.g.
+            ``{'alt.expected': 'Run 2 expected'}``. A key without a
+            domain-scoped entry falls back to the standard label; defaults
+            are provided for the default domain 'alt'.
+        styles : dict or str, optional
+            Global styles for plot elements.
+        config : dict, optional
+            Plot configuration overrides. See
+            :attr:`UpperLimitBenchmarkPlot.CONFIG`.
+        custom_styles : dict or str, optional
+            Per-element style overrides. See
+            :attr:`UpperLimitBenchmarkPlot.CUSTOM_STYLES`.
+        analysis_label_options : dict or str, optional
+            Options for analysis-label rendering.
         """
         super().__init__(color_map=color_map,
                          label_map=label_map,
@@ -152,10 +185,41 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
 
     def add_alternative_data(self, data:Optional[pd.DataFrame],
                              key:str="alt",
+                             colors:Optional[dict]=None,
+                             labels:Optional[dict]=None,
                              custom_styles:Optional[dict]=None):
+        """
+        Add an alternative limit dataset to overlay on the same axis.
+
+        Parameters
+        ----------
+        data : pandas.DataFrame
+            Limit data in the same format as the primary data.
+        key : str, default "alt"
+            Name of the dataset; also its domain in the color and label
+            maps.
+        colors : dict, optional
+            Color overrides for this dataset, keyed by the standard names.
+            They are stored in the color map under the dataset's domain
+            (``'<key>.<name>'``); names not overridden fall back to the
+            domain-scoped then standard colors.
+        labels : dict, optional
+            Legend-label overrides for this dataset, keyed by the standard
+            label names. They are stored in the label map under the
+            dataset's domain (``'<key>.<name>'``); names not overridden
+            fall back to the domain-scoped then standard labels.
+        custom_styles : dict, optional
+            Style overrides for this dataset.
+        """
         if key is None:
             raise RuntimeError('key can not be None')
         self.alt_data[key] = data
+        if colors is not None:
+            for name, color in colors.items():
+                self.color_map[self.color_map.format(key, name)] = color
+        if labels is not None:
+            for name, label in labels.items():
+                self.label_map[self.label_map.format(key, name)] = label
         self.alt_custom_styles[key] = combine_dict(self.CUSTOM_STYLES_EXTRA, custom_styles)
 
     def get_default_legend_order(self):
@@ -198,8 +262,6 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             self.update_legend_handles({data['label']: h})
 
     def draw_single_data(self, ax, data:pd.DataFrame,
-                         color_pallete:dict,
-                         labels:dict,
                          custom_styles:dict,
                          shade_index:Optional[list[int]]=None,
                          data_key:Optional[str]=None,
@@ -221,12 +283,12 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                 continue
             if draw_errorband:
                 h_2sigma = ax.fill_between([index - eps, index + eps], limit['-2'] , limit['2'],
-                                           facecolor=color_pallete['2sigma'],
-                                           label=labels['2sigma'],
+                                           facecolor=self.get_target_color('2sigma', data_key),
+                                           label=self.get_target_label('2sigma', data_key),
                                            **custom_styles['2sigma'])
                 h_1sigma = ax.fill_between([index - eps, index + eps], limit['-1'], limit['1'],
-                                           facecolor=color_pallete['1sigma'],
-                                           label=labels['1sigma'],
+                                           facecolor=self.get_target_color('1sigma', data_key),
+                                           label=self.get_target_label('1sigma', data_key),
                                            **custom_styles['1sigma'])
                 if update_handle:
                     self.update_legend_handles({handle_keys['2sigma']: h_2sigma,
@@ -242,16 +304,17 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             # overwrite marker and errorbar colors
             for color_key in ['markerfacecolor', 'markeredgecolor', 'ecolor']:
                 if color_key not in styles:
-                    styles[color_key] = color_pallete[key]
+                    styles[color_key] = self.get_target_color(key, data_key)
             # overwrite the errorbar linestyle
             elinestyle = styles.pop('elinestyle', None)
             y = df[column].values[x]
+            label = self.get_target_label(key, data_key)
             if elinestyle in ['None', 'none', None]:
                 handle = ax.errorbar(x=x, y=y,
-                                     label=labels[key], **styles)
+                                     label=label, **styles)
             else:
                 handle = ax.errorbar(x=x, y=y, xerr=eps,
-                                     label=labels[key], **styles)
+                                     label=label, **styles)
                 if elinestyle is not None:
                     handle[-1][0].set_linestyle(elinestyle)
             if update_handle:
@@ -267,9 +330,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     def draw_comparison_data(self, ax,
                              reference_data:pd.DataFrame,
                              target_data:pd.DataFrame,
-                             color_pallete:dict,
-                             labels:dict,
                              custom_styles:dict,
+                             data_key:Optional[str]=None,
                              mode:Union[HistComparisonMode, str]="ratio",
                              ignore_index:bool=False,
                              compare_expected:bool=True,
@@ -287,9 +349,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         elif mode == HistComparisonMode.DIFFERENCE:
             comparison_data.loc[:, cols] = comparison_data.loc[:, cols].subtract(reference_data[cols], axis="index")
         self.draw_single_data(ax, comparison_data,
-                              color_pallete=color_pallete,
-                              labels=labels,
                               custom_styles=custom_styles,
+                              data_key=data_key,
                               draw_expected=compare_expected,
                               draw_observed=compare_observed,
                               draw_errorband=compare_errorband,
@@ -346,15 +407,15 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                            unc_color:Optional[str]=None,
                            label:Optional[str]=None):
         if styles is None:
-            styles = combine_dict(self.CUSTOM_STYLES['theory'])
+            styles = combine_dict(self.custom_styles['theory'])
         if color is None:
-            color = self.COLOR_PALLETE['theory']
+            color = self.get_target_color('theory', target)
         if unc_styles is None:
-            unc_styles = combine_dict(self.CUSTOM_STYLES['theory_unc'])
+            unc_styles = combine_dict(self.custom_styles['theory_unc'])
         if unc_color is None:
-            unc_color = self.COLOR_PALLETE['theory_unc']
+            unc_color = self.get_target_color('theory_unc', target)
         if label is None:
-            label = self.LABELS['theory']
+            label = self.get_target_label('theory', target)
         if shade_index is None:
             shade_index = []
         df_theory = self.get_theory_scale(df=df, iloc=iloc, target=target)
@@ -415,8 +476,6 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             target_kwargs[target] = {}
             df = self.get_target_df(iloc=iloc, target=target)
             if target is None:
-                target_kwargs[target]['color_pallete']  = self.color_pallete
-                target_kwargs[target]['labels']         = self.labels
                 target_kwargs[target]['custom_styles']  = self.custom_styles
                 target_kwargs[target]['draw_expected']  = draw_expected
                 target_kwargs[target]['draw_observed']  = draw_observed
@@ -424,8 +483,6 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                 target_scale_theory = scale_theory
             else:
                 draw_options = alt_draw_options[target]
-                target_kwargs[target]['color_pallete']  = self.alt_color_pallete[target]
-                target_kwargs[target]['labels']         = self.alt_labels[target]
                 target_kwargs[target]['custom_styles']  = self.alt_custom_styles[target]
                 target_kwargs[target]['draw_expected']  = draw_options.get('draw_expected', draw_expected)
                 target_kwargs[target]['draw_observed']  = draw_options.get('draw_observed', draw_observed)
@@ -434,7 +491,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             if nbenchmark is None:
                 nbenchmark = len(df.index)
             elif len(df.index) != nbenchmark:
-                RuntimeError(f'main and alternative data ("{target}") have different number of benchmark points')
+                raise RuntimeError(f'main and alternative data ("{target}") have different number of benchmark points')
             if target_scale_theory:
                 df_theory = self.get_theory_scale(df=df)
                 df.loc[df_theory.index, ['scale']] = df_theory['theory_scale']
@@ -472,13 +529,14 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                 reference = component.pop('reference')
                 target    = component.pop('target')
                 kwargs    = {k:v for k,v in target_kwargs[target].items() \
-                             if k in ['color_pallete', 'labels', 'custom_styles']}
+                             if k in ['custom_styles']}
                 kwargs    = combine_dict(kwargs, component)
                 if ('mode' not in kwargs) and ('mode' in comparison_options):
                     kwargs['mode'] = comparison_options['mode']
                 self.draw_comparison_data(ax_ratio,
                                           target_kwargs[reference]['data'],
                                           target_kwargs[target]['data'],
+                                          data_key=target,
                                           **kwargs)
             self.decorate_comparison_axis(ax, ax_ratio, **comparison_options)
 
@@ -491,17 +549,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                                           **fill_styles,
                                           transform=transform)
         if draw_theory:
-            theory_styles = target_kwargs[None]['custom_styles']['theory']
-            theory_label  = target_kwargs[None]['labels']['theory']
-            theory_color  = target_kwargs[None]['color_pallete']['theory']
-            theory_unc_styles = target_kwargs[None]['custom_styles']['theory_unc']
-            theory_unc_color = target_kwargs[None]['color_pallete']['theory_unc']
-            self.draw_theory_points(ax, shade_index=shade_index,
-                                    styles=theory_styles,
-                                    color=theory_color,
-                                    label=theory_label,
-                                    unc_styles=theory_unc_styles,
-                                    unc_color=theory_unc_color)
+            self.draw_theory_points(ax, shade_index=shade_index)
         ax.set_xticks(np.arange(nbenchmark))
         ax.set_xticklabels(xticklabels)
 

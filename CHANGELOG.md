@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `TestStatisticDistributionPlot` accepts a `label_map` option: the distribution, asymptotic-curve, quantile-line and comparison-header labels now live in the class `LABEL_MAP` as `str.format` templates with `{teststat}` / `{annotate}` placeholders, user-overridable including per-`secondary`-domain overrides that fall back to the base key. (!411)
 - `TestStatisticDistributionPlot.draw` gains a `draw_annotation` option (default `True`) toggling the fit-statistics annotation. (!411)
 - `TestStatisticDistributionPlot.draw` gains a `merge_quantile_legend` option (default `True`) collapsing a comparison plot's two datasets' shared quantile lines into one set plus a solid/dashed linestyle key, auto-disabled when custom styles make the datasets' quantile lines differ in more than linestyle. (!411)
+- `TwoAxis1DPlot.draw` gains a `legend_order` argument controlling the combined-legend entry order, and exposes the two y-axes' tick/label side configuration as the `primary_axis` / `secondary_axis` `styles_map` domains. (!412)
 
 ### Changed
 
@@ -97,6 +98,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Error-band legend swatches (the `ErrorBand` artist, used by the upper-limit plots) draw the line over the band instead of behind it, so the curve remains visible in the legend when the band fill is opaque. (!408)
 - `HypoTestInverterPlot` no longer thins the expected-median curve on the canvas when 1σ/2σ bands are drawn: the previous legend-reorder step mutated the live median artist with `set_linewidth(1.0)`, silently overriding the configured width. The median is now a plain `errorbar` line whose legend handle is never a mutated copy of the drawn artist, so its on-canvas width follows the `errorbar` styles. (!410)
 - `TestStatisticDistributionPlot` no longer draws its final legend twice: the legend installed as `ax.legend_` was also re-added via `add_artist`, compositing its semi-transparent frame on itself (effective frame opacity ~0.96 instead of 0.80). Both the single-result plot's legend and the comparison plot's secondary legend are now drawn exactly once, with both legends still visible in comparison mode. (!411)
+- `TwoAxis1DPlot.draw()` works again — the 0.8.0 plotting refactor removed `General1DPlot.draw_single_data`, which the twin-axis draw path still called, and dropped the writable `styles` property it used to save and restore per-axis y-axis styling, so every draw raised an error. The draw path is rebuilt on the modern target/domain flow (`draw_single_target`): both y-axes draw from the shared `styles` / `color_map` / `label_map` stores, the secondary axis continues the primary axis' color cycle (which `ax.twinx()` does not inherit) so twin-axis targets stay distinctly colored, and a single combined legend spans both axes. The per-axis y-tick/label sides are resolved into a fresh combined-styles copy from the new `primary_axis` / `secondary_axis` `STYLES_MAP` domains, replacing the in-place mutation of the shared styles. (!412)
 
 ## [0.8.5] — 2026-02-24
 

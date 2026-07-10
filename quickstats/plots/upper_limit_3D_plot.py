@@ -122,14 +122,14 @@ class UpperLimit3DPlot(AbstractPlot):
 
     def return_points(self, paths):
         ''' Get x-y coordinates of contour/path in order to fill color for bands '''
-        uout, inn = 0, 1
+        out, inn = 0, 1
         segment1_start = paths[0].vertices[0]
         segment1_end = paths[0].vertices[-1]
         try:
             if len(paths) == 2 and (segment1_start != segment1_end).all():
                 segment2_start = paths[1].vertices[0]
                 segment2_end = paths[1].vertices[-1]
-                if np.square(segment2_start-segment2_end) > np.square(segment1_start-segment1_end):
+                if np.sum(np.square(segment2_start - segment2_end)) > np.sum(np.square(segment1_start - segment1_end)):
                     out, inn = 1, 0
                 return (paths[out].vertices, paths[inn].vertices)
             else:

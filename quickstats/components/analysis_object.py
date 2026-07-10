@@ -212,6 +212,7 @@ class AnalysisObject(AbstractObject):
         )
         if update_snapshot:
             self.save_snapshot(self.kCurrentSnapshotName, WSArgument.MUTABLE)
+        return modified_parameters
 
     def fix_parameters(
         self,

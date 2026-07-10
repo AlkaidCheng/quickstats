@@ -250,8 +250,9 @@ class PdfDistributionPlot(AbstractPlot):
             if yerr is not None:
                 handle_fill = ax.fill_between(x, y - yerr[0], y + yerr[1],
                                               **fill_options)
-            else:
-                handle_fill = None
+                # combine band and points into a single legend entry
+                # (fill first so the marker/line draws on top in the legend)
+                handle = (handle_fill, handle)
         else:
             raise RuntimeError(f"unkown error display format: {error_format}")
         return handle
@@ -430,13 +431,17 @@ class PdfDistributionPlot(AbstractPlot):
                                            error_format=error_format,
                                            error_styles=error_styles,
                                            plot_type=plot_type)
-            if not handle.get_children():
-                    self.colors[target] = handle.get_color()
+            # a (fill, errorbar) tuple combines the error band and the data
+            # points into one legend entry; use the point handle for colors
+            # (exact type check: ErrorbarContainer itself subclasses tuple)
+            main_handle = handle[-1] if type(handle) is tuple else handle
+            if not main_handle.get_children():
+                    self.colors[target] = main_handle.get_color()
             else:
                 if plot_type == 'errorbar':
-                    self.colors[target] = handle[0].get_color()
+                    self.colors[target] = main_handle[0].get_color()
                 elif plot_type == 'hist':
-                    self.colors[target] = handle[0].get_edgecolor()
+                    self.colors[target] = main_handle[0].get_edgecolor()
             # case draw blind
             if isinstance(handle, list) and len(handle) == 2:
                 blind_target = f"{target}_blind"

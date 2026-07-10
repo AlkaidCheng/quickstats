@@ -354,21 +354,25 @@ class XMLWSCombiner(XMLWSBase):
                 msg = missing_obj_msg.format(obj_type="Global observable", obj_name=glob_name)
                 raise RuntimeError(msg)
             nuis_check, glob_check, sigma_check, glob_value = False, False, False, None
-            # this part can be optimized after ROOT 6.26
-            server_iter = pdf.serverIterator()
-            while True:
-                server = server_iter.Next()
-                if not server:
-                    break
+            server_value = None
+            for server in pdf.servers():
                 server_name = server.GetName()
                 if server_name == nuis_name:
-                    nuis_check = True  # noqa: F841 — validation result never consumed, pending fix
+                    nuis_check = True
                 elif server_name == glob_name:
-                    glob_check = True  # noqa: F841 — validation result never consumed, pending fix
+                    glob_check = True
                     glob_value = server.getVal()
                 elif abs(server.getVal() - 1) < self.EPSILON:
                     sigma_check = True
                 server_value = server.getVal()
+            if not nuis_check:
+                msg = (f'constraint PDF "{pdf_name}" in the workspace "{ws_source}" does not '
+                       f'depend on the nuisance parameter "{nuis_name}"')
+                self._exception_check(msg, strict_mode)
+            if not glob_check:
+                msg = (f'constraint PDF "{pdf_name}" in the workspace "{ws_source}" does not '
+                       f'depend on the global observable "{glob_name}"')
+                self._exception_check(msg, strict_mode)
             if (not sigma_check) and (glob_value != 1.):
                 self.stdout.warning(f"sigma of constraint pdf \"{pdf_name}\" in the workspace \"{ws_source}\" is not unity: {server_value}")
         for var_name in renamed_vars:

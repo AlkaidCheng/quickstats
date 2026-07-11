@@ -29,24 +29,30 @@ def select_styles(
 class LazyArtist:
 
     label: Optional[str] = None
-    # when set, base styles for each key are also resolved from the
-    # domain-qualified key '<styles_domain>.<key>', mirroring how
-    # AbstractPlot.get_target_styles resolves '<domain>.<artist>' entries
-    styles_domain: Optional[str] = None
-    # include the un-domained base '<key>' entry underneath the domain and
-    # per-artist styles; set False for a self-contained artist that draws
-    # only from its domain (and its own) styles
+    # the artist's *kind*: a shared-defaults domain resolved beneath the
+    # per-instance `domain` (its registry name), so every artist of a kind
+    # inherits the kind's '<base_domain>.<key>' styles regardless of its name.
+    # Distinct from the name -- it names the shared defaults, not the instance.
+    base_domain: Optional[str] = None
+    # include the un-domained base '<key>' entry underneath the kind, domain and
+    # per-artist styles; set False for a self-contained artist that draws only
+    # from its kind/domain (and its own) styles
     merge_base: bool = True
 
     def select_base_styles(
         self,
         base_styles_map: Optional[StylesMapType],
-        keys: Union[str, tuple[str, ...]]
+        keys: Union[str, tuple[str, ...]],
+        domain: Optional[str] = None
     ) -> tuple[Optional[StylesType], ...]:
         """
-        Resolve the base style components for `keys`, in increasing
-        precedence: the plain '<key>' entry (when `merge_base`) then the
-        '<styles_domain>.<key>' entry (when `styles_domain` is set).
+        Resolve the base style components for `keys`, in increasing precedence:
+        the plain '<key>' entry (when `merge_base`), then the kind
+        '<base_domain>.<key>' entry, then the instance '<domain>.<key>' entry
+        (when `domain` is given -- the artist's registry name). A single name
+        drives its styles, label and color resolution, mirroring how
+        AbstractPlot.get_target_styles resolves '<domain>.<artist>' entries and
+        get_target_label / get_target_color resolve '<domain>.<name>'.
         """
         if base_styles_map is None:
             return (None,)
@@ -58,23 +64,29 @@ class LazyArtist:
         for key in keys:
             if self.merge_base:
                 components.append(base_styles_map.get(key))
-            if self.styles_domain is not None:
-                components.append(base_styles_map.get(f'{self.styles_domain}.{key}'))
+            if self.base_domain is not None:
+                components.append(base_styles_map.get(f'{self.base_domain}.{key}'))
+            if domain is not None:
+                components.append(base_styles_map.get(f'{domain}.{key}'))
         return tuple(components)
 
     def merge_styles(
         self,
-        *components
+        *components,
+        label: Optional[str] = None
     ) -> StylesType:
         styles = mp.concat(components, copy=True)
-        if self.label:
-            styles.setdefault('label', self.label)
+        effective_label = label if label is not None else self.label
+        if effective_label:
+            styles.setdefault('label', effective_label)
         return styles
 
     def draw(
         self,
         ax,
-        base_styles_map: Optional[StylesMapType]
+        base_styles_map: Optional[StylesMapType],
+        domain: Optional[str] = None,
+        label: Optional[str] = None
     ):
         raise NotImplementedError
 
@@ -86,10 +98,12 @@ class SingleArtist(LazyArtist):
     def resolve_styles(
         self,
         base_styles_map: Optional[StylesMapType],
-        keys: Union[str, tuple[str, ...]]
+        keys: Union[str, tuple[str, ...]],
+        domain: Optional[str] = None,
+        label: Optional[str] = None
     ) -> dict[str, Any]:
-        base_components = self.select_base_styles(base_styles_map, keys)
-        return self.merge_styles(*base_components, self.styles)
+        base_components = self.select_base_styles(base_styles_map, keys, domain)
+        return self.merge_styles(*base_components, self.styles, label=label)
 
 @enhanced_dataclass(kw_only=True)
 class MixedArtist(LazyArtist):
@@ -99,11 +113,13 @@ class MixedArtist(LazyArtist):
     def resolve_styles(
         self,
         base_styles_map: Optional[StylesMapType],
-        keys: Union[str, tuple[str, ...]]
+        keys: Union[str, tuple[str, ...]],
+        domain: Optional[str] = None,
+        label: Optional[str] = None
     ) -> dict[str, Any]:
-        base_components = self.select_base_styles(base_styles_map, keys)
+        base_components = self.select_base_styles(base_styles_map, keys, domain)
         custom_components = select_styles(self.styles_map, keys)
-        return self.merge_styles(*base_components, *custom_components)
+        return self.merge_styles(*base_components, *custom_components, label=label)
 
 @enhanced_dataclass(kw_only=True)
 class Point(SingleArtist):
@@ -118,9 +134,11 @@ class Point(SingleArtist):
     def draw(
         self,
         ax,
-        base_styles_map: Optional[StylesMapType] = None
+        base_styles_map: Optional[StylesMapType] = None,
+        domain: Optional[str] = None,
+        label: Optional[str] = None
     ):
-        styles = self.resolve_styles(base_styles_map, keys=('plot', 'point'))
+        styles = self.resolve_styles(base_styles_map, keys=('plot', 'point'), domain=domain, label=label)
         handle = ax.plot(
             self.x,
             self.y,
@@ -138,9 +156,11 @@ class VLine(SingleArtist):
     def draw(
         self,
         ax,
-        base_styles_map: Optional[StylesMapType] = None
+        base_styles_map: Optional[StylesMapType] = None,
+        domain: Optional[str] = None,
+        label: Optional[str] = None
     ):
-        styles = self.resolve_styles(base_styles_map, keys=('line', 'vline'))
+        styles = self.resolve_styles(base_styles_map, keys=('line', 'vline'), domain=domain, label=label)
         handle = ax.axvline(
             self.x,
             self.ymin,
@@ -159,9 +179,11 @@ class HLine(SingleArtist):
     def draw(
         self,
         ax,
-        base_styles_map: Optional[StylesMapType] = None
+        base_styles_map: Optional[StylesMapType] = None,
+        domain: Optional[str] = None,
+        label: Optional[str] = None
     ):
-        styles = self.resolve_styles(base_styles_map, keys=('line', 'hline'))
+        styles = self.resolve_styles(base_styles_map, keys=('line', 'hline'), domain=domain, label=label)
         handle = ax.axhline(
             self.y,
             self.xmin,
@@ -180,9 +202,11 @@ class FillBetween(SingleArtist):
     def draw(
         self,
         ax,
-        base_styles_map: Optional[StylesMapType] = None
+        base_styles_map: Optional[StylesMapType] = None,
+        domain: Optional[str] = None,
+        label: Optional[str] = None
     ):
-        styles = self.resolve_styles(base_styles_map, keys='fill_between')
+        styles = self.resolve_styles(base_styles_map, keys='fill_between', domain=domain, label=label)
         handle = ax.fill_between(
             self.x,
             self.y1,
@@ -202,9 +226,11 @@ class Ellipse(SingleArtist):
     def draw(
         self,
         ax,
-        base_styles_map: Optional[StylesMapType] = None
+        base_styles_map: Optional[StylesMapType] = None,
+        domain: Optional[str] = None,
+        label: Optional[str] = None
     ):
-        styles = self.resolve_styles(base_styles_map, keys='ellipse')
+        styles = self.resolve_styles(base_styles_map, keys='ellipse', domain=domain, label=label)
         handle = Ellipse_mpl(
             xy=self.xy,
             width=self.width,
@@ -223,21 +249,31 @@ class ErrorBand(MixedArtist):
     yerrlo: Optional[ArrayLike] = None
     yerrhi: Optional[ArrayLike] = None
     xerr: Optional[ArrayLike] = None
+    # when drawn without an error band, the line takes the band's fill color
+    # (resolved at draw time from the same styles) instead of the plot color
+    line_takes_fill_color: bool = False
 
     def draw(
         self,
         ax,
-        base_styles_map: Optional[StylesMapType] = None
+        base_styles_map: Optional[StylesMapType] = None,
+        domain: Optional[str] = None,
+        label: Optional[str] = None
     ):
-        plot_styles = self.resolve_styles(base_styles_map, keys='plot')
-        fill_styles = self.resolve_styles(base_styles_map, keys='fill_between')
+        plot_styles = self.resolve_styles(base_styles_map, keys='plot', domain=domain, label=label)
+        fill_styles = self.resolve_styles(base_styles_map, keys='fill_between', domain=domain, label=label)
+        no_band = (self.yerrlo is None) and (self.yerrhi is None)
+        if no_band and self.line_takes_fill_color:
+            fill_color = fill_styles.get('color')
+            if fill_color is not None:
+                plot_styles['color'] = fill_color
         handle_plot = ax.plot(
             self.x,
             self.y,
             **plot_styles
         )[0]
 
-        if (self.yerrlo is None) and (self.yerrhi is None):
+        if no_band:
             return handle_plot
         xerr = self.xerr or self.x
         handle_fill = ax.fill_between(
@@ -261,9 +297,11 @@ class Annotation(SingleArtist):
     def draw(
         self,
         ax,
-        base_styles_map: Optional[StylesMapType] = None
+        base_styles_map: Optional[StylesMapType] = None,
+        domain: Optional[str] = None,
+        label: Optional[str] = None
     ):
-        styles = self.resolve_styles(base_styles_map, keys='annotate')
+        styles = self.resolve_styles(base_styles_map, keys='annotate', domain=domain, label=label)
         ax.annotate(
             self.text,
             self.xy,
@@ -286,9 +324,11 @@ class Text(SingleArtist):
     def draw(
         self,
         ax,
-        base_styles_map: Optional[StylesMapType] = None
+        base_styles_map: Optional[StylesMapType] = None,
+        domain: Optional[str] = None,
+        label: Optional[str] = None
     ):
-        styles = self.resolve_styles(base_styles_map, keys='text')
+        styles = self.resolve_styles(base_styles_map, keys='text', domain=domain, label=label)
         draw_multiline_text(
             axis=ax,
             x=self.x,

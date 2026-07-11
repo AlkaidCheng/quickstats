@@ -643,15 +643,28 @@ class AbstractPlot(AbstractObject):
         self,
         artist: LazyArtist,
         name: Optional[str] = None,
-        axis_index: int = 0
+        axis_index: int = 0,
+        overwrite: bool = False
     ) -> None:
         if not isinstance(artist, LazyArtist):
             raise TypeError('`artist` must be an instance of LazyArtist.')
         name = name or f'_{unique_string()}'
-        if (name in self._artists):
-            raise PlottingError(f"Artist redeclared with name: {name}")
+        if (name in self._artists) and (not overwrite):
+            raise PlottingError(
+                f"artist {name!r} is already registered; use a distinct name "
+                "or pass overwrite=True"
+            )
         self._artists[name] = artist
         self._artist_axis_indices[name] = axis_index
+
+    def remove_artist(self, name: str) -> None:
+        """Remove a registered artist by name (no-op if it is not registered)."""
+        self._artists.pop(name, None)
+        self._artist_axis_indices.pop(name, None)
+
+    def has_artist(self, name: str) -> bool:
+        """Whether an artist is registered under `name`."""
+        return name in self._artists
 
     def add_point(
         self,
@@ -914,6 +927,7 @@ class AbstractPlot(AbstractObject):
         handles: dict[str, Artist],
         domain: Optional[str] = None,
         ax: Optional[Axes] = None,
+        overwrite: bool = False,
     ) -> None:
         """
         Update legend handles.
@@ -924,11 +938,18 @@ class AbstractPlot(AbstractObject):
             Mapping of names to handles
         domain : Optional[str], default None
             The domain context
+        overwrite : bool, default False
+            Whether to allow replacing an existing legend entry. When False, a
+            name already registered in the current draw raises -- the single
+            check that stops a registry artist (added by name) from silently
+            clobbering a built-in handle of the same name. Each draw resets the
+            legend registry (see ``draw_frame``), so redraws start clean.
 
         Raises
         ------
         PlottingError
-            If handle validation fails
+            If handle validation fails, or a name is already registered and
+            ``overwrite`` is False.
         """
         try:
             axis_index = self.get_axis_index(ax)
@@ -938,10 +959,17 @@ class AbstractPlot(AbstractObject):
                     else self.legend_data.format(domain, name) if domain
                     else name
                 )
+                if (not overwrite) and (self.legend_data.get(key) is not None):
+                    raise PlottingError(
+                        f"legend entry {key!r} is already registered; use a "
+                        "distinct name or pass overwrite=True"
+                    )
                 handle, label = resolve_handle_label(handle)
                 entry = LegendEntry(handle=handle, label=label, axis_index=axis_index)
                 self.legend_data[key] = entry
 
+        except PlottingError:
+            raise
         except Exception as e:
             raise PlottingError(f"Failed to update legend handles: {str(e)}") from e
 
@@ -1091,6 +1119,9 @@ class AbstractPlot(AbstractObject):
         Union[Axes, Tuple[Axes, ...]]
             The created axes
         """
+        # a fresh frame begins a fresh draw: clear the legend/handle registry
+        # and color state so every (re)draw starts clean across all plots
+        self.reset_metadata()
         frametype = FrameType.parse(frametype)
         styles = mp.concat((self.styles, kwargs.pop('styles', None)))
         standard_kwargs = {
@@ -1480,7 +1511,18 @@ class AbstractPlot(AbstractObject):
         for name, artist in self._artists.items():
             if self.artist_axis_indices.get(name, 0) != axis_index:
                 continue
-            handle = artist.draw(ax, self.styles)
+            # the registry name is the artist's target identity: styles resolve
+            # from '<name>.<key>' entries, mirroring how labels/colors resolve
+            # from the label/color maps. Anonymous artists ('_'-prefixed) carry
+            # no domain and draw from the base styles only.
+            domain = None if name.startswith('_') else name
+            # resolve the label at draw time -- an explicit artist label wins,
+            # else label_map[name] -- so label_map edits before draw() take
+            # effect and nothing is baked when the artist is added
+            label = artist.label
+            if (label is None) and (domain is not None):
+                label = self.get_target_label(domain)
+            handle = artist.draw(ax, self.styles, domain=domain, label=label)
             if not name.startswith('_'):
                 handles[name] = handle
         self.update_legend_handles(handles, ax=ax)

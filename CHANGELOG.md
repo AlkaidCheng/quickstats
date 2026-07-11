@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `TestStatisticDistributionPlot.draw` gains a `merge_quantile_legend` option (default `True`) collapsing a comparison plot's two datasets' shared quantile lines into one set plus a solid/dashed linestyle key, auto-disabled when custom styles make the datasets' quantile lines differ in more than linestyle. (!411)
 - `TwoAxis1DPlot.draw` gains a `legend_order` argument controlling the combined-legend entry order, and exposes the two y-axes' tick/label side configuration as the `primary_axis` / `secondary_axis` `styles_map` domains. (!412)
 - `CorrelationPlot` styles entries `matshow` (default `cmap`), `values` (per-cell value text and its `color`, default `'auto'` per-cell contrast), `gridline` (separator lines), and `xticklabel` / `yticklabel` (tick-label `rotation`, `fontsize`, `pad` and axis-side `position`) — exposing every heatmap artist option to the `styles` option — plus a `draw_gridlines` config toggle, and a `'colorbar'` key in `label_map` that sets the colorbar label. (!413)
+- `UpperLimitBenchmarkPlot.__init__` accepts a `styles_map` argument (forwarded to the base plot), so every per-element style option is overridable through the standard `styles` / `styles_map` surface; filled legend handles are boxed through the shared `fill_polygon_border` config (default `True`), the built-in `draw_legend` handle remake also used by `HypoTestInverterPlot`. (!417)
 
 ### Changed
 
@@ -34,6 +35,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `TestStatisticDistributionPlot` adopts a refreshed color palette: blue `f(q|μ)` / red `f(q|0)` distributions with lighter tints for the secondary (asimov) overlay, and purple expected / green ±1σ / gold ±2σ quantile lines. (!411)
 - `CorrelationPlot` is conformed to the styles-first plot design: `draw()` builds its figure through the shared `draw_frame()` (so `figure` styles apply) instead of a hand-rolled `plt.subplots(...)`, and resolves every artist option from the class `STYLES` through `get_target_styles` copies. Only `cmap` and `value_color` remain style-carrying `draw()` arguments; both default to `None` and fall back to the `matshow` / `values` styles. The default heatmap is refreshed to a modern look — a soft `RdBu_r` diverging colormap, 45°-rotated x tick labels along the bottom, dotted grey cell separators, and auto-contrast value text. (!413)
 - The `np_correlation` CLI command replaces its `--plot_style` preset option (which drove the removed `draw_style` presets) with a `--cmap` colormap option that defaults to the `CorrelationPlot` default colormap. (!413)
+- `UpperLimitBenchmarkPlot` expresses all per-element styling through the canonical styles system: the `CUSTOM_STYLES` / `CUSTOM_STYLES_EXTRA` class dictionaries are replaced by class-level `STYLES_MAP` entries keyed per element and artist, with alternative-dataset defaults under the dataset's `'<target>.<key>'` keys in the same central map. `add_alternative_data` takes `color_map` / `label_map` / `styles_map` overrides following the same contract as the constructor's — keyed by the standard key, with the dataset's `name` (its `target` domain, default `'alt'`) prepended automatically to `'<target>.<key>'`, which is also the key an alternative dataset's legend handles register under. Default rendering is unchanged. (!417)
+- `UpperLimitBenchmarkPlot` registers each benchmark row's sigma bands under a per-row legend domain (`'<benchmark>.1sigma'` / `'.2sigma'`), with the first drawn row also providing the default un-scoped `1sigma` / `2sigma` entry, so each row's bands stay individually addressable and multi-benchmark plots register without a shared-key clash. (!417)
 
 ### Removed
 
@@ -44,6 +47,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The `xticklabel_rotation` config option of `BidirectionalBarChart` (now the `xticklabel` styles entry) and the `primary/secondary_hatch`/`_alpha` config options of `UpperLimit3DPlot` (now the `fill` styles family) — artist options belong to the styles system. (!406)
 - The `color_pallete`-based color interface: `UpperLimit3DPlot`'s `color_pallete` / `color_pallete_sec` constructor options, `UpperLimit2DPlot.add_data`'s `color_pallete` argument, the `COLOR_PALLETE*` class attributes, and `UpperLimit3DPlot`'s dead `observed_marker` draw argument. (!407)
 - `CorrelationPlot`'s `draw_style` / `parse_style` methods and `STYLE_PRESETS` presets (the preset `cmap` / `value_color` bundles now live in the `matshow` / `values` styles), and the `draw()` arguments `xlabel_rotation`, `ylabel_rotation`, `xlabelpad`, `ylabelpad`, `xlabelpos`, `ylabelpos`, `gridline` and `gridcolor` — these tick-label and grid-line options are set through the `xticklabel` / `yticklabel` / `gridline` styles entries. (!413)
+- `UpperLimitBenchmarkPlot`'s `custom_styles` constructor argument and its `CUSTOM_STYLES` / `CUSTOM_STYLES_EXTRA` class attributes — main-dataset per-element styling is now customised through `styles` / `styles_map`. (!417)
 
 ### Fixed
 
@@ -109,6 +113,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `PdfDistributionPlot.draw` no longer raises `IndexError` on degenerate inputs: a blind range at or beyond an edge of the data (an empty sideband), a symmetric per-point or all-zero `yerr` under the fill error format, and single-point or empty data now render without crashing. The fill band also honors a full symmetric `yerr` array rather than only its first element. (!415)
 - `AbstractPlot.reset_color_cycle` works again: it assigned the read-only `color_cycle` property (an `AttributeError` that crashed `BumpHunt1DPlot.draw` at its final cycle reset). It now rebuilds the cycle on the underlying map and resets the color index. (!416)
 - A continuous colormap without a `colors` attribute (a `LinearSegmentedColormap` such as `'jet'` / `'coolwarm'`) passed as `color_cycle` no longer raises on construction: the sampled-cycle branch referenced `self.cmap` before it was initialized. (!416)
+- `UpperLimitBenchmarkPlot` draw sites resolve artist options through copy-and-override, so user-supplied `styles` entries carrying `facecolor`, `label`, `marker*` or `ecolor` no longer raise a duplicate-keyword `TypeError`; the errorbar legend handler map is declared as a class attribute instead of an inline call-site literal. (!417)
 
 ## [0.8.5] — 2026-02-24
 

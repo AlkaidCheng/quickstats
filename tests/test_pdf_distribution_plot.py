@@ -1,0 +1,207 @@
+"""Unit tests for quickstats.plots.PdfDistributionPlot.
+
+Driven headlessly (Agg): every test renders real artists and asserts on them.
+Covers the public draw paths (line / errorbar / fill / hist, blinded and not)
+and pins the regressions found by the plot's bug-fix passes:
+  * the blind line-draw returns a (sideband, blind) tuple that splits into two
+    legend entries, while a (fill, errorbar) tuple stays one combined entry;
+  * plot_type='hist' draws bars (ax.bar) and works with and without error data;
+  * degenerate inputs (blind range at/over an edge, all-zero y, single point,
+    empty data) render without raising.
+"""
+import numpy as np
+import pytest
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from matplotlib.colors import is_color_like
+from matplotlib.lines import Line2D
+from matplotlib.container import BarContainer, ErrorbarContainer
+
+from quickstats.plots import PdfDistributionPlot
+
+
+def _data(x, y, **err):
+    """A one-target collective_data dict."""
+    return {'A': {'x': np.asarray(x, dtype=float),
+                  'y': np.asarray(y, dtype=float),
+                  **{k: np.asarray(v, dtype=float) for k, v in err.items()}}}
+
+
+def _make(x, y, error_format=None, **err):
+    plot = PdfDistributionPlot(_data(x, y, **err))
+    if error_format is not None:
+        plot.set_error_options('A', display_format=error_format)
+    plot.legend_order = []
+    return plot
+
+
+class TestPdfDistributionPlot:
+
+    @pytest.fixture
+    def gauss(self):
+        x = np.linspace(0, 10, 40)
+        y = np.exp(-(x - 5) ** 2 / 2) + 0.5
+        return x, y
+
+    @pytest.fixture
+    def ax(self):
+        fig, ax = plt.subplots()
+        yield ax
+        plt.close(fig)
+
+    def teardown_method(self):
+        plt.close('all')
+
+    # ------------------------------------------------------------------ draws
+
+    def test_draw_line(self, gauss):
+        x, y = gauss
+        ax = _make(x, y).draw(plot_type='errorbar', show_error=False)
+        assert any(ln.get_label() == 'A' for ln in ax.get_lines())
+
+    def test_draw_errorbar(self, gauss):
+        x, y = gauss
+        ax = _make(x, y, error_format='errorbar', yerr=0.1 * np.ones_like(x)).draw()
+        assert any(isinstance(c, ErrorbarContainer) for c in ax.containers)
+
+    def test_draw_fill_combines_band_and_points(self, gauss):
+        x, y = gauss
+        plot = _make(x, y, error_format='fill', yerr=0.1 * np.ones_like(x))
+        ax = plot.draw()
+        # a band (PolyCollection) plus the errorbar points, one combined entry
+        assert len(ax.collections) >= 1
+        assert 'A_blind' not in plot.legend_order
+
+    def test_draw_hist_uses_bars(self, gauss):
+        # regression: plot_type='hist' used to misuse ax.stairs and crash
+        x, y = gauss
+        ax = _make(x, y).draw(plot_type='hist')
+        assert sum(isinstance(c, BarContainer) for c in ax.containers) == 1
+
+    # -------------------------------------------------------------- hist bugs
+
+    def test_hist_without_error_data(self, gauss):
+        # regression: the no-error hist branch was a bare `pass` -> UnboundLocalError
+        x, y = gauss
+        ax = _make(x, y).draw(plot_type='hist')
+        assert sum(isinstance(c, BarContainer) for c in ax.containers) == 1
+
+    def test_hist_with_error_data(self, gauss):
+        # regression: the has-error hist branch called ax.stairs with bar kwargs
+        x, y = gauss
+        ax = _make(x, y, error_format='errorbar', yerr=0.1 * np.ones_like(x)).draw(plot_type='hist')
+        assert sum(isinstance(c, BarContainer) for c in ax.containers) == 1
+
+    def test_hist_single_point(self):
+        # regression: np.diff on one bin is empty -> IndexError on width
+        _make([1.0], [2.0]).draw(plot_type='hist')
+
+    def test_hist_all_zero_y(self, gauss):
+        x, _ = gauss
+        _make(x, np.zeros_like(x)).draw(plot_type='hist')
+
+    def test_hist_empty_data(self):
+        plot = _make([], [])
+        plot.draw(plot_type='hist')
+        assert plot.colors['A'] is None
+
+    def test_hist_color_is_visible_facecolor(self, gauss):
+        # regression: bars' colour is the facecolor; get_edgecolor() was transparent
+        x, y = gauss
+        plot = _make(x, y)
+        plot.draw(plot_type='hist')
+        color = plot.colors['A']
+        assert color is not None and color[3] > 0  # opaque
+
+    # ------------------------------------------------------------- blind bugs
+
+    def test_blind_splits_into_two_legend_entries(self, gauss):
+        x, y = gauss
+        plot = _make(x, y)
+        plot.draw(blind_range=[4, 6], plot_type='errorbar', show_error=False)
+        assert 'A_blind' in plot.legend_order
+
+    def test_blind_returns_line_pair_tuple(self, gauss, ax):
+        # the blind line-draw returns a (sideband, blind) tuple of plain Line2D
+        x, y = gauss
+        plot = _make(x, y)
+        handle = plot.draw_single_data(ax, plot.collective_data['A'], 'A',
+                                       blind_range=[4, 6], show_error=False,
+                                       plot_type='errorbar')
+        assert type(handle) is tuple and len(handle) == 2
+        assert all(isinstance(h, Line2D) for h in handle)
+
+    def test_non_blind_returns_single_line(self, gauss, ax):
+        x, y = gauss
+        plot = _make(x, y)
+        handle = plot.draw_single_data(ax, plot.collective_data['A'], 'A',
+                                       show_error=False, plot_type='errorbar')
+        assert isinstance(handle, Line2D)
+
+    def test_blind_plus_error_is_single_entry(self, gauss):
+        # blind + error data draws one handle over the sidebands, not a pair
+        x, y = gauss
+        plot = _make(x, y, error_format='errorbar', yerr=0.1 * np.ones_like(x))
+        plot.draw(blind_range=[4, 6], plot_type='errorbar')
+        assert 'A_blind' not in plot.legend_order
+
+    @pytest.mark.parametrize('blind_range', [[-1, 11], [100, 200], [-1, 5], [5, 100]])
+    def test_blind_degenerate_ranges_no_crash(self, gauss, blind_range):
+        # empty sideband(s): blind range at/over an edge of the data
+        x, y = gauss
+        _make(x, y).draw(blind_range=blind_range, plot_type='errorbar', show_error=False)
+
+    # -------------------------------------------------------- fill degenerate
+
+    def test_fill_all_zero_y_no_crash(self, gauss):
+        # the y!=0 filter empties the arrays; yerr[0] used to IndexError
+        x, _ = gauss
+        _make(x, np.zeros_like(x), error_format='fill',
+              yerr=0.1 * np.ones_like(x)).draw()
+
+    def test_fill_varying_symmetric_yerr(self, gauss):
+        # a per-point symmetric yerr must use the whole array, not yerr[0]/[1]
+        x, y = gauss
+        yerr = 0.05 * (1 + x / 10)
+        ax = _make(x, y, error_format='fill', yerr=yerr).draw()
+        assert len(ax.collections) >= 1
+
+    def test_fill_asymmetric_yerr(self, gauss):
+        x, y = gauss
+        plot = PdfDistributionPlot({'A': {'x': x, 'y': y,
+                                          'yerrlo': 0.1 * np.ones_like(x),
+                                          'yerrhi': 0.2 * np.ones_like(x)}})
+        plot.set_error_options('A', display_format='fill')
+        plot.legend_order = []
+        ax = plot.draw()
+        assert len(ax.collections) >= 1
+
+    # ------------------------------------------------------ colour extraction
+
+    @pytest.mark.parametrize('kw,err', [
+        (dict(plot_type='errorbar', show_error=False), {}),
+        (dict(plot_type='hist'), {}),
+    ])
+    def test_color_recorded_no_error(self, gauss, kw, err):
+        x, y = gauss
+        plot = _make(x, y, **err)
+        plot.draw(**kw)
+        assert is_color_like(plot.colors['A'])
+
+    @pytest.mark.parametrize('fmt', ['errorbar', 'fill'])
+    def test_color_recorded_with_error(self, gauss, fmt):
+        x, y = gauss
+        plot = _make(x, y, error_format=fmt, yerr=0.1 * np.ones_like(x))
+        plot.draw()
+        assert is_color_like(plot.colors['A'])
+
+    # -------------------------------------------------------------- two data
+
+    def test_two_targets_distinct_colors(self, gauss):
+        x, y = gauss
+        data = {'A': {'x': x, 'y': y}, 'B': {'x': x, 'y': 0.5 * y + 0.2}}
+        plot = PdfDistributionPlot(data)
+        plot.legend_order = []
+        plot.draw(plot_type='errorbar', show_error=False)
+        assert plot.colors['A'] != plot.colors['B']

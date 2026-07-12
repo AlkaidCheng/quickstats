@@ -1,6 +1,5 @@
 from typing import Optional, Union
 
-import matplotlib.patches as patches
 import pandas as pd
 
 from quickstats.plots import AbstractPlot
@@ -11,11 +10,20 @@ class HypoTestInverterPlot(AbstractPlot):
         'axis':{
             'tick_bothsides': False
         },
+        # every line target (CLs, CLb, CLs+b and the expected median) is an
+        # errorbar; the base entry sets the shared width/markers so all line
+        # artists match by default, and per-target '<target>.errorbar' entries
+        # carry only the differences.
         'errorbar': {
-            "linewidth": 1,
+            "linewidth": 1.75,
             "markersize": 5,
             "marker": 'o',
             "linestyle": '-',
+        },
+        # the expected median is a smooth dashed curve with no data markers
+        'expected.errorbar': {
+            "marker": 'None',
+            "linestyle": '--',
         },
         # the CLs+b observed curve is drawn dotted
         'CLsplusb.errorbar': {
@@ -26,23 +34,27 @@ class HypoTestInverterPlot(AbstractPlot):
         'fill_between': {
             'alpha': None
         },
-        'plot': {
-            'color': 'k',
-            'linestyle': '--',
-            'linewidth': 1.5
-        },
         'legend': {
             'loc': 'upper right',
             'frameon': False
-        }
+        },
     }
 
+    # only the filled sigma bands are boxed in the legend; the line targets
+    # (CLs, CLb, CLs+b, median) keep plain line handles (see remake_handles)
+    CONFIG = {
+        'fill_polygon_border': True,
+    }
+
+    # the standard gold / cyan expected bands, distinct colors for the three
+    # observed curves, and a near-black expected median
     COLOR_MAP = {
         '2sigma': '#FDC536',
         '1sigma': '#4AD9D9',
-        'CLs': 'r',
-        'CLb': 'k',
-        'CLsplusb': 'b'
+        'expected': '#1A1A1A',
+        'CLs': '#D62728',
+        'CLb': '#9467BD',
+        'CLsplusb': '#1F77B4',
     }
 
     LABEL_MAP = {
@@ -82,6 +94,12 @@ class HypoTestInverterPlot(AbstractPlot):
                          styles=styles,
                          analysis_label_options=analysis_label_options)
 
+    def get_default_legend_order(self) -> list[str]:
+        # observed curves, then the expected median, then the sigma bands
+        # (1 sigma before 2 sigma); only registered keys render, so the order
+        # adapts to nsig and the draw_CLx toggles automatically
+        return ['CLs', 'CLb', 'CLsplusb', 'expected', '1sigma', '2sigma']
+
     def get_expected_CLs_data(self):
         from quickstats.utils.roostats_utils import get_array_quantiles
         n_entries = self.result.ArraySize()
@@ -105,19 +123,25 @@ class HypoTestInverterPlot(AbstractPlot):
         p1sigma = df[1].values
         p2sigma = df[2].values
 
+        handles = {}
         if nsig >= 2:
             band_styles = self.get_target_styles('fill_between')
             band_styles['facecolor'] = self.get_target_color('2sigma')
             band_styles['label'] = self.get_target_label('2sigma')
-            ax.fill_between(mu_values, n2sigma, p2sigma, **band_styles)
+            handles['2sigma'] = ax.fill_between(mu_values, n2sigma, p2sigma, **band_styles)
         if nsig >= 1:
             band_styles = self.get_target_styles('fill_between')
             band_styles['facecolor'] = self.get_target_color('1sigma')
             band_styles['label'] = self.get_target_label('1sigma')
-            ax.fill_between(mu_values, n1sigma, p1sigma, **band_styles)
-        line_styles = self.get_target_styles('plot')
-        line_styles['label'] = self.get_target_label('expected')
-        ax.plot(mu_values, median, **line_styles)
+            handles['1sigma'] = ax.fill_between(mu_values, n1sigma, p1sigma, **band_styles)
+        # the expected median is a line target like the observed curves: draw
+        # it as an errorbar without errors so all line artists share the
+        # errorbar styling, and let its legend handle stay a plain line
+        median_styles = self.get_target_styles('errorbar', 'expected')
+        median_styles['color'] = self.get_target_color('expected')
+        median_styles['label'] = self.get_target_label('expected')
+        handles['expected'] = ax.errorbar(mu_values, median, **median_styles)
+        self.update_legend_handles(handles)
 
     def get_observed_CL_data(self):
         n_entries = self.result.ArraySize()
@@ -145,21 +169,23 @@ class HypoTestInverterPlot(AbstractPlot):
         CLsError = df['CLsError'].values
         CLbError = df['CLbError'].values
         CLsplusbError = df['CLsplusbError'].values
+        handles = {}
         if draw_CLs:
             curve_styles = self.get_target_styles('errorbar', 'CLs')
             curve_styles['color'] = self.get_target_color('CLs')
             curve_styles['label'] = self.get_target_label('CLs')
-            ax.errorbar(mu_values, CLs, yerr=CLsError, **curve_styles)
+            handles['CLs'] = ax.errorbar(mu_values, CLs, yerr=CLsError, **curve_styles)
         if draw_CLb:
             curve_styles = self.get_target_styles('errorbar', 'CLb')
             curve_styles['color'] = self.get_target_color('CLb')
             curve_styles['label'] = self.get_target_label('CLb')
-            ax.errorbar(mu_values, CLb, yerr=CLbError, **curve_styles)
+            handles['CLb'] = ax.errorbar(mu_values, CLb, yerr=CLbError, **curve_styles)
         if draw_CLsplusb:
             curve_styles = self.get_target_styles('errorbar', 'CLsplusb')
             curve_styles['color'] = self.get_target_color('CLsplusb')
             curve_styles['label'] = self.get_target_label('CLsplusb')
-            ax.errorbar(mu_values, CLsplusb, yerr=CLsplusbError, **curve_styles)
+            handles['CLsplusb'] = ax.errorbar(mu_values, CLsplusb, yerr=CLsplusbError, **curve_styles)
+        self.update_legend_handles(handles)
 
     def draw(self, nsig:int=2, draw_CLs:bool=True,
              draw_CLb:bool=True, draw_CLsplusb:bool=True,
@@ -168,6 +194,7 @@ class HypoTestInverterPlot(AbstractPlot):
         if nsig < 0 or nsig > 2:
             raise ValueError("nsig must be between 0 and 2")
 
+        self.reset_metadata()
         ax = self.draw_frame()
 
         self.draw_expected(ax, nsig=nsig)
@@ -187,23 +214,9 @@ class HypoTestInverterPlot(AbstractPlot):
 
         if draw_CL:
             ax.axhline(y=0.05, color='r', linestyle='-', linewidth=1)
-        # border for the legend
-        border_styles = self.get_target_styles('legend_border')
-        border_styles['facecolor'] = 'none'
-        border_leg = patches.Rectangle((0, 0), 1, 1, **border_styles)
-        # reorder legends
-        handles, labels = ax.get_legend_handles_labels()
-        if nsig == 0:
-            handles = handles[1:] + [handles[0]]
-            labels = labels[1:] + [labels[0]]
-        elif nsig == 1:
-            handles[1].set_linewidth(1.0)
-            handles = handles[2:] + [handles[0], (handles[1], border_leg)]
-            labels = labels[2:] + [labels[0], labels[1]]
-        elif nsig == 2:
-            handles[1].set_linewidth(1.0)
-            handles[2].set_linewidth(1.0)
-            handles = handles[3:] + [handles[0], handles[1], (handles[2], border_leg)]
-            labels = labels[3:] + [labels[0], labels[1], labels[2]]
-        self.draw_legend(ax, handles, labels)
+
+        # only the filled sigma bands are boxed in the legend, done centrally by
+        # draw_legend via the fill_polygon_border config; the line targets keep
+        # plain line handles
+        self.draw_legend(ax)
         return ax

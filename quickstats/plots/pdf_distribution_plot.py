@@ -120,8 +120,17 @@ class PdfDistributionPlot(AbstractPlot):
         pdata = self.process_data(data, blind_range=blind_range)
         has_errorbar = not ((pdata['xerr'] is None) and (pdata['yerr'] is None))
         draw_blind = blind_range is not None
-        if not has_errorbar:
-            if plot_type == "errorbar":
+        if plot_type == "hist":
+            # a histogram is drawn as bars and does not use the error data
+            x = pdata['x']
+            y = pdata['y']
+            # a single bin has no np.diff; fall back to a unit bar width
+            width = np.diff(x)[0] if len(x) > 1 else 1.0
+            combined_options = combine_dict(self.styles['bar'], plot_options)
+            combined_options['label'] = label
+            handle = ax.bar(x, y, width=width, align='center', **combined_options)
+        elif plot_type == "errorbar":
+            if not has_errorbar:
                 combined_options = combine_dict(self.styles['plot'], plot_options)
                 combined_options['label'] = label
                 if draw_blind:
@@ -140,23 +149,25 @@ class PdfDistributionPlot(AbstractPlot):
                         combined_options['label'] = f"{label} (blind)"
                     else:
                         combined_options['label'] = label_blind
-                    x_blind_plus_sideband_edge = [pdata['x'][pdata['sideband_lo']][-1]] + \
-                                                 list(pdata['x'][pdata['blind']]) + \
-                                                 [pdata['x'][pdata['sideband_hi']][0]]
-                    y_blind_plus_sideband_edge = [pdata['y'][pdata['sideband_lo']][-1]] + \
-                                                 list(pdata['y'][pdata['blind']]) + \
-                                                 [pdata['y'][pdata['sideband_hi']][0]]
-                    handle_blind = ax.plot(x_blind_plus_sideband_edge,
-                                           y_blind_plus_sideband_edge,
-                                           **combined_options)
+                    # bridge the blind region to whichever sidebands exist so the
+                    # dashed line stays continuous; guard against an empty sideband
+                    # (a blind range at or beyond an edge of the data)
+                    x_blind = list(pdata['x'][pdata['blind']])
+                    y_blind = list(pdata['y'][pdata['blind']])
+                    x_lo, y_lo = pdata['x'][pdata['sideband_lo']], pdata['y'][pdata['sideband_lo']]
+                    x_hi, y_hi = pdata['x'][pdata['sideband_hi']], pdata['y'][pdata['sideband_hi']]
+                    if len(x_lo):
+                        x_blind = [x_lo[-1]] + x_blind
+                        y_blind = [y_lo[-1]] + y_blind
+                    if len(x_hi):
+                        x_blind = x_blind + [x_hi[0]]
+                        y_blind = y_blind + [y_hi[0]]
+                    handle_blind = ax.plot(x_blind, y_blind, **combined_options)
                     handle = (handle_sblo[0], handle_blind[0])
                 else:
                     handle = ax.plot(pdata['x'], pdata['y'], **combined_options)
                     handle = handle[0]
-            elif plot_type == "hist":
-                pass
-        else:
-            if plot_type == "errorbar":
+            else:
                 combined_options = combine_dict(plot_options, {"label": label})
                 if draw_blind:
                     x = pdata['x'][pdata['sideband']]
@@ -187,15 +198,6 @@ class PdfDistributionPlot(AbstractPlot):
                                          error_format=error_format,
                                          error_styles=error_styles,
                                          nbins=len(pdata['x']))
-            elif plot_type == "hist":
-                x = pdata['x']
-                y = pdata['y']
-                xerr = pdata['xerr']
-                yerr = pdata['yerr']
-                width = np.diff(x)[0]
-                combined_options = combine_dict(self.styles['bar'], plot_options)
-                combined_options['label'] = label
-                handle = ax.stairs(x, y, align='center', width=width, **combined_options)
         return handle
 
     def process_data(self, data, blind_range:Optional[list[float]]=None):
@@ -253,7 +255,14 @@ class PdfDistributionPlot(AbstractPlot):
             if "zorder" not in fill_options:
                 fill_options["zorder"] = 5
             if yerr is not None:
-                handle_fill = ax.fill_between(x, y - yerr[0], y + yerr[1],
+                # yerr is either a symmetric array or an (lower, upper) tuple;
+                # indexing [0]/[1] on a symmetric array takes two scalars and
+                # crashes when the y!=0 filter leaves it empty, so split it here
+                if isinstance(yerr, tuple):
+                    yerr_lo, yerr_hi = yerr
+                else:
+                    yerr_lo = yerr_hi = yerr
+                handle_fill = ax.fill_between(x, y - yerr_lo, y + yerr_hi,
                                               **fill_options)
                 # combine band and points into a single legend entry
                 # (fill first so the marker/line draws on top in the legend)
@@ -440,13 +449,13 @@ class PdfDistributionPlot(AbstractPlot):
             # type check excludes a bare errorbar handle (ErrorbarContainer
             # subclasses tuple).
             main_handle = handle[-1] if type(handle) is tuple else handle
-            if not main_handle.get_children():
+            if plot_type == 'hist':
+                # a BarContainer: the visible colour is the first bar's facecolor
+                self.colors[target] = main_handle[0].get_facecolor() if len(main_handle) else None
+            elif not main_handle.get_children():
                 self.colors[target] = main_handle.get_color()
             else:
-                if plot_type == 'errorbar':
-                    self.colors[target] = main_handle[0].get_color()
-                elif plot_type == 'hist':
-                    self.colors[target] = main_handle[0].get_edgecolor()
+                self.colors[target] = main_handle[0].get_color()
             # the blind line-draw returns a (sideband, blind) pair of plain lines
             # (a tuple whose main handle has no child artists), which becomes two
             # legend entries — the main line and a separate "(blind)" line. Every

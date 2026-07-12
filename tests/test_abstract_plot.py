@@ -51,6 +51,23 @@ class TestAbstractPlot:
         colors = plot.get_colors()
         assert colors == ['red', 'blue']
 
+    def test_reset_color_cycle(self, plot):
+        """reset_color_cycle restarts the cycle from the beginning."""
+        first = [next(plot.color_cycle) for _ in range(3)]
+        # regression: this used to assign the read-only `color_cycle` property
+        # and raise AttributeError (crashing BumpHunt1DPlot.draw at its tail)
+        plot.reset_color_cycle()
+        assert [next(plot.color_cycle) for _ in range(3)] == first
+
+    def test_continuous_colormap_color_cycle(self):
+        """A continuous colormap (no `colors` attribute) works as a color cycle."""
+        # 'coolwarm' is a LinearSegmentedColormap -> the sampled-cycle branch;
+        # regression: this used to raise on init and on reset_color_cycle
+        p = TestPlot(color_cycle='coolwarm')
+        assert is_color_like(next(p.color_cycle))
+        p.reset_color_cycle()
+        assert is_color_like(next(p.color_cycle))
+
     def test_legend_handling(self, plot, ax):
         """Test legend related functionality."""
         # Create test handle

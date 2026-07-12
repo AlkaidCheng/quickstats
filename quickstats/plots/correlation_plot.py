@@ -1,28 +1,47 @@
-import os
-import yaml
 from typing import Optional, Union
+from collections.abc import Callable
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
 from quickstats.plots import AbstractPlot
-from quickstats.utils.common_utils import combine_dict
 from .template import format_axis_ticks
 from .colors import get_color_brightness, inverse_brightness_color
 
-STYLES = {
-    "default": {
-        'cmap': 'seismic',
-        'value_color': 'black'
-    },
-    "viridis": {
-        'cmap': 'viridis',
-        'value_color': 'black'
-    }
-}
 
 class CorrelationPlot(AbstractPlot):
+    """
+    Plot a correlation matrix as an annotated heatmap.
+
+    Appearance flows entirely through the styles system.  The class-level
+    ``STYLES`` keys specific to this plot are:
+
+    - ``'matshow'``    : options forwarded to ``ax.matshow``; ``'cmap'`` is the
+      default colormap (overridable per-draw with the ``cmap`` argument).
+    - ``'values'``     : options forwarded to the per-cell value ``ax.text``
+      (alignment, ``fontsize``).  ``'color'`` is the value-text color; the
+      default ``'auto'`` picks a per-cell contrast color, and it is overridable
+      per-draw with the ``value_color`` argument.
+    - ``'gridline'``   : options forwarded to the separating ``ax.axhline`` /
+      ``ax.axvline`` calls (``linestyle``, ``color``); toggled by the
+      ``draw_gridlines`` config flag.
+    - ``'xticklabel'`` / ``'yticklabel'`` : options for the tick labels
+      (``rotation``, ``fontsize``), plus ``'pad'`` (tick-label padding) and
+      ``'position'`` (the axis side the ticks sit on).
+
+    Parameters
+    ----------
+    data : pandas.DataFrame
+        The (square) correlation matrix to draw.
+    label_map : dict, optional
+        Mapping of row/column names to display labels.  The special key
+        ``'colorbar'`` sets the colorbar label (see the ``colorbar_label``
+        draw argument).
+    styles : dict or str, optional
+        Global style overrides, or the name of a registered style template.
+    config : dict, optional
+        Configuration overrides.
+    """
 
     STYLES = {
         'axis': {
@@ -45,12 +64,39 @@ class CorrelationPlot(AbstractPlot):
         'colorbar': {
         },
         'colorbar_label': {
-            'labelpad': 10
+            'labelpad': 12,
+            'fontsize': 15
         },
-        'colorbar_axis': {}
+        'colorbar_axis': {},
+        'matshow': {
+            'cmap': 'RdBu_r'
+        },
+        'values': {
+            'horizontalalignment': 'center',
+            'verticalalignment': 'center',
+            'fontsize': 12,
+            'color': 'auto'
+        },
+        'gridline': {
+            'linestyle': ':',
+            'color': '0.35'
+        },
+        'xticklabel': {
+            'rotation': 45,
+            'fontsize': 17,
+            'pad': 6,
+            'position': 'bottom'
+        },
+        'yticklabel': {
+            'rotation': 0,
+            'fontsize': 17,
+            'pad': None,
+            'position': 'left'
+        }
     }
 
     CONFIG = {
+        'draw_gridlines': True,
         'cax_kwargs': {
             'position': 'right',
             'size': '5%',
@@ -67,48 +113,48 @@ class CorrelationPlot(AbstractPlot):
                          styles=styles,
                          config=config)
 
-    @staticmethod
-    def parse_style(style:Optional[str]=None):
-        if not style:
-            return STYLES["default"]
-        elif isinstance(style, dict):
-            return style
-        if os.path.exists(style):
-            return yaml.safe_load(open(style))
-        _style = STYLES.get(style.lower(), None)
-        if not _style:
-            raise ValueError(f'unknown style: {style}')
-        return _style
-
-    def draw(self, cmap:str='seismic', xlabel_rotation:float=90, ylabel_rotation:float=0, label_size:float=25,
-             figscale:int=1, show_values:bool=True, value_color:str="auto", value_size=16, value_precision:int=2,
-             gridline:Optional[str]="--", gridcolor:str="black", title:Optional[str]=None,
-             xlabel:Optional[str]=None, ylabel:Optional[str]=None, xlabelpad:Optional[float]=None,
-             ylabelpad:Optional[float]=None, xlabelpos:str="top", ylabelpos="left",
-             vmin:float=-1, vmax:float=1, norm:Optional=None, draw_colorbar:bool=False,
+    def draw(self, cmap: Optional[str] = None,
+             label_size: Optional[float] = None,
+             figscale: float = 1, show_values: bool = True,
+             value_color: Optional[Union[str, Callable]] = None,
+             value_size: Optional[float] = None,
+             value_precision: int = 2,
+             title: Optional[str] = None,
+             xlabel: Optional[str] = None, ylabel: Optional[str] = None,
+             vmin: Optional[float] = -1, vmax: Optional[float] = 1,
+             norm: Optional = None, draw_colorbar: bool = False,
              colorbar_label: Optional[str] = None):
         if norm is not None:
             vmin, vmax = None, None
-        if self.label_map is None:
-            label_map = {}
-        else:
-            label_map = combine_dict(self.label_map)
-        plt.clf()
+
         size = np.max([len(self.data.columns), len(self.data.index)])
         figsize = size * figscale
-        fig, ax = plt.subplots(nrows=1, ncols=1, figsize=(figsize, figsize), facecolor="#FFFFFF", dpi=72)
+        ax = self.draw_frame()
+        # figsize scales with the matrix dimensions, so it is set per-draw on
+        # the frame rather than via the (shared) figure styles.
+        self.figure.set_size_inches(figsize, figsize)
 
-        handle = ax.matshow(self.data, cmap=cmap, norm=norm, vmin=vmin, vmax=vmax)
+        matshow_styles = self.get_target_styles('matshow')
+        if cmap is not None:
+            matshow_styles['cmap'] = cmap
+        matshow_styles['norm'] = norm
+        matshow_styles['vmin'] = vmin
+        matshow_styles['vmax'] = vmax
+        handle = ax.matshow(self.data, **matshow_styles)
 
         if draw_colorbar:
-            figure = plt.gcf()
             from mpl_toolkits.axes_grid1 import make_axes_locatable
             divider = make_axes_locatable(ax)
             cax = divider.append_axes(**self.config['cax_kwargs'])
-            cbar = figure.colorbar(handle, cax=cax, **self.styles['colorbar'])
+            cbar = self.figure.colorbar(handle, cax=cax,
+                                        **self.get_target_styles('colorbar'))
+            if colorbar_label is None:
+                colorbar_label = self.label_map.get('colorbar')
             if colorbar_label:
-                cbar.set_label(label=colorbar_label, **self.styles['colorbar_label'])
-            format_axis_ticks(cax, **self.styles.get('colorbar_axis', {}))
+                colorbar_label_styles = self.get_target_styles('colorbar_label')
+                colorbar_label_styles['label'] = colorbar_label
+                cbar.set_label(**colorbar_label_styles)
+            format_axis_ticks(cax, **self.get_target_styles('colorbar_axis'))
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
 
@@ -116,14 +162,30 @@ class CorrelationPlot(AbstractPlot):
         yticks = np.arange(0, len(self.data.index), 1)
         ax.set_xticks(xticks)
         ax.set_yticks(yticks)
-        ax.set_xticklabels([label_map.get(label, label) for label in self.data.columns],
-                           rotation=xlabel_rotation,
-                           fontsize=label_size)
+
+        # tick-label pad and axis-side sit off the set_xticklabels call, so pull
+        # them out of the styles copy before splatting the rest
+        xticklabel_styles = self.get_target_styles('xticklabel')
+        if label_size is not None:
+            xticklabel_styles['fontsize'] = label_size
+        xlabelpad = xticklabel_styles.pop('pad', None)
+        xlabelpos = xticklabel_styles.pop('position', 'top')
+        ax.set_xticklabels(
+            [self.label_map.get(label, label) for label in self.data.columns],
+            **xticklabel_styles
+        )
         if xlabelpad is not None:
             ax.tick_params(axis='x', which='major', pad=xlabelpad)
-        ax.set_yticklabels([label_map.get(label, label) for label in self.data.index],
-                           rotation=ylabel_rotation,
-                           fontsize=label_size)
+
+        yticklabel_styles = self.get_target_styles('yticklabel')
+        if label_size is not None:
+            yticklabel_styles['fontsize'] = label_size
+        ylabelpad = yticklabel_styles.pop('pad', None)
+        ylabelpos = yticklabel_styles.pop('position', 'left')
+        ax.set_yticklabels(
+            [self.label_map.get(label, label) for label in self.data.index],
+            **yticklabel_styles
+        )
         if ylabelpad is not None:
             ax.tick_params(axis='y', which='major', pad=ylabelpad)
 
@@ -133,6 +195,14 @@ class CorrelationPlot(AbstractPlot):
 
         if show_values:
             fmt_str = f'{{:0.{value_precision}f}}'
+            value_styles = self.get_target_styles('values')
+            # the value-text color is resolved per cell (auto-contrast), so it
+            # never reaches the ax.text splat directly
+            if value_color is None:
+                value_color = value_styles.get('color', 'auto')
+            value_styles.pop('color', None)
+            if value_size is not None:
+                value_styles['fontsize'] = value_size
             for (i, j), z in np.ndenumerate(self.data.values):
                 if (value_color == "auto") or callable(value_color):
                     background_rgba = handle.cmap(handle.norm(z))
@@ -144,21 +214,20 @@ class CorrelationPlot(AbstractPlot):
                         text_color = inverse_brightness_color(brightness, 0.5)
                 else:
                     text_color = value_color
+                cell_styles = dict(value_styles)
+                cell_styles['color'] = text_color
+                ax.text(j, i, fmt_str.format(z), **cell_styles)
 
-                ax.text(j, i, fmt_str.format(z),
-                        ha='center', va='center',
-                        color=text_color, fontsize=value_size)
-
-        if gridline:
+        if self.config['draw_gridlines']:
+            gridline_styles = self.get_target_styles('gridline')
             for i in range(len(yticks) - 1):
-                ax.axhline(i + 0.5, linestyle=gridline, color=gridcolor)
+                ax.axhline(i + 0.5, **gridline_styles)
             for i in range(len(xticks) - 1):
-                ax.axvline(i + 0.5, linestyle=gridline, color=gridcolor)
+                ax.axvline(i + 0.5, **gridline_styles)
 
         if title is not None:
-            ax.set_title(title, **self.styles['title'])
-        return ax
+            title_styles = self.get_target_styles('title')
+            title_styles['label'] = title
+            ax.set_title(**title_styles)
 
-    def draw_style(self, style:Optional[dict]=None):
-        style = self.parse_style(style)
-        return self.draw(**style)
+        return ax

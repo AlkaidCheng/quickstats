@@ -48,6 +48,7 @@ from .template import (
     resolve_handle_label,
     get_axis_limits,
     CUSTOM_HANDLER_MAP,
+    PlottingError,
     TransformType,
     CustomHandlerTuple,
 )
@@ -67,10 +68,6 @@ from .artists import (
 T = TypeVar('T')
 StylesType = Union[dict[str, Any], str]
 DomainType = Union[list[str], str]
-
-class PlottingError(Exception):
-    """Base exception for plotting-related errors."""
-    pass
 
 
 @dataclass

@@ -149,7 +149,7 @@ class PdfDistributionPlot(AbstractPlot):
                     handle_blind = ax.plot(x_blind_plus_sideband_edge,
                                            y_blind_plus_sideband_edge,
                                            **combined_options)
-                    handle = [handle_sblo[0], handle_blind[0]]
+                    handle = (handle_sblo[0], handle_blind[0])
                 else:
                     handle = ax.plot(pdata['x'], pdata['y'], **combined_options)
                     handle = handle[0]
@@ -434,19 +434,24 @@ class PdfDistributionPlot(AbstractPlot):
                                            error_format=error_format,
                                            error_styles=error_styles,
                                            plot_type=plot_type)
-            # a (fill, errorbar) tuple combines the error band and the data
-            # points into one legend entry; use the point handle for colors
-            # (exact type check: ErrorbarContainer itself subclasses tuple)
+            # a plain tuple handle groups several artists into one drawn entity —
+            # a (fill, errorbar) band+points, or the blind (sideband, blind) line
+            # pair — and its last element is the color-bearing artist. The exact
+            # type check excludes a bare errorbar handle (ErrorbarContainer
+            # subclasses tuple).
             main_handle = handle[-1] if type(handle) is tuple else handle
             if not main_handle.get_children():
-                    self.colors[target] = main_handle.get_color()
+                self.colors[target] = main_handle.get_color()
             else:
                 if plot_type == 'errorbar':
                     self.colors[target] = main_handle[0].get_color()
                 elif plot_type == 'hist':
                     self.colors[target] = main_handle[0].get_edgecolor()
-            # case draw blind
-            if isinstance(handle, list) and len(handle) == 2:
+            # the blind line-draw returns a (sideband, blind) pair of plain lines
+            # (a tuple whose main handle has no child artists), which becomes two
+            # legend entries — the main line and a separate "(blind)" line. Every
+            # other tuple handle (fill + errorbar) is a single combined entry.
+            if type(handle) is tuple and not main_handle.get_children():
                 blind_target = f"{target}_blind"
                 self.legend_order.append(blind_target)
                 self.update_legend_handles({target: handle[0], blind_target: handle[1]})

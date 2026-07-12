@@ -224,21 +224,21 @@ class AbstractPlot(AbstractObject):
         except Exception as e:
             raise PlottingError(f"Failed to initialize color map: {str(e)}") from e
 
+    @staticmethod
+    def _color_cycle_from_cmap(cmap):
+        # a listed colormap cycles its own colors; a continuous one (which has no
+        # `colors` attribute) is sampled at 256 points
+        if hasattr(cmap, 'colors'):
+            return cycle(cmap.colors)
+        return cycle(cmap(np.linspace(0, 1, 256)))
+
     def _parse_color_cycle(
         self,
         color_cycle: Optional[ColormapType]
     ):
         color_cycle = color_cycle or self.COLOR_CYCLE
         cmap = get_cmap(color_cycle)
-        # Check if colormap has colors attribute
-        if hasattr(cmap, 'colors'):
-            color_cycle = cycle(cmap.colors)
-        else:
-            # For continuous colormaps that don't have colors attribute
-            # Sample N colors from the colormap
-            N = 256  # or some other appropriate number
-            color_cycle = cycle(self.cmap(np.linspace(0, 1, N)))
-        return cmap, color_cycle
+        return cmap, self._color_cycle_from_cmap(cmap)
 
     def _init_color_cycle_map(
         self,
@@ -1452,7 +1452,8 @@ class AbstractPlot(AbstractObject):
         This method restarts the color cycle from the beginning of the colormap,
         useful when you want to reuse the same color sequence.
         """
-        self.color_cycle = cycle(self.cmap.colors)
+        self._color_cycle_map.data = self._color_cycle_from_cmap(self.cmap)
+        self.reset_color_index()
 
     def reset_metadata(self) -> None:
         """

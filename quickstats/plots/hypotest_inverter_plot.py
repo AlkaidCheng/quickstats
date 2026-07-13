@@ -138,8 +138,6 @@ class HypoTestInverterPlot(AbstractPlot):
         # it as an errorbar without errors so all line artists share the
         # errorbar styling, and let its legend handle stay a plain line
         median_styles = self.get_target_styles('errorbar', 'expected')
-        median_styles['color'] = self.get_target_color('expected')
-        median_styles['label'] = self.get_target_label('expected')
         handles['expected'] = ax.errorbar(mu_values, median, **median_styles)
         self.update_legend_handles(handles)
 
@@ -172,18 +170,12 @@ class HypoTestInverterPlot(AbstractPlot):
         handles = {}
         if draw_CLs:
             curve_styles = self.get_target_styles('errorbar', 'CLs')
-            curve_styles['color'] = self.get_target_color('CLs')
-            curve_styles['label'] = self.get_target_label('CLs')
             handles['CLs'] = ax.errorbar(mu_values, CLs, yerr=CLsError, **curve_styles)
         if draw_CLb:
             curve_styles = self.get_target_styles('errorbar', 'CLb')
-            curve_styles['color'] = self.get_target_color('CLb')
-            curve_styles['label'] = self.get_target_label('CLb')
             handles['CLb'] = ax.errorbar(mu_values, CLb, yerr=CLbError, **curve_styles)
         if draw_CLsplusb:
             curve_styles = self.get_target_styles('errorbar', 'CLsplusb')
-            curve_styles['color'] = self.get_target_color('CLsplusb')
-            curve_styles['label'] = self.get_target_label('CLsplusb')
             handles['CLsplusb'] = ax.errorbar(mu_values, CLsplusb, yerr=CLsplusbError, **curve_styles)
         self.update_legend_handles(handles)
 

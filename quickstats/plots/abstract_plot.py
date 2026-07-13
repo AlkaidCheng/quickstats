@@ -517,10 +517,13 @@ class AbstractPlot(AbstractObject):
         """
         Get a copy of the styles for an artist, resolved for a target.
 
-        Resolution order (later entries override earlier ones):
-        the base ``styles[artist]`` entry (when `merge` is True), the
-        domain-qualified ``styles['<target>.<artist>']`` entry, and the
-        per-target ``styles_map[target][artist]`` entry.
+        Resolution order (later entries override earlier ones): the base
+        ``styles[artist]`` entry (when `merge` is True), the object-key
+        ``styles['<key>.<artist>']`` entry (when the domain has depth >= 2),
+        the full ``styles['<target>.<artist>']`` entry, and the per-target
+        ``styles_map[target][artist]`` entry. When `artist` is given, the
+        target's ``color_map`` / ``label_map`` values are overlaid last (see
+        :meth:`_resolve_target_color_label`).
 
         Parameters
         ----------
@@ -546,13 +549,54 @@ class AbstractPlot(AbstractObject):
                 else self.styles.get(artist, {})
             )
         if (target is not None) and (artist is not None):
+            domain, _, key = target.rpartition('.')
+            if domain:
+                # depth >= 2 domain: layer the object-key styles
+                # (``'<key>.<artist>'``) beneath the full ``'<target>.<artist>'``
+                components.append(self.styles.get(f'{key}.{artist}', {}))
             components.append(self.styles.get(f'{target}.{artist}', {}))
-        styles = self.styles_map.get(target, {})
+        styles_map_entry = self.styles_map.get(target, {})
         components.append(
-            styles if artist is None
-            else styles.get(artist, {})
+            styles_map_entry if artist is None
+            else styles_map_entry.get(artist, {})
         )
-        return defaultdict(dict, mp.concat(components, copy=True))
+        styles = defaultdict(dict, mp.concat(components, copy=True))
+        if artist is not None:
+            self._resolve_target_color_label(styles, target)
+        return styles
+
+    def _resolve_target_color_label(
+        self,
+        styles: dict[str, Any],
+        target: Optional[str],
+    ) -> None:
+        """
+        Overlay a target's ``color_map`` / ``label_map`` values onto a resolved
+        styles dict, in place.
+
+        ``color_map`` sets the major ``'color'`` and ``label_map`` sets
+        ``'label'``, each only when the map holds an entry -- so the precedence
+        is the resolved styles (the STYLES base then the ``styles_map`` domain)
+        underneath, with ``color_map`` / ``label_map`` on top. Fine-grained
+        colors (``facecolor``, ``edgecolor``, ``markerfacecolor``, ``ecolor``,
+        ...) stay in the styles and are not touched.
+
+        ``target`` is the full domain; its last ``'.'``-separated component is
+        the object key and the rest is the domain, so ``'expected'`` resolves
+        ``color_map['expected']`` and ``'alt.expected'`` resolves
+        ``color_map['alt.expected']`` falling back to ``color_map['expected']``
+        (see :meth:`get_target_color`).
+        """
+        if not target:
+            return
+        domain, _, key = target.rpartition('.')
+        domain = domain or None
+        color = self.get_target_color(key, domain)
+        if color is not None:
+            styles['color'] = color
+        label = self.get_target_label(key, domain)
+        if label is not None:
+            styles['label'] = label
 
     def get_target_config(
         self,
@@ -1527,7 +1571,12 @@ class AbstractPlot(AbstractObject):
             label = artist.label
             if (label is None) and (domain is not None):
                 label = self.get_target_label(domain)
-            handle = artist.draw(ax, self.styles, domain=domain, label=label)
+            # the registry name also resolves the major color from color_map
+            # (mirroring the label); the Artist writes it to its color_key
+            color = None if domain is None else self.get_target_color(domain)
+            handle = artist.draw(
+                ax, self.styles, domain=domain, label=label, color=color
+            )
             if not name.startswith('_'):
                 handles[name] = handle
         self.update_legend_handles(handles, ax=ax)

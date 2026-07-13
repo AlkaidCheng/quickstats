@@ -7,6 +7,7 @@ import pandas as pd
 import matplotlib.patches as patches
 
 from quickstats.plots import AbstractPlot
+from quickstats.plots.artists import ErrorBand, Point
 from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.interpolation import get_intervals_between_curves
 
@@ -23,6 +24,56 @@ class UpperLimit2DPlot(AbstractPlot):
         },
         'annotate': {
             "fontsize": 18
+        },
+        # expected/observed limit lines
+        'expected.plot': {
+            'marker': 'None',
+            'linestyle': '--',
+            'alpha': 1,
+            'linewidth': 1
+        },
+        'observed.plot': {
+            'marker': 'o',
+            'alpha': 1,
+            'linewidth': 1
+        },
+        # theory-prediction curve; the line and its optional error band are
+        # self-contained (resolved without the base 'plot'/'fill_between'
+        # entries) so they keep the rc-default line width and opaque fill
+        'curve.plot': {
+            'color': 'darkred'
+        },
+        'curve.fill_between': {
+            'color': 'hh:darkpink'
+        },
+        # highlighted marker (e.g. the SM point)
+        'highlight.plot': {
+            'linewidth': 0,
+            'marker': '*',
+            'markersize': 20,
+            'color': '#E9F1DF',
+            'markeredgecolor': 'black'
+        },
+        # sigma-band fills. The base entry styles every band; the
+        # '<domain>.fill_between' entries add the hatch/transparency that
+        # distinguish two overlaid datasets: 'overlaid' styles the primary
+        # dataset when additional datasets are drawn on top of it, while each
+        # additional dataset uses its own legend domain ('extra_data_<N>').
+        # Only the first additional dataset ('extra_data_1') carries class
+        # defaults; further datasets fall back to the base entry (mirroring
+        # COLOR_MAP), so their hatch/alpha must be set through
+        # '<domain>.fill_between'. These overrides apply only when draw()'s
+        # draw_hatch is enabled.
+        'fill_between': {
+            'alpha': 1
+        },
+        'overlaid.fill_between': {
+            'hatch': '\\\\\\',
+            'alpha': 0.9
+        },
+        'extra_data_1.fill_between': {
+            'hatch': '///',
+            'alpha': 0.8
         }
     }
 
@@ -42,42 +93,15 @@ class UpperLimit2DPlot(AbstractPlot):
         '1sigma': r'Expected limit $\pm 1\sigma$',
         'expected': 'Expected limit (95% CL)',
         'observed': 'Observed limit (95% CL)',
-        'theory'  : 'Theory prediction'
+        # default labels for the curve / highlight artists, keyed by their
+        # default registry names so `add_curve` / `add_highlight` resolve them
+        # by name; overridable per-name through `label_map`
+        'curve'    : 'Theory prediction',
+        'highlight': 'SM prediction'
     }
 
     CONFIG = {
-        'primary_hatch'  : '\\\\\\',
-        'secondary_hatch': '///',
-        'primary_alpha'  : 0.9,
-        'secondary_alpha': 0.8,
         'theory_granularity': 1000,
-        'curve_line_styles': {
-            'color': 'darkred'
-        },
-        'curve_fill_styles':{
-            'color': 'hh:darkpink'
-        },
-        'highlight_styles': {
-            'linewidth' : 0,
-            'marker' : '*',
-            'markersize' : 20,
-            'color' : '#E9F1DF',
-            'markeredgecolor' : 'black'
-        },
-        'errorband_plot_styles':{
-            'alpha': 1
-        },
-        'expected_plot_styles': {
-            'marker': 'None',
-            'linestyle': '--',
-            'alpha': 1,
-            'linewidth': 1
-        },
-        'observed_plot_styles': {
-            'marker': 'o',
-            'alpha': 1,
-            'linewidth': 1
-        },
         'constraint_options': {
             'loc': (0.05, 0.25),
             'dy': 0.06,
@@ -125,16 +149,30 @@ class UpperLimit2DPlot(AbstractPlot):
             falls back to the standard color.
         label_map : dict, optional
             Overrides for the standard legend labels. The standard keys are
-            '2sigma', '1sigma', 'expected', 'observed' and 'theory'. Labels
-            of an additional dataset are remapped with keys scoped to the
-            dataset's legend domain, ``'extra_data_<N>.<key>'``, where N is
-            the 1-based position of the dataset — e.g.
-            ``{'extra_data_1.expected': 'Run 2 expected'}``. A key without a
-            domain-scoped entry falls back to the standard label.
+            '2sigma', '1sigma', 'expected', 'observed', 'curve' (the theory
+            curve) and 'highlight' (the highlighted marker). The curve and
+            highlight labels are keyed by the artist's registry name, so
+            ``add_curve(name=...)`` / ``add_highlight(name=...)`` resolve a
+            label from ``label_map[name]``. Labels of an additional dataset are
+            remapped with keys scoped to the dataset's legend domain,
+            ``'extra_data_<N>.<key>'``, where N is the 1-based position of the
+            dataset — e.g. ``{'extra_data_1.expected': 'Run 2 expected'}``. A
+            key without a domain-scoped entry falls back to the standard label.
         config : dict, optional
             Plot configuration overrides. See :attr:`UpperLimit2DPlot.CONFIG`.
         styles : dict or str, optional
-            Global styles for plot elements.
+            Global styles for plot elements. The sigma-band fills are styled
+            through the ``'fill_between'`` entry, with the hatch and
+            transparency that distinguish overlaid datasets set per dataset
+            (``'<domain>.fill_between'``) — ``'overlaid'`` for the primary
+            dataset when additional datasets are drawn on top of it, and
+            ``'extra_data_<N>'`` for the N-th additional dataset (only
+            ``'extra_data_1'`` carries class defaults; further datasets fall
+            back to the base entry). The expected and observed limit lines use
+            the ``'expected.plot'`` / ``'observed.plot'`` entries, the theory
+            curve the ``'curve.plot'`` / ``'curve.fill_between'`` entries, and
+            the highlighted marker the ``'highlight.plot'`` entry. See
+            :attr:`UpperLimit2DPlot.STYLES` for the defaults.
         analysis_label_options : dict or str, optional
             Options for analysis-label rendering.
         """
@@ -151,9 +189,6 @@ class UpperLimit2DPlot(AbstractPlot):
                 self.add_data(**_data)
 
         self.set_theory_function(theory_func)
-
-        self.curve_data     = None
-        self.highlight_data = None
 
     def _process_data(self, data:pd.DataFrame):
         data = data.copy()
@@ -187,56 +222,62 @@ class UpperLimit2DPlot(AbstractPlot):
     def add_curve(self, x:np.ndarray, y:np.ndarray,
                   yerrlo:Optional[np.ndarray]=None,
                   yerrhi:Optional[np.ndarray]=None,
-                  label:str="Theory prediction",
+                  label:Optional[str]=None,
+                  name:str='curve',
                   line_styles:Optional[dict]=None,
                   fill_styles:Optional[dict]=None):
-        curve_data = {
-            'x'     : x,
-            'y'     : y,
-            'yerrlo'  : yerrlo,
-            'yerrhi'  : yerrhi,
-            'label' : label,
-            'line_styles': line_styles,
-            'fill_styles': fill_styles,
-        }
-        self.curve_data = curve_data
+        # `name` is the artist's target identity; 'curve' is its kind. The line
+        # and its optional band resolve at draw time from the 'curve.<key>' kind
+        # defaults (darkred line, opaque darkpink band) then the per-name
+        # '<name>.<key>' entries, with line_styles / fill_styles on top; nothing
+        # is baked here, so styles / label_map edits before draw() take effect.
+        # A no-band curve takes the band's fill color for its line, and the
+        # label defaults to label_map[name]. Registering several names draws
+        # several independently-styled curves; re-registering a name replaces it.
+        if not name:
+            raise ValueError('`name` must be a non-empty string.')
+        styles_map = {}
+        if line_styles is not None:
+            styles_map['plot'] = combine_dict(line_styles)
+        if fill_styles is not None:
+            styles_map['fill_between'] = combine_dict(fill_styles)
+        artist = ErrorBand(x=x, y=y, yerrlo=yerrlo, yerrhi=yerrhi, label=label,
+                           base_domain='curve', merge_base=False,
+                           line_takes_fill_color=True, styles_map=styles_map or None)
+        self.add_artist(artist, name=name, overwrite=True)
 
-    def add_highlight(self, x:float, y:float, label:str="SM prediction",
-                      styles:Optional[dict]=None):
-        highlight_data = {
-            'x'     : x,
-            'y'     : y,
-            'label' : label,
-            'styles': styles
-        }
-        self.highlight_data = highlight_data
+    def add_highlight(self, x:float, y:float, label:Optional[str]=None,
+                      name:str='highlight', styles:Optional[dict]=None):
+        # `name` is the artist's target identity; 'highlight' is its kind. The
+        # marker resolves at draw time from the 'highlight.plot' kind default
+        # (the star) then the per-name '<name>.plot' entry, with a styles
+        # override on top; nothing is baked here. The label defaults to
+        # label_map[name]. Registering several names draws several markers, each
+        # inheriting the kind default; re-registering a name replaces it.
+        if not name:
+            raise ValueError('`name` must be a non-empty string.')
+        override = combine_dict(styles) if styles is not None else None
+        artist = Point(x=x, y=y, label=label, base_domain='highlight',
+                       merge_base=False, styles=override)
+        self.add_artist(artist, name=name, overwrite=True)
 
-    def draw_curve(self, ax, option:dict):
-        line_styles = option['line_styles']
-        fill_styles = option['fill_styles']
-        if line_styles is None:
-            line_styles = self.config['curve_line_styles']
-        if fill_styles is None:
-            fill_styles = self.config['curve_fill_styles']
-        x, y, label = option['x'], option['y'], option['label']
-        yerrlo, yerrhi = option['yerrlo'], option['yerrhi']
-        if (yerrlo is None) and (yerrhi is None):
-            line_styles = combine_dict(line_styles)
-            line_styles['color'] = fill_styles['color']
-        line_handle = ax.plot(x, y, label=label, **line_styles)
-        handles = line_handle[0]
-        if (yerrlo is not None) and (yerrhi is not None):
-            fill_handle = ax.fill_between(x, yerrlo, yerrhi, label=label, **fill_styles)
-            handles = (fill_handle, line_handle[0])
-        self.update_legend_handles({'curve': handles})
-
-    def draw_highlight(self, ax, option):
-        styles = option['styles']
-        if styles is None:
-            styles = self.config['highlight_styles']
-        x, y, label = option['x'], option['y'], option['label']
-        handle = ax.plot(x, y, label=label, **styles)
-        self.update_legend_handles({'highlight': handle[0]})
+    def _resolve_color_label(self, styles:dict, key:str,
+                             domain:Optional[str]=None,
+                             color_attr:str='color') -> dict:
+        """
+        Layer ``color_map`` / ``label_map`` over the styles-resolved color and
+        label, but only when they hold an entry -- so the precedence is the
+        STYLES base entry, then the ``styles_map`` domain (both already merged
+        into ``styles`` by :meth:`get_target_styles`), then ``color_map`` /
+        ``label_map`` on top. ``styles`` is modified in place and returned.
+        """
+        color = self.get_target_color(key, domain)
+        if color is not None:
+            styles[color_attr] = color
+        label = self.get_target_label(key, domain)
+        if label is not None:
+            styles['label'] = label
+        return styles
 
     def draw_single_data(self, ax, data:pd.DataFrame,
                          column:Optional[str]=None,
@@ -245,11 +286,12 @@ class UpperLimit2DPlot(AbstractPlot):
                          logy:bool=False,
                          draw_expected:bool=True,
                          draw_observed:bool=True,
-                         sigma_band_hatch:Optional[str]=None,
-                         alpha:Optional[float]=None,
+                         fill_domain:Optional[str]=None,
                          draw_errorband:bool=True,
                          config:Optional[dict]=None,
                          domain:Optional[str]=None):
+        # per-dataset config carries non-artist settings for this dataset;
+        # artist options are resolved from the styles surface below
         if config is None:
             config = self.config
         else:
@@ -267,25 +309,21 @@ class UpperLimit2DPlot(AbstractPlot):
 
         handles_map = {}
 
-        # draw +- 1, 2 sigma bands
+        # draw +- 1, 2 sigma bands. `domain` is the dataset's target (colors,
+        # labels, legend); `fill_domain` targets the band fill styles for the
+        # hatch/transparency that distinguish overlaid datasets -- a separate
+        # target because the primary dataset keeps the standard colors (domain
+        # None) but takes the 'overlaid' hatch (fill_domain 'overlaid')
         if draw_errorband:
-            errorband_styles = combine_dict(config["errorband_plot_styles"])
-            if alpha is not None:
-                errorband_styles['alpha'] = alpha
+            band_styles = self.get_target_styles('fill_between', fill_domain)
             y_n1sigma = data['-1'].values * scale_factor
             y_n2sigma = data['-2'].values * scale_factor
             y_p1sigma = data['1'].values  * scale_factor
             y_p2sigma = data['2'].values  * scale_factor
-            handle_2sigma = ax.fill_between(x, y_n2sigma, y_p2sigma,
-                                            facecolor=self.get_target_color('2sigma', domain),
-                                            label=self.get_target_label('2sigma', domain),
-                                            hatch=sigma_band_hatch,
-                                            **errorband_styles)
-            handle_1sigma = ax.fill_between(x, y_n1sigma, y_p1sigma,
-                                            facecolor=self.get_target_color('1sigma', domain),
-                                            label=self.get_target_label('1sigma', domain),
-                                            hatch=sigma_band_hatch,
-                                            **errorband_styles)
+            styles_2sigma = self._resolve_color_label(dict(band_styles), '2sigma', domain, 'facecolor')
+            handle_2sigma = ax.fill_between(x, y_n2sigma, y_p2sigma, **styles_2sigma)
+            styles_1sigma = self._resolve_color_label(dict(band_styles), '1sigma', domain, 'facecolor')
+            handle_1sigma = ax.fill_between(x, y_n1sigma, y_p1sigma, **styles_1sigma)
             handles_map['1sigma'] = handle_1sigma
             handles_map['2sigma'] = handle_2sigma
 
@@ -300,16 +338,16 @@ class UpperLimit2DPlot(AbstractPlot):
 
         if draw_observed:
             y_obs = data['obs'].values * scale_factor
-            handle_observed = draw_fn(x, y_obs, color=self.get_target_color('observed', domain),
-                                      label=self.get_target_label('observed', domain),
-                                      **config["observed_plot_styles"])
+            observed_styles = self._resolve_color_label(
+                self.get_target_styles('plot', 'observed'), 'observed', domain)
+            handle_observed = draw_fn(x, y_obs, **observed_styles)
             handles_map['observed'] = handle_observed[0]
 
         if draw_expected:
             y_exp = data['0'].values  * scale_factor
-            handle_expected = draw_fn(x, y_exp, color=self.get_target_color('expected', domain),
-                                      label=self.get_target_label('expected', domain),
-                                      **config["expected_plot_styles"])
+            expected_styles = self._resolve_color_label(
+                self.get_target_styles('plot', 'expected'), 'expected', domain)
+            handle_expected = draw_fn(x, y_exp, **expected_styles)
             handles_map['expected'] = handle_expected[0]
 
         self.update_legend_handles(handles_map, domain=domain)
@@ -340,7 +378,9 @@ class UpperLimit2DPlot(AbstractPlot):
         draw_expected, draw_observed, draw_errorband : bool, optional
             Which components of this dataset to draw.
         config : dict, optional
-            Plot configuration overrides for this dataset.
+            Per-dataset plot configuration overrides (non-artist settings);
+            artist styling for an additional dataset is set through the styles
+            surface under its ``'extra_data_<N>'`` domain.
         """
         domain = f'extra_data_{len(self.additional_data) + 1}'
         if labels is not None:
@@ -424,57 +464,46 @@ class UpperLimit2DPlot(AbstractPlot):
         ax = self.draw_frame()
 
         if len(self.additional_data) > 0:
-            if draw_hatch:
-                sigma_band_hatch = self.config['secondary_hatch']
-                alpha = self.config['secondary_alpha']
-            else:
-                sigma_band_hatch = None
-                alpha = None
             for idx, config in enumerate(self.additional_data):
                 data_i = config["data"].copy().sort_index()
                 domain = f'extra_data_{idx + 1}'
+                # the band hatch/transparency come from the dataset's
+                # '<domain>.fill_between' styles, applied only when hatching
+                # is enabled
+                fill_domain = domain if draw_hatch else None
                 self.draw_single_data(ax, data_i, column=column,
                                       logx=logx, logy=logy,
                                       scale_theory=scale_theory,
                                       draw_expected=config["draw_expected"],
                                       draw_observed=config["draw_observed"],
-                                      sigma_band_hatch=sigma_band_hatch,
-                                      alpha=alpha,
+                                      fill_domain=fill_domain,
                                       draw_errorband=config["draw_errorband"],
                                       domain=domain,
                                       config=config["config"])
-            if draw_hatch:
-                sigma_band_hatch = self.config['primary_hatch']
-                alpha = self.config['primary_alpha']
-            else:
-                sigma_band_hatch = None
-                alpha = None
+            # the primary dataset picks up the 'overlaid' hatch/transparency
+            # when it is drawn on top of the additional datasets
+            primary_fill_domain = 'overlaid' if draw_hatch else None
         else:
-            sigma_band_hatch = None
-            alpha = None
+            primary_fill_domain = None
 
         self.draw_single_data(ax, self.data, column=column,
                               logx=logx, logy=logy,
                               scale_theory=scale_theory,
                               draw_expected=draw_expected,
                               draw_observed=draw_observed,
-                              sigma_band_hatch=sigma_band_hatch,
-                              alpha=alpha,
+                              fill_domain=primary_fill_domain,
                               draw_errorband=draw_errorband)
 
-        if draw_theory_curve and (self.theory_func is not None) and (self.curve_data is None):
+        if draw_theory_curve and (self.theory_func is not None) and ('curve' not in self._artists):
             x = self.data.index.values
             xmin, xmax = np.min(x), np.max(x)
             theo_x = np.linspace(xmin, xmax, self.config['theory_granularity'] + 1)
             theo_x, theo_y, theo_yerrlo, theo_yerrhi = self.get_theory_prediction(theo_x)
-            self.add_curve(theo_x, theo_y, theo_yerrlo, theo_yerrhi,
-                           label=self.label_map.get('theory'))
+            self.add_curve(theo_x, theo_y, theo_yerrlo, theo_yerrhi)
 
-        if self.curve_data is not None:
-            self.draw_curve(ax, self.curve_data)
-
-        if self.highlight_data is not None:
-            self.draw_highlight(ax, self.highlight_data)
+        # the curve, highlight and any other registered artists are drawn
+        # and legend-registered centrally
+        self.draw_artists(ax)
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
 
@@ -494,9 +523,13 @@ class UpperLimit2DPlot(AbstractPlot):
         for domain in legend_domains:
             self.add_legend_decoration(border_leg, ['1sigma', '2sigma'], domain=domain)
 
-        if self.curve_data is not None:
-            if isinstance(self.get_handle('curve'), tuple):
-                self.add_legend_decoration(border_leg, ['curve'])
+        # a curve drawn with an error band registers a (fill, line) tuple
+        # handle; box every such registered artist in the legend (the sigma
+        # bands are decorated per domain above)
+        band_curve_names = [name for name in self._artists
+                            if isinstance(self.get_handle(name), tuple)]
+        if band_curve_names:
+            self.add_legend_decoration(border_leg, band_curve_names)
 
         if draw_interval or draw_length:
             self.draw_constraint(ax, self.data, xlabel=xlabel,

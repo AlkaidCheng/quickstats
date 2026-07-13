@@ -1571,7 +1571,12 @@ class AbstractPlot(AbstractObject):
             label = artist.label
             if (label is None) and (domain is not None):
                 label = self.get_target_label(domain)
-            handle = artist.draw(ax, self.styles, domain=domain, label=label)
+            # the registry name also resolves the major color from color_map
+            # (mirroring the label); the Artist writes it to its color_key
+            color = None if domain is None else self.get_target_color(domain)
+            handle = artist.draw(
+                ax, self.styles, domain=domain, label=label, color=color
+            )
             if not name.startswith('_'):
                 handles[name] = handle
         self.update_legend_handles(handles, ax=ax)

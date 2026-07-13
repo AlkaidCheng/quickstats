@@ -115,18 +115,14 @@ overwrite=True)`) or dropped (`remove_artist(name)`).
 
 ## Domain and target
 
-The concept above — *the name a lookup is scoped to* — appears under two words:
-
-- **domain** is used in the styles/legend layer: the `<domain>.<key>` styles
-  keys, the `domain=` argument threaded through the artist draw path, and the
-  legend registry's per-dataset scoping.
-- **target** is used in the resolver API: `get_target_styles(key, target)`,
-  `get_target_label(name, target)`, `get_target_color(name, target)`.
-
-They denote the same thing: an identity that selects a scoped entry, falling
-back to the un-scoped one when no scoped entry exists. The split is historical
-and will be **harmonized** into a single term; until then, read *domain* and
-*target* as interchangeable.
+A lookup is scoped to a **domain** — at most `<target>.<key>`, where `target` is
+the input/dataset dimension and `key` is the plotted object. The styles/legend
+layer threads this through the `domain=` argument and the `<domain>.<key>` keys;
+the resolver API splits it into `get_target_styles(artist, target)` (the object
+folds into `target`) and `get_target_color(name, target)` /
+`get_target_label(name, target)` / `get_target_config(name, target)` (object
+`name` and input `target` kept apart). The full vocabulary, the map stores and
+the access rules are in [Domains and the map stores](domains-and-maps.md).
 
 ## Resolution rules (reference)
 

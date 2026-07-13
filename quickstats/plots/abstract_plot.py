@@ -556,16 +556,21 @@ class AbstractPlot(AbstractObject):
 
     def get_target_config(
         self,
-        key: str,
+        name: str,
         target: Optional[str] = None,
         fallback: bool = True,
-    ) -> dict[str, Any]:
+    ) -> Any:
+        """
+        Get a config value for a domain: ``config_map[target][name]``, falling
+        back to the un-scoped ``config[name]``. ``name`` is the config option
+        (the domain's base key); ``target`` is the input dimension.
+        """
         config = self.config_map.get(target)
-        if (config is None) or (key not in config) and fallback:
+        if (config is None) or (name not in config) and fallback:
             config = self.config
-        if key not in config:
-            raise ValueError(f'config option not set: {key}')
-        return config[key]
+        if name not in config:
+            raise ValueError(f'config option not set: {name}')
+        return config[name]
 
     def get_target_color(
         self,

@@ -196,9 +196,6 @@ class UpperLimit2DPlot(AbstractPlot):
         data = data.sort_index()
         return data
 
-    def get_default_legend_order(self):
-        return ['observed', 'expected', '1sigma', '2sigma', 'curve', 'highlight']
-
     def set_theory_function(self, func:Optional[Callable]=None):
         if func is None:
             self._theory_func = None
@@ -307,7 +304,7 @@ class UpperLimit2DPlot(AbstractPlot):
         else:
             _, scale_factor, _, _ = self.get_theory_prediction(x)
 
-        handles_map = {}
+        handle_observed = handle_expected = handle_1sigma = handle_2sigma = None
 
         # draw +- 1, 2 sigma bands. `domain` is the dataset's target (colors,
         # labels, legend); `fill_domain` targets the band fill styles for the
@@ -324,8 +321,6 @@ class UpperLimit2DPlot(AbstractPlot):
             handle_2sigma = ax.fill_between(x, y_n2sigma, y_p2sigma, **styles_2sigma)
             styles_1sigma = self._resolve_color_label(dict(band_styles), '1sigma', domain, 'facecolor')
             handle_1sigma = ax.fill_between(x, y_n1sigma, y_p1sigma, **styles_1sigma)
-            handles_map['1sigma'] = handle_1sigma
-            handles_map['2sigma'] = handle_2sigma
 
         if (not logx) and (not logy):
             draw_fn = ax.plot
@@ -340,16 +335,22 @@ class UpperLimit2DPlot(AbstractPlot):
             y_obs = data['obs'].values * scale_factor
             observed_styles = self._resolve_color_label(
                 self.get_target_styles('plot', 'observed'), 'observed', domain)
-            handle_observed = draw_fn(x, y_obs, **observed_styles)
-            handles_map['observed'] = handle_observed[0]
+            handle_observed = draw_fn(x, y_obs, **observed_styles)[0]
 
         if draw_expected:
             y_exp = data['0'].values  * scale_factor
             expected_styles = self._resolve_color_label(
                 self.get_target_styles('plot', 'expected'), 'expected', domain)
-            handle_expected = draw_fn(x, y_exp, **expected_styles)
-            handles_map['expected'] = handle_expected[0]
+            handle_expected = draw_fn(x, y_exp, **expected_styles)[0]
 
+        # register in the conventional legend order (observed, expected, then
+        # the sigma bands) regardless of draw order, so the default insertion
+        # order of the legend is the standard one
+        handles_map = {}
+        for key, handle in (('observed', handle_observed), ('expected', handle_expected),
+                            ('1sigma', handle_1sigma), ('2sigma', handle_2sigma)):
+            if handle is not None:
+                handles_map[key] = handle
         self.update_legend_handles(handles_map, domain=domain)
 
     def add_data(self, data:pd.DataFrame, colors:Optional[dict]=None,
@@ -459,7 +460,7 @@ class UpperLimit2DPlot(AbstractPlot):
              logy:bool=False, draw_expected:bool=True, draw_observed:bool=True,
              draw_errorband:bool=True, draw_hatch:bool=True,
              draw_theory_curve:bool=False, draw_interval:bool=False,
-             draw_length:bool=False):
+             draw_length:bool=False, legend_order:Optional[list]=None):
 
         ax = self.draw_frame()
 
@@ -539,6 +540,16 @@ class UpperLimit2DPlot(AbstractPlot):
                                  draw_interval=draw_interval,
                                  draw_length=draw_length)
 
-        self.draw_legend(ax, domains=legend_domains)
+        # legend entries default to their insertion order (the order handles
+        # were registered: observed, expected, sigma bands, then curves /
+        # highlights); a caller overrides it verbatim through `legend_order`.
+        # The registered handle keys are already dataset-scoped, so no per-domain
+        # expansion is needed here.
+        if legend_order is not None:
+            self.legend_order = list(legend_order)
+        else:
+            self.legend_order = list(self.handles)
+
+        self.draw_legend(ax, targets=self.legend_order)
 
         return ax

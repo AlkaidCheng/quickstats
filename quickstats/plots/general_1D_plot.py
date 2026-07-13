@@ -175,9 +175,9 @@ class General1DPlot(MultiDataPlot):
         )
 
         handles: dict[str, Any] = {}
-        styles = self.get_target_styles('plot', target)
-        styles['label'] = self.label_map.get(target) or target
-        styles.setdefault('color', self.color_map.get(target) or None)
+        # get_target_styles injects color_map[target] as 'color' and, when the
+        # target is unmapped and unlabelled, falls back to the target name
+        styles = self.get_target_styles('plot', target, default_label=target)
         # need to extract the first entry since we are drawing 1D data
         handles[target], = ax.plot(x, y, **styles)
 

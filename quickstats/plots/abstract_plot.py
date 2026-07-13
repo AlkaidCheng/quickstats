@@ -517,10 +517,13 @@ class AbstractPlot(AbstractObject):
         """
         Get a copy of the styles for an artist, resolved for a target.
 
-        Resolution order (later entries override earlier ones):
-        the base ``styles[artist]`` entry (when `merge` is True), the
-        domain-qualified ``styles['<target>.<artist>']`` entry, and the
-        per-target ``styles_map[target][artist]`` entry.
+        Resolution order (later entries override earlier ones): the base
+        ``styles[artist]`` entry (when `merge` is True), the object-key
+        ``styles['<key>.<artist>']`` entry (when the domain has depth >= 2),
+        the full ``styles['<target>.<artist>']`` entry, and the per-target
+        ``styles_map[target][artist]`` entry. When `artist` is given, the
+        target's ``color_map`` / ``label_map`` values are overlaid last (see
+        :meth:`_resolve_target_color_label`).
 
         Parameters
         ----------
@@ -546,6 +549,11 @@ class AbstractPlot(AbstractObject):
                 else self.styles.get(artist, {})
             )
         if (target is not None) and (artist is not None):
+            domain, _, key = target.rpartition('.')
+            if domain:
+                # depth >= 2 domain: layer the object-key styles
+                # (``'<key>.<artist>'``) beneath the full ``'<target>.<artist>'``
+                components.append(self.styles.get(f'{key}.{artist}', {}))
             components.append(self.styles.get(f'{target}.{artist}', {}))
         styles_map_entry = self.styles_map.get(target, {})
         components.append(

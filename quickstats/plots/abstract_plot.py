@@ -547,12 +547,48 @@ class AbstractPlot(AbstractObject):
             )
         if (target is not None) and (artist is not None):
             components.append(self.styles.get(f'{target}.{artist}', {}))
-        styles = self.styles_map.get(target, {})
+        styles_map_entry = self.styles_map.get(target, {})
         components.append(
-            styles if artist is None
-            else styles.get(artist, {})
+            styles_map_entry if artist is None
+            else styles_map_entry.get(artist, {})
         )
-        return defaultdict(dict, mp.concat(components, copy=True))
+        styles = defaultdict(dict, mp.concat(components, copy=True))
+        if artist is not None:
+            self._resolve_target_color_label(styles, target)
+        return styles
+
+    def _resolve_target_color_label(
+        self,
+        styles: dict[str, Any],
+        target: Optional[str],
+    ) -> None:
+        """
+        Overlay a target's ``color_map`` / ``label_map`` values onto a resolved
+        styles dict, in place.
+
+        ``color_map`` sets the major ``'color'`` and ``label_map`` sets
+        ``'label'``, each only when the map holds an entry -- so the precedence
+        is the resolved styles (the STYLES base then the ``styles_map`` domain)
+        underneath, with ``color_map`` / ``label_map`` on top. Fine-grained
+        colors (``facecolor``, ``edgecolor``, ``markerfacecolor``, ``ecolor``,
+        ...) stay in the styles and are not touched.
+
+        ``target`` is the full domain; its last ``'.'``-separated component is
+        the object key and the rest is the domain, so ``'expected'`` resolves
+        ``color_map['expected']`` and ``'alt.expected'`` resolves
+        ``color_map['alt.expected']`` falling back to ``color_map['expected']``
+        (see :meth:`get_target_color`).
+        """
+        if not target:
+            return
+        domain, _, key = target.rpartition('.')
+        domain = domain or None
+        color = self.get_target_color(key, domain)
+        if color is not None:
+            styles['color'] = color
+        label = self.get_target_label(key, domain)
+        if label is not None:
+            styles['label'] = label
 
     def get_target_config(
         self,

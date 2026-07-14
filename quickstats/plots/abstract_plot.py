@@ -27,7 +27,7 @@ from quickstats import AbstractObject, NamedTreeNode
 from quickstats.core import mappings as mp
 from quickstats.core.typing import ArrayLike
 from quickstats.utils.common_utils import insert_periodic_substr
-from quickstats.utils.string_utils import unique_string
+from quickstats.utils.string_utils import unique_string, get_field_names, PartialFormatter
 from quickstats.maths.histograms import HistComparisonMode
 
 from . import template_styles, template_analysis_label_options
@@ -685,6 +685,55 @@ class AbstractPlot(AbstractObject):
         default = self.cmap if fallback else None
         return self.cmap_map.get(target, default)
 
+    def _lookup_label(
+        self,
+        name: str,
+        target: Optional[str] = None,
+        fallback: bool = True
+    ) -> Optional[str]:
+        """The raw ``label_map`` lookup: ``label_map['<target>.<name>']`` when
+        present, else (with `fallback`) ``label_map['<name>']``."""
+        domain = self.label_map.format(target, name)
+        if domain not in self.label_map and fallback:
+            return self.label_map.get(name)
+        return self.label_map.get(domain)
+
+    def _fill_label_templates(
+        self,
+        label: str,
+        target: Optional[str] = None,
+        _resolving: Optional[frozenset] = None,
+    ) -> str:
+        """
+        Resolve ``{placeholder}`` format fields in a label by looking each up in
+        the label map (with the same ``<target>.`` domain fallback) and filling
+        it in. Unresolved fields and LaTeX braces are left intact (via
+        :class:`~quickstats.utils.string_utils.PartialFormatter`), so a label
+        like ``r'$q_{\\mu}$'`` is returned unchanged. Recursive -- a filled value
+        may itself carry placeholders -- with a cycle guard.
+        """
+        try:
+            fields = get_field_names(label)
+        except (ValueError, IndexError):
+            return label
+        if not fields:
+            return label
+        _resolving = _resolving or frozenset()
+        values: dict[str, str] = {}
+        for field in fields:
+            if field in _resolving:
+                continue
+            raw = self._lookup_label(field, target)
+            if raw is None:
+                continue
+            values[field] = self._fill_label_templates(raw, target, _resolving | {field})
+        if not values:
+            return label
+        try:
+            return PartialFormatter().format(label, **values)
+        except (ValueError, IndexError, KeyError):
+            return label
+
     def get_target_label(
         self,
         name: str,
@@ -692,7 +741,14 @@ class AbstractPlot(AbstractObject):
         fallback: bool = True
     ) -> Optional[str]:
         """
-        Get label for a domain.
+        Get the label for a domain, with ``{placeholder}`` format fields resolved.
+
+        Resolves ``label_map['<target>.<name>']`` (falling back to
+        ``label_map['<name>']``), then fills any ``{placeholder}`` format fields
+        by looking each placeholder up in the label map the same way -- so a
+        label template ``r'$f({teststat}|\\mu)$'`` with ``label_map['teststat']``
+        set is resolved automatically. Unresolved fields and LaTeX braces are
+        left intact; see :meth:`_fill_label_templates`.
 
         Parameters
         ----------
@@ -707,10 +763,10 @@ class AbstractPlot(AbstractObject):
         Optional[str]
             The target label if found
         """
-        domain = self.label_map.format(target, name)
-        if domain not in self.label_map and fallback:
-            return self.label_map.get(name)
-        return self.label_map.get(domain)
+        label = self._lookup_label(name, target, fallback)
+        if label is None:
+            return None
+        return self._fill_label_templates(label, target)
 
     def add_artist(
         self,

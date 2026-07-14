@@ -8,6 +8,8 @@ and ratio plots with comprehensive configuration capabilities.
 
 from __future__ import annotations
 
+import re
+
 from typing import (
     Optional, Union, Any,
     TypeVar, cast
@@ -27,7 +29,7 @@ from quickstats import AbstractObject, NamedTreeNode
 from quickstats.core import mappings as mp
 from quickstats.core.typing import ArrayLike
 from quickstats.utils.common_utils import insert_periodic_substr
-from quickstats.utils.string_utils import unique_string, get_field_names, PartialFormatter
+from quickstats.utils.string_utils import unique_string
 from quickstats.maths.histograms import HistComparisonMode
 
 from . import template_styles, template_analysis_label_options
@@ -69,6 +71,14 @@ from .artists import (
 T = TypeVar('T')
 StylesType = Union[dict[str, Any], str]
 DomainType = Union[list[str], str]
+
+# Matches a ``%(name)conv`` label placeholder (printf mapping syntax) or a ``%%``
+# literal-percent escape. Everything else -- LaTeX braces (``x^{obs}``,
+# ``\frac{a}{b}``), ``str.format`` fields (``{level:.0%}``), a lone ``%`` -- is
+# left untouched, so the resolver never parses or collides with a brace.
+_LABEL_PLACEHOLDER_RE = re.compile(
+    r'%%|%\((\w+)\)([#0\- +]*\d*(?:\.\d+)?[diouxXeEfFgGcrs])'
+)
 
 
 @dataclass
@@ -702,61 +712,94 @@ class AbstractPlot(AbstractObject):
         self,
         label: str,
         target: Optional[str] = None,
+        values: Optional[dict] = None,
         _resolving: Optional[frozenset] = None,
     ) -> str:
+        r"""
+        Resolve ``%(name)s`` placeholders in a label template.
+
+        Each ``%(name)conv`` placeholder is looked up first in `values` (per-draw
+        values derived from the data, formatted with the ``printf`` conversion --
+        ``%(bestfit).2f``, ``%(nevents)d``) and then in the label map (with the
+        same ``<target>.`` domain fallback, recursively -- a filled value may
+        itself carry placeholders -- guarded against reference cycles). ``%%`` is
+        a literal percent.
+
+        Anything that is not a ``%(...)`` placeholder is left untouched: the
+        resolver never inspects a brace, so LaTeX groupings (``$q_{\mu}^{obs}$``,
+        ``\frac{a}{b}``, nested ``\sqrt{x^{2}}``) and ``str.format`` fields
+        (``{level:.0%}``) pass through verbatim. An unresolved placeholder is
+        replaced with an empty string and a warning is emitted.
         """
-        Resolve ``{placeholder}`` format fields in a label by looking each up in
-        the label map (with the same ``<target>.`` domain fallback) and filling
-        it in. Unresolved fields and LaTeX braces are left intact (via
-        :class:`~quickstats.utils.string_utils.PartialFormatter`), so a label
-        like ``r'$q_{\\mu}$'`` is returned unchanged. Recursive -- a filled value
-        may itself carry placeholders -- with a cycle guard.
-        """
-        try:
-            fields = get_field_names(label)
-        except (ValueError, IndexError):
+        if not isinstance(label, str) or '%' not in label:
             return label
-        if not fields:
-            return label
+        values = values or {}
         _resolving = _resolving or frozenset()
-        values: dict[str, str] = {}
-        for field in fields:
-            if field in _resolving:
-                continue
-            raw = self._lookup_label(field, target)
+
+        def _substitute(match: re.Match) -> str:
+            if match.group(0) == '%%':
+                return '%'
+            name, conversion = match.group(1), match.group(2)
+            spec = '%' + conversion
+            if name in values:
+                try:
+                    return spec % values[name]
+                except (TypeError, ValueError):
+                    return str(values[name])
+            if name in _resolving:
+                self.stdout.warning(
+                    f'Cyclic label placeholder "{match.group(0)}"; '
+                    'substituting an empty string.'
+                )
+                return ''
+            raw = self._lookup_label(name, target)
             if raw is None:
-                continue
-            values[field] = self._fill_label_templates(raw, target, _resolving | {field})
-        if not values:
-            return label
-        try:
-            return PartialFormatter().format(label, **values)
-        except (ValueError, IndexError, KeyError):
-            return label
+                self.stdout.warning(
+                    f'Unresolved label placeholder "{match.group(0)}"; '
+                    'substituting an empty string.'
+                )
+                return ''
+            filled = self._fill_label_templates(
+                raw, target, values, _resolving | {name}
+            )
+            try:
+                return spec % filled
+            except (TypeError, ValueError):
+                return filled
+
+        return _LABEL_PLACEHOLDER_RE.sub(_substitute, label)
 
     def get_target_label(
         self,
         name: str,
         target: Optional[str] = None,
-        fallback: bool = True
+        fallback: bool = True,
+        values: Optional[dict] = None,
     ) -> Optional[str]:
-        """
-        Get the label for a domain, with ``{placeholder}`` format fields resolved.
+        r"""
+        Get the label for a domain, with ``%(name)s`` placeholders resolved.
 
         Resolves ``label_map['<target>.<name>']`` (falling back to
-        ``label_map['<name>']``), then fills any ``{placeholder}`` format fields
-        by looking each placeholder up in the label map the same way -- so a
-        label template ``r'$f({teststat}|\\mu)$'`` with ``label_map['teststat']``
-        set is resolved automatically. Unresolved fields and LaTeX braces are
-        left intact; see :meth:`_fill_label_templates`.
+        ``label_map['<name>']``), then fills any ``%(name)conv`` placeholders in
+        the template. Each placeholder is looked up first in `values` (per-draw
+        numbers derived from the data, formatted with the ``printf`` conversion,
+        e.g. ``%(bestfit).2f``) and then in the label map the same way -- so a
+        template ``r'$f(%(teststat)s|\mu)$'`` with ``label_map['teststat']`` set
+        is resolved automatically. LaTeX braces and ``str.format`` fields are left
+        untouched; an unresolved placeholder becomes an empty string (with a
+        warning). See :meth:`_fill_label_templates`.
 
         Parameters
         ----------
         name : str
             The name to get label for
-        ...
-        fallback : bool, default False
+        target : str, optional
+            The target domain for a per-target label; falls back to `name`.
+        fallback : bool, default True
             Whether to fall back to name-only lookup
+        values : dict, optional
+            Per-draw values (typically numbers derived from the data) used to fill
+            ``%(name)conv`` placeholders, taking precedence over the label map.
 
         Returns
         -------
@@ -766,7 +809,7 @@ class AbstractPlot(AbstractObject):
         label = self._lookup_label(name, target, fallback)
         if label is None:
             return None
-        return self._fill_label_templates(label, target)
+        return self._fill_label_templates(label, target, values)
 
     def add_artist(
         self,

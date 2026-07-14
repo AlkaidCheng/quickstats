@@ -173,3 +173,91 @@ class TestAbstractPlot:
         assert xlim == (0, 1)
         assert ylim[0] == 0  # Explicit limit wins
         assert ylim[1] > 1  # Check padding
+
+
+class ResolverPlot(AbstractPlot):
+    """AbstractPlot with a template-rich LABEL_MAP for resolver tests."""
+    LABEL_MAP = {
+        'teststat': r'\~{q}_{\mu}',
+        'source': 'toys',
+        'null': r'$f(%(teststat)s|\mu)$ %(source)s',
+        'quantile.observed': r'$%(teststat)s^{obs}$',
+        'secondary.teststat': r'\hat{q}',
+        'a': '%(b)s',            # cyclic reference a -> b -> a
+        'b': '%(a)s',
+        'numeric': 5,            # non-string label-map value
+    }
+
+    def get_default_legend_order(self) -> list[str]:
+        return []
+
+
+class TestLabelTemplateResolution:
+    """`%(name)s` label-template resolution: placeholders resolve while every
+    brace (LaTeX grouping and `str.format` fields) is left untouched."""
+
+    @pytest.fixture
+    def plot(self):
+        return ResolverPlot()
+
+    def test_static_placeholder(self, plot):
+        assert plot.get_target_label('null') == r'$f(\~{q}_{\mu}|\mu)$ toys'
+
+    def test_latex_braces_untouched(self, plot):
+        # %(teststat)s resolves; the ^{obs} superscript stays a literal brace
+        assert plot.get_target_label('quantile.observed') == r'$\~{q}_{\mu}^{obs}$'
+
+    @pytest.mark.parametrize('label', [
+        r'$\frac{a}{b}$',
+        r'$\sqrt{x^{2}}$',       # nested braces: raised in the old str.Formatter path
+        r'$q_{\mu}^{obs}$',
+        r'{level:.0%} CL',       # downstream str.format field, not a label ref
+    ])
+    def test_non_placeholder_passthrough(self, plot, label):
+        # even a colliding label_map key must never touch a brace
+        plot.label_map['x'] = 'X'
+        assert plot._fill_label_templates(label) == label
+
+    def test_domain_fallback(self, plot):
+        # secondary.teststat overrides teststat inside the resolved template
+        assert plot.get_target_label('null', 'secondary') == r'$f(\hat{q}|\mu)$ toys'
+
+    def test_dynamic_values_and_conversions(self, plot):
+        out = plot._fill_label_templates(
+            r'Best fit (%(x).2f, %(y).2f), %(n)d evts',
+            values={'x': 1.234, 'y': 4.567, 'n': 812},
+        )
+        assert out == 'Best fit (1.23, 4.57), 812 evts'
+
+    def test_dynamic_value_precedes_label_map(self, plot):
+        out = plot._fill_label_templates('%(source)s', values={'source': 'DATA'})
+        assert out == 'DATA'
+
+    def test_literal_percent(self, plot):
+        assert plot._fill_label_templates(r'%(v).0f%% CL', values={'v': 68}) == '68% CL'
+
+    def test_recursive_and_mixed(self, plot):
+        out = plot._fill_label_templates(
+            r'$%(teststat)s = %(x).3f$', values={'x': 1.23456},
+        )
+        assert out == r'$\~{q}_{\mu} = 1.235$'
+
+    def test_unresolved_warns_and_empties(self, plot, monkeypatch):
+        seen = []
+        monkeypatch.setattr(plot.stdout, 'warning', seen.append)
+        out = plot._fill_label_templates('a=%(missing)s b=%(source)s')
+        assert out == 'a= b=toys'
+        assert len(seen) == 1 and 'missing' in seen[0]
+
+    def test_cycle_guard_terminates(self, plot, monkeypatch):
+        monkeypatch.setattr(plot.stdout, 'warning', lambda _m: None)
+        assert plot._fill_label_templates('%(a)s') == ''
+
+    def test_non_string_value_coerced(self, plot):
+        assert plot._fill_label_templates('n=%(numeric)s') == 'n=5'
+
+    def test_plain_label_unchanged(self, plot):
+        assert plot._fill_label_templates('Just a plain label') == 'Just a plain label'
+
+    def test_missing_key_returns_none(self, plot):
+        assert plot.get_target_label('does_not_exist') is None

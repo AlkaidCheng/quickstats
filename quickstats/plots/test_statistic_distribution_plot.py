@@ -167,15 +167,18 @@ class TestStatisticDistributionPlot(AbstractPlot):
         self.asymptotic_sigma = None
 
     def draw_distribution(self, ax, data, weight, label:str,
-                          color:Optional[str]=None,
+                          target:Optional[str]=None,
                           nbins:int=75, xmax:float=40.):
         n, bins   = np.histogram(data, bins=nbins, range=(0, xmax),
                                  density=False, weights=weight/weight.sum())
         bin_centers  = 0.5*(bins[1:] + bins[:-1])
         bin_width    = bin_centers[1] - bin_centers[0]
-        h = ax.errorbar(bin_centers, n, color=color, xerr=0.5*bin_width,
-                        yerr = (n/weight.sum())**0.5, label=label,
-                        **self.styles['errorbar'])
+        # colour resolves through get_target_styles for the domain (color_map);
+        # the label is the caller's formatted string (LABEL_MAP holds templates)
+        styles = self.get_target_styles('errorbar', target)
+        styles['label'] = label
+        h = ax.errorbar(bin_centers, n, xerr=0.5*bin_width,
+                        yerr = (n/weight.sum())**0.5, **styles)
         return h
 
     @staticmethod
@@ -214,16 +217,18 @@ class TestStatisticDistributionPlot(AbstractPlot):
         sigma = self.asymptotic_sigma
         asym_curve_null = np.array([self.get_qmutilde_cdf(i, mu, mu, sigma, bin_width) for i in bin_centers])
         asym_curve_alt  = np.array([self.get_qmutilde_cdf(i, mu, 0, sigma, bin_width) for i in bin_centers])
-        h_asym_null = ax.plot(bin_centers, asym_curve_null,
-                              color=self.get_target_color('null'),
-                              label=self._resolve_label('null', teststat=self.teststat_str,
-                                                        annotate=self.annotate_str,
-                                                        target='asymptotic'))
-        h_asym_alt  = ax.plot(bin_centers, asym_curve_alt,
-                              color=self.get_target_color('alt'),
-                              label=self._resolve_label('alt', teststat=self.teststat_str,
-                                                        annotate=self.annotate_str,
-                                                        target='asymptotic'))
+        # the asymptotic curves reuse the null / alt hue via color_map fallback
+        # (no 'asymptotic.<key>' colour entry); the label is the formatted string
+        null_styles = self.get_target_styles('plot', 'asymptotic.null')
+        null_styles['label'] = self._resolve_label('null', teststat=self.teststat_str,
+                                                   annotate=self.annotate_str,
+                                                   target='asymptotic')
+        h_asym_null = ax.plot(bin_centers, asym_curve_null, **null_styles)
+        alt_styles = self.get_target_styles('plot', 'asymptotic.alt')
+        alt_styles['label'] = self._resolve_label('alt', teststat=self.teststat_str,
+                                                  annotate=self.annotate_str,
+                                                  target='asymptotic')
+        h_asym_alt  = ax.plot(bin_centers, asym_curve_alt, **alt_styles)
         return h_asym_null, h_asym_alt
 
     def draw_annotation(self, ax, data, styles):
@@ -254,40 +259,34 @@ class TestStatisticDistributionPlot(AbstractPlot):
 
     def draw_quantiles(self, ax, data, teststat_str:str=r"\~{q}_{\mu}",
                        domain:Optional[str]=None, ymax:float=0.7):
-        linestyle = self.get_target_styles('quantile', domain)['linestyle']
-        color = self._quantile_colors(domain)
+        # each quantile line shares the dataset's 'quantile' styles (its
+        # linestyle); only the colour (per quantile leaf) and label differ, so
+        # take a copy, override colour/label, and splat once
+        base_styles = self.get_target_styles('quantile', domain)
+
+        def draw_line(x, color_key, label_key, **overrides):
+            styles = dict(base_styles)
+            styles['color'] = self.get_target_color(color_key, domain)
+            styles['label'] = self._resolve_label(label_key, teststat=teststat_str,
+                                                  target='quantile')
+            styles.update(overrides)
+            return ax.axvline(x, 0, ymax, **styles)
+
         qmu_obs = data['observed']['teststat']
         qmu_exp = data['expected']['teststat'][0]
         qmu_exp_n2s = data['expected']['teststat'][-2]
         qmu_exp_n1s = data['expected']['teststat'][-1]
         qmu_exp_p1s = data['expected']['teststat'][1]
         qmu_exp_p2s = data['expected']['teststat'][2]
-        h_obs = ax.axvline(qmu_obs, 0, ymax, color=color['observed'],
-                           linestyle=linestyle,
-                           label=self._resolve_label('observed', teststat=teststat_str,
-                                                      target='quantile'))
-        h_n2s = ax.axvline(qmu_exp_n2s, 0, ymax, color=color['2sigma'],
-                           linestyle=linestyle,
-                           label=self._resolve_label('m2sigma', teststat=teststat_str,
-                                                      target='quantile'), clip_on=False)
-        h_n1s = ax.axvline(qmu_exp_n1s, 0, ymax, color=color['1sigma'],
-                           linestyle=linestyle,
-                           label=self._resolve_label('m1sigma', teststat=teststat_str,
-                                                      target='quantile'))
-        h_exp = ax.axvline(qmu_exp, 0, ymax, color=color['expected'],
-                           linestyle=linestyle,
-                           label=self._resolve_label('expected', teststat=teststat_str,
-                                                      target='quantile'))
-        h_p1s = ax.axvline(qmu_exp_p1s, 0, ymax, color=color['1sigma'],
-                           linestyle=linestyle,
-                           label=self._resolve_label('p1sigma', teststat=teststat_str,
-                                                      target='quantile'))
-        h_p2s = ax.axvline(qmu_exp_p2s, 0, ymax, color=color['2sigma'],
-                           linestyle=linestyle,
-                           label=self._resolve_label('p2sigma', teststat=teststat_str,
-                                                      target='quantile'))
         # return the plot handles
-        return [h_obs, h_n2s, h_n1s, h_exp, h_p1s, h_p2s]
+        return [
+            draw_line(qmu_obs, 'observed', 'observed'),
+            draw_line(qmu_exp_n2s, '2sigma', 'm2sigma', clip_on=False),
+            draw_line(qmu_exp_n1s, '1sigma', 'm1sigma'),
+            draw_line(qmu_exp, 'expected', 'expected'),
+            draw_line(qmu_exp_p1s, '1sigma', 'p1sigma'),
+            draw_line(qmu_exp_p2s, '2sigma', 'p2sigma'),
+        ]
 
     def _draw_stat_annotation(self, ax, data, teststat_str:str, annotate_str:str,
                               box_domain:Optional[str]=None,
@@ -408,7 +407,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
                                        self.data['null']['weight'],
                                        label=self._resolve_label('null', teststat=self.teststat_str,
                                                                  annotate=self.annotate_str),
-                                       color=self.get_target_color('null'),
+                                       target='null',
                                        nbins=nbins, xmax=xmax)
         # draw test statistic distribution for alternative hypothesis
         h_alt = self.draw_distribution(ax,
@@ -416,7 +415,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
                                self.data['alt']['weight'],
                                label=self._resolve_label('alt', teststat=self.teststat_str,
                                                          annotate=self.annotate_str),
-                               color=self.get_target_color('alt'),
+                               target='alt',
                                nbins=nbins, xmax=xmax)
         h_quantiles = self.draw_quantiles(ax, self.data, teststat_str=self.teststat_str)
         if draw_annotation:
@@ -431,7 +430,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
                                            label=self._resolve_label('null', teststat=self.sec_teststat_str,
                                                                      annotate=self.sec_annotate_str,
                                                                      target='secondary'),
-                                           color=self.get_target_color('null', 'secondary'),
+                                           target='secondary.null',
                                            nbins=nbins, xmax=xmax)
             h_alt_sec = self.draw_distribution(ax,
                                    self.sec_data['alt']['data'],
@@ -439,7 +438,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
                                    label=self._resolve_label('alt', teststat=self.sec_teststat_str,
                                                              annotate=self.sec_annotate_str,
                                                              target='secondary'),
-                                   color=self.get_target_color('alt', 'secondary'),
+                                   target='secondary.alt',
                                    nbins=nbins, xmax=xmax)
             h_quantiles_sec = self.draw_quantiles(ax, self.sec_data,
                                                   teststat_str=self.sec_teststat_str,

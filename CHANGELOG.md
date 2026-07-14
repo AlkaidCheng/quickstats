@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Plotting design notes under `docs/`: `docs/plotting/styles-resolution.md` (the artist styles resolution layer, with a diagram) and `docs/plotting/domains-and-maps.md` (the `<target>.<key>` domain vocabulary and the six map stores — styles, color, label, cmap, config, legend handles). (!418)
 - `UpperLimit2DPlot.add_curve` and `add_highlight` accept a `name` and support any number of theory curves / highlighted markers, replacing the single fixed `'curve'` / `'highlight'` slots. The `name` is the artist's target identity; every curve / marker inherits its kind's (`'curve'` / `'highlight'`) shared defaults with per-name `'<name>.<key>'` overrides on top, and its label defaults to `label_map[name]`. Styles, kind defaults and label all resolve at draw time, so `styles` / `label_map` edits made before `draw()` take effect; a name that collides with a built-in legend entry (`observed`, `expected`, `1sigma`, `2sigma`) raises when drawn rather than silently clobbering it. (!419)
 - `UpperLimit2DPlot.draw` accepts a `legend_order` argument to set the legend entry order verbatim; without it the legend follows the order handles are registered. (!420)
+- A `docs/plotting/color-resolution.md` design note: how `color_map` resolves to a matplotlib colour attribute through the artist registry's `color_keys` (`'facecolor'` for a fill, `'c'` for a scatter), and how a composite artist such as `ErrorBand` colours each of its sub-parts through the right attribute. (!424)
 
 ### Changed
 

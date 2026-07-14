@@ -333,14 +333,14 @@ class UpperLimit2DPlot(AbstractPlot):
 
         if draw_observed:
             y_obs = data['obs'].values * scale_factor
-            observed_styles = self._resolve_color_label(
-                self.get_target_styles('plot', 'observed'), 'observed', domain)
+            observed_styles = self.get_target_styles(
+                'plot', self.color_map.format(domain, 'observed'))
             handle_observed = draw_fn(x, y_obs, **observed_styles)[0]
 
         if draw_expected:
             y_exp = data['0'].values  * scale_factor
-            expected_styles = self._resolve_color_label(
-                self.get_target_styles('plot', 'expected'), 'expected', domain)
+            expected_styles = self.get_target_styles(
+                'plot', self.color_map.format(domain, 'expected'))
             handle_expected = draw_fn(x, y_exp, **expected_styles)[0]
 
         # register in the conventional legend order (observed, expected, then

@@ -513,6 +513,7 @@ class AbstractPlot(AbstractObject):
         artist: Optional[str] = None,
         target: Optional[str] = None,
         merge: bool = True,
+        default_label: Optional[str] = None,
     ) -> dict[str, Any]:
         """
         Get a copy of the styles for an artist, resolved for a target.
@@ -522,7 +523,8 @@ class AbstractPlot(AbstractObject):
         ``styles['<key>.<artist>']`` entry (when the domain has depth >= 2),
         the full ``styles['<target>.<artist>']`` entry, and the per-target
         ``styles_map[target][artist]`` entry. When `artist` is given, the
-        target's ``color_map`` / ``label_map`` values are overlaid last (see
+        target's ``color_map`` / ``label_map`` values (and any
+        ``default_label``) are overlaid last (see
         :meth:`_resolve_target_color_label`).
 
         Parameters
@@ -536,6 +538,10 @@ class AbstractPlot(AbstractObject):
         merge : bool, default True
             Include the base ``styles[artist]`` entry underneath the
             target-specific entries.
+        default_label : Optional[str], default None
+            Fallback label used when neither ``label_map`` nor the resolved
+            styles supply a ``'label'`` (e.g. pass the target name to label an
+            otherwise-unlabelled artist). Applied only when `artist` is given.
 
         Returns
         -------
@@ -562,13 +568,16 @@ class AbstractPlot(AbstractObject):
         )
         styles = defaultdict(dict, mp.concat(components, copy=True))
         if artist is not None:
-            self._resolve_target_color_label(styles, target)
+            self._resolve_target_color_label(
+                styles, target, default_label=default_label
+            )
         return styles
 
     def _resolve_target_color_label(
         self,
         styles: dict[str, Any],
         target: Optional[str],
+        default_label: Optional[str] = None,
     ) -> None:
         """
         Overlay a target's ``color_map`` / ``label_map`` values onto a resolved
@@ -586,17 +595,25 @@ class AbstractPlot(AbstractObject):
         ``color_map['expected']`` and ``'alt.expected'`` resolves
         ``color_map['alt.expected']`` falling back to ``color_map['expected']``
         (see :meth:`get_target_color`).
+
+        ``default_label`` is a resolution-independent fallback label, applied
+        last via ``setdefault`` and not gated on ``target``: it fills ``'label'``
+        only when neither ``label_map`` nor the already-resolved styles provide
+        one. The resulting label precedence is ``label_map`` > resolved styles
+        label > ``default_label``.
         """
-        if not target:
-            return
-        domain, _, key = target.rpartition('.')
-        domain = domain or None
-        color = self.get_target_color(key, domain)
-        if color is not None:
-            styles['color'] = color
-        label = self.get_target_label(key, domain)
-        if label is not None:
-            styles['label'] = label
+        mapped_label = None
+        if target:
+            domain, _, key = target.rpartition('.')
+            domain = domain or None
+            color = self.get_target_color(key, domain)
+            if color is not None:
+                styles['color'] = color
+            mapped_label = self.get_target_label(key, domain)
+        if mapped_label is not None:
+            styles['label'] = mapped_label
+        elif default_label is not None:
+            styles.setdefault('label', default_label)
 
     def get_target_config(
         self,

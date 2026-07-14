@@ -61,7 +61,8 @@ from .artists import (
     ErrorBand,
     Annotation,
     Text,
-    Ellipse
+    Ellipse,
+    get_artist_color_keys
 )
 
 # Type variables for better type hints
@@ -569,7 +570,7 @@ class AbstractPlot(AbstractObject):
         styles = defaultdict(dict, mp.concat(components, copy=True))
         if artist is not None:
             self._resolve_target_color_label(
-                styles, target, default_label=default_label
+                styles, target, artist=artist, default_label=default_label
             )
         return styles
 
@@ -577,17 +578,22 @@ class AbstractPlot(AbstractObject):
         self,
         styles: dict[str, Any],
         target: Optional[str],
+        artist: Optional[str] = None,
         default_label: Optional[str] = None,
     ) -> None:
         """
         Overlay a target's ``color_map`` / ``label_map`` values onto a resolved
         styles dict, in place.
 
-        ``color_map`` sets the major ``'color'`` and ``label_map`` sets
+        ``color_map`` sets the artist's major colour and ``label_map`` sets
         ``'label'``, each only when the map holds an entry -- so the precedence
         is the resolved styles (the STYLES base then the ``styles_map`` domain)
-        underneath, with ``color_map`` / ``label_map`` on top. Fine-grained
-        colors (``facecolor``, ``edgecolor``, ``markerfacecolor``, ``ecolor``,
+        underneath, with ``color_map`` / ``label_map`` on top. The colour
+        attribute(s) come from the artist registry via
+        :func:`~quickstats.plots.artists.get_artist_color_keys` -- ``'facecolor'``
+        for a fill artist, ``'c'`` for a scatter, ``'color'`` otherwise --
+        since setting ``'color'`` on a fill would also colour its edge and hatch.
+        Fine-grained colours (``edgecolor``, ``markerfacecolor``, ``ecolor``,
         ...) stay in the styles and are not touched.
 
         ``target`` is the full domain; its last ``'.'``-separated component is
@@ -608,7 +614,8 @@ class AbstractPlot(AbstractObject):
             domain = domain or None
             color = self.get_target_color(key, domain)
             if color is not None:
-                styles['color'] = color
+                for color_key in get_artist_color_keys(artist):
+                    styles[color_key] = color
             mapped_label = self.get_target_label(key, domain)
         if mapped_label is not None:
             styles['label'] = mapped_label
@@ -1589,7 +1596,7 @@ class AbstractPlot(AbstractObject):
             if (label is None) and (domain is not None):
                 label = self.get_target_label(domain)
             # the registry name also resolves the major color from color_map
-            # (mirroring the label); the Artist writes it to its color_key
+            # (mirroring the label); the Artist writes it to its color_keys
             color = None if domain is None else self.get_target_color(domain)
             handle = artist.draw(
                 ax, self.styles, domain=domain, label=label, color=color

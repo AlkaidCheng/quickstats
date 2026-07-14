@@ -41,7 +41,8 @@ with the resolved label —
 ```python
 domain = None if name.startswith('_') else name    # anonymous artists carry no domain
 label  = artist.label if artist.label is not None else self.get_target_label(domain)
-handle = artist.draw(ax, self.styles, domain=domain, label=label)
+color  = None if domain is None else self.get_target_color(domain)
+handle = artist.draw(ax, self.styles, domain=domain, label=label, color=color)
 ```
 
 — and the artist resolves its styles from `self.styles` through two domains: its
@@ -77,6 +78,10 @@ styles = self.get_target_styles('plot', name)      # styles['<name>.plot'] over 
 label  = self.get_target_label(name)               # label_map['<name>'] (fallback: base key)
 color  = self.get_target_color(name)               # color_map['<name>'] (fallback: base key)
 ```
+
+How that `color` then reaches the right matplotlib attribute — `'facecolor'`
+for a fill rather than `'color'`, and one colour split across the sub-parts of a
+composite artist — is covered in [colour resolution](color-resolution.md).
 
 Adding several artists under different names therefore yields several
 independently-styled, independently-labelled, independently-colored pieces —

@@ -111,18 +111,29 @@ class LazyArtist(metaclass=_ArtistMeta):
                 components.append(base_styles_map.get(f'{domain}.{key}'))
         return tuple(components)
 
+    def _color_keys_for(self, keys: Union[str, tuple[str, ...]]) -> tuple[str, ...]:
+        """
+        The colour keys ``color`` fills when resolving ``keys``. A single
+        registered artist key drives its own colour keys -- so a composite's
+        sub-part resolves the sub-artist's keys (a band its ``'facecolor'``, a
+        line its ``'color'``); a tuple of styling layers falls back to this
+        artist's declared :attr:`color_keys`.
+        """
+        return get_artist_color_keys(keys) if isinstance(keys, str) else self.color_keys
+
     def merge_styles(
         self,
         *components,
         label: Optional[str] = None,
-        color: Optional[str] = None
+        color: Optional[str] = None,
+        color_keys: Optional[tuple[str, ...]] = None
     ) -> StylesType:
         styles = mp.concat(components, copy=True)
         effective_label = label if label is not None else self.label
         if effective_label:
             styles.setdefault('label', effective_label)
         if color is not None:
-            for color_key in self.color_keys:
+            for color_key in (self.color_keys if color_keys is None else color_keys):
                 styles[color_key] = color
         return styles
 
@@ -150,7 +161,8 @@ class SingleArtist(LazyArtist):
         color: Optional[str] = None
     ) -> dict[str, Any]:
         base_components = self.select_base_styles(base_styles_map, keys, domain)
-        return self.merge_styles(*base_components, self.styles, label=label, color=color)
+        return self.merge_styles(*base_components, self.styles, label=label, color=color,
+                                 color_keys=self._color_keys_for(keys))
 
 @enhanced_dataclass(kw_only=True)
 class MixedArtist(LazyArtist):
@@ -167,7 +179,8 @@ class MixedArtist(LazyArtist):
     ) -> dict[str, Any]:
         base_components = self.select_base_styles(base_styles_map, keys, domain)
         custom_components = select_styles(self.styles_map, keys)
-        return self.merge_styles(*base_components, *custom_components, label=label, color=color)
+        return self.merge_styles(*base_components, *custom_components, label=label, color=color,
+                                 color_keys=self._color_keys_for(keys))
 
 @enhanced_dataclass(kw_only=True)
 class Point(SingleArtist):
@@ -311,7 +324,8 @@ class Ellipse(SingleArtist):
 class ErrorBand(MixedArtist):
 
     # a composite line + fill band with no single matplotlib counterpart; the
-    # colour drives the line, the band keeps its own facecolor styles
+    # colour resolves per sub-part through each sub-artist's registered colour
+    # keys -- the line's 'color' and the band's 'facecolor'
     __registry_key__ = 'error_band'
 
     x: ArrayLike
@@ -335,7 +349,9 @@ class ErrorBand(MixedArtist):
         fill_styles = self.resolve_styles(base_styles_map, keys='fill_between', domain=domain, label=label, color=color)
         no_band = (self.yerrlo is None) and (self.yerrhi is None)
         if no_band and self.line_takes_fill_color:
-            fill_color = fill_styles.get('color')
+            # the band colours its facecolor (its registered colour key); fall
+            # back to a styles-supplied 'color' for the fill face
+            fill_color = fill_styles.get('facecolor') or fill_styles.get('color')
             if fill_color is not None:
                 plot_styles['color'] = fill_color
         handle_plot = ax.plot(

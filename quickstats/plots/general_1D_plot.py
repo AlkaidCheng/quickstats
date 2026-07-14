@@ -184,7 +184,11 @@ class General1DPlot(MultiDataPlot):
         if (xerr is not None) or (yerr is not None):
             error_format = self.get_target_config('error_format', target)
             error_format = ErrorDisplayFormat.parse(error_format)
-            error_styles = self.get_target_styles(error_format.artist, target)
+            # the error is its own sub-domain: styles, colour and label resolve
+            # from '<target>.error', with the raw domain as the label fallback
+            error_target = self.label_map.format(target, 'error')
+            error_styles = self.get_target_styles(error_format.artist, error_target,
+                                                  default_label=error_target)
             isolate_error_legend = self.get_target_config('isolate_error_legend', target)
             error_on_top = self.get_target_config('error_on_top', target)
 
@@ -192,11 +196,10 @@ class General1DPlot(MultiDataPlot):
             if inherit_color and ('facecolor' not in error_styles) and ('edgecolor' not in error_styles):
                 error_styles.setdefault('color', handles[target].get_color())
 
-            error_target = self.label_map.format(target, 'error')
+            # a shared-legend error inherits the plot's label; an isolated error
+            # keeps its framework-injected '<target>.error' label
             if (not isolate_error_legend) and (not error_on_top):
                 error_styles['label'] = styles['label']
-            else:
-                error_styles['label'] = self.label_map.get(error_target) or error_target
 
             zorder = handles[target].get_zorder()
             error_styles.setdefault('zorder', zorder + (0.1 if error_on_top else -0.1))

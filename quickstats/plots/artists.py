@@ -1,9 +1,10 @@
-from typing import Optional, Union, Any
+from typing import Optional, Union, Any, ClassVar
 
 from matplotlib.patches import Ellipse as Ellipse_mpl
 
 from quickstats.core import mappings as mp
 from quickstats.core.decorators import enhanced_dataclass
+from quickstats.core.registries import get_registry, create_registry_metaclass
 from quickstats.core.typing import ArrayLike
 from .template import (
     TransformType,
@@ -12,6 +13,37 @@ from .template import (
 
 StylesType = dict[str, Any]
 StylesMapType = dict[str, StylesType]
+
+# Registry of the plot artists, keyed by name -- the matplotlib artist name
+# (``'fill_between'``, ``'scatter'``, ...) or, for a composite artist with no
+# single matplotlib counterpart, a descriptive name (``'error_band'``). Each
+# concrete :class:`LazyArtist` auto-registers under its ``__registry_key__`` and
+# declares the ``color_keys`` that ``color_map`` fills; retrieve a class by name
+# with :func:`get_artist_class` and its colour keys with
+# :func:`get_artist_color_keys`.
+_ARTIST_REGISTRY = get_registry('plot_artists')
+_ArtistMeta = create_registry_metaclass(_ARTIST_REGISTRY)
+
+
+def get_artist_class(name: Optional[str]) -> Optional[type]:
+    """Return the registered artist class for the matplotlib artist ``name``, or None."""
+    if name is None:
+        return None
+    return _ARTIST_REGISTRY.get(name)
+
+
+def get_artist_color_keys(
+    name: Optional[str],
+    default: tuple[str, ...] = ('color',)
+) -> tuple[str, ...]:
+    """
+    Return the styles keys that ``color_map`` fills for the artist named ``name``
+    -- e.g. ``('facecolor',)`` for a fill, ``('c',)`` for a scatter, ``('color',)``
+    (the default) for a line/marker or an unregistered name.
+    """
+    artist = get_artist_class(name)
+    return artist.color_keys if artist is not None else default
+
 
 def select_styles(
     styles_map: Optional[StylesMapType],
@@ -26,7 +58,16 @@ def select_styles(
     return (styles_map.get(key) for key in keys)
 
 @enhanced_dataclass(kw_only=True)
-class LazyArtist:
+class LazyArtist(metaclass=_ArtistMeta):
+
+    # the registry name of a concrete artist -- its matplotlib artist name, or a
+    # descriptive name for a composite (see the module registry). The base
+    # classes keep '_base' so they are not registered.
+    __registry_key__ = '_base'
+    # the styles keys the major colour (resolved from color_map, by draw_artists
+    # here and by get_target_styles for plot-class artists) fills; 'color' works
+    # for every line/marker, a fill overrides to 'facecolor', a scatter to 'c'
+    color_keys: ClassVar[tuple[str, ...]] = ('color',)
 
     label: Optional[str] = None
     # the artist's *kind*: a shared-defaults domain resolved beneath the
@@ -38,10 +79,6 @@ class LazyArtist:
     # per-artist styles; set False for a self-contained artist that draws only
     # from its kind/domain (and its own) styles
     merge_base: bool = True
-    # the style key the major color (resolved from color_map by draw_artists)
-    # fills; 'color' works for every matplotlib artist, so subclasses rarely
-    # override it (e.g. a scatter artist to 'c')
-    color_key: str = 'color'
 
     def select_base_styles(
         self,
@@ -85,7 +122,8 @@ class LazyArtist:
         if effective_label:
             styles.setdefault('label', effective_label)
         if color is not None:
-            styles[self.color_key] = color
+            for color_key in self.color_keys:
+                styles[color_key] = color
         return styles
 
     def draw(
@@ -135,6 +173,8 @@ class MixedArtist(LazyArtist):
 class Point(SingleArtist):
     """Data structure for plot points."""
 
+    __registry_key__ = 'point'
+
     x: float
     y: float
 
@@ -160,6 +200,8 @@ class Point(SingleArtist):
 @enhanced_dataclass(kw_only=True)
 class VLine(SingleArtist):
 
+    __registry_key__ = 'vline'
+
     x: float
     ymin: float
     ymax: float
@@ -183,6 +225,8 @@ class VLine(SingleArtist):
 
 @enhanced_dataclass(kw_only=True)
 class HLine(SingleArtist):
+
+    __registry_key__ = 'hline'
 
     y: float
     xmin: float
@@ -208,6 +252,11 @@ class HLine(SingleArtist):
 @enhanced_dataclass(kw_only=True)
 class FillBetween(SingleArtist):
 
+    # a fill's colour is its face, not the line 'color' (which would also colour
+    # the edge and hatch)
+    __registry_key__ = 'fill_between'
+    color_keys: ClassVar[tuple[str, ...]] = ('facecolor',)
+
     x: ArrayLike
     y1: ArrayLike
     y2: ArrayLike
@@ -231,6 +280,8 @@ class FillBetween(SingleArtist):
 
 @enhanced_dataclass(kw_only=True)
 class Ellipse(SingleArtist):
+
+    __registry_key__ = 'ellipse'
 
     xy: tuple[float, float]
     width: float
@@ -258,6 +309,10 @@ class Ellipse(SingleArtist):
 
 @enhanced_dataclass(kw_only=True)
 class ErrorBand(MixedArtist):
+
+    # a composite line + fill band with no single matplotlib counterpart; the
+    # colour drives the line, the band keeps its own facecolor styles
+    __registry_key__ = 'error_band'
 
     x: ArrayLike
     y: ArrayLike
@@ -307,6 +362,8 @@ class ErrorBand(MixedArtist):
 class Annotation(SingleArtist):
     """Data structure for creating annotations."""
 
+    __registry_key__ = 'annotate'
+
     text: str
     xy: tuple[float, float]
 
@@ -330,6 +387,8 @@ class Annotation(SingleArtist):
 @enhanced_dataclass(kw_only=True)
 class Text(SingleArtist):
     """Data structure for creating texts."""
+
+    __registry_key__ = 'text'
 
     text: str
     x: float
@@ -358,3 +417,57 @@ class Text(SingleArtist):
             **styles
         )
         return None
+
+@enhanced_dataclass(kw_only=True)
+class Scatter(SingleArtist):
+    """Data structure for a scatter of points."""
+
+    # a scatter's colour is its 'c' (the per-point colour kwarg of ax.scatter)
+    __registry_key__ = 'scatter'
+    color_keys: ClassVar[tuple[str, ...]] = ('c',)
+
+    x: ArrayLike
+    y: ArrayLike
+
+    def draw(
+        self,
+        ax,
+        base_styles_map: Optional[StylesMapType] = None,
+        domain: Optional[str] = None,
+        label: Optional[str] = None,
+        color: Optional[str] = None
+    ):
+        styles = self.resolve_styles(base_styles_map, keys='scatter', domain=domain, label=label, color=color)
+        handle = ax.scatter(
+            self.x,
+            self.y,
+            **styles
+        )
+        return handle
+
+@enhanced_dataclass(kw_only=True)
+class Fill(SingleArtist):
+    """Data structure for a filled polygon (ax.fill)."""
+
+    # a fill's colour is its face, not the line 'color'
+    __registry_key__ = 'fill'
+    color_keys: ClassVar[tuple[str, ...]] = ('facecolor',)
+
+    x: ArrayLike
+    y: ArrayLike
+
+    def draw(
+        self,
+        ax,
+        base_styles_map: Optional[StylesMapType] = None,
+        domain: Optional[str] = None,
+        label: Optional[str] = None,
+        color: Optional[str] = None
+    ):
+        styles = self.resolve_styles(base_styles_map, keys='fill', domain=domain, label=label, color=color)
+        handle = ax.fill(
+            self.x,
+            self.y,
+            **styles
+        )[0]
+        return handle

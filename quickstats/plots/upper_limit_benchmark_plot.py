@@ -337,7 +337,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         if draw_errorband:
             for key in ['2sigma', '1sigma']:
                 styles = self._get_element_styles('fill_between', key, target)
-                styles.setdefault('facecolor', self.get_target_color(key, target))
+                # get_target_styles injects color_map[key] onto 'facecolor' for
+                # fill artists; only the label fallback remains per-site
                 styles.setdefault('label', self.get_target_label(key, target))
                 band_styles[key] = styles
         default_band_registered = False
@@ -367,10 +368,9 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             if not flag:
                 continue
             styles = self._get_element_styles('errorbar', key, target)
-            # overwrite marker and errorbar colors
-            for color_key in ['markerfacecolor', 'markeredgecolor', 'ecolor']:
-                styles.setdefault(color_key, self.get_target_color(key, target))
-            # overwrite the errorbar linestyle
+            # get_target_styles injects color_map[key] onto 'color', which sets
+            # the marker and errorbar colours (an explicit markerfacecolor in
+            # the styles, e.g. 'None' for a hollow marker, still wins)
             elinestyle = styles.pop('elinestyle', None)
             y = df[column].values[x]
             styles.setdefault('label', self.get_target_label(key, target))

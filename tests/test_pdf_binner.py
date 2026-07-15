@@ -2,7 +2,7 @@ import math
 import pytest
 import numpy as np
 import ROOT
-
+import quickstats.interface.root  # noqa: F401 — registers the macros
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -46,6 +46,10 @@ def gaussian_1d():
 def crystal_ball_1d():
     """
     Single-observable Double Crystal Ball PDF, matching the reference test setup.
+
+    Every RooRealVar is returned, not just the observable: RooCrystalBall holds
+    its shape parameters by reference without owning them, so a parameter left
+    only as a local is collected while the pdf still points at it.
     """
     x      = ROOT.RooRealVar("x_cb",     "x",      125.0, 105.0, 160.0)
     x0     = ROOT.RooRealVar("x0_cb",    "x0",     125.0)
@@ -60,7 +64,8 @@ def crystal_ball_1d():
     ROOT.SetOwnership(pdf, False)
     set_uniform_binning(x, 105.0, 160.0, 50)
     set_uniform_binning(x, 105.0, 160.0, 100, name="fine")
-    return {"pdf": pdf, "x": x}
+    return {"pdf": pdf, "x": x, "x0": x0, "sigma": sigma, "alphaL": alphaL,
+            "alphaR": alphaR, "nL": nL, "nR": nR}
 
 
 @pytest.fixture(scope="module")

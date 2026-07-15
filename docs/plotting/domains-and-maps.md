@@ -24,12 +24,19 @@ A **domain** is the key into a map. It has at most two parts:
 *argument* name so a call reads naturally (see [Access](#access)) rather than
 exposing `key`.
 
-Resolution falls back from most to least specific:
+Resolution falls back from most to least specific, cascading through every
+dotted suffix of the target:
 
-    <target>.<key>   →   <key>   →   null domain (global default)
+    <target>.<key>   →   (each dotted suffix of <target>).<key>   →   <key>
 
-so an override on a bare `<key>` reaches every target, and a `<target>.<key>`
-entry refines it for one input.
+so a flat target `'alt'` tries `'alt.<key>'` then `'<key>'`, and a nested
+target `'row.series'` tries `'row.series.<key>'`, `'series.<key>'`, then
+`'<key>'`. An override on a bare `<key>` reaches every target; each deeper
+prefix refines it for a narrower scope. The `<key>` itself never splits — a
+dotted key (`'quantile.obs'`) is looked up whole. Past the bare `<key>`, the
+styles/config/cmap stores fall through to their null-domain global defaults;
+the colour and label maps return nothing. (`styles_map` and `config_map` are
+the exception to the cascade: they are exact-key per-object override slots.)
 
 ## The map stores
 

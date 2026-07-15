@@ -133,10 +133,16 @@ the access rules are in [Domains and the map stores](domains-and-maps.md).
 
 - `get_target_styles(artist, target=None, merge=True)` → a merged **copy**
   (never a reference into a class dict). Precedence, low → high:
-  `styles[artist]` (when `merge`) → `styles['<target>.<artist>']`. Draw sites
+  `styles[artist]` (when `merge`) → one `styles['<suffix>.<artist>']` layer per
+  dotted suffix of the target, shortest to longest — a target `'a.b.c'` layers
+  `'c.<artist>'`, `'b.c.<artist>'`, then `'a.b.c.<artist>'` — →
+  `styles_map[target][artist]` (exact key, no cascade). Draw sites
   **copy, override, splat once** — take the copy, assign derived values on it,
   then splat exactly once; never `ax.call(literal=..., **styles[...])`, which
   raises a duplicate-keyword `TypeError` if the user set the same key.
 - `get_target_label(name, target=None)` / `get_target_color(name, target=None)`
-  → `map['<target>.<name>']` when present, else `map['<name>']`.
+  → `map['<target>.<name>']`, cascading through every dotted suffix of the
+  target down to the bare `map['<name>']`: a target `'a.b'` tries
+  `'a.b.<name>'`, `'b.<name>'`, then `'<name>'`. The `name` itself never
+  splits — a dotted name (`'quantile.obs'`) is looked up whole.
 - Never mutate `self.styles`, class-level dicts, or a caller's dict; copy first.

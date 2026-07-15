@@ -69,6 +69,10 @@ from .artists import (
 
 # Type variables for better type hints
 T = TypeVar('T')
+
+# distinguishes a map node that carries no value (cascade continues) from an
+# explicit stored None (suppression: terminates the cascade with no result)
+_NO_VALUE = object()
 StylesType = Union[dict[str, Any], str]
 DomainType = Union[list[str], str]
 
@@ -530,12 +534,13 @@ class AbstractPlot(AbstractObject):
         Get a copy of the styles for an artist, resolved for a target.
 
         Resolution order (later entries override earlier ones): the base
-        ``styles[artist]`` entry (when `merge` is True), the object-key
-        ``styles['<key>.<artist>']`` entry (when the domain has depth >= 2),
-        the full ``styles['<target>.<artist>']`` entry, and the per-target
-        ``styles_map[target][artist]`` entry. When `artist` is given, the
-        target's ``color_map`` / ``label_map`` values (and any
-        ``default_label``) are overlaid last (see
+        ``styles[artist]`` entry (when `merge` is True), then one
+        ``styles['<suffix>.<artist>']`` entry per dotted suffix of the target
+        from shortest to longest — for a target ``'a.b.c'``: ``'c.<artist>'``,
+        ``'b.c.<artist>'``, ``'a.b.c.<artist>'`` — and finally the per-target
+        ``styles_map[target][artist]`` entry (exact key, no cascade). When
+        `artist` is given, the target's ``color_map`` / ``label_map`` values
+        (and any ``default_label``) are overlaid last (see
         :meth:`_resolve_target_color_label`).
 
         Parameters
@@ -566,12 +571,11 @@ class AbstractPlot(AbstractObject):
                 else self.styles.get(artist, {})
             )
         if (target is not None) and (artist is not None):
-            domain, _, key = target.rpartition('.')
-            if domain:
-                # depth >= 2 domain: layer the object-key styles
-                # (``'<key>.<artist>'``) beneath the full ``'<target>.<artist>'``
-                components.append(self.styles.get(f'{key}.{artist}', {}))
-            components.append(self.styles.get(f'{target}.{artist}', {}))
+            # layer every dotted suffix of the target, shortest first, so the
+            # more specific scope always overrides ('c.<artist>' under
+            # 'b.c.<artist>' under 'a.b.c.<artist>')
+            for suffix in reversed(self._domain_suffixes(target)):
+                components.append(self.styles.get(f'{suffix}.{artist}', {}))
         styles_map_entry = self.styles_map.get(target, {})
         components.append(
             styles_map_entry if artist is None
@@ -650,6 +654,14 @@ class AbstractPlot(AbstractObject):
             raise ValueError(f'config option not set: {name}')
         return config[name]
 
+    @staticmethod
+    def _domain_suffixes(domain: str) -> list[str]:
+        """The dotted suffixes of a domain, longest first:
+        ``'a.b.c'`` -> ``['a.b.c', 'b.c', 'c']``. The `name` looked up under a
+        domain is never split — only the domain cascades."""
+        parts = domain.split('.')
+        return ['.'.join(parts[i:]) for i in range(len(parts))]
+
     def get_target_color(
         self,
         name: str,
@@ -659,23 +671,43 @@ class AbstractPlot(AbstractObject):
         """
         Get color for a domain.
 
+        Resolves ``color_map['<target>.<name>']``, cascading (with `fallback`)
+        through every dotted suffix of the target down to the bare
+        ``color_map['<name>']``: a target ``'a.b'`` tries ``'a.b.<name>'``,
+        ``'b.<name>'``, then ``'<name>'``. `name` itself is never split. The
+        first key that carries a value terminates the cascade — including an
+        explicit ``None`` (suppression); only keys with no value fall through.
+
         Parameters
         ----------
         name : str
             The name to get the color for
-        ...
-        fallback : bool, default False
-            Whether to fall back to name-only lookup
+        target : Optional[str], default None
+            The target domain (may be dotted); when None, only the bare
+            ``color_map['<name>']`` is consulted.
+        fallback : bool, default True
+            Whether to cascade beyond the full ``'<target>.<name>'`` key
 
         Returns
         -------
         Optional[str]
             The target color if found
         """
-        domain = self.color_map.format(target, name)
-        if domain not in self.color_map and fallback:
+        if target is None:
             return self.color_map.get(name)
-        return self.color_map.get(domain)
+        keys = [
+            self.color_map.format(suffix, name)
+            for suffix in self._domain_suffixes(target)
+        ]
+        if fallback:
+            keys.append(name)
+        else:
+            keys = keys[:1]
+        for key in keys:
+            color = self.color_map.get(key, _NO_VALUE)
+            if color is not _NO_VALUE:
+                return color
+        return None
 
     def get_target_cmap(
         self,
@@ -701,12 +733,28 @@ class AbstractPlot(AbstractObject):
         target: Optional[str] = None,
         fallback: bool = True
     ) -> Optional[str]:
-        """The raw ``label_map`` lookup: ``label_map['<target>.<name>']`` when
-        present, else (with `fallback`) ``label_map['<name>']``."""
-        domain = self.label_map.format(target, name)
-        if domain not in self.label_map and fallback:
+        """The raw ``label_map`` lookup: ``label_map['<target>.<name>']``,
+        cascading (with `fallback`) through every dotted suffix of the target
+        down to the bare ``label_map['<name>']`` — a target ``'a.b'`` tries
+        ``'a.b.<name>'``, ``'b.<name>'``, then ``'<name>'``. `name` itself is
+        never split, so a dotted name (``'quantile.obs'``) stays atomic. The
+        first key that carries a value terminates the cascade — including an
+        explicit ``None`` (suppression); only keys with no value fall through."""
+        if target is None:
             return self.label_map.get(name)
-        return self.label_map.get(domain)
+        keys = [
+            self.label_map.format(suffix, name)
+            for suffix in self._domain_suffixes(target)
+        ]
+        if fallback:
+            keys.append(name)
+        else:
+            keys = keys[:1]
+        for key in keys:
+            label = self.label_map.get(key, _NO_VALUE)
+            if label is not _NO_VALUE:
+                return label
+        return None
 
     def _fill_label_templates(
         self,
@@ -779,9 +827,10 @@ class AbstractPlot(AbstractObject):
         r"""
         Get the label for a domain, with ``%(name)s`` placeholders resolved.
 
-        Resolves ``label_map['<target>.<name>']`` (falling back to
-        ``label_map['<name>']``), then fills any ``%(name)conv`` placeholders in
-        the template. Each placeholder is looked up first in `values` (per-draw
+        Resolves ``label_map['<target>.<name>']``, cascading through every
+        dotted suffix of the target down to the bare ``label_map['<name>']``
+        (see :meth:`_lookup_label`), then fills any ``%(name)conv``
+        placeholders in the template. Each placeholder is looked up first in `values` (per-draw
         numbers derived from the data, formatted with the ``printf`` conversion,
         e.g. ``%(bestfit).2f``) and then in the label map the same way -- so a
         template ``r'$f(%(teststat)s|\mu)$'`` with ``label_map['teststat']`` set

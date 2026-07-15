@@ -60,10 +60,11 @@ series' stat bands on every row.
 - **Band**: the band chain (`<row>.<series>.<unc>` → `<series>.<unc>` →
   `<unc>`), else the *marker chain* — so a bare series colour is the series'
   **identity**, colouring marker and bands together. A mapped colour
-  overrides the styles colour (including an errorbar's `ecolor`, which the
-  class styles pin black — the default look is black bars); with no map hit
-  anywhere the styles colour stands, and only a style-less artist falls to
-  the cycle.
+  overrides the styles colour, including an errorbar's `ecolor`, which the
+  class styles pin black. With no map hit, `config['band_color_follows_
+  series']` decides: `'auto'` (the default) gives the band its series' cycle
+  colour only when several series are drawn — one series keeps the
+  traditional black bars, several need the bars to tell them apart.
 - **Texts**: the full domain, then the role word (`value_text`,
   `target_label`, `group_label`); class defaults are black. The row bands
   (`config['draw_row_bands']`) alternate between the `primary` and
@@ -124,6 +125,22 @@ frame, or whose nominal value is NaN, is skipped — no marker, bands or value
 text. A NaN or negative uncertainty under a present nominal raises: a hole in
 the inputs is legal, a corrupt band is not.
 
+**Size**: a forest plot is as tall as it has rows. `config['row_height']`
+defaults to `'auto'`: the minimum height per row is read from the rendered
+row-label height (scaled by `config['row_height_leading']`) and the figure
+grows to honour it. The floor is derived rather than fixed so that it tracks
+the label fontsize: rows are cramped once their pitch drops below the label
+height. It therefore engages only when the labels
+would collide (24 rows at the default fontsize, 16 at 24pt, 35 at 10pt), and
+a plot that already reads — or one made taller with `row_spacing` — is
+untouched. A number forces inches per row. The y-limits leave
+`config['row_pad']` row-gaps at each end rather than a fraction of the range,
+which is the wrong unit for an axis whose unit is a row; an explicit `ypad`
+opts back into fractional padding. `config['autosize_row_labels']` widens the
+left margin toward the row names, bounded by `config['row_label_max_width']`
+of the figure width and by the room the right margin leaves, so names past
+roughly 25 characters are narrowed rather than fully fitted.
+
 **Layout**: rows top-to-bottom; within a row, the drawn series dodge
 vertically, first series on top; a single series sits exactly on the row.
 `config['series_offset']` sizes the dodge and defaults to `None` = auto:
@@ -167,10 +184,14 @@ keeps the series key, so `label_map['<series>']` labels it, merged or not.
 Two shapes are deliberately not expressible: a merged series' bare marker as
 a second entry in the same legend, and a bands-only merge without the marker.
 
-The legend is drawn when `config['draw_legend']` is true or `legend_order` is
-passed (which is validated against the registered entries — an unknown key
-raises, listing what is available). The default order lists, per drawn
-series: the series entry, then each unmerged uncertainty in spec order.
+`config['draw_legend']` defaults to `'auto'`: the legend is drawn only when
+several series are drawn — one series needs no key, several have no other
+way to be told apart — and the auto legend names the series alone, since the
+band entries would repeat one swatch per series. `True` / `False` force it,
+and passing `legend_order` always draws (validated against the registered
+entries — an unknown key raises, listing what is available). The full default
+order lists, per drawn series: the series entry, then each unmerged
+uncertainty in spec order.
 
 ## Reference lines and other artists
 

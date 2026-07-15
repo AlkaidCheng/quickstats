@@ -23,7 +23,13 @@ from quickstats.core.typing import Real, ARRAY_TYPES
 from .abstract_plot import AbstractPlot
 from .artists import get_artist_color_keys
 from .colors import ColorType
-from .template import create_transform, snap_axis_ticks
+from .template import (
+    create_transform,
+    get_text_extents_inches,
+    set_axes_left_margin_inches,
+    set_axes_size_inches,
+    snap_axis_ticks,
+)
 
 
 # A per-series column specification: the reserved key ``'value'`` maps to the
@@ -141,17 +147,9 @@ class ForestPlot(AbstractPlot):
         ``styles['CMS.plot']`` (one series' markers),
         ``styles['ATLAS.stat.errorbar']`` (one series' stat band).
     config : dict, optional
-        Plot configuration. See :attr:`ForestPlot.CONFIG`. Notable keys:
-        ``error_artist`` (``'errorbar'`` or ``'fill_between'``),
-        ``show_values``, ``value_xpos``, ``series_offset`` (vertical gap
-        between a row's series; ``None`` auto-sizes it from the row gap
-        and the series count), ``draw_row_bands``
-        (shade the rows with alternating ``primary`` / ``secondary``
-        bands to keep adjacent rows distinct), ``draw_group_label_frame``
-        (box each group label with the ``group_label_frame`` styles) and
-        ``draw_legend`` (default
-        ``False`` — forest plots are usually self-explanatory; passing
-        ``legend_order`` to :meth:`draw` forces the legend).
+        Plot configuration. Each option is documented at its default in
+        :attr:`ForestPlot.CONFIG`; the sizing options are covered in
+        ``docs/plotting/forest-series-grammar.md``.
     styles_map : dict, optional
         Exact-key per-object style overrides, e.g.
         ``styles_map['comb.ATLAS'] = {'plot': {'markersize': 14}}``.
@@ -327,27 +325,30 @@ class ForestPlot(AbstractPlot):
         "show_values": False,
         # x position of the value text in axis coordinates.
         "value_xpos": 1.02,
-        # vertical gap between a row's series, in y data units. None sizes
-        # it from the row gap and the series count so that the gap BETWEEN
-        # rows always stays at least twice the gap WITHIN one -- adjacent
-        # rows never read as one group, at any series count. A number
-        # overrides it verbatim. A single series sits exactly on the row.
+        # vertical gap between a row's series, in y data units;
+        # None auto-sizes it from the row gap and the series count
         "series_offset": None,
-        # whether to shade the rows with alternating full-width bands,
-        # making adjacent rows easier to tell apart. The two phases are the
-        # 'primary' (first, third, ... row) and 'secondary' domains: colour
-        # chain color_map['<row>.<phase>.row_band'] -> ['<phase>.row_band']
-        # -> ['row_band'], styles 'row_band.axhspan' (+ dotted scopes).
+        # shade alternating rows with full-width 'primary' / 'secondary'
+        # bands, styled by the 'row_band' chain
         "draw_row_bands": False,
-        # whether to draw a FancyBboxPatch behind each group label, styled
-        # by the 'group_label_frame' styles entry -- its 'boxstyle' key is
-        # matplotlib's own box-style name ('square', 'round', 'round4',
-        # 'sawtooth', ...), sized by 'pad'.
+        # box each group label with the 'group_label_frame' styles
         "draw_group_label_frame": False,
-        # whether to draw the legend when `legend_order` is not explicitly
-        # provided. The forest-plot convention is that the meaning of the
-        # bars is self-evident, so the default is off.
-        "draw_legend": False,
+        # 'auto' draws the legend only when several series are drawn
+        "draw_legend": "auto",
+        # 'auto' colours a series' bands only when several series are drawn
+        "band_color_follows_series": "auto",
+        # minimum height per row: 'auto' fits the row labels, or inches
+        "row_height": "auto",
+        # row height as a multiple of the label height when 'auto'
+        "row_height_leading": 1.2,
+        # y-limit padding beyond the first and last row, in row gaps
+        "row_pad": 0.5,
+        # widen the left margin to fit the row names
+        "autosize_row_labels": True,
+        # cap on the row-name margin, as a fraction of the figure width
+        "row_label_max_width": 0.4,
+        # inches of plotting area the row-name margin must leave
+        "min_axes_width": 1.0,
     }
 
     COLOR_MAP = {
@@ -632,7 +633,7 @@ class ForestPlot(AbstractPlot):
         xmin: Optional[Real] = None,
         xmax: Optional[Real] = None,
         xpad: Union[float, tuple[float, float]] = (0.1, 0.1),
-        ypad: Union[float, tuple[float, float]] = (0.05, 0.05),
+        ypad: Optional[Union[float, tuple[float, float]]] = None,
         logx: bool = False,
         legend_order: Optional[Sequence[str]] = None,
         legend_merge: Optional[LegendMergeSpec] = None,
@@ -718,8 +719,12 @@ class ForestPlot(AbstractPlot):
         xpad : float or (float, float), default ``(0.1, 0.1)``
             Padding for x-axis limits; forwarded to
             :meth:`AbstractPlot.set_axis_range`.
-        ypad : float or (float, float), default (0.05, 0.05)
-            Padding for y-axis limits.
+        ypad : float or (float, float), optional
+            Fractional padding for the y-axis limits. By default the
+            y-limits instead leave ``config['row_pad']`` row-gaps above the
+            first row and below the last — a fraction is the wrong unit for
+            an axis whose unit is a row, and grows without bound as rows are
+            added. An explicit `ypad` restores the fractional behaviour.
         logx : bool, default False
             Whether to use a log scale on the x-axis.
         legend_order : sequence of str, optional
@@ -829,6 +834,8 @@ class ForestPlot(AbstractPlot):
                 for name in drawn_series
             }
 
+            multi_series = len(drawn_series) > 1
+
             generic_registered: set[str] = set()
             drawn_any = False
             for index, target in enumerate(targets):
@@ -841,6 +848,10 @@ class ForestPlot(AbstractPlot):
                         y_pos=y_row + offsets[series_index],
                         merge_map=merge_map,
                         cycle_color=series_cycle_color[series_name],
+                        follow_series=self._resolve_auto(
+                            "band_color_follows_series", multi_series,
+                            series_name,
+                        ),
                         register_generic=series_name not in generic_registered,
                     )
                     if drawn:
@@ -893,7 +904,18 @@ class ForestPlot(AbstractPlot):
             else:
                 self._style_target_labels(ax, targets)
 
-            self.set_axis_range(ax, xmin=xmin, xmax=xmax, xpad=xpad, ypad=ypad)
+            if ypad is None:
+                # pad in row-gap units: explicit limits bypass the
+                # fractional autoscale margin entirely
+                pad = float(self.config["row_pad"])
+                span = max(abs(offsets[0]), abs(offsets[-1])) if offsets else 0.0
+                ymin = float(y_positions[-1]) - span - pad * float(gaps[-1])
+                ymax = float(y_positions[0]) + span + pad * float(gaps[0])
+                self.set_axis_range(ax, xmin=xmin, xmax=xmax, xpad=xpad,
+                                    ymin=ymin, ymax=ymax)
+            else:
+                self.set_axis_range(ax, xmin=xmin, xmax=xmax, xpad=xpad,
+                                    ypad=ypad)
             snap_axis_ticks(
                 ax,
                 axis="x",
@@ -929,6 +951,9 @@ class ForestPlot(AbstractPlot):
                 self._apply_xtick_blanking(ax, xtick_blanking)
 
             self._apply_row_spacing_height(ax, gaps, n_targets)
+            self._apply_row_height_floor(ax, n_targets)
+            if not use_inside_target_labels and self.config["autosize_row_labels"]:
+                self._apply_row_label_margin(ax)
 
             return ax
         finally:
@@ -940,6 +965,26 @@ class ForestPlot(AbstractPlot):
                     atom: role for atom, role in self._atom_roles.items()
                     if role == "row"
                 }
+
+    def _resolve_auto(
+        self,
+        option: str,
+        auto_value: bool,
+        target: Optional[str] = None,
+    ) -> bool:
+        """Resolve a tri-state config option: ``True`` / ``False`` win,
+        ``'auto'`` takes the caller's context-derived value. Resolved
+        through ``config_map`` when a `target` scope is given.
+        """
+        setting = self.get_target_config(option, target)
+        if isinstance(setting, str):
+            if setting != "auto":
+                raise ValueError(
+                    f"config option {option!r} must be True, False or "
+                    f"'auto'; got {setting!r}."
+                )
+            return auto_value
+        return bool(setting)
 
     def _series_offsets(
         self,
@@ -1023,6 +1068,7 @@ class ForestPlot(AbstractPlot):
         y_pos: float,
         merge_map: dict[str, list[str]],
         cycle_color: Optional[ColorType],
+        follow_series: bool,
         register_generic: bool,
     ) -> bool:
         """Render one (row, series) entry; return whether it was drawn.
@@ -1066,6 +1112,7 @@ class ForestPlot(AbstractPlot):
                 series=series,
                 unc=unc,
                 cycle_color=cycle_color,
+                follow_series=follow_series,
             )
 
         marker_handle = self._draw_value_marker(
@@ -1106,6 +1153,7 @@ class ForestPlot(AbstractPlot):
         series: str,
         unc: str,
         cycle_color: Optional[ColorType],
+        follow_series: bool,
     ) -> Any:
         """Render one uncertainty band and return its artist handle.
 
@@ -1144,7 +1192,12 @@ class ForestPlot(AbstractPlot):
                 styles[color_key] = mapped
         elif cycle_color is not None:
             for color_key in color_keys:
-                styles.setdefault(color_key, cycle_color)
+                if follow_series:
+                    # the class styles pin a black 'ecolor'; assign past
+                    # it so the cycle colour reaches the band
+                    styles[color_key] = cycle_color
+                else:
+                    styles.setdefault(color_key, cycle_color)
 
         if artist == "errorbar":
             styles["marker"] = "none"
@@ -1522,11 +1575,13 @@ class ForestPlot(AbstractPlot):
     ) -> None:
         """Set ``legend_order`` and draw the legend from the registry.
 
-        The legend is drawn when `legend_order` is supplied explicitly or
-        ``config['draw_legend']`` is True. A supplied order is validated
-        against the registered entries; the default order lists, per drawn
-        series, the series entry followed by each unmerged uncertainty in
-        specification order.
+        The legend is drawn when `legend_order` is supplied explicitly, or
+        when ``config['draw_legend']`` resolves true — ``'auto'`` meaning
+        "only with several series". A supplied order is validated against
+        the registered entries. The default order lists, per drawn series,
+        the series entry followed by each unmerged uncertainty in
+        specification order; the ``'auto'`` legend instead names the series
+        alone, since the band entries would repeat one swatch per series.
         """
         if legend_order is None:
             # default order, per drawn series: the series entry, then each
@@ -1543,8 +1598,12 @@ class ForestPlot(AbstractPlot):
                     ),
                 )
             ]
-            if not self.config["draw_legend"]:
+            if not self._resolve_auto("draw_legend", len(drawn_series) > 1):
                 return
+            if self.config["draw_legend"] == "auto":
+                # the band entries would repeat one swatch per series,
+                # so the auto legend names the series alone
+                self.legend_order = list(drawn_series)
         else:
             registered = set(self.get_labelled_legend_domains())
             unknown = [key for key in legend_order if key not in registered]
@@ -1568,9 +1627,10 @@ class ForestPlot(AbstractPlot):
     ) -> np.ndarray:
         """Normalise ``row_spacing`` into a (n_targets - 1,) array of gaps.
 
-        When ``n_targets == 1`` returns an array of length 1 (the value is
-        used only for symmetric line-index placement above/below the
-        single row) so callers can index it safely.
+        When ``n_targets == 1`` returns an array of length 1 — the value
+        sizes the symmetric space above and below the single row (the
+        line-index placement and the y-limit padding) — so callers can
+        index it safely.
         """
         n_gaps = max(n_targets - 1, 1)
         if row_spacing is None:
@@ -1607,55 +1667,71 @@ class ForestPlot(AbstractPlot):
             raise ValueError("All `row_spacing` entries must be positive.")
         return gaps
 
+    def _apply_row_label_margin(self, ax: Axes) -> None:
+        """Widen the left margin toward the row names."""
+        extents = get_text_extents_inches(ax.get_yticklabels(), ax.figure)
+        if not len(extents):
+            return
+        cap = float(self.config["row_label_max_width"])
+        if not np.isfinite(cap):
+            raise ValueError(
+                f"config option 'row_label_max_width' must be a finite "
+                f"fraction of the figure width; got {cap!r}."
+            )
+        fig_w = ax.figure.get_size_inches()[0]
+        pad_in = float(self.styles["axis"].get("major_length", 6)) / 72.0
+        wanted_in = min(
+            extents[:, 0].max() + 2 * pad_in, max(cap, 0.0) * fig_w
+        )
+        if wanted_in <= ax.get_position().x0 * fig_w:      # never shrinks
+            return
+        set_axes_left_margin_inches(
+            ax, wanted_in, min_width=float(self.config["min_axes_width"])
+        )
+
+    def _resolve_row_height(self, ax: Axes) -> float:
+        """Minimum inches per row, measured when set to ``'auto'``."""
+        setting = self.config["row_height"]
+        if not isinstance(setting, str):
+            return float(setting)
+        if setting != "auto":
+            raise ValueError(
+                f"config option 'row_height' must be a number or 'auto'; "
+                f"got {setting!r}."
+            )
+        # rows are cramped once their pitch drops below the label
+        # height, so the floor tracks the label fontsize
+        extents = get_text_extents_inches(ax.get_yticklabels(), ax.figure)
+        if not len(extents):
+            return 0.0
+        return extents[:, 1].max() * float(self.config["row_height_leading"])
+
+    def _apply_row_height_floor(self, ax: Axes, n_targets: int) -> None:
+        """Grow the figure until every row clears the row-label height."""
+        floor = self._resolve_row_height(ax)
+        if floor > 0:
+            set_axes_size_inches(ax, height=floor * n_targets, grow_only=True)
+
     @staticmethod
     def _apply_row_spacing_height(
         ax: Axes,
         gaps: np.ndarray,
         n_targets: int,
     ) -> None:
-        """Scale the figure height so visual row gaps track the gap values.
+        """Scale the axes height so visual row gaps track the gap values.
 
-        With no scaling the axis spans the same number of inches
-        regardless of the gap values, which means doubling ``row_spacing``
-        doubles the data-coordinate y-range but matplotlib renders it
-        into the same axis height — leaving visual row separation
-        unchanged.
-
-        This helper resizes the figure so the axis height grows by
-        ``sum(gaps) / (n_targets - 1)`` (a scalar ``row_spacing`` of
-        ``R`` yields scale ``R``; a non-uniform sequence yields a scale
-        equal to its mean). Margins on the four sides are preserved in
-        inches.
-
-        No-op for ``n_targets < 2`` or when the scale equals ``1``.
+        Without this the axis spans the same inches whatever the gaps are,
+        so ``row_spacing`` would stretch the data range but not the render.
         """
         if n_targets < 2:
             return
         scale = float(np.sum(gaps)) / (n_targets - 1)
         if abs(scale - 1.0) < 1e-12:
             return
-
-        fig = ax.figure
-        fig.canvas.draw_idle()
-
-        fig_w, fig_h = fig.get_size_inches()
-        bbox = ax.get_position()
-        left_in = bbox.x0 * fig_w
-        bottom_in = bbox.y0 * fig_h
-        width_in = bbox.width * fig_w
-        height_in = bbox.height * fig_h
-        top_margin_in = fig_h - bottom_in - height_in
-
-        new_height_in = height_in * scale
-        new_fig_h = bottom_in + new_height_in + top_margin_in
-
-        fig.set_size_inches(fig_w, new_fig_h)
-        ax.set_position([
-            left_in / fig_w,
-            bottom_in / new_fig_h,
-            width_in / fig_w,
-            new_height_in / new_fig_h,
-        ])
+        fig_h = ax.figure.get_size_inches()[1]
+        set_axes_size_inches(
+            ax, height=ax.get_position().height * fig_h * scale
+        )
 
     @staticmethod
     def _line_y_position(

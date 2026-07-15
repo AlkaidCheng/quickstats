@@ -190,7 +190,8 @@ class TestLegend:
             [r'Obs. (stat $\oplus$ syst)']
 
     def test_partial_merge_keeps_other_bands(self):
-        plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC)
+        plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
+                          config={'draw_legend': True})
         plot.draw(legend_merge={'observed': ['stat']})
         assert len(plot.legend_data.get('observed').handle) == 2
         # the unmerged band keeps its own entry and stays in the default order
@@ -245,19 +246,16 @@ class TestColours:
         return mcolors.to_hex(rgba)
 
     def test_series_identity_colours_marker_and_bands(self):
-        import matplotlib.colors as mcolors
         plot = ForestPlot(
             _multi_data(), series_map=MULTI_SPEC,
             color_map={'observed': '#003049'},
         )
         ax = plot.draw()
         assert '#003049' in {m.get_color() for m in self._markers(ax)}
-        # observed's bands inherit the identity colour (overriding the
-        # default black ecolor); expected's stay the styles' black
+        # observed's bands inherit the identity colour, overriding the
+        # class's black ecolor
         assert self._bar_color(plot.legend_data.get('observed.stat').handle) \
             == '#003049'
-        assert self._bar_color(plot.legend_data.get('expected.stat').handle) \
-            == mcolors.to_hex('k')
 
     def test_generic_band_override_spans_series(self):
         import matplotlib.colors as mcolors
@@ -692,3 +690,239 @@ class TestAxisFurniture:
         }
         assert vlines[0.0].get_color() == 'black'
         assert vlines[1.0].get_linestyle() == '--'
+
+
+class TestHonestDefaults:
+    """The zero-config contract: the defaults a user gets with no options."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    @staticmethod
+    def _rows(n):
+        return pd.DataFrame(
+            {'mu': np.linspace(0.9, 1.1, n), 'err': np.full(n, 0.1)},
+            index=[f'r{i}' for i in range(n)],
+        )
+
+    @staticmethod
+    def _inches_per_row(ax):
+        fig_h = ax.figure.get_size_inches()[1]
+        span = abs(np.subtract(*ax.get_ylim()))
+        return ax.get_position().height * fig_h / span
+
+    @staticmethod
+    def _label_collisions(ax):
+        """Pairs of row labels whose rendered boxes overlap."""
+        figure = ax.figure
+        figure.canvas.draw()
+        renderer = figure.canvas.get_renderer()
+        boxes = sorted(
+            (label.get_window_extent(renderer)
+             for label in ax.get_yticklabels() if label.get_text()),
+            key=lambda box: box.y0,
+        )
+        return sum(1 for lower, upper in zip(boxes, boxes[1:])
+                   if lower.y1 > upper.y0)
+
+    def test_figure_grows_with_row_count(self):
+        # a forest plot is as tall as it has rows: the floor keeps the row
+        # labels legible instead of collapsing them into each other
+        small = ForestPlot(self._rows(5)).draw('mu', errors='err')
+        big = ForestPlot(self._rows(40)).draw('mu', errors='err')
+        assert small.figure.get_size_inches()[1] == 7.5   # already fits
+        assert big.figure.get_size_inches()[1] > 11
+        assert self._label_collisions(big) == 0
+
+    @pytest.mark.parametrize('n', [5, 16, 23])
+    def test_legible_row_counts_keep_the_default_height(self, n):
+        # the floor is derived from the label height, so it fires only
+        # when the labels would collide
+        ax = ForestPlot(self._rows(n)).draw('mu', errors='err')
+        assert ax.figure.get_size_inches()[1] == 7.5
+        assert self._label_collisions(ax) == 0
+
+    def test_floor_fires_exactly_when_labels_collide(self):
+        # 24 rows is where the fixed-height figure first collides
+        ax = ForestPlot(self._rows(24)).draw('mu', errors='err')
+        assert ax.figure.get_size_inches()[1] > 7.5
+        assert self._label_collisions(ax) == 0
+
+    @pytest.mark.parametrize('labelsize, expected', [(10, 35), (16, 24),
+                                                     (24, 16)])
+    def test_floor_tracks_the_row_label_fontsize(self, labelsize, expected):
+        # a bigger label needs more room, so the crossover moves with
+        # the fontsize
+        def height(n):
+            return ForestPlot(
+                self._rows(n), styles={'axis': {'labelsize': labelsize}},
+            ).draw('mu', errors='err').figure.get_size_inches()[1]
+        assert height(expected - 1) == 7.5
+        assert height(expected) > 7.5
+
+    def test_row_height_accepts_an_explicit_inches_per_row(self):
+        ax = ForestPlot(self._rows(30),
+                        config={'row_height': 0.5}).draw('mu', errors='err')
+        assert self._inches_per_row(ax) == pytest.approx(0.5, abs=0.01)
+
+    def test_row_height_rejects_unknown_strings(self):
+        plot = ForestPlot(self._rows(3), config={'row_height': 'AUTO'})
+        with pytest.raises(ValueError, match="a number or 'auto'"):
+            plot.draw('mu', errors='err')
+
+    def test_row_height_floor_never_shrinks(self):
+        # row_spacing asks for a taller axis; the floor must not undo it
+        wide = ForestPlot(self._rows(4)).draw('mu', errors='err',
+                                              row_spacing=2.0)
+        assert wide.figure.get_size_inches()[1] > 7.5
+
+    @pytest.mark.parametrize('n, spacing', [(20, 2.0), (40, 4.0)])
+    def test_row_spacing_plots_are_untouched_by_the_floor(self, n, spacing):
+        # the floor counts ROWS, not y-range: row_spacing scales the range
+        # and the height together, so a spaced plot already clears the floor
+        # and must not be amplified by it
+        plot, reference = ForestPlot(self._rows(n)), ForestPlot(self._rows(n))
+        with_floor = plot.draw('mu', errors='err', row_spacing=spacing)
+        reference.config['row_height'] = 0        # floor disabled
+        without = reference.draw('mu', errors='err', row_spacing=spacing)
+        assert with_floor.figure.get_size_inches()[1] == pytest.approx(
+            without.figure.get_size_inches()[1])
+
+    def test_ypad_in_row_units(self):
+        # the y limits leave half a row gap each end at any row count,
+        # instead of a fraction that grows without bound
+        for n in (5, 40):
+            ax = ForestPlot(self._rows(n)).draw('mu', errors='err')
+            assert ax.get_ylim() == (pytest.approx(-0.5),
+                                     pytest.approx(n - 1 + 0.5))
+
+    def test_explicit_ypad_restores_fractional(self):
+        # an explicit ypad opts back into fraction-of-range padding, which
+        # scales with the value rather than with the rows
+        rows = self._rows(5)
+        tight = ForestPlot(rows).draw('mu', errors='err', ypad=(0.05, 0.05))
+        loose = ForestPlot(rows).draw('mu', errors='err', ypad=(0.2, 0.2))
+        assert tight.get_ylim() != (-0.5, 4.5)
+        assert loose.get_ylim()[0] < tight.get_ylim()[0]
+        assert loose.get_ylim()[1] > tight.get_ylim()[1]
+
+    def test_legend_auto(self):
+        # off for one series, on for several
+        one = ForestPlot(self._rows(3)).draw('mu', errors='err')
+        assert one.get_legend() is None
+        plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC)
+        ax = plot.draw()
+        assert [t.get_text() for t in ax.get_legend().get_texts()] == \
+            ['observed', 'expected']
+
+    def test_legend_auto_overridden_both_ways(self):
+        forced = ForestPlot(self._rows(3), config={'draw_legend': True})
+        assert forced.draw('mu', errors='err').get_legend() is not None
+        off = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
+                         config={'draw_legend': False})
+        assert off.draw().get_legend() is None
+
+    def test_band_colour_follows_series_auto(self):
+        import matplotlib.colors as mcolors
+        # one series keeps the traditional black bars
+        one = ForestPlot(self._rows(3),
+                         series_map={'S': {'value': 'mu', 'err': 'err'}})
+        one.draw()
+        bar = one.legend_data.get('S.err').handle.lines[2][0]
+        assert mcolors.to_hex(bar.get_color()[0]) == '#000000'
+        # several series colour their bars
+        multi = ForestPlot(_multi_data(), series_map=MULTI_SPEC)
+        multi.draw()
+        colours = {
+            mcolors.to_hex(
+                multi.legend_data.get(f'{s}.stat').handle.lines[2][0].get_color()[0]
+            )
+            for s in ('observed', 'expected')
+        }
+        assert '#000000' not in colours and len(colours) == 2
+
+    def test_band_colour_follows_series_can_be_disabled(self):
+        import matplotlib.colors as mcolors
+        plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
+                          config={'band_color_follows_series': False})
+        plot.draw()
+        bar = plot.legend_data.get('observed.stat').handle.lines[2][0]
+        assert mcolors.to_hex(bar.get_color()[0]) == '#000000'
+
+    def test_band_colour_follows_series_per_series(self):
+        import matplotlib.colors as mcolors
+        # the toggle resolves per series, so config_map scopes it
+        plot = ForestPlot(
+            _multi_data(), series_map=MULTI_SPEC,
+            config_map={'observed': {'band_color_follows_series': False}},
+        )
+        plot.draw()
+        colours = {
+            series: mcolors.to_hex(
+                plot.legend_data.get(f'{series}.stat').handle.lines[2][0].get_color()[0]
+            )
+            for series in ('observed', 'expected')
+        }
+        assert colours['observed'] == '#000000'
+        assert colours['expected'] != '#000000'
+
+    @pytest.mark.parametrize('option', ['draw_legend',
+                                        'band_color_follows_series'])
+    def test_tri_state_rejects_unknown_strings(self, option):
+        plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
+                          config={option: 'AUTO'})
+        with pytest.raises(ValueError, match="True, False or 'auto'"):
+            plot.draw()
+
+    def test_row_label_cap_cannot_squeeze_out_the_axes(self):
+        plot = ForestPlot(self._rows(3), config={'row_label_max_width': 1.0})
+        assert plot.draw('mu', errors='err').get_position().width > 0
+
+    def test_type_styles_come_from_the_template(self):
+        # neither entry is declared: the template's own hierarchy applies
+        assert 'xlabel' not in ForestPlot.STYLES
+        assert 'title' not in ForestPlot.STYLES
+        styles = ForestPlot(self._rows(3)).styles
+        assert styles['title']['fontsize'] > styles['xlabel']['fontsize']
+
+    def test_row_label_margin_leaves_a_drawable_axes(self):
+        # the cap bounds the left margin only; the width left over
+        # depends also on the right margin
+        import matplotlib.pyplot as plt
+        previous = plt.rcParams['figure.subplot.right']
+        plt.rcParams['figure.subplot.right'] = 0.75
+        try:
+            plot = ForestPlot(
+                pd.DataFrame({'mu': [1.0] * 3, 'err': [0.2] * 3},
+                             index=['A' * 200, 'b', 'c']),
+                config={'row_label_max_width': 1.0},
+            )
+            assert plot.draw('mu', errors='err').get_position().width > 0
+        finally:
+            plt.rcParams['figure.subplot.right'] = previous
+
+    def test_row_label_max_width_rejects_nan(self):
+        plot = ForestPlot(self._rows(3),
+                          config={'row_label_max_width': float('nan')})
+        with pytest.raises(ValueError, match='finite'):
+            plot.draw('mu', errors='err')
+
+    def test_long_row_labels_fit_within_the_cap(self):
+        df = pd.DataFrame(
+            {'mu': [1.0, 1.1], 'err': [0.1, 0.1]},
+            index=['Combined (all channels, 139 fb$^{-1}$)', 'Resolved'],
+        )
+        ax = ForestPlot(df).draw('mu', errors='err')
+        fig = ax.figure
+        fig.canvas.draw()
+        renderer = fig.canvas.get_renderer()
+        left = min(label.get_window_extent(renderer).x0
+                   for label in ax.get_yticklabels() if label.get_text())
+        assert left >= 0
+
+    def test_short_row_labels_keep_the_default_margin(self):
+        ax = ForestPlot(self._rows(3)).draw('mu', errors='err')
+        fig_w = ax.figure.get_size_inches()[0]
+        assert ax.get_position().x0 * fig_w == pytest.approx(1.25, abs=0.01)

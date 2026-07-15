@@ -179,7 +179,10 @@ class TestStatisticDistributionPlot(AbstractPlot):
         styles = self.get_target_styles('errorbar', target)
         h = ax.errorbar(bin_centers, n, xerr=0.5*bin_width,
                         yerr = (n/weight.sum())**0.5, **styles)
-        return h
+        # register under the target name so the legend resolves this handle by
+        # name from the shared legend_data registry
+        self.update_legend_handles({target: h})
+        return {target: h}
 
     @staticmethod
     def get_qmutilde_cdf(qmutilde, mu:float, muprime:float, sigma:float, scale_factor:float=1.):
@@ -224,7 +227,9 @@ class TestStatisticDistributionPlot(AbstractPlot):
         h_asym_null = ax.plot(bin_centers, asym_curve_null, **null_styles)
         alt_styles = self.get_target_styles('plot', 'asymptotic.alt')
         h_asym_alt  = ax.plot(bin_centers, asym_curve_alt, **alt_styles)
-        return h_asym_null, h_asym_alt
+        handles = {'asymptotic.null': h_asym_null[0], 'asymptotic.alt': h_asym_alt[0]}
+        self.update_legend_handles(handles)
+        return handles
 
     def draw_annotation(self, ax, data, styles):
         null_converged = data['null']['size']
@@ -253,17 +258,17 @@ class TestStatisticDistributionPlot(AbstractPlot):
 
 
     def draw_quantiles(self, ax, data,
-                       domain:Optional[str]=None, ymax:float=0.7):
+                       target:Optional[str]=None, ymax:float=0.7):
         # each quantile line shares the dataset's 'quantile' styles (its
         # linestyle); only the colour (per quantile leaf) and label differ, so
         # take a copy, override colour/label, and splat once. The label resolves
-        # from 'quantile.<leaf>', with %(teststat)s filled under the dataset domain
-        base_styles = self.get_target_styles('quantile', domain)
+        # from 'quantile.<leaf>', with %(teststat)s filled under the dataset target
+        base_styles = self.get_target_styles('quantile', target)
 
         def draw_line(x, color_key, label_key, **overrides):
             styles = dict(base_styles)
-            styles['color'] = self.get_target_color(color_key, domain)
-            styles['label'] = self.get_target_label(f'quantile.{label_key}', domain)
+            styles['color'] = self.get_target_color(color_key, target)
+            styles['label'] = self.get_target_label(f'quantile.{label_key}', target)
             styles.update(overrides)
             return ax.axvline(x, 0, ymax, **styles)
 
@@ -273,15 +278,19 @@ class TestStatisticDistributionPlot(AbstractPlot):
         qmu_exp_n1s = data['expected']['teststat'][-1]
         qmu_exp_p1s = data['expected']['teststat'][1]
         qmu_exp_p2s = data['expected']['teststat'][2]
-        # return the plot handles
-        return [
-            draw_line(qmu_obs, 'observed', 'observed'),
-            draw_line(qmu_exp_n2s, '2sigma', 'm2sigma', clip_on=False),
-            draw_line(qmu_exp_n1s, '1sigma', 'm1sigma'),
-            draw_line(qmu_exp, 'expected', 'expected'),
-            draw_line(qmu_exp_p1s, '1sigma', 'p1sigma'),
-            draw_line(qmu_exp_p2s, '2sigma', 'p2sigma'),
-        ]
+        # a named handle map keyed by quantile leaf; registered under the dataset
+        # target, so each entry resolves in the legend as '<leaf>' for the primary
+        # (target=None) and '<target>.<leaf>' for the secondary dataset
+        handles = {
+            'observed': draw_line(qmu_obs,     'observed', 'observed'),
+            'm2sigma':  draw_line(qmu_exp_n2s, '2sigma',   'm2sigma', clip_on=False),
+            'm1sigma':  draw_line(qmu_exp_n1s, '1sigma',   'm1sigma'),
+            'expected': draw_line(qmu_exp,     'expected', 'expected'),
+            'p1sigma':  draw_line(qmu_exp_p1s, '1sigma',   'p1sigma'),
+            'p2sigma':  draw_line(qmu_exp_p2s, '2sigma',   'p2sigma'),
+        }
+        self.update_legend_handles(handles, domain=target)
+        return handles
 
     def _draw_stat_annotation(self, ax, data,
                               box_domain:Optional[str]=None,
@@ -294,29 +303,33 @@ class TestStatisticDistributionPlot(AbstractPlot):
             ax.annotate(self.get_target_label('header', header_label_target),
                         **self.get_target_styles('annotate', header_domain))
 
-    def _order_legend_handles(self, quantile_handles, h_null, h_alt):
-        # order the handles for the two-column legend: matplotlib fills each
-        # column top-to-bottom, so emit the left column then the right column.
-        # The resulting grid pairs each -/+ quantile on one row:
+    @staticmethod
+    def _paired_targets(slot_left, slot_right, target=None):
+        # order the legend target names for the two-column legend: matplotlib
+        # fills each column top-to-bottom, so emit the left column then the
+        # right column. The resulting grid pairs each -/+ quantile on one row:
         #     q^obs           q^exp
         #     q^exp(-1sigma)  q^exp(+1sigma)
         #     q^exp(-2sigma)  q^exp(+2sigma)
-        #     f(q|mu)         f(q|0)
-        h_obs, h_n2s, h_n1s, h_exp, h_p1s, h_p2s = quantile_handles
-        left_column  = [h_obs, h_n1s, h_n2s, h_null]
-        right_column = [h_exp, h_p1s, h_p2s, h_alt]
+        #     <slot_left>     <slot_right>
+        # the quantile leaves take the dataset's `target` prefix; slot_left /
+        # slot_right are already-full registry keys (the distributions, or the
+        # linestyle keys in merged mode)
+        prefix = f'{target}.' if target else ''
+        left_column  = [f'{prefix}observed', f'{prefix}m1sigma', f'{prefix}m2sigma', slot_left]
+        right_column = [f'{prefix}expected', f'{prefix}p1sigma', f'{prefix}p2sigma', slot_right]
         return left_column + right_column
 
-    def _linestyle_key(self, domain:Optional[str], label:str) -> Line2D:
+    def _linestyle_key(self, target:Optional[str], label:str) -> Line2D:
         # a proxy line for the legend that maps a dataset to its quantile-line
         # style (solid = primary, dashed = secondary) in a neutral color
-        styles = self.get_target_styles('quantile', domain)
+        styles = self.get_target_styles('quantile', target)
         styles['color'] = self.get_target_color('linestyle_key')
         styles['label'] = label
         return Line2D([], [], **styles)
 
-    def _quantile_colors(self, domain:Optional[str]=None) -> dict:
-        return {key: self.get_target_color(key, domain)
+    def _quantile_colors(self, target:Optional[str]=None) -> dict:
+        return {key: self.get_target_color(key, target)
                 for key in ('observed', 'expected', '1sigma', '2sigma')}
 
     def _can_merge_quantile_legend(self) -> bool:
@@ -332,24 +345,20 @@ class TestStatisticDistributionPlot(AbstractPlot):
             return False
         return self._quantile_colors() == self._quantile_colors('secondary')
 
-    def draw_legends(self, ax, primary_handles, secondary_handles=None, asymptotic_handles=None):
-        if asymptotic_handles is not None:
-            primary_handles = primary_handles + asymptotic_handles
-        # labels come straight from the handles so proxy artists (the linestyle
-        # key) that are not registered on the axes are also resolved
-        # draw_legend installs its result as ax.legend_ (which is rendered once);
-        # only the non-final legend needs an add_artist so it survives the next
-        # ax.legend() call. Re-adding the final legend renders it twice.
-        primary_leg = self.draw_legend(ax, handles=primary_handles,
-                                       labels=[h.get_label() for h in primary_handles],
+    def draw_legends(self, ax, primary_targets, secondary_targets=None):
+        # render each legend from the named legend_data registry in the given
+        # target order (handles and labels resolve by name, no positional lists).
+        # draw_legend installs its result as ax.legend_ (rendered once); only the
+        # non-final legend needs an add_artist so it survives the next
+        # ax.legend() call -- re-adding the final legend renders it twice.
+        primary_leg = self.draw_legend(ax, targets=primary_targets,
                                        **self.get_target_styles('legend', 'primary'))
 
-        if secondary_handles is not None:
+        if secondary_targets is not None:
             # keep the primary legend on the axes; the secondary legend below
             # replaces ax.legend_
             ax.add_artist(primary_leg)
-            self.draw_legend(ax, handles=secondary_handles,
-                             labels=[h.get_label() for h in secondary_handles],
+            self.draw_legend(ax, targets=secondary_targets,
                              **self.get_target_styles('legend', 'secondary'))
 
 
@@ -388,35 +397,39 @@ class TestStatisticDistributionPlot(AbstractPlot):
         ax.set_ylabel(f"Normalized Entries / {binwidth:.3f}", **self.styles['ylabel'])
 
         # draw test statistic distribution for null hypothesis
-        h_null = self.draw_distribution(ax,
-                                       self.data['null']['data'],
-                                       self.data['null']['weight'],
-                                       target='null',
-                                       nbins=nbins, xmax=xmax)
+        self.draw_distribution(ax,
+                               self.data['null']['data'],
+                               self.data['null']['weight'],
+                               target='null',
+                               nbins=nbins, xmax=xmax)
         # draw test statistic distribution for alternative hypothesis
-        h_alt = self.draw_distribution(ax,
+        self.draw_distribution(ax,
                                self.data['alt']['data'],
                                self.data['alt']['weight'],
                                target='alt',
                                nbins=nbins, xmax=xmax)
-        h_quantiles = self.draw_quantiles(ax, self.data)
+        self.draw_quantiles(ax, self.data)
         if draw_annotation:
             header_domain = 'header' if self.sec_data is not None else None
             self._draw_stat_annotation(ax, self.data, header_domain=header_domain)
 
+        # every draw call above registers its handles by name in legend_data;
+        # the legends below select and order them by target name (no positional
+        # handle lists). The two-column primary legend pairs each -/+ quantile,
+        # with the two distributions (or the linestyle keys when merged) in the
+        # fourth / eighth slots.
         if self.sec_data is not None:
-            h_null_sec = self.draw_distribution(ax,
-                                           self.sec_data['null']['data'],
-                                           self.sec_data['null']['weight'],
-                                           target='secondary.null',
-                                           nbins=nbins, xmax=xmax)
-            h_alt_sec = self.draw_distribution(ax,
+            self.draw_distribution(ax,
+                                   self.sec_data['null']['data'],
+                                   self.sec_data['null']['weight'],
+                                   target='secondary.null',
+                                   nbins=nbins, xmax=xmax)
+            self.draw_distribution(ax,
                                    self.sec_data['alt']['data'],
                                    self.sec_data['alt']['weight'],
                                    target='secondary.alt',
                                    nbins=nbins, xmax=xmax)
-            h_quantiles_sec = self.draw_quantiles(ax, self.sec_data,
-                                                  domain='secondary')
+            self.draw_quantiles(ax, self.sec_data, target='secondary')
             if draw_annotation:
                 self._draw_stat_annotation(ax, self.sec_data,
                                            box_domain='secondary',
@@ -426,32 +439,35 @@ class TestStatisticDistributionPlot(AbstractPlot):
                 # the two datasets' quantile lines match in color and label and
                 # differ only in linestyle, so show them once with a linestyle
                 # key; the distributions differ in color and get their own legend
-                primary_handles = self._order_legend_handles(
-                    h_quantiles,
-                    self._linestyle_key(None, self.get_target_label('source')),
-                    self._linestyle_key('secondary', self.get_target_label('source', 'secondary')))
-                secondary_handles = [h_null, h_null_sec, h_alt, h_alt_sec]
+                self.update_legend_handles({
+                    'linestyle_key.primary': self._linestyle_key(
+                        None, self.get_target_label('source')),
+                    'linestyle_key.secondary': self._linestyle_key(
+                        'secondary', self.get_target_label('source', 'secondary')),
+                })
+                primary_targets = self._paired_targets(
+                    'linestyle_key.primary', 'linestyle_key.secondary')
+                secondary_targets = ['null', 'secondary.null', 'alt', 'secondary.alt']
             else:
                 # merging disabled, or custom styles broke the shared-quantile
                 # assumption: show each dataset's full set of handles
-                primary_handles = self._order_legend_handles(h_quantiles, h_null, h_alt)
-                secondary_handles = self._order_legend_handles(h_quantiles_sec, h_null_sec, h_alt_sec)
+                primary_targets = self._paired_targets('null', 'alt')
+                secondary_targets = self._paired_targets(
+                    'secondary.null', 'secondary.alt', target='secondary')
         else:
-            primary_handles = self._order_legend_handles(h_quantiles, h_null, h_alt)
-            secondary_handles = None
+            primary_targets = self._paired_targets('null', 'alt')
+            secondary_targets = None
 
         ymin = ax.get_ylim()[0]
 
         # draw test statistic distribution from asymptotic approximation
         if (self.asymptotic_mu is not None) and (self.asymptotic_sigma is not None):
-            h_asym_null, h_asym_alt = self.draw_asymptotic(ax, xmax, nbins)
-            asymptotic_handles = [h_asym_null[0], h_asym_alt[0]]
-        else:
-            asymptotic_handles = None
+            self.draw_asymptotic(ax, xmax, nbins)
+            primary_targets = primary_targets + ['asymptotic.null', 'asymptotic.alt']
 
         ax.set_xlim([0, xmax])
         ax.set_ylim([ymin, ymax])
 
-        self.draw_legends(ax, primary_handles, secondary_handles, asymptotic_handles)
+        self.draw_legends(ax, primary_targets, secondary_targets)
 
         return ax

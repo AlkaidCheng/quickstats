@@ -171,8 +171,10 @@ class UpperLimit1DPlot(AbstractPlot):
             yerrhi=yerrhi,
             label=label,
             styles_map={
-                'plot': plot_styles,
-                'fill_between': fill_styles
+                key: value
+                for key, value in (('plot', plot_styles),
+                                   ('fill_between', fill_styles))
+                if value is not None
             }
         )
         name = name or label or f'_{unique_string()}'
@@ -261,7 +263,8 @@ class UpperLimit1DPlot(AbstractPlot):
                     styles = self.get_target_styles('plot', target=column)
                     styles.setdefault('label', label)
                     styles.setdefault('color', color)
-                    handle = ax.plot(x, y, markevery=[1], **styles)[0]
+                    styles.setdefault('markevery', [1])
+                    handle = ax.plot(x, y, **styles)[0]
                 # range limit
                 elif isinstance(resolved_column, (list, tuple)):
                     if len(resolved_column) != 2:
@@ -295,20 +298,19 @@ class UpperLimit1DPlot(AbstractPlot):
                 x = text_centers[j]
                 text = value_fmt.format(value=data[resolved_column])
                 text_styles = self.get_target_styles('text', target='header')
-                ax.text(x, i + 0.5, text, transform=transform, **text_styles)
+                text_styles.setdefault('transform', transform)
+                ax.text(x, i + 0.5, text, **text_styles)
 
                 # draw header
                 if i == 0:
                     text = self.label_map.get(f'text.{value_column}', value_column)
-                    ax.text(x, n_targets + 0.3, text, transform=transform, **text_styles)
+                    ax.text(x, n_targets + 0.3, text, **text_styles)
 
         # draw horizonal separating lines
         for line_index in line_indices:
-            ax.axhline(
-                n_targets - line_index,
-                color=self.color_map.get('artist.hline'),
-                **self.styles['hline']
-            )
+            hline_styles = self.get_target_styles('hline')
+            hline_styles.setdefault('color', self.color_map.get('artist.hline'))
+            ax.axhline(n_targets - line_index, **hline_styles)
 
         self.update_legend_handles(handles)
 

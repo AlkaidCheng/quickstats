@@ -193,6 +193,9 @@ class AbstractPlot(AbstractObject):
     STYLES_MAP = {}
     CONFIG_MAP = {}
     COLOR_CYCLE_MAP = {}
+    # role words a subclass reserves for itself in the dotted-domain grammar;
+    # a naming atom (see _register_atom) may not use them
+    RESERVED_NAMES: frozenset[str] = frozenset()
 
     def __init__(
         self,
@@ -213,6 +216,7 @@ class AbstractPlot(AbstractObject):
 
         self._artists: dict[str, LazyArtist] = {}
         self._artist_axis_indices: dict[str, int] = {}
+        self._atom_roles: dict[str, str] = {}
         self._figure: Optional[plt.Figure] = None
 
         # Initialize properties with validation
@@ -529,6 +533,7 @@ class AbstractPlot(AbstractObject):
         target: Optional[str] = None,
         merge: bool = True,
         default_label: Optional[str] = None,
+        values: Optional[dict] = None,
     ) -> dict[str, Any]:
         """
         Get a copy of the styles for an artist, resolved for a target.
@@ -558,6 +563,12 @@ class AbstractPlot(AbstractObject):
             Fallback label used when neither ``label_map`` nor the resolved
             styles supply a ``'label'`` (e.g. pass the target name to label an
             otherwise-unlabelled artist). Applied only when `artist` is given.
+        values : Optional[dict], default None
+            Per-draw values forwarded to the label resolution, filling
+            ``%(name)conv`` placeholders in a label template with numbers
+            derived from the data (see :meth:`get_target_label`). Without
+            them, a value-bearing template would resolve with unresolved
+            placeholders (and warn).
 
         Returns
         -------
@@ -584,7 +595,8 @@ class AbstractPlot(AbstractObject):
         styles = defaultdict(dict, mp.concat(components, copy=True))
         if artist is not None:
             self._resolve_target_color_label(
-                styles, target, artist=artist, default_label=default_label
+                styles, target, artist=artist, default_label=default_label,
+                values=values,
             )
         return styles
 
@@ -594,10 +606,12 @@ class AbstractPlot(AbstractObject):
         target: Optional[str],
         artist: Optional[str] = None,
         default_label: Optional[str] = None,
+        values: Optional[dict] = None,
     ) -> None:
         """
         Overlay a target's ``color_map`` / ``label_map`` values onto a resolved
-        styles dict, in place.
+        styles dict, in place. `values` is forwarded to the label resolution
+        to fill ``%(name)conv`` placeholders with per-draw numbers.
 
         ``color_map`` sets the artist's major colour and ``label_map`` sets
         ``'label'``, each only when the map holds an entry -- so the precedence
@@ -630,7 +644,7 @@ class AbstractPlot(AbstractObject):
             if color is not None:
                 for color_key in get_artist_color_keys(artist):
                     styles[color_key] = color
-            mapped_label = self.get_target_label(key, domain)
+            mapped_label = self.get_target_label(key, domain, values=values)
         if mapped_label is not None:
             styles['label'] = mapped_label
         elif default_label is not None:
@@ -643,16 +657,23 @@ class AbstractPlot(AbstractObject):
         fallback: bool = True,
     ) -> Any:
         """
-        Get a config value for a domain: ``config_map[target][name]``, falling
-        back to the un-scoped ``config[name]``. ``name`` is the config option
-        (the domain's base key); ``target`` is the input dimension.
+        Get a config value for a domain: ``config_map['<target>'][name]``,
+        cascading (with `fallback`) through every dotted suffix of the target
+        — a target ``'a.b'`` tries ``config_map['a.b']`` then
+        ``config_map['b']`` — down to the un-scoped ``config[name]``.
+        ``name`` is the config option; ``target`` is the scope.
         """
-        config = self.config_map.get(target)
-        if (config is None) or (name not in config) and fallback:
-            config = self.config
-        if name not in config:
-            raise ValueError(f'config option not set: {name}')
-        return config[name]
+        if target is not None:
+            scopes = (
+                self._domain_suffixes(target) if fallback else [target]
+            )
+            for scope in scopes:
+                entry = self.config_map.get(scope)
+                if entry is not None and name in entry:
+                    return entry[name]
+        if fallback and name in self.config:
+            return self.config[name]
+        raise ValueError(f'config option not set: {name}')
 
     @staticmethod
     def _domain_suffixes(domain: str) -> list[str]:
@@ -661,6 +682,71 @@ class AbstractPlot(AbstractObject):
         domain is never split — only the domain cascades."""
         parts = domain.split('.')
         return ['.'.join(parts[i:]) for i in range(len(parts))]
+
+    def _register_atom(self, atom: Any, role: str) -> None:
+        """Validate one naming atom and record its role.
+
+        An *atom* is a name that becomes a component of the dotted domains
+        the resolvers cascade through — a dataset, a target, a series, an
+        element. Each must be a non-empty dot-free string outside the
+        class's :attr:`RESERVED_NAMES`, and no atom may carry two different
+        roles (registering the same name under the same role again is a
+        no-op) — this is what keeps every dotted key parsing unambiguous.
+        The ledger lives in ``self._atom_roles``; classes that accept
+        user-supplied names register them as they are declared.
+        """
+        if not isinstance(atom, str) or not atom:
+            raise ValueError(
+                f"{role} name must be a non-empty string, got {atom!r}."
+            )
+        if '.' in atom:
+            raise ValueError(
+                f"{role} name {atom!r} contains '.', which the dotted "
+                "key grammar reserves as the scope separator. Use a "
+                "dot-free name and put the display string (dots, LaTeX "
+                "and all) in a label_map value, e.g. "
+                "label_map={'mH': '$m_H = 125.09$'}."
+            )
+        if atom in self.RESERVED_NAMES:
+            raise ValueError(
+                f"{role} name {atom!r} is reserved "
+                f"({sorted(self.RESERVED_NAMES)})."
+            )
+        existing = self._atom_roles.setdefault(atom, role)
+        if existing != role:
+            raise ValueError(
+                f"name {atom!r} is used both as a {existing} and as a "
+                f"{role}; names must carry one role so dotted keys parse "
+                "unambiguously."
+            )
+
+    @staticmethod
+    def _resolve_names(
+        requested: Optional[Sequence[str]],
+        known: Sequence[str],
+        kind: str,
+    ) -> list[str]:
+        """Resolve a draw-time choice of named items against the known names.
+
+        This is the pattern behind arguments like ``draw(targets=...)``:
+        the caller picks which of the known items to render and in what
+        order. ``None`` picks everything, in the known order; otherwise the
+        request must be a duplicate-free subset of `known`, and is returned
+        in the requested order. An unknown name raises, listing the known
+        ones; `kind` names the item type in the error message.
+        """
+        if requested is None:
+            return list(known)
+        requested = list(requested)
+        unknown = [name for name in requested if name not in known]
+        if unknown:
+            raise ValueError(
+                f"unknown {kind} name(s): {', '.join(map(repr, unknown))}; "
+                f"known: {sorted(known)}."
+            )
+        if len(set(requested)) != len(requested):
+            raise ValueError(f"{kind} selection must not contain duplicates.")
+        return requested
 
     def get_target_color(
         self,

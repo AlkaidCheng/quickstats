@@ -482,3 +482,41 @@ class TestLegendLabelOverrides:
             plot.update_legend_handles(handles, labels={'b': ''})
         assert plot.legend_data.get('a') is None
         assert plot.legend_data.get('b') is None
+
+
+class ReservingPlot(AbstractPlot):
+    """AbstractPlot with reserved role words, for atom-registry tests."""
+    RESERVED_NAMES = frozenset({'value'})
+
+    def get_default_legend_order(self) -> list[str]:
+        return []
+
+
+class TestAtomRegistry:
+    """The naming-atom ledger: one role per name, dot-free, non-reserved."""
+
+    @pytest.fixture
+    def plot(self):
+        return ReservingPlot()
+
+    def test_register_and_reregister(self, plot):
+        plot._register_atom('obs', 'dataset')
+        plot._register_atom('obs', 'dataset')   # same role: no-op
+        assert plot._atom_roles == {'obs': 'dataset'}
+
+    def test_two_roles_raise(self, plot):
+        plot._register_atom('obs', 'dataset')
+        with pytest.raises(ValueError, match='both as a dataset and as a'):
+            plot._register_atom('obs', 'element')
+
+    def test_dotted_name_raises_with_guidance(self, plot):
+        with pytest.raises(ValueError, match='label_map value'):
+            plot._register_atom('m=125.09', 'dataset')
+
+    def test_reserved_name_raises(self, plot):
+        with pytest.raises(ValueError, match='reserved'):
+            plot._register_atom('value', 'dataset')
+
+    def test_non_string_raises(self, plot):
+        with pytest.raises(ValueError, match='non-empty string'):
+            plot._register_atom('', 'dataset')

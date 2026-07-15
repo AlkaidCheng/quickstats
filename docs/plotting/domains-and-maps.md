@@ -35,8 +35,16 @@ target `'row.series'` tries `'row.series.<key>'`, `'series.<key>'`, then
 prefix refines it for a narrower scope. The `<key>` itself never splits — a
 dotted key (`'quantile.obs'`) is looked up whole. Past the bare `<key>`, the
 styles/config/cmap stores fall through to their null-domain global defaults;
-the colour and label maps return nothing. (`styles_map` and `config_map` are
-the exception to the cascade: they are exact-key per-object override slots.)
+the colour and label maps return nothing. (`styles_map` is the exception to
+the cascade: it is an exact-key per-object override slot.)
+
+The names that become domain components — datasets, targets, series,
+elements — are *naming atoms*. A class that accepts user-supplied names
+registers each with a role in the `AbstractPlot._register_atom` ledger,
+which enforces that atoms are non-empty, dot-free, outside the class's
+`RESERVED_NAMES`, and never carry two roles — the properties that keep a
+dotted key parsing unambiguous. `ForestPlot` (rows / series / uncertainties)
+is the reference adopter.
 
 ## The map stores
 

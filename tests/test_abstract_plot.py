@@ -552,3 +552,134 @@ class TestTemplateTypeHierarchy:
             if title['fontsize'] <= xlabel['fontsize']:
                 offenders.append(name)
         assert not offenders
+
+
+class TestPolygonLegendBorder:
+    """The one config key that borders a filled legend handle."""
+
+    @staticmethod
+    def _filled_plot(**config):
+        plot = TestPlot(config=config)
+        ax = plot.draw_frame()
+        handle = ax.fill_between([0, 1], [0, 0], [1, 1], label='Test Label')
+        plot.update_legend_handles({'test': handle})
+        return plot, ax
+
+    @staticmethod
+    def _handle_parts(ax):
+        legend = ax.get_legend()
+        return [[type(a).__name__ for a in h.get_children()]
+                if hasattr(h, 'get_children') else [type(h).__name__]
+                for h in legend.legend_handles]
+
+    def test_declared_in_the_base_config(self):
+        # the default is declared, not inlined at the draw_legend read
+        assert AbstractPlot.CONFIG['polygon_legend_border'] is False
+        assert AbstractPlot.CONFIG['polygon_legend_handle'] == 'box'
+
+    def test_border_changes_the_render_when_enabled(self):
+        import hashlib
+
+        def render(**config):
+            plot, ax = self._filled_plot(**config)
+            plot.draw_legend(ax)
+            path = f"/tmp/_border_{config.get('polygon_legend_border')}.png"
+            ax.figure.savefig(path, dpi=72)
+            return hashlib.sha256(open(path, 'rb').read()).hexdigest()
+
+        assert (render(polygon_legend_border=True)
+                != render(polygon_legend_border=False))
+
+    def test_draw_legend_adds_the_border_centrally(self):
+        # the point of the key: no plot class remakes its own handles
+        import quickstats.plots.abstract_plot as abstract_plot
+        forwarded = {}
+        original = abstract_plot.remake_handles
+
+        def spy(handles, **kwargs):
+            forwarded.update(kwargs)
+            return original(handles, **kwargs)
+
+        abstract_plot.remake_handles = spy
+        try:
+            plot, ax = self._filled_plot(polygon_legend_border=True)
+            plot.draw_legend(ax)
+        finally:
+            abstract_plot.remake_handles = original
+        assert forwarded['fill_border'] is True
+        assert forwarded['polygon_to_line'] is False        # 'box'
+        assert forwarded['border_styles']['edgecolor'] == 'black'
+
+    @pytest.mark.parametrize('setting, to_line', [('box', False), ('line', True)])
+    def test_polygon_legend_handle_picks_box_or_line(self, setting, to_line):
+        # the adjacent knob is a separate key and a choice, not a flag
+        import quickstats.plots.abstract_plot as abstract_plot
+        forwarded = {}
+        original = abstract_plot.remake_handles
+
+        def spy(handles, **kwargs):
+            forwarded.update(kwargs)
+            return original(handles, **kwargs)
+
+        abstract_plot.remake_handles = spy
+        try:
+            plot, ax = self._filled_plot(polygon_legend_handle=setting)
+            plot.draw_legend(ax)
+        finally:
+            abstract_plot.remake_handles = original
+        assert forwarded['polygon_to_line'] is to_line
+
+    def test_polygon_legend_handle_rejects_other_values(self):
+        plot, ax = self._filled_plot(polygon_legend_handle=True)
+        with pytest.raises(ValueError, match="must be 'box' or 'line'"):
+            plot.draw_legend(ax)
+
+    def test_border_styles_resolve_through_the_getter(self):
+        # the border takes the legend_border styles entry, user-overridable
+        plot, ax = self._filled_plot(polygon_legend_border=True)
+        plot.styles['legend_border'] = {'edgecolor': 'red', 'linewidth': 3}
+        import quickstats.plots.abstract_plot as abstract_plot
+        forwarded = {}
+        original = abstract_plot.remake_handles
+
+        def spy(handles, **kwargs):
+            forwarded.update(kwargs)
+            return original(handles, **kwargs)
+
+        abstract_plot.remake_handles = spy
+        try:
+            plot.draw_legend(ax)
+        finally:
+            abstract_plot.remake_handles = original
+        assert forwarded['border_styles']['linewidth'] == 3
+
+
+class TestLegendBorderKeyIsUnified:
+    """No class may reintroduce a private spelling of the shared key."""
+
+    @staticmethod
+    def _plot_classes():
+        import quickstats.plots as plots
+        return [getattr(plots, n) for n in dir(plots)
+                if isinstance(getattr(getattr(plots, n), 'CONFIG', None), dict)]
+
+    @pytest.mark.parametrize('retired', ['fill_polygon_border', 'box_legend_border',
+                                        'box_legend_handle'])
+    def test_no_class_declares_a_retired_name(self, retired):
+        offenders = [c.__name__ for c in self._plot_classes() if retired in c.CONFIG]
+        assert not offenders
+
+    def test_border_setters_use_the_shared_key(self):
+        # the classes that want a bordered legend say so through the one key
+        from quickstats.plots import HypoTestInverterPlot, UpperLimit1DPlot
+        from quickstats.plots.upper_limit_benchmark_plot import UpperLimitBenchmarkPlot
+        for cls in (UpperLimit1DPlot, HypoTestInverterPlot, UpperLimitBenchmarkPlot):
+            assert cls.CONFIG['polygon_legend_border'] is True
+
+    def test_handle_setters_use_the_shared_key(self):
+        # the classes that want a line swatch say so through the one key
+        from quickstats.plots import BumpHunt1DPlot, HistogramPlot
+        from quickstats.plots.variable_distribution_plot import VariableDistributionPlot
+        assert HistogramPlot.CONFIG['polygon_legend_handle'] == 'box'
+        for cls in (VariableDistributionPlot, BumpHunt1DPlot):
+            assert cls.CONFIG['polygon_legend_handle'] == 'line'

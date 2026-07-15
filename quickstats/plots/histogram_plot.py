@@ -134,7 +134,7 @@ class HistogramPlot(MultiDataPlot):
         'show_xerr': False,
         "error_on_top": True,
         "inherit_color": True,
-        "box_legend_handle": True,
+        "polygon_legend_handle": "box",
         "combine_stacked_error": False,
         "isolate_error_legend": False,
         'comparison_object_id': 'comparison_{reference}_{target}',

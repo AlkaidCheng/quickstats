@@ -789,6 +789,9 @@ class AbstractPlot(AbstractObject):
         untouched; an unresolved placeholder becomes an empty string (with a
         warning). See :meth:`_fill_label_templates`.
 
+        A label that resolves to an empty string is rejected (raises); to hide a
+        legend entry, use a ``'_'``-prefixed label (matplotlib's convention).
+
         Parameters
         ----------
         name : str
@@ -804,12 +807,25 @@ class AbstractPlot(AbstractObject):
         Returns
         -------
         Optional[str]
-            The target label if found
+            The target label if found, or ``None`` if no label is mapped.
+
+        Raises
+        ------
+        PlottingError
+            If the label resolves to an empty string -- an empty label is
+            rejected rather than silently hidden; use a ``'_'``-prefixed label to
+            hide the legend entry.
         """
         label = self._lookup_label(name, target, fallback)
         if label is None:
             return None
-        return self._fill_label_templates(label, target, values)
+        label = self._fill_label_templates(label, target, values)
+        if label == '':
+            raise PlottingError(
+                f"label for {name!r} resolved to an empty string; use a "
+                "'_'-prefixed label to hide the legend entry instead"
+            )
+        return label
 
     def add_artist(
         self,

@@ -1661,7 +1661,7 @@ def resolve_handle_label(
             if is_valid_label(label):
                 break
     if not label:
-        return handle, '_nolengend_'
+        return handle, '_nolegend_'
     return handle, label
 
 def remake_handles(

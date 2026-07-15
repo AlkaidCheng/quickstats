@@ -25,8 +25,10 @@ if color is not None:
 ```
 
 - **`get_target_color(name, target)`** builds the dotted domain
-  `color_map.format(target, name)` → `'<target>.<name>'`, falls back to the bare
-  `'<name>'`, and returns the colour string or `None`. (`label_map` /
+  `color_map.format(target, name)` → `'<target>.<name>'` and cascades through
+  every dotted suffix of the target down to the bare `'<name>'` — a target
+  `'a.b'` tries `'a.b.<name>'`, `'b.<name>'`, then `'<name>'` — returning the
+  first colour found or `None`. The `name` never splits. (`label_map` /
   `get_target_label` resolve by the identical rule — see
   [domains and the map stores](domains-and-maps.md).)
 - **`get_artist_color_keys(name)`** returns the style keys `color_map` should

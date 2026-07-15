@@ -279,3 +279,116 @@ class TestLabelTemplateResolution:
         # a '_'-prefixed label hides the entry (matplotlib convention); not empty
         plot = ResolverPlot(label_map={'hide': '_secret'})
         assert plot.get_target_label('hide') == '_secret'
+
+
+class CascadePlot(AbstractPlot):
+    """AbstractPlot with depth-3 map entries for domain-cascade tests."""
+    LABEL_MAP = {
+        'stat': 'L-bare',
+        'observed.stat': 'L-mid',
+        'chanA.observed.stat': 'L-full',
+        'quantile.obs': 'L-qobs',
+    }
+    COLOR_MAP = {
+        'stat': '#333333',
+        'observed.stat': '#222222',
+        'chanA.observed.stat': '#111111',
+    }
+    STYLES = {
+        'plot': {'lw': 1},
+        'stat.plot': {'marker': 'o'},
+        'observed.stat.plot': {'ms': 5},
+        'chanA.observed.stat.plot': {'alpha': 0.5},
+    }
+
+    def get_default_legend_order(self) -> list[str]:
+        return []
+
+
+class TestDomainSuffixCascade:
+    """Domain lookups cascade through every dotted suffix of the target
+    ('a.b' tries 'a.b.<name>', 'b.<name>', '<name>'); the name never splits."""
+
+    @pytest.fixture
+    def plot(self):
+        return CascadePlot()
+
+    def test_label_cascade(self, plot):
+        assert plot.get_target_label('stat', 'chanA.observed') == 'L-full'
+        assert plot.get_target_label('stat', 'chanB.observed') == 'L-mid'
+        assert plot.get_target_label('stat', 'chanB.other') == 'L-bare'
+        assert plot.get_target_label('stat') == 'L-bare'
+
+    def test_label_no_fallback_uses_full_key_only(self, plot):
+        assert plot._lookup_label('stat', 'chanB.observed', False) is None
+        assert plot._lookup_label('stat', 'chanA.observed', False) == 'L-full'
+
+    def test_color_cascade(self, plot):
+        assert plot.get_target_color('stat', 'chanA.observed') == '#111111'
+        assert plot.get_target_color('stat', 'chanB.observed') == '#222222'
+        assert plot.get_target_color('stat', 'chanB.other') == '#333333'
+        assert plot.get_target_color('stat', 'chanB.other', False) is None
+
+    def test_styles_layers_every_suffix(self, plot):
+        styles = plot.get_target_styles('plot', 'chanA.observed.stat')
+        # base < leaf < middle < full
+        assert styles['lw'] == 1
+        assert styles['marker'] == 'o'
+        assert styles['ms'] == 5
+        assert styles['alpha'] == 0.5
+
+    def test_styles_middle_layer_without_full(self, plot):
+        styles = plot.get_target_styles('plot', 'chanB.observed.stat')
+        assert styles['ms'] == 5
+        assert 'alpha' not in styles
+
+    def test_styles_precedence_specific_wins(self):
+        plot = CascadePlot(styles={
+            'stat.plot': {'zorder': 1},
+            'observed.stat.plot': {'zorder': 2},
+            'chanA.observed.stat.plot': {'zorder': 3},
+        })
+        assert plot.get_target_styles('plot', 'chanA.observed.stat')['zorder'] == 3
+        assert plot.get_target_styles('plot', 'chanB.observed.stat')['zorder'] == 2
+        assert plot.get_target_styles('plot', 'chanB.other.stat')['zorder'] == 1
+
+    def test_dotted_name_stays_atomic(self, plot):
+        # a dotted NAME ('quantile.obs') is looked up whole; the cascade never
+        # splits it, so a bare 'obs' entry must not be reachable from it
+        plot.label_map['obs'] = 'L-obs-bare'
+        assert plot.get_target_label('quantile.obs', 'other') == 'L-qobs'
+        assert plot.get_target_label('quantile.missing', 'other') is None
+        # even when the whole dotted name is absent, its tail must not resolve
+        assert plot.get_target_label('nope.obs', 'other') is None
+        assert plot.get_target_color('nope.stat', 'other') is None
+
+    def test_dataless_node_no_longer_shadows(self, plot):
+        # a deeper key ('deep.mid.leaf') creates a dataless 'deep.mid' node;
+        # the lookup must fall through it to the bare entry instead of
+        # returning None
+        plot.label_map['deep.mid.leaf'] = 'L-deep'
+        plot.label_map['mid'] = 'L-mid-bare'
+        assert plot.get_target_label('mid', 'deep') == 'L-mid-bare'
+
+    def test_stored_none_suppresses(self, plot):
+        # an explicit None VALUE is a suppression: it terminates the cascade
+        # (unlike a dataless node, which falls through)
+        plot.label_map['observed.stat'] = None
+        plot.color_map['observed.stat'] = None
+        assert plot.get_target_label('stat', 'chanB.observed') is None
+        assert plot.get_target_color('stat', 'chanB.observed') is None
+
+    def test_styles_map_exact_key_no_cascade(self):
+        # styles_map is the per-object override slot: exact full key only,
+        # highest precedence; a suffix entry must not leak into deeper targets
+        plot = CascadePlot(
+            styles={'chanA.observed.stat.plot': {'zorder': 3}},
+            styles_map={
+                'observed.stat': {'plot': {'mskey': 1}},
+                'chanA.observed.stat': {'plot': {'zorder': 99}},
+            },
+        )
+        styles = plot.get_target_styles('plot', 'chanA.observed.stat')
+        assert 'mskey' not in styles          # no cascade into deeper targets
+        assert styles['zorder'] == 99         # beats every dotted styles layer
+        assert plot.get_target_styles('plot', 'observed.stat')['mskey'] == 1

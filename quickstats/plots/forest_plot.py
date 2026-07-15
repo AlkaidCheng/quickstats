@@ -3,11 +3,15 @@ Forest plot for displaying central values with one or more uncertainty bands.
 
 This module provides :class:`ForestPlot`, a generic forest-plot implementation
 for visually comparing point estimates and their associated uncertainties
-across a number of entries. Each row of the input DataFrame becomes one
-stacked entry with a central marker and one or more horizontal uncertainty
-bands.
+across a number of entries. Each row becomes one stacked entry carrying one or
+more **series** (named measurements), each with a central marker and any number
+of named uncertainty bands.
+
+The naming grammar, its fallback chains and the legend model are documented in
+``docs/plotting/forest-series-grammar.md``.
 """
 
+import re
 from typing import Any, Optional, Union
 from collections.abc import Sequence
 
@@ -15,31 +19,24 @@ import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 
-from quickstats.core.mappings import concat
 from quickstats.core.typing import Real, ARRAY_TYPES
-from .abstract_plot import AbstractPlot, LegendEntry
+from .abstract_plot import AbstractPlot
+from .artists import get_artist_color_keys
 from .colors import ColorType
-from .template import create_transform, remake_handles, snap_axis_ticks
+from .template import create_transform, snap_axis_ticks
 
 
-# A single uncertainty band as a (lower_column, upper_column) pair.
-# Symmetric bands have ``lower_column == upper_column``.
-BandSpec = tuple[str, str]
-
-# Accepted forms for the ``error_columns`` argument of :meth:`ForestPlot.draw`.
-ErrorColumnSpec = Union[
-    str,                                      # single symmetric band
-    tuple[str, str],                          # single asymmetric band
-    Sequence[Union[str, tuple[str, str]]],    # one or more bands
-]
+# A per-series column specification: the reserved key ``'value'`` maps to the
+# nominal column; every other key names one uncertainty, whose value is a
+# single column (symmetric magnitude) or a ``(lower, upper)`` column pair.
+SeriesSpec = dict[str, Union[str, tuple[str, str]]]
 
 # Accepted forms for the ``row_spacing`` argument of :meth:`ForestPlot.draw`.
 RowSpacingSpec = Union[Real, Sequence[Real]]
 
 # A group label entry: ``(start_index, end_index, label_text)``. The
 # range is inclusive on both ends and identifies a contiguous block of
-# target rows; ``label_text`` is rendered at the vertical midpoint of
-# the block.
+# rows; ``label_text`` is rendered at the vertical midpoint of the block.
 GroupLabelSpec = tuple[int, int, str]
 
 # An x-axis blanking range: ``(xmin, xmax)`` in data coordinates. Any
@@ -47,117 +44,179 @@ GroupLabelSpec = tuple[int, int, str]
 # tick mark, label and gridline hidden.
 XTickBlankingSpec = tuple[Real, Real]
 
+# The ``legend_merge`` argument: per-series, ``True`` (merge the marker with
+# every uncertainty) or a sequence naming which uncertainties to merge.
+LegendMergeSpec = dict[str, Union[bool, Sequence[str]]]
+
+# the positional value-template aliases (%(unc<N>), %(unc<N>_lo/_hi)) reserve
+# this name shape; an uncertainty must not use it or its number could be
+# silently shadowed in a rendered value text
+_POSITIONAL_ALIAS_RE = re.compile(r"unc\d+$")
+
 
 class ForestPlot(AbstractPlot):
-    """Forest plot for comparing point estimates with one or more uncertainty bands.
+    """Forest plot comparing point estimates with named uncertainty bands.
 
-    Each row of the input DataFrame is rendered as a horizontal error bar
-    (or filled-band) centred on a nominal value. Targets are laid out
-    vertically in the order supplied to :meth:`draw`, top-to-bottom.
+    Every row (a DataFrame index entry) carries one or more **series** —
+    independent named measurements, each with a central marker and any number
+    of **named uncertainties** — laid out top-to-bottom, with the series of a
+    row dodged vertically around the row position.
 
-    Multiple uncertainty bands can be drawn on top of each other by
-    passing a list of ``(lower, upper)`` column pairs. Bands are drawn
-    in the order given, so the first band is drawn underneath subsequent
-    bands.
+    Columns bind to a series in one of two ways: quickly at draw time for a
+    one-off single-series plot —
+
+    >>> ForestPlot(df).draw("mu", errors="err")
+
+    — or declared up front through `series_map` for multiple series, reuse
+    across draws, and full customization:
+
+    >>> ForestPlot(df, series_map={
+    ...     "observed": {"value": "obs", "stat": "obs_stat"},
+    ...     "expected": {"value": "exp", "stat": "exp_stat"},
+    ... }).draw(legend_merge={"observed": True})
+
+    Every customization map (`color_map`, `label_map`, dotted `styles` keys,
+    `legend_order`, `config_map`) is keyed by the same names — rows, series
+    and uncertainties — optionally combined into dotted scopes such as
+    ``'bbyy.observed.stat'``; see the Notes for the full grammar.
 
     Parameters
     ----------
-    df : pandas.DataFrame
-        DataFrame containing the data. Rows are indexed by target name;
-        columns hold the nominal value and uncertainty components.
+    data : pandas.DataFrame or dict[str, pandas.DataFrame]
+        A single wide DataFrame (all series read their columns from it;
+        rows are its index), or a dict keyed by series name with one
+        DataFrame per series (rows are the index union in first-seen
+        order). Dict keys must match the `series_map` keys.
+    series_map : dict[str, SeriesSpec] or SeriesSpec, optional
+        Per-series column specification::
+
+            series_map={
+                "observed": {"value": "obs",              # nominal column
+                             "stat": "obs_stat",          # symmetric band
+                             "syst": ("s_lo", "s_hi")},   # asymmetric band
+                "expected": {"value": "exp", "total": "exp_err"},
+            }
+
+        Spec insertion order is the band stacking order (first underneath).
+        With dict-form `data` and identical column layouts, a single
+        ``SeriesSpec`` may be passed and is applied to every dict key.
+        Series may also be added incrementally with :meth:`add_series`, or
+        — for a quick single-series plot — bound at draw time through
+        ``draw(value=..., errors=...)``.
     color_map : dict[str, ColorType], optional
-        Per-target colour overrides. Keys may be either ``<target>``
-        (applies to the data point only) or any of the dotted forms
-        ``<target>.plot`` / ``<target>.label`` / ``<target>.value`` for
-        the data point, the y-axis tick label, and the value text
-        respectively. Global defaults can be set with the same dotted
-        forms under the ``default`` prefix.
+        Colour overrides keyed by the grammar above. The marker resolves
+        ``<row>.<series>`` → ``<series>``; a band resolves
+        ``<row>.<series>.<unc>`` → ``<series>.<unc>`` → ``<unc>`` and then
+        *inherits the marker chain* (so a bare series colour is the series'
+        identity — marker and bands together), before falling back to the
+        styles and finally the colour cycle (one cycle colour per drawn
+        series, in draw order). Texts resolve their full domain, then their
+        role word (``value_text``, ``target_label``, ``group_label``).
     label_map : dict[str, str], optional
-        Display-name overrides. Two key conventions live in the same
-        dict:
-
-        * **Bare keys** — ``label_map["<target_name>"] = "<display>"``
-          remaps a DataFrame index entry to its display string
-          everywhere the target name appears (y-tick labels and
-          inline target labels). Example:
-          ``label_map["CMS_2024"] = "CMS 2024"`` lets you keep an
-          ASCII-friendly, programmatic index key in the DataFrame
-          while showing a display version in the plot.
-        * **Dotted ``legend.*`` keys** —
-          ``label_map["legend.<alias>"] = "<display>"`` labels the
-          corresponding legend entry. Built-in aliases are
-          ``"legend.value"``, ``"legend.unc_1"``, ``"legend.unc_2"``,
-          ... and per-target ``"legend.<target>.<alias>"`` for
-          target-specific overrides. Any ``new_key`` you introduce
-          via :meth:`draw`'s ``legend_combinations`` argument can
-          also be labelled here with ``"legend.<new_key>"``.
-
-        Keys not present in the map fall through to the default names
-        (raw DataFrame index strings for row labels; the alias itself
-        for legend entries), so a minimal call doesn't need a
-        ``label_map`` at all.
+        Label overrides keyed by the grammar above. Bare ``<row>`` keys
+        rename a row everywhere it is displayed. Legend entries resolve
+        their registered key with suffix fallback (e.g.
+        ``<row>.<series>.<unc>`` → ``<series>.<unc>`` → ``<unc>``) and
+        default to the series / uncertainty name itself. The
+        ``'value_text'`` key holds the value-text template, a ``%(name)s``
+        format string filled per (row, series) with ``%(value)``, and per
+        uncertainty ``u`` with ``%(u)`` (symmetric only), ``%(u_lo)`` and
+        ``%(u_hi)``; the positional aliases ``%(unc1)``, ``%(unc1_lo)``,
+        ``%(unc1_hi)`` (and so on, in spec order) work across series, and
+        the ``unc<N>`` name shape is reserved for them. The class default
+        references ``%(unc1_hi)``, so a series without uncertainties needs
+        a value-only template (``label_map={'value_text': '$%(value).2f$'}``)
+        when ``show_values`` is on.
     styles : dict, optional
-        Global styles for plot elements. Keys follow the convention
-        ``<role>.<artist_kind>`` whenever multiple text-rendering
-        elements exist, so the matplotlib artist is always explicit.
-        Recognised sub-keys:
-
-        * **Drawn artists** (one matplotlib call per row):
-
-          - ``plot`` — central value :class:`Line2D`, drawn via
-            ``ax.plot``.
-          - ``errorbar`` — error-bar uncertainty band (marker keys
-            ignored; the marker comes from ``styles['plot']``).
-          - ``fill_between`` — filled uncertainty band.
-          - ``hline`` — separator lines drawn by ``ax.axhline``.
-
-        * **Text elements** (all drawn via ``ax.text``, hence the
-          ``.text`` suffix):
-
-          - ``value.text`` — the inline value text (when
-            ``show_values=True``).
-          - ``group_label.text`` — group labels rendered inside the
-            plot when ``group_labels`` is supplied.
-          - ``target_label_inside.text`` — the **per-row target
-            labels** (one per row, names each entry, from the
-            DataFrame index) when drawn inline via
-            ``target_label_xpos`` rather than as y-tick labels in
-            the left margin.
-
-        * **Other** — ``legend``, ``legend_border``, ``figure``,
-          ``axis``, ``xtick``.
-
-        Note that ``xlabel`` and ``target_label`` are conceptually
-        orthogonal: ``xlabel`` is the *axis title* (one string per
-        plot, forwarded directly to ``ax.set_xlabel``), while target
-        labels are the *row names* (one per DataFrame index entry,
-        rendered as y-tick labels by default or inline via
-        ``target_label_xpos``).
+        Global styles. Artist entries: ``plot`` (the marker), ``errorbar``
+        / ``fill_between`` (bands), ``hline`` (separators),
+        ``row_band.axhspan`` (the alternating row shading),
+        ``group_label_frame`` (the :class:`~matplotlib.patches.FancyBboxPatch`
+        behind each group label — its ``boxstyle`` key takes matplotlib's
+        own box-style names ``'square'``, ``'round'``, ``'round4'``, ...,
+        sized by ``pad``), and the text roles ``value_text.text``,
+        ``target_label.text``, ``group_label.text``.
+        Any entry can be scoped with the grammar's dotted keys — e.g.
+        ``styles['stat.errorbar']`` (every series' stat band),
+        ``styles['CMS.plot']`` (one series' markers),
+        ``styles['ATLAS.stat.errorbar']`` (one series' stat band).
     config : dict, optional
-        Plot configuration. See :attr:`ForestPlot.CONFIG`. Notable
-        defaults: ``draw_legend=False`` (forest plots are usually
-        self-explanatory) and ``box_legend_border=False`` (set ``True``
-        to add a rectangle border around filled-band legend handles).
-        The legend's error-bar tick spans track
-        ``styles['legend']['handlelength']`` and ``handleheight``
-        automatically via the package-wide
-        :class:`~quickstats.plots.template.CustomHandlerErrorbar`.
+        Plot configuration. See :attr:`ForestPlot.CONFIG`. Notable keys:
+        ``error_artist`` (``'errorbar'`` or ``'fill_between'``),
+        ``show_values``, ``value_xpos``, ``series_offset`` (vertical gap
+        between a row's series; ``None`` auto-sizes it from the row gap
+        and the series count), ``draw_row_bands``
+        (shade the rows with alternating ``primary`` / ``secondary``
+        bands to keep adjacent rows distinct), ``draw_group_label_frame``
+        (box each group label with the ``group_label_frame`` styles) and
+        ``draw_legend`` (default
+        ``False`` — forest plots are usually self-explanatory; passing
+        ``legend_order`` to :meth:`draw` forces the legend).
     styles_map : dict, optional
-        Hierarchical per-target / per-band style overrides. Recognised
-        keys, in increasing order of specificity:
-
-        * ``"<target>"`` — every artist of one target. Example:
-          ``styles_map["target_a"] = {"errorbar": {...}, "plot": {...}}``.
-        * ``"default.unc_<n>"`` — band *n* of every target. Example:
-          ``styles_map["default.unc_2"] = {"fill_between": {"alpha": 0.5}}``.
-        * ``"<target>.unc_<n>"`` — band *n* of one target. Example:
-          ``styles_map["target_a.unc_1"] = {"errorbar": {"elinewidth": 2}}``.
-
-        The four sources are concatenated by
-        :func:`quickstats.core.mappings.concat` from least-specific to
-        most-specific, so the most-specific match wins per key.
+        Exact-key per-object style overrides, e.g.
+        ``styles_map['comb.ATLAS'] = {'plot': {'markersize': 14}}``.
+        Unlike the dotted `styles` keys, `styles_map` does not cascade.
+    config_map : dict, optional
+        Per-scope config overrides. ``config_map['<series>.<unc>']`` /
+        ``config_map['<unc>']`` set a band's ``error_artist``;
+        ``config_map['<series>']`` can toggle ``show_values`` per series.
     analysis_label_options : dict or str, optional
         Options for analysis-label rendering, forwarded to the base class.
+    verbosity : int or str, default 'INFO'
+        Logging verbosity, forwarded to the base class.
+
+    Notes
+    -----
+    **The naming grammar.** Three name categories — ``<row>`` (an index
+    entry), ``<series>`` (a key of `series_map` or the quick form's value
+    column) and ``<unc>`` (a series-spec key other than the ``'value'``
+    binding keyword) — combine into one dotted domain per drawable object, and
+    that domain (or a suffix of it) is the key in *every* map:
+
+    ================  ==============================  =========================
+    object            full domain                     generic forms
+    ================  ==============================  =========================
+    series marker     ``<row>.<series>``              ``<series>``
+    uncertainty band  ``<row>.<series>.<unc>``        ``<series>.<unc>``, ``<unc>``
+    value text        ``<row>.<series>.value_text``   ``<series>.value_text``, ``value_text``
+    row-name text     ``<row>.target_label``          ``target_label``
+    row band          ``<row>.<phase>.row_band``      ``<phase>.row_band``, ``row_band``
+    group label       ``<group>.group_label``         ``group_label``
+    ================  ==============================  =========================
+
+    Legend entries are registered under exactly these strings (``<series>``,
+    ``<series>.<unc>``, ``<row>.<series>``, ``<row>.<series>.<unc>``), so the
+    key written in `label_map` / `legend_order` is the entry seen in the
+    legend. Row, series and uncertainty names must be dot-free and pairwise
+    distinct across categories (validated; uncertainty names may repeat
+    across series). ``'value_text'``, ``'target_label'`` and
+    ``'group_label'`` are reserved role words. The full reference, with the colour and label chains,
+    lives in ``docs/plotting/forest-series-grammar.md``.
+
+    Examples
+    --------
+    A minimal single-series plot, binding the columns at draw time::
+
+        df = pd.DataFrame({"mu": [1.09, 0.98], "err": [0.12, 0.21]},
+                          index=["Combined", "ggF"])
+        ForestPlot(df).draw("mu", errors="err", xlabel=r"$\\hat{\\mu}$")
+
+    Two series with stat/syst bands and merged, custom-labelled legend
+    entries::
+
+        plotter = ForestPlot(
+            df,
+            series_map={
+                "observed": {"value": "obs", "stat": "obs_stat",
+                             "syst": ("s_lo", "s_hi")},
+                "expected": {"value": "exp", "stat": "exp_stat",
+                             "syst": ("e_lo", "e_hi")},
+            },
+            color_map={"observed": "k"},
+            label_map={"observed": r"Observed (stat $\\oplus$ syst)"},
+        )
+        plotter.draw(legend_merge={"observed": True, "expected": ["stat"]},
+                     legend_order=["observed", "expected", "expected.syst"])
     """
 
     STYLES = {
@@ -221,7 +280,7 @@ class ForestPlot(AbstractPlot):
             "edgecolor": "black",
             "linewidth": 1,
         },
-        "value.text": {
+        "value_text.text": {
             "fontsize": 18,
             "verticalalignment": "center",
             "horizontalalignment": "left",
@@ -234,7 +293,7 @@ class ForestPlot(AbstractPlot):
             "multialignment": "center",
             "clip_on": False,
         },
-        "target_label_inside.text": {
+        "target_label.text": {
             "fontsize": 14,
             "horizontalalignment": "left",
             "verticalalignment": "center",
@@ -246,321 +305,310 @@ class ForestPlot(AbstractPlot):
             "color": "k",
             "zorder": 1,
         },
+        "row_band.axhspan": {
+            "linewidth": 0,
+            "zorder": 0,
+        },
+        "group_label_frame": {
+            "boxstyle": "square",
+            "pad": 0.5,
+            "facecolor": "white",
+            "edgecolor": "black",
+            "linewidth": 1.0,
+        },
     }
 
     CONFIG = {
-        # 'errorbar' or 'fill_between', or a per-band sequence of those.
+        # 'errorbar' or 'fill_between'; per-band choices go through
+        # config_map['<series>.<unc>'] / config_map['<unc>'].
         "error_artist": "errorbar",
-        # whether to render the formatted value next to each row.
+        # whether to render the formatted value next to each (row, series);
+        # per-series toggles go through config_map['<series>'].
         "show_values": False,
         # x position of the value text in axis coordinates.
         "value_xpos": 1.02,
-        # default value format string.
-        "value_fmt": "${value:.2f} \\pm {upper_unc_1:.2f}$",
-        # whether to draw the legend at all when ``legend_order`` is not
-        # explicitly provided. The forest-plot convention is that the
-        # meaning of the bars is self-evident, so the default is off.
+        # vertical gap between a row's series, in y data units. None sizes
+        # it from the row gap and the series count so that the gap BETWEEN
+        # rows always stays at least twice the gap WITHIN one -- adjacent
+        # rows never read as one group, at any series count. A number
+        # overrides it verbatim. A single series sits exactly on the row.
+        "series_offset": None,
+        # whether to shade the rows with alternating full-width bands,
+        # making adjacent rows easier to tell apart. The two phases are the
+        # 'primary' (first, third, ... row) and 'secondary' domains: colour
+        # chain color_map['<row>.<phase>.row_band'] -> ['<phase>.row_band']
+        # -> ['row_band'], styles 'row_band.axhspan' (+ dotted scopes).
+        "draw_row_bands": False,
+        # whether to draw a FancyBboxPatch behind each group label, styled
+        # by the 'group_label_frame' styles entry -- its 'boxstyle' key is
+        # matplotlib's own box-style name ('square', 'round', 'round4',
+        # 'sawtooth', ...), sized by 'pad'.
+        "draw_group_label_frame": False,
+        # whether to draw the legend when `legend_order` is not explicitly
+        # provided. The forest-plot convention is that the meaning of the
+        # bars is self-evident, so the default is off.
         "draw_legend": False,
-        # when True, post-process every polygon/bar legend handle by
-        # appending a rectangle border (drawn from ``styles['legend_border']``).
-        "box_legend_border": False,
     }
 
     COLOR_MAP = {
-        "default.plot": "hdbs:starcommandblue",
-        "default.label": "k",
-        "default.value": "k",
+        "target_label": "k",
+        "value_text": "k",
+        "group_label": "k",
+        "primary.row_band": "none",
+        "secondary.row_band": "#EBEBEB",
     }
 
-    LABEL_MAP: dict[str, str] = {}
+    LABEL_MAP: dict[str, str] = {
+        # the value-text template; %(unc1_hi) is the first uncertainty's
+        # upper magnitude, present for both symmetric and asymmetric specs
+        "value_text": r"$%(value).2f \pm %(unc1_hi).2f$",
+    }
+
+    # the default palette with the forest identity colour promoted to the
+    # front, so a single unmapped series keeps the class's traditional blue
+    COLOR_CYCLE = [
+        "hdbs:starcommandblue",
+        "hdbs:spacecadet",
+        "hdbs:pictorialcarmine",
+        "#3CAEA3",
+        "hdbs:outrageousorange",
+        "#BF51A0",
+        "#F6D55C",
+        "#E88EED",
+    ]
+
+    RESERVED_NAMES = frozenset(
+        {"value_text", "target_label", "group_label", "row_band"}
+    )
 
     _SUPPORTED_ARTISTS = ("errorbar", "fill_between")
 
     def __init__(
         self,
-        df: pd.DataFrame,
+        data: Union[pd.DataFrame, dict[str, pd.DataFrame]],
+        series_map: Optional[Union[dict[str, SeriesSpec], SeriesSpec]] = None,
         color_map: Optional[dict[str, ColorType]] = None,
         label_map: Optional[dict[str, str]] = None,
         styles: Optional[dict[str, Any]] = None,
         config: Optional[dict[str, Any]] = None,
         styles_map: Optional[dict[str, dict[str, Any]]] = None,
+        config_map: Optional[dict[str, dict[str, Any]]] = None,
         analysis_label_options: Optional[Union[dict[str, Any], str]] = None,
+        verbosity: Union[int, str] = "INFO",
     ) -> None:
-        if not isinstance(df, pd.DataFrame):
-            raise TypeError(
-                f"`df` must be a pandas DataFrame, got {type(df).__name__}."
-            )
-        self.df = df
+        self._shared_frame, self._data_map = self._normalize_data(data)
+        self._series_specs: dict[str, dict[str, Any]] = {}
+
+        effective: dict[str, SeriesSpec] = {}
+        if series_map:
+            # a bare SeriesSpec (its 'value' entry is a column name, not a
+            # nested spec) is shared across every dict-form series
+            if "value" in series_map and not any(
+                isinstance(value, dict) for value in series_map.values()
+            ):
+                if self._shared_frame is not None:
+                    raise ValueError(
+                        "a single shared SeriesSpec requires dict-form "
+                        "`data` (one DataFrame per series); with a single "
+                        "DataFrame pass series_map={<series name>: <spec>}."
+                    )
+                effective.update(dict.fromkeys(self._data_map, series_map))
+            else:
+                effective.update(series_map)
+
         super().__init__(
             color_map=color_map,
             label_map=label_map,
             styles=styles,
             config=config,
             styles_map=styles_map,
+            config_map=config_map,
             analysis_label_options=analysis_label_options,
+            verbosity=verbosity,
         )
 
+        for name, spec in effective.items():
+            self.add_series(name, spec)
+
+        if self._data_map and set(self._data_map) - set(self._series_specs):
+            unmatched = sorted(set(self._data_map) - set(self._series_specs))
+            raise ValueError(
+                f"`data` holds frames for series without a spec: {unmatched}; "
+                "declare them in `series_map` (or pass one shared spec)."
+            )
+
     # ------------------------------------------------------------------ #
-    # input normalisation                                                #
+    # input validation & series bookkeeping                              #
     # ------------------------------------------------------------------ #
 
     @staticmethod
-    def normalize_error_columns(
-        error_columns: ErrorColumnSpec,
-    ) -> list[BandSpec]:
-        """Normalise an ``error_columns`` argument to a list of column pairs.
+    def _normalize_data(
+        data: Union[pd.DataFrame, dict[str, pd.DataFrame]],
+    ) -> tuple[Optional[pd.DataFrame], dict[str, pd.DataFrame]]:
+        """Return ``(shared_frame, {series: frame})`` for either data form.
 
-        Strict rules — no ambiguous form:
+        For a single wide frame, ``shared_frame`` is that frame and the map
+        is empty until series are declared; for dict-form data,
+        ``shared_frame`` is None and the map holds one frame per series.
+        """
+        if isinstance(data, pd.DataFrame):
+            return data, {}
+        if isinstance(data, dict):
+            for key, frame in data.items():
+                if not isinstance(frame, pd.DataFrame):
+                    raise TypeError(
+                        f"`data[{key!r}]` must be a pandas DataFrame, got "
+                        f"{type(frame).__name__}."
+                    )
+            return None, dict(data)
+        raise TypeError(
+            "`data` must be a pandas DataFrame or a dict of DataFrames "
+            f"keyed by series name; got {type(data).__name__}."
+        )
 
-        * ``str`` (e.g. ``"unc"``) — one symmetric band, the column
-          name used for both the lower and upper extent.
-        * ``tuple[str, str]`` (e.g. ``("low", "high")``) — one
-          asymmetric band. The ``tuple`` type is meaningful: it
-          signals "the two strings name the lower and upper extents
-          of *one* band".
-        * ``list[...]`` of band specifications — multiple bands.
-          Each list entry is itself a ``str`` (symmetric band) or a
-          ``tuple[str, str]`` (asymmetric band). A list of strings
-          such as ``["a", "b"]`` is therefore *two symmetric bands*
-          (one named ``"a"``, one named ``"b"``); to specify one
-          asymmetric band use the tuple form, not a list.
+    def add_series(self, name: str, spec: SeriesSpec) -> None:
+        """Declare one series: its name and its column bindings.
 
         Parameters
         ----------
-        error_columns : str, tuple[str, str], or list of those.
-
-        Returns
-        -------
-        list[tuple[str, str]]
-            Canonical list ``[(lower, upper), ...]`` with one tuple per
-            band. Symmetric bands have ``lower == upper``.
+        name : str
+            The series name — a naming atom: dot-free, non-empty, not one
+            of the reserved role words, distinct from every row and
+            uncertainty name.
+        spec : SeriesSpec
+            ``{'value': <column>, '<unc name>': <column | (lo, hi)>, ...}``.
+            Insertion order of the uncertainty keys is the band stacking
+            order (first underneath).
 
         Raises
         ------
-        TypeError
-            If the input does not match any supported form.
         ValueError
-            If a list form contains no bands.
+            On a malformed spec, a name collision, a reserved or dotted
+            name, a respecified series, or missing columns.
+        TypeError
+            On wrong spec types.
         """
-        # Form 1: single symmetric band, given as a column name.
-        if isinstance(error_columns, str):
-            return [(error_columns, error_columns)]
-
-        # Form 2: single asymmetric band, given as a tuple of two strings.
-        if (
-            isinstance(error_columns, tuple)
-            and len(error_columns) == 2
-            and all(isinstance(entry, str) for entry in error_columns)
-        ):
-            lower, upper = error_columns
-            return [(lower, upper)]
-
-        # Form 3: a list of band specifications. Tuples in any other
-        # shape (e.g. a 3-tuple, or a tuple-of-tuples) fall through to
-        # the TypeError below.
-        if not isinstance(error_columns, list):
-            raise TypeError(
-                "`error_columns` must be one of: a string (one "
-                "symmetric band), a 2-tuple of strings (one asymmetric "
-                "band), or a list whose entries are strings and/or "
-                "2-tuples of strings (multiple bands); got "
-                f"{type(error_columns).__name__}."
+        if name in self._series_specs:
+            raise ValueError(
+                f"series {name!r} is already declared; series cannot be "
+                "respecified."
             )
-
-        bands: list[BandSpec] = []
-        for index, entry in enumerate(error_columns):
-            if isinstance(entry, str):
-                bands.append((entry, entry))
+        if not isinstance(spec, dict):
+            raise TypeError(
+                f"series spec for {name!r} must be a dict, got "
+                f"{type(spec).__name__}."
+            )
+        if "value" not in spec:
+            raise ValueError(
+                f"series spec for {name!r} is missing the reserved 'value' "
+                "key (the nominal column)."
+            )
+        value_column = spec["value"]
+        if not isinstance(value_column, str):
+            raise TypeError(
+                f"series {name!r}: the 'value' entry must be a column name "
+                f"(str), got {type(value_column).__name__}."
+            )
+        uncertainties: dict[str, tuple[str, str]] = {}
+        symmetric: dict[str, bool] = {}
+        for unc_name, columns in spec.items():
+            if unc_name == "value":
                 continue
-            if (
-                isinstance(entry, tuple)
-                and len(entry) == 2
-                and all(isinstance(name, str) for name in entry)
+            if isinstance(columns, str):
+                uncertainties[unc_name] = (columns, columns)
+                symmetric[unc_name] = True
+            elif (
+                isinstance(columns, tuple)
+                and len(columns) == 2
+                and all(isinstance(col, str) for col in columns)
             ):
-                bands.append((entry[0], entry[1]))
-                continue
-            raise TypeError(
-                f"`error_columns[{index}]` must be a string (symmetric "
-                "band) or a 2-tuple of strings (asymmetric band); got "
-                f"{entry!r} (type {type(entry).__name__})."
+                uncertainties[unc_name] = (columns[0], columns[1])
+                symmetric[unc_name] = False
+            else:
+                raise TypeError(
+                    f"series {name!r}: uncertainty {unc_name!r} must be a "
+                    "column name (str, symmetric) or a (lower, upper) "
+                    f"2-tuple of column names, got {columns!r}."
+                )
+
+        frame = self._data_map.get(name, self._shared_frame)
+        if frame is None:
+            raise ValueError(
+                f"series {name!r} has no data: dict-form `data` holds no "
+                "frame under this name."
             )
 
-        if not bands:
-            raise ValueError("`error_columns` must contain at least one band.")
-        return bands
-
-    def _validate_columns(
-        self,
-        nominal_column: str,
-        bands: Sequence[BandSpec],
-    ) -> None:
-        """Ensure all referenced columns exist in :attr:`df`."""
-        required = {nominal_column}
-        for lower, upper in bands:
+        if frame.index.has_duplicates:
+            duplicated = sorted(map(str, frame.index[frame.index.duplicated()]))
+            raise ValueError(
+                f"series {name!r}: the DataFrame index contains duplicate "
+                f"row name(s): {duplicated}; row names must be unique."
+            )
+        required = {value_column}
+        for lower, upper in uncertainties.values():
             required.update((lower, upper))
-        missing = sorted(required.difference(self.df.columns))
+        missing = sorted(required.difference(frame.columns))
         if missing:
             raise ValueError(
-                f"DataFrame is missing required column(s): {', '.join(missing)}"
+                f"series {name!r}: DataFrame is missing required "
+                f"column(s): {', '.join(missing)}"
             )
+
+        self._register_atom(name, "series")
+        for unc in uncertainties:
+            if _POSITIONAL_ALIAS_RE.match(unc):
+                raise ValueError(
+                    f"uncertainty name {unc!r} matches the positional "
+                    "value-template alias pattern ('unc<N>'), which is "
+                    "reserved; give the uncertainty a meaningful name such "
+                    "as 'stat' or 'syst'."
+                )
+            self._register_atom(unc, "uncertainty")
+        for row in frame.index:
+            self._register_atom(row, "row")
+
+        self._series_specs[name] = {
+            "value": value_column,
+            "uncs": uncertainties,
+            "symmetric": symmetric,
+            "frame": frame,
+        }
+        if name not in self._data_map:
+            self._data_map[name] = frame
+
+    @property
+    def rows(self) -> list[str]:
+        """All row names: the index union across series, first-seen order."""
+        seen: dict[str, None] = {}
+        for spec in self._series_specs.values():
+            for row in spec["frame"].index:
+                seen.setdefault(str(row))
+        return list(seen)
 
     def resolve_targets(
         self,
         targets: Optional[Sequence[str]] = None,
     ) -> list[str]:
-        """Validate and return the list of targets to render.
+        """Validate and return the rows to render, top-to-bottom.
 
-        Parameters
-        ----------
-        targets : sequence of str, optional
-            Subset of ``df.index`` values to plot, in display order
-            (top-to-bottom). If ``None``, all rows are plotted in the
-            DataFrame order.
-
-        Returns
-        -------
-        list[str]
-            The validated target list.
-
-        Raises
-        ------
-        RuntimeError
-            If any of the requested targets is not in the DataFrame.
-        ValueError
-            If `targets` contains duplicate names.
+        ``None`` selects every row in first-seen order across the series'
+        frames; an unknown name or a duplicate raises ``ValueError``.
         """
-        if targets is None:
-            return list(self.df.index)
-        targets = list(targets)
-        invalid = [name for name in targets if name not in self.df.index]
-        if invalid:
+        return self._resolve_names(targets, self.rows, "target row")
+
+    def _resolve_series(
+        self,
+        series: Optional[Sequence[str]] = None,
+    ) -> list[str]:
+        """Validate and return the series to render, in order."""
+        if not self._series_specs:
             raise RuntimeError(
-                f"Target(s) not found in DataFrame: {', '.join(invalid)}"
+                "no series declared; pass `series_map` to the constructor "
+                "or call add_series() before draw()."
             )
-        if len(set(targets)) != len(targets):
-            raise ValueError("`targets` must not contain duplicates.")
-        return targets
-
-    # ------------------------------------------------------------------ #
-    # colour / style resolution                                          #
-    # ------------------------------------------------------------------ #
-
-    def _resolve_color(self, target: str, element: str) -> Optional[str]:
-        """Resolve a colour for a ``(target, element)`` pair.
-
-        Lookup order:
-        1. ``color_map[<target>.<element>]`` (explicit per-target override)
-        2. ``color_map[<target>]`` (only for ``element == 'plot'``)
-        3. ``color_map[default.<element>]`` (global default)
-        """
-        explicit = self.color_map.get(f"{target}.{element}")
-        if explicit is not None:
-            return explicit
-        if element == "plot":
-            target_only = self.color_map.get(target)
-            if target_only is not None:
-                return target_only
-        return self.color_map.get(f"default.{element}")
-
-    def _resolve_artist_for_band(
-        self,
-        band_index: int,
-        n_bands: int,
-    ) -> str:
-        """Return the artist name (``'errorbar'`` or ``'fill_between'``) for a band."""
-        spec = self.config["error_artist"]
-        if isinstance(spec, str):
-            artist_name = spec
-        elif isinstance(spec, (list, tuple)):
-            if len(spec) != n_bands:
-                raise ValueError(
-                    "`config['error_artist']` is a sequence of length "
-                    f"{len(spec)} but {n_bands} band(s) were requested."
-                )
-            artist_name = spec[band_index]
-        else:
-            raise TypeError(
-                "`config['error_artist']` must be a string or a sequence "
-                f"of strings, got {type(spec).__name__}."
-            )
-
-        if artist_name not in self._SUPPORTED_ARTISTS:
-            raise ValueError(
-                f"Unknown error artist {artist_name!r}; "
-                f"expected one of {self._SUPPORTED_ARTISTS}."
-            )
-        return artist_name
-
-    def _build_unc_styles(
-        self,
-        artist_name: str,
-        target: str,
-        band_index: int,
-    ) -> dict[str, Any]:
-        """Resolve styles for one uncertainty band via hierarchical lookup.
-
-        Sources are concatenated from least-specific to most-specific using
-        :func:`quickstats.core.mappings.concat`, so the *most-specific*
-        match wins on a per-key basis:
-
-        1. ``styles[artist_name]`` — global default for the artist.
-        2. ``styles_map[target][artist_name]`` — every band of this
-           target.
-        3. ``styles_map[f"default.unc_{n}"][artist_name]`` — band *n*
-           for every target.
-        4. ``styles_map[f"{target}.unc_{n}"][artist_name]`` — band *n*
-           of this target (most specific; wins).
-
-        ``color_map`` is applied on top of the resolved dict, so the
-        ``color_map > styles_map > styles`` precedence for the *colour*
-        key is preserved.
-        """
-        band_alias = f"unc_{band_index + 1}"
-        styles = concat(
-            [
-                self.styles.get(artist_name, {}),
-                self.styles_map.get(target, {}).get(artist_name, {}),
-                self.styles_map.get(f"default.{band_alias}", {}).get(
-                    artist_name, {}
-                ),
-                self.styles_map.get(f"{target}.{band_alias}", {}).get(
-                    artist_name, {}
-                ),
-            ]
+        return self._resolve_names(
+            series, list(self._series_specs), "series"
         )
-
-        color = self._resolve_color(target, "plot")
-        if color is not None:
-            styles["color"] = color
-        return dict(styles)
-
-    def _build_value_styles(self, target: str) -> dict[str, Any]:
-        """Resolve styles for the central-value marker artist.
-
-        The value point is drawn separately from any uncertainty band,
-        so its lookup is simpler than the band lookup (no per-band
-        dimension): only the global ``styles['plot']`` and any
-        per-target override are consulted.
-
-        Sources are concatenated from least-specific to most-specific:
-
-        1. ``styles['plot']`` — global default for the value artist.
-        2. ``styles_map[target]['plot']`` — per-target override.
-
-        ``color_map[<target>.plot]`` (or ``color_map['default.plot']``)
-        overrides the resolved ``color`` key, preserving the
-        ``color_map > styles_map > styles`` precedence.
-        """
-        styles = concat(
-            [
-                self.styles.get("plot", {}),
-                self.styles_map.get(target, {}).get("plot", {}),
-            ]
-        )
-        color = self._resolve_color(target, "plot")
-        if color is not None:
-            styles["color"] = color
-        return dict(styles)
 
     # ------------------------------------------------------------------ #
     # main entry point                                                   #
@@ -568,12 +616,11 @@ class ForestPlot(AbstractPlot):
 
     def draw(
         self,
-        nominal_column: str,
-        error_columns: ErrorColumnSpec,
+        value: Optional[str] = None,
+        errors: Optional[Union[str, tuple[str, str], SeriesSpec]] = None,
+        *,
         targets: Optional[Sequence[str]] = None,
-        show_values: Optional[bool] = None,
-        value_fmt: Optional[str] = None,
-        value_xpos: Optional[Real] = None,
+        series: Optional[Sequence[str]] = None,
         line_indices: Optional[Sequence[int]] = None,
         row_spacing: Optional[RowSpacingSpec] = None,
         group_labels: Optional[Sequence[GroupLabelSpec]] = None,
@@ -581,50 +628,42 @@ class ForestPlot(AbstractPlot):
         target_label_xpos: Optional[Real] = None,
         xtick_blanking: Optional[Sequence[XTickBlankingSpec]] = None,
         xlabel: Optional[str] = None,
+        title: Optional[str] = None,
         xmin: Optional[Real] = None,
         xmax: Optional[Real] = None,
         xpad: Union[float, tuple[float, float]] = (0.1, 0.1),
         ypad: Union[float, tuple[float, float]] = (0.05, 0.05),
         logx: bool = False,
         legend_order: Optional[Sequence[str]] = None,
-        legend_combinations: Optional[dict[str, Sequence[str]]] = None,
+        legend_merge: Optional[LegendMergeSpec] = None,
     ) -> Axes:
         """Render the forest plot.
 
         Parameters
         ----------
-        nominal_column : str
-            Column holding the central value for each target.
-        error_columns : str, tuple[str, str], or list of those
-            Uncertainty column specification, normalised by
-            :meth:`normalize_error_columns`. Three accepted forms:
-
-            * ``"unc"`` — one symmetric band (column ``unc`` used for
-              both extents).
-            * ``("low", "high")`` — one asymmetric band, with explicit
-              lower and upper columns. ``tuple`` is meaningful: it
-              denotes the lower/upper pair of a single band.
-            * ``["a", "b"]`` or ``[("low_1", "high_1"), ("low_2",
-              "high_2")]`` or any mix — multiple bands, one per list
-              entry. A list of strings is *multiple symmetric bands*,
-              not one asymmetric band.
-
-            Bands are drawn in the supplied order; the first band is
-            drawn first (underneath subsequent bands).
+        value : str, optional
+            The quick single-series form: the nominal column to draw,
+            binding the columns for this draw only —
+            ``ForestPlot(df).draw("mu", errors="err")`` — instead of
+            declaring series up front. The series takes the value
+            column's name. Cannot be combined with declared series; a
+            column whose name is itself reserved (e.g. a column named
+            ``'value'``) needs the `series_map` form, which names the
+            series freely.
+        errors : str, (str, str), or dict, optional
+            The quick form's uncertainty columns: one column name (a
+            symmetric band named after the column), one ``(lower,
+            upper)`` pair (an asymmetric band named ``'error'``), or a
+            full ``{name: column | (lower, upper)}`` spec for several
+            named bands. Requires `value`.
         targets : sequence of str, optional
-            Targets to render, in display order top-to-bottom. Defaults
-            to all DataFrame rows in their existing order.
-        show_values : bool, optional
-            Whether to draw the formatted value next to each row. Defaults
-            to ``config['show_values']`` (which is ``False``).
-        value_fmt : str, optional
-            Python format string used to render each value. Available
-            substitution keys are ``value`` and, for every band ``n``,
-            ``lower_unc_<n>`` and ``upper_unc_<n>``.
-        value_xpos : float, optional
-            X-coordinate (axis fraction) of the value text. Defaults to
-            ``config['value_xpos']``. Values > 1 place the text outside
-            the right edge of the data area.
+            Rows to render, in display order top-to-bottom. Defaults to
+            all rows (the index union across series, first-seen order).
+        series : sequence of str, optional
+            Series to render, in order. Defaults to every declared series
+            in specification order. Within a row, series are dodged
+            vertically (``config['series_offset']``, auto-sized by default),
+            first series on top.
         line_indices : sequence of int, optional
             Indices at which to draw a separating horizontal line. Each
             value ``k`` puts a line *above* row ``k`` of the layout.
@@ -638,289 +677,422 @@ class ForestPlot(AbstractPlot):
             Vertical spacing between successive rows. If a scalar, it
             applies uniformly (default 1.0). If a sequence, it must
             have length ``n_targets - 1`` and ``row_spacing[i]`` is
-            the gap between targets ``i`` and ``i + 1`` from top to
+            the gap between rows ``i`` and ``i + 1`` from top to
             bottom. The figure height is rescaled so the *visual* gap
-            between rows tracks these values: a uniform value of
-            ``R`` multiplies the axis height by ``R`` (e.g. ``2``
-            doubles row separation on screen), and a non-uniform
-            sequence scales the axis by its mean. Figure margins are
+            between rows tracks these values; figure margins are
             preserved in inches across the resize.
         group_labels : sequence of (int, int, str), optional
             Labels to render inside the plot area for contiguous groups
-            of rows. Each entry is ``(start_index, end_index, label)``;
+            of rows. Each entry is ``(start_index, end_index, text)``;
             both indices are inclusive and refer to positions in
-            ``targets``. The label is placed at the vertical midpoint of
-            the row range.
+            `targets`. The text resolves key-first through `label_map`
+            (so it can be a label key) with fallback to the literal
+            string, is styled by ``styles['group_label.text']``, and its
+            colour resolves ``color_map['<text>.group_label']`` →
+            ``color_map['group_label']``.
         group_label_xpos : float or sequence of float, default 0.85
             X-position(s) of group labels in **axis fraction**
-            coordinates (``0`` = left edge, ``1`` = right edge). A
-            scalar applies to all labels; a sequence must match the
-            length of ``group_labels`` to set a per-label x-position.
+            coordinates. A scalar applies to all labels; a sequence must
+            match the length of `group_labels`.
         target_label_xpos : float, optional
             X-position (axis fraction) at which to render the per-row
-            target names *inside* the plot area. When ``None`` (the
-            default), the target names are placed as y-tick labels in
-            the left margin (the standard layout). When set, the
-            left-margin y-ticks and y-tick labels are suppressed and
-            each target name is drawn at ``(target_label_xpos,
-            y_position)`` using ``styles['target_label_inside']``
-            (default: left-aligned, vertically centred, fontsize 14).
-            Per-target colour (``color_map['<target>.label']``) and
-            per-target style overrides (``styles_map['<target>']
-            ['label_text']``) are honoured exactly as for the
-            left-margin labels.
+            names *inside* the plot area. When ``None`` (the default), the
+            row names are placed as y-tick labels in the left margin.
+            When set, the left-margin y-ticks are suppressed and each row
+            name is drawn at ``(target_label_xpos, y)`` using
+            ``styles['target_label.text']``. Both placements resolve the
+            display string from the bare ``label_map['<row>']`` key and
+            the colour from ``color_map['<row>.target_label']`` →
+            ``color_map['target_label']``.
         xtick_blanking : sequence of (float, float), optional
             X-axis ranges in **data** coordinates where major and minor
-            ticks (marks, labels and gridlines) should be hidden. Useful
-            to clear visual clutter behind a ``group_labels`` entry
-            placed near an x-tick position.
+            ticks (marks, labels and gridlines) are hidden.
         xlabel : str, optional
             X-axis label.
+        title : str, optional
+            Plot title, styled by ``styles['title']``.
         xmin, xmax : float, optional
             Hard x-axis limits. When supplied, the corresponding side of
-            the axis is fixed to this value and the matching component of
-            ``xpad`` is ignored. Either, neither, or both may be given.
+            the axis is fixed and the matching component of `xpad` is
+            ignored.
         xpad : float or (float, float), default ``(0.1, 0.1)``
             Padding for x-axis limits; forwarded to
-            :meth:`AbstractPlot.set_axis_range`. Ignored on a side where
-            ``xmin`` / ``xmax`` is provided.
-        ypad : float or (float, float), default (0.05, 0.05)
-            Padding for y-axis limits; forwarded to
             :meth:`AbstractPlot.set_axis_range`.
+        ypad : float or (float, float), default (0.05, 0.05)
+            Padding for y-axis limits.
         logx : bool, default False
             Whether to use a log scale on the x-axis.
         legend_order : sequence of str, optional
-            Ordered list of legend keys to display. Passing any value
-            here forces the legend to be drawn even if
-            ``config['draw_legend']`` is ``False``. When omitted, the
-            legend is drawn only if ``config['draw_legend']`` is ``True``.
-
-            Aliases registered for every target are ``'value'``,
-            ``'unc_1'``, ``'unc_2'``, ... where the number on
-            ``unc_<n>`` matches the order of the bands in
-            ``error_columns`` starting from ``1`` (so the first band
-            is ``unc_1``, the second ``unc_2``, and so on).
-            Target-specific variants are also available as
-            ``'<target>.value'``, ``'<target>.unc_1'``, ...  Any new
-            keys defined through ``legend_combinations`` are valid here
-            too.
-        legend_combinations : dict, optional
-            Map of new legend key to the sequence of existing keys it
-            should combine, for example
-            ``{"value": ("value", "unc_1")}`` — note that an
-            ``new_key`` matching an existing alias *replaces* the
-            isolated entry, so the example here turns the legend's
-            ``value`` slot from a marker-only entry into a marker +
-            errorbar tuple. Use a different ``new_key`` (e.g.
-            ``{"combined": ("value", "unc_1")}``) to keep both the
-            isolated and the combined entries. Each combination
-            registers a legend entry whose handle is a matplotlib
-            tuple-of-handles, rendered by
-            :class:`~matplotlib.legend_handler.HandlerTuple` (registered
-            globally through ``CUSTOM_HANDLER_MAP``). The entry's
-            label is looked up in
-            ``label_map['legend.<new_key>']`` with fallback to
-            ``new_key`` itself.
-
-            The default ordering (when ``legend_order`` is not supplied)
-            lists the combination keys first, then any natural key that
-            wasn't consumed by a combination. Combinations whose
-            components are missing raise ``ValueError``; non-tuple/list
-            component sequences raise ``TypeError``. When this argument
-            is ``None`` (the default), every band's legend entry stays
-            isolated.
+            Ordered list of legend keys to display, validated against the
+            registered entries (an unknown key raises, listing what is
+            available). Registered keys are ``'<series>'``,
+            ``'<series>.<unc>'`` and the per-row
+            ``'<row>.<series>[.<unc>]'`` forms. Passing any value here
+            forces the legend even when ``config['draw_legend']`` is
+            ``False``. The default order lists, per drawn series: the
+            series entry, then each *unmerged* uncertainty in spec order.
+        legend_merge : dict, optional
+            Per-series legend merging: ``{'<series>': True}`` merges the
+            series' value marker with **all** of its uncertainties into
+            one legend entry; ``{'<series>': ['<unc>', ...]}`` merges the
+            marker with the named uncertainties only, while the others
+            keep their own entries. A merged entry is always anchored on
+            the value marker — the marker is implicitly included and may
+            not be listed (listing ``'value'`` raises); merging across
+            series is not expressible. The merged entry keeps the series
+            key, so ``label_map['<series>']`` labels it, merged or not.
 
         Returns
         -------
         matplotlib.axes.Axes
             The main plot axes.
+
+        Raises
+        ------
+        RuntimeError
+            If no series is declared or no row is drawable.
+        ValueError
+            On invalid `targets` / `series` / `legend_order` /
+            `legend_merge` arguments, or a negative or NaN uncertainty
+            under a present nominal value.
         """
-        bands = self.normalize_error_columns(error_columns)
-        self._validate_columns(nominal_column, bands)
-        targets = self.resolve_targets(targets)
-        if not targets:
-            raise RuntimeError("No targets to draw.")
+        if errors is not None and value is None:
+            raise ValueError("`errors` requires `value` (the quick "
+                             "single-series form).")
+        if value is not None:
+            if self._series_specs:
+                raise ValueError(
+                    "value=/errors= is the quick single-series form and "
+                    "cannot be combined with declared series; use "
+                    "series_map / add_series for multi-series plots."
+                )
+            if value in self.RESERVED_NAMES:
+                raise ValueError(
+                    f"column name {value!r} collides with the reserved "
+                    "role words, so it cannot name the quick form's "
+                    "series; declare the series instead, e.g. "
+                    f"series_map={{'bestfit': {{'value': {value!r}, ...}}}}."
+                )
+            if errors is None:
+                spec: SeriesSpec = {"value": value}
+            elif isinstance(errors, str):
+                spec = {"value": value, errors: errors}
+            elif isinstance(errors, tuple):
+                spec = {"value": value, "error": errors}
+            elif isinstance(errors, dict):
+                spec = {"value": value, **errors}
+            else:
+                raise TypeError(
+                    "`errors` must be a column name, a (lower, upper) "
+                    "column pair, or a {name: column | (lower, upper)} "
+                    f"dict; got {type(errors).__name__}."
+                )
+            self.add_series(value, spec)
+        try:
+            targets = self.resolve_targets(targets)
+            drawn_series = self._resolve_series(series)
+            merge_map = self._normalize_legend_merge(legend_merge, drawn_series)
+            if not targets:
+                raise RuntimeError("No target rows to draw.")
 
-        n_targets = len(targets)
-        n_bands = len(bands)
-        show_values = (
-            self.config["show_values"] if show_values is None else show_values
-        )
-        value_fmt = value_fmt or self.config["value_fmt"]
-        value_xpos = (
-            self.config["value_xpos"] if value_xpos is None else value_xpos
-        )
-        line_indices = list(line_indices) if line_indices else []
-        self._validate_line_indices(line_indices, n_targets)
+            n_targets = len(targets)
+            line_indices = list(line_indices) if line_indices else []
+            for line_index in line_indices:
+                if not isinstance(line_index, (int, np.integer)) or not (
+                    0 <= int(line_index) <= n_targets
+                ):
+                    raise ValueError(
+                        f"`line_indices` value {line_index!r} is out of range; "
+                        f"valid range is [0, {n_targets}] (0 = above the first "
+                        f"row, {n_targets} = below the last row)."
+                    )
 
-        gaps = self._normalize_row_spacing(row_spacing, n_targets)
-        y_positions = self._compute_y_positions(gaps, n_targets)
+            gaps = self._normalize_row_spacing(row_spacing, n_targets)
+            # rows sit top-to-bottom, the last at y = 0, gaps accumulating upward
+            y_positions = np.zeros(n_targets)
+            if n_targets > 1:
+                y_positions[:-1] = np.cumsum(gaps[::-1])[::-1]
+            # within a row, series dodge vertically, first series on top
+            offsets = self._series_offsets(len(drawn_series), gaps)
 
-        self.reset_metadata()
-        ax = self.draw_frame(logx=logx)
+            self.reset_metadata()
+            ax = self.draw_frame(logx=logx)
 
-        for index, target in enumerate(targets):
-            y_pos = float(y_positions[index])
-            self._draw_target(
+            if self.config["draw_row_bands"]:
+                self._draw_row_bands(ax, targets, y_positions, gaps)
+
+            # one cycle colour per drawn series (in draw order, stable across
+            # rows); a series with its own color_map entry consumes no slot
+            series_cycle_color = {
+                name: (None if self.get_target_color(name) is not None
+                       else self.get_next_color())
+                for name in drawn_series
+            }
+
+            generic_registered: set[str] = set()
+            drawn_any = False
+            for index, target in enumerate(targets):
+                y_row = float(y_positions[index])
+                for series_index, series_name in enumerate(drawn_series):
+                    drawn = self._draw_entry(
+                        ax=ax,
+                        row=target,
+                        series=series_name,
+                        y_pos=y_row + offsets[series_index],
+                        merge_map=merge_map,
+                        cycle_color=series_cycle_color[series_name],
+                        register_generic=series_name not in generic_registered,
+                    )
+                    if drawn:
+                        drawn_any = True
+                        generic_registered.add(series_name)
+            if not drawn_any:
+                raise RuntimeError(
+                    "nothing to draw: every (row, series) pair is missing or "
+                    "has a NaN nominal value."
+                )
+
+            hline_styles = self.get_target_styles("hline")
+            hline_styles.pop("label", None)
+            for line_index in line_indices:
+                ax.axhline(
+                    self._line_y_position(line_index, y_positions, gaps),
+                    **hline_styles,
+                )
+
+            self.finalize()
+
+            use_inside_target_labels = target_label_xpos is not None
+
+            if use_inside_target_labels:
+                yticklabels: list[str] = [""] * n_targets
+            else:
+                yticklabels = [
+                    self.get_target_label(name) or name for name in targets
+                ]
+
+            self.draw_axis_components(
+                ax,
+                xlabel=xlabel,
+                title=title,
+                yticks=y_positions,
+                yticklabels=yticklabels,
+            )
+
+            if use_inside_target_labels:
+                # Hide both the tick marks and the empty-string label slots,
+                # so the left margin collapses entirely.
+                ax.tick_params(
+                    axis="y",
+                    which="both",
+                    left=False,
+                    right=False,
+                    labelleft=False,
+                    labelright=False,
+                )
+            else:
+                self._style_target_labels(ax, targets)
+
+            self.set_axis_range(ax, xmin=xmin, xmax=xmax, xpad=xpad, ypad=ypad)
+            snap_axis_ticks(
+                ax,
+                axis="x",
+                snap_lower=(xmin is None),
+                snap_upper=(xmax is None),
+            )
+
+            self._draw_legend_from_registry(
                 ax=ax,
-                target=target,
-                y_pos=y_pos,
-                nominal_column=nominal_column,
-                bands=bands,
-                is_first_target=(index == 0),
-                show_values=show_values,
-                value_fmt=value_fmt,
-                value_xpos=value_xpos,
+                legend_order=legend_order,
+                drawn_series=drawn_series,
+                merge_map=merge_map,
             )
 
-        for line_index in line_indices:
-            ax.axhline(
-                self._line_y_position(line_index, y_positions, gaps),
-                **self.styles["hline"],
-            )
+            if use_inside_target_labels:
+                self._draw_target_labels_inside(
+                    ax=ax,
+                    targets=targets,
+                    y_positions=y_positions,
+                    xpos=float(target_label_xpos),
+                )
 
-        self.finalize()
+            if group_labels:
+                self._draw_group_labels(
+                    ax=ax,
+                    group_labels=group_labels,
+                    group_label_xpos=group_label_xpos,
+                    y_positions=y_positions,
+                    n_targets=n_targets,
+                )
 
-        use_inside_target_labels = target_label_xpos is not None
+            if xtick_blanking:
+                self._apply_xtick_blanking(ax, xtick_blanking)
 
-        if use_inside_target_labels:
-            yticklabels: list[str] = [""] * n_targets
-        else:
-            yticklabels = [self.label_map.get(name, name) for name in targets]
+            self._apply_row_spacing_height(ax, gaps, n_targets)
 
-        self.draw_axis_components(
-            ax,
-            xlabel=xlabel,
-            yticks=y_positions,
-            yticklabels=yticklabels,
-        )
+            return ax
+        finally:
+            if value is not None:
+                # the quick form binds its series for this draw only
+                self._series_specs.pop(value, None)
+                self._data_map.pop(value, None)
+                self._atom_roles = {
+                    atom: role for atom, role in self._atom_roles.items()
+                    if role == "row"
+                }
 
-        if use_inside_target_labels:
-            # Hide both the tick marks and the empty-string label slots,
-            # so the left margin collapses entirely.
-            ax.tick_params(
-                axis="y",
-                which="both",
-                left=False,
-                right=False,
-                labelleft=False,
-                labelright=False,
-            )
-        else:
-            self._style_target_labels(ax, targets)
+    def _series_offsets(
+        self,
+        n_series: int,
+        gaps: np.ndarray,
+    ) -> list[float]:
+        """Vertical offsets of a row's series, first series on top.
 
-        self.set_axis_range(ax, xmin=xmin, xmax=xmax, xpad=xpad, ypad=ypad)
-        snap_axis_ticks(
-            ax,
-            axis="x",
-            snap_lower=(xmin is None),
-            snap_upper=(xmax is None),
-        )
+        With ``config['series_offset']`` unset, the step is sized so the
+        gap between two rows stays at least twice the gap between two
+        series of one row — ``gap / (n_series + 1)`` — keeping the rows
+        readable as groups at any series count and under any
+        ``row_spacing``. An explicit ``series_offset`` is used verbatim.
+        """
+        if n_series < 2:
+            return [0.0]
+        step = self.config["series_offset"]
+        if step is None:
+            step = float(np.min(gaps)) / (n_series + 1)
+        step = float(step)
+        return [
+            step * ((n_series - 1) / 2.0 - index) for index in range(n_series)
+        ]
 
-        self._maybe_draw_legend(
-            ax=ax,
-            legend_order=legend_order,
-            n_bands=n_bands,
-            legend_combinations=legend_combinations,
-        )
-
-        if use_inside_target_labels:
-            self._draw_target_labels_inside(
-                ax=ax,
-                targets=targets,
-                y_positions=y_positions,
-                xpos=float(target_label_xpos),
-            )
-
-        if group_labels:
-            self._draw_group_labels(
-                ax=ax,
-                group_labels=group_labels,
-                group_label_xpos=group_label_xpos,
-                y_positions=y_positions,
-                n_targets=n_targets,
-            )
-
-        if xtick_blanking:
-            self._apply_xtick_blanking(ax, xtick_blanking)
-
-        self._apply_row_spacing_height(ax, gaps, n_targets)
-
-        return ax
+    def _normalize_legend_merge(
+        self,
+        legend_merge: Optional[LegendMergeSpec],
+        drawn_series: Sequence[str],
+    ) -> dict[str, list[str]]:
+        """Validate `legend_merge` and normalise it to ``{series: [uncs]}``."""
+        if not legend_merge:
+            return {}
+        merge_map: dict[str, list[str]] = {}
+        for series_name, selection in legend_merge.items():
+            if series_name not in drawn_series:
+                raise ValueError(
+                    f"legend_merge key {series_name!r} is not a drawn "
+                    f"series; drawn series are {list(drawn_series)}."
+                )
+            uncs = list(self._series_specs[series_name]["uncs"])
+            if selection is True:
+                merge_map[series_name] = uncs
+                continue
+            if not isinstance(selection, (list, tuple)):
+                raise TypeError(
+                    f"legend_merge[{series_name!r}] must be True or a "
+                    "sequence of that series' uncertainty names, got "
+                    f"{type(selection).__name__}."
+                )
+            if not selection:
+                raise ValueError(
+                    f"legend_merge[{series_name!r}] is empty; use True to "
+                    "merge every uncertainty, or omit the series."
+                )
+            for unc in selection:
+                if unc == "value":
+                    raise ValueError(
+                        "the value marker is always part of a merged "
+                        "entry; list only uncertainties in "
+                        f"legend_merge[{series_name!r}]."
+                    )
+                if unc not in uncs:
+                    raise ValueError(
+                        f"legend_merge[{series_name!r}] names {unc!r}, "
+                        f"which is not one of that series' uncertainties "
+                        f"{uncs}."
+                    )
+            merge_map[series_name] = list(selection)
+        return merge_map
 
     # ------------------------------------------------------------------ #
-    # per-target rendering                                               #
+    # per-entry rendering                                                #
     # ------------------------------------------------------------------ #
 
-    def _draw_target(
+    def _draw_entry(
         self,
         *,
         ax: Axes,
-        target: str,
+        row: str,
+        series: str,
         y_pos: float,
-        nominal_column: str,
-        bands: Sequence[BandSpec],
-        is_first_target: bool,
-        show_values: bool,
-        value_fmt: str,
-        value_xpos: float,
-    ) -> None:
-        """Render every artist for a single target row.
+        merge_map: dict[str, list[str]],
+        cycle_color: Optional[ColorType],
+        register_generic: bool,
+    ) -> bool:
+        """Render one (row, series) entry; return whether it was drawn.
 
-        Order matters: uncertainty bands are drawn first so the central
-        value marker sits visually on top of them (no zorder gymnastics
-        needed in the typical case).
+        A missing row or a NaN nominal value skips the entry (the sparse
+        mechanism for series that do not cover every row); a NaN or
+        negative uncertainty under a present nominal raises. Bands are
+        drawn first so the central marker sits visually on top.
         """
-        row = self.df.loc[target]
-        nominal_value = float(row[nominal_column])
-        n_bands = len(bands)
+        spec = self._series_specs[series]
+        frame = spec["frame"]
+        if row not in frame.index:
+            return False
+        data = frame.loc[row]
+        nominal = float(data[spec["value"]])
+        if np.isnan(nominal):
+            return False
 
-        band_handles: list[Any] = []
-        for band_index, (lower_col, upper_col) in enumerate(bands):
-            lower_err = float(row[lower_col])
-            upper_err = float(row[upper_col])
-            if lower_err < 0 or upper_err < 0:
+        band_handles: dict[str, Any] = {}
+        for unc, (lower_col, upper_col) in spec["uncs"].items():
+            lower = float(data[lower_col])
+            upper = float(data[upper_col])
+            if np.isnan(lower) or np.isnan(upper):
+                raise ValueError(
+                    f"NaN uncertainty for row {row!r}, series {series!r}, "
+                    f"band {unc!r} under a present nominal value."
+                )
+            if lower < 0 or upper < 0:
                 raise ValueError(
                     "Uncertainties must be non-negative; got "
-                    f"({lower_err}, {upper_err}) for target {target!r}, "
-                    f"band {band_index + 1}."
+                    f"({lower}, {upper}) for row {row!r}, series "
+                    f"{series!r}, band {unc!r}."
                 )
-            artist_name = self._resolve_artist_for_band(band_index, n_bands)
-            handle = self._draw_band(
+            band_handles[unc] = self._draw_band(
                 ax=ax,
-                x=nominal_value,
+                x=nominal,
                 y=y_pos,
-                lower_err=lower_err,
-                upper_err=upper_err,
-                target=target,
-                band_index=band_index,
-                artist_name=artist_name,
+                lower_err=lower,
+                upper_err=upper,
+                row=row,
+                series=series,
+                unc=unc,
+                cycle_color=cycle_color,
             )
-            band_handles.append(handle)
 
-        value_handle = self._draw_value_marker(
-            ax=ax, x=nominal_value, y=y_pos, target=target
+        marker_handle = self._draw_value_marker(
+            ax=ax, x=nominal, y=y_pos, row=row, series=series,
+            cycle_color=cycle_color,
         )
 
-        if show_values:
+        if self.get_target_config("show_values", series):
             self._draw_value_text(
                 ax=ax,
                 y=y_pos,
-                nominal_value=nominal_value,
-                bands=bands,
+                nominal=nominal,
+                data=data,
                 row=row,
-                value_fmt=value_fmt,
-                target=target,
-                value_xpos=value_xpos,
+                series=series,
             )
 
-        self._register_legend_handles(
+        self._register_entry_handles(
             ax=ax,
-            target=target,
-            value_handle=value_handle,
+            row=row,
+            series=series,
+            marker_handle=marker_handle,
             band_handles=band_handles,
-            is_first_target=is_first_target,
+            merge_map=merge_map,
+            register_generic=register_generic,
         )
+        return True
 
     def _draw_band(
         self,
@@ -930,20 +1102,51 @@ class ForestPlot(AbstractPlot):
         y: float,
         lower_err: float,
         upper_err: float,
-        target: str,
-        band_index: int,
-        artist_name: str,
+        row: str,
+        series: str,
+        unc: str,
+        cycle_color: Optional[ColorType],
     ) -> Any:
         """Render one uncertainty band and return its artist handle.
 
-        The central marker is drawn separately by :meth:`_draw_value_marker`,
-        so this method never emits a marker. For the ``errorbar`` artist
-        ``marker`` is forced to ``"none"`` regardless of the resolved
-        styles.
+        Styles resolve through the ``<row>.<series>.<unc>`` domain (the
+        framework layers the ``<unc>.<artist>`` and
+        ``<series>.<unc>.<artist>`` scopes underneath). The colour chain:
+        a band-scoped ``color_map`` hit, else the series' identity (the
+        marker chain) — either overrides the styles colour, including an
+        errorbar's ``ecolor`` — else the styles colour stands (the class
+        default draws black error bars), else the series' cycle colour.
+        The central marker is drawn separately, so the ``errorbar``
+        artist never emits one.
         """
-        styles = self._build_unc_styles(artist_name, target, band_index)
+        artist = self.get_target_config("error_artist", f"{series}.{unc}")
+        if artist not in self._SUPPORTED_ARTISTS:
+            raise ValueError(
+                f"unknown error artist {artist!r} for band "
+                f"{series!r}.{unc!r}; expected one of "
+                f"{self._SUPPORTED_ARTISTS}."
+            )
+        domain = f"{row}.{series}.{unc}"
+        styles = self.get_target_styles(artist, domain)
+        styles.pop("label", None)
+        # an errorbar band's visible colour is its 'ecolor' (the class
+        # styles pin it black), so a mapped colour must override both keys
+        # to actually show; a fill's is its 'facecolor'
+        color_keys = (
+            ("color", "ecolor") if artist == "errorbar"
+            else get_artist_color_keys(artist)
+        )
+        mapped = self.get_target_color(unc, f"{row}.{series}")
+        if mapped is None:
+            mapped = self.get_target_color(series, row)
+        if mapped is not None:
+            for color_key in color_keys:
+                styles[color_key] = mapped
+        elif cycle_color is not None:
+            for color_key in color_keys:
+                styles.setdefault(color_key, cycle_color)
 
-        if artist_name == "errorbar":
+        if artist == "errorbar":
             styles["marker"] = "none"
             return ax.errorbar(
                 [x],
@@ -952,13 +1155,11 @@ class ForestPlot(AbstractPlot):
                 **styles,
             )
 
-        # artist_name == "fill_between"
-        # ``height`` is a ForestPlot-specific knob (controls the band's
-        # vertical extent in data units); it isn't a matplotlib parameter,
-        # so we pop it before forwarding the remaining styles to ax.fill_between.
-        height = styles.pop(
-            "height", self.styles["fill_between"].get("height", 0.5)
-        )
+        # artist == "fill_between"
+        # ``height`` is a ForestPlot-specific knob (the band's vertical
+        # extent in data units), not a matplotlib parameter; pop it before
+        # forwarding the remaining styles.
+        height = styles.pop("height", 0.5)
         y_lo = y - height / 2.0
         y_hi = y + height / 2.0
         x_arr = [x - lower_err, x + upper_err]
@@ -970,17 +1171,26 @@ class ForestPlot(AbstractPlot):
         ax: Axes,
         x: float,
         y: float,
-        target: str,
+        row: str,
+        series: str,
+        cycle_color: Optional[ColorType],
     ) -> Any:
         """Render the central value as an isolated marker artist.
 
-        Uses :meth:`_build_value_styles` for the visual properties and
-        ``ax.plot`` (not ``ax.errorbar``) so the returned handle is a
-        bare :class:`~matplotlib.lines.Line2D` with no error-bar machinery
-        attached. The marker is drawn after the uncertainty bands so that
-        it sits visually on top.
+        Styles resolve through the ``<row>.<series>`` domain; the colour
+        chain is ``color_map['<row>.<series>']`` → ``color_map['<series>']``
+        (overlaid by the framework) → a styles colour → the series' cycle
+        colour. Drawn with ``ax.plot`` so the handle is a bare
+        :class:`~matplotlib.lines.Line2D`, after the bands so it sits on
+        top.
         """
-        styles = self._build_value_styles(target)
+        styles = self.get_target_styles("plot", f"{row}.{series}")
+        styles.pop("label", None)
+        if (
+            self.get_target_color(series, row) is None
+            and cycle_color is not None
+        ):
+            styles.setdefault("color", cycle_color)
         return ax.plot([x], [y], **styles)[0]
 
     def _draw_value_text(
@@ -988,47 +1198,66 @@ class ForestPlot(AbstractPlot):
         *,
         ax: Axes,
         y: float,
-        nominal_value: float,
-        bands: Sequence[BandSpec],
-        row: pd.Series,
-        value_fmt: str,
-        target: str,
-        value_xpos: float,
+        nominal: float,
+        data: pd.Series,
+        row: str,
+        series: str,
     ) -> None:
-        """Render the formatted value next to the row."""
-        fmt_kwargs: dict[str, Any] = {"value": nominal_value}
-        for band_index, (lower_col, upper_col) in enumerate(bands):
-            n = band_index + 1
-            fmt_kwargs[f"lower_unc_{n}"] = float(row[lower_col])
-            fmt_kwargs[f"upper_unc_{n}"] = float(row[upper_col])
-        try:
-            text = value_fmt.format(**fmt_kwargs)
-        except KeyError as exc:
-            raise KeyError(
-                f"`value_fmt` references unknown key {exc.args[0]!r}; "
-                f"available keys are: {sorted(fmt_kwargs)}"
-            ) from exc
+        """Render the formatted value text next to one (row, series).
 
-        text_styles = dict(self.styles["value.text"])
-        text_styles.update(
-            self.get_target_styles("value.text", target=target, merge=False)
+        The text template resolves ``label_map['<row>.<series>.value']`` →
+        ``['<series>.value']`` → ``['value']`` and is filled with
+        ``%(value)`` plus, per uncertainty ``u``: ``%(u)`` (symmetric
+        only), ``%(u_lo)`` and ``%(u_hi)``, along with the positional
+        aliases ``%(unc<i>)`` / ``%(unc<i>_lo)`` / ``%(unc<i>_hi)``.
+        """
+        spec = self._series_specs[series]
+        values: dict[str, Any] = {}
+        for position, (unc, (lower_col, upper_col)) in enumerate(
+            spec["uncs"].items(), start=1
+        ):
+            entries = {
+                f"unc{position}_lo": float(data[lower_col]),
+                f"unc{position}_hi": float(data[upper_col]),
+                f"{unc}_lo": float(data[lower_col]),
+                f"{unc}_hi": float(data[upper_col]),
+            }
+            if spec["symmetric"][unc]:
+                entries[f"unc{position}"] = float(data[upper_col])
+                entries[unc] = float(data[upper_col])
+            values.update(entries)
+        values["value"] = nominal
+
+        # the styles overlay resolves the value template (with the per-draw
+        # values threaded through) and injects it as the 'label' entry — the
+        # injected label IS the text to render
+        styles = self.get_target_styles(
+            "text", f"{row}.{series}.value_text", values=values
         )
-        color = self._resolve_color(target, "value")
-        if color is not None:
-            text_styles["color"] = color
-
+        text = styles.pop("label", None)
+        if text is None:
+            return
         transform = create_transform(transform_x="axis", transform_y="data")
-        ax.text(value_xpos, y, text, transform=transform, **text_styles)
+        ax.text(
+            float(self.config["value_xpos"]), y, text,
+            transform=transform, **styles,
+        )
 
     def _style_target_labels(self, ax: Axes, targets: Sequence[str]) -> None:
-        """Apply per-target colours and styles to the y-tick labels."""
+        """Apply per-row colours and styles to the y-tick labels.
+
+        Each label resolves overrides through the ``<row>.target_label``
+        domain: the colour chain ``color_map['<row>.target_label']`` →
+        ``['target_label']`` and any ``styles['<row>.target_label.
+        yticklabel']`` / ``styles_map`` entries, applied via the label's
+        property setters on top of the global ``styles['yticklabel']``
+        that :meth:`draw_axis_components` already forwarded.
+        """
         for tick_label, target in zip(ax.get_yticklabels(), targets):
-            color = self._resolve_color(target, "label")
-            if color is not None:
-                tick_label.set_color(color)
             extra = self.get_target_styles(
-                "label_text", target=target, merge=False
+                "yticklabel", f"{target}.target_label", merge=False
             )
+            extra.pop("label", None)
             for prop, value in extra.items():
                 setter = getattr(tick_label, f"set_{prop}", None)
                 if callable(setter):
@@ -1046,31 +1275,21 @@ class ForestPlot(AbstractPlot):
         y_positions: np.ndarray,
         xpos: float,
     ) -> None:
-        """Render per-row target labels inside the plot at axis-fraction ``xpos``.
+        """Render per-row names inside the plot at axis-fraction ``xpos``.
 
-        The base style comes from ``styles['target_label_inside.text']``;
-        per-target colour (``color_map['<target>.label']``) and
-        per-target style overrides (``styles_map['<target>']
-        ['label_text']``) are applied on top so that all the
-        customization paths available for the standard left-margin
-        labels also work for the inline placement.
-
-        The y-coordinate is in data space (target row positions); the
-        x-coordinate is in axis-fraction space.
+        The display string, colour and styling resolve exactly as for the
+        left-margin labels: the bare ``label_map['<row>']`` key, the
+        ``<row>.target_label`` colour chain, and the
+        ``target_label.text`` styles entry (with per-row dotted or
+        `styles_map` overrides on top).
         """
-        base_styles = dict(self.styles.get("target_label_inside.text", {}))
         transform = create_transform(transform_x="axis", transform_y="data")
-
         for target, y in zip(targets, y_positions):
-            styles = dict(base_styles)
-            color = self._resolve_color(target, "label")
-            if color is not None:
-                styles["color"] = color
-            extra = self.get_target_styles(
-                "label_text", target=target, merge=False
+            styles = self.get_target_styles(
+                "text", f"{target}.target_label"
             )
-            styles.update(extra)
-            text = self.label_map.get(target, target)
+            styles.pop("label", None)
+            text = self.get_target_label(target) or target
             ax.text(xpos, float(y), text, transform=transform, **styles)
 
     def _draw_group_labels(
@@ -1085,64 +1304,102 @@ class ForestPlot(AbstractPlot):
         """Render labels for groups of rows inside the plot area.
 
         Each label is centred vertically between ``y_positions[start]``
-        and ``y_positions[end]`` (inclusive) and placed horizontally at
-        the requested axis-fraction position. The text-rendering style
-        comes from ``styles['group_label.text']``.
+        and ``y_positions[end]`` (inclusive). The text resolves key-first
+        through `label_map` with fallback to the literal string; styling
+        comes from ``styles['group_label.text']`` and the colour from the
+        ``<text>.group_label`` chain. With ``config['draw_group_label_frame']``
+        the text gets a :class:`~matplotlib.patches.FancyBboxPatch` behind
+        it, styled by ``styles['group_label_frame']`` — ``boxstyle`` takes
+        matplotlib's own box-style names (``'square'``, ``'round'``, ...),
+        ``pad`` sizes it — unless the resolved text styles already carry a
+        ``bbox``.
         """
-        xpos_list = self._normalize_group_label_xpos(
-            group_label_xpos, n_labels=len(group_labels)
-        )
-        styles = dict(self.styles.get("group_label.text", {}))
-        transform = create_transform(transform_x="axis", transform_y="data")
-
-        for (start, end, label), xpos in zip(group_labels, xpos_list):
-            self._validate_group_label_range(start, end, n_targets)
-            y_mid = (
-                float(y_positions[int(start)])
-                + float(y_positions[int(end)])
-            ) / 2.0
-            ax.text(xpos, y_mid, str(label), transform=transform, **styles)
-
-    @staticmethod
-    def _normalize_group_label_xpos(
-        group_label_xpos: Union[Real, Sequence[Real]],
-        n_labels: int,
-    ) -> list[float]:
-        """Return a list of x-positions aligned with ``group_labels``."""
-        if isinstance(
-            group_label_xpos, (int, float, np.integer, np.floating)
-        ):
-            return [float(group_label_xpos)] * n_labels
-        if not isinstance(group_label_xpos, ARRAY_TYPES):
+        if isinstance(group_label_xpos, (int, float, np.integer, np.floating)):
+            xpos_list = [float(group_label_xpos)] * len(group_labels)
+        elif isinstance(group_label_xpos, ARRAY_TYPES):
+            xpos_list = [float(x) for x in group_label_xpos]
+            if len(xpos_list) != len(group_labels):
+                raise ValueError(
+                    "`group_label_xpos` sequence length must match the "
+                    f"number of group labels ({len(group_labels)}); got "
+                    f"{len(xpos_list)}."
+                )
+        else:
             raise TypeError(
                 "`group_label_xpos` must be a number or a sequence of "
                 f"numbers; got {type(group_label_xpos).__name__}."
             )
-        xpos_list = [float(x) for x in group_label_xpos]
-        if len(xpos_list) != n_labels:
-            raise ValueError(
-                "`group_label_xpos` sequence length must match the number "
-                f"of group labels ({n_labels}); got {len(xpos_list)}."
-            )
-        return xpos_list
+        transform = create_transform(transform_x="axis", transform_y="data")
 
-    @staticmethod
-    def _validate_group_label_range(start: Any, end: Any, n_targets: int) -> None:
-        """Validate a single ``(start, end)`` group-label index range."""
-        if not isinstance(start, (int, np.integer)) or not isinstance(
-            end, (int, np.integer)
-        ):
-            raise TypeError(
-                "`group_labels` entries must have integer start/end indices; "
-                f"got {start!r} ({type(start).__name__}), "
-                f"{end!r} ({type(end).__name__})."
+        for (start, end, label), xpos in zip(group_labels, xpos_list):
+            if not isinstance(start, (int, np.integer)) or not isinstance(
+                end, (int, np.integer)
+            ):
+                raise TypeError(
+                    "`group_labels` entries must have integer start/end "
+                    f"indices; got {start!r} ({type(start).__name__}), "
+                    f"{end!r} ({type(end).__name__})."
+                )
+            if not (0 <= int(start) <= int(end) < n_targets):
+                raise ValueError(
+                    f"Group label range ({start}, {end}) is out of range; "
+                    f"requires 0 <= start <= end <= {n_targets - 1}."
+                )
+            y_mid = (
+                float(y_positions[int(start)])
+                + float(y_positions[int(end)])
+            ) / 2.0
+            styles = self.get_target_styles(
+                "text", f"{label}.group_label"
             )
-        start_i, end_i = int(start), int(end)
-        if not (0 <= start_i <= end_i < n_targets):
-            raise ValueError(
-                f"Group label range ({start_i}, {end_i}) is out of range; "
-                f"requires 0 <= start <= end <= {n_targets - 1}."
+            styles.pop("label", None)
+            if self.config["draw_group_label_frame"]:
+                styles.setdefault(
+                    "bbox", dict(self.get_target_styles("group_label_frame"))
+                )
+            text = self.get_target_label(str(label)) or str(label)
+            ax.text(xpos, y_mid, text, transform=transform, **styles)
+
+    def _draw_row_bands(
+        self,
+        ax: Axes,
+        targets: Sequence[str],
+        y_positions: np.ndarray,
+        gaps: np.ndarray,
+    ) -> None:
+        """Shade the rows with alternating full-width bands.
+
+        Every row gets a band covering its full slot — from half a gap
+        below to half a gap above, so adjacent bands touch seamlessly —
+        in one of two alternating phases: ``primary`` (the first, third,
+        ... row) and ``secondary``. Each band styles through its
+        ``<row>.<phase>.row_band`` domain: the ``'row_band.axhspan'``
+        styles entry (with the dotted phase/row scopes layered on top)
+        plus the colour chain ``color_map['<row>.<phase>.row_band']`` →
+        ``['<phase>.row_band']`` → ``['row_band']`` — by default the
+        primary phase is transparent and the secondary a light grey. A
+        ``'height'`` styles key (y data units) overrides the slot-sized
+        vertical extent.
+        """
+        n_targets = len(targets)
+        for index, target in enumerate(targets):
+            phase = "primary" if index % 2 == 0 else "secondary"
+            gap_above = float(gaps[index - 1]) if index > 0 else float(gaps[0])
+            gap_below = float(gaps[index]) if index < n_targets - 1 \
+                else float(gaps[-1])
+            styles = self.get_target_styles(
+                "axhspan", f"{target}.{phase}.row_band"
             )
+            styles.pop("label", None)
+            height = styles.pop("height", None)
+            y_row = float(y_positions[index])
+            if height is None:
+                y_lo = y_row - gap_below / 2.0
+                y_hi = y_row + gap_above / 2.0
+            else:
+                y_lo = y_row - height / 2.0
+                y_hi = y_row + height / 2.0
+            ax.axhspan(y_lo, y_hi, **styles)
 
     @staticmethod
     def _apply_xtick_blanking(
@@ -1193,208 +1450,112 @@ class ForestPlot(AbstractPlot):
                     tick.set_visible(False)
 
     # ------------------------------------------------------------------ #
-    # legend bookkeeping                                                 #
+    # legend registration & drawing                                      #
     # ------------------------------------------------------------------ #
 
-    def _register_legend_handles(
+    def _register_entry_handles(
         self,
         *,
         ax: Axes,
-        target: str,
-        value_handle: Any,
-        band_handles: Sequence[Any],
-        is_first_target: bool,
+        row: str,
+        series: str,
+        marker_handle: Any,
+        band_handles: dict[str, Any],
+        merge_map: dict[str, list[str]],
+        register_generic: bool,
     ) -> None:
-        """Register isolated legend entries under namespaced and bare keys.
+        """Register one entry's legend handles through the framework registry.
 
-        Every target gets entries ``<target>.value``, ``<target>.unc_1``,
-        ``<target>.unc_2``, ... The first target additionally populates
-        the bare aliases (``value``, ``unc_1``, ...), which feed the
-        default ``legend_order``.
-
-        The semantic mapping is:
-
-        * ``value`` is the central marker artist alone — a
-          :class:`~matplotlib.lines.Line2D` produced by
-          :meth:`_draw_value_marker` via ``ax.plot``.
-        * ``unc_<n>`` is the *uncertainty band* artist with no central
-          marker — an :class:`~matplotlib.container.ErrorbarContainer`
-          (with ``marker="none"``) or a
-          :class:`~matplotlib.collections.PolyCollection` from
-          ``fill_between``. The marker isn't part of the band artist by
-          construction, so no post-hoc surgery is required to keep it
-          out of the legend.
-
-        Combining ``"value"`` with any ``"unc_<n>"`` via
-        ``legend_combinations`` therefore yields exactly one marker plus
-        the chosen band, regardless of which artist type the band uses.
-
-        All entries are registered in isolation; merging multiple
-        aliases into a single combined legend entry is opt-in via the
-        ``legend_combinations`` argument of :meth:`draw`.
+        Every (row, series) registers the per-row keys
+        ``'<row>.<series>'`` (the marker — or, when the series is merged,
+        a ``(bands..., marker)`` tuple rendered overlaid in one legend
+        slot, marker last so it paints on top) and
+        ``'<row>.<series>.<unc>'`` per band. The first drawn row of each
+        series also registers the generic ``'<series>'`` and
+        ``'<series>.<unc>'`` keys, sharing the same artists but carrying
+        series-level labels (via the registry's per-name label overrides,
+        so the shared artist is never mutated). The registry's duplicate
+        guard stays armed throughout — no direct ``legend_data`` writes.
         """
-        axis_index = self.get_axis_index(ax)
-
-        named_handles: dict[str, Any] = {"value": value_handle}
-        for band_index, handle in enumerate(band_handles):
-            named_handles[f"unc_{band_index + 1}"] = handle
-
-        for alias, handle in named_handles.items():
-            full_key = f"{target}.{alias}"
-            self.legend_data[full_key] = LegendEntry(
-                handle=handle,
-                label=self._lookup_legend_label(alias, target=target),
-                axis_index=axis_index,
+        merged_uncs = merge_map.get(series)
+        if merged_uncs:
+            series_handle: Any = tuple(
+                [band_handles[unc] for unc in merged_uncs] + [marker_handle]
             )
-            if is_first_target:
-                self.legend_data[alias] = LegendEntry(
-                    handle=handle,
-                    label=self._lookup_legend_label(alias),
-                    axis_index=axis_index,
+        else:
+            series_handle = marker_handle
+
+        handles: dict[str, Any] = {series: series_handle}
+        row_labels = {
+            series: self.get_target_label(series, row) or series
+        }
+        for unc, handle in band_handles.items():
+            name = f"{series}.{unc}"
+            handles[name] = handle
+            row_labels[name] = (
+                self.get_target_label(unc, f"{row}.{series}") or unc
+            )
+        self.update_legend_handles(
+            handles, domain=row, ax=ax, labels=row_labels
+        )
+
+        if register_generic:
+            generic_labels = {
+                series: self.get_target_label(series) or series
+            }
+            for unc in band_handles:
+                name = f"{series}.{unc}"
+                generic_labels[name] = (
+                    self.get_target_label(unc, series) or unc
                 )
-
-    def _lookup_legend_label(self, alias: str, target: Optional[str] = None) -> str:
-        """Return the legend label for ``alias`` (optionally per-target).
-
-        The legend aliases live under their own ``'legend.'``-prefixed
-        ``label_map`` keys and fall back to the alias itself. This must not
-        be named ``_lookup_label``: that is the base ``label_map`` hook,
-        which the styles and label resolvers call with a different
-        signature.
-        """
-        if target is not None:
-            specific = self.label_map.get(f"legend.{target}.{alias}")
-            if specific is not None:
-                return specific
-        return self.label_map.get(f"legend.{alias}", alias)
-
-    # ------------------------------------------------------------------ #
-    # legend drawing                                                     #
-    # ------------------------------------------------------------------ #
-
-    def _apply_legend_combinations(
-        self,
-        *,
-        ax: Axes,
-        combinations: dict[str, Sequence[str]],
-    ) -> None:
-        """Post-process ``legend_data`` to add combined entries.
-
-        Each entry of ``combinations`` becomes one new legend handle
-        whose value is the ``tuple`` of its component handles. The
-        ``tuple`` is rendered by
-        :class:`~matplotlib.legend_handler.HandlerTuple` (registered
-        globally through the package's ``CUSTOM_HANDLER_MAP``), so the
-        combined entry shows every component overlaid in a single slot,
-        useful for showing e.g. a central marker sitting in front of
-        an error band.
-
-        Raises
-        ------
-        TypeError
-            If a value in ``combinations`` is not a tuple or list.
-        ValueError
-            If a value is empty or references an unknown component key.
-        """
-        axis_index = self.get_axis_index(ax)
-        for new_key, components in combinations.items():
-            if not isinstance(components, (tuple, list)):
-                raise TypeError(
-                    f"legend_combinations[{new_key!r}] must be a tuple or "
-                    f"list of component keys; got "
-                    f"{type(components).__name__}."
-                )
-            if len(components) == 0:
-                raise ValueError(
-                    f"legend_combinations[{new_key!r}] is empty; "
-                    "supply at least one component key."
-                )
-            handles: list[Any] = []
-            for component in components:
-                entry = self.legend_data.get(component)
-                if entry is None:
-                    available = sorted(
-                        k for k in self.legend_data if "." not in k
-                    )
-                    raise ValueError(
-                        f"legend_combinations[{new_key!r}] references "
-                        f"unknown component key {component!r}; "
-                        f"available bare keys are {available}."
-                    )
-                handles.append(entry.handle)
-            self.legend_data[new_key] = LegendEntry(
-                handle=tuple(handles),
-                label=self._lookup_legend_label(new_key),
-                axis_index=axis_index,
+            self.update_legend_handles(
+                handles, ax=ax, labels=generic_labels
             )
 
-    def _maybe_draw_legend(
+    def _draw_legend_from_registry(
         self,
         *,
         ax: Axes,
         legend_order: Optional[Sequence[str]],
-        n_bands: int,
-        legend_combinations: Optional[dict[str, Sequence[str]]],
+        drawn_series: Sequence[str],
+        merge_map: dict[str, list[str]],
     ) -> None:
-        """Apply combinations, set ``legend_order``, and draw the legend.
+        """Set ``legend_order`` and draw the legend from the registry.
 
-        The legend is drawn when either ``legend_order`` is supplied
-        explicitly or ``config['draw_legend']`` is True. Otherwise the
-        plot is left clean (the forest-plot convention is that the
-        meaning of the bars is self-evident).
-
-        When ``config['box_legend_border']`` is True, the legend handles
-        are post-processed with
-        :func:`~quickstats.plots.template.remake_handles` to append a
-        rectangle border around every filled polygon/bar legend handle.
+        The legend is drawn when `legend_order` is supplied explicitly or
+        ``config['draw_legend']`` is True. A supplied order is validated
+        against the registered entries; the default order lists, per drawn
+        series, the series entry followed by each unmerged uncertainty in
+        specification order.
         """
-        if legend_combinations:
-            self._apply_legend_combinations(
-                ax=ax, combinations=legend_combinations
-            )
-
         if legend_order is None:
-            self.legend_order = self._default_legend_order(
-                n_bands, legend_combinations
-            )
+            # default order, per drawn series: the series entry, then each
+            # unmerged uncertainty in specification order
+            self.legend_order = [
+                key
+                for series in drawn_series
+                for key in (
+                    series,
+                    *(
+                        f"{series}.{unc}"
+                        for unc in self._series_specs[series]["uncs"]
+                        if unc not in set(merge_map.get(series, ()))
+                    ),
+                )
+            ]
             if not self.config["draw_legend"]:
                 return
         else:
+            registered = set(self.get_labelled_legend_domains())
+            unknown = [key for key in legend_order if key not in registered]
+            if unknown:
+                raise ValueError(
+                    f"unknown legend_order key(s) {unknown}; available "
+                    f"entries are {sorted(registered)}."
+                )
             self.legend_order = list(legend_order)
 
-        handles, labels = self.get_legend_handles_labels()
-        if self.config.get("box_legend_border", False):
-            handles = remake_handles(
-                handles,
-                polygon_to_line=False,
-                fill_border=True,
-                border_styles=self.styles.get("legend_border", {}),
-            )
-        self.draw_legend(ax, handles=handles, labels=labels)
-
-    @staticmethod
-    def _default_legend_order(
-        n_bands: int,
-        legend_combinations: Optional[dict[str, Sequence[str]]],
-    ) -> list[str]:
-        """Return the default ordered list of legend aliases.
-
-        With no combinations, the order is the isolated
-        ``["value", "unc_1", "unc_2", ...]`` list. With combinations,
-        the combined keys come first (in insertion order) followed by
-        any isolated keys not consumed by a combination.
-        """
-        default = ["value", *[f"unc_{n + 1}" for n in range(n_bands)]]
-        if not legend_combinations:
-            return default
-        consumed: set = set()
-        for components in legend_combinations.values():
-            consumed.update(components)
-        order = list(legend_combinations.keys())
-        for key in default:
-            if key not in consumed:
-                order.append(key)
-        return order
+        self.draw_legend(ax)
 
     # ------------------------------------------------------------------ #
     # y-axis layout                                                      #
@@ -1435,6 +1596,8 @@ class ForestPlot(AbstractPlot):
                 "`row_spacing` sequence must be one-dimensional; got "
                 f"shape {gaps.shape}."
             )
+        if gaps.size == 0:
+            raise ValueError("`row_spacing` sequence must not be empty.")
         if n_targets >= 2 and gaps.size != n_targets - 1:
             raise ValueError(
                 "`row_spacing` sequence must have length n_targets - 1 "
@@ -1443,21 +1606,6 @@ class ForestPlot(AbstractPlot):
         if (gaps <= 0).any():
             raise ValueError("All `row_spacing` entries must be positive.")
         return gaps
-
-    @staticmethod
-    def _compute_y_positions(gaps: np.ndarray, n_targets: int) -> np.ndarray:
-        """Return per-row y-coordinates, top-to-bottom in display order.
-
-        The last (bottom) target sits at ``y = 0``; positions above it
-        accumulate the gaps in reverse.
-        """
-        if n_targets == 1:
-            return np.zeros(1, dtype=float)
-        y = np.zeros(n_targets, dtype=float)
-        # Fill from bottom (index n-1) upward, accumulating gaps[i].
-        for i in range(n_targets - 2, -1, -1):
-            y[i] = y[i + 1] + gaps[i]
-        return y
 
     @staticmethod
     def _apply_row_spacing_height(
@@ -1538,32 +1686,3 @@ class ForestPlot(AbstractPlot):
             float(y_positions[line_index - 1])
             + float(y_positions[line_index])
         ) / 2.0
-
-    # ------------------------------------------------------------------ #
-    # helpers                                                            #
-    # ------------------------------------------------------------------ #
-
-    @staticmethod
-    def _validate_line_indices(
-        line_indices: Sequence[int],
-        n_targets: int,
-    ) -> None:
-        """Validate that all ``line_indices`` lie in ``[0, n_targets]``.
-
-        ``line_indices[i]`` puts a horizontal separator *above* row
-        ``i``. ``0`` is above the first (top) row; ``n_targets`` is
-        below the last row; any value in between marks a separator
-        between two adjacent rows.
-        """
-        for value in line_indices:
-            if not isinstance(value, (int, np.integer)):
-                raise TypeError(
-                    "`line_indices` must contain integers; got "
-                    f"{value!r} (type {type(value).__name__})."
-                )
-            if not 0 <= int(value) <= n_targets:
-                raise ValueError(
-                    f"`line_indices` value {value} is out of range; "
-                    f"valid range is [0, {n_targets}] (0 = above the "
-                    f"first row, {n_targets} = below the last row)."
-                )

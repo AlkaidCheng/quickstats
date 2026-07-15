@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Key UpperLimit1DPlot's colour and label maps by the target itself, retiring the 'artist.' and 'legend.' prefixes; the value-column headers move to 'header.<column>'. The sigma bands now take a facecolor rather than a colour, so they no longer draw a matching 1px edge. (!445)
 - Unify the legend polygon options on two config keys: polygon_legend_border borders a filled handle, replacing fill_polygon_border and UpperLimit1DPlot's duplicate box_legend_border; polygon_legend_handle ('box' or 'line') replaces box_legend_handle. Both apply centrally when AbstractPlot draws the legend. Rendering is unchanged. (!438)
 - Rework ForestPlot's zero-configuration defaults so a plot is legible without customization: the figure height follows the row count, the y-limits pad in row units, and multi-series plots gain a legend and per-series band colours. Existing plots render differently; ypad and the new config options restore the previous behaviour. (!436)
 - Rebuild ForestPlot on a series grammar supporting multiple values per row, with columns bound through the new series_map option, and dotted per-row/series/uncertainty keys usable across label_map, color_map, styles, legend_order and config_map, replacing draw(nominal_column=, error_columns=). (!434)

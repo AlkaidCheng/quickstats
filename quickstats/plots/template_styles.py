@@ -73,8 +73,9 @@ REGISTRY['default'] = {
         'loc' : 'top',
         'labelpad': 10
     },
+    # larger than 'xlabel' / 'ylabel': a title outranks the axis labels
     'title':{
-        'fontsize': 20,
+        'fontsize': 24,
         'loc': 'center',
         'pad': 10
     },

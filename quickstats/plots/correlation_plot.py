@@ -56,11 +56,6 @@ class CorrelationPlot(AbstractPlot):
         'ylabel': {
             'loc' : 'center'
         },
-        'title':{
-            'fontsize': 20,
-            'loc': 'center',
-            'pad': 10
-        },
         'colorbar': {
         },
         'colorbar_label': {

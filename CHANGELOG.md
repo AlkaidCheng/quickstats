@@ -70,6 +70,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `AbstractPlot.get_target_label` rejects an empty label (raises `PlottingError`) instead of silently producing an unlabelled — and therefore hidden — legend entry. To hide a legend entry, use a `_`-prefixed label (matplotlib's convention). (!429)
+- The fallback sentinel for an unlabelled legend handle was misspelled `_nolengend_`; it is now matplotlib's `_nolegend_`. Both are excluded from the legend (any `_`-prefixed label is), so rendering is unchanged. (!429)
 - Registry artists added via `AbstractPlot.add_artist` (e.g. a plot's theory curves and highlighted markers) now take their colour from `color_map`, keyed by the registry name — mirroring how their label already resolves from `label_map`; previously `color_map` was ignored for them and they drew only from the styles. (!421)
 - `General1DPlot` no longer overrides a user-supplied `styles` / `styles_map` label with the raw target name for a target absent from `label_map`: the label precedence is now `label_map` > the styles label > the target name. Colours and all mapped-target labels are unchanged. (!422)
 - `color_map` now colours each artist through its correct major attribute — `facecolor` for a fill (`fill_between`, `fill`), `c` for a scatter, `color` otherwise — resolved from an artist-name registry rather than always the universal `color`. A colour-mapped fill no longer also picks up a same-colour edge and, when hatched, keeps the default (black) hatch colour instead of taking the fill colour; `UpperLimitBenchmarkPlot`'s sigma bands lose the faint same-colour edge they had gained from the colour injection. (!423)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import (
     Optional, Union, Any
 )
@@ -484,6 +485,125 @@ def suggest_markersize(nbins: int) -> float:
         return slope * (nbins - BIN_MIN) + SIZE_MAX
 
     return SIZE_MIN
+
+
+def get_text_extents_inches(
+    texts: Iterable[Text],
+    figure: Optional[Figure] = None,
+) -> np.ndarray:
+    """Measure the rendered size of texts, in inches.
+
+    Parameters
+    ----------
+    texts : iterable of matplotlib.text.Text
+        Texts to measure. Empty ones are skipped.
+    figure : matplotlib.figure.Figure, optional
+        Figure to render with. Defaults to the first text's figure.
+
+    Returns
+    -------
+    numpy.ndarray
+        Shape ``(n, 2)`` of ``(width, height)`` pairs in inches, one per
+        non-empty text, in the order given. Empty when nothing to measure.
+
+    Examples
+    --------
+    >>> widest = get_text_extents_inches(ax.get_yticklabels())[:, 0].max()
+    """
+    texts = [text for text in texts if text.get_text()]
+    if not texts:
+        return np.empty((0, 2))
+    figure = figure if figure is not None else texts[0].figure
+    figure.canvas.draw()
+    renderer = figure.canvas.get_renderer()
+    extents = np.array([
+        [(box := text.get_window_extent(renderer)).width, box.height]
+        for text in texts
+    ])
+    return extents / figure.dpi
+
+
+def set_axes_size_inches(
+    ax: Axes,
+    width: Optional[float] = None,
+    height: Optional[float] = None,
+    grow_only: bool = False,
+) -> None:
+    """Resize the figure so the axes measures the given size in inches.
+
+    The four margins are preserved in inches rather than as fractions, so
+    repeated calls compose.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        Axes to resize. Its figure is resized with it.
+    width, height : float, optional
+        Target axes size in inches. ``None`` leaves that dimension alone.
+    grow_only : bool, default False
+        Ignore a target smaller than the current size.
+
+    Examples
+    --------
+    >>> set_axes_size_inches(ax, height=0.35 * n_rows, grow_only=True)
+    """
+    figure = ax.figure
+    figure.canvas.draw_idle()
+    fig_w, fig_h = figure.get_size_inches()
+    bbox = ax.get_position()
+    current = np.array([bbox.width * fig_w, bbox.height * fig_h])
+    wanted = np.array([
+        current[0] if width is None else float(width),
+        current[1] if height is None else float(height),
+    ])
+    if grow_only:
+        wanted = np.maximum(wanted, current)
+    if np.allclose(wanted, current) or np.any(wanted <= 0):
+        return
+
+    origin = np.array([bbox.x0 * fig_w, bbox.y0 * fig_h])
+    far_margin = np.array([fig_w, fig_h]) - origin - current
+    new_fig = origin + wanted + far_margin
+    figure.set_size_inches(*new_fig)
+    ax.set_position([*(origin / new_fig), *(wanted / new_fig)])
+
+
+def set_axes_left_margin_inches(
+    ax: Axes,
+    margin: float,
+    min_width: float = 1.0,
+) -> None:
+    """Move the axes' left edge, keeping the figure size and right margin.
+
+    The margin is bounded so at least `min_width` inches of axes survive,
+    the width left over depending also on the right margin.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        Axes to reposition.
+    margin : float
+        Target left margin in inches, measured from the figure edge.
+    min_width : float, default 1.0
+        Inches of axes width to preserve.
+
+    Examples
+    --------
+    >>> set_axes_left_margin_inches(ax, widest_label_in + 0.2)
+    """
+    figure = ax.figure
+    fig_w = figure.get_size_inches()[0]
+    bbox = ax.get_position()
+    right_in = fig_w - (bbox.x0 + bbox.width) * fig_w
+    margin = min(float(margin), fig_w - right_in - float(min_width))
+    if margin <= 0:
+        return
+    ax.set_position([
+        margin / fig_w,
+        bbox.y0,
+        (fig_w - margin - right_in) / fig_w,
+        bbox.height,
+    ])
 
 
 def format_axis_ticks(

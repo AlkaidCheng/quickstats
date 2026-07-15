@@ -80,6 +80,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Give each NamedTreeNode its own configuration, defaulting to a shared frozen NodeConfig, so setting an option on one node no longer reconfigures every node in the process. Nodes created under another, and copies, now inherit its config and separator; a custom separator was previously lost. (!441)
 - Correct the inverted type hierarchy in the plot template so the title outranks the axis labels, and drop CorrelationPlot's duplicate title styles entry that would have shadowed the fix. (!435)
 - Reject an empty label in AbstractPlot.get_target_label with a PlottingError instead of silently producing a hidden legend entry; use a _-prefixed label to hide an entry. (!429)
 - Correct the misspelled fallback sentinel for an unlabelled legend handle to matplotlib's '_nolegend_'; rendering is unchanged. (!429)

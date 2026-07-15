@@ -77,6 +77,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The plot template's type hierarchy is no longer inverted: `title` (24) now outranks `xlabel` / `ylabel` (22), where the template previously set a title smaller than the axis labels it heads, so every plot class rendered its axis labels larger than its own title. `CorrelationPlot`'s `title` entry, which repeated the old template value verbatim and would have shadowed the fix, is dropped. Plots that pass no title are unaffected; a plot that passes `draw(title=)` renders it at 24 instead of 20, and a class or user `styles['title']` entry overrides as before. (!436)
 - `AbstractPlot.get_target_label` rejects an empty label (raises `PlottingError`) instead of silently producing an unlabelled — and therefore hidden — legend entry. To hide a legend entry, use a `_`-prefixed label (matplotlib's convention). (!429)
 - The fallback sentinel for an unlabelled legend handle was misspelled `_nolengend_`; it is now matplotlib's `_nolegend_`. Both are excluded from the legend (any `_`-prefixed label is), so rendering is unchanged. (!429)
 - Registry artists added via `AbstractPlot.add_artist` (e.g. a plot's theory curves and highlighted markers) now take their colour from `color_map`, keyed by the registry name — mirroring how their label already resolves from `label_map`; previously `color_map` was ignored for them and they drew only from the styles. (!421)

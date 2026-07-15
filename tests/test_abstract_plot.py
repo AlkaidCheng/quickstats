@@ -520,3 +520,35 @@ class TestAtomRegistry:
     def test_non_string_raises(self, plot):
         with pytest.raises(ValueError, match='non-empty string'):
             plot._register_atom('', 'dataset')
+
+
+class TestTemplateTypeHierarchy:
+    """The template's type scale, inherited by every plot class."""
+
+    @staticmethod
+    def _template():
+        import quickstats.plots.template_styles as template_styles
+        return template_styles.get('default')
+
+    @pytest.mark.parametrize('axis_label', ['xlabel', 'ylabel'])
+    def test_title_outranks_the_axis_labels(self, axis_label):
+        template = self._template()
+        assert (template['title']['fontsize']
+                > template[axis_label]['fontsize'])
+
+    def test_no_class_pins_a_title_below_its_axis_label(self):
+        # a class-level 'title' shadows the template, so a pin that repeats
+        # an older default would reintroduce the inversion for that class
+        import quickstats.plots as plots
+        template = self._template()
+        offenders = []
+        for name in dir(plots):
+            cls = getattr(plots, name)
+            styles = getattr(cls, 'STYLES', None)
+            if not isinstance(styles, dict):
+                continue
+            title = {**template['title'], **styles.get('title', {})}
+            xlabel = {**template['xlabel'], **styles.get('xlabel', {})}
+            if title['fontsize'] <= xlabel['fontsize']:
+                offenders.append(name)
+        assert not offenders

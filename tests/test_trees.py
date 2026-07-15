@@ -1,12 +1,15 @@
 """Unit tests for core.trees module."""
 
+import copy
 import unittest
+from dataclasses import FrozenInstanceError, replace
 from typing import Optional, Any
 
 from quickstats.core.trees import (
     NodeConfig,
     NamedTreeNode,
-    ValidationError
+    ValidationError,
+    DomainError
 )
 
 class TestNodeConfig(unittest.TestCase):
@@ -17,10 +20,18 @@ class TestNodeConfig(unittest.TestCase):
         config = NodeConfig()
 
         self.assertEqual(config.separator, '.')
-        self.assertTrue(config.allow_none_data)
+        self.assertTrue(config.allow_empty_data)
         self.assertFalse(config.validate_names)
         self.assertFalse(config.validate_data_type)
         self.assertEqual(config.name_pattern, r'^[a-zA-Z][a-zA-Z0-9_]*$')
+
+    def test_config_is_frozen(self):
+        """A config is a value: settings change by making a new one."""
+        config = NodeConfig()
+        with self.assertRaises(FrozenInstanceError):
+            config.validate_names = True
+        self.assertFalse(config.validate_names)
+        self.assertTrue(replace(config, validate_names=True).validate_names)
 
 class TestNamedTreeNode(unittest.TestCase):
     """Test NamedTreeNode functionality."""
@@ -91,26 +102,53 @@ class TestNamedTreeNode(unittest.TestCase):
 
     def test_validation(self):
         """Test node validation."""
-        # config is a ClassVar shared by every NamedTreeNode, so enabling
-        # validation here leaks into every later test in the process unless
-        # it is restored
-        config = NamedTreeNode.config
-        self.addCleanup(setattr, config, 'validate_names', config.validate_names)
-        config.validate_names = True
+        strict = replace(NamedTreeNode.DEFAULT_CONFIG, validate_names=True)
 
         # Valid name
-        valid_node = NamedTreeNode("valid_name", "data")
+        valid_node = NamedTreeNode("valid_name", "data", config=strict)
         self.root.add_child(valid_node)
 
         # Invalid name
         with self.assertRaises(ValidationError):
-            invalid_node = NamedTreeNode("123invalid", "data")
-            self.root.add_child(invalid_node)
+            NamedTreeNode("123invalid", "data", config=strict)
+
+    def test_config_is_shared_until_customized(self):
+        """Nodes share the default config; customizing one isolates it."""
+        other = NamedTreeNode("other")
+        self.assertIs(self.root.config, other.config)
+        self.assertIs(self.root.config, NamedTreeNode.DEFAULT_CONFIG)
+
+        self.root.configure(validate_names=True)
+        self.assertTrue(self.root.config.validate_names)
+        self.assertFalse(other.config.validate_names)
+        self.assertFalse(NamedTreeNode.DEFAULT_CONFIG.validate_names)
+
+    def test_config_cannot_be_mutated_in_place(self):
+        """The shared default is frozen, so a stray write cannot go global."""
+        with self.assertRaises(FrozenInstanceError):
+            self.root.config.validate_names = True
+        self.assertFalse(NamedTreeNode.DEFAULT_CONFIG.validate_names)
+
+    def test_subtree_inherits_the_root_config(self):
+        """Nodes created under a node adopt its config."""
+        self.root.configure(validate_names=True)
+        with self.assertRaises(DomainError):
+            self.root["2sigma"] = 1
+
+        permissive = NamedTreeNode("permissive")
+        permissive["2sigma"] = 1
+        self.assertEqual(permissive["2sigma"], 1)
+
+    def test_copies_keep_their_config(self):
+        """A copy resolves by the same rules as its original."""
+        self.root.configure(validate_names=True)
+        self.assertTrue(self.root.copy().config.validate_names)
+        self.assertTrue(copy.deepcopy(self.root).config.validate_names)
 
     def test_type_validation(self):
         """Test data type validation."""
         typed_node = NamedTreeNode[int]("numbers")
-        typed_node.config.validate_data_type = True
+        typed_node.configure(validate_data_type=True)
 
         # Valid type
         typed_node.set(42, "valid")

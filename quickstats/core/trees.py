@@ -32,7 +32,7 @@ from typing import (
     Any, Optional, Union, TypeVar, Generic, ClassVar
 )
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 import copy
 import re
@@ -68,7 +68,7 @@ class ValidationError(TreeError):
     """Exception raised for data validation errors."""
     pass
 
-@dataclass
+@dataclass(frozen=True)
 class NodeConfig:
     """Configuration for tree nodes.
 
@@ -138,15 +138,17 @@ class NamedTreeNode(Generic[NodeData]):
     ...     print(node.name)
     """
 
-    # Class-level configuration
-    config: ClassVar[NodeConfig] = NodeConfig()
+    # Shared default. Frozen, so every node can point at this one instance
+    # without a copy; a node that needs different settings assigns its own.
+    DEFAULT_CONFIG: ClassVar[NodeConfig] = NodeConfig()
 
     def __init__(
         self,
         name: str = 'root',
         data: NodeData = NOTSET,
         separator: Optional[str] = None,
-        parent: Optional[NamedTreeNode] = None
+        parent: Optional[NamedTreeNode] = None,
+        config: Optional[NodeConfig] = None
     ) -> None:
         """
         Initialize a named tree node.
@@ -167,6 +169,12 @@ class NamedTreeNode(Generic[NodeData]):
         ValidationError
             If the name is invalid or data validation fails.
         """
+        if config is not None:
+            self._config = config
+        elif parent is not None:
+            self._config = parent.config      # a subtree shares its root's settings
+        else:
+            self._config = type(self).DEFAULT_CONFIG
         self._validate_name(name)
         self._name = name
         self._data = data
@@ -174,6 +182,19 @@ class NamedTreeNode(Generic[NodeData]):
         self._parent = parent
         self._data_type = None
         self._separator = separator or self.config.separator
+
+    @property
+    def config(self) -> NodeConfig:
+        """This node's configuration; the shared default unless one was set."""
+        return self._config
+
+    @config.setter
+    def config(self, value: NodeConfig) -> None:
+        self._config = value
+
+    def configure(self, **options: Any) -> None:
+        """Give this node its own configuration, copied from its current one."""
+        self._config = replace(self._config, **options)
 
     def _validate_name(self, name: str) -> None:
         """
@@ -546,14 +567,17 @@ class NamedTreeNode(Generic[NodeData]):
 
         return node
 
-    @classmethod
     def create(
-        cls,
+        self,
         name: str,
         data: NodeData = NOTSET
     ) -> NamedTreeNode[NodeData]:
         """
-        Create a new tree node.
+        Create a new tree node sharing this node's settings.
+
+        Nodes made under an existing node — intermediate nodes along a
+        domain, copies — inherit its configuration and separator, so a
+        subtree resolves by one set of rules.
 
         Parameters
         ----------
@@ -567,7 +591,8 @@ class NamedTreeNode(Generic[NodeData]):
         NamedTreeNode[NodeData]
             A new tree node
         """
-        return cls(name, data)
+        return type(self)(name, data, separator=self._separator,
+                          config=self._config)
 
     @property
     def name(self) -> str:

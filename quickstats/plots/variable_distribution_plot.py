@@ -127,7 +127,7 @@ class VariableDistributionPlot(HistogramPlot):
         'show_xerr': False,
         'inherit_color': True,
         'combine_stacked_error': False,
-        'box_legend_handle': False,
+        'polygon_legend_handle': 'line',
         'isolate_error_legend': False,
         'stacked_object_id': 'stacked_{index}',
     }

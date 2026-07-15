@@ -4,7 +4,7 @@ from typing import Optional, Union
 from quickstats.plots import AbstractPlot
 from quickstats.concepts import Histogram1D
 from quickstats.utils.common_utils import combine_dict
-from quickstats.plots.template import centralize_axis, create_transform, change_axis, remake_handles
+from quickstats.plots.template import centralize_axis, create_transform, change_axis
 
 class BumpHunt1DPlot(AbstractPlot):
 
@@ -53,7 +53,7 @@ class BumpHunt1DPlot(AbstractPlot):
     CONFIG = {
         'xerr': True,
         'sigline': True,
-        'box_legend_handle': False
+        'polygon_legend_handle': 'line'
     }
 
     def __init__(self,
@@ -135,8 +135,6 @@ class BumpHunt1DPlot(AbstractPlot):
                                    bins=ref_hist.bin_edges,
                                    weights=ref_hist.bin_content,
                                    **styles)
-        if not self.config['box_legend_handle']:
-            ref_handle = remake_handles([ref_handle], polygon_to_line=True)[0]
         handle_map['ref'] = ref_handle
 
         xerr = data_hist.bin_widths / 2. if self.config['xerr'] else None

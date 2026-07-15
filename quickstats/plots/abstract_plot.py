@@ -187,7 +187,11 @@ class AbstractPlot(AbstractObject):
         'draw_legend': True,
         'draw_grid': False,
         'draw_reference_line': True,
-        'fill_polygon_border': False,
+        # whether a filled legend handle (a band or a bar) is drawn with a
+        # border, added centrally by draw_legend
+        'polygon_legend_border': False,
+        # how an outline-only polygon legend handle renders: 'box' or 'line'
+        'polygon_legend_handle': 'box',
         'clip_legend_patch': True
     }
     STYLES_MAP = {}
@@ -1535,6 +1539,20 @@ class AbstractPlot(AbstractObject):
                 **kwargs
             )
 
+    def _resolve_polygon_legend_handle(self) -> bool:
+        """Whether an outline-only polygon handle renders as a line.
+
+        Only a polygon with an edge and no fill is ever converted; a filled
+        band keeps its box either way.
+        """
+        setting = self.config['polygon_legend_handle']
+        if setting not in ('box', 'line'):
+            raise ValueError(
+                f"config option 'polygon_legend_handle' must be 'box' or "
+                f"'line'; got {setting!r}."
+            )
+        return setting == 'line'
+
     def draw_legend(
         self,
         ax: Axes,
@@ -1583,8 +1601,8 @@ class AbstractPlot(AbstractObject):
 
         handles = remake_handles(
             handles,
-            polygon_to_line=not self.config.get('box_legend_handle', True),
-            fill_border=self.config.get('fill_polygon_border', False),
+            polygon_to_line=self._resolve_polygon_legend_handle(),
+            fill_border=self.config['polygon_legend_border'],
             border_styles=self.get_target_styles('legend_border'),
         )
 

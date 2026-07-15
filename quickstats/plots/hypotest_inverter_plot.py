@@ -43,7 +43,7 @@ class HypoTestInverterPlot(AbstractPlot):
     # only the filled sigma bands are boxed in the legend; the line targets
     # (CLs, CLb, CLs+b, median) keep plain line handles (see remake_handles)
     CONFIG = {
-        'fill_polygon_border': True,
+        'polygon_legend_border': True,
     }
 
     # the standard gold / cyan expected bands, distinct colors for the three
@@ -208,7 +208,7 @@ class HypoTestInverterPlot(AbstractPlot):
             ax.axhline(y=0.05, color='r', linestyle='-', linewidth=1)
 
         # only the filled sigma bands are boxed in the legend, done centrally by
-        # draw_legend via the fill_polygon_border config; the line targets keep
+        # draw_legend via the polygon_legend_border config; the line targets keep
         # plain line handles
         self.draw_legend(ax)
         return ax

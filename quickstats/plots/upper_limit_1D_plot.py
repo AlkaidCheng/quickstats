@@ -9,7 +9,6 @@ from quickstats.utils.string_utils import unique_string
 from .abstract_plot import AbstractPlot
 from .template import (
     create_transform,
-    remake_handles
 )
 from .artists import (
     ErrorBand
@@ -115,7 +114,7 @@ class UpperLimit1DPlot(AbstractPlot):
         'curve_fill_styles': {
             'color': 'hh:darkpink'
         },
-        'box_legend_border': True
+        'polygon_legend_border': True
     }
 
     def __init__(
@@ -331,10 +330,6 @@ class UpperLimit1DPlot(AbstractPlot):
             self.legend_order = list(legend_order)
 
         handles, labels = self.get_legend_handles_labels()
-        if self.config['box_legend_border']:
-            handles = remake_handles(handles, polygon_to_line=False, fill_border=True,
-                                     border_styles=self.styles['legend_border'])
-
         self.draw_legend(ax, handles, labels)
 
         return ax

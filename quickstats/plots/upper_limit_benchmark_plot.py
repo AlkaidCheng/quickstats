@@ -135,7 +135,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         'hide_shaded_data': True,
         'shade_main_panel': True,
         'shade_comparison_panel': False,
-        'fill_polygon_border': True
+        'polygon_legend_border': True
     }
 
     @property

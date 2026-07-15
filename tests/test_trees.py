@@ -91,8 +91,12 @@ class TestNamedTreeNode(unittest.TestCase):
 
     def test_validation(self):
         """Test node validation."""
-        # Enable validation
-        self.root.config.validate_names = True
+        # config is a ClassVar shared by every NamedTreeNode, so enabling
+        # validation here leaks into every later test in the process unless
+        # it is restored
+        config = NamedTreeNode.config
+        self.addCleanup(setattr, config, 'validate_names', config.validate_names)
+        config.validate_names = True
 
         # Valid name
         valid_node = NamedTreeNode("valid_name", "data")

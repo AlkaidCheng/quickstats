@@ -1165,6 +1165,7 @@ class AbstractPlot(AbstractObject):
         domain: Optional[str] = None,
         ax: Optional[Axes] = None,
         overwrite: bool = False,
+        labels: Optional[dict[str, Optional[str]]] = None,
     ) -> None:
         """
         Update legend handles.
@@ -1181,13 +1182,45 @@ class AbstractPlot(AbstractObject):
             check that stops a registry artist (added by name) from silently
             clobbering a built-in handle of the same name. Each draw resets the
             legend registry (see ``draw_frame``), so redraws start clean.
+        labels : Optional[Dict[str, Optional[str]]], default None
+            Per-name label overrides, keyed like `handles`. A name present
+            here (with a non-None value) registers with the given label
+            instead of the one read off the artist, so one artist can serve
+            several entries with different labels without being mutated. Pass
+            resolved text (e.g. ``get_target_label`` output); a ``None`` value
+            falls back to the artist's own label, so unfiltered
+            ``get_target_label`` results are safe to pass. An empty string
+            raises -- use a ``'_'``-prefixed label to hide the entry
+            (matplotlib's convention). A name absent from `handles` raises.
+            Overrides are validated before anything is registered.
 
         Raises
         ------
         PlottingError
-            If handle validation fails, or a name is already registered and
-            ``overwrite`` is False.
+            If handle validation fails, a name is already registered and
+            ``overwrite`` is False, a label override is an empty string or
+            not a string, or `labels` names an entry not in `handles`.
         """
+        labels = labels or {}
+        unknown = set(labels) - set(handles)
+        if unknown:
+            raise PlottingError(
+                "labels names entries not in handles: "
+                f"{sorted(unknown, key=repr)}"
+            )
+        for name, label in labels.items():
+            if label is None:
+                continue
+            if not isinstance(label, str):
+                raise PlottingError(
+                    f"label override for {name!r} must be a string, got "
+                    f"{type(label).__name__}"
+                )
+            if label == '':
+                raise PlottingError(
+                    f"label override for {name!r} is an empty string; use a "
+                    "'_'-prefixed label to hide the legend entry instead"
+                )
         try:
             axis_index = self.get_axis_index(ax)
             for name, handle in handles.items():
@@ -1202,6 +1235,8 @@ class AbstractPlot(AbstractObject):
                         "distinct name or pass overwrite=True"
                     )
                 handle, label = resolve_handle_label(handle)
+                if labels.get(name) is not None:
+                    label = labels[name]
                 entry = LegendEntry(handle=handle, label=label, axis_index=axis_index)
                 self.legend_data[key] = entry
 

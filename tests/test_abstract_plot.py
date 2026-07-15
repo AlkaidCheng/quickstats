@@ -392,3 +392,93 @@ class TestDomainSuffixCascade:
         assert 'mskey' not in styles          # no cascade into deeper targets
         assert styles['zorder'] == 99         # beats every dotted styles layer
         assert plot.get_target_styles('plot', 'observed.stat')['mskey'] == 1
+
+
+class TestLegendLabelOverrides:
+    """`update_legend_handles(labels=)`: per-name label overrides that replace
+    the artist-derived label at registration, without mutating the artist."""
+
+    @pytest.fixture
+    def plot(self):
+        return TestPlot()
+
+    def test_override_replaces_artist_label(self, plot):
+        line = Line2D([0], [0], label='from-artist')
+        plot.update_legend_handles({'a': line}, labels={'a': 'from-override'})
+        assert plot.legend_data.get('a').label == 'from-override'
+        # the artist itself is untouched
+        assert line.get_label() == 'from-artist'
+
+    def test_unlisted_names_keep_artist_label(self, plot):
+        plot.update_legend_handles(
+            {'a': Line2D([0], [0], label='A'), 'b': Line2D([0], [0], label='B')},
+            labels={'a': 'A-custom'},
+        )
+        assert plot.legend_data.get('a').label == 'A-custom'
+        assert plot.legend_data.get('b').label == 'B'
+
+    def test_one_artist_two_entries_two_labels(self, plot):
+        # the registration pattern the override channel exists for: the same
+        # artist serves a generic entry and a domain-scoped entry with
+        # different labels
+        line = Line2D([0], [0], label='raw')
+        plot.update_legend_handles({'value': line}, labels={'value': 'Generic'})
+        plot.update_legend_handles(
+            {'value': line}, domain='chan A', labels={'value': 'Chan A only'}
+        )
+        assert plot.legend_data.get('value').label == 'Generic'
+        assert plot.legend_data.get('chan A.value').label == 'Chan A only'
+        assert plot.legend_data.get('value').handle is line
+        assert plot.legend_data.get('chan A.value').handle is line
+
+    def test_none_override_falls_back_to_artist(self, plot):
+        # unfiltered get_target_label output (None for unmapped) is safe
+        plot.update_legend_handles(
+            {'a': Line2D([0], [0], label='A')}, labels={'a': None}
+        )
+        assert plot.legend_data.get('a').label == 'A'
+
+    def test_empty_override_raises(self, plot):
+        with pytest.raises(PlottingError, match='empty string'):
+            plot.update_legend_handles(
+                {'a': Line2D([0], [0], label='A')}, labels={'a': ''}
+            )
+
+    def test_unknown_override_name_raises(self, plot):
+        with pytest.raises(PlottingError, match='not in handles'):
+            plot.update_legend_handles(
+                {'a': Line2D([0], [0], label='A')}, labels={'typo': 'X'}
+            )
+
+    def test_underscore_override_hides_entry(self, plot):
+        plot.update_legend_handles(
+            {'a': Line2D([0], [0], label='A'), 'b': Line2D([0], [0], label='B')},
+            labels={'a': '_hidden'},
+        )
+        plot.legend_order = ['a', 'b']
+        handles, labels = plot.get_legend_handles_labels()
+        assert labels == ['B']
+
+    def test_duplicate_guard_still_armed(self, plot):
+        line = Line2D([0], [0], label='A')
+        plot.update_legend_handles({'a': line}, labels={'a': 'X'})
+        with pytest.raises(PlottingError, match='already registered'):
+            plot.update_legend_handles({'a': line}, labels={'a': 'Y'})
+
+    def test_non_string_override_raises(self, plot):
+        with pytest.raises(PlottingError, match='must be a string'):
+            plot.update_legend_handles(
+                {'a': Line2D([0], [0], label='A')}, labels={'a': 5}
+            )
+
+    def test_invalid_override_registers_nothing(self, plot):
+        # overrides are validated before anything is stored: a bad label for
+        # one name must not leave the other names half-registered
+        handles = {
+            'a': Line2D([0], [0], label='A'),
+            'b': Line2D([0], [0], label='B'),
+        }
+        with pytest.raises(PlottingError):
+            plot.update_legend_handles(handles, labels={'b': ''})
+        assert plot.legend_data.get('a') is None
+        assert plot.legend_data.get('b') is None

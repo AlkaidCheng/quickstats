@@ -118,6 +118,14 @@ list of reserved names. Each `draw()` resets the registry (via `draw_frame`), so
 redraws start clean. Registered artists can be replaced (`add_artist(...,
 overwrite=True)`) or dropped (`remove_artist(name)`).
 
+An entry's label is snapshotted at registration — by default read off the
+artist (`resolve_handle_label`), or supplied per name through
+`update_legend_handles(labels=...)`. The override channel lets one artist
+serve several entries with different labels (a generic entry and a
+domain-scoped one) without mutating the artist; a `None` override falls back
+to the artist's label, and an empty string raises (`'_'`-prefixed labels hide
+the entry, matplotlib's convention).
+
 ## Domain and target
 
 A lookup is scoped to a **domain** — at most `<target>.<key>`, where `target` is

@@ -261,3 +261,21 @@ class TestLabelTemplateResolution:
 
     def test_missing_key_returns_none(self, plot):
         assert plot.get_target_label('does_not_exist') is None
+
+    def test_empty_label_raises(self):
+        # an empty label_map value is a user error -- reject it rather than
+        # silently hide (the standard way to hide is a '_'-prefixed label)
+        plot = ResolverPlot(label_map={'blank': ''})
+        with pytest.raises(PlottingError):
+            plot.get_target_label('blank')
+
+    def test_all_unresolved_template_raises(self):
+        # a label that is entirely an unresolved placeholder collapses to '' -> reject
+        plot = ResolverPlot(label_map={'lonely': '%(nonexistent)s'})
+        with pytest.raises(PlottingError):
+            plot.get_target_label('lonely')
+
+    def test_underscore_label_not_rejected(self):
+        # a '_'-prefixed label hides the entry (matplotlib convention); not empty
+        plot = ResolverPlot(label_map={'hide': '_secret'})
+        assert plot.get_target_label('hide') == '_secret'

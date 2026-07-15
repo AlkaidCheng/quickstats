@@ -1243,18 +1243,25 @@ class ForestPlot(AbstractPlot):
             full_key = f"{target}.{alias}"
             self.legend_data[full_key] = LegendEntry(
                 handle=handle,
-                label=self._lookup_label(alias, target=target),
+                label=self._lookup_legend_label(alias, target=target),
                 axis_index=axis_index,
             )
             if is_first_target:
                 self.legend_data[alias] = LegendEntry(
                     handle=handle,
-                    label=self._lookup_label(alias),
+                    label=self._lookup_legend_label(alias),
                     axis_index=axis_index,
                 )
 
-    def _lookup_label(self, alias: str, target: Optional[str] = None) -> str:
-        """Return the legend label for ``alias`` (optionally per-target)."""
+    def _lookup_legend_label(self, alias: str, target: Optional[str] = None) -> str:
+        """Return the legend label for ``alias`` (optionally per-target).
+
+        The legend aliases live under their own ``'legend.'``-prefixed
+        ``label_map`` keys and fall back to the alias itself. This must not
+        be named ``_lookup_label``: that is the base ``label_map`` hook,
+        which the styles and label resolvers call with a different
+        signature.
+        """
         if target is not None:
             specific = self.label_map.get(f"legend.{target}.{alias}")
             if specific is not None:
@@ -1317,7 +1324,7 @@ class ForestPlot(AbstractPlot):
                 handles.append(entry.handle)
             self.legend_data[new_key] = LegendEntry(
                 handle=tuple(handles),
-                label=self._lookup_label(new_key),
+                label=self._lookup_legend_label(new_key),
                 axis_index=axis_index,
             )
 

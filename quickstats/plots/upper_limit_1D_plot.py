@@ -83,20 +83,22 @@ class UpperLimit1DPlot(AbstractPlot):
     }
 
     COLOR_MAP = {
-        'artist.2sigma': 'hh:darkyellow',
-        'artist.1sigma': 'hh:lightturquoise',
-        'artist.expected': 'k',
-        'artist.observed': 'k',
-        'artist.hline': 'k',
+        '2sigma': 'hh:darkyellow',
+        '1sigma': 'hh:lightturquoise',
+        'expected': 'k',
+        'observed': 'k',
+        'hline': 'k',
     }
 
     LABEL_MAP = {
-        'legend.2sigma': r'Expected limit $\pm 2\sigma$',
-        'legend.1sigma': r'Expected limit $\pm 1\sigma$',
-        'legend.expected': r'Expected limit (95% CL)',
-        'legend.observed': r'Observed limit (95% CL)',
-        'text.expected': 'Exp.',
-        'text.observed': 'Obs.',
+        '2sigma': r'Expected limit $\pm 2\sigma$',
+        '1sigma': r'Expected limit $\pm 1\sigma$',
+        'expected': r'Expected limit (95% CL)',
+        'observed': r'Observed limit (95% CL)',
+        # the value-column headers, in the 'header' domain the header text
+        # styles already use
+        'header.expected': 'Exp.',
+        'header.observed': 'Obs.',
     }
 
     COLUMN_MAP = {
@@ -250,8 +252,6 @@ class UpperLimit1DPlot(AbstractPlot):
             data = self.df.loc[target].to_dict()
             for column in columns:
                 resolved_column = self.column_map.get(column, column)
-                label = self.label_map.get(f'legend.{column}', column)
-                color = self.color_map.get(f'artist.{column}', None)
                 # point limit
                 if isinstance(resolved_column, str):
                     if resolved_column not in data:
@@ -260,9 +260,9 @@ class UpperLimit1DPlot(AbstractPlot):
                         )
                     x = [data[resolved_column]] * 3
                     y = [i, i + 0.5, i + 1]
-                    styles = self.get_target_styles('plot', target=column)
-                    styles.setdefault('label', label)
-                    styles.setdefault('color', color)
+                    styles = self.get_target_styles(
+                        'plot', target=column, default_label=column
+                    )
                     styles.setdefault('markevery', [1])
                     handle = ax.plot(x, y, **styles)[0]
                 # range limit
@@ -273,9 +273,9 @@ class UpperLimit1DPlot(AbstractPlot):
                             f'(lower_limit, higher_limit), not {resolved_column}'
                         )
                     x = [data[resolved_column[0]], data[resolved_column[1]]]
-                    styles = self.get_target_styles('fill_between', target=column)
-                    styles.setdefault('label', label)
-                    styles.setdefault('color', color)
+                    styles = self.get_target_styles(
+                        'fill_between', target=column, default_label=column
+                    )
                     handle = ax.fill_between(x, i, i + 1, **styles)
                 else:
                     raise ValueError(
@@ -303,13 +303,13 @@ class UpperLimit1DPlot(AbstractPlot):
 
                 # draw header
                 if i == 0:
-                    text = self.label_map.get(f'text.{value_column}', value_column)
+                    text = (self.get_target_label(value_column, 'header')
+                            or value_column)
                     ax.text(x, n_targets + 0.3, text, **text_styles)
 
         # draw horizonal separating lines
         for line_index in line_indices:
-            hline_styles = self.get_target_styles('hline')
-            hline_styles.setdefault('color', self.color_map.get('artist.hline'))
+            hline_styles = self.get_target_styles('hline', target='hline')
             ax.axhline(n_targets - line_index, **hline_styles)
 
         self.update_legend_handles(handles)

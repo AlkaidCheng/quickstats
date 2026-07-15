@@ -55,15 +55,21 @@ class TestTextAndHlineAreOverridable:
             limits, styles_map={'header': {'text': {'transform': None}}})
         assert plot.draw() is not None
 
-    def test_hline_colour_is_overridable(self, limits):
-        # styles['hline'] already carries line options, so colour beside them
-        # is the obvious thing to set
+    def test_hline_colour_comes_from_the_colour_map(self, limits):
+        # colour is the colour map's channel; it outranks a styles entry
         import matplotlib.colors as mcolors
-        plot = UpperLimit1DPlot(limits, styles={'hline': {'color': 'red'}})
+        plot = UpperLimit1DPlot(limits, color_map={'hline': 'red'})
         ax = plot.draw()
         dashed = [mcolors.to_hex(line.get_color()) for line in ax.lines
                   if line.get_linestyle() == '--']
         assert '#ff0000' in dashed
+
+    def test_hline_line_options_come_from_styles(self, limits):
+        # everything about the line that is not its colour stays in styles
+        plot = UpperLimit1DPlot(limits, styles={'hline': {'ls': ':', 'lw': 3}})
+        ax = plot.draw()
+        assert any(line.get_linewidth() == 3 and line.get_linestyle() == ':'
+                   for line in ax.lines)
 
     def test_hline_keeps_its_default_colour(self, limits):
         import matplotlib.colors as mcolors
@@ -99,3 +105,35 @@ class TestAddReferenceLimitStyles:
                                  name='sm', plot_styles={'linewidth': 4})
         ax = plot.draw()
         assert any(line.get_linewidth() == 4 for line in ax.lines)
+
+
+class TestMapKeysAreTargetKeyed:
+    """The maps are keyed by the target, not by a legacy prefix."""
+
+    def test_no_legacy_prefixes_remain(self):
+        for key in UpperLimit1DPlot.COLOR_MAP:
+            assert not key.startswith('artist.')
+        for key in UpperLimit1DPlot.LABEL_MAP:
+            assert not key.startswith(('legend.', 'text.'))
+
+    def test_colour_map_is_keyed_by_target(self, limits):
+        import matplotlib.colors as mcolors
+        plot = UpperLimit1DPlot(limits, color_map={'2sigma': 'red'})
+        ax = plot.draw()
+        faces = {mcolors.to_hex(colour)
+                 for coll in ax.collections if 'Poly' in type(coll).__name__
+                 for colour in coll.get_facecolor()}
+        assert '#ff0000' in faces
+
+    def test_a_column_carries_a_legend_label_and_a_header(self, limits):
+        # the domain grammar keeps the two apart where the prefix used to
+        plot = UpperLimit1DPlot(
+            limits, label_map={'observed': 'My observed', 'header.observed': 'O.'})
+        ax = plot.draw()
+        assert 'My observed' in [t.get_text() for t in ax.get_legend().get_texts()]
+        assert any(t.get_text() == 'O.' for t in ax.texts)
+
+    def test_default_headers_still_render(self, limits):
+        ax = UpperLimit1DPlot(limits).draw()
+        rendered = {t.get_text() for t in ax.texts}
+        assert {'Exp.', 'Obs.'} <= rendered

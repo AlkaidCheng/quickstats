@@ -271,8 +271,8 @@ class UpperLimit2DPlot(AbstractPlot):
         if fill_styles is not None:
             styles_map['fill_between'] = combine_dict(fill_styles)
         artist = ErrorBand(x=x, y=y, yerrlo=yerrlo, yerrhi=yerrhi, label=label,
-                           base_domain='curve', merge_base=False,
-                           line_takes_fill_color=True, styles_map=styles_map or None)
+                           base_domain='curve', line_takes_fill_color=True,
+                           styles_map=styles_map or None)
         self.add_artist(artist, name=name, overwrite=True)
 
     def add_highlight(self, x:float, y:float, label:Optional[str]=None,
@@ -287,7 +287,7 @@ class UpperLimit2DPlot(AbstractPlot):
             raise ValueError('`name` must be a non-empty string.')
         override = combine_dict(styles) if styles is not None else None
         artist = Point(x=x, y=y, label=label, base_domain='highlight',
-                       merge_base=False, styles=override)
+                       styles=override)
         self.add_artist(artist, name=name, overwrite=True)
 
     def draw_single_data(self, ax, data:pd.DataFrame,

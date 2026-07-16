@@ -13,6 +13,13 @@ from quickstats.maths.interpolation import get_intervals_between_curves
 
 class UpperLimit2DPlot(AbstractPlot):
 
+    # the domains of the two datasets, used when both are drawn. A single
+    # dataset is drawn un-scoped, so its targets are the bare keys ('1sigma')
+    # and a styles/color/label entry written for it keeps working, through the
+    # suffix cascade, once a secondary dataset is added.
+    PRIMARY_DOMAIN = 'primary'
+    SECONDARY_DOMAIN = 'secondary'
+
     STYLES = {
         'axis':{
             'tick_bothsides': False
@@ -54,24 +61,29 @@ class UpperLimit2DPlot(AbstractPlot):
             'color': '#E9F1DF',
             'markeredgecolor': 'black'
         },
-        # sigma-band fills. The base entry styles every band; the
-        # '<domain>.fill_between' entries add the hatch/transparency that
-        # distinguish two overlaid datasets: 'overlaid' styles the primary
-        # dataset when additional datasets are drawn on top of it, while each
-        # additional dataset uses its own legend domain ('extra_data_<N>').
-        # Only the first additional dataset ('extra_data_1') carries class
-        # defaults; further datasets fall back to the base entry (mirroring
-        # COLOR_MAP), so their hatch/alpha must be set through
-        # '<domain>.fill_between'. These overrides apply only when draw()'s
-        # draw_hatch is enabled.
+        # sigma-band fills. A band's target is '<dataset>.<key>' when two
+        # datasets are drawn ('primary.1sigma') and the bare '<key>' when one
+        # is ('1sigma'), so the base entry styles every band, a '<key>' entry
+        # styles that band in both cases, and a '<dataset>.<key>' entry styles
+        # it only in the two-dataset case. The hatch and transparency that
+        # tell the two datasets apart therefore live under the dataset-scoped
+        # keys, and reach an artist only when both datasets are drawn.
         'fill_between': {
             'alpha': 1
         },
-        'overlaid.fill_between': {
+        'primary.1sigma.fill_between': {
             'hatch': '\\\\\\',
             'alpha': 0.9
         },
-        'extra_data_1.fill_between': {
+        'primary.2sigma.fill_between': {
+            'hatch': '\\\\\\',
+            'alpha': 0.9
+        },
+        'secondary.1sigma.fill_between': {
+            'hatch': '///',
+            'alpha': 0.8
+        },
+        'secondary.2sigma.fill_between': {
             'hatch': '///',
             'alpha': 0.8
         }
@@ -82,10 +94,10 @@ class UpperLimit2DPlot(AbstractPlot):
         '1sigma': '#4AD9D9',
         'expected': 'k',
         'observed': 'k',
-        # first-additional-dataset overrides; keys not listed (and further
-        # datasets) fall back to the standard colors
-        'extra_data_1.expected': 'r',
-        'extra_data_1.observed': 'r'
+        # secondary-dataset overrides; keys not listed fall back to the
+        # standard colors
+        'secondary.expected': 'r',
+        'secondary.observed': 'r'
     }
 
     LABEL_MAP = {
@@ -136,42 +148,46 @@ class UpperLimit2DPlot(AbstractPlot):
             limit in column '0', the sigma bands in columns '-2', '-1', '1',
             '2', and the observed limit in column 'obs'.
         additional_data : list of dict, optional
-            Additional limit datasets overlaid on the same axis; each entry
-            holds the keyword arguments of :meth:`add_data`.
+            The secondary limit dataset, overlaid on the same axis, as a
+            single-entry list holding the keyword arguments of
+            :meth:`add_data`. At most one may be given.
         theory_func : callable, optional
             Theory prediction as a function of the scan parameter, used for
             the theory curve and for scaling limits to the prediction.
         color_map : dict, optional
             Overrides for the standard colors, keyed by '2sigma', '1sigma',
-            'expected' and 'observed'. Colors of an additional dataset are
-            remapped with keys scoped to the dataset's legend domain,
-            ``'extra_data_<N>.<key>'``; a key without a domain-scoped entry
-            falls back to the standard color.
+            'expected' and 'observed'. When two datasets are drawn, a color
+            is scoped to one of them with ``'primary.<key>'`` /
+            ``'secondary.<key>'``; a key without a domain-scoped entry falls
+            back to the standard color.
         label_map : dict, optional
             Overrides for the standard legend labels. The standard keys are
             '2sigma', '1sigma', 'expected', 'observed', 'curve' (the theory
             curve) and 'highlight' (the highlighted marker). The curve and
             highlight labels are keyed by the artist's registry name, so
             ``add_curve(name=...)`` / ``add_highlight(name=...)`` resolve a
-            label from ``label_map[name]``. Labels of an additional dataset are
-            remapped with keys scoped to the dataset's legend domain,
-            ``'extra_data_<N>.<key>'``, where N is the 1-based position of the
-            dataset — e.g. ``{'extra_data_1.expected': 'Run 2 expected'}``. A
-            key without a domain-scoped entry falls back to the standard label.
+            label from ``label_map[name]``. When two datasets are drawn, a
+            label is scoped to one of them with ``'primary.<key>'`` /
+            ``'secondary.<key>'`` — e.g.
+            ``{'secondary.expected': 'Run 2 expected'}``. A key without a
+            domain-scoped entry falls back to the standard label.
         config : dict, optional
             Plot configuration overrides. See :attr:`UpperLimit2DPlot.CONFIG`.
         styles : dict or str, optional
             Global styles for plot elements. The sigma-band fills are styled
-            through the ``'fill_between'`` entry, with the hatch and
-            transparency that distinguish overlaid datasets set per dataset
-            (``'<domain>.fill_between'``) — ``'overlaid'`` for the primary
-            dataset when additional datasets are drawn on top of it, and
-            ``'extra_data_<N>'`` for the N-th additional dataset (only
-            ``'extra_data_1'`` carries class defaults; further datasets fall
-            back to the base entry). The expected and observed limit lines use
-            the ``'expected.plot'`` / ``'observed.plot'`` entries, the theory
-            curve the ``'curve.plot'`` / ``'curve.fill_between'`` entries, and
-            the highlighted marker the ``'highlight.plot'`` entry. See
+            through the ``'fill_between'`` entry, a band of one dataset
+            through ``'<key>.fill_between'`` (``'1sigma.fill_between'``), and,
+            when two datasets are drawn, a band of one of them through
+            ``'<domain>.<key>.fill_between'``
+            (``'secondary.2sigma.fill_between'``). The hatch and transparency
+            that tell the two datasets apart are the class defaults of those
+            dataset-scoped entries, so they reach an artist only when both
+            datasets are drawn, and are dropped by overriding the same entry
+            (``{'primary.1sigma.fill_between': {'hatch': None}}``). The
+            expected and observed limit lines use the ``'expected.plot'`` /
+            ``'observed.plot'`` entries, the theory curve the
+            ``'curve.plot'`` / ``'curve.fill_between'`` entries, and the
+            highlighted marker the ``'highlight.plot'`` entry. See
             :attr:`UpperLimit2DPlot.STYLES` for the defaults.
         analysis_label_options : dict or str, optional
             Options for analysis-label rendering.
@@ -258,24 +274,6 @@ class UpperLimit2DPlot(AbstractPlot):
                        merge_base=False, styles=override)
         self.add_artist(artist, name=name, overwrite=True)
 
-    def _resolve_color_label(self, styles:dict, key:str,
-                             domain:Optional[str]=None,
-                             color_attr:str='color') -> dict:
-        """
-        Layer ``color_map`` / ``label_map`` over the styles-resolved color and
-        label, but only when they hold an entry -- so the precedence is the
-        STYLES base entry, then the ``styles_map`` domain (both already merged
-        into ``styles`` by :meth:`get_target_styles`), then ``color_map`` /
-        ``label_map`` on top. ``styles`` is modified in place and returned.
-        """
-        color = self.get_target_color(key, domain)
-        if color is not None:
-            styles[color_attr] = color
-        label = self.get_target_label(key, domain)
-        if label is not None:
-            styles['label'] = label
-        return styles
-
     def draw_single_data(self, ax, data:pd.DataFrame,
                          column:Optional[str]=None,
                          scale_theory:bool=False,
@@ -283,7 +281,6 @@ class UpperLimit2DPlot(AbstractPlot):
                          logy:bool=False,
                          draw_expected:bool=True,
                          draw_observed:bool=True,
-                         fill_domain:Optional[str]=None,
                          draw_errorband:bool=True,
                          config:Optional[dict]=None,
                          domain:Optional[str]=None):
@@ -306,20 +303,17 @@ class UpperLimit2DPlot(AbstractPlot):
 
         handle_observed = handle_expected = handle_1sigma = handle_2sigma = None
 
-        # draw +- 1, 2 sigma bands. `domain` is the dataset's target (colors,
-        # labels, legend); `fill_domain` targets the band fill styles for the
-        # hatch/transparency that distinguish overlaid datasets -- a separate
-        # target because the primary dataset keeps the standard colors (domain
-        # None) but takes the 'overlaid' hatch (fill_domain 'overlaid')
+        # draw +- 1, 2 sigma bands
         if draw_errorband:
-            band_styles = self.get_target_styles('fill_between', fill_domain)
             y_n1sigma = data['-1'].values * scale_factor
             y_n2sigma = data['-2'].values * scale_factor
             y_p1sigma = data['1'].values  * scale_factor
             y_p2sigma = data['2'].values  * scale_factor
-            styles_2sigma = self._resolve_color_label(dict(band_styles), '2sigma', domain, 'facecolor')
+            styles_2sigma = self.get_target_styles(
+                'fill_between', self.color_map.format(domain, '2sigma'))
             handle_2sigma = ax.fill_between(x, y_n2sigma, y_p2sigma, **styles_2sigma)
-            styles_1sigma = self._resolve_color_label(dict(band_styles), '1sigma', domain, 'facecolor')
+            styles_1sigma = self.get_target_styles(
+                'fill_between', self.color_map.format(domain, '1sigma'))
             handle_1sigma = ax.fill_between(x, y_n1sigma, y_p1sigma, **styles_1sigma)
 
         if (not logx) and (not logy):
@@ -359,7 +353,10 @@ class UpperLimit2DPlot(AbstractPlot):
                  draw_errorband:bool=False,
                  config:Optional[dict]=None):
         """
-        Add an additional limit dataset to overlay on the same axis.
+        Add the secondary limit dataset, overlaid on the same axis.
+
+        At most one may be added: two sets of sigma bands are already dense,
+        and a third is unreadable.
 
         Parameters
         ----------
@@ -368,22 +365,32 @@ class UpperLimit2DPlot(AbstractPlot):
         colors : dict, optional
             Color overrides for this dataset, keyed by '2sigma', '1sigma',
             'expected' and 'observed'. They are stored in the color map
-            under the dataset's legend domain (``'extra_data_<N>.<key>'``);
-            keys not overridden fall back to the domain-scoped then
-            standard colors of :attr:`COLOR_MAP`.
+            under the dataset's domain (``'secondary.<key>'``); keys not
+            overridden fall back to the domain-scoped then standard colors of
+            :attr:`COLOR_MAP`.
         labels : dict, optional
             Legend-label overrides for this dataset, keyed by the standard
             label keys. They are stored in the label map under the dataset's
-            legend domain (``'extra_data_<N>.<key>'``); keys not overridden
-            fall back to the standard labels.
+            domain (``'secondary.<key>'``); keys not overridden fall back to
+            the standard labels.
         draw_expected, draw_observed, draw_errorband : bool, optional
             Which components of this dataset to draw.
         config : dict, optional
             Per-dataset plot configuration overrides (non-artist settings);
-            artist styling for an additional dataset is set through the styles
-            surface under its ``'extra_data_<N>'`` domain.
+            artist styling for this dataset is set through the styles surface
+            under its ``'secondary'`` domain.
+
+        Raises
+        ------
+        RuntimeError
+            If a secondary dataset has already been added.
         """
-        domain = f'extra_data_{len(self.additional_data) + 1}'
+        if self.additional_data:
+            raise RuntimeError(
+                'a secondary dataset is already set: at most two limit '
+                'datasets may be drawn on one axis.'
+            )
+        domain = self.SECONDARY_DOMAIN
         if labels is not None:
             for key, label in labels.items():
                 self.label_map[self.label_map.format(domain, key)] = label
@@ -458,42 +465,34 @@ class UpperLimit2DPlot(AbstractPlot):
     def draw(self, column:Optional[str]=None, xlabel:str="", ylabel:str="",
              ylim=None, xlim=None, scale_theory:bool=False, logx:bool=False,
              logy:bool=False, draw_expected:bool=True, draw_observed:bool=True,
-             draw_errorband:bool=True, draw_hatch:bool=True,
+             draw_errorband:bool=True,
              draw_theory_curve:bool=False, draw_interval:bool=False,
              draw_length:bool=False, legend_order:Optional[list]=None):
 
         ax = self.draw_frame()
 
-        if len(self.additional_data) > 0:
-            for idx, config in enumerate(self.additional_data):
-                data_i = config["data"].copy().sort_index()
-                domain = f'extra_data_{idx + 1}'
-                # the band hatch/transparency come from the dataset's
-                # '<domain>.fill_between' styles, applied only when hatching
-                # is enabled
-                fill_domain = domain if draw_hatch else None
-                self.draw_single_data(ax, data_i, column=column,
-                                      logx=logx, logy=logy,
-                                      scale_theory=scale_theory,
-                                      draw_expected=config["draw_expected"],
-                                      draw_observed=config["draw_observed"],
-                                      fill_domain=fill_domain,
-                                      draw_errorband=config["draw_errorband"],
-                                      domain=domain,
-                                      config=config["config"])
-            # the primary dataset picks up the 'overlaid' hatch/transparency
-            # when it is drawn on top of the additional datasets
-            primary_fill_domain = 'overlaid' if draw_hatch else None
-        else:
-            primary_fill_domain = None
+        # the two datasets are scoped only when both are drawn, so a single
+        # dataset resolves from the bare keys
+        primary_domain = self.PRIMARY_DOMAIN if self.additional_data else None
+
+        for config in self.additional_data:
+            data_i = config["data"].copy().sort_index()
+            self.draw_single_data(ax, data_i, column=column,
+                                  logx=logx, logy=logy,
+                                  scale_theory=scale_theory,
+                                  draw_expected=config["draw_expected"],
+                                  draw_observed=config["draw_observed"],
+                                  draw_errorband=config["draw_errorband"],
+                                  domain=self.SECONDARY_DOMAIN,
+                                  config=config["config"])
 
         self.draw_single_data(ax, self.data, column=column,
                               logx=logx, logy=logy,
                               scale_theory=scale_theory,
                               draw_expected=draw_expected,
                               draw_observed=draw_observed,
-                              fill_domain=primary_fill_domain,
-                              draw_errorband=draw_errorband)
+                              draw_errorband=draw_errorband,
+                              domain=primary_domain)
 
         if draw_theory_curve and (self.theory_func is not None) and ('curve' not in self._artists):
             x = self.data.index.values
@@ -513,8 +512,10 @@ class UpperLimit2DPlot(AbstractPlot):
         if xlim is not None:
             ax.set_xlim(*xlim)
 
-        legend_domains = [None] + [f'extra_data_{idx + 1}'
-                                   for idx in range(len(self.additional_data))]
+        if self.additional_data:
+            legend_domains = [self.PRIMARY_DOMAIN, self.SECONDARY_DOMAIN]
+        else:
+            legend_domains = [None]
 
         # border for the legend
         border_styles = self.get_target_styles('legend_border')

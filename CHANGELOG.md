@@ -88,6 +88,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Reject a Likelihood2DPlot target named after a contour artist: the class keys a level's colour by the artist drawing it, so a target named 'contour' took the line's colour for its fill. (!452)
 - AbstractPlot.add_errorband raising on its own default call: it built the artist's style map with an entry per absent style rather than none, which does not validate. (!451)
 - The misspelt colour-type annotation on AbstractPlot.get_colors and get_next_color, which resolved to nothing and raised for any caller reading the signature. (!451)
 - Reject an explicit plot artist name carrying the domain separator or the wildcard, and sanitise a label-derived one: an artist named 'my.point' silently took the styles, colour and label keyed on 'point'. (!449)

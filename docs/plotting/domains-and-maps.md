@@ -8,13 +8,15 @@ all keyed the same way.
 
 ## Domains
 
-A **domain** is the key into a map. It has at most two parts:
+A **domain** is the key into a map:
 
     <target>.<key>
 
 - **`target`** — the *input* dimension: which dataset/input produced the plotted
   objects. For a plot overlaying several datasets, the targets are the dataset
-  names (`primary`, `secondary`, `alt`, …).
+  names (`primary`, `secondary`, `alt`, …). A target may itself be dotted, so a
+  domain runs as deep as the plot needs: `ForestPlot` addresses an uncertainty
+  as `<row>.<series>.<uncertainty>`.
 - **`key`** — the plotted *object*, or a predefined key: the columns of an
   upper-limit plot (`expected`, `observed`, `2sigma`, …), or the option names of
   the config store (`draw_legend`, `draw_grid`, …).
@@ -24,27 +26,61 @@ A **domain** is the key into a map. It has at most two parts:
 *argument* name so a call reads naturally (see [Access](#access)) rather than
 exposing `key`.
 
-Resolution falls back from most to least specific, cascading through every
-dotted suffix of the target:
+### Scopes
 
-    <target>.<key>   →   (each dotted suffix of <target>).<key>   →   <key>
+An entry addresses a domain through a **scope**. A scope matches when it matches
+any *suffix* of the domain, and it may use `*` to stand for any run of
+characters:
 
-so a flat target `'alt'` tries `'alt.<key>'` then `'<key>'`, and a nested
-target `'row.series'` tries `'row.series.<key>'`, `'series.<key>'`, then
-`'<key>'`. An override on a bare `<key>` reaches every target; each deeper
-prefix refines it for a narrower scope. The `<key>` itself never splits — a
-dotted key (`'quantile.obs'`) is looked up whole. Past the bare `<key>`, the
-styles/config/cmap stores fall through to their null-domain global defaults;
-the colour and label maps return nothing. (`styles_map` is the exception to
-the cascade: it is an exact-key per-object override slot.)
+| scope | addresses |
+|---|---|
+| `primary.1sigma` | that one object of that one target |
+| `primary.*sigma` | `1sigma` and `2sigma` of `primary`, not `primary.expected` |
+| `primary.*` | everything under `primary` |
+| `1sigma` | that object of every target |
+
+Resolution runs from most to least specific, and specificity is **how much of
+the domain the scope spells out**, counted as its non-wildcard characters:
+
+    primary.1sigma (14)  →  primary.*sigma (13)  →  primary.* (8)  →  1sigma (6)
+
+so an exact scope always beats a wildcard matching the same domain, and a
+longer suffix always beats a shorter one. The scope itself breaks ties, so the
+order is total. Two consequences worth knowing:
+
+- The `<key>` never splits — a dotted key (`'quantile.obs'`) is looked up whole,
+  so `'secondary.quantile.obs'` falls back to `'quantile.obs'`, never to
+  `'obs'`.
+- A class default is an ordinary scope, so a class pinning `primary.1sigma`
+  outranks a user's `primary.*`. Declare a default at the level its fact
+  actually holds: one hatch for every band of a dataset is a group fact and
+  belongs on `primary.*`, where a user's group-level override still reaches
+  it. Pinning the object level says the default is specific to that object,
+  and that it is not one a group scope should reach.
+
+Past the bare `<key>`, the styles/config/cmap stores fall through to their
+null-domain global defaults; the colour and label maps return nothing.
+(`styles_map` is the exception to the cascade: it is an exact-key per-object
+override slot.)
 
 The names that become domain components — datasets, targets, series,
 elements — are *naming atoms*. A class that accepts user-supplied names
 registers each with a role in the `AbstractPlot._register_atom` ledger,
-which enforces that atoms are non-empty, dot-free, outside the class's
-`RESERVED_NAMES`, and never carry two roles — the properties that keep a
-dotted key parsing unambiguous. `ForestPlot` (rows / series / uncertainties)
-is the reference adopter.
+which enforces that atoms are non-empty, carry no character the grammar owns,
+fall outside the class's `RESERVED_NAMES`, and never carry two roles — the
+properties that keep a dotted key parsing unambiguous. `ForestPlot` (rows /
+series / uncertainties) is the reference adopter.
+
+Two tiers are reserved, and they are reserved differently:
+
+- **`AbstractPlot._RESERVED_CHARS`** — the characters the grammar owns, `.`
+  and `*`, each mapped to what it means. They are checked as *substrings*,
+  because a name merely containing one is already ambiguous: a dataset named
+  `run*` yields the key `run*.fill_between`, whose scope matches `run2` and
+  `runX` too. Private, so a subclass cannot drop them.
+- **`RESERVED_NAMES`** — the exact role words a class reserves for itself
+  (`ForestPlot` reserves `value_text`, `target_label`, `group_label`,
+  `row_band`). Per-class, and a subclass replaces it wholesale.
 
 ## The map stores
 

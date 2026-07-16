@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Wildcard scopes in the plot domain cascade: a styles, colour, label or config key may use '*' for any run of characters, so 'primary.*' addresses everything under a target and 'primary.*sigma' addresses the objects whose names end in sigma. (!447)
 - Figure-sizing helpers in quickstats.plots.template, shared by every plot class: measure rendered text in inches, resize an axes to a given size, and set its left margin, all preserving margins so repeated calls compose. (!436)
 - This changelog, backfilled across the project's release history.
 - An 'all' optional-dependency extra bundling the full feature stack, installable with pip install quickstats[all]. (!368)
@@ -33,6 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Order the plot domain cascade by how much of the domain a scope spells out, counted in non-wildcard characters, so an exact scope beats a wildcard matching the same domain and a longer suffix beats a shorter one. Wildcard-free keys resolve as before. (!447)
+- Reject the characters the plot domain grammar owns in a naming atom, now the separator and the wildcard, declared on AbstractPlot where a subclass reserving its own role words cannot drop them. (!447)
 - Scope UpperLimit2DPlot's two datasets as 'primary' and 'secondary', replacing the 'overlaid' and 'extra_data_<N>' domains. A band resolves from one target, so '1sigma.fill_between' styles a lone dataset's band and 'secondary.1sigma.fill_between' styles one of two. Rendering is unchanged. (!446)
 - Key UpperLimit1DPlot's colour and label maps by the target itself, retiring the 'artist.' and 'legend.' prefixes; the value-column headers move to 'header.<column>'. The sigma bands now take a facecolor rather than a colour, so they no longer draw a matching 1px edge. (!445)
 - Unify the legend polygon options on two config keys: polygon_legend_border borders a filled handle, replacing fill_polygon_border and UpperLimit1DPlot's duplicate box_legend_border; polygon_legend_handle ('box' or 'line') replaces box_legend_handle. Both apply centrally when AbstractPlot draws the legend. Rendering is unchanged. (!438)

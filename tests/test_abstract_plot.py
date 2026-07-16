@@ -394,6 +394,139 @@ class TestDomainSuffixCascade:
         assert plot.get_target_styles('plot', 'observed.stat')['mskey'] == 1
 
 
+class WildcardPlot(AbstractPlot):
+    """AbstractPlot whose defaults are declared at the group level, for
+    wildcard-scope tests."""
+    LABEL_MAP = {
+        'primary.*': 'L-primary-any',
+        '1sigma': 'L-1sigma',
+    }
+    COLOR_MAP = {
+        'secondary.*': '#ABCDEF',
+    }
+    STYLES = {
+        'fill': {'lw': 1},
+        'primary.*.fill': {'hatch': 'group'},
+        'primary.*sigma.fill': {'alpha': 0.25},
+        'primary.1sigma.fill': {'ms': 9},
+    }
+    CONFIG_MAP = {
+        'primary.*': {'draw_it': False},
+    }
+    CONFIG = {'draw_it': True}
+
+    def get_default_legend_order(self) -> list[str]:
+        return []
+
+
+class TestWildcardScopes:
+    """A scope may use '*' for any run of characters; specificity is how much
+    of the domain the scope spells out, counted in non-wildcard characters."""
+
+    @pytest.fixture
+    def plot(self):
+        return WildcardPlot()
+
+    # -- the ordering rule --
+
+    def test_scopes_order_by_non_wildcard_characters(self):
+        scopes = ['1sigma', 'primary.*', 'primary.*sigma', 'primary.1sigma']
+        assert AbstractPlot._matching_scopes(scopes, 'primary', '1sigma') == [
+            'primary.1sigma', 'primary.*sigma', 'primary.*', '1sigma']
+
+    def test_a_wildcard_free_domain_orders_as_a_suffix_cascade(self):
+        scopes = ['c', 'b.c', 'a.b.c']
+        assert AbstractPlot._matching_scopes(scopes, 'a', 'b', 'c') == [
+            'a.b.c', 'b.c', 'c']
+
+    def test_a_trailing_wildcard_spans_the_rest_of_the_domain(self):
+        assert AbstractPlot._matching_scopes(['a.*'], 'a', 'b', 'c') == ['a.*']
+
+    def test_a_scope_matches_any_suffix_of_the_domain(self):
+        assert AbstractPlot._matching_scopes(['c'], 'a', 'b', 'c') == ['c']
+
+    def test_a_non_matching_scope_is_dropped(self):
+        assert AbstractPlot._matching_scopes(
+            ['secondary.*', 'primary.expected'], 'primary', '1sigma') == []
+
+    def test_a_dotted_name_is_never_split(self):
+        # 'quantile.obs' is one part: 'obs' must not become a scope of its own
+        assert AbstractPlot._matching_scopes(
+            ['obs'], 'secondary', 'quantile.obs') == []
+        assert AbstractPlot._matching_scopes(
+            ['quantile.obs'], 'secondary', 'quantile.obs') == ['quantile.obs']
+
+    def test_only_the_star_is_a_metacharacter(self):
+        # a regex/glob metacharacter in a name matches itself, nothing else
+        assert AbstractPlot._matching_scopes(['a[x]'], 'a[x]') == ['a[x]']
+        assert AbstractPlot._matching_scopes(['a[x]'], 'ax') == []
+
+    def test_the_order_is_total_for_equal_length_scopes(self):
+        assert AbstractPlot._matching_scopes(
+            ['*b', 'a*'], 'ab') == ['*b', 'a*']
+
+    # -- the four resolvers --
+
+    def test_styles_reach_a_wildcard_scope(self, plot):
+        assert plot.get_target_styles('fill', 'primary.2sigma')['hatch'] == 'group'
+
+    def test_styles_layer_wildcard_under_exact(self, plot):
+        styles = plot.get_target_styles('fill', 'primary.1sigma')
+        assert (styles['lw'], styles['hatch'], styles['alpha'], styles['ms']) == (
+            1, 'group', 0.25, 9)
+
+    def test_a_partial_wildcard_selects_by_name_shape(self, plot):
+        assert 'alpha' in plot.get_target_styles('fill', 'primary.2sigma')
+        assert 'alpha' not in plot.get_target_styles('fill', 'primary.expected')
+
+    def test_a_wildcard_scope_does_not_leak_to_another_target(self, plot):
+        assert 'hatch' not in plot.get_target_styles('fill', 'secondary.1sigma')
+
+    def test_labels_reach_a_wildcard_scope(self, plot):
+        assert plot.get_target_label('expected', 'primary') == 'L-primary-any'
+
+    def test_a_longer_suffix_beats_a_wildcard_naming_less(self, plot):
+        # '1sigma' (6 characters) against 'primary.*' (8): the wildcard names
+        # more of the domain and wins
+        assert plot.get_target_label('1sigma', 'primary') == 'L-primary-any'
+        assert plot.get_target_label('1sigma', 'secondary') == 'L-1sigma'
+
+    def test_colors_reach_a_wildcard_scope(self, plot):
+        assert plot.get_target_color('expected', 'secondary') == '#ABCDEF'
+        assert plot.get_target_color('expected', 'primary') is None
+
+    def test_config_reaches_a_wildcard_scope(self, plot):
+        assert plot.get_target_config('draw_it', 'primary.1sigma') is False
+        assert plot.get_target_config('draw_it', 'secondary.1sigma') is True
+
+    # -- the atom ban --
+
+    @pytest.mark.parametrize('atom', ['*', 'run*', '*sigma', 'a*b'])
+    def test_a_name_carrying_the_wildcard_is_rejected(self, plot, atom):
+        # a name merely containing '*' addresses unrelated targets, so the ban
+        # is on the character rather than on the bare name
+        with pytest.raises(ValueError, match=r"contains '\*'"):
+            plot._register_atom(atom, 'dataset')
+
+    def test_the_reserved_characters_survive_a_subclass_reserving_names(self):
+        # ReservingPlot replaces RESERVED_NAMES, so the grammar's characters
+        # cannot live there
+        reserving = ReservingPlot()
+        assert reserving.RESERVED_NAMES == frozenset({'value'})
+        for atom in ('run*', 'a.b'):
+            with pytest.raises(ValueError, match='dotted key grammar'):
+                reserving._register_atom(atom, 'dataset')
+
+    def test_every_reserved_character_explains_itself(self, plot):
+        for char in AbstractPlot._RESERVED_CHARS:
+            with pytest.raises(ValueError, match='reserves as'):
+                plot._register_atom(f'run{char}2', 'dataset')
+
+    def test_a_wildcard_free_name_is_accepted(self, plot):
+        plot._register_atom('run2', 'dataset')
+        assert plot._atom_roles['run2'] == 'dataset'
+
+
 class TestLegendLabelOverrides:
     """`update_legend_handles(labels=)`: per-name label overrides that replace
     the artist-derived label at registration, without mutating the artist."""

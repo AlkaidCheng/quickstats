@@ -88,6 +88,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Reject a DataModelingPlot target named after one of its role words: the class scopes its entries by the role a target plays, so a model target named 'DATA' drew with the data's markers. (!453)
 - Reject a Likelihood2DPlot target named after a contour artist: the class keys a level's colour by the artist drawing it, so a target named 'contour' took the line's colour for its fill. (!452)
 - AbstractPlot.add_errorband raising on its own default call: it built the artist's style map with an entry per absent style rather than none, which does not validate. (!451)
 - The misspelt colour-type annotation on AbstractPlot.get_colors and get_next_color, which resolved to nothing and raised for any caller reading the signature. (!451)

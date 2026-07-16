@@ -88,6 +88,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- AbstractPlot.add_errorband raising on its own default call: it built the artist's style map with an entry per absent style rather than none, which does not validate. (!451)
+- The misspelt colour-type annotation on AbstractPlot.get_colors and get_next_color, which resolved to nothing and raised for any caller reading the signature. (!451)
 - Reject an explicit plot artist name carrying the domain separator or the wildcard, and sanitise a label-derived one: an artist named 'my.point' silently took the styles, colour and label keyed on 'point'. (!449)
 - Reject a plot target name carrying the domain separator or the wildcard, instead of silently resolving it as a multi-part domain: a dataset named 'x.a' inherited every style, colour, label and config scoped to 'a'. (!448)
 - Let user styles reach UpperLimit1DPlot: markevery, the value-text transform and the separator line's colour were passed beside the styles splat, so setting any of them raised a TypeError through both the styles and styles_map channels. add_reference_limit's plot_styles and fill_styles are now independently optional. (!444)

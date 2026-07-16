@@ -62,10 +62,9 @@ class MultiDataPlot(AbstractPlot):
         Raises
         ------
         ValueError
-            If data_map is not a DataFrame or valid dictionary
+            If data_map is not a DataFrame or valid dictionary, or if a
+            target name is not a valid naming atom
         """
-        self.load_data(data_map)
-
         super().__init__(
             color_map=color_map,
             color_cycle=color_cycle,
@@ -79,6 +78,9 @@ class MultiDataPlot(AbstractPlot):
             figure_index=figure_index,
             verbosity=verbosity
         )
+        # after super(), which is where the naming-atom ledger load_data
+        # registers into is created
+        self.load_data(data_map)
 
     def load_data(self, data_map: Union[T, dict[str, T]]) -> None:
         """
@@ -92,9 +94,11 @@ class MultiDataPlot(AbstractPlot):
         Raises
         ------
         ValueError
-            If any value in data_map dictionary is not a DataFrame
+            If any value in data_map dictionary is not a DataFrame, or if a
+            target name is not a valid naming atom
         """
         if isinstance(data_map, self.DATA_TYPE):
+            # the lone dataset is un-scoped, so its key names nothing
             self.data_map: DataFrameMap = {None: data_map}
         else:
             for key, value in data_map.items():
@@ -102,6 +106,8 @@ class MultiDataPlot(AbstractPlot):
                     raise ValueError(
                         f"Value for key '{key}' is not a {self.DATA_TYPE.__name__}"
                     )
+                # a target name becomes a domain component, so it must be one
+                self._register_atom(key, 'target')
             self.data_map = data_map
 
     def is_single_data(self) -> bool:

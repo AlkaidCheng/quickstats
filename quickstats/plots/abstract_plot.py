@@ -683,8 +683,7 @@ class AbstractPlot(AbstractObject):
         """
         if target is not None:
             scopes = (
-                self._matching_scopes(self.config_map.domains,
-                                      *target.split('.'))
+                self._matching_scopes(self.config_map.domains, target)
                 if fallback else [target]
             )
             for scope in scopes:
@@ -704,16 +703,15 @@ class AbstractPlot(AbstractObject):
         return re.compile('.*'.join(map(re.escape, scope.split('*'))) + r'\Z')
 
     @classmethod
-    def _scope_matches(cls, parts: tuple[str, ...], scope: str) -> bool:
-        """Whether `scope` addresses the domain spelled by `parts`.
+    def _scope_matches(cls, domain: str, scope: str) -> bool:
+        """Whether `scope` addresses `domain`.
 
         A scope matches when it matches any **suffix** of the domain, where
         ``'*'`` stands for any run of characters — so ``'c'``, ``'b.c'`` and
-        ``'a.*'`` all address ``'a.b.c'``. The suffixes are taken over the
-        parts, so a part that is itself dotted (an atomic name such as
-        ``'quantile.observed'``) is never cut into.
+        ``'a.*'`` all address ``'a.b.c'``.
         """
         pattern = cls._scope_pattern(scope)
+        parts = domain.split('.')
         return any(pattern.match('.'.join(parts[i:])) for i in range(len(parts)))
 
     @staticmethod
@@ -731,12 +729,12 @@ class AbstractPlot(AbstractObject):
     def _matching_scopes(
         cls,
         scopes: Iterable[str],
-        *parts: str,
+        domain: str,
     ) -> list[str]:
-        """Those `scopes` that address the domain spelled by `parts`, most
-        specific first (see :meth:`_scope_matches`, :meth:`_scope_specificity`)."""
+        """Those `scopes` that address `domain`, most specific first (see
+        :meth:`_scope_matches`, :meth:`_scope_specificity`)."""
         return sorted(
-            (scope for scope in scopes if cls._scope_matches(parts, scope)),
+            (scope for scope in scopes if cls._scope_matches(domain, scope)),
             key=cls._scope_specificity,
         )
 
@@ -750,7 +748,7 @@ class AbstractPlot(AbstractObject):
             key[:-len(suffix)] for key in self.styles.keys()
             if key.endswith(suffix) and len(key) > len(suffix)
         ]
-        return self._matching_scopes(scopes, *target.split('.'))
+        return self._matching_scopes(scopes, target)
 
     @classmethod
     def _atom_from_label(cls, label: Optional[str]) -> Optional[str]:
@@ -848,10 +846,9 @@ class AbstractPlot(AbstractObject):
         through every scope of the domain down to the bare
         ``color_map['<name>']``: a target ``'a.b'`` tries ``'a.b.<name>'``,
         ``'a.b.*'``, ``'b.<name>'``, ``'a.*'``, then ``'<name>'`` (see
-        :meth:`_scope_matches`). `name` itself is never split, so a dotted
-        name stays atomic. The first key that carries a value terminates the
-        cascade — including an explicit ``None`` (suppression); only keys with
-        no value fall through.
+        :meth:`_scope_matches`). The first key that carries a value terminates
+        the cascade — including an explicit ``None`` (suppression); only keys
+        with no value fall through.
 
         Parameters
         ----------
@@ -874,7 +871,7 @@ class AbstractPlot(AbstractObject):
             keys = [self.color_map.format(target, name)]
         else:
             keys = self._matching_scopes(
-                self.color_map.domains, *target.split('.'), name)
+                self.color_map.domains, self.color_map.format(target, name))
         for key in keys:
             color = self.color_map.get(key, _NO_VALUE)
             if color is not _NO_VALUE:
@@ -909,18 +906,16 @@ class AbstractPlot(AbstractObject):
         cascading (with `fallback`) through every scope of the domain down to
         the bare ``label_map['<name>']`` — a target ``'a.b'`` tries
         ``'a.b.<name>'``, ``'a.b.*'``, ``'b.<name>'``, ``'a.*'``, then
-        ``'<name>'`` (see :meth:`_scope_matches`). `name` itself is never
-        split, so a dotted name (``'quantile.obs'``) stays atomic. The first
-        key that carries a value terminates the cascade — including an
-        explicit ``None`` (suppression); only keys with no value fall
-        through."""
+        ``'<name>'`` (see :meth:`_scope_matches`). The first key that carries a
+        value terminates the cascade — including an explicit ``None``
+        (suppression); only keys with no value fall through."""
         if target is None:
             return self.label_map.get(name)
         if not fallback:
             keys = [self.label_map.format(target, name)]
         else:
             keys = self._matching_scopes(
-                self.label_map.domains, *target.split('.'), name)
+                self.label_map.domains, self.label_map.format(target, name))
         for key in keys:
             label = self.label_map.get(key, _NO_VALUE)
             if label is not _NO_VALUE:

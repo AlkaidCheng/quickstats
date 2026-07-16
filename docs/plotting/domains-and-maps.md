@@ -48,9 +48,10 @@ so an exact scope always beats a wildcard matching the same domain, and a
 longer suffix always beats a shorter one. The scope itself breaks ties, so the
 order is total. Two consequences worth knowing:
 
-- The `<key>` never splits — a dotted key (`'quantile.obs'`) is looked up whole,
-  so `'secondary.quantile.obs'` falls back to `'quantile.obs'`, never to
-  `'obs'`.
+- Nothing in a domain is atomic. Every `.` is a separator, so a key written
+  with one is a domain: `'secondary.quantile.obs'` falls back through
+  `'quantile.obs'` to `'obs'`. This is why a name that becomes a domain
+  component must be a dot-free atom — see below.
 - A class default is an ordinary scope, so a class pinning `primary.1sigma`
   outranks a user's `primary.*`. Declare a default at the level its fact
   actually holds: one hatch for every band of a dataset is a group fact and

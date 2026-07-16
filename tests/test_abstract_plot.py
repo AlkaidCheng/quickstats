@@ -353,15 +353,22 @@ class TestDomainSuffixCascade:
         assert plot.get_target_styles('plot', 'chanB.observed.stat')['zorder'] == 2
         assert plot.get_target_styles('plot', 'chanB.other.stat')['zorder'] == 1
 
-    def test_dotted_name_stays_atomic(self, plot):
-        # a dotted NAME ('quantile.obs') is looked up whole; the cascade never
-        # splits it, so a bare 'obs' entry must not be reachable from it
+    def test_a_dotted_name_resolves_as_a_domain(self, plot):
+        # every '.' is a separator, so a dotted name is a domain and cascades
         plot.label_map['obs'] = 'L-obs-bare'
         assert plot.get_target_label('quantile.obs', 'other') == 'L-qobs'
         assert plot.get_target_label('quantile.missing', 'other') is None
-        # even when the whole dotted name is absent, its tail must not resolve
-        assert plot.get_target_label('nope.obs', 'other') is None
-        assert plot.get_target_color('nope.stat', 'other') is None
+        # the exact key absent, the tail resolves
+        assert plot.get_target_label('nope.obs', 'other') == 'L-obs-bare'
+        assert plot.get_target_color('nope.stat', 'other') == '#333333'
+
+    def test_both_resolver_paths_agree_on_a_dotted_name(self, plot):
+        # get_target_styles rpartitions its target and calls the same
+        # resolver, so the two paths must reach the same entry
+        plot.label_map['obs'] = 'L-obs-bare'
+        direct = plot.get_target_label('nope.obs', 'other')
+        via_styles = plot.get_target_styles('plot', 'other.nope.obs')['label']
+        assert direct == via_styles == 'L-obs-bare'
 
     def test_dataless_node_no_longer_shadows(self, plot):
         # a deeper key ('deep.mid.leaf') creates a dataless 'deep.mid' node;
@@ -571,30 +578,29 @@ class TestWildcardScopes:
 
     def test_scopes_order_by_non_wildcard_characters(self):
         scopes = ['1sigma', 'primary.*', 'primary.*sigma', 'primary.1sigma']
-        assert AbstractPlot._matching_scopes(scopes, 'primary', '1sigma') == [
+        assert AbstractPlot._matching_scopes(scopes, 'primary.1sigma') == [
             'primary.1sigma', 'primary.*sigma', 'primary.*', '1sigma']
 
     def test_a_wildcard_free_domain_orders_as_a_suffix_cascade(self):
         scopes = ['c', 'b.c', 'a.b.c']
-        assert AbstractPlot._matching_scopes(scopes, 'a', 'b', 'c') == [
+        assert AbstractPlot._matching_scopes(scopes, 'a.b.c') == [
             'a.b.c', 'b.c', 'c']
 
     def test_a_trailing_wildcard_spans_the_rest_of_the_domain(self):
-        assert AbstractPlot._matching_scopes(['a.*'], 'a', 'b', 'c') == ['a.*']
+        assert AbstractPlot._matching_scopes(['a.*'], 'a.b.c') == ['a.*']
 
     def test_a_scope_matches_any_suffix_of_the_domain(self):
-        assert AbstractPlot._matching_scopes(['c'], 'a', 'b', 'c') == ['c']
+        assert AbstractPlot._matching_scopes(['c'], 'a.b.c') == ['c']
 
     def test_a_non_matching_scope_is_dropped(self):
         assert AbstractPlot._matching_scopes(
-            ['secondary.*', 'primary.expected'], 'primary', '1sigma') == []
+            ['secondary.*', 'primary.expected'], 'primary.1sigma') == []
 
-    def test_a_dotted_name_is_never_split(self):
-        # 'quantile.obs' is one part: 'obs' must not become a scope of its own
+    def test_every_separator_in_a_domain_cascades(self):
+        # nothing in a domain is atomic: each '.' opens a scope
         assert AbstractPlot._matching_scopes(
-            ['obs'], 'secondary', 'quantile.obs') == []
-        assert AbstractPlot._matching_scopes(
-            ['quantile.obs'], 'secondary', 'quantile.obs') == ['quantile.obs']
+            ['obs', 'quantile.obs'], 'secondary.quantile.obs') == [
+                'quantile.obs', 'obs']
 
     def test_only_the_star_is_a_metacharacter(self):
         # a regex/glob metacharacter in a name matches itself, nothing else

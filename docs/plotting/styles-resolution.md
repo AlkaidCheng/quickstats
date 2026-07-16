@@ -149,8 +149,8 @@ the access rules are in [Domains and the map stores](domains-and-maps.md).
   then splat exactly once; never `ax.call(literal=..., **styles[...])`, which
   raises a duplicate-keyword `TypeError` if the user set the same key.
 - `get_target_label(name, target=None)` / `get_target_color(name, target=None)`
-  → `map['<target>.<name>']`, cascading through every dotted suffix of the
-  target down to the bare `map['<name>']`: a target `'a.b'` tries
-  `'a.b.<name>'`, `'b.<name>'`, then `'<name>'`. The `name` itself never
-  splits — a dotted name (`'quantile.obs'`) is looked up whole.
+  → `map['<target>.<name>']`, cascading through every scope of the domain
+  down to the bare `map['<name>']`: a target `'a.b'` tries `'a.b.<name>'`,
+  `'a.b.*'`, `'b.<name>'`, `'a.*'`, then `'<name>'`. The target and the name
+  join into one domain, so every `.` in either cascades.
 - Never mutate `self.styles`, class-level dicts, or a caller's dict; copy first.

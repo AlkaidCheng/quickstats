@@ -419,6 +419,108 @@ class WildcardPlot(AbstractPlot):
         return []
 
 
+class ArtistNamePlot(AbstractPlot):
+    """AbstractPlot with bare map entries a split artist name could steal."""
+    LABEL_MAP = {'point': 'STOLEN LABEL'}
+    COLOR_MAP = {'point': 'magenta'}
+    STYLES = {'plot': {'lw': 1}, 'point.plot': {'linestyle': ':'}}
+
+    def get_default_legend_order(self) -> list[str]:
+        return []
+
+
+class TestArtistNameAtoms:
+    """An artist's registry name is its domain, so it must be an atom. An
+    explicit name is rejected when it is not one; a name taken from a display
+    label is sanitised, because the caller never chose it."""
+
+    @pytest.fixture
+    def plot(self):
+        return ArtistNamePlot()
+
+    # -- explicit names --
+
+    def test_an_explicit_name_is_registered(self, plot):
+        plot.add_point(1.0, 2.0, name='sm')
+        assert plot._atom_roles == {'sm': 'artist'}
+
+    @pytest.mark.parametrize('name', ['my.point', 'my*point'])
+    def test_an_explicit_name_carrying_a_reserved_character_is_rejected(
+        self, plot, name
+    ):
+        with pytest.raises(ValueError, match='dotted key grammar'):
+            plot.add_point(1.0, 2.0, name=name)
+
+    # -- label-derived names --
+
+    def test_a_label_is_sanitised_rather_than_rejected(self, plot):
+        plot.add_point(1.0, 2.0, label='SM pred.')
+        assert list(plot._artists) == ['SM pred_']
+
+    def test_a_sanitised_name_is_registered(self, plot):
+        plot.add_point(1.0, 2.0, label='SM pred.')
+        assert plot._atom_roles == {'SM pred_': 'artist'}
+
+    def test_a_sanitised_name_cannot_steal_a_bare_entry(self, plot):
+        # 'my.point' would split into domain 'my' + key 'point' and inherit
+        # every entry keyed on 'point'; 'my_point' cannot split
+        plot.add_point(1.0, 2.0, label='my.point')
+        styles = plot.get_target_styles('plot', list(plot._artists)[0])
+        assert 'linestyle' not in styles
+        assert 'color' not in styles
+        assert styles.get('label') != 'STOLEN LABEL'
+
+    def test_the_unsanitised_name_would_have_stolen_it(self, plot):
+        # the counterpart of the test above: what the sanitisation prevents
+        styles = plot.get_target_styles('plot', 'my.point')
+        assert styles['linestyle'] == ':'
+        assert styles['label'] == 'STOLEN LABEL'
+
+    def test_the_label_still_reaches_the_artist(self, plot):
+        plot.add_point(1.0, 2.0, label='SM pred.')
+        assert plot._artists['SM pred_'].label == 'SM pred.'
+
+    def test_a_label_free_artist_stays_anonymous(self, plot):
+        plot.add_point(1.0, 2.0)
+        assert list(plot._artists)[0].startswith('_')
+        assert plot._atom_roles == {}
+
+    def test_an_anonymous_name_is_not_registered(self, plot):
+        # an anonymous artist draws without a domain, so it addresses nothing
+        plot.add_point(1.0, 2.0)
+        plot.add_point(3.0, 4.0)
+        assert plot._atom_roles == {}
+
+    # -- the helper --
+
+    @pytest.mark.parametrize('label,atom', [
+        ('SM pred.', 'SM pred_'),
+        ('Obs. limit', 'Obs_ limit'),
+        ('run*', 'run_'),
+        ('a.b*c', 'a_b_c'),
+        ('clean', 'clean'),
+    ])
+    def test_the_helper_replaces_every_reserved_character(self, label, atom):
+        assert AbstractPlot._atom_from_label(label) == atom
+
+    @pytest.mark.parametrize('label', [None, ''])
+    def test_the_helper_passes_an_absent_label_through(self, label):
+        # so add_artist's anonymous name still owns the unlabelled case
+        assert AbstractPlot._atom_from_label(label) is None
+
+    # -- collisions --
+
+    def test_two_labels_sanitising_alike_collide_loudly(self, plot):
+        plot.add_point(1.0, 2.0, label='a.b')
+        with pytest.raises(PlottingError, match='already registered'):
+            plot.add_point(3.0, 4.0, label='a_b')
+
+    def test_a_sanitised_name_clashing_with_another_role_is_caught(self, plot):
+        plot._register_atom('SM_pred', 'target')
+        with pytest.raises(ValueError, match='both as a target'):
+            plot.add_point(1.0, 2.0, label='SM.pred')
+
+
 class TestWildcardScopes:
     """A scope may use '*' for any run of characters; specificity is how much
     of the domain the scope spells out, counted in non-wildcard characters."""

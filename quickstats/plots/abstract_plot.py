@@ -752,6 +752,25 @@ class AbstractPlot(AbstractObject):
         ]
         return self._matching_scopes(scopes, *target.split('.'))
 
+    @classmethod
+    def _atom_from_label(cls, label: Optional[str]) -> Optional[str]:
+        """Derive a naming atom from a display label.
+
+        A caller who names an artist only by its label is not addressing it
+        through the maps — the label is prose, and prose carries the
+        characters the grammar owns (``'Obs. limit'``, ``'139 fb$^{-1}$'``).
+        Each is replaced with ``'_'`` so the label still names its artist
+        rather than being rejected for a name the caller never wrote.
+
+        Returns None for a label that is None or empty, leaving the artist to
+        :meth:`add_artist`'s anonymous name.
+        """
+        if not label:
+            return None
+        for char in cls._RESERVED_CHARS:
+            label = label.replace(char, '_')
+        return label
+
     def _register_atom(self, atom: Any, role: str) -> None:
         """Validate one naming atom and record its role.
 
@@ -1034,10 +1053,28 @@ class AbstractPlot(AbstractObject):
         name: Optional[str] = None,
         axis_index: int = 0,
         overwrite: bool = False
-    ) -> None:
+    ) -> str:
+        """
+        Register an artist to be drawn, and return the name it is registered
+        under.
+
+        The name is the artist's domain: :meth:`draw_artists` resolves its
+        styles from the ``'<name>.<key>'`` entries and its colour and label
+        from the maps, so the name must be a naming atom. `name` is the
+        caller's own, and is rejected when it is not one. Without it the name
+        is taken from the artist's label, sanitised (see
+        :meth:`_atom_from_label`) because a label is prose the caller wrote
+        for a reader rather than an address. An artist with neither is
+        anonymous: it is drawn without a domain, so it addresses nothing and
+        is not registered as an atom.
+        """
         if not isinstance(artist, LazyArtist):
             raise TypeError('`artist` must be an instance of LazyArtist.')
-        name = name or f'_{unique_string()}'
+        name = name or self._atom_from_label(artist.label)
+        if name is None:
+            name = f'_{unique_string()}'
+        else:
+            self._register_atom(name, 'artist')
         if (name in self._artists) and (not overwrite):
             raise PlottingError(
                 f"artist {name!r} is already registered; use a distinct name "
@@ -1045,6 +1082,7 @@ class AbstractPlot(AbstractObject):
             )
         self._artists[name] = artist
         self._artist_axis_indices[name] = axis_index
+        return name
 
     def remove_artist(self, name: str) -> None:
         """Remove a registered artist by name (no-op if it is not registered)."""
@@ -1086,7 +1124,7 @@ class AbstractPlot(AbstractObject):
             If point with same name already exists
         """
         artist = Point(x=x, y=y, label=label, styles=kwargs)
-        self.add_artist(artist, name=name or label, axis_index=axis_index)
+        self.add_artist(artist, name=name, axis_index=axis_index)
 
     def add_fill_between(
         self,
@@ -1099,7 +1137,7 @@ class AbstractPlot(AbstractObject):
         **kwargs
     ) -> None:
         artist = FillBetween(x=x, y1=y1, y2=y2, label=label, styles=kwargs)
-        self.add_artist(artist, name=name or label, axis_index=axis_index)
+        self.add_artist(artist, name=name, axis_index=axis_index)
 
     def add_ellipse(
         self,
@@ -1113,7 +1151,7 @@ class AbstractPlot(AbstractObject):
         **kwargs
     ) -> None:
         artist = Ellipse(xy=xy, width=width, height=height, angle=angle, label=label, styles=kwargs)
-        self.add_artist(artist, name=name or label, axis_index=axis_index)
+        self.add_artist(artist, name=name, axis_index=axis_index)
 
     def add_errorband(
         self,
@@ -1133,7 +1171,7 @@ class AbstractPlot(AbstractObject):
             'fill_between': fill_styles
         }
         artist = ErrorBand(x=x, y=y, yerrlo=yerrlo, yerrhi=yerrhi, xerr=xerr, label=label, styles_map=styles_map)
-        self.add_artist(artist, name=name or label, axis_index=axis_index)
+        self.add_artist(artist, name=name, axis_index=axis_index)
 
     def add_vline(
         self,
@@ -1146,7 +1184,7 @@ class AbstractPlot(AbstractObject):
         **kwargs
     ) -> None:
         artist = VLine(x=x, ymin=ymin, ymax=ymax, label=label, styles=kwargs)
-        self.add_artist(artist, name=name or label, axis_index=axis_index)
+        self.add_artist(artist, name=name, axis_index=axis_index)
 
     def add_hline(
         self,
@@ -1159,7 +1197,7 @@ class AbstractPlot(AbstractObject):
         **kwargs
     ) -> None:
         artist = HLine(y=y, xmin=xmin, xmax=xmax, label=label, styles=kwargs)
-        self.add_artist(artist, name=name or label, axis_index=axis_index)
+        self.add_artist(artist, name=name, axis_index=axis_index)
 
     def add_annotation(
         self,
@@ -1181,7 +1219,7 @@ class AbstractPlot(AbstractObject):
             Additional annotation options
         """
         artist = Annotation(text=text, xy=xy, label=label, styles=kwargs)
-        self.add_artist(artist, name=name or label, axis_index=axis_index)
+        self.add_artist(artist, name=name, axis_index=axis_index)
 
     def add_text(
         self,
@@ -1200,7 +1238,7 @@ class AbstractPlot(AbstractObject):
                       transform_x=transform_x,
                       transform_y=transform_y,
                       label=label, styles=kwargs)
-        self.add_artist(artist, name=name or label, axis_index=axis_index)
+        self.add_artist(artist, name=name, axis_index=axis_index)
 
     def set_color_cycle(self, color_cycle: Optional[ColormapType] = None) -> None:
         """

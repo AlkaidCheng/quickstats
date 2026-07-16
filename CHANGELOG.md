@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Scope UpperLimit2DPlot's two datasets as 'primary' and 'secondary', replacing the 'overlaid' and 'extra_data_<N>' domains. A band resolves from one target, so '1sigma.fill_between' styles a lone dataset's band and 'secondary.1sigma.fill_between' styles one of two. Rendering is unchanged. (!446)
 - Key UpperLimit1DPlot's colour and label maps by the target itself, retiring the 'artist.' and 'legend.' prefixes; the value-column headers move to 'header.<column>'. The sigma bands now take a facecolor rather than a colour, so they no longer draw a matching 1px edge. (!445)
 - Unify the legend polygon options on two config keys: polygon_legend_border borders a filled handle, replacing fill_polygon_border and UpperLimit1DPlot's duplicate box_legend_border; polygon_legend_handle ('box' or 'line') replaces box_legend_handle. Both apply centrally when AbstractPlot draws the legend. Rendering is unchanged. (!438)
 - Rework ForestPlot's zero-configuration defaults so a plot is legible without customization: the figure height follows the row count, the y-limits pad in row units, and multi-series plots gain a legend and per-series band colours. Existing plots render differently; ypad and the new config options restore the previous behaviour. (!436)
@@ -67,6 +68,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The draw_hatch argument of UpperLimit2DPlot.draw; the band hatching is a styles default of the dataset-scoped fill_between entries and is dropped by overriding them. (!446)
+- Support for more than two UpperLimit2DPlot datasets; a third set of sigma bands is unreadable, so a second add_data now raises. (!446)
 - ForestPlot's pre-series interface: the draw arguments nominal_column, error_columns, show_values, value_fmt, value_xpos and legend_combinations, the legend.* / default.* map-key conventions, the label_text styles key, the value_fmt and box_legend_border config options, and the positional unc_N legend aliases. (!434)
 - Support for Python 3.9; the minimum supported version is now Python 3.10, with support advertised through Python 3.14. (!364)
 - MultiRange.to_list(), in both of its forms; use intervals(), astuples(), or ranges() instead. (!380)

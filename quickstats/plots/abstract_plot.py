@@ -1166,9 +1166,13 @@ class AbstractPlot(AbstractObject):
         fill_styles: Optional[dict[str, Any]]=None,
         axis_index: int = 0,
     ) -> None:
+        # an absent style is no entry, not an empty one: the styles_map holds
+        # per-artist dicts, so a None would not validate
         styles_map = {
-            'plot': plot_styles,
-            'fill_between': fill_styles
+            key: value
+            for key, value in (('plot', plot_styles),
+                               ('fill_between', fill_styles))
+            if value is not None
         }
         artist = ErrorBand(x=x, y=y, yerrlo=yerrlo, yerrhi=yerrhi, xerr=xerr, label=label, styles_map=styles_map)
         self.add_artist(artist, name=name, axis_index=axis_index)
@@ -1272,18 +1276,18 @@ class AbstractPlot(AbstractObject):
             return None
         return self.axes.index(ax)
 
-    def get_colors(self) -> list[CorlorType]:
+    def get_colors(self) -> list[ColorType]:
         """
         Get the list of colors from the current color cycle.
 
         Returns
         -------
-        List[CorlorType]
+        List[ColorType]
             List of colors
         """
         return get_color_cycle(self.cmap).by_key()["color"]
 
-    def get_next_color(self) -> CorlorType:
+    def get_next_color(self) -> ColorType:
         colors = self.get_colors()
         n_colors = len(colors)
         if self._color_index == n_colors:

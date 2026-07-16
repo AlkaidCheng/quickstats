@@ -1,4 +1,5 @@
 import pytest
+from typing import get_type_hints
 import matplotlib.pyplot as plt
 from matplotlib.colors import is_color_like
 from matplotlib.lines import Line2D
@@ -417,6 +418,43 @@ class WildcardPlot(AbstractPlot):
 
     def get_default_legend_order(self) -> list[str]:
         return []
+
+
+class TestErrorBandArtist:
+    """add_errorband builds its own styles_map, so an absent style must be an
+    absent entry rather than a None one."""
+
+    @pytest.fixture
+    def plot(self):
+        return TestPlot()
+
+    def test_it_adds_without_styles(self, plot):
+        # the documented default call: both style arguments omitted
+        plot.add_errorband([1., 2.], [1., 2.], [0., 0.], [1., 1.], label='band')
+        assert len(plot._artists) == 1
+
+    def test_it_adds_with_one_style(self, plot):
+        plot.add_errorband([1., 2.], [1., 2.], [0., 0.], [1., 1.],
+                           label='band', plot_styles={'lw': 2})
+        artist = plot._artists['band']
+        assert artist.styles_map == {'plot': {'lw': 2}}
+
+    def test_it_adds_with_both_styles(self, plot):
+        plot.add_errorband([1., 2.], [1., 2.], [0., 0.], [1., 1.],
+                           label='band', plot_styles={'lw': 2},
+                           fill_styles={'alpha': 0.3})
+        assert plot._artists['band'].styles_map == {
+            'plot': {'lw': 2}, 'fill_between': {'alpha': 0.3}}
+
+
+class TestAnnotationsResolve:
+    """The annotations are strings under `from __future__ import annotations`,
+    so only get_type_hints evaluates them — and that is what a dataclass, a
+    validator or documentation tooling calls."""
+
+    @pytest.mark.parametrize('method', ['get_colors', 'get_next_color'])
+    def test_a_public_signature_resolves(self, method):
+        get_type_hints(getattr(AbstractPlot, method))
 
 
 class ArtistNamePlot(AbstractPlot):

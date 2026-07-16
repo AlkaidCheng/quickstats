@@ -1272,18 +1272,18 @@ class AbstractPlot(AbstractObject):
             return None
         return self.axes.index(ax)
 
-    def get_colors(self) -> list[CorlorType]:
+    def get_colors(self) -> list[ColorType]:
         """
         Get the list of colors from the current color cycle.
 
         Returns
         -------
-        List[CorlorType]
+        List[ColorType]
             List of colors
         """
         return get_color_cycle(self.cmap).by_key()["color"]
 
-    def get_next_color(self) -> CorlorType:
+    def get_next_color(self) -> ColorType:
         colors = self.get_colors()
         n_colors = len(colors)
         if self._color_index == n_colors:

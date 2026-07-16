@@ -467,7 +467,8 @@ class ForestPlot(AbstractPlot):
             f"keyed by series name; got {type(data).__name__}."
         )
 
-    def add_series(self, name: str, spec: SeriesSpec) -> None:
+    def add_series(self, name: str, spec: SeriesSpec,
+                   transient: bool = False) -> None:
         """Declare one series: its name and its column bindings.
 
         Parameters
@@ -555,7 +556,7 @@ class ForestPlot(AbstractPlot):
                 f"column(s): {', '.join(missing)}"
             )
 
-        self._register_atom(name, "series")
+        self._register_atom(name, "series", transient=transient)
         for unc in uncertainties:
             if _POSITIONAL_ALIAS_RE.match(unc):
                 raise ValueError(
@@ -564,9 +565,9 @@ class ForestPlot(AbstractPlot):
                     "reserved; give the uncertainty a meaningful name such "
                     "as 'stat' or 'syst'."
                 )
-            self._register_atom(unc, "uncertainty")
+            self._register_atom(unc, "uncertainty", transient=transient)
         for row in frame.index:
-            self._register_atom(row, "row")
+            self._register_atom(row, "row", transient=transient)
 
         self._series_specs[name] = {
             "value": value_column,
@@ -792,7 +793,8 @@ class ForestPlot(AbstractPlot):
                     "column pair, or a {name: column | (lower, upper)} "
                     f"dict; got {type(errors).__name__}."
                 )
-            self.add_series(value, spec)
+            # the quick form binds its series for this draw only
+            self.add_series(value, spec, transient=True)
         try:
             targets = self.resolve_targets(targets)
             drawn_series = self._resolve_series(series)
@@ -958,13 +960,10 @@ class ForestPlot(AbstractPlot):
             return ax
         finally:
             if value is not None:
-                # the quick form binds its series for this draw only
+                # the quick form's series is bound for this draw only; its
+                # atoms are transient and go with the next reset_metadata
                 self._series_specs.pop(value, None)
                 self._data_map.pop(value, None)
-                self._atom_roles = {
-                    atom: role for atom, role in self._atom_roles.items()
-                    if role == "row"
-                }
 
     def _resolve_auto(
         self,

@@ -22,7 +22,14 @@ class TestTargetRegistration:
 
     def test_a_target_name_is_registered(self, scan):
         plot = Likelihood1DPlot({'a': scan, 'b': scan})
-        assert plot._atom_roles == {'a': 'target', 'b': 'target'}
+        assert {a: e.role for a, e in plot._atom_roles.items()} == \
+            {'a': 'target', 'b': 'target'}
+
+    def test_a_target_atom_is_persistent(self, scan):
+        # a target is declared once, not bound by a draw
+        plot = Likelihood1DPlot({'a': scan})
+        plot.reset_metadata()
+        assert plot._atom_roles['a'] == ('target', False)
 
     def test_a_dotted_target_name_is_rejected(self, scan):
         # the separator would make the name a two-component domain, silently
@@ -48,7 +55,24 @@ class TestTargetRegistration:
     def test_reloading_data_registers_the_new_targets(self, scan):
         plot = Likelihood1DPlot({'a': scan})
         plot.load_data({'a': scan, 'c': scan})
-        assert plot._atom_roles['c'] == 'target'
+        assert plot._atom_roles['c'].role == 'target'
+
+    def test_reloading_data_drops_the_replaced_targets(self, scan):
+        # an atom outliving its dataset refused that name for the plot's life
+        plot = Likelihood1DPlot({'a': scan})
+        plot.load_data({'b': scan})
+        assert list(plot._atom_roles) == ['b']
+
+    def test_a_replaced_target_name_is_free_for_another_role(self, scan):
+        plot = Likelihood1DPlot({'a': scan})
+        plot.load_data({'b': scan})
+        plot._register_atom('a', 'series')
+        assert plot._atom_roles['a'].role == 'series'
+
+    def test_the_single_data_form_drops_the_replaced_targets(self, scan):
+        plot = Likelihood1DPlot({'a': scan})
+        plot.load_data(scan)
+        assert plot._atom_roles == {}
 
     def test_reloading_rejects_a_dotted_target(self, scan):
         plot = Likelihood1DPlot({'a': scan})

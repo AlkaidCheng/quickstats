@@ -97,6 +97,9 @@ class MultiDataPlot(AbstractPlot):
             If any value in data_map dictionary is not a DataFrame, or if a
             target name is not a valid naming atom
         """
+        # the targets of the data being replaced go with it: an atom outliving
+        # its dataset would refuse that name to another role for good
+        self._unregister_atoms('target')
         if isinstance(data_map, self.DATA_TYPE):
             # the lone dataset is un-scoped, so its key names nothing
             self.data_map: DataFrameMap = {None: data_map}

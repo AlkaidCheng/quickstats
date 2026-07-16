@@ -57,6 +57,17 @@ def select_styles(
         keys = [keys]
     return (styles_map.get(key) for key in keys)
 
+class _GlobalBase:
+    """The default :attr:`LazyArtist.base_domain`: merge onto the un-domained
+    ``'<key>'`` entry."""
+    def __repr__(self) -> str:
+        return 'GLOBAL_BASE'
+
+
+GLOBAL_BASE = _GlobalBase()
+BaseDomainType = Union[str, None, _GlobalBase]
+
+
 @enhanced_dataclass(kw_only=True)
 class LazyArtist(metaclass=_ArtistMeta):
 
@@ -70,15 +81,11 @@ class LazyArtist(metaclass=_ArtistMeta):
     color_keys: ClassVar[tuple[str, ...]] = ('color',)
 
     label: Optional[str] = None
-    # the artist's *kind*: a shared-defaults domain resolved beneath the
-    # per-instance `domain` (its registry name), so every artist of a kind
-    # inherits the kind's '<base_domain>.<key>' styles regardless of its name.
-    # Distinct from the name -- it names the shared defaults, not the instance.
-    base_domain: Optional[str] = None
-    # include the un-domained base '<key>' entry underneath the kind, domain and
-    # per-artist styles; set False for a self-contained artist that draws only
-    # from its kind/domain (and its own) styles
-    merge_base: bool = True
+    # what the artist's own styles are merged onto, in one of three states:
+    #   GLOBAL_BASE (the default) -- the un-domained '<key>' entry
+    #   '<domain>'                -- the '<domain>.<key>' entry, in its place
+    #   None                      -- nothing; the artist's styles stand alone
+    base_domain: BaseDomainType = GLOBAL_BASE
 
     def select_base_styles(
         self,
@@ -88,10 +95,10 @@ class LazyArtist(metaclass=_ArtistMeta):
     ) -> tuple[Optional[StylesType], ...]:
         """
         Resolve the base style components for `keys`, in increasing precedence:
-        the plain '<key>' entry (when `merge_base`), then the kind
-        '<base_domain>.<key>' entry, then the instance '<domain>.<key>' entry
-        (when `domain` is given -- the artist's registry name). A single name
-        drives its styles, label and color resolution, mirroring how
+        the artist's base entry, named by :attr:`base_domain` and absent when
+        that is None, then the instance '<domain>.<key>' entry (when `domain`
+        is given, the artist's registry name). A single name drives its styles,
+        label and color resolution, mirroring how
         AbstractPlot.get_target_styles resolves '<domain>.<artist>' entries and
         get_target_label / get_target_color resolve '<domain>.<name>'.
         """
@@ -103,9 +110,9 @@ class LazyArtist(metaclass=_ArtistMeta):
             keys = (keys,)
         components: list[Optional[StylesType]] = []
         for key in keys:
-            if self.merge_base:
+            if self.base_domain is GLOBAL_BASE:
                 components.append(base_styles_map.get(key))
-            if self.base_domain is not None:
+            elif self.base_domain is not None:
                 components.append(base_styles_map.get(f'{self.base_domain}.{key}'))
             if domain is not None:
                 components.append(base_styles_map.get(f'{domain}.{key}'))

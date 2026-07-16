@@ -112,6 +112,65 @@ class TestTwoDatasets:
         assert plot.label_map['secondary.1sigma'] == 'ALT 1s'
 
 
+class TestReservedVocabulary:
+    """A curve's or highlight's name becomes its own styles domain, so a name
+    spelling a word the class leads a key with takes that key's entries."""
+
+    @pytest.fixture
+    def plot(self, limits):
+        return UpperLimit2DPlot(limits, theory_func=lambda v: v * 2)
+
+    X = np.linspace(1, 5, 5)
+
+    @pytest.mark.parametrize(
+        'name', ['expected', 'observed', 'primary', 'secondary'])
+    def test_a_name_spelling_the_vocabulary_is_rejected(self, plot, name):
+        with pytest.raises(ValueError, match='is reserved'):
+            plot.add_curve(self.X, self.X * 2, name=name)
+
+    @pytest.mark.parametrize(
+        'name', ['expected', 'observed', 'primary', 'secondary'])
+    def test_a_highlight_name_is_rejected_too(self, plot, name):
+        with pytest.raises(ValueError, match='is reserved'):
+            plot.add_highlight(2.0, 3.0, name=name)
+
+    def test_an_ordinary_name_is_accepted(self, plot):
+        plot.add_curve(self.X, self.X * 2, name='run2')
+        assert 'run2' in plot._artists
+
+    def test_the_class_defaults_are_not_reserved(self, plot):
+        # 'curve' and 'highlight' are each an artist kind AND the default name
+        # of that artist, so reserving either would reject the class's own call
+        plot.add_curve(self.X, self.X * 2)
+        plot.add_highlight(2.0, 3.0)
+        assert list(plot._artists) == ['curve', 'highlight']
+
+
+class TestTheDefectsTheRejectionCloses:
+
+    @pytest.fixture
+    def plot(self, limits):
+        return UpperLimit2DPlot(limits, theory_func=lambda v: v * 2)
+
+    X = np.linspace(1, 5, 5)
+
+    def test_a_curve_named_after_a_limit_line_took_its_styles(self, plot):
+        # the curve resolved 'observed.plot' -- black, solid, lw 1 -- and the
+        # observed limit's label, instead of its own darkpink band colour
+        styles = plot.get_target_styles('plot', 'observed')
+        assert styles['label'] == 'Observed limit (95% CL)'
+        assert styles['color'] == 'k'
+        neutral = plot.get_target_styles('plot', 'run2')
+        assert 'label' not in neutral and 'color' not in neutral
+
+    def test_a_dataset_scope_leads_only_a_two_part_key(self, plot):
+        # why 'primary' and 'secondary' are reserved against the future rather
+        # than against a defect: they lead a two-part scope, which an artist
+        # name cannot spell, so neither resolves anything today
+        assert plot.get_target_styles('plot', 'primary') == \
+            plot.get_target_styles('plot', 'run2')
+
+
 class TestDatasetCap:
 
     def test_a_second_add_data_raises(self, limits):

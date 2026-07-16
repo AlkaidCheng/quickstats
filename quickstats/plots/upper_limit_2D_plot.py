@@ -20,6 +20,22 @@ class UpperLimit2DPlot(AbstractPlot):
     PRIMARY_DOMAIN = 'primary'
     SECONDARY_DOMAIN = 'secondary'
 
+    # the words the class leads a styles or colour key with, and does not
+    # itself use as an artist name. A curve or a highlight is named through
+    # add_curve / add_highlight and that name becomes the artist's own domain,
+    # so one spelling a limit line took its styles and its label. 'primary'
+    # and 'secondary' lead only a two-part scope, which no artist name can
+    # spell today, but they are the class's vocabulary all the same.
+    #
+    # 'curve' and 'highlight' are absent deliberately: each is both an artist
+    # kind, leading '<kind>.plot', and the default name of the artist of that
+    # kind, which is how its label resolves. Reserving either would reject the
+    # class's own default, so separating the two is a change to add_curve /
+    # add_highlight rather than a name to refuse here.
+    RESERVED_NAMES = frozenset({
+        'expected', 'observed', 'primary', 'secondary',
+    })
+
     STYLES = {
         'axis':{
             'tick_bothsides': False

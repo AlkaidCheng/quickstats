@@ -87,6 +87,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Reject a plot target name carrying the domain separator or the wildcard, instead of silently resolving it as a multi-part domain: a dataset named 'x.a' inherited every style, colour, label and config scoped to 'a'. (!448)
 - Let user styles reach UpperLimit1DPlot: markevery, the value-text transform and the separator line's colour were passed beside the styles splat, so setting any of them raised a TypeError through both the styles and styles_map channels. add_reference_limit's plot_styles and fill_styles are now independently optional. (!444)
 - Give each NamedTreeNode its own configuration, defaulting to a shared frozen NodeConfig, so setting an option on one node no longer reconfigures every node in the process. Nodes created under another, and copies, now inherit its config and separator; a custom separator was previously lost. (!441)
 - Correct the inverted type hierarchy in the plot template so the title outranks the axis labels, and drop CorrelationPlot's duplicate title styles entry that would have shadowed the fix. (!435)

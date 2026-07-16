@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Derive an artist's registry name from its label by replacing the characters the plot domain grammar owns, so an artist added with only a dotted label is keyed on the sanitised name; the label itself is unchanged. (!449)
 - Order the plot domain cascade by how much of the domain a scope spells out, counted in non-wildcard characters, so an exact scope beats a wildcard matching the same domain and a longer suffix beats a shorter one. Wildcard-free keys resolve as before. (!447)
 - Reject the characters the plot domain grammar owns in a naming atom, now the separator and the wildcard, declared on AbstractPlot where a subclass reserving its own role words cannot drop them. (!447)
 - Scope UpperLimit2DPlot's two datasets as 'primary' and 'secondary', replacing the 'overlaid' and 'extra_data_<N>' domains. A band resolves from one target, so '1sigma.fill_between' styles a lone dataset's band and 'secondary.1sigma.fill_between' styles one of two. Rendering is unchanged. (!446)
@@ -87,6 +88,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Reject an explicit plot artist name carrying the domain separator or the wildcard, and sanitise a label-derived one: an artist named 'my.point' silently took the styles, colour and label keyed on 'point'. (!449)
 - Reject a plot target name carrying the domain separator or the wildcard, instead of silently resolving it as a multi-part domain: a dataset named 'x.a' inherited every style, colour, label and config scoped to 'a'. (!448)
 - Let user styles reach UpperLimit1DPlot: markevery, the value-text transform and the separator line's colour were passed beside the styles splat, so setting any of them raised a TypeError through both the styles and styles_map channels. add_reference_limit's plot_styles and fill_styles are now independently optional. (!444)
 - Give each NamedTreeNode its own configuration, defaulting to a shared frozen NodeConfig, so setting an option on one node no longer reconfigures every node in the process. Nodes created under another, and copies, now inherit its config and separator; a custom separator was previously lost. (!441)

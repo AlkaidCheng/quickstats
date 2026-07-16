@@ -5,7 +5,6 @@ import pandas as pd
 
 from quickstats import mappings as mp
 from quickstats.core.typing import Real
-from quickstats.utils.string_utils import unique_string
 from .abstract_plot import AbstractPlot
 from .template import (
     create_transform,
@@ -179,9 +178,7 @@ class UpperLimit1DPlot(AbstractPlot):
                 if value is not None
             }
         )
-        name = name or label or f'_{unique_string()}'
-        self.add_artist(artist, name=name)
-        self._reference_limit_artists.append(name)
+        self._reference_limit_artists.append(self.add_artist(artist, name=name))
 
     def reset_artists(self) -> None:
         super().reset_artists()

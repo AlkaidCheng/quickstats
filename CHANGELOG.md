@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A lifetime on each plot naming atom: one a draw binds from the data is transient and is dropped by reset_metadata, so a redraw does not clash with the names the last draw bound. (!456)
 - Wildcard scopes in the plot domain cascade: a styles, colour, label or config key may use '*' for any run of characters, so 'primary.*' addresses everything under a target and 'primary.*sigma' addresses the objects whose names end in sigma. (!447)
 - Figure-sizing helpers in quickstats.plots.template, shared by every plot class: measure rendered text in inches, resize an axes to a given size, and set its left margin, all preserving margins so repeated calls compose. (!436)
 - This changelog, backfilled across the project's release history.
@@ -88,6 +89,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Drop a plot naming atom when the thing it names goes: an artist's name survived remove_artist and reset_artists, and a target's survived the data being replaced, refusing that name to any other role for the life of the plot. (!456)
 - Reject an UpperLimit2DPlot curve or highlight named after a limit line or a dataset scope: the name becomes the artist's own styles domain, so a curve named 'observed' drew as the observed limit. (!454)
 - Reject a DataModelingPlot target named after one of its role words: the class scopes its entries by the role a target plays, so a model target named 'DATA' drew with the data's markers. (!453)
 - Reject a Likelihood2DPlot target named after a contour artist: the class keys a level's colour by the artist drawing it, so a target named 'contour' took the line's colour for its fill. (!452)

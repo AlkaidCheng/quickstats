@@ -12,7 +12,7 @@ import re
 
 from typing import (
     Optional, Union, Any,
-    TypeVar, cast
+    TypeVar, cast, NamedTuple
 )
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
@@ -74,6 +74,13 @@ T = TypeVar('T')
 # distinguishes a map node that carries no value (cascade continues) from an
 # explicit stored None (suppression: terminates the cascade with no result)
 _NO_VALUE = object()
+
+
+class _AtomEntry(NamedTuple):
+    """A naming atom's ledger entry: the role it carries, and whether it is
+    transient -- bound by one draw -- rather than persistent."""
+    role: str
+    transient: bool
 StylesType = Union[dict[str, Any], str]
 DomainType = Union[list[str], str]
 
@@ -233,7 +240,7 @@ class AbstractPlot(AbstractObject):
 
         self._artists: dict[str, LazyArtist] = {}
         self._artist_axis_indices: dict[str, int] = {}
-        self._atom_roles: dict[str, str] = {}
+        self._atom_roles: dict[str, _AtomEntry] = {}
         self._figure: Optional[plt.Figure] = None
 
         # Initialize properties with validation
@@ -769,7 +776,12 @@ class AbstractPlot(AbstractObject):
             label = label.replace(char, '_')
         return label
 
-    def _register_atom(self, atom: Any, role: str) -> None:
+    def _register_atom(
+        self,
+        atom: Any,
+        role: str,
+        transient: bool = False,
+    ) -> None:
         """Validate one naming atom and record its role.
 
         An *atom* is a name that becomes a component of the dotted domains
@@ -778,9 +790,17 @@ class AbstractPlot(AbstractObject):
         :attr:`_RESERVED_CHARS`, outside the class's :attr:`RESERVED_NAMES`,
         and no atom may carry two different roles (registering the same name
         under the same role again is a no-op) — this is what keeps every
-        dotted key parsing unambiguous. The ledger lives in
-        ``self._atom_roles``; classes that accept user-supplied names register
-        them as they are declared.
+        dotted key parsing unambiguous.
+
+        An atom is *persistent* by default: it is declared once and lives
+        until the thing it names is removed, which the class does through
+        :meth:`_unregister_atoms`. `transient` marks one a draw binds — a name
+        derived from the data each time rather than declared once — and
+        :meth:`reset_metadata` drops it at the top of the next draw, so a
+        redraw does not clash with the names the last one bound.
+
+        The ledger lives in ``self._atom_roles``; classes that accept
+        user-supplied names register them as they are declared or bound.
         """
         if not isinstance(atom, str) or not atom:
             raise ValueError(
@@ -797,13 +817,23 @@ class AbstractPlot(AbstractObject):
                 f"{role} name {atom!r} is reserved "
                 f"({sorted(self.RESERVED_NAMES)})."
             )
-        existing = self._atom_roles.setdefault(atom, role)
-        if existing != role:
+        entry = self._atom_roles.get(atom)
+        if (entry is not None) and (entry.role != role):
             raise ValueError(
-                f"name {atom!r} is used both as a {existing} and as a "
+                f"name {atom!r} is used both as a {entry.role} and as a "
                 f"{role}; names must carry one role so dotted keys parse "
                 "unambiguously."
             )
+        self._atom_roles[atom] = _AtomEntry(role, transient)
+
+    def _unregister_atoms(self, role: str) -> None:
+        """Drop every atom of `role`, for a store whose contents have been
+        removed or replaced. An atom outliving the thing it names would refuse
+        that name to another role for the life of the plot."""
+        self._atom_roles = {
+            atom: entry for atom, entry in self._atom_roles.items()
+            if entry.role != role
+        }
 
     @staticmethod
     def _resolve_names(
@@ -1083,6 +1113,7 @@ class AbstractPlot(AbstractObject):
         """Remove a registered artist by name (no-op if it is not registered)."""
         self._artists.pop(name, None)
         self._artist_axis_indices.pop(name, None)
+        self._atom_roles.pop(name, None)
 
     def has_artist(self, name: str) -> bool:
         """Whether an artist is registered under `name`."""
@@ -1966,14 +1997,20 @@ class AbstractPlot(AbstractObject):
         Reset all metadata including legend data and order.
 
         This method clears all legend-related information and should be called
-        when starting a new plot or clearing the current one.
+        when starting a new plot or clearing the current one. The naming atoms
+        a draw bound are dropped with it; the persistent ones remain.
         """
         self._color_index = 0
         self.reset_legend_data()
+        self._atom_roles = {
+            atom: entry for atom, entry in self._atom_roles.items()
+            if not entry.transient
+        }
 
     def reset_artists(self) -> None:
         self._artists.clear()
         self._artist_axis_indices.clear()
+        self._unregister_atoms('artist')
 
     def reset(self) -> None:
         """Reset all plot data."""

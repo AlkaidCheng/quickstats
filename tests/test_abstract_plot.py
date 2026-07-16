@@ -487,7 +487,7 @@ class TestArtistNameAtoms:
 
     def test_an_explicit_name_is_registered(self, plot):
         plot.add_point(1.0, 2.0, name='sm')
-        assert plot._atom_roles == {'sm': 'artist'}
+        assert plot._atom_roles['sm'] == ('artist', False)
 
     @pytest.mark.parametrize('name', ['my.point', 'my*point'])
     def test_an_explicit_name_carrying_a_reserved_character_is_rejected(
@@ -504,7 +504,7 @@ class TestArtistNameAtoms:
 
     def test_a_sanitised_name_is_registered(self, plot):
         plot.add_point(1.0, 2.0, label='SM pred.')
-        assert plot._atom_roles == {'SM pred_': 'artist'}
+        assert plot._atom_roles['SM pred_'] == ('artist', False)
 
     def test_a_sanitised_name_cannot_steal_a_bare_entry(self, plot):
         # 'my.point' would split into domain 'my' + key 'point' and inherit
@@ -564,6 +564,73 @@ class TestArtistNameAtoms:
         plot._register_atom('SM_pred', 'target')
         with pytest.raises(ValueError, match='both as a target'):
             plot.add_point(1.0, 2.0, label='SM.pred')
+
+
+class TestAtomLifecycle:
+    """An atom is persistent by default and lives until the thing it names is
+    removed; one a draw binds is transient and goes with reset_metadata."""
+
+    @pytest.fixture
+    def plot(self):
+        return TestPlot()
+
+    # -- persistent atoms go when the thing they name goes --
+
+    def test_removing_an_artist_drops_its_atom(self, plot):
+        plot.add_point(1.0, 2.0, name='sm')
+        assert plot._atom_roles['sm'].role == 'artist'
+        plot.remove_artist('sm')
+        assert 'sm' not in plot._atom_roles
+
+    def test_resetting_the_artists_drops_their_atoms(self, plot):
+        plot.add_point(1.0, 2.0, name='sm')
+        plot.add_point(3.0, 4.0, name='bsm')
+        plot.reset_artists()
+        assert plot._atom_roles == {}
+
+    def test_a_removed_name_is_free_for_another_role(self, plot):
+        # the atom outliving its artist refused the name for the plot's life
+        plot.add_point(1.0, 2.0, name='sm')
+        plot.reset_artists()
+        plot._register_atom('sm', 'target')
+        assert plot._atom_roles['sm'].role == 'target'
+
+    def test_resetting_the_artists_leaves_another_role_alone(self, plot):
+        plot._register_atom('ds', 'target')
+        plot.add_point(1.0, 2.0, name='sm')
+        plot.reset_artists()
+        assert list(plot._atom_roles) == ['ds']
+
+    # -- transient atoms go with the next draw --
+
+    def test_a_transient_atom_is_dropped_by_reset_metadata(self, plot):
+        plot._register_atom('bound', 'series', transient=True)
+        assert plot._atom_roles['bound'].transient
+        plot.reset_metadata()
+        assert 'bound' not in plot._atom_roles
+
+    def test_a_persistent_atom_survives_reset_metadata(self, plot):
+        plot._register_atom('declared', 'series')
+        plot.reset_metadata()
+        assert plot._atom_roles['declared'] == ('series', False)
+
+    def test_a_redraw_may_rebind_the_same_transient_name(self, plot):
+        # the point of the lifetime: a name derived from the data each draw
+        plot._register_atom('rowA', 'row', transient=True)
+        plot.reset_metadata()
+        plot._register_atom('rowA', 'row', transient=True)
+        assert plot._atom_roles['rowA'] == ('row', True)
+
+    def test_a_transient_name_still_cannot_take_a_second_role(self, plot):
+        plot._register_atom('x', 'row', transient=True)
+        with pytest.raises(ValueError, match='both as a row'):
+            plot._register_atom('x', 'series')
+
+    def test_registering_persistently_over_a_transient_atom_promotes_it(self, plot):
+        plot._register_atom('x', 'row', transient=True)
+        plot._register_atom('x', 'row')
+        plot.reset_metadata()
+        assert plot._atom_roles['x'] == ('row', False)
 
 
 class TestWildcardScopes:
@@ -670,7 +737,7 @@ class TestWildcardScopes:
 
     def test_a_wildcard_free_name_is_accepted(self, plot):
         plot._register_atom('run2', 'dataset')
-        assert plot._atom_roles['run2'] == 'dataset'
+        assert plot._atom_roles['run2'].role == 'dataset'
 
 
 class TestLegendLabelOverrides:
@@ -781,7 +848,7 @@ class TestAtomRegistry:
     def test_register_and_reregister(self, plot):
         plot._register_atom('obs', 'dataset')
         plot._register_atom('obs', 'dataset')   # same role: no-op
-        assert plot._atom_roles == {'obs': 'dataset'}
+        assert plot._atom_roles == {'obs': ('dataset', False)}
 
     def test_two_roles_raise(self, plot):
         plot._register_atom('obs', 'dataset')

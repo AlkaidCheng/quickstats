@@ -14,9 +14,10 @@ from typing import (
     Optional, Union, Any,
     TypeVar, cast
 )
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from collections import defaultdict
+from functools import cache
 from itertools import cycle
 
 import numpy as np
@@ -197,6 +198,18 @@ class AbstractPlot(AbstractObject):
     STYLES_MAP = {}
     CONFIG_MAP = {}
     COLOR_CYCLE_MAP = {}
+    # the characters the dotted-domain grammar owns, mapped to what each one
+    # means, and private because they belong to the grammar rather than to a
+    # class: a naming atom (see _register_atom) may not carry any of them, and
+    # a subclass replacing RESERVED_NAMES cannot drop them
+    _RESERVED_CHARS: dict[str, str] = {
+        '.': ("the scope separator. Use a separator-free name and put the "
+              "display string (dots, LaTeX and all) in a label_map value, "
+              "e.g. label_map={'mH': '$m_H = 125.09$'}."),
+        '*': ("the wildcard standing for the rest of a domain, so the name "
+              "would address the scopes of unrelated targets (e.g. the "
+              "styles key 'primary.*.fill_between')."),
+    }
     # role words a subclass reserves for itself in the dotted-domain grammar;
     # a naming atom (see _register_atom) may not use them
     RESERVED_NAMES: frozenset[str] = frozenset()
@@ -586,11 +599,12 @@ class AbstractPlot(AbstractObject):
                 else self.styles.get(artist, {})
             )
         if (target is not None) and (artist is not None):
-            # layer every dotted suffix of the target, shortest first, so the
-            # more specific scope always overrides ('c.<artist>' under
+            # layer every '<scope>.<artist>' entry whose scope addresses the
+            # target, least specific first, so the more specific scope always
+            # overrides ('c.<artist>' under 'a.*.<artist>' under
             # 'b.c.<artist>' under 'a.b.c.<artist>')
-            for suffix in reversed(self._domain_suffixes(target)):
-                components.append(self.styles.get(f'{suffix}.{artist}', {}))
+            for scope in reversed(self._artist_scopes(artist, target)):
+                components.append(self.styles.get(f'{scope}.{artist}', {}))
         styles_map_entry = self.styles_map.get(target, {})
         components.append(
             styles_map_entry if artist is None
@@ -662,14 +676,16 @@ class AbstractPlot(AbstractObject):
     ) -> Any:
         """
         Get a config value for a domain: ``config_map['<target>'][name]``,
-        cascading (with `fallback`) through every dotted suffix of the target
-        — a target ``'a.b'`` tries ``config_map['a.b']`` then
-        ``config_map['b']`` — down to the un-scoped ``config[name]``.
+        cascading (with `fallback`) through every scope of the target — a
+        target ``'a.b'`` tries ``config_map['a.b']``, ``config_map['a.*']``
+        then ``config_map['b']`` — down to the un-scoped ``config[name]``.
         ``name`` is the config option; ``target`` is the scope.
         """
         if target is not None:
             scopes = (
-                self._domain_suffixes(target) if fallback else [target]
+                self._matching_scopes(self.config_map.domains,
+                                      *target.split('.'))
+                if fallback else [target]
             )
             for scope in scopes:
                 entry = self.config_map.get(scope)
@@ -680,37 +696,85 @@ class AbstractPlot(AbstractObject):
         raise ValueError(f'config option not set: {name}')
 
     @staticmethod
-    def _domain_suffixes(domain: str) -> list[str]:
-        """The dotted suffixes of a domain, longest first:
-        ``'a.b.c'`` -> ``['a.b.c', 'b.c', 'c']``. The `name` looked up under a
-        domain is never split — only the domain cascades."""
-        parts = domain.split('.')
-        return ['.'.join(parts[i:]) for i in range(len(parts))]
+    @cache
+    def _scope_pattern(scope: str) -> re.Pattern:
+        """The scope compiled to a regex in which only ``'*'`` is special —
+        every other character is escaped, so a name is never read as a
+        metacharacter."""
+        return re.compile('.*'.join(map(re.escape, scope.split('*'))) + r'\Z')
+
+    @classmethod
+    def _scope_matches(cls, parts: tuple[str, ...], scope: str) -> bool:
+        """Whether `scope` addresses the domain spelled by `parts`.
+
+        A scope matches when it matches any **suffix** of the domain, where
+        ``'*'`` stands for any run of characters — so ``'c'``, ``'b.c'`` and
+        ``'a.*'`` all address ``'a.b.c'``. The suffixes are taken over the
+        parts, so a part that is itself dotted (an atomic name such as
+        ``'quantile.observed'``) is never cut into.
+        """
+        pattern = cls._scope_pattern(scope)
+        return any(pattern.match('.'.join(parts[i:])) for i in range(len(parts)))
+
+    @staticmethod
+    def _scope_specificity(scope: str) -> tuple[int, str]:
+        """The sort key ordering scopes most-specific first: a scope spelling
+        out more of the domain wins, counted as its non-wildcard characters.
+        This ranks an exact scope above a wildcard that matches the same
+        domain (``'primary.1sigma'`` over ``'primary.*sigma'`` over
+        ``'primary.*'`` over ``'1sigma'``), and orders a longer suffix above a
+        shorter one exactly as a plain suffix cascade does. The scope itself
+        breaks ties, so the order is total."""
+        return (-sum(1 for char in scope if char != '*'), scope)
+
+    @classmethod
+    def _matching_scopes(
+        cls,
+        scopes: Iterable[str],
+        *parts: str,
+    ) -> list[str]:
+        """Those `scopes` that address the domain spelled by `parts`, most
+        specific first (see :meth:`_scope_matches`, :meth:`_scope_specificity`)."""
+        return sorted(
+            (scope for scope in scopes if cls._scope_matches(parts, scope)),
+            key=cls._scope_specificity,
+        )
+
+    def _artist_scopes(self, artist: str, target: str) -> list[str]:
+        """The scopes of the ``styles['<scope>.<artist>']`` entries addressing
+        `target`, most specific first. The styles are searched rather than the
+        scopes enumerated, because a wildcard scope cannot be derived from the
+        target it matches."""
+        suffix = f'.{artist}'
+        scopes = [
+            key[:-len(suffix)] for key in self.styles.keys()
+            if key.endswith(suffix) and len(key) > len(suffix)
+        ]
+        return self._matching_scopes(scopes, *target.split('.'))
 
     def _register_atom(self, atom: Any, role: str) -> None:
         """Validate one naming atom and record its role.
 
         An *atom* is a name that becomes a component of the dotted domains
         the resolvers cascade through — a dataset, a target, a series, an
-        element. Each must be a non-empty dot-free string outside the
-        class's :attr:`RESERVED_NAMES`, and no atom may carry two different
-        roles (registering the same name under the same role again is a
-        no-op) — this is what keeps every dotted key parsing unambiguous.
-        The ledger lives in ``self._atom_roles``; classes that accept
-        user-supplied names register them as they are declared.
+        element. Each must be a non-empty string, free of every character in
+        :attr:`_RESERVED_CHARS`, outside the class's :attr:`RESERVED_NAMES`,
+        and no atom may carry two different roles (registering the same name
+        under the same role again is a no-op) — this is what keeps every
+        dotted key parsing unambiguous. The ledger lives in
+        ``self._atom_roles``; classes that accept user-supplied names register
+        them as they are declared.
         """
         if not isinstance(atom, str) or not atom:
             raise ValueError(
                 f"{role} name must be a non-empty string, got {atom!r}."
             )
-        if '.' in atom:
-            raise ValueError(
-                f"{role} name {atom!r} contains '.', which the dotted "
-                "key grammar reserves as the scope separator. Use a "
-                "dot-free name and put the display string (dots, LaTeX "
-                "and all) in a label_map value, e.g. "
-                "label_map={'mH': '$m_H = 125.09$'}."
-            )
+        for char, meaning in self._RESERVED_CHARS.items():
+            if char in atom:
+                raise ValueError(
+                    f"{role} name {atom!r} contains {char!r}, which the "
+                    f"dotted key grammar reserves as {meaning}"
+                )
         if atom in self.RESERVED_NAMES:
             raise ValueError(
                 f"{role} name {atom!r} is reserved "
@@ -762,11 +826,13 @@ class AbstractPlot(AbstractObject):
         Get color for a domain.
 
         Resolves ``color_map['<target>.<name>']``, cascading (with `fallback`)
-        through every dotted suffix of the target down to the bare
+        through every scope of the domain down to the bare
         ``color_map['<name>']``: a target ``'a.b'`` tries ``'a.b.<name>'``,
-        ``'b.<name>'``, then ``'<name>'``. `name` itself is never split. The
-        first key that carries a value terminates the cascade — including an
-        explicit ``None`` (suppression); only keys with no value fall through.
+        ``'a.b.*'``, ``'b.<name>'``, ``'a.*'``, then ``'<name>'`` (see
+        :meth:`_scope_matches`). `name` itself is never split, so a dotted
+        name stays atomic. The first key that carries a value terminates the
+        cascade — including an explicit ``None`` (suppression); only keys with
+        no value fall through.
 
         Parameters
         ----------
@@ -785,14 +851,11 @@ class AbstractPlot(AbstractObject):
         """
         if target is None:
             return self.color_map.get(name)
-        keys = [
-            self.color_map.format(suffix, name)
-            for suffix in self._domain_suffixes(target)
-        ]
-        if fallback:
-            keys.append(name)
+        if not fallback:
+            keys = [self.color_map.format(target, name)]
         else:
-            keys = keys[:1]
+            keys = self._matching_scopes(
+                self.color_map.domains, *target.split('.'), name)
         for key in keys:
             color = self.color_map.get(key, _NO_VALUE)
             if color is not _NO_VALUE:
@@ -824,22 +887,21 @@ class AbstractPlot(AbstractObject):
         fallback: bool = True
     ) -> Optional[str]:
         """The raw ``label_map`` lookup: ``label_map['<target>.<name>']``,
-        cascading (with `fallback`) through every dotted suffix of the target
-        down to the bare ``label_map['<name>']`` — a target ``'a.b'`` tries
-        ``'a.b.<name>'``, ``'b.<name>'``, then ``'<name>'``. `name` itself is
-        never split, so a dotted name (``'quantile.obs'``) stays atomic. The
-        first key that carries a value terminates the cascade — including an
-        explicit ``None`` (suppression); only keys with no value fall through."""
+        cascading (with `fallback`) through every scope of the domain down to
+        the bare ``label_map['<name>']`` — a target ``'a.b'`` tries
+        ``'a.b.<name>'``, ``'a.b.*'``, ``'b.<name>'``, ``'a.*'``, then
+        ``'<name>'`` (see :meth:`_scope_matches`). `name` itself is never
+        split, so a dotted name (``'quantile.obs'``) stays atomic. The first
+        key that carries a value terminates the cascade — including an
+        explicit ``None`` (suppression); only keys with no value fall
+        through."""
         if target is None:
             return self.label_map.get(name)
-        keys = [
-            self.label_map.format(suffix, name)
-            for suffix in self._domain_suffixes(target)
-        ]
-        if fallback:
-            keys.append(name)
+        if not fallback:
+            keys = [self.label_map.format(target, name)]
         else:
-            keys = keys[:1]
+            keys = self._matching_scopes(
+                self.label_map.domains, *target.split('.'), name)
         for key in keys:
             label = self.label_map.get(key, _NO_VALUE)
             if label is not _NO_VALUE:

@@ -2,6 +2,7 @@
 import matplotlib
 matplotlib.use('Agg')
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -137,3 +138,74 @@ class TestMapKeysAreTargetKeyed:
         ax = UpperLimit1DPlot(limits).draw()
         rendered = {t.get_text() for t in ax.texts}
         assert {'Exp.', 'Obs.'} <= rendered
+
+
+class TestRowAndColumnRoles:
+    """A row and a column are both looked up whole in the label map, so one
+    name meaning both would resolve the column's label for the row."""
+
+    @staticmethod
+    def _limits(index):
+        n = len(index)
+        return pd.DataFrame(
+            {'obs': np.linspace(1, 2, n), '0': np.linspace(1, 2, n),
+             '-1': np.linspace(.5, 1, n), '1': np.linspace(1.5, 2.5, n),
+             '-2': np.linspace(.2, .7, n), '2': np.linspace(1.8, 2.8, n)},
+            index=index)
+
+    def _ticks(self, plot):
+        plot.draw()
+        return [t.get_text() for t in plot.axes[0].get_yticklabels()]
+
+    @pytest.mark.parametrize('name', ['expected', 'observed', '1sigma', '2sigma'])
+    def test_a_row_named_after_a_column_is_refused(self, name):
+        plot = UpperLimit1DPlot(self._limits([name, 'chanB']))
+        with pytest.raises(ValueError, match='both as a column and as a row'):
+            plot.draw()
+
+    def test_the_column_label_was_what_it_took(self, name='expected'):
+        # what the refusal closes: the row's tick label became the column's
+        # legend label
+        plot = UpperLimit1DPlot(self._limits(['chanA']))
+        assert plot.get_target_label('expected') == 'Expected limit (95% CL)'
+
+    def test_an_ordinary_row_is_unaffected(self):
+        plot = UpperLimit1DPlot(self._limits(['bbyy', 'bbtautau']))
+        assert self._ticks(plot) == ['bbyy', 'bbtautau']
+
+    # -- a row is a name, never a domain --
+
+    def test_a_numeric_row_is_accepted(self):
+        # a row never becomes a domain component, so the separator the dotted
+        # grammar owns has no claim on it: '125.09' is a mass point
+        plot = UpperLimit1DPlot(self._limits(['125.09', '250.09']))
+        assert self._ticks(plot) == ['125.09', '250.09']
+
+    def test_a_numeric_row_is_still_addressable(self):
+        plot = UpperLimit1DPlot(self._limits(['125.09']),
+                                label_map={'125.09': r'$m_H = 125.09$'})
+        assert self._ticks(plot) == [r'$m_H = 125.09$']
+
+    def test_two_rows_sharing_a_decimal_do_not_collide(self):
+        # they would, if a row cascaded: '09' is a suffix of both
+        plot = UpperLimit1DPlot(self._limits(['125.09', '250.09']),
+                                label_map={'09': 'SHARED SUFFIX'})
+        assert self._ticks(plot) == ['125.09', '250.09']
+
+    # -- lifetimes --
+
+    def test_a_column_is_persistent_and_a_row_is_transient(self):
+        plot = UpperLimit1DPlot(self._limits(['chanA']))
+        plot.draw()
+        assert plot._name_roles['expected'] == ('column', False)
+
+    def test_a_redraw_rebinds_the_rows(self):
+        plot = UpperLimit1DPlot(self._limits(['chanA']))
+        plot.draw()
+        plot.draw()
+        assert self._ticks(plot) == ['chanA']
+
+    def test_the_tick_label_resolves_through_the_map(self):
+        plot = UpperLimit1DPlot(self._limits(['chanA']),
+                                label_map={'chanA': 'Channel A'})
+        assert self._ticks(plot) == ['Channel A']

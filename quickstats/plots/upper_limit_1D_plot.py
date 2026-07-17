@@ -140,6 +140,13 @@ class UpperLimit1DPlot(AbstractPlot):
             styles_map=styles_map,
             analysis_label_options=analysis_label_options
         )
+        # a column and a row are both looked up whole in the label map, so one
+        # name meaning both would resolve the column's label for the row. The
+        # ledger refuses that; the columns are declared here, the rows bound
+        # per draw (see resolve_targets). Neither is ever a component of a
+        # dotted domain, so neither has to survive being split or matched.
+        for column in self.column_map:
+            self._register_name(column, 'column', atomic=False)
 
     def add_reference_limit(
         self,
@@ -203,13 +210,18 @@ class UpperLimit1DPlot(AbstractPlot):
         targets: Optional[list[str]]=None
     ) -> list[str]:
         if targets is None:
-            return list(self.df.index)
-        targets = list(targets)
-        invalid_targets = list(set(targets) - set(self.df.index))
-        if invalid_targets:
-            raise RuntimeError(
-                f'Target(s) not found: {", ".join(invalid_targets)}'
-            )
+            targets = list(self.df.index)
+        else:
+            targets = list(targets)
+            invalid_targets = list(set(targets) - set(self.df.index))
+            if invalid_targets:
+                raise RuntimeError(
+                    f'Target(s) not found: {", ".join(invalid_targets)}'
+                )
+        # the rows come from the index and are re-derived every draw, so they
+        # are bound rather than declared; a row of '125.09' is a mass point
+        for target in targets:
+            self._register_name(target, 'row', atomic=False, transient=True)
         return targets
 
     def draw(
@@ -318,7 +330,8 @@ class UpperLimit1DPlot(AbstractPlot):
             ax,
             xlabel=xlabel,
             yticks=np.arange(n_targets) + 0.5,
-            yticklabels=[self.label_map.get(target, target) for target in targets]
+            yticklabels=[self.get_target_label(target) or target
+                         for target in targets]
         )
 
         self.set_axis_range(ax, xpad=xpad, ypad=ypad)

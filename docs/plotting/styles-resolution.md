@@ -166,9 +166,9 @@ beats a broader one regardless of who wrote it or which form it took.*
 
 To resolve an artist for a target, the store layers every scope that addresses
 the target **least specific first**, so the most specific scope wins on each key
-it sets and the rest fall through. Specificity is how much of the domain a scope
-spells out (its non-wildcard characters). Resolving `fill_between` for target
-`primary.1sigma`:
+it sets and the rest fall through. Specificity is structural — more whole
+components spelled out, then fewer wildcards, then more characters pinned inside
+a wildcard. Resolving `fill_between` for target `primary.1sigma`:
 
 ```mermaid
 flowchart LR

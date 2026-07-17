@@ -39,14 +39,16 @@ characters:
 | `primary.*` | everything under `primary` |
 | `1sigma` | that object of every target |
 
-Resolution runs from most to least specific, and specificity is **how much of
-the domain the scope spells out**, counted as its non-wildcard characters:
+Resolution runs from most to least specific, and specificity is **structural**:
+a scope wins by spelling out more whole components, then by having fewer
+wildcards, then by pinning more characters *inside* a wildcard component:
 
-    primary.1sigma (14)  →  primary.*sigma (13)  →  primary.* (8)  →  1sigma (6)
+    primary.1sigma  →  1sigma  →  primary.*sigma  →  primary.*
 
-so an exact scope always beats a wildcard matching the same domain, and a
-longer suffix always beats a shorter one. The scope itself breaks ties, so the
-order is total. Two consequences worth knowing:
+so an exact component beats a same-depth wildcard (`1sigma` over `primary.*sigma`),
+a partial wildcard beats a bare one (`primary.*sigma` over `primary.*`), and a
+wildcard-free suffix cascade orders longest first (`a.b.c` → `b.c` → `c`). The
+scope itself breaks ties, so the order is total. Two consequences worth knowing:
 
 - Nothing in a domain is atomic. Every `.` is a separator, so a key written
   with one is a domain: `'secondary.quantile.obs'` falls back through

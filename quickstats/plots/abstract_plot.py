@@ -750,15 +750,30 @@ class AbstractPlot(AbstractObject):
         return any(pattern.match('.'.join(parts[i:])) for i in range(len(parts)))
 
     @staticmethod
-    def _scope_specificity(scope: str) -> tuple[int, str]:
-        """The sort key ordering scopes most-specific first: a scope spelling
-        out more of the domain wins, counted as its non-wildcard characters.
-        This ranks an exact scope above a wildcard that matches the same
-        domain (``'primary.1sigma'`` over ``'primary.*sigma'`` over
-        ``'primary.*'`` over ``'1sigma'``), and orders a longer suffix above a
-        shorter one exactly as a plain suffix cascade does. The scope itself
-        breaks ties, so the order is total."""
-        return (-sum(1 for char in scope if char != '*'), scope)
+    def _scope_specificity(scope: str) -> tuple[int, int, int, str]:
+        """The sort key ordering scopes most-specific first.
+
+        Specificity is structural, compared in order:
+
+        1. more **exact** dot-separated components — whole levels spelled out;
+        2. then fewer **wildcard** components — an exact scope beats a
+           same-depth wildcard (``'BM1.1sigma'`` over ``'alt.*.1sigma'``);
+        3. then more literal characters *inside* the wildcard components — a
+           partial wildcard pins more than a bare one (``'obs_*'`` over ``'*'``,
+           ``'primary.*sigma'`` over ``'primary.*'``);
+        4. then the scope string, so the order is total.
+
+        A wildcard-free scope set orders as a plain suffix cascade
+        (``'a.b.c'`` before ``'b.c'`` before ``'c'``), and a wildcard pinning
+        more components beats a bare leaf (``'alt.*.expected'`` over
+        ``'expected'``). Only whole-component structure and the literals within
+        a wildcard component enter the key, so two scopes' order follows their
+        shape, not the particular names filling their exact components."""
+        components = scope.split('.')
+        wildcards = [component for component in components if '*' in component]
+        exact_depth = len(components) - len(wildcards)
+        pinned = sum(len(component.replace('*', '')) for component in wildcards)
+        return (-exact_depth, len(wildcards), -pinned, scope)
 
     @classmethod
     def _matching_scopes(

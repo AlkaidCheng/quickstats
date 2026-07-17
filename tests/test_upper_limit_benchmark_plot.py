@@ -9,6 +9,7 @@ import matplotlib.pyplot as plt
 from matplotlib.collections import PolyCollection
 
 from quickstats.plots import UpperLimitBenchmarkPlot
+from quickstats.plots.limit_schema import DEFAULT_LIMIT_COLUMN_MAP
 
 
 def _data(scale=1.0):
@@ -223,3 +224,73 @@ class TestUpperLimitBenchmarkPlot:
         # addressable with the same key a user would put in color_map / styles_map
         handles, labels = plot.get_legend_handles_labels(targets=['expected', 'alt.expected'])
         assert labels == ['Expected limit (95% CL)', 'Alt. Expected limit (95% CL)']
+
+
+class TestColumnMap:
+    """The columns are a mapping the caller can rename, not literals."""
+
+    @staticmethod
+    def _renamed(**names):
+        exp = np.array([10.0, 20.0, 15.0])
+        return pd.DataFrame(
+            {names['0']: exp, names['-2']: exp * 0.5, names['-1']: exp * 0.75,
+             names['1']: exp * 1.25, names['2']: exp * 1.5, names['obs']: exp * 1.1},
+            index=['BM1', 'BM2', 'BM3'],
+        )
+
+    RENAMES = {'0': 'exp_med', '-2': 'lo2', '-1': 'lo1',
+               '1': 'hi1', '2': 'hi2', 'obs': 'obs_run2'}
+    MAP = {'expected': 'exp_med', 'observed': 'obs_run2',
+           '1sigma': ('lo1', 'hi1'), '2sigma': ('lo2', 'hi2')}
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    def test_the_default_is_the_shared_declaration(self):
+        """One producer, one schema: the class does not restate it."""
+        assert UpperLimitBenchmarkPlot.COLUMN_MAP is DEFAULT_LIMIT_COLUMN_MAP
+
+    def test_a_renamed_frame_draws(self):
+        plot = UpperLimitBenchmarkPlot(self._renamed(**self.RENAMES),
+                                       column_map=self.MAP)
+        ax = plot.draw()
+        assert len(ax.collections) > 0
+
+    def test_a_partial_override_keeps_the_rest(self):
+        names = {k: k for k in ('0', '-2', '-1', '1', '2')}
+        names['obs'] = 'obs_run2'
+        plot = UpperLimitBenchmarkPlot(self._renamed(**names),
+                                       column_map={'observed': 'obs_run2'})
+        assert dict(plot.column_map) == {
+            'observed': 'obs_run2', 'expected': '0',
+            '1sigma': ('-1', '1'), '2sigma': ('-2', '2'),
+        }
+        plot.draw()
+
+    def test_the_shade_reads_the_mapped_band(self):
+        """The shade spans the widest band, so it has to follow a rename too."""
+        plot = UpperLimitBenchmarkPlot(self._renamed(**self.RENAMES),
+                                       column_map=self.MAP)
+        plot.draw(shade_index=[2])  # would KeyError on a literal '-2'
+
+    def test_the_comparison_panel_reads_the_mapped_columns(self):
+        """Its ratio maths and its ylim both name every value column."""
+        plot = UpperLimitBenchmarkPlot(self._renamed(**self.RENAMES),
+                                       column_map=self.MAP)
+        plot.add_alternative_data(self._renamed(**self.RENAMES) * 1.3, name='alt')
+        plot.draw(alt_draw_options={'alt': {}},
+                  comparison_options={'components': [{'reference': None, 'target': 'alt'}]})
+
+    def test_theory_scaling_reads_the_mapped_columns(self):
+        index = pd.MultiIndex.from_tuples([('kl', 1.0), ('kl', 2.0), ('kt', 1.0)])
+        data = self._renamed(**self.RENAMES).set_axis(index)
+        plot = UpperLimitBenchmarkPlot(data, column_map=self.MAP,
+                                       theory_func=lambda *x: np.full(len(x[0]), 8.0))
+        plot.draw(scale_theory=True, draw_theory=True)
+
+    def test_the_shared_declaration_is_not_mutated(self):
+        before = dict(DEFAULT_LIMIT_COLUMN_MAP)
+        UpperLimitBenchmarkPlot(self._renamed(**self.RENAMES), column_map=self.MAP).draw()
+        assert DEFAULT_LIMIT_COLUMN_MAP == before

@@ -44,15 +44,16 @@ class TestUpperLimitBenchmarkPlot:
         """A primary + default alternative dataset draws without overrides."""
         plot.add_alternative_data(_data(1.3))
         ax = plot.draw()
-        assert len(ax.containers) > 0
+        assert len(ax.lines) > 0          # the markers
+        assert len(ax.collections) > 0    # the bands
         assert ax.get_legend() is not None
 
     def test_default_alt_styling(self, plot):
         """The default 'alt' domain ships its own marker/color/label defaults."""
         plot.add_alternative_data(_data(1.3))
-        assert plot._get_element_styles('errorbar', 'expected', None)['marker'] == 'o'
-        assert plot._get_element_styles('errorbar', 'expected', 'alt')['marker'] == '^'
-        assert plot._get_element_styles('errorbar', 'observed', 'alt')['marker'] == '^'
+        assert plot._get_element_styles('plot', 'expected', None)['marker'] == 'o'
+        assert plot._get_element_styles('plot', 'expected', 'alt')['marker'] == '^'
+        assert plot._get_element_styles('plot', 'observed', 'alt')['marker'] == '^'
         assert plot.get_target_color('expected', 'alt') == 'r'
         assert plot.get_target_label('expected', 'alt').startswith('Alt.')
 
@@ -63,16 +64,17 @@ class TestUpperLimitBenchmarkPlot:
             name='run2',
             color_map={'expected': 'purple'},
             label_map={'expected': 'Run 2 expected'},
-            styles_map={'expected': {'errorbar': {'marker': 's'}}},
+            styles_map={'expected': {'plot': {'marker': 's'}}},
         )
         assert plot.get_target_color('expected', 'run2') == 'purple'
         assert plot.get_target_label('expected', 'run2') == 'Run 2 expected'
-        styles = plot._get_element_styles('errorbar', 'expected', 'run2')
+        styles = plot._get_element_styles('plot', 'expected', 'run2')
         assert styles['marker'] == 's'
-        # the override replaces only the domain diff: base errorbar options survive
-        assert styles['elinewidth'] == 1
+        # the override replaces only the domain diff: base plot options survive
+        assert styles['markersize'] == 8
+        assert styles['linestyle'] == 'none'
         # an element without a run2 style override falls back to the base marker
-        assert plot._get_element_styles('errorbar', 'observed', 'run2')['marker'] == 'o'
+        assert plot._get_element_styles('plot', 'observed', 'run2')['marker'] == 'o'
         plot.draw()
 
     def test_ctor_domain_qualified_maps(self):
@@ -81,10 +83,10 @@ class TestUpperLimitBenchmarkPlot:
             _data(),
             color_map={'alt.expected': 'green'},
             label_map={'alt.expected': 'Ctor alt'},
-            styles_map={'alt.expected': {'errorbar': {'marker': 'D'}}},
+            styles_map={'alt.expected': {'plot': {'marker': 'D'}}},
         )
         plot.add_alternative_data(_data(1.2))
-        assert plot._get_element_styles('errorbar', 'expected', 'alt')['marker'] == 'D'
+        assert plot._get_element_styles('plot', 'expected', 'alt')['marker'] == 'D'
         assert plot.get_target_color('expected', 'alt') == 'green'
         assert plot.get_target_label('expected', 'alt') == 'Ctor alt'
 
@@ -98,7 +100,7 @@ class TestUpperLimitBenchmarkPlot:
         plot = UpperLimitBenchmarkPlot(
             _data(),
             styles={
-                'errorbar': {'marker': 'v', 'color': 'orange'},
+                'plot': {'marker': 'v', 'color': 'orange'},
                 'fill_between': {'facecolor': 'pink', 'label': 'x', 'alpha': 0.3},
             },
         )
@@ -114,7 +116,7 @@ class TestUpperLimitBenchmarkPlot:
             _data(1.1),
             name='run2',
             color_map={'expected': 'cyan'},
-            styles_map={'expected': {'errorbar': {'marker': 'X'}}},
+            styles_map={'expected': {'plot': {'marker': 'X'}}},
         )
         plot.draw()
         assert UpperLimitBenchmarkPlot.STYLES_MAP == before_styles
@@ -467,3 +469,72 @@ class TestNameRegistration:
         plot = UpperLimitBenchmarkPlot(self._named([1, 2]))
         plot.draw()
         assert plot._name_roles['1'].role == 'benchmark'
+
+
+class TestExpectedObservedAsMarkers:
+    """expected/observed are plain ax.plot markers, one per benchmark, so they
+    carry a benchmark component like the bands, no error bar, and no line."""
+
+    @staticmethod
+    def _frame(index):
+        exp = np.array([10.0 + 5 * i for i in range(len(index))])
+        return pd.DataFrame(
+            {'0': exp, '-2': exp * 0.5, '-1': exp * 0.75,
+             '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
+            index=index,
+        )
+
+    @staticmethod
+    def _markers(ax):
+        from matplotlib.lines import Line2D
+        return [line for line in ax.lines if isinstance(line, Line2D)
+                and line.get_marker() not in ('', 'None')]
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    def test_not_drawn_as_errorbars(self):
+        from matplotlib.container import ErrorbarContainer
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM', 'BM1']))
+        ax = plot.draw(data_keys=['expected', 'observed'])
+        assert [c for c in ax.containers if isinstance(c, ErrorbarContainer)] == []
+
+    def test_one_marker_per_benchmark(self):
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM', 'BM1', 'BM2']))
+        ax = plot.draw(data_keys=['expected'])
+        markers = [line for line in self._markers(ax) if len(line.get_xdata()) == 1]
+        assert len(markers) == 3
+
+    def test_the_legend_swatch_is_a_marker_with_no_line(self):
+        # the point of the artist change: a pure marker draws a marker-only
+        # legend swatch -- no error bar, no connecting line
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM', 'BM1']))
+        ax = plot.draw(data_keys=['expected', 'observed'])
+        for handle in ax.get_legend().legend_handles:
+            assert handle.get_linestyle() in ('None', 'none')
+            assert handle.get_marker() == 'o'
+
+    def test_each_benchmark_registers_the_marker_under_its_domain(self):
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM', 'BM1']))
+        plot.draw(data_keys=['expected', 'observed'])
+        keys = set(plot.legend_data.domains)
+        assert {'SM.expected', 'BM1.expected', 'SM.observed', 'BM1.observed'} <= keys
+
+    def test_no_line_is_drawn_between_benchmarks(self):
+        # a user linestyle no longer connects the markers into a curve, because
+        # each benchmark is its own single-point artist
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM', 'BM1', 'BM2']),
+                                       styles={'plot': {'linestyle': '-'}})
+        ax = plot.draw(data_keys=['expected'])
+        spanning = [line for line in self._markers(ax)
+                    if len(line.get_xdata()) > 1
+                    and line.get_linestyle() not in ('None', 'none')]
+        assert spanning == []
+
+    def test_a_shaded_benchmark_draws_no_marker(self):
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM', 'BM1', 'BM2']))
+        ax = plot.draw(data_keys=['expected'], shade_index=[1])
+        markers = [line for line in self._markers(ax) if len(line.get_xdata()) == 1]
+        assert len(markers) == 2   # the shaded benchmark is skipped

@@ -715,10 +715,55 @@ class TestWildcardScopes:
 
     # -- the ordering rule --
 
-    def test_scopes_order_by_non_wildcard_characters(self):
+    def test_scopes_order_by_structural_specificity(self):
+        # exact full wins; then the bare exact leaf '1sigma' (1 literal
+        # component, no wildcard) beats the same-depth wildcards
         scopes = ['1sigma', 'primary.*', 'primary.*sigma', 'primary.1sigma']
         assert AbstractPlot._matching_scopes(scopes, 'primary.1sigma') == [
-            'primary.1sigma', 'primary.*sigma', 'primary.*', '1sigma']
+            'primary.1sigma', '1sigma', 'primary.*sigma', 'primary.*']
+
+    def test_an_exact_scope_beats_a_same_depth_wildcard(self):
+        # bug: a wildcard scope used to outrank an exact one of equal depth
+        assert AbstractPlot._matching_scopes(
+            ['alt.*.1sigma', 'BM1.1sigma'], 'alt.BM1.1sigma') == [
+            'BM1.1sigma', 'alt.*.1sigma']
+
+    def test_the_winning_scope_is_name_length_independent(self):
+        # bug: the winner used to flip on how long the benchmark was named
+        for name in ['BM1', 'kl1p0kt1p0', 'x', 'longbenchmarkname', 'k2v0']:
+            order = AbstractPlot._matching_scopes(
+                ['alt.*.expected', f'{name}.expected'], f'alt.{name}.expected')
+            assert order[0] == f'{name}.expected'   # always the exact scope
+
+    def test_a_wildcard_pinning_more_components_beats_a_bare_leaf(self):
+        # the dataset-wide default is still more specific than a bare key
+        assert AbstractPlot._matching_scopes(
+            ['alt.*.expected', 'expected'], 'alt.BM1.expected') == [
+            'alt.*.expected', 'expected']
+
+    def test_the_full_mixed_cascade_order(self):
+        scopes = ['alt.BM1.expected', 'alt.*.expected', 'BM1.expected',
+                  'expected', '*.expected', 'alt.*', '*']
+        assert AbstractPlot._matching_scopes(scopes, 'alt.BM1.expected') == [
+            'alt.BM1.expected', 'BM1.expected', 'alt.*.expected',
+            'expected', '*.expected', 'alt.*', '*']
+
+    def test_a_partial_wildcard_pins_more_than_a_bare_one(self):
+        # within a component, the literal characters count: 'obs_*' pins the
+        # 'obs_' prefix, a bare '*' pins nothing
+        assert AbstractPlot._matching_scopes(
+            ['obs_a', 'obs_*', '*'], 'obs_a') == ['obs_a', 'obs_*', '*']
+        assert AbstractPlot._matching_scopes(
+            ['primary.*sigma', 'primary.*'], 'primary.1sigma') == [
+            'primary.*sigma', 'primary.*']
+
+    def test_partial_specificity_ignores_the_scope_length(self):
+        # only literals *inside* the wildcard component count, never the whole
+        # scope, so a longer exact prefix does not out-rank on length alone
+        for name in ['a', 'longbenchmarkname']:
+            order = AbstractPlot._matching_scopes(
+                [f'{name}.obs_*', f'{name}.*'], f'{name}.obs_x')
+            assert order == [f'{name}.obs_*', f'{name}.*']
 
     def test_a_wildcard_free_domain_orders_as_a_suffix_cascade(self):
         scopes = ['c', 'b.c', 'a.b.c']
@@ -770,10 +815,10 @@ class TestWildcardScopes:
     def test_labels_reach_a_wildcard_scope(self, plot):
         assert plot.get_target_label('expected', 'primary') == 'L-primary-any'
 
-    def test_a_longer_suffix_beats_a_wildcard_naming_less(self, plot):
-        # '1sigma' (6 characters) against 'primary.*' (8): the wildcard names
-        # more of the domain and wins
-        assert plot.get_target_label('1sigma', 'primary') == 'L-primary-any'
+    def test_an_exact_leaf_beats_a_same_depth_wildcard(self, plot):
+        # '1sigma' and 'primary.*' each pin one literal component; the exact
+        # leaf wins over the wildcard (structural specificity, not char count)
+        assert plot.get_target_label('1sigma', 'primary') == 'L-1sigma'
         assert plot.get_target_label('1sigma', 'secondary') == 'L-1sigma'
 
     def test_colors_reach_a_wildcard_scope(self, plot):

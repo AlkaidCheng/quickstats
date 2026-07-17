@@ -76,7 +76,7 @@ T = TypeVar('T')
 _NO_VALUE = object()
 
 
-class _AtomEntry(NamedTuple):
+class _NameEntry(NamedTuple):
     """A naming atom's ledger entry: the role it carries, and whether it is
     transient -- bound by one draw -- rather than persistent."""
     role: str
@@ -240,7 +240,7 @@ class AbstractPlot(AbstractObject):
 
         self._artists: dict[str, LazyArtist] = {}
         self._artist_axis_indices: dict[str, int] = {}
-        self._atom_roles: dict[str, _AtomEntry] = {}
+        self._name_roles: dict[str, _NameEntry] = {}
         self._figure: Optional[plt.Figure] = None
 
         # Initialize properties with validation
@@ -776,62 +776,69 @@ class AbstractPlot(AbstractObject):
             label = label.replace(char, '_')
         return label
 
-    def _register_atom(
+    def _register_name(
         self,
-        atom: Any,
+        name: Any,
         role: str,
+        atomic: bool = True,
         transient: bool = False,
     ) -> None:
-        """Validate one naming atom and record its role.
+        """Record one name's role in the ledger.
 
-        An *atom* is a name that becomes a component of the dotted domains
-        the resolvers cascade through — a dataset, a target, a series, an
-        element. Each must be a non-empty string, free of every character in
-        :attr:`_RESERVED_CHARS`, outside the class's :attr:`RESERVED_NAMES`,
-        and no atom may carry two different roles (registering the same name
-        under the same role again is a no-op) — this is what keeps every
-        dotted key parsing unambiguous.
+        Every name a class takes from a caller carries one role, so that a
+        name meaning two things is refused rather than resolving one of them.
+        The name must be a non-empty string outside the class's
+        :attr:`RESERVED_NAMES`, and no name may carry two different roles
+        (registering the same name under the same role again is a no-op).
+        Nothing is recorded unless every check passes: a refused name left in
+        the ledger would deny that name to another role for the life of the
+        plot, which is what the ledger exists to prevent.
 
-        An atom is *persistent* by default: it is declared once and lives
-        until the thing it names is removed, which the class does through
-        :meth:`_unregister_atoms`. `transient` marks one a draw binds — a name
-        derived from the data each time rather than declared once — and
-        :meth:`reset_metadata` drops it at the top of the next draw, so a
-        redraw does not clash with the names the last one bound.
+        `atomic` says the name becomes a component of a dotted domain -- a
+        dataset, a target, a series, an element -- and the resolvers take such
+        a domain apart at every separator and match it as a pattern, so the
+        name must survive both: no character of :attr:`_RESERVED_CHARS`. Pass
+        False for a name that is only ever looked up whole, such as a row
+        labelling an axis; the grammar has no claim on a name it never parses,
+        and a row of '125.09' is a mass point rather than two scopes.
 
-        The ledger lives in ``self._atom_roles``; classes that accept
-        user-supplied names register them as they are declared or bound.
+        `transient` says a draw binds the name from the data rather than a
+        caller declaring it, and :meth:`reset_metadata` drops it at the top of
+        the next draw, so a redraw does not clash with the names the last one
+        bound. A persistent name lives until the thing it names is removed,
+        which the class does through :meth:`_unregister_names`.
         """
-        if not isinstance(atom, str) or not atom:
+        if not isinstance(name, str) or not name:
             raise ValueError(
-                f"{role} name must be a non-empty string, got {atom!r}."
+                f"{role} name must be a non-empty string, got {name!r}."
             )
-        for char, meaning in self._RESERVED_CHARS.items():
-            if char in atom:
-                raise ValueError(
-                    f"{role} name {atom!r} contains {char!r}, which the "
-                    f"dotted key grammar reserves as {meaning}"
-                )
-        if atom in self.RESERVED_NAMES:
+        if atomic:
+            for char, meaning in self._RESERVED_CHARS.items():
+                if char in name:
+                    raise ValueError(
+                        f"{role} name {name!r} contains {char!r}, which the "
+                        f"dotted key grammar reserves as {meaning}"
+                    )
+        if name in self.RESERVED_NAMES:
             raise ValueError(
-                f"{role} name {atom!r} is reserved "
+                f"{role} name {name!r} is reserved "
                 f"({sorted(self.RESERVED_NAMES)})."
             )
-        entry = self._atom_roles.get(atom)
+        entry = self._name_roles.get(name)
         if (entry is not None) and (entry.role != role):
             raise ValueError(
-                f"name {atom!r} is used both as a {entry.role} and as a "
-                f"{role}; names must carry one role so dotted keys parse "
-                "unambiguously."
+                f"name {name!r} is used both as a {entry.role} and as a "
+                f"{role}; a name carries one role, so that a name meaning two "
+                "things is refused rather than resolving one of them."
             )
-        self._atom_roles[atom] = _AtomEntry(role, transient)
+        self._name_roles[name] = _NameEntry(role, transient)
 
-    def _unregister_atoms(self, role: str) -> None:
+    def _unregister_names(self, role: str) -> None:
         """Drop every atom of `role`, for a store whose contents have been
         removed or replaced. An atom outliving the thing it names would refuse
         that name to another role for the life of the plot."""
-        self._atom_roles = {
-            atom: entry for atom, entry in self._atom_roles.items()
+        self._name_roles = {
+            atom: entry for atom, entry in self._name_roles.items()
             if entry.role != role
         }
 
@@ -1099,7 +1106,7 @@ class AbstractPlot(AbstractObject):
         if name is None:
             name = f'_{unique_string()}'
         else:
-            self._register_atom(name, 'artist')
+            self._register_name(name, 'artist')
         if (name in self._artists) and (not overwrite):
             raise PlottingError(
                 f"artist {name!r} is already registered; use a distinct name "
@@ -1113,7 +1120,7 @@ class AbstractPlot(AbstractObject):
         """Remove a registered artist by name (no-op if it is not registered)."""
         self._artists.pop(name, None)
         self._artist_axis_indices.pop(name, None)
-        self._atom_roles.pop(name, None)
+        self._name_roles.pop(name, None)
 
     def has_artist(self, name: str) -> bool:
         """Whether an artist is registered under `name`."""
@@ -2002,15 +2009,15 @@ class AbstractPlot(AbstractObject):
         """
         self._color_index = 0
         self.reset_legend_data()
-        self._atom_roles = {
-            atom: entry for atom, entry in self._atom_roles.items()
+        self._name_roles = {
+            atom: entry for atom, entry in self._name_roles.items()
             if not entry.transient
         }
 
     def reset_artists(self) -> None:
         self._artists.clear()
         self._artist_axis_indices.clear()
-        self._unregister_atoms('artist')
+        self._unregister_names('artist')
 
     def reset(self) -> None:
         """Reset all plot data."""

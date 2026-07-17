@@ -556,7 +556,7 @@ class ForestPlot(AbstractPlot):
                 f"column(s): {', '.join(missing)}"
             )
 
-        self._register_atom(name, "series", transient=transient)
+        self._register_name(name, "series", transient=transient)
         for unc in uncertainties:
             if _POSITIONAL_ALIAS_RE.match(unc):
                 raise ValueError(
@@ -565,9 +565,9 @@ class ForestPlot(AbstractPlot):
                     "reserved; give the uncertainty a meaningful name such "
                     "as 'stat' or 'syst'."
                 )
-            self._register_atom(unc, "uncertainty", transient=transient)
+            self._register_name(unc, "uncertainty", transient=transient)
         for row in frame.index:
-            self._register_atom(row, "row", transient=transient)
+            self._register_name(row, "row", transient=transient)
 
         self._series_specs[name] = {
             "value": value_column,

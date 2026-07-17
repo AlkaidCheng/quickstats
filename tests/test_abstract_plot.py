@@ -487,7 +487,7 @@ class TestArtistNameAtoms:
 
     def test_an_explicit_name_is_registered(self, plot):
         plot.add_point(1.0, 2.0, name='sm')
-        assert plot._atom_roles['sm'] == ('artist', False)
+        assert plot._name_roles['sm'] == ('artist', False)
 
     @pytest.mark.parametrize('name', ['my.point', 'my*point'])
     def test_an_explicit_name_carrying_a_reserved_character_is_rejected(
@@ -504,7 +504,7 @@ class TestArtistNameAtoms:
 
     def test_a_sanitised_name_is_registered(self, plot):
         plot.add_point(1.0, 2.0, label='SM pred.')
-        assert plot._atom_roles['SM pred_'] == ('artist', False)
+        assert plot._name_roles['SM pred_'] == ('artist', False)
 
     def test_a_sanitised_name_cannot_steal_a_bare_entry(self, plot):
         # 'my.point' would split into domain 'my' + key 'point' and inherit
@@ -528,13 +528,13 @@ class TestArtistNameAtoms:
     def test_a_label_free_artist_stays_anonymous(self, plot):
         plot.add_point(1.0, 2.0)
         assert list(plot._artists)[0].startswith('_')
-        assert plot._atom_roles == {}
+        assert plot._name_roles == {}
 
     def test_an_anonymous_name_is_not_registered(self, plot):
         # an anonymous artist draws without a domain, so it addresses nothing
         plot.add_point(1.0, 2.0)
         plot.add_point(3.0, 4.0)
-        assert plot._atom_roles == {}
+        assert plot._name_roles == {}
 
     # -- the helper --
 
@@ -561,9 +561,80 @@ class TestArtistNameAtoms:
             plot.add_point(3.0, 4.0, label='a_b')
 
     def test_a_sanitised_name_clashing_with_another_role_is_caught(self, plot):
-        plot._register_atom('SM_pred', 'target')
+        plot._register_name('SM_pred', 'target')
         with pytest.raises(ValueError, match='both as a target'):
             plot.add_point(1.0, 2.0, label='SM.pred')
+
+
+class TestRegistrationIsAllOrNothing:
+    """A refused name must not be left in the ledger: a ghost there refuses
+    that name to another role for the life of the plot."""
+
+    @pytest.fixture
+    def plot(self):
+        return ReservingPlot()
+
+    @pytest.mark.parametrize('name', ['a.b', 'run*', 'value', '', None])
+    def test_a_refused_atomic_name_leaves_the_ledger_empty(self, plot, name):
+        with pytest.raises(ValueError):
+            plot._register_name(name, 'target')
+        assert plot._name_roles == {}
+
+    @pytest.mark.parametrize('name', ['value', '', None])
+    def test_a_refused_non_atomic_name_leaves_the_ledger_empty(self, plot, name):
+        with pytest.raises(ValueError):
+            plot._register_name(name, 'row', atomic=False)
+        assert plot._name_roles == {}
+
+    def test_a_clash_keeps_the_first_registration(self, plot):
+        plot._register_name('x', 'target')
+        with pytest.raises(ValueError, match='both as a target'):
+            plot._register_name('x', 'series')
+        assert plot._name_roles['x'] == ('target', False)
+
+    def test_a_name_refused_for_its_characters_is_still_free(self, plot):
+        # nothing about a refused name is recorded, so it stays available to a
+        # role that never parses it
+        with pytest.raises(ValueError, match="contains '\\.'"):
+            plot._register_name('125.09', 'target')
+        plot._register_name('125.09', 'row', atomic=False)
+        assert plot._name_roles['125.09'].role == 'row'
+
+
+class TestAtomicIsAProperty:
+    """One method registers every name; `atomic` says whether the name becomes
+    a component of a dotted domain, and so has to survive being split and
+    matched."""
+
+    @pytest.fixture
+    def plot(self):
+        return TestPlot()
+
+    @pytest.mark.parametrize('name', ['a.b', 'run*', '125.09'])
+    def test_an_atomic_name_must_survive_the_grammar(self, plot, name):
+        with pytest.raises(ValueError, match='dotted key grammar'):
+            plot._register_name(name, 'target')
+
+    @pytest.mark.parametrize('name', ['a.b', 'run*', '125.09'])
+    def test_a_non_atomic_name_need_not(self, plot, name):
+        plot._register_name(name, 'row', atomic=False)
+        assert plot._name_roles[name].role == 'row'
+
+    def test_atomic_is_the_default(self, plot):
+        # a class author who says nothing gets the strict rule
+        with pytest.raises(ValueError, match='dotted key grammar'):
+            plot._register_name('a.b', 'target')
+
+    def test_a_non_atomic_name_still_carries_one_role(self, plot):
+        # `atomic` waives the grammar, never the ledger
+        plot._register_name('125.09', 'row', atomic=False)
+        with pytest.raises(ValueError, match='both as a row'):
+            plot._register_name('125.09', 'column', atomic=False)
+
+    def test_a_non_atomic_name_still_honours_reserved_names(self):
+        reserving = ReservingPlot()
+        with pytest.raises(ValueError, match='is reserved'):
+            reserving._register_name('value', 'row', atomic=False)
 
 
 class TestAtomLifecycle:
@@ -578,59 +649,59 @@ class TestAtomLifecycle:
 
     def test_removing_an_artist_drops_its_atom(self, plot):
         plot.add_point(1.0, 2.0, name='sm')
-        assert plot._atom_roles['sm'].role == 'artist'
+        assert plot._name_roles['sm'].role == 'artist'
         plot.remove_artist('sm')
-        assert 'sm' not in plot._atom_roles
+        assert 'sm' not in plot._name_roles
 
     def test_resetting_the_artists_drops_their_atoms(self, plot):
         plot.add_point(1.0, 2.0, name='sm')
         plot.add_point(3.0, 4.0, name='bsm')
         plot.reset_artists()
-        assert plot._atom_roles == {}
+        assert plot._name_roles == {}
 
     def test_a_removed_name_is_free_for_another_role(self, plot):
         # the atom outliving its artist refused the name for the plot's life
         plot.add_point(1.0, 2.0, name='sm')
         plot.reset_artists()
-        plot._register_atom('sm', 'target')
-        assert plot._atom_roles['sm'].role == 'target'
+        plot._register_name('sm', 'target')
+        assert plot._name_roles['sm'].role == 'target'
 
     def test_resetting_the_artists_leaves_another_role_alone(self, plot):
-        plot._register_atom('ds', 'target')
+        plot._register_name('ds', 'target')
         plot.add_point(1.0, 2.0, name='sm')
         plot.reset_artists()
-        assert list(plot._atom_roles) == ['ds']
+        assert list(plot._name_roles) == ['ds']
 
     # -- transient atoms go with the next draw --
 
     def test_a_transient_atom_is_dropped_by_reset_metadata(self, plot):
-        plot._register_atom('bound', 'series', transient=True)
-        assert plot._atom_roles['bound'].transient
+        plot._register_name('bound', 'series', transient=True)
+        assert plot._name_roles['bound'].transient
         plot.reset_metadata()
-        assert 'bound' not in plot._atom_roles
+        assert 'bound' not in plot._name_roles
 
     def test_a_persistent_atom_survives_reset_metadata(self, plot):
-        plot._register_atom('declared', 'series')
+        plot._register_name('declared', 'series')
         plot.reset_metadata()
-        assert plot._atom_roles['declared'] == ('series', False)
+        assert plot._name_roles['declared'] == ('series', False)
 
     def test_a_redraw_may_rebind_the_same_transient_name(self, plot):
         # the point of the lifetime: a name derived from the data each draw
-        plot._register_atom('rowA', 'row', transient=True)
+        plot._register_name('rowA', 'row', transient=True)
         plot.reset_metadata()
-        plot._register_atom('rowA', 'row', transient=True)
-        assert plot._atom_roles['rowA'] == ('row', True)
+        plot._register_name('rowA', 'row', transient=True)
+        assert plot._name_roles['rowA'] == ('row', True)
 
     def test_a_transient_name_still_cannot_take_a_second_role(self, plot):
-        plot._register_atom('x', 'row', transient=True)
+        plot._register_name('x', 'row', transient=True)
         with pytest.raises(ValueError, match='both as a row'):
-            plot._register_atom('x', 'series')
+            plot._register_name('x', 'series')
 
     def test_registering_persistently_over_a_transient_atom_promotes_it(self, plot):
-        plot._register_atom('x', 'row', transient=True)
-        plot._register_atom('x', 'row')
+        plot._register_name('x', 'row', transient=True)
+        plot._register_name('x', 'row')
         plot.reset_metadata()
-        assert plot._atom_roles['x'] == ('row', False)
+        assert plot._name_roles['x'] == ('row', False)
 
 
 class TestWildcardScopes:
@@ -719,7 +790,7 @@ class TestWildcardScopes:
         # a name merely containing '*' addresses unrelated targets, so the ban
         # is on the character rather than on the bare name
         with pytest.raises(ValueError, match=r"contains '\*'"):
-            plot._register_atom(atom, 'dataset')
+            plot._register_name(atom, 'dataset')
 
     def test_the_reserved_characters_survive_a_subclass_reserving_names(self):
         # ReservingPlot replaces RESERVED_NAMES, so the grammar's characters
@@ -728,16 +799,16 @@ class TestWildcardScopes:
         assert reserving.RESERVED_NAMES == frozenset({'value'})
         for atom in ('run*', 'a.b'):
             with pytest.raises(ValueError, match='dotted key grammar'):
-                reserving._register_atom(atom, 'dataset')
+                reserving._register_name(atom, 'dataset')
 
     def test_every_reserved_character_explains_itself(self, plot):
         for char in AbstractPlot._RESERVED_CHARS:
             with pytest.raises(ValueError, match='reserves as'):
-                plot._register_atom(f'run{char}2', 'dataset')
+                plot._register_name(f'run{char}2', 'dataset')
 
     def test_a_wildcard_free_name_is_accepted(self, plot):
-        plot._register_atom('run2', 'dataset')
-        assert plot._atom_roles['run2'].role == 'dataset'
+        plot._register_name('run2', 'dataset')
+        assert plot._name_roles['run2'].role == 'dataset'
 
 
 class TestLegendLabelOverrides:
@@ -846,26 +917,26 @@ class TestAtomRegistry:
         return ReservingPlot()
 
     def test_register_and_reregister(self, plot):
-        plot._register_atom('obs', 'dataset')
-        plot._register_atom('obs', 'dataset')   # same role: no-op
-        assert plot._atom_roles == {'obs': ('dataset', False)}
+        plot._register_name('obs', 'dataset')
+        plot._register_name('obs', 'dataset')   # same role: no-op
+        assert plot._name_roles == {'obs': ('dataset', False)}
 
     def test_two_roles_raise(self, plot):
-        plot._register_atom('obs', 'dataset')
+        plot._register_name('obs', 'dataset')
         with pytest.raises(ValueError, match='both as a dataset and as a'):
-            plot._register_atom('obs', 'element')
+            plot._register_name('obs', 'element')
 
     def test_dotted_name_raises_with_guidance(self, plot):
         with pytest.raises(ValueError, match='label_map value'):
-            plot._register_atom('m=125.09', 'dataset')
+            plot._register_name('m=125.09', 'dataset')
 
     def test_reserved_name_raises(self, plot):
         with pytest.raises(ValueError, match='reserved'):
-            plot._register_atom('value', 'dataset')
+            plot._register_name('value', 'dataset')
 
     def test_non_string_raises(self, plot):
         with pytest.raises(ValueError, match='non-empty string'):
-            plot._register_atom('', 'dataset')
+            plot._register_name('', 'dataset')
 
 
 class TestTemplateTypeHierarchy:

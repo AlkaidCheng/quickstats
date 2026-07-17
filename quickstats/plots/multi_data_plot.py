@@ -99,7 +99,7 @@ class MultiDataPlot(AbstractPlot):
         """
         # the targets of the data being replaced go with it: an atom outliving
         # its dataset would refuse that name to another role for good
-        self._unregister_atoms('target')
+        self._unregister_names('target')
         if isinstance(data_map, self.DATA_TYPE):
             # the lone dataset is un-scoped, so its key names nothing
             self.data_map: DataFrameMap = {None: data_map}
@@ -110,7 +110,7 @@ class MultiDataPlot(AbstractPlot):
                         f"Value for key '{key}' is not a {self.DATA_TYPE.__name__}"
                     )
                 # a target name becomes a domain component, so it must be one
-                self._register_atom(key, 'target')
+                self._register_name(key, 'target')
             self.data_map = data_map
 
     def is_single_data(self) -> bool:

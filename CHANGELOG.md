@@ -96,6 +96,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Declare an UpperLimitBenchmarkPlot's datasets and benchmarks as names, so a benchmark named after a dataset is refused rather than crashing inside the legend, and a name carrying the scope separator is refused rather than silently addressing another's scope. (!465)
 - Merge UpperLimit1DPlot's COLUMN_MAP up the class hierarchy, as its colour and label maps already are, so a subclass renaming one column keeps the rest instead of replacing the map. (!462)
 - Label every UpperLimitBenchmarkPlot dataset: an alternative dataset registers its handles under its own domain, which the legend order never named, so it drew unlabelled. The order now follows what a draw draws, and drops a key, dataset or theory curve it leaves out. (!460)
 - Refuse an UpperLimit1DPlot row named after a column: both are looked up whole in the label map, so a row called 'expected' took the expected limit's legend label as its tick label. (!457)

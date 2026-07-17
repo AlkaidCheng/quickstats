@@ -88,8 +88,8 @@ _resolve_target_color_label(styles, target='2sigma', artist='fill_between'):
     ... label via get_target_label(key, domain) ...
 ```
 
-So the colour lands on top of the STYLES layers — precedence **STYLES base →
-`styles_map` domain → `color_map` on top**.
+So the colour lands on top of the STYLES layers — precedence **resolved styles
+cascade (base + every matching scope, most specific last) → `color_map` on top**.
 
 ### Path B — registry artists (`draw_artists`)
 
@@ -100,7 +100,7 @@ Anything added with `add_artist` / `add_polygon` / `add_error_band` /
 ```python
 domain = None if name.startswith('_') else name       # anonymous artists carry no domain
 color  = None if domain is None else self.get_target_color(domain)   # color_map[name]
-handle = artist.draw(ax, self.styles, domain=domain, label=label, color=color)
+handle = artist.draw(ax, self.styles_map, domain=domain, label=label, color=color)
 ```
 
 `draw` resolves its styles through `resolve_styles`, which applies the threaded

@@ -61,8 +61,8 @@ order is total. Two consequences worth knowing:
 
 Past the bare `<key>`, the styles/config/cmap stores fall through to their
 null-domain global defaults; the colour and label maps return nothing.
-(`styles_map` is the exception to the cascade: it is an exact-key per-object
-override slot.)
+(`styles_map` is no exception — it is the same tree as `styles`, and any scope
+written into it cascades by specificity like every other.)
 
 The names that become domain components — datasets, targets, series,
 elements — are *naming atoms*. A class that accepts user-supplied names
@@ -85,7 +85,12 @@ Two tiers are reserved, and they are reserved differently:
 
 ## The map stores
 
-Each store is a `NamedTreeNode` keyed by domain.
+Each store is a `NamedTreeNode` keyed by domain. `styles` and `styles_map` are
+the **same** node: `self.styles` is its null-domain `.data` (the base artists),
+and every scoped `<domain>` style lives under that domain in the one tree —
+`styles_map` is not a parallel store. At *equal* specificity, provenance breaks
+the tie: user beats class, and `styles` beats `styles_map` (see
+[styles resolution](styles-resolution.md#priority-specificity-first-then-provenance)).
 
 | store | value at a domain | what `key` names |
 |-------|-------------------|------------------|

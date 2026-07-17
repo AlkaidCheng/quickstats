@@ -18,7 +18,7 @@ each keyed the same way (a plain key, or a domain-qualified `<domain>.<key>`):
 
 | store | built from | resolved with | holds |
 |-------|-----------|---------------|-------|
-| `styles` | `template_styles` → class `STYLES` (up the MRO) → user `styles=` | `get_target_styles` | matplotlib artist options |
+| `styles` | `template_styles` → class `STYLES_MAP` → class `STYLES` → user `styles_map=` → user `styles=` (one store) | `get_target_styles` | matplotlib artist options |
 | `label_map` | class `LABEL_MAP` → user `label_map=` | `get_target_label` | legend label strings |
 | `color_map` | class `COLOR_MAP` → user `color_map=` | `get_target_color` | data/object colors |
 
@@ -42,17 +42,19 @@ with the resolved label —
 domain = None if name.startswith('_') else name    # anonymous artists carry no domain
 label  = artist.label if artist.label is not None else self.get_target_label(domain)
 color  = None if domain is None else self.get_target_color(domain)
-handle = artist.draw(ax, self.styles, domain=domain, label=label, color=color)
+handle = artist.draw(ax, self.styles_map, domain=domain, label=label, color=color)
 ```
 
-— and the artist resolves its styles from `self.styles` through two domains: its
-**kind** (`base_domain`, shared by all artists of that type) and its **name**:
+— and the artist resolves its styles from `self.styles_map` (the one style tree;
+the un-domained base still comes from its null domain, `self.styles`) through two
+domains: its **kind** (`base_domain`, shared by all artists of that type) and its
+**name**:
 
 ```python
-# resolve_styles(styles, keys, domain, label) -> select_base_styles + own styles
-base = styles['plot']                 # when merge_base (the un-domained default)
-     ⊕ styles['<base_domain>.plot']   # the kind's shared defaults
-     ⊕ styles['<domain>.plot']        # the per-instance (registry name) override
+# resolve_styles(styles_map, keys, domain, label) -> select_base_styles + own styles
+base = styles_map.data['plot']              # when merge_base (the null-domain default)
+     ⊕ styles_map['<base_domain>']['plot']  # the kind's shared defaults
+     ⊕ styles_map['<domain>']['plot']       # the per-instance (registry name) override
      ⊕ artist per-call styles
      ⊕ {'label': label}               # explicit, else label_map[name]
 ```
@@ -74,7 +76,7 @@ Because the same `name` also keys `label_map` and `color_map`, a plot resolves
 all three from one identity:
 
 ```python
-styles = self.get_target_styles('plot', name)      # styles['<name>.plot'] over styles['plot']
+styles = self.get_target_styles('plot', name)      # styles_map['<name>']['plot'] over styles['plot']
 label  = self.get_target_label(name)               # label_map['<name>'] (fallback: base key)
 color  = self.get_target_color(name)               # color_map['<name>'] (fallback: base key)
 ```
@@ -102,10 +104,11 @@ def add_curve(self, x, y, yerrlo=None, yerrhi=None,
 ```
 
 The method resolves nothing — no maps are read here. At draw time the curve
-resolves `styles['curve.*']` (its kind) then `styles['<name>.*']` (its name),
-and its label from `label_map[name]`. So `add_curve(name='alt', label=..., ...)`
-adds a *second* curve that inherits the `'curve'` look, overridable through
-`styles['alt.*']` / `label_map['alt']`, with no interference between the two.
+resolves the `styles_map['curve']` domain (its kind) then the `styles_map['<name>']`
+domain (its name), and its label from `label_map[name]`. So
+`add_curve(name='alt', label=..., ...)` adds a *second* curve that inherits the
+`'curve'` look, overridable through `styles_map['alt']` (equivalently the shorthand
+`styles={'alt.<artist>': ...}`) / `label_map['alt']`, with no interference between the two.
 
 ## Registration and identity
 
@@ -137,14 +140,55 @@ folds into `target`) and `get_target_color(name, target)` /
 `name` and input `target` kept apart). The full vocabulary, the map stores and
 the access rules are in [Domains and the map stores](domains-and-maps.md).
 
+## Priority: specificity first, then provenance
+
+All styles live in one store (`self._styles_map`). A scoped style can be written
+two equivalent ways — `STYLES={'expected.errorbar': …}` or
+`STYLES_MAP={'expected': {'errorbar': …}}` — and both land in the same place.
+When two entries set the **same key**, priority is settled in two steps:
+**specificity first** (a more specific scope wins, whoever wrote it), then, only
+for a same-specificity tie, **provenance**, lowest to highest:
+
+```mermaid
+flowchart BT
+    E["template defaults"]
+    D["class STYLES_MAP"]
+    C["class STYLES"]
+    B["user styles_map="]
+    A["user styles= (wins)"]
+    E --> D --> C --> B --> A
+```
+
+*This ladder only settles a tie at equal specificity — a more specific scope
+beats a broader one regardless of who wrote it or which form it took.*
+
+### The specificity cascade
+
+To resolve an artist for a target, the store layers every scope that addresses
+the target **least specific first**, so the most specific scope wins on each key
+it sets and the rest fall through. Specificity is how much of the domain a scope
+spells out (its non-wildcard characters). Resolving `fill_between` for target
+`primary.1sigma`:
+
+```mermaid
+flowchart LR
+    A["styles['fill_between']<br/>base (null domain)"] --> B["styles_map['1sigma']<br/>['fill_between']"] --> C["styles_map['primary.1sigma']<br/>['fill_between'] — wins"]
+```
+
+*`primary.1sigma` wins each key it sets; keys it omits fall through to `1sigma`,
+then to the base.*
+
 ## Resolution rules (reference)
 
 - `get_target_styles(artist, target=None, merge=True)` → a merged **copy**
   (never a reference into a class dict). Precedence, low → high:
-  `styles[artist]` (when `merge`) → one `styles['<suffix>.<artist>']` layer per
-  dotted suffix of the target, shortest to longest — a target `'a.b.c'` layers
-  `'c.<artist>'`, `'b.c.<artist>'`, then `'a.b.c.<artist>'` — →
-  `styles_map[target][artist]` (exact key, no cascade). Draw sites
+  `styles[artist]` (when `merge`) → one `styles_map[<scope>][artist]` layer per
+  scope of the store that addresses the target, least specific first — a target
+  `'a.b.c'` layers the `c`, `b.c`, then `a.b.c` domains (wildcard scopes
+  included). There is no separate final `styles_map[target][artist]` tier: a
+  caller's `styles_map=` is folded into the one store at construction and
+  cascades as one of those scopes, same-key ties settled at build time by
+  provenance (user > class, `styles` > `styles_map`). Draw sites
   **copy, override, splat once** — take the copy, assign derived values on it,
   then splat exactly once; never `ax.call(literal=..., **styles[...])`, which
   raises a duplicate-keyword `TypeError` if the user set the same key.

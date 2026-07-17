@@ -30,11 +30,11 @@
   <text x="42" y="146" class="cap">framework defaults</text>
 
   <rect x="30" y="172" width="220" height="52" class="box cls"/>
-  <text x="42" y="196" class="lbl">class STYLES  (merged up MRO)</text>
+  <text x="42" y="196" class="lbl">class STYLES / STYLES_MAP</text>
   <text x="42" y="214" class="cap">subclass overrides parent per key</text>
 
   <rect x="30" y="240" width="220" height="52" class="box user"/>
-  <text x="42" y="264" class="lbl">user  styles=  (ctor option)</text>
+  <text x="42" y="264" class="lbl">user styles= / styles_map=</text>
   <text x="42" y="282" class="cap">per-instance overrides</text>
 
   <path class="flow" d="M140,156 L140,172" marker-end="url(#arrow)"/>
@@ -43,7 +43,7 @@
   <!-- merged store -->
   <rect x="30" y="322" width="220" height="60" class="box"/>
   <text x="140" y="347" text-anchor="middle" class="lbl" font-weight="600">self.styles</text>
-  <text x="140" y="366" text-anchor="middle" class="cap">flat dict: 'plot', 'curve.plot', ...</text>
+  <text x="140" y="366" text-anchor="middle" class="cap">tree null domain: 'plot', 'errorbar', ...</text>
   <path class="flow" d="M140,292 L140,322" marker-end="url(#arrow)"/>
 
   <!-- ============ middle: the artist ============ -->
@@ -62,9 +62,9 @@
   <rect x="330" y="322" width="310" height="150" class="box"/>
   <text x="345" y="344" class="lbl" font-weight="600">resolve at draw (nothing baked)</text>
   <text x="345" y="366" class="mono">base = styles['plot']  (merge_base)</text>
-  <text x="345" y="386" class="mono"> ⊕ styles['curve.plot']</text>
+  <text x="345" y="386" class="mono"> ⊕ styles_map['curve']['plot']</text>
   <text x="360" y="402" class="cap">kind: base_domain</text>
-  <text x="345" y="422" class="mono"> ⊕ styles['&lt;name&gt;.plot']</text>
+  <text x="345" y="422" class="mono"> ⊕ styles_map['&lt;name&gt;']['plot']</text>
   <text x="360" y="438" class="cap">per-name (the domain)</text>
   <text x="345" y="458" class="mono"> ⊕ per-call ⊕ {label_map[name]}</text>
 

@@ -6,8 +6,11 @@ from matplotlib.legend_handler import HandlerErrorbar
 import numpy as np
 import pandas as pd
 
+from quickstats import mappings as mp
+from quickstats.core.typing import ARRAY_TYPES
 from quickstats.plots.template import create_transform
 from quickstats.plots import AbstractPlot
+from quickstats.plots.limit_schema import DEFAULT_LIMIT_COLUMN_MAP
 from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.histograms import HistComparisonMode
 
@@ -104,17 +107,15 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         ErrorbarContainer: HandlerErrorbar(xerr_size=1)
     }
 
-    # The standard keys every dataset contributes, in legend order. The main
-    # dataset registers them bare; an alternative dataset registers them under
-    # its own domain ('<name>.<key>'). A draw selects any subset of them; this
-    # order is what the legend follows, whatever order they were asked for in.
+    # The standard keys every dataset contributes, in legend order: the
+    # topmost object first, which is the order the canvas is painted in
+    # reversed. The main dataset registers them bare; an alternative dataset
+    # registers them under its own domain ('<name>.<key>'). A draw selects any
+    # subset of them; this order is what the legend follows, whatever order
+    # they were asked for in.
     DATA_KEYS = ('observed', 'expected', '1sigma', '2sigma')
 
-    # The data columns each key is drawn from, in draw order: a band is drawn
-    # widest first, so a narrower one lands on top of it, and the observed
-    # marker lands on top of the expected.
-    BAND_COLUMNS = {'2sigma': ('-2', '2'), '1sigma': ('-1', '1')}
-    POINT_COLUMNS = {'expected': '0', 'observed': 'obs'}
+    COLUMN_MAP = DEFAULT_LIMIT_COLUMN_MAP
 
     COLOR_MAP = {
         '2sigma' : 'hh:darkyellow',
@@ -158,6 +159,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                  theory_func:Callable=None,
                  color_map:Optional[dict]=None,
                  label_map:Optional[dict]=None,
+                 column_map:Optional[dict]=None,
                  styles:Optional[Union[dict, str]]=None,
                  config:Optional[dict]=None,
                  styles_map:Optional[dict]=None,
@@ -183,6 +185,12 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             e.g. ``{'alt.expected': 'b'}``. A key without a domain-scoped
             entry falls back to the standard color; defaults are provided
             for the default domain 'alt'.
+        column_map : dict, optional
+            Overrides for the data column each standard key is read from,
+            keyed by the standard key. A band is given as a (lower, upper)
+            pair of column names, a point as a single name — e.g.
+            ``{'observed': 'obs_run2'}``. An entry left out keeps its default.
+            See :attr:`UpperLimitBenchmarkPlot.COLUMN_MAP`.
         label_map : dict, optional
             Overrides for the standard legend labels. The standard keys are
             '2sigma', '1sigma', 'expected', 'observed' and 'theory'. Labels
@@ -207,6 +215,10 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         analysis_label_options : dict or str, optional
             Options for analysis-label rendering.
         """
+        # merged up the MRO, as COLOR_MAP and LABEL_MAP are, so a subclass
+        # renaming one column keeps the rest rather than replacing the map
+        self.column_map = mp.merge_classattr(type(self), 'COLUMN_MAP', copy=True)
+        self.column_map &= column_map
         super().__init__(color_map=color_map,
                          label_map=label_map,
                          styles=styles, config=config,
@@ -289,6 +301,28 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             if override:
                 styles = combine_dict(styles, override)
         return styles
+
+    def _paint_order(self, keys:Iterable[str]) -> list[str]:
+        """
+        Order the requested keys back to front.
+
+        ``DATA_KEYS`` lists the objects topmost first, which is the order the
+        legend reads them in; the canvas is painted in the opposite one, so a
+        wider band goes down before the narrower band that sits on it.
+        """
+        return [key for key in reversed(self.DATA_KEYS) if key in keys]
+
+    def _is_band(self, key:str) -> bool:
+        """Whether a key is drawn from a pair of columns rather than one."""
+        return isinstance(self.column_map[key], ARRAY_TYPES)
+
+    def _value_columns(self) -> list[str]:
+        """Every data column a limit is read from, a band contributing both."""
+        columns = []
+        for key in self.DATA_KEYS:
+            column = self.column_map[key]
+            columns.extend(column if self._is_band(key) else [column])
+        return columns
 
     def _resolve_data_keys(self, data_keys:Optional[Iterable[str]]=None) -> frozenset[str]:
         """
@@ -410,11 +444,11 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         handle_keys = {}
         for key in self.DATA_KEYS:
             handle_keys[key] = key if target is None else self.legend_data.format(target, key)
+        painted = self._paint_order(keys)
+        band_keys = [key for key in painted if self._is_band(key)]
+        point_keys = [key for key in painted if not self._is_band(key)]
         band_styles = {}
-        # drawn widest first, so a narrower band lands on top of it
-        for key in self.BAND_COLUMNS:
-            if key not in keys:
-                continue
+        for key in band_keys:
             styles = self._get_element_styles('fill_between', key, target)
             # get_target_styles injects color_map[key] onto 'facecolor' for
             # fill artists; only the label fallback remains per-site
@@ -425,9 +459,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             if (index in shade_index) and (hide_shaded):
                 continue
             row_handles = {}
-            for key, (lo, hi) in self.BAND_COLUMNS.items():
-                if key not in band_styles:
-                    continue
+            for key in band_keys:
+                lo, hi = self.column_map[key]
                 handle = ax.fill_between([index - eps, index + eps], limit[lo], limit[hi],
                                          **band_styles[key])
                 row_handles[handle_keys[key]] = handle
@@ -442,9 +475,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         x = np.arange(nbenchmark)
         if hide_shaded:
             x = np.delete(x, shade_index)
-        for key, column in self.POINT_COLUMNS.items():
-            if key not in keys:
-                continue
+        for key in point_keys:
+            column = self.column_map[key]
             styles = self._get_element_styles('errorbar', key, target)
             # get_target_styles injects color_map[key] onto 'color', which sets
             # the marker and errorbar colours (an explicit markerfacecolor in
@@ -463,10 +495,12 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         shade_main_panel = self.config['shade_main_panel']
         if (shade_index is not None) and (shade_main_panel):
             shade_styles = self._get_element_styles('fill_between', 'shade', target)
+            # the shade spans the widest band's extent
+            shade_lo, shade_hi = self.column_map['2sigma']
             for index, (benchmark, limit) in enumerate(df.iterrows()):
                 if index not in shade_index:
                     continue
-                ax.fill_between([index - eps, index + eps], limit['-2'] , limit['2'],
+                ax.fill_between([index - eps, index + eps], limit[shade_lo], limit[shade_hi],
                                 **shade_styles)
 
     def draw_comparison_data(self, ax,
@@ -482,7 +516,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         comparison_data = target_data.copy()
         if ignore_index:
             comparison_data.index = reference_data.index
-        cols = ['-2', '-1', '0', '1', '2', 'obs']
+        cols = self._value_columns()
         if mode == HistComparisonMode.RATIO:
             if compare_errorband:
                 raise ValueError('can not compare errorband when comparison mode is set to "ratio"')
@@ -502,11 +536,12 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         # expand ylim according to data range
         target_cols = []
         if compare_expected:
-            target_cols.append('0')
+            target_cols.append(self.column_map['expected'])
         if compare_observed:
-            target_cols.append('obs')
+            target_cols.append(self.column_map['observed'])
         if compare_errorband:
-            target_cols.extend(['-2', '-1', '1', '2'])
+            for key in ('1sigma', '2sigma'):
+                target_cols.extend(self.column_map[key])
         y = comparison_data[target_cols].values
         ylim = list(ax.get_ylim())
         if ylim[0] > np.min(y):
@@ -684,7 +719,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             if target_scale_theory:
                 df_theory = self.get_theory_scale(df=df)
                 df.loc[df_theory.index, ['scale']] = df_theory['theory_scale']
-                cols = ['-2', '-1', '0', '1', '2', 'obs']
+                cols = self._value_columns()
                 df.loc[:, cols] = df.loc[:, cols].multiply(df.loc[:, 'scale'], axis="index")
             target_kwargs[target]['data'] = df
 

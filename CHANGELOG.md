@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A column_map option for UpperLimitBenchmarkPlot, naming the data column each standard key is read from, so a limit table whose columns are named differently can be plotted without renaming it. (!463)
 - A lifetime on each plot naming atom: one a draw binds from the data is transient and is dropped by reset_metadata, so a redraw does not clash with the names the last draw bound. (!456)
 - Wildcard scopes in the plot domain cascade: a styles, colour, label or config key may use '*' for any run of characters, so 'primary.*' addresses everything under a target and 'primary.*sigma' addresses the objects whose names end in sigma. (!447)
 - Figure-sizing helpers in quickstats.plots.template, shared by every plot class: measure rendered text in inches, resize an axes to a given size, and set its left margin, all preserving margins so repeated calls compose. (!436)
@@ -35,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Declare the limit-table column layout once, in quickstats.plots.limit_schema, and read it from both UpperLimit1DPlot and UpperLimitBenchmarkPlot rather than restating it per class. (!463)
 - Choose an UpperLimitBenchmarkPlot's limit objects with one data_keys option naming the standard keys to draw, in any order and per dataset, defaulting to all of them. Each sigma band is now its own key. (!461)
 - Derive an artist's registry name from its label by replacing the characters the plot domain grammar owns, so an artist added with only a dotted label is keyed on the sanitised name; the label itself is unchanged. (!449)
 - Order the plot domain cascade by how much of the domain a scope spells out, counted in non-wildcard characters, so an exact scope beats a wildcard matching the same domain and a longer suffix beats a shorter one. Wildcard-free keys resolve as before. (!447)

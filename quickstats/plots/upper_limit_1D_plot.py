@@ -6,6 +6,7 @@ import pandas as pd
 from quickstats import mappings as mp
 from quickstats.core.typing import Real
 from .abstract_plot import AbstractPlot
+from .limit_schema import DEFAULT_LIMIT_COLUMN_MAP
 from .template import (
     create_transform,
 )
@@ -100,12 +101,7 @@ class UpperLimit1DPlot(AbstractPlot):
         'header.observed': 'Obs.',
     }
 
-    COLUMN_MAP = {
-        'observed': 'obs',
-        'expected': '0',
-        '1sigma': ('-1', '1'),
-        '2sigma': ('-2', '2')
-    }
+    COLUMN_MAP = DEFAULT_LIMIT_COLUMN_MAP
 
     CONFIG = {
         'top_margin': 2.2,

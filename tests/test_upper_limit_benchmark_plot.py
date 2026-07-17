@@ -118,6 +118,56 @@ class TestUpperLimitBenchmarkPlot:
         assert UpperLimitBenchmarkPlot.STYLES_MAP == before_styles
         assert UpperLimitBenchmarkPlot.COLOR_MAP == before_colors
 
+    def test_an_alternative_dataset_reaches_the_legend(self, plot):
+        """The defect: an alternative dataset registers its handles under its own
+        domain, which a legend order of bare keys never named, so it drew
+        unlabelled."""
+        plot.add_alternative_data(_data(1.3), name='alt')
+        ax = plot.draw(alt_draw_options={'alt': {'draw_errorband': False}})
+        assert 'alt.expected' in plot.legend_order
+        assert 'alt.observed' in plot.legend_order
+        labels = [text.get_text() for text in ax.get_legend().get_texts()]
+        assert 'Alt. Expected limit (95% CL)' in labels
+
+    def test_the_order_names_only_the_datasets_drawn(self, plot):
+        """A dataset is declared once and drawn per call, so a dataset this draw
+        did not select must not be named."""
+        plot.add_alternative_data(_data(1.3), name='run2')
+        plot.add_alternative_data(_data(1.6), name='run3')
+        plot.draw(alt_draw_options={'run2': {}})
+        assert any(key.startswith('run2.') for key in plot.legend_order)
+        assert not any(key.startswith('run3.') for key in plot.legend_order)
+
+    def test_the_order_names_only_the_keys_drawn(self, plot):
+        """A key a draw option turned off has no handle to name."""
+        plot.draw(draw_observed=False)
+        assert 'observed' not in plot.legend_order
+        assert 'expected' in plot.legend_order
+
+        plot.draw(draw_errorband=False)
+        assert '1sigma' not in plot.legend_order
+        assert '2sigma' not in plot.legend_order
+
+    def test_the_order_names_theory_only_when_drawn(self):
+        """theory is registered once, by draw_theory, not per dataset."""
+        index = pd.MultiIndex.from_tuples([('kl', 1.0), ('kl', 2.0), ('kt', 1.0)])
+        data = _data().set_axis(index)
+        plot = UpperLimitBenchmarkPlot(data, theory_func=lambda *x: np.full(len(x[0]), 8.0))
+
+        plot.draw(draw_theory=False)
+        assert 'theory' not in plot.legend_order
+
+        plot.draw(draw_theory=True)
+        assert plot.legend_order[-1] == 'theory'
+
+    def test_a_per_dataset_draw_option_narrows_only_that_dataset(self, plot):
+        """The main dataset's keys are unaffected by an alternative's options."""
+        plot.add_alternative_data(_data(1.3), name='alt')
+        plot.draw(alt_draw_options={'alt': {'draw_errorband': False}})
+        assert '1sigma' in plot.legend_order
+        assert 'alt.1sigma' not in plot.legend_order
+        assert 'alt.expected' in plot.legend_order
+
     def test_alt_legend_keys_domain_qualified(self, plot):
         """Alt-dataset legend handles register under '<target>.<element>' — the same
         key convention as color_map / styles_map, not an ad-hoc 'element_target'."""

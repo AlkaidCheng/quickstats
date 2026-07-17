@@ -76,7 +76,7 @@ class TestTwoDatasets:
         assert set(hatches) == {'///', '\\\\\\'}
 
     def test_dataset_scoped_key_styles_one_band(self, plot):
-        plot.styles['secondary.1sigma.fill_between'] = {'hatch': 'oo'}
+        plot.styles_map['secondary.1sigma'] = {'fill_between': {'hatch': 'oo'}}
         plot.draw()
         hatches = {c.get_hatch() for c in plot.axes[0].collections}
         assert 'oo' in hatches
@@ -124,31 +124,31 @@ class TestArtistBaseStyles:
     def test_the_default_is_the_global_entry(self, plot):
         artist = ErrorBand(x=[1., 2.], y=[1., 2.])
         assert artist.base_domain is GLOBAL_BASE
-        assert artist.select_base_styles(plot.styles, 'plot')[0] == \
+        assert artist.select_base_styles(plot.styles_map, 'plot')[0] == \
             plot.styles['plot']
 
     def test_a_named_base_stands_in_for_the_global_one(self, plot):
         artist = ErrorBand(x=[1., 2.], y=[1., 2.], base_domain='curve')
-        assert artist.select_base_styles(plot.styles, 'plot')[0] == \
-            plot.styles['curve.plot']
+        assert artist.select_base_styles(plot.styles_map, 'plot')[0] == \
+            plot.styles_map.get('curve')['plot']
 
     def test_no_base_leaves_the_styles_alone(self, plot):
         # nothing to merge onto: the artist's own styles are all there is
         artist = ErrorBand(x=[1., 2.], y=[1., 2.], base_domain=None)
-        assert artist.select_base_styles(plot.styles, 'plot') == ()
+        assert artist.select_base_styles(plot.styles_map, 'plot') == ()
 
     def test_no_base_still_reads_the_instance_entry(self, plot):
         # the artist's own name always addresses it; only the base is refused
-        plot.styles['run2.plot'] = {'color': 'blue'}
+        plot.styles_map['run2'] = {'plot': {'color': 'blue'}}
         artist = ErrorBand(x=[1., 2.], y=[1., 2.], base_domain=None)
-        assert artist.select_base_styles(plot.styles, 'plot', domain='run2') \
+        assert artist.select_base_styles(plot.styles_map, 'plot', domain='run2') \
             == ({'color': 'blue'},)
 
     def test_the_instance_entry_layers_over_the_base(self, plot):
         artist = ErrorBand(x=[1., 2.], y=[1., 2.], base_domain='curve')
-        plot.styles['run2.plot'] = {'color': 'blue'}
+        plot.styles_map['run2'] = {'plot': {'color': 'blue'}}
         base, instance = artist.select_base_styles(
-            plot.styles, 'plot', domain='run2')
+            plot.styles_map, 'plot', domain='run2')
         assert base == {'color': 'darkred'}
         assert instance == {'color': 'blue'}
 

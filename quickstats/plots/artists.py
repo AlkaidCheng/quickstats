@@ -111,11 +111,11 @@ class LazyArtist(metaclass=_ArtistMeta):
         components: list[Optional[StylesType]] = []
         for key in keys:
             if self.base_domain is GLOBAL_BASE:
-                components.append(base_styles_map.get(key))
+                components.append(base_styles_map.data.get(key))
             elif self.base_domain is not None:
-                components.append(base_styles_map.get(f'{self.base_domain}.{key}'))
+                components.append((base_styles_map.get(self.base_domain) or {}).get(key))
             if domain is not None:
-                components.append(base_styles_map.get(f'{domain}.{key}'))
+                components.append((base_styles_map.get(domain) or {}).get(key))
         return tuple(components)
 
     def _color_keys_for(self, keys: Union[str, tuple[str, ...]]) -> tuple[str, ...]:

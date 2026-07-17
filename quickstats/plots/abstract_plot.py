@@ -318,31 +318,60 @@ class AbstractPlot(AbstractObject):
         except Exception as e:
             raise PlottingError(f"Failed to initialize label map: {str(e)}") from e
 
+    @staticmethod
+    def _flatten_styles_map(
+        styles_map: Optional[dict[str, StylesType]]
+    ) -> dict[str, StylesType]:
+        """Spell a per-object map as ``'<domain>.<artist>'`` styles keys.
+
+        ``{'expected': {'errorbar': {...}}}`` becomes
+        ``{'expected.errorbar': {...}}`` — the styles-key form of the same
+        statement, so the map and the dotted keys merge in one namespace.
+        """
+        return {
+            f'{domain}.{artist}': entry
+            for domain, domain_data in (styles_map or {}).items()
+            for artist, entry in domain_data.items()
+        }
+
     def _init_styles_map(
         self,
         styles: Optional[StylesType] = None,
         styles_map: Optional[dict[str, StylesType]] = None
     ) -> None:
-        """Initialize styles map with validation."""
+        """Initialize the styles store.
+
+        There is one store. A domain-scoped style may be written two ways --
+        as a ``STYLES['<domain>.<artist>']`` key or as a
+        ``STYLES_MAP['<domain>']['<artist>']`` entry -- and both mean the same
+        thing, so both are merged here in increasing precedence: a class's
+        defaults under the caller's, and the map form under the styles form.
+        The dotted keys are then nested, so the store holds base artists at the
+        null domain and every scoped style under its domain.
+        """
         try:
-            # global styles
             data = template_styles.get()
+            data &= self._flatten_styles_map(
+                mp.merge_classattr(type(self), 'STYLES_MAP', copy=True)
+            )
             data &= mp.merge_classattr(
-                type(self),
-                'STYLES',
-                copy=True,
-                parse=template_styles.parse
+                type(self), 'STYLES', copy=True, parse=template_styles.parse
             )
+            data &= self._flatten_styles_map(styles_map)
             data &= template_styles.parse(styles)
-            self._styles_map = NamedTreeNode(data=data)
-            # domain-specific styles
-            domain_data = mp.merge_classattr(
-                type(self),
-                'STYLES_MAP',
-                copy=True,
-            )
-            self.update_styles_map(domain_data)
-            self.update_styles_map(styles_map)
+            # nest the merged keys: a base artist stays at the null domain, a
+            # '<domain>.<artist>' key becomes styles_map[domain][artist]
+            root_styles: dict[str, Any] = {}
+            domain_styles: dict[str, dict[str, Any]] = {}
+            for key, entry in data.items():
+                domain, sep, artist = key.rpartition('.')
+                if sep:
+                    domain_styles.setdefault(domain, {})[artist] = entry
+                else:
+                    root_styles[key] = entry
+            self._styles_map = NamedTreeNode(data=root_styles, separator='.')
+            for domain, entry in domain_styles.items():
+                self._styles_map[domain] = entry
         except Exception as e:
             raise PlottingError(f"Failed to initialize styles map: {str(e)}") from e
 
@@ -599,24 +628,22 @@ class AbstractPlot(AbstractObject):
         Dict[str, Any]
             A merged copy — safe to modify and splat into a draw call.
         """
+        base = self.styles if artist is None else self.styles.get(artist, {})
         components = []
         if merge and target is not None:
-            components.append(
-                self.styles if artist is None
-                else self.styles.get(artist, {})
-            )
-        if (target is not None) and (artist is not None):
-            # layer every '<scope>.<artist>' entry whose scope addresses the
-            # target, least specific first, so the more specific scope always
-            # overrides ('c.<artist>' under 'a.*.<artist>' under
-            # 'b.c.<artist>' under 'a.b.c.<artist>')
+            components.append(base)
+        if target is None:
+            # no domain to address; the null-domain (base) entry is the answer
+            components.append(base)
+        elif artist is None:
+            components.append(self.styles_map.get(target, {}))
+        else:
+            # layer every domain carrying this artist that addresses the
+            # target, least specific first, so the more specific domain always
+            # overrides ('c' under 'a.*.c' under 'b.c' under 'a.b.c'). A
+            # caller's styles_map is one such domain, not a separate tier.
             for scope in reversed(self._artist_scopes(artist, target)):
-                components.append(self.styles.get(f'{scope}.{artist}', {}))
-        styles_map_entry = self.styles_map.get(target, {})
-        components.append(
-            styles_map_entry if artist is None
-            else styles_map_entry.get(artist, {})
-        )
+                components.append((self.styles_map.get(scope) or {}).get(artist, {}))
         styles = defaultdict(dict, mp.concat(components, copy=True))
         if artist is not None:
             self._resolve_target_color_label(
@@ -746,14 +773,13 @@ class AbstractPlot(AbstractObject):
         )
 
     def _artist_scopes(self, artist: str, target: str) -> list[str]:
-        """The scopes of the ``styles['<scope>.<artist>']`` entries addressing
-        `target`, most specific first. The styles are searched rather than the
-        scopes enumerated, because a wildcard scope cannot be derived from the
-        target it matches."""
-        suffix = f'.{artist}'
+        """The domains carrying a ``<domain>.<artist>`` style that address
+        `target`, most specific first. The domains are searched rather than
+        derived from the target, because a wildcard domain cannot be recovered
+        from the target it matches."""
         scopes = [
-            key[:-len(suffix)] for key in self.styles.keys()
-            if key.endswith(suffix) and len(key) > len(suffix)
+            domain for domain in self.styles_map.domains
+            if artist in (self.styles_map.get(domain) or {})
         ]
         return self._matching_scopes(scopes, target)
 
@@ -2045,7 +2071,7 @@ class AbstractPlot(AbstractObject):
             # (mirroring the label); the Artist writes it to its color_keys
             color = None if domain is None else self.get_target_color(domain)
             handle = artist.draw(
-                ax, self.styles, domain=domain, label=label, color=color
+                ax, self.styles_map, domain=domain, label=label, color=color
             )
             if not name.startswith('_'):
                 handles[name] = handle

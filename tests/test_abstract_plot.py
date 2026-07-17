@@ -386,9 +386,10 @@ class TestDomainSuffixCascade:
         assert plot.get_target_label('stat', 'chanB.observed') is None
         assert plot.get_target_color('stat', 'chanB.observed') is None
 
-    def test_styles_map_exact_key_no_cascade(self):
-        # styles_map is the per-object override slot: exact full key only,
-        # highest precedence; a suffix entry must not leak into deeper targets
+    def test_styles_map_is_a_domain_in_the_cascade(self):
+        # styles_map is not a separate always-last tier: its entries are
+        # domains in the one store, so they cascade by suffix like any other,
+        # and a styles entry beats a styles_map entry at the same key
         plot = CascadePlot(
             styles={'chanA.observed.stat.plot': {'zorder': 3}},
             styles_map={
@@ -397,8 +398,8 @@ class TestDomainSuffixCascade:
             },
         )
         styles = plot.get_target_styles('plot', 'chanA.observed.stat')
-        assert 'mskey' not in styles          # no cascade into deeper targets
-        assert styles['zorder'] == 99         # beats every dotted styles layer
+        assert styles['mskey'] == 1           # the 'observed.stat' suffix cascades in
+        assert styles['zorder'] == 3          # styles beats styles_map at the same key
         assert plot.get_target_styles('plot', 'observed.stat')['mskey'] == 1
 
 
@@ -1100,3 +1101,132 @@ class TestLegendBorderKeyIsUnified:
         assert HistogramPlot.CONFIG['polygon_legend_handle'] == 'box'
         for cls in (VariableDistributionPlot, BumpHunt1DPlot):
             assert cls.CONFIG['polygon_legend_handle'] == 'line'
+
+
+class StylesPriorityPlot(AbstractPlot):
+    """A base artist and two class-level per-object defaults, one written as a
+    dotted STYLES key and one as a STYLES_MAP entry."""
+    STYLES = {
+        'errorbar': {'marker': 'base', 'capsize': 3},
+        'expected.errorbar': {'marker': 'class-dotted', 'ls': '-'},
+    }
+    STYLES_MAP = {
+        'expected': {'errorbar': {'marker': 'class-map', 'ms': 8}},
+        'observed': {'errorbar': {'color': 'k'}},
+    }
+
+
+class TestStylesPriorityContract:
+    """One store. A domain-scoped style may be written as STYLES['<d>.<a>'] or
+    STYLES_MAP['<d>']['<a>']; both mean the same thing. Priority is
+    user > class defaults, and styles > styles_map at the same key."""
+
+    def _marker(self, plot, target='expected'):
+        return plot.get_target_styles('errorbar', target=target)['marker']
+
+    # --- the store is one thing ---
+
+    def test_a_dotted_styles_key_is_a_styles_map_entry(self):
+        """STYLES['expected.errorbar'] is stored as styles_map['expected']['errorbar']."""
+        plot = StylesPriorityPlot()
+        assert 'expected' in plot.styles_map.domains
+        assert plot.styles_map.get('expected')['errorbar']['marker'] == 'class-dotted'
+
+    def test_the_root_holds_only_base_artists(self):
+        """A dotted key does not linger flat in the null domain."""
+        plot = StylesPriorityPlot()
+        assert 'errorbar' in plot.styles           # base artist stays
+        assert 'expected.errorbar' not in plot.styles  # dotted is nested away
+
+    def test_styles_beats_styles_map_within_the_class(self):
+        """At the same key, the STYLES (dotted) form wins over the STYLES_MAP form."""
+        assert self._marker(StylesPriorityPlot()) == 'class-dotted'
+
+    # --- user > class ---
+
+    def test_user_styles_override_a_class_default(self):
+        plot = StylesPriorityPlot(styles={'expected.errorbar': {'marker': 'user'}})
+        assert self._marker(plot) == 'user'
+
+    def test_user_styles_map_overrides_a_class_default(self):
+        plot = StylesPriorityPlot(styles_map={'expected': {'errorbar': {'marker': 'user'}}})
+        assert self._marker(plot) == 'user'
+
+    def test_user_styles_beat_user_styles_map_at_the_same_key(self):
+        plot = StylesPriorityPlot(
+            styles={'expected.errorbar': {'marker': 'from-styles'}},
+            styles_map={'expected': {'errorbar': {'marker': 'from-map'}}},
+        )
+        assert self._marker(plot) == 'from-styles'
+
+    def test_the_full_precedence_ladder(self):
+        """class STYLES_MAP < class STYLES < user styles_map < user styles."""
+        plot = StylesPriorityPlot(
+            styles={'expected.errorbar': {'marker': 'user-styles'}},
+            styles_map={'expected': {'errorbar': {'marker': 'user-map'}}},
+        )
+        assert self._marker(plot) == 'user-styles'
+
+    # --- the cascade still layers, and the layers keep their non-colliding keys ---
+
+    def test_a_scoped_default_layers_over_the_base_artist(self):
+        styles = StylesPriorityPlot().get_target_styles('errorbar', target='expected')
+        assert styles['marker'] == 'class-dotted'   # scoped
+        assert styles['capsize'] == 3               # base artist
+        assert styles['ms'] == 8                     # from the STYLES_MAP form
+        assert styles['ls'] == '-'                   # from the STYLES dotted form
+
+    def test_a_non_colliding_key_survives_from_each_writer(self):
+        plot = StylesPriorityPlot(styles={'expected.errorbar': {'marker': 'user'}})
+        styles = plot.get_target_styles('errorbar', target='expected')
+        assert styles['marker'] == 'user'   # user wins the collision
+        assert styles['ms'] == 8            # class STYLES_MAP key survives
+        assert styles['capsize'] == 3       # base survives
+
+    # --- specificity is the primary axis; provenance only breaks a tie ---
+
+    def test_a_more_specific_class_default_beats_a_broad_user_entry(self):
+        """User does NOT beat class when the class entry is more specific:
+        specificity is the primary axis, provenance only breaks an exact tie."""
+        plot = StylesPriorityPlot(styles={'errorbar': {'marker': 'broad-user'}})
+        # target 'expected' resolves the scoped class default over the broad user base
+        assert self._marker(plot) == 'class-dotted'
+
+    def test_styles_map_only_reaches_its_own_target(self):
+        """observed's default does not leak onto expected."""
+        plot = StylesPriorityPlot()
+        assert plot.get_target_styles('errorbar', target='observed').get('color') == 'k'
+        assert 'color' not in plot.get_target_styles('errorbar', target='expected')
+
+    # --- the caller's styles_map stays the most specific channel they have ---
+
+    def test_styles_map_is_more_specific_than_broad_styles(self):
+        """The realistic use: a per-target styles_map overrides a broad styles."""
+        plot = StylesPriorityPlot(
+            styles={'errorbar': {'marker': 'broad'}},
+            styles_map={'expected': {'errorbar': {'marker': 'per-target'}}},
+        )
+        assert self._marker(plot) == 'per-target'
+        assert self._marker(plot, target='observed') == 'broad'
+
+    # --- no mutation of the class dicts ---
+
+    def test_the_class_dicts_are_not_mutated(self):
+        import copy
+        before_styles = copy.deepcopy(StylesPriorityPlot.STYLES)
+        before_map = copy.deepcopy(StylesPriorityPlot.STYLES_MAP)
+        StylesPriorityPlot(styles={'expected.errorbar': {'marker': 'user'}}).get_target_styles(
+            'errorbar', target='expected')
+        assert StylesPriorityPlot.STYLES == before_styles
+        assert StylesPriorityPlot.STYLES_MAP == before_map
+
+    # --- a subclass overrides one entry and keeps the rest (MRO merge) ---
+
+    def test_a_subclass_overrides_one_entry(self):
+        class Sub(StylesPriorityPlot):
+            STYLES_MAP = {'expected': {'errorbar': {'marker': 'sub'}}}
+
+        styles = Sub().get_target_styles('errorbar', target='expected')
+        # the STYLES dotted form still beats the (now sub) STYLES_MAP form
+        assert styles['marker'] == 'class-dotted'
+        assert styles['capsize'] == 3   # parent base kept

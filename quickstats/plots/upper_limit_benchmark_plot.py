@@ -104,6 +104,11 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         ErrorbarContainer: HandlerErrorbar(xerr_size=1)
     }
 
+    # The standard keys every dataset contributes, in legend order. The main
+    # dataset registers them bare; an alternative dataset registers them under
+    # its own domain ('<name>.<key>').
+    DATA_KEYS = ('observed', 'expected', '1sigma', '2sigma')
+
     COLOR_MAP = {
         '2sigma' : 'hh:darkyellow',
         '1sigma' : 'hh:lightturquoise',
@@ -278,8 +283,44 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                 styles = combine_dict(styles, override)
         return styles
 
-    def get_default_legend_order(self):
-        return ['observed', 'expected', '1sigma', '2sigma', 'theory']
+    def _resolve_legend_order(self, target_kwargs:dict, draw_theory:bool) -> list[str]:
+        """
+        Resolve the legend order from what a draw actually draws.
+
+        A draw chooses its datasets through ``alt_draw_options`` and its keys
+        through the ``draw_*`` options, so the order can only be settled once
+        those are known. An alternative dataset's handles register under its
+        own domain ('<name>.<key>'), which the order has to name or the
+        dataset draws unlabelled.
+
+        Parameters
+        ----------
+        target_kwargs : dict
+            The per-dataset draw options, keyed by dataset name (``None`` for
+            the main dataset).
+        draw_theory : bool
+            Whether this draw draws the theory prediction.
+
+        Returns
+        -------
+        list[str]
+            The legend keys this draw registers, in display order.
+        """
+        order = []
+        for target, kwargs in target_kwargs.items():
+            drawn = {
+                'observed': kwargs['draw_observed'],
+                'expected': kwargs['draw_expected'],
+                '1sigma': kwargs['draw_errorband'],
+                '2sigma': kwargs['draw_errorband'],
+            }
+            order.extend(
+                key if target is None else self.legend_data.format(target, key)
+                for key in self.DATA_KEYS if drawn[key]
+            )
+        if draw_theory:
+            order.append('theory')
+        return order
 
     def set_theory_function(self, func:Optional[Callable]=None):
         if func is None:
@@ -331,7 +372,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         nbenchmark = len(df.index)
         eps = self.config['sigma_width'] / 2
         handle_keys = {}
-        for key in ['expected', 'observed', '1sigma', '2sigma']:
+        for key in self.DATA_KEYS:
             handle_keys[key] = key if target is None else self.legend_data.format(target, key)
         band_styles = {}
         if draw_errorband:
@@ -612,6 +653,10 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             self.draw_theory_points(ax, shade_index=shade_index)
         ax.set_xticks(np.arange(nbenchmark))
         ax.set_xticklabels(xticklabels, **self.get_target_styles('xticklabel'))
+
+        # after draw_frame, which resets the order along with the rest of the
+        # per-draw metadata
+        self.legend_order = self._resolve_legend_order(target_kwargs, draw_theory)
 
         handles, labels = self.get_legend_handles_labels()
         self.draw_legend(ax, handles, labels,

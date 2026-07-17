@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import matplotlib.pyplot as plt
+from matplotlib.collections import PolyCollection
 
 from quickstats.plots import UpperLimitBenchmarkPlot
 
@@ -123,7 +124,7 @@ class TestUpperLimitBenchmarkPlot:
         domain, which a legend order of bare keys never named, so it drew
         unlabelled."""
         plot.add_alternative_data(_data(1.3), name='alt')
-        ax = plot.draw(alt_draw_options={'alt': {'draw_errorband': False}})
+        ax = plot.draw(alt_draw_options={'alt': {'data_keys': ['observed', 'expected']}})
         assert 'alt.expected' in plot.legend_order
         assert 'alt.observed' in plot.legend_order
         labels = [text.get_text() for text in ax.get_legend().get_texts()]
@@ -139,14 +140,56 @@ class TestUpperLimitBenchmarkPlot:
         assert not any(key.startswith('run3.') for key in plot.legend_order)
 
     def test_the_order_names_only_the_keys_drawn(self, plot):
-        """A key a draw option turned off has no handle to name."""
-        plot.draw(draw_observed=False)
+        """A key the draw did not ask for has no handle to name."""
+        plot.draw(data_keys=['expected', '1sigma', '2sigma'])
         assert 'observed' not in plot.legend_order
         assert 'expected' in plot.legend_order
 
-        plot.draw(draw_errorband=False)
+        plot.draw(data_keys=['observed', 'expected'])
         assert '1sigma' not in plot.legend_order
         assert '2sigma' not in plot.legend_order
+
+    @pytest.mark.parametrize(
+        'requested',
+        [['2sigma', 'observed'], ['observed', '2sigma'], ('2sigma', 'observed'),
+         {'2sigma', 'observed'}],
+    )
+    def test_the_request_order_carries_no_meaning(self, plot, requested):
+        """What is drawn is a set; the legend follows DATA_KEYS whatever order,
+        and whatever container, the keys were asked for in."""
+        plot.draw(data_keys=requested)
+        assert plot.legend_order == ['observed', '2sigma']
+
+    def test_data_keys_defaults_to_every_standard_key(self, plot):
+        """Omitting the option draws the lot, in DATA_KEYS order."""
+        plot.draw()
+        assert plot.legend_order == list(UpperLimitBenchmarkPlot.DATA_KEYS)
+
+    def test_a_single_band_is_addressable(self, plot):
+        """Each band is its own key, so one can be drawn without the other."""
+        ax = plot.draw(data_keys=['1sigma'])
+        assert plot.legend_order == ['1sigma']
+        bands = [c for c in ax.collections if isinstance(c, PolyCollection)]
+        assert len(bands) == len(_data().index)
+
+    def test_a_bare_string_is_one_key(self, plot):
+        """A string is a sequence of characters, so it is taken as a single key
+        rather than iterated into unknown ones."""
+        plot.draw(data_keys='expected')
+        assert plot.legend_order == ['expected']
+
+    def test_an_unknown_data_key_raises(self, plot):
+        """A mistyped key is refused rather than silently drawing nothing."""
+        with pytest.raises(ValueError, match='unknown data key'):
+            plot.draw(data_keys=['expcted'])
+
+    def test_per_dataset_data_keys(self, plot):
+        """A dataset narrows its own keys without touching the main dataset's."""
+        plot.add_alternative_data(_data(1.3), name='alt')
+        plot.draw(alt_draw_options={'alt': {'data_keys': ['expected']}})
+        assert plot.legend_order == [
+            'observed', 'expected', '1sigma', '2sigma', 'alt.expected'
+        ]
 
     def test_the_order_names_theory_only_when_drawn(self):
         """theory is registered once, by draw_theory, not per dataset."""
@@ -163,7 +206,7 @@ class TestUpperLimitBenchmarkPlot:
     def test_a_per_dataset_draw_option_narrows_only_that_dataset(self, plot):
         """The main dataset's keys are unaffected by an alternative's options."""
         plot.add_alternative_data(_data(1.3), name='alt')
-        plot.draw(alt_draw_options={'alt': {'draw_errorband': False}})
+        plot.draw(alt_draw_options={'alt': {'data_keys': ['observed', 'expected']}})
         assert '1sigma' in plot.legend_order
         assert 'alt.1sigma' not in plot.legend_order
         assert 'alt.expected' in plot.legend_order

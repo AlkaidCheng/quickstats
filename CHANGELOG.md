@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Choose an UpperLimitBenchmarkPlot's limit objects with one data_keys option naming the standard keys to draw, in any order and per dataset, defaulting to all of them. Each sigma band is now its own key. (!461)
 - Derive an artist's registry name from its label by replacing the characters the plot domain grammar owns, so an artist added with only a dotted label is keyed on the sanitised name; the label itself is unchanged. (!449)
 - Order the plot domain cascade by how much of the domain a scope spells out, counted in non-wildcard characters, so an exact scope beats a wildcard matching the same domain and a longer suffix beats a shorter one. Wildcard-free keys resolve as before. (!447)
 - Reject the characters the plot domain grammar owns in a naming atom, now the separator and the wildcard, declared on AbstractPlot where a subclass reserving its own role words cannot drop them. (!447)
@@ -73,6 +74,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The draw_expected, draw_observed and draw_errorband arguments of UpperLimitBenchmarkPlot.draw and draw_single_data, superseded by data_keys. (!461)
 - The draw_hatch argument of UpperLimit2DPlot.draw; the band hatching is a styles default of the dataset-scoped fill_between entries and is dropped by overriding them. (!446)
 - Support for more than two UpperLimit2DPlot datasets; a third set of sigma bands is unreadable, so a second add_data now raises. (!446)
 - ForestPlot's pre-series interface: the draw arguments nominal_column, error_columns, show_values, value_fmt, value_xpos and legend_combinations, the legend.* / default.* map-key conventions, the label_text styles key, the value_fmt and box_legend_border config options, and the positional unc_N legend aliases. (!434)

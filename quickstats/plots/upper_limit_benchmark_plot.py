@@ -1,5 +1,5 @@
 from typing import Optional, Union
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 from matplotlib.container import ErrorbarContainer
 from matplotlib.legend_handler import HandlerErrorbar
@@ -106,8 +106,15 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
 
     # The standard keys every dataset contributes, in legend order. The main
     # dataset registers them bare; an alternative dataset registers them under
-    # its own domain ('<name>.<key>').
+    # its own domain ('<name>.<key>'). A draw selects any subset of them; this
+    # order is what the legend follows, whatever order they were asked for in.
     DATA_KEYS = ('observed', 'expected', '1sigma', '2sigma')
+
+    # The data columns each key is drawn from, in draw order: a band is drawn
+    # widest first, so a narrower one lands on top of it, and the observed
+    # marker lands on top of the expected.
+    BAND_COLUMNS = {'2sigma': ('-2', '2'), '1sigma': ('-1', '1')}
+    POINT_COLUMNS = {'expected': '0', 'observed': 'obs'}
 
     COLOR_MAP = {
         '2sigma' : 'hh:darkyellow',
@@ -283,6 +290,41 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                 styles = combine_dict(styles, override)
         return styles
 
+    def _resolve_data_keys(self, data_keys:Optional[Iterable[str]]=None) -> frozenset[str]:
+        """
+        Validate a requested set of data keys.
+
+        Parameters
+        ----------
+        data_keys : iterable of str, optional
+            The standard keys to draw, in any order. A bare string is taken as
+            a single key. Defaults to every key in
+            :attr:`UpperLimitBenchmarkPlot.DATA_KEYS`.
+
+        Returns
+        -------
+        frozenset[str]
+            The requested keys. Order carries no meaning: what is drawn is a
+            set, and the legend follows the order of ``DATA_KEYS``.
+
+        Raises
+        ------
+        ValueError
+            If a key is not one of ``DATA_KEYS``.
+        """
+        if data_keys is None:
+            return frozenset(self.DATA_KEYS)
+        if isinstance(data_keys, str):
+            data_keys = (data_keys,)
+        keys = frozenset(data_keys)
+        unknown = keys - frozenset(self.DATA_KEYS)
+        if unknown:
+            raise ValueError(
+                f'unknown data key(s) {sorted(unknown)}; the standard keys are '
+                f'{list(self.DATA_KEYS)}'
+            )
+        return keys
+
     def _resolve_legend_order(self, target_kwargs:dict, draw_theory:bool) -> list[str]:
         """
         Resolve the legend order from what a draw actually draws.
@@ -308,15 +350,10 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         """
         order = []
         for target, kwargs in target_kwargs.items():
-            drawn = {
-                'observed': kwargs['draw_observed'],
-                'expected': kwargs['draw_expected'],
-                '1sigma': kwargs['draw_errorband'],
-                '2sigma': kwargs['draw_errorband'],
-            }
+            keys = kwargs['data_keys']
             order.extend(
                 key if target is None else self.legend_data.format(target, key)
-                for key in self.DATA_KEYS if drawn[key]
+                for key in self.DATA_KEYS if key in keys
             )
         if draw_theory:
             order.append('theory')
@@ -361,12 +398,11 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     def draw_single_data(self, ax, data:pd.DataFrame,
                          shade_index:Optional[list[int]]=None,
                          target:Optional[str]=None,
-                         draw_expected:bool=True,
-                         draw_observed:bool=True,
-                         draw_errorband:bool=True,
+                         data_keys:Optional[Iterable[str]]=None,
                          update_handle:bool=True):
         if shade_index is None:
             shade_index = []
+        keys = self._resolve_data_keys(data_keys)
         hide_shaded = self.config['hide_shaded_data']
         df = data
         nbenchmark = len(df.index)
@@ -375,38 +411,39 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         for key in self.DATA_KEYS:
             handle_keys[key] = key if target is None else self.legend_data.format(target, key)
         band_styles = {}
-        if draw_errorband:
-            for key in ['2sigma', '1sigma']:
-                styles = self._get_element_styles('fill_between', key, target)
-                # get_target_styles injects color_map[key] onto 'facecolor' for
-                # fill artists; only the label fallback remains per-site
-                styles.setdefault('label', self.get_target_label(key, target))
-                band_styles[key] = styles
+        # drawn widest first, so a narrower band lands on top of it
+        for key in self.BAND_COLUMNS:
+            if key not in keys:
+                continue
+            styles = self._get_element_styles('fill_between', key, target)
+            # get_target_styles injects color_map[key] onto 'facecolor' for
+            # fill artists; only the label fallback remains per-site
+            styles.setdefault('label', self.get_target_label(key, target))
+            band_styles[key] = styles
         default_band_registered = False
         for index, (benchmark, limit) in enumerate(df.iterrows()):
             if (index in shade_index) and (hide_shaded):
                 continue
-            if draw_errorband:
-                h_2sigma = ax.fill_between([index - eps, index + eps], limit['-2'] , limit['2'],
-                                           **band_styles['2sigma'])
-                h_1sigma = ax.fill_between([index - eps, index + eps], limit['-1'], limit['1'],
-                                           **band_styles['1sigma'])
-                if update_handle:
-                    row_handles = {handle_keys['2sigma']: h_2sigma,
-                                   handle_keys['1sigma']: h_1sigma}
-                    # each row keeps its own sigma-band handles under its benchmark
-                    # domain ('<benchmark>.1sigma' / '.2sigma'); the first drawn row also
-                    # provides the default (un-scoped) '1sigma' / '2sigma' entry
-                    self.update_legend_handles(row_handles, domain=str(benchmark))
-                    if not default_band_registered:
-                        self.update_legend_handles(row_handles)
-                        default_band_registered = True
+            row_handles = {}
+            for key, (lo, hi) in self.BAND_COLUMNS.items():
+                if key not in band_styles:
+                    continue
+                handle = ax.fill_between([index - eps, index + eps], limit[lo], limit[hi],
+                                         **band_styles[key])
+                row_handles[handle_keys[key]] = handle
+            if update_handle and row_handles:
+                # each row keeps its own sigma-band handles under its benchmark
+                # domain ('<benchmark>.1sigma' / '.2sigma'); the first drawn row also
+                # provides the default (un-scoped) '1sigma' / '2sigma' entry
+                self.update_legend_handles(row_handles, domain=str(benchmark))
+                if not default_band_registered:
+                    self.update_legend_handles(row_handles)
+                    default_band_registered = True
         x = np.arange(nbenchmark)
         if hide_shaded:
             x = np.delete(x, shade_index)
-        for flag, column, key in [(draw_expected, '0', 'expected'),
-                                  (draw_observed, 'obs', 'observed')]:
-            if not flag:
+        for key, column in self.POINT_COLUMNS.items():
+            if key not in keys:
                 continue
             styles = self._get_element_styles('errorbar', key, target)
             # get_target_styles injects color_map[key] onto 'color', which sets
@@ -452,11 +489,14 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             comparison_data.loc[:, cols] = comparison_data.loc[:, cols].divide(reference_data[cols], axis="index")
         elif mode == HistComparisonMode.DIFFERENCE:
             comparison_data.loc[:, cols] = comparison_data.loc[:, cols].subtract(reference_data[cols], axis="index")
+        # the comparison panel keeps its own flags: compare_errorband defaults
+        # off because a ratio cannot compare bands, so it cannot take the
+        # every-key default that draw() does
+        compared = {'expected': compare_expected, 'observed': compare_observed,
+                    '1sigma': compare_errorband, '2sigma': compare_errorband}
         self.draw_single_data(ax, comparison_data,
                               target=target,
-                              draw_expected=compare_expected,
-                              draw_observed=compare_observed,
-                              draw_errorband=compare_errorband,
+                              data_keys={key for key, drawn in compared.items() if drawn},
                               update_handle=False)
 
         # expand ylim according to data range
@@ -566,11 +606,58 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
              shade_index:Optional[list[int]]=None,
              xticklabels:Optional[list[str]]=None,
              logy:bool=False, xlabel:str="", ylabel:str="", ylim=None,
-             scale_theory:bool=False, draw_expected:bool=True,
-             draw_observed:bool=True, draw_errorband:bool=True,
+             scale_theory:bool=False,
+             data_keys:Optional[Iterable[str]]=None,
              draw_theory:bool=False,
              alt_draw_options:Optional[dict]=None,
              comparison_options:Optional[dict]=None):
+        """
+        Draw the limits for every benchmark point.
+
+        Parameters
+        ----------
+        iloc : list[int], optional
+            Positional selection of the benchmark points to draw. Defaults to
+            all of them.
+        shade_index : list[int], optional
+            Positions of the benchmark points to shade.
+        xticklabels : list[str], optional
+            Tick label per benchmark point. Defaults to the point's position.
+        logy : bool, default False
+            Draw the y axis on a log scale.
+        xlabel, ylabel : str, optional
+            Axis labels.
+        ylim : tuple, optional
+            y-axis limits.
+        scale_theory : bool, default False
+            Scale the limits to the theory prediction.
+        data_keys : iterable of str, optional
+            The standard keys to draw, in any order — any subset of
+            :attr:`UpperLimitBenchmarkPlot.DATA_KEYS`. Defaults to all of
+            them. What is drawn is a set, so the order carries no meaning:
+            the legend follows the order of ``DATA_KEYS``.
+        draw_theory : bool, default False
+            Draw the theory prediction.
+        alt_draw_options : dict, optional
+            Per-dataset draw options, keyed by the name the dataset was
+            registered under in :meth:`add_alternative_data`. A dataset is
+            drawn only if it is named here. Takes ``data_keys`` and
+            ``scale_theory``, each defaulting to this call's value —
+            e.g. ``{'alt': {'data_keys': ['expected']}}``.
+        comparison_options : dict, optional
+            Options for the comparison panel.
+
+        Returns
+        -------
+        matplotlib.axes.Axes or tuple
+            The main axes, or the main and ratio axes when
+            `comparison_options` is given.
+
+        Raises
+        ------
+        ValueError
+            If `data_keys` holds a key that is not a standard key.
+        """
         # setup input data
         targets = [None]
         if alt_draw_options is not None:
@@ -581,16 +668,15 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             target_kwargs[target] = {}
             df = self.get_target_df(iloc=iloc, target=target)
             if target is None:
-                target_kwargs[target]['draw_expected']  = draw_expected
-                target_kwargs[target]['draw_observed']  = draw_observed
-                target_kwargs[target]['draw_errorband'] = draw_errorband
+                target_keys = data_keys
                 target_scale_theory = scale_theory
             else:
                 draw_options = alt_draw_options[target]
-                target_kwargs[target]['draw_expected']  = draw_options.get('draw_expected', draw_expected)
-                target_kwargs[target]['draw_observed']  = draw_options.get('draw_observed', draw_observed)
-                target_kwargs[target]['draw_errorband'] = draw_options.get('draw_errorband', draw_errorband)
+                target_keys = draw_options.get('data_keys', data_keys)
                 target_scale_theory = draw_options.get('scale_theory', scale_theory)
+            # resolved per dataset, so an unknown key is refused naming the
+            # dataset that asked for it
+            target_kwargs[target]['data_keys'] = self._resolve_data_keys(target_keys)
             if nbenchmark is None:
                 nbenchmark = len(df.index)
             elif len(df.index) != nbenchmark:

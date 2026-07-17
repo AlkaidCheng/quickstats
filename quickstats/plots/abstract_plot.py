@@ -593,10 +593,11 @@ class AbstractPlot(AbstractObject):
 
         Resolution order (later entries override earlier ones): the base
         ``styles[artist]`` entry (when `merge` is True), then one
-        ``styles['<suffix>.<artist>']`` entry per dotted suffix of the target
-        from shortest to longest — for a target ``'a.b.c'``: ``'c.<artist>'``,
-        ``'b.c.<artist>'``, ``'a.b.c.<artist>'`` — and finally the per-target
-        ``styles_map[target][artist]`` entry (exact key, no cascade). When
+        ``styles_map[<scope>][artist]`` layer per scope of the one store that
+        addresses the target, least specific first — for a target ``'a.b.c'``:
+        the ``c``, ``b.c``, then ``a.b.c`` domains (wildcard scopes included).
+        A caller's ``styles_map`` is folded into the store at construction and
+        cascades as one of those scopes, not a separate final tier. When
         `artist` is given, the target's ``color_map`` / ``label_map`` values
         (and any ``default_label``) are overlaid last (see
         :meth:`_resolve_target_color_label`).

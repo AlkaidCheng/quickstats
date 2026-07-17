@@ -209,3 +209,51 @@ class TestRowAndColumnRoles:
         plot = UpperLimit1DPlot(self._limits(['chanA']),
                                 label_map={'chanA': 'Channel A'})
         assert self._ticks(plot) == ['Channel A']
+
+
+class TestColumnMapComposition:
+    """COLUMN_MAP composes like its sibling maps: merged up the MRO, then
+    overridden by the constructor option."""
+
+    @staticmethod
+    def _renamed(limits, **renames):
+        return limits.rename(columns=renames)
+
+    def test_the_default_map_is_the_class_map(self, limits):
+        plot = UpperLimit1DPlot(limits)
+        assert dict(plot.column_map) == UpperLimit1DPlot.COLUMN_MAP
+
+    def test_a_subclass_renaming_one_column_keeps_the_rest(self, limits):
+        """A partial COLUMN_MAP is an override, not a replacement — the same
+        contract COLOR_MAP and LABEL_MAP have."""
+        class Renamed(UpperLimit1DPlot):
+            COLUMN_MAP = {'observed': 'obs_alt'}
+
+        plot = Renamed(self._renamed(limits, obs='obs_alt'))
+        assert dict(plot.column_map) == {
+            'observed': 'obs_alt', 'expected': '0',
+            '1sigma': ('-1', '1'), '2sigma': ('-2', '2'),
+        }
+        plot.draw()  # the columns the subclass did not restate still resolve
+
+    def test_the_ctor_option_wins_over_the_class_map(self, limits):
+        plot = UpperLimit1DPlot(self._renamed(limits, obs='obs_alt'),
+                                column_map={'observed': 'obs_alt'})
+        assert plot.column_map['observed'] == 'obs_alt'
+        assert plot.column_map['expected'] == '0'
+        plot.draw()
+
+    def test_the_ctor_option_wins_over_a_subclass_map(self, limits):
+        class Renamed(UpperLimit1DPlot):
+            COLUMN_MAP = {'observed': 'obs_alt'}
+
+        plot = Renamed(self._renamed(limits, obs='obs_final'),
+                       column_map={'observed': 'obs_final'})
+        assert plot.column_map['observed'] == 'obs_final'
+        plot.draw()
+
+    def test_the_class_map_is_not_mutated(self, limits):
+        before = dict(UpperLimit1DPlot.COLUMN_MAP)
+        UpperLimit1DPlot(self._renamed(limits, obs='obs_alt'),
+                         column_map={'observed': 'obs_alt'}).draw()
+        assert UpperLimit1DPlot.COLUMN_MAP == before

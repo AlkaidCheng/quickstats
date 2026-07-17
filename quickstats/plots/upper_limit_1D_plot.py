@@ -130,7 +130,10 @@ class UpperLimit1DPlot(AbstractPlot):
         analysis_label_options: Optional[Union[dict, str]] = None
     ):
         self.df = df
-        self.column_map = mp.concat((self.COLUMN_MAP, column_map), copy=True)
+        # merged up the MRO, as COLOR_MAP and LABEL_MAP are, so a subclass
+        # renaming one column keeps the rest rather than replacing the map
+        self.column_map = mp.merge_classattr(type(self), 'COLUMN_MAP', copy=True)
+        self.column_map &= column_map
         self._reference_limit_artists = []
         super().__init__(
             color_map=color_map,

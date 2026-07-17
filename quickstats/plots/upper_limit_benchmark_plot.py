@@ -155,8 +155,14 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     def theory_func(self):
         return self._theory_func
 
+    @property
+    def theory_columns(self):
+        """The data columns the theory function's parameters are read from."""
+        return self._theory_columns
+
     def __init__(self, data:pd.DataFrame,
                  theory_func:Callable=None,
+                 theory_columns:Optional[Iterable[str]]=None,
                  color_map:Optional[dict]=None,
                  label_map:Optional[dict]=None,
                  column_map:Optional[dict]=None,
@@ -168,13 +174,22 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         Parameters
         ----------
         data : pandas.DataFrame
-            Upper limit data with the expected limit in column '0', the
-            sigma bands in columns '-2', '-1', '1', '2', and the observed
-            limit in column 'obs', with rows indexed by the benchmark names.
+            Upper limit data, one row per benchmark point, indexed by the
+            benchmark names. The limits are read through
+            :attr:`UpperLimitBenchmarkPlot.COLUMN_MAP`, which by default
+            expects the expected limit in column '0', the sigma bands in
+            columns '-2', '-1', '1', '2', and the observed limit in 'obs' —
+            the layout quickstats writes. Any further columns are the
+            caller's, and are read only if named in `theory_columns`.
         theory_func : callable, optional
-            Theory prediction as a function of the benchmark parameters,
-            used for drawing theory points and scaling limits to the
-            prediction.
+            Theory prediction, called with one array per column named in
+            `theory_columns`, used for drawing theory points and scaling
+            limits to the prediction.
+        theory_columns : iterable of str, optional
+            The data columns holding the benchmark parameters, in the order
+            `theory_func` takes them — e.g. ``('kl', 'kt')``. Required
+            whenever `theory_func` is given. See
+            :meth:`set_theory_function`.
         color_map : dict, optional
             Overrides for the standard colors, keyed by '2sigma', '1sigma',
             'expected', 'observed', 'theory' and 'theory_unc'. Colors of an
@@ -225,7 +240,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                          styles_map=styles_map,
                          analysis_label_options=analysis_label_options)
         self.data = data.copy()
-        self.set_theory_function(theory_func)
+        self.set_theory_function(theory_func, theory_columns)
         self.alt_data = {}
         self.hline_data = []
 
@@ -393,13 +408,48 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             order.append('theory')
         return order
 
-    def set_theory_function(self, func:Optional[Callable]=None):
+    def set_theory_function(self, func:Optional[Callable]=None,
+                            columns:Optional[Iterable[str]]=None):
+        """
+        Set the theory prediction and the columns its parameters are read from.
+
+        Parameters
+        ----------
+        func : callable, optional
+            Theory prediction, called with one array per parameter column, in
+            the order the columns are given. Passing ``None`` clears it.
+        columns : iterable of str, optional
+            The data columns holding the benchmark parameters, in the order
+            the function takes them — e.g. ``('kl', 'kt')``. A bare string is
+            taken as a single column. Required whenever `func` is given: the
+            function is called with these and nothing else.
+
+        Raises
+        ------
+        TypeError
+            If `func` is not callable.
+        ValueError
+            If `func` is given without `columns`.
+        """
         if func is None:
             self._theory_func = None
+            self._theory_columns = ()
             return
         if not isinstance(func, Callable):
             raise TypeError('theory function must be callable')
+        if columns is None:
+            raise ValueError(
+                'a theory function is called with the benchmark parameters, so the '
+                'columns holding them must be named, e.g. '
+                "set_theory_function(func, columns=('kl', 'kt'))"
+            )
+        if isinstance(columns, str):
+            columns = (columns,)
+        columns = tuple(columns)
+        if not columns:
+            raise ValueError('at least one theory parameter column must be named')
         self._theory_func = func
+        self._theory_columns = columns
 
     def get_theory_prediction(self, *x:np.ndarray):
         if self.theory_func is None:
@@ -554,12 +604,12 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                          iloc:Optional[list[int]]=None, target:Optional[str]=None):
         if df is None:
             df = self.get_target_df(iloc=iloc, target=target)
-        nbenchmark = len(df.index)
-        nlevel = df.index.nlevels
-        values = np.array(sum(df.index.values, ())).reshape(nbenchmark, nlevel).T
-        theory_scale = self.get_theory_prediction(*values)[-3]
-        theory_errlo = self.get_theory_prediction(*values)[-2]
-        theory_errhi = self.get_theory_prediction(*values)[-1]
+        missing = [column for column in self._theory_columns if column not in df.columns]
+        if missing:
+            raise ValueError(f'theory parameter column(s) not found: {missing}')
+        values = [df[column].values for column in self._theory_columns]
+        # one call: the prediction, and its errors, come back together
+        theory_scale, theory_errlo, theory_errhi = self.get_theory_prediction(*values)[-3:]
         df_theory = df.drop(columns=df.columns)
         df_theory['theory_scale'] = theory_scale
         df_theory['theory_errlo'] = theory_errlo

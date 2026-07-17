@@ -194,9 +194,9 @@ class TestUpperLimitBenchmarkPlot:
 
     def test_the_order_names_theory_only_when_drawn(self):
         """theory is registered once, by draw_theory, not per dataset."""
-        index = pd.MultiIndex.from_tuples([('kl', 1.0), ('kl', 2.0), ('kt', 1.0)])
-        data = _data().set_axis(index)
-        plot = UpperLimitBenchmarkPlot(data, theory_func=lambda *x: np.full(len(x[0]), 8.0))
+        data = _data().assign(kl=[1.0, 2.0, 1.0])
+        plot = UpperLimitBenchmarkPlot(data, theory_func=lambda kl: np.full(len(kl), 8.0),
+                                       theory_columns='kl')
 
         plot.draw(draw_theory=False)
         assert 'theory' not in plot.legend_order
@@ -284,13 +284,99 @@ class TestColumnMap:
                   comparison_options={'components': [{'reference': None, 'target': 'alt'}]})
 
     def test_theory_scaling_reads_the_mapped_columns(self):
-        index = pd.MultiIndex.from_tuples([('kl', 1.0), ('kl', 2.0), ('kt', 1.0)])
-        data = self._renamed(**self.RENAMES).set_axis(index)
+        data = self._renamed(**self.RENAMES).assign(kl=[1.0, 2.0, 1.0])
         plot = UpperLimitBenchmarkPlot(data, column_map=self.MAP,
-                                       theory_func=lambda *x: np.full(len(x[0]), 8.0))
+                                       theory_func=lambda kl: np.full(len(kl), 8.0),
+                                       theory_columns='kl')
         plot.draw(scale_theory=True, draw_theory=True)
 
     def test_the_shared_declaration_is_not_mutated(self):
         before = dict(DEFAULT_LIMIT_COLUMN_MAP)
         UpperLimitBenchmarkPlot(self._renamed(**self.RENAMES), column_map=self.MAP).draw()
         assert DEFAULT_LIMIT_COLUMN_MAP == before
+
+
+class TestTheoryColumns:
+    """The theory function's parameters are data, read from named columns."""
+
+    @staticmethod
+    def _data_with_params():
+        return _data().assign(kl=[1.0, 2.0, 1.0], kt=[1.0, 1.0, 1.5])
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    def test_a_flat_index_scales_to_theory(self):
+        """The index names the benchmark; the parameters are columns. Reading the
+        parameters off the index made a flat index unusable."""
+        received = {}
+
+        def theory(kl, kt):
+            received['kl'] = list(kl)
+            received['kt'] = list(kt)
+            return np.full(len(kl), 8.0)
+
+        plot = UpperLimitBenchmarkPlot(self._data_with_params(), theory_func=theory,
+                                       theory_columns=('kl', 'kt'))
+        plot.draw(scale_theory=True, draw_theory=True)
+        assert received['kl'] == [1.0, 2.0, 1.0]
+        assert received['kt'] == [1.0, 1.0, 1.5]
+
+    def test_the_columns_are_passed_in_the_order_given(self):
+        order = []
+        plot = UpperLimitBenchmarkPlot(
+            self._data_with_params(),
+            theory_func=lambda first, second: order.extend([list(first)[0], list(second)[0]])
+            or np.full(3, 8.0),
+            theory_columns=('kt', 'kl'),
+        )
+        plot.draw(scale_theory=True)
+        assert order == [1.0, 1.0]  # kt first, then kl
+
+    def test_a_theory_function_needs_its_columns(self):
+        with pytest.raises(ValueError, match='columns holding them must be named'):
+            UpperLimitBenchmarkPlot(self._data_with_params(),
+                                    theory_func=lambda kl: np.full(3, 8.0))
+
+    def test_a_bare_string_is_one_column(self):
+        plot = UpperLimitBenchmarkPlot(self._data_with_params(),
+                                       theory_func=lambda kl: np.full(len(kl), 8.0),
+                                       theory_columns='kl')
+        assert plot.theory_columns == ('kl',)
+        plot.draw(scale_theory=True)
+
+    def test_a_missing_column_is_named(self):
+        plot = UpperLimitBenchmarkPlot(self._data_with_params(),
+                                       theory_func=lambda kl: np.full(len(kl), 8.0),
+                                       theory_columns='kappa_lambda')
+        with pytest.raises(ValueError, match='kappa_lambda'):
+            plot.draw(scale_theory=True)
+
+    def test_clearing_the_function_clears_the_columns(self):
+        plot = UpperLimitBenchmarkPlot(self._data_with_params(),
+                                       theory_func=lambda kl: np.full(len(kl), 8.0),
+                                       theory_columns='kl')
+        plot.set_theory_function(None)
+        assert plot.theory_func is None
+        assert plot.theory_columns == ()
+
+    def test_the_prediction_is_asked_for_once(self):
+        """It was called once per returned value, three times over, with the same
+        arguments -- a theory prediction can be expensive."""
+        calls = []
+
+        def theory(kl):
+            calls.append(1)
+            return np.full(len(kl), 8.0)
+
+        plot = UpperLimitBenchmarkPlot(self._data_with_params(), theory_func=theory,
+                                       theory_columns='kl')
+        plot.get_theory_scale()
+        assert len(calls) == 1
+
+    def test_no_theory_function_is_unaffected(self):
+        plot = UpperLimitBenchmarkPlot(_data())
+        assert plot.theory_columns == ()
+        plot.draw()

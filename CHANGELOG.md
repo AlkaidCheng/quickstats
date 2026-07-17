@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A legend_order option on UpperLimitBenchmarkPlot.draw, naming the legend entries verbatim by their handle domain — a key, a dataset's key, or a single benchmark's ('primary.SM1.expected'); wildcards are refused. (!471)
+- Per-benchmark styling of UpperLimitBenchmarkPlot: a '<dataset>.<benchmark>.<key>' key in styles_map, color_map or label_map styles, colours or labels a single benchmark row, broad to narrow, the dataset outermost. (!471)
 - A theory_columns option for UpperLimitBenchmarkPlot, naming the data columns its theory function's parameters are read from, so the benchmark index is free to be a name. (!464)
 - A column_map option for UpperLimitBenchmarkPlot, naming the data column each standard key is read from, so a limit table whose columns are named differently can be plotted without renaming it. (!463)
 - A lifetime on each plot naming atom: one a draw binds from the data is transient and is dropped by reset_metadata, so a redraw does not clash with the names the last draw bound. (!456)
@@ -37,6 +39,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Scope an UpperLimitBenchmarkPlot's primary dataset as 'primary' once an alternative dataset is drawn (as UpperLimit2DPlot does), so its legend handles read 'primary.<key>'; alone it stays bare. Rendering is unchanged. (!471)
+- Key an UpperLimitBenchmarkPlot alternative dataset's style, colour and label overrides by '<dataset>.*.<key>', a wildcard benchmark, rather than '<dataset>.<key>', so a dataset-wide default and a per-benchmark override share one grammar. (!471)
 - Draw an UpperLimitBenchmarkPlot's expected and observed limits as plain markers, one per benchmark, so each carries a benchmark component and the legend shows a marker rather than a line. They were one errorbar spanning every benchmark. (!470)
 - Read an UpperLimitBenchmarkPlot's theory parameters from data columns named by theory_columns, rather than from the levels of a MultiIndex. A theory function now requires them. (!464)
 - Declare the limit-table column layout once, in quickstats.plots.limit_schema, and read it from both UpperLimit1DPlot and UpperLimitBenchmarkPlot rather than restating it per class. (!463)

@@ -49,16 +49,19 @@ class TestUpperLimitBenchmarkPlot:
         assert ax.get_legend() is not None
 
     def test_default_alt_styling(self, plot):
-        """The default 'alt' domain ships its own marker/color/label defaults."""
+        """The default 'alt' dataset ships marker/color/label defaults for all
+        of its benchmarks, keyed by the wildcard-benchmark domain."""
         plot.add_alternative_data(_data(1.3))
-        assert plot._get_element_styles('plot', 'expected', None)['marker'] == 'o'
-        assert plot._get_element_styles('plot', 'expected', 'alt')['marker'] == '^'
-        assert plot._get_element_styles('plot', 'observed', 'alt')['marker'] == '^'
-        assert plot.get_target_color('expected', 'alt') == 'r'
-        assert plot.get_target_label('expected', 'alt').startswith('Alt.')
+        assert plot.get_target_styles('plot', target='expected')['marker'] == 'o'
+        assert plot.get_target_styles('plot', target='alt.BM1.expected')['marker'] == '^'
+        assert plot.get_target_styles('plot', target='alt.BM2.observed')['marker'] == '^'
+        assert plot.get_target_color('expected', 'alt.BM1') == 'r'
+        assert plot.get_target_label('expected', 'alt.BM1').startswith('Alt.')
 
     def test_add_alternative_data_maps(self, plot):
-        """color_map/label_map/styles_map key by element; the domain is prepended."""
+        """color_map/label_map/styles_map key by element; the dataset override
+        applies to all of its benchmarks, so it is stored under the wildcard
+        benchmark '<name>.*.<key>'."""
         plot.add_alternative_data(
             _data(1.5),
             name='run2',
@@ -66,29 +69,63 @@ class TestUpperLimitBenchmarkPlot:
             label_map={'expected': 'Run 2 expected'},
             styles_map={'expected': {'plot': {'marker': 's'}}},
         )
-        assert plot.get_target_color('expected', 'run2') == 'purple'
-        assert plot.get_target_label('expected', 'run2') == 'Run 2 expected'
-        styles = plot._get_element_styles('plot', 'expected', 'run2')
+        # every benchmark of the dataset resolves the override
+        assert plot.get_target_color('expected', 'run2.BM1') == 'purple'
+        assert plot.get_target_color('expected', 'run2.BM2') == 'purple'
+        assert plot.get_target_label('expected', 'run2.BM1') == 'Run 2 expected'
+        styles = plot.get_target_styles('plot', target='run2.BM1.expected')
         assert styles['marker'] == 's'
         # the override replaces only the domain diff: base plot options survive
         assert styles['markersize'] == 8
         assert styles['linestyle'] == 'none'
         # an element without a run2 style override falls back to the base marker
-        assert plot._get_element_styles('plot', 'observed', 'run2')['marker'] == 'o'
+        assert plot.get_target_styles('plot', target='run2.BM1.observed')['marker'] == 'o'
         plot.draw()
 
+    def test_add_alternative_data_scopes_a_named_benchmark(self, plot):
+        """A '<benchmark>.<key>' override already carries the benchmark, so it
+        scopes that one row -- '<name>.<benchmark>.<key>', no wildcard inserted."""
+        plot.add_alternative_data(
+            _data(1.5), name='run2',
+            color_map={'BM1.expected': 'lime', 'observed': 'navy'},
+            styles_map={'BM2.expected': {'plot': {'marker': 'X'}}},
+        )
+        # the benchmark-scoped key reaches only its row
+        assert plot.get_target_color('expected', 'run2.BM1') == 'lime'
+        assert plot.get_target_color('expected', 'run2.BM2') != 'lime'
+        # the bare key still fans out to every benchmark
+        assert plot.get_target_color('observed', 'run2.BM1') == 'navy'
+        assert plot.get_target_color('observed', 'run2.BM2') == 'navy'
+        # the benchmark-scoped style lands on its row and no other
+        assert plot.get_target_styles('plot', target='run2.BM2.expected')['marker'] == 'X'
+        assert plot.get_target_styles('plot', target='run2.BM1.expected')['marker'] != 'X'
+        # stored verbatim as '<name>.<benchmark>.<key>', not '<name>.*.<benchmark>.<key>'
+        assert 'run2.BM1.expected' in plot.color_map.domains
+        assert 'run2.*.BM1.expected' not in plot.color_map.domains
+
+    def test_add_alternative_data_refuses_a_three_part_key(self, plot):
+        """A dataset override reaches one key of at most one benchmark, so a key
+        with more than two parts is refused."""
+        with pytest.raises(ValueError, match='more than two parts'):
+            plot.add_alternative_data(_data(1.5), name='run2',
+                                      color_map={'a.b.expected': 'r'})
+        # refused before anything is stored
+        assert 'run2' not in plot.alt_data
+        assert 'run2' not in plot._name_roles
+
     def test_ctor_domain_qualified_maps(self):
-        """Domain-qualified keys can be supplied to the constructor directly."""
+        """Domain-qualified keys can be supplied to the constructor directly: a
+        dataset-wide default uses the wildcard benchmark '<target>.*.<key>'."""
         plot = UpperLimitBenchmarkPlot(
             _data(),
-            color_map={'alt.expected': 'green'},
-            label_map={'alt.expected': 'Ctor alt'},
-            styles_map={'alt.expected': {'plot': {'marker': 'D'}}},
+            color_map={'alt.*.expected': 'green'},
+            label_map={'alt.*.expected': 'Ctor alt'},
+            styles_map={'alt.*.expected': {'plot': {'marker': 'D'}}},
         )
         plot.add_alternative_data(_data(1.2))
-        assert plot._get_element_styles('plot', 'expected', 'alt')['marker'] == 'D'
-        assert plot.get_target_color('expected', 'alt') == 'green'
-        assert plot.get_target_label('expected', 'alt') == 'Ctor alt'
+        assert plot.get_target_styles('plot', target='alt.BM1.expected')['marker'] == 'D'
+        assert plot.get_target_color('expected', 'alt.BM1') == 'green'
+        assert plot.get_target_label('expected', 'alt.BM1') == 'Ctor alt'
 
     def test_alt_name_none_raises(self, plot):
         """A dataset must register under a domain name."""
@@ -187,11 +224,13 @@ class TestUpperLimitBenchmarkPlot:
             plot.draw(data_keys=['expcted'])
 
     def test_per_dataset_data_keys(self, plot):
-        """A dataset narrows its own keys without touching the main dataset's."""
+        """A dataset narrows its own keys without touching the main dataset's.
+        With an alt dataset drawn, the primary is scoped 'primary'."""
         plot.add_alternative_data(_data(1.3), name='alt')
         plot.draw(alt_draw_options={'alt': {'data_keys': ['expected']}})
         assert plot.legend_order == [
-            'observed', 'expected', '1sigma', '2sigma', 'alt.expected'
+            'primary.observed', 'primary.expected', 'primary.1sigma',
+            'primary.2sigma', 'alt.expected'
         ]
 
     def test_the_order_names_theory_only_when_drawn(self):
@@ -210,7 +249,7 @@ class TestUpperLimitBenchmarkPlot:
         """The main dataset's keys are unaffected by an alternative's options."""
         plot.add_alternative_data(_data(1.3), name='alt')
         plot.draw(alt_draw_options={'alt': {'data_keys': ['observed', 'expected']}})
-        assert '1sigma' in plot.legend_order
+        assert 'primary.1sigma' in plot.legend_order
         assert 'alt.1sigma' not in plot.legend_order
         assert 'alt.expected' in plot.legend_order
 
@@ -223,8 +262,10 @@ class TestUpperLimitBenchmarkPlot:
         assert 'alt.expected' in keys
         assert 'alt.2sigma' in keys
         assert 'expected_alt' not in keys
-        # addressable with the same key a user would put in color_map / styles_map
-        handles, labels = plot.get_legend_handles_labels(targets=['expected', 'alt.expected'])
+        # addressable with the same key a user would put in color_map / styles_map;
+        # with an alt dataset drawn the primary's default entry is 'primary.expected'
+        handles, labels = plot.get_legend_handles_labels(
+            targets=['primary.expected', 'alt.expected'])
         assert labels == ['Expected limit (95% CL)', 'Alt. Expected limit (95% CL)']
 
 
@@ -538,3 +579,198 @@ class TestExpectedObservedAsMarkers:
         ax = plot.draw(data_keys=['expected'], shade_index=[1])
         markers = [line for line in self._markers(ax) if len(line.get_xdata()) == 1]
         assert len(markers) == 2   # the shaded benchmark is skipped
+
+
+class TestPerBenchmarkGrammar:
+    """Broad to narrow, '<dataset>.<benchmark>.<key>': the primary dataset drops
+    the dataset level, so '<benchmark>.<key>' styles, colours and labels a single
+    primary benchmark while everything not overridden cascades to the base."""
+
+    @staticmethod
+    def _frame(index):
+        exp = np.array([10.0 + 5 * i for i in range(len(index))])
+        return pd.DataFrame(
+            {'0': exp, '-2': exp * 0.5, '-1': exp * 0.75,
+             '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
+            index=index,
+        )
+
+    @staticmethod
+    def _points_at(ax, index):
+        """The single-point markers drawn at a benchmark's x position."""
+        from matplotlib.lines import Line2D
+        return [line for line in ax.lines if isinstance(line, Line2D)
+                and [round(float(x), 6) for x in line.get_xdata()] == [float(index)]]
+
+    @staticmethod
+    def _band_at(ax, index):
+        """The bands whose horizontal extent is centred on a benchmark."""
+        bands = []
+        for coll in ax.collections:
+            if not isinstance(coll, PolyCollection):
+                continue
+            xs = [v[0] for path in coll.get_paths() for v in path.vertices]
+            if xs and abs((min(xs) + max(xs)) / 2 - index) < 0.1:
+                bands.append(coll)
+        return bands
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    def test_a_benchmark_style_override_addresses_one_row(self):
+        plot = UpperLimitBenchmarkPlot(
+            self._frame(['BM1', 'BM2', 'BM3']),
+            styles_map={'BM1.expected': {'plot': {'marker': 'D'}}})
+        ax = plot.draw(data_keys=['expected'])
+        assert self._points_at(ax, 0)[0].get_marker() == 'D'   # BM1
+        assert self._points_at(ax, 1)[0].get_marker() == 'o'   # BM2 unchanged
+        assert self._points_at(ax, 2)[0].get_marker() == 'o'   # BM3 unchanged
+
+    def test_a_benchmark_colour_override_addresses_one_row(self):
+        import matplotlib.colors as mcolors
+        plot = UpperLimitBenchmarkPlot(
+            self._frame(['BM1', 'BM2', 'BM3']),
+            color_map={'BM1.expected': 'lime'})
+        ax = plot.draw(data_keys=['expected'])
+        assert mcolors.to_hex(self._points_at(ax, 0)[0].get_color()) == mcolors.to_hex('lime')
+        assert mcolors.to_hex(self._points_at(ax, 1)[0].get_color()) == mcolors.to_hex('k')
+
+    def test_a_benchmark_band_colour_override_addresses_one_row(self):
+        import matplotlib.colors as mcolors
+        plot = UpperLimitBenchmarkPlot(
+            self._frame(['BM1', 'BM2', 'BM3']),
+            color_map={'BM2.1sigma': 'red'})
+        ax = plot.draw(data_keys=['1sigma'])
+        assert mcolors.to_hex(self._band_at(ax, 1)[0].get_facecolor()[0]) == mcolors.to_hex('red')
+        assert mcolors.to_hex(self._band_at(ax, 0)[0].get_facecolor()[0]) != mcolors.to_hex('red')
+
+    def test_a_benchmark_label_override_names_its_entry(self):
+        plot = UpperLimitBenchmarkPlot(
+            self._frame(['BM1', 'BM2']),
+            label_map={'BM1.expected': 'BM1 special'})
+        plot.draw(data_keys=['expected'])
+        _, labels = plot.get_legend_handles_labels(targets=['BM1.expected'])
+        assert labels == ['BM1 special']
+
+    def test_the_full_grammar_addresses_a_benchmark_within_a_dataset(self):
+        """Broad to narrow: 'alt.*.expected' defaults every alt benchmark, and
+        the more specific 'alt.BM1.expected' pins a single one, overriding it."""
+        plot = UpperLimitBenchmarkPlot(
+            self._frame(['BM1', 'BM2']),
+            styles_map={'alt.BM1.expected': {'plot': {'marker': 'P'}}})
+        plot.add_alternative_data(self._frame(['BM1', 'BM2']) * 1.3, name='alt')
+        ax = plot.draw(alt_draw_options={'alt': {'data_keys': ['expected']}})
+        markers_bm1 = {line.get_marker() for line in self._points_at(ax, 0)}
+        markers_bm2 = {line.get_marker() for line in self._points_at(ax, 1)}
+        assert 'P' in markers_bm1        # BM1's alt expected is pinned
+        assert 'P' not in markers_bm2    # BM2's alt expected keeps the dataset default
+        assert '^' in markers_bm2        # ... which is the 'alt.*.expected' marker
+
+    def test_a_benchmark_override_does_not_reach_the_base(self):
+        """A per-benchmark entry addresses only its row, not the '<key>'
+        default the other benchmarks resolve."""
+        plot = UpperLimitBenchmarkPlot(
+            self._frame(['BM1', 'BM2', 'BM3']),
+            styles_map={'BM2.expected': {'plot': {'marker': 's'}}})
+        ax = plot.draw(data_keys=['expected'])
+        markers = {i: self._points_at(ax, i)[0].get_marker() for i in range(3)}
+        assert markers == {0: 'o', 1: 's', 2: 'o'}
+
+    def test_the_default_entry_is_the_first_valid_row(self):
+        """The default '<key>' entry the legend reads is the first valid (drawn)
+        row's handle; a later benchmark's override leaves it alone."""
+        import matplotlib.colors as mcolors
+        plot = UpperLimitBenchmarkPlot(
+            self._frame(['BM1', 'BM2', 'BM3']),
+            styles_map={'BM3.expected': {'plot': {'marker': 'D'}}},
+            color_map={'BM3.expected': 'lime'})
+        plot.draw(data_keys=['expected'])
+        entry = plot.legend_data.get('expected')
+        assert entry.handle.get_marker() == 'o'                       # BM1, unstyled
+        assert mcolors.to_hex(entry.handle.get_color()) == mcolors.to_hex('k')
+
+    def test_styling_the_first_row_moves_the_default_entry(self):
+        """The reference is the first valid row, so styling it is what the shared
+        entry shows -- to pin a specific benchmark, name it in legend_order."""
+        plot = UpperLimitBenchmarkPlot(
+            self._frame(['BM1', 'BM2']),
+            styles_map={'BM1.expected': {'plot': {'marker': 'D'}}})
+        plot.draw(data_keys=['expected'])
+        assert plot.legend_data.get('expected').handle.get_marker() == 'D'
+
+    def test_a_shaded_first_row_is_skipped_for_the_default(self):
+        """'First valid row' skips a shaded, hidden row: the default entry comes
+        from the first row actually drawn."""
+        plot = UpperLimitBenchmarkPlot(
+            self._frame(['BM1', 'BM2', 'BM3']),
+            styles_map={'BM2.expected': {'plot': {'marker': 'D'}}})
+        # BM1 shaded+hidden -> BM2 is the first valid row
+        ax = plot.draw(data_keys=['expected'], shade_index=[0])
+        assert plot.legend_data.get('expected').handle.get_marker() == 'D'   # BM2's
+        assert self._points_at(ax, 0) == []                                  # BM1 not drawn
+
+
+class TestLegendOrder:
+    """The primary is scoped 'primary' only once an alt is drawn; legend_order
+    names specific handles verbatim, no wildcards."""
+
+    @staticmethod
+    def _frame(index):
+        exp = np.array([10.0 + 5 * i for i in range(len(index))])
+        return pd.DataFrame(
+            {'0': exp, '-2': exp * 0.5, '-1': exp * 0.75,
+             '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
+            index=index,
+        )
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    def test_the_solo_primary_stays_bare(self):
+        """Alone, the primary registers bare -- '<key>' and '<benchmark>.<key>',
+        the simple single-dataset case."""
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2']))
+        plot.draw(data_keys=['expected'])
+        keys = set(plot.legend_data.domains)
+        assert 'expected' in keys                 # default entry, bare
+        assert {'SM1.expected', 'SM2.expected'} <= keys
+        assert not any(k.startswith('primary.') for k in keys)
+        assert plot.legend_order == ['expected']
+
+    def test_the_primary_is_scoped_when_an_alt_is_drawn(self):
+        """Once an alt joins, the primary is scoped 'primary' so the two can be
+        told apart and named."""
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2']))
+        plot.add_alternative_data(self._frame(['SM1', 'SM2']) * 1.3, name='alt')
+        plot.draw(data_keys=['expected'], alt_draw_options={'alt': {'data_keys': ['expected']}})
+        keys = set(plot.legend_data.domains)
+        assert {'primary.expected', 'primary.SM1.expected', 'alt.expected',
+                'alt.SM1.expected'} <= keys
+        assert plot.legend_order == ['primary.expected', 'alt.expected']
+
+    def test_legend_order_is_taken_verbatim(self):
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2']))
+        order = ['1sigma', 'expected', 'observed']
+        plot.draw(legend_order=order)
+        assert plot.legend_order == order
+
+    def test_legend_order_selects_specific_benchmark_handles(self):
+        """A caller names one benchmark of one dataset each, and the legend shows
+        exactly those, in order."""
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2']))
+        plot.add_alternative_data(self._frame(['SM1', 'SM2']) * 1.3, name='alt')
+        ax = plot.draw(
+            alt_draw_options={'alt': {}},
+            legend_order=['primary.SM1.expected', 'alt.SM2.1sigma'])
+        labels = [text.get_text() for text in ax.get_legend().get_texts()]
+        assert labels == ['Expected limit (95% CL)',
+                          r'Alt. Expected limit $\pm 1\sigma$']
+
+    def test_legend_order_rejects_a_wildcard(self):
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2']))
+        with pytest.raises(ValueError, match='not wildcards'):
+            plot.draw(legend_order=['primary.*.expected'])

@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Draw an UpperLimitBenchmarkPlot's expected and observed limits as plain markers, one per benchmark, so each carries a benchmark component and the legend shows a marker rather than a line. They were one errorbar spanning every benchmark. (!470)
 - Read an UpperLimitBenchmarkPlot's theory parameters from data columns named by theory_columns, rather than from the levels of a MultiIndex. A theory function now requires them. (!464)
 - Declare the limit-table column layout once, in quickstats.plots.limit_schema, and read it from both UpperLimit1DPlot and UpperLimitBenchmarkPlot rather than restating it per class. (!463)
 - Choose an UpperLimitBenchmarkPlot's limit objects with one data_keys option naming the standard keys to draw, in any order and per dataset, defaulting to all of them. Each sigma band is now its own key. (!461)
@@ -78,6 +79,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The error-bar artist and its unused elinestyle horizontal-cap option for an UpperLimitBenchmarkPlot's expected, observed and theory limits; they are plain ax.plot markers, as the other upper-limit plots draw them. (!470)
 - Reading an UpperLimitBenchmarkPlot's theory parameters from the index, which required a MultiIndex and left the benchmark names unaddressable. Move the parameters into columns and name them in theory_columns. (!464)
 - The draw_expected, draw_observed and draw_errorband arguments of UpperLimitBenchmarkPlot.draw and draw_single_data, superseded by data_keys. (!461)
 - The draw_hatch argument of UpperLimit2DPlot.draw; the band hatching is a styles default of the dataset-scoped fill_between entries and is dropped by overriding them. (!446)

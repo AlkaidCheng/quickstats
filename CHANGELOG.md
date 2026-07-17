@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A theory_columns option for UpperLimitBenchmarkPlot, naming the data columns its theory function's parameters are read from, so the benchmark index is free to be a name. (!464)
 - A column_map option for UpperLimitBenchmarkPlot, naming the data column each standard key is read from, so a limit table whose columns are named differently can be plotted without renaming it. (!463)
 - A lifetime on each plot naming atom: one a draw binds from the data is transient and is dropped by reset_metadata, so a redraw does not clash with the names the last draw bound. (!456)
 - Wildcard scopes in the plot domain cascade: a styles, colour, label or config key may use '*' for any run of characters, so 'primary.*' addresses everything under a target and 'primary.*sigma' addresses the objects whose names end in sigma. (!447)
@@ -36,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Read an UpperLimitBenchmarkPlot's theory parameters from data columns named by theory_columns, rather than from the levels of a MultiIndex. A theory function now requires them. (!464)
 - Declare the limit-table column layout once, in quickstats.plots.limit_schema, and read it from both UpperLimit1DPlot and UpperLimitBenchmarkPlot rather than restating it per class. (!463)
 - Choose an UpperLimitBenchmarkPlot's limit objects with one data_keys option naming the standard keys to draw, in any order and per dataset, defaulting to all of them. Each sigma band is now its own key. (!461)
 - Derive an artist's registry name from its label by replacing the characters the plot domain grammar owns, so an artist added with only a dotted label is keyed on the sanitised name; the label itself is unchanged. (!449)
@@ -76,6 +78,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- Reading an UpperLimitBenchmarkPlot's theory parameters from the index, which required a MultiIndex and left the benchmark names unaddressable. Move the parameters into columns and name them in theory_columns. (!464)
 - The draw_expected, draw_observed and draw_errorband arguments of UpperLimitBenchmarkPlot.draw and draw_single_data, superseded by data_keys. (!461)
 - The draw_hatch argument of UpperLimit2DPlot.draw; the band hatching is a styles default of the dataset-scoped fill_between entries and is dropped by overriding them. (!446)
 - Support for more than two UpperLimit2DPlot datasets; a third set of sigma bands is unreadable, so a second add_data now raises. (!446)

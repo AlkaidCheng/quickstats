@@ -284,8 +284,11 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             ``styles_map``. Stored under the dataset's domain
             (``'<name>.<key>'``).
         """
-        if name is None:
-            raise RuntimeError('name can not be None')
+        # the dataset qualifies every domain it contributes ('<name>.<key>' in
+        # the colour, label, styles and legend maps), so it is split and
+        # matched: an atom. Registered before the data is stored, so a refused
+        # name leaves nothing behind.
+        self._register_name(name, 'dataset')
         self.alt_data[name] = data
         if color_map is not None:
             for key, color in color_map.items():
@@ -316,6 +319,19 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             if override:
                 styles = combine_dict(styles, override)
         return styles
+
+    def _register_benchmarks(self, df:pd.DataFrame) -> None:
+        """
+        Declare a frame's benchmarks as names.
+
+        A benchmark scopes the handles of the row it names
+        ('<benchmark>.1sigma'), so it is split and matched: an atom, and one
+        that may carry neither the scope separator nor the wildcard. It comes
+        from the index and is re-derived every draw, so it is transient —
+        bound by the draw rather than declared by a caller.
+        """
+        for benchmark in df.index:
+            self._register_name(str(benchmark), 'benchmark', transient=True)
 
     def _paint_order(self, keys:Iterable[str]) -> list[str]:
         """
@@ -489,6 +505,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         keys = self._resolve_data_keys(data_keys)
         hide_shaded = self.config['hide_shaded_data']
         df = data
+        self._register_benchmarks(df)
         nbenchmark = len(df.index)
         eps = self.config['sigma_width'] / 2
         handle_keys = {}

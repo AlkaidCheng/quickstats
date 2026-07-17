@@ -90,7 +90,7 @@ class TestUpperLimitBenchmarkPlot:
 
     def test_alt_name_none_raises(self, plot):
         """A dataset must register under a domain name."""
-        with pytest.raises(RuntimeError):
+        with pytest.raises(ValueError, match='non-empty string'):
             plot.add_alternative_data(_data(), name=None)
 
     def test_user_style_collision(self):
@@ -380,3 +380,90 @@ class TestTheoryColumns:
         plot = UpperLimitBenchmarkPlot(_data())
         assert plot.theory_columns == ()
         plot.draw()
+
+
+class TestNameRegistration:
+    """A dataset and a benchmark both scope a domain, so both are declared and
+    validated: a name carries one role, and an atom carries no separator."""
+
+    @staticmethod
+    def _named(index):
+        exp = np.array([10.0 + 5 * i for i in range(len(index))])
+        return pd.DataFrame(
+            {'0': exp, '-2': exp * 0.5, '-1': exp * 0.75,
+             '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
+            index=index,
+        )
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    def test_a_benchmark_named_after_a_dataset_is_refused(self):
+        """It raised PlottingError from inside the legend, on a duplicate key,
+        which named neither the benchmark nor the dataset."""
+        plot = UpperLimitBenchmarkPlot(self._named(['run2', 'BM1']))
+        plot.add_alternative_data(self._named(['run2', 'BM1']), name='run2')
+        with pytest.raises(ValueError, match='both as a dataset and as a benchmark'):
+            plot.draw(alt_draw_options={'run2': {}})
+
+    def test_the_word_alt_is_not_special(self):
+        """'alt' is only reachable without typing it because it is the default
+        dataset name; the collision is a name meaning two things."""
+        plot = UpperLimitBenchmarkPlot(self._named(['alt', 'BM1']))
+        plot.add_alternative_data(self._named(['alt', 'BM1']))  # name='alt'
+        with pytest.raises(ValueError, match='both as a dataset and as a benchmark'):
+            plot.draw(alt_draw_options={'alt': {}})
+
+    def test_a_benchmark_named_alt_is_fine_without_that_dataset(self):
+        """Nothing is reserved: the clash needs both names to exist."""
+        plot = UpperLimitBenchmarkPlot(self._named(['alt', 'BM1']))
+        plot.draw()
+        assert plot._name_roles['alt'].role == 'benchmark'
+
+    def test_a_dotted_dataset_name_is_refused(self):
+        plot = UpperLimitBenchmarkPlot(self._named(['SM', 'BM1']))
+        with pytest.raises(ValueError, match="dataset name 'has.dot' contains"):
+            plot.add_alternative_data(self._named(['SM', 'BM1']), name='has.dot')
+
+    def test_a_refused_dataset_leaves_nothing_behind(self):
+        """Registered before the data is stored, so a refusal is all-or-nothing."""
+        plot = UpperLimitBenchmarkPlot(self._named(['SM', 'BM1']))
+        with pytest.raises(ValueError):
+            plot.add_alternative_data(self._named(['SM', 'BM1']), name='has.dot')
+        assert 'has.dot' not in plot.alt_data
+        assert 'has.dot' not in plot._name_roles
+
+    def test_a_dotted_benchmark_is_refused(self):
+        """A benchmark scopes its row's handles, so it is split and matched."""
+        plot = UpperLimitBenchmarkPlot(self._named(['125.09', '250']))
+        with pytest.raises(ValueError, match="benchmark name '125.09' contains"):
+            plot.draw()
+
+    def test_a_wildcard_benchmark_is_refused(self):
+        plot = UpperLimitBenchmarkPlot(self._named(['SM*', 'BM1']))
+        with pytest.raises(ValueError, match=r"benchmark name 'SM\*' contains"):
+            plot.draw()
+
+    def test_the_benchmarks_are_transient(self):
+        """They come from the index and are re-derived every draw, so a redraw
+        rebinds them rather than clashing with the last draw's."""
+        plot = UpperLimitBenchmarkPlot(self._named(['SM', 'BM1']))
+        plot.draw()
+        plot.draw()
+        assert plot._name_roles['SM'] == ('benchmark', True)
+
+    def test_the_dataset_survives_a_redraw(self):
+        """It is declared by a caller, not bound by a draw."""
+        plot = UpperLimitBenchmarkPlot(self._named(['SM', 'BM1']))
+        plot.add_alternative_data(self._named(['SM', 'BM1']), name='run2')
+        plot.draw(alt_draw_options={'run2': {}})
+        plot.draw(alt_draw_options={'run2': {}})
+        assert plot._name_roles['run2'] == ('dataset', False)
+
+    def test_an_integer_benchmark_is_accepted(self):
+        """str(1) carries no separator; only the float form would."""
+        plot = UpperLimitBenchmarkPlot(self._named([1, 2]))
+        plot.draw()
+        assert plot._name_roles['1'].role == 'benchmark'

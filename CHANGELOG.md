@@ -89,6 +89,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Refuse an UpperLimit1DPlot row named after a column: both are looked up whole in the label map, so a row called 'expected' took the expected limit's legend label as its tick label. (!457)
 - Drop a plot naming atom when the thing it names goes: an artist's name survived remove_artist and reset_artists, and a target's survived the data being replaced, refusing that name to any other role for the life of the plot. (!456)
 - Reject an UpperLimit2DPlot curve or highlight named after a limit line or a dataset scope: the name becomes the artist's own styles domain, so a curve named 'observed' drew as the observed limit. (!454)
 - Reject a DataModelingPlot target named after one of its role words: the class scopes its entries by the role a target plays, so a model target named 'DATA' drew with the data's markers. (!453)

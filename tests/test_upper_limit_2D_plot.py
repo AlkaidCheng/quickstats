@@ -8,6 +8,7 @@ import pytest
 
 from quickstats.plots import UpperLimit2DPlot
 from quickstats.plots.artists import ErrorBand, GLOBAL_BASE
+from quickstats.plots.limit_schema import DEFAULT_LIMIT_COLUMN_MAP
 
 
 def make_limits(n=9, offset=0.0):
@@ -295,3 +296,60 @@ class TestStyleCollisions:
         plot = UpperLimit2DPlot(limits, styles={'fill_between': {key: value}})
         plot.add_data(make_limits(offset=1.5), draw_errorband=True)
         plot.draw()
+
+
+class TestColumnMap:
+    """The data column each standard key is read from is declared once in
+    limit_schema and overridable per key through column_map, as in the other
+    limit plots."""
+
+    # every column renamed, and the map that names them back
+    RENAMES = {'-2': 'lo95', '-1': 'lo68', '0': 'med',
+               '1': 'hi68', '2': 'hi95', 'obs': 'data'}
+    COLUMN_MAP = {'expected': 'med', 'observed': 'data',
+                  '1sigma': ('lo68', 'hi68'), '2sigma': ('lo95', 'hi95')}
+
+    def test_the_default_is_the_shared_declaration(self, limits):
+        plot = UpperLimit2DPlot(limits)
+        assert dict(plot.column_map) == dict(DEFAULT_LIMIT_COLUMN_MAP)
+
+    @staticmethod
+    def _line_ys(ax):
+        return sorted(tuple(np.round(line.get_ydata(), 9)) for line in ax.lines)
+
+    def test_a_renamed_frame_draws_identically(self, limits):
+        """The mapped columns are read: a fully renamed frame renders the same
+        limit lines as the default-named one. The y-values are captured off
+        each returned axes before the next draw, since a later draw resets the
+        shared figure state."""
+        default_ax = UpperLimit2DPlot(limits).draw(
+            draw_errorband=True, draw_observed=True, draw_expected=True)
+        default_ys = self._line_ys(default_ax)
+        renamed_ax = UpperLimit2DPlot(
+            limits.rename(columns=self.RENAMES), column_map=self.COLUMN_MAP).draw(
+            draw_errorband=True, draw_observed=True, draw_expected=True)
+        assert self._line_ys(renamed_ax) == default_ys
+
+    def test_a_partial_override_keeps_the_rest(self):
+        frame = make_limits().rename(columns={'obs': 'data'})
+        plot = UpperLimit2DPlot(frame, column_map={'observed': 'data'})
+        assert plot.column_map['observed'] == 'data'
+        assert plot.column_map['expected'] == '0'          # default kept
+        plot.draw(draw_observed=True, draw_expected=True, draw_errorband=True)
+
+    def test_the_band_reads_the_mapped_columns(self, limits):
+        """A renamed 1sigma band spans the mapped lower/upper columns."""
+        renamed = UpperLimit2DPlot(limits.rename(columns=self.RENAMES),
+                                   column_map=self.COLUMN_MAP)
+        renamed.draw(draw_errorband=True)
+        band_ys = band_by_label(renamed, ONE_SIGMA).get_paths()[0].vertices[:, 1]
+        assert np.isclose(band_ys.min(), limits['-1'].min())
+        assert np.isclose(band_ys.max(), limits['1'].max())
+
+    def test_the_shared_declaration_is_not_mutated(self, limits):
+        before = dict(DEFAULT_LIMIT_COLUMN_MAP)
+        plot = UpperLimit2DPlot(limits.rename(columns=self.RENAMES),
+                                column_map=self.COLUMN_MAP)
+        plot.draw(draw_errorband=True, draw_observed=True, draw_expected=True)
+        plot.column_map['expected'] = 'mutated'     # an instance edit stays local
+        assert dict(DEFAULT_LIMIT_COLUMN_MAP) == before

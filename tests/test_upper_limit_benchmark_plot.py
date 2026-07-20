@@ -164,7 +164,7 @@ class TestUpperLimitBenchmarkPlot:
         domain, which a legend order of bare keys never named, so it drew
         unlabelled."""
         plot.add_alternative_data(_data(1.3), name='alt')
-        ax = plot.draw(alt_draw_options={'alt': {'data_keys': ['observed', 'expected']}})
+        ax = plot.draw(datasets=['primary', 'alt'], data_keys={'alt': ['observed', 'expected']})
         assert 'alt.expected' in plot.legend_order
         assert 'alt.observed' in plot.legend_order
         labels = [text.get_text() for text in ax.get_legend().get_texts()]
@@ -175,7 +175,7 @@ class TestUpperLimitBenchmarkPlot:
         did not select must not be named."""
         plot.add_alternative_data(_data(1.3), name='run2')
         plot.add_alternative_data(_data(1.6), name='run3')
-        plot.draw(alt_draw_options={'run2': {}})
+        plot.draw(datasets=['primary', 'run2'])
         assert any(key.startswith('run2.') for key in plot.legend_order)
         assert not any(key.startswith('run3.') for key in plot.legend_order)
 
@@ -227,7 +227,7 @@ class TestUpperLimitBenchmarkPlot:
         """A dataset narrows its own keys without touching the main dataset's.
         With an alt dataset drawn, the primary is scoped 'primary'."""
         plot.add_alternative_data(_data(1.3), name='alt')
-        plot.draw(alt_draw_options={'alt': {'data_keys': ['expected']}})
+        plot.draw(datasets=['primary', 'alt'], data_keys={'alt': ['expected']})
         assert plot.legend_order == [
             'primary.observed', 'primary.expected', 'primary.1sigma',
             'primary.2sigma', 'alt.expected'
@@ -248,7 +248,7 @@ class TestUpperLimitBenchmarkPlot:
     def test_a_per_dataset_draw_option_narrows_only_that_dataset(self, plot):
         """The main dataset's keys are unaffected by an alternative's options."""
         plot.add_alternative_data(_data(1.3), name='alt')
-        plot.draw(alt_draw_options={'alt': {'data_keys': ['observed', 'expected']}})
+        plot.draw(datasets=['primary', 'alt'], data_keys={'alt': ['observed', 'expected']})
         assert 'primary.1sigma' in plot.legend_order
         assert 'alt.1sigma' not in plot.legend_order
         assert 'alt.expected' in plot.legend_order
@@ -257,7 +257,7 @@ class TestUpperLimitBenchmarkPlot:
         """Alt-dataset legend handles register under '<target>.<element>' — the same
         key convention as color_map / styles_map, not an ad-hoc 'element_target'."""
         plot.add_alternative_data(_data(1.3), name='alt')
-        plot.draw(alt_draw_options={'alt': {}})
+        plot.draw(datasets=['primary', 'alt'])
         keys = list(plot.legend_data.domains)
         assert 'alt.expected' in keys
         assert 'alt.2sigma' in keys
@@ -316,15 +316,15 @@ class TestColumnMap:
         """The shade spans the widest band, so it has to follow a rename too."""
         plot = UpperLimitBenchmarkPlot(self._renamed(**self.RENAMES),
                                        column_map=self.MAP)
-        plot.draw(shade_index=[2])  # would KeyError on a literal '-2'
+        plot.draw(shaded_benchmarks=['BM3'])  # would KeyError on a literal '-2'
 
     def test_the_comparison_panel_reads_the_mapped_columns(self):
         """Its ratio maths and its ylim both name every value column."""
         plot = UpperLimitBenchmarkPlot(self._renamed(**self.RENAMES),
                                        column_map=self.MAP)
         plot.add_alternative_data(self._renamed(**self.RENAMES) * 1.3, name='alt')
-        plot.draw(alt_draw_options={'alt': {}},
-                  comparison_options={'components': [{'reference': None, 'target': 'alt'}]})
+        plot.draw(datasets=['primary', 'alt'],
+                  comparison_options={'components': [{'reference': 'primary', 'target': 'alt'}]})
 
     def test_theory_scaling_reads_the_mapped_columns(self):
         data = self._renamed(**self.RENAMES).assign(kl=[1.0, 2.0, 1.0])
@@ -449,7 +449,7 @@ class TestNameRegistration:
         plot = UpperLimitBenchmarkPlot(self._named(['run2', 'BM1']))
         plot.add_alternative_data(self._named(['run2', 'BM1']), name='run2')
         with pytest.raises(ValueError, match='both as a dataset and as a benchmark'):
-            plot.draw(alt_draw_options={'run2': {}})
+            plot.draw(datasets=['primary', 'run2'])
 
     def test_the_word_alt_is_not_special(self):
         """'alt' is only reachable without typing it because it is the default
@@ -457,7 +457,7 @@ class TestNameRegistration:
         plot = UpperLimitBenchmarkPlot(self._named(['alt', 'BM1']))
         plot.add_alternative_data(self._named(['alt', 'BM1']))  # name='alt'
         with pytest.raises(ValueError, match='both as a dataset and as a benchmark'):
-            plot.draw(alt_draw_options={'alt': {}})
+            plot.draw(datasets=['primary', 'alt'])
 
     def test_a_benchmark_named_alt_is_fine_without_that_dataset(self):
         """Nothing is reserved: the clash needs both names to exist."""
@@ -477,6 +477,23 @@ class TestNameRegistration:
             plot.add_alternative_data(self._named(['SM', 'BM1']), name='has.dot')
         assert 'has.dot' not in plot.alt_data
         assert 'has.dot' not in plot._name_roles
+
+    def test_the_primary_name_is_reserved(self):
+        """'primary' is the primary dataset's own key, so an alternative may not
+        take it -- the clash would be silent, one name meaning two datasets."""
+        plot = UpperLimitBenchmarkPlot(self._named(['SM', 'BM1']))
+        with pytest.raises(ValueError, match="'primary' is reserved"):
+            plot.add_alternative_data(self._named(['SM', 'BM1']), name='primary')
+        assert 'primary' not in plot.alt_data
+
+    @pytest.mark.parametrize('reserved', ['expected', 'observed', '1sigma', '2sigma', 'theory'])
+    def test_a_benchmark_named_after_a_standard_key_is_reserved(self, reserved):
+        """A benchmark's bare name doubles as its x-tick-label key, which shares
+        the slot the standard limit objects label from; naming a benchmark one
+        of them would silently steal that legend prose, so it is refused."""
+        plot = UpperLimitBenchmarkPlot(self._named([reserved, 'BM1']))
+        with pytest.raises(ValueError, match='is reserved'):
+            plot.draw()
 
     def test_a_dotted_benchmark_is_refused(self):
         """A benchmark scopes its row's handles, so it is split and matched."""
@@ -501,8 +518,8 @@ class TestNameRegistration:
         """It is declared by a caller, not bound by a draw."""
         plot = UpperLimitBenchmarkPlot(self._named(['SM', 'BM1']))
         plot.add_alternative_data(self._named(['SM', 'BM1']), name='run2')
-        plot.draw(alt_draw_options={'run2': {}})
-        plot.draw(alt_draw_options={'run2': {}})
+        plot.draw(datasets=['primary', 'run2'])
+        plot.draw(datasets=['primary', 'run2'])
         assert plot._name_roles['run2'] == ('dataset', False)
 
     def test_an_integer_benchmark_is_accepted(self):
@@ -576,7 +593,7 @@ class TestExpectedObservedAsMarkers:
 
     def test_a_shaded_benchmark_draws_no_marker(self):
         plot = UpperLimitBenchmarkPlot(self._frame(['SM', 'BM1', 'BM2']))
-        ax = plot.draw(data_keys=['expected'], shade_index=[1])
+        ax = plot.draw(data_keys=['expected'], shaded_benchmarks=['BM1'])
         markers = [line for line in self._markers(ax) if len(line.get_xdata()) == 1]
         assert len(markers) == 2   # the shaded benchmark is skipped
 
@@ -661,7 +678,7 @@ class TestPerBenchmarkGrammar:
             self._frame(['BM1', 'BM2']),
             styles_map={'alt.BM1.expected': {'plot': {'marker': 'P'}}})
         plot.add_alternative_data(self._frame(['BM1', 'BM2']) * 1.3, name='alt')
-        ax = plot.draw(alt_draw_options={'alt': {'data_keys': ['expected']}})
+        ax = plot.draw(datasets=['primary', 'alt'], data_keys={'alt': ['expected']})
         markers_bm1 = {line.get_marker() for line in self._points_at(ax, 0)}
         markers_bm2 = {line.get_marker() for line in self._points_at(ax, 1)}
         assert 'P' in markers_bm1        # BM1's alt expected is pinned
@@ -707,7 +724,7 @@ class TestPerBenchmarkGrammar:
             self._frame(['BM1', 'BM2', 'BM3']),
             styles_map={'BM2.expected': {'plot': {'marker': 'D'}}})
         # BM1 shaded+hidden -> BM2 is the first valid row
-        ax = plot.draw(data_keys=['expected'], shade_index=[0])
+        ax = plot.draw(data_keys=['expected'], shaded_benchmarks=['BM1'])
         assert plot.legend_data.get('expected').handle.get_marker() == 'D'   # BM2's
         assert self._points_at(ax, 0) == []                                  # BM1 not drawn
 
@@ -746,7 +763,7 @@ class TestLegendOrder:
         told apart and named."""
         plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2']))
         plot.add_alternative_data(self._frame(['SM1', 'SM2']) * 1.3, name='alt')
-        plot.draw(data_keys=['expected'], alt_draw_options={'alt': {'data_keys': ['expected']}})
+        plot.draw(data_keys=['expected'], datasets=['primary', 'alt'])
         keys = set(plot.legend_data.domains)
         assert {'primary.expected', 'primary.SM1.expected', 'alt.expected',
                 'alt.SM1.expected'} <= keys
@@ -764,7 +781,7 @@ class TestLegendOrder:
         plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2']))
         plot.add_alternative_data(self._frame(['SM1', 'SM2']) * 1.3, name='alt')
         ax = plot.draw(
-            alt_draw_options={'alt': {}},
+            datasets=['primary', 'alt'],
             legend_order=['primary.SM1.expected', 'alt.SM2.1sigma'])
         labels = [text.get_text() for text in ax.get_legend().get_texts()]
         assert labels == ['Expected limit (95% CL)',
@@ -774,3 +791,332 @@ class TestLegendOrder:
         plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2']))
         with pytest.raises(ValueError, match='not wildcards'):
             plot.draw(legend_order=['primary.*.expected'])
+
+
+class TestBenchmarkSelection:
+    """Datasets are matched by benchmark NAME, not position: the axis is the
+    first-seen union, a dataset may cover any subset, and a name-based
+    benchmarks= selects and orders it."""
+
+    @staticmethod
+    def _frame(index):
+        exp = np.array([10.0 + 5 * i for i in range(len(index))])
+        return pd.DataFrame(
+            {'0': exp, '-2': exp * 0.5, '-1': exp * 0.75,
+             '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
+            index=index,
+        )
+
+    @staticmethod
+    def _points_at(ax, index):
+        """The single-point markers drawn at an x position."""
+        from matplotlib.lines import Line2D
+        return [line for line in ax.lines if isinstance(line, Line2D)
+                and [round(float(x), 6) for x in line.get_xdata()] == [float(index)]]
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    def test_ragged_datasets_match_by_name(self):
+        """Different benchmark sets (and counts) no longer raise: the axis is
+        their union and each dataset lands where its names are."""
+        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2', 'BM3']))
+        plot.add_alternative_data(self._frame(['BM2', 'BM3', 'BM4']), name='alt')
+        ax = plot.draw(data_keys=['expected'], datasets=['primary', 'alt'])
+        assert ax.get_xlim()[1] == pytest.approx(4 - 1 + 0.3 + 0.3)   # union of 4
+        # x0 BM1 (primary only), x1/x2 shared, x3 BM4 (alt only)
+        assert len(self._points_at(ax, 0)) == 1
+        assert len(self._points_at(ax, 1)) == 2
+        assert len(self._points_at(ax, 2)) == 2
+        assert len(self._points_at(ax, 3)) == 1
+
+    def test_a_requested_benchmark_in_no_dataset_raises(self):
+        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2']))
+        with pytest.raises(ValueError, match='unknown benchmark'):
+            plot.draw(benchmarks=['BM1', 'ZZ'])
+
+    def test_duplicate_requested_benchmarks_raise(self):
+        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2']))
+        with pytest.raises(ValueError, match='must not contain duplicates'):
+            plot.draw(benchmarks=['BM1', 'BM1'])
+
+    def test_a_dataset_covering_none_warns(self, monkeypatch):
+        """A dataset with none of the selected benchmarks is warned about, not
+        fatal; it simply draws nothing."""
+        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2']))
+        plot.add_alternative_data(self._frame(['BM3', 'BM4']), name='alt')
+        warnings = []
+        monkeypatch.setattr(plot.stdout, 'warning',
+                            lambda msg, *a, **k: warnings.append(msg))
+        ax = plot.draw(benchmarks=['BM1', 'BM2'], data_keys=['expected'], datasets=['primary', 'alt'])
+        assert any('alt' in message for message in warnings)
+        # only the two primary markers are drawn; alt contributes none
+        assert len(self._points_at(ax, 0)) + len(self._points_at(ax, 1)) == 2
+
+    def test_a_dataset_missing_some_draws_sparse(self):
+        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2', 'BM3']))
+        plot.add_alternative_data(self._frame(['BM1', 'BM3']), name='alt')
+        ax = plot.draw(data_keys=['expected'], datasets=['primary', 'alt'])
+        assert len(self._points_at(ax, 0)) == 2   # BM1: primary + alt
+        assert len(self._points_at(ax, 1)) == 1   # BM2: primary only (alt lacks it)
+        assert len(self._points_at(ax, 2)) == 2   # BM3: primary + alt
+
+    def test_benchmarks_selects_and_orders_by_name(self):
+        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2', 'BM3']))
+        ax = plot.draw(benchmarks=['BM3', 'BM1'], data_keys=['expected'])
+        assert list(ax.get_xticks()) == [0, 1]
+        assert self._points_at(ax, 0)[0].get_ydata()[0] == 20.0   # BM3 at x=0
+        assert self._points_at(ax, 1)[0].get_ydata()[0] == 10.0   # BM1 at x=1
+        assert self._points_at(ax, 2) == []                       # BM2 not drawn
+
+    def test_an_integer_index_is_selectable_by_int_or_str(self):
+        """A benchmark name is the string form of an index value, so a numbered
+        index -- the common layout -- is named as the integer or its string
+        alike; the two select the same rows in the same order."""
+        plot = UpperLimitBenchmarkPlot(self._frame([1, 2, 3, 4]))
+        ax_int = plot.draw(benchmarks=[3, 1], data_keys=['expected'],
+                           shaded_benchmarks=[3])
+        ys_int = [line.get_ydata()[0] for x in (0, 1) for line in self._points_at(ax_int, x)]
+        plt.close('all')
+        ax_str = plot.draw(benchmarks=['3', '1'], data_keys=['expected'],
+                           shaded_benchmarks=['3'])
+        ys_str = [line.get_ydata()[0] for x in (0, 1) for line in self._points_at(ax_str, x)]
+        assert ys_int == ys_str            # same rows drawn, same order
+        assert self._points_at(ax_str, 0) == []   # benchmark 3 shaded/hidden at x=0
+        assert len(self._points_at(ax_str, 1)) == 1   # benchmark 1 at x=1
+
+    def test_selecting_an_unknown_integer_benchmark_raises(self):
+        plot = UpperLimitBenchmarkPlot(self._frame([1, 2, 3]))
+        with pytest.raises(ValueError, match='unknown benchmark'):
+            plot.draw(benchmarks=[9])
+
+    def test_shaded_benchmarks_shades_by_name(self):
+        """Shading names the benchmark, so it follows the row wherever it lands
+        on the (possibly reordered) axis."""
+        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2', 'BM3']))
+        # BM3 is reordered to resolved position 0; shading it by name hides it there
+        ax = plot.draw(benchmarks=['BM3', 'BM2', 'BM1'], data_keys=['expected'],
+                       shaded_benchmarks=['BM3'])
+        assert self._points_at(ax, 0) == []                       # BM3 shaded/hidden
+        assert len(self._points_at(ax, 1)) == 1                   # BM2
+        assert len(self._points_at(ax, 2)) == 1                   # BM1
+
+    def test_shading_an_undrawn_benchmark_raises(self):
+        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2']))
+        with pytest.raises(ValueError, match='unknown benchmark'):
+            plot.draw(shaded_benchmarks=['ZZ'])
+
+    def test_theory_points_follow_the_named_axis(self):
+        data = self._frame(['BM1', 'BM2', 'BM3']).assign(kl=[1.0, 2.0, 3.0])
+        plot = UpperLimitBenchmarkPlot(
+            data, theory_func=lambda kl: np.full(len(kl), 8.0), theory_columns='kl')
+        ax = plot.draw(benchmarks=['BM3', 'BM1'], draw_theory=True,
+                       data_keys=['expected'])
+        theory = [line for line in ax.lines if line.get_label() == 'Theory prediction']
+        assert len(theory) == 1
+        # theory drawn only at the two selected benchmarks' resolved positions
+        assert sorted(theory[0].get_xdata()) == [0.0, 1.0]
+
+
+class TestBenchmarkTickLabels:
+    """The x-tick label of each benchmark resolves through label_map by name
+    (as ForestPlot's row labels do), falling back to the benchmark name; an
+    explicit xticklabels= overrides the whole axis."""
+
+    @staticmethod
+    def _frame(index):
+        exp = np.array([10.0 + 5 * i for i in range(len(index))])
+        return pd.DataFrame(
+            {'0': exp, '-2': exp * 0.5, '-1': exp * 0.75,
+             '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
+            index=index,
+        )
+
+    @staticmethod
+    def _ticks(ax):
+        return [t.get_text() for t in ax.get_xticklabels()]
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    def test_default_tick_labels_are_the_benchmark_names(self):
+        """The default is the benchmark name, not its position."""
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2', 'SM3']))
+        ax = plot.draw(data_keys=['expected'])
+        assert self._ticks(ax) == ['SM1', 'SM2', 'SM3']
+
+    def test_an_integer_index_labels_as_its_string(self):
+        plot = UpperLimitBenchmarkPlot(self._frame([1, 2, 3]))
+        ax = plot.draw(data_keys=['expected'])
+        assert self._ticks(ax) == ['1', '2', '3']
+
+    def test_label_map_sets_a_single_benchmark_label(self):
+        """A bare '<benchmark>' key labels that row; the rest fall back."""
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2', 'SM3']),
+                                       label_map={'SM2': 'Standard Model'})
+        ax = plot.draw(data_keys=['expected'])
+        assert self._ticks(ax) == ['SM1', 'Standard Model', 'SM3']
+
+    def test_the_labels_follow_a_reordered_axis(self):
+        """Resolved by name, so a label tracks its benchmark wherever it lands."""
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2', 'SM3']),
+                                       label_map={'SM3': 'third'})
+        ax = plot.draw(data_keys=['expected'], benchmarks=['SM3', 'SM1'])
+        assert self._ticks(ax) == ['third', 'SM1']
+
+    def test_explicit_xticklabels_override_label_map(self):
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2', 'SM3']),
+                                       label_map={'SM2': 'ignored'})
+        ax = plot.draw(data_keys=['expected'], xticklabels=['a', 'b', 'c'])
+        assert self._ticks(ax) == ['a', 'b', 'c']
+
+    def test_a_wrong_length_xticklabels_raises(self):
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2', 'SM3']))
+        with pytest.raises(ValueError, match='number of xtick labels'):
+            plot.draw(xticklabels=['only', 'two'])
+
+
+class TestFrameworkArtists:
+    """Reference lines and other extra artists are offloaded to the framework
+    registry (AbstractPlot.add_hline / add_<artist>), not a bespoke store; a
+    draw renders them via draw_artists and lists them in the legend."""
+
+    @staticmethod
+    def _frame(index):
+        exp = np.array([10.0 + 5 * i for i in range(len(index))])
+        return pd.DataFrame(
+            {'0': exp, '-2': exp * 0.5, '-1': exp * 0.75,
+             '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
+            index=index,
+        )
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    def test_add_hline_is_the_framework_method(self):
+        """The bespoke override is gone: add_hline resolves to AbstractPlot's."""
+        from quickstats.plots.abstract_plot import AbstractPlot
+        assert UpperLimitBenchmarkPlot.add_hline is AbstractPlot.add_hline
+        assert not hasattr(UpperLimitBenchmarkPlot, 'draw_hlines')
+        assert 'hline_data' not in UpperLimitBenchmarkPlot(self._frame(['SM1'])).__dict__
+
+    def test_a_registered_hline_is_drawn_and_legended(self):
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2', 'SM3']))
+        plot.add_hline(y=18.0, label='SM expectation', name='sm_line',
+                       color='red', linestyle='--')
+        ax = plot.draw(data_keys=['expected'])
+        drawn = [line for line in ax.lines
+                 if len(line.get_ydata())
+                 and np.allclose(line.get_ydata(), 18.0)]
+        assert len(drawn) == 1                                   # drawn once
+        labels = [t.get_text() for t in ax.get_legend().get_texts()]
+        assert 'SM expectation' in labels                        # and legended
+
+    def test_the_ratio_panel_carries_no_legend(self):
+        """A single legend on the main panel, none duplicated on the ratio."""
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2', 'SM3']))
+        plot.add_alternative_data(self._frame(['SM1', 'SM2', 'SM3']) * 1.3, name='alt')
+        ax, ax_ratio = plot.draw(
+            datasets=['primary', 'alt'], data_keys=['expected'],
+            comparison_options={'components': [{'reference': 'primary', 'target': 'alt'}]})
+        assert ax.get_legend() is not None
+        assert ax_ratio.get_legend() is None
+
+    def test_an_hline_targets_the_ratio_panel_by_axis_index(self):
+        """A registered artist draws on the axis it names, not only the main
+        one: a ratio=1 reference line on the comparison panel is common."""
+        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2', 'SM3']))
+        plot.add_alternative_data(self._frame(['SM1', 'SM2', 'SM3']) * 1.3, name='alt')
+        plot.add_hline(2.5, name='refline', axis_index=1, color='magenta')
+        ax, ax_ratio = plot.draw(
+            datasets=['primary', 'alt'], data_keys=['expected'],
+            comparison_options={'components': [{'reference': 'primary', 'target': 'alt'}]})
+        on_ratio = any(len(line.get_ydata()) and np.allclose(line.get_ydata(), 2.5)
+                       for line in ax_ratio.lines)
+        on_main = any(len(line.get_ydata()) and np.allclose(line.get_ydata(), 2.5)
+                      for line in ax.lines)
+        assert on_ratio and not on_main            # drawn on the named panel only
+
+
+class TestDatasetSelection:
+    """Datasets are selected by name through datasets=, like benchmarks=; a
+    per-dataset option (data_keys, scale_theory) is a plain value for every
+    dataset or a dict keyed by dataset name (the primary is 'primary')."""
+
+    @staticmethod
+    def _frame(index, scale=1.0):
+        exp = np.array([10.0 + 5 * i for i in range(len(index))]) * scale
+        return pd.DataFrame(
+            {'0': exp, '-2': exp * 0.5, '-1': exp * 0.75,
+             '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
+            index=index,
+        )
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    def test_datasets_defaults_to_every_registered_dataset(self):
+        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2']))
+        plot.add_alternative_data(self._frame(['BM1', 'BM2'], 1.3), name='alt')
+        plot.draw(data_keys=['expected'])   # datasets=None -> primary + alt
+        assert 'primary.expected' in plot.legend_order
+        assert 'alt.expected' in plot.legend_order
+
+    def test_datasets_selects_only_the_named_ones(self):
+        """datasets=['alt'] draws only the alt -- the primary is not auto-drawn."""
+        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2']))
+        plot.add_alternative_data(self._frame(['BM1', 'BM2'], 1.3), name='alt')
+        plot.draw(data_keys=['expected'], datasets=['alt'])
+        assert plot.legend_order == ['alt.expected']
+
+    def test_an_unknown_dataset_name_raises(self):
+        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2']))
+        with pytest.raises(ValueError, match='unknown dataset'):
+            plot.draw(datasets=['primary', 'nope'])
+
+    def test_a_uniform_data_keys_applies_to_every_dataset(self):
+        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2']))
+        plot.add_alternative_data(self._frame(['BM1', 'BM2'], 1.3), name='alt')
+        plot.draw(data_keys=['expected'])
+        # only 'expected' for both datasets: no sigma bands in the order
+        assert plot.legend_order == ['primary.expected', 'alt.expected']
+
+    def test_a_per_dataset_data_keys_dict_narrows_one_dataset(self):
+        """A dict narrows only the named dataset; one it does not name draws all."""
+        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2']))
+        plot.add_alternative_data(self._frame(['BM1', 'BM2'], 1.3), name='alt')
+        plot.draw(data_keys={'alt': ['expected']})
+        # primary (not named) draws every key; alt draws only expected
+        assert plot.legend_order == [
+            'primary.observed', 'primary.expected', 'primary.1sigma',
+            'primary.2sigma', 'alt.expected',
+        ]
+
+    def test_a_per_dataset_option_naming_an_undrawn_dataset_raises(self):
+        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2']))
+        plot.add_alternative_data(self._frame(['BM1', 'BM2'], 1.3), name='alt')
+        with pytest.raises(ValueError, match='dataset.*not drawn'):
+            plot.draw(datasets=['primary', 'alt'], data_keys={'run9': ['expected']})
+
+    def test_a_per_dataset_scale_theory_dict(self):
+        """scale_theory as a dict scales only the named dataset."""
+        received = []
+        data = self._frame(['BM1', 'BM2']).assign(kl=[1.0, 2.0])
+
+        def theory(kl):
+            received.append(list(kl))
+            return np.full(len(kl), 8.0)
+
+        plot = UpperLimitBenchmarkPlot(data, theory_func=theory, theory_columns='kl')
+        plot.add_alternative_data(data.copy(), name='alt')
+        # only alt scaled -> the theory function is called for alt's scaling
+        plot.draw(data_keys=['expected'], scale_theory={'alt': True})
+        assert received   # theory evaluated for the scaled (alt) dataset

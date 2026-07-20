@@ -885,19 +885,19 @@ class AbstractPlot(AbstractObject):
         }
 
     @staticmethod
-    def _resolve_names(
+    def _resolve_selection(
         requested: Optional[Sequence[str]],
         known: Sequence[str],
         kind: str,
     ) -> list[str]:
-        """Resolve a draw-time choice of named items against the known names.
+        """Resolve a draw-time selection of items against the known ones.
 
-        This is the pattern behind arguments like ``draw(targets=...)``:
-        the caller picks which of the known items to render and in what
-        order. ``None`` picks everything, in the known order; otherwise the
-        request must be a duplicate-free subset of `known`, and is returned
-        in the requested order. An unknown name raises, listing the known
-        ones; `kind` names the item type in the error message.
+        This is the pattern behind arguments like ``draw(targets=...)`` /
+        ``draw(datasets=...)``: the caller picks which of the `known` items to
+        render and in what order. ``None`` selects everything, in the known
+        order; otherwise the selection must be a duplicate-free subset of
+        `known`, returned in the requested order. An item not in `known` raises,
+        listing the known ones; `kind` names the item type in the error message.
         """
         if requested is None:
             return list(known)

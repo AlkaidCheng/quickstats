@@ -28,6 +28,8 @@ STANDARD = {'0': 1.0, '-1': 0.8, '1': 1.2, '-2': 0.65, '2': 1.4, 'obs': 1.05}
 
 ONE_SIGMA = r'Expected limit $\pm 1\sigma$'
 TWO_SIGMA = r'Expected limit $\pm 2\sigma$'
+OBSERVED = 'Observed limit (95% CL)'
+EXPECTED = 'Expected limit (95% CL)'
 
 
 def make_grid(columns=STANDARD, scale=1.0):
@@ -149,3 +151,45 @@ class TestColumnMap:
                                 column_map={'observed': 'zzz'})
         plot.column_map['expected'] = 'mutated'              # an instance edit stays local
         assert dict(DEFAULT_LIMIT_COLUMN_MAP) == before
+
+
+class TestLegendOrder:
+    """The legend order is the canonical per-dataset key order (LEGEND_ORDER); a
+    secondary dataset interleaves each key through the domains= expansion, and a
+    legend_order option overrides the default verbatim."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        import matplotlib.pyplot as plt
+        plt.close('all')
+
+    def test_the_attribute_is_the_key_order(self):
+        assert UpperLimit3DPlot.LEGEND_ORDER == ('observed', 'expected', '1sigma', '2sigma')
+
+    def test_the_legend_order_option_overrides_verbatim(self):
+        ax = draw(UpperLimit3DPlot(make_grid(), num_grid_points=N),
+                  legend_order=['2sigma', 'observed'])
+        labels = [text.get_text() for text in ax.get_legend().get_texts()]
+        assert labels == [TWO_SIGMA, OBSERVED]
+
+    def test_the_two_dataset_legend_interleaves_by_key(self):
+        ax = draw(UpperLimit3DPlot(make_grid(), data_sec=make_grid(), num_grid_points=N))
+        labels = [text.get_text() for text in ax.get_legend().get_texts()]
+        assert labels == [OBSERVED, OBSERVED, EXPECTED, EXPECTED,
+                          ONE_SIGMA, ONE_SIGMA, TWO_SIGMA, TWO_SIGMA]
+
+    def test_a_secondary_only_band_still_gets_a_legend_entry(self):
+        """The primary is scaled up so the theory ramp clears its 1σ/2σ bands
+        and the secondary scaled down so the ramp crosses them: a band only the
+        secondary dataset draws must still be legended. It resolves through the
+        domains= expansion of the key order, not the primary's drawn keys (the
+        bug of taking the targets from one dataset's handles)."""
+        ax = draw(UpperLimit3DPlot(make_grid(scale=2.0),
+                                   data_sec=make_grid(scale=0.6),
+                                   num_grid_points=N))
+        labels = [text.get_text() for text in ax.get_legend().get_texts()]
+        assert ONE_SIGMA in labels
+        assert TWO_SIGMA in labels
+        assert labels.count(ONE_SIGMA) == 1     # only the secondary drew them
+        assert labels.count(TWO_SIGMA) == 1

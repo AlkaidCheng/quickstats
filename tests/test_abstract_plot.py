@@ -947,6 +947,74 @@ class TestLegendLabelOverrides:
         assert plot.legend_data.get('b') is None
 
 
+class StandardObjectPlot(AbstractPlot):
+    """A canonical LEGEND_ORDER and no method override, so the default legend
+    order comes from the class attribute plus any trailing labelled artists."""
+    LEGEND_ORDER = ('observed', 'expected', '1sigma', '2sigma')
+
+
+class PlainPlot(AbstractPlot):
+    """No LEGEND_ORDER and no order override: the default is registration order."""
+
+
+class TestLegendOrderAttribute:
+    """The class-level ``LEGEND_ORDER`` drives the default legend order: the
+    canonical names first (ones not drawn are dropped), then any further
+    labelled artist in registration order. An explicit ``legend_order`` still
+    wins verbatim."""
+
+    @pytest.fixture
+    def plot(self):
+        return StandardObjectPlot()
+
+    @staticmethod
+    def _register(plot, *names):
+        plot.update_legend_handles(
+            {name: Line2D([0], [0], label=name.upper()) for name in names}
+        )
+
+    def test_canonical_order_regardless_of_registration(self, plot):
+        self._register(plot, '2sigma', 'observed', 'expected', '1sigma')
+        _, labels = plot.get_legend_handles_labels()
+        assert labels == ['OBSERVED', 'EXPECTED', '1SIGMA', '2SIGMA']
+
+    def test_missing_names_are_dropped(self, plot):
+        self._register(plot, 'observed', '1sigma')       # expected, 2sigma absent
+        _, labels = plot.get_legend_handles_labels()
+        assert labels == ['OBSERVED', '1SIGMA']
+
+    def test_extra_artists_trail_in_registration_order(self, plot):
+        self._register(plot, 'observed', 'expected', '1sigma', '2sigma')
+        self._register(plot, 'zline', 'aline')           # non-standard names
+        _, labels = plot.get_legend_handles_labels()
+        assert labels == ['OBSERVED', 'EXPECTED', '1SIGMA', '2SIGMA',
+                          'ZLINE', 'ALINE']
+
+    def test_registry_artist_named_after_a_canonical_key_trails(self, plot):
+        # a registry artist (a user add_hline / add_point) that reuses a
+        # standard name is an extra, not the standard object: it trails rather
+        # than taking the canonical slot, matching a registration-order default
+        self._register(plot, 'observed', '1sigma', 'expected')  # 2sigma not drawn
+        plot._artists['expected'] = object()             # mark it registry-owned
+        _, labels = plot.get_legend_handles_labels()
+        assert labels == ['OBSERVED', '1SIGMA', 'EXPECTED']     # 'expected' trails
+
+    def test_explicit_order_wins_verbatim(self, plot):
+        # an explicit legend_order is used as-is: no canonical names, no extras
+        self._register(plot, 'observed', 'expected', 'extra')
+        plot.legend_order = ['extra', 'observed']
+        _, labels = plot.get_legend_handles_labels()
+        assert labels == ['EXTRA', 'OBSERVED']
+
+    def test_empty_attribute_is_registration_order(self):
+        plot = PlainPlot()
+        plot.update_legend_handles(
+            {'b': Line2D([0], [0], label='B'), 'a': Line2D([0], [0], label='A')}
+        )
+        _, labels = plot.get_legend_handles_labels()
+        assert labels == ['B', 'A']
+
+
 class ReservingPlot(AbstractPlot):
     """AbstractPlot with reserved role words, for atom-registry tests."""
     RESERVED_NAMES = frozenset({'value'})

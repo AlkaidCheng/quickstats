@@ -66,6 +66,12 @@ class HypoTestInverterPlot(AbstractPlot):
         'CLsplusb': 'Observed CLs+b'
     }
 
+    # the canonical legend order of the standard objects: the three observed
+    # curves, then the expected median, then the sigma bands. Names not drawn
+    # (nsig, draw_CLx, draw_observed) are dropped and any further labelled
+    # artist (a user add_hline) trails -- see AbstractPlot._default_legend_targets.
+    LEGEND_ORDER = ('CLs', 'CLb', 'CLsplusb', 'expected', '1sigma', '2sigma')
+
     def __init__(self, result,
                  color_map:Optional[dict]=None,
                  label_map:Optional[dict[str, str]]=None,
@@ -133,9 +139,9 @@ class HypoTestInverterPlot(AbstractPlot):
         # errorbar styling, and let its legend handle stay a plain line
         median_styles = self.get_target_styles('errorbar', 'expected')
         handles['expected'] = ax.errorbar(mu_values, median, **median_styles)
-        # drawn in z-order (2 sigma behind 1 sigma behind the median); draw()
-        # registers these in the legend's order
-        return handles
+        # drawn in z-order (2 sigma behind 1 sigma behind the median); the
+        # legend order is set by the class LEGEND_ORDER, not this registration
+        self.update_legend_handles(handles)
 
     def get_observed_CL_data(self):
         n_entries = self.result.ArraySize()
@@ -173,7 +179,7 @@ class HypoTestInverterPlot(AbstractPlot):
         if draw_CLsplusb:
             curve_styles = self.get_target_styles('errorbar', 'CLsplusb')
             handles['CLsplusb'] = ax.errorbar(mu_values, CLsplusb, yerr=CLsplusbError, **curve_styles)
-        return handles
+        self.update_legend_handles(handles)
 
     def draw(self, nsig:int=2, draw_CLs:bool=True,
              draw_CLb:bool=True, draw_CLsplusb:bool=True,
@@ -185,20 +191,10 @@ class HypoTestInverterPlot(AbstractPlot):
         self.reset_metadata()
         ax = self.draw_frame()
 
-        expected_handles = self.draw_expected(ax, nsig=nsig)
-        observed_handles = {}
+        self.draw_expected(ax, nsig=nsig)
         if draw_observed:
-            observed_handles = self.draw_observed(ax, draw_CLs=draw_CLs,
-                                                  draw_CLb=draw_CLb,
-                                                  draw_CLsplusb=draw_CLsplusb)
-        # register in the legend's order: the observed curves, then the expected
-        # median, then the sigma bands (1 before 2). Only registered keys render,
-        # so the order adapts to nsig and the draw_CLx toggles automatically.
-        registry = dict(observed_handles)
-        for key in ('expected', '1sigma', '2sigma'):
-            if key in expected_handles:
-                registry[key] = expected_handles[key]
-        self.update_legend_handles(registry)
+            self.draw_observed(ax, draw_CLs=draw_CLs, draw_CLb=draw_CLb,
+                               draw_CLsplusb=draw_CLsplusb)
         ax.set_xlabel(r"$\mu$", **self.styles['xlabel'])
         ax.set_ylabel("p value", **self.styles['ylabel'])
 
@@ -215,8 +211,8 @@ class HypoTestInverterPlot(AbstractPlot):
         # render any framework-registered artists (add_hline, …) before the
         # legend, so their handles reach it
         self.finalize()
-        # the default order is the registration order above; a caller's
-        # legend_order overrides it
+        # the default order is the class LEGEND_ORDER (further artists trail);
+        # a caller's legend_order overrides it
         if legend_order is not None:
             self.legend_order = list(legend_order)
         # only the filled sigma bands are boxed in the legend, done centrally by

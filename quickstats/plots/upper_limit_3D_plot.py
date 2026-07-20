@@ -70,6 +70,11 @@ class UpperLimit3DPlot(AbstractPlot):
         'observed': 'Observed limit (95% CL)'
     }
 
+    # the canonical per-dataset key order of the standard limit objects. When a
+    # secondary dataset is drawn these keys interleave across the two datasets
+    # through the domains= expansion in draw(); the single SM highlight trails.
+    LEGEND_ORDER = ('observed', 'expected', '1sigma', '2sigma')
+
     # the data column each standard key is read from, declared once in
     # plots/limit_schema.py and shared with the other limit plots. A band is a
     # (lower, upper) pair of column names, a point a single name; the two edges
@@ -166,9 +171,6 @@ class UpperLimit3DPlot(AbstractPlot):
 
         self.num_grid_points = num_grid_points
         self.highlight_data = None
-
-    def get_default_legend_order(self):
-        return ['observed', 'expected', '1sigma', '2sigma', 'curve', 'highlight']
 
     def add_highlight(self, x:float, y:float, label:str="SM prediction",
                       styles:Optional[dict]=None):
@@ -404,7 +406,8 @@ class UpperLimit3DPlot(AbstractPlot):
 
 
     def draw(self, x:str="", y:str="", xlabel:str="", ylabel:str="", scale_factor=None, theory_grid=None, ylim=None, xlim=None,
-             draw_observed:bool=True, draw_sm_line:bool=False):
+             draw_observed:bool=True, draw_sm_line:bool=False,
+             legend_order:Optional[list]=None):
 
         ax = self.draw_frame()
 
@@ -454,7 +457,14 @@ class UpperLimit3DPlot(AbstractPlot):
 
         # render any framework-registered artists (add_hline, …) before the legend
         self.finalize()
-        self.draw_legend(ax, domains=legend_domains)
+        # the standard keys interleave across datasets via domains=; the single
+        # SM highlight trails. Targets are given explicitly: domains= would
+        # double-expand the domain-qualified secondary keys that the framework's
+        # default resolution would append. A caller's legend_order overrides it.
+        if legend_order is not None:
+            self.legend_order = list(legend_order)
+        legend_targets = self.legend_order or [*self.LEGEND_ORDER, 'highlight']
+        self.draw_legend(ax, domains=legend_domains, targets=legend_targets)
 
         return ax
 

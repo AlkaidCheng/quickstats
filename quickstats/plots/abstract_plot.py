@@ -162,6 +162,8 @@ class AbstractPlot(AbstractObject):
         Default styles
     CONFIG : Dict[str, Any]
         Default configuration
+    LEGEND_ORDER : Tuple[str, ...]
+        Canonical order of the standard legend objects (empty by default)
 
     Examples
     --------
@@ -205,6 +207,16 @@ class AbstractPlot(AbstractObject):
     STYLES_MAP = {}
     CONFIG_MAP = {}
     COLOR_CYCLE_MAP = {}
+    # the canonical per-dataset order of a plot's standard objects, keyed by
+    # their legend names (e.g. an upper-limit plot's 'observed', 'expected',
+    # '1sigma', '2sigma'). A subclass whose drawable pieces have a fixed
+    # standard naming declares it here and the framework uses it as the default
+    # legend order: names not drawn are dropped and any further labelled
+    # artists trail in registration order (see _default_legend_targets). Empty
+    # means the default stays the registration order, unchanged. A plot with an
+    # extra dimension (e.g. several datasets) feeds this in as the key-order
+    # building block for its own composition rather than using it verbatim.
+    LEGEND_ORDER: tuple[str, ...] = ()
     # the characters the dotted-domain grammar owns, mapped to what each one
     # means, and private because they belong to the grammar rather than to a
     # class: a naming atom (see _register_atom) may not carry any of them, and
@@ -1378,12 +1390,18 @@ class AbstractPlot(AbstractObject):
 
     def get_default_legend_order(self) -> list[str]:
         """
-        Get the default legend order.
+        Get the default legend order seeded at each reset.
+
+        Returns an empty list by default, so the legend order falls back at
+        render time to the class-level :attr:`LEGEND_ORDER` plus any further
+        labelled artists (see :meth:`_default_legend_targets`). Override this to
+        seed a fixed, verbatim order instead -- one used as-is, with no trailing
+        artists appended.
 
         Returns
         -------
         List[str]
-            Default legend order
+            Default legend order (empty by default).
         """
         return []
 
@@ -1391,6 +1409,32 @@ class AbstractPlot(AbstractObject):
         """Reset legend data and order."""
         self.legend_data = NamedTreeNode()
         self.legend_order = self.get_default_legend_order()
+
+    def _default_legend_targets(self) -> list[str]:
+        """Resolve the default legend targets when no explicit order is set.
+
+        The class-level :attr:`LEGEND_ORDER` gives the canonical order of the
+        standard objects; any further labelled artists (a user ``add_hline``, a
+        theory curve) follow in registration order. Names in ``LEGEND_ORDER``
+        that were not drawn are pruned downstream by
+        :meth:`get_legend_handles_labels`. With an empty ``LEGEND_ORDER`` this
+        is just the registration order, preserving the previous default.
+
+        Returns
+        -------
+        List[str]
+            The default legend targets.
+        """
+        labelled = self.get_labelled_legend_domains()
+        if not self.LEGEND_ORDER:
+            return labelled
+        # a name owned by the artist registry (a user add_hline / add_point,
+        # rendered by finalize) is an extra, not the standard object, even when
+        # it reuses a standard name -- so it trails in registration order like
+        # any other extra rather than taking the standard object's slot,
+        # matching a plain registration-order default
+        canonical = [name for name in self.LEGEND_ORDER if not self.has_artist(name)]
+        return canonical + [name for name in labelled if name not in canonical]
 
     def get_labelled_legend_domains(self) -> list[str]:
         """
@@ -1549,7 +1593,7 @@ class AbstractPlot(AbstractObject):
         labels: list[str] = []
 
         if targets is None:
-            targets = self.legend_order or self.get_labelled_legend_domains()
+            targets = self.legend_order or self._default_legend_targets()
 
         axis_index = None if ax is None else self.get_axis_index(ax, raise_error=True)
         try:

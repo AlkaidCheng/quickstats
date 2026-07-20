@@ -257,3 +257,53 @@ class TestColumnMapComposition:
         UpperLimit1DPlot(self._renamed(limits, obs='obs_alt'),
                          column_map={'observed': 'obs_alt'}).draw()
         assert UpperLimit1DPlot.COLUMN_MAP == before
+
+
+class TestLegendOrder:
+    """The default legend follows the canonical LEGEND_ORDER (reference-limit
+    artists trail); the `columns` argument selects which objects to draw, not
+    their legend order, and a `legend_order` option overrides it verbatim."""
+
+    OBSERVED = 'Observed limit (95% CL)'
+    EXPECTED = 'Expected limit (95% CL)'
+    ONE_SIGMA = r'Expected limit $\pm 1\sigma$'
+    TWO_SIGMA = r'Expected limit $\pm 2\sigma$'
+
+    @pytest.fixture(autouse=True)
+    def _close(self):
+        yield
+        import matplotlib.pyplot as plt
+        plt.close('all')
+
+    @staticmethod
+    def _labels(ax):
+        return [text.get_text() for text in ax.get_legend().get_texts()]
+
+    def test_the_attribute_is_the_key_order(self):
+        assert UpperLimit1DPlot.LEGEND_ORDER == ('observed', 'expected', '1sigma', '2sigma')
+
+    def test_default_is_canonical(self, limits):
+        labels = self._labels(UpperLimit1DPlot(limits).draw())
+        assert labels == [self.OBSERVED, self.EXPECTED, self.ONE_SIGMA, self.TWO_SIGMA]
+
+    def test_columns_select_not_order(self, limits):
+        # a reordered `columns` selects the same four objects; the legend follows
+        # LEGEND_ORDER, not the columns order (reorder via legend_order instead)
+        labels = self._labels(UpperLimit1DPlot(limits).draw(
+            columns=('2sigma', '1sigma', 'expected', 'observed')))
+        assert labels == [self.OBSERVED, self.EXPECTED, self.ONE_SIGMA, self.TWO_SIGMA]
+
+    def test_a_subset_is_pruned_in_canonical_order(self, limits):
+        labels = self._labels(UpperLimit1DPlot(limits).draw(columns=('1sigma', 'observed')))
+        assert labels == [self.OBSERVED, self.ONE_SIGMA]
+
+    def test_a_reference_limit_trails(self, limits):
+        plot = UpperLimit1DPlot(limits)
+        plot.add_reference_limit(1.2, label='SM')
+        labels = self._labels(plot.draw())
+        assert labels == [self.OBSERVED, self.EXPECTED, self.ONE_SIGMA, self.TWO_SIGMA, 'SM']
+
+    def test_legend_order_overrides_verbatim(self, limits):
+        labels = self._labels(UpperLimit1DPlot(limits).draw(
+            legend_order=['2sigma', 'observed']))
+        assert labels == [self.TWO_SIGMA, self.OBSERVED]

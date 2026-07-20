@@ -117,6 +117,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- BumpHunt1DPlot's significance panel no longer crashes with KeyError: 'comp.hist'. The domain-qualified 'comp.hist' styles key is resolved through get_target_styles instead of a flat self.styles read, and the significance-line axhline copies its resolved styles before setting the span so a user 'line' styles entry with xmin/xmax cannot raise a duplicate-kwarg TypeError. (!481)
 - Render framework-registered artists (add_hline, add_point, add_vline, add_ellipse, …) in the twelve plot classes whose draw() reimplementation never called finalize(), where they were silently dropped; each draw() now finalizes the artist registry before its legend. (!477)
 - Stop UpperLimit3DPlot crashing with IndexError when a theory surface does not cross every sigma-band edge: a contour level with no path is now skipped and its band is left undrawn, rather than indexing into the empty level. (!475)
 - Order matching domain scopes by structure rather than character count, so an exact scope beats a same-depth wildcard, a partial wildcard ('obs_*') beats a bare one ('*'), and the winner no longer flips on how long a name is. Wildcard-free scopes keep the plain suffix cascade. (!468)

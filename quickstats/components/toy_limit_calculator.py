@@ -129,6 +129,10 @@ class ToyLimitCalculator(AbstractObject):
         result.UseCLs()
         result.SetInterpolationOption(ROOT.RooStats.HypoTestInverterResult.kLinear)
         self.result = result
+        # the optional coarse-scan and single-point results save() also serialises;
+        # initialised here (like self.result) so save() has real attributes to test
+        self.coarse_result = None
+        self.one_point_result = {}
 
     @staticmethod
     def scan_result_to_dict(scan_result):
@@ -139,7 +143,7 @@ class ToyLimitCalculator(AbstractObject):
             1: scan_result.GetExpectedUpperLimit(1),
             2: scan_result.GetExpectedUpperLimit(2),
             -1: scan_result.GetExpectedUpperLimit(-1),
-            -2: scan_result.GetExpectedUpperLimit(-1),
+            -2: scan_result.GetExpectedUpperLimit(-2),
         }
         result["data"] = {
             "mu": [],
@@ -346,34 +350,35 @@ class ToyLimitCalculator(AbstractObject):
 
     def save(self, filename:str="toy_limit_result.json"):
 
-        if (self.result is None) and (self.coarse_result is None) and (self.one_point_result is None):
+        if (self.result is None) and (self.coarse_result is None) and (not self.one_point_result):
             self.stdout.warning("No result to save")
+            return
 
         base_dir = os.path.dirname(filename)
-        base_name = os.path.basename(filename)
-        extension = os.path.splitext(filename)[1]
+        # the stem without extension, so the composed names are e.g.
+        # 'toy_limit_result_coarse.json', not 'toy_limit_result.json_coarse.json'
+        stem, extension = os.path.splitext(os.path.basename(filename))
 
         if self.coarse_result is not None:
             result = self.scan_result_to_dict(self.coarse_result)
-            filename_coarse = os.path.join(base_dir, f"{base_name}_coarse{extension}")
-            with open(filename_coarse) as f:
+            filename_coarse = os.path.join(base_dir, f"{stem}_coarse{extension}")
+            with open(filename_coarse, "w") as f:
                 json.dump(result, f, indent=2)
-            self.stdout.info(f"Saved coarse toy limit result as `{filename}`.")
+            self.stdout.info(f"Saved coarse toy limit result as `{filename_coarse}`.")
 
         if self.result is not None:
             result = self.scan_result_to_dict(self.result)
-            with open(filename) as f:
+            with open(filename, "w") as f:
                 json.dump(result, f, indent=2)
             self.stdout.info(f"Saved toy limit result as `{filename}`.")
 
-        if self.one_point_result is not None:
-            for mu_val in self.one_point_result:
-                mu_str = str_encode_value(mu_val)
-                result = self.scan_result_to_dict(self.one_point_result[mu_val])
-                filename_one_point = os.path.join(base_dir, f"{base_name}_{mu_str}{extension}")
-                with open(filename_one_point) as f:
-                    json.dump(result, f, indent=2)
-                self.stdout.info(f"Saved toy limit result for mu = {mu_val} as `{filename}`.")
+        for mu_val in self.one_point_result:
+            mu_str = str_encode_value(mu_val)
+            result = self.scan_result_to_dict(self.one_point_result[mu_val])
+            filename_one_point = os.path.join(base_dir, f"{stem}_{mu_str}{extension}")
+            with open(filename_one_point, "w") as f:
+                json.dump(result, f, indent=2)
+            self.stdout.info(f"Saved toy limit result for mu = {mu_val} as `{filename_one_point}`.")
 
 def evaluate_toy_limits(filename:str, data_name:str,
                         scan_min:Optional[float]=None,

@@ -84,7 +84,10 @@ class ForestPlot(AbstractPlot):
     Every customization map (`color_map`, `label_map`, dotted `styles` keys,
     `legend_order`, `config_map`) is keyed by the same names — rows, series
     and uncertainties — optionally combined into dotted scopes such as
-    ``'bbyy.observed.stat'``; see the Notes for the full grammar.
+    ``'bbyy.observed.stat'``; see the Notes for the full grammar. `config_map`
+    is the exception: only the domain-scoped options
+    (:attr:`DOMAIN_SCOPED_CONFIG`) take a scope, and each key's innermost scope
+    names the object its option addresses; every other option is global.
 
     Parameters
     ----------
@@ -149,15 +152,27 @@ class ForestPlot(AbstractPlot):
     config : dict, optional
         Plot configuration. Each option is documented at its default in
         :attr:`ForestPlot.CONFIG`; the sizing options are covered in
-        ``docs/plotting/forest-series-grammar.md``.
+        ``docs/plotting/forest-series-grammar.md``. A domain-scoped option may
+        also be given here as a dotted ``config['<domain>.<option>']`` key --
+        `config_map` shorthand, exactly as a dotted `styles` key is `styles_map`
+        shorthand.
     styles_map : dict, optional
         Exact-key per-object style overrides, e.g.
         ``styles_map['comb.ATLAS'] = {'plot': {'markersize': 14}}``.
         Unlike the dotted `styles` keys, `styles_map` does not cascade.
     config_map : dict, optional
-        Per-scope config overrides. ``config_map['<series>.<unc>']`` /
-        ``config_map['<unc>']`` set a band's ``error_artist``;
-        ``config_map['<series>']`` can toggle ``show_values`` per series.
+        Per-scope overrides for the domain-scoped config options only
+        (:attr:`DOMAIN_SCOPED_CONFIG`); every other option is global and must
+        be set through `config`. The innermost (last) scope of each key names
+        the object the option addresses:
+
+        * ``show_values`` and ``band_color_follows_series`` — a series marker:
+          scope ``'<series>'``, ``'<row>.<series>'`` or ``'<row>.*'``.
+        * ``error_artist`` — an uncertainty band: scope ``'<unc>'`` or
+          ``'<series>.<unc>'``.
+
+        A bare ``config_map['<row>']`` (a row where a series is required) and
+        any scoping of a global option are rejected.
     analysis_label_options : dict or str, optional
         Options for analysis-label rendering, forwarded to the base class.
     verbosity : int or str, default 'INFO'
@@ -321,7 +336,8 @@ class ForestPlot(AbstractPlot):
         # config_map['<series>.<unc>'] / config_map['<unc>'].
         "error_artist": "errorbar",
         # whether to render the formatted value next to each (row, series);
-        # per-series toggles go through config_map['<series>'].
+        # per-marker toggles go through config_map['<series>'] /
+        # '<row>.<series>' / '<row>.*' (see DOMAIN_SCOPED_CONFIG).
         "show_values": False,
         # x position of the value text in axis coordinates.
         "value_xpos": 1.02,
@@ -335,7 +351,9 @@ class ForestPlot(AbstractPlot):
         "draw_group_label_frame": False,
         # 'auto' draws the legend only when several series are drawn
         "draw_legend": "auto",
-        # 'auto' colours a series' bands only when several series are drawn
+        # 'auto' colours a series' bands only when several series are drawn;
+        # per-marker overrides go through config_map['<series>'] /
+        # '<row>.<series>' / '<row>.*' (see DOMAIN_SCOPED_CONFIG).
         "band_color_follows_series": "auto",
         # minimum height per row: 'auto' fits the row labels, or inches
         "row_height": "auto",
@@ -349,6 +367,18 @@ class ForestPlot(AbstractPlot):
         "row_label_max_width": 0.4,
         # inches of plotting area the row-name margin must leave
         "min_axes_width": 1.0,
+    }
+
+    # the config options a caller may scope in config_map, each mapped to the
+    # atom role its innermost (last) scope must name. 'show_values' and
+    # 'band_color_follows_series' address a series marker (scope '<series>',
+    # '<row>.<series>' or '<row>.*'); 'error_artist' addresses an uncertainty
+    # band (scope '<unc>' or '<series>.<unc>'). Every other CONFIG option is
+    # global and must be set through `config`.
+    DOMAIN_SCOPED_CONFIG = {
+        "show_values": "series",
+        "band_color_follows_series": "series",
+        "error_artist": "uncertainty",
     }
 
     COLOR_MAP = {
@@ -798,6 +828,10 @@ class ForestPlot(AbstractPlot):
         try:
             targets = self.resolve_targets(targets)
             drawn_series = self._resolve_series(series)
+            # the atoms are now bound (series, rows, uncertainties -- including
+            # the quick form's, before reset_metadata drops the transient ones);
+            # validate every config_map scope before any option is consulted
+            self._validate_config_scope_names()
             merge_map = self._normalize_legend_merge(legend_merge, drawn_series)
             if not targets:
                 raise RuntimeError("No target rows to draw.")
@@ -852,7 +886,7 @@ class ForestPlot(AbstractPlot):
                         cycle_color=series_cycle_color[series_name],
                         follow_series=self._resolve_auto(
                             "band_color_follows_series", multi_series,
-                            series_name,
+                            f"{target}.{series_name}",
                         ),
                         register_generic=series_name not in generic_registered,
                     )
@@ -1119,7 +1153,7 @@ class ForestPlot(AbstractPlot):
             cycle_color=cycle_color,
         )
 
-        if self.get_target_config("show_values", series):
+        if self.get_target_config("show_values", f"{row}.{series}"):
             self._draw_value_text(
                 ax=ax,
                 y=y_pos,

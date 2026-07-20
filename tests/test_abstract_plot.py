@@ -1343,3 +1343,30 @@ class TestStylesPriorityContract:
         # the STYLES dotted form still beats the (now sub) STYLES_MAP form
         assert styles['marker'] == 'class-dotted'
         assert styles['capsize'] == 3   # parent base kept
+
+
+class ConfigPlot(AbstractPlot):
+    """A plot with a global config default and a class CONFIG_MAP default."""
+    CONFIG = {'opt': 'default'}
+    CONFIG_MAP = {'d': {'a': 1}}
+
+
+class TestConfigStore:
+    """config and config_map mirror styles and styles_map: a dotted config key
+    is config_map shorthand, and a class CONFIG_MAP merges with a caller's
+    config_map per domain rather than being replaced."""
+
+    def test_dotted_config_routes_to_config_map(self):
+        # config['<domain>.<option>'] is config_map shorthand
+        plot = ConfigPlot(config={'d.opt': 'scoped'})
+        assert plot.get_target_config('opt', 'd') == 'scoped'
+        # the global default still stands at the null domain
+        assert plot.get_target_config('opt') == 'default'
+
+    def test_class_config_map_merges_with_caller(self):
+        # the class CONFIG_MAP default and the caller's config_map entry both
+        # survive at the same domain (merge, not replace), as STYLES_MAP and
+        # styles_map do
+        plot = ConfigPlot(config_map={'d': {'b': 2}})
+        assert plot.get_target_config('a', 'd') == 1
+        assert plot.get_target_config('b', 'd') == 2

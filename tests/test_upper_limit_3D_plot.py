@@ -1,0 +1,139 @@
+"""Tests for UpperLimit3DPlot -- the contour-based 3D limit plot.
+
+The class had no test file; these characterise its render on a small grid and
+cover the column_map option. The theory surface is a ramp that crosses every
+band edge, so each contour level has a path (plot_bands assumes a non-empty
+path per level).
+"""
+import matplotlib
+matplotlib.use('Agg')
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from quickstats.plots import UpperLimit3DPlot
+from quickstats.plots.limit_schema import DEFAULT_LIMIT_COLUMN_MAP
+
+
+N = 30
+_KL, _K2V = np.meshgrid(np.linspace(-2, 6, 11), np.linspace(-1, 3, 11))
+_KLF, _K2VF = _KL.ravel(), _K2V.ravel()
+_XG, _YG = UpperLimit3DPlot.get_grid((_KLF.min(), _KLF.max()), (_K2VF.min(), _K2VF.max()), N)
+# ramps across klambda, crossing every band edge so all contour levels have paths
+THEORY = 0.5 + 5.0 * (_XG - _XG.min()) / (_XG.max() - _XG.min())
+
+# the standard column -> factor of the expected surface it holds
+STANDARD = {'0': 1.0, '-1': 0.8, '1': 1.2, '-2': 0.65, '2': 1.4, 'obs': 1.05}
+
+ONE_SIGMA = r'Expected limit $\pm 1\sigma$'
+TWO_SIGMA = r'Expected limit $\pm 2\sigma$'
+
+
+def make_grid(columns=STANDARD, scale=1.0):
+    """A grid frame whose named columns hold the expected surface scaled by
+    each factor, plus the two scan-parameter columns."""
+    exp = 2.5 * scale
+    data = {'klambda': _KLF, 'k2v': _K2VF}
+    for column, factor in columns.items():
+        data[column] = np.full(_KLF.shape, exp * factor)
+    return pd.DataFrame(data)
+
+
+def draw(plot, **kwargs):
+    return plot.draw(x='klambda', y='k2v', theory_grid=THEORY, draw_observed=True, **kwargs)
+
+
+def band_signature(ax):
+    """The band polygons' vertices, in a stable order -- the identity of the
+    rendered bands. Captured off the returned axes before any later draw, since
+    the shared figure state is reset by the next draw."""
+    return sorted(
+        tuple(round(float(v), 6)
+              for xy in np.asarray(patch.get_path().vertices) for v in xy)
+        for patch in ax.patches
+    )
+
+
+class TestRender:
+    """A first characterisation of the previously-untested render."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        import matplotlib.pyplot as plt
+        plt.close('all')
+
+    def test_the_default_render_draws_four_bands(self):
+        """1σ and 2σ, each an upper and a lower surface -> four fill polygons."""
+        ax = draw(UpperLimit3DPlot(make_grid(), num_grid_points=N))
+        assert len(ax.patches) == 4
+
+    def test_the_legend_names_the_bands(self):
+        ax = draw(UpperLimit3DPlot(make_grid(), num_grid_points=N))
+        labels = [text.get_text() for text in ax.get_legend().get_texts()]
+        assert ONE_SIGMA in labels
+        assert TWO_SIGMA in labels
+        assert 'Observed limit (95% CL)' in labels
+
+
+class TestColumnMap:
+    """The data column each standard key is read from is declared once in
+    limit_schema and overridable per key through column_map, as in the other
+    limit plots. A band's (lower, upper) columns feed the plot's separate lower
+    and upper expectation surfaces."""
+
+    RENAMES = {'0': 'med', '-1': 'lo68', '1': 'hi68',
+               '-2': 'lo95', '2': 'hi95', 'obs': 'data'}
+    COLUMN_MAP = {'expected': 'med', 'observed': 'data',
+                  '1sigma': ('lo68', 'hi68'), '2sigma': ('lo95', 'hi95')}
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        import matplotlib.pyplot as plt
+        plt.close('all')
+
+    def test_the_default_is_the_shared_declaration(self):
+        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N)
+        assert dict(plot.column_map) == dict(DEFAULT_LIMIT_COLUMN_MAP)
+
+    def test_a_renamed_frame_draws_identical_bands(self):
+        """The mapped columns are read: a fully renamed frame renders the same
+        band polygons as the default-named one. (This renames the frame and the
+        map in lockstep, so it proves the columns are read, not which edge feeds
+        which surface — test_the_band_edge_order_is_honoured covers that.)"""
+        default_sig = band_signature(draw(UpperLimit3DPlot(make_grid(), num_grid_points=N)))
+        renamed = make_grid({new: STANDARD[old] for old, new in self.RENAMES.items()})
+        renamed_sig = band_signature(
+            draw(UpperLimit3DPlot(renamed, num_grid_points=N, column_map=self.COLUMN_MAP)))
+        assert len(default_sig) == 4
+        assert renamed_sig == default_sig
+
+    def test_the_band_edge_order_is_honoured(self):
+        """A band's (lower, upper) columns are not interchangeable: reversing a
+        band's pair in the map reads the opposite edge into each surface and so
+        changes the render. Guards against the map ignoring the pair order."""
+        normal = band_signature(draw(UpperLimit3DPlot(make_grid(), num_grid_points=N)))
+        reversed_map = {'expected': '0', 'observed': 'obs',
+                        '1sigma': ('1', '-1'), '2sigma': ('2', '-2')}
+        reversed_bands = band_signature(
+            draw(UpperLimit3DPlot(make_grid(), num_grid_points=N, column_map=reversed_map)))
+        assert reversed_bands != normal
+
+    def test_a_partial_override_keeps_the_rest(self):
+        columns = dict(STANDARD)
+        columns['data'] = columns.pop('obs')        # rename only the observed column
+        plot = UpperLimit3DPlot(make_grid(columns), num_grid_points=N,
+                                column_map={'observed': 'data'})
+        assert plot.column_map['observed'] == 'data'
+        assert plot.column_map['expected'] == '0'            # default kept
+        assert plot.column_map['1sigma'] == ('-1', '1')      # default band kept
+        draw(plot)                                           # renders without KeyError
+
+    def test_the_shared_declaration_is_not_mutated(self):
+        before = dict(DEFAULT_LIMIT_COLUMN_MAP)
+        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N,
+                                column_map={'observed': 'zzz'})
+        plot.column_map['expected'] = 'mutated'              # an instance edit stays local
+        assert dict(DEFAULT_LIMIT_COLUMN_MAP) == before

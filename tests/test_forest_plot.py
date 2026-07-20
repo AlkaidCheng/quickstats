@@ -139,6 +139,38 @@ class TestNamingValidation:
         with pytest.raises(ValueError, match='duplicate row name'):
             ForestPlot(df, series_map=SINGLE_SPEC)
 
+    def test_group_label_dotted_text_rejected(self):
+        # a group label's text becomes a <text>.group_label domain in the
+        # grammar, so it is a naming atom: a dot would split into two scopes
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC)
+        with pytest.raises(ValueError, match='contains'):
+            plot.draw(group_labels=[(0, 1, 'stat.syst')])
+
+    def test_group_label_reserved_text_rejected(self):
+        # the reserved role words may not name a group label
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC)
+        with pytest.raises(ValueError, match='reserved'):
+            plot.draw(group_labels=[(0, 1, 'group_label')])
+
+    def test_group_label_series_collision_rejected(self):
+        # one role only: a group label may not reuse a series name
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC)
+        with pytest.raises(ValueError,
+                           match='both as a series and as a group_label'):
+            plot.draw(group_labels=[(0, 1, 'bestfit')])
+
+    def test_group_label_legal_text_renders_and_redraws(self):
+        # a dot-free, non-reserved, non-colliding label still renders, its
+        # <text>.group_label colour override still applies, and because the
+        # atom is transient a redraw does not clash with itself
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
+                          color_map={'grp.group_label': 'red'},
+                          label_map={'grp': 'Group A'})
+        for _ in range(2):
+            ax = plot.draw(group_labels=[(0, 1, 'grp')])
+            grp = [t for t in ax.texts if t.get_text() == 'Group A']
+            assert grp and grp[0].get_color() == 'red'
+
 
 class TestLegend:
     """Registry-routed legend entries, merging and ordering."""

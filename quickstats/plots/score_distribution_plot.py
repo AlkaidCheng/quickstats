@@ -123,6 +123,9 @@ class ScoreDistributionPlot(AbstractPlot):
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
 
+        # render any framework-registered artists (add_hline, …)
+        self.finalize()
+
         handles, labels = ax.get_legend_handles_labels()
         new_handles = [Line2D([], [], c=h.get_edgecolor(), linestyle=h.get_linestyle(),
                               **self.styles['legend_Line2D']) if isinstance(h, Polygon) else h for h in handles]

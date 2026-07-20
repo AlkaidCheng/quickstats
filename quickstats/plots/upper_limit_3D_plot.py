@@ -452,6 +452,8 @@ class UpperLimit3DPlot(AbstractPlot):
         for domain in legend_domains:
             self.add_legend_decoration(border_leg, ['1sigma', '2sigma'], domain=domain)
 
+        # render any framework-registered artists (add_hline, …) before the legend
+        self.finalize()
         self.draw_legend(ax, domains=legend_domains)
 
         return ax

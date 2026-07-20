@@ -67,4 +67,7 @@ class TomographyPlot(AbstractPlot):
                             ymin=ymin, ymax=ymax,
                             ypadlo=ypadlo, ypadhi=ypadhi)
 
+        # render any framework-registered artists (add_hline, …)
+        self.finalize()
+
         return ax

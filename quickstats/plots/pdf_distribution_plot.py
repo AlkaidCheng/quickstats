@@ -469,6 +469,8 @@ class PdfDistributionPlot(AbstractPlot):
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
+        # render any framework-registered artists (add_hline, …) on every panel
+        self.finalize()
         self.draw_legend(ax)
 
         if comparison_options is not None:

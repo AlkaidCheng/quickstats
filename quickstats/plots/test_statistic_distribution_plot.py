@@ -468,6 +468,8 @@ class TestStatisticDistributionPlot(AbstractPlot):
         ax.set_xlim([0, xmax])
         ax.set_ylim([ymin, ymax])
 
+        # render any framework-registered artists (add_hline, …) before the legend
+        self.finalize()
         self.draw_legends(ax, primary_targets, secondary_targets)
 
         return ax

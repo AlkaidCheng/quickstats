@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A legend_order option on HypoTestInverterPlot.draw controlling the legend entry order, resolved in draw() from the registered handles rather than a framework hook. (!476)
 - A column_map option for UpperLimit3DPlot, naming the data column each standard key is read from — a band as its (lower, upper) pair, feeding the plot's separate upper/lower expectation surfaces — so a limit table whose columns are named differently can be plotted without renaming it. (!474)
 - A column_map option for UpperLimit2DPlot, naming the data column each standard key is read from, so a limit table whose columns are named differently can be plotted without renaming it. (!473)
 - A benchmarks option on UpperLimitBenchmarkPlot.draw selecting and ordering the benchmark points by name, and a shaded_benchmarks option shading them by name; a requested benchmark present in no drawn dataset raises. (!472)

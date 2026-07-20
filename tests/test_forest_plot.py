@@ -449,6 +449,25 @@ class TestDataForms:
         with pytest.raises(ValueError, match='non-negative'):
             ForestPlot(df, series_map={'s': {'value': 'mu', 'u': 'u'}}).draw()
 
+    def test_integer_index_coerced_to_str_rows(self):
+        # an integer index (e.g. mass points) is a legal set of row names:
+        # they are looked up whole, never parsed as dotted scopes. On main
+        # this raises 'row name must be a non-empty string, got 125' because
+        # the raw index value reaches _register_name; the frame's index is
+        # coerced to str so registration, `rows` and the frame.loc lookups
+        # all agree on str labels.
+        df = pd.DataFrame({'mu': [1.0, 1.2], 'err': [0.1, 0.15]},
+                          index=[125, 250])
+        plot = ForestPlot(df, series_map={'s': {'value': 'mu', 'u': 'err'}})
+        assert plot.rows == ['125', '250']
+        ax = plot.draw()
+        assert [t.get_text() for t in ax.get_yticklabels()] == ['125', '250']
+        assert len([line for line in ax.lines
+                    if line.get_marker() == 'o']) == 2
+        # the caller's frame is never mutated: its index stays integer
+        assert list(df.index) == [125, 250]
+        assert df.index.dtype == np.dtype('int64')
+
 
 class TestTextObjects:
     """Value text, row names and group labels through the grammar."""

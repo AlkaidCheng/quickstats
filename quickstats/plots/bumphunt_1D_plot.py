@@ -163,8 +163,12 @@ class BumpHunt1DPlot(AbstractPlot):
                     handle_map['comp_bump'] = comp_bump_lines_handle
 
         if ax_ratio is not None:
-            styles = combine_dict({'color': color_map['sig'], 'label': label_map['sig']},
-                                  self.styles['comp.hist'])
+            # 'comp.hist' is a domain-qualified '<domain>.<artist>' key: it lives
+            # in the styles_map store, not as a literal key in the null-domain
+            # self.styles, so it resolves only through get_target_styles
+            styles = self.get_target_styles('hist', 'comp')
+            styles['color'] = color_map['sig']
+            styles['label'] = label_map['sig']
             _, _, sig_handle = ax_ratio.hist(x=sig_hist.bin_centers,
                                              bins=sig_hist.bin_edges,
                                              weights=sig_hist.bin_content,
@@ -176,7 +180,13 @@ class BumpHunt1DPlot(AbstractPlot):
                 ax_ratio.set_ylim(ylim_sig)
 
             if self.config['sigline']:
-                ax_ratio.axhline(0, xmin=0, xmax=1, **self.styles['line'])
+                # copy the resolved styles and set the span on it, so a user
+                # 'line' styles entry carrying xmin/xmax cannot collide with a
+                # splatted literal (duplicate-kwarg TypeError)
+                line_styles = self.get_target_styles('line')
+                line_styles.setdefault('xmin', 0)
+                line_styles.setdefault('xmax', 1)
+                ax_ratio.axhline(0, **line_styles)
             self.draw_axis_components(ax_ratio, xlabel=xlabel, ylabel=self.label_map['sig'])
 
             self.draw_axis_components(ax, xlabel=None, ylabel=ylabel)

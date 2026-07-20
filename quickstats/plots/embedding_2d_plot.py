@@ -209,15 +209,6 @@ class Embedding2DPlot(AbstractPlot):
 
     # -- Legend helpers -------------------------------------------------------
 
-    def get_default_legend_order(self) -> list[str]:
-        """Return legend order matching the data map key order.
-
-        Returns
-        -------
-        List[str]
-            Ordered class names.
-        """
-        return list(self.data_map.keys())
 
     # -- Drawing helpers -----------------------------------------------------
 
@@ -472,14 +463,12 @@ class Embedding2DPlot(AbstractPlot):
             grid_styles = self.get_target_styles(artist="grid")
             ax.grid(True, **grid_styles)
 
-        # Legend
+        # Legend. The default order is the order the class handles were
+        # registered above (the drawn `classes` order); a caller's legend_order
+        # overrides it. No get_default_legend_order hook is needed.
         if self.config.get("draw_legend", True):
             if legend_order is not None:
                 self.legend_order = list(legend_order)
-            else:
-                self.legend_order = [
-                    self.get_target_label(c) or c for c in classes
-                ]
             self.draw_legend(ax)
 
         # Artists registered via add_point, add_annotation, etc.

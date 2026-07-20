@@ -586,18 +586,37 @@ class ForestPlot(AbstractPlot):
                 f"column(s): {', '.join(missing)}"
             )
 
-        self._register_name(name, "series", transient=transient)
-        for unc in uncertainties:
-            if _POSITIONAL_ALIAS_RE.match(unc):
-                raise ValueError(
-                    f"uncertainty name {unc!r} matches the positional "
-                    "value-template alias pattern ('unc<N>'), which is "
-                    "reserved; give the uncertainty a meaningful name such "
-                    "as 'stat' or 'syst'."
-                )
-            self._register_name(unc, "uncertainty", transient=transient)
-        for row in frame.index:
-            self._register_name(row, "row", transient=transient)
+        # register this call's atoms atomically: the series name, then the
+        # uncertainties (guarded by the positional-alias check), then the rows.
+        # Any of these can raise after earlier ones have been recorded, so on
+        # failure roll back only the names THIS call newly added -- a name
+        # already in the ledger (e.g. a row shared with a series added earlier)
+        # is left untouched -- leaving no phantom behind.
+        newly_registered: list[str] = []
+
+        def register(atom: Any, role: str) -> None:
+            already_present = atom in self._name_roles
+            self._register_name(atom, role, transient=transient)
+            if not already_present:
+                newly_registered.append(atom)
+
+        try:
+            register(name, "series")
+            for unc in uncertainties:
+                if _POSITIONAL_ALIAS_RE.match(unc):
+                    raise ValueError(
+                        f"uncertainty name {unc!r} matches the positional "
+                        "value-template alias pattern ('unc<N>'), which is "
+                        "reserved; give the uncertainty a meaningful name "
+                        "such as 'stat' or 'syst'."
+                    )
+                register(unc, "uncertainty")
+            for row in frame.index:
+                register(row, "row")
+        except Exception:
+            for atom in newly_registered:
+                self._name_roles.pop(atom, None)
+            raise
 
         self._series_specs[name] = {
             "value": value_column,

@@ -98,13 +98,18 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     # topmost object first, which is the order the canvas is painted in
     # reversed. A draw selects any subset of them; this order is what the
     # default legend follows, whatever order they were asked for in.
-    DATA_KEYS = ('observed', 'expected', '1sigma', '2sigma')
+    # the canonical per-dataset key order of the standard limit objects -- the
+    # framework LEGEND_ORDER (see AbstractPlot): _resolve_legend_order composes
+    # it across the drawn datasets (this plot's dataset dimension is variable,
+    # so it builds <dataset>.<key> itself rather than using the flat default),
+    # and it also drives the paint order, the data columns and key validation
+    LEGEND_ORDER = ('observed', 'expected', '1sigma', '2sigma')
 
     # a benchmark scopes its row's handles and its bare label_map key doubles as
     # its x-tick label, sharing the slot the standard limit objects label from;
     # so a benchmark may not be named after one -- it would silently take that
     # legend prose as its tick label. Refuse the clash instead.
-    RESERVED_NAMES = frozenset(DATA_KEYS) | {'theory'}
+    RESERVED_NAMES = frozenset(LEGEND_ORDER) | {'theory'}
 
     # The primary dataset's domain. Like UpperLimit2DPlot, it is scoped only
     # once a second dataset is drawn: the primary registers bare ('<key>',
@@ -446,11 +451,11 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         """
         Order the requested keys back to front.
 
-        ``DATA_KEYS`` lists the objects topmost first, which is the order the
+        ``LEGEND_ORDER`` lists the objects topmost first, which is the order the
         legend reads them in; the canvas is painted in the opposite one, so a
         wider band goes down before the narrower band that sits on it.
         """
-        return [key for key in reversed(self.DATA_KEYS) if key in keys]
+        return [key for key in reversed(self.LEGEND_ORDER) if key in keys]
 
     def _is_band(self, key:str) -> bool:
         """Whether a key is drawn from a pair of columns rather than one."""
@@ -459,7 +464,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     def _value_columns(self) -> list[str]:
         """Every data column a limit is read from, a band contributing both."""
         columns = []
-        for key in self.DATA_KEYS:
+        for key in self.LEGEND_ORDER:
             column = self.column_map[key]
             columns.extend(column if self._is_band(key) else [column])
         return columns
@@ -473,29 +478,29 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         data_keys : iterable of str, optional
             The standard keys to draw, in any order. A bare string is taken as
             a single key. Defaults to every key in
-            :attr:`UpperLimitBenchmarkPlot.DATA_KEYS`.
+            :attr:`UpperLimitBenchmarkPlot.LEGEND_ORDER`.
 
         Returns
         -------
         frozenset[str]
             The requested keys. Order carries no meaning: what is drawn is a
-            set, and the legend follows the order of ``DATA_KEYS``.
+            set, and the legend follows the order of ``LEGEND_ORDER``.
 
         Raises
         ------
         ValueError
-            If a key is not one of ``DATA_KEYS``.
+            If a key is not one of ``LEGEND_ORDER``.
         """
         if data_keys is None:
-            return frozenset(self.DATA_KEYS)
+            return frozenset(self.LEGEND_ORDER)
         if isinstance(data_keys, str):
             data_keys = (data_keys,)
         keys = frozenset(data_keys)
-        unknown = keys - frozenset(self.DATA_KEYS)
+        unknown = keys - frozenset(self.LEGEND_ORDER)
         if unknown:
             raise ValueError(
                 f'unknown data key(s) {sorted(unknown)}; the standard keys are '
-                f'{list(self.DATA_KEYS)}'
+                f'{list(self.LEGEND_ORDER)}'
             )
         return keys
 
@@ -533,7 +538,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             keys = kwargs['data_keys']
             order.extend(
                 key if domain is None else self.legend_data.format(domain, key)
-                for key in self.DATA_KEYS if key in keys
+                for key in self.LEGEND_ORDER if key in keys
             )
         if draw_theory:
             order.append('theory')
@@ -633,7 +638,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         self._register_benchmarks(df)
         eps = self.config['sigma_width'] / 2
         handle_keys = {}
-        for key in self.DATA_KEYS:
+        for key in self.LEGEND_ORDER:
             handle_keys[key] = key if target is None else self.legend_data.format(target, key)
         painted = self._paint_order(keys)
         band_keys = [key for key in painted if self._is_band(key)]
@@ -882,9 +887,9 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             name the rows explicitly, e.g. ``benchmarks=list(data.index[[0, 2]])``.
         data_keys : iterable of str or dict, optional
             The standard keys to draw, in any order — any subset of
-            :attr:`UpperLimitBenchmarkPlot.DATA_KEYS`. Defaults to all of
+            :attr:`UpperLimitBenchmarkPlot.LEGEND_ORDER`. Defaults to all of
             them. What is drawn is a set, so the order carries no meaning:
-            the legend follows the order of ``DATA_KEYS``. A dict keyed by
+            the legend follows the order of ``LEGEND_ORDER``. A dict keyed by
             dataset name selects keys per dataset, one it does not name drawing
             all — e.g. ``{'alt': ['expected']}`` narrows only the alt dataset.
             A per-dataset dict naming a dataset that is not drawn raises.

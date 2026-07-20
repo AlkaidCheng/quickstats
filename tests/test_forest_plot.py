@@ -79,6 +79,39 @@ class TestForestPlotBasics:
         with pytest.raises(ValueError, match='already declared'):
             plot.add_series('bestfit', {'value': 'mu'})
 
+    def test_failed_add_series_rolls_back_the_series_name(self):
+        # add_series registers the series name BEFORE it validates the
+        # uncertainty names; a 'unc<N>' positional-alias name raises only
+        # after the series name is already in the ledger. That registration
+        # must roll back, or the name lingers as a phantom series (denying it
+        # to every other role for the life of the plot).
+        plot = ForestPlot(_data())
+        with pytest.raises(ValueError, match='positional'):
+            plot.add_series('sig', {'value': 'mu', 'unc1': 'err'})
+        assert 'sig' not in plot._name_roles
+        assert 'sig' not in plot._series_specs
+
+    def test_failed_add_series_frees_name_for_another_role(self):
+        # the failed name must be reusable in a different role. On a broken
+        # rollback the phantom lingers as a series, so the next add_series --
+        # which registers the same string as a row -- would raise a spurious
+        # series/row collision. A correct rollback lets it through.
+        plot = ForestPlot(_data())      # rows chanA / chanB / chanC
+        with pytest.raises(ValueError, match='positional'):
+            plot.add_series('chanA', {'value': 'mu', 'unc1': 'err'})
+        assert 'chanA' not in plot._name_roles
+        plot.add_series('bestfit', {'value': 'mu', 'total': 'err'})
+        assert plot.draw() is not None
+
+    def test_early_add_series_failure_leaves_no_residue(self):
+        # the missing-column check fires before any registration, so an early
+        # failure must leave both the ledger and the spec map pristine
+        plot = ForestPlot(_data())
+        with pytest.raises(ValueError, match='missing required column'):
+            plot.add_series('sig', {'value': 'nope', 'total': 'err'})
+        assert plot._name_roles == {}
+        assert not plot._series_specs
+
     def test_no_series_raises(self):
         with pytest.raises(RuntimeError, match='no series declared'):
             ForestPlot(_data()).draw()

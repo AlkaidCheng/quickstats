@@ -76,6 +76,18 @@ class TestRender:
         assert TWO_SIGMA in labels
         assert 'Observed limit (95% CL)' in labels
 
+    def test_theory_short_of_a_band_skips_it_without_crashing(self):
+        """A theory surface that does not cross a band edge leaves that contour
+        level empty; the band is skipped rather than raising IndexError (the old
+        return_points read paths[0] on an empty level). Here theory crosses the
+        +1σ edge (3.0) but not +2σ (3.5), so the 1σ band draws and 2σ is skipped."""
+        short_theory = 2.4 + 0.9 * (_XG - _XG.min()) / (_XG.max() - _XG.min())  # 2.4 .. 3.3
+        ax = UpperLimit3DPlot(make_grid(), num_grid_points=N).draw(
+            x='klambda', y='k2v', theory_grid=short_theory, draw_observed=True)
+        labels = [text.get_text() for text in ax.get_legend().get_texts()]
+        assert ONE_SIGMA in labels          # +1σ crossed -> its band is drawn
+        assert TWO_SIGMA not in labels      # +2σ not crossed -> its band is skipped
+
 
 class TestColumnMap:
     """The data column each standard key is read from is declared once in

@@ -118,6 +118,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- ForestPlot validates a group_labels entry's text as a naming atom: a text containing '.', a reserved role word, or one colliding with a series / row / uncertainty name is now refused (as those names are), where before it entered the colour/label grammar unchecked and a dotted text could steal another group's colour. (!485)
 - ForestPlot's config_map now honours a per-marker row scope: a config_map['<row>.<series>'] or ['<row>.*'] key toggles show_values (and band_color_follows_series) for that row's marker(s), where before only a bare <series> was consulted and a row scope was silently dropped. A bare <row> scope (a row where a series is required) and any scoping of a global option are now refused rather than ignored. (!484)
 - ToyLimitCalculator.save() now writes its JSON output instead of crashing: the coarse-scan and single-point result attributes it reads are initialised (they were never set — an AttributeError), the output files are opened for writing (they were opened read-only), and the composed coarse / single-point filenames no longer carry a doubled extension. (!483)
 - ToyLimitCalculator's -2σ expected limit was read from the -1σ quantile (a copy-paste), giving a wrong -2σ band in every serialised result and in display_limits; it now reads the -2 quantile. (!483)

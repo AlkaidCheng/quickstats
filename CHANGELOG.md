@@ -118,6 +118,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- ForestPlot now accepts an integer-indexed DataFrame (mass points as rows, say): the frame's index is coerced to str on a copy so row registration, the rows property and the frame.loc lookups all agree, where before construction raised "row name must be a non-empty string". (!487)
 - ForestPlot.add_series is now atomic: a failed add_series (an uncertainty named 'unc<N>', say, rejected only after the series name is registered) no longer leaves the series name as a phantom in the atom ledger, which had denied that name to every other role for the life of the plot; this call's newly-added names are rolled back on any failure. (!486)
 - ForestPlot validates a group_labels entry's text as a naming atom: a text containing '.', a reserved role word, or one colliding with a series / row / uncertainty name is now refused (as those names are), where before it entered the colour/label grammar unchecked and a dotted text could steal another group's colour. (!485)
 - ForestPlot's config_map now honours a per-marker row scope: a config_map['<row>.<series>'] or ['<row>.*'] key toggles show_values (and band_color_follows_series) for that row's marker(s), where before only a bare <series> was consulted and a row scope was silently dropped. A bare <row> scope (a row where a series is required) and any scoping of a global option are now refused rather than ignored. (!484)

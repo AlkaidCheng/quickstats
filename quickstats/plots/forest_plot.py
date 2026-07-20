@@ -570,6 +570,16 @@ class ForestPlot(AbstractPlot):
                 "frame under this name."
             )
 
+        # Rows are looked up whole (never parsed as dotted scopes), so a
+        # non-string index -- e.g. integer mass points -- is a legal set of
+        # row names. Coerce it to str on a copy so name registration, the
+        # `rows` property and the `frame.loc[row]` lookups in draw all agree
+        # on str labels, without mutating the caller's frame; an all-str index
+        # is left untouched. The duplicate check runs afterwards so a collision
+        # the coercion creates (e.g. 1 and '1') is still caught.
+        if any(not isinstance(label, str) for label in frame.index):
+            frame = frame.rename(index=str)
+
         if frame.index.has_duplicates:
             duplicated = sorted(map(str, frame.index[frame.index.duplicated()]))
             raise ValueError(

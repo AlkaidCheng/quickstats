@@ -596,7 +596,7 @@ class ForestPlot(AbstractPlot):
         ``None`` selects every row in first-seen order across the series'
         frames; an unknown name or a duplicate raises ``ValueError``.
         """
-        return self._resolve_names(targets, self.rows, "target row")
+        return self._resolve_selection(targets, self.rows, "target row")
 
     def _resolve_series(
         self,
@@ -608,7 +608,7 @@ class ForestPlot(AbstractPlot):
                 "no series declared; pass `series_map` to the constructor "
                 "or call add_series() before draw()."
             )
-        return self._resolve_names(
+        return self._resolve_selection(
             series, list(self._series_specs), "series"
         )
 

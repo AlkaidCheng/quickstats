@@ -100,6 +100,12 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     # default legend follows, whatever order they were asked for in.
     DATA_KEYS = ('observed', 'expected', '1sigma', '2sigma')
 
+    # a benchmark scopes its row's handles and its bare label_map key doubles as
+    # its x-tick label, sharing the slot the standard limit objects label from;
+    # so a benchmark may not be named after one -- it would silently take that
+    # legend prose as its tick label. Refuse the clash instead.
+    RESERVED_NAMES = frozenset(DATA_KEYS) | {'theory'}
+
     # The primary dataset's domain. Like UpperLimit2DPlot, it is scoped only
     # once a second dataset is drawn: the primary registers bare ('<key>',
     # '<benchmark>.<key>') when it is alone -- the simple single-dataset case --
@@ -213,7 +219,9 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             ``'<target>.*.expected'`` — e.g. ``{'alt.*.expected': 'Run 2 expected'}``
             — and one of its benchmarks with ``'<target>.<benchmark>.expected'``.
             A key with no entry falls back to the standard label; defaults are
-            provided for the default domain 'alt'.
+            provided for the default domain 'alt'. A bare ``'<benchmark>'`` key
+            (a benchmark name) sets that benchmark's x-axis tick label, which
+            otherwise defaults to the benchmark name itself.
         styles : dict or str, optional
             Global styles for plot elements.
         config : dict, optional
@@ -247,7 +255,6 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         self.data = data.copy()
         self.set_theory_function(theory_func, theory_columns)
         self.alt_data = {}
-        self.hline_data = []
 
     def add_alternative_data(self, data:Optional[pd.DataFrame],
                              name:str="alt",
@@ -293,6 +300,11 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             and then by the drawing artist ('fill_between' for a band or 'plot'
             for a marker) — the same structure as the constructor's ``styles_map``.
         """
+        if name == self.PRIMARY_DOMAIN:
+            raise ValueError(
+                f"'{self.PRIMARY_DOMAIN}' is reserved for the primary dataset; "
+                "give the alternative dataset another name"
+            )
         # the dataset qualifies every domain it contributes, so it is split and
         # matched: an atom. A bare-key override applies to all of its benchmarks
         # ('<name>.*.<key>'), a '<benchmark>.<key>' override to one row
@@ -372,6 +384,64 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         for benchmark in df.index:
             self._register_name(str(benchmark), 'benchmark', transient=True)
 
+    @staticmethod
+    def _benchmark_union(frames:Iterable[pd.DataFrame]) -> list[str]:
+        """
+        The benchmark points across `frames`, in first-seen order.
+
+        Datasets are matched by benchmark *name*, not by position, so the axis
+        is the union of their indices rather than a shared length -- the primary
+        first, then any benchmark a later dataset introduces. ``dict.fromkeys``
+        de-duplicates while preserving first-seen order.
+        """
+        return list(dict.fromkeys(
+            str(benchmark) for frame in frames for benchmark in frame.index))
+
+    @staticmethod
+    def _per_dataset(option, dataset:str, default=None):
+        """
+        Resolve a per-draw option for one dataset.
+
+        A plain value applies to every dataset; a dict keyed by dataset name
+        applies per dataset, a dataset it does not name taking `default`. The
+        dict form is unambiguous because these options' plain values -- a
+        data-key sequence, a bool -- are never themselves dicts.
+        """
+        if isinstance(option, dict):
+            return option.get(dataset, default)
+        return option
+
+    @staticmethod
+    def _check_dataset_options(drawn:list[str], **options) -> None:
+        """
+        Refuse a per-dataset option that names a dataset not drawn.
+
+        A ``{dataset: value}`` option only reaches a dataset that is drawn, so a
+        name outside `drawn` is a mistake -- a typo, or a dataset excluded by
+        ``datasets=`` -- and is raised on rather than silently ignored.
+        """
+        for name, option in options.items():
+            if not isinstance(option, dict):
+                continue
+            unknown = [dataset for dataset in option if dataset not in drawn]
+            if unknown:
+                raise ValueError(
+                    f'{name} names dataset(s) not drawn: {sorted(unknown)}; '
+                    f'drawn datasets are {drawn}'
+                )
+
+    def _resolve_datasets(self, datasets:Optional[list[str]]) -> list[str]:
+        """
+        Resolve a ``datasets=`` selection against the registered datasets.
+
+        The known datasets are the primary (``'primary'``) and every
+        alternative registered through :meth:`add_alternative_data`, so the
+        selection needs nothing from the draw call itself. ``None`` selects them
+        all, the primary first; a name that is not registered raises.
+        """
+        known = [self.PRIMARY_DOMAIN, *self.alt_data]
+        return self._resolve_selection(datasets, known, 'dataset')
+
     def _paint_order(self, keys:Iterable[str]) -> list[str]:
         """
         Order the requested keys back to front.
@@ -429,22 +499,23 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             )
         return keys
 
-    def _resolve_legend_order(self, target_kwargs:dict, draw_theory:bool,
+    def _resolve_legend_order(self, dataset_kwargs:dict, draw_theory:bool,
                               primary_domain:Optional[str]=None) -> list[str]:
         """
         Resolve the default legend order from what a draw actually draws.
 
-        A draw chooses its datasets through ``alt_draw_options`` and its keys
-        through the ``draw_*`` options, so the order can only be settled once
-        those are known. It names the default '<dataset>.<key>' entry of each
-        drawn key of each drawn dataset -- the primary first -- so a dataset
-        does not draw unlabelled.
+        A draw chooses its datasets through ``datasets`` and its keys through
+        ``data_keys``, so the order can only be settled once those are known. It
+        names the default '<dataset>.<key>' entry of each drawn key of each
+        drawn dataset -- the primary first -- so a dataset does not draw
+        unlabelled, followed by any framework-registered artist (``add_hline``,
+        …) under its own name so an added, labelled one is shown.
 
         Parameters
         ----------
-        target_kwargs : dict
-            The per-dataset draw options, keyed by dataset name (``None`` for
-            the primary dataset).
+        dataset_kwargs : dict
+            The per-dataset draw options, keyed by dataset name (the primary is
+            ``'primary'``).
         draw_theory : bool
             Whether this draw draws the theory prediction.
         primary_domain : str, optional
@@ -457,8 +528,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             The default legend keys this draw registers, in display order.
         """
         order = []
-        for target, kwargs in target_kwargs.items():
-            domain = primary_domain if target is None else target
+        for name, kwargs in dataset_kwargs.items():
+            domain = primary_domain if name == self.PRIMARY_DOMAIN else name
             keys = kwargs['data_keys']
             order.extend(
                 key if domain is None else self.legend_data.format(domain, key)
@@ -466,6 +537,10 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             )
         if draw_theory:
             order.append('theory')
+        # artists registered through the framework (add_hline, …) draw under
+        # their own name; list them last so an added, labelled one appears
+        order.extend(name for name in self._artists
+                     if not name.startswith('_') and name not in order)
         return order
 
     @staticmethod
@@ -539,32 +614,22 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             return *prediction,
         raise RuntimeError('invalid return format from theory function')
 
-    def add_hline(self, y:float,
-                  label:str="Theory prediction",
-                  **styles):
-        hline_data = {
-            'y'     : y,
-            'label' : label,
-            'styles': styles
-        }
-        self.hline_data.append(hline_data)
-        self.legend_order.append(label)
-
-    def draw_hlines(self, ax):
-        for data in self.hline_data:
-            h = ax.axhline(data['y'], label=data['label'], **data['styles'])
-            self.update_legend_handles({data['label']: h})
-
     def draw_single_data(self, ax, data:pd.DataFrame,
-                         shade_index:Optional[list[int]]=None,
+                         shaded_benchmarks:Optional[list[str]]=None,
                          target:Optional[str]=None,
                          data_keys:Optional[Iterable[str]]=None,
+                         benchmarks:Optional[list[str]]=None,
                          update_handle:bool=True):
-        if shade_index is None:
-            shade_index = []
         keys = self._resolve_data_keys(data_keys)
         hide_shaded = self.config['hide_shaded_data']
         df = data
+        # the benchmark axis and its order are `benchmarks`; a row's x position
+        # is its index there, and a row whose name is off the axis is skipped. A
+        # standalone call with no axis falls back to this frame's own row order.
+        if benchmarks is None:
+            benchmarks = [str(benchmark) for benchmark in df.index]
+        positions = {name: index for index, name in enumerate(benchmarks)}
+        shaded = set(shaded_benchmarks or [])
         self._register_benchmarks(df)
         eps = self.config['sigma_width'] / 2
         handle_keys = {}
@@ -582,10 +647,14 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         # the styling. expected/observed are plain markers, one per benchmark --
         # independent points, no line between them.
         default_registered = False
-        for index, (benchmark, limit) in enumerate(df.iterrows()):
-            if (index in shade_index) and (hide_shaded):
-                continue
+        for benchmark, limit in df.iterrows():
             benchmark = str(benchmark)
+            if benchmark not in positions:
+                # not on the drawn axis (deselected by benchmarks=): skip it
+                continue
+            index = positions[benchmark]
+            if (benchmark in shaded) and hide_shaded:
+                continue
             # per-benchmark handles keyed by the '<dataset>.<benchmark>.<key>'
             # domain; the default '<dataset>.<key>' entry the legend reads is the
             # first valid (drawn) row's handle, which -- unstyled -- carries the
@@ -615,16 +684,18 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                     self.update_legend_handles(default_handles)
                     default_registered = True
         shade_main_panel = self.config['shade_main_panel']
-        if shade_index and shade_main_panel:
+        if shaded and shade_main_panel:
             # the shade spans the widest band's extent
             shade_lo, shade_hi = self.column_map['2sigma']
-            for index, (benchmark, limit) in enumerate(df.iterrows()):
-                if index not in shade_index:
+            for benchmark, limit in df.iterrows():
+                benchmark = str(benchmark)
+                if (benchmark not in positions) or (benchmark not in shaded):
                     continue
+                index = positions[benchmark]
                 shade_styles = self.get_target_styles(
                     'fill_between',
                     target=self._element_domain('shade', dataset=target,
-                                                benchmark=str(benchmark)))
+                                                benchmark=benchmark))
                 ax.fill_between([index - eps, index + eps], limit[shade_lo], limit[shade_hi],
                                 **shade_styles)
 
@@ -632,6 +703,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                              reference_data:pd.DataFrame,
                              target_data:pd.DataFrame,
                              target:Optional[str]=None,
+                             benchmarks:Optional[list[str]]=None,
                              mode:Union[HistComparisonMode, str]="ratio",
                              ignore_index:bool=False,
                              compare_expected:bool=True,
@@ -656,6 +728,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         self.draw_single_data(ax, comparison_data,
                               target=target,
                               data_keys={key for key, drawn in compared.items() if drawn},
+                              benchmarks=benchmarks,
                               update_handle=False)
 
         # expand ylim according to data range
@@ -676,9 +749,9 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         ax.set_ylim(ylim)
 
     def get_theory_scale(self, df:Optional[pd.DataFrame]=None,
-                         iloc:Optional[list[int]]=None, target:Optional[str]=None):
+                         dataset:str='primary'):
         if df is None:
-            df = self.get_target_df(iloc=iloc, target=target)
+            df = self.get_target_df(dataset)
         missing = [column for column in self._theory_columns if column not in df.columns]
         if missing:
             raise ValueError(f'theory parameter column(s) not found: {missing}')
@@ -691,19 +764,16 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         df_theory['theory_errhi'] = theory_errhi
         return df_theory
 
-    def get_target_df(self, iloc:Optional[list[int]]=None, target:Optional[str]=None):
-        if target is None:
-            df = self.data.copy()
-        else:
-            df = self.alt_data[target].copy()
-        if iloc is not None:
-            df = df.iloc[iloc]
-        return df
+    def get_target_df(self, dataset:str='primary'):
+        """A copy of a dataset's frame, by name -- the primary is ``'primary'``."""
+        if dataset == self.PRIMARY_DOMAIN:
+            return self.data.copy()
+        return self.alt_data[dataset].copy()
 
     def draw_theory_points(self, ax, df:Optional[pd.DataFrame]=None,
-                           iloc:Optional[list[int]]=None,
                            target:Optional[str]=None,
-                           shade_index:Optional[list[int]]=None,
+                           shaded_benchmarks:Optional[list[str]]=None,
+                           benchmarks:Optional[list[str]]=None,
                            styles:Optional[dict]=None,
                            color:Optional[str]=None,
                            unc_styles:Optional[dict]=None,
@@ -728,25 +798,38 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             unc_color = self.get_target_color('theory_unc', target)
         if label is None:
             label = self.get_target_label('theory', target)
-        if shade_index is None:
-            shade_index = []
-        df_theory = self.get_theory_scale(df=df, iloc=iloc, target=target)
-        nbenchmark = len(df_theory.index)
+        # theory is the primary dataset's; `target` is only its styling domain
+        df_theory = self.get_theory_scale(df=df)
         eps = self.config['sigma_width'] / 2
-        x = np.arange(nbenchmark)
         hide_shaded = self.config['hide_shaded_data']
-        if hide_shaded:
-            x = np.delete(x, shade_index)
+        # theory rows are placed by benchmark name, like the limits; a standalone
+        # call with no axis falls back to this frame's own order
+        if benchmarks is None:
+            benchmarks = [str(benchmark) for benchmark in df_theory.index]
+        positions = {name: index for index, name in enumerate(benchmarks)}
+        shaded = set(shaded_benchmarks or [])
+        # x holds each drawn row's axis position; keep is its row index into the
+        # value arrays -- a row off the axis, or shaded, is skipped
+        xs, keep = [], []
+        for row_index, benchmark in enumerate(df_theory.index):
+            benchmark = str(benchmark)
+            if benchmark not in positions:
+                continue
+            if hide_shaded and (benchmark in shaded):
+                continue
+            xs.append(positions[benchmark])
+            keep.append(row_index)
+        x = np.array(xs, dtype=int)
         # overwrite the marker colors
         for color_key in ['markerfacecolor', 'markeredgecolor']:
             styles.setdefault(color_key, color)
         styles.setdefault('label', label)
-        y = df_theory['theory_scale'].values[x]
-        yerrlo = df_theory['theory_errlo'].values[x]
-        yerrhi = df_theory['theory_errhi'].values[x]
+        y = df_theory['theory_scale'].values[keep]
+        yerrlo = df_theory['theory_errlo'].values[keep]
+        yerrhi = df_theory['theory_errhi'].values[keep]
         # draw errorbands
         handle_fill = None
-        if (yerrlo[0] is not None) or (yerrhi[0] is not None):
+        if len(keep) and ((yerrlo[0] is not None) or (yerrhi[0] is not None)):
             unc_styles['color'] = unc_color
             unc_styles.setdefault('label', label)
             for x_i, yerrlo_i, yerrhi_i in zip(x, yerrlo, yerrhi):
@@ -760,51 +843,72 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             handle = (handle_fill, handle_line)
         self.update_legend_handles({'theory': handle})
 
-    def draw(self, iloc:Optional[list[int]]=None,
-             shade_index:Optional[list[int]]=None,
-             xticklabels:Optional[list[str]]=None,
-             logy:bool=False, xlabel:str="", ylabel:str="", ylim=None,
-             scale_theory:bool=False,
-             data_keys:Optional[Iterable[str]]=None,
+    def draw(self,
+             # selection, broad to narrow: <dataset>.<benchmark>.<key>
+             datasets:Optional[list[str]]=None,
+             benchmarks:Optional[list[str]]=None,
+             data_keys:Optional[Union[Iterable[str], dict]]=None,
+             # theory prediction
              draw_theory:bool=False,
-             alt_draw_options:Optional[dict]=None,
-             comparison_options:Optional[dict]=None,
-             legend_order:Optional[list[str]]=None):
+             scale_theory:Union[bool, dict]=False,
+             # shading
+             shaded_benchmarks:Optional[list[str]]=None,
+             # axes
+             xlabel:str="", ylabel:str="",
+             xticklabels:Optional[list[str]]=None,
+             ylim=None, logy:bool=False,
+             # legend and comparison panel
+             legend_order:Optional[list[str]]=None,
+             comparison_options:Optional[dict]=None):
         """
         Draw the limits for every benchmark point.
 
         Parameters
         ----------
-        iloc : list[int], optional
-            Positional selection of the benchmark points to draw. Defaults to
-            all of them.
-        shade_index : list[int], optional
-            Positions of the benchmark points to shade.
-        xticklabels : list[str], optional
-            Tick label per benchmark point. Defaults to the point's position.
-        logy : bool, default False
-            Draw the y axis on a log scale.
-        xlabel, ylabel : str, optional
-            Axis labels.
-        ylim : tuple, optional
-            y-axis limits.
-        scale_theory : bool, default False
-            Scale the limits to the theory prediction.
-        data_keys : iterable of str, optional
+        datasets : list[str], optional
+            The datasets to draw, in order, selected by name — the primary is
+            ``'primary'``, an alternative dataset the name it was registered
+            under in :meth:`add_alternative_data`. Defaults to every registered
+            dataset (the primary first). ``datasets=['alt']`` draws only the
+            alt dataset. A name that is not a registered dataset raises.
+        benchmarks : list[str], optional
+            The benchmark points to draw, in order, selected by name. Datasets
+            are matched by benchmark name, so the axis is the first-seen union
+            of the drawn datasets' indices (the primary first) and a dataset may
+            cover any subset of it: a dataset missing some benchmarks draws the
+            ones it has, and one covering none is warned about rather than
+            failing the plot. Defaults to the whole union. A requested benchmark
+            present in no drawn dataset raises. To draw a positional subset,
+            name the rows explicitly, e.g. ``benchmarks=list(data.index[[0, 2]])``.
+        data_keys : iterable of str or dict, optional
             The standard keys to draw, in any order — any subset of
             :attr:`UpperLimitBenchmarkPlot.DATA_KEYS`. Defaults to all of
             them. What is drawn is a set, so the order carries no meaning:
-            the legend follows the order of ``DATA_KEYS``.
+            the legend follows the order of ``DATA_KEYS``. A dict keyed by
+            dataset name selects keys per dataset, one it does not name drawing
+            all — e.g. ``{'alt': ['expected']}`` narrows only the alt dataset.
+            A per-dataset dict naming a dataset that is not drawn raises.
         draw_theory : bool, default False
             Draw the theory prediction.
-        alt_draw_options : dict, optional
-            Per-dataset draw options, keyed by the name the dataset was
-            registered under in :meth:`add_alternative_data`. A dataset is
-            drawn only if it is named here. Takes ``data_keys`` and
-            ``scale_theory``, each defaulting to this call's value —
-            e.g. ``{'alt': {'data_keys': ['expected']}}``.
-        comparison_options : dict, optional
-            Options for the comparison panel.
+        scale_theory : bool or dict, default False
+            Scale the limits to the theory prediction. A bool applies to every
+            drawn dataset; a dict keyed by dataset name (the primary is
+            ``'primary'``) applies per dataset, one it does not name defaulting
+            to ``False`` — e.g. ``{'alt': True}`` scales only the alt dataset.
+        shaded_benchmarks : list[str], optional
+            The benchmark points to shade, selected by name; a name not among
+            the drawn benchmarks raises. Defaults to none.
+        xlabel, ylabel : str, optional
+            Axis labels.
+        xticklabels : list[str], optional
+            An explicit tick label for every benchmark point, overriding the
+            per-benchmark resolution (its length must match the drawn points).
+            When omitted, each benchmark's tick label resolves through
+            ``label_map['<benchmark>']``, falling back to the benchmark name.
+        ylim : tuple, optional
+            y-axis limits.
+        logy : bool, default False
+            Draw the y axis on a log scale.
         legend_order : list[str], optional
             The legend entries to show, in order, named verbatim by their
             handle domain. Without it the legend follows the default order —
@@ -814,6 +918,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             benchmark's ('primary.SM1.expected', 'alt.SM2.1sigma'); the primary
             dataset is named 'primary' only when an alternative dataset is also
             drawn. A wildcard is refused — a name selects one handle, not a set.
+        comparison_options : dict, optional
+            Options for the comparison panel.
 
         Returns
         -------
@@ -829,41 +935,70 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         """
         if legend_order is not None:
             self._validate_legend_order(legend_order)
-        # setup input data
-        targets = [None]
-        if alt_draw_options is not None:
-            targets.extend(list(alt_draw_options.keys()))
+        # setup input data. datasets are selected by name, the primary keyed
+        # 'primary'; each per-dataset option may be a plain value (every dataset)
+        # or a dict keyed the same way, its keys checked against the drawn ones.
+        datasets = self._resolve_datasets(datasets)
+        self._check_dataset_options(datasets, data_keys=data_keys, scale_theory=scale_theory)
         # like UpperLimit2DPlot, the primary is scoped 'primary' only once a
         # second dataset joins it; alone it stays bare ('<key>')
-        primary_domain = self.PRIMARY_DOMAIN if len(targets) > 1 else None
-        target_kwargs = {}
-        nbenchmark = None
-        for target in targets:
-            target_kwargs[target] = {}
-            df = self.get_target_df(iloc=iloc, target=target)
-            if target is None:
-                target_keys = data_keys
-                target_scale_theory = scale_theory
-            else:
-                draw_options = alt_draw_options[target]
-                target_keys = draw_options.get('data_keys', data_keys)
-                target_scale_theory = draw_options.get('scale_theory', scale_theory)
+        primary_domain = self.PRIMARY_DOMAIN if len(datasets) > 1 else None
+        dataset_kwargs = {}
+        for name in datasets:
+            dataset_kwargs[name] = {}
+            df = self.get_target_df(name)
+            dataset_keys = self._per_dataset(data_keys, name)
+            dataset_scale = self._per_dataset(scale_theory, name, default=False)
             # resolved per dataset, so an unknown key is refused naming the
             # dataset that asked for it
-            target_kwargs[target]['data_keys'] = self._resolve_data_keys(target_keys)
-            if nbenchmark is None:
-                nbenchmark = len(df.index)
-            elif len(df.index) != nbenchmark:
-                raise RuntimeError(f'main and alternative data ("{target}") have different number of benchmark points')
-            if target_scale_theory:
+            dataset_kwargs[name]['data_keys'] = self._resolve_data_keys(dataset_keys)
+            if dataset_scale:
                 df_theory = self.get_theory_scale(df=df)
                 df.loc[df_theory.index, ['scale']] = df_theory['theory_scale']
                 cols = self._value_columns()
                 df.loc[:, cols] = df.loc[:, cols].multiply(df.loc[:, 'scale'], axis="index")
-            target_kwargs[target]['data'] = df
+            dataset_kwargs[name]['data'] = df
+
+        # datasets are matched by benchmark name, not by position: the axis is
+        # the first-seen union of the drawn datasets' indices, and benchmarks=
+        # selects and orders it -- a requested benchmark in no dataset is unknown
+        # and raises. Built from the theory-scaled frames.
+        known_benchmarks = self._benchmark_union(
+            kwargs['data'] for kwargs in dataset_kwargs.values())
+        # a benchmark name is the string form of an index value (the axis is
+        # built stringified), so an integer index -- the common numbered layout
+        # -- is named as 1 or '1' alike
+        if benchmarks is not None:
+            benchmarks = [str(benchmark) for benchmark in benchmarks]
+        benchmarks = self._resolve_selection(benchmarks, known_benchmarks, 'benchmark')
+        if not benchmarks:
+            raise RuntimeError('no benchmark points to draw')
+        nbenchmark = len(benchmarks)
+        # the resolved benchmarks are the x-axis, in order: a row's position is
+        # its index there. Shading names rows too; a name not among the drawn
+        # benchmarks is refused.
+        shaded_benchmarks = [str(benchmark) for benchmark in (shaded_benchmarks or [])]
+        unknown = [name for name in shaded_benchmarks if name not in benchmarks]
+        if unknown:
+            raise ValueError(
+                f'unknown benchmark(s) to shade: {sorted(unknown)}; '
+                f'drawn benchmarks are {benchmarks}'
+            )
+        # a dataset that covers none of the selected benchmarks draws nothing --
+        # warn, rather than fail the whole plot on it
+        drawn_benchmarks = set(benchmarks)
+        for name, kwargs in dataset_kwargs.items():
+            if not any(str(benchmark) in drawn_benchmarks for benchmark in kwargs['data'].index):
+                self.stdout.warning(
+                    f'dataset "{name}" contains none of the selected benchmark '
+                    'points; nothing is drawn for it.')
 
         if xticklabels is None:
-            xticklabels = [str(i) for i in range(nbenchmark)]
+            # each benchmark's tick label resolves through label_map by name,
+            # falling back to the benchmark name itself (as ForestPlot's rows
+            # do); an explicit xticklabels= overrides the whole axis
+            xticklabels = [self.get_target_label(benchmark) or benchmark
+                           for benchmark in benchmarks]
         elif len(xticklabels) != nbenchmark:
             raise ValueError('number of xtick labels does not match the number of benchmark points')
         else:
@@ -880,41 +1015,49 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         xlim = (0 - eps - xmargin, nbenchmark - 1 + eps + xmargin)
         self.draw_axis_components(ax, ylabel=ylabel, xlabel=xlabel, ylim=ylim, xlim=xlim)
 
-        for target, kwargs in target_kwargs.items():
-            domain = primary_domain if target is None else target
+        for name, kwargs in dataset_kwargs.items():
+            domain = primary_domain if name == self.PRIMARY_DOMAIN else name
             self.draw_single_data(ax, **kwargs, target=domain,
-                                  shade_index=shade_index)
-
-        self.draw_hlines(ax)
+                                  shaded_benchmarks=shaded_benchmarks, benchmarks=benchmarks)
 
         if comparison_options is not None:
             components = comparison_options.pop('components')
             for component in components:
-                reference = component.pop('reference')
-                target    = component.pop('target')
+                reference = component.pop('reference')   # dataset name, e.g. 'primary'
+                compared  = component.pop('target')      # dataset name, e.g. 'alt'
+                domain    = primary_domain if compared == self.PRIMARY_DOMAIN else compared
                 kwargs    = combine_dict(component)
                 if ('mode' not in kwargs) and ('mode' in comparison_options):
                     kwargs['mode'] = comparison_options['mode']
                 self.draw_comparison_data(ax_ratio,
-                                          target_kwargs[reference]['data'],
-                                          target_kwargs[target]['data'],
-                                          target=target,
+                                          dataset_kwargs[reference]['data'],
+                                          dataset_kwargs[compared]['data'],
+                                          target=domain,
+                                          benchmarks=benchmarks,
                                           **kwargs)
             self.decorate_comparison_axis(ax, ax_ratio, **comparison_options)
 
             shade_comparison_panel = self.config['shade_comparison_panel']
-            if (shade_index is not None) and shade_comparison_panel:
+            if shaded_benchmarks and shade_comparison_panel:
                 transform = create_transform(transform_x='data', transform_y='axis')
                 fill_styles = self.get_target_styles(
                     'fill_between', target=self._element_domain('shade'))
                 fill_styles['transform'] = transform
-                for index in shade_index:
+                for name in shaded_benchmarks:
+                    index = benchmarks.index(name)
                     ax_ratio.fill_between([index - eps, index + eps], 0, 1,
                                           **fill_styles)
         if draw_theory:
-            self.draw_theory_points(ax, shade_index=shade_index)
+            # theory is the primary dataset's; it takes the primary's domain
+            self.draw_theory_points(ax, target=primary_domain,
+                                    shaded_benchmarks=shaded_benchmarks,
+                                    benchmarks=benchmarks)
         ax.set_xticks(np.arange(nbenchmark))
         ax.set_xticklabels(xticklabels, **self.get_target_styles('xticklabel'))
+
+        # draw artists registered through the framework (add_hline, …) on every
+        # panel by their axis_index, so a ratio-panel reference line is not lost
+        self.finalize()
 
         # after draw_frame, which resets the order along with the rest of the
         # per-draw metadata; a caller's legend_order is taken verbatim (its
@@ -924,10 +1067,11 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             self.legend_order = list(legend_order)
         else:
             self.legend_order = self._resolve_legend_order(
-                target_kwargs, draw_theory, primary_domain)
+                dataset_kwargs, draw_theory, primary_domain)
 
-        handles, labels = self.get_legend_handles_labels()
-        self.draw_legend(ax, handles, labels)
+        # legend handles come from the registry, ordered by self.legend_order;
+        # a single legend on the main panel (the ratio panel carries none)
+        self.draw_legend(ax)
 
         if comparison_options is not None:
             return ax, ax_ratio

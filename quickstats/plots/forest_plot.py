@@ -1431,6 +1431,12 @@ class ForestPlot(AbstractPlot):
                     f"Group label range ({start}, {end}) is out of range; "
                     f"requires 0 <= start <= end <= {n_targets - 1}."
                 )
+            # the text is a naming atom of the colour/label grammar
+            # (<text>.group_label), so it goes through the same ledger as
+            # series / row / uncertainty names: dot-free, non-reserved and
+            # one-role. transient=True lets reset_metadata drop it before the
+            # next draw.
+            self._register_name(label, "group_label", transient=True)
             y_mid = (
                 float(y_positions[int(start)])
                 + float(y_positions[int(end)])

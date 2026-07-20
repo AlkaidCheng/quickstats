@@ -196,6 +196,9 @@ class UpperLimit3DPlot(AbstractPlot):
 
     def return_points(self, paths):
         ''' Get x-y coordinates of contour/path in order to fill color for bands '''
+        if not paths:
+            # a contour level the theory surface does not cross has no path
+            return None
         out, inn = 0, 1
         segment1_start = paths[0].vertices[0]
         segment1_end = paths[0].vertices[-1]
@@ -256,13 +259,21 @@ class UpperLimit3DPlot(AbstractPlot):
         # loop over contour curves
         # assumption: 0,4 = 2sigma outer/inner boundaries; 1,3 = 1sigma outer/inner boundaries; 2 = expectation
         level_paths = self.get_level_paths(cp)
-        inner2 = self.return_points(level_paths[0])
-        inner1 = self.return_points(level_paths[1])
-        center = self.return_points(level_paths[2])
-        outer1 = self.return_points(level_paths[3])
-        outer2 = self.return_points(level_paths[4])
+
+        # a level the theory surface does not cross has no path (or is absent);
+        # its points come back None and the band it feeds is skipped below
+        def level_points(level_list, index):
+            paths = level_list[index] if index < len(level_list) else []
+            return self.return_points(paths)
+
+        inner2 = level_points(level_paths, 0)
+        inner1 = level_points(level_paths, 1)
+        center = level_points(level_paths, 2)
+        outer1 = level_points(level_paths, 3)
+        outer2 = level_points(level_paths, 4)
+        observ = None
         if cp_obs:
-            observ = self.return_points(self.get_level_paths(cp_obs)[0])
+            observ = level_points(self.get_level_paths(cp_obs), 0)
 
         styles_2sigma = self.resolve_fill_styles('2sigma', styles_domain)
         styles_1sigma = self.resolve_fill_styles('1sigma', styles_domain)
@@ -284,34 +295,45 @@ class UpperLimit3DPlot(AbstractPlot):
         labeled_2sigma['label'] = self.get_target_label('2sigma', domain)
         labeled_1sigma = dict(styles_1sigma)
         labeled_1sigma['label'] = self.get_target_label('1sigma', domain)
-        handle_2sigma = ax.fill(outer2[0][:,0], outer2[0][:,1],
-                                **labeled_2sigma)
-        handle_1sigma = ax.fill(outer1[0][:,0], outer1[0][:,1],
-                                **labeled_1sigma)
-        expected_styles = self.get_target_styles('plot', 'expected')
-        expected_styles['color'] = self.get_target_color('expected', domain)
-        expected_styles['label'] = self.get_target_label('expected', domain)
-        handle_expected = ax.plot(center[0][:,0], center[0][:,1],
-                                  **expected_styles)
-        ax.fill(inner1[0][:,0], inner1[0][:,1], **styles_2sigma)
-        ax.fill(inner2[0][:,0], inner2[0][:,1], **styles_excluded)
-        if len(outer2) > 1:
+        # fill outside-in; a band whose level had no path is skipped. The
+        # label goes only on the labeled (outer) fill of each band.
+        handle_2sigma = handle_1sigma = handle_expected = handle_observed = None
+        if outer2 is not None:
+            handle_2sigma = ax.fill(outer2[0][:,0], outer2[0][:,1],
+                                    **labeled_2sigma)
+        if outer1 is not None:
+            handle_1sigma = ax.fill(outer1[0][:,0], outer1[0][:,1],
+                                    **labeled_1sigma)
+        if center is not None:
+            expected_styles = self.get_target_styles('plot', 'expected')
+            expected_styles['color'] = self.get_target_color('expected', domain)
+            expected_styles['label'] = self.get_target_label('expected', domain)
+            handle_expected = ax.plot(center[0][:,0], center[0][:,1],
+                                      **expected_styles)
+        if inner1 is not None:
+            ax.fill(inner1[0][:,0], inner1[0][:,1], **styles_2sigma)
+        if inner2 is not None:
+            ax.fill(inner2[0][:,0], inner2[0][:,1], **styles_excluded)
+        if (outer2 is not None) and (len(outer2) > 1):
             handle_2sigma = ax.fill(outer2[1][:,0], outer2[1][:,1], **styles_excluded)
-        if len(outer1) + len(center) + len(inner1) + len(inner2) > 4 :
-            print('WARN', len(outer1) , len(center) , len(inner1) , len(inner2))
 
-        if cp_obs:
+        if cp_obs and (observ is not None):
             observed_styles = self.get_target_styles('plot', 'observed')
             observed_styles['color'] = self.get_target_color('observed', domain)
             observed_styles['label'] = self.get_target_label('observed', domain)
             handle_observed = ax.plot(observ[0][:,0], observ[0][:,1],
                                       **observed_styles)
 
-        self.update_legend_handles({'2sigma': handle_2sigma[0],
-                                    '1sigma': handle_1sigma[0],
-                                    'expected': handle_expected[0]},
-                                   domain=domain)
-        if cp_obs:
+        # register only the bands that were drawn
+        handles = {}
+        if handle_2sigma is not None:
+            handles['2sigma'] = handle_2sigma[0]
+        if handle_1sigma is not None:
+            handles['1sigma'] = handle_1sigma[0]
+        if handle_expected is not None:
+            handles['expected'] = handle_expected[0]
+        self.update_legend_handles(handles, domain=domain)
+        if cp_obs and (handle_observed is not None):
             self.update_legend_handles({'observed': handle_observed[0]}, domain=domain)
 
     def draw_single_data(self, ax, df, x='klambda', y='k2v', scale_factor=None,

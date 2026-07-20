@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A benchmarks option on UpperLimitBenchmarkPlot.draw selecting and ordering the benchmark points by name, and a shaded_benchmarks option shading them by name; a requested benchmark present in no drawn dataset raises. (!472)
+- Per-benchmark x-axis tick labels on UpperLimitBenchmarkPlot: a bare '<benchmark>' key in label_map sets that benchmark's tick label, resolved by name (as ForestPlot's row labels are) and following the point wherever it lands on a reordered axis. A benchmark may not be named after a standard limit object (expected, observed, 1sigma, 2sigma, theory), which shares that key slot; the clash is refused rather than silently mislabelling. (!472)
+- A datasets option on UpperLimitBenchmarkPlot.draw selecting which datasets to draw by name (the primary is 'primary'), like benchmarks; a name that is not a registered dataset raises. (!472)
 - A legend_order option on UpperLimitBenchmarkPlot.draw, naming the legend entries verbatim by their handle domain — a key, a dataset's key, or a single benchmark's ('primary.SM1.expected'); wildcards are refused. (!471)
 - Per-benchmark styling of UpperLimitBenchmarkPlot: a '<dataset>.<benchmark>.<key>' key in styles_map, color_map or label_map styles, colours or labels a single benchmark row, broad to narrow, the dataset outermost. (!471)
 - A theory_columns option for UpperLimitBenchmarkPlot, naming the data columns its theory function's parameters are read from, so the benchmark index is free to be a name. (!464)
@@ -39,6 +42,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Match UpperLimitBenchmarkPlot datasets by benchmark name rather than by position: the axis is the first-seen union of their indices, datasets need no longer share a length, and one covering none of the selected benchmarks warns instead of failing the plot. (!472)
+- Default UpperLimitBenchmarkPlot x-axis tick labels to the benchmark names rather than to their positions (0, 1, 2, …); label_map or an explicit xticklabels= still overrides. (!472)
+- Accept a per-dataset dict for UpperLimitBenchmarkPlot.draw's data_keys and scale_theory, keyed by dataset name (a dataset it does not name taking the default), so per-dataset behaviour is set through the named option itself. (!472)
 - Scope an UpperLimitBenchmarkPlot's primary dataset as 'primary' once an alternative dataset is drawn (as UpperLimit2DPlot does), so its legend handles read 'primary.<key>'; alone it stays bare. Rendering is unchanged. (!471)
 - Key an UpperLimitBenchmarkPlot alternative dataset's style, colour and label overrides by '<dataset>.*.<key>', a wildcard benchmark, rather than '<dataset>.<key>', so a dataset-wide default and a per-benchmark override share one grammar. (!471)
 - Draw an UpperLimitBenchmarkPlot's expected and observed limits as plain markers, one per benchmark, so each carries a benchmark component and the legend shows a marker rather than a line. They were one errorbar spanning every benchmark. (!470)
@@ -83,6 +89,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The positional iloc and shade_index options on UpperLimitBenchmarkPlot.draw, superseded by the name-based benchmarks and shaded_benchmarks now that datasets are matched by benchmark name. (!472)
+- The alt_draw_options argument on UpperLimitBenchmarkPlot.draw, whose arbitrary inner keys were undiscoverable; select datasets with datasets and set per-dataset data_keys / scale_theory by passing a dict keyed by dataset name. (!472)
+- UpperLimitBenchmarkPlot's bespoke add_hline override and draw_hlines method; reference lines are now added through the shared framework registry (AbstractPlot.add_hline, taking name / xmin / xmax / axis_index), rendered by draw_artists, and listed in the legend under their name. (!472)
 - The error-bar artist and its unused elinestyle horizontal-cap option for an UpperLimitBenchmarkPlot's expected, observed and theory limits; they are plain ax.plot markers, as the other upper-limit plots draw them. (!470)
 - Reading an UpperLimitBenchmarkPlot's theory parameters from the index, which required a MultiIndex and left the benchmark names unaddressable. Move the parameters into columns and name them in theory_columns. (!464)
 - The draw_expected, draw_observed and draw_errorband arguments of UpperLimitBenchmarkPlot.draw and draw_single_data, superseded by data_keys. (!461)

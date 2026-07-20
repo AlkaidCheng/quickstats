@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 import matplotlib.pyplot as plt
 
-from quickstats.plots import AbstractPlot, ForestPlot
+from quickstats.plots import AbstractPlot, ForestPlot, PlottingError
 
 
 def _data():
@@ -462,6 +462,66 @@ class TestConfigScopes:
     def _fills(ax):
         from matplotlib.collections import PolyCollection
         return [c for c in ax.collections if isinstance(c, PolyCollection)]
+
+    @staticmethod
+    def _value_texts(ax):
+        return [t.get_text() for t in ax.texts if t.get_text()]
+
+    def test_is_domain_scoped_config_helper(self):
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC)
+        assert plot.is_domain_scoped_config('show_values')
+        assert plot.is_domain_scoped_config('error_artist')
+        assert not plot.is_domain_scoped_config('draw_legend')
+        assert not plot.is_domain_scoped_config('row_height')
+
+    def test_show_values_row_series_scope(self):
+        # config_map['<row>.<series>'] toggles show_values for that marker only;
+        # the innermost scope names the series
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
+                          config_map={'chanA.bestfit': {'show_values': True}})
+        assert self._value_texts(plot.draw()) == [r'$1.00 \pm 0.20$']
+
+    def test_show_values_row_wildcard_scope(self):
+        # config_map['<row>.*'] toggles show_values for every series of that row
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
+                          config_map={'chanB.*': {'show_values': True}})
+        assert self._value_texts(plot.draw()) == [r'$1.20 \pm 0.25$']
+
+    def test_show_values_series_scope_unchanged(self):
+        # config_map['<series>'] keeps toggling show_values for every row
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
+                          config_map={'bestfit': {'show_values': True}})
+        assert self._value_texts(plot.draw()) == [
+            r'$1.00 \pm 0.20$', r'$1.20 \pm 0.25$', r'$0.90 \pm 0.15$']
+
+    def test_bare_row_scope_rejected(self):
+        # a bare <row> scope names a row where show_values requires a series;
+        # the innermost-role check fires at draw, once the atoms are bound
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
+                          config_map={'chanA': {'show_values': True}})
+        with pytest.raises(ValueError, match='must name a series'):
+            plot.draw()
+
+    def test_global_option_scope_rejected_when_supplied(self):
+        # a global option (row_height) may not be scoped; rejected when the
+        # config is supplied (config-init failure wraps it as PlottingError)
+        with pytest.raises(PlottingError, match='global and cannot be scoped'):
+            ForestPlot(_multi_data(), series_map=MULTI_SPEC,
+                       config_map={'observed': {'row_height': 2}})
+
+    def test_config_dotted_scope_shorthand(self):
+        # config['<domain>.<option>'] is config_map shorthand, exactly as a
+        # dotted styles key is styles_map shorthand
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
+                          config={'chanA.bestfit.show_values': True})
+        assert self._value_texts(plot.draw()) == [r'$1.00 \pm 0.20$']
+
+    def test_config_dotted_shorthand_is_validated(self):
+        # the dotted shorthand is validated like config_map: scoping a global
+        # option through config is refused when supplied
+        with pytest.raises(PlottingError, match='global and cannot be scoped'):
+            ForestPlot(_data(), series_map=SINGLE_SPEC,
+                       config={'chanA.bestfit.row_height': 2})
 
     def test_error_artist_per_band(self):
         plot = ForestPlot(

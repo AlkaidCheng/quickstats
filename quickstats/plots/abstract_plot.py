@@ -207,6 +207,17 @@ class AbstractPlot(AbstractObject):
     STYLES_MAP = {}
     CONFIG_MAP = {}
     COLOR_CYCLE_MAP = {}
+    # the config options that may be scoped in config_map, each mapped to the
+    # atom role its innermost (last) scope must name (see _register_name). A
+    # plot declares the options a caller may scope; every other CONFIG option is
+    # global and must be given unscoped, in `config`. Empty (the default) leaves
+    # config_map unrestricted, so a class that has not adopted the standard is
+    # unaffected. A class that declares it gains two checks: update_config_map
+    # rejects scoping an undeclared (global) option when config_map is supplied,
+    # and _validate_config_scope_names (which the class runs once its atoms are
+    # bound, at draw) rejects an innermost scope of the wrong role -- e.g. a row
+    # where a series is required.
+    DOMAIN_SCOPED_CONFIG: dict[str, str] = {}
     # the canonical per-dataset order of a plot's standard objects, keyed by
     # their legend names (e.g. an upper-limit plot's 'observed', 'expected',
     # '1sigma', '2sigma'). A subclass whose drawable pieces have a fixed
@@ -331,19 +342,22 @@ class AbstractPlot(AbstractObject):
             raise PlottingError(f"Failed to initialize label map: {str(e)}") from e
 
     @staticmethod
-    def _flatten_styles_map(
-        styles_map: Optional[dict[str, StylesType]]
-    ) -> dict[str, StylesType]:
-        """Spell a per-object map as ``'<domain>.<artist>'`` styles keys.
+    def _flatten_domain_map(
+        domain_map: Optional[dict[str, dict[str, Any]]]
+    ) -> dict[str, Any]:
+        """Spell a per-domain map as dotted ``'<domain>.<key>'`` keys.
 
         ``{'expected': {'errorbar': {...}}}`` becomes
-        ``{'expected.errorbar': {...}}`` — the styles-key form of the same
-        statement, so the map and the dotted keys merge in one namespace.
+        ``{'expected.errorbar': {...}}`` — the dotted-key form of the same
+        statement, so a map and its dotted keys merge in one namespace. Shared
+        by the styles store (``STYLES_MAP`` / ``styles_map``) and the config
+        store (``CONFIG_MAP`` / ``config_map``): both are the same statement
+        written as a two-level map instead of dotted keys.
         """
         return {
-            f'{domain}.{artist}': entry
-            for domain, domain_data in (styles_map or {}).items()
-            for artist, entry in domain_data.items()
+            f'{domain}.{key}': value
+            for domain, entries in (domain_map or {}).items()
+            for key, value in entries.items()
         }
 
     def _init_styles_map(
@@ -363,13 +377,13 @@ class AbstractPlot(AbstractObject):
         """
         try:
             data = template_styles.get()
-            data &= self._flatten_styles_map(
+            data &= self._flatten_domain_map(
                 mp.merge_classattr(type(self), 'STYLES_MAP', copy=True)
             )
             data &= mp.merge_classattr(
                 type(self), 'STYLES', copy=True, parse=template_styles.parse
             )
-            data &= self._flatten_styles_map(styles_map)
+            data &= self._flatten_domain_map(styles_map)
             data &= template_styles.parse(styles)
             # nest the merged keys: a base artist stays at the null domain, a
             # '<domain>.<artist>' key becomes styles_map[domain][artist]
@@ -392,20 +406,35 @@ class AbstractPlot(AbstractObject):
         config: Optional[dict[str, Any]] = None,
         config_map: Optional[dict[str, Any]] = None
     ) -> None:
-        """Initialize configuration map with validation."""
+        """Initialize the config store.
+
+        Like the styles store, a domain-scoped config may be written two ways --
+        as a ``CONFIG`` / ``config`` ``'<domain>.<option>'`` key or as a
+        ``CONFIG_MAP`` / ``config_map['<domain>']['<option>']`` entry -- and both
+        mean the same thing. They are merged here in increasing precedence
+        (class under caller, map form under the dotted form), then the dotted
+        keys are nested, so the store holds global options at the null domain
+        and every scoped option under its domain.
+        """
         try:
-            # global config
-            data = mp.merge_classattr(type(self), 'CONFIG', copy=True)
-            data &= config
-            self._config_map = NamedTreeNode(data=data)
-            # domain-specific config
-            domain_data = mp.merge_classattr(
-                type(self),
-                'CONFIG_MAP',
-                copy=True,
+            data: dict[str, Any] = self._flatten_domain_map(
+                dict(mp.merge_classattr(type(self), 'CONFIG_MAP', copy=True))
             )
-            self.update_config_map(domain_data)
-            self.update_config_map(config_map)
+            data.update(dict(mp.merge_classattr(type(self), 'CONFIG', copy=True)))
+            data.update(self._flatten_domain_map(config_map))
+            data.update(config or {})
+            # nest the merged keys: a global option stays at the null domain, a
+            # '<domain>.<option>' key becomes config_map[domain][option]
+            root_config: dict[str, Any] = {}
+            domain_config: dict[str, dict[str, Any]] = {}
+            for key, value in data.items():
+                domain, sep, option = key.rpartition('.')
+                if sep:
+                    domain_config.setdefault(domain, {})[option] = value
+                else:
+                    root_config[key] = value
+            self._config_map = NamedTreeNode(data=root_config)
+            self.update_config_map(domain_config)
         except Exception as e:
             raise PlottingError(f"Failed to initialize config map: {str(e)}") from e
 
@@ -584,6 +613,13 @@ class AbstractPlot(AbstractObject):
         if not data:
             return
 
+        # reject scoping a global option before anything is stored, so config
+        # supplied at construction is validated up front and nothing is left
+        # half-applied (the innermost-scope role is checked later, once the
+        # class's atoms are bound -- see _validate_config_scope_names)
+        for domain, domain_data in data.items():
+            self._check_scoped_config_options(domain, domain_data)
+
         try:
             for domain, domain_data in data.items():
                 self._config_map[domain] = mp.concat((domain_data,), copy=True)
@@ -591,6 +627,82 @@ class AbstractPlot(AbstractObject):
             raise PlottingError(
                 f"Failed to update config map: {str(e)}"
             ) from e
+
+    def is_domain_scoped_config(self, name: str) -> bool:
+        """Whether a config option may be given a domain scope in ``config_map``.
+
+        A domain-scoped option is one declared in :attr:`DOMAIN_SCOPED_CONFIG`;
+        every other option is global and is set through ``config``.
+
+        Parameters
+        ----------
+        name : str
+            The config option name.
+
+        Returns
+        -------
+        bool
+            True if `name` accepts a ``config_map`` scope.
+        """
+        return name in self.DOMAIN_SCOPED_CONFIG
+
+    def _check_scoped_config_options(
+        self,
+        domain: str,
+        entry: dict[str, Any],
+    ) -> None:
+        """Reject a ``config_map`` entry that scopes a global config option.
+
+        Only options declared in :attr:`DOMAIN_SCOPED_CONFIG` may be scoped; a
+        global option (``draw_legend``, a figure size, …) belongs in ``config``.
+        A no-op when the class has not declared any scoped options.
+        """
+        if not self.DOMAIN_SCOPED_CONFIG:
+            return
+        for option in entry:
+            if not self.is_domain_scoped_config(option):
+                raise ValueError(
+                    f"config option {option!r} is global and cannot be scoped "
+                    f"(config_map[{domain!r}]); set it in `config`. The "
+                    f"domain-scoped options are "
+                    f"{sorted(self.DOMAIN_SCOPED_CONFIG)}."
+                )
+
+    def _validate_config_scope_names(self) -> None:
+        """Reject a ``config_map`` scope whose innermost name has the wrong role.
+
+        Each domain-scoped option names the object it addresses through the
+        innermost (last) scope of its key -- a series, an uncertainty, … per
+        :attr:`DOMAIN_SCOPED_CONFIG`. This checks that innermost scope against
+        the atom ledger, so it needs the class's names to be bound; a class
+        calls it once they are (typically at the top of ``draw``). A ``'*'``
+        innermost scope (a wildcard) is always allowed. A no-op when the class
+        has not declared any scoped options.
+        """
+        if not self.DOMAIN_SCOPED_CONFIG:
+            return
+        for domain in self.config_map.domains:
+            entry = self.config_map.get(domain)
+            if entry is None:
+                continue
+            for option in entry:
+                role = self.DOMAIN_SCOPED_CONFIG.get(option)
+                if role is None:
+                    continue  # global option, already refused at supply time
+                innermost = domain.rsplit('.', 1)[-1]
+                if innermost == '*':
+                    continue
+                registered = self._name_roles.get(innermost)
+                if registered is None or registered.role != role:
+                    found = (
+                        'not a registered name' if registered is None
+                        else f'a {registered.role}'
+                    )
+                    raise ValueError(
+                        f"config_map[{domain!r}] sets {option!r}, whose "
+                        f"innermost scope must name a {role} (or '*'); "
+                        f"{innermost!r} is {found}."
+                    )
 
     def get_target_styles(
         self,

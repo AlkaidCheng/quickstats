@@ -6,8 +6,10 @@ import pandas as pd
 
 import matplotlib.patches as patches
 
+from quickstats import mappings as mp
 from quickstats.plots import AbstractPlot
 from quickstats.plots.artists import ErrorBand, Point
+from quickstats.plots.limit_schema import DEFAULT_LIMIT_COLUMN_MAP
 from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.interpolation import get_intervals_between_curves
 
@@ -35,6 +37,12 @@ class UpperLimit2DPlot(AbstractPlot):
     RESERVED_NAMES = frozenset({
         'expected', 'observed', 'primary', 'secondary',
     })
+
+    # the data column each standard key is read from, declared once in
+    # plots/limit_schema.py and shared with the other limit plots. A band is a
+    # (lower, upper) pair of column names, a point a single name. Overridden
+    # per key through the column_map option.
+    COLUMN_MAP = DEFAULT_LIMIT_COLUMN_MAP
 
     STYLES = {
         'axis':{
@@ -153,6 +161,7 @@ class UpperLimit2DPlot(AbstractPlot):
                  theory_func:Callable=None,
                  color_map:Optional[dict]=None,
                  label_map:Optional[dict[str, str]]=None,
+                 column_map:Optional[dict]=None,
                  config:Optional[dict]=None,
                  styles:Optional[Union[dict, str]]=None,
                  analysis_label_options:Optional[Union[dict, str]]='default'):
@@ -162,7 +171,8 @@ class UpperLimit2DPlot(AbstractPlot):
         data : pandas.DataFrame
             Upper limit data indexed by the scan parameter, with the expected
             limit in column '0', the sigma bands in columns '-2', '-1', '1',
-            '2', and the observed limit in column 'obs'.
+            '2', and the observed limit in column 'obs' — the default column
+            layout, remapped through `column_map`.
         additional_data : list of dict, optional
             The secondary limit dataset, overlaid on the same axis, as a
             single-entry list holding the keyword arguments of
@@ -187,6 +197,12 @@ class UpperLimit2DPlot(AbstractPlot):
             ``'secondary.<key>'`` — e.g.
             ``{'secondary.expected': 'Run 2 expected'}``. A key without a
             domain-scoped entry falls back to the standard label.
+        column_map : dict, optional
+            Overrides for the data column each standard key is read from,
+            keyed by the standard key. A band is given as a (lower, upper)
+            pair of column names, a point as a single name — e.g.
+            ``{'observed': 'obs_run2'}``. An entry left out keeps its default.
+            See :attr:`UpperLimit2DPlot.COLUMN_MAP`.
         config : dict, optional
             Plot configuration overrides. See :attr:`UpperLimit2DPlot.CONFIG`.
         styles : dict or str, optional
@@ -213,6 +229,8 @@ class UpperLimit2DPlot(AbstractPlot):
                          config=config,
                          styles=styles,
                          analysis_label_options=analysis_label_options)
+        self.column_map = mp.merge_classattr(type(self), 'COLUMN_MAP', copy=True)
+        self.column_map &= column_map
         self.data = self._process_data(data)
 
         self.additional_data = []
@@ -321,10 +339,12 @@ class UpperLimit2DPlot(AbstractPlot):
 
         # draw +- 1, 2 sigma bands
         if draw_errorband:
-            y_n1sigma = data['-1'].values * scale_factor
-            y_n2sigma = data['-2'].values * scale_factor
-            y_p1sigma = data['1'].values  * scale_factor
-            y_p2sigma = data['2'].values  * scale_factor
+            lo_1sigma, hi_1sigma = self.column_map['1sigma']
+            lo_2sigma, hi_2sigma = self.column_map['2sigma']
+            y_n1sigma = data[lo_1sigma].values * scale_factor
+            y_n2sigma = data[lo_2sigma].values * scale_factor
+            y_p1sigma = data[hi_1sigma].values * scale_factor
+            y_p2sigma = data[hi_2sigma].values * scale_factor
             styles_2sigma = self.get_target_styles(
                 'fill_between', self.color_map.format(domain, '2sigma'))
             handle_2sigma = ax.fill_between(x, y_n2sigma, y_p2sigma, **styles_2sigma)
@@ -342,13 +362,13 @@ class UpperLimit2DPlot(AbstractPlot):
             draw_fn = ax.loglog
 
         if draw_observed:
-            y_obs = data['obs'].values * scale_factor
+            y_obs = data[self.column_map['observed']].values * scale_factor
             observed_styles = self.get_target_styles(
                 'plot', self.color_map.format(domain, 'observed'))
             handle_observed = draw_fn(x, y_obs, **observed_styles)[0]
 
         if draw_expected:
-            y_exp = data['0'].values  * scale_factor
+            y_exp = data[self.column_map['expected']].values  * scale_factor
             expected_styles = self.get_target_styles(
                 'plot', self.color_map.format(domain, 'expected'))
             handle_expected = draw_fn(x, y_exp, **expected_styles)[0]
@@ -454,11 +474,11 @@ class UpperLimit2DPlot(AbstractPlot):
         dy  = option['dy']
         texts = []
         x = data.index.values
-        for flag, column, key in [(draw_expected, '0', 'expected'),
-                                  (draw_observed, 'obs', 'observed')]:
+        for flag, key in [(draw_expected, 'expected'),
+                          (draw_observed, 'observed')]:
             if not flag:
                 continue
-            y = data[column].values
+            y = data[self.column_map[key]].values
             interval, length = self.get_interval_and_length(x, y, scale_theory=scale_theory)
             if draw_interval and (interval is not None):
                 interval_str = option[f'{key}_interval_fmt'].format(xlabel=xlabel,
@@ -473,10 +493,6 @@ class UpperLimit2DPlot(AbstractPlot):
         for i, text in enumerate(texts):
             ax.annotate(text, (loc[0], loc[1] - i * dy), xycoords='axes fraction',
                         **self.styles['annotate'])
-
-    def _get_candidate_columns(self, data:pd.DataFrame):
-        cols = [col for col in data.columns if col not in ['-2', '-1', '0', '1', '2', 'obs', 'inj']]
-        return cols
 
     def draw(self, column:Optional[str]=None, xlabel:str="", ylabel:str="",
              ylim=None, xlim=None, scale_theory:bool=False, logx:bool=False,

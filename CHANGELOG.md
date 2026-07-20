@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A column_map option for UpperLimit2DPlot, naming the data column each standard key is read from, so a limit table whose columns are named differently can be plotted without renaming it. (!473)
 - A benchmarks option on UpperLimitBenchmarkPlot.draw selecting and ordering the benchmark points by name, and a shaded_benchmarks option shading them by name; a requested benchmark present in no drawn dataset raises. (!472)
 - Per-benchmark x-axis tick labels on UpperLimitBenchmarkPlot: a bare '<benchmark>' key in label_map sets that benchmark's tick label, resolved by name (as ForestPlot's row labels are) and following the point wherever it lands on a reordered axis. A benchmark may not be named after a standard limit object (expected, observed, 1sigma, 2sigma, theory), which shares that key slot; the clash is refused rather than silently mislabelling. (!472)
 - A datasets option on UpperLimitBenchmarkPlot.draw selecting which datasets to draw by name (the primary is 'primary'), like benchmarks; a name that is not a registered dataset raises. (!472)

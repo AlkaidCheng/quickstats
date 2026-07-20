@@ -4,7 +4,9 @@ import numpy as np
 import matplotlib.patches as patches
 from matplotlib.path import Path
 
+from quickstats import mappings as mp
 from quickstats.plots import AbstractPlot
+from quickstats.plots.limit_schema import DEFAULT_LIMIT_COLUMN_MAP
 from quickstats.plots.template import create_transform
 
 class UpperLimit3DPlot(AbstractPlot):
@@ -68,6 +70,13 @@ class UpperLimit3DPlot(AbstractPlot):
         'observed': 'Observed limit (95% CL)'
     }
 
+    # the data column each standard key is read from, declared once in
+    # plots/limit_schema.py and shared with the other limit plots. A band is a
+    # (lower, upper) pair of column names, a point a single name; the two edges
+    # feed this plot's separate upper/lower expectation surfaces. Overridden per
+    # key through the column_map option.
+    COLUMN_MAP = DEFAULT_LIMIT_COLUMN_MAP
+
     CONFIG = {
         'sm_values': (1.0, 1.0),
         'sm_line_styles': {
@@ -93,6 +102,7 @@ class UpperLimit3DPlot(AbstractPlot):
                  num_grid_points=None,
                  color_map:Optional[dict]=None,
                  label_map:Optional[dict[str, str]]=None,
+                 column_map:Optional[dict]=None,
                  styles:Optional[Union[dict, str]]=None,
                  analysis_label_options:Optional[Union[dict, str]]='default',
                  config:Optional[dict]=None):
@@ -102,7 +112,8 @@ class UpperLimit3DPlot(AbstractPlot):
         data : pandas.DataFrame
             Upper limit data over a 2D parameter grid, with the expected
             limit in column '0', the sigma bands in columns '-2', '-1', '1',
-            '2', and optionally the observed limit in column 'obs'.
+            '2', and optionally the observed limit in column 'obs' — the
+            default column layout, remapped through `column_map`.
         data_sec : pandas.DataFrame, optional
             A secondary limit dataset overlaid on the same axis. Its legend
             domain is ``'extra_data_1'``.
@@ -121,6 +132,12 @@ class UpperLimit3DPlot(AbstractPlot):
             domain, ``'extra_data_1.<key>'`` — e.g.
             ``{'extra_data_1.expected': 'Run 2 expected'}``. A key without a
             domain-scoped entry falls back to the standard label.
+        column_map : dict, optional
+            Overrides for the data column each standard key is read from,
+            keyed by the standard key. A band is given as a (lower, upper)
+            pair of column names, a point as a single name — e.g.
+            ``{'observed': 'obs_run2'}``. An entry left out keeps its default.
+            See :attr:`UpperLimit3DPlot.COLUMN_MAP`.
         styles : dict or str, optional
             Global styles for plot elements. The sigma-band fills are styled
             through the ``'fill'`` entry, overridable per band
@@ -141,6 +158,8 @@ class UpperLimit3DPlot(AbstractPlot):
                          styles=styles,
                          analysis_label_options=analysis_label_options,
                          config=config)
+        self.column_map = mp.merge_classattr(type(self), 'COLUMN_MAP', copy=True)
+        self.column_map &= column_map
         self.data     = data
         # secondary data
         self.data_sec = data_sec
@@ -313,13 +332,18 @@ class UpperLimit3DPlot(AbstractPlot):
 
         expectation_point_list = {}
         expectation_point_list['points'] = (df[x], df[y])
-        expectation_point_list['exp'] = df['0'] * scale_factor
-        expectation_point_list['1sigma'] = df['1'] * scale_factor
-        expectation_point_list['-1sigma'] = df['-1'] * scale_factor
-        expectation_point_list['2sigma'] = df['2'] * scale_factor
-        expectation_point_list['-2sigma'] = df['-2'] * scale_factor
+        # a band's (lower, upper) columns feed the plot's separate lower/upper
+        # expectation surfaces: the upper edge is the '<n>sigma' key, the lower
+        # the '-<n>sigma' key
+        lo_1sigma, hi_1sigma = self.column_map['1sigma']
+        lo_2sigma, hi_2sigma = self.column_map['2sigma']
+        expectation_point_list['exp'] = df[self.column_map['expected']] * scale_factor
+        expectation_point_list['1sigma'] = df[hi_1sigma] * scale_factor
+        expectation_point_list['-1sigma'] = df[lo_1sigma] * scale_factor
+        expectation_point_list['2sigma'] = df[hi_2sigma] * scale_factor
+        expectation_point_list['-2sigma'] = df[lo_2sigma] * scale_factor
         if draw_observed:
-            expectation_point_list['obs'] = df['obs'] * scale_factor
+            expectation_point_list['obs'] = df[self.column_map['observed']] * scale_factor
 
         exp_grids = {}
         for i in expectation_point_list.keys():

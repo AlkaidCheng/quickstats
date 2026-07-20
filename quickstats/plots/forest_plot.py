@@ -45,6 +45,21 @@ RowSpacingSpec = Union[Real, Sequence[Real]]
 # rows; ``label_text`` is rendered at the vertical midpoint of the block.
 GroupLabelSpec = tuple[int, int, str]
 
+# A group label vertical placement: a fraction of the block's vertical
+# extent (0 the top edge, 1 the bottom edge) or one of the named
+# strategies below; ``None`` keeps the midpoint of the block's terminal
+# rows. Accepted per label or as one value for all labels.
+GroupLabelYPosSpec = Optional[Union[Real, str, Sequence[Union[Real, str]]]]
+
+# The named ``group_label_ypos`` strategies, as fractions of the block
+# extent.
+GROUP_LABEL_YPOS_STRATEGIES = {
+    "top": 0.0,
+    "center": 0.5,
+    "middle": 0.5,
+    "bottom": 1.0,
+}
+
 # An x-axis blanking range: ``(xmin, xmax)`` in data coordinates. Any
 # major or minor tick whose position falls within the range has its
 # tick mark, label and gridline hidden.
@@ -686,6 +701,7 @@ class ForestPlot(AbstractPlot):
         row_spacing: Optional[RowSpacingSpec] = None,
         group_labels: Optional[Sequence[GroupLabelSpec]] = None,
         group_label_xpos: Union[Real, Sequence[Real]] = 0.85,
+        group_label_ypos: GroupLabelYPosSpec = None,
         target_label_xpos: Optional[Real] = None,
         xtick_blanking: Optional[Sequence[XTickBlankingSpec]] = None,
         xlabel: Optional[str] = None,
@@ -755,6 +771,18 @@ class ForestPlot(AbstractPlot):
             X-position(s) of group labels in **axis fraction**
             coordinates. A scalar applies to all labels; a sequence must
             match the length of `group_labels`.
+        group_label_ypos : float, str, or sequence, optional
+            Vertical placement of each group label within its block. The
+            default (``None``) centres the label between the block's
+            first and last row. A number places it at that fraction of
+            the block's vertical extent — 0 the top edge, 1 the bottom
+            edge, the extent running half a row gap beyond the terminal
+            rows exactly as the row bands do. The strategy strings
+            ``'top'``, ``'center'``, ``'middle'`` and ``'bottom'`` stand
+            for the fractions 0, 0.5, 0.5 and 1. A scalar applies to all
+            labels; a sequence (numbers and strategies may mix) gives one
+            placement per label and must match the length of
+            `group_labels`.
         target_label_xpos : float, optional
             X-position (axis fraction) at which to render the per-row
             names *inside* the plot area. When ``None`` (the default), the
@@ -1008,8 +1036,10 @@ class ForestPlot(AbstractPlot):
                     ax=ax,
                     group_labels=group_labels,
                     group_label_xpos=group_label_xpos,
+                    group_label_ypos=group_label_ypos,
                     y_positions=y_positions,
                     n_targets=n_targets,
+                    gaps=gaps,
                 )
 
             if xtick_blanking:
@@ -1407,19 +1437,44 @@ class ForestPlot(AbstractPlot):
             text = self.get_target_label(target) or target
             ax.text(xpos, float(y), text, transform=transform, **styles)
 
+    @staticmethod
+    def _resolve_group_label_ypos(value: Union[Real, str, None]) -> Optional[float]:
+        """A single ``group_label_ypos`` entry as a block-extent fraction."""
+        if value is None:
+            return None
+        if isinstance(value, str):
+            try:
+                return GROUP_LABEL_YPOS_STRATEGIES[value]
+            except KeyError:
+                raise ValueError(
+                    f"unknown `group_label_ypos` strategy {value!r}; valid "
+                    f"strategies are {sorted(set(GROUP_LABEL_YPOS_STRATEGIES))}."
+                ) from None
+        if isinstance(value, (int, float, np.integer, np.floating)):
+            return float(value)
+        raise TypeError(
+            "`group_label_ypos` entries must be numbers or strategy "
+            f"strings; got {type(value).__name__}."
+        )
+
     def _draw_group_labels(
         self,
         *,
         ax: Axes,
         group_labels: Sequence[GroupLabelSpec],
         group_label_xpos: Union[Real, Sequence[Real]],
+        group_label_ypos: GroupLabelYPosSpec,
         y_positions: np.ndarray,
         n_targets: int,
+        gaps: np.ndarray,
     ) -> None:
         """Render labels for groups of rows inside the plot area.
 
         Each label is centred vertically between ``y_positions[start]``
-        and ``y_positions[end]`` (inclusive). The text resolves key-first
+        and ``y_positions[end]`` (inclusive) unless ``group_label_ypos``
+        places it at a fraction of the block's vertical extent — the
+        extent running half a row gap beyond the terminal rows, exactly
+        as the row-band slots do. The text resolves key-first
         through `label_map` with fallback to the literal string; styling
         comes from ``styles['group_label.text']`` and the colour from the
         ``<text>.group_label`` chain. With ``config['draw_group_label_frame']``
@@ -1444,9 +1499,33 @@ class ForestPlot(AbstractPlot):
                 "`group_label_xpos` must be a number or a sequence of "
                 f"numbers; got {type(group_label_xpos).__name__}."
             )
+        if group_label_ypos is None or isinstance(
+            group_label_ypos, (str, int, float, np.integer, np.floating)
+        ):
+            ypos_list = (
+                [self._resolve_group_label_ypos(group_label_ypos)]
+                * len(group_labels)
+            )
+        elif isinstance(group_label_ypos, ARRAY_TYPES):
+            ypos_list = [
+                self._resolve_group_label_ypos(value) for value in group_label_ypos
+            ]
+            if len(ypos_list) != len(group_labels):
+                raise ValueError(
+                    "`group_label_ypos` sequence length must match the "
+                    f"number of group labels ({len(group_labels)}); got "
+                    f"{len(ypos_list)}."
+                )
+        else:
+            raise TypeError(
+                "`group_label_ypos` must be a number, a strategy string or "
+                f"a sequence of them; got {type(group_label_ypos).__name__}."
+            )
         transform = create_transform(transform_x="axis", transform_y="data")
 
-        for (start, end, label), xpos in zip(group_labels, xpos_list):
+        for (start, end, label), xpos, ypos in zip(
+            group_labels, xpos_list, ypos_list
+        ):
             if not isinstance(start, (int, np.integer)) or not isinstance(
                 end, (int, np.integer)
             ):
@@ -1466,10 +1545,20 @@ class ForestPlot(AbstractPlot):
             # one-role. transient=True lets reset_metadata drop it before the
             # next draw.
             self._register_name(label, "group_label", transient=True)
-            y_mid = (
-                float(y_positions[int(start)])
-                + float(y_positions[int(end)])
-            ) / 2.0
+            y_first = float(y_positions[int(start)])
+            y_last = float(y_positions[int(end)])
+            if ypos is None:
+                y_label = (y_first + y_last) / 2.0
+            else:
+                # the block extent mirrors the row-band slots: half the
+                # adjacent gap beyond each terminal row
+                gap_above = float(gaps[int(start) - 1]) if int(start) > 0 \
+                    else float(gaps[0])
+                gap_below = float(gaps[int(end)]) if int(end) < n_targets - 1 \
+                    else float(gaps[-1])
+                top_edge = y_first + gap_above / 2.0
+                bottom_edge = y_last - gap_below / 2.0
+                y_label = top_edge + ypos * (bottom_edge - top_edge)
             styles = self.get_target_styles(
                 "text", f"{label}.group_label"
             )
@@ -1479,7 +1568,7 @@ class ForestPlot(AbstractPlot):
                     "bbox", dict(self.get_target_styles("group_label_frame"))
                 )
             text = self.get_target_label(str(label)) or str(label)
-            ax.text(xpos, y_mid, text, transform=transform, **styles)
+            ax.text(xpos, y_label, text, transform=transform, **styles)
 
     def _draw_row_bands(
         self,

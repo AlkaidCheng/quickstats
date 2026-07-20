@@ -534,6 +534,102 @@ class TestTextObjects:
         assert grp and grp[0].get_color() == 'red'
 
 
+class TestGroupLabelYPos:
+    """Vertical placement of group labels within their block."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    @staticmethod
+    def _frame():
+        return pd.DataFrame(
+            {'mu': [1.0, 1.2, 0.9, 1.1], 'err': [0.2, 0.25, 0.15, 0.1]},
+            index=['r1', 'r2', 'r3', 'r4'],
+        )
+
+    @staticmethod
+    def _label_y(ax, text='grp'):
+        matches = [t for t in ax.texts if t.get_text() == text]
+        assert len(matches) == 1
+        return matches[0].get_position()[1]
+
+    def test_default_keeps_the_terminal_row_midpoint(self):
+        plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
+        ax = plot.draw(group_labels=[(0, 2, 'grp')])
+        assert self._label_y(ax) == pytest.approx(2.0)  # rows at y 3 and 1
+
+    def test_default_midpoint_ignores_uneven_boundary_gaps(self):
+        # None is the midpoint of the terminal rows, NOT the centre of the
+        # slot extent, even when the gaps around the block differ
+        plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
+        ax = plot.draw(group_labels=[(0, 1, 'grp')],
+                       row_spacing=[1.0, 2.0, 1.0])
+        # y positions 4, 3, 1, 0
+        assert self._label_y(ax) == pytest.approx(3.5)
+
+    def test_fraction_spans_the_block_extent(self):
+        for fraction, expected in ((0.0, 3.5), (0.25, 2.75), (0.5, 2.0), (1.0, 0.5)):
+            plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
+            ax = plot.draw(group_labels=[(0, 2, 'grp')],
+                           group_label_ypos=fraction)
+            assert self._label_y(ax) == pytest.approx(expected), fraction
+            plt.close('all')
+
+    def test_strategies_name_the_fractions(self):
+        for strategy, expected in (('top', 3.5), ('center', 2.0),
+                                   ('middle', 2.0), ('bottom', 0.5)):
+            plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
+            ax = plot.draw(group_labels=[(0, 2, 'grp')],
+                           group_label_ypos=strategy)
+            assert self._label_y(ax) == pytest.approx(expected), strategy
+            plt.close('all')
+
+    def test_single_row_block_extent_is_its_slot(self):
+        plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
+        ax = plot.draw(group_labels=[(1, 1, 'grp')], group_label_ypos=0.25)
+        # row r2 at y=2, slot 2.5..1.5
+        assert self._label_y(ax) == pytest.approx(2.25)
+
+    def test_extent_follows_uneven_boundary_gaps(self):
+        # y positions 4, 3, 1, 0; the block edges take half the adjacent
+        # gap, exactly as the row-band slots do
+        plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
+        ax = plot.draw(group_labels=[(0, 1, 'grp')],
+                       group_label_ypos=0.0, row_spacing=[1.0, 2.0, 1.0])
+        assert self._label_y(ax) == pytest.approx(4.5)
+        plt.close('all')
+        plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
+        ax = plot.draw(group_labels=[(0, 1, 'grp')],
+                       group_label_ypos=1.0, row_spacing=[1.0, 2.0, 1.0])
+        assert self._label_y(ax) == pytest.approx(2.0)
+
+    def test_per_label_sequence_mixes_numbers_and_strategies(self):
+        plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
+        ax = plot.draw(group_labels=[(0, 1, 'grpA'), (2, 3, 'grpB')],
+                       group_label_ypos=['top', 0.5])
+        assert self._label_y(ax, 'grpA') == pytest.approx(3.5)
+        assert self._label_y(ax, 'grpB') == pytest.approx(0.5)
+
+    def test_sequence_length_must_match(self):
+        plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
+        with pytest.raises(ValueError, match='group_label_ypos'):
+            plot.draw(group_labels=[(0, 1, 'grp')],
+                      group_label_ypos=[0.5, 0.5])
+
+    def test_unknown_strategy_rejected(self):
+        plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
+        with pytest.raises(ValueError, match='strategy'):
+            plot.draw(group_labels=[(0, 1, 'grp')], group_label_ypos='above')
+
+    def test_wrong_type_rejected(self):
+        plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
+        with pytest.raises(TypeError, match='group_label_ypos'):
+            plot.draw(group_labels=[(0, 1, 'grp')],
+                      group_label_ypos={'grp': 0.5})
+
+
 class TestConfigScopes:
     """Per-scope config: band artists and per-series toggles."""
 

@@ -46,6 +46,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Rename UpperLimitBenchmarkPlot's DATA_KEYS class attribute to LEGEND_ORDER, unifying it with the framework's canonical key-order attribute (the standard limit objects observed, expected, 1sigma, 2sigma). It drives the same paint order, data columns, key validation and per-dataset legend composition as before; rendering is unchanged. (!479)
 - Match UpperLimitBenchmarkPlot datasets by benchmark name rather than by position: the axis is the first-seen union of their indices, datasets need no longer share a length, and one covering none of the selected benchmarks warns instead of failing the plot. (!472)
 - Default UpperLimitBenchmarkPlot x-axis tick labels to the benchmark names rather than to their positions (0, 1, 2, …); label_map or an explicit xticklabels= still overrides. (!472)
 - Accept a per-dataset dict for UpperLimitBenchmarkPlot.draw's data_keys and scale_theory, keyed by dataset name (a dataset it does not name taking the default), so per-dataset behaviour is set through the named option itself. (!472)

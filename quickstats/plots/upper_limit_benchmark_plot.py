@@ -662,8 +662,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                 continue
             # per-benchmark handles keyed by the '<dataset>.<benchmark>.<key>'
             # domain; the default '<dataset>.<key>' entry the legend reads is the
-            # first valid (drawn) row's handle, which -- unstyled -- carries the
-            # top-level defaults
+            # first valid (drawn) row's handle -- the same artist, so it carries
+            # whatever styling that row resolved (per-benchmark overrides included)
             row_handles = {}
             default_handles = {}
             for key in band_keys:

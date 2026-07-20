@@ -103,6 +103,13 @@ class UpperLimit1DPlot(AbstractPlot):
 
     COLUMN_MAP = DEFAULT_LIMIT_COLUMN_MAP
 
+    # the canonical legend order of the standard limit objects. The default
+    # legend follows it (dropping any the draw did not include via `columns`),
+    # then trails any reference-limit artist; the `columns` argument selects
+    # which objects to draw, and a `legend_order` draw option overrides the
+    # order verbatim.
+    LEGEND_ORDER = ('observed', 'expected', '1sigma', '2sigma')
+
     CONFIG = {
         'top_margin': 2.2,
         'curve_line_styles': {
@@ -335,9 +342,11 @@ class UpperLimit1DPlot(AbstractPlot):
 
         self.set_axis_range(ax, xpad=xpad, ypad=ypad)
 
-        if legend_order is None:
-            self.legend_order = list(self.handles)
-        else:
+        # the default order follows the class LEGEND_ORDER (reference-limit
+        # artists trail); a caller's legend_order overrides it verbatim. Leaving
+        # self.legend_order empty (as reset_metadata seeded it) selects the
+        # LEGEND_ORDER default in get_legend_handles_labels.
+        if legend_order is not None:
             self.legend_order = list(legend_order)
 
         handles, labels = self.get_legend_handles_labels()

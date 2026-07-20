@@ -195,15 +195,15 @@ class TestUpperLimitBenchmarkPlot:
          {'2sigma', 'observed'}],
     )
     def test_the_request_order_carries_no_meaning(self, plot, requested):
-        """What is drawn is a set; the legend follows DATA_KEYS whatever order,
+        """What is drawn is a set; the legend follows LEGEND_ORDER whatever order,
         and whatever container, the keys were asked for in."""
         plot.draw(data_keys=requested)
         assert plot.legend_order == ['observed', '2sigma']
 
     def test_data_keys_defaults_to_every_standard_key(self, plot):
-        """Omitting the option draws the lot, in DATA_KEYS order."""
+        """Omitting the option draws the lot, in LEGEND_ORDER order."""
         plot.draw()
-        assert plot.legend_order == list(UpperLimitBenchmarkPlot.DATA_KEYS)
+        assert plot.legend_order == list(UpperLimitBenchmarkPlot.LEGEND_ORDER)
 
     def test_a_single_band_is_addressable(self, plot):
         """Each band is its own key, so one can be drawn without the other."""

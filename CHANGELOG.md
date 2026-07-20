@@ -114,6 +114,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Render framework-registered artists (add_hline, add_point, add_vline, add_ellipse, …) in the twelve plot classes whose draw() reimplementation never called finalize(), where they were silently dropped; each draw() now finalizes the artist registry before its legend. (!477)
 - Stop UpperLimit3DPlot crashing with IndexError when a theory surface does not cross every sigma-band edge: a contour level with no path is now skipped and its band is left undrawn, rather than indexing into the empty level. (!475)
 - Order matching domain scopes by structure rather than character count, so an exact scope beats a same-depth wildcard, a partial wildcard ('obs_*') beats a bare one ('*'), and the winner no longer flips on how long a name is. Wildcard-free scopes keep the plain suffix cascade. (!468)
 - Let a caller's styles override a plot class's per-object defaults. STYLES_MAP entries resolved in a separate always-last tier, so a class default there outranked the caller; they are now domains in the one styles store, cascading by specificity, with styles beating styles_map and the caller beating the class at the same key. (!466)

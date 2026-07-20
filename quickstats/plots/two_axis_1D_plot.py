@@ -167,6 +167,9 @@ class TwoAxis1DPlot(General1DPlot):
         self.set_axis_range(ax2, xmin=xmin, xmax=xmax,
                             ymin=ymin_second, ymax=ymax_second, ypad=ypad_second)
 
+        # render any framework-registered artists (add_hline, …) on both axes
+        self.finalize()
+
         if self.config['draw_legend']:
             handles, labels = self.get_legend_handles_labels(targets=legend_order)
             self.draw_legend(ax1, handles=handles, labels=labels)

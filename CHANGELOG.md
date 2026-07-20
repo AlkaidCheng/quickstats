@@ -117,6 +117,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Embedding2DPlot no longer crashes with a duplicate-kwarg TypeError when a non-empty label_map is supplied: the per-class label and z-order are assigned on the resolved scatter styles and splatted once, and the density-contour levels are set on the styles copy the same way. (!482)
 - BumpHunt1DPlot's significance panel no longer crashes with KeyError: 'comp.hist'. The domain-qualified 'comp.hist' styles key is resolved through get_target_styles instead of a flat self.styles read, and the significance-line axhline copies its resolved styles before setting the span so a user 'line' styles entry with xmin/xmax cannot raise a duplicate-kwarg TypeError. (!481)
 - Render framework-registered artists (add_hline, add_point, add_vline, add_ellipse, …) in the twelve plot classes whose draw() reimplementation never called finalize(), where they were silently dropped; each draw() now finalizes the artist registry before its legend. (!477)
 - Stop UpperLimit3DPlot crashing with IndexError when a theory surface does not cross every sigma-band edge: a contour level with no path is now skipped and its band is left undrawn, rather than indexing into the empty level. (!475)

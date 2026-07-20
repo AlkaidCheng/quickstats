@@ -315,14 +315,11 @@ class Embedding2DPlot(AbstractPlot):
             artist="contour", target=class_name
         )
         contour_styles.setdefault("colors", [color])
+        # set levels on the copy so a user 'contour' styles entry with 'levels'
+        # cannot collide with a splatted literal
+        contour_styles.setdefault("levels", n_levels)
 
-        ax.contour(
-            xi_grid,
-            yi_grid,
-            zi,
-            levels=n_levels,
-            **contour_styles,
-        )
+        ax.contour(xi_grid, yi_grid, zi, **contour_styles)
 
     # -- Main draw method ----------------------------------------------------
 
@@ -399,18 +396,16 @@ class Embedding2DPlot(AbstractPlot):
                 coords = coords[order]
 
             scatter_kw = self._resolve_scatter_styles(class_name, class_index)
-
-            label = self.get_target_label(class_name) or class_name
-            ax.scatter(
-                coords[:, 0],
-                coords[:, 1],
-                label=label,
-                zorder=2 + class_index,
-                **scatter_kw,
-            )
+            # assign label and z-order on the resolved copy and splat once: the
+            # resolved styles already carry a 'label' when label_map maps this
+            # class, so passing label= alongside **scatter_kw is a duplicate-kwarg
+            # TypeError -- the crash on any real label_map
+            scatter_kw["label"] = self.get_target_label(class_name) or class_name
+            scatter_kw["zorder"] = 2 + class_index
+            ax.scatter(coords[:, 0], coords[:, 1], **scatter_kw)
             scatter_metadata.append({
                 "class_name": class_name,
-                "label": label,
+                "label": scatter_kw["label"],
                 "color": scatter_kw.get("c", scatter_kw.get("color")),
                 "marker": scatter_kw.get("marker", "o"),
             })

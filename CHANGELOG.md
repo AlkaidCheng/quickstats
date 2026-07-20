@@ -8,7 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- A LEGEND_ORDER class attribute marking the canonical order of a plot's standard legend objects (an upper-limit plot's observed, expected, 1sigma, 2sigma): the default legend lists them first, dropping any not drawn, then any further labelled artist in registration order. HypoTestInverterPlot and UpperLimit3DPlot declare it, and a legend_order option on UpperLimit3DPlot.draw overrides it verbatim. (!478)
+- config and config_map now mirror styles and styles_map: a dotted config['<domain>.<option>'] key is config_map shorthand (nested into the config store rather than left a dead root literal), and a class CONFIG_MAP now merges with a caller's config_map per domain rather than being replaced. (!484)
+- A DOMAIN_SCOPED_CONFIG class attribute on AbstractPlot declaring which config options a config_map may scope, each mapped to the atom role its innermost scope must name; with an is_domain_scoped_config() helper and validation that rejects scoping a global option when config_map is supplied and (via _validate_config_scope_names, run once a plot's names are bound) a scope naming the wrong role. Empty by default, so classes that have not adopted it are unaffected; ForestPlot adopts it. (!484) (an upper-limit plot's observed, expected, 1sigma, 2sigma): the default legend lists them first, dropping any not drawn, then any further labelled artist in registration order. HypoTestInverterPlot and UpperLimit3DPlot declare it, and a legend_order option on UpperLimit3DPlot.draw overrides it verbatim. (!478)
 - A legend_order option on HypoTestInverterPlot.draw controlling the legend entry order. (!476)
 - A column_map option for UpperLimit3DPlot, naming the data column each standard key is read from — a band as its (lower, upper) pair, feeding the plot's separate upper/lower expectation surfaces — so a limit table whose columns are named differently can be plotted without renaming it. (!474)
 - A column_map option for UpperLimit2DPlot, naming the data column each standard key is read from, so a limit table whose columns are named differently can be plotted without renaming it. (!473)
@@ -117,6 +118,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- ForestPlot's config_map now honours a per-marker row scope: a config_map['<row>.<series>'] or ['<row>.*'] key toggles show_values (and band_color_follows_series) for that row's marker(s), where before only a bare <series> was consulted and a row scope was silently dropped. A bare <row> scope (a row where a series is required) and any scoping of a global option are now refused rather than ignored. (!484)
 - ToyLimitCalculator.save() now writes its JSON output instead of crashing: the coarse-scan and single-point result attributes it reads are initialised (they were never set — an AttributeError), the output files are opened for writing (they were opened read-only), and the composed coarse / single-point filenames no longer carry a doubled extension. (!483)
 - ToyLimitCalculator's -2σ expected limit was read from the -1σ quantile (a copy-paste), giving a wrong -2σ band in every serialised result and in display_limits; it now reads the -2 quantile. (!483)
 - Embedding2DPlot no longer crashes with a duplicate-kwarg TypeError when a non-empty label_map is supplied: the per-class label and z-order are assigned on the resolved scatter styles and splatted once, and the density-contour levels are set on the styles copy the same way. (!482)

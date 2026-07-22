@@ -1066,9 +1066,13 @@ def multirow_frame(
     if nrows <= 0:
         raise ValueError('`nrows` must be a positive integer')
 
-    if figure_index is None:
-        plt.clf()
-    else:
+    # Only the explicit figure_index path touches global pyplot state; on the
+    # default path plt.subplots() below creates a fresh figure on its own. A
+    # plt.clf() here would clear the caller's *current* figure -- typically a
+    # previously built plot instance's -- for no benefit (subplots makes a new
+    # figure regardless), silently blanking every plot but the last when several
+    # are assembled before saving.
+    if figure_index is not None:
         plt.figure(figure_index)
 
     main_styles = template_styles.parse(main_styles)

@@ -119,6 +119,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- ErrorBand (add_errorband, UpperLimit2DPlot.add_curve, the theory-function 4-tuple) no longer crashes when its xerr x-grid is given: draw resolved it with `self.xerr or self.x`, evaluating an ndarray's truth value — its only sensible type — and raising "The truth value of an array with more than one element is ambiguous". (!492)
 - Building a plot no longer clears the caller's current matplotlib figure: multirow_frame dropped the plt.clf() it ran on the default path before plt.subplots() (which creates a fresh figure regardless), so assembling several plots before saving no longer blanks all but the last, and no stray cleared figure is opened per plot. (!491)
 - ForestPlot's default legend now includes a labelled framework artist (a user add_vline / add_artist): it trails the series and uncertainty entries, matching UpperLimitBenchmarkPlot, where before the default order listed only the series entries and the artist — though registered and nameable in an explicit legend_order — was silently dropped. An unlabelled artist carries no legend label and is still omitted. (!490)
 - ForestPlot now accepts an integer-indexed DataFrame (mass points as rows, say): the frame's index is coerced to str on a copy so row registration, the rows property and the frame.loc lookups all agree, where before construction raised "row name must be a non-empty string". (!487)

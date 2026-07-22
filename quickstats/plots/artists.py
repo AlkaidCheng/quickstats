@@ -369,7 +369,10 @@ class ErrorBand(MixedArtist):
 
         if no_band:
             return handle_plot
-        xerr = self.xerr or self.x
+        # the band's x-grid: self.xerr when supplied, else the line's x. A plain
+        # `self.xerr or self.x` evaluates the truth value of an array when xerr is
+        # given -- its only sensible type -- raising ValueError.
+        xerr = self.x if self.xerr is None else self.xerr
         handle_fill = ax.fill_between(
             xerr,
             self.yerrlo,

@@ -1739,6 +1739,9 @@ class ForestPlot(AbstractPlot):
         the series entry followed by each unmerged uncertainty in
         specification order; the ``'auto'`` legend instead names the series
         alone, since the band entries would repeat one swatch per series.
+        A labelled framework artist (a user ``add_vline`` / ``add_artist``)
+        trails those entries, so it appears in the default legend as it does
+        under an explicit order.
         """
         if legend_order is None:
             # default order, per drawn series: the series entry, then each
@@ -1761,6 +1764,14 @@ class ForestPlot(AbstractPlot):
                 # the band entries would repeat one swatch per series,
                 # so the auto legend names the series alone
                 self.legend_order = list(drawn_series)
+            # a labelled framework artist (a user add_vline / add_artist, drawn
+            # by finalize) lists last, so it shows in the default legend just as
+            # it does under an explicit order; an unlabelled artist is anonymous
+            # and pruned when the legend is built. Matches the benchmark class.
+            self.legend_order.extend(
+                name for name in self._artists
+                if not name.startswith("_") and name not in self.legend_order
+            )
         else:
             registered = set(self.get_labelled_legend_domains())
             unknown = [key for key in legend_order if key not in registered]

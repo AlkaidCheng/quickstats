@@ -291,6 +291,43 @@ class TestLegend:
         assert [t.get_text() for t in ax.get_legend().get_texts()] == \
             ['observed', 'expected', 'stat', 'syst']
 
+    def test_default_order_includes_labelled_framework_artist(self):
+        plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
+                          config={'draw_legend': True})
+        plot.add_vline(1.0, name='sm', label='SM prediction')
+        ax = plot.draw(legend_merge={'observed': True})
+        # a labelled add_vline trails the series/band entries in the default
+        # legend, as it would under an explicit legend_order
+        assert [t.get_text() for t in ax.get_legend().get_texts()] == \
+            ['observed', 'expected', 'stat', 'syst', 'SM prediction']
+
+    def test_auto_order_includes_labelled_framework_artist(self):
+        # the 'auto' legend (>1 series, default config) names the series
+        # alone; a labelled framework artist still trails it
+        plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC)
+        plot.add_vline(1.0, name='sm', label='SM prediction')
+        ax = plot.draw()
+        assert [t.get_text() for t in ax.get_legend().get_texts()] == \
+            ['observed', 'expected', 'SM prediction']
+
+    def test_default_order_excludes_unlabelled_framework_artist(self):
+        plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
+                          config={'draw_legend': True})
+        plot.add_vline(1.0)  # anonymous (no label) -> not a legend entry
+        ax = plot.draw(legend_merge={'observed': True})
+        assert [t.get_text() for t in ax.get_legend().get_texts()] == \
+            ['observed', 'expected', 'stat', 'syst']
+
+    def test_explicit_order_still_names_framework_artist(self):
+        # an explicit legend_order places the artist verbatim (unchanged by the
+        # default-order fix); the artist can lead or sit anywhere
+        plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
+                          config={'draw_legend': True})
+        plot.add_vline(1.0, name='sm', label='SM prediction')
+        ax = plot.draw(legend_order=['sm', 'observed', 'expected'])
+        assert [t.get_text() for t in ax.get_legend().get_texts()] == \
+            ['SM prediction', 'observed', 'expected']
+
 
 class TestColours:
     """The colour chains: identity inheritance, band overrides, the cycle."""

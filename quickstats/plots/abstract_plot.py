@@ -544,7 +544,7 @@ class AbstractPlot(AbstractObject):
 
         Parameters
         ----------
-        data : Optional[Dict[str, StylesType]], default None
+        data : Optional[Dict[str, ColormapType]], default None
             Additional color cycle mappings to apply
 
         Raises
@@ -1087,14 +1087,20 @@ class AbstractPlot(AbstractObject):
         fallback: bool = True
     ) -> Any:
         """
-        Get cmap for a target.
+        Get the colormap mapped to a target, falling back to the base cmap.
 
         Parameters
         ----------
-        ...
+        target : Optional[str], default None
+            The target domain to look up in the cmap map.
+        fallback : bool, default True
+            When the target has no mapped cmap, return the base cmap
+            (True) or None (False).
 
         Returns
         -------
+        Any
+            The resolved colormap.
         """
         default = self.cmap if fallback else None
         return self.cmap_map.get(target, default)
@@ -1314,7 +1320,9 @@ class AbstractPlot(AbstractObject):
             Point label
         name : Optional[str], default None
             Point name for legend
-        styles : Optional[Dict[str, Any]], default None
+        axis_index : int, default 0
+            Index of the axis to draw on
+        **kwargs : Any
             Point styles
 
         Raises
@@ -2151,9 +2159,9 @@ class AbstractPlot(AbstractObject):
         Parameters
         ----------
         ax : Axes
-            The axes to decorate
-        xlabel : str, default ""
-            X-axis label
+            The main axes; its x-label is moved to the ratio axis
+        ax_ratio : Axes
+            The comparison axes to decorate
         ylabel : str, default ""
             Y-axis label
         mode : Union[HistComparisonMode, str, Callable], default "ratio"
@@ -2250,14 +2258,7 @@ class AbstractPlot(AbstractObject):
         self.update_legend_handles(handles, ax=ax)
 
     def finalize(self) -> None:
-        """
-        Finalize the plot by drawing points and annotations.
-
-        Parameters
-        ----------
-        ax : Axes
-            The axes to finalize
-        """
+        """Finalize the plot by drawing the registered artists on every axis."""
         if self.axes is None:
             return
         for ax in self.axes:

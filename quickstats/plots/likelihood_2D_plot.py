@@ -470,8 +470,10 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             Targets to draw colorbars for
         legend_order : Optional[List[str]], default None
             Custom order for legend entries
-        xlabel, ylabel, zlabel : Optional[str], default None
+        xlabel, ylabel : Optional[str], default None
             Axis labels
+        zlabel : Optional[str], default "$-2\\Delta ln(L)$"
+            Colorbar label for the likelihood values
         title : Optional[str], default None
             Plot title
         ymin, ymax : Optional[float], default None

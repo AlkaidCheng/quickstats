@@ -84,7 +84,7 @@ class HypoTestInverterPlot(AbstractPlot):
             The hypothesis test inversion result to plot.
         color_map : dict, optional
             Overrides for the standard colors, keyed by '2sigma', '1sigma',
-            'CLs', 'CLb' and 'CLsplusb'.
+            'expected', 'CLs', 'CLb' and 'CLsplusb'.
         label_map : dict, optional
             Overrides for the standard legend labels, keyed by '2sigma',
             '1sigma', 'expected', 'CLs', 'CLb' and 'CLsplusb'.

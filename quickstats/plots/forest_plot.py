@@ -1350,8 +1350,8 @@ class ForestPlot(AbstractPlot):
     ) -> None:
         """Render the formatted value text next to one (row, series).
 
-        The text template resolves ``label_map['<row>.<series>.value']`` →
-        ``['<series>.value']`` → ``['value']`` and is filled with
+        The text template resolves ``label_map['<row>.<series>.value_text']`` →
+        ``['<series>.value_text']`` → ``['value_text']`` and is filled with
         ``%(value)`` plus, per uncertainty ``u``: ``%(u)`` (symmetric
         only), ``%(u_lo)`` and ``%(u_hi)``, along with the positional
         aliases ``%(unc<i>)`` / ``%(unc<i>_lo)`` / ``%(unc<i>_hi)``.

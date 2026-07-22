@@ -1044,7 +1044,7 @@ def multirow_frame(
         Share the x-axis for all rows.
     logxs : bool or list of bool, default = False
         Use logarithmic x-axis. Use list type for per-axis control.
-    logy : bool or list of bool, default = False
+    logys : bool or list of bool, default = False
         Use logarithmic y-axis.  Use list type for per-axis control.
     main_styles : Optional[Union[Dict[str, Any], str]]
         Main plot styles inherited by all frames.
@@ -1207,7 +1207,7 @@ def ratio_frame(
         Use logarithmic y-axis for ratio plot
     styles : Optional[Union[Dict[str, Any], str]]
         Plot styles
-    styles : Optional[Union[Dict[str, Any], str]]
+    styles_lower : Optional[Union[Dict[str, Any], str]]
         Plot styles for the ratio plot
     analysis_label_options : Optional[Union[Dict[str, Any], str]]
         Options for analysis label

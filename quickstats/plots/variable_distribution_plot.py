@@ -830,7 +830,7 @@ class VariableDistributionPlot(HistogramPlot):
         normalize : bool
             Normalize the sum of weights to one, by default True.
         show_error : bool
-            Whether to display data error, by default False.
+            Whether to display data error, by default True.
         stacked : bool
             Do a stacked plot, by default False.
         xmin : float, optional

@@ -226,7 +226,7 @@ class General2DPlot(MultiDataPlot):
         x, y, z : numpy.ndarray
             Input data arrays
         domain : Optional[str], default None
-            Domain name for caching
+            Domain name (currently unused)
 
         Returns
         -------

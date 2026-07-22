@@ -63,7 +63,7 @@ class Embedding2DPlot(AbstractPlot):
 
     Attributes
     ----------
-    COLOR_CYCLE : list[str]
+    COLOR_CYCLE : ColormapType
         Default colourblind-friendly colour cycle.
     STYLES : Dict[str, Any]
         Default per-artist styles.

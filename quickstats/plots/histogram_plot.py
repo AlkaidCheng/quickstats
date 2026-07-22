@@ -367,7 +367,7 @@ class HistogramPlot(MultiDataPlot):
                 reference = component['target']
                 for style_type in ['styles', 'error_styles']:
                     styles = component[style_type]
-                    # need to avoid triggering get_target_error if color is already set
+                    # need to avoid triggering get_target_color if color is already set
                     styles.setdefault('color', styles.get('color') or get_target_color(reference, style_type))
                     if is_indexable_sequence(styles['color']):
                         styles.pop('color')
@@ -925,9 +925,9 @@ class HistogramPlot(MultiDataPlot):
         mode : Union[HistComparisonMode, str], optional
             Comparison mode, by default "ratio".
         plot_format : Union[PlotFormat, str], optional
-            Format for plotting the comparison data, by default 'errorbar'.
+            Format for plotting the comparison data, by default 'hist'.
         error_format : Union[ErrorDisplayFormat, str], optional
-            Format for plotting the error, by default 'errorbar'.
+            Format for plotting the error, by default 'shade'.
         styles : Dict, optional
             Styling options for the plot, by default None.
         error_styles : Dict, optional

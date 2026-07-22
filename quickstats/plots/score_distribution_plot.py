@@ -71,7 +71,7 @@ class ScoreDistributionPlot(AbstractPlot):
                 in the dataframe.
             xlabel: string, default = "Score"
                 Label of x-axis.
-            ylabel: string, default = "Fraction of Events / {bin_width}"
+            ylabel: string, default = "Fraction of Events / {bin_width:.2f}"
                 Label of y-axis.
             boundaries: (optional) list of float
                 If specified, draw score boundaries at given values.

@@ -454,6 +454,22 @@ class TestErrorBandArtist:
         assert plot._artists['band'].styles_map == {
             'plot': {'lw': 2}, 'fill_between': {'alpha': 0.3}}
 
+    def test_it_draws_with_an_ndarray_xerr(self):
+        # regression: ErrorBand.draw did `self.xerr or self.x`, evaluating the
+        # truth value of an ndarray xerr (its only sensible type) -> ValueError
+        import numpy as np
+        from quickstats.plots.artists import ErrorBand
+        fig, ax = plt.subplots()
+        try:
+            x = np.array([0., 1., 2.])
+            band = ErrorBand(x=x, y=np.array([1., 1., 1.]),
+                             yerrlo=np.array([0.5, 0.5, 0.5]),
+                             yerrhi=np.array([1.5, 1.5, 1.5]), xerr=x)
+            band.draw(ax)                     # raised ValueError pre-fix
+            assert len(ax.collections) == 1   # the fill_between band drew
+        finally:
+            plt.close(fig)
+
 
 class TestAnnotationsResolve:
     """The annotations are strings under `from __future__ import annotations`,

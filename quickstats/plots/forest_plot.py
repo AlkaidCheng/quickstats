@@ -1767,7 +1767,7 @@ class ForestPlot(AbstractPlot):
             # a labelled framework artist (a user add_vline / add_artist, drawn
             # by finalize) lists last, so it shows in the default legend just as
             # it does under an explicit order; an unlabelled artist is anonymous
-            # and pruned when the legend is built. Matches the benchmark class.
+            # and pruned when the legend is built.
             self.legend_order.extend(
                 name for name in self._artists
                 if not name.startswith("_") and name not in self.legend_order

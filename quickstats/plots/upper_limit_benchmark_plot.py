@@ -94,15 +94,13 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         }
     }
 
-    # The standard keys every dataset contributes, in legend order: the
-    # topmost object first, which is the order the canvas is painted in
-    # reversed. A draw selects any subset of them; this order is what the
-    # default legend follows, whatever order they were asked for in.
-    # the canonical per-dataset key order of the standard limit objects -- the
-    # framework LEGEND_ORDER (see AbstractPlot): _resolve_legend_order composes
-    # it across the drawn datasets (this plot's dataset dimension is variable,
-    # so it builds <dataset>.<key> itself rather than using the flat default),
-    # and it also drives the paint order, the data columns and key validation
+    # The standard limit objects every dataset contributes, topmost first --
+    # the order the default legend reads them in (whatever order a draw asked
+    # for), and reversed, the order the canvas paints them so a wider band goes
+    # down before the narrower one on top. Overrides the framework LEGEND_ORDER
+    # (see AbstractPlot): _resolve_legend_order composes it across the drawn
+    # datasets, building '<dataset>.<key>' itself because the dataset dimension
+    # is variable. Also drives the data columns and key validation.
     LEGEND_ORDER = ('observed', 'expected', '1sigma', '2sigma')
 
     # a benchmark scopes its row's handles and its bare label_map key doubles as

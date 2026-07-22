@@ -1530,7 +1530,7 @@ class AbstractPlot(AbstractObject):
         theory curve) follow in registration order. Names in ``LEGEND_ORDER``
         that were not drawn are pruned downstream by
         :meth:`get_legend_handles_labels`. With an empty ``LEGEND_ORDER`` this
-        is just the registration order, preserving the previous default.
+        is just the registration order.
 
         Returns
         -------
@@ -2192,7 +2192,7 @@ class AbstractPlot(AbstractObject):
         Reset the color cycle to its initial state.
 
         This method restarts the color cycle from the beginning of the colormap,
-        useful when you want to reuse the same color sequence.
+        useful for reusing the same color sequence.
         """
         self._color_cycle_map.data = self._color_cycle_from_cmap(self.cmap)
         self.reset_color_index()

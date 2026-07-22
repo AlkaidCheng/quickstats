@@ -94,7 +94,7 @@ class SamplePurityPlot(AbstractPlot):
         categories = [category_label_map.get(category, category) for category in categories]
         data = df.div(df.sum(axis=1), axis=0).mul(100, axis=0).to_numpy()
         data_cumsum = data.cumsum(axis=1)
-        # take the first colors of the palette (the historic behavior);
+        # take the first colors of the palette;
         # resample only when the palette has fewer colors than categories
         colors = get_cmap_rgba(self.cmap)
         if len(colors) >= df.shape[1]:

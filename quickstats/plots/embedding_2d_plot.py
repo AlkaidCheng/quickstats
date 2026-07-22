@@ -207,9 +207,6 @@ class Embedding2DPlot(AbstractPlot):
                     f"got {arr.shape}"
                 )
 
-    # -- Legend helpers -------------------------------------------------------
-
-
     # -- Drawing helpers -----------------------------------------------------
 
     def _resolve_scatter_styles(
@@ -396,10 +393,10 @@ class Embedding2DPlot(AbstractPlot):
                 coords = coords[order]
 
             scatter_kw = self._resolve_scatter_styles(class_name, class_index)
-            # assign label and z-order on the resolved copy and splat once: the
-            # resolved styles already carry a 'label' when label_map maps this
-            # class, so passing label= alongside **scatter_kw is a duplicate-kwarg
-            # TypeError -- the crash on any real label_map
+            # The resolved styles may already carry a 'label' (when label_map
+            # maps this class), so set label and zorder on the copy rather than
+            # passing label= alongside **scatter_kw, which would be a
+            # duplicate-kwarg TypeError.
             scatter_kw["label"] = self.get_target_label(class_name) or class_name
             scatter_kw["zorder"] = 2 + class_index
             ax.scatter(coords[:, 0], coords[:, 1], **scatter_kw)
@@ -460,7 +457,7 @@ class Embedding2DPlot(AbstractPlot):
 
         # Legend. The default order is the order the class handles were
         # registered above (the drawn `classes` order); a caller's legend_order
-        # overrides it. No get_default_legend_order hook is needed.
+        # overrides it.
         if self.config.get("draw_legend", True):
             if legend_order is not None:
                 self.legend_order = list(legend_order)

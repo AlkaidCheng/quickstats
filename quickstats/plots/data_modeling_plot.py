@@ -11,14 +11,10 @@ from .colors import ColormapType
 
 class DataModelingPlot(HistogramPlot):
 
-    # the class scopes its own entries by the role a target plays and by the
-    # model it is drawn against -- the 'DATA'/'MODEL' styles below, and the
-    # '<scope>.<role>' config -- so every one of those words is a domain
-    # component here and a target may not take one. The whole vocabulary is
-    # reserved rather than the part a target can reach today: 'BINNED' and
-    # 'ANALYTIC' only lead a config key, and the right-anchored cascade never
-    # visits a left prefix, but that is a property of the cascade rather than
-    # of the name, and no target should be called after a scope in any case.
+    # These words are reserved domain components that scope this class's own
+    # entries: the 'DATA'/'MODEL' styles below and the '<scope>.<role>' config
+    # keys (scope BINNED/ANALYTIC, role DATA/MODEL/COMPARISON). A target may
+    # not take any of them as its name.
     RESERVED_NAMES = frozenset(
         {'DATA', 'MODEL', 'COMPARISON', 'BINNED', 'ANALYTIC'}
     )

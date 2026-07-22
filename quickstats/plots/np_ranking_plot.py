@@ -455,8 +455,6 @@ class NPRankingPlot(AbstractObject):
             impact_types.append('postfit')
         if show_prefit:
             impact_types.append('prefit')
-        #if not correlation:
-        #    impact_types = impact_types[::-1]
         for it in impact_types:
             prefix = f'impact_{it}'
             # retrieve the impact data

@@ -32,8 +32,7 @@ class UpperLimit2DPlot(AbstractPlot):
     # 'curve' and 'highlight' are absent deliberately: each is both an artist
     # kind, leading '<kind>.plot', and the default name of the artist of that
     # kind, which is how its label resolves. Reserving either would reject the
-    # class's own default, so separating the two is a change to add_curve /
-    # add_highlight rather than a name to refuse here.
+    # class's own default.
     RESERVED_NAMES = frozenset({
         'expected', 'observed', 'primary', 'secondary',
     })

@@ -81,7 +81,7 @@ def _merge_styles(
 
 class VariableDistributionPlot(HistogramPlot):
     """
-    Class for plotting variable distributions with advanced features.
+    Plot variable distributions from one or more samples, with optional stacking, error display, and comparison (ratio/difference) panels.
     """
 
     DATA_TYPE: T = pd.DataFrame

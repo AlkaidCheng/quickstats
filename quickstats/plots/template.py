@@ -125,7 +125,7 @@ class NumericFormatter(ScalarFormatter):
 
 
 class LogNumericFormatter(LogFormatterSciNotation):
-    """Enhanced log formatter with improved handling of special cases."""
+    """Log-scale tick formatter using scientific notation."""
 
     def __call__(self, x: float, pos: Optional[int] = None) -> str:
         """Format the log-scale tick value."""
@@ -346,7 +346,7 @@ AXIS_LOCATOR_MAP = {
     "maxn": MaxNLocator
 }
 
-# Special text formatting patterns with improved regex
+# Special text formatting patterns
 SPECIAL_TEXT_PATTERNS = {
     r"\\bolditalic\{(.*?)\}": {"weight": "bold", "style": "italic"},
     r"\\italic\{(.*?)\}": {"style": "italic"},
@@ -1150,7 +1150,7 @@ def single_frame(
     figure_index: Optional[int] = None,
 ) -> tuple[Figure, Axes]:
     """
-    Create a single plot frame with enhanced options.
+    Create a single plot frame.
 
     Parameters
     ----------

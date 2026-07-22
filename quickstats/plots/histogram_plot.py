@@ -726,7 +726,7 @@ class HistogramPlot(MultiDataPlot):
                     masked_styles=masked_styles_current,
                     with_error=with_error,
                 )
-                # NB: to fix check for masked handle
+                # a length-2 result carries a separate masked handle
                 if len(handle) == 2:
                     masked_handles.append(handle[1])
                     handle = handle[0]

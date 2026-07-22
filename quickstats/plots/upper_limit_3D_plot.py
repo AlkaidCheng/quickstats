@@ -20,8 +20,8 @@ class UpperLimit3DPlot(AbstractPlot):
             "markersize": 5,
             "marker": 'o',
         },
-        # expected/observed limit lines; linewidth pinned to the rc default
-        # the lines have always rendered with (the template supplies 2)
+        # expected/observed limit lines; linewidth pinned to the matplotlib rc
+        # default (the template otherwise supplies 2)
         'plot': {
             'linewidth': 1.5
         },
@@ -286,7 +286,7 @@ class UpperLimit3DPlot(AbstractPlot):
         # band colors resolve through the color map, scoped to the dataset's
         # legend domain with fallback to the standard keys
         # setdefault: an explicit facecolor in the fill styles surface wins
-        # over the color map, matching the pre-migration precedence
+        # over the color map
         styles_2sigma.setdefault('facecolor', self.get_target_color('2sigma', domain))
         styles_1sigma.setdefault('facecolor', self.get_target_color('1sigma', domain))
         styles_excluded.setdefault('facecolor', self.get_target_color('excluded', domain))
@@ -297,8 +297,7 @@ class UpperLimit3DPlot(AbstractPlot):
         labeled_2sigma['label'] = self.get_target_label('2sigma', domain)
         labeled_1sigma = dict(styles_1sigma)
         labeled_1sigma['label'] = self.get_target_label('1sigma', domain)
-        # fill outside-in; a band whose level had no path is skipped. The
-        # label goes only on the labeled (outer) fill of each band.
+        # fill outside-in; a band whose level had no path is skipped.
         handle_2sigma = handle_1sigma = handle_expected = handle_observed = None
         if outer2 is not None:
             handle_2sigma = ax.fill(outer2[0][:,0], outer2[0][:,1],

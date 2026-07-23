@@ -1,8 +1,8 @@
-"""Tests for Embedding2DPlot -- the 2D embedding scatter plot.
+"""Tests for Embedding2DPlot, the 2D embedding scatter plot.
 
-The class had no test file; these cover the label_map path, whose scatter call
-passed 'label' both explicitly and inside the splatted resolved styles, raising a
-duplicate-kwarg TypeError on any non-empty label_map.
+Covers the label_map path: the scatter call passed 'label' both explicitly
+and inside the splatted resolved styles, raising a duplicate-kwarg TypeError
+on any non-empty label_map.
 """
 import matplotlib
 matplotlib.use('Agg')

@@ -26,7 +26,7 @@ class General2DPlot(MultiDataPlot):
     """
     Class for plotting general 2D data.
 
-    Provides functionality for plotting 2D data with support for:
+    Supports:
     - Colormesh plots
     - Contour plots (filled and unfilled)
     - Scatter plots
@@ -450,9 +450,9 @@ class General2DPlot(MultiDataPlot):
 
         Notes
         -----
-        - If using draw_contour with draw_clabel, clabel_fmt and clabel_manual
-          can be used to customize the labels
-        - The transform function is applied to z values before any normalization
+        - clabel_fmt and clabel_manual apply only when draw_contour and
+          draw_clabel are enabled
+        - The transform is applied before any normalization
         """
         self.reset_metadata()
 

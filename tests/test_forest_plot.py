@@ -93,8 +93,8 @@ class TestForestPlotBasics:
 
     def test_failed_add_series_frees_name_for_another_role(self):
         # the failed name must be reusable in a different role. On a broken
-        # rollback the phantom lingers as a series, so the next add_series --
-        # which registers the same string as a row -- would raise a spurious
+        # rollback the phantom lingers as a series, so the next add_series,
+        # which registers the same string as a row, would raise a spurious
         # series/row collision. A correct rollback lets it through.
         plot = ForestPlot(_data())      # rows chanA / chanB / chanC
         with pytest.raises(ValueError, match='positional'):
@@ -149,7 +149,7 @@ class TestNamingValidation:
             ForestPlot(_data(), series_map={'target_label': {'value': 'mu'}})
 
     def test_series_named_value_is_legal(self):
-        # 'value' is only the spec binding keyword, not a reserved atom --
+        # 'value' is only the spec binding keyword, not a reserved atom;
         # a value column (or series) named 'value' is the common case
         df = pd.DataFrame({'value': [1.0], 'err': [0.1]}, index=['A'])
         plot = ForestPlot(df, series_map={'value': {'value': 'value',
@@ -313,14 +313,14 @@ class TestLegend:
     def test_default_order_excludes_unlabelled_framework_artist(self):
         plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
                           config={'draw_legend': True})
-        plot.add_vline(1.0)  # anonymous (no label) -> not a legend entry
+        plot.add_vline(1.0)  # anonymous (no label), so no legend entry
         ax = plot.draw(legend_merge={'observed': True})
         assert [t.get_text() for t in ax.get_legend().get_texts()] == \
             ['observed', 'expected', 'stat', 'syst']
 
     def test_explicit_order_still_names_framework_artist(self):
-        # an explicit legend_order places the artist verbatim (unchanged by the
-        # default-order fix); the artist can lead or sit anywhere
+        # an explicit legend_order places the artist verbatim; it can lead
+        # or sit anywhere
         plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
                           config={'draw_legend': True})
         plot.add_vline(1.0, name='sm', label='SM prediction')
@@ -462,7 +462,7 @@ class TestDataForms:
         # rows = index union in first-seen order
         assert [t.get_text() for t in ax.get_yticklabels()] == \
             ['r1', 'r2', 'r3']
-        # sparse: Y has no r1/r2 entry, X has no r3 -> 3 markers total
+        # sparse: Y has no r1/r2 entry and X no r3, so 3 markers total
         assert len([line for line in ax.lines if line.get_marker() == 'o']) == 3
 
     def test_dict_data_missing_spec_raises(self):
@@ -488,11 +488,11 @@ class TestDataForms:
 
     def test_integer_index_coerced_to_str_rows(self):
         # an integer index (e.g. mass points) is a legal set of row names:
-        # they are looked up whole, never parsed as dotted scopes. On main
-        # this raises 'row name must be a non-empty string, got 125' because
-        # the raw index value reaches _register_name; the frame's index is
-        # coerced to str so registration, `rows` and the frame.loc lookups
-        # all agree on str labels.
+        # they are looked up whole, never parsed as dotted scopes. The
+        # frame's index is coerced to str before it reaches _register_name
+        # (a raw int would raise 'row name must be a non-empty string'),
+        # so registration, `rows` and the frame.loc lookups all agree on
+        # str labels.
         df = pd.DataFrame({'mu': [1.0, 1.2], 'err': [0.1, 0.15]},
                           index=[125, 250])
         plot = ForestPlot(df, series_map={'s': {'value': 'mu', 'u': 'err'}})
@@ -951,7 +951,7 @@ class TestAxisFurniture:
 
     def test_registry_vlines(self):
         # arbitrary reference lines come from the shared artist registry,
-        # styled by their registered name -- no forest-specific API
+        # styled by their registered name (no forest-specific API)
         from quickstats.plots.artists import VLine
         plot = ForestPlot(
             _data(), series_map=SINGLE_SPEC,

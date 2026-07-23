@@ -184,39 +184,39 @@ class VariableDistributionPlot(HistogramPlot):
             `error_format` = "errorbar", mpl.bar if `error_format` = "shade" or
             mpl.fill_between if `error_format` = "fill"
 
-            (optional) "weight_scale" is used to scale the weights of the given
-            group of samples by the given factor
+            (optional) "weight_scale" scales the weights of the given group of
+            samples by the given factor
 
-            (optional) "plot_format" is used to indicate which matplotlib artist
-            is used to draw the variable distribution; by default the internal
-            value from config['plot_format'] is used; allowed formats are
-            "hist" or "errorbar"
+            (optional) "plot_format" selects the matplotlib artist that
+            draws the variable distribution; allowed formats are "hist"
+            or "errorbar"; by default the internal value from
+            config['plot_format'] is used
 
-            (optional) "error_format" is used to indicate which matplotlib artist
-            is used to draw the error information; by default the internal
-            value from config['error_format'] is used; allowed formats are
-            "errorbar", "fill" or "shade"
+            (optional) "error_format" selects the matplotlib artist that
+            draws the error information; allowed formats are "errorbar",
+            "fill" or "shade"; by default the internal value from
+            config['error_format'] is used
 
-            (optional) "show_error" is used to specify whether to show the errorbar/
-            errorbands for this particular target
+            (optional) "show_error" specifies whether to show the errorbar/
+            errorbands for this target
 
-            (optional) "stack_index" is used when multiple stacked plots are made;
-            sample groups with the same stack index will be stacked; this option
-            is only used when `plot_format` = "hist" and the draw method is called
-            with the `stack` option set to True; by default a stack index of 0 will
-            be assigned
+            (optional) "stack_index" groups targets for stacking: sample
+            groups with the same stack index are stacked; only used when
+            `plot_format` = "hist" and the draw method is called with the
+            `stack` option set to True; by default a stack index of 0 is
+            assigned
 
-            (optional) "mask_condition" defines the condition to mask portion(s)
-            of the data in the plot; in case of a 2-tuple, it specifies the
-            (start, end) bin range of data that should be hidden; in case of a
-            callable, it is a function that takes as input the bin_centers (x)
-            and bin_content (y) of the histogram, and outputs a boolean
-            array indicating the locations of the histogram that should be hidden
+            (optional) "mask_condition" masks portion(s) of the data in
+            the plot; in case of a 2-tuple, it gives the (start, end)
+            bin range of data to hide; in case of a callable, it takes
+            the bin_centers (x) and bin_content (y) of the histogram
+            and returns a boolean array marking the locations of the
+            histogram to hide
 
-            Note: If "samples" is not given, it will default to [<sample_group>]
+            Note: If "samples" is not given, it defaults to [<sample_group>]
 
             Note: If both `plot_format` and `error_format` are errorbar, "styles"
-            will be used instead of "error_styles" for the error styles
+            is used instead of "error_styles" for the error styles
         label_map : Optional[Dict[str, str]], optional
             Mapping from target names to display labels
         color_cycle : Optional[ColormapType], optional
@@ -310,7 +310,7 @@ class VariableDistributionPlot(HistogramPlot):
         stacked : bool, optional
             Whether to stack the plots
         show_error : bool, optional
-            Default for each target's ``'show_error'`` option (whether to
+            Fallback for each target's ``'show_error'`` option (whether to
             display errors), by default True
 
         Returns
@@ -850,8 +850,8 @@ class VariableDistributionPlot(HistogramPlot):
         ymax : float, optional
             Maximum range of y-axis, by default None.
         ypad : float, optional
-            Fraction of the y-axis that should be padded, by default 0.3.
-            This options will be ignored if ymax is set.
+            Fraction of the y-axis to pad, by default 0.3.
+            Ignored if ymax is set.
         variable_scale : float, optional
             Rescale variable values by a factor, by default None.
         logx : bool, optional

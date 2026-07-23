@@ -25,7 +25,7 @@ ErrorType = Optional[Union[tuple[NumericArray, NumericArray], NumericArray]]
 
 def validate_arrays(y1: NumericArray, y2: NumericArray) -> None:
     """
-    Validate if two arrays are consistent by checking their values match.
+    Check that two arrays have the same shape and matching values.
 
     Parameters
     ----------
@@ -94,7 +94,7 @@ def has_color_specification(styles: dict[str, Any]) -> bool:
 
 class HistogramPlot(MultiDataPlot):
     """
-    Enhanced histogram plotting class with support for various styles and error displays.
+    Histogram plotting class supporting multiple plot formats and error displays.
     """
 
     DATA_TYPE: T = Histogram1D
@@ -312,7 +312,7 @@ class HistogramPlot(MultiDataPlot):
 
         Parameters
         ----------
-        comparison_options : Dict[str, Any]], optional
+        comparison_options : Dict[str, Any], optional
             Comparison options dictionary
         plot_options : Dict[str, Dict[str, Any]], optional
             Plot options dictionary
@@ -367,7 +367,7 @@ class HistogramPlot(MultiDataPlot):
                 reference = component['target']
                 for style_type in ['styles', 'error_styles']:
                     styles = component[style_type]
-                    # need to avoid triggering get_target_color if color is already set
+                    # avoid calling get_target_color when a color is already set
                     styles.setdefault('color', styles.get('color') or get_target_color(reference, style_type))
                     if is_indexable_sequence(styles['color']):
                         styles.pop('color')
@@ -744,7 +744,7 @@ class HistogramPlot(MultiDataPlot):
                 plot_handle = plot_handles[len(error_handles)]
 
                 if plot_format == PlotFormat.HIST:
-                    # take care of case histtype = 'step' or 'stepfilled'
+                    # histtype 'step' or 'stepfilled' yields a list of patches
                     plot_handle = plot_handle[0] if isinstance(plot_handle, list) else plot_handle
                     colors = get_artist_colors(plot_handle)
                     color = colors['edgecolor']
@@ -785,14 +785,14 @@ class HistogramPlot(MultiDataPlot):
                 error_handles.append(handle)
 
         combine_stacked_error = self.config['combine_stacked_error']
-        # must draw error for individual histogram when plot with errorbar
+        # errorbar plots draw errors per individual histogram
         if plot_format == PlotFormat.ERRORBAR:
             combine_stacked_error = False
 
         if (not isinstance(histogram, StackedHistogram)) or \
            (isinstance(histogram, StackedHistogram) and combine_stacked_error):
             error_color = error_styles.get('color')
-            # use artist default color when drawn
+            # fall back to the artist default color at draw time
             if isinstance(error_color, list):
                 error_color = None
             error_label = error_styles.get('label')
@@ -882,7 +882,7 @@ class HistogramPlot(MultiDataPlot):
             error_handles = error_handles[::-1]
             isolate_error_legend = self.config['isolate_error_legend']
             for key, plot_handle, error_handle in zip(keys, plot_handles, error_handles):
-                # case histogram plot with histtype = 'step' or 'stepfilled'
+                # hist plots with histtype 'step' or 'stepfilled' yield a list
                 if isinstance(plot_handle, list):
                     plot_handle = plot_handle[0]
 

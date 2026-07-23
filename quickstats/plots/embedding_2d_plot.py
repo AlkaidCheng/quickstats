@@ -235,7 +235,8 @@ class Embedding2DPlot(AbstractPlot):
             artist="scatter", target=class_name
         )
 
-        # Colour resolution: explicit color_map -> color in per-class styles -> cycle
+        # Colour resolution: an explicit color_map entry wins, then a colour
+        # in the per-class styles, then the colour cycle.
         color = self.get_target_color(class_name)
         if color is None:
             color = styles.get("color") or styles.get("c")

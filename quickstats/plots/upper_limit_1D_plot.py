@@ -103,11 +103,11 @@ class UpperLimit1DPlot(AbstractPlot):
 
     COLUMN_MAP = DEFAULT_LIMIT_COLUMN_MAP
 
-    # the canonical legend order of the standard limit objects. The default
-    # legend follows it (dropping any the draw did not include via `columns`),
-    # then trails any reference-limit artist; the `columns` argument selects
-    # which objects to draw, and a `legend_order` draw option overrides the
-    # order verbatim.
+    # the canonical legend order of the standard limit objects.
+    # The default legend follows it, dropping any object the draw's
+    # `columns` did not include and trailing any reference-limit
+    # artist; a `legend_order` draw option overrides the order
+    # verbatim.
     LEGEND_ORDER = ('observed', 'expected', '1sigma', '2sigma')
 
     CONFIG = {
@@ -271,7 +271,7 @@ class UpperLimit1DPlot(AbstractPlot):
             Rows to draw, by index name (default: all rows in order).
         columns : tuple or list of str, default ('observed', 'expected', '1sigma', '2sigma')
             The limit objects to draw per row: a point key draws a
-            marker line, a band key a filled range. Selection only --
+            marker line, a band key a filled range. Selection only:
             the legend order follows the class ``LEGEND_ORDER``.
         value_columns : tuple or list of str, default ('observed', 'expected')
             Point-limit values printed as text columns on the right,
@@ -371,7 +371,7 @@ class UpperLimit1DPlot(AbstractPlot):
                             or value_column)
                     ax.text(x, n_targets + 0.3, text, **text_styles)
 
-        # draw horizonal separating lines
+        # draw horizontal separating lines
         for line_index in line_indices:
             hline_styles = self.get_target_styles('hline', target='hline')
             ax.axhline(n_targets - line_index, **hline_styles)

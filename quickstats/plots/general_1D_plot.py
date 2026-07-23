@@ -101,7 +101,7 @@ class General1DPlot(MultiDataPlot):
         stat_configs : List[StatPlotConfig]
             Statistical configurations to apply
         targets : Optional[Union[str, List[Optional[str]]]], default None
-            Targets to configure, if None applies to all
+            Targets to configure; None applies to all
         extend : bool, default True
             Whether to extend existing configurations
         """
@@ -178,7 +178,7 @@ class General1DPlot(MultiDataPlot):
         # get_target_styles injects color_map[target] as 'color' and, when the
         # target is unmapped and unlabelled, falls back to the target name
         styles = self.get_target_styles('plot', target, default_label=target)
-        # need to extract the first entry since we are drawing 1D data
+        # ax.plot returns a list of lines; unpack the single 1D handle
         handles[target], = ax.plot(x, y, **styles)
 
         if (xerr is not None) or (yerr is not None):

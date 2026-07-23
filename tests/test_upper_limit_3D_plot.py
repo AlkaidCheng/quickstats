@@ -1,9 +1,9 @@
-"""Tests for UpperLimit3DPlot -- the contour-based 3D limit plot.
+"""Tests for UpperLimit3DPlot, the contour-based 3D limit plot.
 
-The class had no test file; these characterise its render on a small grid and
-cover the column_map option. The theory surface is a ramp that crosses every
-band edge, so each contour level has a path (plot_bands assumes a non-empty
-path per level).
+Characterises the render on a small grid and covers the column_map
+option. The theory surface is a ramp that crosses every band edge, so
+each contour level has a path (plot_bands assumes a non-empty path per
+level).
 """
 import matplotlib
 matplotlib.use('Agg')
@@ -23,7 +23,7 @@ _XG, _YG = UpperLimit3DPlot.get_grid((_KLF.min(), _KLF.max()), (_K2VF.min(), _K2
 # ramps across klambda, crossing every band edge so all contour levels have paths
 THEORY = 0.5 + 5.0 * (_XG - _XG.min()) / (_XG.max() - _XG.min())
 
-# the standard column -> factor of the expected surface it holds
+# maps each standard column to the factor of the expected surface it holds
 STANDARD = {'0': 1.0, '-1': 0.8, '1': 1.2, '-2': 0.65, '2': 1.4, 'obs': 1.05}
 
 ONE_SIGMA = r'Expected limit $\pm 1\sigma$'
@@ -47,7 +47,7 @@ def draw(plot, **kwargs):
 
 
 def band_signature(ax):
-    """The band polygons' vertices, in a stable order -- the identity of the
+    """The band polygons' vertices in a stable order: the identity of the
     rendered bands. Captured off the returned axes before any later draw, since
     the shared figure state is reset by the next draw."""
     return sorted(
@@ -67,7 +67,7 @@ class TestRender:
         plt.close('all')
 
     def test_the_default_render_draws_four_bands(self):
-        """1sigma and 2sigma, each an upper and a lower surface -> four fill polygons."""
+        """1sigma and 2sigma each have an upper and lower surface: four fill polygons."""
         ax = draw(UpperLimit3DPlot(make_grid(), num_grid_points=N))
         assert len(ax.patches) == 4
 
@@ -87,8 +87,8 @@ class TestRender:
         ax = UpperLimit3DPlot(make_grid(), num_grid_points=N).draw(
             x='klambda', y='k2v', theory_grid=short_theory, draw_observed=True)
         labels = [text.get_text() for text in ax.get_legend().get_texts()]
-        assert ONE_SIGMA in labels          # +1sigma crossed -> its band is drawn
-        assert TWO_SIGMA not in labels      # +2sigma not crossed -> its band is skipped
+        assert ONE_SIGMA in labels          # +1sigma crossed, so its band is drawn
+        assert TWO_SIGMA not in labels      # +2sigma not crossed, so its band is skipped
 
 
 class TestColumnMap:
@@ -113,10 +113,10 @@ class TestColumnMap:
         assert dict(plot.column_map) == dict(DEFAULT_LIMIT_COLUMN_MAP)
 
     def test_a_renamed_frame_draws_identical_bands(self):
-        """The mapped columns are read: a fully renamed frame renders the same
-        band polygons as the default-named one. (This renames the frame and the
-        map in lockstep, so it proves the columns are read, not which edge feeds
-        which surface -- test_the_band_edge_order_is_honoured covers that.)"""
+        """A fully renamed frame with a matching column_map renders the same
+        band polygons as the default-named one, proving the mapped columns are
+        read. (Both are renamed in lockstep, so this does not pin which edge feeds
+        which surface; test_the_band_edge_order_is_honoured verifies that.)"""
         default_sig = band_signature(draw(UpperLimit3DPlot(make_grid(), num_grid_points=N)))
         renamed = make_grid({new: STANDARD[old] for old, new in self.RENAMES.items()})
         renamed_sig = band_signature(

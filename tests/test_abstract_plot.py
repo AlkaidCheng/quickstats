@@ -18,7 +18,7 @@ class TestPlot(AbstractPlot):
         return ['test']
 
 class TestAbstractPlot:
-    """Test suite for AbstractPlot class."""
+    """Test suite for AbstractPlot."""
 
     @pytest.fixture
     def plot(self):
@@ -41,7 +41,7 @@ class TestAbstractPlot:
         assert hasattr(plot, 'color_cycle')
 
     def test_color_cycle(self, plot):
-        """Test color cycle functionality."""
+        """Test the color cycle."""
         # Test default cycle
         colors = plot.get_colors()
         assert len(colors) > 0
@@ -62,15 +62,15 @@ class TestAbstractPlot:
 
     def test_continuous_colormap_color_cycle(self):
         """A continuous colormap (no `colors` attribute) works as a color cycle."""
-        # 'coolwarm' is a LinearSegmentedColormap -> the sampled-cycle branch;
-        # regression: this used to raise on init and on reset_color_cycle
+        # 'coolwarm' is a LinearSegmentedColormap, taking the sampled-cycle
+        # branch; regression: this used to raise on init and on reset_color_cycle
         p = TestPlot(color_cycle='coolwarm')
         assert is_color_like(next(p.color_cycle))
         p.reset_color_cycle()
         assert is_color_like(next(p.color_cycle))
 
     def test_legend_handling(self, plot, ax):
-        """Test legend related functionality."""
+        """Test legend handling."""
         # Create test handle
         line = Line2D([0], [0], label='test')
 
@@ -94,7 +94,7 @@ class TestAbstractPlot:
         assert entry.handle[1] == rect
 
     def test_point_handling(self, plot):
-        """Test point addition functionality."""
+        """Test point addition."""
         plot.add_point(1.0, 2.0, label='test_point')
         assert len(plot._artists) == 1
         point = plot._artists['test_point']
@@ -107,7 +107,7 @@ class TestAbstractPlot:
             plot.add_point(3.0, 4.0, name='test_point')
 
     def test_annotation_handling(self, plot):
-        """Test annotation functionality."""
+        """Test annotation addition."""
         plot.add_annotation('test', (0.5, 0.5), name='test_annotation')
         assert len(plot._artists) == 1
         ann = plot._artists['test_annotation']
@@ -119,7 +119,7 @@ class TestAbstractPlot:
             plot.add_annotation('test2', (0.1, 0.1), name='test_annotation')
 
     def test_drawing(self, plot):
-        """Test drawing functionality."""
+        """Test frame drawing."""
         # Test single frame
         ax = plot.draw_frame()
         assert isinstance(ax, plt.Axes)
@@ -130,7 +130,7 @@ class TestAbstractPlot:
         assert isinstance(ax_ratio, plt.Axes)
 
     def test_cleanup(self, plot):
-        """Test cleanup functionality."""
+        """Test reset and figure cleanup."""
         plot.draw_frame()
         plot.add_point(1.0, 2.0)
         plot.add_annotation('test', (0.5, 0.5))
@@ -264,14 +264,14 @@ class TestLabelTemplateResolution:
         assert plot.get_target_label('does_not_exist') is None
 
     def test_empty_label_raises(self):
-        # an empty label_map value is a user error -- reject it rather than
+        # an empty label_map value is a user error: reject it rather than
         # silently hide (the standard way to hide is a '_'-prefixed label)
         plot = ResolverPlot(label_map={'blank': ''})
         with pytest.raises(PlottingError):
             plot.get_target_label('blank')
 
     def test_all_unresolved_template_raises(self):
-        # a label that is entirely an unresolved placeholder collapses to '' -> reject
+        # a label that is entirely an unresolved placeholder collapses to ''; reject it
         plot = ResolverPlot(label_map={'lonely': '%(nonexistent)s'})
         with pytest.raises(PlottingError):
             plot.get_target_label('lonely')
@@ -455,8 +455,8 @@ class TestErrorBandArtist:
             'plot': {'lw': 2}, 'fill_between': {'alpha': 0.3}}
 
     def test_it_draws_with_an_ndarray_xerr(self):
-        # regression: ErrorBand.draw did `self.xerr or self.x`, evaluating the
-        # truth value of an ndarray xerr (its only sensible type) -> ValueError
+        # regression: ErrorBand.draw did `self.xerr or self.x`, raising ValueError
+        # on the truth value of an ndarray xerr (its only sensible type)
         import numpy as np
         from quickstats.plots.artists import ErrorBand
         fig, ax = plt.subplots()
@@ -473,7 +473,7 @@ class TestErrorBandArtist:
 
 class TestAnnotationsResolve:
     """The annotations are strings under `from __future__ import annotations`,
-    so only get_type_hints evaluates them -- and that is what a dataclass, a
+    so only get_type_hints evaluates them, which is what a dataclass, a
     validator or documentation tooling calls."""
 
     @pytest.mark.parametrize('method', ['get_colors', 'get_next_color'])
@@ -500,7 +500,7 @@ class TestArtistNameAtoms:
     def plot(self):
         return ArtistNamePlot()
 
-    # -- explicit names --
+    # --- explicit names ---
 
     def test_an_explicit_name_is_registered(self, plot):
         plot.add_point(1.0, 2.0, name='sm')
@@ -513,7 +513,7 @@ class TestArtistNameAtoms:
         with pytest.raises(ValueError, match='dotted key grammar'):
             plot.add_point(1.0, 2.0, name=name)
 
-    # -- label-derived names --
+    # --- label-derived names ---
 
     def test_a_label_is_sanitised_rather_than_rejected(self, plot):
         plot.add_point(1.0, 2.0, label='SM pred.')
@@ -553,7 +553,7 @@ class TestArtistNameAtoms:
         plot.add_point(3.0, 4.0)
         assert plot._name_roles == {}
 
-    # -- the helper --
+    # --- the helper ---
 
     @pytest.mark.parametrize('label,atom', [
         ('SM pred.', 'SM pred_'),
@@ -570,7 +570,7 @@ class TestArtistNameAtoms:
         # so add_artist's anonymous name still owns the unlabelled case
         assert AbstractPlot._atom_from_label(label) is None
 
-    # -- collisions --
+    # --- collisions ---
 
     def test_two_labels_sanitising_alike_collide_loudly(self, plot):
         plot.add_point(1.0, 2.0, label='a.b')
@@ -662,7 +662,7 @@ class TestAtomLifecycle:
     def plot(self):
         return TestPlot()
 
-    # -- persistent atoms go when the thing they name goes --
+    # --- persistent atoms go when the thing they name goes ---
 
     def test_removing_an_artist_drops_its_atom(self, plot):
         plot.add_point(1.0, 2.0, name='sm')
@@ -689,7 +689,7 @@ class TestAtomLifecycle:
         plot.reset_artists()
         assert list(plot._name_roles) == ['ds']
 
-    # -- transient atoms go with the next draw --
+    # --- transient atoms go with the next draw ---
 
     def test_a_transient_atom_is_dropped_by_reset_metadata(self, plot):
         plot._register_name('bound', 'series', transient=True)
@@ -729,7 +729,7 @@ class TestWildcardScopes:
     def plot(self):
         return WildcardPlot()
 
-    # -- the ordering rule --
+    # --- the ordering rule ---
 
     def test_scopes_order_by_structural_specificity(self):
         # exact full wins; then the bare exact leaf '1sigma' (1 literal
@@ -811,7 +811,7 @@ class TestWildcardScopes:
         assert AbstractPlot._matching_scopes(
             ['*b', 'a*'], 'ab') == ['*b', 'a*']
 
-    # -- the four resolvers --
+    # --- the four resolvers ---
 
     def test_styles_reach_a_wildcard_scope(self, plot):
         assert plot.get_target_styles('fill', 'primary.2sigma')['hatch'] == 'group'
@@ -845,7 +845,7 @@ class TestWildcardScopes:
         assert plot.get_target_config('draw_it', 'primary.1sigma') is False
         assert plot.get_target_config('draw_it', 'secondary.1sigma') is True
 
-    # -- the atom ban --
+    # --- the atom ban ---
 
     @pytest.mark.parametrize('atom', ['*', 'run*', '*sigma', 'a*b'])
     def test_a_name_carrying_the_wildcard_is_rejected(self, plot, atom):

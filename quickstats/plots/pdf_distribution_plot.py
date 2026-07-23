@@ -443,9 +443,9 @@ class PdfDistributionPlot(AbstractPlot):
                                            error_format=error_format,
                                            error_styles=error_styles,
                                            plot_type=plot_type)
-            # a plain tuple handle groups several artists into one drawn entity --
+            # a plain tuple handle groups several artists into one drawn entity:
             # a (fill, errorbar) band+points, or the blind (sideband, blind) line
-            # pair -- and its last element is the color-bearing artist. The exact
+            # pair. Its last element is the color-bearing artist. The exact
             # type check excludes a bare errorbar handle (ErrorbarContainer
             # subclasses tuple).
             main_handle = handle[-1] if type(handle) is tuple else handle
@@ -458,7 +458,7 @@ class PdfDistributionPlot(AbstractPlot):
                 self.colors[target] = main_handle[0].get_color()
             # the blind line-draw returns a (sideband, blind) pair of plain lines
             # (a tuple whose main handle has no child artists), which becomes two
-            # legend entries -- the main line and a separate "(blind)" line. Every
+            # legend entries: the main line and a separate "(blind)" line. Every
             # other tuple handle (fill + errorbar) is a single combined entry.
             if type(handle) is tuple and not main_handle.get_children():
                 blind_target = f"{target}_blind"

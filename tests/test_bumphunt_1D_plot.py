@@ -1,4 +1,4 @@
-"""Tests for BumpHunt1DPlot -- the bump-hunt comparison plot.
+"""Tests for BumpHunt1DPlot, the bump-hunt comparison plot.
 
 The class had no test file; these cover the significance/comparison panel, whose
 draw path read a domain-qualified 'comp.hist' styles key as a flat self.styles
@@ -48,7 +48,7 @@ class TestSignificancePanel:
 
     def test_comp_hist_style_reaches_the_artist(self, hists):
         # the 'comp.hist' domain override is now resolvable and lands on the
-        # significance histogram (impossible before -- the KeyError fired first)
+        # significance histogram (impossible before: the KeyError fired first)
         data, ref, sig = hists
         plot = BumpHunt1DPlot(data, ref, sig_hist=sig,
                               styles={'comp.hist': {'alpha': 0.9}})

@@ -119,6 +119,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- UpperLimit3DPlot.draw no longer crashes on its declared defaults: theory_grid and num_grid_points are both required (the exclusion contours are built from the theory grid), so a missing one now raises a clear ValueError naming what is needed and the expected grid shape, instead of a bare "'NoneType' object has no attribute 'shape'". (!495)
 - ErrorBand (add_errorband, UpperLimit2DPlot.add_curve, the theory-function 4-tuple) no longer crashes when its xerr x-grid is given: draw resolved it with `self.xerr or self.x`, evaluating an ndarray's truth value — its only sensible type — and raising "The truth value of an array with more than one element is ambiguous". (!492)
 - Building a plot no longer clears the caller's current matplotlib figure: multirow_frame dropped the plt.clf() it ran on the default path before plt.subplots() (which creates a fresh figure regardless), so assembling several plots before saving no longer blanks all but the last, and no stray cleared figure is opened per plot. (!491)
 - ForestPlot's default legend now includes a labelled framework artist (a user add_vline / add_artist): it trails the series and uncertainty entries, matching UpperLimitBenchmarkPlot, where before the default order listed only the series entries and the artist — though registered and nameable in an explicit legend_order — was silently dropped. An unlabelled artist carries no legend label and is still omitted. (!490)

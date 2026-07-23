@@ -122,8 +122,9 @@ class UpperLimit3DPlot(AbstractPlot):
         data_sec : pandas.DataFrame, optional
             A secondary limit dataset overlaid on the same axis. Its legend
             domain is ``'extra_data_1'``.
-        num_grid_points : int, optional
-            Number of grid points per axis used for interpolation.
+        num_grid_points : int
+            Number of grid points per axis used for interpolation. Required
+            before draw() can be called.
         color_map : dict, optional
             Overrides for the standard colors, keyed by '2sigma', '1sigma',
             'expected', 'excluded' and 'observed'. Colors of the secondary
@@ -448,6 +449,18 @@ class UpperLimit3DPlot(AbstractPlot):
         -------
         Axes
         """
+        if self.num_grid_points is None:
+            raise ValueError(
+                "num_grid_points is required to draw; pass it when constructing "
+                "the plot (the interpolation grid resolution per axis)."
+            )
+        if theory_grid is None:
+            raise ValueError(
+                "theory_grid is required: pass the theory values on the "
+                f"({self.num_grid_points}, {self.num_grid_points}) interpolation "
+                "grid; draw() compares them against the limit bands to build the "
+                "exclusion contours."
+            )
         ax = self.draw_frame()
 
         if self.data_sec is not None:

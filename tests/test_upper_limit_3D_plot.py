@@ -193,3 +193,24 @@ class TestLegendOrder:
         assert TWO_SIGMA in labels
         assert labels.count(ONE_SIGMA) == 1     # only the secondary drew them
         assert labels.count(TWO_SIGMA) == 1
+
+
+class TestRequiredInputs:
+    """draw() needs both a theory grid and a grid resolution; a missing one
+    must raise a clear error, not crash on None.shape deep in draw_single_data."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        import matplotlib.pyplot as plt
+        yield
+        plt.close('all')
+
+    def test_missing_theory_grid_raises_a_clear_error(self):
+        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N)
+        with pytest.raises(ValueError, match='theory_grid is required'):
+            plot.draw(x='klambda', y='k2v')
+
+    def test_missing_num_grid_points_raises_a_clear_error(self):
+        plot = UpperLimit3DPlot(make_grid())   # num_grid_points defaults to None
+        with pytest.raises(ValueError, match='num_grid_points is required'):
+            plot.draw(x='klambda', y='k2v', theory_grid=THEORY)

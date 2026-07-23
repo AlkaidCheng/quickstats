@@ -225,7 +225,7 @@ class CorrelationPlot(AbstractPlot):
             title_styles['label'] = title
             ax.set_title(**title_styles)
 
-        # render any framework-registered artists (add_hline, …)
+        # render any framework-registered artists (add_hline, ...)
         self.finalize()
 
         return ax

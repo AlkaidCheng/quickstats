@@ -20,8 +20,8 @@ class UpperLimit3DPlot(AbstractPlot):
             "markersize": 5,
             "marker": 'o',
         },
-        # expected/observed limit lines; linewidth pinned to the rc default
-        # the lines have always rendered with (the template supplies 2)
+        # expected/observed limit lines; linewidth pinned to the matplotlib rc
+        # default (the template otherwise supplies 2)
         'plot': {
             'linewidth': 1.5
         },
@@ -117,7 +117,7 @@ class UpperLimit3DPlot(AbstractPlot):
         data : pandas.DataFrame
             Upper limit data over a 2D parameter grid, with the expected
             limit in column '0', the sigma bands in columns '-2', '-1', '1',
-            '2', and optionally the observed limit in column 'obs' — the
+            '2', and optionally the observed limit in column 'obs' -- the
             default column layout, remapped through `column_map`.
         data_sec : pandas.DataFrame, optional
             A secondary limit dataset overlaid on the same axis. Its legend
@@ -134,20 +134,20 @@ class UpperLimit3DPlot(AbstractPlot):
             Overrides for the standard legend labels. The standard keys are
             '2sigma', '1sigma', 'expected' and 'observed'. Labels of the
             secondary dataset are remapped with keys scoped to its legend
-            domain, ``'extra_data_1.<key>'`` — e.g.
+            domain, ``'extra_data_1.<key>'`` -- e.g.
             ``{'extra_data_1.expected': 'Run 2 expected'}``. A key without a
             domain-scoped entry falls back to the standard label.
         column_map : dict, optional
             Overrides for the data column each standard key is read from,
             keyed by the standard key. A band is given as a (lower, upper)
-            pair of column names, a point as a single name — e.g.
+            pair of column names, a point as a single name -- e.g.
             ``{'observed': 'obs_run2'}``. An entry left out keeps its default.
             See :attr:`UpperLimit3DPlot.COLUMN_MAP`.
         styles : dict or str, optional
             Global styles for plot elements. The sigma-band fills are styled
             through the ``'fill'`` entry, overridable per band
             (``'<band>.fill'``, e.g. ``'2sigma.fill'``), per dataset
-            (``'<domain>.fill'``), or both (``'<domain>.<band>.fill'``) —
+            (``'<domain>.fill'``), or both (``'<domain>.<band>.fill'``) --
             where the secondary dataset's domain is ``'extra_data_1'`` and
             the ``'overlaid'`` domain styles the primary dataset when a
             secondary dataset is drawn on top of it (by default hatching
@@ -174,6 +174,20 @@ class UpperLimit3DPlot(AbstractPlot):
 
     def add_highlight(self, x:float, y:float, label:str="SM prediction",
                       styles:Optional[dict]=None):
+        """Highlight one point on the plane (e.g. the SM prediction).
+
+        A later call replaces the previous highlight.
+
+        Parameters
+        ----------
+        x, y : float
+            The point position.
+        label : str, default "SM prediction"
+            Legend label.
+        styles : Optional[dict], default None
+            Marker style overrides (default:
+            ``config['highlight_styles']``).
+        """
         highlight_data = {
             'x'     : x,
             'y'     : y,
@@ -286,7 +300,7 @@ class UpperLimit3DPlot(AbstractPlot):
         # band colors resolve through the color map, scoped to the dataset's
         # legend domain with fallback to the standard keys
         # setdefault: an explicit facecolor in the fill styles surface wins
-        # over the color map, matching the pre-migration precedence
+        # over the color map
         styles_2sigma.setdefault('facecolor', self.get_target_color('2sigma', domain))
         styles_1sigma.setdefault('facecolor', self.get_target_color('1sigma', domain))
         styles_excluded.setdefault('facecolor', self.get_target_color('excluded', domain))
@@ -297,8 +311,7 @@ class UpperLimit3DPlot(AbstractPlot):
         labeled_2sigma['label'] = self.get_target_label('2sigma', domain)
         labeled_1sigma = dict(styles_1sigma)
         labeled_1sigma['label'] = self.get_target_label('1sigma', domain)
-        # fill outside-in; a band whose level had no path is skipped. The
-        # label goes only on the labeled (outer) fill of each band.
+        # fill outside-in; a band whose level had no path is skipped.
         handle_2sigma = handle_1sigma = handle_expected = handle_observed = None
         if outer2 is not None:
             handle_2sigma = ax.fill(outer2[0][:,0], outer2[0][:,1],
@@ -408,7 +421,34 @@ class UpperLimit3DPlot(AbstractPlot):
     def draw(self, x:str="", y:str="", xlabel:str="", ylabel:str="", scale_factor=None, theory_grid=None, ylim=None, xlim=None,
              draw_observed:bool=True, draw_sm_line:bool=False,
              legend_order:Optional[list]=None):
+        """Draw the exclusion contours on the two-parameter plane.
 
+        Parameters
+        ----------
+        x, y : str
+            Data column names of the two scan parameters.
+        xlabel, ylabel : str, default ""
+            Axis labels.
+        scale_factor : Optional[float], default None
+            Scale the limit values by this factor (default 1).
+        theory_grid : np.ndarray
+            Theory cross-section values on the interpolation grid, shape
+            ``(num_grid_points, num_grid_points)``; the limits are
+            compared against it to form the exclusion contours.
+        ylim, xlim : Optional[tuple], default None
+            Axis ranges.
+        draw_observed : bool, default True
+            Draw the observed exclusion contour.
+        draw_sm_line : bool, default False
+            Draw lines through the SM point (``config['sm_values']``).
+        legend_order : Optional[list], default None
+            Legend entry names, taken verbatim; defaults to the class
+            ``LEGEND_ORDER`` with the highlight trailing.
+
+        Returns
+        -------
+        Axes
+        """
         ax = self.draw_frame()
 
         if self.data_sec is not None:
@@ -455,7 +495,7 @@ class UpperLimit3DPlot(AbstractPlot):
         for domain in legend_domains:
             self.add_legend_decoration(border_leg, ['1sigma', '2sigma'], domain=domain)
 
-        # render any framework-registered artists (add_hline, …) before the legend
+        # render any framework-registered artists (add_hline, ...) before the legend
         self.finalize()
         # the standard keys interleave across datasets via domains=; the single
         # SM highlight trails. Targets are given explicitly: domains= would

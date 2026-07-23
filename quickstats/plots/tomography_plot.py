@@ -40,7 +40,27 @@ class TomographyPlot(AbstractPlot):
              ypadlo: Optional[float] = 0.05,
              ypadhi: Optional[float] = 0.05,
              logy:  bool = False):
+        """Draw one horizontal segment per row, from ``xlo`` to ``xhi`` at height ``y``.
 
+        Parameters
+        ----------
+        xloattrib, xhiattrib : str
+            Column names for each segment's start and end x positions.
+        yattrib : str
+            Column name for each segment's y position.
+        xlabel, ylabel : Optional[str], default None
+            Axis labels.
+        xmin, xmax, ymin, ymax : Optional[float], default None
+            Axis ranges.
+        ypadlo, ypadhi : Optional[float], default 0.05
+            Lower/upper y-axis padding fractions.
+        logy : bool, default False
+            Use a logarithmic y-axis.
+
+        Returns
+        -------
+        Axes
+        """
         ax = self.draw_frame(logy=logy)
 
         xlo_arr = self.data[xloattrib].values
@@ -67,7 +87,7 @@ class TomographyPlot(AbstractPlot):
                             ymin=ymin, ymax=ymax,
                             ypadlo=ypadlo, ypadhi=ypadhi)
 
-        # render any framework-registered artists (add_hline, …)
+        # render any framework-registered artists (add_hline, ...)
         self.finalize()
 
         return ax

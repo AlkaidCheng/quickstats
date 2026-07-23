@@ -78,17 +78,17 @@ _POSITIONAL_ALIAS_RE = re.compile(r"unc\d+$")
 class ForestPlot(AbstractPlot):
     """Forest plot comparing point estimates with named uncertainty bands.
 
-    Every row (a DataFrame index entry) carries one or more **series** —
+    Every row (a DataFrame index entry) carries one or more **series** --
     independent named measurements, each with a central marker and any number
-    of **named uncertainties** — laid out top-to-bottom, with the series of a
+    of **named uncertainties** -- laid out top-to-bottom, with the series of a
     row dodged vertically around the row position.
 
     Columns bind to a series in one of two ways: quickly at draw time for a
-    one-off single-series plot —
+    one-off single-series plot --
 
     >>> ForestPlot(df).draw("mu", errors="err")
 
-    — or declared up front through `series_map` for multiple series, reuse
+    -- or declared up front through `series_map` for multiple series, reuse
     across draws, and full customization:
 
     >>> ForestPlot(df, series_map={
@@ -97,8 +97,8 @@ class ForestPlot(AbstractPlot):
     ... }).draw(legend_merge={"observed": True})
 
     Every customization map (`color_map`, `label_map`, dotted `styles` keys,
-    `legend_order`, `config_map`) is keyed by the same names — rows, series
-    and uncertainties — optionally combined into dotted scopes such as
+    `legend_order`, `config_map`) is keyed by the same names -- rows, series
+    and uncertainties -- optionally combined into dotted scopes such as
     ``'bbyy.observed.stat'``; see the Notes for the full grammar. `config_map`
     is the exception: only the domain-scoped options
     (:attr:`DOMAIN_SCOPED_CONFIG`) take a scope, and each key's innermost scope
@@ -125,14 +125,14 @@ class ForestPlot(AbstractPlot):
         With dict-form `data` and identical column layouts, a single
         ``SeriesSpec`` may be passed and is applied to every dict key.
         Series may also be added incrementally with :meth:`add_series`, or
-        — for a quick single-series plot — bound at draw time through
+        -- for a quick single-series plot -- bound at draw time through
         ``draw(value=..., errors=...)``.
     color_map : dict[str, ColorType], optional
         Colour overrides keyed by the grammar above. The marker resolves
-        ``<row>.<series>`` → ``<series>``; a band resolves
-        ``<row>.<series>.<unc>`` → ``<series>.<unc>`` → ``<unc>`` and then
+        ``<row>.<series>`` -> ``<series>``; a band resolves
+        ``<row>.<series>.<unc>`` -> ``<series>.<unc>`` -> ``<unc>`` and then
         *inherits the marker chain* (so a bare series colour is the series'
-        identity — marker and bands together), before falling back to the
+        identity -- marker and bands together), before falling back to the
         styles and finally the colour cycle (one cycle colour per drawn
         series, in draw order). Texts resolve their full domain, then their
         role word (``value_text``, ``target_label``, ``group_label``).
@@ -140,7 +140,7 @@ class ForestPlot(AbstractPlot):
         Label overrides keyed by the grammar above. Bare ``<row>`` keys
         rename a row everywhere it is displayed. Legend entries resolve
         their registered key with suffix fallback (e.g.
-        ``<row>.<series>.<unc>`` → ``<series>.<unc>`` → ``<unc>``) and
+        ``<row>.<series>.<unc>`` -> ``<series>.<unc>`` -> ``<unc>``) and
         default to the series / uncertainty name itself. The
         ``'value_text'`` key holds the value-text template, a ``%(name)s``
         format string filled per (row, series) with ``%(value)``, and per
@@ -156,11 +156,11 @@ class ForestPlot(AbstractPlot):
         / ``fill_between`` (bands), ``hline`` (separators),
         ``row_band.axhspan`` (the alternating row shading),
         ``group_label_frame`` (the :class:`~matplotlib.patches.FancyBboxPatch`
-        behind each group label — its ``boxstyle`` key takes matplotlib's
+        behind each group label -- its ``boxstyle`` key takes matplotlib's
         own box-style names ``'square'``, ``'round'``, ``'round4'``, ...,
         sized by ``pad``), and the text roles ``value_text.text``,
         ``target_label.text``, ``group_label.text``.
-        Any entry can be scoped with the grammar's dotted keys — e.g.
+        Any entry can be scoped with the grammar's dotted keys -- e.g.
         ``styles['stat.errorbar']`` (every series' stat band),
         ``styles['CMS.plot']`` (one series' markers),
         ``styles['ATLAS.stat.errorbar']`` (one series' stat band).
@@ -181,9 +181,9 @@ class ForestPlot(AbstractPlot):
         be set through `config`. The innermost (last) scope of each key names
         the object the option addresses:
 
-        * ``show_values`` and ``band_color_follows_series`` — a series marker:
+        * ``show_values`` and ``band_color_follows_series`` -- a series marker:
           scope ``'<series>'``, ``'<row>.<series>'`` or ``'<row>.*'``.
-        * ``error_artist`` — an uncertainty band: scope ``'<unc>'`` or
+        * ``error_artist`` -- an uncertainty band: scope ``'<unc>'`` or
           ``'<series>.<unc>'``.
 
         A bare ``config_map['<row>']`` (a row where a series is required) and
@@ -195,10 +195,10 @@ class ForestPlot(AbstractPlot):
 
     Notes
     -----
-    **The naming grammar.** Three name categories — ``<row>`` (an index
+    **The naming grammar.** Three name categories -- ``<row>`` (an index
     entry), ``<series>`` (a key of `series_map` or the quick form's value
     column) and ``<unc>`` (a series-spec key other than the ``'value'``
-    binding keyword) — combine into one dotted domain per drawable object, and
+    binding keyword) -- combine into one dotted domain per drawable object, and
     that domain (or a suffix of it) is the key in *every* map:
 
     ================  ==============================  =========================
@@ -519,13 +519,17 @@ class ForestPlot(AbstractPlot):
         Parameters
         ----------
         name : str
-            The series name — a naming atom: dot-free, non-empty, not one
+            The series name -- a naming atom: dot-free, non-empty, not one
             of the reserved role words, distinct from every row and
             uncertainty name.
         spec : SeriesSpec
             ``{'value': <column>, '<unc name>': <column | (lo, hi)>, ...}``.
             Insertion order of the uncertainty keys is the band stacking
             order (first underneath).
+        transient : bool, default False
+            Register the series' names for the current draw only, so a
+            redraw drops them (used by the quick single-series
+            ``draw(value=..., errors=...)`` form).
 
         Raises
         ------
@@ -720,8 +724,8 @@ class ForestPlot(AbstractPlot):
         ----------
         value : str, optional
             The quick single-series form: the nominal column to draw,
-            binding the columns for this draw only —
-            ``ForestPlot(df).draw("mu", errors="err")`` — instead of
+            binding the columns for this draw only --
+            ``ForestPlot(df).draw("mu", errors="err")`` -- instead of
             declaring series up front. The series takes the value
             column's name. Cannot be combined with declared series; a
             column whose name is itself reserved (e.g. a column named
@@ -746,10 +750,10 @@ class ForestPlot(AbstractPlot):
             value ``k`` puts a line *above* row ``k`` of the layout.
             Valid range is ``0 <= k <= n_targets``:
 
-            * ``k = 0`` — above the first (top) row.
-            * ``1 <= k <= n_targets - 1`` — between row ``k - 1`` and
+            * ``k = 0`` -- above the first (top) row.
+            * ``1 <= k <= n_targets - 1`` -- between row ``k - 1`` and
               row ``k``.
-            * ``k = n_targets`` — below the last row.
+            * ``k = n_targets`` -- below the last row.
         row_spacing : float or sequence of float, optional
             Vertical spacing between successive rows. If a scalar, it
             applies uniformly (default 1.0). If a sequence, it must
@@ -765,7 +769,7 @@ class ForestPlot(AbstractPlot):
             `targets`. The text resolves key-first through `label_map`
             (so it can be a label key) with fallback to the literal
             string, is styled by ``styles['group_label.text']``, and its
-            colour resolves ``color_map['<text>.group_label']`` →
+            colour resolves ``color_map['<text>.group_label']`` ->
             ``color_map['group_label']``.
         group_label_xpos : float or sequence of float, default 0.85
             X-position(s) of group labels in **axis fraction**
@@ -775,7 +779,7 @@ class ForestPlot(AbstractPlot):
             Vertical placement of each group label within its block. The
             default (``None``) centres the label between the block's
             first and last row. A number places it at that fraction of
-            the block's vertical extent — 0 the top edge, 1 the bottom
+            the block's vertical extent -- 0 the top edge, 1 the bottom
             edge, the extent running half a row gap beyond the terminal
             rows exactly as the row bands do. The strategy strings
             ``'top'``, ``'center'``, ``'middle'`` and ``'bottom'`` stand
@@ -791,7 +795,7 @@ class ForestPlot(AbstractPlot):
             name is drawn at ``(target_label_xpos, y)`` using
             ``styles['target_label.text']``. Both placements resolve the
             display string from the bare ``label_map['<row>']`` key and
-            the colour from ``color_map['<row>.target_label']`` →
+            the colour from ``color_map['<row>.target_label']`` ->
             ``color_map['target_label']``.
         xtick_blanking : sequence of (float, float), optional
             X-axis ranges in **data** coordinates where major and minor
@@ -810,7 +814,7 @@ class ForestPlot(AbstractPlot):
         ypad : float or (float, float), optional
             Fractional padding for the y-axis limits. By default the
             y-limits instead leave ``config['row_pad']`` row-gaps above the
-            first row and below the last — a fraction is the wrong unit for
+            first row and below the last -- a fraction is the wrong unit for
             an axis whose unit is a row, and grows without bound as rows are
             added. An explicit `ypad` restores the fractional behaviour.
         logx : bool, default False
@@ -830,7 +834,7 @@ class ForestPlot(AbstractPlot):
             one legend entry; ``{'<series>': ['<unc>', ...]}`` merges the
             marker with the named uncertainties only, while the others
             keep their own entries. A merged entry is always anchored on
-            the value marker — the marker is implicitly included and may
+            the value marker -- the marker is implicitly included and may
             not be listed (listing ``'value'`` raises); merging across
             series is not expressible. The merged entry keeps the series
             key, so ``label_map['<series>']`` labels it, merged or not.
@@ -1087,7 +1091,7 @@ class ForestPlot(AbstractPlot):
 
         With ``config['series_offset']`` unset, the step is sized so the
         gap between two rows stays at least twice the gap between two
-        series of one row — ``gap / (n_series + 1)`` — keeping the rows
+        series of one row -- ``gap / (n_series + 1)`` -- keeping the rows
         readable as groups at any series count and under any
         ``row_spacing``. An explicit ``series_offset`` is used verbatim.
         """
@@ -1253,8 +1257,8 @@ class ForestPlot(AbstractPlot):
         framework layers the ``<unc>.<artist>`` and
         ``<series>.<unc>.<artist>`` scopes underneath). The colour chain:
         a band-scoped ``color_map`` hit, else the series' identity (the
-        marker chain) — either overrides the styles colour, including an
-        errorbar's ``ecolor`` — else the styles colour stands (the class
+        marker chain) -- either overrides the styles colour, including an
+        errorbar's ``ecolor`` -- else the styles colour stands (the class
         default draws black error bars), else the series' cycle colour.
         The central marker is drawn separately, so the ``errorbar``
         artist never emits one.
@@ -1323,8 +1327,8 @@ class ForestPlot(AbstractPlot):
         """Render the central value as an isolated marker artist.
 
         Styles resolve through the ``<row>.<series>`` domain; the colour
-        chain is ``color_map['<row>.<series>']`` → ``color_map['<series>']``
-        (overlaid by the framework) → a styles colour → the series' cycle
+        chain is ``color_map['<row>.<series>']`` -> ``color_map['<series>']``
+        (overlaid by the framework) -> a styles colour -> the series' cycle
         colour. Drawn with ``ax.plot`` so the handle is a bare
         :class:`~matplotlib.lines.Line2D`, after the bands so it sits on
         top.
@@ -1350,8 +1354,8 @@ class ForestPlot(AbstractPlot):
     ) -> None:
         """Render the formatted value text next to one (row, series).
 
-        The text template resolves ``label_map['<row>.<series>.value']`` →
-        ``['<series>.value']`` → ``['value']`` and is filled with
+        The text template resolves ``label_map['<row>.<series>.value_text']`` ->
+        ``['<series>.value_text']`` -> ``['value_text']`` and is filled with
         ``%(value)`` plus, per uncertainty ``u``: ``%(u)`` (symmetric
         only), ``%(u_lo)`` and ``%(u_hi)``, along with the positional
         aliases ``%(unc<i>)`` / ``%(unc<i>_lo)`` / ``%(unc<i>_hi)``.
@@ -1374,7 +1378,7 @@ class ForestPlot(AbstractPlot):
         values["value"] = nominal
 
         # the styles overlay resolves the value template (with the per-draw
-        # values threaded through) and injects it as the 'label' entry — the
+        # values threaded through) and injects it as the 'label' entry -- the
         # injected label IS the text to render
         styles = self.get_target_styles(
             "text", f"{row}.{series}.value_text", values=values
@@ -1392,7 +1396,7 @@ class ForestPlot(AbstractPlot):
         """Apply per-row colours and styles to the y-tick labels.
 
         Each label resolves overrides through the ``<row>.target_label``
-        domain: the colour chain ``color_map['<row>.target_label']`` →
+        domain: the colour chain ``color_map['<row>.target_label']`` ->
         ``['target_label']`` and any ``styles['<row>.target_label.
         yticklabel']`` / ``styles_map`` entries, applied via the label's
         property setters on top of the global ``styles['yticklabel']``
@@ -1472,16 +1476,16 @@ class ForestPlot(AbstractPlot):
 
         Each label is centred vertically between ``y_positions[start]``
         and ``y_positions[end]`` (inclusive) unless ``group_label_ypos``
-        places it at a fraction of the block's vertical extent — the
+        places it at a fraction of the block's vertical extent -- the
         extent running half a row gap beyond the terminal rows, exactly
         as the row-band slots do. The text resolves key-first
         through `label_map` with fallback to the literal string; styling
         comes from ``styles['group_label.text']`` and the colour from the
         ``<text>.group_label`` chain. With ``config['draw_group_label_frame']``
         the text gets a :class:`~matplotlib.patches.FancyBboxPatch` behind
-        it, styled by ``styles['group_label_frame']`` — ``boxstyle`` takes
+        it, styled by ``styles['group_label_frame']`` -- ``boxstyle`` takes
         matplotlib's own box-style names (``'square'``, ``'round'``, ...),
-        ``pad`` sizes it — unless the resolved text styles already carry a
+        ``pad`` sizes it -- unless the resolved text styles already carry a
         ``bbox``.
         """
         if isinstance(group_label_xpos, (int, float, np.integer, np.floating)):
@@ -1579,14 +1583,14 @@ class ForestPlot(AbstractPlot):
     ) -> None:
         """Shade the rows with alternating full-width bands.
 
-        Every row gets a band covering its full slot — from half a gap
-        below to half a gap above, so adjacent bands touch seamlessly —
+        Every row gets a band covering its full slot -- from half a gap
+        below to half a gap above, so adjacent bands touch seamlessly --
         in one of two alternating phases: ``primary`` (the first, third,
         ... row) and ``secondary``. Each band styles through its
         ``<row>.<phase>.row_band`` domain: the ``'row_band.axhspan'``
         styles entry (with the dotted phase/row scopes layered on top)
-        plus the colour chain ``color_map['<row>.<phase>.row_band']`` →
-        ``['<phase>.row_band']`` → ``['row_band']`` — by default the
+        plus the colour chain ``color_map['<row>.<phase>.row_band']`` ->
+        ``['<phase>.row_band']`` -> ``['row_band']`` -- by default the
         primary phase is transparent and the secondary a light grey. A
         ``'height'`` styles key (y data units) overrides the slot-sized
         vertical extent.
@@ -1677,7 +1681,7 @@ class ForestPlot(AbstractPlot):
         """Register one entry's legend handles through the framework registry.
 
         Every (row, series) registers the per-row keys
-        ``'<row>.<series>'`` (the marker — or, when the series is merged,
+        ``'<row>.<series>'`` (the marker -- or, when the series is merged,
         a ``(bands..., marker)`` tuple rendered overlaid in one legend
         slot, marker last so it paints on top) and
         ``'<row>.<series>.<unc>'`` per band. The first drawn row of each
@@ -1685,7 +1689,7 @@ class ForestPlot(AbstractPlot):
         ``'<series>.<unc>'`` keys, sharing the same artists but carrying
         series-level labels (via the registry's per-name label overrides,
         so the shared artist is never mutated). The registry's duplicate
-        guard stays armed throughout — no direct ``legend_data`` writes.
+        guard stays armed throughout -- no direct ``legend_data`` writes.
         """
         merged_uncs = merge_map.get(series)
         if merged_uncs:
@@ -1733,7 +1737,7 @@ class ForestPlot(AbstractPlot):
         """Set ``legend_order`` and draw the legend from the registry.
 
         The legend is drawn when `legend_order` is supplied explicitly, or
-        when ``config['draw_legend']`` resolves true — ``'auto'`` meaning
+        when ``config['draw_legend']`` resolves true -- ``'auto'`` meaning
         "only with several series". A supplied order is validated against
         the registered entries. The default order lists, per drawn series,
         the series entry followed by each unmerged uncertainty in
@@ -1767,7 +1771,7 @@ class ForestPlot(AbstractPlot):
             # a labelled framework artist (a user add_vline / add_artist, drawn
             # by finalize) lists last, so it shows in the default legend just as
             # it does under an explicit order; an unlabelled artist is anonymous
-            # and pruned when the legend is built. Matches the benchmark class.
+            # and pruned when the legend is built.
             self.legend_order.extend(
                 name for name in self._artists
                 if not name.startswith("_") and name not in self.legend_order
@@ -1795,9 +1799,9 @@ class ForestPlot(AbstractPlot):
     ) -> np.ndarray:
         """Normalise ``row_spacing`` into a (n_targets - 1,) array of gaps.
 
-        When ``n_targets == 1`` returns an array of length 1 — the value
+        When ``n_targets == 1`` returns an array of length 1 -- the value
         sizes the symmetric space above and below the single row (the
-        line-index placement and the y-limit padding) — so callers can
+        line-index placement and the y-limit padding) -- so callers can
         index it safely.
         """
         n_gaps = max(n_targets - 1, 1)

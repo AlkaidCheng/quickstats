@@ -321,6 +321,9 @@ class General1DPlot(MultiDataPlot):
             Use logarithmic scale
         draw_stats : bool, default True
             Draw statistical annotations
+        offset_error : bool, default False
+            Interpret the error columns as offsets from the nominal
+            values; by default they are absolute (lo, hi) positions
         legend_order : Optional[List[str]], default None
             Custom legend order
 

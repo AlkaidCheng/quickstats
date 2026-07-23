@@ -31,7 +31,7 @@ class Embedding2DPlot(AbstractPlot):
     """Scatter-based visualization of 2D embeddings.
 
     Designed for visualizing the output of dimensionality-reduction methods
-    (t-SNE, UMAP, PCA, …) where each class of events is represented as a
+    (t-SNE, UMAP, PCA, ...) where each class of events is represented as a
     separate scatter layer.
 
     Parameters
@@ -63,12 +63,12 @@ class Embedding2DPlot(AbstractPlot):
 
     Attributes
     ----------
-    COLOR_CYCLE : list[str]
+    COLOR_CYCLE : ColormapType
         Default colourblind-friendly colour cycle.
     STYLES : Dict[str, Any]
         Default per-artist styles.
     CONFIG : Dict[str, Any]
-        Default configuration (marker size, alpha, density contours, …).
+        Default configuration (marker size, alpha, density contours, ...).
 
     Examples
     --------
@@ -207,9 +207,6 @@ class Embedding2DPlot(AbstractPlot):
                     f"got {arr.shape}"
                 )
 
-    # -- Legend helpers -------------------------------------------------------
-
-
     # -- Drawing helpers -----------------------------------------------------
 
     def _resolve_scatter_styles(
@@ -238,7 +235,7 @@ class Embedding2DPlot(AbstractPlot):
             artist="scatter", target=class_name
         )
 
-        # Colour resolution: explicit color_map → color in per-class styles → cycle
+        # Colour resolution: explicit color_map -> color in per-class styles -> cycle
         color = self.get_target_color(class_name)
         if color is None:
             color = styles.get("color") or styles.get("c")
@@ -396,10 +393,10 @@ class Embedding2DPlot(AbstractPlot):
                 coords = coords[order]
 
             scatter_kw = self._resolve_scatter_styles(class_name, class_index)
-            # assign label and z-order on the resolved copy and splat once: the
-            # resolved styles already carry a 'label' when label_map maps this
-            # class, so passing label= alongside **scatter_kw is a duplicate-kwarg
-            # TypeError -- the crash on any real label_map
+            # The resolved styles may already carry a 'label' (when label_map
+            # maps this class), so set label and zorder on the copy rather than
+            # passing label= alongside **scatter_kw, which would be a
+            # duplicate-kwarg TypeError.
             scatter_kw["label"] = self.get_target_label(class_name) or class_name
             scatter_kw["zorder"] = 2 + class_index
             ax.scatter(coords[:, 0], coords[:, 1], **scatter_kw)
@@ -460,7 +457,7 @@ class Embedding2DPlot(AbstractPlot):
 
         # Legend. The default order is the order the class handles were
         # registered above (the drawn `classes` order); a caller's legend_order
-        # overrides it. No get_default_legend_order hook is needed.
+        # overrides it.
         if self.config.get("draw_legend", True):
             if legend_order is not None:
                 self.legend_order = list(legend_order)

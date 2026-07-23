@@ -254,7 +254,7 @@ class TestUpperLimitBenchmarkPlot:
         assert 'alt.expected' in plot.legend_order
 
     def test_alt_legend_keys_domain_qualified(self, plot):
-        """Alt-dataset legend handles register under '<target>.<element>' — the same
+        """Alt-dataset legend handles register under '<target>.<element>' -- the same
         key convention as color_map / styles_map, not an ad-hoc 'element_target'."""
         plot.add_alternative_data(_data(1.3), name='alt')
         plot.draw(datasets=['primary', 'alt'])

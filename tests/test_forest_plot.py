@@ -951,7 +951,7 @@ class TestAxisFurniture:
 
     def test_registry_vlines(self):
         # arbitrary reference lines come from the shared artist registry,
-        # styled by their registered name — no forest-specific API
+        # styled by their registered name -- no forest-specific API
         from quickstats.plots.artists import VLine
         plot = ForestPlot(
             _data(), series_map=SINGLE_SPEC,

@@ -32,8 +32,7 @@ class UpperLimit2DPlot(AbstractPlot):
     # 'curve' and 'highlight' are absent deliberately: each is both an artist
     # kind, leading '<kind>.plot', and the default name of the artist of that
     # kind, which is how its label resolves. Reserving either would reject the
-    # class's own default, so separating the two is a change to add_curve /
-    # add_highlight rather than a name to refuse here.
+    # class's own default.
     RESERVED_NAMES = frozenset({
         'expected', 'observed', 'primary', 'secondary',
     })
@@ -171,7 +170,7 @@ class UpperLimit2DPlot(AbstractPlot):
         data : pandas.DataFrame
             Upper limit data indexed by the scan parameter, with the expected
             limit in column '0', the sigma bands in columns '-2', '-1', '1',
-            '2', and the observed limit in column 'obs' — the default column
+            '2', and the observed limit in column 'obs' -- the default column
             layout, remapped through `column_map`.
         additional_data : list of dict, optional
             The secondary limit dataset, overlaid on the same axis, as a
@@ -194,13 +193,13 @@ class UpperLimit2DPlot(AbstractPlot):
             ``add_curve(name=...)`` / ``add_highlight(name=...)`` resolve a
             label from ``label_map[name]``. When two datasets are drawn, a
             label is scoped to one of them with ``'primary.<key>'`` /
-            ``'secondary.<key>'`` — e.g.
+            ``'secondary.<key>'`` -- e.g.
             ``{'secondary.expected': 'Run 2 expected'}``. A key without a
             domain-scoped entry falls back to the standard label.
         column_map : dict, optional
             Overrides for the data column each standard key is read from,
             keyed by the standard key. A band is given as a (lower, upper)
-            pair of column names, a point as a single name — e.g.
+            pair of column names, a point as a single name -- e.g.
             ``{'observed': 'obs_run2'}``. An entry left out keeps its default.
             See :attr:`UpperLimit2DPlot.COLUMN_MAP`.
         config : dict, optional
@@ -247,6 +246,17 @@ class UpperLimit2DPlot(AbstractPlot):
         return data
 
     def set_theory_function(self, func:Optional[Callable]=None):
+        """Set the theory prediction function.
+
+        Parameters
+        ----------
+        func : Optional[Callable], default None
+            A callable ``f(x)`` returning a scale factor (scalar or
+            array), an ``(x, y)`` pair, or an ``(x, y, yerrlo, yerrhi)``
+            4-tuple whose band entries are absolute edge positions.
+            Drives ``draw(draw_theory_curve=True)`` and
+            ``draw(scale_theory=True)``. ``None`` unsets the function.
+        """
         if func is None:
             self._theory_func = None
             return
@@ -273,14 +283,30 @@ class UpperLimit2DPlot(AbstractPlot):
                   name:str='curve',
                   line_styles:Optional[dict]=None,
                   fill_styles:Optional[dict]=None):
-        # `name` is the artist's target identity; 'curve' is its kind. The line
-        # and its optional band resolve at draw time from the 'curve.<key>' kind
-        # defaults (darkred line, opaque darkpink band) then the per-name
-        # '<name>.<key>' entries, with line_styles / fill_styles on top; nothing
-        # is baked here, so styles / label_map edits before draw() take effect.
-        # A no-band curve takes the band's fill color for its line, and the
-        # label defaults to label_map[name]. Registering several names draws
-        # several independently-styled curves; re-registering a name replaces it.
+        """Add a curve (e.g. a theory prediction), optionally with a band.
+
+        Parameters
+        ----------
+        x, y : np.ndarray
+            The curve points.
+        yerrlo, yerrhi : Optional[np.ndarray], default None
+            Absolute lower/upper band-edge positions (not offsets);
+            omit both to draw a plain line.
+        label : Optional[str], default None
+            Legend label; defaults to ``label_map['<name>']``.
+        name : str, default 'curve'
+            The artist's registry name and styling domain. Styles
+            resolve at draw time -- the ``'curve.<artist>'`` kind
+            defaults, then the ``'<name>.<artist>'`` entries, then
+            `line_styles` / `fill_styles` -- so styles / label_map
+            edits made before ``draw()`` take effect. Distinct names
+            draw independent curves; re-using a name replaces it.
+        line_styles : Optional[dict], default None
+            Style overrides for the line (``ax.plot``).
+        fill_styles : Optional[dict], default None
+            Style overrides for the band (``ax.fill_between``).
+        """
+        # a no-band curve takes the band's fill color for its line
         if not name:
             raise ValueError('`name` must be a non-empty string.')
         styles_map = {}
@@ -295,12 +321,24 @@ class UpperLimit2DPlot(AbstractPlot):
 
     def add_highlight(self, x:float, y:float, label:Optional[str]=None,
                       name:str='highlight', styles:Optional[dict]=None):
-        # `name` is the artist's target identity; 'highlight' is its kind. The
-        # marker resolves at draw time from the 'highlight.plot' kind default
-        # (the star) then the per-name '<name>.plot' entry, with a styles
-        # override on top; nothing is baked here. The label defaults to
-        # label_map[name]. Registering several names draws several markers, each
-        # inheriting the kind default; re-registering a name replaces it.
+        """Add a highlighted marker (e.g. the SM point).
+
+        Parameters
+        ----------
+        x, y : float
+            The marker position.
+        label : Optional[str], default None
+            Legend label; defaults to ``label_map['<name>']``.
+        name : str, default 'highlight'
+            The artist's registry name and styling domain. The marker
+            resolves at draw time -- the ``'highlight.plot'`` kind
+            default (a star), then the ``'<name>.plot'`` entry, then
+            `styles` -- so styles / label_map edits made before
+            ``draw()`` take effect. Distinct names draw independent
+            markers; re-using a name replaces it.
+        styles : Optional[dict], default None
+            Style overrides for the marker (``ax.plot``).
+        """
         if not name:
             raise ValueError('`name` must be a non-empty string.')
         override = combine_dict(styles) if styles is not None else None
@@ -500,7 +538,42 @@ class UpperLimit2DPlot(AbstractPlot):
              draw_errorband:bool=True,
              draw_theory_curve:bool=False, draw_interval:bool=False,
              draw_length:bool=False, legend_order:Optional[list]=None):
+        """Draw the limit-vs-scan-parameter plot.
 
+        Parameters
+        ----------
+        column : Optional[str], default None
+            Take the x values from this data column instead of the index.
+        xlabel, ylabel : str, default ""
+            Axis labels.
+        ylim, xlim : Optional[tuple], default None
+            Axis ranges.
+        scale_theory : bool, default False
+            Multiply every limit by the theory function's scale factor.
+        logx, logy : bool, default False
+            Use a logarithmic axis.
+        draw_expected : bool, default True
+            Draw the primary dataset's expected-limit line.
+        draw_observed : bool, default True
+            Draw the primary dataset's observed-limit line.
+        draw_errorband : bool, default True
+            Draw the primary dataset's 1/2 sigma bands.
+        draw_theory_curve : bool, default False
+            Add the theory prediction as a 'curve' artist (requires the
+            theory function; skipped when a 'curve' artist is already
+            registered).
+        draw_interval : bool, default False
+            Annotate the allowed interval(s) of the scan parameter.
+        draw_length : bool, default False
+            Annotate the total allowed length of the scan parameter.
+        legend_order : Optional[list], default None
+            Legend entry names, taken verbatim (unknown names are
+            skipped); defaults to the handle registration order.
+
+        Returns
+        -------
+        Axes
+        """
         ax = self.draw_frame()
 
         # the two datasets are scoped only when both are drawn, so a single

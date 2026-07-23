@@ -344,9 +344,6 @@ def get_color_brightness(r: float, g: float, b: float) -> float:
         A float representing the brightness, where 0.0 is darkest and 1.0 is brightest.
     """
 
-    # Optionally, clamp the values if inputs might be out of [0,1]
-    # r, g, b = sorted([0.0, r, 1.0])[1], sorted([0.0, g, 1.0])[1], sorted([0.0, b, 1.0])[1]
-
     return math.sqrt((0.299 * r * r) + (0.587 * g * g) + (0.114 * b * b))
 
 def inverse_brightness_color(bg_brightness: float, min_contrast: float = 0.0) -> str:

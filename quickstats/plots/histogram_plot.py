@@ -367,7 +367,7 @@ class HistogramPlot(MultiDataPlot):
                 reference = component['target']
                 for style_type in ['styles', 'error_styles']:
                     styles = component[style_type]
-                    # need to avoid triggering get_target_error if color is already set
+                    # need to avoid triggering get_target_color if color is already set
                     styles.setdefault('color', styles.get('color') or get_target_color(reference, style_type))
                     if is_indexable_sequence(styles['color']):
                         styles.pop('color')
@@ -458,6 +458,9 @@ class HistogramPlot(MultiDataPlot):
             Histogram data to plot
         styles : Optional[Dict[str, Any]], optional
             Additional style options, by default None
+        masked_styles : Optional[Dict[str, Any]], optional
+            Style options for the masked section of a masked histogram,
+            drawn as a separate handle, by default None
         with_error : bool, optional
             Whether to display error bars, by default True
 
@@ -688,6 +691,9 @@ class HistogramPlot(MultiDataPlot):
             Style options for plot, by default None
         error_styles : Optional[Dict[str, Any]], optional
             Style options for error representation, by default None
+        masked_styles : Optional[Dict[str, Any]], optional
+            Style options for the masked section of a masked histogram,
+            by default None
         domain : str, optional
             Domain name for legend labels, by default 'main'
 
@@ -726,7 +732,7 @@ class HistogramPlot(MultiDataPlot):
                     masked_styles=masked_styles_current,
                     with_error=with_error,
                 )
-                # NB: to fix check for masked handle
+                # a length-2 result carries a separate masked handle
                 if len(handle) == 2:
                     masked_handles.append(handle[1])
                     handle = handle[0]
@@ -925,9 +931,9 @@ class HistogramPlot(MultiDataPlot):
         mode : Union[HistComparisonMode, str], optional
             Comparison mode, by default "ratio".
         plot_format : Union[PlotFormat, str], optional
-            Format for plotting the comparison data, by default 'errorbar'.
+            Format for plotting the comparison data, by default 'hist'.
         error_format : Union[ErrorDisplayFormat, str], optional
-            Format for plotting the error, by default 'errorbar'.
+            Format for plotting the error, by default 'shade'.
         styles : Dict, optional
             Styling options for the plot, by default None.
         error_styles : Dict, optional

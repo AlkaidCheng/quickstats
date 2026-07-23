@@ -84,7 +84,47 @@ class TwoPanel1DPlot(General1DPlot):
         legend_order_upper: Optional[list[str]] = None,
         legend_order_lower: Optional[list[str]] = None
     ):
+        """Draw two vertically stacked panels sharing the x-axis.
 
+        Parameters
+        ----------
+        xattrib : str
+            Column name for the x values (shared by both panels).
+        yattrib_upper, yattrib_lower : str
+            Column name for each panel's y values.
+        targets_upper, targets_lower : Optional[list[str]]
+            Targets to draw in each panel.
+        yerrloattrib_upper, yerrhiattrib_upper : Optional[str], default None
+            Columns for the upper panel's lower/upper y errors.
+        yerrloattrib_lower, yerrhiattrib_lower : Optional[str], default None
+            Columns for the lower panel's lower/upper y errors.
+        offset_error : bool, default False
+            Interpret the error columns as offsets from the nominal
+            values; by default they are absolute (lo, hi) positions.
+        xlabel : Optional[str], default None
+            X-axis label (drawn under the lower panel).
+        xmin, xmax : Optional[float], default None
+            X-axis range.
+        ylabel_upper, ylabel_lower : Optional[str], default None
+            Per-panel y-axis labels.
+        ymin_upper, ymax_upper, ymin_lower, ymax_lower : Optional[float], default None
+            Per-panel y-axis ranges.
+        ypad_upper, ypad_lower : Optional[float], default 0.3
+            Per-panel y-axis padding fractions.
+        title : Optional[str], default None
+            Plot title.
+        logx : bool, default False
+            Use a logarithmic x-axis.
+        logy_upper, logy_lower : bool, default False
+            Per-panel logarithmic y-axis.
+        legend_order_upper, legend_order_lower : Optional[list[str]], default None
+            Per-panel legend entry order.
+
+        Returns
+        -------
+        (Axes, Axes)
+            The upper and lower axes.
+        """
         self.reset_metadata()
 
         if self.cmap_lower is not None:
@@ -123,7 +163,7 @@ class TwoPanel1DPlot(General1DPlot):
         self.set_axis_range(ax_lower, xmin=xmin, xmax=xmax,
                             ymin=ymin_lower, ymax=ymax_lower, ypad=ypad_lower)
 
-        # render any framework-registered artists (add_hline, …) on both panels
+        # render any framework-registered artists (add_hline, ...) on both panels
         self.finalize()
 
         if self.config['draw_legend']:

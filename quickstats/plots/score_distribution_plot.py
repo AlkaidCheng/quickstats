@@ -61,32 +61,29 @@ class ScoreDistributionPlot(AbstractPlot):
              xlabel:str="Score", ylabel:str="Fraction of Events / {bin_width:.2f}",
              boundaries:Optional[list]=None, nbins:int=25, xmin:float=0, xmax:float=1,
              ymin:float=0, ymax:float=1, logy:bool=False):
-        """
+        """Draw the score distribution of each sample group.
 
-        Arguments:
-            column_name: string, default = "score"
-                Name of the score variable in the dataframe.
-            weight_name: (optional) string, default = "weight"
-                If specified, normalize the histogram by the "weight_name" variable
-                in the dataframe.
-            xlabel: string, default = "Score"
-                Label of x-axis.
-            ylabel: string, default = "Fraction of Events / {bin_width}"
-                Label of y-axis.
-            boundaries: (optional) list of float
-                If specified, draw score boundaries at given values.
-            nbins: int, default = 25
-                Number of histogram bins.
-            xmin: float, default = 0
-                Minimum value of x-axis.
-            xmax: float, default = 1
-                Maximum value of x-axis.
-            ymin: float, default = 0
-                Minimum value of y-axis.
-            ymax: float, default = 1
-                Maximum value of y-axis.
-            logy: bool, default = False
-                Draw y-axis with log scale.
+        Parameters
+        ----------
+        column_name : str, default "score"
+            Name of the score variable in the dataframe.
+        weight_name : Optional[str], default "weight"
+            If specified, normalize the histogram by this weight
+            variable in the dataframe.
+        xlabel : str, default "Score"
+            Label of x-axis.
+        ylabel : str, default "Fraction of Events / {bin_width:.2f}"
+            Label of y-axis.
+        boundaries : Optional[list of float], default None
+            If specified, draw score boundaries at the given values.
+        nbins : int, default 25
+            Number of histogram bins.
+        xmin, xmax : float, default 0, 1
+            X-axis range.
+        ymin, ymax : float, default 0, 1
+            Y-axis range.
+        logy : bool, default False
+            Use a logarithmic y-axis.
         """
         ax = self.draw_frame(logy=logy)
         for key in self.plot_options:
@@ -123,7 +120,7 @@ class ScoreDistributionPlot(AbstractPlot):
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
 
-        # render any framework-registered artists (add_hline, …)
+        # render any framework-registered artists (add_hline, ...)
         self.finalize()
 
         handles, labels = ax.get_legend_handles_labels()

@@ -78,6 +78,31 @@ class SamplePurityPlot(AbstractPlot):
              figsize:Optional[Union[tuple, list, str]]='auto',
              height:Optional[float]=None, add_text:bool=True,
              precision:int=1, threshold:float=2):
+        """Draw one stacked horizontal percentage bar per sample.
+
+        Parameters
+        ----------
+        xlabel, ylabel : Optional[str], default None
+            Axis labels.
+        samples : Optional[list[str]], default None
+            Samples (rows) to draw, in order (default: all).
+        categories : Optional[list[str]], default None
+            Categories (columns) to stack, in order (default: all).
+        figsize : tuple, list or 'auto', default 'auto'
+            Figure size; 'auto' fits the number of samples.
+        height : Optional[float], default None
+            Bar height.
+        add_text : bool, default True
+            Print each category's percentage on its bar section.
+        precision : int, default 1
+            Decimal places of the printed percentages.
+        threshold : float, default 2
+            Do not print a percentage below this value (percent).
+
+        Returns
+        -------
+        Axes
+        """
         self.reset_metadata()
         df = self.data
         sample_label_map = self.sample_label_map if self.sample_label_map is not None else {}
@@ -94,7 +119,7 @@ class SamplePurityPlot(AbstractPlot):
         categories = [category_label_map.get(category, category) for category in categories]
         data = df.div(df.sum(axis=1), axis=0).mul(100, axis=0).to_numpy()
         data_cumsum = data.cumsum(axis=1)
-        # take the first colors of the palette (the historic behavior);
+        # take the first colors of the palette;
         # resample only when the palette has fewer colors than categories
         colors = get_cmap_rgba(self.cmap)
         if len(colors) >= df.shape[1]:
@@ -144,7 +169,7 @@ class SamplePurityPlot(AbstractPlot):
         else:
             legend_styles = {}
 
-        # render any framework-registered artists (add_hline, …) before the legend
+        # render any framework-registered artists (add_hline, ...) before the legend
         self.finalize()
         self.draw_legend(ax, **legend_styles)
 

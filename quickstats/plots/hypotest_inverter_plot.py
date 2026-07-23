@@ -84,7 +84,7 @@ class HypoTestInverterPlot(AbstractPlot):
             The hypothesis test inversion result to plot.
         color_map : dict, optional
             Overrides for the standard colors, keyed by '2sigma', '1sigma',
-            'CLs', 'CLb' and 'CLsplusb'.
+            'expected', 'CLs', 'CLb' and 'CLsplusb'.
         label_map : dict, optional
             Overrides for the standard legend labels, keyed by '2sigma',
             '1sigma', 'expected', 'CLs', 'CLb' and 'CLsplusb'.
@@ -208,7 +208,7 @@ class HypoTestInverterPlot(AbstractPlot):
         if draw_CL:
             ax.axhline(y=0.05, color='r', linestyle='-', linewidth=1)
 
-        # render any framework-registered artists (add_hline, …) before the
+        # render any framework-registered artists (add_hline, ...) before the
         # legend, so their handles reach it
         self.finalize()
         # the default order is the class LEGEND_ORDER (further artists trail);

@@ -170,7 +170,7 @@ class UpperLimit2DPlot(AbstractPlot):
         data : pandas.DataFrame
             Upper limit data indexed by the scan parameter, with the expected
             limit in column '0', the sigma bands in columns '-2', '-1', '1',
-            '2', and the observed limit in column 'obs' — the default column
+            '2', and the observed limit in column 'obs' -- the default column
             layout, remapped through `column_map`.
         additional_data : list of dict, optional
             The secondary limit dataset, overlaid on the same axis, as a
@@ -193,13 +193,13 @@ class UpperLimit2DPlot(AbstractPlot):
             ``add_curve(name=...)`` / ``add_highlight(name=...)`` resolve a
             label from ``label_map[name]``. When two datasets are drawn, a
             label is scoped to one of them with ``'primary.<key>'`` /
-            ``'secondary.<key>'`` — e.g.
+            ``'secondary.<key>'`` -- e.g.
             ``{'secondary.expected': 'Run 2 expected'}``. A key without a
             domain-scoped entry falls back to the standard label.
         column_map : dict, optional
             Overrides for the data column each standard key is read from,
             keyed by the standard key. A band is given as a (lower, upper)
-            pair of column names, a point as a single name — e.g.
+            pair of column names, a point as a single name -- e.g.
             ``{'observed': 'obs_run2'}``. An entry left out keeps its default.
             See :attr:`UpperLimit2DPlot.COLUMN_MAP`.
         config : dict, optional

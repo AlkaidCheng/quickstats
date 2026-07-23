@@ -473,7 +473,7 @@ class TestErrorBandArtist:
 
 class TestAnnotationsResolve:
     """The annotations are strings under `from __future__ import annotations`,
-    so only get_type_hints evaluates them — and that is what a dataclass, a
+    so only get_type_hints evaluates them -- and that is what a dataclass, a
     validator or documentation tooling calls."""
 
     @pytest.mark.parametrize('method', ['get_colors', 'get_next_color'])

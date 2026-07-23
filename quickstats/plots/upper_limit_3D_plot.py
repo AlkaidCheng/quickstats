@@ -117,7 +117,7 @@ class UpperLimit3DPlot(AbstractPlot):
         data : pandas.DataFrame
             Upper limit data over a 2D parameter grid, with the expected
             limit in column '0', the sigma bands in columns '-2', '-1', '1',
-            '2', and optionally the observed limit in column 'obs' — the
+            '2', and optionally the observed limit in column 'obs' -- the
             default column layout, remapped through `column_map`.
         data_sec : pandas.DataFrame, optional
             A secondary limit dataset overlaid on the same axis. Its legend
@@ -134,20 +134,20 @@ class UpperLimit3DPlot(AbstractPlot):
             Overrides for the standard legend labels. The standard keys are
             '2sigma', '1sigma', 'expected' and 'observed'. Labels of the
             secondary dataset are remapped with keys scoped to its legend
-            domain, ``'extra_data_1.<key>'`` — e.g.
+            domain, ``'extra_data_1.<key>'`` -- e.g.
             ``{'extra_data_1.expected': 'Run 2 expected'}``. A key without a
             domain-scoped entry falls back to the standard label.
         column_map : dict, optional
             Overrides for the data column each standard key is read from,
             keyed by the standard key. A band is given as a (lower, upper)
-            pair of column names, a point as a single name — e.g.
+            pair of column names, a point as a single name -- e.g.
             ``{'observed': 'obs_run2'}``. An entry left out keeps its default.
             See :attr:`UpperLimit3DPlot.COLUMN_MAP`.
         styles : dict or str, optional
             Global styles for plot elements. The sigma-band fills are styled
             through the ``'fill'`` entry, overridable per band
             (``'<band>.fill'``, e.g. ``'2sigma.fill'``), per dataset
-            (``'<domain>.fill'``), or both (``'<domain>.<band>.fill'``) —
+            (``'<domain>.fill'``), or both (``'<domain>.<band>.fill'``) --
             where the secondary dataset's domain is ``'extra_data_1'`` and
             the ``'overlaid'`` domain styles the primary dataset when a
             secondary dataset is drawn on top of it (by default hatching
@@ -495,7 +495,7 @@ class UpperLimit3DPlot(AbstractPlot):
         for domain in legend_domains:
             self.add_legend_decoration(border_leg, ['1sigma', '2sigma'], domain=domain)
 
-        # render any framework-registered artists (add_hline, …) before the legend
+        # render any framework-registered artists (add_hline, ...) before the legend
         self.finalize()
         # the standard keys interleave across datasets via domains=; the single
         # SM highlight trails. Targets are given explicitly: domains= would

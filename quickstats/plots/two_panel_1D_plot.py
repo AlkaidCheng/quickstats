@@ -163,7 +163,7 @@ class TwoPanel1DPlot(General1DPlot):
         self.set_axis_range(ax_lower, xmin=xmin, xmax=xmax,
                             ymin=ymin_lower, ymax=ymax_lower, ypad=ypad_lower)
 
-        # render any framework-registered artists (add_hline, …) on both panels
+        # render any framework-registered artists (add_hline, ...) on both panels
         self.finalize()
 
         if self.config['draw_legend']:

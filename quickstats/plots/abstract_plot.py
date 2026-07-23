@@ -348,7 +348,7 @@ class AbstractPlot(AbstractObject):
         """Spell a per-domain map as dotted ``'<domain>.<key>'`` keys.
 
         ``{'expected': {'errorbar': {...}}}`` becomes
-        ``{'expected.errorbar': {...}}`` — the dotted-key form of the same
+        ``{'expected.errorbar': {...}}`` -- the dotted-key form of the same
         statement, so a map and its dotted keys merge in one namespace. Shared
         by the styles store (``STYLES_MAP`` / ``styles_map``) and the config
         store (``CONFIG_MAP`` / ``config_map``): both are the same statement
@@ -654,7 +654,7 @@ class AbstractPlot(AbstractObject):
         """Reject a ``config_map`` entry that scopes a global config option.
 
         Only options declared in :attr:`DOMAIN_SCOPED_CONFIG` may be scoped; a
-        global option (``draw_legend``, a figure size, …) belongs in ``config``.
+        global option (``draw_legend``, a figure size, ...) belongs in ``config``.
         A no-op when the class has not declared any scoped options.
         """
         if not self.DOMAIN_SCOPED_CONFIG:
@@ -672,7 +672,7 @@ class AbstractPlot(AbstractObject):
         """Reject a ``config_map`` scope whose innermost name has the wrong role.
 
         Each domain-scoped option names the object it addresses through the
-        innermost (last) scope of its key -- a series, an uncertainty, … per
+        innermost (last) scope of its key -- a series, an uncertainty, ... per
         :attr:`DOMAIN_SCOPED_CONFIG`. This checks that innermost scope against
         the atom ledger, so it needs the class's names to be bound; a class
         calls it once they are (typically at the top of ``draw``). A ``'*'``
@@ -718,7 +718,7 @@ class AbstractPlot(AbstractObject):
         Resolution order (later entries override earlier ones): the base
         ``styles[artist]`` entry (when `merge` is True), then one
         ``styles_map[<scope>][artist]`` layer per scope of the one store that
-        addresses the target, least specific first — for a target ``'a.b.c'``:
+        addresses the target, least specific first -- for a target ``'a.b.c'``:
         the ``c``, ``b.c``, then ``a.b.c`` domains (wildcard scopes included).
         A caller's ``styles_map`` is folded into the store at construction and
         cascades as one of those scopes, not a separate final tier. When
@@ -751,7 +751,7 @@ class AbstractPlot(AbstractObject):
         Returns
         -------
         Dict[str, Any]
-            A merged copy — safe to modify and splat into a draw call.
+            A merged copy -- safe to modify and splat into a draw call.
         """
         base = self.styles if artist is None else self.styles.get(artist, {})
         components = []
@@ -835,9 +835,9 @@ class AbstractPlot(AbstractObject):
     ) -> Any:
         """
         Get a config value for a domain: ``config_map['<target>'][name]``,
-        cascading (with `fallback`) through every scope of the target — a
+        cascading (with `fallback`) through every scope of the target -- a
         target ``'a.b'`` tries ``config_map['a.b']``, ``config_map['a.*']``
-        then ``config_map['b']`` — down to the un-scoped ``config[name]``.
+        then ``config_map['b']`` -- down to the un-scoped ``config[name]``.
         ``name`` is the config option; ``target`` is the scope.
         """
         if target is not None:
@@ -856,7 +856,7 @@ class AbstractPlot(AbstractObject):
     @staticmethod
     @cache
     def _scope_pattern(scope: str) -> re.Pattern:
-        """The scope compiled to a regex in which only ``'*'`` is special —
+        """The scope compiled to a regex in which only ``'*'`` is special --
         every other character is escaped, so a name is never read as a
         metacharacter."""
         return re.compile('.*'.join(map(re.escape, scope.split('*'))) + r'\Z')
@@ -866,7 +866,7 @@ class AbstractPlot(AbstractObject):
         """Whether `scope` addresses `domain`.
 
         A scope matches when it matches any **suffix** of the domain, where
-        ``'*'`` stands for any run of characters — so ``'c'``, ``'b.c'`` and
+        ``'*'`` stands for any run of characters -- so ``'c'``, ``'b.c'`` and
         ``'a.*'`` all address ``'a.b.c'``.
         """
         pattern = cls._scope_pattern(scope)
@@ -879,10 +879,10 @@ class AbstractPlot(AbstractObject):
 
         Specificity is structural, compared in order:
 
-        1. more **exact** dot-separated components — whole levels spelled out;
-        2. then fewer **wildcard** components — an exact scope beats a
+        1. more **exact** dot-separated components -- whole levels spelled out;
+        2. then fewer **wildcard** components -- an exact scope beats a
            same-depth wildcard (``'BM1.1sigma'`` over ``'alt.*.1sigma'``);
-        3. then more literal characters *inside* the wildcard components — a
+        3. then more literal characters *inside* the wildcard components -- a
            partial wildcard pins more than a bare one (``'obs_*'`` over ``'*'``,
            ``'primary.*sigma'`` over ``'primary.*'``);
         4. then the scope string, so the order is total.
@@ -928,7 +928,7 @@ class AbstractPlot(AbstractObject):
         """Derive a naming atom from a display label.
 
         A caller who names an artist only by its label is not addressing it
-        through the maps — the label is prose, and prose carries the
+        through the maps -- the label is prose, and prose carries the
         characters the grammar owns (``'Obs. limit'``, ``'139 fb$^{-1}$'``).
         Each is replaced with ``'_'`` so the label still names its artist
         rather than being rejected for a name the caller never wrote.
@@ -1050,7 +1050,7 @@ class AbstractPlot(AbstractObject):
         ``color_map['<name>']``: a target ``'a.b'`` tries ``'a.b.<name>'``,
         ``'a.b.*'``, ``'b.<name>'``, ``'a.*'``, then ``'<name>'`` (see
         :meth:`_scope_matches`). The first key that carries a value terminates
-        the cascade — including an explicit ``None`` (suppression); only keys
+        the cascade -- including an explicit ``None`` (suppression); only keys
         with no value fall through.
 
         Parameters
@@ -1113,10 +1113,10 @@ class AbstractPlot(AbstractObject):
     ) -> Optional[str]:
         """The raw ``label_map`` lookup: ``label_map['<target>.<name>']``,
         cascading (with `fallback`) through every scope of the domain down to
-        the bare ``label_map['<name>']`` — a target ``'a.b'`` tries
+        the bare ``label_map['<name>']`` -- a target ``'a.b'`` tries
         ``'a.b.<name>'``, ``'a.b.*'``, ``'b.<name>'``, ``'a.*'``, then
         ``'<name>'`` (see :meth:`_scope_matches`). The first key that carries a
-        value terminates the cascade — including an explicit ``None``
+        value terminates the cascade -- including an explicit ``None``
         (suppression); only keys with no value fall through."""
         if target is None:
             return self.label_map.get(name)

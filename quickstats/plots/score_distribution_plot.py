@@ -120,7 +120,7 @@ class ScoreDistributionPlot(AbstractPlot):
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
 
-        # render any framework-registered artists (add_hline, …)
+        # render any framework-registered artists (add_hline, ...)
         self.finalize()
 
         handles, labels = ax.get_legend_handles_labels()

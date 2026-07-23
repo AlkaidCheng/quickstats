@@ -859,10 +859,10 @@ def snap_axis_ticks(
 ) -> None:
     """Polish axis edge ticks while respecting the installed major locator.
 
-    Reads the major locator already on the axis — set either by
+    Reads the major locator already on the axis -- set either by
     matplotlib's default :class:`AutoLocator`, or by
     :func:`format_axis_ticks` from ``xtick_styles['locator']`` /
-    ``ytick_styles['locator']`` through :func:`set_axis_tick_styles` —
+    ``ytick_styles['locator']`` through :func:`set_axis_tick_styles` --
     and uses *its* tick positions. Tick density, step preferences, and
     locator type therefore stay entirely under the caller's control via
     the existing styles plumbing; this function never installs its own
@@ -873,15 +873,15 @@ def snap_axis_ticks(
 
     * ``snap_threshold`` (default ``0.5``) controls **view-extension**:
       if a natural tick falls *just outside* a view edge, within
-      ``step × snap_threshold`` of it, the view is extended outward to
+      ``step * snap_threshold`` of it, the view is extended outward to
       include that tick. If the outermost natural tick is farther out
       than that, the view is left alone (matplotlib will clip the
       out-of-view tick).
     * ``hide_threshold`` (default ``0.1``) controls **mark hiding**:
       after any snap, the tick *mark* (not label) is hidden for any
-      tick that lands within ``step × hide_threshold`` of a final view
-      edge — inside or outside. This catches both the snap-to-edge
-      case (distance ≈ 0) and the "interior tick cramming the spine"
+      tick that lands within ``step * hide_threshold`` of a final view
+      edge -- inside or outside. This catches both the snap-to-edge
+      case (distance ~ 0) and the "interior tick cramming the spine"
       case (a natural tick that fell, say, 2% of a step inside the
       view).
 
@@ -911,13 +911,13 @@ def snap_axis_ticks(
         Whether to hide tick marks near the final view edges. Default
         ``True``.
     snap_threshold : float, optional
-        Maximum distance — as a fraction of the natural tick step —
+        Maximum distance -- as a fraction of the natural tick step --
         between an out-of-view natural tick and a view edge at which
         the view will be extended to include the tick. Default
         ``0.5``. Set to ``0`` to disable view extension while still
         allowing mark hiding.
     hide_threshold : float, optional
-        Maximum distance — as a fraction of the natural tick step —
+        Maximum distance -- as a fraction of the natural tick step --
         between a tick and a final view edge at which the tick's
         mark will be hidden. Default ``0.1``. Set to ``0`` to hide
         marks only when a tick lies exactly on a view edge.
@@ -926,7 +926,7 @@ def snap_axis_ticks(
     -----
     This function never modifies the orthogonal axis, never touches
     tick *styling* attributes (lengths, widths, directions, label
-    sizes — those are :func:`format_axis_ticks`' responsibility), and
+    sizes -- those are :func:`format_axis_ticks`' responsibility), and
     never installs or replaces the major locator.
     """
     if axis == "x":

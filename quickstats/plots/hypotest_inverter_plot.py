@@ -208,7 +208,7 @@ class HypoTestInverterPlot(AbstractPlot):
         if draw_CL:
             ax.axhline(y=0.05, color='r', linestyle='-', linewidth=1)
 
-        # render any framework-registered artists (add_hline, …) before the
+        # render any framework-registered artists (add_hline, ...) before the
         # legend, so their handles reach it
         self.finalize()
         # the default order is the class LEGEND_ORDER (further artists trail);

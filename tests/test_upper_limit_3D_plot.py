@@ -67,7 +67,7 @@ class TestRender:
         plt.close('all')
 
     def test_the_default_render_draws_four_bands(self):
-        """1σ and 2σ, each an upper and a lower surface -> four fill polygons."""
+        """1sigma and 2sigma, each an upper and a lower surface -> four fill polygons."""
         ax = draw(UpperLimit3DPlot(make_grid(), num_grid_points=N))
         assert len(ax.patches) == 4
 
@@ -82,13 +82,13 @@ class TestRender:
         """A theory surface that does not cross a band edge leaves that contour
         level empty; the band is skipped rather than raising IndexError (the old
         return_points read paths[0] on an empty level). Here theory crosses the
-        +1σ edge (3.0) but not +2σ (3.5), so the 1σ band draws and 2σ is skipped."""
+        +1sigma edge (3.0) but not +2sigma (3.5), so the 1sigma band draws and 2sigma is skipped."""
         short_theory = 2.4 + 0.9 * (_XG - _XG.min()) / (_XG.max() - _XG.min())  # 2.4 .. 3.3
         ax = UpperLimit3DPlot(make_grid(), num_grid_points=N).draw(
             x='klambda', y='k2v', theory_grid=short_theory, draw_observed=True)
         labels = [text.get_text() for text in ax.get_legend().get_texts()]
-        assert ONE_SIGMA in labels          # +1σ crossed -> its band is drawn
-        assert TWO_SIGMA not in labels      # +2σ not crossed -> its band is skipped
+        assert ONE_SIGMA in labels          # +1sigma crossed -> its band is drawn
+        assert TWO_SIGMA not in labels      # +2sigma not crossed -> its band is skipped
 
 
 class TestColumnMap:
@@ -116,7 +116,7 @@ class TestColumnMap:
         """The mapped columns are read: a fully renamed frame renders the same
         band polygons as the default-named one. (This renames the frame and the
         map in lockstep, so it proves the columns are read, not which edge feeds
-        which surface — test_the_band_edge_order_is_honoured covers that.)"""
+        which surface -- test_the_band_edge_order_is_honoured covers that.)"""
         default_sig = band_signature(draw(UpperLimit3DPlot(make_grid(), num_grid_points=N)))
         renamed = make_grid({new: STANDARD[old] for old, new in self.RENAMES.items()})
         renamed_sig = band_signature(
@@ -180,7 +180,7 @@ class TestLegendOrder:
                           ONE_SIGMA, ONE_SIGMA, TWO_SIGMA, TWO_SIGMA]
 
     def test_a_secondary_only_band_still_gets_a_legend_entry(self):
-        """The primary is scaled up so the theory ramp clears its 1σ/2σ bands
+        """The primary is scaled up so the theory ramp clears its 1sigma/2sigma bands
         and the secondary scaled down so the ramp crosses them: a band only the
         secondary dataset draws must still be legended. It resolves through the
         domains= expansion of the key order, not the primary's drawn keys (the

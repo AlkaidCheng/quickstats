@@ -31,7 +31,7 @@ class Embedding2DPlot(AbstractPlot):
     """Scatter-based visualization of 2D embeddings.
 
     Designed for visualizing the output of dimensionality-reduction methods
-    (t-SNE, UMAP, PCA, …) where each class of events is represented as a
+    (t-SNE, UMAP, PCA, ...) where each class of events is represented as a
     separate scatter layer.
 
     Parameters
@@ -68,7 +68,7 @@ class Embedding2DPlot(AbstractPlot):
     STYLES : Dict[str, Any]
         Default per-artist styles.
     CONFIG : Dict[str, Any]
-        Default configuration (marker size, alpha, density contours, …).
+        Default configuration (marker size, alpha, density contours, ...).
 
     Examples
     --------
@@ -235,7 +235,7 @@ class Embedding2DPlot(AbstractPlot):
             artist="scatter", target=class_name
         )
 
-        # Colour resolution: explicit color_map → color in per-class styles → cycle
+        # Colour resolution: explicit color_map -> color in per-class styles -> cycle
         color = self.get_target_color(class_name)
         if color is None:
             color = styles.get("color") or styles.get("c")

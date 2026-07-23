@@ -169,7 +169,7 @@ class SamplePurityPlot(AbstractPlot):
         else:
             legend_styles = {}
 
-        # render any framework-registered artists (add_hline, …) before the legend
+        # render any framework-registered artists (add_hline, ...) before the legend
         self.finalize()
         self.draw_legend(ax, **legend_styles)
 

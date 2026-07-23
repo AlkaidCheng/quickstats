@@ -224,7 +224,7 @@ class TestColumnMapComposition:
         assert dict(plot.column_map) == UpperLimit1DPlot.COLUMN_MAP
 
     def test_a_subclass_renaming_one_column_keeps_the_rest(self, limits):
-        """A partial COLUMN_MAP is an override, not a replacement — the same
+        """A partial COLUMN_MAP is an override, not a replacement -- the same
         contract COLOR_MAP and LABEL_MAP have."""
         class Renamed(UpperLimit1DPlot):
             COLUMN_MAP = {'observed': 'obs_alt'}

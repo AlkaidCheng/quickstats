@@ -250,7 +250,7 @@ class BidirectionalBarChart(AbstractPlot):
         ax.set_xticklabels(labels, **xticklabel_styles)
 
         # legend for up down variation
-        # render any framework-registered artists (add_hline, …) before the legend
+        # render any framework-registered artists (add_hline, ...) before the legend
         self.finalize()
 
         leg_config = self.config['legend_updown']

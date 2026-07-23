@@ -14,7 +14,7 @@ from .template import (
 StylesType = dict[str, Any]
 StylesMapType = dict[str, StylesType]
 
-# Registry of the plot artists, keyed by name -- the matplotlib artist name
+# Registry of the plot artists, keyed by name: the matplotlib artist name
 # (``'fill_between'``, ``'scatter'``, ...) or, for a composite artist with no
 # single matplotlib counterpart, a descriptive name (``'error_band'``). Each
 # concrete :class:`LazyArtist` auto-registers under its ``__registry_key__`` and
@@ -37,9 +37,9 @@ def get_artist_color_keys(
     default: tuple[str, ...] = ('color',)
 ) -> tuple[str, ...]:
     """
-    Return the styles keys that ``color_map`` fills for the artist named ``name``
-    -- e.g. ``('facecolor',)`` for a fill, ``('c',)`` for a scatter, ``('color',)``
-    (the default) for a line/marker or an unregistered name.
+    Return the styles keys that ``color_map`` fills for the artist named
+    ``name``: e.g. ``('facecolor',)`` for a fill, ``('c',)`` for a scatter,
+    ``('color',)`` (the default) for a line/marker or an unregistered name.
     """
     artist = get_artist_class(name)
     return artist.color_keys if artist is not None else default
@@ -71,7 +71,7 @@ BaseDomainType = Union[str, None, _GlobalBase]
 @enhanced_dataclass(kw_only=True)
 class LazyArtist(metaclass=_ArtistMeta):
 
-    # the registry name of a concrete artist -- its matplotlib artist name, or a
+    # the registry name of a concrete artist: its matplotlib artist name, or a
     # descriptive name for a composite (see the module registry). The base
     # classes keep '_base' so they are not registered.
     __registry_key__ = '_base'
@@ -82,9 +82,9 @@ class LazyArtist(metaclass=_ArtistMeta):
 
     label: Optional[str] = None
     # what the artist's own styles are merged onto, in one of three states:
-    #   GLOBAL_BASE (the default) -- the un-domained '<key>' entry
-    #   '<domain>'                -- the '<domain>.<key>' entry, in its place
-    #   None                      -- nothing; the artist's styles stand alone
+    #   GLOBAL_BASE (the default): the un-domained '<key>' entry
+    #   '<domain>': the '<domain>.<key>' entry, in its place
+    #   None: nothing; the artist's styles stand alone
     base_domain: BaseDomainType = GLOBAL_BASE
 
     def select_base_styles(
@@ -121,7 +121,7 @@ class LazyArtist(metaclass=_ArtistMeta):
     def _color_keys_for(self, keys: Union[str, tuple[str, ...]]) -> tuple[str, ...]:
         """
         The colour keys ``color`` fills when resolving ``keys``. A single
-        registered artist key drives its own colour keys -- so a composite's
+        registered artist key drives its own colour keys, so a composite's
         sub-part resolves the sub-artist's keys (a band its ``'facecolor'``, a
         line its ``'color'``); a tuple of styling layers falls back to this
         artist's declared :attr:`color_keys`.
@@ -332,7 +332,7 @@ class ErrorBand(MixedArtist):
 
     # a composite line + fill band with no single matplotlib counterpart; the
     # colour resolves per sub-part through each sub-artist's registered colour
-    # keys -- the line's 'color' and the band's 'facecolor'
+    # keys: the line's 'color' and the band's 'facecolor'
     __registry_key__ = 'error_band'
 
     x: ArrayLike
@@ -370,8 +370,8 @@ class ErrorBand(MixedArtist):
         if no_band:
             return handle_plot
         # the band's x-grid: self.xerr when supplied, else the line's x. A plain
-        # `self.xerr or self.x` evaluates the truth value of an array when xerr is
-        # given -- its only sensible type -- raising ValueError.
+        # `self.xerr or self.x` evaluates the truth value of an array when xerr
+        # is given (its only sensible type), raising ValueError.
         xerr = self.x if self.xerr is None else self.xerr
         handle_fill = ax.fill_between(
             xerr,

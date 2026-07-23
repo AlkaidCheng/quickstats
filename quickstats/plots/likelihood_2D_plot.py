@@ -47,10 +47,10 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         }
     }
 
-    # the class keys a level's colour by the artist drawing it
-    # ('contour.1_sigma'), so an artist name is a domain component here and a
-    # target may not take one: a target named 'contour' would spell the line
-    # artist's key when asking for its own colour, and take it
+    # Level colours are keyed by the artist that draws them
+    # ('contour.1_sigma'), so artist names double as domain components and
+    # cannot be target names: a target named 'contour' would look up its own
+    # colour under the line artist's key and take that colour.
     RESERVED_NAMES = frozenset({'contour', 'contourf'})
 
     COLOR_MAP: dict[str, str] = {

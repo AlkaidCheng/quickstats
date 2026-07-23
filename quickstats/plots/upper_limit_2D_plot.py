@@ -23,11 +23,11 @@ class UpperLimit2DPlot(AbstractPlot):
     SECONDARY_DOMAIN = 'secondary'
 
     # the words the class leads a styles or colour key with, and does not
-    # itself use as an artist name. A curve or a highlight is named through
-    # add_curve / add_highlight and that name becomes the artist's own domain,
-    # so one spelling a limit line took its styles and its label. 'primary'
-    # and 'secondary' lead only a two-part scope, which no artist name can
-    # spell today, but they are the class's vocabulary all the same.
+    # itself use as an artist name. A curve or highlight named through
+    # add_curve / add_highlight takes that name as its styling domain, so a
+    # name spelling a limit line would take the line's styles and label.
+    # 'primary' and 'secondary' lead only a two-part scope, which no artist
+    # name can spell, but they are reserved as class vocabulary anyway.
     #
     # 'curve' and 'highlight' are absent deliberately: each is both an artist
     # kind, leading '<kind>.plot', and the default name of the artist of that
@@ -170,8 +170,8 @@ class UpperLimit2DPlot(AbstractPlot):
         data : pandas.DataFrame
             Upper limit data indexed by the scan parameter, with the expected
             limit in column '0', the sigma bands in columns '-2', '-1', '1',
-            '2', and the observed limit in column 'obs' -- the default column
-            layout, remapped through `column_map`.
+            '2', and the observed limit in column 'obs'. This default column
+            layout is remapped through `column_map`.
         additional_data : list of dict, optional
             The secondary limit dataset, overlaid on the same axis, as a
             single-entry list holding the keyword arguments of
@@ -193,14 +193,14 @@ class UpperLimit2DPlot(AbstractPlot):
             ``add_curve(name=...)`` / ``add_highlight(name=...)`` resolve a
             label from ``label_map[name]``. When two datasets are drawn, a
             label is scoped to one of them with ``'primary.<key>'`` /
-            ``'secondary.<key>'`` -- e.g.
+            ``'secondary.<key>'``, e.g.
             ``{'secondary.expected': 'Run 2 expected'}``. A key without a
             domain-scoped entry falls back to the standard label.
         column_map : dict, optional
             Overrides for the data column each standard key is read from,
             keyed by the standard key. A band is given as a (lower, upper)
-            pair of column names, a point as a single name -- e.g.
-            ``{'observed': 'obs_run2'}``. An entry left out keeps its default.
+            pair of column names, a point as a single name (e.g.
+            ``{'observed': 'obs_run2'}``). An entry left out keeps its default.
             See :attr:`UpperLimit2DPlot.COLUMN_MAP`.
         config : dict, optional
             Plot configuration overrides. See :attr:`UpperLimit2DPlot.CONFIG`.
@@ -296,10 +296,10 @@ class UpperLimit2DPlot(AbstractPlot):
             Legend label; defaults to ``label_map['<name>']``.
         name : str, default 'curve'
             The artist's registry name and styling domain. Styles
-            resolve at draw time -- the ``'curve.<artist>'`` kind
+            resolve at draw time: the ``'curve.<artist>'`` kind
             defaults, then the ``'<name>.<artist>'`` entries, then
-            `line_styles` / `fill_styles` -- so styles / label_map
-            edits made before ``draw()`` take effect. Distinct names
+            `line_styles` / `fill_styles`; styles / label_map edits
+            made before ``draw()`` take effect. Distinct names
             draw independent curves; re-using a name replaces it.
         line_styles : Optional[dict], default None
             Style overrides for the line (``ax.plot``).
@@ -331,10 +331,10 @@ class UpperLimit2DPlot(AbstractPlot):
             Legend label; defaults to ``label_map['<name>']``.
         name : str, default 'highlight'
             The artist's registry name and styling domain. The marker
-            resolves at draw time -- the ``'highlight.plot'`` kind
+            resolves at draw time: the ``'highlight.plot'`` kind
             default (a star), then the ``'<name>.plot'`` entry, then
-            `styles` -- so styles / label_map edits made before
-            ``draw()`` take effect. Distinct names draw independent
+            `styles`. Styles / label_map edits made before ``draw()``
+            therefore take effect. Distinct names draw independent
             markers; re-using a name replaces it.
         styles : Optional[dict], default None
             Style overrides for the marker (``ax.plot``).

@@ -121,30 +121,26 @@ class TestStatisticDistributionPlot(AbstractPlot):
             ('secondary.null', 'secondary.alt'). A key without a
             domain-scoped entry falls back to the standard color.
         label_map : dict, optional
-            Overrides for the legend / header label templates. The test-statistic
-            LaTeX string and the distribution-source tag are themselves label-map
-            entries, ``'teststat'`` and ``'source'`` (with
-            ``'secondary.teststat'`` / ``'secondary.source'`` for the secondary
-            result), and are filled into the ``%(teststat)s`` / ``%(source)s``
-            placeholders of the templates below automatically. Recognised keys:
+            Overrides for the legend / header label templates. Recognised keys:
 
-            - ``'teststat'`` / ``'source'`` -- the test-statistic string and the
-              distribution-source tag (``'toys'`` / ``'asimov'`` / ...)
-              substituted into the placeholders;
-            - ``'null'`` / ``'alt'`` -- test-statistic distributions
+            - ``'teststat'`` / ``'source'``: the test-statistic LaTeX string
+              and the distribution-source tag (``'toys'`` / ``'asimov'`` /
+              ...), filled automatically into the ``%(teststat)s`` /
+              ``%(source)s`` placeholders of the templates below;
+            - ``'null'`` / ``'alt'``: test-statistic distributions
               (``%(teststat)s``, ``%(source)s``);
-            - ``'asymptotic.null'`` / ``'asymptotic.alt'`` -- asymptotic
+            - ``'asymptotic.null'`` / ``'asymptotic.alt'``: asymptotic
               curves (``%(teststat)s``);
             - ``'quantile.observed'``, ``'quantile.expected'``,
               ``'quantile.m2sigma'``, ``'quantile.m1sigma'``,
-              ``'quantile.p1sigma'``, ``'quantile.p2sigma'`` -- quantile
+              ``'quantile.p1sigma'``, ``'quantile.p2sigma'``: quantile
               marker lines (``%(teststat)s``);
-            - ``'header'`` -- comparison-plot stats-box header
+            - ``'header'``: comparison-plot stats-box header
               (``%(teststat)s``, ``%(source)s``).
 
             Secondary-result labels are resolved under the ``'secondary'``
-            domain (e.g. ``'secondary.null'``); a key without a domain-scoped
-            entry falls back to the base key.
+            domain (e.g. ``'secondary.null'``, ``'secondary.teststat'``); a
+            key without a domain-scoped entry falls back to the base key.
         styles : dict or str, optional
             Global styles for plot elements.
         analysis_label_options : dict or str, optional
@@ -350,7 +346,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
         # target order (handles and labels resolve by name, no positional lists).
         # draw_legend installs its result as ax.legend_ (rendered once); only the
         # non-final legend needs an add_artist so it survives the next
-        # ax.legend() call -- re-adding the final legend renders it twice.
+        # ax.legend() call. Re-adding the final legend renders it twice.
         primary_leg = self.draw_legend(ax, targets=primary_targets,
                                        **self.get_target_styles('legend', 'primary'))
 

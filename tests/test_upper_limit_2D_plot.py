@@ -197,7 +197,7 @@ class TestTheDefectsTheRejectionCloses:
     X = np.linspace(1, 5, 5)
 
     def test_a_curve_named_after_a_limit_line_took_its_styles(self, plot):
-        # the curve resolved 'observed.plot' -- black, solid, lw 1 -- and the
+        # the curve resolved 'observed.plot' (black, solid, lw 1) and the
         # observed limit's label, instead of its own darkpink band colour
         styles = plot.get_target_styles('plot', 'observed')
         assert styles['label'] == 'Observed limit (95% CL)'

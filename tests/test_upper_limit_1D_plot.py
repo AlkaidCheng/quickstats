@@ -173,7 +173,7 @@ class TestRowAndColumnRoles:
         plot = UpperLimit1DPlot(self._limits(['bbyy', 'bbtautau']))
         assert self._ticks(plot) == ['bbyy', 'bbtautau']
 
-    # -- a row is a name, never a domain --
+    # A row is a name, never a domain.
 
     def test_a_numeric_row_is_accepted(self):
         # a row never becomes a domain component, so the separator the dotted
@@ -192,7 +192,7 @@ class TestRowAndColumnRoles:
                                 label_map={'09': 'SHARED SUFFIX'})
         assert self._ticks(plot) == ['125.09', '250.09']
 
-    # -- lifetimes --
+    # Lifetimes.
 
     def test_a_column_is_persistent_and_a_row_is_transient(self):
         plot = UpperLimit1DPlot(self._limits(['chanA']))
@@ -224,8 +224,8 @@ class TestColumnMapComposition:
         assert dict(plot.column_map) == UpperLimit1DPlot.COLUMN_MAP
 
     def test_a_subclass_renaming_one_column_keeps_the_rest(self, limits):
-        """A partial COLUMN_MAP is an override, not a replacement -- the same
-        contract COLOR_MAP and LABEL_MAP have."""
+        """A partial COLUMN_MAP is an override, not a replacement; COLOR_MAP
+        and LABEL_MAP follow the same contract."""
         class Renamed(UpperLimit1DPlot):
             COLUMN_MAP = {'observed': 'obs_alt'}
 

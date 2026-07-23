@@ -84,7 +84,7 @@ class TestUpperLimitBenchmarkPlot:
 
     def test_add_alternative_data_scopes_a_named_benchmark(self, plot):
         """A '<benchmark>.<key>' override already carries the benchmark, so it
-        scopes that one row -- '<name>.<benchmark>.<key>', no wildcard inserted."""
+        scopes that one row: '<name>.<benchmark>.<key>', no wildcard inserted."""
         plot.add_alternative_data(
             _data(1.5), name='run2',
             color_map={'BM1.expected': 'lime', 'observed': 'navy'},
@@ -254,7 +254,7 @@ class TestUpperLimitBenchmarkPlot:
         assert 'alt.expected' in plot.legend_order
 
     def test_alt_legend_keys_domain_qualified(self, plot):
-        """Alt-dataset legend handles register under '<target>.<element>' -- the same
+        """Alt-dataset legend handles register under '<target>.<element>', the same
         key convention as color_map / styles_map, not an ad-hoc 'element_target'."""
         plot.add_alternative_data(_data(1.3), name='alt')
         plot.draw(datasets=['primary', 'alt'])
@@ -407,7 +407,7 @@ class TestTheoryColumns:
 
     def test_the_prediction_is_asked_for_once(self):
         """It was called once per returned value, three times over, with the same
-        arguments -- a theory prediction can be expensive."""
+        arguments; a theory prediction can be expensive."""
         calls = []
 
         def theory(kl):
@@ -480,7 +480,7 @@ class TestNameRegistration:
 
     def test_the_primary_name_is_reserved(self):
         """'primary' is the primary dataset's own key, so an alternative may not
-        take it -- the clash would be silent, one name meaning two datasets."""
+        take it; the clash would be silent, one name meaning two datasets."""
         plot = UpperLimitBenchmarkPlot(self._named(['SM', 'BM1']))
         with pytest.raises(ValueError, match="'primary' is reserved"):
             plot.add_alternative_data(self._named(['SM', 'BM1']), name='primary')
@@ -566,8 +566,8 @@ class TestExpectedObservedAsMarkers:
         assert len(markers) == 3
 
     def test_the_legend_swatch_is_a_marker_with_no_line(self):
-        # the point of the artist change: a pure marker draws a marker-only
-        # legend swatch -- no error bar, no connecting line
+        # a pure marker draws a marker-only legend swatch: no error bar, no
+        # connecting line
         plot = UpperLimitBenchmarkPlot(self._frame(['SM', 'BM1']))
         ax = plot.draw(data_keys=['expected', 'observed'])
         for handle in ax.get_legend().legend_handles:
@@ -709,8 +709,8 @@ class TestPerBenchmarkGrammar:
         assert mcolors.to_hex(entry.handle.get_color()) == mcolors.to_hex('k')
 
     def test_styling_the_first_row_moves_the_default_entry(self):
-        """The reference is the first valid row, so styling it is what the shared
-        entry shows -- to pin a specific benchmark, name it in legend_order."""
+        """The reference is the first valid row, so its styling is what the shared
+        entry shows. To pin a specific benchmark, name it in legend_order."""
         plot = UpperLimitBenchmarkPlot(
             self._frame(['BM1', 'BM2']),
             styles_map={'BM1.expected': {'plot': {'marker': 'D'}}})
@@ -723,7 +723,7 @@ class TestPerBenchmarkGrammar:
         plot = UpperLimitBenchmarkPlot(
             self._frame(['BM1', 'BM2', 'BM3']),
             styles_map={'BM2.expected': {'plot': {'marker': 'D'}}})
-        # BM1 shaded+hidden -> BM2 is the first valid row
+        # with BM1 shaded and hidden, BM2 is the first valid row
         ax = plot.draw(data_keys=['expected'], shaded_benchmarks=['BM1'])
         assert plot.legend_data.get('expected').handle.get_marker() == 'D'   # BM2's
         assert self._points_at(ax, 0) == []                                  # BM1 not drawn
@@ -748,7 +748,7 @@ class TestLegendOrder:
         plt.close('all')
 
     def test_the_solo_primary_stays_bare(self):
-        """Alone, the primary registers bare -- '<key>' and '<benchmark>.<key>',
+        """Alone, the primary registers bare, as '<key>' and '<benchmark>.<key>':
         the simple single-dataset case."""
         plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2']))
         plot.draw(data_keys=['expected'])
@@ -873,7 +873,7 @@ class TestBenchmarkSelection:
 
     def test_an_integer_index_is_selectable_by_int_or_str(self):
         """A benchmark name is the string form of an index value, so a numbered
-        index -- the common layout -- is named as the integer or its string
+        index (the common layout) is named as the integer or its string
         alike; the two select the same rows in the same order."""
         plot = UpperLimitBenchmarkPlot(self._frame([1, 2, 3, 4]))
         ax_int = plot.draw(benchmarks=[3, 1], data_keys=['expected'],
@@ -1066,12 +1066,12 @@ class TestDatasetSelection:
     def test_datasets_defaults_to_every_registered_dataset(self):
         plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2']))
         plot.add_alternative_data(self._frame(['BM1', 'BM2'], 1.3), name='alt')
-        plot.draw(data_keys=['expected'])   # datasets=None -> primary + alt
+        plot.draw(data_keys=['expected'])   # datasets=None draws primary + alt
         assert 'primary.expected' in plot.legend_order
         assert 'alt.expected' in plot.legend_order
 
     def test_datasets_selects_only_the_named_ones(self):
-        """datasets=['alt'] draws only the alt -- the primary is not auto-drawn."""
+        """datasets=['alt'] draws only the alt; the primary is not auto-drawn."""
         plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2']))
         plot.add_alternative_data(self._frame(['BM1', 'BM2'], 1.3), name='alt')
         plot.draw(data_keys=['expected'], datasets=['alt'])
@@ -1117,6 +1117,6 @@ class TestDatasetSelection:
 
         plot = UpperLimitBenchmarkPlot(data, theory_func=theory, theory_columns='kl')
         plot.add_alternative_data(data.copy(), name='alt')
-        # only alt scaled -> the theory function is called for alt's scaling
+        # only alt is scaled, so the theory function is called for alt's scaling
         plot.draw(data_keys=['expected'], scale_theory={'alt': True})
         assert received   # theory evaluated for the scaled (alt) dataset

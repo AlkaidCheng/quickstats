@@ -117,8 +117,8 @@ class UpperLimit3DPlot(AbstractPlot):
         data : pandas.DataFrame
             Upper limit data over a 2D parameter grid, with the expected
             limit in column '0', the sigma bands in columns '-2', '-1', '1',
-            '2', and optionally the observed limit in column 'obs' -- the
-            default column layout, remapped through `column_map`.
+            '2', and optionally the observed limit in column 'obs' (the
+            default column layout, remapped through `column_map`).
         data_sec : pandas.DataFrame, optional
             A secondary limit dataset overlaid on the same axis. Its legend
             domain is ``'extra_data_1'``.
@@ -134,24 +134,24 @@ class UpperLimit3DPlot(AbstractPlot):
             Overrides for the standard legend labels. The standard keys are
             '2sigma', '1sigma', 'expected' and 'observed'. Labels of the
             secondary dataset are remapped with keys scoped to its legend
-            domain, ``'extra_data_1.<key>'`` -- e.g.
-            ``{'extra_data_1.expected': 'Run 2 expected'}``. A key without a
+            domain, ``'extra_data_1.<key>'`` (e.g.
+            ``{'extra_data_1.expected': 'Run 2 expected'}``). A key without a
             domain-scoped entry falls back to the standard label.
         column_map : dict, optional
             Overrides for the data column each standard key is read from,
             keyed by the standard key. A band is given as a (lower, upper)
-            pair of column names, a point as a single name -- e.g.
-            ``{'observed': 'obs_run2'}``. An entry left out keeps its default.
+            pair of column names, a point as a single name (e.g.
+            ``{'observed': 'obs_run2'}``). An entry left out keeps its default.
             See :attr:`UpperLimit3DPlot.COLUMN_MAP`.
         styles : dict or str, optional
             Global styles for plot elements. The sigma-band fills are styled
             through the ``'fill'`` entry, overridable per band
             (``'<band>.fill'``, e.g. ``'2sigma.fill'``), per dataset
-            (``'<domain>.fill'``), or both (``'<domain>.<band>.fill'``) --
-            where the secondary dataset's domain is ``'extra_data_1'`` and
-            the ``'overlaid'`` domain styles the primary dataset when a
+            (``'<domain>.fill'``), or both (``'<domain>.<band>.fill'``).
+            The secondary dataset's domain is ``'extra_data_1'``; the
+            ``'overlaid'`` domain styles the primary dataset when a
             secondary dataset is drawn on top of it (by default hatching
-            and transparency distinguish the two overlaid datasets). See
+            and transparency distinguish the two). See
             :attr:`UpperLimit3DPlot.STYLES` for the defaults.
         analysis_label_options : dict or str, optional
             Options for analysis-label rendering.
@@ -211,7 +211,7 @@ class UpperLimit3DPlot(AbstractPlot):
         return X_grid, Y_grid
 
     def return_points(self, paths):
-        ''' Get x-y coordinates of contour/path in order to fill color for bands '''
+        ''' Get x-y coordinates of contour paths to fill the band colors '''
         if not paths:
             # a contour level the theory surface does not cross has no path
             return None
@@ -305,8 +305,7 @@ class UpperLimit3DPlot(AbstractPlot):
         styles_1sigma.setdefault('facecolor', self.get_target_color('1sigma', domain))
         styles_excluded.setdefault('facecolor', self.get_target_color('excluded', domain))
 
-        # fill color from outside to inside; the label goes only on the
-        # labeled (outer) fill of each band
+        # the label goes only on the outer fill of each band
         labeled_2sigma = dict(styles_2sigma)
         labeled_2sigma['label'] = self.get_target_label('2sigma', domain)
         labeled_1sigma = dict(styles_1sigma)
@@ -362,7 +361,7 @@ class UpperLimit3DPlot(AbstractPlot):
         if scale_factor is None:
             scale_factor = 1.0
 
-        # Create 2D grid of values for a range of two coupling constant variations (e.g. a grid of k2v and kl points) by interpolating to the grid
+        # Interpolate the limit values onto a 2D grid over the two coupling parameters (e.g. k2v and kl)
         X_range = df[x].min(), df[x].max()
         Y_range = df[y].min(), df[y].max()
         X_grid, Y_grid = UpperLimit3DPlot.get_grid(X_range, Y_range, self.num_grid_points)
@@ -390,7 +389,7 @@ class UpperLimit3DPlot(AbstractPlot):
             exp_grids[i] = interpolate.griddata(expectation_point_list['points'],
                                                 expectation_point_list[i], np.stack((X_grid, Y_grid), axis=2))
 
-        # Create a 2D grid of Z-values for contour plot, arbitarily assign values of:
+        # Create a 2D grid of Z-values for the contour plot, arbitrarily assigning:
         #   0.5 within +1 sigma, 1.5 between +1 and +2 sigma, 2.5 outside of 2 sigma;
         #   -0.5 within -1 sigma, -1.5 between -1 and -2 sigma, -2.5 outside of -2 sigma
         Z_grid = np.zeros(theory_grid.shape)

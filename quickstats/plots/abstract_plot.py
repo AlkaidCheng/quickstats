@@ -1,9 +1,8 @@
 """
-Enhanced plotting utilities with customizable styles, colors, labels, and annotations.
+Plotting base utilities with customizable styles, colors, labels, and annotations.
 
-This module provides a flexible base class for creating plots with rich customization
-options for styles, colors, labels, and annotations. It supports both single plots
-and ratio plots with comprehensive configuration capabilities.
+This module provides the base class for plots, supporting both single and
+ratio frames.
 """
 
 from __future__ import annotations
@@ -78,16 +77,16 @@ _NO_VALUE = object()
 
 class _NameEntry(NamedTuple):
     """A naming atom's ledger entry: the role it carries, and whether it is
-    transient -- bound by one draw -- rather than persistent."""
+    transient (bound by one draw) rather than persistent."""
     role: str
     transient: bool
 StylesType = Union[dict[str, Any], str]
 DomainType = Union[list[str], str]
 
 # Matches a ``%(name)conv`` label placeholder (printf mapping syntax) or a ``%%``
-# literal-percent escape. Everything else -- LaTeX braces (``x^{obs}``,
-# ``\frac{a}{b}``), ``str.format`` fields (``{level:.0%}``), a lone ``%`` -- is
-# left untouched, so the resolver never parses or collides with a brace.
+# literal-percent escape. Everything else is left untouched, including LaTeX
+# braces (``x^{obs}``, ``\frac{a}{b}``), ``str.format`` fields (``{level:.0%}``)
+# and a lone ``%``, so the resolver never parses or collides with a brace.
 _LABEL_PLACEHOLDER_RE = re.compile(
     r'%%|%\((\w+)\)([#0\- +]*\d*(?:\.\d+)?[diouxXeEfFgGcrs])'
 )
@@ -123,9 +122,8 @@ class AbstractPlot(AbstractObject):
     """
     A base class for creating plots with customizable styles, colors, labels, and annotations.
 
-    This class provides a foundation for creating plots with rich customization options,
-    supporting both single plots and ratio plots. It handles styles, colors, labels,
-    and annotations with comprehensive configuration capabilities.
+    Supports both single and ratio plots, with styles, colors, labels, and
+    annotations configurable through class defaults and per-instance maps.
 
     Parameters
     ----------
@@ -215,8 +213,8 @@ class AbstractPlot(AbstractObject):
     # unaffected. A class that declares it gains two checks: update_config_map
     # rejects scoping an undeclared (global) option when config_map is supplied,
     # and _validate_config_scope_names (which the class runs once its atoms are
-    # bound, at draw) rejects an innermost scope of the wrong role -- e.g. a row
-    # where a series is required.
+    # bound, at draw) rejects an innermost scope of the wrong role (e.g. a row
+    # where a series is required).
     DOMAIN_SCOPED_CONFIG: dict[str, str] = {}
     # the canonical per-dataset order of a plot's standard objects, keyed by
     # their legend names (e.g. an upper-limit plot's 'observed', 'expected',
@@ -316,7 +314,7 @@ class AbstractPlot(AbstractObject):
             cmap, color_cycle = self._parse_color_cycle(color_cycle)
             self._cmap_map = NamedTreeNode(data=cmap)
             self._color_cycle_map = NamedTreeNode(data=color_cycle)
-            # domain-specific coloy cycles
+            # domain-specific color cycles
             domain_data = mp.merge_classattr(
                 type(self),
                 'COLOR_CYCLE_MAP',
@@ -348,11 +346,10 @@ class AbstractPlot(AbstractObject):
         """Spell a per-domain map as dotted ``'<domain>.<key>'`` keys.
 
         ``{'expected': {'errorbar': {...}}}`` becomes
-        ``{'expected.errorbar': {...}}`` -- the dotted-key form of the same
-        statement, so a map and its dotted keys merge in one namespace. Shared
-        by the styles store (``STYLES_MAP`` / ``styles_map``) and the config
-        store (``CONFIG_MAP`` / ``config_map``): both are the same statement
-        written as a two-level map instead of dotted keys.
+        ``{'expected.errorbar': {...}}``, so a map and its dotted keys merge
+        in one namespace. Shared by the styles store (``STYLES_MAP`` /
+        ``styles_map``) and the config store (``CONFIG_MAP`` / ``config_map``),
+        where the two-level map and the dotted keys state the same thing.
         """
         return {
             f'{domain}.{key}': value
@@ -367,9 +364,9 @@ class AbstractPlot(AbstractObject):
     ) -> None:
         """Initialize the styles store.
 
-        There is one store. A domain-scoped style may be written two ways --
+        There is one store. A domain-scoped style may be written two ways,
         as a ``STYLES['<domain>.<artist>']`` key or as a
-        ``STYLES_MAP['<domain>']['<artist>']`` entry -- and both mean the same
+        ``STYLES_MAP['<domain>']['<artist>']`` entry, and both mean the same
         thing, so both are merged here in increasing precedence: a class's
         defaults under the caller's, and the map form under the styles form.
         The dotted keys are then nested, so the store holds base artists at the
@@ -408,9 +405,9 @@ class AbstractPlot(AbstractObject):
     ) -> None:
         """Initialize the config store.
 
-        Like the styles store, a domain-scoped config may be written two ways --
+        Like the styles store, a domain-scoped config may be written two ways,
         as a ``CONFIG`` / ``config`` ``'<domain>.<option>'`` key or as a
-        ``CONFIG_MAP`` / ``config_map['<domain>']['<option>']`` entry -- and both
+        ``CONFIG_MAP`` / ``config_map['<domain>']['<option>']`` entry, and both
         mean the same thing. They are merged here in increasing precedence
         (class under caller, map form under the dotted form), then the dotted
         keys are nested, so the store holds global options at the null domain
@@ -616,7 +613,7 @@ class AbstractPlot(AbstractObject):
         # reject scoping a global option before anything is stored, so config
         # supplied at construction is validated up front and nothing is left
         # half-applied (the innermost-scope role is checked later, once the
-        # class's atoms are bound -- see _validate_config_scope_names)
+        # class's atoms are bound; see _validate_config_scope_names)
         for domain, domain_data in data.items():
             self._check_scoped_config_options(domain, domain_data)
 
@@ -672,8 +669,8 @@ class AbstractPlot(AbstractObject):
         """Reject a ``config_map`` scope whose innermost name has the wrong role.
 
         Each domain-scoped option names the object it addresses through the
-        innermost (last) scope of its key -- a series, an uncertainty, ... per
-        :attr:`DOMAIN_SCOPED_CONFIG`. This checks that innermost scope against
+        innermost (last) scope of its key (a series, an uncertainty, ..., per
+        :attr:`DOMAIN_SCOPED_CONFIG`). This checks that innermost scope against
         the atom ledger, so it needs the class's names to be bound; a class
         calls it once they are (typically at the top of ``draw``). A ``'*'``
         innermost scope (a wildcard) is always allowed. A no-op when the class
@@ -718,7 +715,7 @@ class AbstractPlot(AbstractObject):
         Resolution order (later entries override earlier ones): the base
         ``styles[artist]`` entry (when `merge` is True), then one
         ``styles_map[<scope>][artist]`` layer per scope of the one store that
-        addresses the target, least specific first -- for a target ``'a.b.c'``:
+        addresses the target, least specific first; for a target ``'a.b.c'``:
         the ``c``, ``b.c``, then ``a.b.c`` domains (wildcard scopes included).
         A caller's ``styles_map`` is folded into the store at construction and
         cascades as one of those scopes, not a separate final tier. When
@@ -751,7 +748,7 @@ class AbstractPlot(AbstractObject):
         Returns
         -------
         Dict[str, Any]
-            A merged copy -- safe to modify and splat into a draw call.
+            A merged copy, safe to modify and splat into a draw call.
         """
         base = self.styles if artist is None else self.styles.get(artist, {})
         components = []
@@ -791,12 +788,12 @@ class AbstractPlot(AbstractObject):
         to fill ``%(name)conv`` placeholders with per-draw numbers.
 
         ``color_map`` sets the artist's major colour and ``label_map`` sets
-        ``'label'``, each only when the map holds an entry -- so the precedence
+        ``'label'``, each only when the map holds an entry, so the precedence
         is the resolved styles (the STYLES base then the ``styles_map`` domain)
         underneath, with ``color_map`` / ``label_map`` on top. The colour
         attribute(s) come from the artist registry via
-        :func:`~quickstats.plots.artists.get_artist_color_keys` -- ``'facecolor'``
-        for a fill artist, ``'c'`` for a scatter, ``'color'`` otherwise --
+        :func:`~quickstats.plots.artists.get_artist_color_keys` (``'facecolor'``
+        for a fill artist, ``'c'`` for a scatter, ``'color'`` otherwise),
         since setting ``'color'`` on a fill would also colour its edge and hatch.
         Fine-grained colours (``edgecolor``, ``markerfacecolor``, ``ecolor``,
         ...) stay in the styles and are not touched.
@@ -835,9 +832,9 @@ class AbstractPlot(AbstractObject):
     ) -> Any:
         """
         Get a config value for a domain: ``config_map['<target>'][name]``,
-        cascading (with `fallback`) through every scope of the target -- a
-        target ``'a.b'`` tries ``config_map['a.b']``, ``config_map['a.*']``
-        then ``config_map['b']`` -- down to the un-scoped ``config[name]``.
+        cascading (with `fallback`) through every scope of the target down to
+        the un-scoped ``config[name]``. A target ``'a.b'`` tries
+        ``config_map['a.b']``, ``config_map['a.*']``, then ``config_map['b']``.
         ``name`` is the config option; ``target`` is the scope.
         """
         if target is not None:
@@ -856,7 +853,7 @@ class AbstractPlot(AbstractObject):
     @staticmethod
     @cache
     def _scope_pattern(scope: str) -> re.Pattern:
-        """The scope compiled to a regex in which only ``'*'`` is special --
+        """The scope compiled to a regex in which only ``'*'`` is special:
         every other character is escaped, so a name is never read as a
         metacharacter."""
         return re.compile('.*'.join(map(re.escape, scope.split('*'))) + r'\Z')
@@ -866,7 +863,7 @@ class AbstractPlot(AbstractObject):
         """Whether `scope` addresses `domain`.
 
         A scope matches when it matches any **suffix** of the domain, where
-        ``'*'`` stands for any run of characters -- so ``'c'``, ``'b.c'`` and
+        ``'*'`` stands for any run of characters: ``'c'``, ``'b.c'`` and
         ``'a.*'`` all address ``'a.b.c'``.
         """
         pattern = cls._scope_pattern(scope)
@@ -879,10 +876,10 @@ class AbstractPlot(AbstractObject):
 
         Specificity is structural, compared in order:
 
-        1. more **exact** dot-separated components -- whole levels spelled out;
-        2. then fewer **wildcard** components -- an exact scope beats a
+        1. more **exact** dot-separated components (whole levels spelled out);
+        2. then fewer **wildcard** components: an exact scope beats a
            same-depth wildcard (``'BM1.1sigma'`` over ``'alt.*.1sigma'``);
-        3. then more literal characters *inside* the wildcard components -- a
+        3. then more literal characters *inside* the wildcard components: a
            partial wildcard pins more than a bare one (``'obs_*'`` over ``'*'``,
            ``'primary.*sigma'`` over ``'primary.*'``);
         4. then the scope string, so the order is total.
@@ -928,7 +925,7 @@ class AbstractPlot(AbstractObject):
         """Derive a naming atom from a display label.
 
         A caller who names an artist only by its label is not addressing it
-        through the maps -- the label is prose, and prose carries the
+        through the maps: the label is prose, and prose carries the
         characters the grammar owns (``'Obs. limit'``, ``'139 fb$^{-1}$'``).
         Each is replaced with ``'_'`` so the label still names its artist
         rather than being rejected for a name the caller never wrote.
@@ -960,8 +957,8 @@ class AbstractPlot(AbstractObject):
         the ledger would deny that name to another role for the life of the
         plot, which is what the ledger exists to prevent.
 
-        `atomic` says the name becomes a component of a dotted domain -- a
-        dataset, a target, a series, an element -- and the resolvers take such
+        `atomic` says the name becomes a component of a dotted domain (a
+        dataset, a target, a series, an element), and the resolvers take such
         a domain apart at every separator and match it as a pattern, so the
         name must survive both: no character of :attr:`_RESERVED_CHARS`. Pass
         False for a name that is only ever looked up whole, such as a row
@@ -1050,7 +1047,7 @@ class AbstractPlot(AbstractObject):
         ``color_map['<name>']``: a target ``'a.b'`` tries ``'a.b.<name>'``,
         ``'a.b.*'``, ``'b.<name>'``, ``'a.*'``, then ``'<name>'`` (see
         :meth:`_scope_matches`). The first key that carries a value terminates
-        the cascade -- including an explicit ``None`` (suppression); only keys
+        the cascade, including an explicit ``None`` (suppression); only keys
         with no value fall through.
 
         Parameters
@@ -1113,10 +1110,10 @@ class AbstractPlot(AbstractObject):
     ) -> Optional[str]:
         """The raw ``label_map`` lookup: ``label_map['<target>.<name>']``,
         cascading (with `fallback`) through every scope of the domain down to
-        the bare ``label_map['<name>']`` -- a target ``'a.b'`` tries
+        the bare ``label_map['<name>']``: a target ``'a.b'`` tries
         ``'a.b.<name>'``, ``'a.b.*'``, ``'b.<name>'``, ``'a.*'``, then
         ``'<name>'`` (see :meth:`_scope_matches`). The first key that carries a
-        value terminates the cascade -- including an explicit ``None``
+        value terminates the cascade, including an explicit ``None``
         (suppression); only keys with no value fall through."""
         if target is None:
             return self.label_map.get(name)
@@ -1142,11 +1139,11 @@ class AbstractPlot(AbstractObject):
         Resolve ``%(name)s`` placeholders in a label template.
 
         Each ``%(name)conv`` placeholder is looked up first in `values` (per-draw
-        values derived from the data, formatted with the ``printf`` conversion --
-        ``%(bestfit).2f``, ``%(nevents)d``) and then in the label map (with the
-        same ``<target>.`` domain fallback, recursively -- a filled value may
-        itself carry placeholders -- guarded against reference cycles). ``%%`` is
-        a literal percent.
+        values derived from the data, formatted with the ``printf`` conversion:
+        ``%(bestfit).2f``, ``%(nevents)d``) and then in the label map with the
+        same ``<target>.`` domain fallback. The map lookup is recursive, since
+        a filled value may itself carry placeholders, and is guarded against
+        reference cycles. ``%%`` is a literal percent.
 
         Anything that is not a ``%(...)`` placeholder is left untouched: the
         resolver never inspects a brace, so LaTeX groupings (``$q_{\mu}^{obs}$``,
@@ -1207,7 +1204,7 @@ class AbstractPlot(AbstractObject):
         (see :meth:`_lookup_label`), then fills any ``%(name)conv``
         placeholders in the template. Each placeholder is looked up first in `values` (per-draw
         numbers derived from the data, formatted with the ``printf`` conversion,
-        e.g. ``%(bestfit).2f``) and then in the label map the same way -- so a
+        e.g. ``%(bestfit).2f``) and then in the label map the same way, so a
         template ``r'$f(%(teststat)s|\mu)$'`` with ``label_map['teststat']`` set
         is resolved automatically. LaTeX braces and ``str.format`` fields are left
         untouched; an unresolved placeholder becomes an empty string (with a
@@ -1225,8 +1222,8 @@ class AbstractPlot(AbstractObject):
         fallback : bool, default True
             Whether to fall back to name-only lookup
         values : dict, optional
-            Per-draw values (typically numbers derived from the data) used to fill
-            ``%(name)conv`` placeholders, taking precedence over the label map.
+            Per-draw values filling ``%(name)conv`` placeholders; they take
+            precedence over the label map.
 
         Returns
         -------
@@ -1236,9 +1233,7 @@ class AbstractPlot(AbstractObject):
         Raises
         ------
         PlottingError
-            If the label resolves to an empty string -- an empty label is
-            rejected rather than silently hidden; use a ``'_'``-prefixed label to
-            hide the legend entry.
+            If the label resolves to an empty string.
         """
         label = self._lookup_label(name, target, fallback)
         if label is None:
@@ -1524,8 +1519,7 @@ class AbstractPlot(AbstractObject):
         Returns an empty list by default, so the legend order falls back at
         render time to the class-level :attr:`LEGEND_ORDER` plus any further
         labelled artists (see :meth:`_default_legend_targets`). Override this to
-        seed a fixed, verbatim order instead -- one used as-is, with no trailing
-        artists appended.
+        seed a fixed order used verbatim, with no trailing artists appended.
 
         Returns
         -------
@@ -1559,7 +1553,7 @@ class AbstractPlot(AbstractObject):
             return labelled
         # a name owned by the artist registry (a user add_hline / add_point,
         # rendered by finalize) is an extra, not the standard object, even when
-        # it reuses a standard name -- so it trails in registration order like
+        # it reuses a standard name, so it trails in registration order like
         # any other extra rather than taking the standard object's slot,
         # matching a plain registration-order default
         canonical = [name for name in self.LEGEND_ORDER if not self.has_artist(name)]
@@ -1623,7 +1617,7 @@ class AbstractPlot(AbstractObject):
             legends drawn on that axis
         overwrite : bool, default False
             Whether to allow replacing an existing legend entry. When False, a
-            name already registered in the current draw raises -- the single
+            name already registered in the current draw raises: the single
             check that stops a registry artist (added by name) from silently
             clobbering a built-in handle of the same name. Each draw resets the
             legend registry (see ``draw_frame``), so redraws start clean.
@@ -1635,7 +1629,7 @@ class AbstractPlot(AbstractObject):
             resolved text (e.g. ``get_target_label`` output); a ``None`` value
             falls back to the artist's own label, so unfiltered
             ``get_target_label`` results are safe to pass. An empty string
-            raises -- use a ``'_'``-prefixed label to hide the entry
+            raises; use a ``'_'``-prefixed label to hide the entry
             (matplotlib's convention). A name absent from `handles` raises.
             Overrides are validated before anything is registered.
 
@@ -2213,12 +2207,7 @@ class AbstractPlot(AbstractObject):
         ax.tick_params(axis="x", labelbottom=False)
 
     def reset_color_cycle(self) -> None:
-        """
-        Reset the color cycle to its initial state.
-
-        This method restarts the color cycle from the beginning of the colormap,
-        useful for reusing the same color sequence.
-        """
+        """Restart the color cycle from the beginning of the colormap."""
         self._color_cycle_map.data = self._color_cycle_from_cmap(self.cmap)
         self.reset_color_index()
 
@@ -2226,9 +2215,8 @@ class AbstractPlot(AbstractObject):
         """
         Reset all metadata including legend data and order.
 
-        This method clears all legend-related information and should be called
-        when starting a new plot or clearing the current one. The naming atoms
-        a draw bound are dropped with it; the persistent ones remain.
+        Called when starting a new plot or clearing the current one. The
+        naming atoms a draw bound are dropped; the persistent ones remain.
         """
         self._color_index = 0
         self.reset_legend_data()
@@ -2258,8 +2246,8 @@ class AbstractPlot(AbstractObject):
             # from the label/color maps. Anonymous artists ('_'-prefixed) carry
             # no domain and draw from the base styles only.
             domain = None if name.startswith('_') else name
-            # resolve the label at draw time -- an explicit artist label wins,
-            # else label_map[name] -- so label_map edits before draw() take
+            # resolve the label at draw time (an explicit artist label wins,
+            # else label_map[name]) so label_map edits before draw() take
             # effect and nothing is baked when the artist is added
             label = artist.label
             if (label is None) and (domain is not None):
@@ -2290,8 +2278,7 @@ class AbstractPlot(AbstractObject):
         """
         Stretch axis limits to encompass new ranges.
 
-        This method extends the current axis limits to include new ranges
-        without shrinking the existing view.
+        Extends the current limits without shrinking the existing view.
 
         Parameters
         ----------

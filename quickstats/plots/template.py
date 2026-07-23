@@ -109,10 +109,10 @@ class ResultStatus(DescriptiveEnum):
 
 class NumericFormatter(ScalarFormatter):
     """
-    Enhanced numeric formatter for matplotlib axis ticks.
+    Numeric formatter for matplotlib axis ticks.
 
-    This formatter improves readability by displaying small integers without
-    decimal places while maintaining scientific notation for large numbers.
+    Displays small integers without decimal places while keeping
+    scientific notation for large numbers.
     """
 
     def __call__(self, x: float, pos: Optional[int] = None) -> str:
@@ -236,9 +236,9 @@ class CustomHandlerErrorbar(HandlerErrorbar):
     legend styles. This subclass overrides
     :meth:`HandlerErrorbar.get_err_size` so that:
 
-    * ``xerr_size`` defaults to ``legend.handlelength / 2`` -- half the
+    * ``xerr_size`` defaults to ``legend.handlelength / 2``, half the
       legend handle's horizontal extent,
-    * ``yerr_size`` defaults to ``legend.handleheight / 2`` -- half the
+    * ``yerr_size`` defaults to ``legend.handleheight / 2``, half the
       legend handle's vertical extent.
 
     Either may be pinned to a fixed value by passing it to the
@@ -255,10 +255,10 @@ class CustomHandlerErrorbar(HandlerErrorbar):
         (the default), it is computed from ``legend.handleheight`` at
         draw time.
     **kwargs : Any
-        Any further keyword arguments are forwarded to the parent
-        :class:`~matplotlib.legend_handler.HandlerErrorbar` unchanged.
-        This keeps the subclass usable across matplotlib versions that
-        may add or remove other constructor parameters
+        Forwarded unchanged to the parent
+        :class:`~matplotlib.legend_handler.HandlerErrorbar`, keeping
+        the subclass usable across matplotlib versions that add or
+        remove other constructor parameters
         (``marker_pad``, ``numpoints``, etc.).
 
     Notes
@@ -859,31 +859,29 @@ def snap_axis_ticks(
 ) -> None:
     """Polish axis edge ticks while respecting the installed major locator.
 
-    Reads the major locator already on the axis -- set either by
+    Reads the major locator already on the axis (set either by
     matplotlib's default :class:`AutoLocator`, or by
     :func:`format_axis_ticks` from ``xtick_styles['locator']`` /
-    ``ytick_styles['locator']`` through :func:`set_axis_tick_styles` --
+    ``ytick_styles['locator']`` through :func:`set_axis_tick_styles`)
     and uses *its* tick positions. Tick density, step preferences, and
-    locator type therefore stay entirely under the caller's control via
-    the existing styles plumbing; this function never installs its own
-    locator and never replaces the existing one.
+    locator type therefore stay under the caller's control via the
+    existing styles plumbing.
 
     Two thresholds shape the polish, both expressed as fractions of
     the locator's natural tick step:
 
-    * ``snap_threshold`` (default ``0.5``) controls **view-extension**:
-      if a natural tick falls *just outside* a view edge, within
+    * ``snap_threshold`` controls **view-extension**: if a natural
+      tick falls *just outside* a view edge, within
       ``step * snap_threshold`` of it, the view is extended outward to
       include that tick. If the outermost natural tick is farther out
       than that, the view is left alone (matplotlib will clip the
       out-of-view tick).
-    * ``hide_threshold`` (default ``0.1``) controls **mark hiding**:
-      after any snap, the tick *mark* (not label) is hidden for any
-      tick that lands within ``step * hide_threshold`` of a final view
-      edge -- inside or outside. This catches both the snap-to-edge
-      case (distance ~ 0) and the "interior tick cramming the spine"
-      case (a natural tick that fell, say, 2% of a step inside the
-      view).
+    * ``hide_threshold`` controls **mark hiding**: after any snap, the
+      tick *mark* (not label) is hidden for any tick that lands within
+      ``step * hide_threshold`` of a final view edge, inside or
+      outside. This catches both the snap-to-edge case (distance ~ 0)
+      and the "interior tick cramming the spine" case (a natural tick
+      that fell, say, 2% of a step inside the view).
 
     Because the two thresholds are independent, view extension stays
     generous (often half a step) while edge-mark hiding stays
@@ -911,22 +909,19 @@ def snap_axis_ticks(
         Whether to hide tick marks near the final view edges. Default
         ``True``.
     snap_threshold : float, optional
-        Maximum distance -- as a fraction of the natural tick step --
-        between an out-of-view natural tick and a view edge at which
-        the view will be extended to include the tick. Default
-        ``0.5``. Set to ``0`` to disable view extension while still
-        allowing mark hiding.
+        View-extension threshold described above, as a fraction of the
+        natural tick step. Default ``0.5``. Set to ``0`` to disable
+        view extension while still allowing mark hiding.
     hide_threshold : float, optional
-        Maximum distance -- as a fraction of the natural tick step --
-        between a tick and a final view edge at which the tick's
-        mark will be hidden. Default ``0.1``. Set to ``0`` to hide
-        marks only when a tick lies exactly on a view edge.
+        Mark-hiding threshold described above, as a fraction of the
+        natural tick step. Default ``0.1``. Set to ``0`` to hide marks
+        only when a tick lies exactly on a view edge.
 
     Notes
     -----
     This function never modifies the orthogonal axis, never touches
     tick *styling* attributes (lengths, widths, directions, label
-    sizes -- those are :func:`format_axis_ticks`' responsibility), and
+    sizes; those are :func:`format_axis_ticks`' responsibility), and
     never installs or replaces the major locator.
     """
     if axis == "x":
@@ -1068,8 +1063,8 @@ def multirow_frame(
 
     # Only the explicit figure_index path touches global pyplot state; on the
     # default path plt.subplots() below creates a fresh figure on its own. A
-    # plt.clf() here would clear the caller's *current* figure -- typically a
-    # previously built plot instance's -- for no benefit (subplots makes a new
+    # plt.clf() here would clear the caller's *current* figure, typically a
+    # previously built plot instance's, for no benefit (subplots makes a new
     # figure regardless), silently blanking every plot but the last when several
     # are assembled before saving.
     if figure_index is not None:

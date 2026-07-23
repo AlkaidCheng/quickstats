@@ -164,6 +164,25 @@ class UpperLimit1DPlot(AbstractPlot):
         plot_styles: Optional[dict[str, Any]] = None,
         fill_styles: Optional[dict[str, Any]] = None
     ) -> None:
+        """Add a vertical reference-limit line spanning all rows, with an optional band.
+
+        Parameters
+        ----------
+        x : Real
+            The reference value (the line's x position).
+        xerrlo, xerrhi : Optional[Real], default None
+            Absolute x positions of the band's lower/upper edges (not
+            offsets from `x`); give both or neither.
+        label : Optional[str], default None
+            Legend label (the entry trails the standard limit objects).
+        name : Optional[str], default None
+            Registry name of the artist (defaults to a name derived
+            from the label).
+        plot_styles : Optional[dict], default None
+            Style overrides for the line (``ax.plot``).
+        fill_styles : Optional[dict], default None
+            Style overrides for the band (``ax.fill_between``).
+        """
         for key, value in [('x', x), ('xerrlo', xerrlo), ('xerrhi', xerrhi)]:
             if (value is not None) and (not isinstance(value, Real)):
                 raise ValueError(f'`{key}` must be a real number (int or float).')
@@ -244,6 +263,36 @@ class UpperLimit1DPlot(AbstractPlot):
         logx:bool=False,
         legend_order:Optional[list[str]]=None,
     ):
+        """Draw the per-row limit summary.
+
+        Parameters
+        ----------
+        targets : Optional[list[str]], default None
+            Rows to draw, by index name (default: all rows in order).
+        columns : tuple or list of str, default ('observed', 'expected', '1sigma', '2sigma')
+            The limit objects to draw per row: a point key draws a
+            marker line, a band key a filled range. Selection only --
+            the legend order follows the class ``LEGEND_ORDER``.
+        value_columns : tuple or list of str, default ('observed', 'expected')
+            Point-limit values printed as text columns on the right,
+            with a header row.
+        value_width : float, default 0.15
+            Fraction of the axis width taken by each value column.
+        value_fmt : str, default "{value:.2f}"
+            Format template for the printed values.
+        line_indices : tuple or list of int, default (0,)
+            Horizontal separator positions, counted in rows from the
+            top (0 separates the value headers from the topmost row).
+        xlabel : Optional[str], default None
+            X-axis label.
+        xpad, ypad : float or (lo, hi) pair, default 0.3 / 0.35
+            Axis padding fractions.
+        logx : bool, default False
+            Use a logarithmic x-axis.
+        legend_order : Optional[list[str]], default None
+            Legend entry names, taken verbatim; defaults to the class
+            ``LEGEND_ORDER`` with reference-limit artists trailing.
+        """
         targets = self.resolve_targets(targets)
         if not targets:
             raise RuntimeError('No targets to draw')

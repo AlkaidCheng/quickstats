@@ -458,6 +458,9 @@ class HistogramPlot(MultiDataPlot):
             Histogram data to plot
         styles : Optional[Dict[str, Any]], optional
             Additional style options, by default None
+        masked_styles : Optional[Dict[str, Any]], optional
+            Style options for the masked section of a masked histogram,
+            drawn as a separate handle, by default None
         with_error : bool, optional
             Whether to display error bars, by default True
 
@@ -688,6 +691,9 @@ class HistogramPlot(MultiDataPlot):
             Style options for plot, by default None
         error_styles : Optional[Dict[str, Any]], optional
             Style options for error representation, by default None
+        masked_styles : Optional[Dict[str, Any]], optional
+            Style options for the masked section of a masked histogram,
+            by default None
         domain : str, optional
             Domain name for legend labels, by default 'main'
 

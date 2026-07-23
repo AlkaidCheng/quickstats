@@ -526,6 +526,10 @@ class ForestPlot(AbstractPlot):
             ``{'value': <column>, '<unc name>': <column | (lo, hi)>, ...}``.
             Insertion order of the uncertainty keys is the band stacking
             order (first underneath).
+        transient : bool, default False
+            Register the series' names for the current draw only, so a
+            redraw drops them (used by the quick single-series
+            ``draw(value=..., errors=...)`` form).
 
         Raises
         ------

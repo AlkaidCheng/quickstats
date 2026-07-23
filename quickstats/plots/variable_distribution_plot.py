@@ -309,6 +309,9 @@ class VariableDistributionPlot(HistogramPlot):
             List of target names
         stacked : bool, optional
             Whether to stack the plots
+        show_error : bool, optional
+            Default for each target's ``'show_error'`` option (whether to
+            display errors), by default True
 
         Returns
         -------
@@ -702,8 +705,13 @@ class VariableDistributionPlot(HistogramPlot):
             Format for plotting the histogram, by default 'hist'.
         error_format : Union[ErrorDisplayFormat, str], optional
             Format for plotting the error, by default 'shade'.
+        show_error : bool, optional
+            Whether to evaluate and display the histogram error, by default True.
         styles : Dict, optional
             Styling options for the plot, by default None.
+        masked_styles : Dict, optional
+            Styling options for the masked section of a masked histogram,
+            by default None.
         error_styles : Dict, optional
             Styling options for the error representation, by default None.
         variable_scale : float, optional
@@ -846,6 +854,8 @@ class VariableDistributionPlot(HistogramPlot):
             This options will be ignored if ymax is set.
         variable_scale : float, optional
             Rescale variable values by a factor, by default None.
+        logx : bool, optional
+            Use log scale for x-axis, by default False.
         logy : bool, optional
             Use log scale for y-axis, by default False.
         comparison_options : Union[Dict, List[Dict]], optional

@@ -1426,6 +1426,15 @@ class AbstractPlot(AbstractObject):
         ----------
         text : str
             Annotation text
+        xy : tuple[float, float]
+            The (x, y) position to annotate
+        label : Optional[str], default None
+            Legend label for the annotation
+        name : Optional[str], default None
+            Registry name of the artist (defaults to a name derived
+            from the label)
+        axis_index : int, default 0
+            Index of the axis to draw on
         **kwargs : Any
             Additional annotation options
         """
@@ -1609,6 +1618,9 @@ class AbstractPlot(AbstractObject):
             Mapping of names to handles
         domain : Optional[str], default None
             The domain context
+        ax : Optional[Axes], default None
+            The axis the handles belong to; entries then only appear in
+            legends drawn on that axis
         overwrite : bool, default False
             Whether to allow replacing an existing legend entry. When False, a
             name already registered in the current draw raises -- the single
@@ -1693,6 +1705,8 @@ class AbstractPlot(AbstractObject):
             Domains to include in the legend
         targets : Optional[List[str]], default None
             Custom targets to include in the result.
+        ax : Optional[Axes], default None
+            Restrict the result to entries registered on this axis.
 
         Returns
         -------
@@ -1921,6 +1935,9 @@ class AbstractPlot(AbstractObject):
             Custom handler mappings
         domains : Optional[DomainType], default None
             Domains to include
+        targets : Optional[List[str]], default None
+            Legend entry names to include, in order (defaults to the
+            resolved legend order)
         **kwargs : Any
             Additional legend options
 

@@ -174,6 +174,20 @@ class UpperLimit3DPlot(AbstractPlot):
 
     def add_highlight(self, x:float, y:float, label:str="SM prediction",
                       styles:Optional[dict]=None):
+        """Highlight one point on the plane (e.g. the SM prediction).
+
+        A later call replaces the previous highlight.
+
+        Parameters
+        ----------
+        x, y : float
+            The point position.
+        label : str, default "SM prediction"
+            Legend label.
+        styles : Optional[dict], default None
+            Marker style overrides (default:
+            ``config['highlight_styles']``).
+        """
         highlight_data = {
             'x'     : x,
             'y'     : y,
@@ -407,7 +421,34 @@ class UpperLimit3DPlot(AbstractPlot):
     def draw(self, x:str="", y:str="", xlabel:str="", ylabel:str="", scale_factor=None, theory_grid=None, ylim=None, xlim=None,
              draw_observed:bool=True, draw_sm_line:bool=False,
              legend_order:Optional[list]=None):
+        """Draw the exclusion contours on the two-parameter plane.
 
+        Parameters
+        ----------
+        x, y : str
+            Data column names of the two scan parameters.
+        xlabel, ylabel : str, default ""
+            Axis labels.
+        scale_factor : Optional[float], default None
+            Scale the limit values by this factor (default 1).
+        theory_grid : np.ndarray
+            Theory cross-section values on the interpolation grid, shape
+            ``(num_grid_points, num_grid_points)``; the limits are
+            compared against it to form the exclusion contours.
+        ylim, xlim : Optional[tuple], default None
+            Axis ranges.
+        draw_observed : bool, default True
+            Draw the observed exclusion contour.
+        draw_sm_line : bool, default False
+            Draw lines through the SM point (``config['sm_values']``).
+        legend_order : Optional[list], default None
+            Legend entry names, taken verbatim; defaults to the class
+            ``LEGEND_ORDER`` with the highlight trailing.
+
+        Returns
+        -------
+        Axes
+        """
         ax = self.draw_frame()
 
         if self.data_sec is not None:

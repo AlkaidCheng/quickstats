@@ -12,7 +12,8 @@ import matplotlib.transforms as transforms
 from matplotlib.patches import Rectangle
 from matplotlib.lines import Line2D
 from matplotlib.backends.backend_pdf import PdfPages
-from quickstats import AbstractObject, semistaticmethod
+from quickstats import semistaticmethod
+from quickstats.plots.abstract_plot import AbstractPlot
 from quickstats.maths.numerics import ceildiv
 from quickstats.utils.common_utils import combine_dict
 from quickstats.plots.template import draw_analysis_label, format_axis_ticks, draw_hatches, \
@@ -204,7 +205,7 @@ def draw_sigma_lines(
     axis.add_line(Line2D([1, 1], y_values, **styles))
     axis.add_line(Line2D([0, 0], y_values, **styles))
 
-class NPRankingPlot(AbstractObject):
+class NPRankingPlot(AbstractPlot):
     def __init__(self, input_dir:str=None, poi:Optional[str]=None,
                  version:int=1, verbosity:Optional[Union[int, str]]=None):
         super().__init__(verbosity=verbosity)

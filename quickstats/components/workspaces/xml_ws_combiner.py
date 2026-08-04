@@ -75,13 +75,11 @@ class XMLWSCombiner(XMLWSBase):
         self.channel_config     = {}
         self.asimov_actions     = []
         if isinstance(source, str):
-            ext = os.path.splitext(source)[-1]
+            ext = os.path.splitext(source)[-1].lower()
             if ext == ".xml":
                 self.parse_config_xml(source)
-            elif ext == ".json":
-                self.parse_config_json(source)
             else:
-                raise ValueError(f"unsupported file format: {ext}")
+                self.parse_config_file(source)
         elif isinstance(source, dict):
             self.parse_config_dict(source)
         else:
@@ -118,8 +116,9 @@ class XMLWSCombiner(XMLWSBase):
     def parse_config_dict(self, source:dict) -> None:
         raise NotImplementedError("not implemented")
 
-    def parse_config_json(self, filename:str) -> None:
-        source = load_data_file(filename, fmt='json')
+    def parse_config_file(self, filename:str) -> None:
+        """Parse a serialized config file (any format load_data_file supports)."""
+        source = load_data_file(filename)
         self.parse_config_dict(source)
 
     def _get_channel_model(self, channel_config:dict) -> ExtendedModel:

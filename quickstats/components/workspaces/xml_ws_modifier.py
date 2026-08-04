@@ -57,15 +57,11 @@ class XMLWSModifier(XMLWSBase):
             'variable'    : {}
         }
         if isinstance(source, str):
-            ext = os.path.splitext(source)[-1]
+            ext = os.path.splitext(source)[-1].lower()
             if ext == ".xml":
                 self.parse_config_xml(source)
-            elif ext == ".json":
-                self.parse_config_json(source)
-            elif ext in (".yaml", ".yml"):
-                self.parse_config_yaml(source)
             else:
-                raise ValueError(f"unsupported file format: {ext}")
+                self.parse_config_file(source)
         elif isinstance(source, dict):
             self.parse_config_dict(source)
         else:
@@ -142,12 +138,9 @@ class XMLWSModifier(XMLWSBase):
         self.config = config
         self.actions = actions
 
-    def parse_config_json(self, filename:str):
-        source = load_data_file(filename, fmt='json')
-        self.parse_config_dict(source)
-
-    def parse_config_yaml(self, filename:str):
-        source = load_data_file(filename, fmt='yaml')
+    def parse_config_file(self, filename:str):
+        """Parse a serialized config file (any format load_data_file supports)."""
+        source = load_data_file(filename)
         self.parse_config_dict(source)
 
     def parse_config_xml(self, filename:str):

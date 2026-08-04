@@ -49,6 +49,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The XML workspace combiner and modifier accept any supported serialized config format: a non-XML source file is read through load_data_file by a new parse_config_file method, so TOML works alongside JSON and YAML (the combiner previously accepted only .json, the modifier .json and .yaml) and an unsupported format raises a ValueError naming the supported ones. (!498)
 - Order UpperLimit1DPlot's default legend by the canonical LEGEND_ORDER (observed, expected, 1sigma, 2sigma), with reference-limit entries trailing. The draw's `columns` argument now only selects which objects to draw, not their legend order — reordering `columns` no longer reorders the legend; pass `legend_order` to set the order. Drawing the default columns (or any subset) is unchanged. (!480)
 - Rename UpperLimitBenchmarkPlot's DATA_KEYS class attribute to LEGEND_ORDER, unifying it with the framework's canonical key-order attribute (the standard limit objects observed, expected, 1sigma, 2sigma). It drives the same paint order, data columns, key validation and per-dataset legend composition as before; rendering is unchanged. (!479)
 - Match UpperLimitBenchmarkPlot datasets by benchmark name rather than by position: the axis is the first-seen union of their indices, datasets need no longer share a length, and one covering none of the selected benchmarks warns instead of failing the plot. (!472)
@@ -98,6 +99,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The format-specific parse_config_json and parse_config_yaml methods of the XML workspace combiner and modifier, superseded by the generic parse_config_file. (!498)
 - The json_load and load_json_or_yaml_file helpers in quickstats.utils.common_utils: the former only rewrapped json.load errors as an opaque RuntimeError, the latter guessed the format of extension-less files by content; call json.load or load_data_file directly, which resolve the format explicitly. (!497)
 - The positional iloc and shade_index options on UpperLimitBenchmarkPlot.draw, superseded by the name-based benchmarks and shaded_benchmarks now that datasets are matched by benchmark name. (!472)
 - The alt_draw_options argument on UpperLimitBenchmarkPlot.draw, whose arbitrary inner keys were undiscoverable; select datasets with datasets and set per-dataset data_keys / scale_theory by passing a dict keyed by dataset name. (!472)

@@ -5,8 +5,6 @@
 import os
 import re
 import copy
-import json
-import yaml
 from typing import Optional, Union
 
 import numpy as np
@@ -18,6 +16,7 @@ from quickstats import semistaticmethod, timer, GeneralEnum
 from quickstats.components import ExtendedModel
 from quickstats.utils.xml_tools import TXMLTree
 from quickstats.utils.common_utils import format_delimiter_enclosed_text, remove_list_duplicates
+from quickstats.utils.serialization_utils import load_data_file
 from quickstats.components.basics import WSArgument
 from quickstats.components.workspaces import XMLWSBase, WSObjectType, AsimovHandler
 from quickstats.interface.root import RooAbsPdf
@@ -63,7 +62,7 @@ class XMLWSModifier(XMLWSBase):
                 self.parse_config_xml(source)
             elif ext == ".json":
                 self.parse_config_json(source)
-            elif ext == ".yaml":
+            elif ext in (".yaml", ".yml"):
                 self.parse_config_yaml(source)
             else:
                 raise ValueError(f"unsupported file format: {ext}")
@@ -144,13 +143,11 @@ class XMLWSModifier(XMLWSBase):
         self.actions = actions
 
     def parse_config_json(self, filename:str):
-        with open(filename) as f:
-            source = json.load(f)
+        source = load_data_file(filename, fmt='json')
         self.parse_config_dict(source)
 
     def parse_config_yaml(self, filename:str):
-        with open(filename) as f:
-            source = yaml.safe_load(f)
+        source = load_data_file(filename, fmt='yaml')
         self.parse_config_dict(source)
 
     def parse_config_xml(self, filename:str):

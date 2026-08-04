@@ -3,14 +3,14 @@ import copy
 from pydantic import ValidationInfo
 
 from quickstats import check_type
-from quickstats.utils.common_utils import load_json_or_yaml_file
+from quickstats.utils.serialization_utils import load_data_file
 
 def resolve_field_import(values: list, info: ValidationInfo) -> list:
     assert isinstance(values, list), f'{info.field_name} must be a list'
     resolved_values = []
     for value in values:
         if isinstance(value, str):
-            resolved_values.append(load_json_or_yaml_file(value))
+            resolved_values.append(load_data_file(value))
         else:
             resolved_values.append(value)
     return resolved_values
@@ -32,7 +32,7 @@ def resolve_model_import(data:dict, keywords:list[str]):
                 raise ValueError(f'Items to import must be specified by a list of filenames, but got: '
                                  f'{filenames}')
             for filename in filenames:
-                imported_data = load_json_or_yaml_file(filename)
+                imported_data = load_data_file(filename)
                 if not isinstance(imported_data, dict):
                     raise ValueError(f'Data imported (from "{filename}") must be a dictionary, but got: '
                                      f'{type(filenames).__name__}')

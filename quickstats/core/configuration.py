@@ -4,18 +4,17 @@ import copy
 import fnmatch
 import functools
 import inspect
-import json
 from keyword import iskeyword
 import os
 from typing import Optional, Any, TypeVar, Union
 from collections.abc import Callable
-import yaml
 
 from .abstract_object import AbstractObject
 from .decorators import semistaticmethod
 from .metaclasses import MergeAnnotationsMeta
 from .type_validation import get_type_validator, get_type_hint_str
 from .typing import NOTSET
+from quickstats.utils.serialization_utils import load_data_file
 from quickstats.utils.string_utils import format_aligned_dict
 
 
@@ -754,27 +753,16 @@ class ConfigurableObject(AbstractObject, metaclass=ConfigurableObjectMeta):
 
 class ConfigFile:
 
-    JSON_EXT = ('.json',)
-
-    YAML_EXT = ('.yaml', '.yml')
-
     INCLUDE_SYNTAX = "+include"
 
     @staticmethod
     def read(filename:str):
         dirname = os.path.dirname(filename)
-        _, file_extension = os.path.splitext(filename)
         try:
-            with open(filename) as file:
-                if file_extension.lower() in ConfigFile.JSON_EXT:
-                    content = json.load(file)
-                elif file_extension.lower() in ConfigFile.YAML_EXT:
-                    content = yaml.safe_load(file)
-                else:
-                    raise ValueError(f'Unsupported file extension: {file_extension}')
-                if isinstance(content, dict):
-                    content = ConfigFile.parse_dict(content, dirname)
-                return content
+            content = load_data_file(filename)
+            if isinstance(content, dict):
+                content = ConfigFile.parse_dict(content, dirname)
+            return content
         except Exception as e:
             raise OSError(f'Error reading file {filename}: {e}')
 

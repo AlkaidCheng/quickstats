@@ -1386,3 +1386,111 @@ class TestConfigStore:
         plot = ConfigPlot(config_map={'d': {'b': 2}})
         assert plot.get_target_config('a', 'd') == 1
         assert plot.get_target_config('b', 'd') == 2
+
+
+class TemplatePlot(AbstractPlot):
+    """Plot shipping a named template configuration."""
+    COLOR_MAP = {'signal': 'black'}
+    LABEL_MAP = {'signal': 'Signal'}
+    STYLES = {'plot': {'linewidth': 2, 'linestyle': '-'}}
+    STYLES_MAP = {'signal': {'plot': {'marker': 'o', 'zorder': 2}}}
+    CONFIG = {'draw_markers': True}
+    TEMPLATES = {
+        'dark': {
+            'color_map': {'signal': 'cyan'},
+            'label_map': {'signal': 'Signal (dark)'},
+            'styles': {'plot': {'linewidth': 4}},
+            'styles_map': {'signal': {'plot': {'marker': 's'}}},
+            'config': {'draw_markers': False},
+        },
+    }
+
+
+class TestTemplateConfiguration:
+    """The template option and use_template: fragments merge beneath the
+    explicit constructor options, and over a built instance's settings."""
+
+    def test_template_fragments_apply(self):
+        plot = TemplatePlot(template='dark')
+        assert plot.color_map.get('signal') == 'cyan'
+        assert plot.label_map.get('signal') == 'Signal (dark)'
+        assert plot.styles['plot']['linewidth'] == 4
+        assert plot.get_target_styles('plot', 'signal')['marker'] == 's'
+        assert plot.config['draw_markers'] is False
+
+    def test_explicit_options_override_the_template(self):
+        plot = TemplatePlot(template='dark', color_map={'signal': 'red'},
+                            styles={'plot': {'linewidth': 5}})
+        assert plot.color_map.get('signal') == 'red'
+        assert plot.styles['plot']['linewidth'] == 5
+        # non-overlapping template entries still land
+        assert plot.config['draw_markers'] is False
+
+    def test_template_merges_do_not_drop_class_defaults(self):
+        plot = TemplatePlot(template='dark')
+        # the class styles keys the template does not mention survive
+        assert plot.styles['plot']['linestyle'] == '-'
+        assert plot.get_target_styles('plot', 'signal')['zorder'] == 2
+
+    def test_unknown_template_raises(self):
+        with pytest.raises(ValueError, match='unknown template'):
+            TemplatePlot(template='no-such-template')
+
+    def test_invalid_fragment_key_raises(self):
+        with pytest.raises(ValueError, match='invalid template configuration'):
+            TemplatePlot(template={'pull': {'marker': 's'}})
+
+    def test_yaml_template(self, tmp_path):
+        template_file = tmp_path / 'template.yaml'
+        template_file.write_text(
+            "color_map:\n  signal: 'magenta'\nconfig:\n  draw_markers: false\n"
+        )
+        plot = TemplatePlot(template=str(template_file))
+        assert plot.color_map.get('signal') == 'magenta'
+        assert plot.config['draw_markers'] is False
+
+    def test_json_template(self, tmp_path):
+        template_file = tmp_path / 'template.json'
+        template_file.write_text('{"color_map": {"signal": "magenta"}}')
+        plot = TemplatePlot(template=str(template_file))
+        assert plot.color_map.get('signal') == 'magenta'
+
+    def test_toml_template(self, tmp_path):
+        template_file = tmp_path / 'template.toml'
+        template_file.write_text('[color_map]\nsignal = "magenta"\n')
+        plot = TemplatePlot(template=str(template_file))
+        assert plot.color_map.get('signal') == 'magenta'
+
+    def test_non_mapping_yaml_template_raises(self, tmp_path):
+        template_file = tmp_path / 'template.yaml'
+        template_file.write_text('- styles\n- config\n')
+        with pytest.raises(ValueError, match='must be a mapping'):
+            TemplatePlot(template=str(template_file))
+
+    def test_subclass_inherits_parent_templates(self):
+        class DerivedPlot(TemplatePlot):
+            TEMPLATES = {'light': {'color_map': {'signal': 'white'}}}
+        assert DerivedPlot(template='dark').color_map.get('signal') == 'cyan'
+        assert DerivedPlot(template='light').color_map.get('signal') == 'white'
+
+    def test_use_template_applies_to_a_built_instance(self):
+        plot = TemplatePlot(color_map={'signal': 'red'})
+        plot.use_template('dark')
+        assert plot.color_map.get('signal') == 'cyan'
+        assert plot.styles['plot']['linewidth'] == 4
+        assert plot.config['draw_markers'] is False
+        # entries the fragment does not mention are kept, per domain
+        assert plot.styles['plot']['linestyle'] == '-'
+        assert plot.get_target_styles('plot', 'signal')['marker'] == 's'
+        assert plot.get_target_styles('plot', 'signal')['zorder'] == 2
+
+    def test_template_leaves_class_state_untouched(self):
+        import copy
+        snapshot = {name: copy.deepcopy(getattr(TemplatePlot, name))
+                    for name in ('STYLES', 'STYLES_MAP', 'COLOR_MAP',
+                                 'LABEL_MAP', 'CONFIG', 'TEMPLATES')}
+        plot = TemplatePlot(template='dark')
+        plot.use_template('dark')
+        plot.use_template({'styles': {'plot': {'linewidth': 9}}})
+        for name, expected in snapshot.items():
+            assert getattr(TemplatePlot, name) == expected

@@ -7,6 +7,7 @@ ratio frames.
 
 from __future__ import annotations
 
+import os
 import re
 
 from typing import (
@@ -29,6 +30,7 @@ from quickstats import AbstractObject, NamedTreeNode
 from quickstats.core import mappings as mp
 from quickstats.core.typing import ArrayLike
 from quickstats.utils.common_utils import insert_periodic_substr
+from quickstats.utils.serialization_utils import load_data_file
 from quickstats.utils.string_utils import unique_string
 from quickstats.maths.histograms import HistComparisonMode
 
@@ -143,6 +145,12 @@ class AbstractPlot(AbstractObject):
         Target-specific configuration updates
     analysis_label_options : Optional[Union[str, Dict[str, Any]]], default None
         Options for analysis labels
+    template : Optional[Union[str, Dict[str, Any]]], default None
+        Template configuration merged beneath the explicit options: the
+        name of a class template (see ``TEMPLATES``), the path to a
+        configuration file (JSON, YAML or TOML), or a dict, the latter
+        two holding override fragments keyed by ``styles``,
+        ``styles_map``, ``color_map``, ``label_map`` and ``config``
     figure_index : Optional[int], default None
         Index for the figure
     verbosity : Union[int, str], default "INFO"
@@ -160,6 +168,8 @@ class AbstractPlot(AbstractObject):
         Default styles
     CONFIG : Dict[str, Any]
         Default configuration
+    TEMPLATES : Dict[str, Dict[str, Any]]
+        Named template configurations (empty by default)
     LEGEND_ORDER : Tuple[str, ...]
         Canonical order of the standard legend objects (empty by default)
 
@@ -205,6 +215,11 @@ class AbstractPlot(AbstractObject):
     STYLES_MAP = {}
     CONFIG_MAP = {}
     COLOR_CYCLE_MAP = {}
+    # named template configurations a subclass ships (e.g. an experiment
+    # look): override fragments keyed by styles / styles_map / color_map /
+    # label_map / config, resolved by the `template` constructor option or
+    # applied to a built instance with use_template
+    TEMPLATES: dict[str, dict[str, Any]] = {}
     # the config options that may be scoped in config_map, each mapped to the
     # atom role its innermost (last) scope must name (see _register_name). A
     # plot declares the options a caller may scope; every other CONFIG option is
@@ -253,11 +268,22 @@ class AbstractPlot(AbstractObject):
         styles_map: Optional[dict[str, StylesType]] = None,
         config_map: Optional[dict[str, dict[str, Any]]] = None,
         analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
+        template: Optional[Union[str, dict[str, Any]]] = None,
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = "INFO",
     ) -> None:
         """Initialize the AbstractPlot with customization options."""
         super().__init__(verbosity=verbosity)
+
+        if template is not None:
+            fragment = self._resolve_template(template)
+            if isinstance(styles, str):
+                styles = template_styles.parse(styles)
+            color_map = self._merge_under(fragment.get('color_map'), color_map)
+            label_map = self._merge_under(fragment.get('label_map'), label_map)
+            styles = self._merge_under(fragment.get('styles'), styles)
+            styles_map = self._merge_under(fragment.get('styles_map'), styles_map)
+            config = self._merge_under(fragment.get('config'), config)
 
         self._artists: dict[str, LazyArtist] = {}
         self._artist_axis_indices: dict[str, int] = {}
@@ -624,6 +650,110 @@ class AbstractPlot(AbstractObject):
             raise PlottingError(
                 f"Failed to update config map: {str(e)}"
             ) from e
+
+    @staticmethod
+    def _merge_under(
+        base: Optional[dict[str, Any]],
+        override: Optional[dict[str, Any]],
+    ) -> Optional[dict[str, Any]]:
+        """Merge `override` over `base`, passing either through unchanged
+        when the other is None."""
+        if base is None:
+            return override
+        if override is None:
+            return mp.concat((base,), copy=True)
+        return mp.concat((base, override), copy=True)
+
+    @classmethod
+    def _resolve_template(
+        cls,
+        template: Optional[Union[str, dict[str, Any]]]
+    ) -> dict[str, Any]:
+        """Resolve the `template` option to a dict of override fragments
+        (``styles``, ``styles_map``, ``color_map``, ``label_map``,
+        ``config``): a dict is taken as the fragments, a string as the path
+        to a configuration file holding them (JSON, YAML or TOML, by
+        extension) or the name of a class template (:attr:`TEMPLATES`,
+        merged over the class hierarchy)."""
+        if template is None:
+            return {}
+        if isinstance(template, dict):
+            fragment = template
+        elif os.path.exists(template):
+            fragment = load_data_file(template)
+        else:
+            templates = mp.merge_classattr(cls, 'TEMPLATES', copy=True)
+            if template.lower() in templates:
+                fragment = templates[template.lower()]
+            else:
+                raise ValueError(f'unknown template: {template}')
+        if not isinstance(fragment, dict):
+            raise ValueError(
+                'template configuration must be a mapping of override '
+                f'fragments, got {type(fragment).__name__}'
+            )
+        valid_keys = {'styles', 'styles_map', 'color_map', 'label_map', 'config'}
+        invalid_keys = set(fragment) - valid_keys
+        if invalid_keys:
+            raise ValueError(
+                'invalid template configuration key(s): '
+                f'{", ".join(sorted(invalid_keys))} '
+                f'(expected any of: {", ".join(sorted(valid_keys))})'
+            )
+        return fragment
+
+    def use_template(
+        self,
+        template: Union[str, dict[str, Any]]
+    ) -> None:
+        """
+        Apply a template configuration onto this instance.
+
+        Each fragment entry merges over the instance's current settings
+        (constructor overrides included), key by key, so everything a
+        fragment does not mention is kept.
+
+        Parameters
+        ----------
+        template : str or dict
+            Template configuration: the name of a class template (see
+            :attr:`TEMPLATES`), the path to a configuration file (JSON,
+            YAML or TOML), or a dict of override fragments (``styles``,
+            ``styles_map``, ``color_map``, ``label_map``, ``config``).
+        """
+        fragment = self._resolve_template(template)
+        root_styles: dict[str, Any] = {}
+        domain_styles: dict[str, dict[str, Any]] = {}
+        for key, entry in template_styles.parse(fragment.get('styles')).items():
+            domain, sep, artist = key.rpartition('.')
+            if sep:
+                domain_styles.setdefault(domain, {})[artist] = entry
+            else:
+                root_styles[key] = entry
+        for domain, entries in (fragment.get('styles_map') or {}).items():
+            domain_styles[domain] = mp.concat(
+                (domain_styles.get(domain), entries), copy=True
+            )
+        if root_styles:
+            self._styles_map.data = mp.concat((self.styles, root_styles), copy=True)
+        # update_styles_map replaces a domain wholesale, so merge each domain
+        # over its current entries first
+        for domain, entries in domain_styles.items():
+            current = self.styles_map.get(domain) or {}
+            self.update_styles_map({domain: mp.concat((current, entries), copy=True)})
+        for key, value in (fragment.get('color_map') or {}).items():
+            self._color_map[key] = value
+        for key, value in (fragment.get('label_map') or {}).items():
+            self._label_map[key] = value
+        for key, value in (fragment.get('config') or {}).items():
+            domain, sep, option = key.rpartition('.')
+            if sep:
+                current = self.config_map.get(domain) or {}
+                self.update_config_map(
+                    {domain: mp.concat((current, {option: value}), copy=True)}
+                )
+            else:
+                self.config[key] = value
 
     def is_domain_scoped_config(self, name: str) -> bool:
         """Whether a config option may be given a domain scope in ``config_map``.

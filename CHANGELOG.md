@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Template configurations on AbstractPlot: a template constructor option and a use_template method applying named class templates (TEMPLATES), configuration files (JSON/YAML/TOML), or override-fragment dicts. (!500)
 - A load_data_file utility in quickstats.utils.serialization_utils loading JSON, YAML and TOML files by extension; the package's config loaders now route through it. (!497)
 - A group_label_ypos option on ForestPlot.draw setting the vertical placement of each group label within its block. (!489)
 - Dotted config keys as config_map shorthand, and per-domain merging of a class CONFIG_MAP with a caller's config_map, mirroring styles. (!484)

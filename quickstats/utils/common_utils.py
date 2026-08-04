@@ -129,20 +129,12 @@ def redirect_stdout_test(func):
             return func(*args, **kwargs)
     return wrapper_timer
 
-def json_load(fp, *args, **kwargs):
-    try:
-        data = json.load(fp, *args, **kwargs)
-    except Exception:
-        raise RuntimeError(f"broken json input: {fp}")
-    return data
-
 def parse_config(source:Optional[Union[dict, str]]=None):
     if source is None:
         return {}
     elif isinstance(source, str):
-        with open(source) as f:
-                config = json.load(f)
-        return config
+        from quickstats.utils.serialization_utils import load_data_file
+        return load_data_file(source)
     elif isinstance(source, dict):
         return source
     else:
@@ -634,57 +626,6 @@ def list_diff(list1: list, list2: list) -> list:
     # Calculate the difference using Counter, which accounts for element frequencies
     difference_counter = Counter(list1) - Counter(list2)
     return list(difference_counter.elements())
-
-
-def load_json_or_yaml_file(filepath):
-    """
-    Load a JSON or YAML file based on the filename extension or content.
-
-    Parameters
-    ----------
-    filepath : str
-        Path to the file to be loaded.
-
-    Returns
-    -------
-    dict
-        Parsed data from the file.
-
-    Examples
-    --------
-    >>> data = load_json_or_yaml_file('path/to/your/file.json')
-    >>> data = load_json_or_yaml_file('path/to/your/file.yaml')
-    """
-    def is_json(content):
-        try:
-            json.loads(content)
-            return True
-        except ValueError:
-            return False
-
-    def is_yaml(content):
-        try:
-            yaml.safe_load(content)
-            return True
-        except yaml.YAMLError:
-            return False
-
-    with open(filepath) as file:
-        content = file.read()
-
-        # Determine file format by extension
-        if filepath.endswith('.json'):
-            return json.loads(content)
-        elif filepath.endswith('.yaml') or filepath.endswith('.yml'):
-            return yaml.safe_load(content)
-        else:
-            # Determine file format by content
-            if is_json(content):
-                return json.loads(content)
-            elif is_yaml(content):
-                return yaml.safe_load(content)
-            else:
-                raise ValueError("File format not recognized or content is invalid.")
 
 
 def save_dict_to_h5(h5file: Union["h5py.File", str], data: dict[str, Any], path: str = '') -> None:

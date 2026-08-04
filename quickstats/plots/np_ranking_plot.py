@@ -1,5 +1,6 @@
 import os
 import glob
+import json
 import yaml
 from typing import Optional, Union
 
@@ -13,7 +14,7 @@ from matplotlib.lines import Line2D
 from matplotlib.backends.backend_pdf import PdfPages
 from quickstats import AbstractObject, semistaticmethod
 from quickstats.maths.numerics import ceildiv
-from quickstats.utils.common_utils import combine_dict, json_load
+from quickstats.utils.common_utils import combine_dict
 from quickstats.plots.template import draw_analysis_label, format_axis_ticks, draw_hatches, \
                                       get_artist_dimension, centralize_axis
 
@@ -223,7 +224,7 @@ class NPRankingPlot(AbstractObject):
     @semistaticmethod
     def _extract_pull_result(self, filename:str, poi:str=None, version:int=1):
         with open(filename) as file:
-                data = json_load(file)
+                data = json.load(file)
         result = {}
         version = int(version)
         if version == 1:

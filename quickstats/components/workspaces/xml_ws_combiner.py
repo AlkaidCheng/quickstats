@@ -3,7 +3,6 @@
 ### original author: Hongtao Yang, Haoshuang Ji
 ###############################################################################
 import os
-import json
 from typing import Optional, Union
 
 try:
@@ -19,6 +18,7 @@ from quickstats.components import ExtendedModel
 from quickstats.utils.xml_tools import TXMLTree
 from quickstats.utils.root_utils import is_corrupt
 from quickstats.utils.common_utils import format_delimiter_enclosed_text
+from quickstats.utils.serialization_utils import load_data_file
 from quickstats.maths.numerics import is_float
 from quickstats.components.workspaces import XMLWSBase, WSObjectType, BracketType
 from quickstats.interface.root import RooDataSet
@@ -119,8 +119,7 @@ class XMLWSCombiner(XMLWSBase):
         raise NotImplementedError("not implemented")
 
     def parse_config_json(self, filename:str) -> None:
-        with open(filename) as f:
-            source = json.load(f)
+        source = load_data_file(filename, fmt='json')
         self.parse_config_dict(source)
 
     def _get_channel_model(self, channel_config:dict) -> ExtendedModel:

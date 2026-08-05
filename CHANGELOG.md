@@ -51,6 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Rebuild NPRankingPlot on the AbstractPlot framework: standard styling options, display toggles and output policy as config options, a per-page draw(data) with plot() as the paging driver, one data_source constructor input, a registry legend, and an opt-in analysis label; the style presets become 'default' and 'trex' template configurations (!500). plot() saves the formats given by its new formats option, a single combined PDF by default (EPS and PNG only when requested). (!501)
 - The XML workspace combiner and modifier accept any supported serialized config format through a generic parse_config_file. (!498)
 - Order UpperLimit1DPlot's default legend by the canonical LEGEND_ORDER; the draw's columns argument now only selects what to draw, with legend_order setting the order. (!480)
 - Rename UpperLimitBenchmarkPlot's DATA_KEYS class attribute to LEGEND_ORDER; rendering is unchanged. (!479)
@@ -101,6 +102,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- NPRankingPlot's module-level style dicts, module draw helpers, static render helpers, the style argument of plot, and the per-call analysis label arguments (extra_text, elumi_label, energy, lumi, status, label_fontsize), superseded by the framework template and analysis_label_options surfaces. (!501)
+- NPRankingPlot's version option and the version-1 pull-result format, including the run_pulls plot_pulls --version flag. (!501)
 - The format-specific parse_config_json and parse_config_yaml methods of the XML workspace combiner and modifier, superseded by parse_config_file. (!498)
 - The json_load and load_json_or_yaml_file helpers in quickstats.utils.common_utils; use json.load or load_data_file. (!497)
 - The positional iloc and shade_index options on UpperLimitBenchmarkPlot.draw, superseded by benchmarks and shaded_benchmarks. (!472)

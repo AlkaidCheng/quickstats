@@ -444,7 +444,7 @@ class NPRankingPlot(AbstractPlot):
         """Draw the pull markers (and the one-standard-deviation errors) and
         return their legend handles."""
         n = len(data)
-        y = np.arange(0, n * height, height)
+        y = np.arange(n) * height
         handles = {}
         pull_styles = self.get_target_styles('errorbar', target='pull')
         handles['pull'] = ax.errorbar(
@@ -489,13 +489,24 @@ class NPRankingPlot(AbstractPlot):
             impact_types.append('postfit')
         if show_prefit:
             impact_types.append('prefit')
+        if relative and impact_types:
+            if 'poi_hat' not in data.columns:
+                raise ValueError(
+                    "relative impacts require a 'poi_hat' column in the data"
+                )
+            poi_hat = np.abs(data['poi_hat'].values)
+            if not np.all(poi_hat > 0):
+                raise ValueError(
+                    'relative impacts are undefined when the fitted POI value '
+                    '(poi_hat) is zero or NaN'
+                )
         for impact_type in impact_types:
             prefix = f'impact_{impact_type}'
             impact_down = data[f'{prefix}_down'].values
             impact_up = data[f'{prefix}_up'].values
             if relative:
-                impact_down = impact_down / np.abs(data['poi_hat'].values)
-                impact_up = impact_up / np.abs(data['poi_hat'].values)
+                impact_down = impact_down / poi_hat
+                impact_up = impact_up / poi_hat
 
             if correlation:
                 neg_type1 = (impact_down <= 0)
@@ -516,7 +527,7 @@ class NPRankingPlot(AbstractPlot):
                 x_neg_type2 = impact_down[neg_type2]
                 x_pos_type2 = impact_down[pos_type2]
 
-            y_type1 = np.arange(0, n * height, height) - height / 2 + spacing / 2
+            y_type1 = np.arange(n) * height - height / 2 + spacing / 2
             y_type2 = y_type1.copy()
             w = height - spacing
             h = np.full((n), w, dtype=float)
@@ -555,7 +566,7 @@ class NPRankingPlot(AbstractPlot):
             band_styles = self.get_target_styles('sigma_band', target=target)
             ax.add_patch(
                 Rectangle(
-                    (xmin, -height / 2), width, ymax + height / 2,
+                    (xmin, -height / 2), width, ymax * height + height / 2,
                     **band_styles
                 )
             )
@@ -577,11 +588,11 @@ class NPRankingPlot(AbstractPlot):
         """Label each row with its nuisance parameter name, leaving `padding`
         empty rows below the plot for the analysis label and legend."""
         n = len(data)
-        y_ticks = np.arange(-padding, height * (n + 1), height)
+        y_ticks = np.arange(-padding, n + 1) * height
         y_ticks_label = np.concatenate(([''] * padding, data['nuis_label'], [''] * 1))
         ax.set_yticks(y_ticks)
         ax.set_yticklabels(y_ticks_label, **self.get_target_styles('yticklabel'))
-        ax.set_ylim((-padding, n + height / 2))
+        ax.set_ylim((-padding * height, n * height + height / 2))
 
     def _resolve_analysis_label_options(
         self,
@@ -612,7 +623,7 @@ class NPRankingPlot(AbstractPlot):
             ) or None
         if (options.get('transform_y') == 'data') and ('loc' in options):
             x, y = options['loc']
-            ymin, ymax = -padding, n_rows + height / 2
+            ymin, ymax = -padding * height, n_rows * height + height / 2
             options['loc'] = (x, (y * height - ymin) / (ymax - ymin))
             options['transform_y'] = 'axis'
         return options
@@ -649,7 +660,8 @@ class NPRankingPlot(AbstractPlot):
             Number of empty rows kept below the plot for the analysis label
             and legend.
         height : float, default 1.0
-            Row height.
+            Row height in y data units; the row grid, the padding region,
+            the sigma bands and the row shading all scale with it.
         spacing : float, default 0.0
             Vertical gap between impact bars.
         display_poi : str, default r'$\\mu$'
@@ -665,6 +677,8 @@ class NPRankingPlot(AbstractPlot):
         (Axes, Axes)
             The pull axis and the impact axis.
         """
+        if height <= 0:
+            raise ValueError(f'height must be positive, got {height}')
         if data is None:
             if self.data is None:
                 raise ValueError('no data to draw')
@@ -813,6 +827,7 @@ class NPRankingPlot(AbstractPlot):
         num_data = len(processed_data)
         if not num_data:
             self.stdout.info("No data passing threshold. Skipped.")
+            return
         n_plot = ceildiv(num_data, rank_per_plot)
         if not os.path.exists(outdir):
             os.makedirs(outdir)

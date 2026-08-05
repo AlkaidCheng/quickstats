@@ -1590,14 +1590,14 @@ def draw_hatches(
         Additional style options
     """
 
-    y_values = np.arange(0, height * ymax, 2 * height) - height / 2
+    y_values = np.arange(0, ymax, 2) * height - height / 2
     styles = dict(styles)
     styles.setdefault('zorder', -1)
     styles.setdefault(
         'transform', create_transform(transform_x="axis", transform_y="data")
     )
     for y in y_values:
-        axis.add_patch(Rectangle((0, y), 1, 1, **styles))
+        axis.add_patch(Rectangle((0, y), 1, height, **styles))
 
 
 def is_transparent_color(color: Optional[ColorType]) -> bool:

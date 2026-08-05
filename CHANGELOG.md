@@ -132,6 +132,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Exact (non-wildcard) parameter filters on string-valued attributes select by string equality instead of crashing on the numeric conversion. (!506)
+- ParamParser.get_filename_regex raises a clear error for an unknown filename signature instead of building a regex containing the literal 'None'. (!506)
+- Filename signatures are case-insensitive in both the filename regex and the attribute parser; a lowercase signature no longer crashes the parser construction. (!506)
 - remove_neg_zero matches only literal negative zeros: the minus in subtractions like 'x-0.000' is kept, and the decimal point no longer matches any character. (!505)
 - parse_format_str_with_regex honors the mode argument for single-string input. (!505)
 - split_str with use_paranthesis no longer returns the string unsplit under the default maxsplit, which crashed comma-separated CLI parameter scans. (!503)

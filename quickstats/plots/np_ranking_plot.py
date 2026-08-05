@@ -1,293 +1,388 @@
 import os
 import glob
 import json
-import yaml
-from typing import Optional, Union
+from collections.abc import Iterable
+from typing import Any, Optional, Union
 
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
-import matplotlib.transforms as transforms
-from matplotlib.patches import Rectangle
-from matplotlib.lines import Line2D
 from matplotlib.backends.backend_pdf import PdfPages
+from matplotlib.lines import Line2D
+from matplotlib.patches import Rectangle
+
 from quickstats import semistaticmethod
-from quickstats.plots.abstract_plot import AbstractPlot
 from quickstats.maths.numerics import ceildiv
 from quickstats.utils.common_utils import combine_dict
-from quickstats.plots.template import draw_analysis_label, format_axis_ticks, draw_hatches, \
-                                      get_artist_dimension, centralize_axis
+from quickstats.plots.abstract_plot import AbstractPlot
+from quickstats.plots.colors import ColorType
+from quickstats.plots.template import (
+    centralize_axis,
+    draw_hatches,
+    format_axis_ticks,
+)
 
-BASE_STYLE = {
-    'pull': {
-        'marker'     : 'o',
-        'markersize' :  6,
-        'ls'         : 'none',
-        'color'      : 'k',
-        'capsize'    : 4,
-        'capthick'   : 2,
-        'linewidth'  : 2
-    },
-    'one_sigma':{
-        'marker'     : None,
-        'markersize' : 0,
-        'ls'         : 'none',
-        'color'      : 'r',
-        'capsize'    : 4,
-        'capthick'   : 2,
-        'linewidth'  : 2.5
-    },
-    'shade':{
-        'hatch' : 'xxxxx',
-        'color' : 'gray',
-        'alpha' : 0.1,
-        'fill'  : True
-    },
-    'legend': {
-        'x': 0.48,
-        'dx': 0.01,
-        'dy': 0.01,
-        'fontsize': 15,
-        'fontsize_minor': 12,
-        'box_width': 0.06,
-        'box_height': 0.025,
-        'line_width': 0.05
-    },
-    'sigma_lines':{
-        'color'    : 'gray',
-        'linestyle': '--'
-    },
-    'logo':{
-        'x': 0.02,
-        'fontsize': 25
-    },
-    'label':{
-        'x': 0.02,
-        'dy': 0.03,
-        'fontsize': 20
-    },
-    'figure': {
-        'width' : 8,
-        'height': 14,
-        'dpi'   : 100
-    },
-    'xaxis' :{
-        'labelsize': 15
-    },
-    'yaxis':{
-        'labelsize': 12
-    },
-    'xaxis_label':{
-        'fontsize': 18,
-        'loc' : 'right'
-    }
-}
-
-DEFAULT_STYLE = {
-    'prefit_1': {
-        'linewidth': 2,
-        'edgecolor': '#000155',
-        'alpha': 1,
-        'hatch': None,
-        'fill': False,
-    },
-    'prefit_2':{
-        'linewidth': 2,
-        'edgecolor': '#027734',
-        'alpha': 1,
-        'hatch': None,
-        'fill': False,
-    },
-    'postfit_1':{
-        'linewidth': 0,
-        'color': '#0094ff',
-        'alpha': 1,
-        'hatch': None,
-        'fill': True,
-    },
-    'postfit_2':{
-        'linewidth': 0,
-        'color': "#44ff94",
-        'alpha': 1,
-        'hatch': None,
-        'fill': True,
-    }, **BASE_STYLE
-}
-
-TREX_STYLE = {
-    'prefit_1': {
-        'linewidth': 2,
-        'color': '#00FFFF',
-        'edgecolor': '#00FFFF',
-        'alpha': 0.6,
-        'hatch': None,
-        'fill': False,
-    },
-    'prefit_2':{
-        'linewidth': 2,
-        'color': '#6495ED',
-        'edgecolor': '#6495ED',
-        'alpha': 0.6,
-        'hatch': None,
-        'fill': False,
-    },
-    'postfit_1':{
-        'linewidth': 0,
-        'color': '#00FFFF',
-        'alpha': 0.6,
-        'hatch': None,
-        'fill': True,
-    },
-    'postfit_2':{
-        'linewidth': 0,
-        'color': "#6495ED",
-        'alpha': 0.6,
-        'hatch': None,
-        'fill': True,
-    }, **BASE_STYLE
-}
-
-def draw_sigma_bands(axis: Axes, ymax: float, height: float = 1.0) -> None:
-    """
-    Draw sigma bands on the axis.
-
-    Parameters
-    ----------
-    axis : matplotlib.axes.Axes
-        The axis to draw on.
-    ymax : float
-        Maximum y-value for the bands.
-    height : float, default 1.0
-        Height of the bands.
-
-    Returns
-    -------
-    None
-    """
-    # +- 2 sigma band
-    axis.add_patch(
-        Rectangle(
-            (-2, -height / 2), 4, ymax + height / 2, fill=True, color="yellow"
-        )
-    )
-    # +- 1 sigma band
-    axis.add_patch(
-        Rectangle(
-            (-1, -height / 2), 2, ymax + height / 2, fill=True, color="lime"
-        )
-    )
-
-
-def draw_sigma_lines(
-    axis: Axes, ymax: float, height: float = 1.0, **styles
-) -> None:
-    """
-    Draw sigma lines on the axis.
-
-    Parameters
-    ----------
-    axis : matplotlib.axes.Axes
-        The axis to draw on.
-    ymax : float
-        Maximum y-value for the lines.
-    height : float, default 1.0
-        Height of the lines.
-    **styles
-        Additional style arguments for the lines.
-
-    Returns
-    -------
-    None
-    """
-    y_values = [-height / 2, ymax * height - height / 2]
-    axis.add_line(Line2D([-1, -1], y_values, **styles))
-    axis.add_line(Line2D([1, 1], y_values, **styles))
-    axis.add_line(Line2D([0, 0], y_values, **styles))
 
 class NPRankingPlot(AbstractPlot):
-    def __init__(self, input_dir:str=None, poi:Optional[str]=None,
-                 version:int=1, verbosity:Optional[Union[int, str]]=None):
-        super().__init__(verbosity=verbosity)
+    """
+    Plot nuisance parameter pulls and their prefit/postfit impact ranking.
+
+    Each nuisance parameter occupies one row: its pull (and one-standard-
+    deviation error) is drawn on the bottom axis, and its impact on the POI
+    as horizontal bars on a twin top axis. The standard styling targets are
+    ``pull``, ``one_sigma``, ``prefit_1``, ``prefit_2``, ``postfit_1`` and
+    ``postfit_2``, where ``_1``/``_2`` mean correlated/anticorrelated impact
+    when ``correlation`` is on and the +1/-1 sigma variations otherwise.
+    Their styles resolve from the ``'<target>.<artist>'`` styles keys and
+    their legend labels from ``label_map`` (with ``'sigma.<target>'``
+    entries used when ``correlation`` is off); colors resolve from
+    ``color_map`` except for the outline-only prefit bars, whose visible
+    color is their styles ``edgecolor``.
+
+    Parameters
+    ----------
+    data_source : pandas.DataFrame or str, optional
+        The pull results: either a DataFrame carrying the columns produced
+        by :meth:`extract_pull_results`, or the path to a directory holding
+        the per-NP pull result JSON files (see :meth:`load`).
+    poi : str, optional
+        Parameter of interest whose impacts are extracted from the pull
+        results (directory sources only).
+    template : str or dict, optional
+        Template configuration (see :class:`AbstractPlot`): the class
+        ships ``'default'`` and ``'trex'``; a configuration file path
+        (JSON, YAML or TOML) or a dict holds override fragments. Explicit
+        constructor options override the template; ``use_template``
+        applies one to a built instance.
+    color_map : dict, optional
+        Color overrides for the color-mapped targets (``pull``,
+        ``one_sigma``, ``postfit_1``, ``postfit_2`` and the ``1sigma`` /
+        ``2sigma`` band colors), e.g. ``{'postfit_1': 'r'}``. The prefit
+        bars are outline-only; recolor them through their edge color,
+        ``styles_map={'prefit_1': {'bar': {'edgecolor': ...}}}``.
+    label_map : dict, optional
+        Label overrides, e.g. ``{'pull': 'Pull'}``. Legend labels of the
+        impact bars use the bare keys in correlation mode and the
+        ``'sigma.'``-prefixed keys otherwise; the axis labels are the
+        ``xlabel`` and ``impact_xlabel`` keys (``%(poi)s`` is filled with
+        the display POI), and the rank label template is ``ranking``.
+    styles : dict, optional
+        Global style overrides (e.g. ``{'figure': {'figsize': (8, 14)}}``).
+    styles_map : dict, optional
+        Per-target style overrides, e.g.
+        ``{'pull': {'errorbar': {'marker': 's'}}}``.
+    config : dict, optional
+        Configuration overrides. The options: ``show_sigma`` (default
+        True) draws the one-standard-deviation pull errors;
+        ``show_prefit`` / ``show_postfit`` (True) draw the prefit/postfit
+        impact bars, an impact type absent from the data being skipped;
+        ``sigma_bands`` (False) draws the +-1 and +-2 sigma bands,
+        forcing ``shade``, ``show_prefit`` and ``show_postfit`` off;
+        ``sigma_lines`` (True) draws vertical reference lines at -1, 0
+        and +1; ``shade`` (True) shades alternating rows;
+        ``correlation`` (True) splits the impacts into
+        correlated/anticorrelated instead of +1/-1 sigma variations;
+        ``onesided`` (True) stacks same-signed impacts at half height
+        instead of overlapping them; ``relative`` (False) shows impacts
+        relative to the POI value; ``ranking_label`` (True) appends the
+        rank range to the analysis label; ``ranking`` (True) sorts the
+        rows by total postfit impact, largest first; ``combine_pdf``
+        (True) combines all pages into a single PDF instead of one per
+        page; ``fix_axis_scale`` (True) keeps the impact axis range of
+        the first page on all pages.
+    analysis_label_options : dict or str, optional
+        Options for the analysis label block (``status``, ``energy``,
+        ``lumi``, ``extra_text``, ``loc``, ...); no block is drawn when
+        omitted. A string names a framework preset. With
+        ``transform_y='data'``, ``loc[1]`` is in row heights; the rank
+        label is appended to the extra text while ``ranking_label`` is
+        on, and the non-title texts are styled through the ``text``
+        styles entry.
+    verbosity : int or str, optional
+        Logging verbosity level.
+    """
+
+    STYLES = {
+        'figure': {
+            'figsize': (8, 14),
+            'dpi': 100,
+        },
+        'axis': {
+            'labelsize': None,
+            'offsetlabelsize': None,
+            'tick_bothsides': False,
+            'x_axis_styles': {
+                'labelsize': 15,
+            },
+        },
+        # keep matplotlib's own tick formatter and locator (the template's
+        # numeric formatter would drop the trailing '.0' on the pull ticks)
+        'xtick': {
+            'format': None,
+            'locator': '',
+        },
+        # the analysis label's additional texts (energy/lumi, extra text, the
+        # rank label) anchor on the baseline; the template's 'top' would
+        # shift them and the chained placement below the block
+        'text': {
+            'fontsize': 20,
+            'verticalalignment': 'baseline',
+        },
+        'xlabel': {
+            'fontsize': 18,
+            'loc': 'right',
+            'labelpad': None,
+        },
+        'xtick_params': {
+            'direction': 'in',
+            'labelsize': 15,
+        },
+        'ytick_params': {
+            'which': 'both',
+            'left': False,
+            'right': False,
+            'labelsize': 12,
+        },
+        'errorbar': {
+            'ls': 'none',
+            'marker': None,
+            'markersize': 0,
+            'linewidth': 2,
+            'elinewidth': None,
+            'capsize': 4,
+            'capthick': 2,
+        },
+        'bar': {
+            'align': 'edge',
+        },
+        'sigma_band': {
+            'fill': True,
+        },
+        'sigma_line': {
+            'color': 'gray',
+            'linestyle': '--',
+        },
+        'shade': {
+            'hatch': 'xxxxx',
+            'color': 'gray',
+            'alpha': 0.1,
+            'fill': True,
+        },
+        'legend': {
+            'loc': 'lower right',
+            'frameon': False,
+            'fontsize': 15,
+        },
+    }
+
+    STYLES_MAP = {
+        'pull': {
+            'errorbar': {
+                'marker': 'o',
+                'markersize': 6,
+                'zorder': 3.1,
+            },
+        },
+        'one_sigma': {
+            'errorbar': {
+                'linewidth': 2.5,
+                'zorder': 3.0,
+            },
+        },
+        'prefit_1': {
+            'bar': {
+                'linewidth': 2,
+                'edgecolor': '#000155',
+                'alpha': 1,
+                'hatch': None,
+                'fill': False,
+            },
+        },
+        'prefit_2': {
+            'bar': {
+                'linewidth': 2,
+                'edgecolor': '#027734',
+                'alpha': 1,
+                'hatch': None,
+                'fill': False,
+            },
+        },
+        'postfit_1': {
+            'bar': {
+                'linewidth': 0,
+                'alpha': 1,
+                'hatch': None,
+                'fill': True,
+            },
+        },
+        'postfit_2': {
+            'bar': {
+                'linewidth': 0,
+                'alpha': 1,
+                'hatch': None,
+                'fill': True,
+            },
+        },
+        'impact': {
+            'xlabel': {
+                'labelpad': 10,
+            },
+        },
+    }
+
+    COLOR_MAP = {
+        'pull': 'k',
+        'one_sigma': 'r',
+        'postfit_1': '#0094ff',
+        'postfit_2': '#44ff94',
+        '2sigma': 'yellow',
+        '1sigma': 'lime',
+    }
+
+    LABEL_MAP = {
+        'pull': 'Nuis. Param. Pull',
+        'one_sigma': '1 standard deviation',
+        'prefit_1': 'Prefit impact (correlated)',
+        'prefit_2': 'Prefit impact (anticorrelated)',
+        'postfit_1': 'Postfit impact (correlated)',
+        'postfit_2': 'Postfit impact (anticorrelated)',
+        'sigma.prefit_1': r'Prefit impact ($\theta = \hat{\theta}+\Delta\theta$)',
+        'sigma.prefit_2': r'Prefit impact ($\theta = \hat{\theta}-\Delta\theta$)',
+        'sigma.postfit_1': r'Postfit impact ($\theta = \hat{\theta}+\Delta\hat{\theta}$)',
+        'sigma.postfit_2': r'Postfit impact ($\theta = \hat{\theta}-\Delta\hat{\theta}$)',
+        'xlabel': r'$(\hat{\theta}-\theta_0)/\Delta\theta$',
+        'impact_xlabel': r'$\Delta$ %(poi)s',
+        'relative.impact_xlabel': r'$\Delta$ %(poi)s/%(poi)s',
+        'ranking': 'Rank %(rank_start)d to %(rank_end)d',
+    }
+
+    CONFIG = {
+        'show_sigma': True,
+        'show_prefit': True,
+        'show_postfit': True,
+        'sigma_bands': False,
+        'sigma_lines': True,
+        'shade': True,
+        'correlation': True,
+        'onesided': True,
+        'relative': False,
+        'ranking_label': True,
+        'ranking': True,
+        'combine_pdf': True,
+        'fix_axis_scale': True,
+    }
+
+    LEGEND_ORDER = (
+        'pull',
+        'one_sigma',
+        'prefit_1',
+        'prefit_2',
+        'postfit_1',
+        'postfit_2',
+    )
+
+    TEMPLATES = {
+        'default': {},
+        'trex': {
+            'color_map': {
+                'postfit_1': '#00FFFF',
+                'postfit_2': '#6495ED',
+            },
+            'styles_map': {
+                'prefit_1': {'bar': {'edgecolor': '#00FFFF', 'alpha': 0.6}},
+                'prefit_2': {'bar': {'edgecolor': '#6495ED', 'alpha': 0.6}},
+                'postfit_1': {'bar': {'alpha': 0.6}},
+                'postfit_2': {'bar': {'alpha': 0.6}},
+            },
+        },
+    }
+
+    RESERVED_NAMES = frozenset({
+        'correlation', 'sigma', 'relative', 'impact', 'ranking', 'xlabel',
+        'impact_xlabel',
+    })
+
+    def __init__(
+        self,
+        data_source: Optional[Union[pd.DataFrame, str]] = None,
+        poi: Optional[str] = None,
+        template: Optional[Union[str, dict[str, Any]]] = None,
+        color_map: Optional[dict[str, ColorType]] = None,
+        label_map: Optional[dict[str, str]] = None,
+        styles: Optional[dict[str, Any]] = None,
+        styles_map: Optional[dict[str, dict[str, Any]]] = None,
+        config: Optional[dict[str, Any]] = None,
+        analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
+        verbosity: Optional[Union[int, str]] = None,
+    ):
+        super().__init__(
+            template=template,
+            color_map=color_map,
+            label_map=label_map,
+            styles=styles,
+            styles_map=styles_map,
+            config=config,
+            analysis_label_options=analysis_label_options,
+            verbosity=verbosity if verbosity is not None else 'INFO',
+        )
+        for name in ('pull', 'one_sigma', 'prefit_1', 'prefit_2',
+                     'postfit_1', 'postfit_2', '1sigma', '2sigma'):
+            self._register_name(name, 'target')
         self._data = None
-        self._version = version
-        if input_dir is not None:
-            self.load(input_dir, poi=poi)
+        if isinstance(data_source, pd.DataFrame):
+            self._data = data_source
+        elif data_source is not None:
+            self.load(data_source, poi=poi)
 
     @property
     def data(self):
         return self._data
 
-    @property
-    def version(self):
-        return self._version
-
     @semistaticmethod
-    def _extract_pull_result(self, filename:str, poi:str=None, version:int=1):
+    def _extract_pull_result(self, filename: str, poi: str = None):
         with open(filename) as file:
-                data = json.load(file)
+            data = json.load(file)
         result = {}
-        version = int(version)
-        if version == 1:
-            nuis_data = data['nuis']
-            result['nuis_label']  = nuis_data['nuisance']
-            result['nuis_val']    = nuis_data['nuis_hat'] - nuis_data['nuis_nom']
-            result['nuis_up']     = nuis_data['nuis_hi']
-            result['nuis_down']   = nuis_data['nuis_lo']
-            result['nuis_prefit'] = nuis_data['nuis_prefit']
-            result['nuis_val']    /= result['nuis_prefit']
-            result['nuis_up']     /= result['nuis_prefit']
-            result['nuis_down']   /= result['nuis_prefit']
-            result['nuis_prefit'] /= result['nuis_prefit']
-            if poi:
-                poi_data = data['pois'].get(poi, None)
-                if not poi_data:
-                    raise ValueError(f"No impact evaluated for the POI \"{poi}\" in the file {file}")
-                result['poi_hat']      = poi_data['hat']
-                result['impact_postfit_up']    = poi_data['up']
-                result['impact_postfit_down']  = poi_data['down']
-                result['impact_prefit_up']   = poi_data['up_nom']
-                result['impact_prefit_down'] = poi_data['down_nom']
-        else:
-            nuis_data = data['nuis']
-            nuis_name = nuis_data['name']
-            result['nuis_label']  = nuis_name
-            result['nuis_val']    = nuis_data['theta_hat'] - nuis_data['theta_0']
-            result['nuis_up']     = nuis_data['theta_errhi']
-            result['nuis_down']   = nuis_data['theta_errlo']
-            result['nuis_prefit'] = nuis_data['theta_errprefit']
-            result['nuis_val']    /= result['nuis_prefit']
-            result['nuis_up']     /= result['nuis_prefit']
-            result['nuis_down']   /= result['nuis_prefit']
-            result['nuis_prefit'] /= result['nuis_prefit']
-            if data['fit_status']['uncond_fit'] < 0:
-
-                self.stdout.warning(f'Unconditional fit failed during the evaluation of pulls for the NP "{nuis_name}".')
-            if poi:
-                poi_data = data['poi']
-                if poi_data['name'] != poi:
-                    raise ValueError(f'No impact evaluated for the POI "{poi}" in the file {filename}')
-                result['poi_hat']             = poi_data['mu_hat']
-                result['impact_postfit_up']   = poi_data['up']
-                result['impact_postfit_down'] = poi_data['down']
-                result['impact_prefit_up']    = poi_data['up_nom']
-                result['impact_prefit_down']  = poi_data['down_nom']
-                if data['fit_status']['sigma_up_postfit'] < 0:
-                    self.stdout.warning(f'Fit failed during the evaluation of postfit +1 sigma impact for the '
-                                        f'NP "{nuis_name}" on the POI "{poi}".')
-                if data['fit_status']['sigma_down_postfit'] < 0:
-                    self.stdout.warning(f'Fit failed during the evaluation of postfit -1 sigma impact for the '
-                                        f'NP "{nuis_name}" on the POI "{poi}".')
-                if data['fit_status']['sigma_up_prefit'] < 0:
-                    self.stdout.warning(f'Fit failed during the evaluation of prefit +1 sigma impact for the '
-                                        f'NP "{nuis_name}" on the POI "{poi}".')
-                if data['fit_status']['sigma_down_prefit'] < 0:
-                    self.stdout.warning(f'Fit failed during the evaluation of prefit -1 sigma impact for the '
-                                        f'NP "{nuis_name}" on the POI "{poi}".')
+        nuis_data = data['nuis']
+        nuis_name = nuis_data['name']
+        result['nuis_label']  = nuis_name
+        result['nuis_val']    = nuis_data['theta_hat'] - nuis_data['theta_0']
+        result['nuis_up']     = nuis_data['theta_errhi']
+        result['nuis_down']   = nuis_data['theta_errlo']
+        result['nuis_prefit'] = nuis_data['theta_errprefit']
+        result['nuis_val']    /= result['nuis_prefit']
+        result['nuis_up']     /= result['nuis_prefit']
+        result['nuis_down']   /= result['nuis_prefit']
+        result['nuis_prefit'] /= result['nuis_prefit']
+        if data['fit_status']['uncond_fit'] < 0:
+            self.stdout.warning(f'Unconditional fit failed during the evaluation of pulls for the NP "{nuis_name}".')
+        if poi:
+            poi_data = data['poi']
+            if poi_data['name'] != poi:
+                raise ValueError(f'No impact evaluated for the POI "{poi}" in the file {filename}')
+            result['poi_hat']             = poi_data['mu_hat']
+            result['impact_postfit_up']   = poi_data['up']
+            result['impact_postfit_down'] = poi_data['down']
+            result['impact_prefit_up']    = poi_data['up_nom']
+            result['impact_prefit_down']  = poi_data['down_nom']
+            if data['fit_status']['sigma_up_postfit'] < 0:
+                self.stdout.warning(f'Fit failed during the evaluation of postfit +1 sigma impact for the '
+                                    f'NP "{nuis_name}" on the POI "{poi}".')
+            if data['fit_status']['sigma_down_postfit'] < 0:
+                self.stdout.warning(f'Fit failed during the evaluation of postfit -1 sigma impact for the '
+                                    f'NP "{nuis_name}" on the POI "{poi}".')
+            if data['fit_status']['sigma_up_prefit'] < 0:
+                self.stdout.warning(f'Fit failed during the evaluation of prefit +1 sigma impact for the '
+                                    f'NP "{nuis_name}" on the POI "{poi}".')
+            if data['fit_status']['sigma_down_prefit'] < 0:
+                self.stdout.warning(f'Fit failed during the evaluation of prefit -1 sigma impact for the '
+                                    f'NP "{nuis_name}" on the POI "{poi}".')
         return result
 
     @semistaticmethod
-    def extract_pull_results(self, input_dir:str, poi:str=None, version:int=1):
+    def extract_pull_results(self, input_dir: str, poi: str = None):
+        """Collect the per-NP pull result JSON files of a directory into a
+        DataFrame, deriving the impact columns for `poi` when given."""
         if not os.path.exists(input_dir):
             raise FileNotFoundError(f'input directory {input_dir} does not exist')
         if not os.path.isdir(input_dir):
@@ -295,7 +390,7 @@ class NPRankingPlot(AbstractPlot):
         input_files = glob.glob(os.path.join(input_dir, "*.json"))
         pull_results = []
         for input_file in input_files:
-            result = self._extract_pull_result(input_file, poi, version)
+            result = self._extract_pull_result(input_file, poi)
             pull_results.append(result)
         df = pd.DataFrame(pull_results)
         if poi:
@@ -307,11 +402,16 @@ class NPRankingPlot(AbstractPlot):
             df['impact_prefit_total']  = abs(df['impact_prefit_up']) + abs(df['impact_prefit_down'])
         return df
 
-    def load(self, input_dir:str, poi:Optional[str]=None):
-        self._data = self.extract_pull_results(input_dir, poi=poi, version=self.version)
+    def load(self, input_dir: str, poi: Optional[str] = None):
+        """Load pull results from `input_dir` (see :meth:`extract_pull_results`)."""
+        self._data = self.extract_pull_results(input_dir, poi=poi)
 
     @staticmethod
     def get_processed_data(df, num=None, threshold=None, ranking=True):
+        """Prepare the rows to draw: when `ranking` is on, sort them by
+        total postfit impact, largest first; drop rows whose total postfit
+        impact is below `threshold`; keep the top `num` rows; return them
+        bottom row first."""
         processed_df = df.copy()
         if 'impact_postfit_total' in processed_df:
             if ranking:
@@ -323,380 +423,430 @@ class NPRankingPlot(AbstractPlot):
         processed_df = processed_df.iloc[::-1]
         return processed_df
 
-    @staticmethod
-    def setup_axis(ax1, ax2, **styles):
-        ax2.set_zorder(ax1.get_zorder()-1)
-        ax1.patch.set_visible(False)
-        ax1.tick_params(axis='y', which='both', left=False, right=False, **styles['yaxis'])
-        ax1.tick_params(axis='x', direction="in", **styles['xaxis'])
-        ax2.tick_params(axis='x', direction="in", **styles['xaxis'])
+    def _setup_axes(self, ax_pull: Axes, ax_impact: Axes) -> None:
+        """Layer the pull axis over the impact axis and apply the tick
+        parameter styles."""
+        ax_impact.set_zorder(ax_pull.get_zorder() - 1)
+        ax_pull.patch.set_visible(False)
+        ytick_params = self.get_target_styles('ytick_params')
+        ax_pull.tick_params(axis='y', **ytick_params)
+        xtick_params = self.get_target_styles('xtick_params')
+        ax_pull.tick_params(axis='x', **xtick_params)
+        ax_impact.tick_params(axis='x', **xtick_params)
 
-    @staticmethod
-    def draw_impact_legend(axis, poi:str, impact_type:str, x:float, y:float,
-                           label_1:str, label_2:str, dx:float=0.01, dy:float=0.01,
-                           box_width:float=0.06, box_height:float=0.025, **styles):
-        """
-            Draw legend for prefit/postfit impact.
-            x: starting x-position in Axes coordinates
-            y: starting y-position in Axes coordinates
-        """
-        header = f'{impact_type.title()} Impact on {poi}:'
-        fontsize, fontsize_minor = styles['legend']['fontsize'], styles['legend']['fontsize_minor']
-        style_type1, style_type2 = styles[f'{impact_type}_1'], styles[f'{impact_type}_2']
-        text_prefit = axis.text(x, y - dy, header, fontsize=fontsize, transform=axis.transAxes,
-                                horizontalalignment='left', verticalalignment='top')
-        _, _, ymin, _ = get_artist_dimension(text_prefit)
-        # y-position of marker and label
-        y_marker = ymin - dy - box_height
-        y_label  = y_marker + box_height/2
-        # draw first marker
-        axis.add_patch(Rectangle((x + dx, y_marker), box_width,
-                                 box_height, transform=axis.transAxes, **style_type1))
-        # draw label for first marker
-        label_box_1 = axis.text(x + 2*dx + box_width, y_label, label_1,
-                                  fontsize=fontsize_minor, transform=axis.transAxes,
-                                  horizontalalignment='left',
-                                  verticalalignment='center')
-        _, x_2, _, _ = get_artist_dimension(label_box_1)
-        # draw second marker
-        axis.add_patch(Rectangle((x_2 + 2*dx, y_marker), box_width,
-                                 box_height, transform=axis.transAxes, **style_type2))
-        # draw label for second marker
-        axis.text(x_2 + 3*dx + box_width, y_label, label_2,
-                  fontsize=fontsize_minor, transform=axis.transAxes,
-                  horizontalalignment='left',
-                  verticalalignment='center')
-        return y_marker
-
-    @staticmethod
-    def draw_legend(axis, poi:str=r"$\mu$", x:float=0.48, y:float=-1.2, show_sigma:bool=True, show_prefit:bool=True,
-                    show_postfit:bool=True, correlation:bool=True, **styles):
-        """
-            Draw legends.
-            x: starting x-position in Axes coordinates
-            y: starting y-position in Data coordinates
-        """
-        dx = styles['legend']['dx']
-        dy = styles['legend']['dy']
-        line_width     = styles['legend']['line_width']
-        box_width      = styles['legend']['box_width']
-        box_height     = styles['legend']['box_height']
-        fontsize       = styles['legend']['fontsize']
-        # starting x-position of pull and one sigma legend markers
-        x_marker = x + dx + line_width
-        # current y-position
-        y_curr  = y
-        ########################################################################################
-        # draw pull legend
-        pull_styles = {k:v for k,v in styles['pull'].items() if 'cap' not in k}
-        transform = transforms.blended_transform_factory(axis.transAxes, axis.transData)
-        axis.errorbar(x_marker, y_curr, yerr=None, xerr=line_width,
-                      transform=transform, **pull_styles)
-        text_pull = axis.text(x_marker + line_width + 2*dx, y, 'Nuis. Param. Pull',
-                              fontsize=fontsize, transform=transform,
-                              horizontalalignment='left',
-                              verticalalignment='center')
-        #########################################################################################
-
-        #########################################################################################
-        # draw one sigma legend
-        _, _, ymin, ymax = get_artist_dimension(text_pull)
-        y_curr = ymin
-        if show_sigma:
-            height = ymax - ymin
-            one_sigma_styles = {k:v for k,v in styles['one_sigma'].items() if 'cap' not in k}
-            axis.errorbar(x_marker, ymin - height, yerr=None, xerr=line_width,
-                          transform=axis.transAxes, **one_sigma_styles)
-            text_sigma = axis.text(x_marker + line_width + 2*dx, ymin - height, '1 standard deviation',
-                                   fontsize=fontsize, transform=axis.transAxes,
-                                   horizontalalignment='left',
-                                   verticalalignment='center')
-            _, _, y_curr, _ = get_artist_dimension(text_sigma)
-        #########################################################################################
-        if correlation:
-            prefit_label1 = r"Correlated"
-            prefit_label2 = r"Anticorrelated"
-            postfit_label1 = r"Correlated"
-            postfit_label2 = r"Anticorrelated"
-        else:
-            prefit_label1 = r"$\theta = \hat{\theta}+\Delta\theta$"
-            prefit_label2 = r"$\theta = \hat{\theta}-\Delta\theta$"
-            postfit_label1 = r"$\theta = \hat{\theta}+\Delta\hat{\theta}$"
-            postfit_label2 = r"$\theta = \hat{\theta}-\Delta\hat{\theta}$"
-        #########################################################################################
-        # draw prefit impact legend
-        if show_prefit:
-            y_curr = NPRankingPlot.draw_impact_legend(axis, poi, "prefit", x, y_curr, prefit_label1,
-                                                      prefit_label2, dx, dy, box_width, box_height, **styles)
-        #########################################################################################
-        #########################################################################################
-        # draw postfit impact legend
-        if show_postfit:
-            y_curr = NPRankingPlot.draw_impact_legend(axis, poi, "postfit", x, y_curr, postfit_label1,
-                                                      postfit_label2, dx, dy, box_width, box_height, **styles)
-        #########################################################################################
-
-    @staticmethod
-    def plot_pulls(axis, data, height=1.0, show_sigma:bool=True, **styles):
+    def _draw_pulls(
+        self,
+        ax: Axes,
+        data: pd.DataFrame,
+        height: float,
+        show_sigma: bool,
+    ) -> dict[str, Any]:
+        """Draw the pull markers (and the one-standard-deviation errors) and
+        return their legend handles."""
         n = len(data)
-        y = np.arange(0, n*height, height)
-        axis.errorbar(data['nuis_val'], y, yerr=None,
-                      xerr=[abs(data['nuis_down']), abs(data['nuis_up'])],
-                      zorder=3.1, **styles['pull'])
+        y = np.arange(0, n * height, height)
+        handles = {}
+        pull_styles = self.get_target_styles('errorbar', target='pull')
+        handles['pull'] = ax.errorbar(
+            data['nuis_val'], y, yerr=None,
+            xerr=[abs(data['nuis_down']), abs(data['nuis_up'])],
+            **pull_styles
+        )
         if show_sigma:
-            axis.errorbar(data['nuis_val'], y, yerr=None,
-                          xerr=[abs(data['nuis_prefit']), abs(data['nuis_prefit'])],
-                          zorder=3.0, **styles['one_sigma'])
+            sigma_styles = self.get_target_styles('errorbar', target='one_sigma')
+            handles['one_sigma'] = ax.errorbar(
+                data['nuis_val'], y, yerr=None,
+                xerr=[abs(data['nuis_prefit']), abs(data['nuis_prefit'])],
+                **sigma_styles
+            )
+        return handles
 
-    @staticmethod
-    def plot_impact(axis, data, show_prefit:bool=True, show_postfit:bool=True, correlation:bool=True, onesided:bool=True,
-                    relative:bool=False, height:float=1.0, spacing:float=0., **styles):
+    def _draw_impacts(
+        self,
+        ax: Axes,
+        data: pd.DataFrame,
+        show_prefit: bool,
+        show_postfit: bool,
+        correlation: bool,
+        onesided: bool,
+        relative: bool,
+        height: float,
+        spacing: float,
+    ) -> dict[str, Any]:
+        """Draw the impact bars and return one legend handle per target.
+
+        For each of the prefit/postfit impact types, the ``_1`` bars hold the
+        correlated (or +1 sigma) impacts and the ``_2`` bars the
+        anticorrelated (or -1 sigma) ones. A negative-valued impact bar spans
+        from its value to zero and a positive-valued one from zero to its
+        value; with `onesided`, rows whose impacts share a sign stack the two
+        types at half height instead of overlapping them.
+        """
         n = len(data)
+        handles = {}
         impact_types = []
         if show_postfit:
             impact_types.append('postfit')
         if show_prefit:
             impact_types.append('prefit')
-        for it in impact_types:
-            prefix = f'impact_{it}'
-            # retrieve the impact data
+        for impact_type in impact_types:
+            prefix = f'impact_{impact_type}'
+            impact_down = data[f'{prefix}_down'].values
+            impact_up = data[f'{prefix}_up'].values
             if relative:
-                impact_down = data[f'{prefix}_down'].values / np.abs(data['poi_hat'].values)
-                impact_up = data[f'{prefix}_up'].values / np.abs(data['poi_hat'].values)
-            else:
-                impact_down = data[f'{prefix}_down'].values
-                impact_up = data[f'{prefix}_up'].values
+                impact_down = impact_down / np.abs(data['poi_hat'].values)
+                impact_up = impact_up / np.abs(data['poi_hat'].values)
 
             if correlation:
-                # negative-valued correlated impact
                 neg_type1 = (impact_down <= 0)
-                # positive-valued correlated imapact
                 pos_type1 = (impact_up >= 0)
-                # negative-valued anticorrelated impact
                 neg_type2 = ~pos_type1
-                # positive-valued anticorrelated impact
                 pos_type2 = ~neg_type1
                 x_neg_type1 = impact_down[neg_type1]
                 x_pos_type1 = impact_up[pos_type1]
                 x_neg_type2 = impact_up[neg_type2]
                 x_pos_type2 = impact_down[pos_type2]
             else:
-                # negative-valued +1 sigma impact
                 neg_type1 = impact_up < 0
-                # positive-valued +1 sigma impact
                 pos_type1 = impact_up > 0
-                # negative-valued -1 sigma impact
                 neg_type2 = impact_down < 0
-                # positive-valued -1 sigma impact
                 pos_type2 = impact_down > 0
                 x_neg_type1 = impact_up[neg_type1]
                 x_pos_type1 = impact_up[pos_type1]
                 x_neg_type2 = impact_down[neg_type2]
                 x_pos_type2 = impact_down[pos_type2]
 
-            style_type1, style_type2 = styles[f'{it}_1'], styles[f'{it}_2']
-            x = np.zeros(n)
-            y_type1 = np.arange(0, n*height, height) - height/2 + spacing/2
+            y_type1 = np.arange(0, n * height, height) - height / 2 + spacing / 2
             y_type2 = y_type1.copy()
             w = height - spacing
             h = np.full((n), w, dtype=float)
             if onesided:
                 all_neg = (impact_down < 0) & (impact_up < 0)
                 all_pos = (impact_down > 0) & (impact_up > 0)
-                h[all_neg] = w/2
-                h[all_pos] = w/2
-                # secondary bar
-                # put type1 bar above by default and type2 bar below
-                y_type1[all_neg] = y_type1[all_neg] + w/2
-                y_type1[all_pos] = y_type1[all_pos] + w/2
+                h[all_neg] = w / 2
+                h[all_pos] = w / 2
+                # the type-1 bar sits above and the type-2 bar below
+                y_type1[all_neg] = y_type1[all_neg] + w / 2
+                y_type1[all_pos] = y_type1[all_pos] + w / 2
 
-            # negative-valued type 1
-            axis.bar(x_neg_type1, height=h[neg_type1],
-                     width=abs(x_neg_type1), bottom=y_type1[neg_type1],
-                     align='edge', **style_type1)
-            # positive-valued type 1
-            axis.bar(x[pos_type1], height=h[pos_type1],
-                     width=x_pos_type1, bottom=y_type1[pos_type1],
-                     align='edge', **style_type1)
-            # negative-valued type 2
-            axis.bar(x_neg_type2, height=h[neg_type2],
-                     width=abs(x_neg_type2), bottom=y_type2[neg_type2],
-                     align='edge', **style_type2)
-            # positive-valued type 2
-            axis.bar(x[pos_type2], height=h[pos_type2],
-                     width=x_pos_type2, bottom=y_type2[pos_type2],
-                     align='edge', **style_type2)
+            for suffix, x_neg, neg_mask, x_pos, pos_mask, y_bottom in (
+                ('1', x_neg_type1, neg_type1, x_pos_type1, pos_type1, y_type1),
+                ('2', x_neg_type2, neg_type2, x_pos_type2, pos_type2, y_type2),
+            ):
+                key = f'{impact_type}_{suffix}'
+                target = key if correlation else f'sigma.{key}'
+                bar_styles = self.get_target_styles('bar', target=target)
+                # a negative-valued bar spans [value, 0]; a positive one [0, value]
+                x = np.concatenate([x_neg, np.zeros(len(x_pos))])
+                widths = np.concatenate([np.abs(x_neg), x_pos])
+                bottoms = np.concatenate([y_bottom[neg_mask], y_bottom[pos_mask]])
+                heights = np.concatenate([h[neg_mask], h[pos_mask]])
+                container = ax.bar(
+                    x, height=heights, width=widths, bottom=bottoms,
+                    **bar_styles
+                )
+                if len(container):
+                    handles[key] = container
+        return handles
 
-    @staticmethod
-    def draw_np_labels(axis, data, padding:int=7, height:float=1.0):
+    def _draw_sigma_bands(self, ax: Axes, ymax: float, height: float) -> None:
+        """Draw the +-1 and +-2 sigma bands behind the pulls."""
+        for target, xmin, width in (('2sigma', -2, 4), ('1sigma', -1, 2)):
+            band_styles = self.get_target_styles('sigma_band', target=target)
+            ax.add_patch(
+                Rectangle(
+                    (xmin, -height / 2), width, ymax + height / 2,
+                    **band_styles
+                )
+            )
+
+    def _draw_sigma_lines(self, ax: Axes, ymax: float, height: float) -> None:
+        """Draw vertical reference lines at -1, 0 and +1."""
+        line_styles = self.get_target_styles('sigma_line')
+        y_values = [-height / 2, ymax * height - height / 2]
+        for x in (-1, 1, 0):
+            ax.add_line(Line2D([x, x], y_values, **line_styles))
+
+    def _draw_np_labels(
+        self,
+        ax: Axes,
+        data: pd.DataFrame,
+        padding: int,
+        height: float,
+    ) -> None:
+        """Label each row with its nuisance parameter name, leaving `padding`
+        empty rows below the plot for the analysis label and legend."""
         n = len(data)
-        y_ticks = np.arange(-padding, height*(n+1), height)
-        y_ticks_label = np.concatenate((['']*padding, data['nuis_label'], ['']*1))
-        axis.set_yticks(y_ticks)
-        axis.set_yticklabels(y_ticks_label)
-        axis.set_ylim((-padding, n + height/2))
+        y_ticks = np.arange(-padding, height * (n + 1), height)
+        y_ticks_label = np.concatenate(([''] * padding, data['nuis_label'], [''] * 1))
+        ax.set_yticks(y_ticks)
+        ax.set_yticklabels(y_ticks_label, **self.get_target_styles('yticklabel'))
+        ax.set_ylim((-padding, n + height / 2))
 
-    def draw_labels(axis, extra_text:str=None, elumi_label:bool=True, ranking_label:bool=True, height=1.0,
-                    energy:float=13, lumi:float=139, status:str='int', r_start:int=0, r_end:int=0, **styles):
-        """
-            extra_text: extra labels below the ATLAS label, use "//" as newline delimiter
-        """
-
-        dy            = styles['label']['dy']
-        x_logo        = styles['logo']['x']
-        fontsize_logo = styles['logo']['fontsize']
-
-        text_options = {
-            'fontsize'  : styles['label']['fontsize'],
-        }
-
-        extra_texts = []
-
-        if extra_text:
-            extra_texts.extend(extra_text.split('//'))
-
+    def _resolve_analysis_label_options(
+        self,
+        n_rows: int,
+        height: float,
+        padding: int,
+        rank_start: int,
+        rank_end: int,
+        ranking_label: bool,
+    ) -> Optional[dict[str, Any]]:
+        """Resolve the analysis label options the frame draws with: the rank
+        range is appended to the extra text when `ranking_label` is on, and a
+        transform_y='data' loc, whose loc[1] is in row heights, is converted
+        to the axes fraction of the final y-limits (known here, so the frame
+        can draw the label before any data with limit-independent text
+        chaining). None (no options configured) draws no label block."""
+        if self.analysis_label_options is None:
+            return None
+        options = combine_dict(self.analysis_label_options)
         if ranking_label:
-            rank_text = f'Rank {r_start} to {r_end}'
-            extra_texts.append(rank_text)
+            rank_text = self.get_target_label(
+                'ranking',
+                values={'rank_start': rank_start, 'rank_end': rank_end},
+            )
+            extra_texts = [options.get('extra_text'), rank_text]
+            options['extra_text'] = '//'.join(
+                text for text in extra_texts if text
+            ) or None
+        if (options.get('transform_y') == 'data') and ('loc' in options):
+            x, y = options['loc']
+            ymin, ymax = -padding, n_rows + height / 2
+            options['loc'] = (x, (y * height - ymin) / (ymax - ymin))
+            options['transform_y'] = 'axis'
+        return options
 
-        draw_options = {
-            'axis': axis,
-            'loc': (x_logo, -height),
-            'fontsize': fontsize_logo,
-            'status': status,
-            'extra_text': "//".join(extra_texts),
-            'dy': dy,
-            'transform_y': 'data',
-            'text_options': text_options,
-        }
+    def draw(
+        self,
+        data: Optional[pd.DataFrame] = None,
+        theta_max: float = 2,
+        padding: int = 7,
+        height: float = 1.0,
+        spacing: float = 0.0,
+        display_poi: str = r'$\mu$',
+        rank_start: int = 1,
+        legend_order: Optional[list[str]] = None,
+    ) -> tuple[Axes, Axes]:
+        """
+        Draw one page of the ranking plot.
 
-        if not elumi_label:
-            draw_options['energy'] = None
-            draw_options['lumi'] = None
-        else:
-            draw_options['energy'] = energy
-            draw_options['lumi'] = lumi
+        :meth:`plot` drives this per page and writes the output files; call
+        this directly to draw onto a figure. The display toggles (impacts,
+        bands, shading, correlation mode, the rank label) are set through
+        the constructor's `config` options.
 
-        draw_analysis_label(**draw_options)
+        Parameters
+        ----------
+        data : pandas.DataFrame, optional
+            The rows to draw, bottom row first (as returned by
+            :meth:`get_processed_data`). Defaults to the loaded data, every
+            row without a threshold cut, sorted per the ``ranking`` config
+            option.
+        theta_max : float, default 2
+            Half-range of the pull axis.
+        padding : int, default 7
+            Number of empty rows kept below the plot for the analysis label
+            and legend.
+        height : float, default 1.0
+            Row height.
+        spacing : float, default 0.0
+            Vertical gap between impact bars.
+        display_poi : str, default r'$\\mu$'
+            POI text filled into the ``%(poi)s`` label placeholders.
+        rank_start : int, default 1
+            Rank of the topmost row, used in the rank label.
+        legend_order : list of str, optional
+            Legend entry names, taken verbatim; defaults to the class
+            ``LEGEND_ORDER`` with registered artists trailing.
 
-    @staticmethod
-    def parse_style(style:str):
-        if os.path.exists(style):
-            return yaml.safe_load(open(style))
-        if isinstance(style, str):
-            if style.lower() == 'default':
-                return DEFAULT_STYLE
-            elif style.lower() == 'trex':
-                return TREX_STYLE
-            else:
-                raise ValueError(f'unknown style: {style}')
-        return DEFAULT_STYLE
-
-    @staticmethod
-    def _plot(data, show_sigma:bool=True, show_prefit:bool=True, show_postfit:bool=True, sigma_bands:bool=False,
-              sigma_lines:bool=True, shade:bool=True, correlation:bool=True, onesided:bool=True, relative:bool=False,
-              theta_max:float=2, padding:int=7, height:float=1, spacing:float=0, display_poi:str=r"$\mu$",
-              extra_text:str=None, elumi_label:bool=True, ranking_label:bool=True, energy:str=r"13 TeV",
-              lumi:str=r"139 fb$^{-1}$", status:str='int', r_start:int=1, style:dict=DEFAULT_STYLE):
-        # setup figure and axes
-        plt.clf()
-        fig_width, fig_height = style['figure']['width'], style['figure']['height']
-        fig = plt.figure(figsize=(fig_width, fig_height))
-        ax1 = fig.add_subplot(111)
-        ax2 = ax1.twiny()
-        NPRankingPlot.setup_axis(ax1, ax2, **style)
-        ax1.set_xlim((-theta_max, theta_max))
-        ax1.set_xlabel(r"$(\hat{\theta}-\theta_0)/\Delta\theta$" , **style['xaxis_label'])
-        if relative:
-            ax2.set_xlabel(r"$\Delta$ " + display_poi +"/" + display_poi,
-                           **style['xaxis_label'], labelpad=10)
-        else:
-            ax2.set_xlabel(r"$\Delta$ " + display_poi , **style['xaxis_label'], labelpad=10)
+        Returns
+        -------
+        (Axes, Axes)
+            The pull axis and the impact axis.
+        """
+        if data is None:
+            if self.data is None:
+                raise ValueError('no data to draw')
+            data = self.get_processed_data(
+                self.data, ranking=self.config['ranking']
+            )
+        show_sigma = self.config['show_sigma']
+        sigma_bands = self.config['sigma_bands']
+        sigma_lines = self.config['sigma_lines']
+        shade = self.config['shade']
+        correlation = self.config['correlation']
+        onesided = self.config['onesided']
+        relative = self.config['relative']
+        ranking_label = self.config['ranking_label']
+        # an impact type is drawn only when configured and present in the data
+        show_prefit = self.config['show_prefit'] and ('impact_prefit_up' in data.columns)
+        show_postfit = self.config['show_postfit'] and ('impact_postfit_up' in data.columns)
         if sigma_bands:
             shade, show_prefit, show_postfit = False, False, False
-        n = len(data)
-        NPRankingPlot.plot_impact(ax2, data, show_prefit=show_prefit, show_postfit=show_postfit,
-                                  correlation=correlation, onesided=onesided, relative=relative,
-                                  height=height, spacing=spacing, **style)
-        centralize_axis(ax2, 'x')
-        if shade:
-            draw_hatches(ax2, n, height=height, **style['shade'])
-        NPRankingPlot.plot_pulls(ax1, data, show_sigma=show_sigma, height=height, **style)
-        if sigma_bands:
-            draw_sigma_bands(ax1, n, height=height)
-        if sigma_lines:
-            draw_sigma_lines(ax1, n, height=height, **style['sigma_lines'])
-        NPRankingPlot.draw_np_labels(ax2, data, padding=padding, height=height)
-        format_axis_ticks(ax1, y_axis=False, x_axis_styles=style['xaxis'])
-        format_axis_ticks(ax2, y_axis=False, x_axis_styles=style['xaxis'])
-        ax2.xaxis.set_ticks_position('top')
-        NPRankingPlot.draw_labels(ax1, extra_text=extra_text, height=height, elumi_label=elumi_label,
-                                  ranking_label=ranking_label, energy=energy, lumi=lumi, status=status,
-                                  r_start=r_start, r_end=r_start + n - 1, **style)
-        x_legend = style['legend']['x']
-        NPRankingPlot.draw_legend(ax1, display_poi, x=x_legend, y=-1.2*height, show_sigma=show_sigma,
-                                  show_prefit=show_prefit, show_postfit=show_postfit, correlation=correlation, **style)
-        # hide impact axis if no impacts are plotted
-        if (not show_prefit) and (not show_postfit):
-            ax2.set_xlabel("")
-            ax2.get_xaxis().set_visible(False)
-        return fig
 
-    def plot(self, show_sigma:bool=True, show_prefit:bool=True, show_postfit:bool=True, sigma_bands:bool=False,
-             sigma_lines:bool=True, shade:bool=True, correlation:bool=True, onesided:bool=True, relative:bool=False,
-             theta_max:float=2, padding:int=7, height:float=1, spacing:float=0, display_poi:str=r"$\mu$",
-             extra_text:str=None, elumi_label:bool=True, ranking_label:bool=True, energy:str=r"13 TeV",
-             lumi:str=r"139 fb$^{-1}$", label_fontsize:Optional[float]=None,
-             status:str='int', n_rank=None, rank_per_plot=20, combine_pdf=True, threshold=0, ranking=True,
-             fix_axis_scale=True, outdir="ranking_plots", outname:str='ranking', style:Union[str, dict]=DEFAULT_STYLE):
-        if isinstance(style, str):
-            style = self.parse_style(style)
-        # copy before mutating: the resolved style may be a module-level preset
-        # (or the caller's dict), which must not be rewritten in place
-        style = combine_dict(style)
-        if label_fontsize is not None:
-            style['label']['fontsize'] = label_fontsize
+        self.reset_metadata()
+        # the frame draws the analysis label; the options are augmented per
+        # page with the rank range and the row-height loc scaling
+        ax_pull = self.draw_frame(
+            analysis_label_options=self._resolve_analysis_label_options(
+                n_rows=len(data),
+                height=height,
+                padding=padding,
+                rank_start=rank_start,
+                rank_end=rank_start + len(data) - 1,
+                ranking_label=ranking_label,
+            )
+        )
+        ax_impact = ax_pull.twiny()
+        self._setup_axes(ax_pull, ax_impact)
+
+        n = len(data)
+        handles = {}
+        handles.update(self._draw_impacts(
+            ax_impact, data,
+            show_prefit=show_prefit, show_postfit=show_postfit,
+            correlation=correlation, onesided=onesided, relative=relative,
+            height=height, spacing=spacing,
+        ))
+        centralize_axis(ax_impact, 'x')
+        if shade:
+            shade_styles = self.get_target_styles('shade')
+            draw_hatches(ax_impact, n, height=height, **shade_styles)
+        handles.update(self._draw_pulls(
+            ax_pull, data, height=height, show_sigma=show_sigma,
+        ))
+        if sigma_bands:
+            self._draw_sigma_bands(ax_pull, n, height=height)
+        if sigma_lines:
+            self._draw_sigma_lines(ax_pull, n, height=height)
+        self._draw_np_labels(ax_impact, data, padding=padding, height=height)
+
+        self.update_legend_handles(handles)
+        self.finalize()
+
+        label_values = {'poi': display_poi}
+        self.draw_axis_labels(
+            ax_pull,
+            xlabel=self.get_target_label('xlabel', values=label_values),
+        )
+        ax_pull.set_xlim((-theta_max, theta_max))
+        impact_xlabel_target = 'relative' if relative else None
+        self.draw_axis_labels(
+            ax_impact,
+            xlabel=self.get_target_label(
+                'impact_xlabel', impact_xlabel_target, values=label_values
+            ),
+            combined_styles=self.get_target_styles(target='impact'),
+        )
+        # only the x ticks are formatted: the y axis carries no tick marks,
+        # just the row labels ('y_axis' cannot sit in the styles entry, which
+        # the frame splats alongside its own explicit y_axis argument)
+        axis_styles = self.get_target_styles('axis')
+        axis_styles.setdefault('y_axis', False)
+        format_axis_ticks(ax_pull, **axis_styles)
+        format_axis_ticks(ax_impact, **axis_styles)
+        ax_impact.xaxis.set_ticks_position('top')
+
+        if legend_order is not None:
+            self.legend_order = list(legend_order)
+        if self.config['draw_legend']:
+            self.draw_legend(ax_pull)
+
+        # hide the impact axis if no impacts are plotted
+        if (not show_prefit) and (not show_postfit):
+            ax_impact.set_xlabel("")
+            ax_impact.get_xaxis().set_visible(False)
+        return ax_pull, ax_impact
+
+    def plot(
+        self,
+        theta_max: float = 2,
+        padding: int = 7,
+        height: float = 1.0,
+        spacing: float = 0.0,
+        display_poi: str = r'$\mu$',
+        formats: Union[str, Iterable[str]] = ('pdf',),
+        n_rank: Optional[int] = None,
+        rank_per_plot: int = 20,
+        threshold: float = 0,
+        outdir: str = "ranking_plots",
+        outname: str = 'ranking',
+    ) -> None:
+        """
+        Draw the full ranking, paged into one figure per `rank_per_plot`
+        rows, and save each page in the requested output formats.
+
+        The display toggles and the output policy (``ranking``,
+        ``combine_pdf``, ``fix_axis_scale``) are set through the
+        constructor's `config` options and the analysis label block through
+        its ``analysis_label_options``.
+
+        Parameters
+        ----------
+        formats : str or a collection of str, default ('pdf',)
+            Output formats to save each page in (any format
+            ``Figure.savefig`` supports); PDF pages are combined into a
+            single file while the ``combine_pdf`` config option is on.
+        n_rank : int, optional
+            Total number of ranked rows to draw (default: all).
+        rank_per_plot : int, default 20
+            Number of rows per page.
+        threshold : float, default 0
+            Drop rows whose total postfit impact is below this value.
+        outdir : str, default "ranking_plots"
+            Output directory.
+        outname : str, default 'ranking'
+            Output file name prefix.
+
+        Other parameters are documented in :meth:`draw`.
+        """
         if self.data is None:
             raise ValueError("no data to process")
-        has_impact = any('impact' in i for i in self.data)
-        if not has_impact:
-            ranking, threshold, show_prefit, show_postfit = False, False, False, False
-        processed_data = self.get_processed_data(self.data, num=n_rank, threshold=threshold, ranking=ranking)
+        if isinstance(formats, str):
+            formats = (formats,)
+        formats = {fmt.lower().lstrip('.') for fmt in formats}
+        processed_data = self.get_processed_data(
+            self.data, num=n_rank, threshold=threshold,
+            ranking=self.config['ranking'],
+        )
         num_data = len(processed_data)
         if not num_data:
-            print("INFO: No data passing threshold. Skipped.")
+            self.stdout.info("No data passing threshold. Skipped.")
         n_plot = ceildiv(num_data, rank_per_plot)
-        dpi = style['figure']['dpi']
         if not os.path.exists(outdir):
             os.makedirs(outdir)
-        if combine_pdf:
+        write_combined_pdf = self.config['combine_pdf'] and ('pdf' in formats)
+        page_formats = sorted(formats - {'pdf'} if write_combined_pdf else formats)
+        if write_combined_pdf:
             pdf_name = os.path.join(outdir, f'{outname}_rank_{1:04d}_to_{num_data:04d}.pdf')
-            pp = PdfPages(pdf_name)
+            pdf_pages = PdfPages(pdf_name)
+        fix_axis_scale = self.config['fix_axis_scale']
+        dpi = self.get_target_styles('figure').get('dpi')
         nominal_xlim = None
         for i in range(n_plot):
-            start, end = rank_per_plot*i, rank_per_plot*(i+1)
+            start, end = rank_per_plot * i, rank_per_plot * (i + 1)
             data_slice = processed_data[::-1][start:end][::-1]
-            fig = self._plot(data_slice, show_sigma=show_sigma, show_prefit=show_prefit, show_postfit=show_postfit,
-                             sigma_bands=sigma_bands, sigma_lines=sigma_lines, shade=shade, correlation=correlation,
-                             onesided=onesided, relative=relative, theta_max=theta_max, padding=padding, height=height,
-                             spacing=spacing, display_poi=display_poi, extra_text=extra_text, elumi_label=elumi_label,
-                             ranking_label=ranking_label, energy=energy, lumi=lumi, status=status, r_start=start+1, style=style)
+            _, ax_impact = self.draw(
+                data_slice,
+                theta_max=theta_max, padding=padding, height=height,
+                spacing=spacing, display_poi=display_poi,
+                rank_start=start + 1,
+            )
+            fig = self.figure
             if fix_axis_scale:
                 if nominal_xlim is None:
-                    nominal_xlim = fig.get_axes()[1].get_xlim()
+                    nominal_xlim = ax_impact.get_xlim()
                 else:
-                    fig.get_axes()[1].set_xlim(nominal_xlim)
-            base_name = os.path.join(outdir, f'{outname}_rank_{start+1:04d}_to_{start+len(data_slice):04d}')
-            fig.savefig(base_name+'.eps', bbox_inches='tight')
-            fig.savefig(base_name+'.png', dpi=dpi, bbox_inches='tight')
-            print('INFO: Saved ranking plot as {}'.format(base_name+'.eps'))
-            print('INFO: Saved ranking plot as {}'.format(base_name+'.png'))
-            if combine_pdf:
-                pp.savefig(fig, bbox_inches='tight')
-            else:
-                fig.savefig(base_name+'.pdf', dpi=dpi, bbox_inches='tight')
-                print('INFO: Saved ranking plot as {}'.format(base_name+'.pdf'))
-        if combine_pdf:
-            print(f'INFO: Saved ranking plot as {pdf_name}')
-            pp.close()
-
+                    ax_impact.set_xlim(nominal_xlim)
+            base_name = os.path.join(
+                outdir, f'{outname}_rank_{start + 1:04d}_to_{start + len(data_slice):04d}'
+            )
+            for fmt in page_formats:
+                fig.savefig(f'{base_name}.{fmt}', dpi=dpi, bbox_inches='tight')
+                self.stdout.info(f'Saved ranking plot as {base_name}.{fmt}')
+            if write_combined_pdf:
+                pdf_pages.savefig(fig, bbox_inches='tight')
+        if write_combined_pdf:
+            self.stdout.info(f'Saved ranking plot as {pdf_name}')
+            pdf_pages.close()

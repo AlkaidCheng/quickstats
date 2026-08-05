@@ -1,6 +1,6 @@
 #!/bin/bash
 
-DEFAULT_LCG_RELEASE="105c"
+DEFAULT_LCG_RELEASE="107"
 
 get_script_dir() {
     local SOURCE="${BASH_SOURCE[0]}"

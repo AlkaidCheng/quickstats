@@ -51,6 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The lxplus setup script defaults to the LCG 107 release (ROOT 6.34), from LCG 105c. (!502)
 - Rebuild NPRankingPlot on the AbstractPlot framework: standard styling options, display toggles and output policy as config options, a per-page draw(data) with plot() as the paging driver, one data_source constructor input, a registry legend, and an opt-in analysis label; the style presets become 'default' and 'trex' template configurations (!500). plot() saves the formats given by its new formats option, a single combined PDF by default (EPS and PNG only when requested). (!501)
 - The XML workspace combiner and modifier accept any supported serialized config format through a generic parse_config_file. (!498)
 - Order UpperLimit1DPlot's default legend by the canonical LEGEND_ORDER; the draw's columns argument now only selects what to draw, with legend_order setting the order. (!480)

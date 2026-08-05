@@ -77,3 +77,24 @@ class TestParamParserSelectParamPoints(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestParamParserFilenameSignatures(unittest.TestCase):
+
+    def test_float_signature_matches_negative_values(self):
+        """A filename carrying a negative parameter value must match the F
+        signature rather than being silently skipped."""
+        regex = ParamParser.get_filename_regex('workspace_klambda_<klambda[F]>')
+        match = regex.match('workspace_klambda_-1.0.root')
+        self.assertIsNotNone(match)
+        self.assertEqual(match.group('klambda'), '-1.0')
+
+    def test_float_signature_still_matches_positive_values(self):
+        regex = ParamParser.get_filename_regex('workspace_klambda_<klambda[F]>')
+        match = regex.match('workspace_klambda_2.5.root')
+        self.assertIsNotNone(match)
+        self.assertEqual(match.group('klambda'), '2.5')
+
+    def test_negative_value_parses_to_float(self):
+        parser = ParamParser().get_attribute_parser('workspace_klambda_<klambda[F]>')
+        self.assertEqual(parser['klambda']('-1.0'), -1.0)

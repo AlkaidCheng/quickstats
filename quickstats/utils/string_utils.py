@@ -4,6 +4,7 @@ import re
 import ast
 import uuid
 import string
+import textwrap
 
 import numpy as np
 
@@ -188,115 +189,85 @@ def parse_as_dict(s:str, item_sep:str=',', key_value_sep:str='='):
     return result
 
 
-def make_multiline_text(text: str, max_line_length: int, break_word: bool = True, indent: str = '') -> str:
+def wrap_text(text: str, max_width: int, break_word: bool = True, *,
+              retokenize: bool = True, initial_indent: str = '',
+              subsequent_indent: str = '', expand_tabs: bool = True,
+              tabsize: int = 8, max_lines: Optional[int] = None,
+              placeholder: str = ' [...]') -> str:
     r"""
-    Formats a given text into multiple lines with a specified maximum line length and optional indentation.
+    Word-wrap text into lines of at most a given width.
 
-    In the default character mode (``break_word=True``) the text is chopped
-    into fixed-width chunks, so words may be split across lines. With
-    ``break_word=False`` lines break at spaces only: words are kept whole
-    (even when longer than the line length), the original space tokens are
-    preserved, and each word carries a trailing space in the output. For a
-    word wrap that normalizes whitespace and joins words cleanly with single
-    spaces, use ``insert_breaks_preserving_words`` instead.
+    By default the text is retokenized on whitespace (runs of spaces, tabs
+    and newlines collapse to single spaces) before wrapping; with
+    ``retokenize=False`` the original spacing is kept and tabs are handled
+    by `expand_tabs` and `tabsize`. Lines break at word boundaries: a word
+    longer than the width is broken at the width when `break_word` is True,
+    and kept whole on its own over-long line otherwise; hyphenated words
+    are never split at the hyphen. The indent options mirror
+    ``textwrap.fill`` and count toward the width.
 
     Parameters
     ----------
     text : str
-        The input text to be formatted.
-    max_line_length : int
-        The maximum length of each line. The indent counts toward it.
+        The input text to wrap.
+    max_width : int
+        The maximum width of each line, in characters.
     break_word : bool, optional
-        Whether to break words if they exceed the maximum line length. Default is True.
-    indent : str, default = ''
-        The string used to indent lines after the first line.
+        Whether to break words longer than the width. Default is True.
+    retokenize : bool, optional
+        Whether to collapse whitespace runs to single spaces before
+        wrapping. Default is True.
+    initial_indent : str, default = ''
+        The string prepended to the first line.
+    subsequent_indent : str, default = ''
+        The string prepended to lines after the first line.
+    expand_tabs : bool, default = True
+        Whether tabs expand to spaces using `tabsize`; otherwise each tab
+        becomes a single space. Only relevant when `retokenize` is False.
+    tabsize : int, default = 8
+        The number of spaces a tab expands to.
+    max_lines : int, optional
+        The maximum number of output lines; the text is truncated with the
+        placeholder at the end when it does not fit. Unlimited by default.
+    placeholder : str, default = ' [...]'
+        The string marking truncated text when `max_lines` is set.
 
     Returns
     -------
     str
-        The formatted text with lines of specified maximum length and indentation.
+        The wrapped text.
 
     Examples
     --------
-    >>> make_multiline_text('abcdefgh', 3)
+    >>> wrap_text('one two three', 8, break_word=False)
+    'one two\nthree'
+    >>> wrap_text('one two three', 7, break_word=False, subsequent_indent='  ')
+    'one two\n  three'
+    >>> wrap_text('abcdefgh', 3)
     'abc\ndef\ngh'
-    >>> make_multiline_text('abcdefgh', 3, indent='  ')
-    'abc\n  def\n  gh'
-    >>> make_multiline_text('one two three', 8, break_word=False)
-    'one two \nthree '
+    >>> wrap_text('abcdefghij k', 4, break_word=False)
+    'abcdefghij\nk'
+    >>> wrap_text('one  two\tthree', 100)
+    'one two three'
+    >>> wrap_text('one  two', 100, retokenize=False)
+    'one  two'
+    >>> wrap_text('one two three four five', 11, break_word=False, max_lines=2)
+    'one two\nthree [...]'
     """
-    if break_word:
-        n = max_line_length
-        lines = [text[i:i + n] for i in range(0, len(text), n)]
-        if indent:
-            lines = lines[:1] + [indent + line for line in lines[1:]]
-        return '\n'.join(lines)
-
-    # Accumulated line length
-    indent_length = len(indent)
-    acc_length = indent_length
-    words = text.split(" ")
-    formatted_text = ""
-
-    for word in words:
-        # If accumulated length plus length of word and a space is less than or equal to max line length
-        if acc_length + (len(word) + 1) <= max_line_length:
-            # Append the word and a space
-            formatted_text += word + " "
-            # Update accumulated length
-            acc_length += len(word) + 1
-        else:
-            # Append a line break, then the word and a space
-            formatted_text += "\n" + indent + word + " "
-            # Reset counter of length to the length of the word and a space
-            acc_length = len(word) + indent_length + 1
-
-    return formatted_text.lstrip("\n")
-
-def insert_breaks_preserving_words(text: str, max_width: int, indent: str) -> str:
-    r"""
-    Inserts line breaks into a string to ensure it fits within a specified width without breaking words.
-    Subsequent lines are indented with the given indent string.
-
-    Words are split on any whitespace and joined back with single spaces, so
-    the output is normalized. A word longer than the width is kept whole on
-    its own line, and the indent counts toward the width of each line. For
-    fixed-width character chunking, or a space-only wrap that preserves the
-    original spacing, use ``make_multiline_text`` instead.
-
-    Args:
-        text: The original string to process.
-        max_width: The maximum width of each line, in characters.
-        indent: The string used to indent lines after the first line.
-
-    Returns:
-        The modified string with line breaks and indentation inserted.
-
-    Examples:
-        >>> insert_breaks_preserving_words('one two three', 8, '')
-        'one two\nthree'
-        >>> insert_breaks_preserving_words('one two three', 7, '  ')
-        'one two\n  three'
-        >>> insert_breaks_preserving_words('abcdefghij k', 4, '')
-        'abcdefghij\nk'
-    """
-    words = text.split()
-    if not words:
-        return ""
-
-    current_line = words[0]
-    formatted_lines = []
-
-    for word in words[1:]:
-        # Check if adding the next word would exceed the max width
-        if len(current_line) + len(word) + 1 <= max_width:
-            current_line += " " + word
-        else:
-            formatted_lines.append(current_line)
-            current_line = indent + word
-    formatted_lines.append(current_line)  # Add the last line
-
-    return "\n".join(formatted_lines)
+    if retokenize:
+        text = ' '.join(text.split())
+    return textwrap.fill(
+        text,
+        width=max_width,
+        initial_indent=initial_indent,
+        subsequent_indent=subsequent_indent,
+        expand_tabs=expand_tabs,
+        tabsize=tabsize,
+        break_long_words=break_word,
+        break_on_hyphens=False,
+        max_lines=max_lines,
+        placeholder=placeholder,
+    )
 
 def get_field_names(format_str: str) -> list[str]:
     """
@@ -470,8 +441,13 @@ def format_aligned_dict(dictionary: dict[str, str], separator: str = " : ",
     indent_string = " " * indent_size
     for key, value in dictionary.items():
         cleaned_value = str(value).replace("\n", " ")
-        wrapped_value = make_multiline_text(cleaned_value, linebreak, False, indent_string)
-        line = f"{' ' * left_margin}{str(key):{max_key_length}}{separator}{wrapped_value}"
+        prefix = f"{' ' * left_margin}{str(key):{max_key_length}}{separator}"
+        # textwrap.fill returns '' for empty input, which would drop the key line
+        if not cleaned_value.strip():
+            formatted_lines.append(prefix)
+            continue
+        line = wrap_text(cleaned_value, linebreak, break_word=False,
+                         initial_indent=prefix, subsequent_indent=indent_string)
         formatted_lines.append(line)
 
     return "\n".join(formatted_lines) + "\n"

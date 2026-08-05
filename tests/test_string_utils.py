@@ -8,8 +8,6 @@ from quickstats.utils.string_utils import (
     format_delimited_dict,
     get_field_names,
     indent_str,
-    insert_breaks_preserving_words,
-    make_multiline_text,
     parse_as_dict,
     parse_format_str_with_regex,
     pascal_to_words,
@@ -23,6 +21,7 @@ from quickstats.utils.string_utils import (
     split_str,
     str_to_bool,
     unique_string,
+    wrap_text,
 )
 
 
@@ -203,82 +202,70 @@ class TestParseAsDict(unittest.TestCase):
             parse_as_dict('a=foo')
 
 
-class TestMakeMultilineText(unittest.TestCase):
-
-    def test_break_word_splits_at_the_line_length(self):
-        self.assertEqual(make_multiline_text('abcdef', 3), 'abc\ndef')
-
-    def test_break_word_keeps_short_text_whole(self):
-        self.assertEqual(make_multiline_text('ab', 3), 'ab')
-
-    def test_break_word_indents_continuation_lines(self):
-        self.assertEqual(
-            make_multiline_text('abcdef', 3, indent='  '),
-            'abc\n  def',
-        )
-
-    def test_break_word_empty_text(self):
-        self.assertEqual(make_multiline_text('', 3, indent='  '), '')
-
-    def test_no_wrap_when_text_fits(self):
-        self.assertEqual(
-            make_multiline_text('one two', 100, break_word=False),
-            'one two ',
-        )
+class TestWrapText(unittest.TestCase):
 
     def test_wraps_between_words(self):
         self.assertEqual(
-            make_multiline_text('one two three', 8, break_word=False),
-            'one two \nthree ',
-        )
-
-    def test_indent_applied_to_continuation_lines(self):
-        """The indent width is also budgeted against the first line: the
-        caller (format_aligned_dict) prefixes the first line with a key of
-        the same width."""
-        self.assertEqual(
-            make_multiline_text('one two three', 8, break_word=False, indent='  '),
-            'one \n  two \n  three ',
-        )
-
-
-class TestInsertBreaksPreservingWords(unittest.TestCase):
-
-    def test_empty_string(self):
-        self.assertEqual(insert_breaks_preserving_words('', 10, ''), '')
-
-    def test_no_break_needed(self):
-        self.assertEqual(insert_breaks_preserving_words('a b', 10, ''), 'a b')
-
-    def test_breaks_between_words(self):
-        self.assertEqual(
-            insert_breaks_preserving_words('one two three', 7, ''),
+            wrap_text('one two three', 8, break_word=False),
             'one two\nthree',
         )
 
-    def test_indent_applied_to_second_line(self):
-        self.assertEqual(
-            insert_breaks_preserving_words('one two three', 7, '  '),
-            'one two\n  three',
-        )
+    def test_retokenizes_whitespace(self):
+        self.assertEqual(wrap_text('one  two\tthree\nfour', 100), 'one two three four')
 
-    def test_long_word_is_not_broken(self):
+    def test_long_word_broken_at_the_width_by_default(self):
+        self.assertEqual(wrap_text('abcdefgh', 3), 'abc\ndef\ngh')
+
+    def test_long_word_kept_whole_without_break_word(self):
         self.assertEqual(
-            insert_breaks_preserving_words('abcdefghij k', 4, ''),
+            wrap_text('abcdefghij k', 4, break_word=False),
             'abcdefghij\nk',
         )
 
-    def test_width_budget_stays_fixed_across_breaks(self):
-        """The indent counts toward max_width and the budget does not grow
-        with each inserted break."""
+    def test_subsequent_indent_counts_toward_the_width(self):
         self.assertEqual(
-            insert_breaks_preserving_words('aaa bbb ccc ddd eee', 4, '--'),
-            'aaa\n--bbb\n--ccc\n--ddd\n--eee',
+            wrap_text('one two three', 7, break_word=False, subsequent_indent='  '),
+            'one two\n  three',
+        )
+
+    def test_first_line_uses_the_full_width(self):
+        self.assertEqual(
+            wrap_text('aaaa bb cc', 7, break_word=False, subsequent_indent='  '),
+            'aaaa bb\n  cc',
+        )
+
+    def test_initial_indent_counts_toward_the_width(self):
+        self.assertEqual(
+            wrap_text('one two three', 9, break_word=False, initial_indent='>> '),
+            '>> one\ntwo three',
+        )
+
+    def test_retokenize_false_preserves_spacing(self):
+        self.assertEqual(wrap_text('one  two', 100, retokenize=False), 'one  two')
+
+    def test_tab_handling_without_retokenization(self):
+        self.assertEqual(wrap_text('a\tb', 100, retokenize=False, tabsize=4), 'a   b')
+        self.assertEqual(
+            wrap_text('a\tb', 100, retokenize=False, expand_tabs=False),
+            'a b',
+        )
+
+    def test_max_lines_truncates_with_the_placeholder(self):
+        self.assertEqual(
+            wrap_text('one two three four five', 11, break_word=False, max_lines=2),
+            'one two\nthree [...]',
         )
         self.assertEqual(
-            insert_breaks_preserving_words('one two six ten', 7, '  '),
-            'one two\n  six\n  ten',
+            wrap_text('one two three four five', 11, break_word=False,
+                      max_lines=2, placeholder=' ...'),
+            'one two\nthree ...',
         )
+
+    def test_hyphenated_word_is_not_split(self):
+        self.assertEqual(wrap_text('alpha-beta', 6, break_word=False), 'alpha-beta')
+
+    def test_empty_text(self):
+        self.assertEqual(wrap_text('', 5), '')
 
 
 class TestGetFieldNames(unittest.TestCase):
@@ -396,8 +383,8 @@ class TestFormatAlignedDict(unittest.TestCase):
     def test_keys_are_aligned(self):
         result = format_aligned_dict({'a': 'x', 'bb': 'y'})
         lines = result.splitlines()
-        self.assertEqual(lines[0], 'a  : x ')
-        self.assertEqual(lines[1], 'bb : y ')
+        self.assertEqual(lines[0], 'a  : x')
+        self.assertEqual(lines[1], 'bb : y')
 
     def test_left_margin_prepends_spaces(self):
         result = format_aligned_dict({'a': 'x'}, left_margin=2)
@@ -405,11 +392,15 @@ class TestFormatAlignedDict(unittest.TestCase):
 
     def test_newlines_in_values_are_flattened(self):
         result = format_aligned_dict({'a': 'x\ny'})
-        self.assertEqual(result.splitlines()[0], 'a : x y ')
+        self.assertEqual(result.splitlines()[0], 'a : x y')
 
     def test_long_value_is_wrapped_and_indented(self):
         result = format_aligned_dict({'key': 'aaa bbb ccc'}, linebreak=14)
-        self.assertEqual(result, 'key : aaa bbb \n      ccc \n')
+        self.assertEqual(result, 'key : aaa bbb\n      ccc\n')
+
+    def test_empty_value_keeps_the_key_line(self):
+        self.assertEqual(format_aligned_dict({'a': ''}), 'a : \n')
+        self.assertEqual(format_aligned_dict({'a': '  '}), 'a : \n')
 
     def test_too_small_linebreak_raises(self):
         with self.assertRaises(ValueError):

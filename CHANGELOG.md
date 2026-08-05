@@ -128,6 +128,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- split_str with use_paranthesis no longer returns the string unsplit under the default maxsplit, which crashed comma-separated CLI parameter scans. (!503)
+- ParamParser filename signatures match negative floating-point values, so a workspace named with a negative parameter is no longer silently skipped. (!503)
 - UpperLimit3DPlot.draw raises a clear error when theory_grid or num_grid_points is missing, instead of crashing on NoneType. (!495)
 - ErrorBand no longer crashes on an ambiguous-truth-value error when its xerr x-grid is given. (!492)
 - Building a plot no longer clears the caller's current matplotlib figure. (!491)

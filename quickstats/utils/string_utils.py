@@ -282,12 +282,22 @@ def get_field_names(format_str: str) -> list[str]:
     -------
     list
         A list of field names found in the format string.
+
+    Examples
+    --------
+    Duplicates are kept, format specifications are stripped, and positional
+    (unnamed) fields are dropped:
+
+    >>> get_field_names('{a}_{b}_{a}')
+    ['a', 'b', 'a']
+    >>> get_field_names('{value:.2f} and {}')
+    ['value']
     """
     field_names = [field_name for _, field_name, _, _ in formatter.parse(format_str) if field_name]
     return field_names
 
 def parse_format_str_with_regex(str_list, format_str, regex_map, mode: str = "search"):
-    """
+    r"""
     Extracts format string field attributes from regex patterns.
 
     Parameters
@@ -311,6 +321,20 @@ def parse_format_str_with_regex(str_list, format_str, regex_map, mode: str = "se
     ValueError
         If the mode is not one of "search", "match", or "fullmatch".
         If a field in the format string does not have a corresponding regex pattern in the regex_map.
+
+    Examples
+    --------
+    Strings that do not match are dropped from the result:
+
+    >>> parse_format_str_with_regex(['run_123', 'nomatch'], 'run_{run}',
+    ...                             {'run': r'(?P<run>\d+)'})
+    [('run_123', {'run': '123'})]
+
+    A repeated field must match the same value at every occurrence:
+
+    >>> parse_format_str_with_regex(['1vs1', '1vs2'], '{x}vs{x}',
+    ...                             {'x': r'(?P<x>\d+)'})
+    [('1vs1', {'x': '1'})]
     """
     if isinstance(str_list, str):
         str_list = [str_list]
@@ -417,11 +441,13 @@ def format_aligned_dict(dictionary: dict[str, str], separator: str = " : ",
         that words are not split across lines, respecting the specified `linebreak` width.
 
     Example:
-        >>> example_dict = {"Key1": "This is a short value.", "Key2": "This is a much longer value that will be wrapped according to the specified line break width."}
-        >>> print(format_aligned_dict(example_dict, left_margin=4, linebreak=80))
-         Key1: This is a short value.
-         Key2: This is a much longer value that will be wrapped according to the
-               specified line break width.
+        >>> print(format_aligned_dict({'name': 'mu',
+        ...                            'description': 'signal strength of the ggF production mode'},
+        ...                           left_margin=2, linebreak=40))
+          name        : mu
+          description : signal strength of the
+                        ggF production mode
+        <BLANKLINE>
 
     Note:
         The function removes existing newlines in values to prevent unexpected line breaks and treats the entire
@@ -487,6 +513,13 @@ def remove_cpp_type_casts(expression: str) -> str:
     -------
     str
         The expression with type casts removed.
+
+    Examples
+    --------
+    >>> remove_cpp_type_casts('(int)a + (float*)b')
+    'a + b'
+    >>> remove_cpp_type_casts('f(x)')
+    'f(x)'
     """
     # Matches a parenthetical that seems like a type (any word potentially followed by pointer/reference symbols),
     # ensuring it's not preceded by an identifier character and is followed by a valid variable name.
@@ -502,6 +535,15 @@ def extract_variable_names(expression:str)->list[str]:
 
     Returns:
     list: A list of unique variable names found in the expression.
+
+    Examples
+    --------
+    Type casts are ignored, function names are excluded, dotted attribute
+    access is kept whole, and names are listed once in order of first
+    appearance:
+
+    >>> extract_variable_names('(float)mass + width*f(x) - obs.value')
+    ['mass', 'width', 'x', 'obs.value']
     """
 
     expression = remove_cpp_type_casts(expression)
@@ -532,6 +574,13 @@ def replace_with_mapping(s: str, mapping: dict[str, str]) -> str:
     -------
     str
         The modified string with replacements made based on the mapping.
+
+    Examples
+    --------
+    Replacements are applied one after another in mapping order:
+
+    >>> replace_with_mapping('the observed limit', {'observed': 'expected', 'limit': 'bound'})
+    'the expected bound'
     """
     for old, new in mapping.items():
         s = s.replace(old, new)
@@ -728,12 +777,60 @@ def unique_string() -> str:
     return uuid.uuid4().hex
 
 def remove_format_spec(format_str: str, field_name: str) -> str:
+    """
+    Removes the format specification of a named field from a format string.
+
+    Parameters
+    ----------
+    format_str : str
+        The format string containing the field.
+    field_name : str
+        The name of the field whose format specification is removed; other
+        fields are left untouched.
+
+    Returns
+    -------
+    str
+        The format string with the field reduced to ``{field_name}``.
+
+    Examples
+    --------
+    >>> remove_format_spec('width={bin_width:.2g}', 'bin_width')
+    'width={bin_width}'
+    >>> remove_format_spec('{a:.2f} {b:.2f}', 'a')
+    '{a} {b:.2f}'
+    """
     # Pattern to match named field with optional format spec (e.g., {bin_width:.2g})
     pattern = rf"{{\s*{re.escape(field_name)}\s*:(.*?)}}"
     # Replace with field without format spec (e.g., {bin_width})
     return re.sub(pattern, fr"{{{field_name}}}", format_str)
 
 def pascal_to_words(s: str) -> str:
+    """
+    Splits a Pascal- or camel-case string into space-separated words.
+
+    A run of consecutive capitals is treated as an acronym and kept
+    together.
+
+    Parameters
+    ----------
+    s : str
+        The input string.
+
+    Returns
+    -------
+    str
+        The string with spaces inserted at the word boundaries.
+
+    Examples
+    --------
+    >>> pascal_to_words('PascalCase')
+    'Pascal Case'
+    >>> pascal_to_words('HTTPResponse')
+    'HTTP Response'
+    >>> pascal_to_words('value2Note')
+    'value2 Note'
+    """
     # 1. Split before a capital followed by a lowercase
     s = re.sub(r'(.)([A-Z][a-z]+)', r'\1 \2', s)
     # 2. Split after a lowercase followed by a capital

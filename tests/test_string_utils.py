@@ -161,6 +161,19 @@ class TestRemoveNegZero(unittest.TestCase):
     def test_short_neg_zero(self):
         self.assertEqual(remove_neg_zero('-0.0'), '0.0')
 
+    def test_subtraction_is_preserved(self):
+        self.assertEqual(remove_neg_zero('x-0.000'), 'x-0.000')
+        self.assertEqual(remove_neg_zero('1-0.0'), '1-0.0')
+
+    def test_replaced_after_non_word_characters(self):
+        self.assertEqual(remove_neg_zero('mu = -0.00'), 'mu = 0.00')
+        self.assertEqual(remove_neg_zero('(-0.0)'), '(0.0)')
+
+    def test_decimal_point_is_literal(self):
+        self.assertEqual(remove_neg_zero('-0x000'), '-0x000')
+        self.assertEqual(remove_neg_zero('-0 000'), '-0 000')
+        self.assertEqual(remove_neg_zero('-0-000'), '-0-000')
+
 
 class TestParseAsDict(unittest.TestCase):
 
@@ -191,8 +204,21 @@ class TestParseAsDict(unittest.TestCase):
 
 
 class TestMakeMultilineText(unittest.TestCase):
-    """Only the break_word=False branch is exercised; see findings on the
-    break_word=True branch."""
+
+    def test_break_word_splits_at_the_line_length(self):
+        self.assertEqual(make_multiline_text('abcdef', 3), 'abc\ndef')
+
+    def test_break_word_keeps_short_text_whole(self):
+        self.assertEqual(make_multiline_text('ab', 3), 'ab')
+
+    def test_break_word_indents_continuation_lines(self):
+        self.assertEqual(
+            make_multiline_text('abcdef', 3, indent='  '),
+            'abc\n  def',
+        )
+
+    def test_break_word_empty_text(self):
+        self.assertEqual(make_multiline_text('', 3, indent='  '), '')
 
     def test_no_wrap_when_text_fits(self):
         self.assertEqual(
@@ -240,6 +266,18 @@ class TestInsertBreaksPreservingWords(unittest.TestCase):
         self.assertEqual(
             insert_breaks_preserving_words('abcdefghij k', 4, ''),
             'abcdefghij\nk',
+        )
+
+    def test_width_budget_stays_fixed_across_breaks(self):
+        """The indent counts toward max_width and the budget does not grow
+        with each inserted break."""
+        self.assertEqual(
+            insert_breaks_preserving_words('aaa bbb ccc ddd eee', 4, '--'),
+            'aaa\n--bbb\n--ccc\n--ddd\n--eee',
+        )
+        self.assertEqual(
+            insert_breaks_preserving_words('one two six ten', 7, '  '),
+            'one two\n  six\n  ten',
         )
 
 
@@ -310,6 +348,19 @@ class TestParseFormatStrWithRegex(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_format_str_with_regex(
                 ['x'], '{a}', {'a': r'(?P<a>\w+)'}, mode='find',
+            )
+
+    def test_single_string_input_honors_mode(self):
+        results = parse_format_str_with_regex(
+            'run_123_extra', 'run_{run}', {'run': r'(?P<run>\d+)'},
+            mode='fullmatch',
+        )
+        self.assertEqual(results, [])
+
+    def test_single_string_input_rejects_invalid_mode(self):
+        with self.assertRaises(ValueError):
+            parse_format_str_with_regex(
+                'x', '{a}', {'a': r'(?P<a>\w+)'}, mode='find',
             )
 
 

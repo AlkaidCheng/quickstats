@@ -132,7 +132,7 @@ def remove_newline(s: str):
     """
     return s.translate(newline_trans)
 
-neg_zero_regex = re.compile(r'(?![\w\d])-(0.[0]+)(?![\w\d])')
+neg_zero_regex = re.compile(r'(?<!\w)-(0\.[0]+)(?!\w)')
 
 def remove_neg_zero(s:str):
     """
@@ -189,15 +189,23 @@ def parse_as_dict(s:str, item_sep:str=',', key_value_sep:str='='):
 
 
 def make_multiline_text(text: str, max_line_length: int, break_word: bool = True, indent: str = '') -> str:
-    """
+    r"""
     Formats a given text into multiple lines with a specified maximum line length and optional indentation.
+
+    In the default character mode (``break_word=True``) the text is chopped
+    into fixed-width chunks, so words may be split across lines. With
+    ``break_word=False`` lines break at spaces only: words are kept whole
+    (even when longer than the line length), the original space tokens are
+    preserved, and each word carries a trailing space in the output. For a
+    word wrap that normalizes whitespace and joins words cleanly with single
+    spaces, use ``insert_breaks_preserving_words`` instead.
 
     Parameters
     ----------
     text : str
         The input text to be formatted.
     max_line_length : int
-        The maximum length of each line.
+        The maximum length of each line. The indent counts toward it.
     break_word : bool, optional
         Whether to break words if they exceed the maximum line length. Default is True.
     indent : str, default = ''
@@ -207,12 +215,21 @@ def make_multiline_text(text: str, max_line_length: int, break_word: bool = True
     -------
     str
         The formatted text with lines of specified maximum length and indentation.
+
+    Examples
+    --------
+    >>> make_multiline_text('abcdefgh', 3)
+    'abc\ndef\ngh'
+    >>> make_multiline_text('abcdefgh', 3, indent='  ')
+    'abc\n  def\n  gh'
+    >>> make_multiline_text('one two three', 8, break_word=False)
+    'one two \nthree '
     """
     if break_word:
         n = max_line_length
         lines = [text[i:i + n] for i in range(0, len(text), n)]
-        if indent > 0:
-            lines = [lines[0]] + [(" " * indent) + line for line in lines[1:]]
+        if indent:
+            lines = lines[:1] + [indent + line for line in lines[1:]]
         return '\n'.join(lines)
 
     # Accumulated line length
@@ -237,9 +254,15 @@ def make_multiline_text(text: str, max_line_length: int, break_word: bool = True
     return formatted_text.lstrip("\n")
 
 def insert_breaks_preserving_words(text: str, max_width: int, indent: str) -> str:
-    """
+    r"""
     Inserts line breaks into a string to ensure it fits within a specified width without breaking words.
     Subsequent lines are indented with the given indent string.
+
+    Words are split on any whitespace and joined back with single spaces, so
+    the output is normalized. A word longer than the width is kept whole on
+    its own line, and the indent counts toward the width of each line. For
+    fixed-width character chunking, or a space-only wrap that preserves the
+    original spacing, use ``make_multiline_text`` instead.
 
     Args:
         text: The original string to process.
@@ -248,6 +271,14 @@ def insert_breaks_preserving_words(text: str, max_width: int, indent: str) -> st
 
     Returns:
         The modified string with line breaks and indentation inserted.
+
+    Examples:
+        >>> insert_breaks_preserving_words('one two three', 8, '')
+        'one two\nthree'
+        >>> insert_breaks_preserving_words('one two three', 7, '  ')
+        'one two\n  three'
+        >>> insert_breaks_preserving_words('abcdefghij k', 4, '')
+        'abcdefghij\nk'
     """
     words = text.split()
     if not words:
@@ -263,7 +294,6 @@ def insert_breaks_preserving_words(text: str, max_width: int, indent: str) -> st
         else:
             formatted_lines.append(current_line)
             current_line = indent + word
-            max_width = len(indent) + max_width  # Adjust max_width for indentation
     formatted_lines.append(current_line)  # Add the last line
 
     return "\n".join(formatted_lines)
@@ -312,7 +342,7 @@ def parse_format_str_with_regex(str_list, format_str, regex_map, mode: str = "se
         If a field in the format string does not have a corresponding regex pattern in the regex_map.
     """
     if isinstance(str_list, str):
-        return parse_format_str_with_regex([str_list], format_str, regex_map)
+        str_list = [str_list]
 
     if mode not in ["search", "match", "fullmatch"]:
         raise ValueError('mode must be one of "search", "match", or "fullmatch"')

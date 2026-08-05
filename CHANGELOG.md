@@ -129,6 +129,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- make_multiline_text no longer crashes in its default break-word mode, and applies the indent string to continuation lines. (!505)
+- remove_neg_zero matches only literal negative zeros: the minus in subtractions like 'x-0.000' is kept, and the decimal point no longer matches any character. (!505)
+- insert_breaks_preserving_words keeps a fixed line-width budget instead of growing it with every inserted break. (!505)
+- parse_format_str_with_regex honors the mode argument for single-string input. (!505)
 - split_str with use_paranthesis no longer returns the string unsplit under the default maxsplit, which crashed comma-separated CLI parameter scans. (!503)
 - ParamParser filename signatures match negative floating-point values, so a workspace named with a negative parameter is no longer silently skipped. (!503)
 - UpperLimit3DPlot.draw raises a clear error when theory_grid or num_grid_points is missing, instead of crashing on NoneType. (!495)

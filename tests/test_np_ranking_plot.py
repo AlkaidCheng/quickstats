@@ -1,13 +1,15 @@
 """Characterization tests for NPRankingPlot's rendered output.
 
 NPRankingPlot has no other tests and its only consumer is the run_pulls CLI,
-which writes files. These pin the structure of NPRankingPlot._plot(data) (the
-static render that returns a Figure) so a later migration onto AbstractPlot can
-be checked behaviour-preserving. The assertions are computed from the synthetic
-input (pull positions, label text, colours from the style dict) rather than a
-stored golden image, so they survive matplotlib version drift while still
+which writes files. These pin the structure of a drawn page (an instance's
+draw(data), which renders onto the figure) so framework changes can be
+checked behaviour-preserving. The assertions are computed from the synthetic
+input (pull positions, label text, colours from the class maps) rather than
+a stored golden image, so they survive matplotlib version drift while still
 catching a change in what is drawn.
 """
+import copy
+
 import matplotlib
 matplotlib.use('Agg')
 
@@ -61,9 +63,16 @@ def _impact_bar_count(ax):
     return sum(len(container) for container in ax.containers)
 
 
+def _legend_texts(ax):
+    legend = ax.get_legend()
+    if legend is None:
+        return set()
+    return {text.get_text() for text in legend.get_texts()}
+
+
 class TestNPRankingRender:
-    """The structure of _plot(data)'s figure: pull axis, impact twin axis,
-    sigma lines, NP labels, and the hand-drawn legend."""
+    """The structure of a drawn page: pull axis, impact twin axis, sigma
+    lines, NP labels, the registry legend and the analysis label."""
 
     @pytest.fixture(autouse=True)
     def _close_figures(self):
@@ -71,49 +80,185 @@ class TestNPRankingRender:
         yield
         plt.close('all')
 
-    def test_returns_a_figure_with_a_pull_and_an_impact_axis(self):
-        fig = NPRankingPlot._plot(_data())
-        assert len(fig.get_axes()) == 2
+    def test_draw_returns_a_pull_and_an_impact_axis(self):
+        plotter = NPRankingPlot()
+        ax_pull, ax_impact = plotter.draw(_data())
+        assert plotter.figure.get_axes() == [ax_pull, ax_impact]
 
     def test_pull_markers_sit_at_the_pull_values(self):
-        fig = NPRankingPlot._plot(_data())
-        markers = fig.get_axes()[0].containers[0][0]
+        ax_pull, _ = NPRankingPlot().draw(_data())
+        markers = ax_pull.containers[0][0]
         assert [float(v) for v in np.asarray(markers.get_xdata())] == PULL_VALUES
         assert markers.get_marker() == 'o'
         assert markers.get_color() == 'k'
 
     def test_nuisance_labels_are_the_impact_axis_ticklabels(self):
-        fig = NPRankingPlot._plot(_data())
-        labels = [t.get_text() for t in fig.get_axes()[1].get_yticklabels()
+        _, ax_impact = NPRankingPlot().draw(_data())
+        labels = [t.get_text() for t in ax_impact.get_yticklabels()
                   if t.get_text()]
         assert labels == NP_LABELS
 
     def test_impact_bars_are_drawn_on_the_twin_axis(self):
-        fig = NPRankingPlot._plot(_data())
-        assert _impact_bar_count(fig.get_axes()[1]) > 0
+        _, ax_impact = NPRankingPlot().draw(_data())
+        assert _impact_bar_count(ax_impact) > 0
 
     def test_sigma_lines_at_minus_one_zero_and_one(self):
-        fig = NPRankingPlot._plot(_data())
-        assert {-1.0, 0.0, 1.0} <= _vertical_line_positions(fig.get_axes()[0])
+        ax_pull, _ = NPRankingPlot().draw(_data())
+        assert {-1.0, 0.0, 1.0} <= _vertical_line_positions(ax_pull)
 
     def test_x_range_follows_theta_max(self):
-        fig = NPRankingPlot._plot(_data(), theta_max=3)
-        assert fig.get_axes()[0].get_xlim() == (-3.0, 3.0)
+        ax_pull, _ = NPRankingPlot().draw(_data(), theta_max=3)
+        assert ax_pull.get_xlim() == (-3.0, 3.0)
 
-    def test_legend_and_analysis_labels_present(self):
-        fig = NPRankingPlot._plot(_data())
-        texts = {t.get_text() for t in fig.get_axes()[0].texts}
-        for expected in ('ATLAS', 'Nuis. Param. Pull', '1 standard deviation',
-                         'Correlated', 'Anticorrelated'):
+    def test_no_analysis_label_without_options(self):
+        ax_pull, _ = NPRankingPlot().draw(_data())
+        assert not ax_pull.texts
+
+    def test_analysis_and_rank_labels_drawn_when_configured(self):
+        plotter = NPRankingPlot(analysis_label_options={'status': 'int'})
+        ax_pull, _ = plotter.draw(_data())
+        texts = {t.get_text() for t in ax_pull.texts}
+        assert 'ATLAS' in texts
+        assert 'Rank 1 to 3' in texts
+
+    def test_legend_lists_the_standard_entries(self):
+        ax_pull, _ = NPRankingPlot().draw(_data())
+        texts = _legend_texts(ax_pull)
+        for expected in ('Nuis. Param. Pull', '1 standard deviation',
+                         'Prefit impact (correlated)',
+                         'Postfit impact (anticorrelated)'):
             assert expected in texts
 
+    def test_sigma_labels_when_correlation_off(self):
+        ax_pull, _ = NPRankingPlot(config={'correlation': False}).draw(_data())
+        texts = _legend_texts(ax_pull)
+        assert r'Prefit impact ($\theta = \hat{\theta}+\Delta\theta$)' in texts
+
     def test_show_sigma_false_drops_the_one_sigma_legend_entry(self):
-        fig = NPRankingPlot._plot(_data(), show_sigma=False)
-        texts = {t.get_text() for t in fig.get_axes()[0].texts}
-        assert '1 standard deviation' not in texts
+        ax_pull, _ = NPRankingPlot(config={'show_sigma': False}).draw(_data())
+        assert '1 standard deviation' not in _legend_texts(ax_pull)
 
     def test_no_impact_hides_the_impact_axis_and_bars(self):
-        fig = NPRankingPlot._plot(_data(), show_prefit=False, show_postfit=False)
-        impact_ax = fig.get_axes()[1]
-        assert impact_ax.get_xaxis().get_visible() is False
-        assert _impact_bar_count(impact_ax) == 0
+        plotter = NPRankingPlot(config={'show_prefit': False, 'show_postfit': False})
+        ax_pull, ax_impact = plotter.draw(_data())
+        assert ax_impact.get_xaxis().get_visible() is False
+        assert _impact_bar_count(ax_impact) == 0
+        assert 'Prefit impact (correlated)' not in _legend_texts(ax_pull)
+
+
+class TestNPRankingFrameworkResolution:
+    """The AbstractPlot resolution paths: user styles/colors/labels/config
+    land on the artists, presets translate, and shared state stays clean."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        import matplotlib.pyplot as plt
+        yield
+        plt.close('all')
+
+    def test_styles_map_override_lands_on_the_artist(self):
+        plotter = NPRankingPlot(
+            styles_map={'pull': {'errorbar': {'marker': 's'}}}
+        )
+        ax_pull, _ = plotter.draw(_data())
+        assert ax_pull.containers[0][0].get_marker() == 's'
+
+    def test_color_map_override_lands_on_the_artist(self):
+        plotter = NPRankingPlot(color_map={'pull': 'b'})
+        ax_pull, _ = plotter.draw(_data())
+        assert ax_pull.containers[0][0].get_color() == 'b'
+
+    def test_label_map_override_lands_in_the_legend(self):
+        plotter = NPRankingPlot(label_map={'pull': 'Pull override'})
+        ax_pull, _ = plotter.draw(_data())
+        assert 'Pull override' in _legend_texts(ax_pull)
+
+    def test_config_override_drops_the_sigma_lines(self):
+        plotter = NPRankingPlot(config={'sigma_lines': False})
+        ax_pull, _ = plotter.draw(_data())
+        assert not _vertical_line_positions(ax_pull)
+
+    def test_user_styles_do_not_collide_with_derived_values(self):
+        plotter = NPRankingPlot(
+            styles_map={'pull': {'errorbar': {'zorder': 5, 'color': 'g'}}}
+        )
+        ax_pull, _ = plotter.draw(_data())
+        # matplotlib draws the marker line 0.1 above the errorbar zorder
+        assert ax_pull.containers[0][0].get_zorder() == pytest.approx(5.1)
+
+    def test_analysis_label_options_accepts_a_preset_name(self):
+        plotter = NPRankingPlot(analysis_label_options='atlas_run2')
+        ax_pull, _ = plotter.draw(_data())
+        assert any('13 TeV' in t.get_text() for t in ax_pull.texts)
+
+    def test_shade_zorder_override_does_not_collide(self):
+        plotter = NPRankingPlot(styles={'shade': {'zorder': 0}})
+        _, ax_impact = plotter.draw(_data())
+        bar_patches = {id(p) for c in ax_impact.containers for p in c}
+        shade_zorders = {p.get_zorder() for p in ax_impact.patches
+                         if id(p) not in bar_patches}
+        assert shade_zorders == {0}
+
+    def test_non_mapping_template_yaml_is_rejected(self, tmp_path):
+        template_file = tmp_path / 'template.yaml'
+        template_file.write_text('- styles\n- config\n')
+        with pytest.raises(ValueError, match='must be a mapping'):
+            NPRankingPlot(template=str(template_file))
+
+    def test_trex_template_recolors_the_postfit_bars(self):
+        _, ax_impact = NPRankingPlot(template='trex').draw(_data())
+        facecolors = {
+            patch.get_facecolor()
+            for container in ax_impact.containers for patch in container
+        }
+        assert matplotlib.colors.to_rgba('#00FFFF', alpha=0.6) in facecolors
+
+    def test_use_template_applies_to_a_built_instance(self):
+        plotter = NPRankingPlot()
+        plotter.use_template('trex')
+        _, ax_impact = plotter.draw(_data())
+        facecolors = {
+            patch.get_facecolor()
+            for container in ax_impact.containers for patch in container
+        }
+        assert matplotlib.colors.to_rgba('#00FFFF', alpha=0.6) in facecolors
+        # the merge keeps the untouched entries: prefit bars stay outline-only
+        assert any(not patch.get_fill()
+                   for container in ax_impact.containers for patch in container)
+
+    def test_repeated_draws_leave_class_state_untouched(self):
+        snapshot = {
+            name: copy.deepcopy(getattr(NPRankingPlot, name))
+            for name in ('STYLES', 'STYLES_MAP', 'COLOR_MAP', 'LABEL_MAP',
+                         'CONFIG', 'TEMPLATES')
+        }
+        plotter = NPRankingPlot(
+            styles_map={'pull': {'errorbar': {'marker': 's'}}},
+            color_map={'one_sigma': 'm'},
+        )
+        plotter.draw(_data())
+        plotter.draw(_data(), theta_max=3)
+        for name, expected in snapshot.items():
+            assert getattr(NPRankingPlot, name) == expected
+
+    def test_draw_without_data_uses_the_loaded_rows(self):
+        plotter = NPRankingPlot(data_source=_data())
+        ax_pull, _ = plotter.draw()
+        markers = ax_pull.containers[0][0]
+        # ranked by total postfit impact, bottom row first
+        assert len(np.asarray(markers.get_xdata())) == len(NP_LABELS)
+
+    def test_plot_defaults_to_a_single_combined_pdf(self, tmp_path):
+        plotter = NPRankingPlot(data_source=_data())
+        plotter.plot(rank_per_plot=2, outdir=str(tmp_path), outname='test')
+        assert [p.name for p in tmp_path.glob('*.pdf')] == ['test_rank_0001_to_0003.pdf']
+        assert not list(tmp_path.glob('*.png'))
+        assert not list(tmp_path.glob('*.eps'))
+
+    def test_plot_writes_the_requested_formats(self, tmp_path):
+        plotter = NPRankingPlot(data_source=_data())
+        plotter.plot(rank_per_plot=2, outdir=str(tmp_path), outname='test',
+                     formats={'png'})
+        pngs = sorted(p.name for p in tmp_path.glob('*.png'))
+        assert pngs == ['test_rank_0001_to_0002.png', 'test_rank_0003_to_0003.png']
+        assert not list(tmp_path.glob('*.pdf'))

@@ -193,20 +193,50 @@ def run_pulls(**kwargs):
 @click.option('-o', '--outname', default='ranking', show_default=True,
               help='Output file name prefix.')
 @click.option('--style', default='default', show_default=True,
-              help='Plotting style. Built-in styles are "default" and "trex".'+\
-                   'Specify path to yaml file to set custom plotting style.')
+              help='Plotting style. Built-in styles are "default" and "trex". '
+                   'A path to a configuration file (json/yaml/toml) sets a '
+                   'custom style; the file holds framework override fragments '
+                   'keyed by any of "styles", "styles_map", "color_map", '
+                   '"label_map" and "config".')
 @click.option('--fix_axis_scale/--free_axis_scale', default=True, show_default=True,
               help='Fix the axis scale across all ranking plots.')
-@click.option('--version', type=click.Choice(['1', '2']), default='2', show_default=True,
-              help='Version of tool to use (Choose between 1 and 2).')
 def plot_pulls(**kwargs):
     """
     Tool for plotting NP pulls and impact rankings
     """
     from quickstats.plots.np_ranking_plot import NPRankingPlot
     inputdir, poi = kwargs.pop('inputdir'), kwargs.pop('poi')
-    version = kwargs.pop('version')
-    ranking_plot = NPRankingPlot(inputdir, poi, version=version)
+    template = kwargs.pop('style')
+    # the class draws no analysis label unless configured; this tool places
+    # the block below the rows (loc in row heights) and fills its contents
+    # from the label options of the command
+    analysis_label_options = {
+        'loc': (0.02, -1.0),
+        'transform_y': 'data',
+        'dy': 0.03,
+        'status': kwargs.pop('status'),
+    }
+    extra_text = kwargs.pop('extra_text')
+    if extra_text is not None:
+        analysis_label_options['extra_text'] = extra_text
+    energy, lumi = kwargs.pop('energy'), kwargs.pop('lumi')
+    if kwargs.pop('elumi_label'):
+        analysis_label_options['energy'] = energy
+        analysis_label_options['lumi'] = lumi
+    label_fontsize = kwargs.pop('label_fontsize')
+    config = {
+        option: kwargs.pop(option)
+        for option in ('show_sigma', 'show_prefit', 'show_postfit',
+                       'sigma_bands', 'sigma_lines', 'shade', 'correlation',
+                       'onesided', 'relative', 'ranking_label', 'ranking',
+                       'combine_pdf', 'fix_axis_scale')
+    }
+    ranking_plot = NPRankingPlot(
+        inputdir, poi=poi, template=template,
+        config=config,
+        analysis_label_options=analysis_label_options,
+        styles={'text': {'fontsize': label_fontsize}},
+    )
     ranking_plot.plot(**kwargs)
 
 @cli.command(name='np_correlation')

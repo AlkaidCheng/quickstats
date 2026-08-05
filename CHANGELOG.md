@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A wrap_text utility word-wrapping text to a maximum width, with optional whitespace retokenization and word breaking, and textwrap.fill's indent, tab and truncation options. (!505)
 - Template configurations on AbstractPlot: a template constructor option and a use_template method applying named class templates (TEMPLATES), configuration files (JSON/YAML/TOML), or override-fragment dicts. (!500)
 - A load_data_file utility in quickstats.utils.serialization_utils loading JSON, YAML and TOML files by extension; the package's config loaders now route through it. (!497)
 - A group_label_ypos option on ForestPlot.draw setting the vertical placement of each group label within its block. (!489)
@@ -51,6 +52,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- format_aligned_dict wraps values through wrap_text; wrapped lines no longer carry trailing spaces. (!505)
 - The lxplus setup script defaults to the LCG 107 release (ROOT 6.34), from LCG 105c. (!502)
 - Rebuild NPRankingPlot on the AbstractPlot framework: standard styling options, display toggles and output policy as config options, a per-page draw(data) with plot() as the paging driver, one data_source constructor input, a registry legend, and an opt-in analysis label; the style presets become 'default' and 'trex' template configurations (!500). plot() saves the formats given by its new formats option, a single combined PDF by default (EPS and PNG only when requested). (!501)
 - The XML workspace combiner and modifier accept any supported serialized config format through a generic parse_config_file. (!498)
@@ -103,6 +105,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The make_multiline_text and insert_breaks_preserving_words utilities, unified into wrap_text. (!505)
 - NPRankingPlot's module-level style dicts, module draw helpers, static render helpers, the style argument of plot, and the per-call analysis label arguments (extra_text, elumi_label, energy, lumi, status, label_fontsize), superseded by the framework template and analysis_label_options surfaces. (!501)
 - NPRankingPlot's version option and the version-1 pull-result format, including the run_pulls plot_pulls --version flag. (!501)
 - The format-specific parse_config_json and parse_config_yaml methods of the XML workspace combiner and modifier, superseded by parse_config_file. (!498)
@@ -129,6 +132,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- remove_neg_zero matches only literal negative zeros: the minus in subtractions like 'x-0.000' is kept, and the decimal point no longer matches any character. (!505)
+- parse_format_str_with_regex honors the mode argument for single-string input. (!505)
 - split_str with use_paranthesis no longer returns the string unsplit under the default maxsplit, which crashed comma-separated CLI parameter scans. (!503)
 - ParamParser filename signatures match negative floating-point values, so a workspace named with a negative parameter is no longer silently skipped. (!503)
 - UpperLimit3DPlot.draw raises a clear error when theory_grid or num_grid_points is missing, instead of crashing on NoneType. (!495)

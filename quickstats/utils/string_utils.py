@@ -4,6 +4,7 @@ import re
 import ast
 import uuid
 import string
+import textwrap
 
 import numpy as np
 
@@ -132,7 +133,7 @@ def remove_newline(s: str):
     """
     return s.translate(newline_trans)
 
-neg_zero_regex = re.compile(r'(?![\w\d])-(0.[0]+)(?![\w\d])')
+neg_zero_regex = re.compile(r'(?<!\w)-(0\.[0]+)(?!\w)')
 
 def remove_neg_zero(s:str):
     """
@@ -188,85 +189,85 @@ def parse_as_dict(s:str, item_sep:str=',', key_value_sep:str='='):
     return result
 
 
-def make_multiline_text(text: str, max_line_length: int, break_word: bool = True, indent: str = '') -> str:
-    """
-    Formats a given text into multiple lines with a specified maximum line length and optional indentation.
+def wrap_text(text: str, max_width: int, break_word: bool = True, *,
+              retokenize: bool = True, initial_indent: str = '',
+              subsequent_indent: str = '', expand_tabs: bool = True,
+              tabsize: int = 8, max_lines: Optional[int] = None,
+              placeholder: str = ' [...]') -> str:
+    r"""
+    Word-wrap text into lines of at most a given width.
+
+    By default the text is retokenized on whitespace (runs of spaces, tabs
+    and newlines collapse to single spaces) before wrapping; with
+    ``retokenize=False`` the original spacing is kept and tabs are handled
+    by `expand_tabs` and `tabsize`. Lines break at word boundaries: a word
+    longer than the width is broken at the width when `break_word` is True,
+    and kept whole on its own over-long line otherwise; hyphenated words
+    are never split at the hyphen. The indent options mirror
+    ``textwrap.fill`` and count toward the width.
 
     Parameters
     ----------
     text : str
-        The input text to be formatted.
-    max_line_length : int
-        The maximum length of each line.
+        The input text to wrap.
+    max_width : int
+        The maximum width of each line, in characters.
     break_word : bool, optional
-        Whether to break words if they exceed the maximum line length. Default is True.
-    indent : str, default = ''
-        The string used to indent lines after the first line.
+        Whether to break words longer than the width. Default is True.
+    retokenize : bool, optional
+        Whether to collapse whitespace runs to single spaces before
+        wrapping. Default is True.
+    initial_indent : str, default = ''
+        The string prepended to the first line.
+    subsequent_indent : str, default = ''
+        The string prepended to lines after the first line.
+    expand_tabs : bool, default = True
+        Whether tabs expand to spaces using `tabsize`; otherwise each tab
+        becomes a single space. Only relevant when `retokenize` is False.
+    tabsize : int, default = 8
+        The number of spaces a tab expands to.
+    max_lines : int, optional
+        The maximum number of output lines; the text is truncated with the
+        placeholder at the end when it does not fit. Unlimited by default.
+    placeholder : str, default = ' [...]'
+        The string marking truncated text when `max_lines` is set.
 
     Returns
     -------
     str
-        The formatted text with lines of specified maximum length and indentation.
+        The wrapped text.
+
+    Examples
+    --------
+    >>> wrap_text('one two three', 8, break_word=False)
+    'one two\nthree'
+    >>> wrap_text('one two three', 7, break_word=False, subsequent_indent='  ')
+    'one two\n  three'
+    >>> wrap_text('abcdefgh', 3)
+    'abc\ndef\ngh'
+    >>> wrap_text('abcdefghij k', 4, break_word=False)
+    'abcdefghij\nk'
+    >>> wrap_text('one  two\tthree', 100)
+    'one two three'
+    >>> wrap_text('one  two', 100, retokenize=False)
+    'one  two'
+    >>> wrap_text('one two three four five', 11, break_word=False, max_lines=2)
+    'one two\nthree [...]'
     """
-    if break_word:
-        n = max_line_length
-        lines = [text[i:i + n] for i in range(0, len(text), n)]
-        if indent > 0:
-            lines = [lines[0]] + [(" " * indent) + line for line in lines[1:]]
-        return '\n'.join(lines)
-
-    # Accumulated line length
-    indent_length = len(indent)
-    acc_length = indent_length
-    words = text.split(" ")
-    formatted_text = ""
-
-    for word in words:
-        # If accumulated length plus length of word and a space is less than or equal to max line length
-        if acc_length + (len(word) + 1) <= max_line_length:
-            # Append the word and a space
-            formatted_text += word + " "
-            # Update accumulated length
-            acc_length += len(word) + 1
-        else:
-            # Append a line break, then the word and a space
-            formatted_text += "\n" + indent + word + " "
-            # Reset counter of length to the length of the word and a space
-            acc_length = len(word) + indent_length + 1
-
-    return formatted_text.lstrip("\n")
-
-def insert_breaks_preserving_words(text: str, max_width: int, indent: str) -> str:
-    """
-    Inserts line breaks into a string to ensure it fits within a specified width without breaking words.
-    Subsequent lines are indented with the given indent string.
-
-    Args:
-        text: The original string to process.
-        max_width: The maximum width of each line, in characters.
-        indent: The string used to indent lines after the first line.
-
-    Returns:
-        The modified string with line breaks and indentation inserted.
-    """
-    words = text.split()
-    if not words:
-        return ""
-
-    current_line = words[0]
-    formatted_lines = []
-
-    for word in words[1:]:
-        # Check if adding the next word would exceed the max width
-        if len(current_line) + len(word) + 1 <= max_width:
-            current_line += " " + word
-        else:
-            formatted_lines.append(current_line)
-            current_line = indent + word
-            max_width = len(indent) + max_width  # Adjust max_width for indentation
-    formatted_lines.append(current_line)  # Add the last line
-
-    return "\n".join(formatted_lines)
+    if retokenize:
+        text = ' '.join(text.split())
+    return textwrap.fill(
+        text,
+        width=max_width,
+        initial_indent=initial_indent,
+        subsequent_indent=subsequent_indent,
+        expand_tabs=expand_tabs,
+        tabsize=tabsize,
+        break_long_words=break_word,
+        break_on_hyphens=False,
+        max_lines=max_lines,
+        placeholder=placeholder,
+    )
 
 def get_field_names(format_str: str) -> list[str]:
     """
@@ -281,12 +282,22 @@ def get_field_names(format_str: str) -> list[str]:
     -------
     list
         A list of field names found in the format string.
+
+    Examples
+    --------
+    Duplicates are kept, format specifications are stripped, and positional
+    (unnamed) fields are dropped:
+
+    >>> get_field_names('{a}_{b}_{a}')
+    ['a', 'b', 'a']
+    >>> get_field_names('{value:.2f} and {}')
+    ['value']
     """
     field_names = [field_name for _, field_name, _, _ in formatter.parse(format_str) if field_name]
     return field_names
 
 def parse_format_str_with_regex(str_list, format_str, regex_map, mode: str = "search"):
-    """
+    r"""
     Extracts format string field attributes from regex patterns.
 
     Parameters
@@ -310,9 +321,23 @@ def parse_format_str_with_regex(str_list, format_str, regex_map, mode: str = "se
     ValueError
         If the mode is not one of "search", "match", or "fullmatch".
         If a field in the format string does not have a corresponding regex pattern in the regex_map.
+
+    Examples
+    --------
+    Strings that do not match are dropped from the result:
+
+    >>> parse_format_str_with_regex(['run_123', 'nomatch'], 'run_{run}',
+    ...                             {'run': r'(?P<run>\d+)'})
+    [('run_123', {'run': '123'})]
+
+    A repeated field must match the same value at every occurrence:
+
+    >>> parse_format_str_with_regex(['1vs1', '1vs2'], '{x}vs{x}',
+    ...                             {'x': r'(?P<x>\d+)'})
+    [('1vs1', {'x': '1'})]
     """
     if isinstance(str_list, str):
-        return parse_format_str_with_regex([str_list], format_str, regex_map)
+        str_list = [str_list]
 
     if mode not in ["search", "match", "fullmatch"]:
         raise ValueError('mode must be one of "search", "match", or "fullmatch"')
@@ -416,11 +441,13 @@ def format_aligned_dict(dictionary: dict[str, str], separator: str = " : ",
         that words are not split across lines, respecting the specified `linebreak` width.
 
     Example:
-        >>> example_dict = {"Key1": "This is a short value.", "Key2": "This is a much longer value that will be wrapped according to the specified line break width."}
-        >>> print(format_aligned_dict(example_dict, left_margin=4, linebreak=80))
-         Key1: This is a short value.
-         Key2: This is a much longer value that will be wrapped according to the
-               specified line break width.
+        >>> print(format_aligned_dict({'name': 'mu',
+        ...                            'description': 'signal strength of the ggF production mode'},
+        ...                           left_margin=2, linebreak=40))
+          name        : mu
+          description : signal strength of the
+                        ggF production mode
+        <BLANKLINE>
 
     Note:
         The function removes existing newlines in values to prevent unexpected line breaks and treats the entire
@@ -440,8 +467,13 @@ def format_aligned_dict(dictionary: dict[str, str], separator: str = " : ",
     indent_string = " " * indent_size
     for key, value in dictionary.items():
         cleaned_value = str(value).replace("\n", " ")
-        wrapped_value = make_multiline_text(cleaned_value, linebreak, False, indent_string)
-        line = f"{' ' * left_margin}{str(key):{max_key_length}}{separator}{wrapped_value}"
+        prefix = f"{' ' * left_margin}{str(key):{max_key_length}}{separator}"
+        # textwrap.fill returns '' for empty input, which would drop the key line
+        if not cleaned_value.strip():
+            formatted_lines.append(prefix)
+            continue
+        line = wrap_text(cleaned_value, linebreak, break_word=False,
+                         initial_indent=prefix, subsequent_indent=indent_string)
         formatted_lines.append(line)
 
     return "\n".join(formatted_lines) + "\n"
@@ -481,6 +513,13 @@ def remove_cpp_type_casts(expression: str) -> str:
     -------
     str
         The expression with type casts removed.
+
+    Examples
+    --------
+    >>> remove_cpp_type_casts('(int)a + (float*)b')
+    'a + b'
+    >>> remove_cpp_type_casts('f(x)')
+    'f(x)'
     """
     # Matches a parenthetical that seems like a type (any word potentially followed by pointer/reference symbols),
     # ensuring it's not preceded by an identifier character and is followed by a valid variable name.
@@ -496,6 +535,15 @@ def extract_variable_names(expression:str)->list[str]:
 
     Returns:
     list: A list of unique variable names found in the expression.
+
+    Examples
+    --------
+    Type casts are ignored, function names are excluded, dotted attribute
+    access is kept whole, and names are listed once in order of first
+    appearance:
+
+    >>> extract_variable_names('(float)mass + width*f(x) - obs.value')
+    ['mass', 'width', 'x', 'obs.value']
     """
 
     expression = remove_cpp_type_casts(expression)
@@ -526,6 +574,13 @@ def replace_with_mapping(s: str, mapping: dict[str, str]) -> str:
     -------
     str
         The modified string with replacements made based on the mapping.
+
+    Examples
+    --------
+    Replacements are applied one after another in mapping order:
+
+    >>> replace_with_mapping('the observed limit', {'observed': 'expected', 'limit': 'bound'})
+    'the expected bound'
     """
     for old, new in mapping.items():
         s = s.replace(old, new)
@@ -722,12 +777,60 @@ def unique_string() -> str:
     return uuid.uuid4().hex
 
 def remove_format_spec(format_str: str, field_name: str) -> str:
+    """
+    Removes the format specification of a named field from a format string.
+
+    Parameters
+    ----------
+    format_str : str
+        The format string containing the field.
+    field_name : str
+        The name of the field whose format specification is removed; other
+        fields are left untouched.
+
+    Returns
+    -------
+    str
+        The format string with the field reduced to ``{field_name}``.
+
+    Examples
+    --------
+    >>> remove_format_spec('width={bin_width:.2g}', 'bin_width')
+    'width={bin_width}'
+    >>> remove_format_spec('{a:.2f} {b:.2f}', 'a')
+    '{a} {b:.2f}'
+    """
     # Pattern to match named field with optional format spec (e.g., {bin_width:.2g})
     pattern = rf"{{\s*{re.escape(field_name)}\s*:(.*?)}}"
     # Replace with field without format spec (e.g., {bin_width})
     return re.sub(pattern, fr"{{{field_name}}}", format_str)
 
 def pascal_to_words(s: str) -> str:
+    """
+    Splits a Pascal- or camel-case string into space-separated words.
+
+    A run of consecutive capitals is treated as an acronym and kept
+    together.
+
+    Parameters
+    ----------
+    s : str
+        The input string.
+
+    Returns
+    -------
+    str
+        The string with spaces inserted at the word boundaries.
+
+    Examples
+    --------
+    >>> pascal_to_words('PascalCase')
+    'Pascal Case'
+    >>> pascal_to_words('HTTPResponse')
+    'HTTP Response'
+    >>> pascal_to_words('value2Note')
+    'value2 Note'
+    """
     # 1. Split before a capital followed by a lowercase
     s = re.sub(r'(.)([A-Z][a-z]+)', r'\1 \2', s)
     # 2. Split after a lowercase followed by a capital

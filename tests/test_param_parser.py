@@ -17,6 +17,13 @@ class TestMatchMode(unittest.TestCase):
         self.assertTrue(MatchMode.Numerical.match_func(2.000000001, 2))
         self.assertFalse(MatchMode.Numerical.match_func(2.00000001, 2))
 
+    def test_numerical_match_falls_back_to_string_comparison(self):
+        """An exact filter on a string-valued attribute compares as strings
+        instead of crashing on the float conversion."""
+        self.assertTrue(MatchMode.Numerical.match_func("ggF", "ggF"))
+        self.assertFalse(MatchMode.Numerical.match_func("ggF", "VBF"))
+        self.assertFalse(MatchMode.Numerical.match_func("ggF", "1.0"))
+
     def test_wildcard_match_uses_fnmatch_on_string_form(self):
         self.assertTrue(MatchMode.Wildcard.match_func(0.5, "0.*"))
         self.assertTrue(MatchMode.Wildcard.match_func("abc", "a*"))
@@ -78,6 +85,10 @@ class TestParamParserSignatureMap(unittest.TestCase):
         with self.assertRaises(ValueError):
             ParamParser().get_attribute_parser("ws_<a[X]>")
 
+    def test_get_attribute_parser_signature_is_case_insensitive(self):
+        parser = ParamParser().get_attribute_parser("ws_<a[f]>")
+        self.assertEqual(parser["a"]("-1.5"), -1.5)
+
 
 class TestParamParserFilenameRegex(unittest.TestCase):
 
@@ -95,6 +106,16 @@ class TestParamParserFilenameRegex(unittest.TestCase):
     def test_float_signature_rejects_non_numeric(self):
         regex = ParamParser.get_filename_regex("ws_<a[F]>")
         self.assertIsNone(regex.match("ws_abc.root"))
+
+    def test_unknown_signature_raises(self):
+        with self.assertRaises(ValueError):
+            ParamParser.get_filename_regex("ws_<a[X]>")
+
+    def test_signature_is_case_insensitive(self):
+        regex = ParamParser.get_filename_regex("ws_<a[f]>")
+        match = regex.match("ws_1.5.root")
+        self.assertIsNotNone(match)
+        self.assertEqual(match.group("a"), "1.5")
 
 
 class TestParamParserFilenameSignatures(unittest.TestCase):
@@ -309,6 +330,13 @@ class TestParamParserSelectParamPoints(unittest.TestCase):
             {'var1': 5.0, 'var2': 8.0},
         ]
         self.assertEqual(result, expected)
+
+    def test_exact_match_on_string_valued_attribute(self):
+        """A non-wildcard filter on a string attribute (e.g. an S-signature
+        parameter) selects by exact value instead of crashing."""
+        points = [{'tag': 'ggF', 'mass': 125.0}, {'tag': 'VBF', 'mass': 125.0}]
+        result = self.parser.get_selected_points(points, filter_expr="tag=ggF")
+        self.assertEqual(result, [{'tag': 'ggF', 'mass': 125.0}])
 
     def test_two_conditions_two_param_mixed_match(self):
         """Two semicolon-separated conditions should union results from each condition."""

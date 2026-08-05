@@ -29,9 +29,17 @@ signature_parser = {
 
 values_regex = r"(?:\[(?P<space>[^\]]*)\])?(?P<args>.*)"
 
+def _match_by_value(x, y) -> bool:
+    """Compare two values numerically, falling back to exact string
+    comparison when either side is not a number."""
+    try:
+        return to_rounded_float(x) == to_rounded_float(y)
+    except (TypeError, ValueError, ZeroDivisionError):
+        return to_string(x) == to_string(y)
+
 class MatchMode(DescriptiveEnum):
 
-    Numerical = (0, "Match by value", lambda x, y: to_rounded_float(x) == to_rounded_float(y))
+    Numerical = (0, "Match by value", _match_by_value)
     Wildcard  = (1, "Match by wildcard", lambda x, y: fnmatch.fnmatch(to_string(x), to_string(y)))
 
     def __new__(cls, value:int, description:str, match_func:Callable):
@@ -115,7 +123,7 @@ class ParamParser:
         signature_map = ParamParser.get_signature_map(format_str)
         for attribute, signature in signature_map.items():
             attribute_expr = signature_regex.get(signature.upper(), None)
-            if expr is None:
+            if attribute_expr is None:
                 raise ValueError(f"unknown signature `{signature}`")
             group_expr = f"(?P<{attribute}>{attribute_expr})"
             expr = expr.replace(f"<{attribute}[{signature}]>", group_expr)
@@ -137,7 +145,7 @@ class ParamParser:
         attribute_parser = {}
         signature_map = self.get_signature_map(format_str)
         for attribute, signature in signature_map.items():
-            parser = signature_parser.get(signature, None)
+            parser = signature_parser.get(signature.upper(), None)
             if parser is None:
                 raise ValueError(f"unknown signature `{signature}`")
             attribute_parser[attribute] = parser

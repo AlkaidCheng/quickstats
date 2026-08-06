@@ -1,9 +1,4 @@
-"""Tests for BumpHunt1DPlot, the bump-hunt comparison plot.
-
-The class had no test file; these cover the significance/comparison panel, whose
-draw path read a domain-qualified 'comp.hist' styles key as a flat self.styles
-literal, raising KeyError on every draw with a significance histogram.
-"""
+"""Tests for BumpHunt1DPlot, the bump-hunt comparison plot."""
 import matplotlib
 matplotlib.use('Agg')
 
@@ -36,35 +31,185 @@ def _close():
     plt.close('all')
 
 
+def _legend_texts(ax):
+    legend = ax.get_legend()
+    if legend is None:
+        return []
+    return [text.get_text() for text in legend.get_texts()]
+
+
+class TestMainPanel:
+
+    def test_single_panel_draw(self, hists):
+        data, ref, _ = hists
+        ax = BumpHunt1DPlot(data, ref).draw()
+        assert not isinstance(ax, tuple)
+
+    def test_title_is_drawn(self, hists):
+        data, ref, _ = hists
+        ax = BumpHunt1DPlot(data, ref).draw(title='My Hunt')
+        assert ax.get_title() == 'My Hunt'
+
+    def test_show_error_off_drops_the_y_errors(self, hists):
+        data, ref, _ = hists
+        with_err = BumpHunt1DPlot(data, ref).draw()
+        n_with = len(with_err.containers[0].lines[2])
+        import matplotlib.pyplot as plt
+        plt.close('all')
+        without = BumpHunt1DPlot(data, ref).draw(show_error=False)
+        n_without = len(without.containers[0].lines[2])
+        assert n_without == n_with - 1
+
+    def test_show_bump_off_hides_the_edges(self, hists):
+        data, ref, _ = hists
+        ax = BumpHunt1DPlot(data, ref).draw(bump_edge=(2.0, 4.0), show_bump=False)
+        assert not [line for line in ax.lines if line.get_linestyle() == '--']
+
+    def test_bump_edges_do_not_disturb_the_y_autoscale(self, hists):
+        """The edges are axvlines in axis-fraction y, so they cannot enter
+        the y-axis autoscale."""
+        data, ref, _ = hists
+        plain = BumpHunt1DPlot(data, ref).draw()
+        plain_ylim = plain.get_ylim()
+        import matplotlib.pyplot as plt
+        plt.close('all')
+        with_bump = BumpHunt1DPlot(data, ref).draw(bump_edge=(2.0, 4.0))
+        assert with_bump.get_ylim() == plain_ylim
+
+    def test_invalid_bump_edge_raises(self, hists):
+        data, ref, _ = hists
+        with pytest.raises(ValueError, match='bump_edge'):
+            BumpHunt1DPlot(data, ref).draw(bump_edge=(4.0, 2.0))
+        with pytest.raises(ValueError, match='bump_edge'):
+            BumpHunt1DPlot(data, ref).draw(bump_edge=3.0)
+
+    def test_non_histogram_input_raises(self, hists):
+        data, ref, _ = hists
+        with pytest.raises(TypeError, match='ref_hist'):
+            BumpHunt1DPlot(data, [1, 2, 3])
+
+
+class TestResolution:
+    """Colors, labels and styles resolve through the target maps under the
+    data/ref/bump and significance.* grammar."""
+
+    def test_color_map_reaches_the_data_points(self, hists):
+        data, ref, _ = hists
+        ax = BumpHunt1DPlot(data, ref, color_map={'data': 'b'}).draw()
+        assert matplotlib.colors.to_hex(ax.containers[0].lines[0].get_color()) \
+            == matplotlib.colors.to_hex('b')
+
+    def test_significance_data_color_reaches_the_bins(self, hists):
+        data, ref, sig = hists
+        plot = BumpHunt1DPlot(data, ref, sig_hist=sig,
+                              color_map={'significance.data': 'g'})
+        _, ax_significance = plot.draw()
+        facecolor = ax_significance.patches[0].get_facecolor()
+        assert matplotlib.colors.to_hex(facecolor) == matplotlib.colors.to_hex('g')
+
+    def test_recoloring_ref_leaves_the_zero_line_gray(self, hists):
+        # the explicit class 'significance.ref' entry is more specific than a
+        # user 'ref', so the zero line does not inherit the reference color
+        data, ref, sig = hists
+        plot = BumpHunt1DPlot(data, ref, sig_hist=sig, color_map={'ref': 'm'})
+        _, ax_significance = plot.draw()
+        zero_lines = [line for line in ax_significance.lines
+                      if list(line.get_ydata()) == [0.0, 0.0]]
+        assert matplotlib.colors.to_hex(zero_lines[0].get_color()) \
+            == matplotlib.colors.to_hex('gray')
+
+    def test_label_map_reaches_the_legend(self, hists):
+        data, ref, _ = hists
+        ax = BumpHunt1DPlot(data, ref, label_map={'ref': 'Background'}).draw()
+        assert 'Background' in _legend_texts(ax)
+
+    def test_bump_line_style_reaches_the_edges(self, hists):
+        data, ref, _ = hists
+        ax = BumpHunt1DPlot(data, ref, styles={'bump.line': {'linestyle': ':'}}) \
+            .draw(bump_edge=(2.0, 4.0))
+        edge_styles = {line.get_linestyle() for line in ax.lines
+                       if list(line.get_xdata()) in ([2.0, 2.0], [4.0, 4.0])}
+        assert edge_styles == {':'}
+
+
 class TestSignificancePanel:
-    """The significance panel styles its histogram through the domain-qualified
-    'comp.hist' key, resolved via get_target_styles rather than a flat
-    self.styles read."""
 
     def test_the_panel_draws_without_crashing(self, hists):
         data, ref, sig = hists
-        result = BumpHunt1DPlot(data, ref, sig_hist=sig).draw(show_sig=True)
-        assert isinstance(result, tuple) and len(result) == 2   # (ax, ax_ratio)
+        result = BumpHunt1DPlot(data, ref, sig_hist=sig).draw()
+        assert isinstance(result, tuple) and len(result) == 2
 
-    def test_comp_hist_style_reaches_the_artist(self, hists):
-        # the 'comp.hist' domain override is now resolvable and lands on the
-        # significance histogram (impossible before: the KeyError fired first)
+    def test_significance_hist_style_reaches_the_artist(self, hists):
         data, ref, sig = hists
         plot = BumpHunt1DPlot(data, ref, sig_hist=sig,
-                              styles={'comp.hist': {'alpha': 0.9}})
-        _, ax_ratio = plot.draw(show_sig=True)
-        assert any(patch.get_alpha() == 0.9 for patch in ax_ratio.patches)
+                              styles={'significance.data.hist': {'alpha': 0.9}})
+        _, ax_significance = plot.draw()
+        assert any(patch.get_alpha() == 0.9 for patch in ax_significance.patches)
 
-    def test_sigline_style_override_does_not_collide(self, hists):
-        # a user 'line' styles entry carrying xmin/xmax must not collide with a
-        # splatted literal in the sig-line axhline
+    def test_zero_line_style_override_does_not_collide(self, hists):
+        # a user entry carrying xmin/xmax must not collide with a splatted
+        # literal in the zero-line axhline
         data, ref, sig = hists
         plot = BumpHunt1DPlot(data, ref, sig_hist=sig,
-                              styles={'line': {'xmin': 0.1, 'xmax': 0.9}})
-        plot.draw(show_sig=True)   # must not raise TypeError
+                              styles={'significance.ref.line': {'xmin': 0.1, 'xmax': 0.9}})
+        plot.draw()
+
+    def test_zero_line_config_toggle(self, hists):
+        data, ref, sig = hists
+        _, ax_significance = BumpHunt1DPlot(
+            data, ref, sig_hist=sig,
+            config={'significance_ref': False}).draw()
+        assert not ax_significance.lines
+
+    def test_normalize_leaves_the_significance_untouched(self, hists):
+        data, ref, sig = hists
+        _, ax_significance = BumpHunt1DPlot(data, ref, sig_hist=sig).draw(normalize=True)
+        ys = ax_significance.patches[0].get_xy()[:, 1]
+        assert ys.max() == pytest.approx(sig.bin_content.max())
+        assert ys.min() == pytest.approx(sig.bin_content.min())
+
+    def test_logy_applies_to_the_main_panel_only(self, hists):
+        """The significance panel is signed and centered on zero, so it must
+        stay linear under logy."""
+        data, ref, sig = hists
+        ax, ax_significance = BumpHunt1DPlot(data, ref, sig_hist=sig).draw(logy=True)
+        assert ax.get_yscale() == 'log'
+        assert ax_significance.get_yscale() == 'linear'
+        ymin, ymax = ax_significance.get_ylim()
+        assert ymin < 0 < ymax
+
+    def test_show_significance_off_gives_a_single_panel(self, hists):
+        data, ref, sig = hists
+        ax = BumpHunt1DPlot(data, ref, sig_hist=sig).draw(show_significance=False)
+        assert not isinstance(ax, tuple)
 
     def test_class_styles_not_mutated(self, hists):
         data, ref, sig = hists
-        before = dict(BumpHunt1DPlot.STYLES['comp.hist'])
-        BumpHunt1DPlot(data, ref, sig_hist=sig).draw(show_sig=True)
-        assert dict(BumpHunt1DPlot.STYLES['comp.hist']) == before
+        before = dict(BumpHunt1DPlot.STYLES['significance.data.hist'])
+        BumpHunt1DPlot(data, ref, sig_hist=sig).draw()
+        assert dict(BumpHunt1DPlot.STYLES['significance.data.hist']) == before
+
+
+class TestLegend:
+    """The default legend lists the main-panel targets plus labelled artists
+    on the main panel; significance-panel handles are scoped to their axis."""
+
+    def test_default_legend_lists_the_main_panel_only(self, hists):
+        data, ref, sig = hists
+        ax, _ = BumpHunt1DPlot(data, ref, sig_hist=sig).draw(bump_edge=(2.0, 4.0))
+        assert _legend_texts(ax) == ['Data', 'Reference', 'Bump']
+
+    def test_labelled_artist_trails_the_default_legend(self, hists):
+        data, ref, sig = hists
+        plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
+        plot.add_hline(22.0, label='Threshold')
+        ax, _ = plot.draw(bump_edge=(2.0, 4.0))
+        assert _legend_texts(ax) == ['Data', 'Reference', 'Bump', 'Threshold']
+
+    def test_significance_handles_legend_on_their_axis(self, hists):
+        data, ref, sig = hists
+        plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
+        _, ax_significance = plot.draw(bump_edge=(2.0, 4.0))
+        plot.draw_legend(ax_significance)
+        texts = _legend_texts(ax_significance)
+        assert texts == ['Significance', 'Bump']

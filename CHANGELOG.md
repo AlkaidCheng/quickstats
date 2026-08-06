@@ -53,6 +53,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Rebuild BumpHunt1DPlot on the modern resolution surfaces: colors and labels resolve through color_map and label_map with a new default palette (black data, blue reference, carmine bump edges), the panel roles follow one grammar (data, ref, bump in the main panel; significance.data, significance.ref, significance.bump in the significance panel, with artist-qualified styles keys such as significance.data.hist), the significance-panel handles register against their axis, and the constructor gains the standard color_map, styles_map, config, config_map and template options. (!511)
+- Rename BumpHunt1DPlot's sigline config option to significance_ref, the sig label key to significance, and draw's show_sig, ylim_sig and ypad_sig options to show_significance, ylim_significance and ypad_significance. (!511)
+- Retire BumpHunt1DPlot's comp.hist styles key in favour of significance.data.hist. (!511)
 - NPRankingPlot.plot returns the per-page (pull, impact) axes and detaches saved pages from the pyplot registry, so batch output no longer accumulates open figures. (!510)
 - format_aligned_dict wraps values through wrap_text; wrapped lines no longer carry trailing spaces. (!505)
 - The lxplus setup script defaults to the LCG 107 release (ROOT 6.34), from LCG 105c. (!502)
@@ -107,6 +110,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- BumpHunt1DPlot's color_cycle constructor option and its line_collection and line styles entries, superseded by the color map and the dedicated line domains. (!511)
 - The make_multiline_text and insert_breaks_preserving_words utilities, unified into wrap_text. (!505)
 - NPRankingPlot's module-level style dicts, module draw helpers, static render helpers, the style argument of plot, and the per-call analysis label arguments (extra_text, elumi_label, energy, lumi, status, label_fontsize), superseded by the framework template and analysis_label_options surfaces. (!501)
 - NPRankingPlot's version option and the version-1 pull-result format, including the run_pulls plot_pulls --version flag. (!501)
@@ -134,6 +138,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- BumpHunt1DPlot draws the title and honours the show_error and show_bump options, which were accepted and ignored. (!511)
+- BumpHunt1DPlot's logy option applies to the main panel only, so drawing the significance panel with a logarithmic main axis no longer crashes or clips the negative bins. (!511)
 - NPRankingPlot rejects a spacing at or above the row height with a clear error, instead of silently drawing inverted impact bars. (!509)
 - NPRankingPlot draws correctly with a non-unit row height: the row grid, padding region, sigma bands and row shading all scale with the height option instead of crashing. (!507)
 - NPRankingPlot's relative impact mode raises a clear error when the fitted POI value is zero or missing, instead of drawing infinite bar widths. (!507)

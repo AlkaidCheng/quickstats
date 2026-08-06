@@ -1,19 +1,83 @@
-from typing import Optional, Union
-
+from typing import Any, Optional, Union
 
 from quickstats.plots import AbstractPlot
 from quickstats.concepts import Histogram1D
-from quickstats.utils.common_utils import combine_dict
-from quickstats.plots.template import centralize_axis, create_transform, change_axis
+from quickstats.plots.template import centralize_axis
+
 
 class BumpHunt1DPlot(AbstractPlot):
+    """
+    Plot a bump-hunt result: data against a reference in the main panel,
+    with the bump window edges and a per-bin significance panel below.
+
+    The main panel draws the data histogram as error bars over the reference
+    histogram as a step line, with the bump window marked by a pair of
+    vertical edge lines. When a significance histogram is supplied (and
+    ``show_significance`` is on), a significance panel below shows the
+    per-bin significance of the data-reference deviation as filled bins
+    around a zero reference line, with the bump edges mirrored onto it.
+
+    The named targets are ``data``, ``ref`` and ``bump`` in the main panel,
+    and the same roles under the ``significance`` domain in the significance
+    panel: ``significance.data`` (the significance of the data deviation),
+    ``significance.ref`` (the zero reference line) and ``significance.bump``
+    (the mirrored window edges). Colors resolve through `color_map` (keys
+    ``data``, ``ref``, ``bump``, ``significance.data``,
+    ``significance.ref``), labels through `label_map` (the bare
+    ``significance`` entry titles the significance panel's y-axis), and
+    styles through `styles` / `styles_map` with the artist-qualified keys
+    ``data.errorbar``, ``ref.hist``, ``bump.line``,
+    ``significance.data.hist``, ``significance.ref.line`` and
+    ``significance.bump.line`` (the mirrored edges, inheriting
+    ``bump.line``).
+
+    The default legend lists the main-panel entries (``data``, ``ref``,
+    ``bump``) plus any labelled registered artist drawn on the main panel;
+    the significance-panel handles (``significance.data``,
+    ``significance.bump``) are registered against that panel's axis, so they
+    appear only in a legend drawn on it (``draw_legend(ax_significance)``).
+
+    Parameters
+    ----------
+    data_hist : Histogram1D
+        The observed data histogram.
+    ref_hist : Histogram1D
+        The reference (background estimate) histogram; must share the data
+        histogram's binning.
+    sig_hist : Histogram1D, optional
+        The per-bin significance of the data-reference deviation, in units
+        of standard deviation; must share the data histogram's binning.
+    color_map : dict, optional
+        Color overrides by target (``data``, ``ref``, ``bump``,
+        ``significance.data``, ``significance.ref``).
+    label_map : dict, optional
+        Label overrides by target (``data``, ``ref``, ``bump``,
+        ``significance``).
+    styles : dict or str, optional
+        Style overrides, including the domain-qualified keys listed above.
+    styles_map : dict, optional
+        Per-domain style overrides, merged over `styles`.
+    config : dict, optional
+        Configuration overrides (see ``CONFIG``): ``xerr`` draws horizontal
+        bin-width bars on the data points; ``significance_ref`` draws
+        the zero reference line in the significance panel;
+        ``polygon_legend_handle`` sets the legend handle style.
+    config_map : dict, optional
+        Per-domain configuration overrides.
+    analysis_label_options : dict or str, optional
+        Options for the analysis label block; not drawn when omitted.
+    template : str or dict, optional
+        A template configuration applied under the other options.
+    verbosity : int or str, default 'INFO'
+        Logging verbosity.
+    """
 
     STYLES = {
         "legend": {
             "handletextpad": 0.3
         },
         "hist": {
-            'histtype' : 'step',
+            'histtype': 'step',
             'linestyle': '-',
             'linewidth': 2
         },
@@ -26,58 +90,101 @@ class BumpHunt1DPlot(AbstractPlot):
             "capsize": 0,
             "capthick": 0
         },
-        'comp.hist': {
-            'histtype' : 'stepfilled',
+        'significance.data.hist': {
+            'histtype': 'stepfilled',
             'linestyle': '-',
-            'linewidth': 2 ,
+            'linewidth': 2,
             'alpha': 0.5
         },
-        'line_collection': {
-            'linewidths': 2,
+        'bump.line': {
+            'linewidth': 2,
             'linestyle': '--'
         },
-        'line': {
+        'significance.ref.line': {
             'linewidth': 1,
-            'color': 'gray',
             'linestyle': '--'
         }
+    }
+
+    COLOR_MAP = {
+        'data': 'k',
+        'ref': 'hdbs:starcommandblue',
+        'bump': 'hdbs:pictorialcarmine',
+        'significance.data': '#3CAEA3',
+        'significance.ref': 'gray'
     }
 
     LABEL_MAP = {
         'bump': 'Bump',
         'data': 'Data',
         'ref': 'Reference',
-        'sig': 'Significance'
+        'significance': 'Significance',
+        'significance.data': 'Significance',
+        # the zero line carries no legend label; without the explicit
+        # suppression it would inherit 'Reference' through the cascade
+        'significance.ref': None
     }
+
+    LEGEND_ORDER = ('data', 'ref', 'bump')
 
     CONFIG = {
         'xerr': True,
-        'sigline': True,
+        'significance_ref': True,
         'polygon_legend_handle': 'line'
     }
 
     def __init__(self,
                  data_hist: Histogram1D,
                  ref_hist: Histogram1D,
-                 sig_hist: Optional[Histogram1D]=None,
-                 color_cycle:Optional[Union[list, str, "ListedColorMap"]]=None,
-                 label_map:Optional[Union[dict, str]]=None,
-                 styles:Optional[Union[dict, str]]=None,
-                 analysis_label_options:Optional[dict]=None,
-                 verbosity:Optional[Union[int, str]]='INFO'):
+                 sig_hist: Optional[Histogram1D] = None,
+                 color_map: Optional[dict[str, Any]] = None,
+                 label_map: Optional[Union[dict, str]] = None,
+                 styles: Optional[Union[dict, str]] = None,
+                 styles_map: Optional[dict[str, Any]] = None,
+                 config: Optional[dict[str, Any]] = None,
+                 config_map: Optional[dict[str, Any]] = None,
+                 analysis_label_options: Optional[Union[str, dict]] = None,
+                 template: Optional[Union[str, dict]] = None,
+                 verbosity: Optional[Union[int, str]] = 'INFO'):
         self.set_input(data_hist, ref_hist, sig_hist=sig_hist)
-        super().__init__(color_cycle=color_cycle,
+        super().__init__(color_map=color_map,
                          label_map=label_map,
                          styles=styles,
+                         styles_map=styles_map,
+                         config=config,
+                         config_map=config_map,
                          analysis_label_options=analysis_label_options,
+                         template=template,
                          verbosity=verbosity)
 
     def set_input(self, data_hist: Histogram1D,
                   ref_hist: Histogram1D,
-                  sig_hist: Optional[Histogram1D]=None):
-        assert isinstance(data_hist, Histogram1D)
-        assert isinstance(ref_hist, Histogram1D)
-        assert (sig_hist is None) or isinstance(sig_hist, Histogram1D)
+                  sig_hist: Optional[Histogram1D] = None) -> None:
+        """
+        Set the input histograms.
+
+        Parameters
+        ----------
+        data_hist : Histogram1D
+            The observed data histogram.
+        ref_hist : Histogram1D
+            The reference histogram; must share the data histogram's binning.
+        sig_hist : Histogram1D, optional
+            The per-bin significance histogram; must share the data
+            histogram's binning.
+
+        Raises
+        ------
+        TypeError
+            If an input is not a Histogram1D.
+        ValueError
+            If the binnings do not match.
+        """
+        for name, hist in [('data_hist', data_hist), ('ref_hist', ref_hist)]:
+            if not isinstance(hist, Histogram1D):
+                raise TypeError(f'`{name}` must be a Histogram1D, got {type(hist).__name__}')
+        if (sig_hist is not None) and not isinstance(sig_hist, Histogram1D):
+            raise TypeError(f'`sig_hist` must be a Histogram1D, got {type(sig_hist).__name__}')
         if data_hist.binning != ref_hist.binning:
             raise ValueError('`data_hist` and `ref_hist` must have the same binning')
         if (sig_hist is not None) and (sig_hist.binning != data_hist.binning):
@@ -86,8 +193,30 @@ class BumpHunt1DPlot(AbstractPlot):
         self.ref_hist = ref_hist
         self.sig_hist = sig_hist
 
-    def get_default_legend_order(self) -> list[str]:
-        return ['data', 'ref', 'bump']
+    def _resolve_bump_edge(self, bump_edge) -> tuple[float, float]:
+        """Validate the bump window as an ordered (low, high) pair."""
+        try:
+            low, high = (float(v) for v in bump_edge)
+        except (TypeError, ValueError):
+            raise ValueError(
+                f'`bump_edge` must be a (low, high) pair of numbers, got {bump_edge!r}'
+            ) from None
+        if not low < high:
+            raise ValueError(f'`bump_edge` must satisfy low < high, got ({low}, {high})')
+        return low, high
+
+    def _draw_bump_edges(self, ax, bump_edge, target: str) -> Any:
+        """Draw the bump window edges on an axis and return the legend
+        handle (the first edge line)."""
+        # the target-resolved styles already carry the mapped color and label
+        styles = self.get_target_styles('line', target)
+        first_styles = dict(styles)
+        # only the first edge carries the label, so a direct ax.legend() does
+        # not list the window twice
+        styles.pop('label', None)
+        handle = ax.axvline(bump_edge[0], **first_styles)
+        ax.axvline(bump_edge[1], **styles)
+        return handle
 
     def draw(self,
              xlabel: Optional[str] = None,
@@ -101,99 +230,131 @@ class BumpHunt1DPlot(AbstractPlot):
              ypad: Optional[float] = None,
              normalize: bool = False,
              bump_edge: Optional[tuple[float, float]] = None,
-             ylim_sig: Optional[tuple[float, float]] = None,
-             ypad_sig: Optional[float] = 0.2,
+             ylim_significance: Optional[tuple[float, float]] = None,
+             ypad_significance: float = 0.2,
              show_error: bool = True,
-             show_sig: bool = True,
+             show_significance: bool = True,
              show_bump: bool = True):
+        """
+        Draw the bump-hunt plot.
 
+        Parameters
+        ----------
+        xlabel : str, optional
+            X-axis label, drawn under the bottom panel.
+        ylabel : str, optional
+            Y-axis label of the main panel.
+        title : str, optional
+            Title, drawn above the main panel.
+        logy : bool, default False
+            Use a logarithmic y-axis in the main panel.
+        xmin, xmax : float, optional
+            X-axis range.
+        ymin, ymax : float, optional
+            Y-axis range of the main panel.
+        ypad : float, optional
+            Fraction of the main panel's y-axis to pad; ignored when `ymax`
+            is set.
+        normalize : bool, default False
+            Normalize the data and reference histograms.
+        bump_edge : (float, float), optional
+            The bump window as an ordered (low, high) pair, marked by vertical
+            edge lines on every panel.
+        ylim_significance : (float, float), optional
+            Y-axis range of the significance panel; defaults to a symmetric
+            range around zero.
+        ypad_significance : float, default 0.2
+            Padding fraction used when centering the significance panel's
+            y-axis around zero.
+        show_error : bool, default True
+            Draw the data error bars.
+        show_significance : bool, default True
+            Draw the significance panel (requires `sig_hist`).
+        show_bump : bool, default True
+            Draw the bump window edges (requires `bump_edge`).
+
+        Returns
+        -------
+        Axes or (Axes, Axes)
+            The main axis, or (main axis, significance axis) when the
+            significance panel is drawn.
+        """
         data_hist = self.data_hist
         ref_hist = self.ref_hist
         sig_hist = self.sig_hist
         if normalize:
             data_hist = data_hist.normalize()
             ref_hist = ref_hist.normalize()
+        if bump_edge is not None:
+            bump_edge = self._resolve_bump_edge(bump_edge)
 
-        if show_sig and (sig_hist is not None):
-            ax, ax_ratio = self.draw_frame(frametype='ratio', logy=logy)
+        draw_significance = show_significance and (sig_hist is not None)
+        if draw_significance:
+            # the significance panel is signed and centered on zero, so it can
+            # never be log-scaled; logy applies to the main panel only
+            ax, ax_significance = self.draw_frame(frametype='ratio', logy=logy,
+                                                  logy_lower=False)
         else:
             ax = self.draw_frame(frametype='single', logy=logy)
-            ax_ratio = None
+            ax_significance = None
 
-        handle_map = {}
-        label_map = self.label_map
-        color_map = {
-            'ref': next(self.color_cycle),
-            'data': next(self.color_cycle),
-            'sig': next(self.color_cycle),
-            'bump': next(self.color_cycle)
-        }
-
-        styles = combine_dict({'color': color_map['ref'], 'label': label_map['ref']},
-                              self.styles['hist'])
+        handles = {}
+        # a target-resolved styles copy carries the mapped color and label of
+        # the target; the maps resolve inside get_target_styles when the
+        # styles domain and the color/label domain coincide
+        styles = self.get_target_styles('hist', 'ref')
         _, _, ref_handle = ax.hist(x=ref_hist.bin_centers,
                                    bins=ref_hist.bin_edges,
                                    weights=ref_hist.bin_content,
                                    **styles)
-        handle_map['ref'] = ref_handle
+        handles['ref'] = ref_handle
 
         xerr = data_hist.bin_widths / 2. if self.config['xerr'] else None
-        styles = combine_dict({'color': color_map['data'], 'label': label_map['data']},
-                              self.styles['errorbar'])
+        yerr = data_hist.bin_errors if show_error else None
+        styles = self.get_target_styles('errorbar', 'data')
         data_handle = ax.errorbar(x=data_hist.bin_centers,
                                   y=data_hist.bin_content,
                                   xerr=xerr,
-                                  yerr=data_hist.bin_errors,
+                                  yerr=yerr,
                                   **styles)
-        handle_map['data'] = data_handle
+        handles['data'] = data_handle
 
-        if bump_edge is not None:
-            styles = combine_dict({'colors': color_map['bump'], 'label': label_map['bump']},
-                                  self.styles['line_collection'])
-            with change_axis(ax):
-                transform = create_transform(transform_x='data', transform_y='axis')
-                bump_lines_handle = ax.vlines(bump_edge, ymin=0, ymax=1,
-                                              transform=transform, **styles)
-                handle_map['bump'] = bump_lines_handle
-            if ax_ratio is not None:
-                with change_axis(ax_ratio):
-                    transform = create_transform(transform_x='data', transform_y='axis')
-                    comp_bump_lines_handle = ax_ratio.vlines(bump_edge, ymin=0, ymax=1,
-                                                             transform=transform, **styles)
-                    handle_map['comp_bump'] = comp_bump_lines_handle
+        if show_bump and (bump_edge is not None):
+            handles['bump'] = self._draw_bump_edges(ax, bump_edge, target='bump')
+        self.update_legend_handles(handles, ax=ax)
 
-        if ax_ratio is not None:
-            # 'comp.hist' is a domain-qualified '<domain>.<artist>' key: it lives
-            # in the styles_map store, not as a literal key in the null-domain
-            # self.styles, so it resolves only through get_target_styles
-            styles = self.get_target_styles('hist', 'comp')
-            styles['color'] = color_map['sig']
-            styles['label'] = label_map['sig']
-            _, _, sig_handle = ax_ratio.hist(x=sig_hist.bin_centers,
-                                             bins=sig_hist.bin_edges,
-                                             weights=sig_hist.bin_content,
-                                             **styles)
-            handle_map['sig'] = sig_handle
-            if ylim_sig is None:
-                centralize_axis(ax_ratio, which="y", ref_value=0, padding=ypad_sig)
+        if ax_significance is not None:
+            significance_handles = {}
+            styles = self.get_target_styles('hist', 'significance.data')
+            _, _, sig_handle = ax_significance.hist(x=sig_hist.bin_centers,
+                                                    bins=sig_hist.bin_edges,
+                                                    weights=sig_hist.bin_content,
+                                                    **styles)
+            significance_handles['data'] = sig_handle
+            if show_bump and (bump_edge is not None):
+                significance_handles['bump'] = self._draw_bump_edges(
+                    ax_significance, bump_edge, target='significance.bump')
+            self.update_legend_handles(significance_handles,
+                                       domain='significance',
+                                       ax=ax_significance)
+
+            if ylim_significance is None:
+                centralize_axis(ax_significance, which="y", ref_value=0,
+                                padding=ypad_significance)
             else:
-                ax_ratio.set_ylim(ylim_sig)
+                ax_significance.set_ylim(ylim_significance)
 
-            if self.config['sigline']:
-                # copy the resolved styles and set the span on it, so a user
-                # 'line' styles entry carrying xmin/xmax cannot collide with a
-                # splatted literal (duplicate-kwarg TypeError)
-                line_styles = self.get_target_styles('line')
-                line_styles.setdefault('xmin', 0)
-                line_styles.setdefault('xmax', 1)
-                ax_ratio.axhline(0, **line_styles)
-            self.draw_axis_components(ax_ratio, xlabel=xlabel, ylabel=self.label_map['sig'])
+            if self.config['significance_ref']:
+                line_styles = self.get_target_styles('line', 'significance.ref')
+                ax_significance.axhline(0, **line_styles)
 
-            self.draw_axis_components(ax, xlabel=None, ylabel=ylabel)
+            self.draw_axis_components(ax, ylabel=ylabel, title=title)
+            self.draw_axis_components(
+                ax_significance, xlabel=xlabel,
+                ylabel=self.get_target_label('significance'),
+            )
         else:
-            self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
-
-        self.update_legend_handles(handle_map)
+            self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)
 
         self.set_axis_range(ax, xmin=xmin, xmax=xmax,
                             ymin=ymin, ymax=ymax, ypad=ypad)
@@ -202,8 +363,6 @@ class BumpHunt1DPlot(AbstractPlot):
         self.finalize()
         self.draw_legend(ax)
 
-        self.reset_color_cycle()
-
-        if ax_ratio is not None:
-            return ax, ax_ratio
+        if ax_significance is not None:
+            return ax, ax_significance
         return ax

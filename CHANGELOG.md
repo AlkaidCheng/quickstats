@@ -138,6 +138,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- HistogramPlot draws a single unnamed histogram and stacked histograms without user-supplied colors, instead of crashing. (!513)
+- Comparison panels accept the plot formats the draw path supports, so DataModelingPlot's binned comparison (declared as a histogram) draws instead of being rejected by the errorbar-only validation. (!513)
+- TwoPanel1DPlot draws the same target in both panels with panel-scoped legend entries, defaults omitted targets to all, and accepts a single-DataFrame input. (!513)
+- UpperLimit3DPlot's documented fill style channels (band, dataset and dataset-band) land on the drawn bands, and an overlay draw distinguishes its two datasets with the declared hatches. (!513)
 - Type validation follows the PEP 484 numeric tower, so the add_point / add_vline / add_hline plot conveniences (and every float-typed artist field) accept Python ints. (!512)
 - ratio_frame no longer crashes on its default styles. (!512)
 - Building a plot frame no longer mutates the instance styles, so a two-panel draw followed by a single-panel draw on one instance works. (!512)

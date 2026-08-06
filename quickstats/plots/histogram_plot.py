@@ -269,10 +269,19 @@ class HistogramPlot(MultiDataPlot):
             styles = self.get_target_styles(
                 plot_format.artist, target, merge=False, default_label=target
             )
-            styles.setdefault(
-                'color',
-                styles.get('color') or self.get_next_color()
-            )
+            data = self.data_map.get(target)
+            if isinstance(data, StackedHistogram):
+                # a stacked draw needs one color per component
+                styles.setdefault(
+                    'color',
+                    styles.get('color') or
+                    [self.get_next_color() for _ in data.histograms]
+                )
+            else:
+                styles.setdefault(
+                    'color',
+                    styles.get('color') or self.get_next_color()
+                )
 
             error_format = ErrorDisplayFormat.parse(
                 self.get_target_config('error_format', target)
@@ -283,7 +292,7 @@ class HistogramPlot(MultiDataPlot):
                 error_target = self.label_map.format(target, 'error')
                 error_styles.setdefault('label', self.label_map.get(error_target) or error_target)
             else:
-                error_styles.setdefault('label', styles['label'])
+                error_styles.setdefault('label', styles.get('label'))
             inherit_color = self.get_target_config('inherit_color', target)
             if inherit_color:
                 error_styles.setdefault('color', styles['color'])
@@ -359,8 +368,6 @@ class HistogramPlot(MultiDataPlot):
             component.setdefault('error_styles', {})
             component['mode'] = HistComparisonMode.parse(component['mode'])
             component['plot_format'] = PlotFormat.parse(component['plot_format'])
-            if component['plot_format'] != PlotFormat.ERRORBAR:
-                raise ValueError('`plot_format` must be ERRORBAR for comparison options')
             component['error_format'] = ErrorDisplayFormat.parse(component['error_format'])
             if inherit_color:
                 # inherit color from target

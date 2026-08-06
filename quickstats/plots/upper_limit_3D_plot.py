@@ -263,11 +263,17 @@ class UpperLimit3DPlot(AbstractPlot):
         ``fill``, ``<band>.fill``, ``<styles_domain>.fill``,
         ``<styles_domain>.<band>.fill``.
         """
+        # dotted styles keys live in the styles_map store, keyed by their
+        # domain; reading them off self.styles (the null-domain data) finds
+        # nothing and silently deadens every override channel
+        def domain_entry(domain: str) -> dict:
+            return self.styles_map.get(domain, {}).get('fill', {})
+
         styles = self.get_target_styles('fill')
-        styles.update(self.styles.get(f'{band}.fill', {}))
+        styles.update(domain_entry(band))
         if styles_domain is not None:
-            styles.update(self.styles.get(f'{styles_domain}.fill', {}))
-            styles.update(self.styles.get(f'{styles_domain}.{band}.fill', {}))
+            styles.update(domain_entry(styles_domain))
+            styles.update(domain_entry(f'{styles_domain}.{band}'))
         return styles
 
     def plot_bands(self, ax, cp, cp_obs=None,

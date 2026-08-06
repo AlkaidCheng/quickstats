@@ -59,8 +59,8 @@ class TwoPanel1DPlot(General1DPlot):
         xattrib:str,
         yattrib_upper:str,
         yattrib_lower:str,
-        targets_upper:Optional[list[str]],
-        targets_lower:Optional[list[str]],
+        targets_upper:Optional[list[str]]=None,
+        targets_lower:Optional[list[str]]=None,
         yerrloattrib_upper:Optional[str]=None,
         yerrhiattrib_upper:Optional[str]=None,
         yerrloattrib_lower:Optional[str]=None,
@@ -144,7 +144,7 @@ class TwoPanel1DPlot(General1DPlot):
             ('upper', ax_upper, targets_upper, yattrib_upper, yerrloattrib_upper, yerrhiattrib_upper),
             ('lower', ax_lower, targets_lower, yattrib_lower, yerrloattrib_lower, yerrhiattrib_lower)
         ]:
-            for target in targets:
+            for target in self.resolve_targets(targets):
                 self.draw_single_target(
                     ax,
                     target=target,
@@ -152,7 +152,8 @@ class TwoPanel1DPlot(General1DPlot):
                     yattrib=yattrib,
                     yerrloattrib=yerrloattrib,
                     yerrhiattrib=yerrhiattrib,
-                    offset_error=offset_error
+                    offset_error=offset_error,
+                    domain=domain
                 )
 
         self.draw_axis_components(ax_upper, ylabel=ylabel_upper, title=title)
@@ -167,14 +168,21 @@ class TwoPanel1DPlot(General1DPlot):
         self.finalize()
 
         if self.config['draw_legend']:
+            def panel_order(order: Optional[list[str]], panel: str) -> Optional[list[str]]:
+                # registry keys are panel-qualified; bare user names address
+                # the entry within the panel
+                if order is None:
+                    return None
+                return [name if name.startswith(f'{panel}.') else f'{panel}.{name}'
+                        for name in order]
             self.draw_legend(
                 ax_upper,
-                targets=legend_order_upper,
+                targets=panel_order(legend_order_upper, 'upper'),
                 **self.styles['legend']
             )
             self.draw_legend(
                 ax_lower,
-                targets=legend_order_lower,
+                targets=panel_order(legend_order_lower, 'lower'),
                 **self.styles['legend_lower']
             )
         return ax_upper, ax_lower

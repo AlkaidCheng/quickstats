@@ -214,3 +214,35 @@ class TestRequiredInputs:
         plot = UpperLimit3DPlot(make_grid())   # num_grid_points defaults to None
         with pytest.raises(ValueError, match='num_grid_points is required'):
             plot.draw(x='klambda', y='k2v', theory_grid=THEORY)
+
+
+class TestFillStyleChannels:
+    """The documented fill override channels resolve from the styles_map
+    store: 'fill' < '<band>.fill' < '<domain>.fill' < '<domain>.<band>.fill'."""
+
+    def test_band_fill_override_lands(self):
+        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N,
+                                styles={'2sigma.fill': {'alpha': 0.11}})
+        ax = draw(plot)
+        assert 0.11 in {patch.get_alpha() for patch in ax.patches}
+
+    def test_channel_precedence_is_documented_order(self):
+        plot = UpperLimit3DPlot(
+            make_grid(), data_sec=make_grid(scale=1.3), num_grid_points=N,
+            styles={'fill': {'alpha': 0.1},
+                    '2sigma.fill': {'alpha': 0.2},
+                    'overlaid.fill': {'alpha': 0.3},
+                    'overlaid.2sigma.fill': {'alpha': 0.4}})
+        resolved = plot.resolve_fill_styles('2sigma', 'overlaid')
+        assert resolved['alpha'] == 0.4
+        resolved = plot.resolve_fill_styles('1sigma', 'overlaid')
+        assert resolved['alpha'] == 0.3
+        resolved = plot.resolve_fill_styles('2sigma')
+        assert resolved['alpha'] == 0.2
+
+    def test_two_dataset_draw_distinguishes_hatches(self):
+        plot = UpperLimit3DPlot(make_grid(), data_sec=make_grid(scale=1.3),
+                                num_grid_points=N)
+        ax = draw(plot)
+        hatches = {patch.get_hatch() for patch in ax.patches}
+        assert '\\\\\\' in hatches and '///' in hatches

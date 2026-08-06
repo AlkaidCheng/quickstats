@@ -262,3 +262,74 @@ class TestNPRankingFrameworkResolution:
         pngs = sorted(p.name for p in tmp_path.glob('*.png'))
         assert pngs == ['test_rank_0001_to_0002.png', 'test_rank_0003_to_0003.png']
         assert not list(tmp_path.glob('*.pdf'))
+
+
+class TestNPRankingDefectFixes:
+    """The three defects that survived the framework migration: a non-unit
+    row height, relative impacts with a degenerate POI, and an empty
+    ranking claiming a saved file."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        import matplotlib.pyplot as plt
+        yield
+        plt.close('all')
+
+    @pytest.mark.parametrize('height', [0.8, 0.7, 1.5])
+    def test_non_unit_height_scales_the_row_grid(self, height):
+        padding = 7
+        ax_pull, _ = NPRankingPlot().draw(_data(), height=height, padding=padding)
+        markers = ax_pull.containers[0][0]
+        y = np.asarray(markers.get_ydata(), dtype=float)
+        assert np.allclose(y, np.arange(len(NP_LABELS)) * height)
+        n = len(NP_LABELS)
+        assert ax_pull.get_ylim() == pytest.approx(
+            (-padding * height, n * height + height / 2)
+        )
+
+    def test_non_unit_height_shade_rows_match_the_row_height(self):
+        height = 0.8
+        _, ax_impact = NPRankingPlot().draw(_data(), height=height)
+        bar_patches = {id(p) for c in ax_impact.containers for p in c}
+        shade_heights = {round(p.get_height(), 6) for p in ax_impact.patches
+                         if id(p) not in bar_patches}
+        assert shade_heights == {height}
+
+    def test_relative_impacts_scale_by_poi_hat(self):
+        df = _data()
+        df['poi_hat'] = 2.0
+        absolute = NPRankingPlot().draw(df)
+        widths_abs = sorted(p.get_width() for c in absolute[1].containers for p in c)
+        import matplotlib.pyplot as plt
+        plt.close('all')
+        relative = NPRankingPlot(config={'relative': True}).draw(df)
+        widths_rel = sorted(p.get_width() for c in relative[1].containers for p in c)
+        assert np.allclose(widths_rel, np.asarray(widths_abs) / 2.0)
+
+    def test_relative_with_zero_poi_hat_raises(self):
+        df = _data()
+        df['poi_hat'] = 0.0
+        with pytest.raises(ValueError, match='poi_hat'):
+            NPRankingPlot(config={'relative': True}).draw(df)
+
+    def test_relative_with_nan_poi_hat_raises(self):
+        df = _data()
+        df['poi_hat'] = [2.0, float('nan'), 2.0]
+        with pytest.raises(ValueError, match='poi_hat'):
+            NPRankingPlot(config={'relative': True}).draw(df)
+
+    def test_non_positive_height_raises(self):
+        with pytest.raises(ValueError, match='height'):
+            NPRankingPlot().draw(_data(), height=0.0)
+        with pytest.raises(ValueError, match='height'):
+            NPRankingPlot().draw(_data(), height=-1.0)
+
+    def test_relative_without_poi_hat_column_raises(self):
+        with pytest.raises(ValueError, match='poi_hat'):
+            NPRankingPlot(config={'relative': True}).draw(_data())
+
+    def test_empty_ranking_writes_nothing(self, tmp_path):
+        outdir = tmp_path / 'ranking'
+        plotter = NPRankingPlot(data_source=_data().iloc[0:0])
+        plotter.plot(outdir=str(outdir), outname='test')
+        assert not outdir.exists()

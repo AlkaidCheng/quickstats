@@ -132,6 +132,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- NPRankingPlot draws correctly with a non-unit row height: the row grid, padding region, sigma bands and row shading all scale with the height option instead of crashing. (!507)
+- NPRankingPlot's relative impact mode raises a clear error when the fitted POI value is zero or missing, instead of drawing infinite bar widths. (!507)
+- An empty NPRankingPlot ranking no longer logs a saved-file message for a file that is never written. (!507)
 - Exact (non-wildcard) parameter filters on string-valued attributes select by string equality instead of crashing on the numeric conversion. (!506)
 - ParamParser.get_filename_regex raises a clear error for an unknown filename signature instead of building a regex containing the literal 'None'. (!506)
 - Filename signatures are case-insensitive in both the filename regex and the attribute parser; a lowercase signature no longer crashes the parser construction. (!506)

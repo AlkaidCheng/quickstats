@@ -133,6 +133,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- NPRankingPlot rejects a spacing at or above the row height with a clear error, instead of silently drawing inverted impact bars. (!509)
 - NPRankingPlot draws correctly with a non-unit row height: the row grid, padding region, sigma bands and row shading all scale with the height option instead of crashing. (!507)
 - NPRankingPlot's relative impact mode raises a clear error when the fitted POI value is zero or missing, instead of drawing infinite bar widths. (!507)
 - An empty NPRankingPlot ranking no longer logs a saved-file message for a file that is never written. (!507)

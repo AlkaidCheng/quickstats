@@ -1545,3 +1545,46 @@ class TestTemplateConfiguration:
         plot.use_template({'styles': {'plot': {'linewidth': 9}}})
         for name, expected in snapshot.items():
             assert getattr(TemplatePlot, name) == expected
+
+class TestFrameworkAuditFixes:
+    """Framework defects from the 2026-08-06 modernization audit."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    def test_add_conveniences_accept_python_ints(self):
+        # the numeric tower: int is acceptable where a float field is expected
+        plot = TestPlot()
+        plot.add_point(1, 1, label='p1')
+        plot.add_vline(2)
+        plot.add_hline(3)
+        assert len(plot._artists) == 3
+
+    def test_ratio_frame_accepts_default_styles(self):
+        from quickstats.plots.template import ratio_frame
+        figure, (ax, ax_ratio) = ratio_frame()
+        assert ax.figure is figure
+
+    def test_ratio_frame_does_not_mutate_instance_styles(self):
+        import copy
+        plot = TestPlot()
+        before = copy.deepcopy(dict(plot.styles))
+        plot.draw_frame(frametype='ratio')
+        plot.draw_frame(frametype='single')
+        assert dict(plot.styles) == before
+
+    def test_figure_index_reuses_the_slot_without_leaking(self):
+        plot = TestPlot(figure_index=7)
+        ax = plot.draw_frame()
+        assert ax.figure.number == 7
+        ax = plot.draw_frame()
+        assert ax.figure.number == 7
+        assert plt.get_fignums() == [7]
+
+    def test_invalid_axis_style_raises(self):
+        from quickstats.plots.template import format_axis_ticks
+        fig, ax = plt.subplots()
+        with pytest.raises(ValueError):
+            format_axis_ticks(ax, x_axis_styles={'bogus_attr': 1})

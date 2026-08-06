@@ -89,6 +89,14 @@ class ValidationError(TypeError):
         super().__init__(message)
 
 
+# PEP 484 numeric tower: int is acceptable where float is expected, and
+# int/float where complex is expected
+_NUMERIC_TOWER: dict = {
+    float: (float, int),
+    complex: (complex, float, int),
+}
+
+
 @final
 class ValidatorFactory:
     """
@@ -127,8 +135,10 @@ class ValidatorFactory:
     def create_union_validator(type_args: tuple[TypeHint, ...]) -> ValidatorFunc:
         """Create an optimized validator for Union types."""
         simple_types = tuple(
-            arg for arg in type_args
+            expanded
+            for arg in type_args
             if not get_args(arg) and not isinstance(arg, TypeVar)
+            for expanded in _NUMERIC_TOWER.get(arg, (arg,))
         )
 
         complex_validators = tuple(
@@ -255,7 +265,8 @@ class ValidatorFactory:
                 if type_hint.__bound__:
                     return ValidatorFactory.get_validator(type_hint.__bound__)
                 return lambda _: True
-            return lambda obj: isinstance(obj, type_hint)
+            accepted = _NUMERIC_TOWER.get(type_hint, type_hint)
+            return lambda obj: isinstance(obj, accepted)
 
         args = get_args(type_hint)
 

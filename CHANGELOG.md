@@ -138,6 +138,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Type validation follows the PEP 484 numeric tower, so the add_point / add_vline / add_hline plot conveniences (and every float-typed artist field) accept Python ints. (!512)
+- ratio_frame no longer crashes on its default styles. (!512)
+- Building a plot frame no longer mutates the instance styles, so a two-panel draw followed by a single-panel draw on one instance works. (!512)
+- The figure_index plot option draws into the requested figure slot instead of being ignored and leaking an empty figure per draw. (!512)
+- An invalid axis or tick style value raises instead of being downgraded to a warning with the whole tick formatting silently skipped. (!512)
 - BumpHunt1DPlot draws the title and honours the show_error and show_bump options, which were accepted and ignored. (!511)
 - BumpHunt1DPlot's logy option applies to the main panel only, so drawing the significance panel with a logarithmic main axis no longer crashes or clips the negative bins. (!511)
 - NPRankingPlot rejects a spacing at or above the row height with a clear error, instead of silently drawing inverted impact bars. (!509)

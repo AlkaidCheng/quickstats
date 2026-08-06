@@ -10,7 +10,6 @@ import math
 from enum import Enum
 from itertools import repeat
 from contextlib import contextmanager
-import warnings
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -626,29 +625,25 @@ def format_axis_ticks(
     ytick_styles: Optional[dict[str, Any]] = None,
 ) -> None:
     """Format axis ticks with comprehensive styling options."""
-    try:
-        if x_axis:
-            _format_x_axis(
-                ax, major_length, minor_length, major_width, minor_width,
-                direction, label_bothsides, tick_bothsides, labelsize,
-                x_axis_styles, xtick_styles
-            )
+    if x_axis:
+        _format_x_axis(
+            ax, major_length, minor_length, major_width, minor_width,
+            direction, label_bothsides, tick_bothsides, labelsize,
+            x_axis_styles, xtick_styles
+        )
 
-        if y_axis:
-            _format_y_axis(
-                ax, major_length, minor_length, major_width, minor_width,
-                direction, label_bothsides, tick_bothsides, labelsize,
-                y_axis_styles, ytick_styles
-            )
+    if y_axis:
+        _format_y_axis(
+            ax, major_length, minor_length, major_width, minor_width,
+            direction, label_bothsides, tick_bothsides, labelsize,
+            y_axis_styles, ytick_styles
+        )
 
-        # Format spines
-        for spine in ax.spines.values():
-            spine.set_linewidth(spine_width)
+    # Format spines
+    for spine in ax.spines.values():
+        spine.set_linewidth(spine_width)
 
-        _handle_offset_labels(ax, offsetlabelsize or labelsize)
-
-    except Exception as e:
-        warnings.warn(f"Error formatting axis ticks: {str(e)}")
+    _handle_offset_labels(ax, offsetlabelsize or labelsize)
 
 
 def _format_x_axis(
@@ -1067,8 +1062,10 @@ def multirow_frame(
     # previously built plot instance's, for no benefit (subplots makes a new
     # figure regardless), silently blanking every plot but the last when several
     # are assembled before saving.
-    if figure_index is not None:
-        plt.figure(figure_index)
+    if figure_index is not None and plt.fignum_exists(figure_index):
+        # release the requested figure slot so it is recreated cleanly with
+        # the current figure styles
+        plt.close(figure_index)
 
     main_styles = template_styles.parse(main_styles)
     styles_map = styles_map or {}
@@ -1076,6 +1073,8 @@ def multirow_frame(
 
     gridspec_kw = main_styles.get('gridspec')
     figure_styles = main_styles.get('figure', {})
+    if figure_index is not None:
+        figure_styles = {**figure_styles, 'num': figure_index}
     figure, axes = plt.subplots(
         nrows=nrows,
         ncols=1,
@@ -1234,7 +1233,9 @@ def ratio_frame(
         }
     else:
         prop_cycle_map = None
-    styles = mp.concat((styles, {"gridspec": styles.get("ratio_frame", {})}))
+    if styles is None:
+        styles = {}
+    styles = mp.concat((styles, {"gridspec": dict(styles.get("ratio_frame", {}))}))
     return multirow_frame(
         nrows=2,
         sharex=True,

@@ -178,6 +178,15 @@ class TestSignificancePanel:
         ymin, ymax = ax_significance.get_ylim()
         assert ymin < 0 < ymax
 
+    def test_ratio_then_single_redraw_on_one_instance(self, hists):
+        """A two-panel draw followed by a single-panel draw on the same
+        instance must not corrupt the instance styles."""
+        data, ref, sig = hists
+        plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
+        plot.draw()
+        ax = plot.draw(show_significance=False)
+        assert not isinstance(ax, tuple)
+
     def test_show_significance_off_gives_a_single_panel(self, hists):
         data, ref, sig = hists
         ax = BumpHunt1DPlot(data, ref, sig_hist=sig).draw(show_significance=False)

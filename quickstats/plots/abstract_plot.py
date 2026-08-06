@@ -1583,7 +1583,9 @@ class AbstractPlot(AbstractObject):
         xy : tuple[float, float]
             The (x, y) position to annotate
         label : Optional[str], default None
-            Legend label for the annotation
+            Only used to derive the registry name when `name` is not
+            given. Text artists have no legend representation in
+            matplotlib, so no legend entry is created.
         name : Optional[str], default None
             Registry name of the artist (defaults to a name derived
             from the label)
@@ -1995,7 +1997,10 @@ class AbstractPlot(AbstractObject):
         # and color state so every (re)draw starts clean across all plots
         self.reset_metadata()
         frametype = FrameType.parse(frametype)
-        styles = mp.concat((self.styles, kwargs.pop('styles', None)))
+        # copy=True: the frame builders derive nested entries (e.g. the
+        # ratio gridspec) from this merge, and an uncopied merge would
+        # alias and mutate the instance styles across draws
+        styles = mp.concat((self.styles, kwargs.pop('styles', None)), copy=True)
         standard_kwargs = {
             "analysis_label_options" : self.analysis_label_options,
             "figure_index" : self.figure_index,

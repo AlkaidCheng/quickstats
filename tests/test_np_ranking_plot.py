@@ -324,6 +324,22 @@ class TestNPRankingDefectFixes:
         with pytest.raises(ValueError, match='height'):
             NPRankingPlot().draw(_data(), height=-1.0)
 
+    def test_spacing_reaching_the_row_height_raises(self):
+        """A spacing at or above the row height would invert the impact
+        bars (their height is height - spacing)."""
+        with pytest.raises(ValueError, match='spacing'):
+            NPRankingPlot().draw(_data(), height=1.0, spacing=1.5)
+        with pytest.raises(ValueError, match='spacing'):
+            NPRankingPlot().draw(_data(), height=1.0, spacing=1.0)
+        with pytest.raises(ValueError, match='spacing'):
+            NPRankingPlot().draw(_data(), spacing=-0.1)
+
+    def test_valid_spacing_thins_the_bars(self):
+        _, ax_impact = NPRankingPlot().draw(_data(), height=1.0, spacing=0.4)
+        bar_heights = {round(p.get_height(), 6)
+                       for c in ax_impact.containers for p in c}
+        assert bar_heights <= {0.6, 0.3}  # full bars, halved when onesided
+
     def test_relative_without_poi_hat_column_raises(self):
         with pytest.raises(ValueError, match='poi_hat'):
             NPRankingPlot(config={'relative': True}).draw(_data())

@@ -663,7 +663,8 @@ class NPRankingPlot(AbstractPlot):
             Row height in y data units; the row grid, the padding region,
             the sigma bands and the row shading all scale with it.
         spacing : float, default 0.0
-            Vertical gap between impact bars.
+            Vertical gap between impact bars; must be non-negative and
+            smaller than `height`.
         display_poi : str, default r'$\\mu$'
             POI text filled into the ``%(poi)s`` label placeholders.
         rank_start : int, default 1
@@ -679,6 +680,11 @@ class NPRankingPlot(AbstractPlot):
         """
         if height <= 0:
             raise ValueError(f'height must be positive, got {height}')
+        if not (0 <= spacing < height):
+            raise ValueError(
+                f'spacing must be non-negative and smaller than the row '
+                f'height ({height}), got {spacing}'
+            )
         if data is None:
             if self.data is None:
                 raise ValueError('no data to draw')

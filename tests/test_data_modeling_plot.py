@@ -84,3 +84,16 @@ class TestTheDefectsTheRejectionCloses:
         plot.config_map['BINNED'] = {'comparison_mode': 'HIJACKED'}
         assert plot.get_target_config(
             'comparison_mode', 'BINNED.COMPARISON') == 'ratio'
+
+
+class TestBinnedComparison:
+    """The binned comparison panel draws with the class's declared histogram
+    format instead of being rejected by the comparison validator."""
+
+    def test_default_binned_comparison_draws(self, hist):
+        plot = DataModelingPlot({'obs': hist, 'fit': hist})
+        result = plot.draw(
+            'obs', 'fit',
+            comparison_options={'components': [{'reference': 'fit', 'target': 'obs'}]})
+        assert isinstance(result, tuple) and len(result) == 2
+        assert len(result[1].patches) > 0

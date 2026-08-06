@@ -1492,12 +1492,40 @@ class AbstractPlot(AbstractObject):
         yerrlo: ArrayLike,
         yerrhi: ArrayLike,
         xerr: Optional[ArrayLike] = None,
+        offset_error: bool = False,
         label: Optional[str] = None,
         name: Optional[str] = None,
         plot_styles: Optional[dict[str, Any]]=None,
         fill_styles: Optional[dict[str, Any]]=None,
         axis_index: int = 0,
     ) -> None:
+        """
+        Add a curve with a shaded error band.
+
+        Parameters
+        ----------
+        x, y : array-like
+            The curve points.
+        yerrlo, yerrhi : array-like
+            The band's lower/upper bounds: absolute band-edge positions by
+            default, or offsets below/above `y` when `offset_error` is True.
+        xerr : array-like, optional
+            A dedicated x grid for the band; defaults to `x`. Only
+            meaningful for absolute bounds.
+        offset_error : bool, default False
+            Interpret `yerrlo` / `yerrhi` as offsets from `y` instead of
+            absolute positions.
+        label : str, optional
+            Legend label.
+        name : str, optional
+            Registry name; defaults to a name derived from the label.
+        plot_styles : dict, optional
+            Style overrides for the line (``ax.plot``).
+        fill_styles : dict, optional
+            Style overrides for the band (``ax.fill_between``).
+        axis_index : int, default 0
+            Index of the axis the artist draws on.
+        """
         # an absent style is no entry, not an empty one: the styles_map holds
         # per-artist dicts, so a None would not validate
         styles_map = {
@@ -1506,7 +1534,8 @@ class AbstractPlot(AbstractObject):
                                ('fill_between', fill_styles))
             if value is not None
         }
-        artist = ErrorBand(x=x, y=y, yerrlo=yerrlo, yerrhi=yerrhi, xerr=xerr, label=label, styles_map=styles_map)
+        artist = ErrorBand(x=x, y=y, yerrlo=yerrlo, yerrhi=yerrhi, xerr=xerr,
+                           offset_error=offset_error, label=label, styles_map=styles_map)
         self.add_artist(artist, name=name, axis_index=axis_index)
 
     def add_vline(

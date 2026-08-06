@@ -188,6 +188,54 @@ class TestReservedVocabulary:
         assert list(plot._artists) == ['curve', 'highlight']
 
 
+class TestOffsetErrorBands:
+    """add_curve and the theory 4-tuple accept offsets from the curve as an
+    alternative to the default absolute band-edge positions."""
+
+    X = np.linspace(1, 5, 5)
+    FILL = {'facecolor': '#123456'}
+
+    @staticmethod
+    def _band_y(plot):
+        import matplotlib.colors as mcolors
+        for collection in plot.axes[0].collections:
+            facecolors = collection.get_facecolor()
+            if len(facecolors) and mcolors.to_hex(facecolors[0]) == '#123456':
+                return collection.get_paths()[0].vertices[:, 1]
+        raise AssertionError('no curve band with the probe facecolor')
+
+    def test_add_curve_band_edges_are_absolute_by_default(self, limits):
+        plot = UpperLimit2DPlot(limits)
+        plot.add_curve(self.X, self.X, yerrlo=self.X - 1.0, yerrhi=self.X + 1.0,
+                       fill_styles=self.FILL)
+        plot.draw()
+        ys = self._band_y(plot)
+        assert ys.min() == pytest.approx(self.X.min() - 1.0)
+        assert ys.max() == pytest.approx(self.X.max() + 1.0)
+
+    def test_add_curve_offset_band_sits_around_the_curve(self, limits):
+        plot = UpperLimit2DPlot(limits)
+        plot.add_curve(self.X, self.X, yerrlo=np.full(5, 0.25),
+                       yerrhi=np.full(5, 0.5), offset_error=True,
+                       fill_styles=self.FILL)
+        plot.draw()
+        ys = self._band_y(plot)
+        assert ys.min() == pytest.approx(self.X.min() - 0.25)
+        assert ys.max() == pytest.approx(self.X.max() + 0.5)
+
+    def test_theory_band_honours_the_stored_offset_mode(self, limits):
+        plot = UpperLimit2DPlot(
+            limits, styles={'curve.fill_between': {'facecolor': '#123456'}})
+        plot.set_theory_function(
+            lambda x: (x, x, np.full_like(x, 0.25), np.full_like(x, 0.5)),
+            offset_error=True,
+        )
+        plot.draw(draw_theory_curve=True)
+        ys = self._band_y(plot)
+        assert ys.min() == pytest.approx(self.X.min() - 0.25)
+        assert ys.max() == pytest.approx(self.X.max() + 0.5)
+
+
 class TestTheDefectsTheRejectionCloses:
 
     @pytest.fixture

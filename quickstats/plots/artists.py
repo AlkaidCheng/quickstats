@@ -1,5 +1,6 @@
 from typing import Optional, Union, Any, ClassVar
 
+import numpy as np
 from matplotlib.patches import Ellipse as Ellipse_mpl
 
 from quickstats.core import mappings as mp
@@ -340,6 +341,9 @@ class ErrorBand(MixedArtist):
     yerrlo: Optional[ArrayLike] = None
     yerrhi: Optional[ArrayLike] = None
     xerr: Optional[ArrayLike] = None
+    # False: yerrlo/yerrhi are absolute band-edge positions (the default);
+    # True: they are offsets below/above y, drawn as [y - yerrlo, y + yerrhi]
+    offset_error: bool = False
     # when drawn without an error band, the line takes the band's fill color
     # (resolved at draw time from the same styles) instead of the plot color
     line_takes_fill_color: bool = False
@@ -369,14 +373,27 @@ class ErrorBand(MixedArtist):
 
         if no_band:
             return handle_plot
+        if self.offset_error:
+            # offsets are taken from the line's y, so the band cannot sit on
+            # its own x grid
+            if self.xerr is not None:
+                raise ValueError(
+                    'offset errors are relative to the line, so the band '
+                    'cannot take a dedicated x grid (xerr)'
+                )
+            y = np.asarray(self.y, dtype=float)
+            ylo = y - (0. if self.yerrlo is None else np.asarray(self.yerrlo, dtype=float))
+            yhi = y + (0. if self.yerrhi is None else np.asarray(self.yerrhi, dtype=float))
+        else:
+            ylo, yhi = self.yerrlo, self.yerrhi
         # the band's x-grid: self.xerr when supplied, else the line's x. A plain
         # `self.xerr or self.x` evaluates the truth value of an array when xerr
         # is given (its only sensible type), raising ValueError.
         xerr = self.x if self.xerr is None else self.xerr
         handle_fill = ax.fill_between(
             xerr,
-            self.yerrlo,
-            self.yerrhi,
+            ylo,
+            yhi,
             **fill_styles
         )
         # the line handle goes last so it draws on top of the band in the

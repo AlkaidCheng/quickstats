@@ -245,7 +245,8 @@ class UpperLimit2DPlot(AbstractPlot):
         data = data.sort_index()
         return data
 
-    def set_theory_function(self, func:Optional[Callable]=None):
+    def set_theory_function(self, func:Optional[Callable]=None,
+                            offset_error:bool=False):
         """Set the theory prediction function.
 
         Parameters
@@ -253,16 +254,20 @@ class UpperLimit2DPlot(AbstractPlot):
         func : Optional[Callable], default None
             A callable ``f(x)`` returning a scale factor (scalar or
             array), an ``(x, y)`` pair, or an ``(x, y, yerrlo, yerrhi)``
-            4-tuple whose band entries are absolute edge positions.
-            Drives ``draw(draw_theory_curve=True)`` and
+            4-tuple. Drives ``draw(draw_theory_curve=True)`` and
             ``draw(scale_theory=True)``. ``None`` unsets the function.
+        offset_error : bool, default False
+            Interpret the 4-tuple's band entries as offsets below/above
+            the curve instead of absolute band-edge positions.
         """
         if func is None:
             self._theory_func = None
+            self._theory_offset_error = False
             return
         if not isinstance(func, Callable):
             raise TypeError('theory function must be callable')
         self._theory_func = func
+        self._theory_offset_error = offset_error
 
     def get_theory_prediction(self, x:np.ndarray):
         if self.theory_func is None:
@@ -279,6 +284,7 @@ class UpperLimit2DPlot(AbstractPlot):
     def add_curve(self, x:np.ndarray, y:np.ndarray,
                   yerrlo:Optional[np.ndarray]=None,
                   yerrhi:Optional[np.ndarray]=None,
+                  offset_error:bool=False,
                   label:Optional[str]=None,
                   name:str='curve',
                   line_styles:Optional[dict]=None,
@@ -290,8 +296,12 @@ class UpperLimit2DPlot(AbstractPlot):
         x, y : np.ndarray
             The curve points.
         yerrlo, yerrhi : Optional[np.ndarray], default None
-            Absolute lower/upper band-edge positions (not offsets);
-            omit both to draw a plain line.
+            The band's lower/upper bounds: absolute band-edge positions
+            by default, or offsets below/above `y` when `offset_error`
+            is True; omit both to draw a plain line.
+        offset_error : bool, default False
+            Interpret `yerrlo` / `yerrhi` as offsets from `y` instead of
+            absolute positions.
         label : Optional[str], default None
             Legend label; defaults to ``label_map['<name>']``.
         name : str, default 'curve'
@@ -314,7 +324,8 @@ class UpperLimit2DPlot(AbstractPlot):
             styles_map['plot'] = combine_dict(line_styles)
         if fill_styles is not None:
             styles_map['fill_between'] = combine_dict(fill_styles)
-        artist = ErrorBand(x=x, y=y, yerrlo=yerrlo, yerrhi=yerrhi, label=label,
+        artist = ErrorBand(x=x, y=y, yerrlo=yerrlo, yerrhi=yerrhi,
+                           offset_error=offset_error, label=label,
                            base_domain='curve', line_takes_fill_color=True,
                            styles_map=styles_map or None)
         self.add_artist(artist, name=name, overwrite=True)
@@ -604,7 +615,8 @@ class UpperLimit2DPlot(AbstractPlot):
             xmin, xmax = np.min(x), np.max(x)
             theo_x = np.linspace(xmin, xmax, self.config['theory_granularity'] + 1)
             theo_x, theo_y, theo_yerrlo, theo_yerrhi = self.get_theory_prediction(theo_x)
-            self.add_curve(theo_x, theo_y, theo_yerrlo, theo_yerrhi)
+            self.add_curve(theo_x, theo_y, theo_yerrlo, theo_yerrhi,
+                           offset_error=self._theory_offset_error)
 
         # the curve, highlight and any other registered artists are drawn
         # and legend-registered centrally

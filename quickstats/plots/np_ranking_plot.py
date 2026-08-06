@@ -6,6 +6,7 @@ from typing import Any, Optional, Union
 
 import numpy as np
 import pandas as pd
+import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
 from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.lines import Line2D
@@ -792,7 +793,7 @@ class NPRankingPlot(AbstractPlot):
         threshold: float = 0,
         outdir: str = "ranking_plots",
         outname: str = 'ranking',
-    ) -> None:
+    ) -> list[tuple[Axes, Axes]]:
         """
         Draw the full ranking, paged into one figure per `rank_per_plot`
         rows, and save each page in the requested output formats.
@@ -820,6 +821,15 @@ class NPRankingPlot(AbstractPlot):
             Output file name prefix.
 
         Other parameters are documented in :meth:`draw`.
+
+        Returns
+        -------
+        list of (Axes, Axes)
+            One (pull axis, impact axis) pair per page, as returned by
+            :meth:`draw`. Saved pages are detached from the pyplot
+            registry: they stay fully usable (inspection, ``savefig``)
+            through the returned axes, but do not accumulate as open
+            figures.
         """
         if self.data is None:
             raise ValueError("no data to process")
@@ -833,7 +843,7 @@ class NPRankingPlot(AbstractPlot):
         num_data = len(processed_data)
         if not num_data:
             self.stdout.info("No data passing threshold. Skipped.")
-            return
+            return []
         n_plot = ceildiv(num_data, rank_per_plot)
         if not os.path.exists(outdir):
             os.makedirs(outdir)
@@ -845,15 +855,17 @@ class NPRankingPlot(AbstractPlot):
         fix_axis_scale = self.config['fix_axis_scale']
         dpi = self.get_target_styles('figure').get('dpi')
         nominal_xlim = None
+        pages: list[tuple[Axes, Axes]] = []
         for i in range(n_plot):
             start, end = rank_per_plot * i, rank_per_plot * (i + 1)
             data_slice = processed_data[::-1][start:end][::-1]
-            _, ax_impact = self.draw(
+            ax_pull, ax_impact = self.draw(
                 data_slice,
                 theta_max=theta_max, padding=padding, height=height,
                 spacing=spacing, display_poi=display_poi,
                 rank_start=start + 1,
             )
+            pages.append((ax_pull, ax_impact))
             fig = self.figure
             if fix_axis_scale:
                 if nominal_xlim is None:
@@ -868,6 +880,11 @@ class NPRankingPlot(AbstractPlot):
                 self.stdout.info(f'Saved ranking plot as {base_name}.{fmt}')
             if write_combined_pdf:
                 pdf_pages.savefig(fig, bbox_inches='tight')
+            # detach the saved page from the pyplot registry: the returned
+            # axes keep it alive and usable, and pages stop accumulating as
+            # open figures
+            plt.close(fig)
         if write_combined_pdf:
             self.stdout.info(f'Saved ranking plot as {pdf_name}')
             pdf_pages.close()
+        return pages

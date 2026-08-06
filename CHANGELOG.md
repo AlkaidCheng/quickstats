@@ -53,6 +53,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- NPRankingPlot.plot returns the per-page (pull, impact) axes and detaches saved pages from the pyplot registry, so batch output no longer accumulates open figures. (!510)
 - format_aligned_dict wraps values through wrap_text; wrapped lines no longer carry trailing spaces. (!505)
 - The lxplus setup script defaults to the LCG 107 release (ROOT 6.34), from LCG 105c. (!502)
 - Rebuild NPRankingPlot on the AbstractPlot framework: standard styling options, display toggles and output policy as config options, a per-page draw(data) with plot() as the paging driver, one data_source constructor input, a registry legend, and an opt-in analysis label; the style presets become 'default' and 'trex' template configurations (!500). plot() saves the formats given by its new formats option, a single combined PDF by default (EPS and PNG only when requested). (!501)

@@ -1,0 +1,140 @@
+"""Tests for BidirectionalBarChart's map-driven styling."""
+import matplotlib
+matplotlib.use('Agg')
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from quickstats.plots import BidirectionalBarChart
+
+
+def _frame(names, seed=0):
+    rng = np.random.default_rng(seed)
+    n = len(names)
+    return pd.DataFrame({
+        'name': names,
+        'up': 1.0 + rng.uniform(0, 1, n),
+        'down': -1.0 - rng.uniform(0, 1, n),
+        'uperr': np.full(n, 0.1),
+        'downerr': np.full(n, 0.1),
+    })
+
+
+@pytest.fixture
+def data():
+    return {'A': _frame(['a', 'b', 'c']), 'B': _frame(['a', 'b', 'c'], seed=1)}
+
+
+@pytest.fixture(autouse=True)
+def _close():
+    yield
+    import matplotlib.pyplot as plt
+    plt.close('all')
+
+
+def _draw(plot, **kwargs):
+    return plot.draw('name', 'up', 'down', yuperrattrib='uperr',
+                     ydownerrattrib='downerr', **kwargs)
+
+
+class TestDefaults:
+
+    def test_single_dataframe_draws(self):
+        ax = BidirectionalBarChart(_frame(['a', 'b'])).draw('name', 'up', 'down')
+        assert len(ax.patches) == 4  # up + down per category
+
+    def test_two_datasets_draw_with_line_style_distinction(self, data):
+        ax = _draw(BidirectionalBarChart(data))
+        linestyles = {patch.get_linestyle() for patch in ax.patches}
+        assert linestyles == {'-', '--'}
+
+    def test_direction_colors_land_on_the_bar_edges(self, data):
+        ax = _draw(BidirectionalBarChart(data))
+        edgecolors = {matplotlib.colors.to_hex(p.get_edgecolor()) for p in ax.patches}
+        assert '#f16767' in edgecolors and '#537fe7' in edgecolors
+
+    def test_error_boxes_are_filled_with_reduced_alpha(self, data):
+        ax = _draw(BidirectionalBarChart(data))
+        alphas = {patch.get_alpha() for patch in ax.patches}
+        assert 0.7 in alphas and 0.4 in alphas
+
+    def test_both_legends_are_drawn(self, data):
+        ax = _draw(BidirectionalBarChart(data))
+        legends = [a for a in ax.artists if hasattr(a, 'get_texts')]
+        legend_texts = {t.get_text() for t in ax.get_legend().get_texts()}
+        assert legend_texts == {'A', 'B'}
+        assert legends and {t.get_text() for t in legends[0].get_texts()} \
+            == {r'+1$\sigma$', r'-1$\sigma$'}
+
+
+class TestOverrides:
+
+    def test_partial_bar_style_override_merges(self, data):
+        # a partial override must not strip the other entries (the old
+        # CONFIG merge replaced the whole dict)
+        plot = BidirectionalBarChart(data, styles={'primary.up.bar': {'linewidth': 5}})
+        ax = _draw(plot)
+        widths = {patch.get_linewidth() for patch in ax.patches}
+        assert 5.0 in widths and 2.0 in widths
+        edgecolors = {matplotlib.colors.to_hex(p.get_edgecolor()) for p in ax.patches}
+        assert '#f16767' in edgecolors
+
+    def test_user_zorder_does_not_collide(self, data):
+        plot = BidirectionalBarChart(
+            data, styles={'error.bar': {'zorder': 5}})
+        _draw(plot)
+
+    def test_direction_color_override(self, data):
+        plot = BidirectionalBarChart(data, color_map={'up': 'g', 'up.error': 'g'})
+        ax = _draw(plot)
+        edgecolors = {matplotlib.colors.to_hex(p.get_edgecolor()) for p in ax.patches}
+        assert matplotlib.colors.to_hex('g') in edgecolors
+
+    def test_updown_labels_resolve_from_the_label_map(self, data):
+        plot = BidirectionalBarChart(data, label_map={'up': 'UP', 'down': 'DOWN'})
+        ax = _draw(plot)
+        legends = [a for a in ax.artists if hasattr(a, 'get_texts')]
+        assert {t.get_text() for t in legends[0].get_texts()} == {'UP', 'DOWN'}
+
+    def test_dataset_labels_resolve_from_the_label_map(self, data):
+        plot = BidirectionalBarChart(data, label_map={'A': 'First', 'B': 'Second'})
+        ax = _draw(plot)
+        assert {t.get_text() for t in ax.get_legend().get_texts()} == {'First', 'Second'}
+
+    def test_updown_legend_styles_land(self, data):
+        plot = BidirectionalBarChart(
+            data, styles={'updown.legend': {'fontsize': 30}})
+        ax = _draw(plot)
+        legends = [a for a in ax.artists if hasattr(a, 'get_texts')]
+        assert legends[0].get_texts()[0].get_fontsize() == 30
+
+
+class TestValidation:
+
+    def test_empty_dict_raises(self):
+        with pytest.raises(ValueError, match='at least one dataset'):
+            BidirectionalBarChart({})
+
+    def test_non_dataframe_raises(self):
+        with pytest.raises(TypeError, match='collective_data'):
+            BidirectionalBarChart([1, 2, 3])
+
+    def test_disjoint_intersection_raises_clearly(self):
+        data = {'A': _frame(['a', 'b']), 'B': _frame(['x', 'y'])}
+        with pytest.raises(ValueError, match='no common'):
+            BidirectionalBarChart(data).draw('name', 'up', 'down')
+
+    def test_disjoint_union_draws(self):
+        data = {'A': _frame(['a', 'b']), 'B': _frame(['x', 'y'])}
+        ax = BidirectionalBarChart(data).draw('name', 'up', 'down',
+                                              merge_option='union')
+        assert len(ax.get_xticks()) == 4
+
+    def test_class_state_not_mutated(self, data):
+        import copy
+        before = copy.deepcopy(BidirectionalBarChart.STYLES)
+        plot = BidirectionalBarChart(data, styles={'bar': {'linewidth': 9}})
+        _draw(plot)
+        _draw(plot)
+        assert BidirectionalBarChart.STYLES == before

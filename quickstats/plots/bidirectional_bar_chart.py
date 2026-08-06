@@ -1,4 +1,4 @@
-from typing import Optional, Union
+from typing import Any, Optional, Union
 
 import numpy as np
 import pandas as pd
@@ -6,16 +6,71 @@ from matplotlib import lines
 
 from quickstats.plots import AbstractPlot
 
+
 class BidirectionalBarChart(AbstractPlot):
+    """
+    Plot paired up/down bars per category, for one or two datasets.
+
+    Each category (a value of the x attribute) gets an upward and a downward
+    bar (e.g. the +1 and -1 sigma variations), drawn as outlined bars,
+    optionally with a filled error box around each bar tip. A second dataset
+    overlays the first with a different line style. Two legends are drawn:
+    the up/down variation legend, and, when two datasets are drawn, a
+    dataset legend keyed by their line styles.
+
+    The named targets follow ``<dataset>.<direction>``: datasets are
+    ``primary`` and ``secondary``, directions ``up`` and ``down``, and the
+    error boxes append ``error`` (``primary.up.error``). Colors resolve
+    through `color_map` by direction (``up``, ``down``, ``up.error``,
+    ``down.error``, with the dataset legend proxies under ``primary`` /
+    ``secondary``); labels through `label_map` (``up`` / ``down`` for the
+    variation legend, the dataset names for the dataset legend); styles
+    through `styles` / `styles_map` with the artist-qualified keys ``bar``,
+    ``<dataset>.<direction>.bar``, ``error.bar``,
+    ``<dataset>.<direction>.error.bar``, and the legend entries ``legend``
+    (dataset legend) and ``updown.legend`` (variation legend).
+
+    Parameters
+    ----------
+    collective_data : pandas.DataFrame or dict of pandas.DataFrame
+        The input data: one dataframe, or a dictionary of dataframes keyed
+        by dataset name (at most two datasets are drawn; use the `targets`
+        draw option to select).
+    color_map : dict, optional
+        Color overrides by target (``up``, ``down``, ``up.error``,
+        ``down.error``, ``primary``, ``secondary``).
+    label_map : dict, optional
+        Label overrides: ``up`` / ``down`` for the variation legend and
+        per-dataset entries (keyed by dataset name) for the dataset legend.
+    styles : dict or str, optional
+        Style overrides, including the artist-qualified keys listed above.
+    styles_map : dict, optional
+        Per-domain style overrides, merged over `styles`.
+    config : dict, optional
+        Configuration overrides.
+    config_map : dict, optional
+        Per-domain configuration overrides.
+    analysis_label_options : dict or str, optional
+        Options for the analysis label block; not drawn when omitted.
+    template : str or dict, optional
+        A template configuration applied under the other options.
+    verbosity : int or str, default 'INFO'
+        Logging verbosity.
+    """
 
     STYLES = {
-        'figure':{
+        'figure': {
             'figsize': (15.111, 4.333),
             'dpi': 200
         },
-        'legend':{
-          'loc': (0.02, 0.75),
-          "fontsize": 15
+        'legend': {
+            'loc': (0.02, 0.75),
+            'fontsize': 15
+        },
+        'updown.legend': {
+            'loc': 'upper right',
+            'frameon': False,
+            'fontsize': 15
         },
         'axis': {
             'major_length': 12,
@@ -30,129 +85,158 @@ class BidirectionalBarChart(AbstractPlot):
         },
         'ylabel': {
             'fontsize': 15,
-            'loc' : 'top',
+            'loc': 'top',
             'labelpad': 10
         },
         'xticklabel': {
             'rotation': 90
+        },
+        'bar': {
+            'linewidth': 2,
+            'linestyle': '-',
+            'alpha': 1,
+            'fill': False
+        },
+        'secondary.up.bar': {
+            'linestyle': '--'
+        },
+        'secondary.down.bar': {
+            'linestyle': '--'
+        },
+        'error.bar': {
+            'linewidth': 0,
+            'linestyle': '-',
+            'fill': True,
+            'alpha': 0.7
+        },
+        'secondary.up.error.bar': {
+            'alpha': 0.4
+        },
+        'secondary.down.error.bar': {
+            'alpha': 0.4
+        },
+        # the legend proxies: a thick colored line per direction, a black
+        # line per dataset carrying the dataset's bar line style
+        'updown.line': {
+            'lw': 2.5
+        },
+        'dataset.line': {
+            'linewidth': 2,
+            'linestyle': '-'
+        },
+        'secondary.dataset.line': {
+            'linestyle': '--'
         }
     }
 
-    CONFIG = {
-        "primary_up": {
-            "linewidth" : 2,
-            "linestyle" : '-',
-            "alpha"     : 1,
-            "edgecolor" : '#F16767',
-            "color"     : '#F16767',
-            "fill"      : False
-        },
-        "primary_down": {
-            "linewidth" : 2,
-            "linestyle" : '-',
-            "alpha"     : 1,
-            "edgecolor" : '#537FE7',
-            "color"     : '#537FE7',
-            "fill"      : False
-        },
-        "secondary_up": {
-            "linewidth" : 2,
-            "linestyle" : '--',
-            "alpha"     : 1,
-            "edgecolor" : '#F16767',
-            "color"     : '#F16767',
-            "fill"      : False
-        },
-        "secondary_down": {
-            "linewidth" : 2,
-            "linestyle" : '--',
-            "alpha"     : 1,
-            "edgecolor" : '#537FE7',
-            "color"     : '#537FE7',
-            "fill"      : False
-        },
-        "primary_errup": {
-            "linewidth" : 0,
-            "color"     : '#F16767',
-            "alpha"     : 0.7
-        },
-        "primary_errdown": {
-            "linewidth" : 0,
-            "color"     : '#537FE7',
-            "alpha"     : 0.7
-        },
-        "secondary_errup": {
-            "linewidth" : 0,
-            "color"     : '#F16767',
-            "alpha"     : 0.4
-        },
-        "secondary_errdown": {
-            "linewidth" : 0,
-            "color"     : '#537FE7',
-            "alpha"     : 0.4
-        },
-        "legend_updown":{
-            "colorup": '#F16767',
-            "labelup": r'+1$\sigma$',
-            "colordown": '#537FE7',
-            "labeldown": r'-1$\sigma$',
-            "lw": 2.5,
-            "loc": "upper right",
-            "fontsize": 15
-
-        }
+    COLOR_MAP = {
+        'up': '#F16767',
+        'down': '#537FE7',
+        'up.error': '#F16767',
+        'down.error': '#537FE7',
+        'primary': 'k',
+        'secondary': 'k'
     }
 
-    def __init__(self, collective_data:Union[dict, "pandas.DataFrame"],
-                 label_map:Optional[dict[str, str]]=None,
-                 color_cycle:Optional[dict]=None,
-                 styles:Optional[Union[dict, str]]=None,
-                 analysis_label_options:Optional[Union[dict, str]]=None,
-                 config:Optional[dict]=None):
-        super().__init__(color_cycle=color_cycle,
-                         styles=styles,
+    LABEL_MAP = {
+        'up': r'+1$\sigma$',
+        'down': r'-1$\sigma$'
+    }
+
+    CONFIG = {}
+
+    def __init__(self,
+                 collective_data: Union[dict, pd.DataFrame],
+                 color_map: Optional[dict[str, Any]] = None,
+                 label_map: Optional[dict[str, str]] = None,
+                 styles: Optional[Union[dict, str]] = None,
+                 styles_map: Optional[dict[str, Any]] = None,
+                 config: Optional[dict[str, Any]] = None,
+                 config_map: Optional[dict[str, Any]] = None,
+                 analysis_label_options: Optional[Union[dict, str]] = None,
+                 template: Optional[Union[str, dict]] = None,
+                 verbosity: Optional[Union[int, str]] = 'INFO'):
+        super().__init__(color_map=color_map,
                          label_map=label_map,
+                         styles=styles,
+                         styles_map=styles_map,
+                         config=config,
+                         config_map=config_map,
                          analysis_label_options=analysis_label_options,
-                         config=config)
+                         template=template,
+                         verbosity=verbosity)
         if isinstance(collective_data, dict):
-            self.collective_data = {key:data.copy() for key, data in collective_data.items()}
-            assert len(self.collective_data) > 0
-        else:
+            if not collective_data:
+                raise ValueError('`collective_data` must contain at least one dataset')
+            self.collective_data = {key: data.copy() for key, data in collective_data.items()}
+        elif isinstance(collective_data, pd.DataFrame):
             self.collective_data = collective_data.copy()
-
-    def draw_single_data(self, ax, width:float,
-                         x:np.ndarray,
-                         yup:np.ndarray,
-                         ydown:np.ndarray,
-                         yup_styles:dict,
-                         ydown_styles:dict,
-                         yuperr:Optional[np.ndarray]=None,
-                         ydownerr:Optional[np.ndarray]=None,
-                         yuperr_styles:Optional[dict]=None,
-                         ydownerr_styles:Optional[dict]=None):
-        handle_up = ax.bar(x, yup, width=width, **yup_styles)
-        handle_down = ax.bar(x, ydown, width=width, **ydown_styles)
-        if (yuperr is not None) and (ydownerr is not None):
-            handle_uperr = ax.bar(x, height=yuperr * 2,
-                   bottom=yup - yuperr, width=width,
-                   **yuperr_styles, zorder=-1)
-            handle_downerr = ax.bar(x, height=ydownerr * 2,
-                   bottom=ydown - ydownerr, width=width,
-                   **ydownerr_styles, zorder=-1)
         else:
-            handle_uperr, handle_downerr = None, None
-        return handle_up, handle_down, handle_uperr, handle_downerr
+            raise TypeError(
+                f'`collective_data` must be a DataFrame or a dict of DataFrames, '
+                f'got {type(collective_data).__name__}'
+            )
 
-    def get_selected_data(self, xattrib:str,
-                          yupattrib:str, ydownattrib:str,
-                          yuperrattrib:Optional[str]=None,
-                          ydownerrattrib:Optional[str]=None,
-                          targets:Optional[list[str]]=None,
-                          merge_option:str="intersection"):
+    def draw_single_data(self, ax, width: float,
+                         x: np.ndarray,
+                         yup: np.ndarray,
+                         ydown: np.ndarray,
+                         dataset: str,
+                         yuperr: Optional[np.ndarray] = None,
+                         ydownerr: Optional[np.ndarray] = None):
+        """Draw one dataset's up/down bars (and error boxes) and return the
+        (up, down) bar handles."""
+        handles = {}
+        for direction, y, yerr in (('up', yup, yuperr), ('down', ydown, ydownerr)):
+            styles = self.get_target_styles('bar', f'{dataset}.{direction}')
+            styles.pop('label', None)
+            # the bars are outline-only: ax.bar's color feeds the face, so
+            # the resolved color must also reach the edge
+            if styles.get('color') is not None:
+                styles.setdefault('edgecolor', styles['color'])
+            handles[direction] = ax.bar(x, y, width=width, **styles)
+            if yerr is not None:
+                error_styles = self.get_target_styles(
+                    'bar', f'{dataset}.{direction}.error')
+                error_styles.pop('label', None)
+                ax.bar(x, height=yerr * 2, bottom=y - yerr, width=width,
+                       **error_styles)
+        return handles['up'], handles['down']
+
+    def get_selected_data(self, xattrib: str,
+                          yupattrib: str, ydownattrib: str,
+                          yuperrattrib: Optional[str] = None,
+                          ydownerrattrib: Optional[str] = None,
+                          targets: Optional[list[str]] = None,
+                          merge_option: str = "intersection"):
+        """
+        Select and align the dataset(s) to draw.
+
+        Parameters
+        ----------
+        xattrib : str
+            The category column; becomes the common index.
+        yupattrib, ydownattrib : str
+            The up/down value columns.
+        yuperrattrib, ydownerrattrib : str, optional
+            The up/down error columns; both or neither.
+        targets : list of str, optional
+            One or two dataset names to draw (dictionary input only);
+            defaults to all datasets, of which there must be at most two.
+        merge_option : {'intersection', 'union'}, default 'intersection'
+            How two datasets' categories are aligned: the common categories
+            only, or all categories with missing values as zero.
+
+        Returns
+        -------
+        list of (name, pandas.DataFrame)
+            The selected datasets, indexed by category.
+        """
         selected_data = []
         yattributes = [yupattrib, ydownattrib]
         if (yuperrattrib is not None) and (ydownerrattrib is not None):
             yattributes.extend([yuperrattrib, ydownerrattrib])
+
         def get_slim_df(df):
             return df.reset_index().set_index(xattrib)[yattributes]
         if targets is not None:
@@ -191,20 +275,57 @@ class BidirectionalBarChart(AbstractPlot):
                 selected_data[1][1] = selected_data[1][1].sort_index()
                 selected_data[0][1] = selected_data[0][1].sort_index()
             else:
-                raise ValueError(f"unknwon merge option: {merge_option}")
+                raise ValueError(f"unknown merge option: {merge_option}")
+        if not len(selected_data[0][1].index):
+            raise ValueError(
+                'no categories to draw: the selected datasets share no common '
+                'categories (consider merge_option="union")'
+            )
         return selected_data
 
-    def draw(self, xattrib:str,
-             yupattrib:str, ydownattrib:str,
-             yuperrattrib:Optional[str]=None,
-             ydownerrattrib:Optional[str]=None,
-             width:float=1,
+    def draw(self, xattrib: str,
+             yupattrib: str, ydownattrib: str,
+             yuperrattrib: Optional[str] = None,
+             ydownerrattrib: Optional[str] = None,
+             width: float = 1,
              xlabel: Optional[str] = None,
              ylabel: Optional[str] = None,
-             ymax=None, ymin=None,
-             xticklabel_rotation:Optional[float]=None,
-             targets:Optional[list[str]]=None,
-             merge_option:str="intersection"):
+             ymax: Optional[float] = None,
+             ymin: Optional[float] = None,
+             xticklabel_rotation: Optional[float] = None,
+             targets: Optional[list[str]] = None,
+             merge_option: str = "intersection"):
+        """
+        Draw the chart.
+
+        Parameters
+        ----------
+        xattrib : str
+            The category column, drawn as the x tick labels.
+        yupattrib, ydownattrib : str
+            The up/down value columns.
+        yuperrattrib, ydownerrattrib : str, optional
+            The up/down error columns; both or neither. When given, a
+            filled error box is drawn around each bar tip.
+        width : float, default 1
+            Bar width (the category spacing follows it).
+        xlabel, ylabel : str, optional
+            Axis labels.
+        ymin, ymax : float, optional
+            Y-axis range.
+        xticklabel_rotation : float, optional
+            Rotation of the category tick labels; overrides the
+            ``xticklabel`` styles entry.
+        targets : list of str, optional
+            One or two dataset names to draw (dictionary input only).
+        merge_option : {'intersection', 'union'}, default 'intersection'
+            How two datasets' categories are aligned.
+
+        Returns
+        -------
+        matplotlib.axes.Axes
+            The drawn axis.
+        """
         selected_data = self.get_selected_data(xattrib, yupattrib, ydownattrib,
                                                yuperrattrib=yuperrattrib,
                                                ydownerrattrib=ydownerrattrib,
@@ -225,20 +346,13 @@ class BidirectionalBarChart(AbstractPlot):
                 yuperr, ydownerr = data[yuperrattrib].values, data[ydownerrattrib].values
             else:
                 yuperr, ydownerr = None, None
-            key = 'primary' if i == 0 else 'secondary'
-            yup_styles = self.config[f'{key}_up']
-            ydown_styles = self.config[f'{key}_down']
-            yuperr_styles = self.config[f'{key}_errup']
-            ydownerr_styles = self.config[f'{key}_errdown']
+            dataset = 'primary' if i == 0 else 'secondary'
             self.draw_single_data(ax, width, x,
                                   yup=yup,
                                   ydown=ydown,
                                   yuperr=yuperr,
                                   ydownerr=ydownerr,
-                                  yup_styles=yup_styles,
-                                  ydown_styles=ydown_styles,
-                                  yuperr_styles=yuperr_styles,
-                                  ydownerr_styles=ydownerr_styles)
+                                  dataset=dataset)
             target_labels.append(label)
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
@@ -249,28 +363,33 @@ class BidirectionalBarChart(AbstractPlot):
             xticklabel_styles['rotation'] = xticklabel_rotation
         ax.set_xticklabels(labels, **xticklabel_styles)
 
-        # legend for up down variation
-        # render any framework-registered artists (add_hline, ...) before the legend
+        # render any framework-registered artists (add_hline, ...) before the legends
         self.finalize()
 
-        leg_config = self.config['legend_updown']
-        handles_updown = [lines.Line2D([0], [0], color=leg_config['colorup'],
-                                       lw=leg_config['lw']),
-                          lines.Line2D([0], [0], color=leg_config['colordown'],
-                                       lw=leg_config['lw'])]
-        labels_updown  = [leg_config['labelup'], leg_config['labeldown']]
-        legend_updown = ax.legend(handles_updown, labels_updown,
-                                  loc=leg_config['loc'], frameon=False,
-                                  fontsize=leg_config['fontsize'])
+        # the up/down variation legend: a thick colored line per direction
+        updown_handles = []
+        updown_labels = []
+        for direction in ('up', 'down'):
+            line_styles = self.get_target_styles('line', 'updown')
+            line_styles.pop('label', None)
+            line_styles['color'] = self.get_target_color(direction)
+            updown_handles.append(lines.Line2D([0], [0], **line_styles))
+            updown_labels.append(self.get_target_label(direction))
+        updown_legend_styles = self.get_target_styles('legend', 'updown', merge=False)
+        legend_updown = ax.legend(updown_handles, updown_labels,
+                                  **updown_legend_styles)
+
+        # the dataset legend: a black line per dataset carrying its bar
+        # line style, drawn only when two datasets are compared
         if len(target_labels) == 2:
-            primary_styles = {k:v for k,v in self.config['primary_up'].items() \
-                              if 'color' not in k and 'fill' not in k}
-            primary_styles['color'] = 'k'
-            secondary_styles = {k:v for k,v in self.config['secondary_up'].items() \
-                              if 'color' not in k and 'fill' not in k}
-            secondary_styles['color'] = 'k'
-            target_handles = [lines.Line2D([0], [0], **primary_styles),
-                              lines.Line2D([0], [0], **secondary_styles)]
-            self.draw_legend(ax, handles=target_handles, labels=target_labels)
+            dataset_handles = []
+            dataset_labels = []
+            for dataset, name in zip(('primary', 'secondary'), target_labels):
+                line_styles = self.get_target_styles('line', f'{dataset}.dataset')
+                line_styles.pop('label', None)
+                line_styles['color'] = self.get_target_color(dataset)
+                dataset_handles.append(lines.Line2D([0], [0], **line_styles))
+                dataset_labels.append(self.get_target_label(name) or name)
+            self.draw_legend(ax, handles=dataset_handles, labels=dataset_labels)
             ax.add_artist(legend_updown)
         return ax

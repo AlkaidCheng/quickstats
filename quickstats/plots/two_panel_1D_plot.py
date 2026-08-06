@@ -1,11 +1,74 @@
-from typing import Optional, Union
+from __future__ import annotations
+
+from typing import Any, Optional, Union
+
 import pandas as pd
+from matplotlib.axes import Axes
 
-from quickstats.plots import get_color_cycle, get_cmap
+from quickstats.plots import General1DPlot, get_color_cycle
+from .colors import ColormapType, ColorType
 
-from quickstats.plots import General1DPlot
 
 class TwoPanel1DPlot(General1DPlot):
+    """
+    Plot 1D data on two vertically stacked panels sharing the x-axis.
+
+    Each dataset of `data_map` is a named target drawn with the parent
+    :class:`General1DPlot` machinery (a ``plot`` line, optionally an error
+    band resolved from the ``<target>.error`` sub-domain). The two panels
+    are the fixed domains ``upper`` and ``lower``: a target drawn in a
+    panel registers its legend entry under ``<panel>.<target>``, so the
+    same target may appear in both panels and each panel legends its own
+    entries. The panel names are reserved and cannot be used as dataset
+    names.
+
+    Colors resolve through `color_map` and the color cycle (keys are the
+    dataset names), labels through `label_map` (dataset names, plus the
+    ``<target>.error`` entries for isolated error legends). Styles resolve
+    through `styles` / `styles_map` with the artist-qualified keys
+    ``<target>.plot`` and, for the error band, ``<target>.error.<artist>``
+    (e.g. ``A.error.fill_between``; ``error.<artist>`` addresses every
+    band). Each panel's legend resolves from the domain-qualified
+    ``upper.legend`` / ``lower.legend`` entries falling back to the base
+    ``legend`` entry. The ``ratio_frame`` styles entry holds the panel
+    layout (``height_ratios``, ``hspace``).
+
+    Both panels share the base color cycle; the lower panel may take its
+    own with ``color_cycle_map={'lower': <cycle>}``.
+
+    Parameters
+    ----------
+    data_map : pandas.DataFrame or dict of (str, pandas.DataFrame)
+        Input data. Either a single DataFrame or a dictionary mapping
+        dataset names to DataFrames.
+    color_map : dict, optional
+        Color overrides by dataset name (``<target>``, ``<target>.error``).
+    color_cycle : ColormapType, optional
+        Color cycle for datasets without a `color_map` entry.
+    color_cycle_map : dict, optional
+        Domain-specific color cycles; the ``lower`` entry sets the lower
+        panel's cycle (the upper panel follows `color_cycle`).
+    label_map : dict, optional
+        Label overrides by dataset name.
+    styles : dict or str, optional
+        Style overrides, including the domain-qualified keys listed above.
+    styles_map : dict, optional
+        Per-domain style overrides, merged over `styles`.
+    analysis_label_options : dict or str, optional
+        Options for the analysis label block; not drawn when omitted.
+    config : dict, optional
+        Configuration overrides (see ``CONFIG``): ``error_format`` selects
+        the error artist (``fill``, ``errorbar`` or ``shade``),
+        ``isolate_error_legend`` gives an error band its own legend entry,
+        ``inherit_color`` colors the error band from its line and
+        ``error_on_top`` stacks the error band above the line.
+    config_map : dict, optional
+        Per-target configuration overrides.
+    figure_index : int, optional
+        Index of the matplotlib figure to draw on.
+    verbosity : int or str, default 'INFO'
+        Logging verbosity.
+    """
 
     STYLES = {
         'fill_between': {
@@ -13,77 +76,131 @@ class TwoPanel1DPlot(General1DPlot):
              'hatch': None,
              'linewidth': 1.0
         },
-        'ratio_frame':{
+        'ratio_frame': {
             'height_ratios': (1, 1),
             'hspace': 0.05
-        },
-        'legend_lower': {
         }
     }
 
-    CONFIG: dict[str, bool] = {
+    CONFIG: dict[str, Any] = {
         'error_format': 'fill',
         'isolate_error_legend': False,
         'inherit_color': True,
         'error_on_top': True
     }
 
+    # the panel domains of the legend registry and the styles / color-cycle
+    # grammar; a dataset of either name would collide with them
+    RESERVED_NAMES = frozenset({'upper', 'lower'})
+
     def __init__(
         self,
-        data_map:Union[pd.DataFrame, dict[str, pd.DataFrame]],
-        label_map:Optional[dict]=None,
-        styles_map:Optional[dict]=None,
-        color_cycle=None,
-        color_cycle_lower=None,
-        styles:Optional[Union[dict, str]]=None,
-        analysis_label_options:Optional[dict]=None,
-        config:Optional[dict]=None
-    ):
+        data_map: Union[pd.DataFrame, dict[str, pd.DataFrame]],
+        color_map: Optional[dict[str, ColorType]] = None,
+        color_cycle: Optional[ColormapType] = None,
+        color_cycle_map: Optional[dict[str, ColormapType]] = None,
+        label_map: Optional[dict[str, str]] = None,
+        styles: Optional[Union[dict[str, Any], str]] = None,
+        styles_map: Optional[dict[str, Union[dict[str, Any], str]]] = None,
+        analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
+        config: Optional[dict[str, Any]] = None,
+        config_map: Optional[dict[str, dict[str, Any]]] = None,
+        figure_index: Optional[int] = None,
+        verbosity: Union[int, str] = 'INFO'
+    ) -> None:
+        """
+        Initialize TwoPanel1DPlot.
 
+        Parameters
+        ----------
+        data_map : pandas.DataFrame or dict of (str, pandas.DataFrame)
+            Input data. Either a single DataFrame or a dictionary mapping
+            dataset names to DataFrames.
+        color_map : dict, optional
+            Color overrides by dataset name.
+        color_cycle : ColormapType, optional
+            Color cycle for datasets without a `color_map` entry.
+        color_cycle_map : dict, optional
+            Domain-specific color cycles; the ``lower`` entry sets the
+            lower panel's cycle.
+        label_map : dict, optional
+            Label overrides by dataset name.
+        styles : dict or str, optional
+            Global style overrides.
+        styles_map : dict, optional
+            Per-domain style overrides.
+        analysis_label_options : dict or str, optional
+            Options for the analysis label block.
+        config : dict, optional
+            Configuration overrides.
+        config_map : dict, optional
+            Per-target configuration overrides.
+        figure_index : int, optional
+            Index of the matplotlib figure to draw on.
+        verbosity : int or str, default 'INFO'
+            Logging verbosity.
+        """
         super().__init__(
             data_map=data_map,
+            color_map=color_map,
             color_cycle=color_cycle,
+            color_cycle_map=color_cycle_map,
             label_map=label_map,
-            styles_map=styles_map,
             styles=styles,
+            styles_map=styles_map,
             analysis_label_options=analysis_label_options,
-            config=config
+            config=config,
+            config_map=config_map,
+            figure_index=figure_index,
+            verbosity=verbosity
         )
-        if color_cycle_lower is not None:
-            self.cmap_lower = get_cmap(color_cycle_lower)
-        else:
-            self.cmap_lower = None
+
+    @staticmethod
+    def _qualify_legend_order(
+        order: Optional[list[str]],
+        panel: str
+    ) -> Optional[list[str]]:
+        """Qualify a user legend order with its panel domain.
+
+        The legend registry keys are panel-qualified (``<panel>.<target>``);
+        a bare name addresses the entry within the panel, while an already
+        qualified name is kept as given.
+        """
+        if order is None:
+            return None
+        return [name if name.startswith(f'{panel}.') else f'{panel}.{name}'
+                for name in order]
 
     def draw(
         self,
-        xattrib:str,
-        yattrib_upper:str,
-        yattrib_lower:str,
-        targets_upper:Optional[list[str]]=None,
-        targets_lower:Optional[list[str]]=None,
-        yerrloattrib_upper:Optional[str]=None,
-        yerrhiattrib_upper:Optional[str]=None,
-        yerrloattrib_lower:Optional[str]=None,
-        yerrhiattrib_lower:Optional[str]=None,
+        xattrib: str,
+        yattrib_upper: str,
+        yattrib_lower: str,
+        targets_upper: Optional[list[str]] = None,
+        targets_lower: Optional[list[str]] = None,
+        yerrloattrib_upper: Optional[str] = None,
+        yerrhiattrib_upper: Optional[str] = None,
+        yerrloattrib_lower: Optional[str] = None,
+        yerrhiattrib_lower: Optional[str] = None,
         offset_error: bool = False,
-        xlabel:Optional[str]=None,
-        xmin:Optional[float]=None,
-        xmax:Optional[float]=None,
-        ylabel_upper:Optional[str]=None,
-        ylabel_lower:Optional[str]=None,
-        ymin_lower:Optional[float]=None,
-        ymin_upper:Optional[float]=None,
-        ymax_lower:Optional[float]=None,
-        ymax_upper:Optional[float]=None,
-        ypad_upper:Optional[float]=0.3,
-        ypad_lower:Optional[float]=0.3,
+        xlabel: Optional[str] = None,
+        xmin: Optional[float] = None,
+        xmax: Optional[float] = None,
+        ylabel_upper: Optional[str] = None,
+        ylabel_lower: Optional[str] = None,
+        ymin_lower: Optional[float] = None,
+        ymin_upper: Optional[float] = None,
+        ymax_lower: Optional[float] = None,
+        ymax_upper: Optional[float] = None,
+        ypad_upper: Optional[float] = 0.3,
+        ypad_lower: Optional[float] = 0.3,
         title: Optional[str] = None,
-        logx:bool=False,
-        logy_upper:bool=False,
-        logy_lower:bool=False,
+        logx: bool = False,
+        logy_upper: bool = False,
+        logy_lower: bool = False,
         legend_order_upper: Optional[list[str]] = None,
         legend_order_lower: Optional[list[str]] = None
-    ):
+    ) -> tuple[Axes, Axes]:
         """Draw two vertically stacked panels sharing the x-axis.
 
         Parameters
@@ -93,7 +210,7 @@ class TwoPanel1DPlot(General1DPlot):
         yattrib_upper, yattrib_lower : str
             Column name for each panel's y values.
         targets_upper, targets_lower : Optional[list[str]]
-            Targets to draw in each panel.
+            Targets to draw in each panel; None draws all datasets.
         yerrloattrib_upper, yerrhiattrib_upper : Optional[str], default None
             Columns for the upper panel's lower/upper y errors.
         yerrloattrib_lower, yerrhiattrib_lower : Optional[str], default None
@@ -118,7 +235,8 @@ class TwoPanel1DPlot(General1DPlot):
         logy_upper, logy_lower : bool, default False
             Per-panel logarithmic y-axis.
         legend_order_upper, legend_order_lower : Optional[list[str]], default None
-            Per-panel legend entry order.
+            Per-panel legend entry order; bare dataset names address the
+            entries within the panel.
 
         Returns
         -------
@@ -127,8 +245,9 @@ class TwoPanel1DPlot(General1DPlot):
         """
         self.reset_metadata()
 
-        if self.cmap_lower is not None:
-            prop_cycle_lower = get_color_cycle(self.cmap_lower)
+        cmap_lower = self.get_target_cmap('lower', fallback=False)
+        if cmap_lower is not None:
+            prop_cycle_lower = get_color_cycle(cmap_lower)
         else:
             prop_cycle_lower = None
         ax_upper, ax_lower = self.draw_frame(
@@ -168,22 +287,16 @@ class TwoPanel1DPlot(General1DPlot):
         self.finalize()
 
         if self.config['draw_legend']:
-            def panel_order(order: Optional[list[str]], panel: str) -> Optional[list[str]]:
-                # registry keys are panel-qualified; bare user names address
-                # the entry within the panel
-                if order is None:
-                    return None
-                return [name if name.startswith(f'{panel}.') else f'{panel}.{name}'
-                        for name in order]
-            self.draw_legend(
-                ax_upper,
-                targets=panel_order(legend_order_upper, 'upper'),
-                **self.styles['legend']
-            )
-            self.draw_legend(
-                ax_lower,
-                targets=panel_order(legend_order_lower, 'lower'),
-                **self.styles['legend_lower']
-            )
+            for panel, ax, order in [
+                ('upper', ax_upper, legend_order_upper),
+                ('lower', ax_lower, legend_order_lower)
+            ]:
+                # only the panel's own overrides are passed on: draw_legend
+                # itself merges the base 'legend' entry underneath
+                legend_styles = self.get_target_styles('legend', panel, merge=False)
+                self.draw_legend(
+                    ax,
+                    targets=self._qualify_legend_order(order, panel),
+                    **legend_styles
+                )
         return ax_upper, ax_lower
-

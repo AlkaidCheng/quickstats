@@ -1,4 +1,7 @@
-"""Tests for DataModelingPlot's reserved role names."""
+"""Tests for DataModelingPlot: reserved role names, the per-target format
+cascade, the standard ctor surface and the comparison panel."""
+import typing
+
 import matplotlib
 matplotlib.use('Agg')
 
@@ -7,11 +10,18 @@ import pytest
 
 from quickstats.concepts import Histogram1D
 from quickstats.plots import DataModelingPlot
+from quickstats.plots.core import PlotFormat, ErrorDisplayFormat
 
 
 @pytest.fixture
 def hist():
     return Histogram1D(bin_content=np.array([1., 2., 3.]),
+                       bin_edges=np.array([0., 1., 2., 3.]))
+
+
+@pytest.fixture
+def hist2():
+    return Histogram1D(bin_content=np.array([2., 3., 2.]),
                        bin_edges=np.array([0., 1., 2., 3.]))
 
 
@@ -97,3 +107,157 @@ class TestBinnedComparison:
             comparison_options={'components': [{'reference': 'fit', 'target': 'obs'}]})
         assert isinstance(result, tuple) and len(result) == 2
         assert len(result[1].patches) > 0
+
+
+class TestCtorSurface:
+    """The ctor exposes the standard map surface of its bases."""
+
+    def test_color_map_reaches_the_artist(self, hist, hist2):
+        plot = DataModelingPlot({'obs': hist, 'fit': hist2},
+                                analytic_model=True,
+                                color_map={'obs': 'red'})
+        ax = plot.draw('obs', 'fit')
+        colors = {matplotlib.colors.to_hex(line.get_color())
+                  for line in ax.lines}
+        assert matplotlib.colors.to_hex('red') in colors
+
+    def test_unmapped_targets_fall_back_to_the_cycle(self, hist, hist2):
+        # a mapped target takes its map color without consuming a cycle
+        # slot, so the first unmapped target gets the first cycle color
+        with_map = DataModelingPlot({'obs': hist, 'fit': hist2},
+                                    color_map={'obs': 'red'})
+        without_map = DataModelingPlot({'obs': hist, 'fit': hist2})
+        targets = {'DATA': ['obs'], 'MODEL': ['fit']}
+        with_map_options = with_map.resolve_plot_options(targets)
+        without_map_options = without_map.resolve_plot_options(targets)
+        assert with_map_options['obs']['styles']['color'] == 'red'
+        assert (with_map_options['fit']['styles']['color']
+                == without_map_options['obs']['styles']['color'])
+
+    def test_color_cycle_map_is_accepted(self, hist):
+        plot = DataModelingPlot({'obs': hist},
+                                color_cycle_map={'obs': 'viridis'})
+        assert plot.color_cycle_map.get('obs') is not None
+
+    def test_annotations_resolve(self):
+        # the signature names must be importable for typing introspection
+        typing.get_type_hints(DataModelingPlot.__init__)
+        typing.get_type_hints(DataModelingPlot.draw)
+        typing.get_type_hints(DataModelingPlot.resolve_plot_options)
+
+
+class TestFormatResolution:
+    """plot_format/error_format resolve per target through the config_map
+    cascade, then the '<scope>.<role>' default, then the global config."""
+
+    def test_role_defaults_by_scope(self, hist, hist2):
+        targets = {'DATA': ['obs'], 'MODEL': ['fit']}
+        binned = DataModelingPlot({'obs': hist, 'fit': hist2})
+        options = binned.resolve_plot_options(targets)
+        assert options['obs']['plot_format'] == PlotFormat.HIST
+        assert options['obs']['error_format'] == ErrorDisplayFormat.SHADE
+        analytic = DataModelingPlot({'obs': hist, 'fit': hist2},
+                                    analytic_model=True)
+        options = analytic.resolve_plot_options(targets)
+        assert options['obs']['plot_format'] == PlotFormat.ERRORBAR
+        assert options['obs']['error_format'] == ErrorDisplayFormat.ERRORBAR
+        assert options['fit']['error_format'] == ErrorDisplayFormat.FILL
+
+    def test_exact_target_entry_overrides_the_role_default(self, hist, hist2):
+        plot = DataModelingPlot(
+            {'obs': hist, 'fit': hist2},
+            config_map={'obs': {'plot_format': 'errorbar',
+                                'error_format': 'errorbar'}})
+        options = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
+        assert options['obs']['plot_format'] == PlotFormat.ERRORBAR
+        assert options['obs']['error_format'] == ErrorDisplayFormat.ERRORBAR
+        # the untouched target keeps the role default
+        assert options['fit']['plot_format'] == PlotFormat.HIST
+
+    def test_wildcard_scope_reaches_the_formats(self, hist):
+        # the same entry must drive the formats and the other options alike
+        plot = DataModelingPlot(
+            {'obs': hist},
+            config_map={'ob*': {'plot_format': 'errorbar',
+                                'isolate_error_legend': True}})
+        options = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': None})
+        assert options['obs']['plot_format'] == PlotFormat.ERRORBAR
+        assert options['obs']['error_styles']['label'] == 'obs.error'
+
+    def test_single_histogram_takes_the_role_default(self, hist):
+        # the un-named target must not pick up the global config as if the
+        # root node were its config_map entry
+        binned = DataModelingPlot(hist)
+        options = binned.resolve_plot_options({'DATA': [None], 'MODEL': None})
+        assert options[None]['plot_format'] == PlotFormat.HIST
+        analytic = DataModelingPlot(hist, analytic_model=True)
+        options = analytic.resolve_plot_options({'DATA': [None], 'MODEL': None})
+        assert options[None]['plot_format'] == PlotFormat.ERRORBAR
+        assert options[None]['error_format'] == ErrorDisplayFormat.ERRORBAR
+
+    def test_single_histogram_analytic_draws_errorbar(self, hist):
+        plot = DataModelingPlot(hist, analytic_model=True)
+        ax = plot.draw([None], None)
+        assert len(ax.patches) == 0
+        assert len(ax.lines) > 0
+
+    def test_no_targets_is_refused(self, hist):
+        plot = DataModelingPlot({'obs': hist})
+        with pytest.raises(RuntimeError, match='No targets'):
+            plot.resolve_plot_options({'DATA': None, 'MODEL': None})
+
+    def test_a_target_in_both_roles_is_refused(self, hist):
+        plot = DataModelingPlot({'obs': hist})
+        with pytest.raises(RuntimeError, match='overlap'):
+            plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['obs']})
+
+
+class TestStylesAndStability:
+    """User styles land on the artists without collisions, and draws do not
+    mutate shared state."""
+
+    def test_user_styles_survive_derived_overrides(self, hist, hist2):
+        # keys the resolution derives (color, label) must not collide when
+        # the user also sets them
+        plot = DataModelingPlot(
+            {'obs': hist, 'fit': hist2}, analytic_model=True,
+            styles={'obs.errorbar': {'color': 'purple', 'label': 'Points'}})
+        ax = plot.draw('obs', 'fit')
+        purple = matplotlib.colors.to_hex('purple')
+        assert purple in {matplotlib.colors.to_hex(line.get_color())
+                          for line in ax.lines}
+        legend_texts = [t.get_text() for t in ax.get_legend().get_texts()]
+        assert 'Points' in legend_texts
+
+    def test_repeated_draws_are_stable_and_mutation_free(self, hist, hist2):
+        class_styles = {
+            role: {artist: dict(entry) for artist, entry in entries.items()}
+            for role, entries in DataModelingPlot.STYLES_MAP.items()
+        }
+        class_config_map = {
+            scope: dict(entry)
+            for scope, entry in DataModelingPlot.CONFIG_MAP.items()
+        }
+        user_config_map = {'obs': {'plot_format': 'errorbar'}}
+        plot = DataModelingPlot({'obs': hist, 'fit': hist2},
+                                config_map=user_config_map)
+        first = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
+        plot.draw('obs', 'fit')
+        second = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
+        plot.draw('obs', 'fit')
+        assert first['obs']['plot_format'] == second['obs']['plot_format']
+        assert DataModelingPlot.STYLES_MAP == class_styles
+        assert DataModelingPlot.CONFIG_MAP == class_config_map
+        assert user_config_map == {'obs': {'plot_format': 'errorbar'}}
+
+    def test_masked_model_label_map_entry_reaches_the_legend(self, hist2):
+        content = np.array([5., 8., 13., 8., 5., 3.])
+        edges = np.linspace(0., 6., 7)
+        data = Histogram1D(bin_content=content, bin_edges=edges)
+        model = Histogram1D(bin_content=content + 1., bin_edges=edges)
+        plot = DataModelingPlot({'obs': data, 'fit': model},
+                                analytic_model=True,
+                                label_map={'fit.masked': 'Masked fit'})
+        ax = plot.draw('obs', 'fit', mask_condition=(2.0, 4.0))
+        legend_texts = [t.get_text() for t in ax.get_legend().get_texts()]
+        assert 'Masked fit' in legend_texts

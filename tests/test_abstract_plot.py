@@ -454,6 +454,57 @@ class TestErrorBandArtist:
         assert plot._artists['band'].styles_map == {
             'plot': {'lw': 2}, 'fill_between': {'alpha': 0.3}}
 
+    def test_absolute_band_edges_are_the_default(self):
+        import numpy as np
+        from quickstats.plots.artists import ErrorBand
+        fig, ax = plt.subplots()
+        try:
+            band = ErrorBand(x=np.array([0., 1.]), y=np.array([1., 1.]),
+                             yerrlo=np.array([0.5, 0.5]),
+                             yerrhi=np.array([1.5, 1.5]))
+            band.draw(ax)
+            ys = ax.collections[0].get_paths()[0].vertices[:, 1]
+            assert ys.min() == pytest.approx(0.5)
+            assert ys.max() == pytest.approx(1.5)
+        finally:
+            plt.close(fig)
+
+    def test_offset_error_band_sits_around_the_line(self):
+        import numpy as np
+        from quickstats.plots.artists import ErrorBand
+        fig, ax = plt.subplots()
+        try:
+            band = ErrorBand(x=np.array([0., 1.]), y=np.array([1., 1.]),
+                             yerrlo=np.array([0.25, 0.25]),
+                             yerrhi=np.array([0.5, 0.5]),
+                             offset_error=True)
+            band.draw(ax)
+            ys = ax.collections[0].get_paths()[0].vertices[:, 1]
+            assert ys.min() == pytest.approx(0.75)
+            assert ys.max() == pytest.approx(1.5)
+        finally:
+            plt.close(fig)
+
+    def test_offset_error_with_a_dedicated_x_grid_raises(self):
+        import numpy as np
+        from quickstats.plots.artists import ErrorBand
+        fig, ax = plt.subplots()
+        try:
+            x = np.array([0., 1.])
+            band = ErrorBand(x=x, y=np.array([1., 1.]),
+                             yerrlo=np.array([0.25, 0.25]),
+                             yerrhi=np.array([0.5, 0.5]),
+                             xerr=x, offset_error=True)
+            with pytest.raises(ValueError, match='x grid'):
+                band.draw(ax)
+        finally:
+            plt.close(fig)
+
+    def test_add_errorband_forwards_offset_error(self, plot):
+        plot.add_errorband([1., 2.], [1., 2.], [0.5, 0.5], [0.5, 0.5],
+                           offset_error=True, label='band')
+        assert plot._artists['band'].offset_error is True
+
     def test_it_draws_with_an_ndarray_xerr(self):
         # regression: ErrorBand.draw did `self.xerr or self.x`, raising ValueError
         # on the truth value of an ndarray xerr (its only sensible type)

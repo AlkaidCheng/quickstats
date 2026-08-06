@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- An offset_error option on ErrorBand, add_errorband, and UpperLimit2DPlot's add_curve and set_theory_function, reading band values as offsets from the curve instead of absolute edge positions, matching General1DPlot's option. (!508)
 - A wrap_text utility word-wrapping text to a maximum width, with optional whitespace retokenization and word breaking, and textwrap.fill's indent, tab and truncation options. (!505)
 - Template configurations on AbstractPlot: a template constructor option and a use_template method applying named class templates (TEMPLATES), configuration files (JSON/YAML/TOML), or override-fragment dicts. (!500)
 - A load_data_file utility in quickstats.utils.serialization_utils loading JSON, YAML and TOML files by extension; the package's config loaders now route through it. (!497)

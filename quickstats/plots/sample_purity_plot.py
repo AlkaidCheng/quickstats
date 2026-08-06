@@ -1,11 +1,78 @@
-from typing import Optional, Union
-import pandas as pd
+from typing import Any, Optional, Union
 
-from quickstats.utils.common_utils import combine_dict
+import numpy as np
+import pandas as pd
+from matplotlib.colors import to_rgb
+
 from quickstats.maths.numerics import to_string
 from quickstats.plots import AbstractPlot, get_cmap_rgba
+from quickstats.plots.colors import ColormapType, ColorType
+
 
 class SamplePurityPlot(AbstractPlot):
+    """
+    Plot the category composition of each sample as a stacked horizontal
+    percentage bar.
+
+    Each row of the input dataframe is a sample (one horizontal bar) and
+    each column a category (one colored section per bar); every row is
+    normalized to 100%. Each section's percentage can be printed on it, in
+    a text color chosen for contrast against the section color.
+
+    The named targets are the categories (``category`` domain) and the
+    samples (``sample`` domain). Category colors resolve through
+    `color_map` (``'<category>'`` or ``'category.<category>'``), falling
+    back to the color cycle in column order; labels resolve through
+    `label_map` (``'category.<category>'`` for the legend entries,
+    ``'sample.<sample>'`` for the y tick labels, both falling back to the
+    bare name); styles resolve through `styles` / `styles_map` with the
+    artist-qualified keys ``barh`` (per category
+    ``'category.<category>.barh'``) and ``purity_text`` (the in-bar
+    percentage labels, shared by every category). The contrast pair of the
+    percentage text resolves through `color_map` under the reserved names
+    ``text_on_dark`` / ``text_on_light`` (see :meth:`get_text_color`); an
+    explicit ``purity_text`` color in `styles` overrides both.
+
+    Sample and category names become components of dotted domains, so they
+    must be strings without ``'.'`` or ``'*'``; a non-string index or
+    column set (e.g. the default integer index) is coerced to strings.
+
+    Parameters
+    ----------
+    data : pandas.DataFrame
+        The input data: one row per sample, one column per category, with
+        non-negative entries; each row is normalized to percentages when
+        drawn. Index and column names must be free of duplicates.
+    color_map : dict, optional
+        Color overrides: per category (``'<category>'`` /
+        ``'category.<category>'``) and the percentage-text contrast pair
+        (``'text_on_dark'`` / ``'text_on_light'``). A category without an
+        entry takes the next color of `color_cycle` in column order.
+    color_cycle : list, str or ListedColormap, default "simple_contrast"
+        The color cycle supplying the per-category fallback colors; it is
+        resampled when it holds fewer colors than there are categories.
+    label_map : dict, optional
+        Label overrides: ``'category.<category>'`` for the legend entries
+        and ``'sample.<sample>'`` for the y tick labels (both falling back
+        to the bare ``'<name>'`` key, then to the name itself).
+    styles : dict or str, optional
+        Style overrides, including the artist-qualified keys listed above.
+    styles_map : dict, optional
+        Per-domain style overrides, merged over `styles`.
+    config : dict, optional
+        Configuration overrides (see ``CONFIG``): ``fig_bar_width`` /
+        ``fig_bar_height`` size the figure under the default
+        ``figsize='auto'`` draw option; ``text_color_threshold`` is the
+        darkness threshold of :meth:`get_text_color`.
+    config_map : dict, optional
+        Per-domain configuration overrides.
+    analysis_label_options : dict or str, optional
+        Options for the analysis label block; not drawn when omitted.
+    template : str or dict, optional
+        A template configuration applied under the other options.
+    verbosity : int or str, default 'INFO'
+        Logging verbosity.
+    """
 
     STYLES = {
         'figure':{
@@ -49,35 +116,118 @@ class SamplePurityPlot(AbstractPlot):
         }
     }
 
-    CONFIG = {
-        'fig_bar_width': 12,
-        'fig_bar_height': 0.5
+    COLOR_MAP = {
+        # the percentage-text contrast pair, chosen per bar section against
+        # the section color (see get_text_color)
+        'text_on_dark': 'white',
+        'text_on_light': 'darkgrey'
     }
 
-    def __init__(self, data:pd.DataFrame,
-                 color_cycle:Optional[Union[list, str, "ListedColorMap"]]="simple_contrast",
-                 sample_label_map:Optional[dict]=None,
-                 category_label_map:Optional[dict]=None,
-                 styles:Optional[Union[dict, str]]=None,
-                 analysis_label_options:Optional[dict]=None):
-        super().__init__(color_cycle=color_cycle,
-                         styles=styles,
-                         analysis_label_options=analysis_label_options)
-        assert isinstance(data, pd.DataFrame)
+    CONFIG = {
+        'fig_bar_width': 12,
+        'fig_bar_height': 0.5,
+        # the r*g*b product below which a section counts as dark
+        'text_color_threshold': 0.5
+    }
+
+    # the color_map keys of the text contrast pair; a sample or category
+    # under either name would capture the pair's colors through the bare-key
+    # fallback, so the names are refused
+    RESERVED_NAMES = frozenset({'text_on_dark', 'text_on_light'})
+
+    def __init__(
+        self,
+        data: pd.DataFrame,
+        color_map: Optional[dict[str, ColorType]] = None,
+        color_cycle: Optional[ColormapType] = "simple_contrast",
+        label_map: Optional[dict[str, str]] = None,
+        styles: Optional[Union[dict, str]] = None,
+        styles_map: Optional[dict[str, Any]] = None,
+        config: Optional[dict[str, Any]] = None,
+        config_map: Optional[dict[str, Any]] = None,
+        analysis_label_options: Optional[Union[str, dict]] = None,
+        template: Optional[Union[str, dict]] = None,
+        verbosity: Union[int, str] = 'INFO',
+    ):
+        if not isinstance(data, pd.DataFrame):
+            raise TypeError(
+                f'`data` must be a pandas DataFrame, got {type(data).__name__}'
+            )
+        if data.empty:
+            raise ValueError('`data` must contain at least one sample and one category')
+        # sample and category names feed the dotted-domain grammar, so a
+        # non-string index or column set (e.g. the default integer index) is
+        # coerced to str on a copy; the duplicate checks run afterwards so a
+        # collision the coercion creates (e.g. 1 and '1') is still caught
+        data = data.copy()
+        if any(not isinstance(name, str) for name in data.index):
+            data.rename(index=str, inplace=True)
+        if any(not isinstance(name, str) for name in data.columns):
+            data.rename(columns=str, inplace=True)
+        for axis, kind in ((data.index, 'sample'), (data.columns, 'category')):
+            if axis.has_duplicates:
+                duplicated = sorted(axis[axis.duplicated()])
+                raise ValueError(f'duplicated {kind} name(s): {duplicated}')
         self.data = data
-        self.sample_label_map = sample_label_map
-        self.category_label_map = category_label_map
+        super().__init__(color_map=color_map,
+                         color_cycle=color_cycle,
+                         label_map=label_map,
+                         styles=styles,
+                         styles_map=styles_map,
+                         config=config,
+                         config_map=config_map,
+                         analysis_label_options=analysis_label_options,
+                         template=template,
+                         verbosity=verbosity)
 
-    def get_text_color(self, r:float, g:float, b:float, a:float):
-        return 'white' if r * g * b < 0.5 else 'darkgrey'
+    def get_text_color(self, r: float, g: float, b: float) -> ColorType:
+        """
+        Choose the percentage-text color contrasting with a bar section color.
 
-    def draw(self, xlabel:Optional[str]=None,
-             ylabel:Optional[str]=None,
-             samples:Optional[list[str]]=None,
-             categories:Optional[list[str]]=None,
-             figsize:Optional[Union[tuple, list, str]]='auto',
-             height:Optional[float]=None, add_text:bool=True,
-             precision:int=1, threshold:float=2):
+        A section whose ``r * g * b`` product falls below the
+        ``text_color_threshold`` config value counts as dark and takes the
+        ``text_on_dark`` color from `color_map`; any other section takes
+        ``text_on_light``.
+
+        Parameters
+        ----------
+        r, g, b : float
+            The RGB components of the section color, in [0, 1].
+
+        Returns
+        -------
+        ColorType
+            The resolved text color.
+        """
+        if r * g * b < self.config['text_color_threshold']:
+            return self.get_target_color('text_on_dark')
+        return self.get_target_color('text_on_light')
+
+    def _resolve_names(
+        self,
+        requested: Optional[list],
+        known: pd.Index,
+        kind: str,
+    ) -> list[str]:
+        """Resolve a draw-time sample/category selection against the data,
+        coercing non-string entries like the constructor coerces the frame."""
+        if requested is not None:
+            requested = [
+                name if isinstance(name, str) else str(name)
+                for name in requested
+            ]
+        resolved = self._resolve_selection(requested, list(known), kind)
+        if not resolved:
+            raise ValueError(f'no {kind} selected')
+        return resolved
+
+    def draw(self, xlabel: Optional[str] = None,
+             ylabel: Optional[str] = None,
+             samples: Optional[list[str]] = None,
+             categories: Optional[list[str]] = None,
+             figsize: Optional[Union[tuple, list, str]] = 'auto',
+             height: Optional[float] = None, add_text: bool = True,
+             precision: int = 1, threshold: float = 2):
         """Draw one stacked horizontal percentage bar per sample.
 
         Parameters
@@ -89,9 +239,11 @@ class SamplePurityPlot(AbstractPlot):
         categories : Optional[list[str]], default None
             Categories (columns) to stack, in order (default: all).
         figsize : tuple, list or 'auto', default 'auto'
-            Figure size; 'auto' fits the number of samples.
+            Figure size; 'auto' fits the number of samples using the
+            ``fig_bar_width`` / ``fig_bar_height`` config values, None
+            keeps the ``figure`` styles size.
         height : Optional[float], default None
-            Bar height.
+            Bar height; overrides the ``barh`` styles value.
         add_text : bool, default True
             Print each category's percentage on its bar section.
         precision : int, default 1
@@ -102,75 +254,102 @@ class SamplePurityPlot(AbstractPlot):
         Returns
         -------
         Axes
+
+        Raises
+        ------
+        ValueError
+            If a requested sample/category is unknown or duplicated, or a
+            selected row cannot be normalized (zero row sum or non-finite
+            values).
         """
         self.reset_metadata()
         df = self.data
-        sample_label_map = self.sample_label_map if self.sample_label_map is not None else {}
-        category_label_map = self.category_label_map if self.category_label_map is not None else {}
-        if samples is None:
-            samples = df.index
-        else:
-            df = df.loc[samples]
-        samples = [sample_label_map.get(sample, sample) for sample in samples]
-        if categories is None:
-            categories = df.columns
-        else:
-            df = df[categories]
-        categories = [category_label_map.get(category, category) for category in categories]
+        samples = self._resolve_names(samples, df.index, 'sample')
+        categories = self._resolve_names(categories, df.columns, 'category')
+        df = df.loc[samples, categories]
+        for sample in samples:
+            self._register_name(sample, 'sample', transient=True)
+        for category in categories:
+            self._register_name(category, 'category', transient=True)
         data = df.div(df.sum(axis=1), axis=0).mul(100, axis=0).to_numpy()
+        finite_rows = np.isfinite(data).all(axis=1)
+        if not finite_rows.all():
+            invalid = [
+                sample for sample, valid in zip(samples, finite_rows) if not valid
+            ]
+            raise ValueError(
+                f'cannot normalize sample(s) {invalid}: zero row sum or '
+                'non-finite values in the data'
+            )
         data_cumsum = data.cumsum(axis=1)
-        # take the first colors of the palette;
-        # resample only when the palette has fewer colors than categories
-        colors = get_cmap_rgba(self.cmap)
-        if len(colors) >= df.shape[1]:
-            colors = colors[:df.shape[1]]
+        # the per-category fallback colors, in column order: the first colors
+        # of the cycle, resampled only when the cycle has fewer colors than
+        # there are categories
+        cycle_colors = get_cmap_rgba(self.cmap)
+        if len(cycle_colors) >= len(categories):
+            cycle_colors = cycle_colors[:len(categories)]
         else:
-            colors = get_cmap_rgba(self.cmap, df.shape[1])
+            cycle_colors = get_cmap_rgba(self.cmap, len(categories))
         ax = self.draw_frame()
         if figsize is not None:
-            if figsize == 'auto':
+            if isinstance(figsize, str):
+                if figsize != 'auto':
+                    raise ValueError(
+                        f"`figsize` must be a (width, height) pair or 'auto', "
+                        f"got {figsize!r}"
+                    )
                 fig_width = self.config['fig_bar_width']
                 fig_height = self.config['fig_bar_height'] * len(samples)
             else:
                 fig_width, fig_height = figsize
             self.figure.set_size_inches(fig_width, fig_height, forward=True)
+        sample_labels = [
+            self.get_target_label(sample, 'sample') or sample
+            for sample in samples
+        ]
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
                                   xticks=[], xticklabels=[],
-                                  yticks=range(len(samples)), yticklabels=samples,
+                                  yticks=range(len(samples)),
+                                  yticklabels=sample_labels,
                                   xlim=(0, 100))
-        if height is None:
-            barh_styles = combine_dict(self.styles['barh'])
-        else:
-            barh_styles = combine_dict(self.styles['barh'], {"height": height})
-        height = barh_styles['height']
-        padding = 1 - height
-        ax.set_ylim(0 - height / 2 - padding, len(samples) - 1 + height / 2 + padding)
-        handle_map = {}
-        for i, (colname, color) in enumerate(zip(categories, colors)):
+        base_styles = self.get_target_styles('barh')
+        if height is not None:
+            base_styles['height'] = height
+        bar_height = base_styles['height']
+        padding = 1 - bar_height
+        ax.set_ylim(0 - bar_height / 2 - padding,
+                    len(samples) - 1 + bar_height / 2 + padding)
+        y = np.arange(len(samples))
+        handles = {}
+        for i, category in enumerate(categories):
             widths = data[:, i]
             starts = data_cumsum[:, i] - widths
-            handle = ax.barh(samples, widths, left=starts, label=colname,
-                             color=color, **barh_styles)
-            handle_map[colname] = handle
-            xcenters = starts + widths / 2
-            text_color = self.get_text_color(*color)
+            # the target-resolved styles carry the category's mapped color
+            # and label; an unmapped category falls back to the cycle color
+            # (an explicit user styles color wins over the cycle)
+            barh_styles = self.get_target_styles(
+                'barh', f'category.{category}', default_label=category)
+            if height is not None:
+                barh_styles['height'] = height
+            barh_styles.setdefault('color', cycle_colors[i])
+            handles[category] = ax.barh(y, widths, left=starts, **barh_styles)
             if add_text:
-                text_styles = combine_dict(self.styles['purity_text'],
-                                           {'color': text_color})
-                for y, (x, c) in enumerate(zip(xcenters, widths)):
-                    if c < threshold:
+                text_styles = self.get_target_styles('purity_text')
+                text_styles.setdefault(
+                    'color', self.get_text_color(*to_rgb(barh_styles['color'])))
+                xcenters = starts + widths / 2
+                for row, (x, value) in enumerate(zip(xcenters, widths)):
+                    if value < threshold:
                         continue
-                    ax.text(x, y, to_string(c, precision), **text_styles)
-        self.update_legend_handles(handle_map)
+                    ax.text(x, row, to_string(value, precision), **text_styles)
+        self.update_legend_handles(handles)
 
-        if (('ncol' in self.styles['legend']) and
-            (self.styles['legend']['ncol'] == 'auto')):
-            legend_styles = {"ncol": len(categories)}
-        else:
-            legend_styles = {}
+        legend_kwargs = {}
+        if self.get_target_styles('legend').get('ncol') == 'auto':
+            legend_kwargs['ncol'] = len(categories)
 
         # render any framework-registered artists (add_hline, ...) before the legend
         self.finalize()
-        self.draw_legend(ax, **legend_styles)
+        self.draw_legend(ax, **legend_kwargs)
 
         return ax

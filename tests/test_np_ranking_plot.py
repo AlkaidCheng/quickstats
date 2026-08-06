@@ -347,5 +347,43 @@ class TestNPRankingDefectFixes:
     def test_empty_ranking_writes_nothing(self, tmp_path):
         outdir = tmp_path / 'ranking'
         plotter = NPRankingPlot(data_source=_data().iloc[0:0])
-        plotter.plot(outdir=str(outdir), outname='test')
+        assert plotter.plot(outdir=str(outdir), outname='test') == []
         assert not outdir.exists()
+
+
+class TestNPRankingPlotReturn:
+    """plot() returns one (pull, impact) axes pair per page and detaches the
+    saved pages from the pyplot registry; the returned axes keep every page
+    alive and usable."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        import matplotlib.pyplot as plt
+        yield
+        plt.close('all')
+
+    def test_one_axes_pair_per_page(self, tmp_path):
+        pages = NPRankingPlot(data_source=_data()).plot(
+            rank_per_plot=2, outdir=str(tmp_path), outname='test')
+        assert len(pages) == 2
+        first_rows = [t.get_text() for t in pages[0][1].get_yticklabels()
+                      if t.get_text()]
+        second_rows = [t.get_text() for t in pages[1][1].get_yticklabels()
+                       if t.get_text()]
+        assert len(first_rows) == 2 and len(second_rows) == 1
+        assert set(first_rows + second_rows) == set(NP_LABELS)
+
+    def test_pages_leave_the_pyplot_registry(self, tmp_path):
+        import matplotlib.pyplot as plt
+        plt.close('all')
+        NPRankingPlot(data_source=_data()).plot(
+            rank_per_plot=2, outdir=str(tmp_path), outname='test')
+        assert plt.get_fignums() == []
+
+    def test_a_returned_page_stays_usable(self, tmp_path):
+        pages = NPRankingPlot(data_source=_data()).plot(
+            rank_per_plot=2, outdir=str(tmp_path), outname='test')
+        ax_pull, _ = pages[0]
+        target = tmp_path / 'page1_again.png'
+        ax_pull.figure.savefig(str(target))
+        assert target.exists()

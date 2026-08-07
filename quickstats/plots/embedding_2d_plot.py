@@ -224,9 +224,17 @@ class Embedding2DPlot(AbstractPlot):
         # a dotted name apart and match it as a pattern, so a name carrying a
         # grammar character would silently address another class's entries
         # (e.g. 'alt.signal' stealing color_map['signal']). Registration
-        # refuses such a name up front.
-        for name in data_map:
-            self._register_name(name, "class")
+        # refuses such a name up front. Replacing the data releases the
+        # previous class names, and a failed load restores the ledger, so
+        # neither a reload nor a refused one leaves stale claims behind.
+        ledger_snapshot = dict(self._name_roles)
+        self._unregister_names("class")
+        try:
+            for name in data_map:
+                self._register_name(name, "class")
+        except Exception:
+            self._name_roles = ledger_snapshot
+            raise
         self.data_map = data_map
 
     # -- Validation ----------------------------------------------------------

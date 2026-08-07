@@ -256,3 +256,27 @@ class TestNoMutation:
         ax2 = plot.draw()
         assert _legend_labels(ax2) == labels1
         assert [c.get_zorder() for c in ax2.collections] == zorders1
+
+class TestReload:
+    """load replaces the class data: the previous names release from the
+    naming ledger, and a refused load leaves everything untouched."""
+
+    @staticmethod
+    def _points(seed):
+        return np.random.default_rng(seed).normal(0.0, 1.0, size=(20, 2))
+
+    def test_reload_releases_the_previous_class_names(self):
+        plot = Embedding2DPlot({'sig': self._points(0), 'bkg': self._points(1)})
+        plot.load({'other': self._points(2)})
+        roles = plot._name_roles
+        assert 'other' in roles
+        assert 'sig' not in roles and 'bkg' not in roles
+        assert list(plot.data_map) == ['other']
+
+    def test_refused_reload_leaves_the_plot_pristine(self):
+        plot = Embedding2DPlot({'sig': self._points(0)})
+        with pytest.raises(ValueError):
+            plot.load({'a.b': self._points(1)})
+        assert 'sig' in plot._name_roles
+        assert list(plot.data_map) == ['sig']
+        plot.draw()

@@ -149,6 +149,38 @@ class SamplePurityPlot(AbstractPlot):
         template: Optional[Union[str, dict]] = None,
         verbosity: Union[int, str] = 'INFO',
     ):
+        self.load(data)
+        super().__init__(color_map=color_map,
+                         color_cycle=color_cycle,
+                         label_map=label_map,
+                         styles=styles,
+                         styles_map=styles_map,
+                         config=config,
+                         config_map=config_map,
+                         analysis_label_options=analysis_label_options,
+                         template=template,
+                         verbosity=verbosity)
+
+
+    def load(self, data: pd.DataFrame) -> None:
+        """
+        Load and validate the input data.
+
+        Parameters
+        ----------
+        data : pandas.DataFrame
+            The purity matrix: samples as the index, categories as the
+            columns. The data is copied; non-string sample or category
+            names are coerced to strings.
+
+        Raises
+        ------
+        TypeError
+            If the input is not a DataFrame.
+        ValueError
+            If the frame is empty or carries duplicated sample or
+            category names.
+        """
         if not isinstance(data, pd.DataFrame):
             raise TypeError(
                 f'`data` must be a pandas DataFrame, got {type(data).__name__}'
@@ -169,17 +201,6 @@ class SamplePurityPlot(AbstractPlot):
                 duplicated = sorted(axis[axis.duplicated()])
                 raise ValueError(f'duplicated {kind} name(s): {duplicated}')
         self.data = data
-        super().__init__(color_map=color_map,
-                         color_cycle=color_cycle,
-                         label_map=label_map,
-                         styles=styles,
-                         styles_map=styles_map,
-                         config=config,
-                         config_map=config_map,
-                         analysis_label_options=analysis_label_options,
-                         template=template,
-                         verbosity=verbosity)
-
     def get_text_color(self, r: float, g: float, b: float) -> ColorType:
         """
         Choose the percentage-text color contrasting with a bar section color.

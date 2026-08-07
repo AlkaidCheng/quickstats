@@ -62,7 +62,9 @@ class StackedBarChart(AbstractPlot):
     config : dict, optional
         Configuration overrides (see ``CONFIG``): ``fig_bar_width`` /
         ``fig_bar_height`` size the figure under the default
-        ``figsize='auto'`` draw option; ``text_color_threshold`` is the
+        ``'auto'`` figure figsize; ``value_text_anchor`` places each value
+        text within its bar section as fractional (x, y) coordinates;
+        ``text_color_threshold`` is the
         darkness threshold of :meth:`get_text_color`.
     config_map : dict, optional
         Per-domain configuration overrides.
@@ -76,7 +78,9 @@ class StackedBarChart(AbstractPlot):
 
     STYLES = {
         'figure':{
-            'figsize': (15.111, 20.333),
+            # 'auto' fits the number of drawn samples via the
+            # fig_bar_width / fig_bar_height config options
+            'figsize': 'auto',
             'dpi': 200
         },
         'axis': {
@@ -126,6 +130,9 @@ class StackedBarChart(AbstractPlot):
     CONFIG = {
         'fig_bar_width': 12,
         'fig_bar_height': 0.5,
+        # fractional (x, y) position of a value text within its bar
+        # section: x across the section width, y across the bar height
+        'value_text_anchor': (0.5, 0.5),
         # the r*g*b product below which a section counts as dark
         'text_color_threshold': 0.5
     }
@@ -242,11 +249,58 @@ class StackedBarChart(AbstractPlot):
             raise ValueError(f'no {kind} selected')
         return resolved
 
+    def _resolve_figure_options(self, n_samples: int) -> dict:
+        """Resolve the figure styles, computing an ``'auto'`` figsize from
+        the number of drawn samples (``fig_bar_width`` x
+        ``fig_bar_height`` per sample)."""
+        figure_options = self.get_target_styles('figure')
+        figsize = figure_options.get('figsize')
+        if isinstance(figsize, str):
+            if figsize != 'auto':
+                raise ValueError(
+                    f"figure figsize must be a (width, height) pair or "
+                    f"'auto', got {figsize!r}"
+                )
+            figure_options['figsize'] = (
+                self.config['fig_bar_width'],
+                self.config['fig_bar_height'] * n_samples,
+            )
+        return figure_options
+
+    def _resolve_composition(self, samples: list[str],
+                             categories: list[str]) -> tuple:
+        """Select the requested rows and columns and normalize each row to
+        percentages.
+
+        Returns
+        -------
+        (numpy.ndarray, numpy.ndarray)
+            The section widths and their cumulative sums, one row per
+            sample and one column per category.
+
+        Raises
+        ------
+        ValueError
+            If a selected row cannot be normalized (zero row sum or
+            non-finite values).
+        """
+        df = self.data.loc[samples, categories]
+        data = df.div(df.sum(axis=1), axis=0).mul(100, axis=0).to_numpy()
+        finite_rows = np.isfinite(data).all(axis=1)
+        if not finite_rows.all():
+            invalid = [
+                sample for sample, valid in zip(samples, finite_rows) if not valid
+            ]
+            raise ValueError(
+                f'cannot normalize sample(s) {invalid}: zero row sum or '
+                'non-finite values in the data'
+            )
+        return data, data.cumsum(axis=1)
+
     def draw(self, xlabel: Optional[str] = None,
              ylabel: Optional[str] = None,
              samples: Optional[list[str]] = None,
              categories: Optional[list[str]] = None,
-             figsize: Optional[Union[tuple, list, str]] = 'auto',
              height: Optional[float] = None, add_text: bool = True,
              precision: int = 1, threshold: float = 2):
         """Draw one stacked horizontal percentage bar per sample.
@@ -259,10 +313,6 @@ class StackedBarChart(AbstractPlot):
             Samples (rows) to draw, in order (default: all).
         categories : Optional[list[str]], default None
             Categories (columns) to stack, in order (default: all).
-        figsize : tuple, list or 'auto', default 'auto'
-            Figure size; 'auto' fits the number of samples using the
-            ``fig_bar_width`` / ``fig_bar_height`` config values, None
-            keeps the ``figure`` styles size.
         height : Optional[float], default None
             Bar height; overrides the ``barh`` styles value.
         add_text : bool, default True
@@ -284,25 +334,13 @@ class StackedBarChart(AbstractPlot):
             values).
         """
         self.reset_metadata()
-        df = self.data
-        samples = self._resolve_names(samples, df.index, 'sample')
-        categories = self._resolve_names(categories, df.columns, 'category')
-        df = df.loc[samples, categories]
+        samples = self._resolve_names(samples, self.data.index, 'sample')
+        categories = self._resolve_names(categories, self.data.columns, 'category')
         for sample in samples:
             self._register_name(sample, 'sample', transient=True)
         for category in categories:
             self._register_name(category, 'category', transient=True)
-        data = df.div(df.sum(axis=1), axis=0).mul(100, axis=0).to_numpy()
-        finite_rows = np.isfinite(data).all(axis=1)
-        if not finite_rows.all():
-            invalid = [
-                sample for sample, valid in zip(samples, finite_rows) if not valid
-            ]
-            raise ValueError(
-                f'cannot normalize sample(s) {invalid}: zero row sum or '
-                'non-finite values in the data'
-            )
-        data_cumsum = data.cumsum(axis=1)
+        data, data_cumsum = self._resolve_composition(samples, categories)
         # the per-category fallback colors, in column order: the first colors
         # of the cycle, resampled only when the cycle has fewer colors than
         # there are categories
@@ -311,19 +349,8 @@ class StackedBarChart(AbstractPlot):
             cycle_colors = cycle_colors[:len(categories)]
         else:
             cycle_colors = get_cmap_rgba(self.cmap, len(categories))
-        ax = self.draw_frame()
-        if figsize is not None:
-            if isinstance(figsize, str):
-                if figsize != 'auto':
-                    raise ValueError(
-                        f"`figsize` must be a (width, height) pair or 'auto', "
-                        f"got {figsize!r}"
-                    )
-                fig_width = self.config['fig_bar_width']
-                fig_height = self.config['fig_bar_height'] * len(samples)
-            else:
-                fig_width, fig_height = figsize
-            self.figure.set_size_inches(fig_width, fig_height, forward=True)
+        ax = self.draw_frame(
+            styles={'figure': self._resolve_figure_options(len(samples))})
         sample_labels = [
             self.get_target_label(sample, 'sample') or sample
             for sample in samples
@@ -337,7 +364,8 @@ class StackedBarChart(AbstractPlot):
         if height is not None:
             base_styles['height'] = height
         bar_height = base_styles['height']
-        padding = 1 - bar_height
+        # a bar as tall as (or taller than) the row spacing gets no margin
+        padding = max(0.0, 1 - bar_height)
         ax.set_ylim(0 - bar_height / 2 - padding,
                     len(samples) - 1 + bar_height / 2 + padding)
         y = np.arange(len(samples))
@@ -358,11 +386,14 @@ class StackedBarChart(AbstractPlot):
                 text_styles = self.get_target_styles('value_text')
                 text_styles.setdefault(
                     'color', self.get_text_color(*to_rgb(barh_styles['color'])))
-                xcenters = starts + widths / 2
-                for row, (x, value) in enumerate(zip(xcenters, widths)):
+                anchor_x, anchor_y = self.config['value_text_anchor']
+                xpositions = starts + widths * anchor_x
+                ypositions = anchor_y * bar_height - bar_height / 2
+                for row, (x, value) in enumerate(zip(xpositions, widths)):
                     if value < threshold:
                         continue
-                    ax.text(x, row, to_string(value, precision), **text_styles)
+                    ax.text(x, row + ypositions, to_string(value, precision),
+                            **text_styles)
         self.update_legend_handles(handles)
 
         legend_kwargs = {}
@@ -371,6 +402,7 @@ class StackedBarChart(AbstractPlot):
 
         # render any framework-registered artists (add_hline, ...) before the legend
         self.finalize()
-        self.draw_legend(ax, **legend_kwargs)
+        if self.config['draw_legend']:
+            self.draw_legend(ax, **legend_kwargs)
 
         return ax

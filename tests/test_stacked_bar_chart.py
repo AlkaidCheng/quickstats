@@ -72,13 +72,35 @@ class TestDraw:
                                           'fig_bar_height': 1.0}).draw()
         assert tuple(ax.figure.get_size_inches()) == (8.0, 3.0)
 
-    def test_figsize_none_keeps_the_styles_size(self, df):
-        ax = StackedBarChart(df).draw(figsize=None)
-        assert tuple(ax.figure.get_size_inches()) == pytest.approx((15.111, 20.333))
+    def test_explicit_figure_figsize_wins(self, df):
+        ax = StackedBarChart(df, styles={'figure': {'figsize': (7.0, 5.0)}}).draw()
+        assert tuple(ax.figure.get_size_inches()) == pytest.approx((7.0, 5.0))
 
     def test_invalid_figsize_string_raises(self, df):
         with pytest.raises(ValueError, match='figsize'):
-            StackedBarChart(df).draw(figsize='tiny')
+            StackedBarChart(df, styles={'figure': {'figsize': 'tiny'}}).draw()
+
+    def test_tall_bars_clamp_the_padding(self, df):
+        ax = StackedBarChart(df, styles={'barh': {'height': 1.5}}).draw()
+        ymin, ymax = ax.get_ylim()
+        n = len(df.index)
+        assert ymin == pytest.approx(-0.75)
+        assert ymax == pytest.approx(n - 1 + 0.75)
+
+    def test_value_text_anchor_moves_the_texts(self, df):
+        centered = StackedBarChart(df).draw()
+        x_centered = sorted(t.get_position()[0] for t in centered.texts)
+        import matplotlib.pyplot as plt
+        plt.close('all')
+        shifted = StackedBarChart(
+            df, config={'value_text_anchor': (1.0, 0.5)}).draw()
+        x_shifted = sorted(t.get_position()[0] for t in shifted.texts)
+        assert x_shifted != x_centered
+        assert x_shifted[-1] == pytest.approx(100.0)
+
+    def test_draw_legend_config_off(self, df):
+        ax = StackedBarChart(df, config={'draw_legend': False}).draw()
+        assert ax.get_legend() is None
 
     def test_height_param_overrides_the_styles(self, df):
         ax = StackedBarChart(df).draw(height=0.5)

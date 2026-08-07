@@ -3,6 +3,7 @@ from typing import Any, Optional, Union
 import numpy as np
 import pandas as pd
 from matplotlib import lines
+from matplotlib.legend import Legend
 
 from quickstats.core import mappings as mp
 from quickstats.plots import AbstractPlot
@@ -27,14 +28,19 @@ class BidirectionalBarChart(AbstractPlot):
     variation legend, the dataset names for the dataset legend); styles
     through `styles` / `styles_map` with the artist-qualified keys ``bar``,
     ``<dataset>.<direction>.bar``, ``error.bar`` and
-    ``<dataset>.<direction>.error.bar``. The legend surfaces are ``legend``
-    (dataset legend) and ``updown.legend`` (variation legend); the legend
-    proxy lines take ``up.line`` / ``down.line`` (variation entries, colored
-    by direction) and ``primary.line`` / ``secondary.line`` (dataset
-    entries, black lines carrying each dataset's bar line style). The bar
-    handles register in the legend registry under
-    ``<dataset name>.<direction>`` (the dictionary key, or ``data`` for a
-    single-dataframe input).
+    ``<dataset>.<direction>.error.bar``. Legend options share the base
+    ``legend`` entry, with ``updown.legend`` (variation legend) and
+    ``dataset.legend`` (dataset legend) as the per-legend override domains;
+    the proxy lines take ``up.line`` / ``down.line`` (variation entries,
+    colored by direction) and ``primary.line`` / ``secondary.line``
+    (dataset entries, black lines carrying each dataset's bar line style).
+    By default the variation legend sits at the top right; when the dataset
+    legend is drawn too (two datasets), the dataset legend takes the top
+    right corner and the variation legend sits immediately to its left,
+    tops aligned — a ``loc`` or ``bbox_to_anchor`` in either legend domain
+    overrides the placement. The bar handles register in the legend
+    registry under ``<dataset name>.<direction>`` (the dictionary key, or
+    ``data`` for a single-dataframe input).
 
     Parameters
     ----------
@@ -70,12 +76,6 @@ class BidirectionalBarChart(AbstractPlot):
             'dpi': 200
         },
         'legend': {
-            'loc': (0.02, 0.75),
-            'fontsize': 15
-        },
-        'updown.legend': {
-            'loc': 'upper right',
-            'frameon': False,
             'fontsize': 15
         },
         'axis': {
@@ -419,16 +419,37 @@ class BidirectionalBarChart(AbstractPlot):
         # render any framework-registered artists (add_hline, ...) before the legends
         self.finalize()
 
+        # placement policy: the variation legend defaults to the top right;
+        # when the dataset legend is drawn too, the dataset legend takes the
+        # corner and the variation legend anchors immediately to its left,
+        # tops aligned. A user loc / bbox_to_anchor in 'updown.legend' or
+        # 'dataset.legend' overrides the policy (the setdefaults never fire).
         updown_handles, updown_labels = self._make_direction_handles()
-        updown_legend_styles = self.get_target_styles('legend', 'updown', merge=False)
-        legend_updown = ax.legend(updown_handles, updown_labels,
-                                  **updown_legend_styles)
-
-        # the dataset legend is drawn only when two datasets are compared
+        updown_styles = self.get_target_styles('legend', 'updown')
         if len(target_labels) == 2:
             dataset_handles, dataset_labels = self._make_dataset_handles(target_labels)
-            self.draw_legend(ax, handles=dataset_handles, labels=dataset_labels)
+            dataset_styles = self.get_target_styles('legend', 'dataset')
+            dataset_styles.setdefault('loc', 'upper right')
+            legend_dataset = self.draw_legend(ax, handles=dataset_handles,
+                                              labels=dataset_labels,
+                                              **dataset_styles)
+            if ('loc' not in updown_styles) and ('bbox_to_anchor' not in updown_styles):
+                # measure the drawn dataset legend and anchor the variation
+                # legend's top-right corner exactly at its top-left corner
+                # (borderaxespad would pad away from the anchor, so it is
+                # zeroed for the anchored legend)
+                ax.figure.canvas.draw()
+                bbox = legend_dataset.get_window_extent().transformed(
+                    ax.transAxes.inverted())
+                updown_styles['loc'] = 'upper right'
+                updown_styles['bbox_to_anchor'] = (bbox.x0, bbox.y1)
+                updown_styles['borderaxespad'] = 0
+            legend_updown = Legend(ax, updown_handles, updown_labels,
+                                   **updown_styles)
             ax.add_artist(legend_updown)
+        else:
+            updown_styles.setdefault('loc', 'upper right')
+            ax.legend(updown_handles, updown_labels, **updown_styles)
         return ax
 
     def _make_direction_handles(self) -> tuple[list, list]:

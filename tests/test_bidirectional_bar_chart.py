@@ -102,6 +102,41 @@ class TestOverrides:
         ax = _draw(plot)
         assert {t.get_text() for t in ax.get_legend().get_texts()} == {'First', 'Second'}
 
+    def test_single_dataset_updown_legend_sits_top_right(self):
+        plot = BidirectionalBarChart(_frame(['a', 'b']))
+        ax = plot.draw('name', 'up', 'down')
+        ax.figure.canvas.draw()
+        bbox = ax.get_legend().get_window_extent().transformed(
+            ax.transAxes.inverted())
+        assert bbox.x1 > 0.8 and bbox.y1 > 0.8
+
+    def test_two_legends_sit_adjacent_at_top_right(self, data):
+        ax = _draw(BidirectionalBarChart(data))
+        ax.figure.canvas.draw()
+        dataset_bbox = ax.get_legend().get_window_extent().transformed(
+            ax.transAxes.inverted())
+        updown = [a for a in ax.artists if hasattr(a, 'get_texts')][0]
+        updown_bbox = updown.get_window_extent().transformed(
+            ax.transAxes.inverted())
+        assert dataset_bbox.x1 > 0.9
+        assert updown_bbox.x1 == pytest.approx(dataset_bbox.x0, abs=0.02)
+        assert updown_bbox.y1 == pytest.approx(dataset_bbox.y1, abs=0.02)
+
+    def test_user_updown_loc_overrides_the_placement(self, data):
+        plot = BidirectionalBarChart(
+            data, styles={'updown.legend': {'loc': 'lower left'}})
+        ax = _draw(plot)
+        ax.figure.canvas.draw()
+        updown = [a for a in ax.artists if hasattr(a, 'get_texts')][0]
+        bbox = updown.get_window_extent().transformed(ax.transAxes.inverted())
+        assert bbox.x0 < 0.3 and bbox.y0 < 0.3
+
+    def test_updown_legend_inherits_the_base_fontsize(self, data):
+        plot = BidirectionalBarChart(data, styles={'legend': {'fontsize': 23}})
+        ax = _draw(plot)
+        updown = [a for a in ax.artists if hasattr(a, 'get_texts')][0]
+        assert updown.get_texts()[0].get_fontsize() == 23
+
     def test_updown_legend_styles_land(self, data):
         plot = BidirectionalBarChart(
             data, styles={'updown.legend': {'fontsize': 30}})

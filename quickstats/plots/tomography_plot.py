@@ -69,7 +69,7 @@ class TomographyPlot(AbstractPlot):
                  analysis_label_options: Optional[Union[dict, str]] = None,
                  template: Optional[Union[str, dict]] = None,
                  verbosity: Optional[Union[int, str]] = 'INFO'):
-        self.set_data(data)
+        self.load(data)
         super().__init__(color_map=color_map,
                          label_map=label_map,
                          styles=styles,
@@ -80,7 +80,7 @@ class TomographyPlot(AbstractPlot):
                          template=template,
                          verbosity=verbosity)
 
-    def set_data(self, data: pd.DataFrame) -> None:
+    def load(self, data: pd.DataFrame) -> None:
         """
         Set the input data.
 
